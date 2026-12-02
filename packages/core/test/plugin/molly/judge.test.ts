@@ -1,4 +1,4 @@
-import { describe, expect } from "bun:test"
+import { afterAll, beforeAll, describe, expect } from "bun:test"
 import { existsSync, mkdirSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { Effect, Layer } from "effect"
@@ -122,6 +122,16 @@ const judgeMessages = (sessions: Session.Interface, sessionID: Session.ID) =>
       messages.flatMap((message) => (message.type === "synthetic" && message.metadata?.source === "judge" ? [message] : [])),
     ),
   )
+
+// The test script turns the judge off for upstream's tests; these tests are about it, so they turn it back on.
+const previousMode = process.env.MOLLY_JUDGE
+beforeAll(() => {
+  process.env.MOLLY_JUDGE = "executors"
+})
+afterAll(() => {
+  if (previousMode === undefined) delete process.env.MOLLY_JUDGE
+  else process.env.MOLLY_JUDGE = previousMode
+})
 
 describe("independent judge", () => {
   it.live("refuses done while a required command fails, then accepts once it passes", () =>

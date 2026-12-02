@@ -23,6 +23,8 @@ const environment = {
   ),
   // molly turns some experimental flags on in every build; upstream's tests assert the release defaults.
   MOLLY_FLAG_DEFAULTS: "0",
+  // molly reviews finished subagent work by default, which adds model calls upstream's scripted tests do not expect.
+  MOLLY_JUDGE: "off",
   HOME: home,
   OPENCODE_TEST_HOME: home,
   XDG_CONFIG_HOME: path.join(home, ".config"),
