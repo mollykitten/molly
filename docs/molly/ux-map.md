@@ -13,12 +13,15 @@ Canvas with the mockups: https://claude.ai/artifact/SvmBQcbxed17rMgSaTPkdW ("Mol
 | 07 | Focus and inspector: Changes, Checks, Plan, Team, Learned today, context meter | agreed, updated |
 | 08 | Kanban | agreed |
 | 09 | Appearance | agreed |
-| 10 | Memory: What Molly learned, history, rollback, prompt edit as "later" | new |
-| 11 | Design mode: chat plus canvas panel | new |
+| 10 | Memory: What Molly learned, history, rollback (prompt edits are not in the first release) | new |
+| 11 | Design mode: chat plus canvas panel (the panel ships first, the wide screen later) | new |
 | 12 | Approvals: the one card system and its variants | new |
 | 13 | Team: brain, roles, advisor, background subagents, routing, spend | new |
 | 14 | Automations and inbox | new |
 | 15 | Bench: runs and compare A vs B | new |
+| 16 | Settings, Safety: sandbox, rules and decision log, checks and verify profile | new |
+
+The glow on the accent dot and on the approval card is removed from 03, 06, 07 and 08; no board has any (decision 1).
 
 ## Sources and how to read the "UI today" column
 
@@ -62,8 +65,8 @@ Variants (source, subject, actions):
 | Risky action | Classifier verdict `ask`: `git-force-push`, `rm-unresolved`, `dotfile-write`, `package-publish`, `prod-host`, `sudo`, `persistence` | The command and the rule that matched, in plain words | Deny (default), Allow once |
 | Remember a skill | molly-learn candidate in the inbox | Skill name, one sentence, the evidence ("from: Tunnel drops on network switch") | Remember, Edit, Forget |
 | Confirm the work is done | molly-judge verdict `needs_user` (including "not independently verified" and "rounds used up") | Verify results and the reviewer's reasons | Accept as done, Send back, Open checks |
-| Advisor question | The brain and the advisor disagree and the brain asks the user to break the tie | The advice in the advisor's words and the brain's plan | Follow the advice, Keep the plan, Ask again |
-| Prompt edit (later) | molly-learn step 6, prompt amendment v14 to v15 | The diff, evidence sessions, token delta | Accept, Reject, Ask the advisor |
+| A question from the brain | The brain cannot decide, even after asking the advisor | The question, with the advice and the evidence in one line each. It is the brain's question, not the advisor's | The answers the brain offers (for example Keep the old format, Drop it now), Open the advice |
+| Prompt edit (not in the first Memory release) | molly-learn step 6, prompt amendment v14 to v15 | The diff, evidence sessions, token delta | Accept, Reject, Ask the advisor |
 
 Things that are **not** approval cards, because nobody has to decide:
 
@@ -83,35 +86,39 @@ Everything that stops for the user shows up in two places and nowhere else:
 
 The sidebar marks a session that waits with a ring on its mark (screen 06 sidebar already does), and the header of the board counts them ("2 waiting for you"). Nothing else counts, badges or pops up.
 
-What lands there: permission and sandbox cards, an agent's question, a learn candidate, a judge verdict that needs the user, an advisor question, a failed automation run, an executor session that finished with a merge request to look at, a prompt edit (later).
+What lands there: permission and sandbox cards, an agent's question, a learn candidate, a judge verdict that needs the user, a question from the brain, a failed automation run, an executor session that finished with a merge request to look at.
 
 ### 1.3 Team: Mixture of Agents and the advisor
 
-One section, **Team**, in the inspector (screen 07, a short version) and in full on screen 13. It lists the brain, each role with its model and state, the advisor, background subagents and executor sessions, then routing rules and spend. The advisor is a row in Team, never a separate window; "Ask the advisor" is a control on that row and on the Memory and approval cards that offer it.
+One section, **Team**, in the inspector (screen 07, a short version) and in full on screen 13. It lists the brain, each role with its model and state, the advisor, background subagents and executor sessions, then routing rules and spend.
+
+The advisor only ever answers the brain, silently. It is a row in Team with its state and spend ("Answered, 1 call"), and it has no control for the user: the user never talks to it. If the brain still cannot decide, the user gets a card from the brain (1.1), never one from the advisor.
+
+Roles and routing rules are read from a molly config file. Planned: migrate them from the user's `~/.config/opencode/agents`. This is built in its own branch, which does not exist yet; until then the Team section shows only what exists today (subagents and their state).
 
 ### 1.4 Learn: Memory screen and Learned today
 
 - **Learned today**: a section in the inspector (screen 07) and a one-line transcript row after a turn that proposed something ("Molly noted 1 thing", opens the section). Shows candidates of this session as a Remember card with Remember and Forget.
-- **Memory** (screen 10): the full list, history from the ledger, rollback, pin, lock, and later prompt edits. Reached from the icon rail and the sidebar.
+- **Memory** (screen 10): the full list, history from the ledger, rollback, pin, lock. Prompt edits (v14 to v15) are not in the first release and have no placeholder on the screen. Reached from the icon rail and the sidebar.
 
 Both read the same inbox and ledger of molly-learn. Nothing is learned without a card; explicit "remember" is the one exception and shows an Undo row.
 
 ### 1.5 Design panel next to the chat
 
-Screen 11. Design is a panel in the side region of the session, not a separate app: the chat stays on the left, the canvas panel on the right. The panel holds boards, versions, Play and Share in its own top bar, tweaks and comments in its right edge. A comment becomes a chip in the composer ("Board: Poster A, h1"), and "Send to agent" sends it.
+Screen 11. Design is a panel in the side region of the session, not a separate app: the chat stays on the left, the canvas panel on the right. The panel ships first; a wide screen of its own comes later (it needs an `packages/app` route). The panel holds boards, versions, Play and Share in its own top bar, tweaks and comments in its right edge. A comment becomes a chip in the composer ("Board: Poster A, h1"), and "Send to agent" sends it.
 
 ### 1.6 Automations as kanban cards, and an inbox
 
-Screen 14. The definitions of automations (at, every, cron, event) live on the existing Automations screen, restyled. Their runs are kanban cards: scheduled ones in Ideas ("every Fri 17:00"), a running one in In progress, a failed one in Waiting for you, a finished one in Done. An **inbox** holds results nobody has to decide on (a digest, a summary), each with Open and Dismiss, so the board stays about work.
+Screen 14. The definitions of automations (at, every, cron, event) live on the existing Automations screen, restyled. Their runs are kanban cards: scheduled ones in Ideas ("every Fri 17:00"), a running one in In progress, a failed one in Waiting for you, a finished one in Done. An **inbox** holds results nobody has to decide on (a digest, a summary), each with Open and Dismiss, so the board stays about work. The inbox is local to the machine.
 
 ### 1.7 Bench
 
-Screen 15. A private developer tool: Settings, Developer, Bench. Lists runs, picks two, compares them task by task. It is not part of daily work and has no presence on the board.
+Screen 15. A private developer tool: Settings, Developer, Bench (decided). Lists runs, picks two, compares them task by task. It is not part of daily work and has no presence on the board.
 
 ### 1.8 Judge verdicts and sandbox status
 
 - Judge verdicts are transcript rows (see 1.1) plus one status in the session header, text only: "Checks running", "Checks 2 of 3", "Checks passed", "Needs you". It is absent when the judge does not apply to the session.
-- Sandbox is a second status in the header: "Sandbox on" with a shield icon, "Sandbox off" in the warning color when the mode is `off`, nothing about it is hidden. Clicking opens Settings, Safety.
+- Sandbox is a second status in the header: "Sandbox on" with a shield icon, "Sandbox off" in the warning color when the mode is `off`, nothing about it is hidden. Clicking opens Settings, Safety (screen 16). The sandbox is built in and guarded: a project config cannot turn it off. That needs a small core edit (the plugin is loaded by path today); it is planned and not done.
 - The inspector gets a **Checks** section listing the verify commands from `.molly/verify.json` with pass or fail and the last output line of a failed one.
 
 ## 2. Feature to surface
@@ -137,12 +144,12 @@ Branches: `molly-quiet` (PR #1), `molly-learn` (PR #2), `molly-design`, `molly-s
 
 | Feature | Surface and element | States | Controls | Branch | UI today |
 | --- | --- | --- | --- | --- | --- |
-| Permission prompt | Approval card "Run a command" (screen 12, in 06) | waiting, allowed once, always, denied | Allow once, Always for `<x>`, Deny | upstream (`session-permission-dock.tsx`) | differs: title "Permission required", buttons Allow once, Allow always, Deny; card styling is upstream's |
+| Permission prompt | Approval card "Run a command" (screen 12, in 06) | waiting, allowed once, always, denied | Allow once, Always for `<x>` (decided copy) | upstream (`session-permission-dock.tsx`) | differs: title "Permission required", buttons Allow once, Allow always, Deny; card styling is upstream's |
 | Agent question | Approval-card family: question card with answer chips and free text; also in "Waiting for you" | waiting, answered | Answer chips, free text | upstream | not checked |
-| Sandbox: on, off, ask | Header status, Settings, Safety page, approval cards | on, ask, off (warning), unsupported OS (warning) | Mode segment, network switch, writable and denied paths | molly-sandbox | no UI yet |
+| Sandbox: on, off, ask | Header status, Settings, Safety page (screen 16), approval cards. Built in and guarded (planned core edit) | on, ask, off (warning), unsupported OS (warning) | Mode segment, network switch, keychain, writable and denied paths, per-agent mode | molly-sandbox | no UI yet |
 | Sandbox escape | Approval card "Leave the sandbox" | waiting, allowed once, denied | Run once outside, Deny | molly-sandbox | no UI yet |
 | Classifier verdicts | Risky-action card (ask); transcript row (deny) | ask, deny, allow (silent) | Deny, Allow once | molly-sandbox | no UI yet |
-| Decision log (`decisions.jsonl`) | Settings, Safety: "Recent decisions", a list with time, rule, verdict, command | n/a | filter by verdict, open the file | molly-sandbox | no UI yet |
+| Decision log (`decisions.jsonl`) | Settings, Safety (16): "Recent decisions", a list with time, verdict, rule, command, agent | asked, denied, allowed, escape | filter by verdict, open the file | molly-sandbox | no UI yet |
 | Steer and queue | Composer: queued messages above the field; sending while the agent works offers Steer or Queue | queued, delivered, steering | Steer now, Remove from queue, reorder | upstream (`queue-panel.tsx`) | not checked (restyle by CSS) |
 | Revert | Transcript: "Revert to here" on a user message; Inspector Changes: revert per file | available, reverted (row "Reverted 2 files", with Undo) | Revert, Undo | upstream (session commands) | not checked |
 | Comments in the diff | "Full diff" opens the review tab; comments attach to the composer as a chip "2 comments" | draft, attached, sent | Add comment, Send to agent | upstream (`review` plugin) | not checked |
@@ -157,18 +164,18 @@ Branches: `molly-quiet` (PR #1), `molly-learn` (PR #2), `molly-design`, `molly-s
 | Verdict rows | Transcript: "Checks sent the work back, round 1 of 3", "Checks passed" | not done, done | expand to see reasons | molly-judge | no UI yet |
 | Needs the user | Approval card "Confirm the work is done" (also in Waiting for you) | waiting, accepted, sent back | Accept as done, Send back, Open checks | molly-judge | no UI yet |
 | Verify results | Inspector section "Checks" | running, passed, failed, timed out, not run | Run again, open output | molly-judge | no UI yet |
-| Verify profile `.molly/verify.json` | Settings, Safety, "Checks" block: command list with required flag and timeout; "Propose a profile" (`/judge init`) | valid, invalid (warning), changed during run (warning) | Edit commands, Propose a profile | molly-judge | no UI yet |
-| Judge settings | Settings, Safety: mode (executors, always, off), reviewer models, rounds | n/a | Mode segment, model list, rounds | molly-judge | no UI yet |
+| Verify profile `.molly/verify.json` | Settings, Safety (16), "Checks" block: command list with required flag, time limit and last run; "Propose a profile" (`/judge init`) | valid, invalid (warning), changed during run (warning) | Edit commands, Propose a profile | molly-judge | no UI yet |
+| Judge settings | Settings, Safety (16): mode (executors, always, off), reviewer models, rounds | n/a | Mode segment, model list, rounds | molly-judge | no UI yet |
 
 ### 2.4 Team and sessions
 
 | Feature | Surface and element | States | Controls | Branch | UI today |
 | --- | --- | --- | --- | --- | --- |
-| Mixture of Agents: brain and roles | Team section (07 short, 13 full) | thinking, running, waiting for you, done, failed, not called | Stop, change model, open | no branch found; roles are defined outside the repo | design only |
-| Advisor (Kimi) | Team row, "Ask the advisor"; advisor-question card | not called, thinking, answered, disagrees | Ask the advisor, Follow, Keep the plan | no branch found | design only |
+| Mixture of Agents: brain and roles | Team section (07 short, 13 full). Roles and routing come from a molly config file, migrated from `~/.config/opencode/agents` | thinking, running, waiting for you, done, failed, not called | Stop, change model, open | own branch, planned, not started | design only |
+| Advisor (Kimi) | Team row, state and spend only. It answers the brain silently; the user gets no control and no card from it | not called, thinking, answered | none | own branch with Mixture of Agents, planned | design only |
 | Background subagents | Team section, "Running now" list; also activity chips in the composer | running, done, failed, stopped | Stop, open transcript | upstream (`subagent-bar.tsx`, `activity-chips.tsx`) | differs: bar above the composer, no Team section; the quiet plan shows only what exists (subagents and state) |
 | Executor sessions (own worktree) | Kanban cards (In progress, Waiting for you, In review, Done); Team section "Sessions" | running, waiting, in review, done, failed | Open, Build, Accept, Archive | not a feature branch; sessions exist upstream | design only for cards; kanban plan in molly-quiet |
-| Routing rules | Team section, "Routing": one line per rule | active | Edit | no branch found | design only |
+| Routing rules | Team section, "Routing": one line per rule | active | Edit | own branch with Mixture of Agents, planned | design only |
 | Spend by model | Team section footer; header counter shows the session total | n/a | none | upstream context data | design only |
 
 ### 2.5 Learning and memory
@@ -180,21 +187,21 @@ Branches: `molly-quiet` (PR #1), `molly-learn` (PR #2), `molly-design`, `molly-s
 | Learned skills | Memory, list: name, one sentence, source session, uses | active, new, pinned, locked, rolled back | Edit, Pin, Lock, Delete | molly-learn | no UI yet (`/learn skills`, `pin`, `lock`) |
 | History from the ledger | Memory, "History": time, what changed, who approved | applied, rolled back, restored | Roll back one entry, Restore a snapshot | molly-learn | no UI yet (`/learn history`, `rollback`, `restore`) |
 | Learn settings | Memory, "Settings" block: review model, daily token cap, folders that never learn | n/a | model, cap, folder list | molly-learn (`learned/config.json`, `MOLLY_LEARN_MODEL`, `MOLLY_LEARN_DAILY_TOKENS`) | no UI yet |
-| Prompt amendments v14 to v15 | Memory, "Prompt edits": shown as later, with the diff; approval card "Prompt edit" when built | proposed, accepted, rejected, rolled back to vN | Accept, Reject, Ask the advisor | molly-learn plan step 6 | design only |
+| Prompt amendments v14 to v15 | Not in the first Memory release. When built: approval card "Prompt edit" and a section on Memory | proposed, accepted, rejected, rolled back to vN | Accept, Reject | molly-learn plan step 6 | design only (no placeholder on screen 10) |
 | User facts and project memory | Memory, "Facts" | pending, active | Edit, Delete | molly-learn plan (step 3) | design only |
 
 ### 2.6 Design, automations, bench
 
 | Feature | Surface and element | States | Controls | Branch | UI today |
 | --- | --- | --- | --- | --- | --- |
-| Design panel | Screen 11, side region of the session | empty, drawing, checking, ready, error | Open Design, board picker, versions, Play, Share | molly-design | differs: a side-region panel with the viewer in an iframe exists; a wider panel and an own screen need an app change; comments to composer are not delivered yet |
+| Design panel | Screen 11, side region of the session. The panel ships first, the wide screen later | empty, drawing, checking, ready, error | Open Design, board picker, versions, Play, Share | molly-design | differs: a side-region panel with the viewer in an iframe exists; the wide screen needs an app change; comments to composer are not delivered yet |
 | Design comments | Pins on the canvas, thread list, composer chip, "Send to agent" | open, sent, resolved by the agent | Add, Send to agent, Resolve | molly-design (step 4) | no UI yet (delivery stub) |
 | Design tweaks | Right edge of the panel: accent swatches, range sliders from `data-props` | n/a | swatch, slider | molly-design (viewer) | matches the viewer's own inspector |
 | Agent artifacts (flag `artifacts`) | Transcript row "Artifact: name", opens in the side region | ready | Open | upstream (flag on in molly) | not checked |
 | Automations: definitions | Automations screen (`/automations`), restyled: name, trigger (at, every, cron, event), next run, last result | scheduled, running, paused, failed | Run now, Pause, Edit, Delete | upstream (`packages/app/src/automations`) | differs: exists with its own look; Quiet restyle is design only |
 | Automation runs on the board | Kanban cards with a calendar glyph | scheduled (Ideas), running, failed (Waiting), done | Open, Run again | upstream data, board not built | design only |
-| Inbox | Screen 14, right column; icon rail item with unread count | unread, read, dismissed | Open, Dismiss, Dismiss all | none | design only |
-| Bench | Screen 15: Settings, Developer, Bench | running, finished, failed task, dry run | New run, pick A and B, Compare, Open transcript | molly-bench | no UI yet (CLI `bun bench/run.ts run`, `compare`) |
+| Inbox | Screen 14, right column; icon rail item with unread count. Local to the machine | unread, read, dismissed | Open, Dismiss, Dismiss all | none | design only |
+| Bench | Screen 15: Settings, Developer, Bench (decided) | running, finished, failed task, dry run | New run, pick A and B, Compare, Open transcript | molly-bench | no UI yet (CLI `bun bench/run.ts run`, `compare`) |
 | Experimental flags | Settings, Developer: read-only list with the source of each default | on, off | none | molly-judge (`docs/molly/flags.md`) | no UI yet |
 
 ## 3. Rules
@@ -256,22 +263,30 @@ A state is always icon plus word. Color is never the only signal, and the dark a
 - Slash commands (`/learn`, `/judge`, `/goal`) are shortcuts to a surface that also exists as UI.
 - Motion: state changes fade in under 200 ms with ease-out; nothing animates on keyboard actions; reduced motion collapses everything to an instant change. The live background keeps its own rules.
 
-## 4. Open questions for the user
+## 4. Decisions
 
-1. **Glows in the agreed screens.** The mockups for 03, 06, 07 and 08 have a glow around the accent dot and around the approval card in dark theme, which breaks the no-glow rule. The new boards have none, and the card on 06 now follows the new system. Remove the rest from 03, 06, 07 and 08?
-2. **Settings, Safety.** Sandbox, classifier decisions, judge mode and verify profile need one settings page. It is described here but not mocked. Mock it next?
-3. **Sandbox is not bundled.** `molly-sandbox` is loaded by path and can be turned off by a project config; the plugin README says official plugins are not bundled. Do we make it built in and guarded (a core edit)? The header status assumes yes.
-4. **Permission copy.** Upstream says "Permission required, Allow once, Allow always". The mockup says "Allow, Always for X". This map uses "Allow once" and "Always for X". Agree?
-5. **Where does the advisor question come from?** No branch implements the advisor flow. The card assumes the brain can ask the user to break a tie. Is that the intended behavior, or is the advisor only ever called silently?
-6. **Mixture of Agents has no branch.** Roles and routing rules exist only in the user's own setup. Should the Team section read roles from a molly config file, and who writes the routing rules?
-7. **Inbox storage.** Inbox items need a store. Local to the machine, or shared with remote servers?
-8. **Prompt edits.** Shown as "later" on Memory. Keep them out of the first Memory release?
-9. **Design as a screen.** The Design panel fits the side region only; the wide version in the mockup needs an app change (a new route). Do we do the app change, or ship the panel first?
-10. **Bench location.** Settings, Developer is proposed. Alternative: a hidden screen reachable from the command palette only.
+The ten open questions of the first draft were answered. Each answer is applied above and on the canvas (version 34).
+
+1. **Glow.** Removed from 03, 06, 07 and 08: the accent dot and the approval card. No board has any.
+2. **Settings, Safety.** Mocked as screen 16: sandbox mode and folders, rules and the decision log, judge mode, reviewer models, rounds, and the verify profile.
+3. **Sandbox.** Built in and guarded, even at the cost of a small core edit. The header status stays. The edit (the plugin is loaded by path today, and a project config can drop it) is planned and not done.
+4. **Permission copy.** "Allow once" and "Always for X".
+5. **Advisor.** It only ever answers the brain, silently. The user gets a question only when the brain itself cannot decide, and then it is a card from the brain, not from the advisor. Screen 12 and 13 show this.
+6. **Mixture of Agents.** Gets its own branch next. Team reads roles and routing rules from a molly config file, migrated from the user's `~/.config/opencode/agents`. Planned.
+7. **Inbox.** Local to the machine.
+8. **Prompt edits.** Out of the first Memory release.
+9. **Design.** Ships as a panel first, the wide screen later.
+10. **Bench.** Settings, Developer.
+
+### Follow-ups these decisions leave
+
+- Core edit that makes `molly-sandbox` built in and guarded, plus a Settings, Safety implementation.
+- The Mixture of Agents branch: config file format, the migration from `~/.config/opencode/agents`, the Team section reading it.
+- Implementation of screens 10 to 16 in their branches; this map is the spec.
 
 ## 5. Not verified
 
 - Nothing in this document was run. The branch UIs were read from docs and plans, not from the running app.
-- No branch for Mixture of Agents or the advisor was found among the local and origin branches; roles may live outside this repository.
+- No branch for Mixture of Agents or the advisor exists yet; roles live outside this repository today.
 - "Not checked" rows were not opened in the code beyond a file listing.
-- The new canvas boards were written without rendering them, so layout problems on the canvas are possible.
+- The new canvas boards (10 to 16) and the changes to 03, 06, 07 and 08 were written without rendering them, so layout problems on the canvas are possible.
