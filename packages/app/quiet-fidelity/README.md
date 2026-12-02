@@ -44,4 +44,14 @@ OPENCODE_DESKTOP_REMOTE_DEBUGGING_PORT=19333 OPENCODE_DESKTOP_ISOLATED_SERVER=0 
 CDP=http://127.0.0.1:19333 node quiet-fidelity/real.mjs
 ```
 
-Stop the app and the Lab afterwards; the app's background service outlives its window.
+That is the dev app: it runs under the real `HOME`, so it uses the real keychain entry and needs no mock keychain. To drive a
+**packaged** build instead (a debug-channel one, since the `latest` channel has no debugging port), never start it by hand
+under a fake home: macOS then shows "Keychain Not Found ... 'Molly Key'" on the real screen. Use the launcher, which
+isolates the home, passes `--use-mock-keychain` and stops the app and its service on exit:
+
+```bash
+OPENCODE_DESKTOP_REMOTE_DEBUGGING_PORT=19333 script/molly-smoke-launch.sh ~/dev/molly-smoke --app /path/to/Molly.app &
+CDP=http://127.0.0.1:19333 node quiet-fidelity/real.mjs
+```
+
+Stop the app and the Lab afterwards; the dev app's background service outlives its window (the launcher stops its own).
