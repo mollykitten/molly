@@ -12,6 +12,10 @@ import type { SessionChrome, TeamRow } from "./model"
 import { judgeStatus } from "./judge"
 import { learnChrome } from "./learn"
 import { teamRows } from "./team"
+import { quietInspectorStyles } from "./quiet"
+import { quietShellActive } from "./quiet/active"
+import { quietInspectorModel } from "./quiet/map"
+import { QuietInspector } from "./quiet/view"
 import { HeaderStatus, InspectorView } from "./view"
 import type definition from "./index"
 
@@ -91,6 +95,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
   }
 
   ctx.add(Style, styles)
+  ctx.add(Style, quietInspectorStyles)
 
   const review = createMemo(() => {
     const live = changes()
@@ -145,17 +150,40 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
         .undo({ entry }, { location: { directory: props.session.directory } })
         .then(refreshLearn, refreshLearn)
 
+    const quiet = quietShellActive()
+    const changes = () => review()?.diffs(props.session) ?? []
+    const onFullDiff = () => review()?.open(props.session)
+    const onTeamDetails = () => ctx.layout.open(TEAM_TAB, props.session, { tab: "select" })
+
     return (
-      <InspectorView
-        t={ctx.t}
-        demo={mock()}
-        changes={review()?.diffs(props.session) ?? []}
-        chrome={chrome(team(), learn())}
-        onFullDiff={() => review()?.open(props.session)}
-        onTeamDetails={() => ctx.layout.open(TEAM_TAB, props.session, { tab: "select" })}
-        onDecide={decide}
-        onUndo={undo}
-      />
+      <Show
+        when={quiet()}
+        fallback={
+          <InspectorView
+            t={ctx.t}
+            demo={mock()}
+            changes={changes()}
+            chrome={chrome(team(), learn())}
+            onFullDiff={onFullDiff}
+            onTeamDetails={onTeamDetails}
+            onDecide={decide}
+            onUndo={undo}
+          />
+        }
+      >
+        <QuietInspector
+          label={ctx.t("title")}
+          model={quietInspectorModel({
+            t: ctx.t,
+            chrome: chrome(team(), learn()),
+            changes: changes(),
+            onFullDiff,
+            onTeamDetails,
+            onDecide: decide,
+            onUndo: undo,
+          })}
+        />
+      </Show>
     )
   }
 

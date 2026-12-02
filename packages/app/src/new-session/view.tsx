@@ -39,10 +39,9 @@ import {
 } from "./workspace/checkout-machine"
 import { BaseBranchPicker } from "./workspace/selector"
 import { NewSessionBrickBreaker } from "./brick-breaker"
-import { useTheme } from "@opencode/ui/theme/context"
 import { PluginSlot } from "@/runtime/plugin/render"
-import { QuietHero } from "./quiet/hero"
-import { QuietStatusLine } from "./quiet/status-line"
+import { useQuietActive } from "@/quiet/active"
+import { QuietNewSession } from "./quiet/screen"
 import { NewSessionPinBoard } from "./pin-board"
 import { NewSessionWordmark } from "./wordmark"
 import {
@@ -57,12 +56,50 @@ export const WorkspaceOnboardingSchema = Persistence.struct({
   used: Schema.Boolean,
 })
 
-export function NewSessionView(props: {
+type NewSessionViewProps = {
   composer: ComposerModel
   project: PromptProjectController
   workspace: NewSessionWorkspaceController
   location: ReturnType<typeof useNewSessionLocationDialog>
-}) {
+}
+
+// molly: with the Quiet shell on, the start screen is molly's own (new-session/quiet); other themes keep upstream's.
+export function NewSessionView(props: NewSessionViewProps) {
+  const quiet = useQuietActive()
+
+  return (
+    <Show when={quiet()} fallback={<UpstreamNewSessionView {...props} />}>
+      <QuietNewSession
+        composer={props.composer}
+        location={() => (
+          <Show when={props.project.selected()}>
+            {(project) => (
+              <NewSessionLocation
+                project={project()}
+                workspace={props.workspace}
+                onDone={props.composer.restoreFocus}
+                onboarding={false}
+                onProjects={() => props.location({ project: undefined })}
+                onWorktree={
+                  project().id && project().vcs === "git"
+                    ? () => props.location({ project: project() })
+                    : undefined
+                }
+              />
+            )}
+          </Show>
+        )}
+        addProject={
+          <Show when={props.project.empty()}>
+            <PromptProjectAddButton controller={props.project} />
+          </Show>
+        }
+      />
+    </Show>
+  )
+}
+
+function UpstreamNewSessionView(props: NewSessionViewProps) {
   const [onboarding, setOnboarding, , onboardingReady] = persisted(
     Persist.global("workspace-onboarding"),
     WorkspaceOnboardingSchema,
@@ -70,9 +107,6 @@ export function NewSessionView(props: {
   )
 
   const settings = useSettings()
-  // molly: the Quiet theme shows the hero in place of the upstream wordmark; other themes keep upstream's start screen.
-  const theme = useTheme()
-  const quiet = () => theme.themeId() === "quiet"
 
   const [wordmark, setWordmark] = createSignal(createWordmarkState(false))
   const [logo, setLogo] = createSignal<HTMLDivElement>()
@@ -108,28 +142,15 @@ export function NewSessionView(props: {
           active={props.composer.state.drag === "active"}
           input={props.composer.model.selection.current()?.capabilities.input}
         />
-        <div
-          class="absolute flex justify-center px-6"
-          classList={{
-            "inset-x-0 top-[25.375%]": !quiet(),
-            "inset-0 items-center pb-10": quiet(),
-          }}
-        >
+        <div class="absolute inset-x-0 top-[25.375%] flex justify-center px-6">
           <div class={NEW_SESSION_CONTENT_WIDTH}>
-            {/* molly: the Quiet start screen replaces the upstream wordmark. It stays wired, so the pin board and the
-                game below still work if the wordmark comes back. */}
-            <Show
-              when={!quiet()}
-              fallback={<QuietHero />}
-            >
-              <NewSessionWordmark
-                ref={setLogo}
-                state={wordmark}
-                onEvent={dispatchWordmark}
-                play
-                sound={settings.sounds.interfaceEnabled}
-              />
-            </Show>
+            <NewSessionWordmark
+              ref={setLogo}
+              state={wordmark}
+              onEvent={dispatchWordmark}
+              play
+              sound={settings.sounds.interfaceEnabled}
+            />
             <div class="mt-8 flex flex-col gap-3">
               <div data-slot="new-session-composer" class="flex flex-col gap-1">
                 <div class="relative z-10">
@@ -150,9 +171,6 @@ export function NewSessionView(props: {
               </div>
               <Show when={props.project.empty()}>
                 <PromptProjectAddButton controller={props.project} />
-              </Show>
-              <Show when={quiet()}>
-                <QuietStatusLine />
               </Show>
             </div>
           </div>
@@ -218,7 +236,8 @@ function fitPath(value: string, width: number, font: string) {
 const TRIGGER =
   "flex h-7 items-center gap-1.5 rounded-[4px] text-start ps-1.5 pe-2 text-v2-text-text-muted transition-[background-color,color] hover:bg-v2-overlay-simple-overlay-hover hover:text-v2-text-text-base"
 
-function NewSessionLocation(props: {
+// molly: exported so the Quiet lab can mount the real chips.
+export function NewSessionLocation(props: {
   project: PromptProject
   workspace: NewSessionWorkspaceController
   onDone: () => void

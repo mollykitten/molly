@@ -1,0 +1,324 @@
+import { For, Match, Show, Switch, type JSX } from "solid-js"
+import { useLanguage } from "@/runtime/i18n/language"
+import {
+  ChatIcon,
+  CircleCheckIcon,
+  CircleIcon,
+  InspectorIcon,
+  MemoryIcon,
+  PlusIcon,
+  ShieldIcon,
+} from "./icons"
+import {
+  noNavActions,
+  type QuietNav,
+  type QuietNavActions,
+  type QuietScreen,
+  type QuietTopbarModel,
+} from "./model"
+import "./tokens.css"
+import "./shell.css"
+
+/** The member of a discriminated union that has the given `type`, or nothing, for a `<Match when>`. */
+function narrow<T extends { type: string }, K extends T["type"]>(value: T, type: K): Extract<T, { type: K }> | undefined {
+  // SAFETY: `value.type === type` is checked, and `type` is the discriminant of the member `Extract` selects.
+  return value.type === type ? (value as Extract<T, { type: K }>) : undefined
+}
+
+/**
+ * The Quiet shell: top bar, navigation, the page and an optional aside, laid out as in the mockups. Presentational:
+ * it takes view models and renders them, so it runs the same on real data and on fixtures.
+ */
+export function QuietShell(props: {
+  /** The resolved color scheme. */
+  theme: "dark" | "light"
+  screen: QuietScreen
+  topbar: QuietTopbarModel
+  nav: QuietNav
+  actions?: QuietNavActions
+  /** The live background layer (the `stage.background` plugin slot); fixtures draw none. */
+  background?: JSX.Element
+  /** The inspector, to the right of the page. */
+  aside?: JSX.Element
+  /** Draws the three window dots the mockups show where macOS puts its own traffic lights (fixtures only). */
+  emulateWindow?: boolean
+  /** Lets the empty top bar move the window. */
+  draggable?: boolean
+  children: JSX.Element
+}) {
+  return (
+    <div class="q-root" data-th={props.theme} data-screen={props.screen} data-component="quiet-shell" data-quiet="root">
+      {props.background}
+      <QuietTopbar model={props.topbar} screen={props.screen} emulateWindow={props.emulateWindow} draggable={props.draggable} />
+      <div class="q-body">
+        <QuietNavigation nav={props.nav} actions={props.actions ?? noNavActions} screen={props.screen} />
+        <main class="q-main" data-quiet="main">
+          {props.children}
+        </main>
+        {props.aside}
+      </div>
+    </div>
+  )
+}
+
+function WindowSpace(props: { emulate?: boolean }) {
+  // macOS draws its traffic lights here (12px, 8px apart); the bar reserves their room as the mockups do.
+  return (
+    <div class="q-window" aria-hidden="true" data-emulated={props.emulate ? "" : undefined}>
+      <Show when={props.emulate}>
+        <span />
+        <span />
+        <span />
+      </Show>
+    </div>
+  )
+}
+
+function QuietTopbar(props: {
+  model: QuietTopbarModel
+  screen: QuietScreen
+  emulateWindow?: boolean
+  draggable?: boolean
+}) {
+  const language = useLanguage()
+
+  return (
+    <header
+      class="q-topbar"
+      data-kind={props.model.type}
+      data-quiet="topbar"
+      data-tauri-drag-region={props.draggable ? "" : undefined}
+    >
+      <WindowSpace emulate={props.emulateWindow} />
+      <Switch>
+        <Match when={narrow(props.model, "label")}>
+          {(model) => (
+            <>
+              <span class="q-grow" />
+              <span>{model().text}</span>
+            </>
+          )}
+        </Match>
+        <Match when={narrow(props.model, "title")}>
+          {(model) => (
+            <>
+              <div class="q-topbar-title" data-quiet="headerTitle">
+                {model().text}
+              </div>
+              <span aria-hidden="true" class="q-topbar-end" />
+            </>
+          )}
+        </Match>
+        <Match when={narrow(props.model, "session")}>
+          {(m) => {
+            return (
+              <>
+                <div class="q-topbar-title" data-quiet="headerTitle">
+                  {m().title} <span class="q-muted">· {m().project}</span>
+                </div>
+                <div class="q-topbar-status" data-quiet="headerStatus">
+                  <Show
+                    when={m().status}
+                    fallback={
+                      <>
+                        <Show when={m().sandbox}>
+                          <span class="q-status q-status--sandbox">
+                            <ShieldIcon size={14} />
+                            {language.t("quiet.status.sandbox")}
+                          </span>
+                        </Show>
+                        <Show when={m().checks !== "none"}>
+                          <span class="q-status" classList={{ "q-status--ok": m().checks === "passed" }}>
+                            <Show when={m().checks === "passed"} fallback={<CircleIcon size={14} />}>
+                              <CircleCheckIcon size={14} />
+                            </Show>
+                            {m().checks === "passed"
+                              ? language.t("quiet.status.checks.passed")
+                              : language.t("quiet.status.checks.pending")}
+                          </span>
+                        </Show>
+                      </>
+                    }
+                  >
+                    {m().status}
+                  </Show>
+                </div>
+                <div role="group" aria-label={language.t("quiet.mode.label")} class="q-segment" data-quiet="segment">
+                  <button
+                    type="button"
+                    aria-pressed={m().mode === "chat"}
+                    onClick={() => m().onMode?.("chat")}
+                  >
+                    {language.t("quiet.mode.chat")}
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={m().mode === "kanban"}
+                    aria-disabled={m().onMode ? undefined : true}
+                    title={m().onMode ? undefined : language.t("quiet.mode.kanbanSoon")}
+                    onClick={() => m().onMode?.("kanban")}
+                  >
+                    {language.t("quiet.mode.kanban")}
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  class="q-icon-button"
+                  data-quiet="inspectorToggle"
+                  aria-label={m().inspector ? language.t("quiet.inspector.close") : language.t("quiet.inspector.open")}
+                  aria-pressed={m().inspector ? true : undefined}
+                  onClick={() => m().onInspector?.()}
+                >
+                  <InspectorIcon size={18} />
+                </button>
+              </>
+            )
+          }}
+        </Match>
+      </Switch>
+    </header>
+  )
+}
+
+function QuietNavigation(props: { nav: QuietNav; actions: QuietNavActions; screen: QuietScreen }) {
+  const language = useLanguage()
+
+  return (
+    <Switch>
+      <Match when={narrow(props.nav, "home")}>
+        {(home) => {
+          return (
+            <nav class="q-nav q-nav--home" aria-label={language.t("quiet.nav.label")} data-quiet="sidebar">
+              <NewSessionButton onClick={props.actions.newSession} />
+              <div class="q-nav-group" data-quiet="projects">
+                <div class="q-nav-label">{language.t("quiet.nav.projects")}</div>
+                <For each={home().projects}>
+                  {(project) => (
+                    <a
+                      href="#"
+                      class="q-nav-row q-nav-row--project"
+                      onClick={(event) => {
+                        event.preventDefault()
+                        props.actions.openProject(project.key)
+                      }}
+                    >
+                      <span>{project.name}</span>
+                      <span class="q-nav-count">{project.count}</span>
+                    </a>
+                  )}
+                </For>
+              </div>
+              <div class="q-nav-group" data-quiet="recent">
+                <div class="q-nav-label">{language.t("quiet.nav.recent")}</div>
+                <For each={home().recent}>
+                  {(session) => (
+                    <a
+                      href="#"
+                      class="q-nav-row q-nav-row--recent"
+                      onClick={(event) => {
+                        event.preventDefault()
+                        props.actions.openSession(session.key)
+                      }}
+                    >
+                      {session.title}
+                    </a>
+                  )}
+                </For>
+              </div>
+            </nav>
+          )
+        }}
+      </Match>
+      <Match when={narrow(props.nav, "groups")}>
+        {(nav) => (
+          <nav class="q-nav q-nav--groups" aria-label={language.t("quiet.nav.label")} data-quiet="sidebar">
+            <NewSessionButton onClick={props.actions.newSession} />
+            <For each={nav().groups}>
+              {(group) => (
+                <div class="q-nav-group">
+                  <div class="q-nav-label">{group.name}</div>
+                  <For each={group.sessions}>
+                    {(session) => (
+                      <a
+                        href="#"
+                        class="q-nav-row q-nav-row--session"
+                        classList={{ "q-nav-row--active": session.mark === "active" }}
+                        aria-current={session.mark === "active" ? "page" : undefined}
+                        data-quiet={session.mark === "active" ? "activeSession" : undefined}
+                        onClick={(event) => {
+                          event.preventDefault()
+                          props.actions.openSession(session.key)
+                        }}
+                      >
+                        <span class="q-dot" data-mark={session.mark} aria-hidden="true" />
+                        <span class="q-ellipsis">{session.title}</span>
+                      </a>
+                    )}
+                  </For>
+                </div>
+              )}
+            </For>
+          </nav>
+        )}
+      </Match>
+      <Match when={narrow(props.nav, "rail")}>
+        {(rail) => {
+          const button = (key: "new" | "sessions" | "memory", label: string, icon: JSX.Element) => (
+            <button
+              type="button"
+              class="q-rail-button"
+              classList={{ "q-rail-button--on": (rail().active ?? "new") === key }}
+              aria-label={label}
+              data-quiet={key === "new" ? "railNew" : undefined}
+              onClick={() => props.actions.rail(key)}
+            >
+              {icon}
+            </button>
+          )
+
+          return (
+            <nav class="q-nav q-nav--rail" aria-label={language.t("quiet.rail.label")} data-quiet="rail">
+              {button("new", language.t("quiet.rail.newSession"), <PlusIcon size={17} />)}
+              {button("sessions", language.t("quiet.rail.sessions"), <ChatIcon size={18} />)}
+              {button("memory", language.t("quiet.rail.memory"), <MemoryIcon size={18} />)}
+            </nav>
+          )
+        }}
+      </Match>
+      <Match when={narrow(props.nav, "settings")}>
+        {(nav) => (
+          <nav class="q-nav q-nav--settings" aria-label={language.t("quiet.settings.nav")} data-quiet="settingsNav">
+            <For each={nav().items}>
+              {(item) => (
+                <a
+                  href="#"
+                  class="q-nav-row q-nav-row--setting"
+                  classList={{ "q-nav-row--active": item.active }}
+                  aria-current={item.active ? "page" : undefined}
+                  data-quiet={item.active ? "navActive" : undefined}
+                  onClick={(event) => {
+                    event.preventDefault()
+                    props.actions.settings(item.key)
+                  }}
+                >
+                  {item.label}
+                </a>
+              )}
+            </For>
+          </nav>
+        )}
+      </Match>
+    </Switch>
+  )
+}
+
+function NewSessionButton(props: { onClick: () => void }) {
+  const language = useLanguage()
+
+  return (
+    <button type="button" class="q-new" data-quiet="newSession" onClick={() => props.onClick()}>
+      <PlusIcon size={16} />
+      {language.t("quiet.nav.newSession")}
+    </button>
+  )
+}

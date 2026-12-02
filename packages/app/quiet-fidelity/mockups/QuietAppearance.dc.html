@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Quiet: appearance</title>
+<script src="./support.js"></script>
+<script src="./ascii-field.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>
+.qt{--bg:#141311;--panel:#1E1C19;--panel-2:#1A1816;--soft:#201E1B;--ask:#1C1B18;--card:#1B1916;--card-line:#2A2723;--card-wait:#211F1B;--card-wait-line:#3A3630;--seg:#1E1C19;--seg-on:#2B2824;--nav-btn:#1F1D1A;--sel:#22201C;--raise:#2B2824;--line:#2E2A26;--line-2:#2B2824;--line-3:#262320;--dash:#36322D;--dot:#2E2A26;--text:#EEE9E2;--text-2:#DDD7CD;--text-3:#C9C2B6;--muted:#A8A196;--ph:#958E83;--inv:#EEE9E2;--inv-t:#141311;--on-acc:#141311;--ok:#9FE3C1;--todo:#6B655C;--del:#E8A598;--del-t:#F0C4BA;--del-bg:rgba(232,165,152,0.07);--add-t:#CDEFDD;--add-bg:rgba(159,227,193,0.07);--warn:#F2C38B;--pill:rgba(30,28,25,0.8);--ring:rgba(159,227,193,0.35);--lift:0 24px 60px rgba(0,0,0,0.35), 0 0 0 1px rgba(159,227,193,0.04);--glow:1;--link:#9FE3C1;--link-h:#CFF3E0}
+.qt[data-th="light"]{--bg:#F6F3EE;--panel:#FFFFFF;--panel-2:#FFFFFF;--soft:#F8F5F0;--ask:#FFFFFF;--card:#FFFFFF;--card-line:#E4DED5;--card-wait:#FFFFFF;--card-wait-line:#C9C0B3;--seg:#ECE7DF;--seg-on:#FFFFFF;--nav-btn:#ECE7DF;--sel:#ECE7DF;--raise:#ECE7DF;--line:#E4DED5;--line-2:#E4DED5;--line-3:#E4DED5;--dash:#CFC7BB;--dot:#DCD5CA;--text:#1E1C19;--text-2:#37332C;--text-3:#4A453D;--muted:#6E675D;--ph:#756E63;--inv:#1E1C19;--inv-t:#F6F3EE;--on-acc:#FFFFFF;--ok:#247C50;--todo:#A39B8F;--del:#A63F2D;--del-t:#8A3322;--del-bg:rgba(168,64,46,0.07);--add-t:#1D5C40;--add-bg:rgba(36,124,80,0.08);--warn:#9A5C0C;--pill:rgba(255,255,255,0.85);--ring:rgba(36,124,80,0.4);--lift:0 18px 48px rgba(60,48,30,0.08), 0 0 0 1px rgba(30,28,25,0.03);--glow:0;--link:#247C50;--link-h:#1A5C3B}
+body{margin:0;background:#141311}
+body:has(.qt[data-th="light"]){background:#F6F3EE}
+a{color:#9FE3C1}a:hover{color:#CFF3E0}
+.qt a{color:var(--link)}.qt a:hover{color:var(--link-h)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+#ap-custom::-webkit-color-swatch-wrapper{padding:0}
+#ap-custom::-webkit-color-swatch{border:0;border-radius:50%}
+#ap-custom::-moz-color-swatch{border:0;border-radius:50%}
+.qt button:focus-visible,.qt input:focus-visible,.qt a:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+</style>
+</helmet>
+<div class="qt" data-th="{{theme}}" style="position: relative; width: 100%; min-height: 900px; box-sizing: border-box; background: var(--bg); color: var(--text); font-family: 'Inter', system-ui, sans-serif; font-size: 14px; line-height: 1.55; display: flex; flex-direction: column">
+
+<header style="position: relative; display: flex; align-items: center; gap: 16px; min-height: 48px; padding: 0 16px; font-size: 13px; color: var(--muted)">
+<div aria-hidden="true" style="display: flex; gap: 8px">
+<span style="width: 12px; height: 12px; border-radius: 50%; background: var(--dot)"></span>
+<span style="width: 12px; height: 12px; border-radius: 50%; background: var(--dot)"></span>
+<span style="width: 12px; height: 12px; border-radius: 50%; background: var(--dot)"></span>
+</div>
+<div style="flex: 1 1 auto; text-align: center; color: var(--text-2)">Settings</div>
+<span aria-hidden="true" style="width: 52px"></span>
+</header>
+
+<div style="position: relative; display: flex; flex-wrap: wrap; flex: 1 1 auto; align-items: stretch">
+
+<nav aria-label="Settings sections" style="flex: 1 1 220px; box-sizing: border-box; padding: 8px 14px 20px; display: flex; flex-direction: column; gap: 2px; font-size: 14px">
+<a href="#" style="display: flex; align-items: center; min-height: 38px; padding: 0 12px; border-radius: 8px; color: var(--text-2); text-decoration: none">Models</a>
+<a href="#" aria-current="page" style="display: flex; align-items: center; min-height: 38px; padding: 0 12px; border-radius: 8px; background: var(--sel); color: var(--text); text-decoration: none">Appearance</a>
+<a href="#" style="display: flex; align-items: center; min-height: 38px; padding: 0 12px; border-radius: 8px; color: var(--text-2); text-decoration: none">Agent team</a>
+<a href="#" style="display: flex; align-items: center; min-height: 38px; padding: 0 12px; border-radius: 8px; color: var(--text-2); text-decoration: none">Memory and skills</a>
+<a href="#" style="display: flex; align-items: center; min-height: 38px; padding: 0 12px; border-radius: 8px; color: var(--text-2); text-decoration: none">Permissions</a>
+<a href="#" style="display: flex; align-items: center; min-height: 38px; padding: 0 12px; border-radius: 8px; color: var(--text-2); text-decoration: none">Keyboard shortcuts</a>
+</nav>
+
+<main style="flex: 999 1 760px; min-width: 0; box-sizing: border-box; padding: 20px 32px 40px; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 40px 48px">
+
+<div style="flex: 1 1 340px; max-width: 420px; display: flex; flex-direction: column; gap: 30px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<h1 style="margin: 0; font-weight: 600; font-size: 28px; line-height: 1.15; letter-spacing: -0.025em">Appearance</h1>
+<p style="margin: 0; color: var(--muted)">Theme, live background and accent for all Molly windows. Changes apply immediately.</p>
+</div>
+
+<section aria-labelledby="ap-theme-h" style="display: flex; flex-direction: column; gap: 10px">
+<h2 id="ap-theme-h" style="margin: 0; font-weight: 600; font-size: 15px; letter-spacing: -0.01em">Theme</h2>
+<div role="group" aria-labelledby="ap-theme-h" style="align-self: flex-start; display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 11px; background: var(--seg)">
+<sc-for list="{{themes}}" as="o" hint-placeholder-count="3">
+<button type="button" aria-pressed="{{o.pressed}}" onClick="{{o.pick}}" style="min-height: 38px; padding: 0 14px; border: 0; border-radius: 8px; background: {{o.bg}}; color: {{o.fg}}; font-family: inherit; font-size: 13.5px; cursor: pointer">{{o.label}}</button>
+</sc-for>
+</div>
+<p style="margin: 0; font-size: 13px; color: var(--muted)">{{themeHint}}</p>
+</section>
+
+<section aria-labelledby="ap-bg-h" style="display: flex; flex-direction: column; gap: 10px">
+<h2 id="ap-bg-h" style="margin: 0; font-weight: 600; font-size: 15px; letter-spacing: -0.01em">Background</h2>
+<div role="group" aria-labelledby="ap-bg-h" style="align-self: flex-start; display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 11px; background: var(--seg)">
+<sc-for list="{{creatures}}" as="o" hint-placeholder-count="3">
+<button type="button" aria-pressed="{{o.pressed}}" onClick="{{o.pick}}" style="min-height: 38px; padding: 0 14px; border: 0; border-radius: 8px; background: {{o.bg}}; color: {{o.fg}}; font-family: inherit; font-size: 13.5px; cursor: pointer">{{o.label}}</button>
+</sc-for>
+</div>
+<p style="margin: 0; font-size: 13px; color: var(--muted)">{{creatureHint}}</p>
+</section>
+
+<section aria-labelledby="ap-acc-h" style="display: flex; flex-direction: column; gap: 6px">
+<h2 id="ap-acc-h" style="margin: 0; font-weight: 600; font-size: 15px; letter-spacing: -0.01em">Accent color</h2>
+<div role="group" aria-labelledby="ap-acc-h" style="display: flex; flex-wrap: wrap; align-items: center; gap: 0 2px; margin-left: -8px">
+<sc-for list="{{swatches}}" as="s" hint-placeholder-count="4">
+<button type="button" aria-label="{{s.name}}" aria-pressed="{{s.pressed}}" onClick="{{s.pick}}" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer"><span aria-hidden="true" style="width: 26px; height: 26px; border-radius: 50%; background: {{s.color}}; box-shadow: {{s.ring}}"></span></button>
+</sc-for>
+<label for="ap-custom" style="display: flex; align-items: center; gap: 10px; min-height: 44px; margin-left: 10px; color: var(--text-2); font-size: 13.5px; cursor: pointer"><input id="ap-custom" type="color" value="{{accentRaw}}" onInput="{{onCustom}}" onChange="{{onCustom}}" style="width: 28px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: transparent; box-shadow: {{customRing}}; cursor: pointer">Custom <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--muted)">{{accentRaw}}</span></label>
+</div>
+<p style="margin: 0; font-size: 13px; color: var(--muted)">{{accentHint}}</p>
+</section>
+
+<section aria-labelledby="ap-lvl-h" style="display: flex; flex-direction: column; gap: 14px">
+<h2 id="ap-lvl-h" style="margin: 0; font-weight: 600; font-size: 15px; letter-spacing: -0.01em">Brightness and density</h2>
+<div style="display: flex; flex-direction: column; gap: 2px">
+<div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px"><label for="ap-r-field" style="color: var(--text-2)">Field brightness</label><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--muted)">{{fieldTxt}}</span></div>
+<input id="ap-r-field" type="range" min="0" max="0.6" step="0.01" value="{{fieldVal}}" onInput="{{onField}}" onChange="{{onField}}" style="width: 100%; min-height: 30px; margin: 0; accent-color: {{accent}}; cursor: pointer">
+</div>
+<div style="display: flex; flex-direction: column; gap: 2px">
+<div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px"><label for="ap-r-density" style="color: var(--text-2)">Character density</label><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--muted)">{{densityTxt}}</span></div>
+<input id="ap-r-density" type="range" min="0" max="1" step="0.05" value="{{densityVal}}" onInput="{{onDensity}}" onChange="{{onDensity}}" style="width: 100%; min-height: 30px; margin: 0; accent-color: {{accent}}; cursor: pointer">
+</div>
+<div style="display: flex; flex-direction: column; gap: 2px">
+<div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px"><label for="ap-r-cop" style="color: {{copLabel}}">Creature brightness</label><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--muted)">{{copTxt}}</span></div>
+<input id="ap-r-cop" type="range" min="0" max="1" step="0.02" value="{{copVal}}" disabled="{{copOff}}" onInput="{{onCop}}" onChange="{{onCop}}" style="width: 100%; min-height: 30px; margin: 0; accent-color: {{accent}}; cursor: pointer">
+</div>
+</section>
+
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding-top: 18px; border-top: 1px solid var(--line)">
+<button type="button" onClick="{{reset}}" style="min-height: 38px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--text); font-family: inherit; font-size: 13.5px; cursor: pointer">Reset to defaults</button>
+<span style="font-size: 13px; color: var(--muted)">Dark theme, cats, mint</span>
+</div>
+</div>
+
+<section aria-labelledby="ap-prev-h" style="flex: 999 1 480px; min-width: 0; display: flex; flex-direction: column; gap: 12px">
+<h2 id="ap-prev-h" class="sr">Preview</h2>
+<div style="position: relative; height: 620px; border-radius: 16px; border: 1px solid var(--line); background: var(--bg); overflow: hidden">
+<canvas id="ap-field" aria-hidden="true" style="position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none"></canvas>
+<div aria-hidden="true" style="position: relative; height: 100%; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 32px 32px 150px">
+<div style="font-weight: 600; font-size: 30px; line-height: 1.1; letter-spacing: -0.035em; text-align: center">What are we doing today?</div>
+<div style="width: 100%; max-width: 460px; box-sizing: border-box; padding: 14px 14px 10px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--lift); display: flex; flex-direction: column; gap: 16px">
+<div style="padding: 2px 4px; font-size: 15px; color: var(--ph)">Describe a task, or drop a file or screenshot…</div>
+<div style="display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-2)">
+<span style="display: flex; align-items: center; min-height: 30px; padding: 0 10px; border: 1px solid var(--line); border-radius: 9px">sota-client ▾</span>
+<span style="display: flex; align-items: center; min-height: 30px; padding: 0 10px; border: 1px solid var(--line); border-radius: 9px">build ▾</span>
+<span style="flex: 1"></span>
+<span style="width: 34px; height: 34px; display: flex; align-items: center; justify-content: center; border-radius: 11px; background: {{accent}}; color: var(--on-acc)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"></path><path d="M5 12l7-7 7 7"></path></svg></span>
+</div>
+</div>
+</div>
+</div>
+<p style="margin: 0; font-size: 13px; color: var(--muted)">{{previewNote}}</p>
+</section>
+
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#9FE3C1","options":["#9FE3C1","#F2B8A0","#B9C4FF","#F4E3A1"]},"theme":{"editor":"enum","default":"dark","options":["dark","light","system"]},"creature":{"editor":"enum","default":"cats","options":["cats","whales","none"]},"field":{"editor":"range","default":0.11,"min":0,"max":0.6,"step":0.01},"density":{"editor":"range","default":0.45,"min":0,"max":1,"step":0.05},"creatureOpacity":{"editor":"range","default":0.42,"min":0,"max":1,"step":0.02},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  componentDidMount() {
+    try {
+      this.mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+      this.onMq = () => this.forceUpdate();
+      if (this.mq && this.mq.addEventListener) this.mq.addEventListener('change', this.onMq);
+    } catch (e) { this.mq = null; }
+    const boot = () => {
+      if (!window.AsciiField) {
+        this._tries = (this._tries || 0) + 1;
+        if (this._tries < 40) this._bt = setTimeout(boot, 100);
+        else if (window.console) console.warn('[Quiet] ascii-field.js failed to load: background preview is off');
+        return;
+      }
+      this.field = window.AsciiField.create({
+        canvas: () => { if (!this.cv || !this.cv.isConnected) this.cv = document.getElementById('ap-field'); return this.cv; },
+        options: () => this.fieldOpts()
+      });
+      this.field.start();
+    };
+    boot();
+  }
+  componentWillUnmount() {
+    if (this._bt) clearTimeout(this._bt);
+    if (this.field) this.field.stop();
+    if (this.mq && this.mq.removeEventListener) this.mq.removeEventListener('change', this.onMq);
+  }
+  componentDidUpdate() {
+    if (this.field && this.field.reduce) this.field.draw();
+  }
+  // Selections live in state; until something is touched, the tweaks are used.
+  cur() {
+    const p = this.props || {}, s = this.state || {};
+    return {
+      theme: s.theme ?? p.theme ?? 'dark',
+      creature: s.creature ?? p.creature ?? 'cats',
+      accent: s.accent ?? p.accent ?? '#9FE3C1',
+      field: +(s.field ?? p.field ?? 0.11),
+      density: +(s.density ?? p.density ?? 0.45),
+      creatureOpacity: +(s.creatureOpacity ?? p.creatureOpacity ?? 0.42)
+    };
+  }
+  effTheme(t) {
+    if (t !== 'system') return t === 'light' ? 'light' : 'dark';
+    const mq = this.mq || (typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null);
+    return mq && !mq.matches ? 'light' : 'dark';
+  }
+  fieldOpts() {
+    const c = this.cur();
+    return { ...c, theme: this.effTheme(c.theme), font: '"JetBrains Mono", ui-monospace, monospace' };
+  }
+  // Accent for the light theme: same hue, lightness lowered until contrast with the background and with white is ≥ 4.6.
+  readable(hex, theme) {
+    const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '').trim());
+    const n = m ? parseInt(m[1], 16) : 0x9FE3C1;
+    const c = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    const toHex = (a) => '#' + a.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('').toUpperCase();
+    if (theme !== 'light') return toHex(c);
+    const lin = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    const L = (a) => 0.2126 * lin(a[0]) + 0.7152 * lin(a[1]) + 0.0722 * lin(a[2]);
+    const cr = (a, b) => { const x = L(a), y = L(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+    const okc = (a) => cr(a, [246, 243, 238]) >= 4.6 && cr(a, [255, 255, 255]) >= 4.6;
+    if (okc(c)) return toHex(c);
+    const r = c[0] / 255, g = c[1] / 255, b = c[2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), dd = mx - mn;
+    let h = 0, s = 0; const l0 = (mx + mn) / 2;
+    if (dd > 0) { s = dd / (1 - Math.abs(2 * l0 - 1)); h = mx === r ? ((g - b) / dd) % 6 : mx === g ? (b - r) / dd + 2 : (r - g) / dd + 4; h *= 60; if (h < 0) h += 360; }
+    s = s < 0.08 ? s : Math.min(0.62, Math.max(0.42, s));
+    for (let l = Math.min(l0, 0.6); l > 0.05; l -= 0.005) {
+      const C = (1 - Math.abs(2 * l - 1)) * s, X = C * (1 - Math.abs((h / 60) % 2 - 1)), M = l - C / 2;
+      const q = h < 60 ? [C, X, 0] : h < 120 ? [X, C, 0] : h < 180 ? [0, C, X] : h < 240 ? [0, X, C] : h < 300 ? [X, 0, C] : [C, 0, X];
+      const k = q.map((v) => (v + M) * 255);
+      if (okc(k)) return toHex(k);
+    }
+    return '#1E1C19';
+  }
+  renderVals() {
+    const c = this.cur();
+    const theme = this.effTheme(c.theme);
+    const accent = this.readable(c.accent, theme);
+    const set = (k) => (v) => this.setState({ [k]: v });
+    const seg = (list, val, key) => list.map(([v, label]) => {
+      const on = v === val;
+      return { label, pressed: on ? 'true' : 'false', bg: on ? 'var(--seg-on)' : 'transparent', fg: on ? 'var(--text)' : 'var(--muted)', pick: () => set(key)(v) };
+    });
+    const presets = [['#9FE3C1', 'Mint'], ['#F2B8A0', 'Peach'], ['#B9C4FF', 'Lavender'], ['#F4E3A1', 'Lemon']];
+    const raw = this.readable(c.accent, 'dark');
+    const isPreset = presets.some(([h]) => h === raw);
+    const ring = '0 0 0 2px var(--bg), 0 0 0 4px var(--text)';
+    const pct = (v, max) => Math.round(v / max * 100) + '%';
+    const num = (e) => parseFloat(e && e.target ? e.target.value : e);
+    const hints = {
+      cats: 'A cat and a kitten live at the bottom of the window: they play with yarn, sleep and stretch.',
+      whales: 'A whale and a calf swim across the whole window and follow the cursor.',
+      none: 'Just the character field, no creatures.'
+    };
+    const notes = {
+      cats: 'This is how the background looks behind the start screen. Move the cursor over the preview and nearby characters light up; you can nudge the yarn.',
+      whales: 'This is how the background looks behind the start screen. Move the cursor over the preview and the whales follow it.',
+      none: 'This is how the background looks behind the start screen. Move the cursor over the preview and nearby characters light up.'
+    };
+    const sysName = this.effTheme('system') === 'dark' ? 'currently dark' : 'currently light';
+    return {
+      theme,
+      accent,
+      accentRaw: raw,
+      themes: seg([['dark', 'Dark'], ['light', 'Light'], ['system', 'Match system']], c.theme, 'theme'),
+      themeHint: c.theme === 'system' ? 'Follows the system appearance, ' + sysName + '.' : 'The background is more visible on dark, quieter on light.',
+      creatures: seg([['cats', 'Cats'], ['whales', 'Whales'], ['none', 'No creatures']], c.creature, 'creature'),
+      creatureHint: hints[c.creature] || hints.cats,
+      swatches: presets.map(([h, name]) => ({ name, color: this.readable(h, theme), pressed: h === raw ? 'true' : 'false', ring: h === raw ? ring : 'none', pick: () => set('accent')(h) })),
+      customRing: isPreset ? 'none' : ring,
+      onCustom: (e) => { const v = e && e.target ? e.target.value : e; if (/^#[0-9a-f]{6}$/i.test(String(v))) set('accent')(String(v).toUpperCase()); },
+      accentHint: theme === 'light' ? 'On the light theme the accent is darkened to ' + accent + ', so the text stays readable.' : 'Color of the send button, links and the first tints of the creatures.',
+      fieldVal: c.field, fieldTxt: pct(c.field, 0.6), onField: (e) => set('field')(num(e)),
+      densityVal: c.density, densityTxt: pct(c.density, 1), onDensity: (e) => set('density')(num(e)),
+      copVal: c.creatureOpacity, copTxt: c.creature === 'none' ? 'no creatures' : pct(c.creatureOpacity, 1), onCop: (e) => set('creatureOpacity')(num(e)),
+      copOff: c.creature === 'none', copLabel: c.creature === 'none' ? 'var(--muted)' : 'var(--text-2)',
+      reset: () => this.setState({ theme: 'dark', creature: 'cats', accent: '#9FE3C1', field: 0.11, density: 0.45, creatureOpacity: 0.42 }),
+      previewNote: notes[c.creature] || notes.cats
+    };
+  }
+}
+</script>
+</body>
+</html>

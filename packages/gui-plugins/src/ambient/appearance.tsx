@@ -1,4 +1,4 @@
-import { For, Show } from "solid-js"
+import { For, Show, type JSX } from "solid-js"
 import type { SetupContext } from "@opencode/plugin/gui"
 import { useTheme, type ColorScheme } from "@opencode/ui/theme/context"
 import { FieldCanvas } from "./canvas"
@@ -24,7 +24,11 @@ type Mode = (typeof modes)[number]
  * The Quiet block of Settings › Appearance (screen 09): theme, background, accent, levels and a live preview of the
  * background behind a miniature start screen. The host's own rows follow it.
  */
-export function AppearancePage(props: { ctx: SetupContext<typeof definition> }) {
+export function AppearancePage(props: {
+  ctx: SetupContext<typeof definition>
+  /** The page heading, when the host has none of its own above the block (the Quiet settings screen). */
+  intro?: JSX.Element
+}) {
   const ctx = props.ctx
   const look = ctx.stores.look
   const theme = useTheme()
@@ -66,7 +70,7 @@ export function AppearancePage(props: { ctx: SetupContext<typeof definition> }) 
   )
 
   const segment = <T extends string>(title: string, items: readonly T[], current: () => T, label: (item: T) => string, pick: (item: T) => void) => (
-    <div role="group" aria-label={title} data-slot="appearance-segment">
+    <div role="group" aria-label={title} data-slot="appearance-segment" data-quiet={title === ctx.t("theme.title") ? "themeSegment" : undefined}>
       <For each={items}>
         {(item) => (
           <button type="button" aria-pressed={current() === item} onClick={() => pick(item)}>
@@ -79,8 +83,13 @@ export function AppearancePage(props: { ctx: SetupContext<typeof definition> }) 
 
   return (
     <div data-component="quiet-appearance">
-      <div data-slot="appearance-controls">
-        <section data-slot="appearance-section">
+      <div data-slot="appearance-controls" data-quiet="leftColumn">
+        <Show when={props.intro}>
+          <div data-slot="appearance-intro" data-quiet="intro">
+            {props.intro}
+          </div>
+        </Show>
+        <section data-quiet="themeSection" data-slot="appearance-section">
           <h3>{ctx.t("theme.title")}</h3>
           {segment(
             ctx.t("theme.title"),
@@ -96,13 +105,13 @@ export function AppearancePage(props: { ctx: SetupContext<typeof definition> }) 
           </p>
         </section>
 
-        <section data-slot="appearance-section">
+        <section data-quiet="backgroundSection" data-slot="appearance-section">
           <h3>{ctx.t("background.title")}</h3>
           {segment(ctx.t("background.title"), modes, mode, (item) => ctx.t(`background.${item}`), pickMode)}
           <p data-slot="appearance-hint">{ctx.t(`background.hint.${mode()}`)}</p>
         </section>
 
-        <section data-slot="appearance-section" data-tight="">
+        <section data-quiet="accentSection" data-slot="appearance-section" data-tight="">
           <h3>{ctx.t("accent.title")}</h3>
           <div role="group" aria-label={ctx.t("accent.title")} data-slot="appearance-swatches">
             <For each={accents}>
@@ -135,14 +144,14 @@ export function AppearancePage(props: { ctx: SetupContext<typeof definition> }) 
           </p>
         </section>
 
-        <section data-slot="appearance-section" data-levels="">
+        <section data-quiet="levelsSection" data-slot="appearance-section" data-levels="">
           <h3>{ctx.t("levels.title")}</h3>
           {level("field", 0.6, 0.01, (value) => value.toFixed(2))}
           {level("density", 1, 0.05, (value) => `${Math.round(value * 100)}%`)}
           {level("creatureOpacity", 1, 0.02, (value) => `${Math.round(value * 100)}%`)}
         </section>
 
-        <div data-slot="appearance-reset">
+        <div data-slot="appearance-reset" data-quiet="resetRow">
           <button type="button" onClick={() => look.set({ ...defaults })}>
             {ctx.t("reset")}
           </button>
@@ -150,15 +159,15 @@ export function AppearancePage(props: { ctx: SetupContext<typeof definition> }) 
         </div>
       </div>
 
-      <section data-slot="appearance-preview">
+      <section data-slot="appearance-preview" data-quiet="previewSection">
         <h3 data-slot="visually-hidden">{ctx.t("preview.title")}</h3>
-        <div data-slot="appearance-stage">
+        <div data-slot="appearance-stage" data-quiet="previewBox">
           <Show when={look.value.enabled}>
             <FieldCanvas component="ambient-preview-field" options={() => fieldOptions(ctx)} />
           </Show>
           <div aria-hidden="true" data-slot="appearance-mini">
             <div data-slot="appearance-mini-heading">{ctx.t("preview.heading")}</div>
-            <div data-slot="appearance-mini-composer">
+            <div data-slot="appearance-mini-composer" data-quiet="previewCard">
               <div data-slot="appearance-mini-placeholder">{ctx.t("preview.placeholder")}</div>
               <div data-slot="appearance-mini-row">
                 <span>{ctx.t("preview.project")} ▾</span>

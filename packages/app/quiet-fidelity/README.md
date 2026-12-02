@@ -1,0 +1,46 @@
+# Quiet fidelity
+
+Measures the app against the Quiet mockups ("Molly: UI directions" canvas, screens 03, 06, 07, 09) instead of by eye.
+
+## What is here
+
+- `mockups/`: the artboards' sources and the live-background engine, as published on the canvas.
+- `.cache/support.js` (not committed): the canvas runtime the artboards load as `./support.js`. Save the Design
+  artifact type's `artifact-type/dc-runtime.js` there.
+- `boxes.mjs`: the key boxes per screen. `mock` is the selector in the artboard; the app tags the same element with
+  `data-quiet="<key>"`.
+- `capture-mockups.mjs`: renders every artboard in Chrome (reduced motion, seeded `Math.random`, both themes) and writes
+  `reference/<screen>.<theme>.json`. The window is 1440 wide; 06, 07 and 09 are taller than 900 and scroll as
+  documents, so their window is as tall as the document (1080, 1105, 997). The app is measured in the same window.
+- `compare.mjs`: the app side. Opens the Lab states of `src/quiet/shell.lab.tsx` and
+  `gui-plugins/src/ambient/appearance.lab.tsx` (the real components on the mockups' sample content), measures every
+  key box and fails when one is more than 4px off the artboard in x, y, width or height. Writes the delta table
+  (`out/deltas.md`), side-by-side images and diff overlays (`out/compare/`).
+- `behavior.mjs`: behavior of the components in a real browser (summaries toggle, approval answers, inspector).
+- `real.mjs`: the real route tree in the running desktop app (Electron over CDP): the Quiet shell replaces upstream's
+  chrome, the sizes that do not depend on content match, and another theme keeps upstream's shell.
+- `images.mjs`, `dump.mjs`, `prepare.mjs`: image helpers, an element-tree dump for tuning CSS, deterministic pages.
+
+## Running
+
+Chrome is used through `channel: "chrome"`; no browser download.
+
+```bash
+export PATH=~/.local/share/bun-1.4.4/node_modules/.bin:$PATH
+bun run --cwd packages/lab dev --port 6417 --strictPort &       # the Lab
+cd packages/app
+node quiet-fidelity/capture-mockups.mjs                          # reference boxes, when the mockups change
+LAB_URL=http://127.0.0.1:6417 bun run test:quiet                 # compare.mjs + behavior.mjs
+```
+
+The real-app check needs the desktop app with isolated directories and a debugging port:
+
+```bash
+ISO=$(mktemp -d); mkdir -p $ISO/{config,data,state,cache,userdata}
+XDG_CONFIG_HOME=$ISO/config XDG_DATA_HOME=$ISO/data XDG_STATE_HOME=$ISO/state XDG_CACHE_HOME=$ISO/cache \
+OPENCODE_CONFIG_DIR=$ISO/config/opencode OPENCODE_DISABLE_AUTOUPDATE=1 OPENCODE_DESKTOP_USER_DATA=$ISO/userdata \
+OPENCODE_DESKTOP_REMOTE_DEBUGGING_PORT=19333 OPENCODE_DESKTOP_ISOLATED_SERVER=0 bun run dev:desktop &
+CDP=http://127.0.0.1:19333 node quiet-fidelity/real.mjs
+```
+
+Stop the app and the Lab afterwards; the app's background service outlives its window.

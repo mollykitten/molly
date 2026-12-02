@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Quiet: start screen</title>
+<script src="./support.js"></script>
+<script src="./ascii-field.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>
+.qt{--bg:#141311;--panel:#1E1C19;--panel-2:#1A1816;--soft:#201E1B;--ask:#1C1B18;--card:#1B1916;--card-line:#2A2723;--card-wait:#211F1B;--card-wait-line:#3A3630;--seg:#1E1C19;--seg-on:#2B2824;--nav-btn:#1F1D1A;--sel:#22201C;--raise:#2B2824;--line:#2E2A26;--line-2:#2B2824;--line-3:#262320;--dash:#36322D;--dot:#2E2A26;--text:#EEE9E2;--text-2:#DDD7CD;--text-3:#C9C2B6;--muted:#A8A196;--ph:#958E83;--inv:#EEE9E2;--inv-t:#141311;--on-acc:#141311;--ok:#9FE3C1;--todo:#6B655C;--del:#E8A598;--del-t:#F0C4BA;--del-bg:rgba(232,165,152,0.07);--add-t:#CDEFDD;--add-bg:rgba(159,227,193,0.07);--warn:#F2C38B;--pill:rgba(30,28,25,0.8);--ring:rgba(159,227,193,0.35);--lift:0 24px 60px rgba(0,0,0,0.35), 0 0 0 1px rgba(159,227,193,0.04);--glow:0;--link:#9FE3C1;--link-h:#CFF3E0}
+.qt[data-th="light"]{--bg:#F6F3EE;--panel:#FFFFFF;--panel-2:#FFFFFF;--soft:#F8F5F0;--ask:#FFFFFF;--card:#FFFFFF;--card-line:#E4DED5;--card-wait:#FFFFFF;--card-wait-line:#C9C0B3;--seg:#ECE7DF;--seg-on:#FFFFFF;--nav-btn:#ECE7DF;--sel:#ECE7DF;--raise:#ECE7DF;--line:#E4DED5;--line-2:#E4DED5;--line-3:#E4DED5;--dash:#CFC7BB;--dot:#DCD5CA;--text:#1E1C19;--text-2:#37332C;--text-3:#4A453D;--muted:#6E675D;--ph:#756E63;--inv:#1E1C19;--inv-t:#F6F3EE;--on-acc:#FFFFFF;--ok:#247C50;--todo:#A39B8F;--del:#A63F2D;--del-t:#8A3322;--del-bg:rgba(168,64,46,0.07);--add-t:#1D5C40;--add-bg:rgba(36,124,80,0.08);--warn:#9A5C0C;--pill:rgba(255,255,255,0.85);--ring:rgba(36,124,80,0.4);--lift:0 18px 48px rgba(60,48,30,0.08), 0 0 0 1px rgba(30,28,25,0.03);--glow:0;--link:#247C50;--link-h:#1A5C3B}
+body{margin:0;background:#141311}
+body:has(.qt[data-th="light"]){background:#F6F3EE}
+a{color:#9FE3C1}a:hover{color:#CFF3E0}
+.qt a{color:var(--link)}.qt a:hover{color:var(--link-h)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+textarea::placeholder{color:var(--ph)}
+</style>
+</helmet>
+<div class="qt" data-th="{{theme}}" style="position: relative; width: 100%; min-height: 900px; box-sizing: border-box; background: var(--bg); color: var(--text); font-family: 'Inter', system-ui, sans-serif; font-size: 14px; line-height: 1.55; display: flex; flex-direction: column; overflow: hidden">
+<canvas id="q-field" aria-hidden="true" style="position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none"></canvas>
+
+<header style="position: relative; display: flex; align-items: center; gap: 16px; min-height: 40px; padding: 0 16px; font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--muted)">
+<div aria-hidden="true" style="display: flex; gap: 8px">
+<span style="width: 12px; height: 12px; border-radius: 50%; background: var(--dot)"></span>
+<span style="width: 12px; height: 12px; border-radius: 50%; background: var(--dot)"></span>
+<span style="width: 12px; height: 12px; border-radius: 50%; background: var(--dot)"></span>
+</div>
+<span style="flex: 1"></span>
+<span>molly</span>
+</header>
+
+<div style="position: relative; display: flex; flex-wrap: wrap; flex: 1 1 auto; align-items: stretch">
+
+<nav aria-label="Projects and sessions" style="flex: 1 1 244px; box-sizing: border-box; padding: 12px 14px 20px; display: flex; flex-direction: column; gap: 22px">
+<button type="button" style="display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--nav-btn); color: var(--text); font-family: 'Inter', sans-serif; font-size: 14px; font-weight: 500; cursor: pointer"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>New session</button>
+<div style="display: flex; flex-direction: column; gap: 2px">
+<div style="padding: 0 12px 6px; font-size: 12px; color: var(--muted)">Projects</div>
+<sc-for list="{{projects}}" as="p" hint-placeholder-count="4">
+<a href="#" style="display: flex; align-items: center; justify-content: space-between; min-height: 36px; padding: 0 12px; border-radius: 8px; color: var(--text-2); text-decoration: none"><span>{{p.name}}</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--muted)">{{p.n}}</span></a>
+</sc-for>
+</div>
+<div style="display: flex; flex-direction: column; gap: 2px">
+<div style="padding: 0 12px 6px; font-size: 12px; color: var(--muted)">Recent</div>
+<sc-for list="{{recent}}" as="r" hint-placeholder-count="5">
+<a href="#" style="display: block; min-height: 36px; line-height: 36px; padding: 0 12px; border-radius: 8px; color: var(--text-2); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{r}}</a>
+</sc-for>
+</div>
+</nav>
+
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; padding: 40px 32px 32px">
+<pre aria-hidden="true" style="margin: 0; font-family: 'JetBrains Mono', monospace; font-size: 11px; line-height: 13px; letter-spacing: 0; color: {{accent}}; opacity: 0.85; white-space: pre; user-select: none">{{mascot}}</pre>
+<h1 style="margin: 0; font-family: 'Inter', sans-serif; font-weight: 600; font-size: 40px; line-height: 1.1; letter-spacing: -0.035em; text-align: center">What are we doing <span style="color: {{accent}}">today?</span></h1>
+
+<div style="width: 100%; max-width: 720px; box-sizing: border-box; padding: 16px 16px 12px; border-radius: 20px; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--lift); display: flex; flex-direction: column; gap: 12px">
+<label class="sr" for="q-prompt">Message</label>
+<textarea id="q-prompt" rows="3" placeholder="Describe a task, or drop a file or screenshot…" style="width: 100%; box-sizing: border-box; resize: none; border: 0; outline: none; background: transparent; color: var(--text); font-family: 'Inter', sans-serif; font-size: 16px; line-height: 1.5; padding: 2px 4px"></textarea>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px">
+<button type="button" aria-label="Attach a file" style="width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--muted); cursor: pointer"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11l-8.5 8.5a5 5 0 01-7-7L14 4a3.5 3.5 0 015 5l-8.5 8.5a2 2 0 01-3-3L15 7"></path></svg></button>
+<button type="button" style="min-height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--text-2); font-family: inherit; font-size: 13px; cursor: pointer">sota-client ▾</button>
+<button type="button" style="min-height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--text-2); font-family: inherit; font-size: 13px; cursor: pointer">build ▾</button>
+<span style="flex: 1"></span>
+<button type="button" style="min-height: 36px; padding: 0 12px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); font-family: inherit; font-size: 13px; cursor: pointer">opus 5.5 ▾</button>
+<button type="button" aria-label="Send" style="width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 12px; background: {{accent}}; color: var(--on-acc); box-shadow: 0 0 calc(20px * var(--glow)) rgba(159,227,193,calc(0.3 * var(--glow))); cursor: pointer"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"></path><path d="M5 12l7-7 7 7"></path></svg></button>
+</div>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; max-width: 720px">
+<button type="button" style="min-height: 40px; padding: 0 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--pill); color: var(--text-2); font-family: inherit; font-size: 13px; cursor: pointer">↻ Continue: Android tunnel</button>
+<button type="button" style="min-height: 40px; padding: 0 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--pill); color: var(--text-2); font-family: inherit; font-size: 13px; cursor: pointer">Review MR !212</button>
+<button type="button" style="min-height: 40px; padding: 0 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--pill); color: var(--text-2); font-family: inherit; font-size: 13px; cursor: pointer">Triage Lumea tickets</button>
+</div>
+
+<div style="margin-top: 8px; font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: var(--muted); text-align: center">opencode 1.19 · 5 models ready · local kimi-k3.1-abliterated · 23 skills in memory</div>
+</main>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#9FE3C1","options":["#9FE3C1","#F2B8A0","#B9C4FF","#F4E3A1"]},"theme":{"editor":"enum","default":"dark","options":["dark","light"]},"creature":{"editor":"enum","default":"cats","options":["cats","whales","none"]},"field":{"editor":"range","default":0.12,"min":0,"max":0.6,"step":0.01},"density":{"editor":"range","default":0.45,"min":0,"max":1,"step":0.05},"creatureOpacity":{"editor":"range","default":0.42,"min":0,"max":1,"step":0.02},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  componentDidMount() {
+    const boot = () => {
+      if (!window.AsciiField) {
+        this._tries = (this._tries || 0) + 1;
+        if (this._tries < 40) this._bt = setTimeout(boot, 100);
+        else if (window.console) console.warn('[Quiet] ascii-field.js failed to load: live background is off');
+        return;
+      }
+      this.field = window.AsciiField.create({
+        canvas: () => { if (!this.cv || !this.cv.isConnected) this.cv = document.getElementById('q-field'); return this.cv; },
+        options: () => this.fieldOpts()
+      });
+      this.field.start();
+    };
+    boot();
+    const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!still) this._mt = setInterval(() => this.setState({ mtick: ((this.state && this.state.mtick) || 0) + 1 }), 140);
+  }
+  componentWillUnmount() {
+    if (this._mt) clearInterval(this._mt);
+    if (this._bt) clearTimeout(this._bt);
+    if (this.field) this.field.stop();
+  }
+  componentDidUpdate() {
+    if (this.field && this.field.reduce) this.field.draw();
+  }
+  fieldOpts() {
+    const p = this.props || {};
+    return {
+      creature: p.creature ?? 'cats',
+      theme: p.theme ?? 'dark',
+      accent: p.accent ?? '#9FE3C1',
+      field: p.field ?? 0.12,
+      density: p.density ?? 0.45,
+      creatureOpacity: p.creatureOpacity ?? 0.42,
+      font: '"JetBrains Mono", ui-monospace, monospace'
+    };
+  }
+  // Molly: a sitting cat drawn as a silhouette of flickering characters, like the live background.
+  mascotMask() {
+    if (this._mask) return this._mask;
+    const COLS = 38, ROWS = 23, CW = 6.6, CH = 13;
+    const cap = (px, py, ax, ay, bx, by, r) => {
+      const vx = bx - ax, vy = by - ay, l = vx * vx + vy * vy;
+      let k = l ? ((px - ax) * vx + (py - ay) * vy) / l : 0; k = k < 0 ? 0 : k > 1 ? 1 : k;
+      return Math.hypot(px - ax - vx * k, py - ay - vy * k) - r;
+    };
+    const tri = (px, py, a, b, c) => {
+      const s = (p, q, r) => (p[0] - r[0]) * (q[1] - r[1]) - (q[0] - r[0]) * (p[1] - r[1]);
+      const P = [px, py], d1 = s(P, a, b), d2 = s(P, b, c), d3 = s(P, c, a);
+      return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0));
+    };
+    const ell = (px, py, cx, cy, rx, ry) => ((px - cx) / rx) ** 2 + ((py - cy) / ry) ** 2 <= 1;
+    const cx = 120;
+    const m = [];
+    for (let r = 0; r < ROWS; r++) {
+      const row = [];
+      for (let c = 0; c < COLS; c++) {
+        const px = (c + 0.5) * CW, py = (r + 0.5) * CH;
+        let v = 0;
+        const body = ell(px, py, cx, 205, 70, 78) && py < 278;
+        const head = ell(px, py, cx, 92, 56, 46);
+        const earL = tri(px, py, [cx - 52, 78], [cx - 44, 14], [cx - 12, 52]);
+        const earR = tri(px, py, [cx + 52, 78], [cx + 44, 14], [cx + 12, 52]);
+        const tail = cap(px, py, cx + 40, 262, cx + 92, 238, 10) < 0 || cap(px, py, cx + 92, 236, cx + 104, 186, 9) < 0 || cap(px, py, cx + 104, 186, cx + 96, 158, 8) < 0;
+        if (body || head || earL || earR || tail) v = 1;
+        if (ell(px, py, cx - 22, 92, 9, 8) || ell(px, py, cx + 22, 92, 9, 8)) v = 0;      // eyes
+        if (body && Math.abs(px - cx) < 4 && py > 236) v = 0;                                // gap between the front paws
+        if (head && ell(px, py, cx, 112, 6, 6)) v = 2;                                       // nose, dimmer
+        row.push(v);
+      }
+      m.push(row);
+    }
+    this._mask = m;
+    return m;
+  }
+  mascot(tick) {
+    const GL = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+    const m = this.mascotMask();
+    if (!this._g) { this._g = m.map((row) => row.map(() => (Math.random() * GL.length) | 0)); }
+    if (tick !== this._gt) {
+      this._gt = tick;
+      for (const row of this._g) for (let i = 0; i < row.length; i++) if (Math.random() < 0.08) row[i] = (Math.random() * GL.length) | 0;
+    }
+    return m.map((row, r) => row.map((v, c) => v === 1 ? GL[this._g[r][c]] : v === 2 ? '·' : ' ').join('').replace(/\s+$/, '')).join('\n');
+  }
+  // Accent for the light theme: same hue, lightness lowered until contrast with the background and with white is ≥ 4.6.
+  readable(hex, theme) {
+    const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '').trim());
+    const n = m ? parseInt(m[1], 16) : 0x9FE3C1;
+    const c = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    const toHex = (a) => '#' + a.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('').toUpperCase();
+    if (theme !== 'light') return toHex(c);
+    const lin = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    const L = (a) => 0.2126 * lin(a[0]) + 0.7152 * lin(a[1]) + 0.0722 * lin(a[2]);
+    const cr = (a, b) => { const x = L(a), y = L(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+    const okc = (a) => cr(a, [246, 243, 238]) >= 4.6 && cr(a, [255, 255, 255]) >= 4.6;
+    if (okc(c)) return toHex(c);
+    const r = c[0] / 255, g = c[1] / 255, b = c[2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), dd = mx - mn;
+    let h = 0, s = 0; const l0 = (mx + mn) / 2;
+    if (dd > 0) { s = dd / (1 - Math.abs(2 * l0 - 1)); h = mx === r ? ((g - b) / dd) % 6 : mx === g ? (b - r) / dd + 2 : (r - g) / dd + 4; h *= 60; if (h < 0) h += 360; }
+    s = s < 0.08 ? s : Math.min(0.62, Math.max(0.42, s));
+    for (let l = Math.min(l0, 0.6); l > 0.05; l -= 0.005) {
+      const C = (1 - Math.abs(2 * l - 1)) * s, X = C * (1 - Math.abs((h / 60) % 2 - 1)), M = l - C / 2;
+      const q = h < 60 ? [C, X, 0] : h < 120 ? [X, C, 0] : h < 180 ? [0, C, X] : h < 240 ? [0, X, C] : h < 300 ? [X, 0, C] : [C, 0, X];
+      const k = q.map((v) => (v + M) * 255);
+      if (okc(k)) return toHex(k);
+    }
+    return '#1E1C19';
+  }
+  renderVals() {
+    const theme = this.props.theme ?? 'dark';
+    return {
+      theme,
+      mascot: this.mascot((this.state && this.state.mtick) || 0),
+      accent: theme === 'light' ? this.readable(this.props.accent ?? '#9FE3C1', theme) : (this.props.accent ?? '#9FE3C1'),
+      projects: [
+        { name: 'sota-client', n: '12' },
+        { name: 'kittencore', n: '7' },
+        { name: 'lumea-app', n: '9' },
+        { name: 'rkn-atlas', n: '3' }
+      ],
+      recent: [
+        'Tunnel drops on network switch',
+        'Review MR !212: split tunneling',
+        'sing-box 1.13 migration',
+        'Kimi abliterated: prompt test',
+        'Blocking atlas: new ASNs'
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,4 +1,4 @@
-import { Show, createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js"
+import { Show, createEffect, createMemo, createSignal, onCleanup, untrack, type JSX } from "solid-js"
 import { makeEventListener } from "@solid-primitives/event-listener"
 import { createMediaQuery } from "@solid-primitives/media"
 import { Badge } from "@opencode/ui/badge"
@@ -30,6 +30,8 @@ export function Composer(props: {
   borderUnderlay?: boolean
   readOnly?: boolean
   suggestionBoundary?: () => HTMLElement | undefined
+  /** molly: a control placed first in the toolbar's controls, e.g. the project chip of the Quiet start screen. */
+  leadControl?: JSX.Element
 }) {
   const dialog = useDialog()
   const command = useCommand()
@@ -75,6 +77,7 @@ export function Composer(props: {
         queueFirstLabel={language.t("session.queue.first")}
         exitShellKeybind={[formatKeybind("esc", language.t)]}
         suggestionBoundary={props.suggestionBoundary}
+        leadControl={props.leadControl}
         modelControl={
           <ComposerModelControl
             loading={props.model.model.loading}

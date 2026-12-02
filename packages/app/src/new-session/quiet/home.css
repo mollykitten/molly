@@ -1,0 +1,168 @@
+/* Screen 03 of the mockups. Values from Quiet.dc.html. */
+.q-root h1.q-hero {
+  margin: 0;
+  font-family: "Inter", sans-serif;
+  font-weight: 600;
+  font-size: 40px;
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+  text-align: center;
+  color: var(--text);
+}
+
+.q-root h1.q-hero > span {
+  color: var(--q-accent, var(--ok));
+}
+
+.q-root .q-home-composer {
+  width: 100%;
+  max-width: 720px;
+  flex: none;
+}
+
+.q-root .q-quick {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  max-width: 720px;
+  flex: none;
+}
+
+.q-root .q-quick button {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--pill);
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.q-root .q-status-line {
+  margin-top: 8px;
+  flex: none;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11.5px;
+  color: var(--muted);
+  text-align: center;
+}
+
+/* The composer card of the mockup: radius 20, 3 rows of 16px text, a 36px chip row, a 40px accent send button.
+   The composer is upstream's; only its look changes here. 158px in all: 2 + 16 + 76 + 12 + 40 + 12. */
+.q-root .q-home-composer [data-component="composer"] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 16px 12px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--panel);
+  box-shadow: var(--lift);
+}
+
+.q-root .q-home-composer [data-component="composer-scroll"] {
+  min-height: 76px;
+}
+
+.q-root .q-home-composer [data-component="composer-editor"],
+.q-root .q-home-composer [data-component="composer-scroll"] > .pointer-events-none {
+  padding: 2px 4px;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 400;
+  color: var(--text);
+}
+
+.q-root .q-home-composer [data-component="composer-scroll"] > .pointer-events-none {
+  color: var(--ph);
+}
+
+.q-root .q-home-composer div:has(> [data-slot="composer-controls"]) {
+  height: 40px;
+  padding: 0;
+  gap: 8px;
+}
+
+.q-root .q-home-composer [data-slot="composer-controls"] {
+  margin-inline: 0;
+}
+
+.q-root .q-home-composer [data-slot="composer-controls"] > div {
+  gap: 8px;
+}
+
+.q-root .q-home-composer [data-action="composer-attach"],
+.q-root .q-home-composer [data-slot="composer-controls"] button {
+  width: auto;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.q-root .q-home-composer [data-action="composer-attach"] {
+  width: 36px;
+  padding: 0;
+  color: var(--muted);
+}
+
+/* The model chip sits at the right, next to send, without a border. */
+.q-root .q-home-composer [data-slot="composer-controls"] > div > :nth-child(3) {
+  margin-inline-start: auto;
+}
+
+.q-root .q-home-composer [data-slot="composer-controls"] > div > :nth-child(3) button {
+  border-color: transparent;
+  color: var(--muted);
+}
+
+.q-root .q-home-composer .q-lead > div {
+  min-height: 0;
+  padding: 0;
+}
+
+.q-root .q-home-composer .q-lead > div > div:nth-child(2),
+.q-root .q-home-composer .q-lead [data-component="project-avatar-v2"],
+.q-root .q-home-composer .q-lead button svg {
+  display: none;
+}
+
+.q-root .q-home-composer .q-lead > div > div:first-child {
+  padding: 0;
+}
+
+.q-root .q-home-composer [data-action="composer-submit"] {
+  width: 40px;
+  height: 40px;
+  padding: 10px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--q-accent, var(--ok));
+  background-image: none;
+  box-shadow: none;
+  color: var(--on-acc);
+}
+
+.q-root .q-home-composer [data-action="composer-submit"] svg {
+  width: 18px;
+  height: 18px;
+}
+
+.q-root h1.q-hero {
+  font-optical-sizing: none;
+}
+
+.q-root .q-home-composer .q-lead button[data-action="prompt-project"]::after {
+  content: "▾";
+  font-size: 10px;
+  color: var(--muted);
+}
