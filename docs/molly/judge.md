@@ -8,8 +8,8 @@ The code lives in `packages/core/src/plugin/molly/` (plugin id `molly.judge`). T
 
 1. The session reaches idle with no background work of its own. The judge runs only if it applies to this session (see [Which sessions](#which-sessions)).
 2. If a `/goal` is active, the goal loop owns this round and the judge waits. When the goal settles, the judge checks the result.
-3. The judge runs every command in `.molly/verify.json` in the project directory.
-4. If a required command failed, timed out, could not start or was not run, the answer is "not done". No model is asked: the outcome is fixed by the facts, and the worker gets the failing output.
+3. If the repository has a `.molly/verify.json`, the judge checks that the user has approved that exact file (see [Approving a profile](#approving-a-profile)). If not, nothing runs and the answer is `needs_user`.
+4. Each command in the profile goes through the shell permission model first (see [How commands run](#how-commands-run)), then runs in the project directory. If a required command failed, timed out, was refused or was not run, the answer is "not done". No model is asked: the outcome is fixed by the facts, and the worker gets the failing output.
 5. Otherwise the judge asks the reviewer model, giving it a short digest (below), and parses its answer.
 6. The answer goes through the hard rules once more, then:
 
@@ -34,14 +34,16 @@ It does not see the worker's reasoning, tool calls or history. Everything in the
 
 ## Hard rules
 
-These hold whatever the reviewer says:
+These hold whatever the reviewer says, and the judge fails closed: anything it cannot establish ends as "needs the user", never as "done".
 
 - A required verify command that did not pass blocks "done".
-- If `.molly/verify.json` changed since the session's execution started, the answer is `needs_user`, and none of its commands is run: they are code nobody approved. A worker with edit rights could otherwise empty the profile or plant a command. The baseline is taken when an execution starts, so a profile the user edits between turns is fine. Once a change was caught the baseline is frozen, so later wakes (a subagent report, a background notice) cannot launder it. `/judge reset` accepts the files as they are.
-- `.molly/judge.json` is read as it stood when the execution started. A worker that rewrites it (`"mode":"off"`, a lower `maxRounds`) changes nothing for this session.
+- A profile the user has not approved is never run. A profile that changed since approval is never run either, whoever changed it.
 - A `.molly/verify.json` that is not valid is `needs_user`, never "no checks".
-- If no reviewer model can be reached or none gives a usable verdict, the answer is `needs_user` with "not independently verified". The judge never accepts work it could not review.
-- If the judge itself fails, the session goes idle unreviewed and the failure is logged. A broken judge must not break sessions.
+- If the starting state of the session's judge settings is unknown (the session was not started through a prompt the judge saw, or the baseline was lost), the answer is `needs_user` and the project's `.molly/judge.json` is ignored.
+- `.molly/judge.json` is read as it stood when the user last spoke. A worker that rewrites it (`"mode":"off"`, a lower `maxRounds`) changes nothing for this session.
+- With no verify profile, a `done` from a reviewer that shares the worker's model family is turned into `needs_user`: it is not a second opinion, and there are no checks to lean on.
+- If no reviewer model can be reached or none gives a usable verdict, the answer is `needs_user` with "not independently verified".
+- If the judge itself fails (an error in its own code, storage or reading the session), the session is parked and the worker is told to report to the user that the work is not independently verified. It does not go idle as accepted.
 
 ## The verify profile
 
@@ -65,7 +67,19 @@ These hold whatever the reviewer says:
 | `timeoutSec` | Defaults to 300, at most 1800. A command that runs longer counts as failed. |
 | `cwd` | A directory inside the project. Absolute paths and `..` are rejected. |
 
-At most 12 commands. Commands run in order, one at a time, with `CI=1` set. One review spends at most 20 minutes on them in total; a command left over when the budget runs out counts as "was not run". The environment holds the server's variables except names containing `key`, `token`, `secret`, `password`, `credential`, `auth` or `cookie`. The end of each command's output (the last 16 KB) is kept, and values that look like credentials are replaced with `[redacted]` before the output goes to a model or back to the worker. That is best effort, not a guarantee.
+At most 12 commands, run in order, one at a time.
+
+### Approving a profile
+
+A profile is code that came with the repository, so it is untrusted until the user approves it. `/judge trust` stores the SHA-256 of the current `.molly/verify.json`, keyed by the project's real path, in `$MOLLY_HOME/judge/trust.json`. Any change to the file, by anyone, makes it unapproved again. Until then the judge returns `needs_user`, listing the commands it would run, and the worker is told to ask the user to read them and run `/judge trust`. Only that command, typed by the user, writes the store. `/judge status` shows whether the current file is approved.
+
+The store is a plain file in `MOLLY_HOME`. A worker with permission to write outside the project could edit it, so keep `external_directory` writes on "ask".
+
+### How commands run
+
+Each command goes through the same shell permission model as the shell tool: the agent's and session's rules decide, a rule that asks prompts the user (the request shows on the parent for a subagent), and a denied command does not run and counts as "was not run". Unlike the shell tool, an approved profile still has the user's one-time approval behind it. molly has no command sandbox yet; when it has, verify commands should use it.
+
+`CI=1` is set. One review spends at most 20 minutes on commands in total; a command left over when the budget runs out counts as "was not run". The environment is the server's, minus any variable whose name contains `key`, `token`, `secret`, `password`, `credential`, `auth` or `cookie`. The working directory is resolved to a real path and must stay inside the project (so a symlink cannot lead out). The last 16 KB of each command's output is read; up to 4,000 characters of it go back to the worker and 1,500 to the reviewer, with values that look like credentials replaced by `[redacted]` first (`NAME=value`, JSON `"name": "value"`, `user:password@` in URLs, bearer tokens, common key prefixes). Redaction is best effort, not a guarantee.
 
 ### Proposing a profile
 
@@ -83,16 +97,16 @@ It never writes the file. Review the proposal, adjust it and save it yourself. A
 | `always` | Every session, including the interactive one you talk to. |
 | `off` | None. |
 
-A session can override this: `/judge on` and `/judge off`. `/judge reset` removes the override and the round count, and accepts the current `.molly/*.json` files as the new baseline. `/judge status` shows the mode, models, profile and the last verdict.
+A session can override this: `/judge on` and `/judge off`. `/judge reset` removes the override and the round count, and accepts the current `.molly/judge.json` as the new baseline. It does not approve a verify profile; only `/judge trust` does. `/judge status` shows the mode, models, profile (and whether it is approved) and the last verdict.
 
 There is no separate "sessions plugin" in molly yet, so "executor" is defined by the parent link and the agent's edit rights. When that flow exists it only needs to start child sessions to be covered.
 
 ## Choosing the reviewer model
 
-By default the judge uses an available model from a different family than the worker's. Families come from the model name (`kimi`, `glm`, `deepseek`, `anthropic`, `google`, `qwen`, `mistral`, `openai`…), then the provider's reported family, then the provider. Order of preference:
+By default the judge uses an available model from a different family than the worker's, **from the worker's own provider** (the digest goes to the reviewer's provider, so it should not go to one you did not choose for this work). Set `allowOtherProviders` (or `MOLLY_JUDGE_ANY_PROVIDER=1`) to let it look at every connected provider. Models named in `models` may belong to any provider. The log records the provider and model every digest is sent to. Families come from the model name (`kimi`, `glm`, `deepseek`, `anthropic`, `google`, `qwen`, `mistral`, `openai`…), then the provider's reported family, then the provider. Order of preference:
 
 1. models in `models`, in order, from another family;
-2. any other available model from another family, preferring cheap and capable lines: glm, deepseek, qwen, google, openai, anthropic, mistral, then kimi last because it is the expensive advisor;
+2. any other available model from another family (the worker's provider only, unless `allowOtherProviders`), preferring cheap and capable lines: glm, deepseek, qwen, google, openai, anthropic, mistral, then kimi last because it is the expensive advisor;
 3. a model of the worker's own family, but not the worker itself, marked as less independent;
 4. the worker's own model, as a last resort, so a review still happens.
 
@@ -104,11 +118,11 @@ With `lutheos` models, a Kimi worker is judged by GLM, then DeepSeek Flash. A GL
 
 Later layers win: defaults, the global file, the project file, then environment variables.
 
-- Global: `$XDG_CONFIG_HOME/molly/judge.json` (or `~/.config/molly/judge.json`). This is not OpenCode's config directory.
-- Project: `.molly/judge.json`.
+- Global: `$MOLLY_HOME/judge/settings.json`. `MOLLY_HOME` defaults to `~/.molly`. It is never OpenCode's config directory.
+- Project: `.molly/judge.json`, read as it stood when the user last spoke.
 
 ```json
-{ "mode": "executors", "models": ["lutheos/glm-5.3", "lutheos/deepseek-4.1-flash"], "maxRounds": 3 }
+{ "mode": "executors", "models": ["lutheos/glm-5.3", "lutheos/deepseek-4.1-flash"], "maxRounds": 3, "allowOtherProviders": false }
 ```
 
 | Setting | Environment | Default |
@@ -116,6 +130,7 @@ Later layers win: defaults, the global file, the project file, then environment 
 | `mode` | `MOLLY_JUDGE` (`off`, `executors`, `always`) | `executors` |
 | `models` (`provider/model`) | `MOLLY_JUDGE_MODELS` (comma-separated) | none: automatic |
 | `maxRounds` (1–10) | `MOLLY_JUDGE_MAX_ROUNDS` | 3 |
+| `allowOtherProviders` | `MOLLY_JUDGE_ANY_PROVIDER` (`1`/`0`) | `false` |
 
 A file that is not valid JSON of this shape is ignored with a warning in the log, never half-applied. Models that are not available are skipped.
 
@@ -125,9 +140,10 @@ The goal plugin keeps its own reviewer on the worker's model, unchanged. For a s
 
 ## Limits worth knowing
 
-- Verify commands run on the host with the user's permissions and without going through the permission prompts. A profile is code: review it as such, especially in a repository you cloned. A profile that changed during a session is never run.
-- The digest goes to the reviewer model's provider: the goal, the names of changed files, the worker's last message and the output of failed commands. With automatic choice that can be any provider you have connected, not only the one the worker uses. Put the models you accept in `models` (and set `mode` to `off` for repositories that must not leave your provider) if that matters.
-- Review runs on the timer of the session going idle, so a subagent's parent waits for the verify suite to finish.
-- The judge checks every time the session goes idle, so a long verify suite runs once per finished turn. Keep required commands to what you would insist on before merging.
-- The change summary is git-only. Other version control gets a note that the change cannot be listed.
-- The tamper check hashes `.molly/verify.json` only. It does not stop a worker from weakening the project's own test scripts that a command calls.
+- Trust covers `.molly/verify.json`, not what its commands call. An approved `bun run typecheck` runs whatever the `typecheck` script in `package.json` says today, and a worker can edit that script. The checks prove what the repository's own scripts prove; review changes to them like any other change.
+- The digest goes to the reviewer model's provider: the goal, the names of changed files, the worker's last message and the output of failed commands. By default that is the worker's provider. Use `models` to name a reviewer elsewhere, or set `mode` to `off` for repositories that must not leave your provider.
+- The judge checks every time the session goes idle, so a long verify suite runs once per finished turn, and a subagent's parent waits for it. Keep required commands to what you would insist on before merging.
+- The change summary is git-only and lists names and counts, not the diff. Other version control gets a note that the change cannot be listed.
+- After compaction the first user message may no longer be in the session context; the judge then says the goal could not be found.
+- A session's first prompt must pass through the judge's prompt hook to set its baseline. Sessions that existed before the judge was loaded get `needs_user` once, until `/judge reset`.
+- `/judge status` and `/judge init` print their text as a command error, which some clients show as a failure.

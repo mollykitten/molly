@@ -12,13 +12,13 @@ The set lives in one place: `packages/schema/src/config/molly-flags.ts`, with a 
 | `full_codemode` | Code Mode: one script calls several tools instead of one call per step. |
 | `codemode_agents` | `agent()` and `llm()` inside Code Mode scripts, for fan-out to subagents. Needs `full_codemode`. |
 | `compaction_jobs` | Subagents and running background jobs are listed in compaction checkpoints. |
-| `project_overlay` | A personal config directory per project, read like an extra `.opencode` directory. |
 | `artifacts` | Artifacts the agent produces for the user. |
 
 ## Left to upstream's default
 
 | Flag | Why |
 | --- | --- |
+| `project_overlay` | While molly is not rebranded it would read the installed OpenCode's `~/.config/opencode/project/<id>/`. Turn it on once molly has its own data directory. |
 | `home_memory` | molly builds its own self-learning. Upstream's shared global memory workspace would compete with it. It stays off in releases and can still be turned on with `experimental.home_memory`. |
 
 Every other flag keeps upstream's default. That includes `opencode_api`, which is `localOnly` and stays unavailable in releases whatever the config says.
@@ -45,7 +45,9 @@ The option descriptions in the config schema still say "defaults to on in local 
 
 ## Escape hatch
 
-`MOLLY_FLAG_DEFAULTS=0` turns molly's defaults off and gives upstream's back. Upstream's own tests run with it set (`packages/core/script/test.ts`), because they assert the release defaults.
+`MOLLY_FLAG_DEFAULTS=0` (or `false`, `off`, `no`) turns molly's defaults off and gives upstream's back. Upstream's own tests run with it set in `packages/core/script/test.ts`, because they assert the release defaults, so run them with `bun run test`, not a bare `bun test`, in `packages/core`. `experimental.all_flags: false` does not turn molly's defaults off: it only falls through.
+
+Two things worth knowing about the set: `full_codemode` is described upstream as work in progress, and `sqlite_fts` builds a full-text index of every session in the database in the background and keeps it after the flag is turned off.
 
 ## Changing the set
 
@@ -56,7 +58,7 @@ Edit `releaseDefaults` in `packages/schema/src/config/molly-flags.ts`, with a on
 The server logs the flags that are on at startup:
 
 ```
-molly flags on: artifacts, codemode_agents, compaction_jobs, full_codemode, project_overlay, sqlite_fts
+molly flags on: artifacts, codemode_agents, compaction_jobs, full_codemode, sqlite_fts
 ```
 
 `GET /api/experimental/flag` reports only the flags clients adapt their UI to (today `full_codemode`).
