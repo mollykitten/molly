@@ -68,7 +68,6 @@ export function QuietMain(props: { children: JSX.Element }) {
           <Suspense>{props.children}</Suspense>
         </PluginServerCover>
       </QuietShell>
-      <PluginSlot at="window.bottom" input={{}} />
     </QuietLayoutContext.Provider>
   )
 }

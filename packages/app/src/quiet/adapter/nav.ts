@@ -44,8 +44,17 @@ export function createNewDraft() {
     return { server: ServerConnection.key(conn), directory: project.worktree }
   }
 
-  const open = (found: { server: ServerConnection.Key; directory: string }) =>
+  // `reuse` goes back to a draft already open in that project instead of adding another: the redirect from `/` runs on
+  // every visit to it, and Back must not pile up empty drafts.
+  const open = (found: { server: ServerConnection.Key; directory: string }, reuse = false) => {
+    const existing = reuse
+      ? tabs.visible.find((tab) => tab.type === "draft" && tab.server === found.server && tab.directory === found.directory)
+      : undefined
+
+    if (existing) return tabs.select(existing)
+
     void tabs.newDraft({ ...found, draftID: uuid() }, "")
+  }
 
   return Object.assign(
     (projectKey?: string) => {

@@ -18,7 +18,7 @@ export function QuietHomeRedirect(props: { fallback: JSX.Element }) {
     const found = newDraft.target()
 
     if (!found) return
-    untrack(() => newDraft.open(found))
+    untrack(() => newDraft.open(found, true))
     setState("opened")
   })
 
