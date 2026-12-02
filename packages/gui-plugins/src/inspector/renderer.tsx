@@ -1,5 +1,6 @@
 import { createMemo, createSignal, onCleanup, Show } from "solid-js"
 import { debounce } from "@solid-primitives/scheduled"
+import { Sandbox } from "@opencode/plugin-molly-sandbox/rpc"
 import { Team } from "@opencode/plugin-team/rpc"
 import { Command, createKeyed, createLatest, Panel, Slot, Style, type MountedSession, type Plugin } from "@opencode/plugin/gui"
 import { Changes } from "@opencode/plugin/gui/review"
@@ -12,6 +13,9 @@ import type definition from "./index"
 
 /** Folds a burst of team events into one re-read. */
 const REFRESH_MS = 250
+
+/** How often the header asks the sandbox plugin again: its mode lives in a file the plugin re-reads on every command. */
+const SANDBOX_POLL_MS = 15_000
 
 /** The Team tab of the team plugin: the Details link of the section opens it. */
 const TEAM_TAB = "team:main"
@@ -89,14 +93,39 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     run: () => ctx.stores.dev.update((draft) => void (draft.mock = !draft.mock)),
   }))
 
+  // The sandbox plugin's resolved mode for this session's agent. Absent while loading, or when the plugin is not loaded.
+  const Header = (props: { session: MountedSession }) => {
+    const [tick, setTick] = createSignal(0)
+    const timer = setInterval(() => setTick((count) => count + 1), SANDBOX_POLL_MS)
+    onCleanup(() => clearInterval(timer))
+
+    const sandbox = createLatest(
+      () => ({ server: props.session.server, directory: props.session.directory, sessionID: props.session.id, tick: tick() }),
+      (key, signal) =>
+        key.server.client.rpc(Sandbox.Definition).status({ sessionID: key.sessionID }, { location: { directory: key.directory }, signal }),
+    )
+
+    const header = createMemo(
+      (): SessionChrome => {
+        if (mock()) return sampleChrome
+
+        const latest = sandbox.latest
+
+        return latest ? { sandbox: latest.mode === "off" ? "off" : "on" } : {}
+      },
+    )
+
+    return (
+      <Show when={header().sandbox || header().checks}>
+        <HeaderStatus t={ctx.t} chrome={header()} />
+      </Show>
+    )
+  }
+
   ctx.add(Slot, {
     at: "session.header",
     order: 30,
-    render: (input) => (
-      <Show when={chrome([]).sandbox || chrome([]).checks}>
-        <HeaderStatus t={ctx.t} chrome={chrome([])} />
-      </Show>
-    ),
+    render: (input) => <Header session={input.session} />,
   })
 
   const panel: Panel = {
