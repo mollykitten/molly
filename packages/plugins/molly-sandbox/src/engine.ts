@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
-import { existsSync, readFileSync, statSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { globMatch, load, resolve, strictest, type Config, type Mode, type Resolved } from "./config.js"
@@ -234,6 +234,20 @@ export function createEngine(deps: Deps) {
     const under = (variable: string, fallback: string, name: string) =>
       path.join(env[variable] || path.join(home, fallback), name)
 
+    // File names depend on the channel the CLI was built for: `service.json` and `opencode.db` for releases,
+    // `service-<channel>.json` and `opencode-<channel>.db` (with `-wal` and `-shm`) for a branch build, and `OPENCODE_DB`
+    // can name the database anywhere. List what is there instead of guessing the names.
+    const listed = (dir: string, pattern: RegExp) => {
+      try {
+        return readdirSync(dir)
+          .filter((name) => pattern.test(name))
+          .map((name) => path.join(dir, name))
+      } catch {
+        return []
+      }
+    }
+    const database = env.OPENCODE_DB && path.isAbsolute(env.OPENCODE_DB) ? [env.OPENCODE_DB] : []
+
     return [
       // All of MOLLY_HOME (memory, decisions, config): commands have no business reading it, and the plugin's own
       // files stay in reach of the harness, which is not sandboxed.
@@ -245,11 +259,14 @@ export function createEngine(deps: Deps) {
         return [
           // The credential database and auth file, not the directory: worktrees and shell output live under it.
           ...["opencode.db", "opencode.db-wal", "opencode.db-shm", "auth.json"].map((file) => path.join(dataDir, file)),
+          ...listed(dataDir, /^opencode(-.+)?\.db(-wal|-shm)?$/),
           under("XDG_STATE_HOME", ".local/state", name),
           // `service.json` here holds the server password when a port or password was configured.
           ...["service.json", "secrets", "opencode.json", "opencode.jsonc"].map((file) => path.join(configDir, file)),
+          ...listed(configDir, /^service(-.+)?\.json$/),
         ]
       }),
+      ...database.flatMap((file) => [file, `${file}-wal`, `${file}-shm`]),
       ...(env.OPENCODE_CONFIG_DIR ? [path.join(env.OPENCODE_CONFIG_DIR, "secrets")] : []),
     ]
   }

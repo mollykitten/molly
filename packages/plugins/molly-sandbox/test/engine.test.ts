@@ -682,11 +682,51 @@ describe("toolAfter", () => {
 })
 
 describe("molly's own directories", () => {
-  test("credential paths cover the opencode and the molly directory names, and service.json", async () => {
-    const { engine, home } = setup(
+  /** The Seatbelt profile the wrapper of a wrapped command points at. */
+  const profileOf = (shell: string) => readFileSync(/-f '([^']+)'/.exec(readFileSync(shell, "utf8"))![1], "utf8")
+
+  test("the profile denies the secrets of every directory name, for any channel's file names", () => {
+    const { engine, root, home } = setup(
       {},
-      { env: { MOLLY_HOME: "", PATH: process.env.PATH, OPENCODE_DIR_NAME: "molly" } },
+      {
+        env: {
+          MOLLY_HOME: "",
+          PATH: process.env.PATH,
+          OPENCODE_DIR_NAME: "foo",
+          OPENCODE_DB: path.join(home0(), "elsewhere", "custom.db"),
+        },
+      },
     )
+    const dirs = {
+      data: path.join(home, ".local/share/foo"),
+      config: path.join(home, ".config/foo"),
+      state: path.join(home, ".local/state/foo"),
+    }
+    for (const dir of [dirs.data, dirs.config, dirs.state]) mkdirSync(dir, { recursive: true })
+    // The file names of a branch build, which no default list can know.
+    for (const file of ["opencode-molly-release.db", "opencode-molly-release.db-wal"])
+      writeFileSync(path.join(dirs.data, file), "")
+    writeFileSync(path.join(dirs.config, "service-molly-release.json"), "{}")
+    engine.toolBefore(call("c1", "ls"))
+    const inv = { command: "ls", cwd: root, timeout: 0, shell: "/bin/zsh", env: { PATH: process.env.PATH } }
+    engine.shellCreate(inv)
+    const profile = profileOf(inv.shell)
+
+    for (const denied of [
+      path.join(dirs.data, "opencode-molly-release.db"),
+      path.join(dirs.data, "opencode-molly-release.db-wal"),
+      path.join(dirs.data, "auth.json"),
+      path.join(dirs.config, "service-molly-release.json"),
+      path.join(dirs.config, "service.json"),
+      dirs.state,
+      path.join(home0(), "elsewhere", "custom.db"),
+      path.join(home, ".local/share/opencode/auth.json"),
+    ])
+      expect(profile, denied).toContain(`(deny file-read* (subpath "${realpathOrSelf(denied)}"))`)
+  })
+
+  test("credential paths cover the opencode and the molly directory names", async () => {
+    const { engine, home } = setup({}, { env: { MOLLY_HOME: "", PATH: process.env.PATH, OPENCODE_DIR_NAME: "molly" } })
     const denied = [
       path.join(home, ".local/share/molly/auth.json"),
       path.join(home, ".local/state/molly/service.json"),
@@ -702,6 +742,28 @@ describe("molly's own directories", () => {
     }
   })
 })
+
+function home0() {
+  return realpathSync(os.tmpdir())
+}
+
+function realpathOrSelf(file: string) {
+  try {
+    return realpathSync(file)
+  } catch {
+    // The profile uses the real path of the longest existing prefix.
+    let current = file
+    const rest: string[] = []
+    for (;;) {
+      try {
+        return path.join(realpathSync(current), ...rest.reverse())
+      } catch {
+        rest.push(path.basename(current))
+        current = path.dirname(current)
+      }
+    }
+  }
+}
 
 describe("status", () => {
   test("reports the mode and network of the agent, with the agent's override over the top level", () => {

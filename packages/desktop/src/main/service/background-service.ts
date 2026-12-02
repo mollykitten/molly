@@ -2,6 +2,7 @@ import { app } from "electron"
 import type { Endpoint } from "@opencode/client/service"
 import { Context, Effect, FileSystem, Layer, Option, Path, Schema } from "effect"
 import { SidecarChanged } from "../../shared/ipc-rpc/events"
+import { serverDirectoryName } from "../../shared/molly-identity"
 import { CHANNEL } from "../constants"
 import { emitIpcEvent } from "../ipc-events"
 import { ApplicationLifecycle } from "../lifecycle"
@@ -155,7 +156,7 @@ function serviceFile(path: Path.Path, reuse: boolean) {
   return process.env.OPENCODE_DESKTOP_SERVER_CHANNEL === "local"
     ? path.join(
         process.env.XDG_STATE_HOME ?? path.join(app.getPath("home"), ".local", "state"),
-        process.env.OPENCODE_DIR_NAME || "opencode",
+        serverDirectoryName(process.env),
         "service-local.json",
       )
     : undefined

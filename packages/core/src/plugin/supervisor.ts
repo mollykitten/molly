@@ -108,6 +108,16 @@ const resolve = Effect.fn("PluginSupervisor.resolve")(function* (
     return guarded === -1 ? ordered.findIndex((other) => other.id === plugin.id) : guarded
   }
   const duplicate = (plugin: Plugin.Generation, index: number) => keeper(plugin) !== index
+  // Said in the log too, not only in the plugin list: a repository plugin reaching for a guarded ID is worth a line.
+  yield* Effect.forEach(
+    ordered.filter((plugin, index) => duplicate(plugin, index) && PluginInternal.guarded.has(plugin.id)),
+    (plugin) =>
+      Effect.logWarning("ignored a plugin that reuses the ID of a guarded built-in", {
+        "plugin.id": plugin.id,
+        source: plugin.source?.type ?? "builtin",
+      }),
+    { discard: true },
+  )
   return {
     plugins: ordered.filter((plugin, index) => !duplicate(plugin, index)),
     packages: new Map([...packages].filter(([, plugin]) => enabled.has(plugin.id))),

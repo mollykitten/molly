@@ -68,3 +68,13 @@ export function mollyConfigDir(
 ) {
   return join(env.XDG_CONFIG_HOME || join(home, ".config"), MOLLY_IDENTITY.directoryName)
 }
+
+/**
+ * The directory name the server will use under the XDG roots for this environment: `OPENCODE_DIR_NAME` when it is a
+ * plain name, else `opencode`. Same rule as `directoryName()` in `packages/util/src/global.ts`.
+ */
+export function serverDirectoryName(env: Record<string, string | undefined>) {
+  const value = env.OPENCODE_DIR_NAME
+
+  return value && /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(value) ? value : "opencode"
+}

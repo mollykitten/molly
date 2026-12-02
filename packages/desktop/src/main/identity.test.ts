@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import path from "node:path"
 import { isCollidingDevShortcut, resolveIdentity } from "./identity"
-import { MOLLY_IDENTITY, mollyConfigDir, mollyServiceEnv } from "../shared/molly-identity"
+import { MOLLY_IDENTITY, mollyConfigDir, mollyServiceEnv, serverDirectoryName } from "../shared/molly-identity"
 
 test.each([
   {
@@ -112,4 +112,11 @@ test("the config directory follows the user's XDG_CONFIG_HOME, as the server's d
 test("the managed service never shares OpenCode's port", () => {
   expect([49374, 49375]).not.toContain(MOLLY_IDENTITY.servicePort)
   expect(MOLLY_IDENTITY.servicePort).toBeLessThan(49152)
+})
+
+test("the server's directory name is a plain name or opencode, the same rule as the server's", () => {
+  expect(serverDirectoryName({})).toBe("opencode")
+  expect(serverDirectoryName({ OPENCODE_DIR_NAME: "molly" })).toBe("molly")
+
+  for (const value of ["", "..", ".", "../x", "a/b", ".hidden"]) expect(serverDirectoryName({ OPENCODE_DIR_NAME: value })).toBe("opencode")
 })

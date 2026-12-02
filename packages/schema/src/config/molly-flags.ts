@@ -28,7 +28,7 @@ export const releaseDefaults = {
 /** Flags molly decided to leave to upstream's default, with the reason. Kept so a reader does not have to guess. */
 export const leftOff = {
   project_overlay:
-    "While molly is not rebranded it would read the installed OpenCode's ~/.config/opencode/project/<id>/. Turn it on once molly has its own data directory.",
+    "Reads a per-project overlay from the user's config directory. Molly now has its own directories in the packaged app, so it would no longer read an installed OpenCode's, but 0.1 keeps it off until the overlay itself is reviewed.",
   home_memory: "molly builds its own self-learning; upstream's shared global memory workspace would compete with it.",
 } as const satisfies Partial<Record<Key, string>>
 
