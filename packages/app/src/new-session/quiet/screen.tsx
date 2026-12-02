@@ -1,0 +1,49 @@
+import { Show, type JSX } from "solid-js"
+import { Composer } from "@/composer/composer"
+import { ComposerDropzone } from "@/composer/dropzone"
+import type { ComposerModel } from "@/composer/model"
+import { useProviders } from "@/providers/catalog/providers"
+import { useLanguage } from "@/runtime/i18n/language"
+import { usePlatform } from "@/runtime/platform/platform"
+import { useWorkspaceLocation } from "@/workspaces/location"
+import { QuietHome, type QuietQuickAction } from "./home"
+
+/** The start screen on real data: the real composer in the Quiet card, the project chip in its toolbar. */
+export function QuietNewSession(props: {
+  composer: ComposerModel
+  /** The project, worktree and branch chips; rendered first in the composer's toolbar. */
+  location: () => JSX.Element
+  /** Shown when there is no project yet. */
+  addProject?: JSX.Element
+  quickActions?: readonly QuietQuickAction[]
+  /** Replaces the status line's parts (fixtures). */
+  status?: readonly string[]
+}) {
+  const language = useLanguage()
+  const platform = usePlatform()
+  const sdk = useWorkspaceLocation()
+  const providers = useProviders(() => sdk().directory)
+
+  const models = () =>
+    providers.connected().reduce((total, provider) => total + Object.keys(provider.models).length, 0)
+
+  const status = () => [
+    ...(platform.version ? [language.t("new-session.status.version", { version: platform.version })] : []),
+    ...(providers.ready() && models() > 0 ? [language.plural("new-session.status.models", models())] : []),
+  ]
+
+  return (
+    <>
+      <ComposerDropzone
+        active={props.composer.state.drag === "active"}
+        input={props.composer.model.selection.current()?.capabilities.input}
+      />
+      <QuietHome
+        composer={<Composer model={props.composer} leadControl={<div class="q-lead">{props.location()}</div>} />}
+        quickActions={props.quickActions ?? []}
+        status={props.status ?? status()}
+      />
+      <Show when={props.addProject}>{(add) => add()}</Show>
+    </>
+  )
+}

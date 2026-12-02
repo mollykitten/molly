@@ -1,0 +1,350 @@
+/* The Quiet shell, every number taken from the mockups' markup (Quiet.dc.html, QuietSession.dc.html,
+ * QuietInspector.dc.html, QuietAppearance.dc.html). Per-screen values are real differences between the artboards. */
+
+.q-root[data-screen="home"],
+.q-root[data-screen="settings"] {
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.q-root[data-screen="session"],
+.q-root[data-screen="focus"] {
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.q-root {
+  --q-nav-w: 264px;
+}
+
+.q-root[data-screen="session"] {
+  --q-nav-w: 238px;
+}
+
+.q-root[data-screen="focus"] {
+  --q-nav-w: 60px;
+}
+
+.q-root[data-screen="settings"] {
+  --q-nav-w: 220px;
+}
+
+.q-root .q-muted {
+  color: var(--muted);
+}
+
+.q-root .q-grow {
+  flex: 1;
+}
+
+.q-root .q-ellipsis {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* top bar */
+
+.q-topbar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 0 16px;
+  font-size: 13px;
+  color: var(--muted);
+  flex: none;
+}
+
+.q-root[data-screen="home"] .q-topbar {
+  gap: 16px;
+  min-height: 40px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12px;
+}
+
+.q-root[data-screen="settings"] .q-topbar {
+  gap: 16px;
+}
+
+.q-window {
+  display: flex;
+  gap: 8px;
+  width: 52px;
+  flex: none;
+}
+
+.q-window > span {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--dot);
+}
+
+.q-topbar-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: center;
+  color: var(--text-2);
+}
+
+.q-topbar-end {
+  width: 52px;
+  flex: none;
+}
+
+.q-topbar-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+}
+
+.q-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+
+.q-status--sandbox {
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.q-status--ok {
+  color: var(--ok);
+}
+
+.q-segment {
+  display: flex;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--seg);
+}
+
+.q-segment button {
+  min-height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.q-segment button[aria-pressed="true"] {
+  background: var(--seg-on);
+  color: var(--text);
+}
+
+.q-icon-button {
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.q-icon-button[aria-pressed="true"] {
+  background: var(--seg);
+  color: var(--text);
+}
+
+/* body */
+
+.q-body {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  align-items: stretch;
+}
+
+.q-main {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+.q-root[data-screen="home"] .q-main {
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+  padding: 40px 32px 32px;
+}
+
+.q-root[data-screen="session"] .q-main,
+.q-root[data-screen="focus"] .q-main {
+  padding: 16px 32px 24px;
+}
+
+.q-root[data-screen="settings"] .q-main {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  align-content: flex-start;
+  gap: 40px 48px;
+  padding: 20px 32px 40px;
+}
+
+/* navigation */
+
+.q-nav {
+  flex: 0 0 var(--q-nav-w);
+  width: var(--q-nav-w);
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+.q-nav--home {
+  padding: 12px 14px 20px;
+  gap: 22px;
+}
+
+.q-nav--groups {
+  padding: 8px 14px 20px;
+  gap: 20px;
+  font-size: 14px;
+}
+
+.q-nav--settings {
+  padding: 8px 14px 20px;
+  gap: 2px;
+  font-size: 14px;
+}
+
+.q-nav--rail {
+  padding: 8px;
+  align-items: center;
+  gap: 6px;
+}
+
+.q-new {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--nav-btn);
+  color: var(--text);
+  font-family: "Inter", sans-serif;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  flex: none;
+}
+
+.q-nav--groups .q-new {
+  font-family: inherit;
+}
+
+.q-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: none;
+}
+
+.q-nav-label {
+  padding: 0 12px 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.q-root a.q-nav-row {
+  color: var(--text-2);
+  text-decoration: none;
+  border-radius: 8px;
+  padding: 0 12px;
+}
+
+.q-nav-row--project {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 36px;
+}
+
+.q-nav-count {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.q-nav-row--recent {
+  display: block;
+  min-height: 36px;
+  line-height: 36px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.q-nav-row--session {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 38px;
+}
+
+.q-nav-row--setting {
+  display: flex;
+  align-items: center;
+  min-height: 38px;
+}
+
+.q-root a.q-nav-row--active {
+  background: var(--sel);
+  color: var(--text);
+}
+
+.q-dot {
+  flex: 0 0 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.q-dot[data-mark="active"] {
+  background: var(--q-accent, var(--ok));
+}
+
+.q-dot[data-mark="waiting"] {
+  border: 1px solid var(--warn);
+}
+
+.q-rail-button {
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  flex: none;
+}
+
+.q-rail-button--on {
+  background: var(--nav-btn);
+  color: var(--text);
+}
