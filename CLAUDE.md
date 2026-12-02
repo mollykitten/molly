@@ -1,0 +1,138 @@
+# molly
+
+molly is a desktop agent harness. It is a full fork of [OpenCode](https://github.com/anomalyco/opencode) (MIT, formerly `sst/opencode`): both the server and the desktop app. The repository is private (`mollykitten/molly`) and is a standalone repo, not a GitHub fork, because a fork of a public repo cannot be private.
+
+## Goals
+
+1. Claude-like system prompts.
+2. Self-learning.
+3. Mixture of Agents mode: a "brain" agent plus roles `scout`, `researcher`, `implementer`, `verifier`, `code-reviewer` and an advisor backed by Kimi.
+4. Later: a native UI in the "Тишина" ("Silence") style.
+
+**English first.** Code, comments, commit messages, documentation, prompts and UI strings are all in English from day one. Russian arrives later through i18n, so never hardcode user-visible strings; follow the i18n rules in `packages/desktop/AGENTS.md`.
+
+**Not rebranded yet.** Package names (`@opencode/*`), the `opencode` binary, app identifiers and URLs are still upstream's. Do not rename them until the rebranding step is planned; it would make every upstream merge painful.
+
+## Repository layout (essentials)
+
+Bun workspace monorepo (`packages/*`, `packages/plugins/*`, `packages/data/*`, `services/*`), TypeScript on [Effect](https://effect.website).
+
+- `packages/schema`: shared wire and storage contracts
+- `packages/core`: domain behavior and persistence (sessions, agents, tools, providers)
+- `packages/protocol`: public HTTP API definitions (`HttpApi` groups, e.g. `groups/server.ts`)
+- `packages/server`: HTTP server and runtime composition
+- `packages/client`: generated TypeScript client (never edit by hand; run `bun run generate` in `packages/client` after changing Protocol or Server API)
+- `packages/cli`: CLI entrypoint, service lifecycle, binary build (`script/build.ts`)
+- `packages/tui`: terminal UI
+- `packages/app`: shared web UI (Solid); `packages/ui`, `packages/session-ui`, `packages/theme`: UI building blocks
+- `packages/desktop`: Electron desktop app
+- `packages/plugin`, `packages/gui-plugins`: plugin API and built-in GUI plugins
+- `packages/cli-rs`: Rust CLI work
+- Dependency direction: Schema → Core and Protocol → Server. Client may depend on Schema and Protocol, never on Core or Server.
+
+Upstream's own rules live in `AGENTS.md` (style guide, testing, session core, plugin loading) and in nearby per-package `AGENTS.md` files. They still apply to molly code unless this file says otherwise.
+
+## Build, run, test
+
+Verified on macOS arm64, 2026-12-02. Commands run from the repository root unless stated.
+
+### Toolchain
+
+- `package.json` pins `packageManager: bun@1.4.4`, and the CLI build and the husky `pre-push` hook **fail on any bun older than `^1.4.4`**. `bun install` itself works on 1.3.9 but rewrites `bun.lock`; don't commit that.
+- Without touching the global bun, an isolated 1.4.4 works fine:
+  `mkdir -p ~/.local/share/bun-1.4.4 && cd ~/.local/share/bun-1.4.4 && npm init -y && npm i bun@1.4.4`, then `export PATH=~/.local/share/bun-1.4.4/node_modules/.bin:$PATH`. (Or just `bun upgrade`, not tried.)
+- Node is also needed (the desktop dev script spawns `node`).
+
+### Install
+
+```bash
+bun install --frozen-lockfile   # leaves bun.lock untouched; also runs husky and fix-node-pty
+```
+
+### Server / CLI binary
+
+```bash
+cd packages/cli
+bun run build --single --skip-install   # host-target binary, a few minutes
+# -> packages/cli/dist/cli-darwin-arm64/bin/opencode
+```
+
+`--skip-install` matters: without it the build runs `bun install --os="*" --cpu="*" --libc="*" ...` and mutates `node_modules` for all platforms.
+
+Run the built server:
+
+```bash
+packages/cli/dist/cli-darwin-arm64/bin/opencode serve --hostname 127.0.0.1 --port 14096
+```
+
+It prints `server listening on http://127.0.0.1:14096` and a one-time `server password ...` line. Auth is HTTP Basic with user `opencode` and that password:
+
+```bash
+curl -u "opencode:$PASSWORD" http://127.0.0.1:14096/api/info   # 200, JSON with version, pid, urls
+```
+
+Without credentials the same request returns 401 `UnauthorizedError`, which also proves the server is up. `GET /api/info` is defined in `packages/protocol/src/groups/server.ts`.
+
+From source instead of the binary (documented upstream, not run here): `bun dev serve --port 4096` (also `bun dev [directory]` for the TUI).
+
+### Desktop app (Electron)
+
+```bash
+bun run dev:desktop      # = bun --cwd packages/desktop dev -> script/dev.ts -> electron-vite dev
+```
+
+Verified: the first run downloads Electron, builds an "OpenCode Dev" app bundle under `packages/desktop/node_modules/.cache/opencode-dev/`, opens a window titled "OpenCode" (renderer at `http://localhost:5173`), and starts its own background service on port 3084 (`bun run --cwd packages/cli ... serve --service`). Closing the window or killing electron-vite does **not** stop that service; kill it separately.
+
+Packaging (not run): `cd packages/desktop && bun run build && bun run pack`, see `packages/desktop/README.md` for `OPENCODE_CHANNEL`, `OPENCODE_VERSION`, `OPENCODE_TARGET`.
+
+### Keep dev runs isolated from the installed OpenCode
+
+The developer machine may have the real OpenCode installed (`/Applications/OpenCode.app`, config in `~/.config/opencode/`). Never touch either. Run development builds with private directories:
+
+```bash
+ISO=$(mktemp -d)
+mkdir -p $ISO/{config,data,state,cache,userdata}
+XDG_CONFIG_HOME=$ISO/config XDG_DATA_HOME=$ISO/data XDG_STATE_HOME=$ISO/state XDG_CACHE_HOME=$ISO/cache \
+OPENCODE_CONFIG_DIR=$ISO/config/opencode OPENCODE_DISABLE_AUTOUPDATE=1 \
+OPENCODE_DESKTOP_USER_DATA=$ISO/userdata OPENCODE_DESKTOP_REMOTE_DEBUGGING_PORT=19222 \
+  bun run dev:desktop
+```
+
+`OPENCODE_DESKTOP_REMOTE_DEBUGGING_PORT` exposes CDP at `http://127.0.0.1:19222/json` (a cheap "did the window load" check). For the server alone, drop the `OPENCODE_DESKTOP_*` variables.
+
+### Test and typecheck
+
+Tests cannot run from the root (`bun run test` there exits 1 by design). Run from the package:
+
+```bash
+cd packages/schema
+bun run test      # verified: 99 pass, 0 fail
+bun typecheck     # verified: no type errors
+```
+
+Other packages follow the same pattern (`packages/core`, `packages/server` have their own `test` and `typecheck`; not run yet). Full lint plus typecheck from the root is `bun run check`, and GUI package changes also need `bun run lint:changed`.
+
+### Pre-push hook
+
+`.husky/pre-push` checks the bun version and then runs `bun run check` for the whole repo, so a push is slow. Make sure bun 1.4.4 is first on `PATH` when pushing.
+
+## Syncing with upstream
+
+Remotes: `origin` = `git@github.com:mollykitten/molly.git`, `upstream` = `https://github.com/anomalyco/opencode`. The default branch is `dev`, like upstream.
+
+```bash
+git checkout dev
+git fetch upstream && git merge upstream/dev    # dev only ever receives upstream merges plus molly's own commits via branches
+git push origin dev
+```
+
+Then bring molly branches up to date, either `git checkout <branch> && git rebase dev` (unshared branches) or `git merge dev` (shared ones). Resolve conflicts in favor of keeping molly's changes small and isolated; prefer plugin/config extension points over editing upstream files, to keep merges cheap. Regenerate generated code (`packages/client`) after a merge that touches Protocol or Server.
+
+`molly-base` is the first molly branch: it holds this file and is the base for further molly work.
+
+## Commits, branches, PRs
+
+- Conventional Commits, English: `type(scope): summary`. Types: `feat`, `fix`, `docs`, `chore`, `refactor`, `test`. Scope is optional and is a single `[a-zA-Z0-9-]+` token (`core`, `tui`, `app`, `desktop`, `sdk`, `plugin`, ...), never comma-separated.
+- Branch names: at most three words, hyphen-separated, no slashes or type prefixes (`session-recovery`, `fix-scroll-state`).
+- Imperative, lowercase summary, no trailing period. Explain the why in the body when it isn't obvious.
+- No `.changeset` files; this repo does not use Changesets.
