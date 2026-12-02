@@ -29,6 +29,11 @@ export interface ClassifierConfig {
 export interface Config {
   mode: Mode
   network: boolean
+  /**
+   * Names of registered remote machines (`name:/path` working directories). Their commands run elsewhere and are not
+   * wrapped. Anything else, including `local:` and unknown prefixes, is local and is wrapped.
+   */
+  remoteMachines: string[]
   /** Lets sandboxed commands use the macOS keychain (for example git's osxkeychain helper). */
   allowKeychain: boolean
   /** Cache directories that stay writable. */
@@ -82,9 +87,14 @@ export const DEFAULT_DENY_READ = [
   "~/.config/opencode/secrets",
   // The harness's own state: provider credentials (database, auth.json), the service password (service.json) and the
   // process daemon's socket and token. Reading them from a command would hand over the harness.
-  "~/.local/share/opencode",
+  // Specific files, not the data directory: worktrees and shell output files live under it by default.
+  "~/.local/share/opencode/opencode.db",
+  "~/.local/share/opencode/opencode.db-wal",
+  "~/.local/share/opencode/opencode.db-shm",
+  "~/.local/share/opencode/auth.json",
   "~/.local/state/opencode",
-  "~/Library/Application Support/opencode",
+  "~/.config/opencode/opencode.json",
+  "~/.config/opencode/opencode.jsonc",
   "~/.molly/sandbox",
   "~/.npmrc",
   "~/Library/Keychains",
@@ -122,7 +132,12 @@ export const DEFAULT_SCRUB_ENV = [
   "*_SECRET",
   "*_SECRET_KEY",
   "*_PASSWORD",
+  "*_PASSWD",
   "*_PASSPHRASE",
+  "*_CREDENTIALS",
+  "*_PRIVATE_KEY",
+  "*_AUTH",
+  "DATABASE_URL",
 ]
 
 export function defaults(): Config {
@@ -130,6 +145,7 @@ export function defaults(): Config {
     mode: "ask",
     network: true,
     allowKeychain: false,
+    remoteMachines: [],
     caches: [...DEFAULT_CACHES],
     writable: [],
     denyRead: [...DEFAULT_DENY_READ],
@@ -160,6 +176,7 @@ export function merge(input: unknown): Config {
   if ("mode" in input) config.mode = mode(input.mode) ?? "on"
   if (typeof input.network === "boolean") config.network = input.network
   if (typeof input.allowKeychain === "boolean") config.allowKeychain = input.allowKeychain
+  config.remoteMachines = (strings(input.remoteMachines) ?? []).filter((name) => name !== "local")
   config.caches = strings(input.caches) ?? config.caches
   config.writable = strings(input.writable) ?? config.writable
   config.denyRead = [...config.denyRead, ...(strings(input.denyRead) ?? [])]
@@ -255,5 +272,5 @@ export function strictest(items: Resolved[]): Resolved {
 
 export function globMatch(pattern: string, value: string): boolean {
   const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")
-  return new RegExp(`^${escaped}$`).test(value)
+  return new RegExp(`^${escaped}$`, "i").test(value)
 }

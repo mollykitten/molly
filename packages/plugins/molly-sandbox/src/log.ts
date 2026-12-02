@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync, renameSync, statSync } from "node:fs"
+import { appendFileSync, chmodSync, mkdirSync, renameSync, statSync } from "node:fs"
 import path from "node:path"
 
 export interface Decision {
@@ -22,8 +22,18 @@ const MAX_BYTES = 5 * 1024 * 1024
 const MAX_FIELD = 500
 
 /** Masks the usual ways a secret sits in a command line. Best effort: the log is still private (0600). */
-export function redact(text: string): string {
+export function redact(input: string): string {
+  // Cut first: the patterns below are quadratic on very long input.
+  const text = input.slice(0, MAX_FIELD * 2)
   return text
+    .replace(/(-u\s*|--user[=\s]\s*)[^\s:'"]+:[^\s'"]+/g, "$1[redacted]")
+    .replace(/(sshpass\s+-p\s*)[^\s'"]+/g, "$1[redacted]")
+    .replace(/(docker\s+login\b[^\n;|&]*?\s-p\s*)[^\s'"]+/g, "$1[redacted]")
+    .replace(/(pass:)[^\s'"]+/gi, "$1[redacted]")
+    .replace(/("(?:[^"]*(?:token|secret|password|passwd|api_?key|credential)[^"]*)"\s*:\s*)"[^"]*"/gi, '$1"[redacted]"')
+    .replace(/(cookie:\s*)[^'"\n]+/gi, "$1[redacted]")
+    .replace(/\b(sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16})\b/g, "[redacted]")
+    .replace(/(x-[a-z-]*(?:key|token|secret)[a-z-]*:\s*)[^\s'"]+/gi, "$1[redacted]")
     .replace(/(authorization:\s*)(bearer\s+|basic\s+|token\s+)?[^\s'"]+/gi, "$1[redacted]")
     .replace(/\b(bearer\s+)[A-Za-z0-9._~+/=-]{8,}/gi, "$1[redacted]")
     .replace(/(\b[A-Za-z0-9_]*(?:token|secret|password|passwd|passphrase|api[_-]?key|apikey|credential)[A-Za-z0-9_]*\s*[=:]\s*)("[^"]*"|'[^']*'|\S+)/gi, "$1[redacted]")
@@ -37,6 +47,13 @@ export function record(home: string, decision: Decision, now: () => Date = () =>
   try {
     const file = decisionsFile(home)
     mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 })
+    try {
+      // A file or directory that already existed keeps its old mode otherwise.
+      chmodSync(path.dirname(file), 0o700)
+      chmodSync(file, 0o600)
+    } catch {
+      // not created yet
+    }
     try {
       if (statSync(file).size > MAX_BYTES) renameSync(file, `${file}.1`)
     } catch {

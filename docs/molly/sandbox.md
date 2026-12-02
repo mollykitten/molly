@@ -50,8 +50,8 @@ write-protected inside the sandbox, as are the worktree's `.opencode/`, `opencod
 | | |
 |---|---|
 | Write | the session worktree, the temp dirs, `caches`, `writable`, and the git directories a linked worktree needs |
-| Not write | everything else, plus `$MOLLY_HOME/sandbox`, `<worktree>/.opencode`, `opencode.json(c)`, `.git/hooks`, `.git/config`, `commondir`/`gitdir`, the `.git` entry itself (it can't be renamed or replaced), and `denyWrite` (default: `~/.bun/bin`, `~/go/bin`, `~/.pub-cache/bin`, gradle init scripts: executables on `PATH` inside the writable caches) |
-| Read | everything except `denyRead`, which includes the harness's own state (`~/.local/{share,state}/opencode`: provider credentials, the service password) and `$MOLLY_HOME/sandbox` |
+| Not write | everything else, plus `$MOLLY_HOME/sandbox`, `<worktree>/.opencode`, `opencode.json(c)`, `.git/hooks`, `.git/config`, `commondir`/`gitdir`, the `.git` entry itself (it can't be renamed or replaced), the same files in sibling worktrees' admin directories (`<common>/worktrees/*`) and submodules (`<common>/modules/**`), `config` and `hooks` of any nested `.git` inside the worktree, and `denyWrite` (default: `~/.bun/bin`, `~/go/bin`, `~/.pub-cache/bin`, gradle init scripts: executables on `PATH` inside the writable caches) |
+| Read | everything except `denyRead`, which includes the harness's own secrets (`opencode.db*` and `auth.json` in the data dir, all of `~/.local/state/opencode`: the service password and the process daemon's token, `~/.config/opencode/opencode.json`) and `$MOLLY_HOME/sandbox`. Worktrees and shell output under the data dir stay readable |
 | Network | on unless `network: false`; `network: false` also blocks loopback |
 | Not connect | Docker sockets, `SSH_AUTH_SOCK`, and the keychain Mach service (`securityd`) |
 | Environment | `scrubEnv` names are removed (default: `OPENCODE_SERVER_*`, AWS secrets, kitten token, `*_API_KEY`, `*_TOKEN`, `*_SECRET`, `*_PASSWORD`; a tool that needs one, such as `gh` with `GITHUB_TOKEN`, needs it taken off the list or run through `sandbox_escape`) |
@@ -87,6 +87,7 @@ once, within 10 minutes. The classifier still judges that command: an escape lif
   "mode": "ask",                       // off | ask | on
   "network": true,
   "allowKeychain": false,
+  "remoteMachines": [],                // names of registered machines whose `name:/path` workdirs run elsewhere (not wrapped)
   "caches": ["~/.bun", "~/go", "~/Library/Caches/go-build", "~/.gradle", "~/.pub-cache",
              "~/Library/Developer/Xcode/DerivedData"],   // replaces the default list
   "writable": [],                      // more writable dirs
@@ -114,6 +115,10 @@ once, within 10 minutes. The classifier still judges that command: an escape lif
 Only this user-level file counts. Project config is writable by the agent, so it can't be allowed to weaken the sandbox.
 A missing file means the defaults. An unparsable one, or an invalid `mode`, falls back to `on`, never to `off`.
 The file is re-read for every command: edits apply without a restart.
+
+**Remote machines.** Locality is never guessed from a `workdir` string. Everything is wrapped except `name:/…` where `name`
+is in `remoteMachines` (never `local`). A registered machine's commands run on that machine, where the sandbox does not
+apply; list the machines you use, or their commands fail at spawn (the wrapper path doesn't exist there).
 
 A command is attributed to an agent through `tool.execute.before` (see "Spike result"). A command that can't be
 attributed (the user's own `!command`, an automation) follows the top-level settings. If the same command text is
@@ -240,6 +245,13 @@ What the sandbox does **not** stop. Read this before trusting it with an agent.
   scrubbed variables, but other local services are not protected.
 - **The whole common git directory is writable** (a linked worktree shares it): `git branch -D`, `git gc --prune`,
   ref and object edits are possible for every worktree of the repository.
+- **Resource limits.** Nothing bounds CPU, memory, processes or disk: a fork bomb or a command that fills `/tmp` is
+  not stopped.
+- **`.claude/`, `.agents/` and nested `opencode.json` / `.opencode` in the worktree are writable.** Agents, commands and
+  skills loaded from them in later sessions can loosen upstream rules; only the root's `.opencode` and `opencode.json(c)`
+  are protected, and the classifier asks before the `edit` tool touches those names anywhere.
+- **`sandbox_escape` approves a command's text, not what it runs.** An approved `./deploy.sh` or `make` can be rewritten
+  before it runs, because writing in the worktree is allowed. Approve only commands whose effect you can read from the text.
 - **The plugin can be switched off from project config.** Until it is built in and guarded (see above), a project config
   that drops it disables it for that project. The sandbox protects `.opencode` and `opencode.json(c)` in the worktree,
   and the classifier asks before the `edit` tool touches them, but a parent directory's config is out of reach.
@@ -250,7 +262,8 @@ What the sandbox does **not** stop. Read this before trusting it with an agent.
   line is written to the log for each one. Planned: `bwrap` or Landlock on Linux. The classifier works everywhere.
 - **`sandbox-exec` is deprecated by Apple** but is what Claude Code and Codex use on macOS; there is no replacement CLI.
 - **Git writes that touch protected files fail** inside the sandbox: `git push -u` (writes branch config), `git remote add`,
-  `git config`, `git worktree add`. `git push` over ssh fails (`~/.ssh` and the ssh-agent socket are denied), as does
+  `git config`, `git worktree add`, `git init` (in the root, or anywhere under it), `git clone` and `git submodule add/update`
+  into the worktree (they create a `.git` with a config). Clone into `/tmp` instead. `git push` over ssh fails (`~/.ssh` and the ssh-agent socket are denied), as does
   `git credential-osxkeychain` (the keychain service is denied unless `allowKeychain`). Use `sandbox_escape` or your own
   terminal.
 - **Env scrubbing is broad** (`*_TOKEN`, `*_SECRET`, `*_PASSWORD`): tools that read their credentials from such variables
@@ -263,8 +276,7 @@ What the sandbox does **not** stop. Read this before trusting it with an agent.
 - **Attribution by command text.** `create.before` carries no session or agent, so a command is matched to the agent that
   asked for it by its exact text. If two agents run byte-identical commands at the same time, the stricter of their
   settings applies to both. A command that matches no agent (the user's own `!command`, an automation) follows the
-  top-level settings. Remote machines (`host:/path`) are not wrapped; any other path is, existing or not. The core diff
-  above removes this heuristic.
+  top-level settings. The core diff above removes this heuristic.
 - **The rule table is a tripwire, not a parser.** Variables, `eval` of built strings, encoded payloads and scripts the
   agent wrote earlier in the session defeat it; the sandbox is the backstop for commands, the upstream rules for tools.
 - **A blocked command is detected by its error text** (`operation not permitted`), so a tool that swallows the error

@@ -327,17 +327,19 @@ describe("shellCreate", () => {
     expect(decisions().length).toBe(0)
   })
 
-  test("a remote machine's path (host:/dir) is not wrapped, any local path is, existing or not", () => {
-    const { engine } = setup()
+  test("only a registered remote machine's path is left alone; locality is never guessed from the text", () => {
+    const { engine, root } = setup({ remoteMachines: ["gpu", "local"] })
     const remote = invocation("ls", "gpu:/work")
     engine.shellCreate(remote)
     expect(remote.shell).toBe("/bin/zsh")
-    // A relative workdir the core has not resolved yet must not slip past: it does not exist from the server's cwd.
-    for (const cwd of ["packages/core", "~/elsewhere", "/definitely/not/here", "../x"]) {
+    // `local` is the local environment, a one-letter prefix is a relative path, an unregistered name is not a machine,
+    // and a relative workdir the core has not resolved yet does not exist from the server's cwd.
+    for (const cwd of ["local:/tmp", "x:/y", "other:/work", "packages/core", "~/elsewhere", "/definitely/not/here", "../x"]) {
       const local = invocation("ls", cwd)
       engine.shellCreate(local)
       expect(local.shell).not.toBe("/bin/zsh")
     }
+    expect(root).toBeTruthy()
   })
 
   test("an escape approved for the exact command lifts the sandbox once", () => {

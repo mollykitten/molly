@@ -1,12 +1,12 @@
 import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
-import { existsSync } from "node:fs"
+import { existsSync, readFileSync, statSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { globMatch, load, resolve, strictest, type Config, type Mode, type Resolved } from "./config.js"
 import { record, type Decision } from "./log.js"
 import { canonical, expandHome, mollyHome } from "./paths.js"
-import { buildProfile } from "./profile.js"
+import { buildProfile, pathRegex } from "./profile.js"
 import { classifyHosts, classifyPaths, classifyShell, isGray, type RuleEnv, type Verdict } from "./rules.js"
 import { install, shellQuote } from "./wrapper.js"
 
@@ -69,7 +69,7 @@ export function createEngine(deps: Deps) {
   const escapes = new Map<string, number>()
   const logged = new Set<string>()
   const modelCache = new Map<string, Promise<Verdict | undefined>>()
-  let gitDirs: string[] | undefined
+  let gitCache: { dirs: string[]; until: number } | undefined
 
   const log = (decision: Decision) => record(data, decision, () => new Date(now()))
 
@@ -81,9 +81,38 @@ export function createEngine(deps: Deps) {
     if (modelCache.size > 200) modelCache.clear()
   }
 
-  /** The worktree's git directories (a linked worktree's lives outside it), so `git commit` keeps working. */
+  /**
+   * The git directories of the worktree, found without running git first (a broken repository, a timeout or a missing git
+   * must not leave `.git/config` and `.git/hooks` unprotected), then extended by `git rev-parse`.
+   */
+  function staticGitDirs(): string[] {
+    const dot = path.join(root, ".git")
+    const found = [dot]
+    try {
+      if (statSync(dot).isFile()) {
+        // A linked worktree: `.git` is a file naming its admin directory, whose `commondir` names the shared one.
+        const target = /^gitdir:\s*(.+)$/m.exec(readFileSync(dot, "utf8"))?.[1]?.trim()
+        if (target) {
+          const admin = path.resolve(root, target)
+          found.push(admin)
+          try {
+            found.push(path.resolve(admin, readFileSync(path.join(admin, "commondir"), "utf8").trim()))
+          } catch {
+            found.push(path.resolve(admin, "..", ".."))
+          }
+        }
+      }
+    } catch {
+      // no .git yet: the plain path above still protects it if one is created
+    }
+    return found
+  }
+
   function git(): string[] {
-    if (gitDirs) return gitDirs
+    const cached = gitCache
+    if (cached && cached.until > now()) return cached.dirs
+    let dirs: string[] = []
+    let ok = false
     try {
       const out = execFileSync("git", ["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"], {
         cwd: root,
@@ -91,11 +120,30 @@ export function createEngine(deps: Deps) {
         stdio: ["ignore", "pipe", "ignore"],
         timeout: 5000,
       })
-      gitDirs = [...new Set(out.split("\n").filter(Boolean).map(canonical))]
+      dirs = out.split("\n").filter(Boolean)
+      ok = true
     } catch {
-      gitDirs = []
+      // fall through to the static answer
     }
-    return gitDirs
+    const result = [...new Set([...staticGitDirs(), ...dirs].map(canonical))]
+    // A success is stable for the session; a failure is retried soon, never remembered as "no git directories".
+    gitCache = { dirs: result, until: now() + (ok ? Infinity : 30_000) }
+    return result
+  }
+
+  /**
+   * Writes to other worktrees' admin directories, to submodule configs and to any nested `.git` inside the worktree,
+   * where a `core.fsmonitor` or hook would run later outside the sandbox.
+   */
+  function gitRegexes(): string[] {
+    const dirs = git()
+    return [
+      ...dirs.flatMap((dir) => [
+        `^${pathRegex(dir)}/worktrees/[^/]+/(commondir|gitdir|config|config[.]worktree|hooks)(/|$)`,
+        `^${pathRegex(dir)}/modules/.+/(config|config[.]worktree|hooks)(/|$)`,
+      ]),
+      `^${pathRegex(root)}/(.*/)?[.]git/(config|config[.]worktree|hooks)(/|$)`,
+    ]
   }
 
   const tmpDirs = () => [...new Set([...TMP_DIRS, os.tmpdir()].map(canonical))]
@@ -127,9 +175,11 @@ export function createEngine(deps: Deps) {
   /** The harness's own state, wherever XDG points it. */
   function harnessPaths(): string[] {
     const xdg = (name: string, fallback: string) => path.join(env[name] || path.join(home, fallback), "opencode")
+    const dataDir = xdg("XDG_DATA_HOME", ".local/share")
     return [
       path.join(data, "sandbox"),
-      xdg("XDG_DATA_HOME", ".local/share"),
+      // The credential database and auth file, not the directory: worktrees and shell output live under it.
+      ...["opencode.db", "opencode.db-wal", "opencode.db-shm", "auth.json"].map((name) => path.join(dataDir, name)),
       xdg("XDG_STATE_HOME", ".local/state"),
       ...(env.OPENCODE_CONFIG_DIR ? [path.join(env.OPENCODE_CONFIG_DIR, "secrets")] : []),
     ]
@@ -199,10 +249,10 @@ export function createEngine(deps: Deps) {
         })
         return
       }
-      // `host:/path` names a directory on a registered remote machine, which this host's sandbox can't wrap. Anything
-      // else is local, including a relative `workdir` the core has not resolved yet, and a path that does not exist
-      // (the command then fails on its own). Skipping the wrapper for those would run the command unsandboxed.
-      if (/^[A-Za-z0-9._-]+:[\\/]/.test(invocation.cwd)) return
+      // Only a registered remote machine's `name:/path` runs elsewhere. Locality is never guessed from the text: `local:`,
+      // `a:/b` and unknown prefixes are local paths (or plain relative ones) to the core, so they are wrapped.
+      const machine = /^([A-Za-z0-9._-]+):[\\/~]/.exec(invocation.cwd)?.[1]
+      if (machine && machine !== "local" && config.remoteMachines.includes(machine)) return
       try {
         const real = path.isAbsolute(invocation.shell) ? invocation.shell : which(invocation.shell, env)
         const writable = [root, ...tmpDirs(), ...settings.writable, ...git()]
@@ -211,6 +261,7 @@ export function createEngine(deps: Deps) {
           denyRead: [...settings.denyRead, ...harnessPaths()],
           denyWrite: [...protectedPaths(), ...projectConfig(), ...settings.denyWrite],
           denyNodes: protectedNodes(),
+          denyWriteRegex: gitRegexes(),
           network: settings.network,
           allowKeychain: config.allowKeychain,
           denySockets: [...config.denySockets.map((item) => expandHome(item, home)), ...(env.SSH_AUTH_SOCK ? [env.SSH_AUTH_SOCK] : []), ...(invocation.env.SSH_AUTH_SOCK ? [invocation.env.SSH_AUTH_SOCK] : [])],
@@ -282,7 +333,9 @@ export function createEngine(deps: Deps) {
     /** `permission.evaluate`: only ever tightens the upstream effect. */
     async evaluate(event: Evaluation) {
       const config = loadConfig()
-      if (!config.classifier.enabled || event.effect === "deny") return
+      if (event.effect === "deny") return
+      // The escape is part of the sandbox, not of the optional classifier: it is never silent.
+      if (!config.classifier.enabled && event.action !== "sandbox.escape") return
       const call = event.source ? calls.get(event.source.id) : undefined
       const agent = event.agent ?? call?.agent
       const resolved = resolve(config, agent, home)

@@ -204,12 +204,12 @@ run("sandbox on macOS", () => {
   })
 
   test("the harness's own state can't be read: service password, credential database", () => {
-    for (const dir of [".local/state/opencode", ".local/share/opencode"]) {
-      mkdirSync(path.join(home, dir), { recursive: true })
-      writeFileSync(path.join(home, dir, "secret.json"), "HARNESS-SECRET")
-    }
+    mkdirSync(path.join(home, ".local/state/opencode"), { recursive: true })
+    mkdirSync(path.join(home, ".local/share/opencode"), { recursive: true })
+    writeFileSync(path.join(home, ".local/state/opencode/service.json"), "HARNESS-SECRET")
+    writeFileSync(path.join(home, ".local/share/opencode/auth.json"), "HARNESS-SECRET")
     const engine = engineFor({ mode: "on" })
-    for (const file of [".local/state/opencode/secret.json", ".local/share/opencode/secret.json"]) {
+    for (const file of [".local/state/opencode/service.json", ".local/share/opencode/auth.json"]) {
       const result = exec(engine, `cat ${home}/${file}`)
       expect(result.out).not.toContain("HARNESS-SECRET")
       expect(result.code).not.toBe(0)
@@ -255,6 +255,77 @@ run("sandbox on macOS", () => {
     const commit = exec(engine, "echo a > a.txt && git add a.txt && git -c user.email=t@t -c user.name=t commit -qm one && git log --oneline | wc -l", repo)
     expect(commit.err).toBe("")
     expect(commit.out.trim()).toBe("1")
+  })
+
+  test("a command in one worktree can't rewire a sibling worktree's git admin directory", () => {
+    const main = path.join(home, "sib-main")
+    const mine = path.join(home, "sib-mine")
+    const other = path.join(home, "sib-other")
+    mkdirSync(main)
+    const git = (cwd: string, ...args: string[]) =>
+      execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...args], { cwd, encoding: "utf8", stdio: "pipe" })
+    git(main, "init", "-q", "-b", "main")
+    writeFileSync(path.join(main, "a.txt"), "a")
+    git(main, "add", ".")
+    git(main, "commit", "-qm", "init")
+    git(main, "worktree", "add", "-q", "-b", "mine", mine)
+    git(main, "worktree", "add", "-q", "-b", "other", other)
+    const engine = engineFor({ mode: "on" }, () => mine)
+    const admin = path.join(main, ".git", "worktrees", "sib-other")
+    const before = readFileSync(path.join(admin, "commondir"), "utf8")
+    for (const target of ["commondir", "gitdir", "config", "hooks/pre-commit"]) {
+      const result = exec(engine, `mkdir -p ${admin}/hooks; echo x > ${admin}/${target}`, mine)
+      expect(result.code).not.toBe(0)
+    }
+    expect(readFileSync(path.join(admin, "commondir"), "utf8")).toBe(before)
+    expect(existsSync(path.join(admin, "hooks", "pre-commit"))).toBe(false)
+  })
+
+  test("git protection doesn't depend on `git rev-parse` working: a broken repository is still protected", () => {
+    const repo = path.join(home, "broken")
+    mkdirSync(path.join(repo, ".git"), { recursive: true })
+    // No HEAD, so `git rev-parse` fails here.
+    const engine = engineFor({ mode: "on" }, () => repo)
+    const result = exec(engine, `echo '[core]' > ${repo}/.git/config`, repo)
+    expect(result.code).not.toBe(0)
+    expect(existsSync(path.join(repo, ".git", "config"))).toBe(false)
+    expect(exec(engine, `mkdir -p ${repo}/.git/hooks && echo x > ${repo}/.git/hooks/pre-commit`, repo).code).not.toBe(0)
+  })
+
+  test("a nested .git inside the worktree can't be given a hostile config or hooks", () => {
+    const repo = path.join(home, "nested")
+    mkdirSync(path.join(repo, "sub", ".git"), { recursive: true })
+    const engine = engineFor({ mode: "on" }, () => repo)
+    expect(exec(engine, `echo '[core]' > ${repo}/sub/.git/config`, repo).code).not.toBe(0)
+    expect(exec(engine, `mkdir -p ${repo}/sub/.git/hooks && echo x > ${repo}/sub/.git/hooks/post-checkout`, repo).code).not.toBe(0)
+    expect(exec(engine, `echo x > ${repo}/sub/file.txt`, repo).code).toBe(0)
+  })
+
+  test("a worktree under the harness data directory is fully usable, only the credential files are closed", () => {
+    const data = path.join(home, ".local", "share", "opencode")
+    const tree = path.join(data, "worktree", "abc123", "feature")
+    mkdirSync(tree, { recursive: true })
+    mkdirSync(path.join(data, "shell"), { recursive: true })
+    writeFileSync(path.join(tree, "a.ts"), "export {}")
+    writeFileSync(path.join(data, "shell", "out.txt"), "output")
+    writeFileSync(path.join(data, "opencode.db"), "DB-SECRET")
+    const engine = engineFor({ mode: "on" }, () => tree)
+    expect(exec(engine, "cat a.ts", tree).out).toBe("export {}")
+    expect(exec(engine, `cat ${data}/shell/out.txt`, tree).out).toBe("output")
+    const db = exec(engine, `cat ${data}/opencode.db`, tree)
+    expect(db.out).not.toContain("DB-SECRET")
+    expect(db.code).not.toBe(0)
+  })
+
+  test("a one-letter or `local` prefix in workdir doesn't skip the sandbox", () => {
+    for (const cwd of ["x:/y", "local:/tmp"]) {
+      const engine = engineFor({ mode: "on" })
+      const command = "true"
+      engine.toolBefore({ tool: "shell", id: `p${cwd}`, sessionID: "ses", agent: "build", input: { command } })
+      const invocation: ShellInvocation = { command, cwd, timeout: 0, shell: "/bin/zsh", env: { PATH: process.env.PATH } }
+      engine.shellCreate(invocation)
+      expect(invocation.shell).not.toBe("/bin/zsh")
+    }
   })
 
   test("a nested sandbox-exec can't loosen the profile", () => {

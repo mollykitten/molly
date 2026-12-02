@@ -13,11 +13,19 @@ export interface ProfileInput {
    * git run a hostile config outside the sandbox.
    */
   denyNodes?: readonly string[]
+  /** Regular expressions (SBPL syntax, full path) for writes to deny. Build them with `pathRegex`. */
+  denyWriteRegex?: readonly string[]
   network: boolean
   /** Lets commands talk to `securityd`, which serves the keychain. Off by default: file-read denies don't cover it. */
   allowKeychain?: boolean
   /** Unix sockets commands may not connect to: the Docker daemon and ssh-agent hand out root or your keys. */
   denySockets?: readonly string[]
+}
+
+/** Escapes a path for use inside an SBPL regex: every metacharacter becomes a one-character class. */
+export function pathRegex(value: string): string {
+  if (/["\\^\0\n\r]/.test(value)) throw new Error(`Unsupported character in path: ${JSON.stringify(value)}`)
+  return value.replace(/[.+*?()|[\]{}$]/g, (char) => `[${char}]`)
 }
 
 /** Quotes a string for SBPL. Only `"` and `\` need escaping inside a double-quoted literal. */
@@ -56,6 +64,10 @@ export function buildProfile(input: ProfileInput): string {
   const denyWrite = dedupe(input.denyWrite)
   if (denyWrite.length > 0)
     lines.push(`(deny file-write* ${denyWrite.map((item) => `${subpath(item)}`).join(" ")})`)
+  for (const body of input.denyWriteRegex ?? []) {
+    if (body.includes('"')) throw new Error(`Regular expression contains a quote: ${body}`)
+    lines.push(`(deny file-write* (regex #"${body}"))`)
+  }
   const denyNodes = dedupe(input.denyNodes ?? [])
   if (denyNodes.length > 0)
     lines.push(`(deny file-write* ${denyNodes.map((item) => `(literal ${quote(item)})`).join(" ")})`)

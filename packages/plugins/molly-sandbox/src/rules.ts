@@ -106,19 +106,42 @@ export function segments(raw: string): Segment[] {
   return out
 }
 
-const WRAPPERS = new Set(["sudo", "doas", "env", "command", "nice", "nohup", "time", "exec", "xargs", "builtin"])
+const WRAPPERS = new Set(["sudo", "doas", "env", "command", "nice", "nohup", "time", "exec", "xargs", "builtin", "timeout", "caffeinate"])
 
-/** The verb and its arguments with leading wrappers and `VAR=value` assignments dropped. */
+/** Options of a wrapper that take a value, which must not be mistaken for the command that follows. */
+const WRAPPER_VALUE_FLAGS: Record<string, readonly string[]> = {
+  xargs: ["-n", "-I", "-P", "-L", "-s", "-E", "-d", "-a", "-R", "-S"],
+  nice: ["-n"],
+  sudo: ["-u", "-g", "-C", "-h", "-p", "-r", "-t", "-U", "-D", "-T"],
+  doas: ["-u", "-C"],
+  env: ["-u", "-C", "-S"],
+  timeout: ["-s", "-k"],
+  time: ["-f", "-o"],
+  caffeinate: ["-t", "-w"],
+}
+
+/** Shell keywords that can precede a command on the same segment: `then rm -rf x`, `do rm …`, `{ rm …`, `! rm …`. */
+const RESERVED = new Set(["if", "then", "else", "elif", "fi", "for", "while", "until", "do", "done", "case", "esac", "!", "time", "function", "select", "{", "}"])
+
+/** The verb and its arguments with leading wrappers, keywords and `VAR=value` assignments dropped. */
 function verb(words: string[]): { name: string; args: string[]; wrapped: string[] } {
   const wrapped: string[] = []
   let i = 0
   while (i < words.length) {
     const word = words[i]
     if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(word)) i++
+    else if (RESERVED.has(word) && !WRAPPERS.has(word)) i++
     else if (WRAPPERS.has(path.basename(word))) {
-      wrapped.push(path.basename(word))
+      const wrapper = path.basename(word)
+      wrapped.push(wrapper)
       i++
-      while (i < words.length && words[i].startsWith("-") && words[i] !== "--") i++
+      while (i < words.length && words[i].startsWith("-") && words[i] !== "--") {
+        const flag = words[i]
+        i++
+        if (WRAPPER_VALUE_FLAGS[wrapper]?.includes(flag)) i++
+      }
+      // `timeout 5 cmd`: the duration is positional.
+      if (wrapper === "timeout" && i < words.length) i++
     } else break
   }
   const name = path.basename(words[i] ?? "")
@@ -202,9 +225,9 @@ const PROTECTED_BRANCH = /^(?:refs\/heads\/)?(main|master|dev|develop|trunk|rele
 const FETCHERS = "(?:curl|wget|fetch|http|https|xh|aria2c)"
 const SHELLS = "(?:ba|z|da|k|c|tc|fi|a)?sh|python3?|perl|ruby|node|bun|deno|php|osascript"
 const PIPE_TO_SHELL = new RegExp(
-  `\\b${FETCHERS}\\b[^\\n;&]*\\|\\s*(?:sudo\\s+(?:-\\S+\\s+)*)?(?:env\\s+\\S+\\s+)?(?:\\S*/)?(?:${SHELLS})\\b`,
+  `\\b${FETCHERS}\\b[^\\n;&]*\\|\\s*(?:sudo\\s+(?:-\\S+\\s+)*)?(?:env\\s+(?:-\\S+\\s+|\\S+=\\S+\\s+)*)?(?:\\S*/)?(?:${SHELLS})\\b`,
 )
-const PROCESS_SUBST = new RegExp(`\\b(?:${SHELLS})\\b[^\\n;&|]*<\\(\\s*${FETCHERS}\\b`)
+const PROCESS_SUBST = new RegExp(`(?:\\b(?:${SHELLS})\\b[^\\n;&|]*|\\b(?:source|\\.)\\s+)<\\(\\s*${FETCHERS}\\b`)
 const COMMAND_SUBST = new RegExp(`\\b(?:(?:${SHELLS})\\s+-c|eval|source|\\.)\\s+["']?\\$\\(\\s*${FETCHERS}\\b`)
 
 export function curlPipeShell(raw: string): Verdict | undefined {
@@ -225,14 +248,29 @@ function isRecursiveRm(args: string[]) {
 /** Judges one delete target. `target` is a word as typed; `where` says what the targets are, for the message. */
 function judgeDelete(target: string, env: RuleEnv, allowRoot = false): Verdict | undefined {
   const resolved = resolveWord(target, env)
-  if (resolved === undefined)
+  if (resolved === undefined) {
+    // `/Users/x/$d`: the variable part is unknown but the directory before it is not.
+    const literal = expandHome(target, env.home).split(/[$`]/)[0]
+    const dir = literal.slice(0, literal.lastIndexOf("/") + 1)
+    if (path.isAbsolute(dir) && dir.length > 1) {
+      const real = canonical(dir)
+      const tmp = env.tmpDirs.map(canonical)
+      if (!isWithin(real, canonical(env.root)) && !tmp.some((item) => isWithin(real, item) && real !== item))
+        return {
+          effect: "deny",
+          rule: "rm-outside-worktree",
+          reason: `Recursive delete outside the worktree (${dir}…) is not allowed.`,
+        }
+    }
     return {
       effect: "ask",
       rule: "rm-unresolved",
       reason: `Recursive delete of "${target}": the path depends on a variable, a substitution or a directory change, so it can't be checked.`,
     }
-  // Compare real paths: `/tmp` is `/private/tmp`, and a symlink in the worktree can point anywhere.
-  const real = canonical(resolved)
+  }
+  // Compare real paths: `/tmp` is `/private/tmp`, and a symlink in the worktree can point anywhere. `rm` removes a
+  // symlink itself (`rm -rf node_modules` when that is a link into a shared cache), unless the path ends in a slash.
+  const real = /[\\/]$/.test(target) ? canonical(resolved) : path.join(canonical(path.dirname(resolved)), path.basename(resolved))
   const root = canonical(env.root)
   if (!allowRoot && (real === root || isWithin(root, real)))
     return {
@@ -429,6 +467,7 @@ const order = { deny: 2, ask: 1 } as const
 
 const SHELLS_C = new Set(["sh", "bash", "zsh", "dash", "ksh", "fish"])
 const MAX_DEPTH = 4
+const MAX_COMMAND = 20_000
 
 /** `$(…)` and backtick bodies inside a word, which the tokenizer keeps whole when they sit in double quotes. */
 export function substitutions(text: string): string[] {
@@ -442,6 +481,8 @@ export function substitutions(text: string): string[] {
         else if (text[j] === ")") depth--
       }
       out.push(text.slice(i + 2, depth === 0 ? j - 1 : j))
+      // Only the outer substitution: its own substitutions are found when it is classified in turn.
+      i = j - 1
     } else if (text[i] === "`") {
       const end = text.indexOf("`", i + 1)
       if (end === -1) break
@@ -462,6 +503,12 @@ function inlineScript(name: string, args: string[]): string | undefined {
 
 /** Deterministic classification of a shell command line. Returns the strictest verdict, or undefined for "no opinion". */
 export function classifyShell(raw: string, env: RuleEnv, depth = 0): Verdict | undefined {
+  if (raw.length > MAX_COMMAND)
+    return {
+      effect: "ask",
+      rule: "too-long",
+      reason: `The command is ${raw.length} characters long, too long to check against the rules.`,
+    }
   const found: Verdict[] = []
   const push = (verdict: Verdict | undefined) => void (verdict && found.push(verdict))
   push(curlPipeShell(raw))
@@ -483,13 +530,20 @@ export function classifyShell(raw: string, env: RuleEnv, depth = 0): Verdict | u
       // Code the command hands to another shell, and substitutions that run before it.
       const script = inlineScript(name, args)
       if (script) push(classifyShell(script, local, depth + 1))
+      // `xargs … rm -rf {}` and `xargs sh -c 'rm -rf {}'` delete whatever is piped in: nothing to check the targets against.
+      if (wrapped.includes("xargs") && ((name === "rm" && isRecursiveRm(args)) || (script && /\brm\b[^;|&]*\s-[A-Za-z]*[rR]/.test(script))))
+        push({
+          effect: "ask",
+          rule: "rm-unresolved",
+          reason: "xargs rm -rf deletes whatever is piped to it, so the targets can't be checked.",
+        })
     }
-    // `cd` changes where the rest of the line runs. Best effort: a subshell makes this wrong, never unsafe, because an
-    // unresolvable directory turns later relative targets into "can't be checked".
+    // `cd` changes where the rest of the line runs. Best effort: a subshell or an `if` makes this wrong in either direction,
+    // so it is a tripwire for the common `cd dir && rm -rf x`, and the sandbox is what actually stops a stray delete.
     if (name === "cd" || name === "pushd") {
-      const target = args.find((arg) => !arg.startsWith("-"))
-      cwd = target === undefined ? env.home : resolveWord(target === "-" ? "$OLDPWD" : target, { home: env.home, cwd })
-    }
+      const target = args.find((arg) => arg === "-" || !arg.startsWith("-"))
+      cwd = target === undefined ? env.home : target === "-" ? undefined : resolveWord(target, { home: env.home, cwd })
+    } else if (name === "popd") cwd = undefined
   }
   return found.sort((a, b) => order[b.effect] - order[a.effect])[0]
 }
