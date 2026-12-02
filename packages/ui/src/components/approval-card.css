@@ -54,6 +54,10 @@
     color: var(--v2-quiet-text-3, var(--v2-text-text-muted));
   }
 
+  [data-slot="approval-note"][data-tone="warn"] {
+    color: var(--v2-quiet-warn, var(--v2-state-fg-warning));
+  }
+
   [data-slot="approval-skill"],
   [data-slot="approval-question"] {
     display: flex;

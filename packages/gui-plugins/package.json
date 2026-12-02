@@ -28,6 +28,7 @@
     "@opencode/plugin": "workspace:*",
     "@opencode/plugin-browser": "workspace:*",
     "@opencode/plugin-design": "workspace:*",
+    "@opencode/plugin-molly-learn": "workspace:*",
     "@opencode/plugin-molly-sandbox": "workspace:*",
     "@opencode/plugin-team": "workspace:*",
     "@opencode/schema": "workspace:*",

@@ -1,12 +1,16 @@
 import { createMemo, createSignal, onCleanup, Show } from "solid-js"
 import { debounce } from "@solid-primitives/scheduled"
+import { Learn } from "@opencode/plugin-molly-learn/rpc"
 import { Sandbox } from "@opencode/plugin-molly-sandbox/rpc"
 import { Team } from "@opencode/plugin-team/rpc"
 import { Command, createKeyed, createLatest, Panel, Slot, Style, type MountedSession, type Plugin } from "@opencode/plugin/gui"
 import { Changes } from "@opencode/plugin/gui/review"
+import type { ApprovalDecision } from "@opencode/ui/approval-card"
 import styles from "./inspector.css?inline"
 import { sampleChrome } from "./mock"
 import type { SessionChrome, TeamRow } from "./model"
+import { judgeStatus } from "./judge"
+import { learnChrome } from "./learn"
 import { teamRows } from "./team"
 import { HeaderStatus, InspectorView } from "./view"
 import type definition from "./index"
@@ -28,14 +32,24 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
   const refresh = debounce(() => setTeamChanges((count) => count + 1), REFRESH_MS)
   onCleanup(() => refresh.clear())
 
+  // The learner reports a proposal, a decision or a command; the learned parts re-read.
+  const [learnChanges, setLearnChanges] = createSignal(0)
+  const refreshLearn = debounce(() => setLearnChanges((count) => count + 1), REFRESH_MS)
+  onCleanup(() => refreshLearn.clear())
+
   createKeyed(
     () => ctx.sessions.current()?.server,
     (server) => {
-      const stop = server.client.rpc(Team.Definition).events.on("changed", (event) => {
+      const stopTeam = server.client.rpc(Team.Definition).events.on("changed", (event) => {
         if (event.data.sessionID === ctx.sessions.current()?.id) refresh()
       })
 
-      onCleanup(stop)
+      const stopLearn = server.client.rpc(Learn.Definition).events.on("changed", () => refreshLearn())
+
+      onCleanup(() => {
+        stopTeam()
+        stopLearn()
+      })
     },
   )
 
@@ -54,6 +68,21 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     })
   }
 
+  /** What the learner knows about a session: its pending candidates and today's changes; empty while loading or when the plugin is off. */
+  const useLearn = (session: () => MountedSession) => {
+    const state = createLatest(
+      () => ({ server: session().server, directory: session().directory, sessionID: session().id, changes: learnChanges() }),
+      (key, signal) =>
+        key.server.client.rpc(Learn.Definition).state({ sessionID: key.sessionID }, { location: { directory: key.directory }, signal }),
+    )
+
+    return createMemo(() => {
+      const latest = state.latest
+
+      return latest ? learnChrome(latest, (key) => ctx.t(key)) : undefined
+    })
+  }
+
   ctx.add(Style, styles)
 
   const review = createMemo(() => {
@@ -67,20 +96,57 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
 
   // The sample state is for development builds; everything else comes from the real backends. What has no backend
   // yet (the judge, the sandbox, the plan, the context meter) stays absent and its section is left out.
-  const chrome = (team: readonly TeamRow[]): SessionChrome => (mock() ? sampleChrome : team.length > 0 ? { team } : {})
+  const chrome = (team: readonly TeamRow[], learn?: ReturnType<typeof learnChrome>): SessionChrome => {
+    if (mock()) return sampleChrome
+
+    const real: { -readonly [Key in keyof SessionChrome]: SessionChrome[Key] } = {}
+
+    if (team.length > 0) real.team = team
+
+    if (learn?.waiting.length) real.waiting = learn.waiting
+
+    if (learn?.learned?.length) real.learned = learn.learned
+
+    return real
+  }
 
   // A component of its own, so the reads below have a stable owner for as long as the panel shows the session.
   const Live = (props: { session: MountedSession }) => {
     const team = useTeam(() => props.session)
+    const learn = useLearn(() => props.session)
+
+    // A refusal (a locked skill, a candidate that changed) leaves the card where it is; the server already says why.
+    const decide = (index: number, decision: ApprovalDecision) => {
+      const id = learn()?.ids[index]
+
+      if (!id) return
+
+      const approve = decision === "remember"
+
+      if (!approve && decision !== "forget") return
+
+      void props.session.server.client
+        .rpc(Learn.Definition)
+        .decide({ id, decision: approve ? "approve" : "reject" }, { location: { directory: props.session.directory } })
+        .then(refreshLearn, refreshLearn)
+    }
+
+    const undo = (entry: string) =>
+      void props.session.server.client
+        .rpc(Learn.Definition)
+        .undo({ entry }, { location: { directory: props.session.directory } })
+        .then(refreshLearn, refreshLearn)
 
     return (
       <InspectorView
         t={ctx.t}
         demo={mock()}
         changes={review()?.diffs(props.session) ?? []}
-        chrome={chrome(team())}
+        chrome={chrome(team(), learn())}
         onFullDiff={() => review()?.open(props.session)}
         onTeamDetails={() => ctx.layout.open(TEAM_TAB, props.session, { tab: "select" })}
+        onDecide={decide}
+        onUndo={undo}
       />
     )
   }
@@ -109,9 +175,16 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
       (): SessionChrome => {
         if (mock()) return sampleChrome
 
+        const real: { -readonly [Key in keyof SessionChrome]: SessionChrome[Key] } = {}
         const latest = sandbox.latest
 
-        return latest ? { sandbox: latest.mode === "off" ? "off" : "on" } : {}
+        if (latest) real.sandbox = latest.mode === "off" ? "off" : "on"
+
+        const checks = judgeStatus(props.session.server.data.session.message.list(props.session.id))
+
+        if (checks) real.checks = checks
+
+        return real
       },
     )
 

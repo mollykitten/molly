@@ -45,6 +45,7 @@ const requests: readonly { label: string; request: ApprovalRequest }[] = [
       name: "android-netswitch-race",
       summary: "On a network change, wait for the old core to close first, then start the new one.",
       from: "Tunnel drops on network switch",
+      editable: true,
     },
   },
   {

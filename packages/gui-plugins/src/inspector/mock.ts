@@ -31,9 +31,14 @@ export const sampleChrome: SessionChrome = {
     { name: "Haiku", role: "scout", state: "done", word: "done" },
     { name: "Kimi", role: "advisor", state: "pending", word: "notCalled" },
   ],
-  learned: {
-    name: "android-netswitch-race",
-    summary: "On a network change, wait for the old core to close first, then start the new one.",
-  },
+  learned: [
+    {
+      entry: "l_sample",
+      name: "android-netswitch-race",
+      summary: "On a network change, wait for the old core to close first, then start the new one.",
+      action: "create",
+      undoable: true,
+    },
+  ],
   context: { used: "64k", limit: "200k", cache: 82, cost: "$0.47", share: 32 },
 }

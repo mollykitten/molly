@@ -81,7 +81,16 @@ export type ApprovalRequest =
   | { type: "permission"; subject: string; scope: string; source: string; message?: string }
   | { type: "sandbox-escape"; command: string; agentReason: string; source: string }
   | { type: "risky"; command: string; reason: string; source: string }
-  | { type: "learn"; name: string; summary: string; from: string }
+  | {
+      type: "learn"
+      name: string
+      summary: string
+      from: string
+      /** Risk flags from the learner's scan. A flagged candidate is read first, so Remember is not the primary action. */
+      flags?: readonly string[]
+      /** The learner can edit a candidate before it applies. Without that, Edit is not offered. */
+      editable?: boolean
+    }
   | { type: "judge"; checks: readonly ApprovalCheck[]; reason: string }
   | { type: "brain"; question: string; context: string; source: string; answers: readonly [string, string] }
 
@@ -219,8 +228,12 @@ export function ApprovalRequestCard(props: {
             reason={i18n.t("ui.approval.reason.learn", { from: item().from })}
             disabled={props.disabled}
             actions={[
-              { id: "remember", label: i18n.t("ui.approval.action.remember"), emphasis: "accent" },
-              { id: "edit", label: i18n.t("ui.approval.action.edit"), emphasis: "outline" },
+              {
+                id: "remember",
+                label: i18n.t("ui.approval.action.remember"),
+                emphasis: item().flags?.length ? "outline" : "accent",
+              },
+              ...(item().editable ? [{ id: "edit" as const, label: i18n.t("ui.approval.action.edit"), emphasis: "outline" as const }] : []),
               { id: "forget", label: i18n.t("ui.approval.action.forget"), emphasis: "text" },
             ]}
             onAction={decide}
@@ -228,6 +241,11 @@ export function ApprovalRequestCard(props: {
             <div data-slot="approval-skill">
               <span data-slot="approval-skill-name">{item().name}</span>
               <div data-slot="approval-note">{item().summary}</div>
+              <Show when={item().flags?.length}>
+                <div data-slot="approval-note" data-tone="warn">
+                  {i18n.t("ui.approval.flags", { flags: item().flags?.join(", ") ?? "" })}
+                </div>
+              </Show>
             </div>
           </ApprovalCard>
         )}

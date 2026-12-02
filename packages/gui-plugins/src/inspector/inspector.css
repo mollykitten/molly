@@ -143,6 +143,12 @@
   }
 }
 
+[data-slot="inspector-learned-item"] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 [data-slot="inspector-accent"] {
   color: var(--v2-text-text-accent);
 }

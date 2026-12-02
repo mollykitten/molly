@@ -41,7 +41,10 @@ export function HeaderStatus(props: { t: Translate; chrome: SessionChrome }) {
         {(checks) => (
           <span data-slot="status-checks" data-state={checkState(checks()).mark}>
             <StateMark state={checkState(checks()).mark} />
-            {props.t(checkState(checks()).key, { round: checks().round ?? 0, of: checks().of ?? 0 })}
+            {props.t(checks().state === "round" && !checks().of ? "status.checks.roundOnly" : checkState(checks()).key, {
+              round: checks().round ?? 0,
+              of: checks().of ?? 0,
+            })}
           </span>
         )}
       </Show>
@@ -59,8 +62,8 @@ export function InspectorView(props: {
   onFullDiff?: () => void
   onTeamDetails?: () => void
   onRunChecks?: () => void
-  onRemember?: () => void
-  onForget?: () => void
+  /** Rolls back one ledger entry of the learner. */
+  onUndo?: (entry: string) => void
   onDecide?: (index: number, decision: ApprovalDecision) => void
 }) {
   return (
@@ -171,26 +174,44 @@ export function InspectorView(props: {
         </section>
       </Show>
 
-      <Show when={props.chrome.learned}>
-        {(learned) => (
-          <section data-slot="inspector-learned">
-            <h3>
-              {props.t("learned.title")} <span data-slot="inspector-accent">{props.t("learned.accent")}</span>
-            </h3>
-            <div data-slot="inspector-skill">{learned().name}</div>
-            <p>{learned().summary}</p>
-            <Show when={props.demo || props.onRemember || props.onForget}>
-              <div data-slot="inspector-learned-actions">
-                <button type="button" data-emphasis="inverse" onClick={() => props.onRemember?.()}>
-                  {props.t("learned.remember")}
-                </button>
-                <button type="button" onClick={() => props.onForget?.()}>
-                  {props.t("learned.forget")}
-                </button>
+      <Show when={props.chrome.learned?.length}>
+        <section data-slot="inspector-learned">
+          <h3>
+            {props.t("learned.title")} <span data-slot="inspector-accent">{props.t("learned.accent")}</span>
+          </h3>
+          <For each={props.chrome.learned}>
+            {(learned) => (
+              <div data-slot="inspector-learned-item">
+                <div data-slot="inspector-skill">
+                  {learned.name}
+                  <Show when={learned.action !== "create"}>
+                    <span data-slot="inspector-muted"> · {props.t(`learned.${learned.action}`)}</span>
+                  </Show>
+                </div>
+                <Show when={learned.summary}>
+                  <p>{learned.summary}</p>
+                </Show>
+                <Show when={props.demo || (learned.undoable && props.onUndo)}>
+                  <div data-slot="inspector-learned-actions">
+                    <Show
+                      when={props.demo}
+                      fallback={
+                        <button type="button" onClick={() => props.onUndo?.(learned.entry)}>
+                          {props.t("learned.undo")}
+                        </button>
+                      }
+                    >
+                      <button type="button" data-emphasis="inverse">
+                        {props.t("learned.remember")}
+                      </button>
+                      <button type="button">{props.t("learned.forget")}</button>
+                    </Show>
+                  </div>
+                </Show>
               </div>
-            </Show>
-          </section>
-        )}
+            )}
+          </For>
+        </section>
       </Show>
 
       <Show when={props.chrome.context}>

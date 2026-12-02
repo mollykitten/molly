@@ -12,6 +12,15 @@ export type TeamRow = {
   readonly word: "working" | "waiting" | "done" | "notCalled" | "failed" | "unavailable"
 }
 
+/** One change to the learned skills made today. `entry` is the ledger entry an undo rolls back. */
+export type LearnedRow = {
+  readonly entry: string
+  readonly name: string
+  readonly summary: string
+  readonly action: "create" | "patch" | "delete"
+  readonly undoable: boolean
+}
+
 /**
  * The parts of a session the inspector and the header show beyond Changes: what waits for the user, the checks,
  * the plan, the team, what was learned and the context meter. Each one is absent when its backend does not exist or
@@ -25,6 +34,6 @@ export type SessionChrome = {
   readonly checkRows?: readonly { readonly name: string; readonly state: StateMarkName; readonly result: string }[]
   readonly plan?: readonly { readonly text: string; readonly done: boolean }[]
   readonly team?: readonly TeamRow[]
-  readonly learned?: { readonly name: string; readonly summary: string }
+  readonly learned?: readonly LearnedRow[]
   readonly context?: { readonly used: string; readonly limit: string; readonly cache: number; readonly cost: string; readonly share: number }
 }
