@@ -1,0 +1,30 @@
+{
+  "id": "sv-location-notice-route",
+  "title": "Stale location-switch notice closes the wrong screen",
+  "category": "bugfix",
+  "lang": "dart",
+  "repo": "~/dev/sota-client",
+  "base": "c0207f87394741a66d2790d225baadd02c33c190",
+  "fix": "2fa8bc267e06db743bf93a22de52b70dcd3837e3",
+  "submodules": {
+    "kittencore": {
+      "repo": "~/dev/kittencore"
+    },
+    "ninelives": {
+      "repo": "~/dev/ninelives"
+    }
+  },
+  "setup": [
+    "flutter pub get --offline"
+  ],
+  "check": {
+    "type": "command",
+    "run": "flutter test test/features/vpn/vpn_error_listener_test.dart",
+    "overlay": [
+      {
+        "path": "test/features/vpn/vpn_error_listener_test.dart",
+        "sha256": "dd00c5473504322f87bf94b37f5f5ae9f58cc1a1d8bd8bed0fd9a225b2350007"
+      }
+    ]
+  }
+}

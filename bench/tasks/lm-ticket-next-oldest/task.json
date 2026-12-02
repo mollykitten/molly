@@ -1,0 +1,19 @@
+{
+  "id": "lm-ticket-next-oldest",
+  "title": "Jump to the oldest ticket after closing in oldest-first order",
+  "category": "multifile",
+  "lang": "ts",
+  "repo": "~/dev/lumea-app",
+  "base": "8924474068e3dfc9bdb4e476c6607988533c5e7e",
+  "fix": "94336c72baf6b38486729637ba18a36c9b67881a",
+  "check": {
+    "type": "command",
+    "run": "bun test lib/utils/ticket-list-order.test.ts",
+    "overlay": [
+      {
+        "path": "lib/utils/ticket-list-order.test.ts",
+        "sha256": "6aa28dfa23d7b2d4f883c3cb6084bbd5708dd757bae6a9506e53b3f05fec2fcf"
+      }
+    ]
+  }
+}
