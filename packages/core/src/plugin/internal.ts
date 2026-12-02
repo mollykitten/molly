@@ -102,6 +102,7 @@ import { WellKnown } from "../wellknown.js"
 import { WriteTool } from "../tool/plugin/write.js"
 import { AgentPlugin } from "./agent.js"
 import BrowserPlugin from "@opencode/plugin-browser"
+import DesignPlugin from "@opencode/plugin-design"
 import { BrowserTunnelHost } from "@opencode/plugin-browser/experimental/tunnel-host"
 import MollyLearnPlugin from "@opencode/plugin-molly-learn"
 import { BrowserTunnelGateway } from "../experimental/browser-tunnel.js"
@@ -260,6 +261,7 @@ const post = [
   ConfigReferencePlugin.Plugin,
   ConfigAgentPlugin.Plugin,
   BrowserPlugin,
+  DesignPlugin,
   ConfigCommandPlugin.Plugin,
   ConfigObservers.compaction,
   ConfigFormatterPlugin.Plugin,

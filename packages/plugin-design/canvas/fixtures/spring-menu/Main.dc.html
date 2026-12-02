@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Spring Menu</title>
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+  <helmet>
+    <style>
+      body { margin: 0; font-family: system-ui, sans-serif; }
+    </style>
+  </helmet>
+  <div style="display: flex; flex-direction: column; gap: 24px; padding: 48px; background: {{bg}}">
+    <h1 style="font-size: 44px; margin: 0; color: {{accent}}">{{title}}</h1>
+    <sc-for list="{{items}}" as="item">
+      <div style="display: flex; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid {{accent}}">
+        <span>{{item.label}}</span><span>{{item.price}}</span>
+      </div>
+    </sc-for>
+    <sc-if value="{{dark}}">
+      <p style="color: {{accent}}">Late-night service</p>
+    </sc-if>
+  </div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{
+  "accent": {"editor": "color", "default": "#b45309"},
+  "bg": {"editor": "color", "default": "#faf7f2"},
+  "title": {"editor": "text", "default": "Spring Menu"},
+  "columns": {"editor": "number", "default": 2, "min": 1, "max": 4, "step": 1},
+  "variant": {"editor": "select", "default": "lunch", "options": ["lunch", "dinner", "tasting"]},
+  "dark": {"editor": "boolean", "default": false},
+  "$preview": {"width": 880, "height": 560}
+}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dishes = this.props.variant === 'dinner'
+      ? [{ label: 'Eel', price: '14' }]
+      : [{ label: 'Burrata', price: '9' }, { label: 'Gem salad', price: '11' }];
+    return {
+      accent: this.props.accent ?? '#b45309',
+      bg: this.props.bg ?? '#faf7f2',
+      title: this.props.title ?? 'Spring Menu',
+      dark: this.props.dark ?? false,
+      items: dishes,
+    };
+  }
+}
+</script>
+</body>
+</html>

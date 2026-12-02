@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Вполголоса: плеер</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=Literata:ital,opsz,wght@0,7..72,400..600;1,7..72,400..600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}a:hover{color:inherit}
+a,button{-webkit-tap-highlight-color:transparent;transition:transform 160ms cubic-bezier(0.23,1,0.32,1)}
+a:active,button:active{transform:scale(0.97)}
+a:focus-visible,button:focus-visible{outline:3px solid #F3F1EA;outline-offset:3px}
+@media (prefers-reduced-motion: reduce){a,button{transition:none}a:active,button:active{transform:none}}
+</style>
+</helmet>
+<div style="position: relative; isolation: isolate; width: 390px; height: 844px; box-sizing: border-box; padding: 56px 24px 40px; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; background: #15253D; color: #F3F1EA; font-family: 'Golos Text', system-ui, sans-serif;">
+
+  <div aria-hidden="true" style="position: absolute; left: -120px; right: -120px; top: -40px; height: 640px; z-index: -1; background: radial-gradient(closest-side, #2A4470, #15253D00); pointer-events: none;"></div>
+
+  <header style="position: relative; display: flex; align-items: center; justify-content: space-between;">
+    <a href="Main.dc.html" aria-label="Свернуть плеер" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; margin-left: -10px;">
+      <svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="#F3F1EA" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8l6 6 6-6"/></svg>
+    </a>
+    <span style="font-size: 14px; font-weight: 500; color: #B7C2D4;">Глава 4 из 14</span>
+    <span aria-hidden="true" style="width: 44px; height: 44px; margin-right: -10px;"></span>
+  </header>
+
+  <div style="position: relative; align-self: center; width: 300px; height: 300px; box-sizing: border-box; padding: 26px 26px 22px; display: flex; flex-direction: column; justify-content: space-between; border-radius: 14px; background: #1E3557; box-shadow: 0 2px 0 #2B4468 inset, 0 40px 60px -28px #050A12, 0 10px 20px -12px #050A12;" role="img" aria-label="Обложка: Александр Пушкин, «Капитанская дочка»">
+    <span style="font-size: 15px; font-weight: 500; color: #F3F1EA;">Александр Пушкин</span>
+    <span style="font-family: 'Literata', Georgia, serif; font-style: italic; font-size: 38px; line-height: 1.02; letter-spacing: -0.02em; color: #F3F1EA;">Капитанская дочка</span>
+    <span style="display: flex; align-items: center; gap: 12px;">
+      <span style="flex: 1; height: 1px; background: #8FA3C2;"></span>
+      <span style="font-family: 'Literata', Georgia, serif; font-size: 14px; color: #C9D3E2;">1836</span>
+    </span>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 6px;">
+    <h1 style="margin: 0; font-family: 'Literata', Georgia, serif; font-size: 26px; line-height: 1.15; font-weight: 500; letter-spacing: -0.01em;">Глава IV. Поединок</h1>
+    <span style="font-size: 15px; color: #B7C2D4;">Капитанская дочка. Читает [чтец]</span>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 10px;">
+    <div style="position: relative; height: 20px;" aria-hidden="true">
+      <div style="position: absolute; left: 0; right: 0; top: 8px; height: 4px; border-radius: 2px; background: #3A4C68;"></div>
+      <div style="position: absolute; left: 0; top: 8px; width: 61%; height: 4px; border-radius: 2px; background: #F3F1EA;"></div>
+      <div style="position: absolute; left: calc(61% - 7px); top: 3px; width: 14px; height: 14px; border-radius: 7px; background: #F3F1EA; box-shadow: 0 2px 6px #0B1424;"></div>
+    </div>
+    <div style="display: flex; justify-content: space-between; font-size: 13px; font-weight: 500; color: #B7C2D4; font-variant-numeric: tabular-nums;">
+      <span>14:02</span><span>−8:58</span>
+    </div>
+  </div>
+
+  <div style="display: flex; align-items: center; justify-content: center; gap: 40px;">
+    <button type="button" aria-label="Назад на 15 секунд" style="width: 56px; height: 56px; border: 0; border-radius: 28px; background: transparent; color: #F3F1EA; display: flex; align-items: center; justify-content: center;">
+      <svg width="34" height="34" viewBox="0 0 34 34" fill="none" aria-hidden="true"><path d="M9.5 9.5A11 11 0 1 1 6 17" stroke="#F3F1EA" stroke-width="2" stroke-linecap="round"/><path d="M5 6.5v5h5" stroke="#F3F1EA" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><text x="17" y="21.5" text-anchor="middle" font-family="Golos Text, system-ui, sans-serif" font-size="12" font-weight="600" fill="currentColor">15</text></svg>
+    </button>
+    <button type="button" aria-label="Пауза" style="width: 80px; height: 80px; border: 0; border-radius: 40px; background: #F3F1EA; display: flex; align-items: center; justify-content: center; box-shadow: 0 14px 30px -12px #050A12;">
+      <svg width="26" height="28" viewBox="0 0 26 28" aria-hidden="true"><rect x="3" y="2" width="7" height="24" rx="2" fill="#15253D"/><rect x="16" y="2" width="7" height="24" rx="2" fill="#15253D"/></svg>
+    </button>
+    <button type="button" aria-label="Вперёд на 30 секунд" style="width: 56px; height: 56px; border: 0; border-radius: 28px; background: transparent; color: #F3F1EA; display: flex; align-items: center; justify-content: center;">
+      <svg width="34" height="34" viewBox="0 0 34 34" fill="none" aria-hidden="true"><path d="M24.5 9.5A11 11 0 1 0 28 17" stroke="#F3F1EA" stroke-width="2" stroke-linecap="round"/><path d="M29 6.5v5h-5" stroke="#F3F1EA" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><text x="17" y="21.5" text-anchor="middle" font-family="Golos Text, system-ui, sans-serif" font-size="12" font-weight="600" fill="currentColor">30</text></svg>
+    </button>
+  </div>
+
+  <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;">
+    <button type="button" aria-label="Скорость 1,0" style="height: 48px; border: 0; border-radius: 24px; background: #22344F; color: #F3F1EA; font: 600 15px 'Golos Text', system-ui, sans-serif; font-variant-numeric: tabular-nums;">1,0×</button>
+    <button type="button" style="height: 48px; border: 0; border-radius: 24px; background: #22344F; color: #F3F1EA; font: 500 15px 'Golos Text', system-ui, sans-serif; display: flex; align-items: center; justify-content: center; gap: 8px;">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#F3F1EA" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 9.5A6 6 0 0 1 6.5 2.5a6 6 0 1 0 7 7z"/></svg>
+      Таймер
+    </button>
+    <a href="Chapters.dc.html" style="height: 48px; border-radius: 24px; background: #22344F; color: #F3F1EA; font-size: 15px; font-weight: 500; display: flex; align-items: center; justify-content: center;">Главы</a>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

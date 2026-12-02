@@ -134,6 +134,7 @@
     "@opencode/codemode": "workspace:*",
     "@opencode/plugin": "workspace:*",
     "@opencode/plugin-browser": "workspace:*",
+    "@opencode/plugin-design": "workspace:*",
     "@opencode/plugin-molly-learn": "workspace:*",
     "@opencode/schema": "workspace:*",
     "@opencode/util": "workspace:*",
