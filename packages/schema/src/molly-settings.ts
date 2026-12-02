@@ -102,6 +102,8 @@ export const Safety = Schema.Struct({
   verify: Verify,
   /** `~/.molly/sandbox/decisions.jsonl`, home as `~`. */
   decisionsFile: Schema.String,
+  /** The absolute `$MOLLY_HOME` on the server, so a local window can open the files the page names. */
+  home: Schema.String,
 }).annotate({ identifier: "MollySettings.Safety" })
 export type Safety = typeof Safety.Type
 
