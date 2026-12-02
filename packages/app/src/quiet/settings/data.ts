@@ -1,4 +1,5 @@
 import { createMemo, createResource, createSignal, onCleanup, onMount } from "solid-js"
+import { Option, Schema } from "effect"
 import { isRpcError } from "@opencode/client/promise"
 import { MollySettings } from "@opencode/schema/molly-settings"
 import { displayName } from "@opencode/ui/project-avatar"
@@ -24,8 +25,11 @@ function useSettingsRpc() {
   return { surface, ctx, rpc }
 }
 
-const messageOf = (error: unknown) =>
-  isRpcError(error) ? error.message : error instanceof Error ? error.message : String(error)
+const decodeFailure = Schema.decodeUnknownOption(Schema.Struct({ message: Schema.String }))
+
+/** What a failed call says: an RPC error or an Error carries `message`; anything else is shown as it is. */
+const messageOf = (failure: Parameters<typeof decodeFailure>[0]) =>
+  Option.match(decodeFailure(failure), { onNone: () => String(failure), onSome: (value) => value.message })
 
 const clock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
 
@@ -121,6 +125,7 @@ export function createSafetyData() {
       const stale = isRpcError(failure) && failure.type === "stale"
 
       setError(stale ? t("quiet.safety.error.stale") : t("quiet.safety.error.write", { reason: messageOf(failure) }))
+
       if (stale) void reload()
     } finally {
       setBusy(false)
@@ -145,14 +150,13 @@ export function createSafetyData() {
       const where = directory()
 
       if (!current || !platform.openPath) return
-      const path =
-        file === "sandbox"
-          ? `${current.home}/sandbox/config.json`
-          : file === "decisions"
-            ? `${current.home}/sandbox/decisions.jsonl`
-            : file === "judge"
-              ? `${current.home}/judge/settings.json`
-              : where && `${where}/.molly/verify.json`
+
+      const path = {
+        sandbox: `${current.home}/sandbox/config.json`,
+        decisions: `${current.home}/sandbox/decisions.jsonl`,
+        judge: `${current.home}/judge/settings.json`,
+        verify: where && `${where}/.molly/verify.json`,
+      }[file]
 
       if (path) platform.openPath(path).catch((failure) => setError(t("quiet.safety.error.write", { reason: messageOf(failure) })))
     },

@@ -97,6 +97,7 @@ export function LinkButton(props: { children: JSX.Element; onClick: () => void; 
       aria-disabled={props.disabled}
       onClick={(event) => {
         event.preventDefault()
+
         if (!props.disabled) props.onClick()
       }}
     >

@@ -9,6 +9,13 @@ import { quietSettingsNav, quietSettingsPage } from "./pages"
 import { QuietSafety } from "./safety"
 import "./settings.css"
 
+/** The muted tail of the top bar: screens 15 and 16 name their section, 09 has none. */
+const SUFFIX = {
+  appearance: undefined,
+  safety: "quiet.settings.nav.safety",
+  bench: "quiet.settings.nav.developer",
+} as const
+
 /**
  * molly's settings screen for the Quiet theme (screens 09, 16 and 15), in place of upstream's tab list: the navigation
  * and the top bar go to the Quiet shell, the page renders into its `main`. Upstream's settings stay as they are for
@@ -25,12 +32,7 @@ export function QuietSettingsScreen() {
   useQuietTopbar(() => ({
     type: "title",
     text: language.t("quiet.settings.title"),
-    suffix:
-      page() === "safety"
-        ? language.t("quiet.settings.nav.safety")
-        : page() === "bench"
-          ? language.t("quiet.settings.nav.developer")
-          : undefined,
+    suffix: SUFFIX[page()] && language.t(SUFFIX[page()]!),
   }))
 
   return (

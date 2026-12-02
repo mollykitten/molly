@@ -7,7 +7,8 @@ import { Rpc } from "./rpc.js"
  * The RPC behind molly's Safety and Developer settings pages (the Quiet settings screen). The server side lives in
  * `packages/core/src/plugin/molly/settings.ts`. It reads and writes only the user's own molly files under
  * `$MOLLY_HOME` (`sandbox/config.json`, `judge/settings.json`, `judge/trust.json`) and reads `sandbox/decisions.jsonl`
- * and `bench/runs`. A project's `.molly/*` files are read, never written, and no call takes a path from the client.
+ * and `bench/runs`. A project's `.molly/*` files are read, never written. The client never names a file: the file
+ * names are fixed on the server, and the project directory is the location of the call.
  */
 
 export const SandboxMode = Schema.Literals(["off", "ask", "on"]).annotate({ identifier: "MollySettings.SandboxMode" })

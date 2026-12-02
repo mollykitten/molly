@@ -252,6 +252,12 @@
   max-width: 980px;
 }
 
+/* In a window shorter than the page the column scrolls; its blocks keep their height instead of squeezing each other. */
+.q-root[data-screen="settings"][data-page="safety"] .q-main > *,
+.q-root[data-screen="settings"][data-page="bench"] .q-main > * {
+  flex-shrink: 0;
+}
+
 .q-root[data-screen="settings"][data-page="bench"] .q-main {
   padding-bottom: 32px;
   gap: 30px;

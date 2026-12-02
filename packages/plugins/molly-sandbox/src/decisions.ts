@@ -1,5 +1,5 @@
 import { closeSync, fstatSync, openSync, readSync } from "node:fs"
-import { decisionsFile } from "./log.js"
+import { decisionsFile, rotatedFile } from "./log.js"
 import { mollyHome } from "./paths.js"
 
 /** How much of the end of `decisions.jsonl` is read: the log rotates at 5 MB, the page wants the latest few. */
@@ -103,7 +103,8 @@ export const clampLimit = (limit: number | undefined): number =>
 
 /**
  * The newest decisions first. Commands come out of the log as it redacted them. The log is read as is; nothing here
- * accepts a path from the caller. Items are in file order, which is time order (lines are appended).
+ * accepts a path from the caller. Items are in file order, which is time order (lines are appended). When the current
+ * file has fewer than `limit` matches, the end of the rotated one (`decisions.jsonl.1`) follows, older still.
  */
 export function read(
   filter: Filter,
@@ -111,8 +112,13 @@ export function read(
   env: Record<string, string | undefined> = process.env,
   home?: string,
 ): Item[] {
+  const wanted = clampLimit(limit)
   const file = decisionsFile(mollyHome(env, home))
-  const content = tail(file)
-  if (content === undefined) return []
-  return parse(content.text, content.partial, filter, clampLimit(limit))
+  const current = tail(file)
+  const items = current === undefined ? [] : parse(current.text, current.partial, filter, wanted)
+  if (items.length >= wanted) return items
+  // Right after a rotation the log is nearly empty: the newest older entries are the end of the rotated file.
+  const rotated = tail(rotatedFile(file))
+  if (rotated === undefined) return items
+  return [...items, ...parse(rotated.text, rotated.partial, filter, wanted - items.length)]
 }

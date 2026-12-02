@@ -4,6 +4,13 @@ import type { MollySettings } from "@opencode/schema/molly-settings"
 import type { SafetyActions, SafetyProps } from "../settings/model"
 import { decisions, projects, safety } from "./settings"
 
+const FILTERS: Record<MollySettings.DecisionFilter, (verdict: MollySettings.DecisionVerdict) => boolean> = {
+  all: () => true,
+  asked: (verdict) => verdict === "asked",
+  denied: (verdict) => verdict === "denied",
+  escapes: (verdict) => verdict.startsWith("escape"),
+}
+
 type Writable<T> = T extends readonly (infer U)[] ? Writable<U>[] : T extends object ? { -readonly [K in keyof T]: Writable<T[K]> } : T
 
 /**
@@ -11,9 +18,16 @@ type Writable<T> = T extends readonly (infer U)[] ? Writable<U>[] : T extends ob
  * the server's patches do. The fidelity suite clicks through it (`behavior.mjs`).
  */
 export function createFakeSafety(verify: MollySettings.VerifyState = "trusted"): SafetyProps & { writes: string[] } {
-  const initial = structuredClone(safety) as MollySettings.Safety
-  const [state, setState] = createStore<Writable<MollySettings.Safety>>({ ...initial, verify: { ...initial.verify, state: verify } } as Writable<MollySettings.Safety>)
+  // SAFETY: a structured clone of the sample state has the sample's own type; `Writable` only drops its readonly marks.
+  const initial = structuredClone(safety) as Writable<MollySettings.Safety>
+
+  const [state, setState] = createStore<Writable<MollySettings.Safety>>({
+    ...initial,
+    verify: { ...initial.verify, state: verify },
+  })
+
   const [filter, setFilter] = createSignal<MollySettings.DecisionFilter>("all")
+
   const writes: string[] = []
 
   const log = (entry: string) => writes.push(entry)
@@ -61,16 +75,7 @@ export function createFakeSafety(verify: MollySettings.VerifyState = "trusted"):
     setProject() {},
   }
 
-  const rows = () =>
-    decisions.filter((row) =>
-      filter() === "all"
-        ? true
-        : filter() === "asked"
-          ? row.verdict === "asked"
-          : filter() === "denied"
-            ? row.verdict === "denied"
-            : row.verdict.startsWith("escape"),
-    )
+  const rows = () => decisions.filter((row) => FILTERS[filter()](row.verdict))
 
   return {
     get safety() {

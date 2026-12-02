@@ -6,7 +6,11 @@ import type { BenchProps, BenchRunRow } from "./model"
 import { Mono, Th } from "./parts"
 import "./settings.css"
 
-const dollars = (value: number | null) => (value === null ? "-" : value === 0 ? "$0" : `$${value.toFixed(2)}`)
+const dollars = (value: number | null) => {
+  if (value === null) return "-"
+
+  return value === 0 ? "$0" : `$${value.toFixed(2)}`
+}
 
 const minutes = (seconds: number) => `${Math.max(1, Math.round(seconds / 60))} min`
 

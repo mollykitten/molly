@@ -7,7 +7,9 @@ import { ErrorLine, LinkButton, Mono, Notice, Row, SectionHead, Segment, Switch,
 import "./settings.css"
 
 const SANDBOX_MODES = ["off", "ask", "on"] as const
+
 const CHECKS_MODES = ["executors", "always", "off"] as const
+
 const FILTERS = ["all", "asked", "denied", "escapes"] as const
 
 /** The first `shown` entries joined, and how many more there are. */
@@ -422,7 +424,9 @@ function ClassMode(props: {
                 aria-pressed={props.value === mode}
                 onClick={() => {
                   if (mode === "off" && props.value !== "off") return setConfirm(true)
+
                   close()
+
                   if (mode !== props.value) props.onChange(mode)
                 }}
               >

@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test"
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { clampLimit, DEFAULT_LIMIT, MAX_LIMIT, parse, read, TAIL_BYTES, verdictOf } from "../src/decisions.js"
-import { decisionsFile, record } from "../src/log.js"
+import { decisionsFile, record, rotatedFile } from "../src/log.js"
 
 function setup(lines: ReadonlyArray<string | object>) {
   const home = realpathSync(mkdtempSync(path.join(os.tmpdir(), "molly-decisions-")))
@@ -96,6 +96,25 @@ describe("reading the log", () => {
     expect(read("all", undefined, env)).toHaveLength(50)
     expect(read("all", 7, env).map((item) => item.command)).toEqual(["c299", "c298", "c297", "c296", "c295", "c294", "c293"])
     expect(read("all", 1000, env)).toHaveLength(200)
+  })
+
+  test("right after a rotation the newest entries of the rotated file follow, newest first", () => {
+    const { env, file } = setup([entry(10, "permission", "ask", { resources: ["new 10"] }), entry(11, "permission", "deny", { resources: ["new 11"] })])
+    writeFileSync(rotatedFile(file), [1, 2, 3, 4].map((minute) => JSON.stringify(entry(minute, "permission", "allow", { resources: [`old ${minute}`] }))).join("\n") + "\n")
+    expect(read("all", 5, env).map((item) => item.command)).toEqual(["new 11", "new 10", "old 4", "old 3", "old 2"])
+    expect(read("all", undefined, env).map((item) => item.command)).toEqual(["new 11", "new 10", "old 4", "old 3", "old 2", "old 1"])
+    // The rotated file is not read when the current one already has enough.
+    expect(read("all", 2, env).map((item) => item.command)).toEqual(["new 11", "new 10"])
+    // The filter applies across both files.
+    expect(read("asked", undefined, env).map((item) => item.command)).toEqual(["new 10"])
+    expect(read("denied", undefined, env).map((item) => item.command)).toEqual(["new 11"])
+  })
+
+  test("a rotated file alone, with no current log yet, is still shown", () => {
+    const { env, file } = setup([])
+    rmSync(file)
+    writeFileSync(rotatedFile(file), JSON.stringify(entry(1, "permission", "ask")) + "\n")
+    expect(read("all", undefined, env)).toHaveLength(1)
   })
 
   test("a missing log is empty", () => {

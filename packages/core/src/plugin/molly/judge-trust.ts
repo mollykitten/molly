@@ -23,7 +23,9 @@ export type State = "trusted" | "unapproved" | "changed"
 
 /**
  * A repository's profile is untrusted until the user approves it, and approval is pinned to the profile's content:
- * any edit, by anyone, asks again. Nothing here approves a profile; only `/judge trust` writes the store.
+ * any edit, by anyone, asks again. Nothing here approves a profile. The store has two writers, both through
+ * `JudgeProfile.trust`: the user's `/judge trust`, and the settings window's Trust button (the `trustProfile` RPC),
+ * which must send the hash of the profile it showed and is refused when the file no longer has that hash.
  */
 export function state(projects: Projects, directory: string, hash: string): State {
   const approved = projects[directory]

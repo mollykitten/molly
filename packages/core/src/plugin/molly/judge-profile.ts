@@ -1,8 +1,9 @@
 export * as JudgeProfile from "./judge-profile.js"
 
-import { Data, Effect, Option } from "effect"
+import { writeFileAtomic } from "@opencode/plugin-molly-sandbox/user-config"
+import { Data, Effect, Option, Semaphore } from "effect"
 import { createHash } from "node:crypto"
-import { mkdir, readFile, realpath, rename, writeFile } from "node:fs/promises"
+import { readFile, realpath } from "node:fs/promises"
 import path from "node:path"
 import { MollyHome } from "./home.js"
 import { JudgeTrust } from "./judge-trust.js"
@@ -36,14 +37,18 @@ export const trustStore = Effect.fn("JudgeProfile.trustStore")(function* () {
   return JudgeTrust.parse(Option.getOrUndefined(yield* read(trustFile())))
 })
 
+/**
+ * One writer at a time for the whole read, add, rename chain, whoever asks: `/judge trust` and the settings RPC (any
+ * project) share this lock, so neither loses the other's entry. The file goes through a uniquely named temporary file, a
+ * rename, and 0600 in a 0700 directory, like the rest of `$MOLLY_HOME`.
+ */
+const trustLock = Semaphore.makeUnsafe(1)
+
 const approve = (directory: string, hash: string) =>
   Effect.tryPromise(async () => {
     const current = JudgeTrust.parse(await readFile(trustFile(), "utf8").catch(() => undefined))
-    await mkdir(path.dirname(trustFile()), { recursive: true })
-    const temporary = `${trustFile()}.${process.pid}.tmp`
-    await writeFile(temporary, JudgeTrust.render(JudgeTrust.approve(current, directory, hash)))
-    await rename(temporary, trustFile())
-  })
+    writeFileAtomic(trustFile(), JudgeTrust.render(JudgeTrust.approve(current, directory, hash)))
+  }).pipe(Semaphore.withPermit(trustLock))
 
 /** There is no usable profile to approve. `message` says whether the file is absent or what is wrong with it. */
 export class NothingToTrust extends Data.TaggedError("NothingToTrust")<{ readonly message: string }> {}
@@ -53,7 +58,8 @@ export class StoreFailed extends Data.TaggedError("StoreFailed")<{ readonly mess
 
 /**
  * Approves a project's verify profile: the one place that writes the approval store. `/judge trust` and the settings
- * page both end here. With `expectedHash` the approval only goes through when the file still has that hash.
+ * page (the Trust button, which must send the hash it showed) both end here. With `expectedHash` the approval only goes
+ * through when the file still has that hash.
  */
 export const trust = Effect.fn("JudgeProfile.trust")(function* (directory: string, expectedHash?: string) {
   const profile = yield* load(directory)

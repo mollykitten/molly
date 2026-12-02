@@ -18,8 +18,9 @@ export const PLUGIN_ID = "molly.settings"
 /**
  * The server side of the Safety and Developer settings pages (`MollySettings`, in `@opencode/schema`). It reads and
  * writes the user's own molly files under `$MOLLY_HOME` (the sandbox config, the judge settings, the approval store) and
- * reads the decision log and the bench results. A project's `.molly/*` files are read, never written, and no call takes a
- * path from the client: the project is the location of the call.
+ * reads the decision log and the bench results. A project's `.molly/*` files are read, never written. The client
+ * never names a file: the file names are fixed here (a bench run is picked by a plain id inside the runs directory), and
+ * the project directory is the location of the call.
  *
  * The files are read again on every call and by the engines on every command, so a change here applies at once and
  * nothing is cached.
