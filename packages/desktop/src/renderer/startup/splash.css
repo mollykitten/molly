@@ -1,25 +1,68 @@
-[data-component="first-launch-splash"] path {
-  /* Outline paths use a normalized length so the drawing scales with the wordmark. */
-  stroke-dasharray: 1;
-  animation: first-launch-wordmark-draw 1000ms ease-out both;
+/* molly's splash: the Quiet palette (mockups/Quiet.dc.html). Dark by default, light under a light system theme, where the
+ * accent is the darkened one the Quiet light theme uses. No glow, no shadow. The mascot keeps its own fixed cell
+ * metrics (quiet/mascot/mascot.css); only its color is set here. */
+[data-component="startup-splash"] {
+  --splash-bg: #141311;
+  --splash-accent: #9fe3c1;
+  --splash-word: #a8a196;
+
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  width: 100vw;
+  height: 100dvh;
+  background: var(--splash-bg);
+  color-scheme: dark;
 }
 
-[data-component="first-launch-splash"][data-drawing="pending"] path {
+[data-component="startup-splash"] pre[data-component="quiet-mascot"] {
+  color: var(--splash-accent);
+}
+
+[data-component="startup-splash"] [data-slot="splash-wordmark"] {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  letter-spacing: 0.28em;
+  /* The tracking trails the last letter; pull it back so the word sits on the cat's axis. */
+  margin-inline-end: -0.28em;
+  text-transform: lowercase;
+  color: var(--splash-word);
+  user-select: none;
+}
+
+@media (prefers-color-scheme: light) {
+  [data-component="startup-splash"] {
+    --splash-bg: #f6f3ee;
+    --splash-accent: #247c50;
+    --splash-word: #6e675d;
+    color-scheme: light;
+  }
+}
+
+[data-component="startup-splash"][data-first-launch="true"] [data-slot="splash-mascot"] {
+  animation: molly-splash-in 700ms ease-out both;
+}
+
+[data-component="startup-splash"][data-first-launch="true"][data-drawing="pending"] [data-slot="splash-mascot"] {
   animation-play-state: paused;
 }
 
-@keyframes first-launch-wordmark-draw {
+@keyframes molly-splash-in {
   from {
-    stroke-dashoffset: 1;
+    opacity: 0;
   }
   to {
-    stroke-dashoffset: 0;
+    opacity: 1;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-component="first-launch-splash"] path {
+  [data-component="startup-splash"][data-first-launch="true"] [data-slot="splash-mascot"] {
     animation: none;
-    stroke-dasharray: none;
   }
 }
