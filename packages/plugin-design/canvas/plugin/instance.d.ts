@@ -30,9 +30,26 @@ export interface Instance {
   readonly handlers: Handlers
 }
 
+/** The viewer's own files as texts; see `buildLiveViewerHtml`. */
+export interface ViewerAssets {
+  readonly template: string
+  readonly css: string
+  readonly support: string
+  readonly frame: string
+  readonly modules: Readonly<Record<string, string>>
+}
+
+/** Files a host that cannot read this package's folders supplies instead. */
+export interface Assets {
+  readonly viewer?: ViewerAssets
+  /** The demo board by file name: a text, or `{ base64 }` for a binary file. */
+  readonly demo?: Readonly<Record<string, string | { readonly base64: string }>>
+}
+
 export function createInstance(input: {
   directory: string
   stateDir?: string
+  assets?: Assets
   onCanvas?: (root: string, info: CanvasInfo) => void
   deliver?: (comments: unknown[], info: { canvasId: string; root: string; title: string }) => unknown
   log?: (text: string) => void

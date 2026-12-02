@@ -17,6 +17,7 @@ import { basename, dirname, join, resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { createLiveServer } from '../src/live-server.js';
+import { buildLiveViewerHtml } from '../scripts/build-viewer.mjs';
 import * as store from '../src/store.js';
 import { resolveRoot, rootProblem, linkProblem, isInside, expandHome } from '../src/paths.js';
 import { readRegistry, updateRegistry } from '../src/registry.js';
@@ -111,13 +112,16 @@ function ensureIgnore(root) {
  * @param {object} input
  * @param {string} input.directory absolute project directory
  * @param {string} [input.stateDir] private state (sealing key, registry)
+ * @param {{viewer?: object, demo?: Record<string, string>}} [input.assets] the viewer's files and the demo board's files as
+ *   texts, for a host that cannot read them from disk (a compiled binary). `demo` maps a file name to its text, or to
+ *   `{ base64 }` for a binary file. Without it both are read from this package's folders.
  * @param {(root: string, info: {canvasId: string, url: string, sessionID?: string}) => void} [input.onCanvas]
  *   a canvas was initialised or taken over
  * @param {(comments: object[], info: {canvasId: string, root: string, title: string}) => any} [input.deliver]
  *   hands viewer comments to the agent; see createLiveServer `onSend`
  * @param {(text: string) => void} [input.log]
  */
-export function createInstance({ directory, stateDir = defaultStateDir(), onCanvas, deliver, log = () => {} }) {
+export function createInstance({ directory, stateDir = defaultStateDir(), assets, onCanvas, deliver, log = () => {} }) {
   const seal = createSeal(stateDir);
   let server = null;
   let starting = null;
@@ -136,7 +140,16 @@ export function createInstance({ directory, stateDir = defaultStateDir(), onCanv
     if (disposed) throw new Error('the plugin is shutting down — call the tool again');
     if (server) return server;
     starting ??= (async () => {
-      const created = createLiveServer({ stateDir, port: 0, onSend: send, log, embeddable: true });
+      const created = createLiveServer({
+        stateDir,
+        port: 0,
+        onSend: send,
+        log,
+        embeddable: true,
+        // The viewer page is assembled here, from the host's texts when it has them: the live server's own loader
+        // imports the build script by a path that a compiled binary does not have.
+        buildViewerHtml: (bases) => buildLiveViewerHtml({ ...bases, assets: assets?.viewer }),
+      });
       await created.listen();
       if (disposed) {
         await created.close();
@@ -359,7 +372,17 @@ export function createInstance({ directory, stateDir = defaultStateDir(), onCanv
     if (!existsSync(join(root, 'canvas.json'))) {
       rmSync(root, { recursive: true, force: true });
       mkdirSync(dirname(root), { recursive: true });
-      cpSync(DEMO_SOURCE, root, { recursive: true });
+      if (assets?.demo) {
+        mkdirSync(root, { recursive: true });
+        // the index goes last: its presence says the copy is complete
+        const names = Object.keys(assets.demo).sort((a, b) => Number(a === 'canvas.json') - Number(b === 'canvas.json'));
+        for (const name of names) {
+          const file = assets.demo[name];
+          writeFileSync(join(root, name), typeof file === 'string' ? file : Buffer.from(file.base64, 'base64'));
+        }
+      } else {
+        cpSync(DEMO_SOURCE, root, { recursive: true });
+      }
     }
     await ensureServer();
     return { root: canonical(root), url: server.addCanvas(canonical(root)).url };

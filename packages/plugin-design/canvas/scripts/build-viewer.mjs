@@ -355,27 +355,41 @@ function scriptJson(value) {
     .replace(/\u2029/g, '\\u2029');
 }
 
-function readInlinable(name, path) {
-  const src = readFileSync(path, 'utf8');
-  // "</script" would close the element early; "<!--" can put the HTML tokenizer
-  // into the escaped state where the closing tag is no longer recognised.
-  if (/<\/script|<!--/i.test(src)) {
-    throw new BuildError([err(name, `${name} contains "</script" or "<!--" and cannot be inlined`)]);
-  }
-  return src;
+/**
+ * The viewer's own files. Read from disk by default; a host that cannot read them (a compiled binary) passes the same
+ * texts in `assets`: `{ template, css, support, frame, modules: { 'core.js': text, … } }`.
+ */
+function viewerAssets(assets) {
+  if (assets) return assets;
+  return {
+    template: readFileSync(TEMPLATE_PATH, 'utf8'),
+    css: readFileSync(CSS_PATH, 'utf8'),
+    support: readFileSync(SUPPORT_JS_PATH, 'utf8'),
+    frame: readFileSync(FRAME_JS_PATH, 'utf8'),
+    modules: Object.fromEntries(VIEWER_MODULES.map((m) => [m, readFileSync(join(VIEWER_DIR, m), 'utf8')])),
+  };
 }
 
-function assemble({ mode, config, data, title }) {
-  const support = readInlinable('support.js', SUPPORT_JS_PATH);
-  const frame = readInlinable('frame.js', FRAME_JS_PATH);
-  const viewer = VIEWER_MODULES.map((m) => readInlinable(m, join(VIEWER_DIR, m))).join('\n');
-  const css = readFileSync(CSS_PATH, 'utf8');
+function assemble({ mode, config, data, title, assets }) {
+  const files = viewerAssets(assets);
+  const inlinable = (name, src) => {
+    // "</script" would close the element early; "<!--" can put the HTML tokenizer
+    // into the escaped state where the closing tag is no longer recognised.
+    if (/<\/script|<!--/i.test(src)) {
+      throw new BuildError([err(name, `${name} contains "</script" or "<!--" and cannot be inlined`)]);
+    }
+    return src;
+  };
+  const support = inlinable('support.js', files.support);
+  const frame = inlinable('frame.js', files.frame);
+  const viewer = VIEWER_MODULES.map((m) => inlinable(m, files.modules[m])).join('\n');
+  const css = files.css;
   if (/<\/style/i.test(css)) throw new BuildError([err('viewer.css', 'viewer.css contains "</style"')]);
 
   const safeTitle = title.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const dataHtml = data ? `<script type="application/json" id="kc-canvas-data">${scriptJson(data)}</script>` : '';
 
-  const shell = readFileSync(TEMPLATE_PATH, 'utf8');
+  const shell = files.template;
   const unknown = [];
   const html = shell.replace(/@@([A-Z_]+)@@/g, (whole, token) => {
     switch (token) {
@@ -404,10 +418,10 @@ function assemble({ mode, config, data, title }) {
  * page URL (?t=…), never in this HTML.
  * @returns {string}
  */
-export function buildLiveViewerHtml({ apiBase, filesBase, title = 'Molly Design' } = {}) {
+export function buildLiveViewerHtml({ apiBase, filesBase, title = 'Molly Design', assets } = {}) {
   if (typeof apiBase !== 'string' || !apiBase) throw new TypeError('buildLiveViewerHtml: apiBase is required');
   if (typeof filesBase !== 'string' || !filesBase) throw new TypeError('buildLiveViewerHtml: filesBase is required');
-  return assemble({ mode: 'live', config: { mode: 'live', apiBase, filesBase }, data: null, title });
+  return assemble({ mode: 'live', config: { mode: 'live', apiBase, filesBase }, data: null, title, assets });
 }
 
 /**

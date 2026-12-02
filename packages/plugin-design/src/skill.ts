@@ -1,3 +1,4 @@
+/// <reference path="./markdown.d.ts" />
 export * as DesignSkill from "./skill.js"
 
 import file from "../skill/SKILL.md" with { type: "text" }

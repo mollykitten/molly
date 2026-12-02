@@ -1,3 +1,4 @@
+/// <reference path="./markdown.d.ts" />
 export * as Docs from "./docs.js"
 
 import { DesignSkill } from "./skill.js"

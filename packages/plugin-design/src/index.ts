@@ -9,6 +9,7 @@ import { Design } from "./rpc.js"
 import { DesignSkill } from "./skill.js"
 import { DesignTools } from "./tools.js"
 import { Docs } from "./docs.js"
+import { Assets } from "./assets.js"
 
 /** Whether `file` is `dir` or lies under it, lexically. */
 const inside = (dir: string, file: string) => {
@@ -49,6 +50,7 @@ export default Plugin.define({
 
       const instance = createInstance({
         directory,
+        assets: Assets.all(),
         log: (text: string) => void Effect.runFork(Effect.logWarning(`[molly-design] ${text}`)),
         // The panel opens and re-points itself when the agent starts a canvas.
         onCanvas: (_root: string, info: { sessionID?: string }) => {
