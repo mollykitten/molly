@@ -1,6 +1,6 @@
 export * as Home from "./home.js"
 
-import { mkdir, readFile, rename, rm, rmdir, writeFile } from "node:fs/promises"
+import { appendFile, mkdir, readFile, rename, rm, rmdir, writeFile } from "node:fs/promises"
 import { homedir } from "node:os"
 import path from "node:path"
 
@@ -9,10 +9,32 @@ export type Info = {
   readonly root: string
 }
 
-/** `MOLLY_HOME`, defaulting to `~/.molly`. molly never reads or writes the installed OpenCode's directories. */
+/** `MOLLY_HOME` was set to something that cannot name one stable directory. The plugin stays off rather than guess. */
+export class InvalidHome extends Error {
+  constructor(readonly value: string, readonly why: string) {
+    super(`MOLLY_HOME=${JSON.stringify(value)} ${why}. Set it to an absolute path (or leave it unset for ~/.molly).`)
+  }
+}
+
+/** Private to the owner: learned text can quote the user and shapes later prompts. */
+export const DIR_MODE = 0o700
+export const FILE_MODE = 0o600
+
+/**
+ * `MOLLY_HOME`, defaulting to `~/.molly`. A leading `~` is expanded; any other relative value is refused, because it
+ * would resolve against whatever directory the server happens to start in and grow a second tree. molly never reads or
+ * writes the installed OpenCode's directories.
+ */
 export function resolve(env: Readonly<Record<string, string | undefined>> = process.env): Info {
-  const home = env.MOLLY_HOME?.trim() || path.join(homedir(), ".molly")
-  return { root: path.join(path.resolve(home), "learned") }
+  const raw = env.MOLLY_HOME?.trim()
+  if (!raw) return { root: path.join(homedir(), ".molly", "learned") }
+  if (raw.includes("\0")) throw new InvalidHome(raw, "contains a NUL byte")
+  const expanded = raw === "~" ? homedir() : raw.startsWith("~/") ? path.join(homedir(), raw.slice(2)) : raw
+  if (expanded.startsWith("~")) throw new InvalidHome(raw, "uses ~user, which is not supported")
+  if (!path.isAbsolute(expanded)) throw new InvalidHome(raw, "is not an absolute path")
+  const home = path.resolve(expanded)
+  if (home === path.parse(home).root) throw new InvalidHome(raw, "is the filesystem root")
+  return { root: path.join(home, "learned") }
 }
 
 export const skills = (home: Info) => path.join(home.root, "skills")
@@ -43,18 +65,47 @@ export async function readText(file: string): Promise<string | undefined> {
   })
 }
 
+/** A state file exists but is not valid JSON. The message names the file so the user can fix or delete it. */
+export class Corrupt extends Error {
+  constructor(readonly file: string) {
+    super(`${file} is not valid JSON; fix or delete it.`)
+  }
+}
+
+/** Reads JSON, returning `fallback` when the file is absent. A file that exists but does not parse throws `Corrupt`. */
 export async function readJson<T>(file: string, fallback: T): Promise<T> {
   const text = await readText(file)
   if (text === undefined) return fallback
-  return JSON.parse(text) as T
+  try {
+    return JSON.parse(text) as T
+  } catch {
+    throw new Corrupt(file)
+  }
 }
+
+/** Like `readJson` for files whose loss is harmless (candidates, usage, snapshots): a corrupt one reads as `fallback`. */
+export async function readJsonLoose<T>(file: string, fallback: T): Promise<T> {
+  return readJson(file, fallback).catch((error) => {
+    if (error instanceof Corrupt) return fallback
+    throw error
+  })
+}
+
+/** Creates a directory and any missing parents, owner-only. */
+export const ensureDir = (directory: string) => mkdir(directory, { recursive: true, mode: DIR_MODE })
 
 /** Writes through a temp file in the same directory and renames it into place, so readers never see half a file. */
 export async function writeAtomic(file: string, text: string) {
-  await mkdir(path.dirname(file), { recursive: true })
+  await ensureDir(path.dirname(file))
   const temp = `${file}.tmp-${process.pid}-${Math.random().toString(36).slice(2, 8)}`
-  await writeFile(temp, text)
+  await writeFile(temp, text, { mode: FILE_MODE })
   await rename(temp, file)
+}
+
+/** Appends to a file, creating it owner-only. */
+export async function append(file: string, text: string) {
+  await ensureDir(path.dirname(file))
+  await appendFile(file, text, { mode: FILE_MODE })
 }
 
 export async function removeFile(file: string) {

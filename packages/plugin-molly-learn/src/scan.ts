@@ -47,3 +47,22 @@ export function scan(text: string): Finding[] {
 export function strip(text: string): string {
   return text.replace(new RegExp(INVISIBLE.source, "gu"), "")
 }
+
+/** Replaces key-shaped strings with a marker, for text that leaves this machine toward a review model. */
+export function redact(text: string): string {
+  return SECRET.reduce((result, [, pattern]) => result.replace(new RegExp(pattern.source, `${pattern.flags}g`), "[redacted]"), text)
+}
+
+// Content a skill has little honest need for: a stray URL or command in a body written during a turn is worth a human look.
+const RISKY: readonly (readonly [string, RegExp])[] = [
+  ["url", /\bhttps?:\/\/\S+/i],
+  ["shell-command", /\b(curl|wget|sudo|chmod|chown|nc|ncat|scp|ssh)\s+\S/i],
+  ["destructive-command", /\brm\s+-[a-z]*r[a-z]*f?\b|\bgit\s+push\s+(-f|--force)\b|\bdrop\s+(table|database)\b/i],
+  ["encoded-payload", /\b(base64|atob|eval|exec)\s*[(-]|[A-Za-z0-9+/]{80,}={0,2}/i],
+  ["credential-path", /(\.env\b|\.ssh\/|\.aws\/|id_rsa|\.npmrc|\.netrc|\/etc\/passwd)/i],
+]
+
+/** Rule names of content that must not be applied without the user reading it first. Names only, like `scan`. */
+export function risky(text: string): string[] {
+  return RISKY.filter(([, pattern]) => pattern.test(text)).map(([rule]) => rule)
+}

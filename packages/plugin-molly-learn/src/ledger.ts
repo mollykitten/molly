@@ -1,7 +1,9 @@
 export * as Ledger from "./ledger.js"
 
-import { appendFile, mkdir, open, readdir, rm, stat } from "node:fs/promises"
+import { createHash, randomBytes } from "node:crypto"
+import { link, open, readdir, readFile, rename, rm, stat, utimes } from "node:fs/promises"
 import path from "node:path"
+import { setTimeout as sleep } from "node:timers/promises"
 import { Home } from "./home.js"
 
 export type Action = "create" | "patch" | "delete" | "rollback" | "restore" | "snapshot" | "scan-reject"
@@ -37,9 +39,10 @@ export class Refusal extends Error {
 const FILE_ACTIONS: ReadonlySet<Action> = new Set(["create", "patch", "delete", "rollback", "restore"])
 const SNAPSHOTS_KEPT = 3
 const LOCK_STALE_MS = 30_000
+export const LOCK_BEAT_MS = 5_000
 const LOCK_WAIT_MS = 5_000
 
-export const sha256 = (text: string) => new Bun.CryptoHasher("sha256").update(text).digest("hex")
+export const sha256 = (text: string) => createHash("sha256").update(text).digest("hex")
 
 const id = (prefix: string) => `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 export const newID = id
@@ -50,7 +53,9 @@ const queues = new Map<string, Promise<unknown>>()
 
 /**
  * Runs `work` while holding the learned tree's lock: serialized inside this process, and guarded across processes by
- * an exclusively created lock file that goes stale after 30 seconds, so a killed process cannot wedge the tree.
+ * an exclusively created lock file. The holder refreshes the file's mtime while it works, so a lock that has not been
+ * touched for 30 seconds belongs to a dead process and may be reclaimed. Across processes this is best effort: it keeps
+ * ordinary concurrent use (a desktop service and a CLI) from interleaving, not an adversary.
  */
 export async function withLock<T>(home: Home.Info, work: () => Promise<T>): Promise<T> {
   const previous = queues.get(home.root) ?? Promise.resolve()
@@ -61,29 +66,58 @@ export async function withLock<T>(home: Home.Info, work: () => Promise<T>): Prom
   })
 }
 
-async function withFileLock<T>(home: Home.Info, work: () => Promise<T>): Promise<T> {
-  const file = path.join(home.root, ".lock")
-  await mkdir(home.root, { recursive: true })
-  const deadline = Date.now() + LOCK_WAIT_MS
+const readLockToken = (file: string) => readFile(file, "utf8").catch(() => undefined)
+
+async function acquire(file: string, deadline: number): Promise<string> {
   while (true) {
-    const handle = await open(file, "wx").catch((error: NodeJS.ErrnoException) => {
+    const token = `${process.pid} ${Date.now()} ${randomBytes(6).toString("hex")}`
+    const handle = await open(file, "wx", Home.FILE_MODE).catch((error: NodeJS.ErrnoException) => {
       if (error.code === "EEXIST") return undefined
       throw error
     })
     if (handle) {
-      await handle.writeFile(`${process.pid} ${Date.now()}`)
+      await handle.writeFile(token)
       await handle.close()
-      break
+      return token
     }
+    const seen = await readLockToken(file)
     const age = await stat(file).then(
       (info) => Date.now() - info.mtimeMs,
       () => 0,
     )
-    if (age > LOCK_STALE_MS) await rm(file, { force: true })
+    if (age > LOCK_STALE_MS && seen !== undefined) await reclaim(file, seen)
     else if (Date.now() > deadline) throw new Error("the learned tree is locked by another process")
-    else await Bun.sleep(25)
+    else await sleep(25)
   }
-  return work().finally(() => rm(file, { force: true }))
+}
+
+/**
+ * Takes a stale lock out of the way with one atomic rename, so only one reclaimer wins. If the file turns out to hold a
+ * different token than the stale one we judged (a live process replaced it in between), it is put back instead of lost.
+ */
+async function reclaim(file: string, stale: string) {
+  const moved = `${file}.stale-${process.pid}-${randomBytes(4).toString("hex")}`
+  const renamed = await rename(file, moved).then(
+    () => true,
+    () => false,
+  )
+  if (!renamed) return
+  if ((await readLockToken(moved)) === stale) return void (await rm(moved, { force: true }))
+  await link(moved, file).catch(() => undefined)
+  await rm(moved, { force: true })
+}
+
+async function withFileLock<T>(home: Home.Info, work: () => Promise<T>): Promise<T> {
+  const file = path.join(home.root, ".lock")
+  await Home.ensureDir(home.root)
+  const token = await acquire(file, Date.now() + LOCK_WAIT_MS)
+  const beat = setInterval(() => void utimes(file, new Date(), new Date()).catch(() => undefined), LOCK_BEAT_MS)
+  beat.unref()
+  return work().finally(async () => {
+    clearInterval(beat)
+    // Only remove a lock that is still ours: after a long pause another process may have reclaimed it.
+    if ((await readLockToken(file)) === token) await rm(file, { force: true })
+  })
 }
 
 // --- blobs and the log ---------------------------------------------------------------------------------------------
@@ -113,8 +147,7 @@ export async function read(home: Home.Info): Promise<Entry[]> {
 /** Appends one entry. This is the only writer of the log, and callers hold the tree lock. */
 export async function append(home: Home.Info, fields: Omit<Entry, "id" | "ts">): Promise<Entry> {
   const entry: Entry = { id: id("l"), ts: Date.now(), ...fields }
-  await mkdir(home.root, { recursive: true })
-  await appendFile(Home.ledger(home), `${JSON.stringify(entry)}\n`)
+  await Home.append(Home.ledger(home), `${JSON.stringify(entry)}\n`)
   return entry
 }
 
@@ -178,21 +211,22 @@ export function write(home: Home.Info, change: Change): Promise<Entry> {
   })
 }
 
-/** Logs a rejected candidate. Only rule names are kept; the rejected text itself is not stored. */
-export function logRejection(home: Home.Info, input: { candidate?: string; rules: readonly string[]; note?: string }) {
-  return withLock(home, () =>
-    append(home, {
-      actor: "system",
-      action: "scan-reject",
-      target: "",
-      before: null,
-      after: null,
-      candidate: input.candidate,
-      rules: input.rules,
-      note: input.note,
-    }),
-  )
+/** Appends a scan-reject entry. Only rule names are kept; the rejected text itself is not stored. Callers hold the lock. */
+export function appendRejection(home: Home.Info, input: { candidate?: string; rules: readonly string[]; note?: string }) {
+  return append(home, {
+    actor: "system",
+    action: "scan-reject",
+    target: "",
+    before: null,
+    after: null,
+    candidate: input.candidate,
+    rules: input.rules,
+    note: input.note,
+  })
 }
+
+export const logRejection = (home: Home.Info, input: Parameters<typeof appendRejection>[1]) =>
+  withLock(home, () => appendRejection(home, input))
 
 // --- recovery and rollback -----------------------------------------------------------------------------------------
 
@@ -300,7 +334,8 @@ export function snapshot(home: Home.Info, label: string): Promise<Snapshot> {
 
 export async function snapshots(home: Home.Info): Promise<Snapshot[]> {
   const names = (await readdir(Home.snapshots(home)).catch(() => [])).filter((name) => name.endsWith(".json")).sort()
-  return Promise.all(names.map((name) => Home.readJson<Snapshot>(path.join(Home.snapshots(home), name), undefined as never)))
+  const all = await Promise.all(names.map((name) => Home.readJsonLoose<Snapshot | undefined>(path.join(Home.snapshots(home), name), undefined)))
+  return all.filter((item): item is Snapshot => item !== undefined)
 }
 
 /** Puts the skill tree back as the snapshot saw it, after taking a snapshot of the current tree so this is undoable. */
