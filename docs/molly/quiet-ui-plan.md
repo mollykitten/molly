@@ -171,15 +171,41 @@ From `docs/molly/ux-map.md` on `molly-ux-map` and canvas v34:
   candidate, judge verdict, brain question. Action order is the same everywhere; a risky action flips it so Deny is
   the filled default. Strings are `ui.approval.*` keys. The permission dock is now this card (Allow once, Always for
   X, Deny) and the e2e spec follows its markup. `StateMark` is the circle family for states.
-- **Mock data.** Only the permission card has a backend. The other variants take their data from whoever raises them
-  (sandbox, classifier, learn, judge, brain); the Lab page `UI/ApprovalCard` shows all of them. Sample session state
-  for the inspector and the header lives in `gui-plugins/src/inspector/mock.ts` and shows only in development builds,
-  after the palette command "Show sample session state".
+- **Mock data.** Sample session state for the inspector and the header lives in `gui-plugins/src/inspector/mock.ts`
+  and shows only in development builds, after the palette command "Show sample session state". Round 3 replaced it
+  with real data wherever a backend exists; see below. The Lab page `UI/ApprovalCard` shows every variant.
 - **Inspector.** Sections follow the map: Waiting for you, Changes, Checks, Plan, Team, Learned today and the context
-  meter. Changes and Team (running subagents) are real; the rest renders from the sample state until its backend
-  lands. A section without data is left out.
+  meter. A section without data is left out.
 - **Header status.** Sandbox and judge as text with an icon next to the title (`session.header` slot of the
-  `inspector` plugin), sample state only. Clicking does nothing yet: Settings, Safety does not exist.
+  `inspector` plugin). Clicking does nothing yet: Settings, Safety does not exist.
+
+## Round 3: real backends
+
+`molly-base` now holds the sandbox, the judge, the learner, Design and Team. What is real and where it comes from:
+
+| Surface | Source | Notes |
+| --- | --- | --- |
+| Permission, sandbox-escape and risky cards | The permission dock. `approval-request.ts` picks the card from the request: `action: "sandbox.escape"` is the escape card (Run once outside is a one-time grant, the plugin allows that exact command once); a message that starts with `[molly-sandbox]` is a risky action; `metadata.judge` marks a judge check (plain card, source says "judge") | The sandbox plugin raises ordinary permission requests; no new channel was needed |
+| Inspector, Team | `molly.team` RPC (`plugin-team`), re-read on its `changed` event | Shown for a session of the brain (agent `molly`) or once a role was called. Details opens the Team tab |
+| Inspector, Waiting for you (learn) | `molly.learn` RPC: the session's staged candidates (those with this session in their evidence) | Remember applies (`Engine.approve`), Forget discards (`Engine.reject`). A candidate with risk flags shows them and Remember is not the filled button. Edit is offered only where the learner can edit, which it cannot yet |
+| Inspector, Learned today | `molly.learn` RPC: today's ledger entries | Undo is `Engine.rollback` of that entry, offered while nothing rolled it back |
+| Header, sandbox | `molly.sandbox` RPC `status`: the mode and network the config gives the session's agent, polled every 15 s | Read only; the mode is changed in `$MOLLY_HOME/sandbox/config.json`. Absent when the plugin is not loaded. `ask` and `on` both read "Sandbox on" |
+| Header, judge | The transcript: the judge's synthetic messages carry `metadata.source: "judge"`, `round` and `parked` | Shows "Needs you" while parked, or the round while the worker is on what was sent back. A pass is silent in the transcript, so a finished turn after a round shows nothing rather than "passed" |
+
+The learn and sandbox RPCs are new files in `packages/plugin-molly-learn` and `packages/plugins/molly-sandbox` (their
+own branches' packages) plus a `./rpc` export; `bun.lock` gained the `gui-plugins` workspace dependencies.
+
+Still sample-only (development flag), because the backend has no data to give:
+
+- **Judge: Accept as done, Send back, Open checks, the check rows and "Checks passed".** The judge keeps its verdict
+  in plugin storage with no RPC or event, and `packages/core` is off limits for this branch. A `molly.judge` RPC with
+  `state({ sessionID })` (verdict, round, max rounds, check results) and an `accept` / `sendBack` pair would unlock all
+  of it.
+- **Brain question card.** Real questions come through the `question` tool as forms with several options, multi-select
+  and free text; the two-answer card would lose that, so the question dock stays. The advisor's advice has no
+  structure yet (it is a background result to the brain).
+- **Plan, context meter, "Run again".** No todos, token or cost data and no check runner in the plugin API.
+- **Learn: Edit.** The learner has no edit operation.
 
 ## Upstream files this branch edits
 
@@ -190,7 +216,7 @@ The Quiet icon style lives in `app/src/quiet/icon-style.ts`, so `icon.tsx` is un
 
 | File | Lines | Why it cannot be an override |
 | --- | --- | --- |
-| `app/src/session/requests/session-permission-dock.tsx` and the three e2e/perf files that read its markup | 111 + 42 | The permission dock has to render the unified card |
+| `app/src/session/requests/session-permission-dock.tsx` and the three e2e/perf files that read its markup | 111 + 42 | The permission dock has to render the unified card and pick its variant (`approval-request.ts` is molly-owned) |
 | `app/src/new-session/view.tsx` | 40 | Hero, status line and the centered column, gated on the Quiet theme; a theme cannot swap a component |
 | `ui/src/i18n/en.ts`, `app/src/runtime/i18n/en.ts`, `app/src/runtime/i18n/desktop-native.ts` | 24, 8, 2 | New keys, and the About and Appearance copy and the app menu name. English only |
 | `plugin/src/gui/registries.ts`, `settings-pages.ts`, `settings-page-view.tsx`, `settings/appearance/appearance.tsx` | 10, 2, 2, 2 | `SettingsPage.page` accepts "appearance" so the plugin block can sit on that page |
@@ -217,12 +243,10 @@ released: as it stands a Molly build would claim `opencode://` and could update 
     only on Home).
   - 06: the Chat/Kanban segment (Kanban is planned only). The mockup's approval and tool-summary copy is not used:
     the app's own strings have no key for it.
-  - 07: the 60px icon rail (needs a collapsed state in the shell). Plan, Learned today, Checks and the context meter
-    exist as sections but render only from the sample state: the plugin API exposes no todos, learned items, check
-    results or token counts yet. The inspector was seen only in the Lab: there is no session to open it on without
-    sending a prompt to an external model, and the Lab has no plugin host.
-  - Header statuses, approval variants other than the permission dock, and Settings, Safety have no backend in this
-    branch.
+  - 07: the 60px icon rail (needs a collapsed state in the shell). Plan, Checks and the context meter render only
+    from the sample state: the plugin API exposes no todos, check results or token counts yet. Learned today, Team,
+    the learn cards and the sandbox and judge statuses are real (see Round 3).
+  - Settings, Safety has no backend in this branch.
 - **Layout.** The default layout is still upstream's top tabs; the mockups assume the side navigation. Switching
   the default `tabLayout` to `vertical` is one line in `settings/model.tsx` but changes behavior for everyone, so it
   waits for a decision.
