@@ -15,6 +15,9 @@
 
 .q-root {
   --q-nav-w: 264px;
+  /* The root paints --bg and is positioned: without its own stacking context the live background canvas
+   * (z-index: -1, the `stage.background` slot) falls behind that paint and is never seen. */
+  isolation: isolate;
 }
 
 .q-root[data-screen="session"] {
