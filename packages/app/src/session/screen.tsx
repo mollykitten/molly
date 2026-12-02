@@ -23,7 +23,7 @@ import type { SessionModel } from "@/session/model"
 import { SESSION_PANEL_WIDTH_MIN } from "@/session/session-panel-width"
 import { useLayout } from "@/shell/state/layout"
 import { SessionPanelFrame } from "@/session/session-frame"
-import { createWebLinks, PluginLinks } from "@/runtime/plugin/render"
+import { createWebLinks, PluginLinks, PluginSlot } from "@/runtime/plugin/render"
 import { createPanelSidebar, createRegion, MobilePanel } from "@/runtime/plugin/panels"
 import { createMobileViews, MobileViewTabs } from "@/runtime/plugin/mobile"
 import { usePluginAttachment } from "@/runtime/plugin/host-apis"
@@ -411,6 +411,7 @@ function SessionScreenContent(props: {
         }}
       </Show>
       <div class="relative isolate flex-1 min-h-0 overflow-hidden">
+        <PluginSlot at="stage.background" input={{}} />
         <Show when={!isDesktop() && session.identity.params.id}>
           <For each={cachedViews()}>
             {(entry) => (

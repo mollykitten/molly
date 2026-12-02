@@ -189,6 +189,8 @@
     "**/*.d.ts",
     "**/sdk.gen.ts",
     "packages/cli-rs/**",
+    // The live background engine, ported as is from the design canvas.
+    "packages/gui-plugins/src/ambient/field.js",
     "packages/plugins/figma/skills/**",
     ".agent/**",
     ".agents/**",

@@ -8,7 +8,8 @@
   "private": true,
   "exports": {
     ".": "./index.ts",
-    "./server": "./index.ts"
+    "./server": "./index.ts",
+    "./rpc": "./src/rpc.ts"
   },
   "scripts": {
     "test": "bun test",
@@ -23,6 +24,7 @@
     "@typescript/native": "npm:typescript@7.1.0-beta"
   },
   "dependencies": {
+    "@opencode/schema": "workspace:*",
     "effect": "catalog:"
   }
 }

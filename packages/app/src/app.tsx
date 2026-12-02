@@ -1,3 +1,4 @@
+import { installQuietIcons } from "@/quiet/icon-style"
 import "@/index.css"
 import { VoiceProvider } from "@/voice/context"
 import { VoiceOverlay } from "@/voice/composer"
@@ -71,13 +72,16 @@ export function AppBaseProviders(
     onThemeApplied?: (mode: "light" | "dark", scheme: "system" | "light" | "dark") => void
   }>,
 ) {
-  onMount(() => onCleanup(installFocusRescue()))
+  onMount(() => {
+    onCleanup(installFocusRescue())
+    onCleanup(installQuietIcons())
+  })
 
   return (
     <MetaProvider>
-      <Title>OpenCode</Title>
+      <Title>Molly</Title>
       <Font />
-      <ThemeProvider onThemeApplied={(mode, scheme) => props.onThemeApplied?.(mode, scheme)}>
+      <ThemeProvider defaultTheme="quiet" onThemeApplied={(mode, scheme) => props.onThemeApplied?.(mode, scheme)}>
         <LanguageProvider locale={props.locale} onNativeTranslations={props.onNativeTranslations}>
           <UiI18nBridge>
             <ErrorBoundary

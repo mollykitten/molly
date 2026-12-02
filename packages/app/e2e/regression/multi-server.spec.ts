@@ -445,12 +445,12 @@ test("a project's auto-accept choice overrides the default in both directions", 
     },
   })
   await seed(page, { tabs: [api.id, web.id], usedProjects: { local: ["proj_api", "proj_web"] } })
-  const dock = page.locator('[data-component="dock-prompt"][data-kind="permission"]')
+  const dock = page.locator('[data-component="approval-card"]')
   const settings = page.getByTestId("settings-screen")
 
   await page.goto(sessionHref(web.id))
   await expectSessionTitle(page, web.title)
-  await expect(dock.getByText("git status")).toBeVisible()
+  await expect(dock.locator('[data-slot="approval-code"]').getByText("git status")).toBeVisible()
 
   // On for api while the default is off; off for web before the default turns on.
   await page.keyboard.press("Control+,")
@@ -464,7 +464,7 @@ test("a project's auto-accept choice overrides the default in both directions", 
   await settings.getByRole("button", { name: "Back to app" }).click()
 
   await expectSessionTitle(page, web.title)
-  await expect(dock.getByText("git status")).toBeVisible()
+  await expect(dock.locator('[data-slot="approval-code"]').getByText("git status")).toBeVisible()
   expect(replies).toEqual(["permission-api"])
 
   // Back on the default, web follows it.

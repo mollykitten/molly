@@ -39,6 +39,10 @@ import {
 } from "./workspace/checkout-machine"
 import { BaseBranchPicker } from "./workspace/selector"
 import { NewSessionBrickBreaker } from "./brick-breaker"
+import { useTheme } from "@opencode/ui/theme/context"
+import { PluginSlot } from "@/runtime/plugin/render"
+import { QuietHero } from "./quiet/hero"
+import { QuietStatusLine } from "./quiet/status-line"
 import { NewSessionPinBoard } from "./pin-board"
 import { NewSessionWordmark } from "./wordmark"
 import {
@@ -66,6 +70,9 @@ export function NewSessionView(props: {
   )
 
   const settings = useSettings()
+  // molly: the Quiet theme shows the hero in place of the upstream wordmark; other themes keep upstream's start screen.
+  const theme = useTheme()
+  const quiet = () => theme.themeId() === "quiet"
 
   const [wordmark, setWordmark] = createSignal(createWordmarkState(false))
   const [logo, setLogo] = createSignal<HTMLDivElement>()
@@ -96,19 +103,33 @@ export function NewSessionView(props: {
         data-focus-scope
         class="relative isolate flex-1 min-h-0 overflow-hidden rounded-[10px] bg-v2-background-bg-base shadow-[var(--v2-elevation-raised)]"
       >
+        <PluginSlot at="stage.background" input={{}} />
         <ComposerDropzone
           active={props.composer.state.drag === "active"}
           input={props.composer.model.selection.current()?.capabilities.input}
         />
-        <div class="absolute inset-x-0 top-[25.375%] flex justify-center px-6">
+        <div
+          class="absolute flex justify-center px-6"
+          classList={{
+            "inset-x-0 top-[25.375%]": !quiet(),
+            "inset-0 items-center pb-10": quiet(),
+          }}
+        >
           <div class={NEW_SESSION_CONTENT_WIDTH}>
-            <NewSessionWordmark
-              ref={setLogo}
-              state={wordmark}
-              onEvent={dispatchWordmark}
-              play
-              sound={settings.sounds.interfaceEnabled}
-            />
+            {/* molly: the Quiet start screen replaces the upstream wordmark. It stays wired, so the pin board and the
+                game below still work if the wordmark comes back. */}
+            <Show
+              when={!quiet()}
+              fallback={<QuietHero />}
+            >
+              <NewSessionWordmark
+                ref={setLogo}
+                state={wordmark}
+                onEvent={dispatchWordmark}
+                play
+                sound={settings.sounds.interfaceEnabled}
+              />
+            </Show>
             <div class="mt-8 flex flex-col gap-3">
               <div data-slot="new-session-composer" class="flex flex-col gap-1">
                 <div class="relative z-10">
@@ -129,6 +150,9 @@ export function NewSessionView(props: {
               </div>
               <Show when={props.project.empty()}>
                 <PromptProjectAddButton controller={props.project} />
+              </Show>
+              <Show when={quiet()}>
+                <QuietStatusLine />
               </Show>
             </div>
           </div>

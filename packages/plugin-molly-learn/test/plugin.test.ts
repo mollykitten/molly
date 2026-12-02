@@ -25,6 +25,8 @@ async function boot(options: { noHome?: boolean; generateFails?: boolean; messag
   const hooks: Record<string, (event: any) => Effect.Effect<void>> = {}
   const toolHooks: ((event: any) => Effect.Effect<void>)[] = []
   const said: { text: string; description?: string }[] = []
+  const emitted: string[] = []
+  const rpc: { handlers?: Record<string, (input: any, call: any) => Effect.Effect<any, any>> } = {}
   const prompts: string[] = []
   const state = { reloads: 0, messages: options.messages ?? [] }
 
@@ -47,6 +49,14 @@ async function boot(options: { noHome?: boolean; generateFails?: boolean; messag
       get: (input: { sessionID: string }) => Effect.succeed({ parentID: options.parents?.[input.sessionID] ?? options.parentID, location: { directory: options.directory ?? "/work/app" } }),
       context: () => Effect.succeed(state.messages),
       synthetic: (input: { text: string; description?: string }) => Effect.sync(() => void said.push(input)),
+    },
+    rpc: {
+      register: (_definition: unknown, handlers: NonNullable<typeof rpc.handlers>) =>
+        Effect.sync(() => {
+          rpc.handlers = handlers
+
+          return { events: { emit: (name: string) => Effect.sync(() => void emitted.push(name)) } }
+        }),
     },
     experimental: {
       generate: {
@@ -82,7 +92,14 @@ async function boot(options: { noHome?: boolean; generateFails?: boolean; messag
   const viewSkill = (name: string, sessionID = "ses_1") =>
     Promise.all(toolHooks.map((hook) => Effect.runPromise(hook({ tool: "skill", status: "completed", sessionID, input: { id: name } }))))
   const newSession = (sessionID: string) => Effect.runPromise(hooks.prompt!({ sessionID }))
-  return { ...t, tools, commands, said, prompts, state, call, callFromScript, fails, slash, catalog, viewSkill, newSession }
+  const window = (method: string, input: unknown): Promise<{ ok: boolean; value?: any; error?: { name: string; message: string } }> =>
+    Effect.runPromise(
+      rpc.handlers![method]!(input, { error: (name: string, message: string) => ({ name, message }) }).pipe(
+        Effect.match({ onSuccess: (value) => ({ ok: true, value }), onFailure: (error) => ({ ok: false, error }) }),
+      ),
+    )
+
+  return { ...t, tools, commands, said, prompts, state, call, callFromScript, fails, slash, catalog, viewSkill, newSession, window, emitted }
 }
 
 const user = (id: string, text: string): Message => ({ id, type: "user", text })
@@ -99,6 +116,40 @@ describe("registration", () => {
     const t = await boot()
     expect([...t.tools.keys()].sort()).toEqual(["learn", "propose"])
     expect(t.commands.has("learn")).toBe(true)
+  })
+})
+
+describe("the window's RPC", () => {
+  test("state lists this session's staged candidates, and approve and reject use the engine", async () => {
+    const t = await boot()
+    await t.call("propose", { kind: "create", ...fields("alpha-skill"), why: "corrected twice" })
+    await t.call("propose", { kind: "create", ...fields("beta-skill"), why: "corrected again" })
+    const [first, second] = await Engine.list(t.home, "staged")
+
+    const read = await t.window("state", { sessionID: "ses_1" })
+    expect(read.ok).toBe(true)
+    expect(read.value.staged.map((item: { name: string }) => item.name).sort()).toEqual(["alpha-skill", "beta-skill"])
+    expect((await t.window("state", { sessionID: "ses_other" })).value.staged).toEqual([])
+
+    expect((await t.window("decide", { id: first!.id, decision: "approve" })).ok).toBe(true)
+    expect(await Home.readText(Home.skillFile(t.home, first!.name))).toBeDefined()
+    expect((await t.window("decide", { id: second!.id, decision: "reject" })).ok).toBe(true)
+    expect(await Home.readText(Home.skillFile(t.home, second!.name))).toBeUndefined()
+    expect(t.emitted.filter((name) => name === "changed").length).toBeGreaterThanOrEqual(2)
+  })
+
+  test("a refusal comes back as the typed error with the engine's message, and undo restores the file", async () => {
+    const t = await boot()
+    const done = await Engine.remember(t.home, create(), meta)
+    if (!done.ok) throw new Error("setup failed")
+
+    const stale = await t.window("decide", { id: "c_missing", decision: "approve" })
+    expect(stale.error).toMatchObject({ name: "refused" })
+
+    expect((await t.window("undo", { entry: done.entry.id })).ok).toBe(true)
+    expect(await Home.readText(Home.skillFile(t.home, "release-notes"))).toBeUndefined()
+    const today = (await t.window("state", { sessionID: "ses_1" })).value.today
+    expect(today.find((item: { entry: string }) => item.entry === done.entry.id)?.undoable).toBe(false)
   })
 })
 
