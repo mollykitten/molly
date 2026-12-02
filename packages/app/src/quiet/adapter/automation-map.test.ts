@@ -67,8 +67,13 @@ describe("automationState", () => {
     expect<string>(automationState(facts(patch))).toBe(state)
   })
 
-  test("a failure that did not pause it is not a failure of the schedule", () => {
-    expect(automationState(facts({ lastOutcome: "failed" }))).toBe("scheduled")
+  test("a failed run that did not pause the schedule still waits for the person, until a run succeeds", () => {
+    expect(automationState(facts({ lastOutcome: "failed" }))).toBe("failed")
+    expect(automationState(facts({ lastOutcome: "fired" }))).toBe("scheduled")
+  })
+
+  test("a running automation is running even if its last run failed", () => {
+    expect(automationState(facts({ lastOutcome: "failed", running: true }))).toBe("running")
   })
 })
 
@@ -91,6 +96,12 @@ describe("automationRow", () => {
     failed.actions[0]?.onSelect()
     failed.actions[1]?.onSelect()
     expect(calls).toEqual(["fix aut_1", "resume aut_1"])
+  })
+
+  test("a failed row of an active schedule offers Pause where a paused one offers Resume", () => {
+    const row = automationRow(facts({ lastOutcome: "failed" }), NOW, words, handlers)
+
+    expect(row.actions.map((action) => action.label)).toEqual(["Fix in session", "Pause"])
   })
 
   test("a paused row resumes", () => {
@@ -131,6 +142,7 @@ describe("boardAutomation", () => {
     [{}, "scheduled"],
     [{ running: true }, "running"],
     [{ status: "paused", lastOutcome: "failed" }, "failed"],
+    [{ lastOutcome: "failed" }, "failed"],
     [{ status: "paused" }, "paused"],
     [{ status: "done" }, "paused"],
   ] satisfies [Partial<AutomationFacts>, string][])("%j reads as %s on the board", (patch, state) => {

@@ -43,10 +43,11 @@ export function runsToIngest(
 
     if (run.lastOutcome !== "fired" && run.lastOutcome !== "late") continue
 
+    // A shell run's output opens with its exit code; that line is not the result.
     const lines = (run.lastOutput ?? "")
       .split("\n")
       .map((line) => line.trim())
-      .filter(Boolean)
+      .filter((line) => line && !/^Exit code: \d+$/.test(line))
 
     items.push({
       key: `${run.id}:${run.runCount}`,

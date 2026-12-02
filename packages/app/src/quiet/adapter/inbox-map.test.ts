@@ -31,6 +31,16 @@ describe("runsToIngest", () => {
     expect(cursor).toBe(1000)
   })
 
+  test("a shell run's exit code line is not the title", () => {
+    const item = runsToIngest([run({ lastOutput: "Exit code: 0\nbuild ok\n3 warnings" })], 0, words).items[0]
+
+    expect(item).toMatchObject({ title: "build ok", body: "3 warnings" })
+  })
+
+  test("a run that printed nothing but its exit code still says it ran", () => {
+    expect(runsToIngest([run({ lastOutput: "Exit code: 0" })], 0, words).items[0]?.title).toBe("Shift ticket triage: done")
+  })
+
   test("a run without output still says it ran", () => {
     expect(runsToIngest([run({ lastOutput: undefined })], 0, words).items[0]?.title).toBe("Shift ticket triage: done")
   })

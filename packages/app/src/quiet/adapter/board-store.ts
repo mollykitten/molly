@@ -50,7 +50,14 @@ export function createBoardStore() {
     }
   })
 
-  const location = () => ({ location: { directory: home()?.sync.data.path.home ?? "" } })
+  // Any folder the server knows is a location for the call: the home folder when it has told us, else a project's.
+  const directory = () => {
+    const ctx = home()
+
+    return ctx?.sync.data.path.home || ctx?.projects.last()?.worktree || ctx?.projects.list()[0]?.worktree
+  }
+
+  const location = () => ({ location: { directory: directory() ?? "" } })
 
   const refresh = async () => {
     const ctx = home()
@@ -68,7 +75,7 @@ export function createBoardStore() {
   createEffect(() => {
     const ctx = home()
 
-    if (!ctx || !ctx.sync.data.path.home) return
+    if (!ctx || !directory()) return
 
     void refresh().catch(() => undefined)
 

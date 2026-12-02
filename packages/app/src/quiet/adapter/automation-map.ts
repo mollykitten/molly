@@ -24,11 +24,15 @@ export type AutomationFacts = {
 export type AutomationState = "running" | "failed" | "paused" | "scheduled" | "waiting" | "done"
 
 export function automationState(facts: AutomationFacts): AutomationState {
-  if (facts.status === "paused") return facts.lastOutcome === "failed" ? "failed" : "paused"
-
   if (facts.status === "done") return "done"
 
+  if (facts.status === "paused") return facts.lastOutcome === "failed" ? "failed" : "paused"
+
   if (facts.running) return "running"
+
+  // A run that failed does not stop the schedule (a shell run that exits non-zero stays active), but the person has to
+  // look at it, so it waits for them until a later run succeeds.
+  if (facts.lastOutcome === "failed") return "failed"
 
   // An event trigger has no schedule to wait for.
   return facts.triggerType === "event" ? "waiting" : "scheduled"
@@ -101,7 +105,9 @@ export function automationRow(facts: AutomationFacts, now: number, words: Automa
         detail: words.failedDetail(firstLine(facts.lastOutput) ?? ""),
         actions: [
           action("fix", words.fix, () => handlers.fix(facts.id)),
-          action("resume", words.resume, () => handlers.resume(facts.id), true),
+          facts.status === "paused"
+            ? action("resume", words.resume, () => handlers.resume(facts.id), true)
+            : action("pause", words.pause, () => handlers.pause(facts.id), true),
         ],
       }
     case "paused":

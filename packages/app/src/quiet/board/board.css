@@ -212,6 +212,8 @@
 
 .qb-state {
   color: var(--muted);
+  flex: none;
+  white-space: nowrap;
 }
 
 .qb-state[data-tone="busy"] {
@@ -231,6 +233,10 @@
 }
 
 .qb-meta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-family: "JetBrains Mono", monospace;
   font-size: 11.5px;
   color: var(--muted);

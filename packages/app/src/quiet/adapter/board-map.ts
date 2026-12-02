@@ -76,6 +76,8 @@ export type BoardIdeaInput = { key: string; title: string; project: string; proj
 export type BoardWords = {
   idea: string
   open: string
+  /** The failed automation's primary action: start a session that fixes it. */
+  fix: string
   running: string
   scheduled: (next: string) => string
   automationFailed: string
@@ -169,7 +171,13 @@ export function sessionCard(
   return { ...base, state: words.done, tone: "muted", meta: words.ago(Math.max(0, now - input.updated)), dim: true }
 }
 
-export function automationCard(input: BoardAutomationInput, words: BoardWords, now: number, open?: () => void): { column: BoardColumnId; card: BoardCard } | undefined {
+export function automationCard(
+  input: BoardAutomationInput,
+  words: BoardWords,
+  now: number,
+  handlers: { open?: () => void; fix?: () => void },
+): { column: BoardColumnId; card: BoardCard } | undefined {
+  const open = handlers.open
   const base = { key: `automation:${input.key}`, title: input.name, where: input.project, onOpen: open }
 
   if (input.state === "running") {
@@ -187,7 +195,14 @@ export function automationCard(input: BoardAutomationInput, words: BoardWords, n
   if (input.state === "failed") {
     return {
       column: "waiting",
-      card: { ...base, state: words.automationFailed, tone: "del", meta: "", open: open ? { label: words.open, onSelect: open } : undefined },
+      card: {
+        ...base,
+        state: words.automationFailed,
+        tone: "del",
+        meta: "",
+        primary: handlers.fix ? { label: words.fix, onSelect: handlers.fix } : undefined,
+        open: open ? { label: words.open, onSelect: open } : undefined,
+      },
     }
   }
 
@@ -221,7 +236,10 @@ export function buildColumns(
   inputs: BoardInputs,
   words: BoardWords,
   now: number,
-  actions: BoardCardActions & { openAutomation: (key: string) => (() => void) | undefined },
+  actions: BoardCardActions & {
+    openAutomation: (key: string) => (() => void) | undefined
+    fixAutomation: (key: string) => (() => void) | undefined
+  },
 ): BoardColumns {
   const keep = (projectKey: string) => !inputs.project || inputs.project === projectKey
   const empty = (): BoardColumns["columns"][BoardColumnId] => ({ cards: [], count: 0 })
@@ -245,7 +263,10 @@ export function buildColumns(
   }
 
   for (const automation of inputs.automations.filter((item) => keep(item.projectKey))) {
-    const made = automationCard(automation, words, now, actions.openAutomation(automation.key))
+    const made = automationCard(automation, words, now, {
+      open: actions.openAutomation(automation.key),
+      fix: actions.fixAutomation(automation.key),
+    })
 
     if (!made) continue
     columns[made.column].cards.push(made.card)

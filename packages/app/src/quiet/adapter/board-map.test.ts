@@ -29,6 +29,7 @@ const session = (patch: Partial<BoardSessionInput> = {}): BoardSessionInput => (
 const words: BoardWords = {
   idea: "not started",
   open: "Open",
+  fix: "Fix in session",
   running: "running",
   scheduled: (next) => `scheduled, ${next}`,
   automationFailed: "failed",
@@ -48,6 +49,7 @@ const actions = {
   open: (key: string) => () => void key,
   primary: (key: string) => ({ label: `primary:${key}`, onSelect() {} }),
   openAutomation: (key: string) => () => void key,
+  fixAutomation: (key: string) => () => void key,
 }
 
 describe("columnOf", () => {
@@ -200,8 +202,9 @@ describe("automations on the board", () => {
     expect(run("running").progress.cards[0]).toMatchObject({ state: "running", meta: "2 min" })
   })
 
-  test("a failed one waits for you and opens", () => {
+  test("a failed one waits for you, with a fix as its primary action and a way to open it", () => {
     expect(run("failed").waiting.cards[0]).toMatchObject({ state: "failed", tone: "del" })
+    expect(run("failed").waiting.cards[0]?.primary?.label).toBe("Fix in session")
     expect(run("failed").waiting.cards[0]?.open?.label).toBe("Open")
   })
 

@@ -1,6 +1,7 @@
 import { displayName } from "@opencode/ui/project-avatar"
 import { createEffect, createMemo, createSignal, onCleanup } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
+import { createAutomationsController } from "@/automations/model"
 import { useAutomationSource } from "@/automations/source"
 import { triggerLabel } from "@/automations/format"
 import { sessionBusy } from "@/shell/layout/project-avatar-state"
@@ -59,6 +60,7 @@ export function runningFor(ms: number, locale: string) {
 export function createQuietBoard(deps: { inbox: SessionInbox; store: BoardStore; newTask: (project?: string) => void }) {
   const language = useLanguage()
   const source = useAutomationSource()
+  const automationController = createAutomationsController()
   const [project, setProject] = createSignal<string | undefined>()
   const [now, setNow] = createSignal(Date.now())
 
@@ -112,6 +114,7 @@ export function createQuietBoard(deps: { inbox: SessionInbox; store: BoardStore;
   const words = (): BoardWords => ({
     idea: language.t("quiet.board.state.idea"),
     open: language.t("quiet.board.open"),
+    fix: language.t("quiet.automations.action.fix"),
     running: language.t("quiet.board.state.running"),
     scheduled: (next) => language.t("quiet.board.state.scheduled", { when: next }),
     automationFailed: language.t("quiet.board.state.automationFailed"),
@@ -159,7 +162,21 @@ export function createQuietBoard(deps: { inbox: SessionInbox; store: BoardStore;
       },
       words(),
       now(),
-      { open, primary, openAutomation: () => undefined },
+      {
+        open,
+        primary,
+        openAutomation: (key) => {
+          const entry = automationController.entries().find((candidate) => candidate.key === key)
+          const sessionID = entry?.row.sessionID
+
+          return entry && sessionID ? () => automationController.openSession(entry, sessionID) : undefined
+        },
+        fixAutomation: (key) => {
+          const entry = automationController.entries().find((candidate) => candidate.key === key)
+
+          return entry ? () => automationController.fixInSession(entry) : undefined
+        },
+      },
     ),
   )
 

@@ -13,7 +13,7 @@ One pure function decides (`quiet/adapter/board-map.ts`, `columnOf`), first matc
 
 | Column | Cards |
 | --- | --- |
-| Waiting for you | A session with a pending permission or question, a failed run (not yet read), a session the judge parked (`needs_user`), a failed automation (paused after a failure) |
+| Waiting for you | A session with a pending permission or question, a failed run (not yet read), a session the judge parked (`needs_user`), an automation whose last run failed (a failing shell run does not pause the schedule; it waits until a run succeeds) |
 | In progress | A busy session (an executor is a session in its own worktree; a root counts as busy while any child is), a running automation |
 | In review | A session whose `metadata.review` is set (below) |
 | Done | Finished and unread; or an executor that succeeded in the last 7 days. The newest 12 show, the count says how many there are |
