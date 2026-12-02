@@ -18,6 +18,12 @@ export const MOLLY_IDENTITY = {
   protocolName: "Molly",
   /** Molly has no update feed. The packaged app neither ships `app-update.yml` nor lets the bundled CLI check upstream. */
   autoUpdate: false,
+  /**
+   * Port of the bundled server's managed service. OpenCode's own service listens on 49374 (49375 for local builds), and
+   * a second service on that port fails to start, so Molly would not open while OpenCode.app runs. This one sits below
+   * the dynamic range (49152 and up on macOS), where an outgoing connection could be holding it.
+   */
+  servicePort: 47474,
 } as const
 
 export const MOLLY_DEEP_LINK_PREFIX = `${MOLLY_IDENTITY.scheme}://`
@@ -53,4 +59,27 @@ export function mollyServiceEnv(userData: string, join: (...parts: string[]) => 
     // The bundled CLI would check upstream's release feed. Molly updates by being rebuilt.
     OPENCODE_DISABLE_AUTOUPDATE: "1",
   } as const
+}
+
+/**
+ * The service config file's text with `port` set when it has none. `undefined` means leave the file alone: it already
+ * has a port, or it is not a JSON object that this could extend.
+ */
+export function withServicePort(text: string | undefined, port: number) {
+  let current: Record<string, unknown> = {}
+
+  if (text !== undefined) {
+    try {
+      const parsed: unknown = JSON.parse(text)
+
+      if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return undefined
+      current = parsed as Record<string, unknown>
+    } catch {
+      return undefined
+    }
+  }
+
+  if (current.port !== undefined) return undefined
+
+  return JSON.stringify({ ...current, port }, null, 2) + "\n"
 }
