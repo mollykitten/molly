@@ -63,6 +63,76 @@ bundle script. The live background is added as a GUI plugin, so it needs no upst
    by default, with the "09 Appearance" settings, honoring reduced motion.
 5. **Checks.** Typecheck and tests of touched packages, isolated desktop run, screenshots, draft PR.
 
+## Screen map
+
+Paths are relative to `packages/`. "Upstream edit" lists the upstream files a screen has to touch; everything else
+is molly-owned (the `ambient` plugin, new files, tokens in `quiet.json`). The Quiet tokens of the mockups
+(`--seg`, `--sel`, `--line`, `--del`, ...) live in `quiet.json` as `--v2-quiet-*` and are read with a fallback to the
+matching upstream token, so other themes keep working.
+
+### 03 Home and new session
+
+| Mockup element | What exists | Change | Upstream edit |
+| --- | --- | --- | --- |
+| Mascot: sitting cat of flickering characters | SVG wordmark, `app/src/new-session/wordmark.tsx`, mounted at `view.tsx:107` | New molly `Mascot` component (same silhouette as the icon, characters flicker) in place of the wordmark | `view.tsx`: swap one element |
+| Heading "What are we doing today?" 40px | none | New heading under the mascot | `view.tsx` |
+| Composer card: radius 20, 3 rows, send 40px accent | `composer/editor/editor.tsx:260-264` (radius 10, contenteditable, send 28px, `IconButton variant="submit"`) | Scoped CSS overrides on `[data-component="composer"]` in a molly stylesheet; no markup change | none, CSS only |
+| Chips row: project, agent `build`, model | `NewSessionLocation` (`view.tsx:119-130`), agent and model selects in `editor.tsx:506-544` | Restyle to 36px bordered chips | CSS only |
+| Quick actions (pills) | none; `pin-board.tsx` is a game, not actions | New `QuickActions` fed by recent sessions ("Continue: ..."); "Review MR" and "Triage" have no backing data, so they are not rendered | `view.tsx`: one element |
+| Mono status line | `ProviderTip` (`providers/connect/tip.tsx`) | New `StatusLine`: version and ready models (real data); skills count hidden until `molly-learn` lands | `view.tsx` |
+| Sidebar: New session, Projects, Recent | `shell/navigation/list.tsx`, `shell/titlebar/recent-sessions.tsx`; layout setting `tabLayout` (`settings/model.tsx:175`) | CSS for row height, radius and selection; the Projects list exists only on Home (`home/projects/view.tsx`), so it is not added to the sidebar | CSS only |
+
+### 06 Session
+
+| Mockup element | What exists | Change | Upstream edit |
+| --- | --- | --- | --- |
+| Header: title centered with "· project", Chat/Kanban segment, inspector button | `session/session-identity-header.tsx:79-103` (project, then title, start aligned); inspector toggle `session/header/session-header-actions.tsx` | CSS: center the title; the Chat/Kanban segment is a `session.header` slot item from a molly plugin, behind a flag until Kanban exists | CSS; none for the slot |
+| Sidebar: project groups, dot on the active session | `shell/navigation/list.tsx` (`SectionHeader`, `mark`) | CSS | none |
+| User bubble: right, radius 18, panel fill | `session-ui/src/components/message-part.css:1-16,118-175` (radius 10, `bg-layer-02`) | CSS overrides scoped to the user message | `message-part.css` or an override sheet |
+| Assistant text | `session-ui` markdown | typography only | none |
+| Collapsed tool row "4 actions · 9 s" and mono rows `lumea / read / find / edit` | `session-ui/src/timeline-next/tools/context-group.tsx` (verbs and counts, not "N actions"), `components/basic-tool.tsx` | CSS: 13px muted trigger, mono 12.5px rows with a 44px label column. The summary text stays upstream's ("Explored", "Edited", ...) | CSS; copy not changed |
+| Diff block | `session-ui/src/tools/tool-renderer.tsx:2765-2780`, `message-part.css:984-1053` | CSS: card radius 14, mono 12.5px, add and del tints | CSS |
+| Approval card: "The agent wants to run a command", Allow / Always for ... / Deny | `session/requests/session-permission-dock.tsx` (title "Permission required", Allow once / Allow always / Deny) | CSS: radius 14, mono command box, accent Allow. Copy stays upstream's: the mockup strings have no key | CSS |
+| Composer, counter "64k of 200k · $0.41" | composer as in 03; counter is a `session.header` item of the context plugin (`gui-plugins/src/context/indicator.tsx`) | Composer by CSS as in 03; counter stays in the header | CSS |
+
+### 07 Focus and inspector
+
+| Mockup element | What exists | Change | Upstream edit |
+| --- | --- | --- | --- |
+| Icon rail 60px | none; the sidebar is open or closed (`shell/shell.tsx:351`) | Not built: needs a new collapsed state in the shell. Planned, behind a flag | shell (later) |
+| Inspector panel (radius 18, border) with sections | `SideRegion` tabs (`runtime/plugin/side-region.tsx`, radius 10) | New molly `inspector` panel (a `Panel` of a plugin, `region: "side"`) | none |
+| Changes (files, +/-, Full diff) | data in `review` (`gui-plugins/src/review/model.ts`), `Changes` contract (`plugin/src/gui/review.ts`) | Section reads `Changes.diffs`; "Full diff" opens the review tab | none |
+| Plan (checklist) | todos from `session/composer/todos.ts` (`todowrite` input) | Section reads the same list | none (export the helper if needed) |
+| Team (Opus / Sonnet / Kimi with status) | background subagent tasks (`session/composer/region.tsx:464-477`, `subagent-bar.tsx`) | Section lists the session's subagents and their state; roles and "Not called" have no data, so only what exists is shown | none |
+| Learned today (Remember / Forget) | nothing in this branch; `molly-learn` is separate | Hidden behind a flag until `molly-learn` exposes a ledger | none |
+| Context meter "64k of 200k · cache 82%" | tab `context/tab.tsx` and header indicator | Section computes the same numbers (tokens, limit, cache read share, cost) | none |
+
+### 09 Appearance settings
+
+| Mockup element | What exists | Change | Upstream edit |
+| --- | --- | --- | --- |
+| Theme: Dark / Light / System segment | color scheme `Select` (`settings/appearance/appearance.tsx:91-110`) | Segment in the molly block, uses `useTheme().setColorScheme` | none |
+| Background segment, accent swatches, three sliders, Reset | the "Live background" section on General (`ambient`) | Moved into one two-column block on Appearance with the live preview | `SettingsPage.page` gets `"appearance"` (SDK type, `settings-pages.ts`, `settings-page-view.tsx`) and one mount line in `appearance.tsx` |
+| Live preview | none | Canvas plus a miniature start screen in the block | none |
+| Upstream rows (theme picker, fonts, zoom, motion) | `appearance.tsx` | Stay below the molly block | none |
+
+## Kanban (08) plan, not built here
+
+Sessions as cards by state. Columns: Ideas, In progress, Waiting for you, In review, Done. A card shows title,
+project and branch, an ask line when the session waits, state, and meta (cost or time).
+
+- **Entry.** The Chat/Kanban segment from screen 06 (a `session.header` slot item) and a board route. A molly
+  `kanban` GUI plugin owns both; it ships behind a feature flag.
+- **State from existing data.** In progress: a session with a running step or live subagents. Waiting for you: a
+  pending permission or question request. Done: archived, or idle with a merged MR. In review: a session with a
+  linked open MR. Ideas: drafts with no prompt yet, plus a quick-add field. No new server concept is needed for the
+  first version; "In review" needs MR linkage, which does not exist yet and ships empty.
+- **Data.** The session list and statuses from `ctx.sessions`, cost from the context plugin, subagents from the
+  background-task list. Every card action (Build, Accept, Open) maps to an existing session action.
+- **Open questions.** Where "Ideas" are stored (a local store of the plugin), and the MR link source.
+- **Rendering.** A grid of `minmax(232px, 1fr)` columns, cards as in the mockup, Geist is not adopted (Inter and
+  JetBrains Mono stay).
+
 ## Done in the first pass (branch `molly-quiet`)
 
 - **A.** `themes/quiet.json` (dark and light), default through `defaultTheme="quiet"`; a stored user choice still wins.
