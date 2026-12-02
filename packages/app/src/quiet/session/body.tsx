@@ -12,18 +12,19 @@ export function QuietSessionBody(props: {
   composer: JSX.Element
   /** "64k of 200k · $0.41", drawn next to the send button. */
   counter?: string
-  /** Blocks after the last turn, e.g. a live approval card. */
-  tail?: JSX.Element
+  /** Receives the scrolling element, so the page can follow the conversation. */
+  scrollRef?: (element: HTMLDivElement) => void
 }) {
   let card!: HTMLDivElement
 
   onMount(() => card.querySelector('[data-action="composer-submit"]')?.setAttribute("data-quiet", "send"))
 
   return (
-    <>
-      <div class="q-column" data-quiet="column">
-        <QuietTimeline turns={props.turns} />
-        {props.tail}
+    <div class="q-page">
+      <div class="q-scroll" ref={props.scrollRef}>
+        <div class="q-column" data-quiet="column">
+          <QuietTimeline turns={props.turns} />
+        </div>
       </div>
       <div class="q-composer-wrap" data-quiet="composerWrap">
         <div class="q-session-composer" data-quiet="composer" ref={card}>
@@ -35,6 +36,6 @@ export function QuietSessionBody(props: {
           </Show>
         </div>
       </div>
-    </>
+    </div>
   )
 }

@@ -113,21 +113,30 @@ function QuietTopbar(props: {
                   {m().title} <span class="q-muted">· {m().project}</span>
                 </div>
                 <div class="q-topbar-status" data-quiet="headerStatus">
-                  <Show when={m().sandbox}>
-                    <span class="q-status q-status--sandbox">
-                      <ShieldIcon size={14} />
-                      {language.t("quiet.status.sandbox")}
-                    </span>
-                  </Show>
-                  <Show when={m().checks !== "none"}>
-                    <span class="q-status" classList={{ "q-status--ok": m().checks === "passed" }}>
-                      <Show when={m().checks === "passed"} fallback={<CircleIcon size={14} />}>
-                        <CircleCheckIcon size={14} />
-                      </Show>
-                      {m().checks === "passed"
-                        ? language.t("quiet.status.checks.passed")
-                        : language.t("quiet.status.checks.pending")}
-                    </span>
+                  <Show
+                    when={m().status}
+                    fallback={
+                      <>
+                        <Show when={m().sandbox}>
+                          <span class="q-status q-status--sandbox">
+                            <ShieldIcon size={14} />
+                            {language.t("quiet.status.sandbox")}
+                          </span>
+                        </Show>
+                        <Show when={m().checks !== "none"}>
+                          <span class="q-status" classList={{ "q-status--ok": m().checks === "passed" }}>
+                            <Show when={m().checks === "passed"} fallback={<CircleIcon size={14} />}>
+                              <CircleCheckIcon size={14} />
+                            </Show>
+                            {m().checks === "passed"
+                              ? language.t("quiet.status.checks.passed")
+                              : language.t("quiet.status.checks.pending")}
+                          </span>
+                        </Show>
+                      </>
+                    }
+                  >
+                    {m().status}
                   </Show>
                 </div>
                 <div role="group" aria-label={language.t("quiet.mode.label")} class="q-segment" data-quiet="segment">

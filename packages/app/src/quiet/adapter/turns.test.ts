@@ -1,0 +1,347 @@
+import { describe, expect, test } from "bun:test"
+import type { SessionMessageInfo } from "@opencode/client/promise"
+import type { QuietBlock } from "../session/model"
+import { buildQuietTurns, type QuietTurnKey, type QuietTurnsInput } from "./turns"
+
+const strings: Record<QuietTurnKey, string> = {
+  "quiet.actions.count": "{{count}} actions",
+  "quiet.actions.countTime": "{{count}} actions · {{seconds}} s",
+  "quiet.actions.summary": "{{summary}} · {{count}} actions",
+  "quiet.reply.waiting": "Waiting for your reply",
+}
+
+const t: QuietTurnsInput["t"] = (key, params) =>
+  strings[key].replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(params?.[name] ?? ""))
+
+type Part = Record<string, unknown>
+
+const text = (value: string): Part => ({ type: "text", text: value })
+const reasoning = (value: string): Part => ({ type: "reasoning", text: value })
+
+const tool = (id: string, name: string, input: Part, extra: Part = {}, ms = 1000): Part => ({
+  type: "tool",
+  id,
+  name,
+  time: { created: 1000, completed: 1000 + ms },
+  state: { status: "completed", input, content: [{ type: "text", text: "ok" }], ...extra },
+})
+
+const assistant = (id: string, content: Part[]) => ({ id, type: "assistant", content, time: { created: 1000 } })
+const user = (id: string, value: string) => ({ id, type: "user", text: value, time: { created: 1000 } })
+
+function build(messages: unknown[], rest: Partial<QuietTurnsInput> = {}) {
+  return buildQuietTurns({
+    messages: messages as unknown as SessionMessageInfo[],
+    expanded: new Set(),
+    onToggle: () => {},
+    working: false,
+    t,
+    ...rest,
+  })
+}
+
+function blocksOf(turns: ReturnType<typeof build>, index = 0) {
+  const turn = turns[index]
+  if (turn?.type !== "assistant") throw new Error("not an assistant turn")
+  return turn.blocks
+}
+
+function actionsOf(blocks: readonly QuietBlock[]) {
+  const block = blocks.find((item) => item.type === "actions")
+  if (block?.type !== "actions") throw new Error("no actions block")
+  return block
+}
+
+describe("buildQuietTurns", () => {
+  test("empty input", () => {
+    expect(build([])).toEqual([])
+  })
+
+  test("user text and assistant text with inline code", () => {
+    const turns = build([
+      user("u1", "fix it"),
+      user("u2", "   "),
+      assistant("a1", [text("Wait for `onClosed` first, then ``start``.")]),
+    ])
+    expect(turns).toEqual([
+      { type: "user", id: "u1", text: "fix it" },
+      {
+        type: "assistant",
+        id: "a1",
+        blocks: [{ type: "text", segments: ["Wait for ", { code: "onClosed" }, " first, then ``start``."] }],
+      },
+    ])
+  })
+
+  test("reasoning is skipped, and so are empty turns and non-conversation messages", () => {
+    const turns = build([
+      { id: "s1", type: "synthetic", text: "x", time: { created: 1 } },
+      { id: "i1", type: "idle", outcome: "succeeded", time: { created: 1 } },
+      assistant("a0", [reasoning("hmm")]),
+      assistant("a1", [reasoning("hmm"), text("Done.")]),
+    ])
+    expect(turns).toEqual([{ type: "assistant", id: "a1", blocks: [{ type: "text", segments: ["Done."] }] }])
+  })
+
+  const three = assistant("a1", [
+    text("Found the cause. Reading the code next."),
+    tool("t1", "read", { path: "lib/vpn/tunnel_controller.dart" }, {}, 3000),
+    reasoning("thinking"),
+    tool("t2", "grep", { pattern: "onConnectivityChanged" }, { metadata: { matches: 3 } }, 2000),
+    tool("t3", "glob", { pattern: "**/*.dart" }, { metadata: { count: 12 } }, 4000),
+  ])
+
+  test("three consecutive tools make one collapsed group with a summary from the preceding text", () => {
+    const blocks = blocksOf(build([three]))
+    expect(blocks).toHaveLength(2)
+    const group = actionsOf(blocks)
+    expect(group.open).toBe(false)
+    expect(group.label).toBe("Found the cause · 3 actions")
+    expect(group.rows).toEqual([
+      { label: "read", detail: ["lib/vpn/tunnel_controller.dart"] },
+      { label: "find", detail: ["onConnectivityChanged ", { text: "· 3 matches", tone: "muted" }] },
+      { label: "find", detail: ["**/*.dart ", { text: "· 12 places", tone: "muted" }] },
+    ])
+  })
+
+  test("expanded group shows the count and the total seconds, and toggles by the first tool id", () => {
+    const toggled: string[] = []
+    const group = actionsOf(
+      blocksOf(build([three], { expanded: new Set(["t1"]), onToggle: (id) => toggled.push(id) })),
+    )
+    expect(group.open).toBe(true)
+    expect(group.label).toBe("3 actions · 9 s")
+    group.onToggle?.()
+    expect(toggled).toEqual(["t1"])
+  })
+
+  test("without a preceding text or durations the label is the plain count", () => {
+    const running = {
+      type: "tool",
+      id: "r1",
+      name: "read",
+      time: { created: 1 },
+      state: { status: "running", input: { path: "a.ts" }, metadata: {} },
+    }
+    const message = assistant("a1", [running])
+    expect(actionsOf(blocksOf(build([message]))).label).toBe("1 actions")
+    expect(actionsOf(blocksOf(build([message], { expanded: new Set(["r1"]) }))).label).toBe("1 actions")
+  })
+
+  test("a long first sentence is cut to 80 characters", () => {
+    const long = "a".repeat(120) + ". Then more."
+    const group = actionsOf(blocksOf(build([assistant("a1", [text(long), tool("t1", "read", { path: "x" })])])))
+    expect(group.label).toBe("a".repeat(79) + "… · 1 actions")
+  })
+
+  test("an edit is a row with counts followed by a diff card", () => {
+    const edit = tool("t1", "edit", {
+      path: "lib/vpn/tunnel_controller.dart",
+      oldString: "a\nb\nc\nd\nold1\nold2\ne\nf\ng",
+      newString: "a\nb\nc\nd\nnew1\nnew2\nnew3\ne\nf\ng",
+    })
+    const blocks = blocksOf(build([assistant("a1", [edit])]))
+    expect(blocks).toHaveLength(2)
+    expect(actionsOf(blocks).rows).toEqual([
+      {
+        label: "edit",
+        detail: ["tunnel_controller.dart ", { text: "+3", tone: "accent" }, " ", { text: "−2", tone: "del" }],
+      },
+    ])
+    expect(blocks[1]).toEqual({
+      type: "diff",
+      file: "lib/vpn/tunnel_controller.dart",
+      lines: [
+        { kind: "ctx", text: "d" },
+        { kind: "del", text: "old1" },
+        { kind: "del", text: "old2" },
+        { kind: "add", text: "new1" },
+        { kind: "add", text: "new2" },
+        { kind: "add", text: "new3" },
+        { kind: "ctx", text: "e" },
+      ],
+    })
+  })
+
+  test("a patch tool with unified diffs in its metadata gives one diff card per file", () => {
+    const patch = [
+      "--- a/x.ts",
+      "+++ b/x.ts",
+      "@@ -1,5 +1,5 @@",
+      " one",
+      " two",
+      "-three",
+      "+THREE",
+      " four",
+      " five",
+      "\\ No newline at end of file",
+    ].join("\n")
+    const edit = tool(
+      "t1",
+      "patch",
+      {},
+      { metadata: { files: [{ file: "x.ts", patch, additions: 1, deletions: 1, status: "modified" }] } },
+    )
+    const blocks = blocksOf(build([assistant("a1", [edit])]))
+    expect(actionsOf(blocks).rows[0].detail).toEqual(["x.ts ", { text: "+1", tone: "accent" }, " ", { text: "−1", tone: "del" }])
+    expect(blocks[1]).toEqual({
+      type: "diff",
+      file: "x.ts",
+      lines: [
+        { kind: "ctx", text: "two" },
+        { kind: "del", text: "three" },
+        { kind: "add", text: "THREE" },
+        { kind: "ctx", text: "four" },
+      ],
+    })
+  })
+
+  test("a diff card is cut to 40 lines, and a write is all additions", () => {
+    const content = Array.from({ length: 100 }, (_, i) => `line ${i}`).join("\n")
+    const blocks = blocksOf(build([assistant("a1", [tool("t1", "write", { path: "new.txt", content })])]))
+    expect(actionsOf(blocks).rows[0].detail).toEqual(["new.txt ", { text: "+100", tone: "accent" }])
+    const diff = blocks[1]
+    if (diff.type !== "diff") throw new Error("no diff")
+    expect(diff.lines).toHaveLength(40)
+    expect(diff.lines.every((line) => line.kind === "add")).toBe(true)
+  })
+
+  test("a running edit has a row but no diff card", () => {
+    const running = {
+      type: "tool",
+      id: "t1",
+      name: "edit",
+      time: { created: 1 },
+      state: { status: "running", input: { path: "a/b.ts", oldString: "x", newString: "y" }, metadata: {} },
+    }
+    const blocks = blocksOf(build([assistant("a1", [running])]))
+    expect(blocks).toHaveLength(1)
+    expect(actionsOf(blocks).rows[0].label).toBe("edit")
+  })
+
+  test("a streaming tool still shows a row from its partial input", () => {
+    const streaming = {
+      type: "tool",
+      id: "t1",
+      name: "bash",
+      time: { created: 1 },
+      state: { status: "streaming", input: '{"command":"ls -la"}' },
+    }
+    expect(actionsOf(blocksOf(build([assistant("a1", [streaming])]))).rows).toEqual([
+      { label: "run", detail: ["ls -la"] },
+    ])
+    const partial = { ...streaming, state: { status: "streaming", input: '{"comm' } }
+    expect(actionsOf(blocksOf(build([assistant("a1", [partial])]))).rows).toEqual([{ label: "run", detail: [""] }])
+  })
+
+  test("a shell tool with output gives a shell block with its status and the last 40 lines", () => {
+    const output = Array.from({ length: 60 }, (_, i) => `out ${i}`).join("\n")
+    const run = tool(
+      "t1",
+      "shell",
+      { command: "flutter test test/vpn/\nsecond line" },
+      { content: [{ type: "text", text: output }], metadata: { exit: 0 } },
+    )
+    const blocks = blocksOf(build([assistant("a1", [run])]))
+    expect(actionsOf(blocks).rows).toEqual([{ label: "run", detail: ["flutter test test/vpn/"] }])
+    const shell = blocks[1]
+    if (shell.type !== "shell") throw new Error("no shell block")
+    expect(shell.command).toBe("flutter test test/vpn/\nsecond line")
+    expect(shell.status).toBe("exit 0")
+    const lines = shell.output?.split("\n") ?? []
+    expect(lines).toHaveLength(40)
+    expect(lines[0]).toBe("out 20")
+    expect(lines[39]).toBe("out 59")
+  })
+
+  test("a command is cut to 80 characters and empty output gives no shell block", () => {
+    const run = tool("t1", "bash", { command: "x".repeat(200) }, { content: [{ type: "text", text: "  \n" }] })
+    const blocks = blocksOf(build([assistant("a1", [run])]))
+    expect(blocks).toHaveLength(1)
+    const [detail] = actionsOf(blocks).rows[0].detail
+    expect(typeof detail === "string" && detail.length).toBe(80)
+  })
+
+  test("web, agent and unknown tools", () => {
+    const rows = actionsOf(
+      blocksOf(
+        build([
+          assistant("a1", [
+            tool("t1", "webfetch", { url: "https://example.com" }),
+            tool("t2", "websearch", { query: "bun test" }),
+            tool("t3", "task", { description: "Find the race", agent: "scout" }),
+            tool("t4", "skill", { name: "release" }),
+            tool("t5", "mystery", {}),
+          ]),
+        ]),
+      ),
+    ).rows
+    expect(rows).toEqual([
+      { label: "web", detail: ["https://example.com"] },
+      { label: "web", detail: ["bun test"] },
+      { label: "agent", detail: ["Find the race"] },
+      { label: "skill", detail: ["release"] },
+      { label: "mystery", detail: [] },
+    ])
+  })
+
+  test("text between tool runs splits them into separate groups", () => {
+    const blocks = blocksOf(
+      build([
+        assistant("a1", [
+          tool("t1", "read", { path: "a" }),
+          text("Now the fix."),
+          tool("t2", "read", { path: "b" }),
+          tool("t3", "read", { path: "c" }),
+        ]),
+      ]),
+    )
+    expect(blocks.map((block) => block.type)).toEqual(["actions", "text", "actions"])
+    expect(blocks.map((block) => (block.type === "actions" ? block.rows.length : 0))).toEqual([1, 0, 2])
+    expect((blocks[2] as { label: string }).label).toBe("Now the fix · 2 actions")
+  })
+
+  test("a shell message becomes an assistant turn with a shell block", () => {
+    const turns = build([
+      {
+        id: "sh1",
+        type: "shell",
+        shellID: "x",
+        command: "git status",
+        status: "exited",
+        exit: 1,
+        output: { output: "fatal\n", cursor: 0, size: 6, truncated: false },
+        time: { created: 1 },
+      },
+    ])
+    expect(turns).toEqual([
+      {
+        type: "assistant",
+        id: "sh1",
+        blocks: [{ type: "shell", command: "git status", status: "exit 1", output: "fatal" }],
+      },
+    ])
+  })
+
+  test("the tail is appended to the last assistant turn, or becomes a new turn", () => {
+    const approval: QuietBlock = {
+      type: "approval",
+      model: { title: "Run a command", primary: { label: "Allow once" } },
+    }
+    const appended = build([user("u1", "hi"), assistant("a1", [text("Sure.")])], { tail: [approval] })
+    expect(appended).toHaveLength(2)
+    expect(blocksOf(appended, 1).map((block) => block.type)).toEqual(["text", "approval"])
+
+    const created = build([user("u1", "hi")], { tail: [approval] })
+    expect(created.map((turn) => turn.type)).toEqual(["user", "assistant"])
+    expect(blocksOf(created, 1)).toEqual([approval])
+
+    expect(build([], { tail: [approval] })).toHaveLength(1)
+  })
+
+  test("nothing is added at the end of a turn that ends with text", () => {
+    const turns = build([assistant("a1", [text("Done.")])], { working: false })
+    expect(blocksOf(turns).map((block) => block.type)).toEqual(["text"])
+    expect(build([assistant("a1", [text("Done.")])], { working: true, tail: [] })).toEqual(turns)
+  })
+})

@@ -29,6 +29,9 @@ import {
 import { createPanelMotion, guardClosingFocus, panelOpacity, setPanelResizing } from "@/shell/panel-motion"
 import { createSidebarPeek } from "@/shell/sidebar-peek"
 import { windowDragEnabled } from "@/session/header/drag-area"
+import { useQuietActive } from "@/quiet/active"
+import { QuietMain } from "@/quiet/shell/main"
+import { useLayout } from "@/shell/state/layout"
 
 type SidebarPose = { closed: number; peek: number | undefined }
 
@@ -142,6 +145,15 @@ function MainShell(props: ParentProps) {
   const servers = useServers()
   const tabs = useTabs()
   const mobile = createMediaQuery("(max-width: 767px)")
+  const quietTheme = useQuietActive()
+  const layout = useLayout()
+  // molly: the Quiet shell takes the screens the mockups design; every other route keeps upstream's chrome.
+  const quiet = () => {
+    if (!quietTheme()) return false
+    const route = layout.route().type
+
+    return route === "home" || route === "draft" || route === "session"
+  }
 
   createTipToasts()
 
@@ -332,7 +344,16 @@ function MainShell(props: ParentProps) {
           : "max(0px, calc(8px - var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))))",
       }}
     >
-      <Titlebar verticalTabs={verticalTabs() ? { mount: state.tabsMount } : undefined} />
+      {/* molly: with the Quiet shell the titlebar is not shown, but it keeps the tab state and the tab commands alive. */}
+      <Show when={quiet()} fallback={<Titlebar verticalTabs={verticalTabs() ? { mount: state.tabsMount } : undefined} />}>
+        <div class="hidden">
+          <Titlebar />
+        </div>
+      </Show>
+      <Show when={quiet()}>
+        <QuietMain>{props.children}</QuietMain>
+      </Show>
+      <Show when={!quiet()}>
       <div class="relative flex flex-1 min-h-0 min-w-0 flex-row">
         {/* The empty inset above the panels moves the window, as the titlebar does. */}
         <Show when={dragInset()}>
@@ -427,6 +448,7 @@ function MainShell(props: ParentProps) {
         </main>
         <CollapsedSidebarToggle />
       </div>
+      </Show>
       {/* On touch devices the active composer moves its actions here: the bottom edge, or the top of the keyboard.
           Last in order, so it stays below a bottom titlebar (also order-last, but earlier in the DOM). */}
       <div data-slot="composer-touch-bar-mount" class="order-last shrink-0" />

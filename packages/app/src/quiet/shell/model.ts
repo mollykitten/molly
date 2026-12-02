@@ -1,3 +1,5 @@
+import type { JSX } from "solid-js"
+
 // View models of the Quiet shell. The components take these and nothing else, so the same markup runs on real data
 // (adapters in `adapter/`) and on the fixtures that seed the mockups' sample content (`fixture/`).
 
@@ -46,6 +48,8 @@ export type QuietTopbarModel =
       checks: QuietChecks
       mode: "chat" | "kanban"
       inspector: boolean
+      /** Replaces the built-in sandbox and checks marks, e.g. the plugin slot of the header. */
+      status?: JSX.Element
       onMode?: (mode: "chat" | "kanban") => void
       onInspector?: () => void
     }

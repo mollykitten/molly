@@ -1,0 +1,110 @@
+import type { ApprovalDecision, ApprovalRequest } from "@opencode/ui/approval-card"
+import type { ChangeRow, SessionChrome } from "../model"
+import type { Translate } from "../view"
+import type { QuietInspectorModel } from "./model"
+
+/** The real data the old inspector already reads, and the handlers it calls. */
+export type QuietInspectorInput = {
+  t: Translate
+  chrome: SessionChrome
+  changes: readonly ChangeRow[]
+  onFullDiff?: () => void
+  onTeamDetails?: () => void
+  onDecide?: (request: ApprovalRequest, decision: ApprovalDecision) => void
+  /** Rolls back one ledger entry of the learner. */
+  onUndo?: (entry: string) => void
+}
+
+/** The Team marks the Quiet view draws; every other state of a role reads as "idle". */
+const memberState = (state: NonNullable<SessionChrome["team"]>[number]["state"]) =>
+  state === "waiting" || state === "done" ? state : "idle"
+
+/**
+ * The Quiet inspector's model from the session chrome and the change list. A section without data is left out
+ * (absent, never empty). The Quiet view only knows learn candidates as questions, so other waiting requests are not shown.
+ */
+export function quietInspectorModel(input: QuietInspectorInput): QuietInspectorModel {
+  const { t, chrome } = input
+  const model: { -readonly [Key in keyof QuietInspectorModel]: QuietInspectorModel[Key] } = {}
+
+  const candidates = (chrome.waiting ?? []).flatMap((request) => (request.type === "learn" ? [request] : []))
+
+  if (candidates.length > 0) {
+    model.waiting = {
+      title: t("waiting.title"),
+      items: candidates.map((request) => ({
+        ask: request.summary ? `${request.name} · ${request.summary}` : request.name,
+        flags: request.flags,
+        primary: { label: t("learned.remember"), onSelect: () => input.onDecide?.(request, "remember") },
+        secondary: { label: t("learned.forget"), onSelect: () => input.onDecide?.(request, "forget") },
+      })),
+    }
+  }
+
+  if (input.changes.length > 0) {
+    model.changes = {
+      title: t("changes.title"),
+      link: { label: t("changes.full"), onSelect: input.onFullDiff },
+      files: input.changes.map((diff) => ({
+        path: diff.file,
+        added: diff.additions,
+        removed: diff.deletions > 0 ? diff.deletions : undefined,
+      })),
+    }
+  }
+
+  if (chrome.checkRows?.length) {
+    model.checks = {
+      title: t("checks.title"),
+      link: { label: t("checks.run") },
+      items: chrome.checkRows.map((row) => ({
+        name: row.name,
+        state: row.state === "done" ? "passed" : "pending",
+        note: row.result,
+      })),
+    }
+  }
+
+  if (chrome.plan?.length) {
+    model.plan = {
+      title: t("plan.title"),
+      labels: { done: t("plan.done"), notDone: t("plan.notDone") },
+      items: chrome.plan.map((item) => ({ text: item.text, done: item.done })),
+    }
+  }
+
+  if (chrome.team?.length) {
+    model.team = {
+      title: t("team.title"),
+      link: { label: t("team.details"), onSelect: input.onTeamDetails },
+      members: chrome.team.map((row) => ({
+        name: row.name,
+        role: row.role,
+        state: memberState(row.state),
+        label: t(`team.${row.word}`),
+      })),
+    }
+  }
+
+  if (chrome.learned?.length) {
+    model.learned = {
+      title: [t("learned.title"), t("learned.accent")],
+      items: chrome.learned.map((item) => ({
+        name: item.name,
+        summary: item.summary,
+        primary:
+          item.undoable && !item.undone ? { label: t("learned.undo"), onSelect: () => input.onUndo?.(item.entry) } : undefined,
+      })),
+    }
+  }
+
+  if (chrome.context) {
+    model.meter = {
+      percent: chrome.context.share,
+      left: t("context.line", { used: chrome.context.used, limit: chrome.context.limit, cache: chrome.context.cache }),
+      right: chrome.context.cost,
+    }
+  }
+
+  return model
+}

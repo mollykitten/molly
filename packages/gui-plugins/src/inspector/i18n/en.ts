@@ -7,6 +7,8 @@ export default {
   "checks.title": "Checks",
   "checks.run": "Run again",
   "plan.title": "Plan",
+  "plan.done": "Done",
+  "plan.notDone": "Not done",
   "team.title": "Team",
   "team.details": "Details",
   "team.working": "Working",
