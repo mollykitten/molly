@@ -25,6 +25,8 @@ export interface Instance {
   viewerTarget(): Promise<Viewer | null>
   /** The packaged demo board, copied where the viewer may write next to it. */
   demoViewer(): Promise<Viewer>
+  /** The absolute canvas folder a tool call names (its `root`, else the default); throws the sentence the tool would answer. */
+  rootPath(input: Record<string, unknown> | undefined): string
   readonly handlers: Handlers
 }
 
