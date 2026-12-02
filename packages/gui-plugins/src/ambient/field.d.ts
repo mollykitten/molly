@@ -20,6 +20,8 @@ export interface FieldConfig {
   /** The canvas, read on every frame: a host may recreate it. */
   readonly canvas: () => HTMLCanvasElement | null
   readonly options: () => FieldOptions
+  /** Whether to hold still, read when `start` runs. Without it the OS setting decides. */
+  readonly reduce?: () => boolean
 }
 
 export interface Field {

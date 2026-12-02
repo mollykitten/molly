@@ -1,5 +1,5 @@
 import { createSignal, onCleanup, onMount } from "solid-js"
-import { prefersReducedMotion } from "@opencode/ui/motion"
+import { observeReducedMotion, prefersReducedMotion } from "@opencode/ui/motion"
 
 const GLYPHS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 
@@ -88,19 +88,28 @@ export function Mascot() {
   const [text, setText] = createSignal(draw())
 
   onMount(() => {
-    if (prefersReducedMotion()) return
+    let timer: ReturnType<typeof setInterval> | undefined
 
-    const timer = setInterval(() => {
-      if (document.hidden) return
+    const sync = () => {
+      clearInterval(timer)
+      timer = undefined
 
-      glyphs.forEach((row, r) =>
-        row.forEach((_, c) => {
-          if (Math.random() < 0.08) glyphs[r][c] = randomGlyph()
-        }),
-      )
-      setText(draw())
-    }, 140)
+      if (prefersReducedMotion()) return
 
+      timer = setInterval(() => {
+        if (document.hidden || !document.hasFocus()) return
+
+        glyphs.forEach((row, r) =>
+          row.forEach((_, c) => {
+            if (Math.random() < 0.08) glyphs[r][c] = randomGlyph()
+          }),
+        )
+        setText(draw())
+      }, 140)
+    }
+
+    sync()
+    onCleanup(observeReducedMotion(sync))
     onCleanup(() => clearInterval(timer))
   })
 

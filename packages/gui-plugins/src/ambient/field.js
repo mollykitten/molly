@@ -115,6 +115,8 @@ const holder = {}
   function Field(cfg) {
     this.getCanvas = typeof cfg.canvas === 'function' ? cfg.canvas : function () { return cfg.canvas; };
     this.getOpts = typeof cfg.options === 'function' ? cfg.options : function () { return cfg.options; };
+    // The host decides about reduced motion (the OS and the app setting); without it the OS setting is read.
+    this.getReduce = typeof cfg.reduce === 'function' ? cfg.reduce : null;
     this.t = 0;
     this.W = 0; this.H = 0; this.dpr = 0; this.floor = 860;
     this.hit = {};
@@ -692,8 +694,8 @@ const holder = {}
       self.mouse.at = self.t;
     };
     window.addEventListener('mousemove', this.onMove);
-    this.reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-    var once = function () { self.frame(false); };
+    this.reduce = this.getReduce ? !!this.getReduce() : !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    var once = function () { if (self.running) self.frame(false); };
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(once);
     this.tm = setTimeout(once, 300);
     once();
