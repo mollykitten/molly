@@ -147,6 +147,10 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
 
       // --- tools ----------------------------------------------------------------------------------------------------
       yield* ctx.tool.transform((editor) => {
+        editor.namespace({
+          name: "molly.learn",
+          description: "Tools for keeping lessons as reusable skills: propose one for the user to review, or apply an explicit remember or forget request.",
+        })
         editor.add({
           name: "propose",
           description: PROPOSE_DESCRIPTION,
@@ -178,7 +182,8 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
           name: "learn",
           description: LEARN_DESCRIPTION,
           input: LearnInput,
-          options: { namespace: "molly.learn" },
+          // Pinned so the model sees it when the user says "remember …" without having to search for it.
+          options: { namespace: "molly.learn", codemode: { pinned: true } },
           execute: (input, context) =>
             Effect.gen(function* () {
               const refusal = yield* allowed(context.sessionID).pipe(Effect.mapError((error) => fail(String(error))))

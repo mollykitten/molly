@@ -33,8 +33,8 @@ async function boot(options: { messages?: Message[]; parentID?: string; answer?:
       reload: () => Effect.sync(() => void state.reloads++),
     },
     tool: {
-      transform: (callback: (editor: { add: (tool: ToolDef) => void }) => void) =>
-        Effect.sync(() => callback({ add: (tool) => void tools.set(tool.name, tool) })),
+      transform: (callback: (editor: { add: (tool: ToolDef) => void; namespace: (value: unknown) => void }) => void) =>
+        Effect.sync(() => callback({ add: (tool) => void tools.set(tool.name, tool), namespace: () => undefined })),
       hook: (_name: string, callback: (event: any) => Effect.Effect<void>) => Effect.sync(() => void toolHooks.push(callback)),
     },
     command: {

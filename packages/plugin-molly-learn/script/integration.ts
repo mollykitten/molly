@@ -1,0 +1,252 @@
+/**
+ * End-to-end check of the molly-learn plugin against a real molly server started from source, with isolated XDG and
+ * MOLLY_HOME directories and non-default ports. The language model is a scripted OpenAI-compatible mock, so the run
+ * is offline and deterministic; everything else (plugin, tools, /learn, inbox, apply, ledger, catalog reload) is real.
+ *
+ *   bun run script/integration.ts
+ */
+import { mkdir, mkdtemp, readdir, rm, stat } from "node:fs/promises"
+import { homedir, tmpdir } from "node:os"
+import path from "node:path"
+
+const MODEL_PORT = Number(process.env.MOLLY_IT_MODEL_PORT ?? 14811)
+const SERVER_PORT = Number(process.env.MOLLY_IT_SERVER_PORT ?? 14812)
+const repo = path.resolve(import.meta.dir, "../../..")
+
+const iso = await mkdtemp(path.join(tmpdir(), "molly-it-"))
+const mollyHome = path.join(iso, "molly-home")
+const project = path.join(iso, "project")
+for (const dir of ["config/opencode", "data", "state", "cache", "userdata", "molly-home", "project"]) await mkdir(path.join(iso, dir), { recursive: true })
+
+const results: { name: string; ok: boolean; detail?: string }[] = []
+const check = (name: string, ok: boolean, detail?: string) => {
+  results.push({ name, ok, detail })
+  console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`)
+}
+
+// --- the scripted model --------------------------------------------------------------------------------------------
+type Seen = { reviewer: boolean; text: string }
+const seen: Seen[] = []
+const reviews = { next: [] as string[] }
+
+const model = Bun.serve({
+  port: MODEL_PORT,
+  hostname: "127.0.0.1",
+  async fetch(request) {
+    const body = (await request.json()) as { stream?: boolean; messages?: { role: string; content: unknown }[] }
+    const all = JSON.stringify(body.messages ?? [])
+    const reviewer = all.includes("You review one finished conversation")
+    seen.push({ reviewer, text: `${all}${JSON.stringify((body as { tools?: unknown }).tools ?? [])}` })
+    let text = "Understood."
+    if (reviewer) {
+      const prompt = (body.messages ?? []).map((message) => (typeof message.content === "string" ? message.content : JSON.stringify(message.content))).join("\n")
+      const users = [...prompt.matchAll(/<message id="([^"]+)" role="user">\n([\s\S]*?)\n<\/message>/g)]
+      const evidence = users.filter((match) => /bullet|ticket/i.test(match[2]!)).map((match) => match[1]!)
+      text = reviews.next.shift() ?? JSON.stringify({ candidates: [] })
+      text = text.replaceAll('"__EVIDENCE__"', JSON.stringify(evidence).slice(1, -1))
+    }
+    const id = "chatcmpl-mock"
+    const usage = { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 }
+    if (!body.stream)
+      return Response.json({ id, object: "chat.completion", created: 0, model: "mock-model", choices: [{ index: 0, message: { role: "assistant", content: text }, finish_reason: "stop" }], usage })
+    const chunk = (delta: object, finish: string | null) =>
+      `data: ${JSON.stringify({ id, object: "chat.completion.chunk", created: 0, model: "mock-model", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`
+    const stream = [chunk({ role: "assistant", content: text }, null), chunk({}, "stop"), `data: ${JSON.stringify({ id, object: "chat.completion.chunk", created: 0, model: "mock-model", choices: [], usage })}\n\n`, "data: [DONE]\n\n"].join("")
+    return new Response(stream, { headers: { "content-type": "text/event-stream" } })
+  },
+})
+
+// --- the server ----------------------------------------------------------------------------------------------------
+await Bun.write(
+  path.join(iso, "config/opencode/opencode.json"),
+  JSON.stringify({
+    model: "mock/mock-model",
+    providers: {
+      mock: {
+        name: "Mock",
+        package: "@opencode/ai/providers/openai-compatible",
+        settings: { baseURL: `http://127.0.0.1:${MODEL_PORT}/v1`, apiKey: "mock-key" },
+        models: { "mock-model": { name: "Mock model", package: "@opencode/ai/providers/openai-compatible", capabilities: { tools: true } } },
+      },
+    },
+  }),
+)
+
+const installed = path.join(homedir(), ".config", "opencode")
+const before = await stat(installed).then((info) => info.mtimeMs, () => undefined)
+
+const server = Bun.spawn(["bun", "run", "--cwd", "packages/cli", "src/index.ts", "serve", "--hostname", "127.0.0.1", "--port", String(SERVER_PORT)], {
+  cwd: repo,
+  stdout: "pipe",
+  stderr: "pipe",
+  env: {
+    ...process.env,
+    XDG_CONFIG_HOME: path.join(iso, "config"),
+    XDG_DATA_HOME: path.join(iso, "data"),
+    XDG_STATE_HOME: path.join(iso, "state"),
+    XDG_CACHE_HOME: path.join(iso, "cache"),
+    OPENCODE_CONFIG_DIR: path.join(iso, "config/opencode"),
+    OPENCODE_DISABLE_AUTOUPDATE: "1",
+    MOLLY_HOME: mollyHome,
+    MOLLY_LEARN_MODEL: "mock/mock-model",
+  },
+})
+
+let log = ""
+let password = ""
+const drain = async (stream: ReadableStream<Uint8Array>) => {
+  for await (const piece of stream) {
+    log += new TextDecoder().decode(piece)
+    password = password || /server password\s+(\S+)/.exec(log)?.[1] || ""
+  }
+}
+void drain(server.stdout)
+void drain(server.stderr)
+
+async function cleanup() {
+  server.kill()
+  model.stop(true)
+  await server.exited.catch(() => undefined)
+  await rm(iso, { recursive: true, force: true })
+}
+
+try {
+  for (let index = 0; index < 600 && !password; index++) await Bun.sleep(100)
+  if (!password) throw new Error(`server did not print a password:\n${log.slice(-2000)}`)
+  const base = `http://127.0.0.1:${SERVER_PORT}`
+  const headers = { authorization: `Basic ${btoa(`opencode:${password}`)}`, "content-type": "application/json", "x-opencode-directory": project }
+  const api = async (method: string, route: string, payload?: unknown) => {
+    const response = await fetch(`${base}${route}`, { method, headers, body: payload === undefined ? undefined : JSON.stringify(payload) })
+    const text = await response.text()
+    if (!response.ok) throw new Error(`${method} ${route} -> ${response.status} ${text.slice(0, 500)}`)
+    return text ? JSON.parse(text) : undefined
+  }
+  const messages = async (sessionID: string) => (await api("GET", `/api/session/${sessionID}/message`)).data as any[]
+  const settle = async (sessionID: string, predicate: (all: any[]) => boolean) => {
+    for (let index = 0; index < 300; index++) {
+      const all = await messages(sessionID)
+      if (predicate(all)) return all
+      await Bun.sleep(100)
+    }
+    const last = await messages(sessionID)
+    throw new Error(`timed out waiting in ${sessionID}: ${last.map((message) => `${message.type}${message.outcome ? `:${message.outcome}` : ""}`).join(",")} ${JSON.stringify(last.filter((m) => m.type === "user" || m.type === "synthetic").map((m) => ({ t: m.type, x: String(m.text).slice(0, 160), md: m.metadata })))}`.slice(0, 1500))
+  }
+  const assistants = (all: any[]) => all.filter((message) => message.type === "assistant").length
+  const turn = async (sessionID: string, text: string) => {
+    const count = assistants(await messages(sessionID))
+    await api("POST", `/api/session/${sessionID}/prompt`, { text })
+    return settle(sessionID, (all) => assistants(all) > count)
+  }
+  const command = async (sessionID: string, name: string, text: string) => {
+    const count = (await messages(sessionID)).filter((message) => message.type === "synthetic").length
+    await api("POST", `/api/session/${sessionID}/command`, { name, text })
+    const all = await settle(sessionID, (items) => items.filter((message) => message.type === "synthetic").length > count)
+    // The message list is newest first.
+    return all.filter((message) => message.type === "synthetic")[0].text as string
+  }
+  const skillsDir = path.join(mollyHome, "learned", "skills")
+  const catalog = async () => ((await api("GET", "/api/skill")).data as { id: string }[]).map((skill) => skill.id)
+
+  // The server answers once the app is up.
+  await api("GET", "/api/info")
+  if (process.env.MOLLY_IT_DEBUG) {
+    console.log("config:", JSON.stringify(await api("GET", "/api/config")).slice(0, 800))
+    console.log("models:", JSON.stringify((await api("GET", "/api/model")).data.filter((m: any) => m.providerID === "mock")).slice(0, 800))
+  }
+  check("server is up with isolated directories", true, `port ${SERVER_PORT}, model mock on ${MODEL_PORT}`)
+
+  // Session 1: the user corrects the format twice, then runs /learn.
+  const first = (await api("POST", "/api/session", { model: { id: "mock-model", providerID: "mock" }, location: { directory: project } })).data.id as string
+  await turn(first, "Write the release notes for v2.")
+  await turn(first, "No, use one short bullet per change, newest first.")
+  await turn(first, "Again: bullets only, and never put ticket numbers in release notes.")
+  reviews.next.push(
+    JSON.stringify({
+      candidates: [
+        {
+          kind: "create",
+          name: "release-notes",
+          description: "Write release notes in the user's format",
+          body: "# Release notes\n\nUse one short bullet per change, newest first, and leave out ticket numbers; the user corrected both twice.",
+          why: "The user corrected the release notes format twice.",
+          evidence: ["__EVIDENCE__"],
+        },
+        {
+          kind: "create",
+          name: "changelog-style",
+          description: "Changelog wording",
+          body: "# Changelog style\n\nKeep entries to one line.",
+          why: "Second candidate that the user will reject.",
+          evidence: ["__EVIDENCE__"],
+        },
+      ],
+    }),
+  )
+  const reviewText = await command(first, "learn", "")
+  console.log(`--- /learn output ---\n${reviewText.replace(/^[\s\S]*?<result>\n/, "").replace(/\n<\/result>[\s\S]*$/, "")}\n---`)
+  check("review prompt reached the model with quality rules and message IDs", seen.some((item) => item.reviewer && item.text.includes("Prefer changing an existing skill") && item.text.includes("msg_")))
+  const ids = [...reviewText.matchAll(/(c_[a-z0-9]+)\s+new skill `([a-z-]+)`/g)].map((match) => ({ id: match[1]!, name: match[2]! }))
+  const release = ids.find((item) => item.name === "release-notes")
+  const changelog = ids.find((item) => item.name === "changelog-style")
+  check("/learn staged two candidates with evidence", Boolean(release && changelog))
+  check("nothing is written before approval", (await readdir(skillsDir).catch(() => [])).length === 0)
+
+  const shown = await command(first, "learn", `show ${release!.id}`)
+  check("show prints the diff and the evidence message IDs", shown.includes("+Use one short bullet per change") && /msg_\w+/.test(shown))
+  const listed = await command(first, "learn", "list")
+  check("list shows both staged candidates", listed.includes(release!.id) && listed.includes(changelog!.id))
+
+  // Approve one, reject the other.
+  const approved = await command(first, "learn", `approve ${release!.id}`)
+  check("approve applies the skill and reports an undo entry", approved.includes("Applied") && /rollback l_\w+/.test(approved))
+  const file = path.join(skillsDir, "release-notes", "SKILL.md")
+  check("the skill file exists under MOLLY_HOME/learned/skills", await Bun.file(file).exists())
+  const rejected = await command(first, "learn", `reject ${changelog!.id}`)
+  check("reject leaves no file", rejected.includes("No file was written") && !(await Bun.file(path.join(skillsDir, "changelog-style", "SKILL.md")).exists()))
+  const ledger = await Bun.file(path.join(mollyHome, "learned", "ledger.jsonl")).text()
+  check("the ledger recorded the create with blobs", ledger.includes('"action":"create"') && (await readdir(path.join(mollyHome, "learned", "blobs"))).length >= 1)
+
+  // Applied skills start working with the next session: the running one does not see it yet.
+  check("the running session's catalog is unchanged until a new session starts", !(await catalog()).includes("release-notes"))
+
+  // Session 2: a new session sees the skill in its catalog.
+  const second = (await api("POST", "/api/session", { model: { id: "mock-model", providerID: "mock" }, location: { directory: project } })).data.id as string
+  await turn(second, "Hello from a new session.")
+  check("a new session lists the skill in the catalog", (await catalog()).includes("release-notes"))
+  // A title request carries the text too; the agent turn is the largest one.
+  const secondRequest = seen
+    .filter((item) => !item.reviewer && item.text.includes("Hello from a new session."))
+    .sort((a, b) => b.text.length - a.text.length)[0]
+  check("the new session's model request carries the skill in its instructions", Boolean(secondRequest?.text.includes("release-notes")))
+  if (process.env.MOLLY_IT_DEBUG && secondRequest) {
+    const text = secondRequest.text
+    console.log("second request length", text.length, "skill mentions", [...text.matchAll(/skill/gi)].length)
+    for (const match of [...text.matchAll(/skill/gi)].slice(0, 6)) console.log("  …", text.slice(Math.max(0, match.index! - 80), match.index! + 120).replaceAll("\\n", " "))
+  }
+  if (process.env.MOLLY_IT_DEBUG && secondRequest) {
+    const match = /"tools":\[(.*)$/.exec(secondRequest.text)
+    console.log("tool names:", [...secondRequest.text.matchAll(/"name":"([^"]+)"/g)].map((m) => m[1]).join(","))
+    for (const m of [...secondRequest.text.matchAll(/propose|molly/gi)].slice(0, 4)) console.log("  prop…", secondRequest.text.slice(Math.max(0, m.index! - 100), m.index! + 100))
+    console.log("codemode?", /execute/.test(secondRequest.text), match ? "tools array present" : "no tools array")
+  }
+  check("the learn tool is shown and propose is registered next to it (Code Mode: molly, 2 tools, 1 shown)", Boolean(secondRequest && /molly \(2 tools, 1 shown\)/.test(secondRequest.text) && secondRequest.text.includes("tools.molly.learn.learn(")))
+  const skillsAfter = JSON.stringify((await api("GET", "/api/skill")).data)
+  check("loading returns the learned text", skillsAfter.includes("newest first"))
+
+  // Rollback restores the pre-state.
+  const entry = /rollback (l_\w+)/.exec(approved)![1]!
+  const rolled = await command(second, "learn", `rollback ${entry}`)
+  check("rollback removes the skill file again", rolled.includes("Rolled back") && !(await Bun.file(file).exists()))
+
+  const after = await stat(installed).then((info) => info.mtimeMs, () => undefined)
+  check("the installed OpenCode config directory was not touched", before === after, `mtime ${before} -> ${after}`)
+} catch (error) {
+  check("integration run completed", false, error instanceof Error ? error.message : String(error))
+  console.log(`--- server log tail ---\n${log.slice(-3000)}`)
+} finally {
+  await cleanup()
+}
+
+const failed = results.filter((item) => !item.ok)
+console.log(`\n${results.length - failed.length}/${results.length} checks passed`)
+process.exit(failed.length === 0 ? 0 : 1)
