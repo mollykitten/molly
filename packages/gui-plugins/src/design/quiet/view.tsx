@@ -58,15 +58,20 @@ const Ring = () => (
   </Svg>
 )
 
+/** The member of a discriminated union that has the given `type`, or nothing, for a `<Match when>`. */
+function narrow<T extends { type: string }, K extends T["type"]>(value: T, type: K): Extract<T, { type: K }> | undefined {
+  // SAFETY: `value.type === type` is checked, and `type` is the discriminant of the member `Extract` selects.
+  return value.type === type ? (value as Extract<T, { type: K }>) : undefined
+}
+
 const percent = (value: number, min: number, max: number) =>
   max > min ? Math.min(100, Math.max(0, ((value - min) / (max - min)) * 100)) : 0
 
 function Control(props: { control: QuietDesignControl }) {
   return (
     <Switch>
-      <Match when={props.control.type === "swatches" && props.control}>
-        {(control) => {
-          const swatches = () => control() as Extract<QuietDesignControl, { type: "swatches" }>
+      <Match when={narrow(props.control, "swatches")}>
+        {(swatches) => {
           return (
             <div class="q-dz-control">
               <span class="q-dz-label">{swatches().label}</span>
@@ -89,10 +94,10 @@ function Control(props: { control: QuietDesignControl }) {
           )
         }}
       </Match>
-      <Match when={props.control.type === "range" && props.control}>
-        {(control) => {
-          const range = () => control() as Extract<QuietDesignControl, { type: "range" }>
+      <Match when={narrow(props.control, "range")}>
+        {(range) => {
           const at = () => percent(range().value, range().min, range().max)
+
           return (
             <div class="q-dz-control">
               <div class="q-dz-row">
@@ -122,9 +127,8 @@ function Control(props: { control: QuietDesignControl }) {
           )
         }}
       </Match>
-      <Match when={props.control.type === "choice" && props.control}>
-        {(control) => {
-          const choice = () => control() as Extract<QuietDesignControl, { type: "choice" }>
+      <Match when={narrow(props.control, "choice")}>
+        {(choice) => {
           return (
             <div class="q-dz-control">
               <span class="q-dz-label">{choice().label}</span>
@@ -147,9 +151,8 @@ function Control(props: { control: QuietDesignControl }) {
           )
         }}
       </Match>
-      <Match when={props.control.type === "toggle" && props.control}>
-        {(control) => {
-          const toggle = () => control() as Extract<QuietDesignControl, { type: "toggle" }>
+      <Match when={narrow(props.control, "toggle")}>
+        {(toggle) => {
           return (
             <div class="q-dz-control">
               <div class="q-dz-row">
@@ -169,9 +172,8 @@ function Control(props: { control: QuietDesignControl }) {
           )
         }}
       </Match>
-      <Match when={props.control.type === "text" && props.control}>
-        {(control) => {
-          const text = () => control() as Extract<QuietDesignControl, { type: "text" }>
+      <Match when={narrow(props.control, "text")}>
+        {(text) => {
           return (
             <div class="q-dz-control">
               <label class="q-dz-label" for={`q-dz-${text().id}`}>
@@ -213,8 +215,10 @@ const STATUS_ICON = { open: Dot, sent: Ring, resolved: Check } as const
 function Comment(props: { item: QuietDesignComment; sendLabel: string; deleteLabel: string; first?: boolean }) {
   const Icon = () => {
     const Component = STATUS_ICON[props.item.status]
+
     return <Component />
   }
+
   return (
     <div class="q-dz-comment" data-status={props.item.status} data-quiet={props.first ? "designComment1" : undefined}>
       <div class="q-dz-comment-head">

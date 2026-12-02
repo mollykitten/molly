@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test"
-import { parseState } from "./bridge"
+import { parseState, type StageCommand } from "./bridge"
 import { clock, controlOf, designModel } from "./map"
 
 const t = (key: string, params?: Record<string, string | number>) => (params ? `${key}:${JSON.stringify(params)}` : key)
+
 const noop = () => {}
 
 describe("parseState", () => {
@@ -26,19 +27,22 @@ describe("parseState", () => {
           { name: "accent", editor: "color", value: "#fff", options: ["#fff", { evil: 1 }, 3] },
           { name: "bad", editor: "text", value: { nested: true } },
           { name: "n", editor: "range", value: 1, min: "0", max: 10 },
+          { name: "m", editor: "range", value: 1, max: 10 },
         ],
       },
     })!
+
     expect(parsed.boards).toEqual([{ key: "a", title: "b".repeat(120) }])
-    expect(parsed.controls.map((control) => control.name)).toEqual(["accent", "n"])
+    // A control with a field of the wrong type is dropped whole; the others stay.
+    expect(parsed.controls.map((control) => control.name)).toEqual(["accent", "m"])
     expect(parsed.controls[0]!.options).toEqual(["#fff", 3])
-    expect(parsed.controls[1]).toMatchObject({ name: "n", max: 10 })
+    expect(parsed.controls[1]).toMatchObject({ name: "m", max: 10 })
     expect(parsed.controls[1]!.min).toBeUndefined()
   })
 })
 
 describe("controlOf", () => {
-  const post: (command: unknown) => void = noop
+  const post: (command: StageCommand) => void = noop
   test("maps each editor to a control", () => {
     expect(controlOf({ name: "accent", editor: "color", value: "#fff", options: ["#fff", "#000"] }, "b", post).type).toBe("swatches")
     expect(controlOf({ name: "accent", editor: "color", value: "#fff" }, "b", post).type).toBe("text")
@@ -51,6 +55,7 @@ describe("controlOf", () => {
   test("a change is posted to the viewer with the board and the prop, an enum keeps its option's type", () => {
     const sent: unknown[] = []
     const control = controlOf({ name: "cols", editor: "select", value: 2, options: [1, 2, 3] }, "Main.dc.html", (command) => sent.push(command))
+
     if (control.type !== "choice") throw new Error("expected a choice")
     control.onChange("3")
     expect(sent).toEqual([{ type: "prop", key: "Main.dc.html", name: "cols", value: 3 }])
@@ -64,10 +69,12 @@ describe("designModel", () => {
 
   test("the user's open comment can be sent and deleted; an imported or resolved one cannot be sent", () => {
     const sent: string[] = []
+
     const model = designModel({
       t, stage: undefined, post: noop, send: (id) => sent.push(id), remove: noop,
       threads: [thread({}), thread({ id: "c_2", pin: 2, source: "imported" }), thread({ id: "c_3", pin: 3, status: "resolved", reply: "Done" })],
     })
+
     expect(model.comments.items.map((item) => [Boolean(item.onSend), Boolean(item.onDelete)])).toEqual([[true, true], [false, true], [false, false]])
     model.comments.items[0]!.onSend!()
     expect(sent).toEqual(["c_1"])

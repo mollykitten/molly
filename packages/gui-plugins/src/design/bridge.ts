@@ -2,6 +2,8 @@
 // sends what is on its stage; the panel sends commands. Both sides check who sent a message, and the panel parses what it
 // receives before it trusts a field of it.
 
+import { Option, Schema, type Types } from "effect"
+
 /** One control of the selected artboard, as the viewer reports it. */
 export type StageControl = {
   readonly name: string
@@ -34,47 +36,91 @@ export type StageCommand =
   | { type: "theme"; mode: "dark" | "light" }
   | { type: "fit" }
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null
-const isPlain = (value: unknown): value is string | number | boolean =>
-  typeof value === "string" || typeof value === "number" || typeof value === "boolean"
+const Plain = Schema.Union([Schema.String, Schema.Number, Schema.Boolean])
+
+const Board = Schema.Struct({ key: Schema.String, title: Schema.String })
+
+const Control = Schema.Struct({
+  name: Schema.String,
+  editor: Schema.String,
+  value: Plain,
+  label: Schema.optionalKey(Schema.String),
+  options: Schema.optionalKey(Schema.Array(Schema.Unknown)),
+  min: Schema.optionalKey(Schema.Finite),
+  max: Schema.optionalKey(Schema.Finite),
+  step: Schema.optionalKey(Schema.Finite),
+  unit: Schema.optionalKey(Schema.String),
+})
+
+// The lists are decoded item by item, so one odd board or control is dropped and the others stay.
+const Message = Schema.Struct({
+  source: Schema.Literal("molly-design"),
+  type: Schema.Literal("state"),
+  state: Schema.Struct({
+    boards: Schema.Array(Schema.Unknown),
+    selected: Schema.NullOr(Schema.String),
+    controls: Schema.Array(Schema.Unknown),
+    interactive: Schema.Boolean,
+    playing: Schema.Boolean,
+    commenting: Schema.Boolean,
+  }),
+})
+
+const decodeMessage = Schema.decodeUnknownOption(Message)
+
+const decodeBoard = Schema.decodeUnknownOption(Board)
+
+const decodeControl = Schema.decodeUnknownOption(Control)
+
+const isPlain = Schema.is(Plain)
+
+const cut = (text: string, max: number) => text.slice(0, max)
+
+/** A control with its strings cut and its options reduced to plain values. */
+function tidy(control: Schema.Schema.Type<typeof Control>): StageControl {
+  const result: Types.Mutable<StageControl> = {
+    name: cut(control.name, 80),
+    editor: cut(control.editor, 20),
+    value: Schema.is(Schema.String)(control.value) ? cut(control.value, 200) : control.value,
+  }
+
+  if (control.label !== undefined) result.label = cut(control.label, 60)
+
+  if (control.options !== undefined) result.options = control.options.filter(isPlain).slice(0, 24)
+
+  if (control.min !== undefined) result.min = control.min
+
+  if (control.max !== undefined) result.max = control.max
+
+  if (control.step !== undefined) result.step = control.step
+
+  if (control.unit !== undefined) result.unit = cut(control.unit, 8)
+
+  return result
+}
 
 /** The viewer's state message, or undefined when it is anything else. Strings are cut, lists are bounded. */
+// oxlint-disable-next-line anti-slop/no-unknown-parameters -- this is the parser: a window message is unknown until it decodes
 export function parseState(data: unknown): StageState | undefined {
-  if (!isRecord(data) || data.source !== "molly-design" || data.type !== "state" || !isRecord(data.state)) return undefined
-  const raw = data.state
-  const boards = Array.isArray(raw.boards)
-    ? raw.boards
-        .filter((item): item is { key: string; title: string } => isRecord(item) && typeof item.key === "string" && typeof item.title === "string")
-        .slice(0, 200)
-        .map((item) => ({ key: item.key.slice(0, 200), title: item.title.slice(0, 120) }))
-    : []
-  const controls = Array.isArray(raw.controls)
-    ? raw.controls
-        .filter((item): item is Record<string, unknown> => isRecord(item) && typeof item.name === "string" && typeof item.editor === "string" && isPlain(item.value))
-        .slice(0, 40)
-        .map((item): StageControl => {
-          const number = (key: string) => (typeof item[key] === "number" && Number.isFinite(item[key]) ? (item[key] as number) : undefined)
-          const options = Array.isArray(item.options) ? item.options.filter(isPlain).slice(0, 24) : undefined
-          return {
-            name: String(item.name).slice(0, 80),
-            editor: String(item.editor).slice(0, 20),
-            value: typeof item.value === "string" ? item.value.slice(0, 200) : (item.value as number | boolean),
-            ...(typeof item.label === "string" ? { label: item.label.slice(0, 60) } : {}),
-            ...(options ? { options } : {}),
-            ...(number("min") !== undefined ? { min: number("min") } : {}),
-            ...(number("max") !== undefined ? { max: number("max") } : {}),
-            ...(number("step") !== undefined ? { step: number("step") } : {}),
-            ...(typeof item.unit === "string" ? { unit: item.unit.slice(0, 8) } : {}),
-          }
-        })
-    : []
+  const message = Option.getOrUndefined(decodeMessage(data))
+
+  if (!message) return undefined
+
+  const raw = message.state
+
   return {
-    boards,
-    selected: typeof raw.selected === "string" ? raw.selected : null,
-    controls,
-    interactive: raw.interactive === true,
-    playing: raw.playing === true,
-    commenting: raw.commenting === true,
+    boards: raw.boards
+      .slice(0, 200)
+      .flatMap((item) => Option.toArray(decodeBoard(item)))
+      .map((board) => ({ key: cut(board.key, 200), title: cut(board.title, 120) })),
+    selected: raw.selected,
+    controls: raw.controls
+      .slice(0, 40)
+      .flatMap((item) => Option.toArray(decodeControl(item)))
+      .map(tidy),
+    interactive: raw.interactive,
+    playing: raw.playing,
+    commenting: raw.commenting,
   }
 }
 

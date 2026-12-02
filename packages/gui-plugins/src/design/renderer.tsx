@@ -1,4 +1,4 @@
-import { createEffect, createSignal, lazy, onCleanup, Suspense } from "solid-js"
+import { createSignal, lazy, onCleanup, Suspense } from "solid-js"
 import { Design } from "@opencode/plugin-design/rpc"
 import { Command, createKeyed, MenuItem, Panel, Style, type MountedSession, type PanelTab, type Plugin } from "@opencode/plugin/gui"
 import { onIdle } from "@opencode/plugin/gui/builtin"
@@ -49,12 +49,19 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
 
   // Choosing the Design agent opens the tab, once per session in this run: a tab the user then closes stays closed.
   const greeted = new Set<string>()
-  createEffect(() => {
-    const session = ctx.sessions.current()
-    if (!session || ctx.screen.current()?.composer.agent() !== "design" || greeted.has(session.key) || ctx.layout.narrow()) return
-    greeted.add(session.key)
-    show(session)
-  })
+  createKeyed(
+    () => {
+      const session = ctx.sessions.current()
+
+      return session && ctx.screen.current()?.composer.agent() === "design" ? session : undefined
+    },
+    (session) => {
+      if (greeted.has(session.key) || ctx.layout.narrow()) return
+
+      greeted.add(session.key)
+      show(session)
+    },
+  )
 
   // The agent started or took over a canvas in a session: show the tab there, and make an open tab follow it.
   createKeyed(
@@ -74,7 +81,9 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
       const stopComments = server.client.rpc(Design.Definition).events.on("comments", (event) => {
         const session = ctx.sessions.current()
         const screen = ctx.screen.current()
+
         if (!session || !screen || session.directory !== event.data.directory) return
+
         if (ctx.layout.state(key, session) === "closed") return
 
         for (const note of event.data.notes) {
@@ -91,6 +100,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
             subject: note.subject,
             comment: note.comment,
           })
+
           if (ctx.stores.comments.value?.autoSend) screen.composer.send(commentID)
         }
       })

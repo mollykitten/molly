@@ -1,5 +1,6 @@
 // Screen 11 (QuietDesign.dc.html): the Design mode on the mockup's sample content, verbatim. The stage draws the mockup's
 // boards by hand; in the app the live viewer fills it.
+import type { JSX } from "solid-js"
 import type { QuietDesignModel } from "@opencode/gui-plugins/design/quiet"
 import type { QuietTurn } from "../session/model"
 
@@ -131,7 +132,7 @@ const label = (name: string, size: string, current: boolean) => (
   </div>
 )
 
-const card = (width: number, height: number, ring: string, children: unknown) => (
+const card = (width: number, height: number, ring: string, children: JSX.Element) => (
   <div
     style={{
       position: "relative",
@@ -144,7 +145,7 @@ const card = (width: number, height: number, ring: string, children: unknown) =>
       "box-shadow": ring,
     }}
   >
-    {children as never}
+    {children}
   </div>
 )
 

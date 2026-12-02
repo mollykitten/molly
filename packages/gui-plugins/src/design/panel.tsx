@@ -1,6 +1,6 @@
-import { createEffect, createSignal, onCleanup, Show, type Accessor } from "solid-js"
+import { createSignal, onCleanup, Show, type Accessor } from "solid-js"
 import { Design } from "@opencode/plugin-design/rpc"
-import { createLatest, usePlugin, type MountedSession } from "@opencode/plugin/gui"
+import { createKeyed, createLatest, usePlugin, type MountedSession } from "@opencode/plugin/gui"
 import { Button } from "@opencode/ui/button"
 import { command, parseState, type StageCommand, type StageState } from "./bridge"
 import { quietShellActive } from "../inspector/quiet/active"
@@ -91,8 +91,10 @@ function QuietBody(props: { session: MountedSession; url: string; demo: boolean 
     const url = new URL(props.url)
     url.searchParams.set("host", "molly")
     url.searchParams.set("theme", ctx.appearance.mode())
+
     return url.toString()
   }
+
   const initial = address()
   const origin = new URL(props.url).origin
 
@@ -102,23 +104,28 @@ function QuietBody(props: { session: MountedSession; url: string; demo: boolean 
     // Only the viewer in this panel's frame, from the origin of its own server.
     if (!frame || event.source !== frame.contentWindow || event.origin !== origin) return
     const parsed = parseState(event.data)
+
     if (parsed) setStage(parsed)
   }
+
   window.addEventListener("message", onMessage)
   onCleanup(() => window.removeEventListener("message", onMessage))
 
-  createEffect(() => post({ type: "theme", mode: ctx.appearance.mode() }))
+  createKeyed(ctx.appearance.mode, (mode) => post({ type: "theme", mode }))
 
   const timer = setInterval(() => {
     if (document.visibilityState !== "hidden") setTick((count) => count + 1)
   }, POLL)
+
   onCleanup(() => clearInterval(timer))
+
+  const none: readonly Design.Thread[] = []
 
   const threads = createLatest(
     () => ({ server: props.session.server, directory: props.session.directory, tick: tick(), demo: props.demo }),
     (key, signal) =>
       key.demo
-        ? Promise.resolve({ items: [] as readonly Design.Thread[] })
+        ? Promise.resolve({ items: none })
         : key.server.client.rpc(Design.Definition).comments({}, { location: { directory: key.directory }, signal }),
   )
 

@@ -1,8 +1,11 @@
 import type { Design } from "@opencode/plugin-design/rpc"
+import { Schema } from "effect"
 import type { StageCommand, StageControl, StageState } from "./bridge"
 import type { QuietDesignControl, QuietDesignModel } from "./quiet"
 
 type Translate = (key: string, params?: Record<string, string | number>) => string
+
+const isString = Schema.is(Schema.String)
 
 const NUMBER_EDITORS = new Set(["number", "int", "float", "range"])
 
@@ -15,7 +18,8 @@ export function controlOf(control: StageControl, key: string, post: (command: St
   if (control.editor === "boolean") return { type: "toggle", id, label, value: control.value === true, onChange: set }
 
   if (control.editor === "color") {
-    const options = (control.options ?? []).filter((item): item is string => typeof item === "string")
+    const options = (control.options ?? []).filter(isString)
+
     if (options.length > 0)
       return { type: "swatches", id, label, value: String(control.value), options, onChange: set }
   }
@@ -24,6 +28,7 @@ export function controlOf(control: StageControl, key: string, post: (command: St
     const value = Number(control.value)
     const min = control.min ?? 0
     const max = control.max ?? 100
+
     if (Number.isFinite(value) && max > min)
       return {
         type: "range",
@@ -40,6 +45,7 @@ export function controlOf(control: StageControl, key: string, post: (command: St
 
   if ((control.editor === "select" || control.editor === "enum") && control.options?.length) {
     const options = control.options
+
     return {
       type: "choice",
       id,
@@ -56,7 +62,9 @@ export function controlOf(control: StageControl, key: string, post: (command: St
 /** "12:04" in the user's clock; empty for a date it cannot read. */
 export function clock(iso: string): string {
   const date = new Date(iso)
+
   if (Number.isNaN(date.getTime())) return ""
+
   return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })
 }
 

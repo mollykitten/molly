@@ -6,6 +6,7 @@ import { QuietDesignPanel, quietDesignStyles } from "@opencode/gui-plugins/desig
 import { QuietInspector, quietInspectorStyles } from "@opencode/gui-plugins/inspector/quiet"
 import { Composer } from "@/composer/composer"
 import { commentContextItem } from "@/composer/comment-note"
+import { contextItemKey } from "@/composer/schema"
 import { createComposerEditor } from "@/composer/editor/interaction"
 import type { ComposerPersistedState } from "@/composer/types"
 import { DialogLabRuntime, LAB_DIRECTORY, LAB_PROJECTS, LAB_SERVER } from "@/lab/dialog-runtime"
@@ -126,16 +127,17 @@ function SessionLab(props: { focus: boolean }) {
 
 function DesignLab() {
   const language = useLanguage()
-  const composer = useLabComposer(language.t("quiet.design.placeholder"), "design", [
-    commentContextItem({
-      type: "note",
-      origin: "design",
-      label: "Board: Hero, h1",
-      icon: "select-element",
-      subject: "an element of a Molly Design canvas",
-      comment: "",
-    }),
-  ])
+
+  const chip = commentContextItem({
+    type: "note",
+    origin: "design",
+    label: "Board: Hero, h1",
+    icon: "select-element",
+    subject: "an element of a Molly Design canvas",
+    comment: "",
+  })
+
+  const composer = useLabComposer(language.t("quiet.design.placeholder"), "design", [{ ...chip, key: contextItemKey(chip) }])
 
   return <QuietSessionBody turns={designTurns} composer={<Composer model={composer} />} counter="64k of 200k · $0.41" />
 }
