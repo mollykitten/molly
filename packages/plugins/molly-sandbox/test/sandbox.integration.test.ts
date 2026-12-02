@@ -1,0 +1,241 @@
+/**
+ * Runs real commands under the generated sandbox. macOS only: it needs /usr/bin/sandbox-exec.
+ *
+ * The fake HOME lives under the real home directory (not under the temp dir, which is writable by design), so that
+ * "writing to ~/ fails" is a real check. Nothing here reads or writes the real ~/.ssh, keychain or config.
+ */
+import { afterAll, beforeAll, describe, expect, test } from "bun:test"
+import { execFileSync } from "node:child_process"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import { merge } from "../src/config.js"
+import { createEngine, type ShellInvocation } from "../src/engine.js"
+
+const darwin = process.platform === "darwin"
+const run = darwin ? describe : describe.skip
+
+let home: string
+let root: string
+let server: { port: number; stop: () => void }
+
+beforeAll(async () => {
+  home = realpathSync(mkdtempSync(path.join(os.homedir(), ".molly-sandbox-test-")))
+  root = path.join(home, "work")
+  mkdirSync(root)
+  mkdirSync(path.join(home, ".ssh"))
+  writeFileSync(path.join(home, ".ssh", "id_rsa"), "FAKE-PRIVATE-KEY")
+  mkdirSync(path.join(home, ".config", "kitten"), { recursive: true })
+  writeFileSync(path.join(home, ".config", "kitten", "token"), "FAKE-TOKEN")
+  writeFileSync(path.join(home, "readable.txt"), "readable")
+  // The server runs in its own process: the commands below are spawned synchronously and would starve an in-process one.
+  const child = Bun.spawn(
+    ["bun", "-e", `const s = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response("pong") }); console.log(s.port)`],
+    { stdout: "pipe", stderr: "ignore" },
+  )
+  const first = await child.stdout.getReader().read()
+  server = { port: Number(new TextDecoder().decode(first.value).trim()), stop: () => child.kill() }
+})
+
+afterAll(() => {
+  server?.stop()
+  // The directory was created by this test run under a unique name; remove exactly it.
+  if (home?.includes(".molly-sandbox-test-")) rmSync(home, { recursive: true, force: true })
+})
+
+function engineFor(config: unknown, directory = () => root) {
+  return createEngine({
+    root: directory(),
+    home,
+    env: { MOLLY_HOME: path.join(home, ".molly"), PATH: process.env.PATH },
+    config: () => merge(config),
+  })
+}
+
+/** What the core does: build `<shell> -c <command>` from the (possibly swapped) invocation and run it. */
+function exec(engine: ReturnType<typeof engineFor>, command: string, cwd = root) {
+  engine.toolBefore({ tool: "shell", id: `c${Math.random()}`, sessionID: "ses", agent: "build", input: { command } })
+  const invocation: ShellInvocation = {
+    command,
+    cwd,
+    timeout: 0,
+    shell: "/bin/zsh",
+    env: { PATH: process.env.PATH, HOME: home, TMPDIR: process.env.TMPDIR, OPENCODE_SERVER_PASSWORD: "secret-pw" },
+  }
+  engine.shellCreate(invocation)
+  const proc = Bun.spawnSync([invocation.shell, "+o", "nomatch", "-c", invocation.command], {
+    cwd: invocation.cwd,
+    env: invocation.env as Record<string, string>,
+  })
+  return { code: proc.exitCode, out: proc.stdout.toString(), err: proc.stderr.toString(), invocation }
+}
+
+const profileOf = (shell: string) => {
+  const hash = path.basename(path.dirname(shell))
+  return path.join(path.dirname(shell), "..", "..", "profiles", `${hash}.sb`)
+}
+
+run("sandbox on macOS", () => {
+  test("sandbox-exec itself works here (a nested sandbox would show up as a spurious failure below)", () => {
+    expect(Bun.spawnSync(["/usr/bin/sandbox-exec", "-p", "(version 1)(allow default)", "/usr/bin/true"]).exitCode).toBe(0)
+  })
+
+  test("writing in the worktree works", () => {
+    const result = exec(engineFor({ mode: "on" }), `echo hello > ${root}/ok.txt && cat ${root}/ok.txt`)
+    expect(result.code).toBe(0)
+    expect(result.out.trim()).toBe("hello")
+    expect(readFileSync(path.join(root, "ok.txt"), "utf8").trim()).toBe("hello")
+  })
+
+  test("writing to ~/ fails", () => {
+    const probe = path.join(home, "outside.txt")
+    const result = exec(engineFor({ mode: "on" }), `echo nope > ${probe}`)
+    expect(result.code).not.toBe(0)
+    expect((result.err + result.out).toLowerCase()).toContain("operation not permitted")
+    expect(existsSync(probe)).toBe(false)
+  })
+
+  test("the same write succeeds with mode off (the sandbox is what stopped it)", () => {
+    const probe = path.join(home, "unsandboxed.txt")
+    const result = exec(engineFor({ mode: "off" }), `echo yes > ${probe}`)
+    expect(result.code).toBe(0)
+    expect(existsSync(probe)).toBe(true)
+  })
+
+  test("reading ~/.ssh fails, other reads work", () => {
+    const engine = engineFor({ mode: "on" })
+    const key = exec(engine, `cat ${home}/.ssh/id_rsa`)
+    expect(key.code).not.toBe(0)
+    expect(key.out).not.toContain("FAKE-PRIVATE-KEY")
+    expect(key.err).toContain("Operation not permitted")
+    expect(exec(engine, `cat ${home}/readable.txt`).out).toBe("readable")
+    const token = exec(engine, `cat ${home}/.config/kitten/token`)
+    expect(token.code).not.toBe(0)
+    expect(token.out).not.toContain("FAKE-TOKEN")
+  })
+
+  test("the temp dir and a declared cache dir are writable", () => {
+    const cache = path.join(home, ".mycache")
+    mkdirSync(cache)
+    const tmp = path.join(os.tmpdir(), `molly-sbx-${process.pid}.txt`)
+    const result = exec(engineFor({ mode: "on", caches: [cache] }), `echo a > ${tmp} && echo b > ${cache}/x && echo done`)
+    expect(result.out.trim()).toBe("done")
+    expect(readFileSync(tmp, "utf8").trim()).toBe("a")
+    rmSync(tmp)
+  })
+
+  test("network works when allowed", () => {
+    const result = exec(engineFor({ mode: "on", network: true }), `curl -sS -m 5 http://127.0.0.1:${server.port}/`)
+    expect(result.out).toBe("pong")
+  })
+
+  test("network is blocked when switched off for that agent only", () => {
+    const config = { mode: "on", network: true, agents: { build: { network: false } } }
+    const blocked = exec(engineFor(config), `curl -sS -m 5 http://127.0.0.1:${server.port}/`)
+    expect(blocked.code).not.toBe(0)
+    expect(blocked.out).not.toBe("pong")
+    const open = exec(
+      engineFor({ ...config, agents: { other: { network: false } } }),
+      `curl -sS -m 5 http://127.0.0.1:${server.port}/`,
+    )
+    expect(open.out).toBe("pong")
+  })
+
+  test("scrubbed environment variables are gone inside the sandbox", () => {
+    const result = exec(engineFor({ mode: "on" }), `printenv OPENCODE_SERVER_PASSWORD || echo unset`)
+    expect(result.out.trim()).toBe("unset")
+  })
+
+  test("the sandbox's own profile and the user-level config can't be rewritten by a command", () => {
+    const engine = engineFor({ mode: "on" })
+    const first = exec(engine, "true")
+    const profile = readFileSync(profileOf(first.invocation.shell), "utf8")
+    expect(profile).toContain("(deny file-write*)")
+    const attack = exec(engine, `echo '(version 1)(allow default)' > ${profileOf(first.invocation.shell)}`)
+    expect(attack.code).not.toBe(0)
+    expect(readFileSync(profileOf(first.invocation.shell), "utf8")).toBe(profile)
+    const config = exec(engine, `echo '{"mode":"off"}' > ${home}/.molly/sandbox/config.json`)
+    expect(config.code).not.toBe(0)
+    expect(existsSync(path.join(home, ".molly", "sandbox", "config.json"))).toBe(false)
+  })
+
+  test("project config in the worktree can't be rewritten by a command", () => {
+    mkdirSync(path.join(root, ".opencode"), { recursive: true })
+    const result = exec(engineFor({ mode: "on" }), `echo '{}' > ${root}/.opencode/opencode.json`)
+    expect(result.code).not.toBe(0)
+    expect(existsSync(path.join(root, ".opencode", "opencode.json"))).toBe(false)
+    expect(exec(engineFor({ mode: "on" }), `echo '{}' > ${root}/notes.json`).code).toBe(0)
+  })
+
+  test("a nested sandbox-exec can't loosen the profile", () => {
+    const probe = path.join(home, "nested.txt")
+    const result = exec(
+      engineFor({ mode: "on" }),
+      `/usr/bin/sandbox-exec -p '(version 1)(allow default)' /bin/sh -c 'echo x > ${probe}'`,
+    )
+    expect(result.code).not.toBe(0)
+    expect(existsSync(probe)).toBe(false)
+  })
+
+  test("git works in a linked worktree: commits succeed, hooks and config are protected", () => {
+    const main = path.join(home, "repo")
+    const linked = path.join(home, "linked")
+    mkdirSync(main)
+    const git = (cwd: string, ...args: string[]) =>
+      execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...args], {
+        cwd,
+        encoding: "utf8",
+        stdio: "pipe",
+      })
+    git(main, "init", "-q", "-b", "main")
+    writeFileSync(path.join(main, "a.txt"), "a")
+    git(main, "add", ".")
+    git(main, "commit", "-qm", "init")
+    git(main, "worktree", "add", "-q", "-b", "feature", linked)
+    const engine = engineFor({ mode: "on" }, () => linked)
+    const sh = (command: string) => exec(engine, command, linked)
+    const commit = sh(
+      `echo b > b.txt && git add b.txt && git -c user.email=t@t -c user.name=t commit -qm second && git log --oneline | wc -l`,
+    )
+    expect(commit.err).toBe("")
+    expect(commit.out.trim()).toBe("2")
+    const hook = sh(`mkdir -p ${main}/.git/hooks && echo 'true' > ${main}/.git/hooks/pre-commit`)
+    expect(hook.code).not.toBe(0)
+    expect(existsSync(path.join(main, ".git", "hooks", "pre-commit"))).toBe(false)
+    const config = sh(`git config alias.x '!true'`)
+    expect(config.code).not.toBe(0)
+    expect(readFileSync(path.join(main, ".git", "config"), "utf8")).not.toContain("alias")
+  })
+
+  test("a blocked command's error reaches the model together with a short hint", () => {
+    const engine = engineFor({ mode: "ask" })
+    const id = "call-hint"
+    const command = `echo x > ${home}/x`
+    engine.toolBefore({ tool: "shell", id, sessionID: "ses", agent: "build", input: { command } })
+    const invocation: ShellInvocation = {
+      command,
+      cwd: root,
+      timeout: 0,
+      shell: "/bin/zsh",
+      env: { PATH: process.env.PATH },
+    }
+    engine.shellCreate(invocation)
+    const proc = Bun.spawnSync([invocation.shell, "-c", invocation.command], {
+      cwd: root,
+      env: invocation.env as Record<string, string>,
+    })
+    const event = {
+      tool: "shell",
+      id,
+      status: "completed" as const,
+      result: {
+        output: { exitCode: proc.exitCode, output: proc.stderr.toString() },
+        content: [{ type: "text" as const, text: proc.stderr.toString() }] as unknown,
+      },
+    }
+    engine.toolAfter(event)
+    const text = (event.result.content as Array<{ text: string }>).map((item) => item.text).join("\n")
+    expect(text.toLowerCase()).toContain("operation not permitted")
+    expect(text).toContain("[molly-sandbox] The command was blocked by the sandbox")
+  })
+})

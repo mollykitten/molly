@@ -655,6 +655,21 @@
         "@opencode/plugin": "^2.0.27 || ^0.0.0-dev",
       },
     },
+    "packages/plugins/molly-sandbox": {
+      "name": "@opencode/plugin-molly-sandbox",
+      "version": "0.0.0",
+      "dependencies": {
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@tsconfig/bun": "1.0.9",
+        "@types/bun": "1.4.3",
+        "@typescript/native": "npm:typescript@7.1.0-beta",
+      },
+      "peerDependencies": {
+        "@opencode/plugin": "^2.0.27 || ^0.0.0-dev",
+      },
+    },
     "packages/protocol": {
       "name": "@opencode/protocol",
       "version": "2.4.3",
@@ -1912,6 +1927,8 @@
     "@opencode/plugin-browser": ["@opencode/plugin-browser@workspace:packages/plugin-browser"],
 
     "@opencode/plugin-figma": ["@opencode/plugin-figma@workspace:packages/plugins/figma"],
+
+    "@opencode/plugin-molly-sandbox": ["@opencode/plugin-molly-sandbox@workspace:packages/plugins/molly-sandbox"],
 
     "@opencode/protocol": ["@opencode/protocol@workspace:packages/protocol"],
 
