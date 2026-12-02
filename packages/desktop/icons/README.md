@@ -1,3 +1,19 @@
+# Icons
+
+The Molly icon (the sitting cat from the Quiet mockup, on a dark rounded tile) is generated, not drawn by hand:
+
+```bash
+bun ./script/generate-icons.ts [dev|beta|prod]   # all three channels without an argument
+```
+
+It writes `icon.icns`, `icon.ico`, `icon.png`, `dock.png`, the `32x32`/`64x64`/`128x128` PNGs, the Square logos and,
+for `prod`, the layer inside the Icon Composer package (`icon.icon/Assets/icon.png`). It has no dependencies. Change
+the colors or the cat in the script and rerun it. The Tauri-era `android` and `ios` folders are not regenerated.
+
+Everything below is the older, manual process, kept for reference.
+
+---
+
 # Tauri Icons
 
 Here's the process I've been using to create icons:
