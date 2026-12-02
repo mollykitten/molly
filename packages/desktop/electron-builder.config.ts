@@ -236,7 +236,7 @@ const getBase = (appId: string): Configuration => {
 // read the display name from the bundle's Info.plist.
 const macDisplayName = (base: Configuration, name: string): Configuration["mac"] => ({
   ...base.mac,
-  extendInfo: { ...(base.mac?.extendInfo as object), CFBundleDisplayName: name, CFBundleName: name },
+  extendInfo: { ...base.mac?.extendInfo, CFBundleDisplayName: name, CFBundleName: name },
 })
 
 export function getConfig() {

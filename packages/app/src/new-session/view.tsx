@@ -39,6 +39,7 @@ import {
 } from "./workspace/checkout-machine"
 import { BaseBranchPicker } from "./workspace/selector"
 import { NewSessionBrickBreaker } from "./brick-breaker"
+import { PluginSlot } from "@/runtime/plugin/render"
 import { NewSessionPinBoard } from "./pin-board"
 import { NewSessionWordmark } from "./wordmark"
 import {
@@ -96,6 +97,7 @@ export function NewSessionView(props: {
         data-focus-scope
         class="relative isolate flex-1 min-h-0 overflow-hidden rounded-[10px] bg-v2-background-bg-base shadow-[var(--v2-elevation-raised)]"
       >
+        <PluginSlot at="stage.background" input={{}} />
         <ComposerDropzone
           active={props.composer.state.drag === "active"}
           input={props.composer.model.selection.current()?.capabilities.input}

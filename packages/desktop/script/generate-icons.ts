@@ -11,16 +11,19 @@ import path from "node:path"
 import { crc32, deflateSync } from "node:zlib"
 
 const MASTER = 1024
+
 const SAMPLES = 4
 
 const TILE = { background: [0x14, 0x13, 0x11], line: [0x2e, 0x2a, 0x26], cat: [0x9f, 0xe3, 0xc1] } as const
 
 // macOS app icon grid: an 824px tile centered on the 1024px canvas, corners close to Apple's continuous curve.
 const TILE_SIZE = 824
+
 const TILE_EXPONENT = 5
 
 // The cat is the mockup's mascot geometry (a 250 x 299 drawing). The scale makes it about 60% of the tile height.
 const CAT_BOUNDS = { cx: 141.5, cy: 146, height: 264 }
+
 const CAT_HEIGHT = 500
 
 type Point = readonly [number, number]
@@ -64,8 +67,11 @@ function catAt(px: number, py: number) {
     capsule(px, py, [CX + 104, 186], [CX + 96, 158], 8)
 
   if (!inside) return 0
+
   if (ellipse(px, py, CX - 22, 92, 9, 8) || ellipse(px, py, CX + 22, 92, 9, 8)) return 2
+
   if (body && Math.abs(px - CX) < 4 && py > 236) return 2
+
   if (head && ellipse(px, py, CX, 112, 6, 6)) return 3
 
   return 1
@@ -101,6 +107,7 @@ function renderMaster() {
           const kind = catAt(CAT_BOUNDS.cx + (fx - MASTER / 2) / scale, CAT_BOUNDS.cy + (fy - MASTER / 2) / scale)
 
           if (kind === 1) cat++
+
           if (kind === 3) nose++
         }
       }
@@ -113,9 +120,11 @@ function renderMaster() {
       // Cat over tile; the nose is dimmer than the fur, as in the mockup.
       const catCover = cat / tile
       const noseCover = (nose / tile) * 0.45
+
       const colors = [0, 1, 2].map((channel) => {
         const base = TILE.background[channel]
         const fur = base + (TILE.cat[channel] - base) * catCover
+
         return (fur + (TILE.cat[channel] - fur) * noseCover) / 255
       })
 
@@ -149,6 +158,7 @@ function renderFlat() {
           const kind = catAt(CAT_BOUNDS.cx + (fx - MASTER / 2) / scale, CAT_BOUNDS.cy + (fy - MASTER / 2) / scale)
 
           if (kind === 1) cat++
+
           if (kind === 3) nose++
         }
       }
@@ -344,10 +354,13 @@ const NAMED_SIZES: ReadonlyArray<readonly [string, number]> = [
 ]
 
 const arg = process.argv[2]
+
 const channels = arg === "dev" || arg === "beta" || arg === "prod" ? [arg] : ["dev", "beta", "prod"]
 
 const master = renderMaster()
+
 const sizes = new Set<number>([...ICNS_TYPES.map(([, size]) => size), ...NAMED_SIZES.map(([, size]) => size), 48])
+
 const images = new Map([...sizes].map((size) => [size, png(size, resize(master, size))] as const))
 
 channels.forEach((channel) => {
