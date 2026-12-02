@@ -1,6 +1,7 @@
 import { Plugin } from "@opencode/plugin"
 import { Schema } from "effect"
 import { createEngine } from "./src/engine.js"
+import { Sandbox } from "./src/rpc.js"
 
 /**
  * molly-sandbox: runs shell commands under a macOS Seatbelt profile and classifies risky permission requests.
@@ -18,6 +19,19 @@ export default Plugin.define({
           timeoutMs,
         )
         return result.text
+      },
+    })
+
+    // Read only: the window shows how this session's shell commands run. Nothing here changes the mode.
+    await ctx.rpc.register(Sandbox.Definition, {
+      status: async (input, call) => {
+        try {
+          const session = await ctx.session.get({ sessionID: input.sessionID })
+
+          return engine.status(session.agent)
+        } catch (error) {
+          return call.error("notFound", String(error), {})
+        }
       },
     })
 
