@@ -35,6 +35,7 @@
   },
   "workspaces": {
     "packages": [
+      "bench",
       "packages/*",
       "packages/plugins/*",
       "services/*",

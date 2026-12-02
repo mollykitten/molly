@@ -1,0 +1,16 @@
+{
+  "v": 3,
+  "createdOnFiles": { "v": 1, "at": "2026-11-27T09:00:00Z" },
+  "title": "Shimline",
+  "launch": { "view": "canvas" },
+  "pages": [],
+  "boards": {
+    "Main.dc.html": { "x": 0, "y": 0, "w": 1280, "h": 2927, "title": "Landing page", "expand": "fill", "is_interactive": true },
+    "Start.dc.html": { "x": 1360, "y": 0, "w": 1280, "h": 744, "title": "Start free", "expand": "fill", "is_interactive": true }
+  },
+  "order": ["Main.dc.html", "Start.dc.html"],
+  "notes": {
+    "n1": { "x": 0, "y": -260, "text": "Shimline: from the promise to the first repository", "kind": "title1", "maxW": 2640 }
+  },
+  "designSystems": []
+}

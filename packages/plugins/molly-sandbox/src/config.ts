@@ -1,0 +1,302 @@
+import { readFileSync } from "node:fs"
+import path from "node:path"
+import { expandHome, mollyHome } from "./paths.js"
+
+export type Mode = "off" | "ask" | "on"
+export const MODES: readonly Mode[] = ["off", "ask", "on"]
+
+/** Per-agent overrides. Every field falls back to the top-level value. */
+export interface AgentConfig {
+  mode?: Mode
+  network?: boolean
+  /** Extra writable directories, added to the top-level list. */
+  writable?: string[]
+  /** Extra unreadable paths, added to the top-level list. */
+  denyRead?: string[]
+}
+
+export interface ClassifierConfig {
+  enabled: boolean
+  /** Hosts a command may not touch without approval. `*.example.com` wildcards are supported. */
+  prodHosts: string[]
+  /** What touching a prod host does. */
+  prodEffect: "ask" | "deny"
+  /** `provider/model` used for gray cases. Without it only the deterministic rules run. */
+  model?: string
+  timeoutMs: number
+}
+
+export interface Config {
+  mode: Mode
+  network: boolean
+  /**
+   * Names of registered remote machines (`name:/path` working directories). Their commands run elsewhere and are not
+   * wrapped. Anything else, including `local:` and unknown prefixes, is local and is wrapped.
+   */
+  remoteMachines: string[]
+  /** Lets sandboxed commands use the macOS keychain (for example git's osxkeychain helper). */
+  allowKeychain: boolean
+  /** Cache directories that stay writable. */
+  caches: string[]
+  /** Extra writable directories on top of the worktree, the temp dir and `caches`. */
+  writable: string[]
+  denyRead: string[]
+  /** Paths that stay read-only even inside a writable directory. */
+  denyWrite: string[]
+  /** Unix sockets sandboxed commands may not connect to. `SSH_AUTH_SOCK` is always added. */
+  denySockets: string[]
+  /** Environment variable names or `*` globs removed from sandboxed commands. */
+  scrubEnv: string[]
+  agents: Record<string, AgentConfig>
+  classifier: ClassifierConfig
+}
+
+export const DEFAULT_CACHES = [
+  // bun
+  "~/.bun",
+  // go
+  "~/go",
+  "~/Library/Caches/go-build",
+  // gradle
+  "~/.gradle",
+  // dart / flutter pub
+  "~/.pub-cache",
+  // xcode
+  "~/Library/Developer/Xcode/DerivedData",
+]
+
+/** Directories inside the writable caches that hold executables on `PATH` or tool configuration. */
+export const DEFAULT_DENY_WRITE = [
+  "~/.bun/bin",
+  "~/go/bin",
+  "~/.pub-cache/bin",
+  "~/.gradle/init.d",
+  "~/.gradle/gradle.properties",
+]
+
+export const DEFAULT_DENY_READ = [
+  "~/.ssh",
+  "~/.aws",
+  "~/.gnupg",
+  "~/.netrc",
+  "~/.kube",
+  "~/.docker/config.json",
+  "~/.config/gh",
+  "~/.config/gcloud",
+  "~/.config/kitten/token",
+  "~/.config/opencode/secrets",
+  // The harness's own state: provider credentials (database, auth.json), the service password (service.json) and the
+  // process daemon's socket and token. Reading them from a command would hand over the harness.
+  // Specific files, not the data directory: worktrees and shell output files live under it by default.
+  "~/.local/share/opencode/opencode.db",
+  "~/.local/share/opencode/opencode.db-wal",
+  "~/.local/share/opencode/opencode.db-shm",
+  "~/.local/share/opencode/auth.json",
+  "~/.local/state/opencode",
+  "~/.config/opencode/opencode.json",
+  "~/.config/opencode/opencode.jsonc",
+  "~/.molly/sandbox",
+  "~/.npmrc",
+  "~/.git-credentials",
+  "~/.config/git/credentials",
+  "~/.pypirc",
+  "~/.cargo/credentials",
+  "~/.cargo/credentials.toml",
+  "~/.vault-token",
+  "~/.azure",
+  "~/.terraform.d",
+  "~/.claude.json",
+  "~/.claude/.credentials.json",
+  "~/.claude/history.jsonl",
+  "~/.claude/projects",
+  // Shell history often holds pasted tokens.
+  "~/.zsh_history",
+  "~/.bash_history",
+  "~/.local/share/opencode/storage",
+  "~/.local/share/opencode/log",
+  "~/Library/Keychains",
+  "/Library/Keychains",
+  // Browser profiles: cookies, saved logins and session tokens.
+  "~/Library/Application Support/Google/Chrome",
+  "~/Library/Application Support/Chromium",
+  "~/Library/Application Support/BraveSoftware",
+  "~/Library/Application Support/Microsoft Edge",
+  "~/Library/Application Support/Arc",
+  "~/Library/Application Support/Firefox",
+  "~/Library/Safari",
+  "~/Library/Cookies",
+]
+
+export const DEFAULT_DENY_SOCKETS = [
+  "/var/run/docker.sock",
+  "~/.docker/run/docker.sock",
+  "~/.colima/default/docker.sock",
+  "~/.orbstack/run/docker.sock",
+  "~/.rd/docker.sock",
+  "~/.lima/default/sock/docker.sock",
+  // 1Password's ssh-agent and secret socket.
+  "~/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock",
+  // Secretive's ssh agent.
+  "~/Library/Containers/com.maxgoedjen.Secretive.SecretAgent/Data",
+]
+
+export const DEFAULT_SCRUB_ENV = [
+  "OPENCODE_SERVER_PASSWORD",
+  "OPENCODE_SERVER_USERNAME",
+  "AWS_SECRET_ACCESS_KEY",
+  "AWS_SESSION_TOKEN",
+  "KITTEN_TOKEN",
+  "*_API_KEY",
+  "*_TOKEN",
+  "*_SECRET",
+  "*_SECRET_KEY",
+  "*_PASSWORD",
+  "*_PASSWD",
+  "*_PASSPHRASE",
+  "*_CREDENTIALS",
+  "*_PRIVATE_KEY",
+  "*_AUTH",
+  "*_PAT",
+  "*_KEY",
+  "*_APIKEY",
+  "*_AUTHTOKEN",
+  "DOCKER_AUTH_CONFIG",
+  "PGPASSWORD",
+  "MYSQL_PWD",
+  "DATABASE_URL",
+]
+
+export function defaults(): Config {
+  return {
+    mode: "ask",
+    network: true,
+    allowKeychain: false,
+    remoteMachines: [],
+    caches: [...DEFAULT_CACHES],
+    writable: [],
+    denyRead: [...DEFAULT_DENY_READ],
+    denyWrite: [...DEFAULT_DENY_WRITE],
+    denySockets: [...DEFAULT_DENY_SOCKETS],
+    scrubEnv: [...DEFAULT_SCRUB_ENV],
+    agents: {},
+    classifier: { enabled: true, prodHosts: [], prodEffect: "ask", timeoutMs: 4000 },
+  }
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+
+const strings = (value: unknown): string[] | undefined =>
+  Array.isArray(value) && value.every((item) => typeof item === "string") ? (value as string[]) : undefined
+
+const mode = (value: unknown): Mode | undefined =>
+  typeof value === "string" && (MODES as readonly string[]).includes(value) ? (value as Mode) : undefined
+
+/**
+ * Merges a user-supplied document over the defaults. Unknown or malformed fields are ignored, never trusted:
+ * the one exception is an invalid `mode`, which falls back to `on`, because a typo must not switch the sandbox off.
+ */
+export function merge(input: unknown): Config {
+  const config = defaults()
+  if (!isRecord(input)) return config
+  if ("mode" in input) config.mode = mode(input.mode) ?? "on"
+  if (typeof input.network === "boolean") config.network = input.network
+  if (typeof input.allowKeychain === "boolean") config.allowKeychain = input.allowKeychain
+  config.remoteMachines = (strings(input.remoteMachines) ?? []).filter((name) => name !== "local")
+  config.caches = strings(input.caches) ?? config.caches
+  config.writable = strings(input.writable) ?? config.writable
+  config.denyRead = [...config.denyRead, ...(strings(input.denyRead) ?? [])]
+  config.denyWrite = [...config.denyWrite, ...(strings(input.denyWrite) ?? [])]
+  config.denySockets = [...config.denySockets, ...(strings(input.denySockets) ?? [])]
+  config.scrubEnv = strings(input.scrubEnv) ?? config.scrubEnv
+  if (isRecord(input.agents)) {
+    for (const [name, value] of Object.entries(input.agents)) {
+      if (!isRecord(value)) continue
+      const agent: AgentConfig = {}
+      if ("mode" in value) agent.mode = mode(value.mode) ?? "on"
+      if (typeof value.network === "boolean") agent.network = value.network
+      const writable = strings(value.writable)
+      if (writable) agent.writable = writable
+      const denyRead = strings(value.denyRead)
+      if (denyRead) agent.denyRead = denyRead
+      config.agents[name] = agent
+    }
+  }
+  if (isRecord(input.classifier)) {
+    const c = input.classifier
+    if (typeof c.enabled === "boolean") config.classifier.enabled = c.enabled
+    config.classifier.prodHosts = strings(c.prodHosts) ?? config.classifier.prodHosts
+    if (c.prodEffect === "ask" || c.prodEffect === "deny") config.classifier.prodEffect = c.prodEffect
+    if (typeof c.model === "string" && c.model.includes("/")) config.classifier.model = c.model
+    if (typeof c.timeoutMs === "number" && c.timeoutMs > 0) config.classifier.timeoutMs = c.timeoutMs
+  }
+  return config
+}
+
+export function configFile(env: Record<string, string | undefined> = process.env, home?: string): string {
+  return path.join(mollyHome(env, home), "sandbox", "config.json")
+}
+
+/**
+ * Reads `$MOLLY_HOME/sandbox/config.json`. Only this user-level file counts: project config is writable by the agent,
+ * so it can't be allowed to weaken the sandbox. A missing file means defaults; an unreadable or unparsable one fails
+ * closed to `mode: "on"` with every other default, so a corrupt file never leaves a command unsandboxed.
+ */
+export function load(env: Record<string, string | undefined> = process.env, home?: string): Config {
+  const file = configFile(env, home)
+  let text: string
+  try {
+    text = readFileSync(file, "utf8")
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return defaults()
+    return { ...defaults(), mode: "on" }
+  }
+  try {
+    return merge(JSON.parse(text))
+  } catch {
+    return { ...defaults(), mode: "on" }
+  }
+}
+
+export interface Resolved {
+  mode: Mode
+  network: boolean
+  writable: string[]
+  denyRead: string[]
+  denyWrite: string[]
+}
+
+/** The effective settings for one agent, with `~` expanded. `agent` undefined means "not matched to an agent". */
+export function resolve(config: Config, agent: string | undefined, home: string): Resolved {
+  const override = agent === undefined ? undefined : config.agents[agent]
+  const expand = (list: string[]) => list.map((item) => expandHome(item, home))
+  return {
+    mode: override?.mode ?? config.mode,
+    network: override?.network ?? config.network,
+    writable: expand([...config.caches, ...config.writable, ...(override?.writable ?? [])]),
+    denyRead: expand([...config.denyRead, ...(override?.denyRead ?? [])]),
+    denyWrite: expand(config.denyWrite),
+  }
+}
+
+const RANK: Record<Mode, number> = { off: 0, ask: 1, on: 2 }
+
+/** The stricter of several resolved settings, used when a command can't be attributed to a single agent. */
+export function strictest(items: Resolved[]): Resolved {
+  const first = items[0]
+  return items.slice(1).reduce<Resolved>(
+    (acc, item) => ({
+      mode: RANK[item.mode] > RANK[acc.mode] ? item.mode : acc.mode,
+      network: acc.network && item.network,
+      writable: acc.writable.filter((entry) => item.writable.includes(entry)),
+      denyRead: [...new Set([...acc.denyRead, ...item.denyRead])],
+      denyWrite: [...new Set([...acc.denyWrite, ...item.denyWrite])],
+    }),
+    first,
+  )
+}
+
+export function globMatch(pattern: string, value: string): boolean {
+  const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")
+  return new RegExp(`^${escaped}$`, "i").test(value)
+}

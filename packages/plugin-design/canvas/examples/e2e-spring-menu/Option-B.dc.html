@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Spring Menu — Card</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Karla:wght@400;500&display=swap" rel="stylesheet">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 880px; height: 1160px; box-sizing: border-box; background: {{paper}}; color: {{ink}}; display: flex; align-items: center; justify-content: center; font-family: Karla, system-ui, sans-serif;">
+  <div style="width: 640px; box-sizing: border-box; padding: 64px 56px; background: #FBFAF4; border: 1px solid rgba(34,66,58,.18); display: flex; flex-direction: column; gap: 28px; box-shadow: 0 24px 60px rgba(34,66,58,.10)">
+    <div style="display: flex; flex-direction: column; gap: 12px; align-items: center; text-align: center">
+      <div style="font-size: 12px; letter-spacing: .22em; text-transform: uppercase; color: {{accent}}">Meadow Ledger · Spring</div>
+      <div style="font-family: 'Cormorant Garamond', Georgia, serif; font-style: italic; font-size: 58px; line-height: 1.1; font-weight: 500">A menu of first things</div>
+      <svg width="120" height="18" viewBox="0 0 120 18" aria-hidden="true">
+        <g fill="none" stroke="{{accent}}" stroke-width="1.4" stroke-linecap="round">
+          <path d="M2 9 H48"/>
+          <path d="M60 3 C 55 7, 55 11, 60 15 C 65 11, 65 7, 60 3 Z"/>
+          <path d="M72 9 H118"/>
+        </g>
+      </svg>
+    </div>
+    <sc-for list="{{sections}}" as="section">
+      <section style="display: flex; flex-direction: column; gap: 14px">
+        <h2 style="margin: 0; font-size: 13px; letter-spacing: .18em; text-transform: uppercase; color: {{accent}}; font-weight: 500">{{section.name}}</h2>
+        <sc-for list="{{section.dishes}}" as="dish">
+          <div style="display: flex; align-items: baseline; gap: 12px">
+            <span style="font-size: 19px; font-weight: 500; font-family: 'Cormorant Garamond', Georgia, serif">{{dish.name}}</span>
+            <span style="flex: 1; border-bottom: 1px solid rgba(34,66,58,.18)"></span>
+            <span style="font-size: 15px; color: #4C665E">{{dish.price}}</span>
+          </div>
+          <div style="font-size: 13px; color: #536B63; margin-top: 3px; margin-bottom: 8px">{{dish.note}}</div>
+        </sc-for>
+      </section>
+    </sc-for>
+    <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid rgba(34,66,58,.18); padding-top: 20px; font-size: 13px; color: #536B63">
+      <span>Tue–Sun · 12:00–23:00</span>
+      <span>14 Willow Bank Rd</span>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#8C5B23"},"ink":{"editor":"color","default":"#22423A"},"paper":{"editor":"color","default":"#E9EDE3"},"$preview":{"width":880,"height":1160}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      accent: this.props.accent ?? '#8C5B23',
+      ink: this.props.ink ?? '#22423A',
+      paper: this.props.paper ?? '#E9EDE3',
+      sections: [
+        { name: 'First Greens', dishes: [
+          { name: 'Nettle & sorrel soup', price: '9', note: 'cress oil, a spoon of young cheese' },
+          { name: 'Radish butter rye', price: '7', note: 'baked to order, salted thyme' },
+        ]},
+        { name: 'The River', dishes: [
+          { name: 'Trout in brown butter', price: '19', note: 'spring onions, lemon from the sill' },
+          { name: 'Pike dumplings', price: '16', note: 'horseradish cream, dill' },
+        ]},
+        { name: 'Sweet', dishes: [
+          { name: 'Rhubarb compote tart', price: '8', note: 'oat crust, meadow honey' },
+        ]},
+      ],
+    };
+  }
+}
+</script>
+</body>
+</html>

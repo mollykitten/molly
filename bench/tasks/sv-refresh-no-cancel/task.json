@@ -1,0 +1,38 @@
+{
+  "id": "sv-refresh-no-cancel",
+  "title": "Hourly host refresh cancels in-flight API calls",
+  "category": "multifile",
+  "lang": "dart",
+  "repo": "~/dev/sota-client",
+  "base": "3c918dee953b6fdd5d5c2e726c2e48947ddd3287",
+  "fix": "5b12e78209a1e25aaff3cd2edf0c1fa716f49a9f",
+  "submodules": {
+    "kittencore": {
+      "repo": "~/dev/kittencore"
+    },
+    "ninelives": {
+      "repo": "~/dev/ninelives"
+    }
+  },
+  "setup": [
+    "flutter pub get --offline"
+  ],
+  "check": {
+    "type": "command",
+    "run": "flutter test test/core/api/refresh_api_host_test.dart test/core/api/services/actualization_refresh_scheduler_test.dart test/core/api/services/actualization_service_test.dart",
+    "overlay": [
+      {
+        "path": "test/core/api/refresh_api_host_test.dart",
+        "sha256": "bf66bfdb009ebb5d21d8d3c1d91661b6d239dd97bf66e0938d1e57ff7c49bef1"
+      },
+      {
+        "path": "test/core/api/services/actualization_refresh_scheduler_test.dart",
+        "sha256": "d8ce941f4bb92f024560755baac7de2b8865cdc4f18ad2930aa75ae60c1a2297"
+      },
+      {
+        "path": "test/core/api/services/actualization_service_test.dart",
+        "sha256": "5f69e83f7fb5b616e3d0744ccf02bb5816b83568df631a8529368164362a05e3"
+      }
+    ]
+  }
+}

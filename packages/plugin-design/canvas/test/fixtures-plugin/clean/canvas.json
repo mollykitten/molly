@@ -1,0 +1,10 @@
+{
+  "v": 3,
+  "title": "Tide Table",
+  "launch": { "view": "canvas" },
+  "pages": [],
+  "boards": { "Main.dc.html": { "x": 0, "y": 0, "w": 640, "h": 480, "title": "Tide table" } },
+  "order": ["Main.dc.html"],
+  "notes": {},
+  "designSystems": []
+}

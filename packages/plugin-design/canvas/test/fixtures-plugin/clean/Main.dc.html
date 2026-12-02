@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tide Table</title>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@600&family=Karla:wght@400;600&display=swap" rel="stylesheet">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#0b4f6c}a:hover{color:#08364a}
+.muted{color:#4a5a66}
+</style>
+</helmet>
+<div style="width: 640px; height: 480px; box-sizing: border-box; padding: 48px; background: {{paper}}; color: #14232d; font-family: Karla, sans-serif; display: flex; flex-direction: column; gap: 24px">
+  <h1 style="margin: 0; font-family: 'Fraunces', serif; font-size: 48px; color: {{accent}}">{{title}}</h1>
+  <p class="muted" style="margin: 0; font-size: 16px">High water at the north quay, week 48.</p>
+  <img src="img/quay.svg" alt="North quay" style="width: 120px; height: 40px">
+  <sc-for list="{{ tides }}" as="tide" hint-placeholder-count="2">
+    <div style="display: flex; gap: 12px; font-size: 15px">
+      <span>{{ tide.day }}</span><span>{{ $index }} · {{ tide.at }}</span>
+    </div>
+  </sc-for>
+  <sc-if value="{{ showNote }}" hint-placeholder-val="{{ true }}">
+    <button onClick="{{ hide }}" style="align-self: flex-start; min-height: 44px; background: #14232d; color: #ffffff; border: 0; padding: 0 16px; font-size: 14px">Hide note</button>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"paper":{"editor":"color","default":"#f3f1ea"},"accent":{"editor":"color","default":"#0b4f6c"},"title":{"editor":"text","default":"Tide table"},"$preview":{"width":640,"height":480}}'>
+class Component extends DCLogic {
+  state = { note: true };
+  renderVals() {
+    const tides = [{ day: 'Mon', at: '06:12' }, { day: 'Tue', at: '06:58' }].map((t) => {
+      return { ...t };
+    });
+    return {
+      paper: this.props.paper ?? '#f3f1ea',
+      accent: this.props.accent ?? '#0b4f6c',
+      title: this.props.title ?? 'Tide table',
+      tides,
+      'showNote': this.state.note,
+      hide() { return null; },
+    };
+  }
+}
+</script>
+</body>
+</html>

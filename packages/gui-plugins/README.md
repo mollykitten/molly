@@ -833,6 +833,7 @@ export const builtins = compose({
   "microsoft-office": microsoftOffice,
   sources,
   goal,
+  design,
 })
 ```
 
@@ -860,6 +861,7 @@ export const builtins = compose({
   goal: { ...goal, windowEntry: eager(goalRenderer) },
   ambient: { ...ambient, windowEntry: eager(ambientRenderer) },
   inspector: { ...inspector, windowEntry: eager(inspectorRenderer) },
+  design: { ...design, windowEntry: eager(designRenderer) },
 })
 ```
 

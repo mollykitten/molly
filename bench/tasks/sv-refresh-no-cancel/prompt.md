@@ -1,0 +1,10 @@
+The Flutter client refreshes the API hosts once an hour while the app is open (`ActualizationRefreshScheduler` calls `ActualizationService.ensureDomain`, which applies the result and then calls `ApiService.refreshApiHost`). When such a scheduled refresh lands on another host, `refreshApiHost` re-initializes the whole client and force-closes every request in flight, so a sign-in, a purchase or a connect call that is already out gets cancelled for no reason. The native library picks the host of every call by itself; `ApiService._baseURL` only mirrors it, and the calls already out went to the old host, which is alive. Start-up and `reresolve()` must keep the full swap.
+
+Wanted behaviour:
+
+- `ApiService.refreshApiHost({bool cancelInFlight = true})` returns `Future<bool>`: whether the host changed. Same host: returns false and changes nothing (the circuit is not reset). With `cancelInFlight: true` (the default) a changed host does the full re-initialization as today, cancelling calls in flight. With `cancelInFlight: false` a changed host only updates the mirrored base URL and resets the circuit, and cancels nothing. A client that is not initialized yet is always initialized in full.
+- Where the API host comes from must be swappable in tests: add a static `ApiService.apiDomainSource` (`Future<String?> Function()`, default `IdentityService.shared.apiDomain`, marked `@visibleForTesting` like `libraryRequest`), used by `initialize()` and `refreshApiHost`.
+- `ActualizationService.ensureDomain({bool force = false, bool scheduled = false})`: `scheduled` is passed on to the apply step. The `applyResult` constructor parameter becomes `Future<void> Function(ActualizerResult result, {bool scheduled})`, and the service calls it with `scheduled: true` only for a run started with `scheduled: true` (forced and plain runs pass false). The default apply step calls `refreshApiHost(cancelInFlight: !scheduled)` and tells Sentry about the new host only when the host really changed.
+- The scheduler's default run must call `ensureDomain(scheduled: true)`.
+
+Add or update tests and run `test/core/api` before you finish.

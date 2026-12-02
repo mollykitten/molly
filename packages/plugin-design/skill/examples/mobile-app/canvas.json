@@ -1,0 +1,17 @@
+{
+  "v": 3,
+  "createdOnFiles": { "v": 1, "at": "2026-11-27T09:00:00Z" },
+  "title": "Вполголоса: аудиокниги",
+  "launch": { "view": "canvas" },
+  "pages": [],
+  "boards": {
+    "Main.dc.html": { "x": 0, "y": 0, "w": 390, "h": 844, "title": "1. Слушаю", "is_interactive": true },
+    "Player.dc.html": { "x": 470, "y": 0, "w": 390, "h": 844, "title": "2. Плеер", "is_interactive": true },
+    "Chapters.dc.html": { "x": 940, "y": 0, "w": 390, "h": 844, "title": "3. Главы", "is_interactive": true }
+  },
+  "order": ["Main.dc.html", "Player.dc.html", "Chapters.dc.html"],
+  "notes": {
+    "n1": { "x": 0, "y": -260, "text": "Вполголоса: от полки до главы", "kind": "title1", "maxW": 1330 }
+  },
+  "designSystems": []
+}
