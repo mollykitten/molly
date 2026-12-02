@@ -69,12 +69,18 @@ There is no feed: `publish: null` means electron-builder writes no `app-update.y
 
 `base.md`, `tools.md` and `compaction.md` are in `packages/core/src/plugin/molly/prompts/` and are compiled into the CLI binary. They were written from a behavior spec without the originals. The built-in plugin `molly.prompt` (`core/src/plugin/molly/prompt.ts`):
 
-- replaces the first system part with `base.md` for every agent whose own config has **no `system`**. It registers after the model optimizers (`opencode.prompt.*`), so it also replaces the GPT, Trinity and Anthropic additions;
+- replaces the first system part with `base.md` for every agent whose own config has **no `system`**: `molly`, `build`, `plan`, `general` and the team roles. It registers after the model optimizers (`opencode.prompt.*`), so it also replaces the GPT, Trinity and Anthropic additions;
 - replaces the description of each tool that has a `## <tool>` section in `tools.md` (all eleven section names are real tool ids; the `Available subagents:` tail that the subagent tool adds is kept);
 - replaces the compaction prompt with `compaction.md`;
 - is switched off by `MOLLY_PROMPT=0` (checked on every request).
 
 The team roles (`molly`, `scout`, `researcher`, `implementer`, `verifier`, `code-reviewer`, `advisor`) set `instructions`, not `system`. So `base.md` sits under **every** role, and the role text follows it. An agent from a user's config or an agent file that sets `system` keeps its own prompt. (A test asserts no team role sets `system`.)
+
+Upstream's `explore` is the one stock agent that shipped its text as a `system`. The plugin `molly.prompt.explore` (registered after the config agent plugin) moves that text into `instructions` when it is still the stock text, so `explore` also gets `base.md` and keeps its read-only rules after it; a `system` the user set for `explore` is left alone. The hidden `title` and `summary` agents keep their own prompts on purpose: their output format is their whole job, and the compaction agent has `compaction.md`. `packages/core/test/plugin/molly/everywhere.test.ts` builds each agent's system parts the way a session does (`MOLLY_PROMPT_DUMP=<dir> bun test everywhere` writes them to files): `system[0]` is `base.md`, `system[1]` holds the role text, the harness rules appear once.
+
+### Default agent
+
+`molly` (the brain, shown as "Molly") is the default primary agent, and upstream's `build` is hidden from the selector, because Molly covers it. `plan` stays selectable. Both are set by the team plugin before the config agent plugin, so the user's config still decides: `default_agent: "plan"` (or any visible agent) picks another default, and `agents.build.hidden: false` together with `default_agent: "build"` brings Build back. A session that already runs `build` keeps it; only the listing hides it.
 
 Texts differ from what was in `~/.config/opencode/instructions/molly/`:
 
