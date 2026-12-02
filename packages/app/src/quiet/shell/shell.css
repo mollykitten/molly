@@ -8,7 +8,9 @@
 }
 
 .q-root[data-screen="session"],
-.q-root[data-screen="focus"] {
+.q-root[data-screen="focus"],
+.q-root[data-screen="settings"][data-page="safety"],
+.q-root[data-screen="settings"][data-page="bench"] {
   font-size: 15px;
   line-height: 1.6;
 }
@@ -70,6 +72,13 @@
 
 .q-root[data-screen="settings"] .q-topbar {
   gap: 16px;
+}
+
+/* Screens 15 and 16: a wrapping bar with a 12px gap and a title that runs to the edge. */
+.q-root[data-screen="settings"][data-page="safety"] .q-topbar,
+.q-root[data-screen="settings"][data-page="bench"] .q-topbar {
+  gap: 12px;
+  flex-wrap: wrap;
 }
 
 .q-window {
@@ -230,6 +239,24 @@
   padding: 20px 32px 40px;
 }
 
+/* Safety and Bench stack their blocks in the page itself: a column with the artboards' gaps and padding. */
+.q-root[data-screen="settings"][data-page="safety"] .q-main,
+.q-root[data-screen="settings"][data-page="bench"] .q-main {
+  display: flex;
+  flex-direction: column;
+  padding: 12px 28px 40px;
+  gap: 36px;
+}
+
+.q-root[data-screen="settings"][data-page="safety"] .q-main {
+  max-width: 980px;
+}
+
+.q-root[data-screen="settings"][data-page="bench"] .q-main {
+  padding-bottom: 32px;
+  gap: 30px;
+}
+
 /* navigation */
 
 .q-nav {
@@ -338,6 +365,15 @@
   display: flex;
   align-items: center;
   min-height: 38px;
+}
+
+.q-root[data-page="safety"] .q-nav-row--setting,
+.q-root[data-page="bench"] .q-nav-row--setting {
+  min-height: 36px;
+}
+
+.q-root a.q-nav-row--indent {
+  padding-left: 28px;
 }
 
 .q-root a.q-nav-row--active {

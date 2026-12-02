@@ -14,6 +14,7 @@ import {
   type QuietNav,
   type QuietNavActions,
   type QuietScreen,
+  type QuietSettingsPage,
   type QuietTopbarModel,
 } from "./model"
 import "./tokens.css"
@@ -33,6 +34,8 @@ export function QuietShell(props: {
   /** The resolved color scheme. */
   theme: "dark" | "light"
   screen: QuietScreen
+  /** Which settings page the screen shows, when it is the settings screen. */
+  page?: QuietSettingsPage
   topbar: QuietTopbarModel
   nav: QuietNav
   actions?: QuietNavActions
@@ -47,7 +50,7 @@ export function QuietShell(props: {
   children: JSX.Element
 }) {
   return (
-    <div class="q-root" data-th={props.theme} data-screen={props.screen} data-component="quiet-shell" data-quiet="root">
+    <div class="q-root" data-th={props.theme} data-screen={props.screen} data-page={props.page} data-component="quiet-shell" data-quiet="root">
       {props.background}
       <QuietTopbar model={props.topbar} screen={props.screen} emulateWindow={props.emulateWindow} draggable={props.draggable} />
       <div class="q-body">
@@ -104,8 +107,13 @@ function QuietTopbar(props: {
             <>
               <div class="q-topbar-title" data-quiet="headerTitle">
                 {model().text}
+                <Show when={model().suffix}>
+                  {(suffix) => <span class="q-muted"> · {suffix()}</span>}
+                </Show>
               </div>
-              <span aria-hidden="true" class="q-topbar-end" />
+              <Show when={!model().suffix}>
+                <span aria-hidden="true" class="q-topbar-end" />
+              </Show>
             </>
           )}
         </Match>
@@ -293,7 +301,7 @@ function QuietNavigation(props: { nav: QuietNav; actions: QuietNavActions; scree
                 <a
                   href="#"
                   class="q-nav-row q-nav-row--setting"
-                  classList={{ "q-nav-row--active": item.active }}
+                  classList={{ "q-nav-row--active": item.active, "q-nav-row--indent": item.indent }}
                   aria-current={item.active ? "page" : undefined}
                   data-quiet={item.active ? "navActive" : undefined}
                   onClick={(event) => {

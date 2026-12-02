@@ -85,3 +85,23 @@ export const MemoryIcon = (props: Props) =>
   )
 
 export const TerminalIcon = (props: Props) => svg(props, 1.8, <path d="M5 8l4 4-4 4M12 17h7" />)
+
+export const CircleCrossIcon = (props: Props) =>
+  svg(
+    props,
+    1.8,
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9 9l6 6M15 9l-6 6" />
+    </>,
+  )
+
+export const WarningIcon = (props: Props) =>
+  svg(
+    props,
+    1.8,
+    <>
+      <path d="M12 4l9 16H3z" />
+      <path d="M12 10v4M12 17.4v.2" />
+    </>,
+  )

@@ -5,6 +5,9 @@ import type { JSX } from "solid-js"
 
 export type QuietScreen = "home" | "session" | "focus" | "settings"
 
+/** The settings page on screen. The artboards differ in type size, padding and the top bar's gap, so the shell needs it. */
+export type QuietSettingsPage = "appearance" | "safety" | "bench"
+
 export type QuietMark = "active" | "waiting" | "none"
 
 export type QuietSessionRow = { key: string; title: string; mark: QuietMark }
@@ -17,7 +20,10 @@ export type QuietNav =
     }
   | { type: "groups"; groups: readonly { key: string; name: string; sessions: readonly QuietSessionRow[] }[] }
   | { type: "rail"; active?: "new" | "sessions" | "memory" }
-  | { type: "settings"; items: readonly { key: string; label: string; active: boolean }[] }
+  | {
+      type: "settings"
+      items: readonly { key: string; label: string; active: boolean; /** Indented under the item above. */ indent?: boolean }[]
+    }
 
 export type QuietNavActions = {
   newSession: () => void
@@ -39,7 +45,12 @@ export type QuietChecks = "pending" | "passed" | "none"
 
 export type QuietTopbarModel =
   | { type: "label"; text: string }
-  | { type: "title"; text: string }
+  | {
+      type: "title"
+      text: string
+      /** A muted tail after the title ("Settings · Safety"). With it the bar has no spacer at its end, as in screens 15 and 16. */
+      suffix?: string
+    }
   | {
       type: "session"
       title: string
