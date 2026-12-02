@@ -33,4 +33,8 @@ export interface Field {
   draw(): void
 }
 
-export const AsciiField: { create(config: FieldConfig): Field }
+export const AsciiField: {
+  create(config: FieldConfig): Field
+  /** The accent as the engine draws it: unchanged on dark, darkened until it reads on the light background. */
+  readableAccent(hex: string, theme: "dark" | "light"): string
+}

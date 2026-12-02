@@ -1260,7 +1260,7 @@ export const dict = {
   "settings.about.copyright": "© Anomaly Innovations, Inc.",
   "settings.preferences.description": "Customize preferences and theme and default behavior",
   "settings.helpFeedback": "Help & feedback",
-  "settings.appearance.description": "Customize theme and fonts",
+  "settings.appearance.description": "Theme, live background and fonts for all Molly windows. Changes apply immediately.",
   "settings.appearance.row.tabs.title": "Tabs",
   "settings.appearance.row.tabs.description": "Choose how session tabs are arranged",
   "settings.appearance.row.tabs.horizontal": "Horizontal",

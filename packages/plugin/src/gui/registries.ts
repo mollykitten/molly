@@ -409,8 +409,9 @@ export interface SettingsPage {
    * Adds a section to a host page. Omit it to add a page.
    * - `general`: the General page.
    * - `servers`: the Servers page.
+   * - `appearance`: the Appearance page, above the host's own rows.
    */
-  readonly page?: "general" | "servers"
+  readonly page?: "general" | "servers" | "appearance"
   /**
    * `general`: with `page: "general"`, adds rows to that page's General section instead of a section of its own:
    * `render` returns settings rows, which the host places in its list. Search lists the entries under the host
