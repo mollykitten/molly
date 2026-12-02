@@ -9,7 +9,9 @@ import type { SessionMessage } from "@opencode/schema/session-message"
  * what it fills in. So nothing the model supplies is trusted. The call counts as the user's own request only when the
  * session itself, which the model cannot write to, shows all of this:
  *
- * 1. a message the user typed (a `user` message, never `synthetic`, `system` or tool output) is in this turn;
+ * 1. a message the user typed (a `user` message, never `synthetic`, `system` or tool output) is in this turn. It
+ *    carries no automation marker (an automation's prompt embeds external event data), no attached files and no
+ *    attached skills other than the user's own;
  * 2. that message contains the quoted words, the quote starts a sentence or line of it, is not a question or a
  *    negation, and itself asks to remember (or forget) something;
  * 3. since the session last went idle, nothing but the user's own learned skills has been read, so no tool output
@@ -28,6 +30,7 @@ export type Verdict = { readonly ok: true } | { readonly ok: false; readonly rea
 const flat = (text: string) =>
   text
     .toLowerCase()
+    .replaceAll("’", "'")
     .replace(/\s*\n\s*/gu, " ¶ ")
     .replace(/\s+/gu, " ")
     .trim()
@@ -72,6 +75,8 @@ type Part = SessionMessage.Assistant["content"][number]
 export type Request = {
   readonly action: "remember" | "forget"
   readonly quote: string
+  /** For a forget: the skill's name, which the quoted words must mention. */
+  readonly skill?: string
   /** Every text argument of the call, besides the quote, as the model passed it. */
   readonly arguments: readonly string[]
 }
@@ -94,6 +99,11 @@ export function explicit(
   const turn = messages.slice(turnStart)
   const started = turn.findLast((message) => message.type === "user")
   if (!started || started.type !== "user") return { ok: false, reason: "no message typed by the user starts this turn" }
+  // An automation delivers its trigger's data (a mail, a webhook body) inside an ordinary user message.
+  if (started.metadata && "automation" in started.metadata) return { ok: false, reason: "the message came from an automation, not from the user" }
+  if (started.files && started.files.length > 0) return { ok: false, reason: "the user's message has attached files" }
+  const foreign = started.skills?.find((item) => !ownSkills.has(String((item as { name?: unknown; id?: unknown }).name ?? (item as { id?: unknown }).id)))
+  if (foreign) return { ok: false, reason: "the user's message attaches a skill that is not one of their learned skills" }
 
   const quote = flat(request.quote)
   if (quote.length < MIN_QUOTE) return { ok: false, reason: `the quote is shorter than ${MIN_QUOTE} characters` }
@@ -105,6 +115,8 @@ export function explicit(
     return { ok: false, reason: `the quoted words do not start with a request to ${request.action} something` }
   if (!startsClause(said.slice(0, at))) return { ok: false, reason: "the quote does not start a sentence or line of the user's message" }
   if (/^[^.!?¶]*\?/u.test(said.slice(at))) return { ok: false, reason: "the quoted words are part of a question" }
+  if (request.action === "forget" && request.skill && !quote.includes(request.skill) && !quote.includes(request.skill.replaceAll("-", " ")))
+    return { ok: false, reason: "the quoted words do not name the skill to forget" }
 
   for (const message of turn) {
     switch (message.type) {
@@ -114,11 +126,14 @@ export function explicit(
           if (outside) return { ok: false, reason: `${outside} earlier in this turn, so outside content may be in context` }
         }
         break
+      case "skill":
+        // A user-activated skill is outside content unless it is one of the user's own.
+        if (!ownSkills.has(message.name)) return { ok: false, reason: `the skill \`${message.name}\` was activated in this turn and is not one of the user's learned skills` }
+        break
       case "user":
       case "agent-switched":
       case "model-switched":
       case "location-switched":
-      case "skill":
         break
       default:
         return { ok: false, reason: `a ${message.type} message is part of this turn` }

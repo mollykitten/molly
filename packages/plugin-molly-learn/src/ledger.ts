@@ -6,7 +6,7 @@ import path from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 import { Home } from "./home.js"
 
-export type Action = "create" | "patch" | "delete" | "rollback" | "restore" | "snapshot" | "scan-reject"
+export type Action = "create" | "patch" | "delete" | "rollback" | "restore" | "snapshot" | "scan-reject" | "applied"
 export type Actor = "user" | "review" | "agent" | "system"
 
 export type Entry = {
@@ -57,9 +57,9 @@ const queues = new Map<string, Promise<unknown>>()
  * touched for 30 seconds belongs to a dead process and may be reclaimed. Across processes this is best effort: it keeps
  * ordinary concurrent use (a desktop service and a CLI) from interleaving, not an adversary.
  */
-export async function withLock<T>(home: Home.Info, work: () => Promise<T>): Promise<T> {
+export async function withLock<T>(home: Home.Info, work: () => Promise<T>, wait = LOCK_WAIT_MS): Promise<T> {
   const previous = queues.get(home.root) ?? Promise.resolve()
-  const run = previous.catch(() => undefined).then(() => withFileLock(home, work))
+  const run = previous.catch(() => undefined).then(() => withFileLock(home, work, wait))
   queues.set(home.root, run)
   return run.finally(() => {
     if (queues.get(home.root) === run) queues.delete(home.root)
@@ -107,10 +107,10 @@ async function reclaim(file: string, stale: string) {
   await rm(moved, { force: true })
 }
 
-async function withFileLock<T>(home: Home.Info, work: () => Promise<T>): Promise<T> {
+async function withFileLock<T>(home: Home.Info, work: () => Promise<T>, wait: number): Promise<T> {
   const file = path.join(home.root, ".lock")
   await Home.ensureDir(home.root)
-  const token = await acquire(file, Date.now() + LOCK_WAIT_MS)
+  const token = await acquire(file, Date.now() + wait)
   const beat = setInterval(() => void utimes(file, new Date(), new Date()).catch(() => undefined), LOCK_BEAT_MS)
   beat.unref()
   return work().finally(async () => {
@@ -207,6 +207,8 @@ export function write(home: Home.Info, change: Change): Promise<Entry> {
   return withLock(home, async () => {
     const entry = await record(home, change)
     await materialize(home, change.target, change.content)
+    // The file is in place: from here on a mismatch is someone's edit, not a write that crashed half way.
+    await append(home, { actor: "system", action: "applied", target: "", before: null, after: null, note: entry.id })
     return entry
   })
 }
@@ -246,13 +248,17 @@ export async function recover(home: Home.Info): Promise<Recovery> {
   if ((await Home.readText(Home.ledger(home))) === undefined) return { repaired: [], drift: [] }
   return withLock(home, async () => {
     const latest = new Map<string, Entry>()
-    for (const entry of await read(home)) if (FILE_ACTIONS.has(entry.action) && entry.target) latest.set(entry.target, entry)
+    const entries = await read(home)
+    const finished = new Set(entries.flatMap((entry) => (entry.action === "applied" && entry.note ? [entry.note] : [])))
+    for (const entry of entries) if (FILE_ACTIONS.has(entry.action) && entry.target) latest.set(entry.target, entry)
     const repaired: Entry[] = []
     const drift: { target: string; expected: string | null; actual: string | null }[] = []
     for (const entry of latest.values()) {
       const current = await fileHash(home, entry.target)
       if (current.hash === entry.after) continue
-      if (current.hash === entry.before && entry.before !== entry.after) {
+      // An entry with a completion marker was applied; a file that differs now was changed or removed by hand and is
+      // reported, never restored over the user's edit.
+      if (!finished.has(entry.id) && current.hash === entry.before && entry.before !== entry.after) {
         const content = entry.after === null ? null : await getBlob(home, entry.after)
         if (content === undefined) {
           drift.push({ target: entry.target, expected: entry.after, actual: current.hash })
@@ -265,7 +271,8 @@ export async function recover(home: Home.Info): Promise<Recovery> {
       drift.push({ target: entry.target, expected: entry.after, actual: current.hash })
     }
     return { repaired, drift }
-  })
+    // Wait out a dead holder's lock: a service that crashed mid-write and restarted at once must still recover.
+  }, LOCK_STALE_MS + 2_000)
 }
 
 /**

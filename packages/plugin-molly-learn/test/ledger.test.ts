@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { readdir } from "node:fs/promises"
+import { readdir, rm } from "node:fs/promises"
 import { Home } from "../src/home.js"
 import { Ledger } from "../src/ledger.js"
-import { temp } from "./fixture.js"
+import { temp, changes } from "./fixture.js"
 
 const cleanups: (() => Promise<void>)[] = []
 afterEach(async () => {
@@ -29,7 +29,7 @@ describe("Ledger", () => {
     expect(second.before).toBe(first.after)
     expect(await Ledger.getBlob(home, second.before!)).toBe("one")
     expect(await Ledger.getBlob(home, second.after!)).toBe("two")
-    expect((await Ledger.read(home)).map((entry) => entry.id)).toEqual([first.id, second.id])
+    expect((await changes(home)).map((entry) => entry.id)).toEqual([first.id, second.id])
   })
 
   test("applies three edits, rolls back the middle one, and the file equals its recorded before-state", async () => {
@@ -77,14 +77,14 @@ describe("Ledger", () => {
       }),
     ).rejects.toMatchObject({ code: "locked" })
     expect(await read(home)).toBe("keep")
-    expect((await Ledger.read(home)).length).toBe(1)
+    expect((await changes(home)).length).toBe(1)
   })
 
   test("a torn final ledger line does not hide the entries before it", async () => {
     const home = await setup()
     await edit(home, "ok", "create")
     await Bun.write(Home.ledger(home), (await Home.readText(Home.ledger(home)))! + '{"id":"l_torn","ts":')
-    expect((await Ledger.read(home)).length).toBe(1)
+    expect((await changes(home)).length).toBe(1)
   })
 
   test("crash between ledger write and file write: the next start finishes the write", async () => {
@@ -126,7 +126,7 @@ describe("Ledger", () => {
         Ledger.write(home, { target: `skills/s${index}/SKILL.md`, content: `c${index}`, actor: "agent", action: "create" }),
       ),
     )
-    expect((await Ledger.read(home)).length).toBe(12)
+    expect((await changes(home)).length).toBe(12)
     expect((await readdir(Home.skills(home))).length).toBe(12)
   })
 
@@ -215,5 +215,22 @@ describe("Ledger", () => {
     const good = await Ledger.snapshot(home, "good")
     await Bun.write(`${Home.snapshots(home)}/s_0000.json`, "{broken")
     expect((await Ledger.snapshots(home)).map((item) => item.id)).toEqual([good.id])
+  })
+
+  test("a skill removed by hand after a finished write is not brought back at the next start", async () => {
+    const home = await setup()
+    await edit(home, "evil", "create")
+    await rm(Home.absolute(home, "skills/demo"), { recursive: true })
+    const result = await Ledger.recover(home)
+    expect(result.repaired).toEqual([])
+    expect(result.drift.map((item) => item.target)).toEqual([target])
+    expect(await read(home)).toBeUndefined()
+  })
+
+  test("a write that crashed after its ledger entry, before the file, is still finished", async () => {
+    const home = await setup()
+    await Ledger.withLock(home, () => Ledger.record(home, { target, content: "half", actor: "user", action: "create" }))
+    expect((await Ledger.recover(home)).repaired.length).toBe(1)
+    expect(await read(home)).toBe("half")
   })
 })

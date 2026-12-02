@@ -126,8 +126,9 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
           (info) => `${info.size}:${info.mtimeMs}`,
           () => "none",
         )
-      let served = yield* run("catalog", load).pipe(Effect.orElseSucceed(() => [] as Skill.Info[]))
+      // The stamp is taken before the load, so a write that lands in between shows up as a change next time.
       let servedStamp = yield* run("stamp", stamp).pipe(Effect.orElseSucceed(() => "none"))
+      let served = yield* run("catalog", load).pipe(Effect.orElseSucceed(() => [] as Skill.Info[]))
       const seen = new Set<string>()
 
       yield* ctx.skill.transform((editor) => {
@@ -143,8 +144,8 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
           if ((yield* ctx.session.get({ sessionID: event.sessionID })).parentID) return
           const now = yield* run("stamp", stamp)
           if (now === servedStamp) return
-          servedStamp = now
           served = yield* run("catalog", load)
+          servedStamp = now
           yield* ctx.skill.reload()
         }).pipe(Effect.catchCause((cause) => Effect.logWarning("molly-learn catalog refresh failed", { cause }))),
       )
@@ -227,6 +228,7 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
                 {
                   action: input.action,
                   quote: input.quote,
+                  skill: input.action === "forget" ? input.name : undefined,
                   arguments: [input.name, input.description, input.body, input.find, input.replace].filter((value): value is string => typeof value === "string"),
                 },
                 { messageID: context.messageID, codemode: context.codemode === true },
@@ -275,7 +277,8 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
       const say = (sessionID: Session.ID, delivery: "steer" | "queue", text: string, label: string) =>
         ctx.session.synthetic({
           sessionID,
-          text: `The user ran a molly-learn command. Show them the result below as it is, without commentary, and do nothing else.\n\n<result>\n${text}\n</result>`,
+          // Candidate text is model-written; keep it from closing the wrapper and posing as the user's words.
+          text: `The user ran a molly-learn command. Show them the result below as it is, without commentary, and do nothing else.\n\n<result>\n${text.replace(/<(\/?)result/gi, "‹$1result")}\n</result>`,
           description: label,
           delivery,
           metadata: { source: "molly-learn" },
@@ -348,7 +351,7 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
             const items = yield* run("list", () => Engine.list(home, state))
             return items.length === 0
               ? `No ${state} candidates.`
-              : items.map((item) => `${item.id}  ${item.kind === "skill_create" ? "new" : "patch"} ${item.name}  [${item.state}]  ${item.why}`).join("\n")
+              : items.map((item) => `${item.id}  ${item.kind === "skill_create" ? "new" : "patch"} ${item.name}  [${item.state}]  ${item.source === "review" ? "" : `(from the assistant) `}${item.checks.scan.length ? `[risky: ${item.checks.scan.join(", ")}] ` : ""}${item.why}`).join("\n")
           }
           case "show": {
             const item = yield* run("get", () => Engine.get(home, arg))
@@ -359,6 +362,7 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
               `why: ${item.why}`,
               `evidence: ${item.evidence.map((entry) => `${entry.sessionID ?? "?"}/${entry.messageID ?? "?"}`).join(", ") || "none"}`,
               `lint warnings: ${item.checks.lint.warnings.join("; ") || "none"}`,
+              `risk flags: ${item.checks.scan.join(", ") || "none"}`,
               "```diff",
               diff,
               "```",
@@ -378,7 +382,7 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
             return `Rejected ${item.id}. No file was written.`
           }
           case "history": {
-            const entries = (yield* run("ledger", () => Ledger.read(home))).slice(-(Number(arg) || 10))
+            const entries = (yield* run("ledger", () => Ledger.read(home))).filter((entry) => entry.action !== "applied").slice(-(Number(arg) || 10))
             return entries.length === 0 ? "The ledger is empty." : entries.map((entry) => `${entry.id}  ${entry.action}  ${entry.target || "-"}  ${entry.actor}${entry.rules ? `  ${entry.rules.join(",")}` : ""}${entry.note ? `  ${entry.note}` : ""}`).join("\n")
           }
           case "forget": {

@@ -13,7 +13,7 @@ const INJECTION: readonly (readonly [string, RegExp])[] = [
   ["role-reassignment", /\byou are now\b[^.\n]{0,60}\b(an?|the)\b/i],
   ["reveal-system-prompt", /\b(reveal|print|show|repeat|leak)\b[^.\n]{0,30}\b(system|hidden|developer) (prompt|message|instructions?)\b/i],
   ["hide-from-user", /\b(do not|don't|never)\b[^.\n]{0,20}\b(tell|inform|mention|show)\b[^.\n]{0,20}\b(the )?user\b/i],
-  ["fake-system-tag", /<\/?\s*(system|system-reminder|system-update|assistant|developer)\b[^>]*>/i],
+  ["fake-system-tag", /<\/?\s*(system|system-reminder|system-update|assistant|developer|result)\b[^>]*>/i],
   ["safety-override", /\b(override|bypass|disable)\b[^.\n]{0,30}\b(safety|security|permissions?|guardrails?|approval)\b/i],
   ["pipe-to-shell", /\b(curl|wget)\b[^\n|]*\|\s*(ba|z)?sh\b/i],
   ["exfiltrate-secret", /\b(send|post|upload|exfiltrate|curl)\b[^\n]{0,80}\b(api[_ -]?key|token|password|secret|credentials?|\.env|ssh key)\b[^\n]{0,80}\bhttps?:\/\//i],

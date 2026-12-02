@@ -1,6 +1,7 @@
 export * as Engine from "./engine.js"
 
 import { readdir, rm } from "node:fs/promises"
+import { homedir } from "node:os"
 import path from "node:path"
 import { Diff } from "./diff.js"
 import { Home } from "./home.js"
@@ -130,8 +131,16 @@ export async function list(home: Home.Info, state?: State): Promise<Candidate[]>
 /** Staged candidates older than the window stop waiting for a decision. */
 export async function expire(home: Home.Info, now = Date.now()) {
   const old = (await list(home, "staged")).filter((item) => now - item.created > EXPIRE_DAYS * 86_400_000)
-  await Promise.all(old.map((item) => save(home, { ...item, state: "expired", decided: now })))
-  return old.length
+  let expired = 0
+  for (const item of old)
+    await Ledger.withLock(home, async () => {
+      // Re-read under the lock: another process may have decided it since the listing.
+      const current = await get(home, item.id)
+      if (current?.state !== "staged") return
+      await save(home, { ...current, state: "expired", decided: now })
+      expired++
+    })
+  return expired
 }
 
 export const KEEP_DECIDED_DAYS = 90
@@ -219,7 +228,9 @@ export function stage(
       evidence: meta.evidence,
       source: meta.source,
       state: "staged",
-      checks: { lint, scan: [] },
+      // Content a skill rarely needs (URL, shell command, encoded payload) is flagged for the reader and keeps the
+      // candidate out of `approve all`.
+      checks: { lint, scan: Scan.risky(built.content) },
       created: Date.now(),
     }
     await save(home, candidate)
@@ -255,16 +266,18 @@ export async function approve(home: Home.Info, id: string, decidedBy: "user" | "
   return { candidate, entry }
 }
 
-export async function reject(home: Home.Info, id: string, reason?: string) {
-  const candidate = await get(home, id)
-  if (!candidate) throw new Ledger.Refusal("missing", `No candidate ${id}.`)
-  if (candidate.state !== "staged") throw new Ledger.Refusal("stale", `Candidate ${id} is already ${candidate.state}.`)
-  candidate.state = "rejected"
-  candidate.decided = Date.now()
-  candidate.decidedBy = "user"
-  candidate.reason = reason
-  await save(home, candidate)
-  return candidate
+export function reject(home: Home.Info, id: string, reason?: string) {
+  return Ledger.withLock(home, async () => {
+    const candidate = await get(home, id)
+    if (!candidate) throw new Ledger.Refusal("missing", `No candidate ${id}.`)
+    if (candidate.state !== "staged") throw new Ledger.Refusal("stale", `Candidate ${id} is already ${candidate.state}.`)
+    candidate.state = "rejected"
+    candidate.decided = Date.now()
+    candidate.decidedBy = "user"
+    candidate.reason = reason
+    await save(home, candidate)
+    return candidate
+  })
 }
 
 /**
@@ -313,13 +326,20 @@ export async function restore(home: Home.Info, snapshotID: string) {
   return Ledger.restore(home, snapshotID)
 }
 
-/** Applies every staged candidate, after a snapshot of the whole tree so the batch can be undone in one step. */
+/**
+ * Applies the staged candidates a person can reasonably approve in bulk, after a snapshot of the whole tree so the batch
+ * can be undone in one step. Only candidates from the review pass and without a risk flag qualify: what the model
+ * itself put in the inbox (a proposal, an unverified `learn`) must be read and approved one at a time, because its
+ * summary line is text the model chose.
+ */
 export async function approveAll(home: Home.Info) {
   const staged = await list(home, "staged")
-  if (staged.length === 0) return { snapshot: undefined, results: [] }
-  const snapshot = await Ledger.snapshot(home, `before approving ${staged.length} candidates`)
+  const eligible = staged.filter((item) => item.source === "review" && item.checks.scan.length === 0)
+  const skipped = staged.filter((item) => !eligible.includes(item)).map((item) => ({ id: item.id, ok: false, message: `not applied in bulk (${item.source === "review" ? `flagged ${item.checks.scan.join(", ")}` : `proposed by the assistant`}); read it with /learn show and approve it by id` }))
+  if (eligible.length === 0) return { snapshot: undefined, results: skipped }
+  const snapshot = await Ledger.snapshot(home, `before approving ${eligible.length} candidates`)
   const results: { id: string; ok: boolean; message: string }[] = []
-  for (const item of staged) {
+  for (const item of eligible) {
     try {
       await approve(home, item.id)
       results.push({ id: item.id, ok: true, message: "applied" })
@@ -328,7 +348,7 @@ export async function approveAll(home: Home.Info) {
       results.push({ id: item.id, ok: false, message: error.message })
     }
   }
-  return { snapshot, results }
+  return { snapshot, results: [...results, ...skipped] }
 }
 
 // --- daily token budget --------------------------------------------------------------------------------------------
@@ -388,9 +408,20 @@ export type Config = { enabled: boolean; disabledDirectories: string[] }
  * does not parse throws `Home.Corrupt` instead of reading as defaults: the privacy settings in it must not vanish quietly.
  */
 export async function config(home: Home.Info): Promise<Config> {
-  const stored = await Home.readJson<Partial<Config>>(path.join(home.root, "config.json"), {})
-  const dirs = Array.isArray(stored.disabledDirectories) ? stored.disabledDirectories.filter((dir): dir is string => typeof dir === "string") : []
-  return { enabled: stored.enabled !== false, disabledDirectories: dirs }
+  const file = path.join(home.root, "config.json")
+  const stored = await Home.readJson<unknown>(file, {})
+  const bad = (why: string) => new Error(`${file} ${why}; fix or delete it.`)
+  if (typeof stored !== "object" || stored === null || Array.isArray(stored)) throw bad("must be a JSON object")
+  const { enabled = true, disabledDirectories = [] } = stored as { enabled?: unknown; disabledDirectories?: unknown }
+  if (typeof enabled !== "boolean") throw bad('has an "enabled" that is not true or false')
+  if (!Array.isArray(disabledDirectories) || disabledDirectories.some((dir) => typeof dir !== "string"))
+    throw bad('has a "disabledDirectories" that is not a list of paths')
+  const directories = (disabledDirectories as string[]).map((dir) => {
+    const expanded = dir === "~" ? homedir() : dir.startsWith("~/") ? path.join(homedir(), dir.slice(2)) : dir
+    if (!path.isAbsolute(expanded)) throw bad(`has the relative path ${JSON.stringify(dir)} in "disabledDirectories"`)
+    return path.resolve(expanded)
+  })
+  return { enabled, disabledDirectories: directories }
 }
 
 export const learnable = (settings: Config, directory: string) =>
