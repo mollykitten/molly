@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process"
 import { createHash } from "node:crypto"
-import { createWriteStream } from "node:fs"
+import { createWriteStream, rmSync } from "node:fs"
 import { homedir } from "node:os"
 import { join, resolve } from "node:path"
 
@@ -14,9 +14,10 @@ export function sha256(data: string | Uint8Array): string {
   return createHash("sha256").update(data).digest("hex")
 }
 
-/** Root of everything the bench writes: `~/.molly/bench`, overridable for tests. */
+/** Root of everything the bench writes: `$MOLLY_HOME/bench` (default `~/.molly/bench`); `MOLLY_BENCH_HOME` overrides it outright. */
 export function benchHome(): string {
-  return resolve(expandHome(process.env.MOLLY_BENCH_HOME ?? "~/.molly/bench"))
+  if (process.env.MOLLY_BENCH_HOME) return resolve(expandHome(process.env.MOLLY_BENCH_HOME))
+  return resolve(expandHome(join(process.env.MOLLY_HOME ?? "~/.molly", "bench")))
 }
 
 export type CmdResult = {
@@ -25,6 +26,7 @@ export type CmdResult = {
   code: number | null
   signal: string | null
   timedOut: boolean
+  aborted?: boolean
   stdout: string
   stderr: string
   durationMs: number
@@ -41,10 +43,18 @@ export type CmdOptions = {
   maxBuffer?: number
   /** Collect stdout as raw bytes in `stdoutBytes` (for file contents that are not valid UTF-8). */
   binary?: boolean
+  /** Called with every stdout chunk as it arrives. */
+  onStdout?: (chunk: string) => void
+  /** Aborting kills the process group like a timeout does; the result has `aborted: true`. */
+  signal?: AbortSignal
+  /** Mode of `stdoutFile` (default 0600: transcripts are unredacted copies of private code). */
+  fileMode?: number
 }
 
 /** Process groups of everything currently running, so a signal can take them all down. */
 const live = new Set<number>()
+/** Temporary directories that may hold a private snapshot or a copy of the provider key. */
+const temps = new Set<string>()
 let handlersInstalled = false
 
 export function killAllLive() {
@@ -58,17 +68,54 @@ export function killAllLive() {
   live.clear()
 }
 
-/** Ctrl+C or SIGTERM must not leave agents running (and spending tokens) in their own process groups. */
-export function installSignalHandlers(onExit?: () => void) {
+/** Registers a directory to be removed if the process is interrupted; returns the directory. */
+export function trackTemp(dir: string): string {
+  temps.add(dir)
+  return dir
+}
+
+export function untrackTemp(dir: string) {
+  temps.delete(dir)
+}
+
+/** Synchronous best-effort removal of every tracked directory (used from signal and exit handlers). */
+export function removeTrackedTemps() {
+  for (const dir of temps) {
+    try {
+      rmSync(dir, { recursive: true, force: true })
+    } catch {
+      /* nothing more can be done while exiting */
+    }
+  }
+  temps.clear()
+}
+
+/**
+ * Ctrl+C, SIGTERM and fatal errors must not leave agents running (and spending tokens) in their own process
+ * groups, nor leave snapshots of private repositories in the temp directory. `process.exit` skips `finally`
+ * blocks, so the cleanup happens here.
+ */
+export function installSignalHandlers() {
   if (handlersInstalled) return
   handlersInstalled = true
-  for (const signal of ["SIGINT", "SIGTERM"] as const) {
-    process.on(signal, () => {
-      killAllLive()
-      onExit?.()
-      process.exit(130)
-    })
+  const shutdown = (code: number) => {
+    killAllLive()
+    removeTrackedTemps()
+    process.exit(code)
   }
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, () => shutdown(130))
+  process.on("uncaughtException", (error) => {
+    console.error(String(error))
+    shutdown(1)
+  })
+  process.on("unhandledRejection", (error) => {
+    console.error(String(error))
+    shutdown(1)
+  })
+  process.on("exit", () => {
+    killAllLive()
+    removeTrackedTemps()
+  })
 }
 
 /** A finite number within bounds, or an error naming the flag. */
@@ -117,10 +164,11 @@ export function runCmd(command: string, opts: CmdOptions): Promise<CmdResult> {
     let stderr = ""
     const chunks: Buffer[] = []
     let timedOut = false
-    const file = opts.stdoutFile ? createWriteStream(opts.stdoutFile) : undefined
+    const file = opts.stdoutFile ? createWriteStream(opts.stdoutFile, { mode: opts.fileMode ?? 0o600 }) : undefined
     const tail = (acc: string, chunk: string) => (acc.length + chunk.length > max ? (acc + chunk).slice(-max) : acc + chunk)
     if (child.pid) live.add(child.pid)
     child.stdout!.on("data", (d: Buffer) => {
+      if (opts.onStdout) opts.onStdout(d.toString())
       if (opts.binary) chunks.push(d)
       else if (file) file.write(d)
       else stdout = tail(stdout, d.toString())
@@ -142,7 +190,16 @@ export function runCmd(command: string, opts: CmdOptions): Promise<CmdResult> {
           hard = setTimeout(() => killGroup("SIGKILL"), 5000)
         }, opts.timeoutMs)
       : undefined
+    let aborted = false
+    const onAbort = () => {
+      aborted = true
+      killGroup("SIGTERM")
+      hard = setTimeout(() => killGroup("SIGKILL"), 5000)
+    }
+    if (opts.signal?.aborted) onAbort()
+    else opts.signal?.addEventListener("abort", onAbort, { once: true })
     const finish = (code: number | null, signal: string | null) => {
+      opts.signal?.removeEventListener("abort", onAbort)
       if (timer) clearTimeout(timer)
       if (hard) clearTimeout(hard)
       // Whatever the shell left in the group (backgrounded servers, test watchers) must not outlive the task.
@@ -153,6 +210,7 @@ export function runCmd(command: string, opts: CmdOptions): Promise<CmdResult> {
           code,
           signal,
           timedOut,
+          aborted,
           stdout,
           stderr,
           durationMs: Date.now() - started,

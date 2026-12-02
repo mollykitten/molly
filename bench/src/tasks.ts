@@ -21,6 +21,10 @@ export function validateTask(raw: unknown, dirName?: string): string[] {
   need(CATEGORIES.includes(t.category as never), `category must be one of ${CATEGORIES.join(", ")}`)
   need(t.lang === "go" || t.lang === "dart" || t.lang === "ts", "lang must be go, dart or ts")
   need(typeof t.repo === "string" && t.repo.length > 0, "repo is required")
+  need(
+    t.setup === undefined || (Array.isArray(t.setup) && t.setup.every((c) => typeof c === "string" && c.length > 0)),
+    "setup must be an array of command strings",
+  )
   need(typeof t.base === "string" && SHA.test(t.base), "base must be a commit hash")
   need(t.fix === undefined || (typeof t.fix === "string" && SHA.test(t.fix)), "fix must be a commit hash")
   need(
@@ -32,19 +36,25 @@ export function validateTask(raw: unknown, dirName?: string): string[] {
     errors.push("check is required")
   } else if (c.type === "command") {
     need(typeof c.run === "string" && c.run.length > 0, "check.run is required")
+    need(
+      c.cwd === undefined || (typeof c.cwd === "string" && !c.cwd.startsWith("/") && !c.cwd.split("/").includes("..")),
+      "check.cwd must be a relative path without ..",
+    )
+    need(c.timeoutSec === undefined || (typeof c.timeoutSec === "number" && c.timeoutSec > 0), "check.timeoutSec must be a positive number")
     if (c.overlay !== undefined) {
       need(typeof t.fix === "string", "check.overlay needs task.fix")
       need(
         Array.isArray(c.overlay) &&
           c.overlay.every(
-            (f) => typeof f.path === "string" && !f.path.startsWith("/") && !f.path.includes("..") && /^[0-9a-f]{64}$/.test(f.sha256),
+            (f) => !!f && typeof f.path === "string" && !f.path.startsWith("/") && !f.path.includes("..") && /^[0-9a-f]{64}$/.test(f.sha256),
           ),
         "check.overlay entries need a relative path and a 64-hex sha256",
       )
     }
   } else if (c.type === "answer") {
     need(Array.isArray(c.all) && c.all.length > 0 && c.all.every((r) => typeof r === "string"), "check.all needs at least one regex")
-    for (const r of [...(c.all ?? []), ...(c.none ?? [])]) {
+    need(c.none === undefined || (Array.isArray(c.none) && c.none.every((r) => typeof r === "string")), "check.none must be an array of regex strings")
+    for (const r of [...(c.all ?? []), ...(Array.isArray(c.none) ? c.none : [])].filter((r): r is string => typeof r === "string")) {
       try {
         new RegExp(r, "i")
       } catch {

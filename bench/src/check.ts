@@ -38,11 +38,11 @@ export async function checkCommand(task: LoadedTask, check: CommandCheck, dir: s
  * Runs the task's check against the agent's result. Question tasks must also leave the snapshot untouched:
  * an answer obtained by editing files is not a read-only answer.
  */
-export async function runCheck(task: LoadedTask, dir: string, finalText: string): Promise<CheckOutcome & { failure?: "check" | "modified-files" }> {
+export async function runCheck(task: LoadedTask, dir: string, finalText: string, head?: string): Promise<CheckOutcome & { failure?: "check" | "modified-files" }> {
   const started = Date.now()
   if (task.check.type === "answer") {
     const answer = checkAnswer(task.check, finalText)
-    const changed = task.category === "question" ? await changedPaths(dir) : []
+    const changed = task.category === "question" ? await changedPaths(dir, head) : []
     if (changed.length) {
       return {
         pass: false,

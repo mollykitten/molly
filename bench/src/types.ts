@@ -56,7 +56,7 @@ export type TaskResult = {
   id: string
   pass: boolean
   /** Why the task did not pass: check failure, agent timeout, agent error, setup failure. */
-  failure?: "check" | "timeout" | "agent-error" | "setup" | "modified-files" | "internal"
+  failure?: "check" | "timeout" | "agent-error" | "setup" | "modified-files" | "internal" | "budget"
   durationMs: number
   checkMs: number
   tokens: Tokens
@@ -84,6 +84,10 @@ export type RunConfig = {
   dryRun?: boolean
   parallel: number
   timeoutSec: number
+  /** Stop the run when the provider-reported cost, summed over all tasks, reaches this many dollars. */
+  maxCost?: number
+  /** Stop the run when input + output + reasoning + cache-write tokens, summed over all tasks, reach this number. */
+  maxTokens?: number
 }
 
 export type RunSummary = {
@@ -91,6 +95,10 @@ export type RunSummary = {
   config: RunConfig
   startedAt: string
   finishedAt: string
+  /** False while the run is going and after an interrupted run; `compare` says so. */
+  complete?: boolean
+  plannedTasks?: number
+  budget?: { maxCost?: number; maxTokens?: number; spentCost: number; spentTokens: number; stopped: boolean }
   tasks: TaskResult[]
   totals: {
     tasks: number

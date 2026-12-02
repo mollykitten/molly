@@ -23,7 +23,7 @@ export const q = (s: string) => `'${s.replaceAll("'", "'\\''")}'`
  * no worktree is registered in it, no ref or config changes, and the agent gets no history, so it cannot
  * look up the real fix. A fresh one-commit git repository is created so `git diff` and `git status` work.
  */
-export async function createSnapshot(task: LoadedTask, dest: string, rev: string = task.base): Promise<void> {
+export async function createSnapshot(task: LoadedTask, dest: string, rev: string = task.base): Promise<string> {
   const repo = expandHome(task.repo)
   mkdirSync(dest, { recursive: true })
   await sh(`git -C ${q(repo)} archive ${q(rev)} | tar -x -C ${q(dest)}`, dest)
@@ -39,6 +39,9 @@ export async function createSnapshot(task: LoadedTask, dest: string, rev: string
   }
   await sh(`git init -q && git add -A && git commit -q --no-gpg-sign -m "bench snapshot of ${rev.slice(0, 10)}"`, dest)
   for (const command of task.setup ?? []) await sh(command, dest)
+  // What setup wrote (lock files, generated code) belongs to the starting state, not to the agent's changes.
+  if (task.setup?.length) await sh("git add -A && git commit -q --amend --no-edit --no-gpg-sign", dest)
+  return (await sh("git rev-parse HEAD", dest)).trim()
 }
 
 /** Writes the hidden check files from the fix commit, refusing files whose content no longer matches the recorded hash. */
@@ -62,8 +65,12 @@ export async function blobHash(repo: string, rev: string, path: string): Promise
   return sha256(r.stdoutBytes)
 }
 
-/** Paths the agent changed, relative to the snapshot commit. */
-export async function changedPaths(dest: string): Promise<string[]> {
-  const out = await sh("git status --porcelain", dest)
-  return out.split("\n").filter(Boolean)
+/** What the agent changed relative to the snapshot: uncommitted paths, plus a note if it moved HEAD by committing. */
+export async function changedPaths(dest: string, head?: string): Promise<string[]> {
+  const out = (await sh("git status --porcelain", dest)).split("\n").filter(Boolean)
+  if (head) {
+    const now = (await sh("git rev-parse HEAD", dest)).trim()
+    if (now !== head) out.unshift(`HEAD moved from ${head.slice(0, 10)} to ${now.slice(0, 10)}: the agent committed`)
+  }
+  return out
 }

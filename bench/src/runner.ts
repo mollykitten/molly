@@ -2,14 +2,16 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { spawnSync } from "node:child_process"
 import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
-import { agentCommand, buildIsolation, DEFAULT_PLUGIN, DEFAULT_PROVIDER_CONFIG, emptyTokens, parseEvents, addTokens } from "./agent"
+import { agentCommand, buildIsolation, DEFAULT_PLUGIN, DEFAULT_PROVIDER_CONFIG, emptyTokens, parseEvents, addTokens, redact } from "./agent"
+import { Budget, budgetFeed } from "./budget"
 import { runCheck, checkCommand } from "./check"
 import { createSnapshot } from "./snapshot"
 import type { LoadedTask, RunConfig, RunSummary, TaskResult } from "./types"
-import { benchHome, cleanEnv, expandHome, pool, runCmd } from "./util"
+import { benchHome, cleanEnv, expandHome, pool, runCmd, trackTemp, untrackTemp } from "./util"
 
 export type RunOptions = {
   runDir: string
+  budget?: Budget
   providerConfig?: string
   pluginDir?: string
   log?: (line: string) => void
@@ -34,16 +36,20 @@ const failedResult = (task: LoadedTask, runDir: string, failure: TaskResult["fai
 /** One task, start to finish, in a throwaway directory that is removed afterwards. */
 export async function runTask(task: LoadedTask, config: RunConfig, opts: RunOptions): Promise<TaskResult> {
   const log = opts.log ?? (() => {})
-  const tmp = mkdtempSync(join(tmpdir(), `molly-bench-${task.id.slice(0, 24)}-`))
-  const work = join(tmp, "work")
   const transcript = join(opts.runDir, "transcripts", `${task.id}.jsonl`)
   const checkLog = join(opts.runDir, "checks", `${task.id}.log`)
-  mkdirSync(dirname(transcript), { recursive: true })
-  mkdirSync(dirname(checkLog), { recursive: true })
+  mkdirSync(dirname(transcript), { recursive: true, mode: 0o700 })
+  mkdirSync(dirname(checkLog), { recursive: true, mode: 0o700 })
+  if (opts.budget?.exceeded) {
+    return { ...failedResult(task, opts.runDir, "budget", `run budget reached before the task started: ${opts.budget.reason}`) }
+  }
+  const tmp = trackTemp(mkdtempSync(join(tmpdir(), `molly-bench-${task.id.slice(0, 24)}-`)))
+  const work = join(tmp, "work")
   try {
     log(`[${task.id}] snapshot`)
+    let head: string
     try {
-      await createSnapshot(task, work)
+      head = await createSnapshot(task, work)
     } catch (error) {
       return failedResult(task, opts.runDir, "setup", String(error))
     }
@@ -55,13 +61,22 @@ export async function runTask(task: LoadedTask, config: RunConfig, opts: RunOpti
       ? { code: 0, timedOut: false, stderr: "", stdout: "", signal: null, durationMs: 0 }
       : await runCmd(agentCommand(config, task.prompt), {
           cwd: work,
-          env: cleanEnv(iso!.env),
+          env: cleanEnv({ ...iso!.env, ...iso!.secrets }),
           timeoutMs: (task.timeoutSec ?? config.timeoutSec) * 1000,
           stdoutFile: transcript,
+          onStdout: opts.budget ? budgetFeed(opts.budget) : undefined,
+          signal: opts.budget?.controller.signal,
         })
-    if (config.dryRun) writeFileSync(transcript, "")
+    if (config.dryRun) writeFileSync(transcript, "", { mode: 0o600 })
     const durationMs = Date.now() - started
-    writeFileSync(join(opts.runDir, "transcripts", `${task.id}.stderr.txt`), agent.stderr)
+    // Secrets live only in the agent's environment; if the agent printed one, the transcript must not keep it.
+    const secrets = iso?.secrets ?? {}
+    writeFileSync(join(opts.runDir, "transcripts", `${task.id}.stderr.txt`), redact(agent.stderr, secrets), { mode: 0o600 })
+    if (existsSync(transcript)) {
+      const raw = readFileSync(transcript, "utf8")
+      const clean = redact(raw, secrets)
+      if (clean !== raw) writeFileSync(transcript, clean, { mode: 0o600 })
+    }
 
     const events = existsSync(transcript) ? readFileSync(transcript, "utf8") : ""
     const stats = parseEvents(events)
@@ -84,14 +99,18 @@ export async function runTask(task: LoadedTask, config: RunConfig, opts: RunOpti
       checkLog,
       promptLoaded,
     }
+    if ("aborted" in agent && agent.aborted && opts.budget?.exceeded) {
+      writeFileSync(checkLog, `agent stopped: run budget reached (${opts.budget.reason}); check skipped\n`, { mode: 0o600 })
+      return { ...base, failure: "budget", error: opts.budget.reason }
+    }
     if (agent.timedOut) {
-      writeFileSync(checkLog, "agent timed out; check skipped\n")
+      writeFileSync(checkLog, "agent timed out; check skipped\n", { mode: 0o600 })
       return { ...base, failure: "timeout" }
     }
 
     log(`[${task.id}] check`)
-    const outcome = await runCheck(task, work, stats.finalText)
-    writeFileSync(checkLog, outcome.log + "\n")
+    const outcome = await runCheck(task, work, stats.finalText, head)
+    writeFileSync(checkLog, outcome.log + "\n", { mode: 0o600 })
     const agentFailed = agent.code !== 0 || stats.errors.length > 0
     return {
       ...base,
@@ -104,13 +123,14 @@ export async function runTask(task: LoadedTask, config: RunConfig, opts: RunOpti
     return failedResult(task, opts.runDir, "internal", String(error))
   } finally {
     removeQuietly(tmp, log)
+    untrackTemp(tmp)
   }
 }
 
 /** Both spellings of the original repository, so a rule matches `~/dev/x` and `/Users/me/dev/x`. */
 export function denyPaths(task: LoadedTask): string[] {
-  const full = expandHome(task.repo).replace(/\/+$/, "")
-  return [...new Set([`${full}/`, `${task.repo.replace(/\/+$/, "")}/`])]
+  const repos = [task.repo, ...Object.values(task.submodules ?? {}).map((s) => s.repo)]
+  return [...new Set(repos.flatMap((r) => [expandHome(r).replace(/\/+$/, ""), r.replace(/\/+$/, "")]).map((p) => `${p}/`))]
 }
 
 /** A directory the agent made read-only must not turn a finished task into a crashed run. */
@@ -131,12 +151,13 @@ function runCmdSyncChmod(dir: string) {
   spawnSync("chmod", ["-R", "u+rwX", dir])
 }
 
-export function summarize(config: RunConfig, startedAt: string, tasks: TaskResult[]): RunSummary {
+export function summarize(config: RunConfig, startedAt: string, tasks: TaskResult[], extra: Pick<RunSummary, "complete" | "plannedTasks" | "budget"> = {}): RunSummary {
   return {
     version: 1,
     config,
     startedAt,
     finishedAt: new Date().toISOString(),
+    ...extra,
     tasks,
     totals: {
       tasks: tasks.length,
@@ -154,34 +175,47 @@ export function newRunDir(now = new Date()): string {
   const root = join(benchHome(), "runs")
   let dir = join(root, stamp)
   for (let i = 2; existsSync(dir); i++) dir = join(root, `${stamp}-${i}`)
-  mkdirSync(dir, { recursive: true })
+  mkdirSync(dir, { recursive: true, mode: 0o700 })
   return dir
 }
 
-export async function runAll(tasks: LoadedTask[], config: RunConfig, opts: Omit<RunOptions, "runDir"> & { runDir?: string }): Promise<{ dir: string; summary: RunSummary }> {
+export async function runAll(tasks: LoadedTask[], config: RunConfig, opts: Omit<RunOptions, "runDir" | "budget"> & { runDir?: string }): Promise<{ dir: string; summary: RunSummary }> {
   const dir = opts.runDir ?? newRunDir()
-  mkdirSync(dir, { recursive: true })
+  mkdirSync(dir, { recursive: true, mode: 0o700 })
   const startedAt = new Date().toISOString()
-  writeFileSync(join(dir, "config.json"), JSON.stringify(config, null, 2))
+  writeFileSync(join(dir, "config.json"), JSON.stringify(config, null, 2), { mode: 0o600 })
   const log = opts.log ?? (() => {})
   if (!config.dryRun) {
     // A typo in --prompt-set, --plugin or --provider-config would otherwise fail every task after its setup.
-    const probe = mkdtempSync(join(tmpdir(), "molly-bench-probe-"))
+    const probe = trackTemp(mkdtempSync(join(tmpdir(), "molly-bench-probe-")))
     try {
       buildIsolation(probe, config, opts.providerConfig ?? DEFAULT_PROVIDER_CONFIG, opts.pluginDir ?? DEFAULT_PLUGIN)
     } finally {
       removeQuietly(probe, log)
+      untrackTemp(probe)
     }
   }
-  const results = await pool(tasks, config.parallel, async (task) => {
-    const result = await runTask(task, config, { ...opts, runDir: dir })
-    writeFileSync(join(dir, "transcripts", `${task.id}.result.json`), JSON.stringify(result, null, 2))
+  const budget = new Budget(config.maxCost, config.maxTokens)
+  const done: TaskResult[] = []
+  const snapshot = (complete: boolean) =>
+    summarize(config, startedAt, [...done], {
+      complete,
+      plannedTasks: tasks.length,
+      budget: budget.enabled ? { maxCost: config.maxCost, maxTokens: config.maxTokens, spentCost: budget.cost, spentTokens: budget.tokens, stopped: budget.exceeded } : undefined,
+    })
+  // Written after every task: a crash or Ctrl+C halfway through a paid run keeps what it already measured.
+  const save = (complete: boolean) => writeFileSync(join(dir, "summary.json"), JSON.stringify(snapshot(complete), null, 2), { mode: 0o600 })
+  await pool(tasks, config.parallel, async (task) => {
+    const result = await runTask(task, config, { ...opts, runDir: dir, budget: config.dryRun ? undefined : budget })
+    done.push(result)
+    writeFileSync(join(dir, "transcripts", `${task.id}.result.json`), JSON.stringify(result, null, 2), { mode: 0o600 })
+    save(false)
     log(`[${task.id}] ${result.pass ? "PASS" : `FAIL (${result.failure})`} ${(result.durationMs / 1000).toFixed(0)}s, ${result.toolCalls} tool calls`)
     return result
   })
-  const summary = summarize(config, startedAt, results)
-  writeFileSync(join(dir, "summary.json"), JSON.stringify(summary, null, 2))
-  return { dir, summary }
+  if (budget.exceeded) log(`budget reached: ${budget.reason}; unfinished tasks are recorded as "budget"`)
+  save(true)
+  return { dir, summary: snapshot(true) }
 }
 
 export type ValidationReport = { id: string; ok: boolean; baseFails?: boolean; fixPasses?: boolean; detail: string }
@@ -193,7 +227,7 @@ export type ValidationReport = { id: string; ok: boolean; baseFails?: boolean; f
 export async function validateTaskRun(task: LoadedTask, log: (s: string) => void = () => {}): Promise<ValidationReport> {
   if (task.check.type !== "command") return { id: task.id, ok: true, detail: "answer check, nothing to run" }
   const check = task.check
-  const tmp = mkdtempSync(join(tmpdir(), `molly-bench-validate-${task.id.slice(0, 20)}-`))
+  const tmp = trackTemp(mkdtempSync(join(tmpdir(), `molly-bench-validate-${task.id.slice(0, 20)}-`)))
   try {
     const base = join(tmp, "base")
     log(`[${task.id}] base snapshot`)
@@ -217,6 +251,7 @@ export async function validateTaskRun(task: LoadedTask, log: (s: string) => void
     return { id: task.id, ok: false, detail: String(error) }
   } finally {
     removeQuietly(tmp, log)
+    untrackTemp(tmp)
   }
 }
 

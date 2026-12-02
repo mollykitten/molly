@@ -1,13 +1,32 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { isAbsolute, join, resolve } from "node:path"
-import type { RunSummary, TaskResult, Tokens } from "./types"
+import { summarize } from "./runner"
+import type { RunConfig, RunSummary, TaskResult, Tokens } from "./types"
 import { benchHome } from "./util"
 
-const totalTokens = (t: Tokens) => t.input + t.output + t.reasoning + t.cacheRead + t.cacheWrite
+/** Tokens that are billed at full price; cache reads are shown apart so caching differences do not look like work. */
+const workTokens = (t: Tokens) => t.input + t.output + t.reasoning + t.cacheWrite
+
+/** A run that died before writing `summary.json` can still be read from its per-task result files. */
+function assembleSummary(dir: string): RunSummary | undefined {
+  const configFile = join(dir, "config.json")
+  const results = join(dir, "transcripts")
+  if (!existsSync(configFile) || !existsSync(results)) return undefined
+  const tasks = readdirSync(results)
+    .filter((n) => n.endsWith(".result.json"))
+    .map((n) => JSON.parse(readFileSync(join(results, n), "utf8")) as TaskResult)
+  if (!tasks.length) return undefined
+  const config = JSON.parse(readFileSync(configFile, "utf8")) as RunConfig
+  return { ...summarize(config, "unknown", tasks, { complete: false }), startedAt: "unknown" }
+}
 
 export function loadSummary(dir: string): RunSummary {
   const file = join(dir, "summary.json")
-  if (!existsSync(file)) throw new Error(`no summary.json in ${dir}`)
+  if (!existsSync(file)) {
+    const assembled = assembleSummary(dir)
+    if (assembled) return assembled
+    throw new Error(`no summary.json in ${dir}`)
+  }
   const data = JSON.parse(readFileSync(file, "utf8")) as RunSummary
   if (data.version !== 1 || !Array.isArray(data.tasks)) throw new Error(`${file} is not a bench summary (version 1)`)
   return data
@@ -47,7 +66,7 @@ function table(rows: Row[], md: boolean): string {
   return rows.map((r) => r.map((c, i) => c.padEnd(widths[i]!)).join("  ").trimEnd()).join("\n")
 }
 
-const INFRA = new Set(["setup", "internal", "agent-error"])
+const INFRA = new Set(["setup", "internal", "agent-error", "budget"])
 const isInfra = (r?: TaskResult) => !!r && !r.pass && !!r.failure && INFRA.has(r.failure)
 const mark = (r?: TaskResult) => (r ? (r.pass ? "pass" : r.failure ? `FAIL(${r.failure})` : "FAIL") : "-")
 const secs = (r?: TaskResult) => (r ? `${Math.round(r.durationMs / 1000)}s` : "-")
@@ -68,7 +87,7 @@ export function renderCompare(a: RunSummary, b: RunSummary, md = false): string 
   const A = byId(a)
   const B = byId(b)
   const ids = [...new Set([...A.keys(), ...B.keys()])].sort()
-  const rows: Row[] = [["task", "A", "B", "time A", "time B", "tools A", "tools B", "tokens A", "tokens B", "verdict"]]
+  const rows: Row[] = [["task", "A", "B", "time A", "time B", "tools A", "tools B", "work tok A", "work tok B", "verdict"]]
   for (const id of ids) {
     const x = A.get(id)
     const y = B.get(id)
@@ -80,8 +99,8 @@ export function renderCompare(a: RunSummary, b: RunSummary, md = false): string 
       secs(y),
       num(x?.toolCalls),
       num(y?.toolCalls),
-      x ? kilo(totalTokens(x.tokens)) : "-",
-      y ? kilo(totalTokens(y.tokens)) : "-",
+      x ? kilo(workTokens(x.tokens)) : "-",
+      y ? kilo(workTokens(y.tokens)) : "-",
       verdict(x, y),
     ])
   }
@@ -97,20 +116,27 @@ export function renderCompare(a: RunSummary, b: RunSummary, md = false): string 
     `${Math.round(sum(B, (t) => t.durationMs) / 1000)}s`,
     String(sum(A, (t) => t.toolCalls)),
     String(sum(B, (t) => t.toolCalls)),
-    kilo(sum(A, (t) => totalTokens(t.tokens))),
-    kilo(sum(B, (t) => totalTokens(t.tokens))),
+    kilo(sum(A, (t) => workTokens(t.tokens))),
+    kilo(sum(B, (t) => workTokens(t.tokens))),
     "",
   ])
   const head = [
     `A: ${a.config.label} (${a.config.model}${a.config.promptSet ? ", molly prompt" : ", stock prompt"}${a.config.skills ? ", skills" : ""})`,
     `B: ${b.config.label} (${b.config.model}${b.config.promptSet ? ", molly prompt" : ", stock prompt"}${b.config.skills ? ", skills" : ""})`,
   ]
+  const cache = (m: Map<string, TaskResult>) => sum(m, (t) => t.tokens.cacheRead)
   const costA = sum(A, (t) => t.cost)
   const costB = sum(B, (t) => t.cost)
   const tail = costA || costB ? [`cost: A $${costA.toFixed(4)}, B $${costB.toFixed(4)}`] : ["cost: not reported by the provider"]
-  const warn =
+  const incomplete = [a, b].flatMap((r, i) =>
+    r.complete === false ? [`warning: run ${"AB"[i]} is incomplete (${r.tasks.length}${r.plannedTasks ? ` of ${r.plannedTasks}` : ""} tasks finished)`] : [],
+  )
+  const stopped = [a, b].flatMap((r, i) => (r.budget?.stopped ? [`warning: run ${"AB"[i]} was stopped by its spend limit`] : []))
+  const warn0 =
     infra(A) || infra(B)
       ? [`warning: ${infra(A)} task(s) in A and ${infra(B)} in B ended in infrastructure errors (provider, setup); the totals count them as failures.`]
       : []
-  return [...head, "", table(rows, md), "", ...tail, ...warn].join("\n")
+  const warn = [...warn0, ...incomplete, ...stopped]
+  const cacheLine = `work tokens = input + output + reasoning + cache writes; cache reads: A ${kilo(cache(A))}, B ${kilo(cache(B))}`
+  return [...head, "", table(rows, md), "", cacheLine, ...tail, ...warn].join("\n")
 }

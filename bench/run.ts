@@ -18,6 +18,7 @@ const USAGE = `molly bench
   bun bench/run.ts run --model <provider/model> [--tasks <ids|prefix*|all>] [--limit N]
                        [--label name] [--agent name] [--prompt-set dir] [--skills dir]
                        [--parallel N] [--timeout seconds] [--bin path]
+                       [--max-cost usd] [--max-tokens N]
                        [--provider-config path] [--plugin dir]
   bun bench/run.ts run --dry-run [--tasks ...]   # no model: snapshot + check only (floor of a do-nothing agent)
   bun bench/run.ts compare <runA> <runB> [--md]
@@ -48,6 +49,8 @@ async function main() {
       skills: { type: "string" },
       parallel: { type: "string", default: "2" },
       timeout: { type: "string", default: "900" },
+      "max-cost": { type: "string" },
+      "max-tokens": { type: "string" },
       bin: { type: "string" },
       "provider-config": { type: "string" },
       plugin: { type: "string" },
@@ -88,7 +91,7 @@ async function main() {
       const bin = values.bin ? resolve(values.bin) : await resolveBin(repoRoot) ?? (values["dry-run"] ? "opencode" : undefined)
       if (!bin) throw new Error("no opencode binary found: build it (packages/cli, `bun run build --single --skip-install`) or pass --bin")
       let tasks = selectTasks(loadAllTasks(), values.tasks)
-      if (values.limit) tasks = tasks.slice(0, Number(values.limit))
+      if (values.limit) tasks = tasks.slice(0, parsePositive("limit", values.limit, { integer: true }))
       if (!tasks.length) throw new Error("no tasks selected")
       const config: RunConfig = {
         label: values.label ?? (values["dry-run"] ? "dry-run" : values["prompt-set"] ? "molly" : "stock"),
@@ -100,6 +103,8 @@ async function main() {
         bin,
         parallel: parsePositive("parallel", values.parallel!, { integer: true }),
         timeoutSec: parsePositive("timeout", values.timeout!),
+        maxCost: values["max-cost"] ? parsePositive("max-cost", values["max-cost"]) : undefined,
+        maxTokens: values["max-tokens"] ? parsePositive("max-tokens", values["max-tokens"], { integer: true }) : undefined,
       }
       const { dir, summary } = await runAll(tasks, config, {
         providerConfig: values["provider-config"],

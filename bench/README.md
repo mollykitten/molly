@@ -55,19 +55,23 @@ bun bench/run.ts run --model lutheos/deepseek-v4.1-flash --tasks kc-multi-sni-ta
 | `--limit N` | First N of the selected tasks |
 | `--parallel N` | Tasks in flight at once (default 2) |
 | `--timeout S` | Agent timeout per task in seconds (default 900; a task's own `timeoutSec` wins) |
+| `--max-cost USD` | Spend limit for the whole run. The provider-reported cost of all tasks, counted live from the agents' events, is checked after every step; when it reaches the limit running agents are stopped and unstarted tasks are not run. Both are recorded as `budget`, not as model failures. |
+| `--max-tokens N` | The same with tokens (input + output + reasoning + cache writes; cache reads are not counted). Use it with providers that report no cost, such as lutheos. |
 | `--label` | Name of the run for `compare` (default `stock` or `molly`) |
 | `--bin`, `--plugin`, `--provider-config` | Override the binary, the molly-prompt plugin directory and the opencode config the provider block is read from |
 
-Results go to `~/.molly/bench/runs/<timestamp>/` (override the root with `MOLLY_BENCH_HOME`):
+Results go to `$MOLLY_HOME/bench/runs/<timestamp>/` (`MOLLY_HOME` defaults to `~/.molly`; `MOLLY_BENCH_HOME` overrides the bench directory itself). Directories are mode 0700 and files 0600, because transcripts are unredacted copies of private code:
 
 ```
-summary.json              config, per-task results, totals
+summary.json              config, per-task results, totals; rewritten after every task, `complete: false` until the run ends
 config.json               the run configuration
 transcripts/<id>.jsonl    the agent's event stream (--format json)
 transcripts/<id>.stderr.txt
 transcripts/<id>.result.json
 checks/<id>.log           what the check printed
 ```
+
+If a run dies before it finishes, `compare` still reads it: the summary written after the last finished task is used, or, failing that, it is rebuilt from the per-task result files, and the table says the run is incomplete.
 
 A run is cheap to repeat but not free: it spends model tokens, and the Flutter and Go checks use CPU. Use `--tasks`/`--limit` for a quick look and the full set before you believe a difference.
 
@@ -89,7 +93,8 @@ Each task gets its own throwaway tree:
 
 - `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME` and `OPENCODE_CONFIG_DIR` point into a temporary directory. Sessions, logs and caches never mix with the installed OpenCode, and nothing under `~/.config/opencode` is written.
 - `OPENCODE_TEST_HOME` points at an empty private directory. opencode reads `~/.claude/CLAUDE.md`, `~/.claude/skills` and `~/.agents/skills` through that setting, so the user's global rules and skills do not leak into a run. Skills are on only when `--skills <dir>` is given.
-- Only the `provider` block of the user's `~/.config/opencode/opencode.json` is copied into the isolated config (it carries the model endpoint and key; the file is written with mode 0600). The user's instructions, plugins, agents and permission rules are left out, so every run starts from the same blank state.
+- Only the `provider` block of the user's `~/.config/opencode/opencode.json` is copied into the isolated config. **The API key is never written to disk by the bench**: the copy holds `{env:MOLLY_BENCH_SECRET_...}` placeholders and the values go only into the agent's process environment. If the agent prints a key, it is redacted from the stored transcript. The user's instructions, plugins, agents and permission rules are left out, so every run starts from the same blank state.
+- Temporary directories (snapshots of private repositories, isolated configs) are removed when a task ends, and on Ctrl+C, SIGTERM, SIGHUP and fatal errors; the agents' process groups are killed at the same time.
 - The agent and the checks get a **whitelisted environment** (`PATH`, `HOME`, the Go, Dart and Flutter variables, and so on), not the shell's whole environment, so exported tokens never reach the model or its transcript. Let extra names through with `MOLLY_BENCH_PASS_ENV=NAME1,NAME2`.
 - With `--prompt-set`, the molly-prompt plugin is copied into the isolated config with its hardcoded `~/.config/opencode` lookup pointed at the isolated directory, and the prompt set is copied next to it. `promptLoaded` in the results confirms the plugin really loaded. Without it, `MOLLY_PROMPT=0` is set and no plugin is installed.
 - `HOME` itself is **not** moved: Go, Dart and Flutter caches are shared, which is what lets the checks run offline.
@@ -130,6 +135,7 @@ Task kinds:
 ## Keeping tasks private
 
 - `bench/tasks/` stores metadata, prompts, check commands and the sha256 of each hidden file. It never stores source code from the repositories: tests are fetched with `git show <fix>:<path>` from the original repository at check time, and refused if the content no longer matches the recorded hash (for example after a history rewrite).
+- Some `task.json` files carry `notes` that include the expected answer or how the check works (question and test-writing tasks). The tested agent never sees them, since only `prompt.md` is passed, but any agent working in this checkout can read them. Do not point a molly session or a self-learning pass at `bench/tasks/` if the numbers are to mean anything.
 - Prompts may mention names that appear in the repository (identifiers, option keys). Review a prompt before it goes anywhere outside this private repository.
 - Results hold transcripts of an agent working on the private code. They live in `~/.molly/bench/`, outside the repository. Do not attach them to issues or PRs; paste the compare table, which has only task ids and numbers.
 - The runner never writes to the original repositories and registers no worktree in them.
@@ -138,8 +144,8 @@ Task kinds:
 
 ```bash
 cd bench
-bun test          # task loading, checks, snapshots, event parsing, runner, compare
+bun test          # task loading, checks, snapshots, event parsing, runner, budget, compare
 bun run typecheck
 ```
 
-The runner tests use a fake `opencode` binary, so they need neither a model nor network.
+`bench` is a workspace package, so the repository's `bun run typecheck`, `bun turbo test` and `oxlint` cover it. The runner tests use a fake `opencode` binary, so they need neither a model nor network.

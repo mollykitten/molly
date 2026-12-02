@@ -4,7 +4,14 @@
   "type": "module",
   "scripts": {
     "bench": "bun run.ts",
-    "test": "bun test",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "test": "bun test --only-failures",
+    "typecheck": "bun check --no-script",
+    "typecheck:tsc": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@tsconfig/bun": "catalog:",
+    "@types/bun": "catalog:",
+    "@typescript/native": "catalog:",
+    "typescript": "catalog:"
   }
 }

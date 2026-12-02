@@ -32,8 +32,8 @@ describe("isolation", () => {
     const cfg = JSON.parse(readFileSync(join(iso.configDir, "opencode.json"), "utf8"))
     const rules = cfg.permissions as { action: string; resource: string; effect: string }[]
     expect(rules).toContainEqual({ action: "external_directory", resource: "*", effect: "deny" })
-    expect(rules).toContainEqual({ action: "shell", resource: "*/Users/me/dev/x/*", effect: "deny" })
-    expect(rules).toContainEqual({ action: "read", resource: "/Users/me/dev/x/*", effect: "deny" })
+    expect(rules).toContainEqual({ action: "shell", resource: "*/Users/me/dev/x*", effect: "deny" })
+    expect(rules).toContainEqual({ action: "read", resource: "/Users/me/dev/x*", effect: "deny" })
     expect(rules.every((r) => r.effect === "deny")).toBe(true)
   })
 

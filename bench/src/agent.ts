@@ -10,6 +10,39 @@ export type Isolation = {
   root: string
   configDir: string
   env: Record<string, string>
+  /**
+   * Provider secrets, by environment variable name. They are NOT in any file: the isolated config refers to them
+   * as `{env:NAME}`, and the runner puts them into the agent's process environment only.
+   */
+  secrets: Record<string, string>
+}
+
+const SECRET_KEY = /(^|[-_.])(api[-_]?key|key|token|secret|password)$/i
+const REFERENCE = /^\s*\{(env|file):/
+
+/** Replaces literal secrets in a provider block by `{env:NAME}` placeholders and returns the values separately. */
+export function extractSecrets(provider: unknown): { provider: unknown; secrets: Record<string, string> } {
+  const secrets: Record<string, string> = {}
+  const visit = (value: unknown, path: string, key: string): unknown => {
+    if (typeof value === "string" && value.length > 0 && SECRET_KEY.test(key) && !REFERENCE.test(value)) {
+      const name = `MOLLY_BENCH_SECRET_${path.replace(/[^A-Za-z0-9]/g, "_").toUpperCase()}`
+      secrets[name] = value
+      return `{env:${name}}`
+    }
+    if (Array.isArray(value)) return value.map((v, i) => visit(v, `${path}_${i}`, key))
+    if (value && typeof value === "object") {
+      return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, visit(v, `${path}_${k}`, k)]))
+    }
+    return value
+  }
+  return { provider: visit(provider, "provider", "provider"), secrets }
+}
+
+/** Removes known secret values from text that is about to be stored. */
+export function redact(text: string, secrets: Record<string, string>): string {
+  let out = text
+  for (const value of Object.values(secrets)) if (value.length >= 8) out = out.split(value).join("[redacted]")
+  return out
 }
 
 const PROMPT_FILES = ["base.md", "tools.md", "compaction.md"]
@@ -43,14 +76,18 @@ export function buildIsolation(
 
   const source = JSON.parse(readFileSync(expandHome(providerConfig), "utf8")) as Record<string, unknown>
   const deny = (action: string, resource: string) => ({ action, resource, effect: "deny" })
+  const { provider, secrets } = extractSecrets(source.provider ?? {})
   const slim = {
     $schema: source.$schema,
-    provider: source.provider ?? {},
+    provider,
     // --auto approves whatever is not explicitly denied. Nothing outside the snapshot is needed to solve a task,
     // and the original repository holds the real fix in its history. This is a guard rail, not a sandbox.
     permissions: [
       deny("external_directory", "*"),
-      ...denyPaths.flatMap((p) => [deny("read", `${p}*`), deny("edit", `${p}*`), deny("shell", `*${p}*`)]),
+      ...denyPaths.flatMap((p) => {
+        const bare = p.replace(/\/+$/, "")
+        return [deny("read", `${bare}*`), deny("edit", `${bare}*`), deny("shell", `*${bare}*`)]
+      }),
     ],
   }
   writeFileSync(join(configDir, "opencode.json"), JSON.stringify(slim, null, 2), { mode: 0o600 })
@@ -94,7 +131,7 @@ export function buildIsolation(
     OPENCODE_DISABLE_AUTOUPDATE: "1",
   }
   if (!config.promptSet) env.MOLLY_PROMPT = "0"
-  return { root, configDir, env }
+  return { root, configDir, env, secrets }
 }
 
 export function agentCommand(config: RunConfig, prompt: string): string {
