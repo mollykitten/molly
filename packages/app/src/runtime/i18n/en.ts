@@ -1236,7 +1236,7 @@ export const dict = {
   "settings.about.firstPublished": "First published in Missouri, USA",
   "settings.about.firstIllustrated": "First illustrated in London, England",
   "settings.about.website": "www.opencode.ai",
-  "settings.about.description": "OpenCode, the open source coding agent",
+  "settings.about.description": "Molly, a desktop agent harness built on OpenCode",
   "settings.about.trademark": "OpenCode is a registered trademark of Anomaly Innovations, Inc.",
   "settings.about.typeset": "Typeset in Inter and OpenMono",
   "settings.about.notices.title": "Third-party notices",
