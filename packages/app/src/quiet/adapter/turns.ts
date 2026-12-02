@@ -1,6 +1,7 @@
 // Pure mapper from upstream session messages to the Quiet conversation view models (screens 06 and 07).
 // No Solid, no i18n runtime: the caller passes `t` and the expanded/toggle state.
-import type { SessionMessageAssistantTool, SessionMessageInfo } from "@opencode/client/promise"
+import { Option, Schema } from "effect"
+import type { SessionMessageAssistantTool, SessionMessageInfo, SessionMessageShell } from "@opencode/client/promise"
 import type { QuietActionRow, QuietBlock, QuietDiffLine, QuietTurn, Segment } from "../session/model"
 
 export type QuietTurnKey =
@@ -22,18 +23,37 @@ export type QuietTurnsInput = {
 }
 
 const MAX_DIFF_LINES = 40
+
 const MAX_OUTPUT_LINES = 40
+
 const MAX_COMMAND = 80
+
 const MAX_SUMMARY = 80
 
-type Rec = Record<string, unknown>
+// Tool input and metadata arrive as open JSON: a field of the wrong type reads as absent.
+type Open = Schema.Json | undefined
+
+type Rec = { readonly [key: string]: Schema.Json }
+
 type Tool = SessionMessageAssistantTool
 
-const isRec = (value: unknown): value is Rec => typeof value === "object" && value !== null && !Array.isArray(value)
+const decodeRec = Schema.decodeUnknownOption(Schema.Record(Schema.String, Schema.Json))
 
-const str = (value: unknown) => (typeof value === "string" && value ? value : undefined)
+const decodeList = Schema.decodeUnknownOption(Schema.Array(Schema.Json))
 
-const num = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : undefined)
+const decodeText = Schema.decodeUnknownOption(Schema.NonEmptyString)
+
+const decodeNumber = Schema.decodeUnknownOption(Schema.Finite)
+
+const isString = Schema.is(Schema.String)
+
+const isNumber = Schema.is(Schema.Number)
+
+const str = (value: Open) => Option.getOrUndefined(decodeText(value))
+
+const num = (value: Open) => Option.getOrUndefined(decodeNumber(value))
+
+const rec = (value: Open) => Option.getOrUndefined(decodeRec(value))
 
 function clip(text: string, max: number) {
   return text.length > max ? text.slice(0, max - 1).trimEnd() + "…" : text
@@ -47,10 +67,11 @@ function basename(path: string) {
 
 function toolInput(tool: Tool): Rec {
   const state = tool.state
+
   if (state.status !== "streaming") return state.input
+
   try {
-    const parsed: unknown = JSON.parse(state.input)
-    return isRec(parsed) ? parsed : {}
+    return rec(JSON.parse(state.input)) ?? {}
   } catch {
     return {}
   }
@@ -62,9 +83,12 @@ function toolMetadata(tool: Tool): Rec {
 
 function toolOutput(tool: Tool) {
   const state = tool.state
+
   if (state.status === "running") return str(state.metadata.output)
+
   if (state.status !== "completed") return undefined
   const text = state.content.flatMap((item) => (item.type === "text" ? [item.text] : [])).join("\n")
+
   return text || undefined
 }
 
@@ -72,15 +96,31 @@ const inputPath = (input: Rec) => str(input.path) ?? str(input.filePath)
 
 // --- text -----------------------------------------------------------------------------------------------------------
 
+/** Paragraphs of a reply, with the markdown the Quiet view does not render turned into plain text: bold and list marks. */
+function paragraphs(text: string) {
+  return text
+    .split(/\n{2,}/)
+    .map((paragraph) =>
+      paragraph
+        .replace(/\*\*([^*\n]+)\*\*/g, "$1")
+        .replace(/^[ \t]*[-*][ \t]+/gm, "• ")
+        .trim(),
+    )
+    .filter(Boolean)
+}
+
 function textSegments(text: string) {
   const segments: (string | { code: string })[] = []
   let last = 0
+
   for (const match of text.matchAll(/(?<!`)`([^`\n]+)`(?!`)/g)) {
     if (match.index > last) segments.push(text.slice(last, match.index))
     segments.push({ code: match[1] })
     last = match.index + match[0].length
   }
+
   if (last < text.length) segments.push(text.slice(last))
+
   return segments
 }
 
@@ -88,6 +128,7 @@ function textSegments(text: string) {
 function firstSentence(text: string) {
   const line = text.replaceAll("`", "").trim().split("\n")[0].trim()
   const sentence = (/^(.+?[.!?])(?=\s|$)/.exec(line)?.[1] ?? line).replace(/[.:]+$/, "").trim()
+
   return sentence ? clip(sentence, MAX_SUMMARY) : undefined
 }
 
@@ -103,16 +144,21 @@ function parsePatch(patch: string): QuietDiffLine[] {
   const source = patch.split("\n")
   const lines: QuietDiffLine[] = []
   let index = 0
+
   while (index < source.length) {
     const header = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/.exec(source[index])
     index++
+
     if (!header) continue
     let oldLeft = header[1] === undefined ? 1 : Number(header[1])
     let newLeft = header[2] === undefined ? 1 : Number(header[2])
+
     while (index < source.length && (oldLeft > 0 || newLeft > 0 || source[index].startsWith("\\"))) {
       const line = source[index++]
       const mark = line[0]
+
       if (mark === "\\") continue
+
       if (mark === "+") {
         lines.push({ kind: "add", text: line.slice(1) })
         newLeft--
@@ -126,11 +172,13 @@ function parsePatch(patch: string): QuietDiffLine[] {
       }
     }
   }
+
   return lines
 }
 
 function splitLines(text: string) {
   if (!text) return []
+
   return (text.endsWith("\n") ? text.slice(0, -1) : text).split("\n")
 }
 
@@ -139,9 +187,12 @@ function diffContent(before: string, after: string): QuietDiffLine[] {
   const a = splitLines(before)
   const b = splitLines(after)
   let start = 0
+
   while (start < a.length && start < b.length && a[start] === b[start]) start++
   let end = 0
+
   while (end < a.length - start && end < b.length - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++
+
   return [
     ...a.slice(0, start).map((text): QuietDiffLine => ({ kind: "ctx", text })),
     ...a.slice(start, a.length - end).map((text): QuietDiffLine => ({ kind: "del", text })),
@@ -153,33 +204,47 @@ function diffContent(before: string, after: string): QuietDiffLine[] {
 /** What a file-changing tool did, from its metadata files, else from its input. */
 function fileChanges(tool: Tool): FileChange[] {
   const input = toolInput(tool)
-  const files = toolMetadata(tool).files
-  if (Array.isArray(files) && files.length > 0) {
+  const files = Option.getOrElse(decodeList(toolMetadata(tool).files), () => [])
+
+  if (files.length > 0) {
     return files.flatMap((value): FileChange[] => {
-      if (!isRec(value)) return []
-      const file = str(value.file)
-      if (!file) return []
-      const lines = parsePatch(str(value.patch) ?? "")
+      const item = rec(value)
+      const file = item && str(item.file)
+
+      if (!item || !file) return []
+      const lines = parsePatch(str(item.patch) ?? "")
+
       return [
         {
           file,
-          additions: num(value.additions) ?? lineCount(lines, "add"),
-          deletions: num(value.deletions) ?? lineCount(lines, "del"),
+          additions: num(item.additions) ?? lineCount(lines, "add"),
+          deletions: num(item.deletions) ?? lineCount(lines, "del"),
           lines,
         },
       ]
     })
   }
+
   const file = inputPath(input)
+
   if (!file) return []
-  if (tool.name === "edit" && typeof input.oldString === "string" && typeof input.newString === "string") {
-    const lines = diffContent(input.oldString, input.newString)
+
+  const oldString = input.oldString
+  const newString = input.newString
+  const content = input.content
+
+  if (tool.name === "edit" && isString(oldString) && isString(newString)) {
+    const lines = diffContent(oldString, newString)
+
     return [{ file, additions: lineCount(lines, "add"), deletions: lineCount(lines, "del"), lines }]
   }
-  if (tool.name === "write" && typeof input.content === "string") {
-    const lines = diffContent("", input.content)
+
+  if (tool.name === "write" && isString(content)) {
+    const lines = diffContent("", content)
+
     return [{ file, additions: lines.length, deletions: 0, lines }]
   }
+
   return []
 }
 
@@ -187,15 +252,20 @@ function fileChanges(tool: Tool): FileChange[] {
 function visibleLines(lines: readonly QuietDiffLine[]) {
   const isChange = (i: number) => lines[i] !== undefined && lines[i].kind !== "ctx"
   const kept = lines.filter((line, i) => line.kind !== "ctx" || isChange(i - 1) || isChange(i + 1))
+
   return kept.slice(0, MAX_DIFF_LINES)
 }
 
 // --- rows -----------------------------------------------------------------------------------------------------------
 
 const EDIT_TOOLS = new Set(["edit", "write", "apply_patch", "patch"])
+
 const FIND_TOOLS = new Set(["glob", "grep", "list"])
+
 const RUN_TOOLS = new Set(["bash", "shell"])
+
 const WEB_TOOLS = new Set(["webfetch", "websearch"])
+
 const AGENT_TOOLS = new Set(["task", "subagent"])
 
 function editDetail(tool: Tool): readonly Segment[] {
@@ -203,23 +273,39 @@ function editDetail(tool: Tool): readonly Segment[] {
   const input = toolInput(tool)
   const additions = changes.reduce((sum, change) => sum + change.additions, 0)
   const deletions = changes.reduce((sum, change) => sum + change.deletions, 0)
+
   const name =
     changes.length > 1
       ? `${changes.length} files`
       : basename(changes[0]?.file ?? inputPath(input) ?? tool.name)
+
   const detail: Segment[] = [additions || deletions ? `${name} ` : name]
+
   if (additions) detail.push({ text: `+${additions}`, tone: "accent" })
+
   if (additions && deletions) detail.push(" ")
+
   if (deletions) detail.push({ text: `−${deletions}`, tone: "del" })
+
   return detail
+}
+
+function placeCount(name: string, metadata: Rec) {
+  if (name === "grep") return num(metadata.matches)
+
+  if (name === "glob") return num(metadata.count)
+
+  return undefined
 }
 
 function findDetail(tool: Tool): readonly Segment[] {
   const input = toolInput(tool)
   const metadata = toolMetadata(tool)
   const target = str(input.pattern) ?? str(input.path) ?? "/"
-  const places = tool.name === "grep" ? num(metadata.matches) : tool.name === "glob" ? num(metadata.count) : undefined
+  const places = placeCount(tool.name, metadata)
+
   if (places === undefined) return [target]
+
   // The unit words are not i18n keys yet; the adapter only has the four turn keys.
   return [`${target} `, { text: `· ${places} ${tool.name === "grep" ? "matches" : "places"}`, tone: "muted" }]
 }
@@ -227,10 +313,15 @@ function findDetail(tool: Tool): readonly Segment[] {
 function summarizeInput(input: Rec) {
   for (const key of ["path", "filePath", "pattern", "command", "query", "url", "description", "name", "id", "code"]) {
     const value = str(input[key])
+
     if (value) return clip(value.trim().split("\n")[0], 60)
   }
-  const first = Object.values(input).find((value) => typeof value === "string" && value)
-  return typeof first === "string" ? clip(first.trim().split("\n")[0], 60) : undefined
+
+  const first = Object.values(input)
+    .map(str)
+    .find((value) => value !== undefined)
+
+  return first === undefined ? undefined : clip(first.trim().split("\n")[0], 60)
 }
 
 function commandOf(tool: Tool) {
@@ -240,16 +331,24 @@ function commandOf(tool: Tool) {
 function toolRow(tool: Tool): QuietActionRow {
   const name = tool.name
   const input = toolInput(tool)
+
   if (name === "read") return { label: "read", detail: [inputPath(input) ?? ""] }
+
   if (FIND_TOOLS.has(name)) return { label: "find", detail: findDetail(tool) }
+
   if (EDIT_TOOLS.has(name)) return { label: "edit", detail: editDetail(tool) }
+
   if (RUN_TOOLS.has(name)) {
     const command = commandOf(tool)?.trim().split("\n")[0] ?? ""
+
     return { label: "run", detail: [clip(command, MAX_COMMAND)] }
   }
+
   if (WEB_TOOLS.has(name)) return { label: "web", detail: [str(input.url) ?? str(input.query) ?? ""] }
+
   if (AGENT_TOOLS.has(name)) return { label: "agent", detail: [str(input.description) ?? str(input.agent) ?? ""] }
   const summary = summarizeInput(input)
+
   return { label: name, detail: summary ? [summary] : [] }
 }
 
@@ -259,29 +358,37 @@ const ANSI = /\u001b\[[0-9;?]*[ -/]*[@-~]/g
 
 function tailLines(output: string) {
   const lines = output.replace(ANSI, "").trimEnd().split("\n")
+
   return lines.slice(-MAX_OUTPUT_LINES).join("\n")
 }
 
-function exitStatus(exit: unknown, timeout?: boolean) {
+function exitStatus(exit: Open, timeout?: boolean) {
   if (timeout === true) return "timeout"
-  if (typeof exit === "number" || typeof exit === "string") return `exit ${exit}`
+
+  if (isNumber(exit) || isString(exit)) return `exit ${exit}`
+
   return undefined
 }
 
 /** The result blocks a completed tool adds after its group: the diff card of an edit, the output of a command. */
 function resultBlocks(tool: Tool): QuietBlock[] {
   if (tool.state.status !== "completed") return []
+
   if (EDIT_TOOLS.has(tool.name)) {
     return fileChanges(tool).flatMap((change): QuietBlock[] => {
       const lines = visibleLines(change.lines)
+
       return lines.some((line) => line.kind !== "ctx") ? [{ type: "diff", file: change.file, lines }] : []
     })
   }
+
   if (RUN_TOOLS.has(tool.name)) {
     const output = toolOutput(tool)?.replace(ANSI, "").trim()
     const command = commandOf(tool)
+
     if (!output || !command) return []
     const metadata = toolMetadata(tool)
+
     return [
       {
         type: "shell",
@@ -291,6 +398,7 @@ function resultBlocks(tool: Tool): QuietBlock[] {
       },
     ]
   }
+
   return []
 }
 
@@ -300,10 +408,13 @@ function actionsBlock(tools: readonly Tool[], preceding: string | undefined, inp
   const groupID = tools[0].id
   const open = input.expanded.has(groupID)
   const count = tools.length
+
   const durations = tools.flatMap((tool) =>
     tool.time.completed === undefined ? [] : [Math.max(0, tool.time.completed - tool.time.created)],
   )
+
   let label: string
+
   if (open) {
     label = durations.length
       ? input.t("quiet.actions.countTime", {
@@ -317,64 +428,83 @@ function actionsBlock(tools: readonly Tool[], preceding: string | undefined, inp
       ? input.t("quiet.actions.summary", { summary, count })
       : input.t("quiet.actions.count", { count })
   }
+
   return { type: "actions", label, open, rows: tools.map(toolRow), onToggle: () => input.onToggle(groupID) }
 }
 
 function assistantBlocks(content: Extract<SessionMessageInfo, { type: "assistant" }>["content"], input: QuietTurnsInput) {
   const blocks: QuietBlock[] = []
   let index = 0
+
   while (index < content.length) {
     const part = content[index]
+
     if (part.type === "reasoning") {
       index++
     } else if (part.type === "text") {
       index++
-      if (part.text.trim()) blocks.push({ type: "text", segments: textSegments(part.text.trim()) })
+
+      for (const paragraph of paragraphs(part.text)) blocks.push({ type: "text", segments: textSegments(paragraph) })
     } else {
       const tools: Tool[] = []
+
       while (index < content.length) {
         const next = content[index]
+
         if (next.type === "tool") tools.push(next)
         else if (next.type !== "reasoning") break
         index++
       }
+
       // The text right before the run, skipping reasoning, names what the actions were for.
       const before = content.slice(0, content.indexOf(tools[0])).findLast((item) => item.type !== "reasoning")
       blocks.push(actionsBlock(tools, before?.type === "text" ? before.text : undefined, input))
+
       for (const tool of tools) blocks.push(...resultBlocks(tool))
     }
   }
+
   return blocks
+}
+
+function shellStatus(message: SessionMessageShell) {
+  if (message.status === "running") return "running"
+
+  if (message.status === "exited") return exitStatus(message.exit) ?? "exited"
+
+  return message.status
 }
 
 export function buildQuietTurns(input: QuietTurnsInput): QuietTurn[] {
   const turns: QuietTurn[] = []
+
   for (const message of input.messages) {
     if (message.type === "user") {
       if (message.text.trim()) turns.push({ type: "user", id: message.id, text: message.text })
     } else if (message.type === "assistant") {
       const blocks = assistantBlocks(message.content, input)
+
       if (blocks.length) turns.push({ type: "assistant", id: message.id, blocks })
     } else if (message.type === "shell") {
       const output = message.output?.output.replace(ANSI, "").trim()
-      const status =
-        message.status === "running"
-          ? "running"
-          : message.status === "exited"
-            ? (exitStatus(message.exit) ?? "exited")
-            : message.status
-      turns.push({
-        type: "assistant",
-        id: message.id,
-        blocks: [{ type: "shell", command: message.command, status, ...(output ? { output: tailLines(output) } : {}) }],
-      })
+
+      const block: Extract<QuietBlock, { type: "shell" }> = {
+        type: "shell",
+        command: message.command,
+        status: shellStatus(message),
+      }
+
+      if (output) block.output = tailLines(output)
+      turns.push({ type: "assistant", id: message.id, blocks: [block] })
     }
   }
 
   if (input.tail?.length) {
     const last = turns.at(-1)
+
     if (last?.type === "assistant") turns[turns.length - 1] = { ...last, blocks: [...last.blocks, ...input.tail] }
     else turns.push({ type: "assistant", id: "tail", blocks: input.tail })
   }
+
   return turns
 }

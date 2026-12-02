@@ -1,0 +1,81 @@
+import { describe, expect, test } from "bun:test"
+import type { PermissionRequest } from "@opencode/client/promise"
+import { permissionSubject, quietApproval } from "./approval"
+
+const t = (key: string, params?: Record<string, string | number>) =>
+  params ? `${key}:${Object.values(params).join(",")}` : key
+
+// SAFETY: the fixture carries every field of the request that the card reads; the rest does not affect it.
+const request = (patch: Partial<PermissionRequest> = {}) =>
+  ({
+    id: "per_1",
+    sessionID: "ses_1",
+    action: "bash",
+    resources: ["flutter test test/vpn/"],
+    metadata: { input: { command: "flutter test test/vpn/" } },
+    ...patch,
+  }) as PermissionRequest
+
+describe("quietApproval", () => {
+  test("a shell command is the card's command, with Allow once, Always for it and Deny", () => {
+    const calls: string[] = []
+    const model = quietApproval({ request: request(), t, decide: (response) => calls.push(response) })
+
+    expect(model.title).toBe("ui.approval.kind.command")
+    expect(model.command).toBe("flutter test test/vpn/")
+    expect(model.primary.label).toBe("ui.permission.allowOnce")
+    expect(model.secondary?.label).toBe("ui.approval.action.always:flutter test test/vpn/")
+    expect(model.deny?.label).toBe("ui.permission.deny")
+
+    model.primary.onSelect?.()
+    model.secondary?.onSelect?.()
+    model.deny?.onSelect?.()
+    expect(calls).toEqual(["once", "always", "reject"])
+  })
+
+  test("another action is a plain permission and shows its arguments", () => {
+    const model = quietApproval({
+      request: request({ action: "webfetch", resources: ["https://example.com"], metadata: { input: { url: "https://example.com" } } }),
+      t,
+      decide() {},
+    })
+
+    expect(model.title).toBe("ui.approval.kind.permission")
+    expect(model.command).toContain("url: https://example.com")
+  })
+
+  test("leaving the sandbox is a one-time grant and has no Always", () => {
+    const calls: string[] = []
+
+    const model = quietApproval({
+      request: request({ action: "sandbox.escape", metadata: { reason: "needs the network" } }),
+      t,
+      decide: (response) => calls.push(response),
+    })
+
+    expect(model.title).toBe("ui.approval.kind.sandbox")
+    expect(model.secondary).toBeUndefined()
+    expect(model.hint).toContain("ui.approval.agentSays")
+
+    model.primary.onSelect?.()
+    expect(calls).toEqual(["once"])
+  })
+
+  test("a risky action makes Deny the filled default", () => {
+    const model = quietApproval({
+      request: request({ message: "[molly-sandbox] writes outside the worktree" }),
+      t,
+      decide() {},
+    })
+
+    expect(model.title).toBe("ui.approval.kind.risky")
+    expect(model.risky).toBe(true)
+    expect(model.hint).toBe("writes outside the worktree")
+  })
+})
+
+describe("permissionSubject", () => {
+  test("falls back to the action when there is nothing to show", () => {
+    expect(permissionSubject({ action: "edit", resources: [], metadata: undefined })).toBe("edit")
+  })
+})

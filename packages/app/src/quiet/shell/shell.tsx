@@ -19,6 +19,12 @@ import {
 import "./tokens.css"
 import "./shell.css"
 
+/** The member of a discriminated union that has the given `type`, or nothing, for a `<Match when>`. */
+function narrow<T extends { type: string }, K extends T["type"]>(value: T, type: K): Extract<T, { type: K }> | undefined {
+  // SAFETY: `value.type === type` is checked, and `type` is the discriminant of the member `Extract` selects.
+  return value.type === type ? (value as Extract<T, { type: K }>) : undefined
+}
+
 /**
  * The Quiet shell: top bar, navigation, the page and an optional aside, laid out as in the mockups. Presentational:
  * it takes view models and renders them, so it runs the same on real data and on fixtures.
@@ -85,28 +91,26 @@ function QuietTopbar(props: {
     >
       <WindowSpace emulate={props.emulateWindow} />
       <Switch>
-        <Match when={props.model.type === "label" && props.model}>
+        <Match when={narrow(props.model, "label")}>
           {(model) => (
             <>
               <span class="q-grow" />
-              <span>{(model() as { text: string }).text}</span>
+              <span>{model().text}</span>
             </>
           )}
         </Match>
-        <Match when={props.model.type === "title" && props.model}>
+        <Match when={narrow(props.model, "title")}>
           {(model) => (
             <>
               <div class="q-topbar-title" data-quiet="headerTitle">
-                {(model() as { text: string }).text}
+                {model().text}
               </div>
               <span aria-hidden="true" class="q-topbar-end" />
             </>
           )}
         </Match>
-        <Match when={props.model.type === "session" && props.model}>
-          {(model) => {
-            const m = () => model() as Extract<QuietTopbarModel, { type: "session" }>
-
+        <Match when={narrow(props.model, "session")}>
+          {(m) => {
             return (
               <>
                 <div class="q-topbar-title" data-quiet="headerTitle">
@@ -150,6 +154,8 @@ function QuietTopbar(props: {
                   <button
                     type="button"
                     aria-pressed={m().mode === "kanban"}
+                    aria-disabled={m().onMode ? undefined : true}
+                    title={m().onMode ? undefined : language.t("quiet.mode.kanbanSoon")}
                     onClick={() => m().onMode?.("kanban")}
                   >
                     {language.t("quiet.mode.kanban")}
@@ -179,10 +185,8 @@ function QuietNavigation(props: { nav: QuietNav; actions: QuietNavActions; scree
 
   return (
     <Switch>
-      <Match when={props.nav.type === "home" && props.nav}>
-        {(nav) => {
-          const home = () => nav() as Extract<QuietNav, { type: "home" }>
-
+      <Match when={narrow(props.nav, "home")}>
+        {(home) => {
           return (
             <nav class="q-nav q-nav--home" aria-label={language.t("quiet.nav.label")} data-quiet="sidebar">
               <NewSessionButton onClick={props.actions.newSession} />
@@ -225,11 +229,11 @@ function QuietNavigation(props: { nav: QuietNav; actions: QuietNavActions; scree
           )
         }}
       </Match>
-      <Match when={props.nav.type === "groups" && props.nav}>
+      <Match when={narrow(props.nav, "groups")}>
         {(nav) => (
           <nav class="q-nav q-nav--groups" aria-label={language.t("quiet.nav.label")} data-quiet="sidebar">
             <NewSessionButton onClick={props.actions.newSession} />
-            <For each={(nav() as Extract<QuietNav, { type: "groups" }>).groups}>
+            <For each={nav().groups}>
               {(group) => (
                 <div class="q-nav-group">
                   <div class="q-nav-label">{group.name}</div>
@@ -257,9 +261,8 @@ function QuietNavigation(props: { nav: QuietNav; actions: QuietNavActions; scree
           </nav>
         )}
       </Match>
-      <Match when={props.nav.type === "rail" && props.nav}>
-        {(nav) => {
-          const rail = () => nav() as Extract<QuietNav, { type: "rail" }>
+      <Match when={narrow(props.nav, "rail")}>
+        {(rail) => {
           const button = (key: "new" | "sessions" | "memory", label: string, icon: JSX.Element) => (
             <button
               type="button"
@@ -282,10 +285,10 @@ function QuietNavigation(props: { nav: QuietNav; actions: QuietNavActions; scree
           )
         }}
       </Match>
-      <Match when={props.nav.type === "settings" && props.nav}>
+      <Match when={narrow(props.nav, "settings")}>
         {(nav) => (
           <nav class="q-nav q-nav--settings" aria-label={language.t("quiet.settings.nav")} data-quiet="settingsNav">
-            <For each={(nav() as Extract<QuietNav, { type: "settings" }>).items}>
+            <For each={nav().items}>
               {(item) => (
                 <a
                   href="#"

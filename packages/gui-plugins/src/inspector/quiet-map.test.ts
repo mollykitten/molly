@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test"
 import type { ApprovalDecision, ApprovalRequest } from "@opencode/ui/approval-card"
-import en from "../i18n/en"
-import type { LearnedRow, SessionChrome } from "../model"
-import { quietInspectorModel, type QuietInspectorInput } from "./map"
+import en from "./i18n/en"
+import type { LearnedRow, SessionChrome } from "./model"
+import { quietInspectorModel, type QuietInspectorInput } from "./quiet/map"
 
 const t: QuietInspectorInput["t"] = (key, params) =>
   en[key].replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(params?.[name] ?? ""))
@@ -40,6 +40,7 @@ describe("quietInspectorModel", () => {
 
   test("a learn candidate waits with Remember and Forget that decide it", () => {
     const decisions: [ApprovalRequest, ApprovalDecision][] = []
+
     const model = quietInspectorModel(
       input({ waiting: [candidate] }, { onDecide: (request, decision) => decisions.push([request, decision]) }),
     )
@@ -93,6 +94,7 @@ describe("quietInspectorModel", () => {
 
   test("changes list files with counts, and the removed count only when there is one", () => {
     let opened = 0
+
     const model = quietInspectorModel(
       input(
         {},
@@ -120,6 +122,7 @@ describe("quietInspectorModel", () => {
 
   test("learned offers Undo only for an undoable entry that is not undone", () => {
     const undone: string[] = []
+
     const model = quietInspectorModel(
       input(
         {

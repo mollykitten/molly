@@ -16,6 +16,8 @@ import { HomeProjects } from "./projects/region"
 import { createHomeScrollController } from "./scroll"
 import { createHomeSessionSearchController } from "./sessions/search"
 import { createHomeSessionsController } from "./sessions/controller"
+import { useQuietActive } from "@/quiet/active"
+import { QuietHomeRedirect } from "@/quiet/adapter/home-redirect"
 import { HomeSessions } from "./sessions/region"
 
 export function Home() {
@@ -23,10 +25,19 @@ export function Home() {
 
   const projectNavigation = useProjectNavigation()
 
+  // molly: the Quiet shell starts on a new session instead of upstream's home page.
+  const quiet = useQuietActive()
+
+  const upstream = () => (
+    <Show when={projectNavigation()} fallback={<HomeOverview />}>
+      <ProjectLanding />
+    </Show>
+  )
+
   return (
     <Show when={settings.ready()}>
-      <Show when={projectNavigation()} fallback={<HomeOverview />}>
-        <ProjectLanding />
+      <Show when={quiet()} fallback={upstream()}>
+        <QuietHomeRedirect fallback={upstream()} />
       </Show>
     </Show>
   )

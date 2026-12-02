@@ -1,13 +1,22 @@
+import { Predicate } from "effect"
 import { For, Match, Show, Switch } from "solid-js"
 import { CircleDotIcon, ChevronDownIcon, ChevronRightIcon, TerminalIcon } from "../shell/icons"
-import type { QuietApprovalModel, QuietBlock, QuietTurn, Segment } from "./model"
+import type { QuietApprovalModel, QuietBlock, QuietDiffLine, QuietTurn, Segment } from "./model"
 import "./session.css"
+
+const DIFF_MARK = { add: "+ ", del: "− ", ctx: "  " } satisfies Record<QuietDiffLine["kind"], string>
+
+/** The member of a discriminated union that has the given `type`, or nothing, for a `<Match when>`. */
+function narrow<T extends { type: string }, K extends T["type"]>(value: T, type: K): Extract<T, { type: K }> | undefined {
+  // SAFETY: `value.type === type` is checked, and `type` is the discriminant of the member `Extract` selects.
+  return value.type === type ? (value as Extract<T, { type: K }>) : undefined
+}
 
 function Segments(props: { value: readonly Segment[] }) {
   return (
     <For each={props.value}>
       {(segment) =>
-        typeof segment === "string" ? (
+        Predicate.isString(segment) ? (
           <>{segment}</>
         ) : (
           <span class={`q-tone q-tone--${segment.tone}`}>{segment.text}</span>
@@ -22,22 +31,22 @@ export function QuietTimeline(props: { turns: readonly QuietTurn[] }) {
   return (
     <For each={props.turns}>
       {(turn) => (
-        <Show
-          when={turn.type === "assistant" && turn}
-          fallback={
-            <div class="q-bubble" data-quiet="userBubble">
-              {(turn as Extract<QuietTurn, { type: "user" }>).text}
-            </div>
-          }
-        >
-          {(assistant) => (
-            <div class="q-assistant" data-quiet="assistant">
-              <For each={(assistant() as Extract<QuietTurn, { type: "assistant" }>).blocks}>
-                {(block) => <QuietBlockView block={block} />}
-              </For>
-            </div>
-          )}
-        </Show>
+        <Switch>
+          <Match when={narrow(turn, "user")}>
+            {(user) => (
+              <div class="q-bubble" data-quiet="userBubble">
+                {user().text}
+              </div>
+            )}
+          </Match>
+          <Match when={narrow(turn, "assistant")}>
+            {(assistant) => (
+              <div class="q-assistant" data-quiet="assistant">
+                <For each={assistant().blocks}>{(block) => <QuietBlockView block={block} />}</For>
+              </div>
+            )}
+          </Match>
+        </Switch>
       )}
     </For>
   )
@@ -46,81 +55,65 @@ export function QuietTimeline(props: { turns: readonly QuietTurn[] }) {
 export function QuietBlockView(props: { block: QuietBlock }) {
   return (
     <Switch>
-      <Match when={props.block.type === "text" && props.block}>
+      <Match when={narrow(props.block, "text")}>
         {(block) => (
           <p class="q-p">
-            <For each={(block() as Extract<QuietBlock, { type: "text" }>).segments}>
-              {(segment) => (typeof segment === "string" ? <>{segment}</> : <code class="q-code">{segment.code}</code>)}
+            <For each={block().segments}>
+              {(segment) => (Predicate.isString(segment) ? <>{segment}</> : <code class="q-code">{segment.code}</code>)}
             </For>
           </p>
         )}
       </Match>
-      <Match when={props.block.type === "actions" && props.block}>
-        {(block) => <ActionsGroup block={block() as Extract<QuietBlock, { type: "actions" }>} />}
+      <Match when={narrow(props.block, "actions")}>{(block) => <ActionsGroup block={block()} />}</Match>
+      <Match when={narrow(props.block, "row")}>
+        {(row) => (
+          <div class="q-row q-row--result" data-quiet="resultRow">
+            <span class="q-row-label">{row().label}</span>
+            <span class="q-row-detail">
+              <Segments value={row().detail} />
+            </span>
+          </div>
+        )}
       </Match>
-      <Match when={props.block.type === "row" && props.block}>
-        {(block) => {
-          const row = () => block() as Extract<QuietBlock, { type: "row" }>
-
-          return (
-            <div class="q-row q-row--result" data-quiet="resultRow">
-              <span class="q-row-label">{row().label}</span>
-              <span class="q-row-detail">
-                <Segments value={row().detail} />
-              </span>
-            </div>
-          )
-        }}
+      <Match when={narrow(props.block, "diff")}>
+        {(diff) => (
+          <div class="q-card q-diff" data-quiet="diffCard">
+            <div class="q-card-title">{diff().file}</div>
+            <For each={diff().lines}>
+              {(line) => (
+                <div class="q-diff-line" data-kind={line.kind}>
+                  {DIFF_MARK[line.kind]}
+                  {line.text}
+                </div>
+              )}
+            </For>
+          </div>
+        )}
       </Match>
-      <Match when={props.block.type === "diff" && props.block}>
-        {(block) => {
-          const diff = () => block() as Extract<QuietBlock, { type: "diff" }>
-
-          return (
-            <div class="q-card q-diff" data-quiet="diffCard">
-              <div class="q-card-title">{diff().file}</div>
-              <For each={diff().lines}>
-                {(line) => (
-                  <div class="q-diff-line" data-kind={line.kind}>
-                    {line.kind === "add" ? "+ " : line.kind === "del" ? "− " : "  "}
-                    {line.text}
-                  </div>
-                )}
-              </For>
-            </div>
-          )
-        }}
-      </Match>
-      <Match when={props.block.type === "shell" && props.block}>
-        {(block) => {
-          const shell = () => block() as Extract<QuietBlock, { type: "shell" }>
-
-          return (
-            <div class="q-card q-shell" data-quiet="shellCard">
-              <div class="q-card-title q-shell-head">
-                <TerminalIcon size={14} />
-                <span class="q-shell-command">{shell().command}</span>
-                <Show when={shell().status}>
-                  <span class="q-shell-status">{shell().status}</span>
-                </Show>
-              </div>
-              <Show when={shell().output}>
-                <pre class="q-shell-output">{shell().output}</pre>
+      <Match when={narrow(props.block, "shell")}>
+        {(shell) => (
+          <div class="q-card q-shell" data-quiet="shellCard">
+            <div class="q-card-title q-shell-head">
+              <TerminalIcon size={14} />
+              <span class="q-shell-command">{shell().command}</span>
+              <Show when={shell().status}>
+                <span class="q-shell-status">{shell().status}</span>
               </Show>
             </div>
-          )
-        }}
+            <Show when={shell().output}>
+              <pre class="q-shell-output">{shell().output}</pre>
+            </Show>
+          </div>
+        )}
       </Match>
-      <Match when={props.block.type === "approval" && props.block}>
-        {(block) => <QuietApproval model={(block() as Extract<QuietBlock, { type: "approval" }>).model} />}
-      </Match>
-      <Match when={props.block.type === "waiting" && props.block}>
+      <Match when={narrow(props.block, "approval")}>{(block) => <QuietApproval model={block().model} />}</Match>
+      <Match when={narrow(props.block, "waiting")}>
         {(block) => (
           <div class="q-waiting" data-quiet="replyWait">
             <span class="q-waiting-icon">
               <CircleDotIcon size={14} />
             </span>
-            {(block() as Extract<QuietBlock, { type: "waiting" }>).label}
+            {block().label}
           </div>
         )}
       </Match>

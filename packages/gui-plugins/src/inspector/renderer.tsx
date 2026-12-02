@@ -12,6 +12,7 @@ import type { SessionChrome, TeamRow } from "./model"
 import { judgeStatus } from "./judge"
 import { learnChrome } from "./learn"
 import { teamRows } from "./team"
+import { quietInspectorStyles } from "./quiet"
 import { quietShellActive } from "./quiet/active"
 import { quietInspectorModel } from "./quiet/map"
 import { QuietInspector } from "./quiet/view"
@@ -94,6 +95,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
   }
 
   ctx.add(Style, styles)
+  ctx.add(Style, quietInspectorStyles)
 
   const review = createMemo(() => {
     const live = changes()

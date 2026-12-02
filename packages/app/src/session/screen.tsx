@@ -50,6 +50,8 @@ import { useServer } from "@/runtime/server/current"
 import { reviewGlyphFill, SessionReviewToggle } from "./header/session-header-actions"
 import { createTimelineCache } from "./timeline/cache"
 import { createPanelMotion, holdLandingWidth, panelOpacity, setPanelResizing } from "@/shell/panel-motion"
+import { useQuietActive } from "@/quiet/active"
+import { QuietSessionPanel } from "@/quiet/session/screen"
 
 export function SessionScreenView(props: { session: SessionModel }) {
   // Link handling for the rest of the screen; each cached timeline provides its own for its session.
@@ -376,7 +378,7 @@ function SessionScreenContent(props: {
     </Show>
   )
 
-  const sessionPanelContent = () => (
+  const upstreamPanelContent = () => (
     <>
       <ComposerDropzone
         active={composer.drop.active()}
@@ -475,6 +477,47 @@ function SessionScreenContent(props: {
       </div>
       <Show when={!isDesktop() && !!session.identity.params.id && bottomMobileTabs()}>{mobileTabs()}</Show>
     </>
+  )
+
+  // molly: with the Quiet shell on, the conversation is molly's own (quiet/session); the side region, panes and the
+  // composer region stay upstream's.
+  const quiet = useQuietActive()
+
+  const sessionPanelContent = () => (
+    <Show when={quiet()} fallback={upstreamPanelContent()}>
+      <ComposerDropzone
+        active={composer.drop.active()}
+        input={composer.drop.input()}
+        identity={session.layout.tabKey}
+      />
+      <Show when={timeline.resource.error}>
+        {(error) => {
+          throw error()
+        }}
+      </Show>
+      <QuietSessionPanel
+        session={session}
+        view={props.view}
+        screen={props.screen}
+        requests={composer.requests}
+        ready={messagesReady}
+        sideOpen={sideVisible}
+        toggleSide={region.toggle}
+        composer={
+          <Show when={composer.active()} keyed>
+            {(model) => (
+              <ActiveSessionComposerRegion
+                session={session}
+                view={props.view}
+                screen={props.screen}
+                model={model}
+                suggestionBoundary={timeline.visible}
+              />
+            )}
+          </Show>
+        }
+      />
+    </Show>
   )
 
   return (

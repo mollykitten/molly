@@ -30,6 +30,9 @@ export function QuietMain(props: { children: JSX.Element }) {
 
   const topbar = createMemo<QuietTopbarModel>(() => page.topbar() ?? { type: "label", text: "molly" })
 
+  // SAFETY: a settings nav item's key names one of the settings tabs.
+  const openSettings = (tab: string) => settings.open(tab as Parameters<typeof settings.open>[0])
+
   const navigation = createMemo<QuietNav>(() => {
     const current = screen()
 
@@ -57,7 +60,7 @@ export function QuietMain(props: { children: JSX.Element }) {
         screen={screen()}
         topbar={topbar()}
         nav={navigation()}
-        actions={nav.actions((tab) => settings.open(tab as never))}
+        actions={nav.actions(openSettings)}
         draggable={windowDragEnabled(platform)}
         background={<PluginSlot at="stage.background" input={{}} />}
       >

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import type { SessionMessageInfo } from "@opencode/client/promise"
+import type { JsonValue, SessionMessageInfo } from "@opencode/client/promise"
 import type { QuietBlock } from "../session/model"
 import { buildQuietTurns, type QuietTurnKey, type QuietTurnsInput } from "./turns"
 
@@ -13,25 +13,30 @@ const strings: Record<QuietTurnKey, string> = {
 const t: QuietTurnsInput["t"] = (key, params) =>
   strings[key].replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(params?.[name] ?? ""))
 
-type Part = Record<string, unknown>
+type Part = { [key: string]: JsonValue }
 
-const text = (value: string): Part => ({ type: "text", text: value })
-const reasoning = (value: string): Part => ({ type: "reasoning", text: value })
+const text = (value: string) => ({ type: "text", text: value }) satisfies Part
 
-const tool = (id: string, name: string, input: Part, extra: Part = {}, ms = 1000): Part => ({
-  type: "tool",
-  id,
-  name,
-  time: { created: 1000, completed: 1000 + ms },
-  state: { status: "completed", input, content: [{ type: "text", text: "ok" }], ...extra },
-})
+const reasoning = (value: string) => ({ type: "reasoning", text: value }) satisfies Part
 
-const assistant = (id: string, content: Part[]) => ({ id, type: "assistant", content, time: { created: 1000 } })
-const user = (id: string, value: string) => ({ id, type: "user", text: value, time: { created: 1000 } })
+const tool = (id: string, name: string, input: Part, extra: Part = {}, ms = 1000) =>
+  ({
+    type: "tool",
+    id,
+    name,
+    time: { created: 1000, completed: 1000 + ms },
+    state: { status: "completed", input, content: [{ type: "text", text: "ok" }], ...extra },
+  }) satisfies Part
 
-function build(messages: unknown[], rest: Partial<QuietTurnsInput> = {}) {
+const assistant = (id: string, content: Part[]) =>
+  ({ id, type: "assistant", content, time: { created: 1000 } }) satisfies Part
+
+const user = (id: string, value: string) => ({ id, type: "user", text: value, time: { created: 1000 } }) satisfies Part
+
+function build(messages: Part[], rest: Partial<QuietTurnsInput> = {}) {
   return buildQuietTurns({
-    messages: messages as unknown as SessionMessageInfo[],
+    // SAFETY: the fixtures carry exactly the fields the mapper reads from each message.
+    messages: messages as SessionMessageInfo[],
     expanded: new Set(),
     onToggle: () => {},
     working: false,
@@ -42,13 +47,17 @@ function build(messages: unknown[], rest: Partial<QuietTurnsInput> = {}) {
 
 function blocksOf(turns: ReturnType<typeof build>, index = 0) {
   const turn = turns[index]
+
   if (turn?.type !== "assistant") throw new Error("not an assistant turn")
+
   return turn.blocks
 }
 
 function actionsOf(blocks: readonly QuietBlock[]) {
   const block = blocks.find((item) => item.type === "actions")
+
   if (block?.type !== "actions") throw new Error("no actions block")
+
   return block
 }
 
@@ -63,6 +72,7 @@ describe("buildQuietTurns", () => {
       user("u2", "   "),
       assistant("a1", [text("Wait for `onClosed` first, then ``start``.")]),
     ])
+
     expect(turns).toEqual([
       { type: "user", id: "u1", text: "fix it" },
       {
@@ -80,6 +90,7 @@ describe("buildQuietTurns", () => {
       assistant("a0", [reasoning("hmm")]),
       assistant("a1", [reasoning("hmm"), text("Done.")]),
     ])
+
     expect(turns).toEqual([{ type: "assistant", id: "a1", blocks: [{ type: "text", segments: ["Done."] }] }])
   })
 
@@ -106,9 +117,11 @@ describe("buildQuietTurns", () => {
 
   test("expanded group shows the count and the total seconds, and toggles by the first tool id", () => {
     const toggled: string[] = []
+
     const group = actionsOf(
       blocksOf(build([three], { expanded: new Set(["t1"]), onToggle: (id) => toggled.push(id) })),
     )
+
     expect(group.open).toBe(true)
     expect(group.label).toBe("3 actions · 9 s")
     group.onToggle?.()
@@ -123,6 +136,7 @@ describe("buildQuietTurns", () => {
       time: { created: 1 },
       state: { status: "running", input: { path: "a.ts" }, metadata: {} },
     }
+
     const message = assistant("a1", [running])
     expect(actionsOf(blocksOf(build([message]))).label).toBe("1 actions")
     expect(actionsOf(blocksOf(build([message], { expanded: new Set(["r1"]) }))).label).toBe("1 actions")
@@ -140,6 +154,7 @@ describe("buildQuietTurns", () => {
       oldString: "a\nb\nc\nd\nold1\nold2\ne\nf\ng",
       newString: "a\nb\nc\nd\nnew1\nnew2\nnew3\ne\nf\ng",
     })
+
     const blocks = blocksOf(build([assistant("a1", [edit])]))
     expect(blocks).toHaveLength(2)
     expect(actionsOf(blocks).rows).toEqual([
@@ -176,12 +191,14 @@ describe("buildQuietTurns", () => {
       " five",
       "\\ No newline at end of file",
     ].join("\n")
+
     const edit = tool(
       "t1",
       "patch",
       {},
       { metadata: { files: [{ file: "x.ts", patch, additions: 1, deletions: 1, status: "modified" }] } },
     )
+
     const blocks = blocksOf(build([assistant("a1", [edit])]))
     expect(actionsOf(blocks).rows[0].detail).toEqual(["x.ts ", { text: "+1", tone: "accent" }, " ", { text: "−1", tone: "del" }])
     expect(blocks[1]).toEqual({
@@ -201,6 +218,7 @@ describe("buildQuietTurns", () => {
     const blocks = blocksOf(build([assistant("a1", [tool("t1", "write", { path: "new.txt", content })])]))
     expect(actionsOf(blocks).rows[0].detail).toEqual(["new.txt ", { text: "+100", tone: "accent" }])
     const diff = blocks[1]
+
     if (diff.type !== "diff") throw new Error("no diff")
     expect(diff.lines).toHaveLength(40)
     expect(diff.lines.every((line) => line.kind === "add")).toBe(true)
@@ -214,6 +232,7 @@ describe("buildQuietTurns", () => {
       time: { created: 1 },
       state: { status: "running", input: { path: "a/b.ts", oldString: "x", newString: "y" }, metadata: {} },
     }
+
     const blocks = blocksOf(build([assistant("a1", [running])]))
     expect(blocks).toHaveLength(1)
     expect(actionsOf(blocks).rows[0].label).toBe("edit")
@@ -227,6 +246,7 @@ describe("buildQuietTurns", () => {
       time: { created: 1 },
       state: { status: "streaming", input: '{"command":"ls -la"}' },
     }
+
     expect(actionsOf(blocksOf(build([assistant("a1", [streaming])]))).rows).toEqual([
       { label: "run", detail: ["ls -la"] },
     ])
@@ -236,15 +256,18 @@ describe("buildQuietTurns", () => {
 
   test("a shell tool with output gives a shell block with its status and the last 40 lines", () => {
     const output = Array.from({ length: 60 }, (_, i) => `out ${i}`).join("\n")
+
     const run = tool(
       "t1",
       "shell",
       { command: "flutter test test/vpn/\nsecond line" },
       { content: [{ type: "text", text: output }], metadata: { exit: 0 } },
     )
+
     const blocks = blocksOf(build([assistant("a1", [run])]))
     expect(actionsOf(blocks).rows).toEqual([{ label: "run", detail: ["flutter test test/vpn/"] }])
     const shell = blocks[1]
+
     if (shell.type !== "shell") throw new Error("no shell block")
     expect(shell.command).toBe("flutter test test/vpn/\nsecond line")
     expect(shell.status).toBe("exit 0")
@@ -259,7 +282,7 @@ describe("buildQuietTurns", () => {
     const blocks = blocksOf(build([assistant("a1", [run])]))
     expect(blocks).toHaveLength(1)
     const [detail] = actionsOf(blocks).rows[0].detail
-    expect(typeof detail === "string" && detail.length).toBe(80)
+    expect(detail).toHaveLength(80)
   })
 
   test("web, agent and unknown tools", () => {
@@ -276,6 +299,7 @@ describe("buildQuietTurns", () => {
         ]),
       ),
     ).rows
+
     expect(rows).toEqual([
       { label: "web", detail: ["https://example.com"] },
       { label: "web", detail: ["bun test"] },
@@ -296,9 +320,10 @@ describe("buildQuietTurns", () => {
         ]),
       ]),
     )
+
     expect(blocks.map((block) => block.type)).toEqual(["actions", "text", "actions"])
     expect(blocks.map((block) => (block.type === "actions" ? block.rows.length : 0))).toEqual([1, 0, 2])
-    expect((blocks[2] as { label: string }).label).toBe("Now the fix · 2 actions")
+    expect(actionsOf(blocks.slice(2)).label).toBe("Now the fix · 2 actions")
   })
 
   test("a shell message becomes an assistant turn with a shell block", () => {
@@ -314,6 +339,7 @@ describe("buildQuietTurns", () => {
         time: { created: 1 },
       },
     ])
+
     expect(turns).toEqual([
       {
         type: "assistant",
@@ -328,6 +354,7 @@ describe("buildQuietTurns", () => {
       type: "approval",
       model: { title: "Run a command", primary: { label: "Allow once" } },
     }
+
     const appended = build([user("u1", "hi"), assistant("a1", [text("Sure.")])], { tail: [approval] })
     expect(appended).toHaveLength(2)
     expect(blocksOf(appended, 1).map((block) => block.type)).toEqual(["text", "approval"])
@@ -343,5 +370,25 @@ describe("buildQuietTurns", () => {
     const turns = build([assistant("a1", [text("Done.")])], { working: false })
     expect(blocksOf(turns).map((block) => block.type)).toEqual(["text"])
     expect(build([assistant("a1", [text("Done.")])], { working: true, tail: [] })).toEqual(turns)
+  })
+})
+
+describe("replies that use markdown", () => {
+  test("paragraphs become blocks, bold marks go and list items get a bullet", () => {
+    const turns = build([
+      {
+        id: "msg_1",
+        type: "assistant",
+        agent: "build",
+        model: { id: "m", providerID: "p" },
+        content: [{ type: "text", text: "Updated the label to **Running checks**.\n\n- 1 test passed\n- 0 tests failed" }],
+        time: { created: 1 },
+      },
+    ])
+
+    const blocks = turns[0].type === "assistant" ? turns[0].blocks : []
+    expect(blocks.length).toBe(2)
+    expect(blocks[0]).toEqual({ type: "text", segments: ["Updated the label to Running checks."] })
+    expect(blocks[1]).toEqual({ type: "text", segments: ["• 1 test passed\n• 0 tests failed"] })
   })
 })

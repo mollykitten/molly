@@ -1,0 +1,83 @@
+import { Option, Schema } from "effect"
+import type { PermissionRequest } from "@opencode/client/promise"
+import { approvalRequest } from "@/session/requests/approval-request"
+import type { QuietApprovalModel } from "../session/model"
+
+const decodeToolInput = Schema.decodeUnknownOption(Schema.Record(Schema.String, Schema.Unknown))
+
+const isString = Schema.is(Schema.String)
+
+type Translate = (key: string, params?: Record<string, string | number>) => string
+
+/** What the user approves: a shell command as itself, anything else as its arguments, then the resources. */
+export function permissionSubject(request: Pick<PermissionRequest, "action" | "resources" | "metadata">) {
+  const input = Option.match(decodeToolInput(request.metadata?.input), {
+    onNone: () => ({}),
+    onSome: (value) => value,
+  })
+
+  const command = "command" in input && isString(input.command) ? input.command : undefined
+
+  if (command) return command
+
+  const lines = Object.entries(input).map(([key, item]) => `${key}: ${isString(item) ? item : JSON.stringify(item)}`)
+
+  return [...lines, ...request.resources].join("\n") || request.action
+}
+
+/**
+ * The inline approval card of the Quiet conversation for a permission request: the same request, subject and answers
+ * as the dock's unified card (which kind it is comes from `approvalRequest`), in the mockup's layout.
+ */
+export function quietApproval(input: {
+  request: PermissionRequest
+  t: Translate
+  decide: (response: "once" | "always" | "reject") => void
+}): QuietApprovalModel {
+  const { request, t } = input
+  const subject = permissionSubject(request)
+  const scope = request.resources[0] ?? request.action
+
+  const card = approvalRequest(request, { subject, scope, message: request.message })
+
+  const once = { label: t("ui.permission.allowOnce"), onSelect: () => input.decide("once") }
+  const always = { label: t("ui.approval.action.always", { scope }), onSelect: () => input.decide("always") }
+  const deny = { label: t("ui.permission.deny"), onSelect: () => input.decide("reject") }
+
+  if (card.type === "sandbox-escape") {
+    return {
+      title: t("ui.approval.kind.sandbox"),
+      meta: card.source,
+      command: card.command,
+      hint: [t("ui.approval.reason.escape"), card.agentReason && t("ui.approval.agentSays", { reason: card.agentReason })]
+        .filter(Boolean)
+        .join(" "),
+      primary: { label: t("ui.approval.action.runOutside"), onSelect: () => input.decide("once") },
+      deny,
+    }
+  }
+
+  if (card.type === "risky") {
+    return {
+      title: t("ui.approval.kind.risky"),
+      meta: card.source,
+      command: card.command,
+      hint: card.reason,
+      primary: once,
+      deny,
+      risky: true,
+    }
+  }
+
+  const shell = request.action === "bash" || request.action === "shell"
+
+  return {
+    title: shell ? t("ui.approval.kind.command") : t("ui.approval.kind.permission"),
+    meta: card.type === "permission" ? card.source : undefined,
+    command: subject,
+    hint: card.type === "permission" ? card.message : undefined,
+    primary: once,
+    secondary: always,
+    deny,
+  }
+}

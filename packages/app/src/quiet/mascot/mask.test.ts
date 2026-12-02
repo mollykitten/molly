@@ -1,18 +1,25 @@
 import { describe, expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
+import { Schema } from "effect"
 import { MASCOT_METRICS, flicker, mascotBox, mascotGlyphs, mascotMask, mascotText } from "./mask"
 
 // Reference: the `<pre>` of the mockup, measured in Chrome by quiet-fidelity/capture-mockups.mjs.
-const reference = JSON.parse(
-  readFileSync(new URL("../../../quiet-fidelity/reference/home.dark.json", import.meta.url), "utf8"),
-).boxes.mascot as { w: number; h: number }
+const decodeReference = Schema.decodeUnknownSync(
+  Schema.Struct({ boxes: Schema.Struct({ mascot: Schema.Struct({ w: Schema.Number, h: Schema.Number }) }) }),
+)
+
+const reference = decodeReference(
+  JSON.parse(readFileSync(new URL("../../../quiet-fidelity/reference/home.dark.json", import.meta.url), "utf8")),
+).boxes.mascot
 
 function seeded(seed: number) {
   let a = seed
+
   return () => {
     a = (a + 0x6d2b79f5) | 0
     let t = Math.imul(a ^ (a >>> 15), 1 | a)
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
 }

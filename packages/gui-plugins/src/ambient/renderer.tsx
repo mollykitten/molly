@@ -1,5 +1,5 @@
-import { createEffect, onCleanup, Show } from "solid-js"
-import { SettingsPage, Slot, Style, type Plugin } from "@opencode/plugin/gui"
+import { onCleanup, Show } from "solid-js"
+import { createKeyed, SettingsPage, Slot, Style, type Plugin } from "@opencode/plugin/gui"
 import { AppearancePage } from "./appearance"
 import styles from "./ambient.css?inline"
 import { FieldCanvas } from "./canvas"
@@ -25,13 +25,14 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
   ctx.add(Slot, {
     at: "window.bottom",
     render: () => {
-      createEffect(() =>
-        document.documentElement.style.setProperty(
-          "--q-accent",
-          AsciiField.readableAccent(ctx.stores.look.value.accent, ctx.appearance.mode()),
-        ),
+      // One run per resolved color: it sets the property and ends, removing it, when the accent or the scheme changes.
+      createKeyed(
+        () => AsciiField.readableAccent(ctx.stores.look.value.accent, ctx.appearance.mode()),
+        (accent) => {
+          document.documentElement.style.setProperty("--q-accent", accent)
+          onCleanup(() => document.documentElement.style.removeProperty("--q-accent"))
+        },
       )
-      onCleanup(() => document.documentElement.style.removeProperty("--q-accent"))
 
       return null
     },

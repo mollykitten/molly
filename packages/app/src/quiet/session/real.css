@@ -1,0 +1,51 @@
+/* The real session screen inside the Quiet shell: upstream's panes and composer region, dressed as the mockup.
+ * Everything here is scoped to `.q-root`, so it applies only while the Quiet shell is on. */
+
+/* The shell owns the page's edges; upstream's insets and frame go. */
+.q-root {
+  --shell-inline-inset: 0px;
+  --shell-top-inset: 0px;
+  --shell-bottom-inset: 0px;
+}
+
+.q-root [data-slot="session-chat-panel"] > div:first-child {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* The composer region sits in the flow under the conversation, in the column's width. */
+.q-session-composer [data-component="session-composer-dock"] {
+  padding-bottom: 0;
+}
+
+.q-session-composer [data-component="session-composer-dock"] > div {
+  padding-inline: 0;
+  max-width: none;
+}
+
+/* The permission request is the inline card of the conversation; the dock's copy would double it. */
+.q-session-composer [data-component="session-composer-dock"] [data-component="approval-card"] {
+  display: none;
+}
+
+/* The side region is the inspector's card. */
+.q-root [data-slot="session-side-panel-presence"] {
+  padding: 4px 12px 12px 0;
+}
+
+.q-root #review-panel {
+  border-radius: 18px;
+  background: var(--panel-2);
+  border: 1px solid var(--line-3);
+  box-shadow: none;
+}
+
+.q-root #review-panel .q-inspector {
+  width: auto;
+  flex: 1 1 auto;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}

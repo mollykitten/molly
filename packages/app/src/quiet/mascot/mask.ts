@@ -66,14 +66,18 @@ export function mascotMask(): Cell[][] {
       const head = ell(px, py, cx, 92, 56, 46)
       const earL = tri(px, py, [cx - 52, 78], [cx - 44, 14], [cx - 12, 52])
       const earR = tri(px, py, [cx + 52, 78], [cx + 44, 14], [cx + 12, 52])
+
       const tail =
         cap(px, py, [cx + 40, 262], [cx + 92, 238], 10) < 0 ||
         cap(px, py, [cx + 92, 236], [cx + 104, 186], 9) < 0 ||
         cap(px, py, [cx + 104, 186], [cx + 96, 158], 8) < 0
 
       if (body || head || earL || earR || tail) v = 1
+
       if (ell(px, py, cx - 22, 92, 9, 8) || ell(px, py, cx + 22, 92, 9, 8)) v = 0 // eyes
+
       if (body && Math.abs(px - cx) < 4 && py > 236) v = 0 // gap between the front paws
+
       if (head && ell(px, py, cx, 112, 6, 6)) v = 2 // nose, dimmer
 
       row.push(v)
@@ -97,12 +101,20 @@ export function flicker(glyphs: number[][], random: () => number = Math.random) 
   for (const row of glyphs) for (let i = 0; i < row.length; i++) if (random() < 0.08) row[i] = (random() * GLYPHS.length) | 0
 }
 
+function cellChar(cell: number, glyph: number) {
+  if (cell === 1) return GLYPHS[glyph]
+
+  if (cell === 2) return "·"
+
+  return " "
+}
+
 /** The `<pre>` text: trailing spaces of every row are cut, as in the mockup. */
 export function mascotText(glyphs: number[][]) {
   return mascotMask()
     .map((row, r) =>
       row
-        .map((v, c) => (v === 1 ? GLYPHS[glyphs[r][c]] : v === 2 ? "·" : " "))
+        .map((v, c) => cellChar(v, glyphs[r][c]))
         .join("")
         .replace(/\s+$/, ""),
     )

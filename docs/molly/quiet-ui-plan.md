@@ -220,6 +220,60 @@ Still sample-only (development flag), because the backend has no data to give:
 - **Plan, context meter, "Run again".** No todos, token or cost data and no check runner in the plugin API.
 - **Learn: Edit.** The learner has no edit operation.
 
+## Round 4: a molly-owned shell, measured against the mockups
+
+PR #1 restyled upstream's components by scoped CSS and compared them to the artboards by eye; the shell (top tabs, no
+sidebar, no rail), the composer, the tool calls and the type did not match. Round 4 replaces that for the four
+designed screens with molly's own components built from the mockups' markup and CSS values, and measures them.
+
+**Components** (`app/src/quiet/`, presentational, fed by view models):
+
+- `shell/`: `QuietShell` (top bar, navigation in four variants: home with Projects and Recent, sessions by project, the
+  icon rail of the focus screen, the settings list), tokens of the mockups (`tokens.css`), `QuietMain` (the real
+  adapter), a layout context through which a page publishes its top bar and screen.
+- `mascot/`: `mascotMask()` and `mascot()` ported line for line; fixed cell metrics (JetBrains Mono 11px, 13px line
+  height, no letter spacing, no ligatures). The rendered box is 231 x 286, the artboard's, to the pixel.
+- `session/`: the conversation (`QuietTimeline`: bubbles, collapsed tool-call summaries "<summary> · N actions", diff,
+  shell and inline approval cards), `QuietSessionBody` (column and composer), `QuietSessionPanel` (the adapter).
+- `adapter/`: pure mappers (`turns.ts` messages to turns, `approval.ts` permission request to the card) and
+  `nav.ts` (the session inbox to the navigation).
+- The inspector view lives in its plugin: `gui-plugins/src/inspector/quiet/` (view, view model, `map.ts` from the
+  plugin's real data), exported as `@opencode/gui-plugins/inspector/quiet`.
+- The start screen is `new-session/quiet/` (`QuietHome`, `QuietNewSession`); the real composer sits in the Quiet card.
+
+**Measurement** (`app/quiet-fidelity/`, see its README): the artboards are rendered in Chrome through the canvas
+runtime, both themes, reduced motion, seeded `Math.random`; the same states of the app (Lab pages with the mockups'
+sample content: `quiet/shell.lab.tsx`, `gui-plugins/src/ambient/appearance.lab.tsx`) are measured; every key box
+(`data-quiet="<key>"`) must be within 4px in x, y, width and height. `real.mjs` checks the real route tree in the
+running desktop app. Windows are 1440 wide; 06, 07 and 09 are taller than 900 and scroll as documents on the canvas, so
+they are measured in a window as tall as the artboard's document (1080, 1105, 997).
+
+**Upstream switch points** (all gated on `useQuietActive()`: the Quiet theme and a window wider than 767px):
+
+| File | Change |
+| --- | --- |
+| `shell/shell.tsx` | `MainShell` renders `QuietMain` for the home, draft and session routes; upstream's titlebar stays mounted out of sight (it owns the tab state and the tab commands) and the upstream row is not mounted |
+| `new-session/view.tsx` | `NewSessionView` picks `QuietNewSession`; `NewSessionLocation` is exported for the Lab; PR #1's inline quiet branches are gone |
+| `home/route.tsx` | in Quiet, `/` opens a new draft in the last project (`QuietHomeRedirect`); upstream's home shows only on a first start with no project |
+| `session/screen.tsx` | `sessionPanelContent` picks `QuietSessionPanel`; the side region, panes and composer region stay upstream's |
+| `composer/composer.tsx`, `composer/editor/editor.tsx` | one slot, `leadControl`, first among the toolbar controls (the project chip of the start screen) |
+| `runtime/i18n/en.ts` | `quiet.*` keys, English only |
+| `gui-plugins/package.json` | export `./inspector/quiet` |
+
+**Known gaps and decisions**
+
+- Settings (09): the Appearance block lays out as the artboard and its copy follows it; the Quiet settings list and header
+  exist as components and fixtures, but the real settings route and the settings window keep upstream's chrome.
+- The sidebar has one width per screen (264, 238, 60, 220) instead of the artboards' content-sized flex (which differs
+  between screens only by the width of their longest title).
+- Kanban (08) is not built; its segment button is inert and says so.
+- While a permission request is pending, upstream hides the composer (`blocked`); the inline card is the last thing in the column.
+- The live background is still off by default; the mockups show it on. A decision for the owner.
+- Plan, Checks and the context meter of the inspector have no real source yet (see Round 3).
+- Replies are shown as plain paragraphs: bold marks and list bullets are normalized, other markdown is not rendered.
+- The `session.header` plugin slot fills the status area of the session top bar; the sandbox and judge marks keep the
+  inspector plugin's markup there, not the mockup's.
+
 ## Upstream files this branch edits
 
 28 text files and the icon set (56 binary files under `packages/desktop/icons/`, replaced by the generator). Everything

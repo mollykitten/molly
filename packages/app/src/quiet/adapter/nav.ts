@@ -17,6 +17,49 @@ const waiting = (entry: InboxEntry) => entry.status === "approval" || entry.stat
 const title = (entry: InboxEntry) => entry.session.title?.trim() || "Untitled"
 
 /**
+ * Opens a draft in the given project (`server\nworktree`), the last one used, or the first there is. `target` is the
+ * reactive part, so a caller can wait for the projects to load; calling the function returns whether it opened one.
+ */
+export function createNewDraft() {
+  const global = useGlobal()
+  const servers = useServers()
+  const tabs = useTabs()
+  const layout = useLayout()
+
+  const target = (projectKey?: string) => {
+    const selection = layout.home.selection()
+
+    const conn =
+      servers.visible.find((item) => ServerConnection.key(item) === (projectKey?.split("\n")[0] ?? selection.server)) ??
+      servers.visible[0]
+
+    const projects = conn ? global.serverCtx(ServerConnection.key(conn))?.projects : undefined
+    const directory = projectKey?.split("\n")[1] ?? selection.directory
+
+    const project =
+      projects?.list().find((item) => item.worktree === directory) ?? projects?.last() ?? projects?.list()[0]
+
+    if (!conn || !project) return undefined
+
+    return { server: ServerConnection.key(conn), directory: project.worktree }
+  }
+
+  const open = (found: { server: ServerConnection.Key; directory: string }) =>
+    void tabs.newDraft({ ...found, draftID: uuid() }, "")
+
+  return Object.assign(
+    (projectKey?: string) => {
+      const found = target(projectKey)
+
+      if (found) open(found)
+
+      return !!found
+    },
+    { target, open },
+  )
+}
+
+/**
  * The navigation of the Quiet shell on real data: the projects with their session counts, the newest sessions, and the
  * sessions grouped by project with a mark on the open one and on those that wait for an answer. Built from the same
  * inbox the rest of the app lists sessions from.
@@ -64,11 +107,13 @@ export function createQuietNav() {
 
     for (const entry of entries()) {
       const key = `${entry.server}\n${entry.session.projectID}`
+
       const group = byProject.get(key) ?? {
         key,
         name: displayName(global.serverCtx(entry.server)?.projects.forSession(entry.session) ?? { worktree: entry.session.location.directory }),
         sessions: [],
       }
+
       group.sessions.push(entry)
       byProject.set(key, group)
     }
@@ -87,23 +132,7 @@ export function createQuietNav() {
     }
   })
 
-  /** A new draft in the project the last one was in, or the first project there is. */
-  const newDraft = (projectKey?: string) => {
-    const selection = layout.home.selection()
-    const conn =
-      servers.visible.find((item) => ServerConnection.key(item) === (projectKey?.split("\n")[0] ?? selection.server)) ??
-      servers.visible[0]
-    const projects = conn ? global.serverCtx(ServerConnection.key(conn))?.projects : undefined
-    const directory = projectKey?.split("\n")[1] ?? selection.directory
-    const project =
-      projects?.list().find((item) => item.worktree === directory) ?? projects?.last() ?? projects?.list()[0]
-
-    if (!conn || !project) return false
-
-    void tabs.newDraft({ server: ServerConnection.key(conn), directory: project.worktree, draftID: uuid() }, "")
-
-    return true
-  }
+  const newDraft = createNewDraft()
 
   const actions = (settings: (key: string) => void): QuietNavActions => ({
     newSession: () => void newDraft(),

@@ -1,11 +1,16 @@
-import { createSignal, Show } from "solid-js"
+import { Predicate } from "effect"
+import { createMemo, createSignal, Show } from "solid-js"
 import { createStore } from "solid-js/store"
-import { QuietInspector } from "@opencode/gui-plugins/inspector/quiet"
+import type { SessionMessageInfo } from "@opencode/client/promise"
+import { QuietInspector, quietInspectorStyles } from "@opencode/gui-plugins/inspector/quiet"
 import { Composer } from "@/composer/composer"
 import { createComposerEditor } from "@/composer/editor/interaction"
 import type { ComposerPersistedState } from "@/composer/types"
 import { DialogLabRuntime, LAB_DIRECTORY, LAB_PROJECTS, LAB_SERVER } from "@/lab/dialog-runtime"
 import { QuietNewSession } from "@/new-session/quiet/screen"
+import { activePermissionRequest, editThenTestDocument, permissionPendingDocument } from "@opencode/session-ui/lab"
+import { quietApproval } from "./adapter/approval"
+import { buildQuietTurns, type QuietTurnKey } from "./adapter/turns"
 import { createPromptProjectController } from "@/new-session/project/selector"
 import { createNewSessionWorkspaceController } from "@/new-session/workspace/controller"
 import { NewSessionLocation } from "@/new-session/view"
@@ -174,9 +179,89 @@ export const Inspector = {
             inspector: true,
           }}
           nav={{ type: "rail" }}
-          aside={<QuietInspector model={inspector} label="Session inspector" />}
+          aside={
+            <>
+              <style>{quietInspectorStyles}</style>
+              <QuietInspector model={inspector} label="Session inspector" />
+            </>
+          }
         >
           <SessionLab focus />
+        </Frame>
+      </LocationProvider>
+    </DialogLabRuntime>
+  ),
+}
+
+// Real message shapes (the session UI's own fixtures) through the same mappers the session screen uses.
+function RealMessagesLab(props: { document: { messages: readonly SessionMessageInfo[] }; permission?: boolean }) {
+  const language = useLanguage()
+  const composer = useLabComposer(language.t("quiet.session.placeholder"))
+  const [open, setOpen] = createSignal<ReadonlySet<string>>(new Set())
+
+  const t = (key: QuietTurnKey, params?: Record<string, string | number>) => {
+    if (key === "quiet.reply.waiting") return language.t(key, params)
+
+    const count = params?.count
+
+    return language.plural(key, Predicate.isNumber(count) ? count : 0, params)
+  }
+
+  // SAFETY: `quietApproval` passes only literal dictionary keys (`ui.permission.*`, `ui.approval.*`).
+  const translate = (key: string, params?: Record<string, string | number>) =>
+    language.t(key as Parameters<typeof language.t>[0], params)
+
+  const turns = createMemo(() =>
+    buildQuietTurns({
+      messages: props.document.messages,
+      expanded: open(),
+      onToggle: (id) => setOpen((current) => new Set(current.has(id) ? [...current].filter((x) => x !== id) : [...current, id])),
+      tail: props.permission
+        ? [
+            {
+              type: "approval",
+              model: quietApproval({
+                request: activePermissionRequest,
+                t: translate,
+                decide() {},
+              }),
+            },
+          ]
+        : [],
+      working: false,
+      t,
+    }),
+  )
+
+  return <QuietSessionBody turns={turns()} composer={<Composer model={composer} />} />
+}
+
+export const RealEditAndTest = {
+  render: () => (
+    <DialogLabRuntime>
+      <LocationProvider directory={LAB_DIRECTORY}>
+        <Frame
+          screen="session"
+          topbar={{ type: "session", title: "Update active Session status", project: "opencode", sandbox: false, checks: "none", mode: "chat", inspector: false }}
+          nav={sessionNav}
+        >
+          <RealMessagesLab document={editThenTestDocument} />
+        </Frame>
+      </LocationProvider>
+    </DialogLabRuntime>
+  ),
+}
+
+export const RealPermission = {
+  render: () => (
+    <DialogLabRuntime>
+      <LocationProvider directory={LAB_DIRECTORY}>
+        <Frame
+          screen="session"
+          topbar={{ type: "session", title: "Update active Session status", project: "opencode", sandbox: false, checks: "none", mode: "chat", inspector: false }}
+          nav={sessionNav}
+        >
+          <RealMessagesLab document={permissionPendingDocument} permission />
         </Frame>
       </LocationProvider>
     </DialogLabRuntime>

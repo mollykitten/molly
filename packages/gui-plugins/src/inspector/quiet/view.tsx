@@ -1,6 +1,5 @@
-import { For, Show, type JSX } from "solid-js"
+import { For, Show, type Component, type JSX } from "solid-js"
 import type { QuietInspectorModel } from "./model"
-import "./view.css"
 
 // The stroke icons of the mockups (24 grid). Local copies: this view lives in a plugin and cannot import the app's.
 const Svg = (props: { size: number; width?: number; children: JSX.Element }) => (
@@ -49,8 +48,16 @@ function Tick(props: { done: boolean; label: string }) {
   )
 }
 
-const stateIcon = (state: "waiting" | "done" | "idle") =>
-  state === "waiting" ? <CircleDot size={14} /> : state === "done" ? <CircleCheck size={14} /> : <Circle size={14} />
+const STATE_ICON = { waiting: CircleDot, done: CircleCheck, idle: Circle } satisfies Record<
+  "waiting" | "done" | "idle",
+  Component<{ size: number }>
+>
+
+const stateIcon = (state: keyof typeof STATE_ICON) => {
+  const Icon = STATE_ICON[state]
+
+  return <Icon size={14} />
+}
 
 const link = (action: { label: string; onSelect?: () => void }) => (
   <a

@@ -147,6 +147,7 @@ function MainShell(props: ParentProps) {
   const mobile = createMediaQuery("(max-width: 767px)")
   const quietTheme = useQuietActive()
   const layout = useLayout()
+
   // molly: the Quiet shell takes the screens the mockups design; every other route keeps upstream's chrome.
   const quiet = () => {
     if (!quietTheme()) return false
