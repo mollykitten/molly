@@ -11,7 +11,7 @@ From this commit on, molly is the source of truth: fix things here, not in `kitt
 | `canvas/scripts/build-viewer.mjs`, `dev-server.mjs` | `scripts/` | Names only. |
 | `canvas/plugin/instance.js` | `plugin/index.js` | The host-independent half: init, check, comments, resolve, view, the auto-check, the panel target. Dropped: publishing, the `kitten` CLI, the in-app browser opener, registry restore after a reload. |
 | `canvas/fixtures/spring-menu`, `canvas/examples/` | same paths | Copied as is. |
-| `canvas/test/*` | `test/*` | The tests that need no part of the old plugin, ported to `bun test`. |
+| `canvas/test/*` | `test/*` | Ported to `bun test`, expectations in English: format, lint, html, support, build-viewer, live server, registry, the viewer (jsdom) and the hardening and repeat-font suites, which now run against `canvas/plugin/instance.js` through `test/fixtures-plugin/instance-harness.js`. Not ported: the old plugin's own tests (`plugin`, `opener`, `kitten`, `dev-server`) and the publishing and hosted-comment cases of `hardening`. Two `fs.watch` cases of `hardening` run under node only. |
 | `skill/SKILL.md` | `skill/kitten-design/SKILL.md` | Rewritten for Molly Design: `design_*` tools, no publishing, no hosted comments, no verbatim references. |
 | `skill/references/{taste,canvas-index}.md`, `skill/examples/` | `skill/kitten-design/...` | The user's own words and artwork. |
 

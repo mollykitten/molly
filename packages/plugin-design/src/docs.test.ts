@@ -20,6 +20,10 @@ describe("design_reference", () => {
     for (const name of named) expect(Docs.names as readonly string[]).toContain(name)
   })
 
+  test("the skill body carries no frontmatter", () => {
+    expect(DesignSkill.content.startsWith("# Molly Design")).toBe(true)
+  })
+
   test("the skill does not point at the reference pages that are not bundled", () => {
     expect(DesignSkill.content).not.toMatch(/references\/(format|craft|print|diagrams|view-state|questions|shaders|brand-)/)
     expect(DesignSkill.content).not.toMatch(/canvas_(init|check|publish)/)
