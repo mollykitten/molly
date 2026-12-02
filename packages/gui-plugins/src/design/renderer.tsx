@@ -1,4 +1,4 @@
-import { createSignal, lazy, onCleanup, Suspense } from "solid-js"
+import { createEffect, createSignal, lazy, onCleanup, Suspense } from "solid-js"
 import { Design } from "@opencode/plugin-design/rpc"
 import { Command, createKeyed, MenuItem, Panel, type MountedSession, type PanelTab, type Plugin } from "@opencode/plugin/gui"
 import { onIdle } from "@opencode/plugin/gui/builtin"
@@ -42,6 +42,15 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
   const show = (session: MountedSession | undefined) => {
     if (session) ctx.layout.open(key, session, { tab: "select" })
   }
+
+  // Choosing the Design agent opens the tab, once per session in this run: a tab the user then closes stays closed.
+  const greeted = new Set<string>()
+  createEffect(() => {
+    const session = ctx.sessions.current()
+    if (!session || ctx.screen.current()?.composer.agent() !== "design" || greeted.has(session.key) || ctx.layout.narrow()) return
+    greeted.add(session.key)
+    show(session)
+  })
 
   // The agent started or took over a canvas in a session: show the tab there, and make an open tab follow it.
   createKeyed(
