@@ -50,7 +50,7 @@ write-protected inside the sandbox, as are the worktree's `.opencode/`, `opencod
 | | |
 |---|---|
 | Write | the session worktree, the temp dirs, `caches`, `writable`, and the git directories a linked worktree needs |
-| Not write | everything else, plus every `denyRead` path (a path nobody may read is not one a command may write), plus `$MOLLY_HOME/sandbox`, `<worktree>/.opencode`, `opencode.json(c)`, `.git/hooks`, `.git/config`, `commondir`/`gitdir`, the `.git` entry itself (it can't be renamed or replaced), the same files in sibling worktrees' admin directories (`<common>/worktrees/*`) and submodules (`<common>/modules/**`), `config` and `hooks` of any nested `.git` inside the worktree, and `denyWrite` (default: `~/.bun/bin`, `~/go/bin`, `~/.pub-cache/bin`, gradle init scripts: executables on `PATH` inside the writable caches) |
+| Not write | everything else, plus every `denyRead` path (a path nobody may read is not one a command may write), plus `$MOLLY_HOME/sandbox`, `<worktree>/.opencode`, `opencode.json(c)`, and git's attack surface: every `.git` entry (file or directory) in the worktree at any depth can't be **created, written, renamed or replaced**; `config`, `config.worktree` and `hooks` of every `.git`, of the shared git directory, of sibling worktrees (`<common>/worktrees/*`) and of submodules (`<common>/modules/**`) can't be written; the worktree root, `<common>/worktrees` and `<common>/modules` can't be renamed away or have an entry renamed in; plus `denyWrite` (default: `~/.bun/bin`, `~/go/bin`, `~/.pub-cache/bin`, gradle init scripts: executables on `PATH` inside the writable caches). **Not covered:** a repository built elsewhere (in `/tmp`) and moved into the worktree as a whole directory keeps its own `.git/config`, because Seatbelt sees the rename of the directory, not its contents (see Known gaps) |
 | Read | everything except `denyRead`, which includes the harness's own secrets (`opencode.db*` and `auth.json` in the data dir, all of `~/.local/state/opencode`: the service password and the process daemon's token, `~/.config/opencode/opencode.json`) and `$MOLLY_HOME/sandbox`. Worktrees and shell output under the data dir stay readable |
 | Network | on unless `network: false`; `network: false` also blocks loopback |
 | Not connect | Docker sockets, `SSH_AUTH_SOCK`, any unix socket under a `denyRead` directory (gpg-agent, ssh agents), Secretive, 1Password, and the keychain Mach service (`securityd`) |
@@ -235,6 +235,9 @@ What the sandbox does **not** stop. Read this before trusting it with an agent.
   from a sandboxed command. `scrubEnv` only cleans the command's own environment. Keep such secrets out of long-running
   processes' environment (credentials in the harness database or a file the sandbox denies, not `ANTHROPIC_API_KEY=` in
   the shell that starts it), and turn the network off for agents that don't need it so a read can't leave the machine.
+- **Relative file-tool paths after a `cd`.** The permission request doesn't carry the session's directory. The plugin
+  tracks the directory the `cd` tool moved to, per session, and judges a relative path from both there and the worktree
+  root; a path built in a way the plugin did not see (another `cd` route) is judged from the root only.
 - **Signals and the clipboard.** `kill -0 <pid>` and signals to other same-user processes, and `pbpaste`, are not blocked.
 - **Launching apps.** `open -a`, `open x.app`, `osascript` and AppleEvents go through LaunchServices, which starts the app
   *outside* the sandbox, where it can write anywhere. The classifier asks about these, but only the classifier does: a
@@ -243,6 +246,12 @@ What the sandbox does **not** stop. Read this before trusting it with an agent.
 - **The file tools are not sandboxed.** `edit`, `write`, `patch`, `read` and Code Mode's `Bun.write` run inside the core
   process. Only the upstream permission rules and this classifier (credential paths, `.opencode`, git hooks/config, home
   dotfiles, real paths through symlinks) guard them. An agent allowed to `edit` anywhere can edit anything the user can.
+- **A repository moved into the worktree.** `git init /tmp/x && git -C /tmp/x config core.fsmonitor '…' && mv /tmp/x
+  <worktree>/planted` succeeds: the rename is one operation on a directory, and its `.git/config` is not checked. A git
+  that later runs with its working directory inside `planted/` outside the sandbox (an IDE scanning for nested repositories,
+  you typing `git status` there) executes the fsmonitor. A plain `git status` in the worktree root only lists `planted/`
+  and does not trigger it. The profile can't close this and the sandbox can't delete `planted/.git`; treat unexpected new
+  directories in a worktree, and nested repositories in particular, as untrusted.
 - **Content the worktree carries out of the sandbox.** Anything a later, unsandboxed process executes from the worktree
   (`.husky`, `package.json` scripts, `Makefile`, `.vscode/tasks.json`, a `bin/` on `PATH`) is writable by a command.
   `.git/hooks`, `.git/config` and the `.git` entry are protected; those are not.
@@ -253,8 +262,12 @@ What the sandbox does **not** stop. Read this before trusting it with an agent.
   token in another tool's config dir) are readable, and with network on they can leave the machine. Turn the network off
   for agents that don't need it.
 - **Network is all or nothing**, no per-host allowlist. With network on, loopback services (including the opencode
-  server's own API) are reachable. The harness's password and the process daemon's token sit in unreadable files and
-  scrubbed variables, but other local services are not protected.
+  server's own API) are reachable. The harness's password and the process daemon's token sit in unreadable files and in
+  the command's own scrubbed environment, **but not in the server process's environment**: `OPENCODE_SERVER_PASSWORD` in
+  the environment of `opencode serve` is readable with `sysctl(KERN_PROCARGS2)` (see "Environment of other processes"),
+  and with network on and loopback reachable that is a way out of the sandbox. Run the harness in service mode (password
+  in `service.json`, which is denied) and turn the network off for agents that don't need it. Other local services are not
+  protected.
 - **The whole common git directory is writable** (a linked worktree shares it): `git branch -D`, `git gc --prune`,
   ref and object edits are possible for every worktree of the repository.
 - **Resource limits.** Nothing bounds CPU, memory, processes or disk: a fork bomb or a command that fills `/tmp` is

@@ -7,7 +7,7 @@ import { globMatch, load, resolve, strictest, type Config, type Mode, type Resol
 import { record, type Decision } from "./log.js"
 import { canonical, expandHome, isWithin, mollyHome } from "./paths.js"
 import { buildProfile, pathRegex } from "./profile.js"
-import { classifyHosts, classifyPaths, classifyShell, isGray, type RuleEnv, type Verdict } from "./rules.js"
+import { classifyHosts, classifyPaths, classifyShell, isGray, resolveLiteral, type RuleEnv, type Verdict } from "./rules.js"
 import { install, shellQuote } from "./wrapper.js"
 
 export interface ShellInvocation {
@@ -60,6 +60,9 @@ const TMP_DIRS = ["/tmp", "/private/tmp", "/var/tmp", "/private/var/tmp"]
 
 const effectRank = { allow: 0, ask: 1, deny: 2 } as const
 
+const stricter = (a: Verdict | undefined, b: Verdict | undefined) =>
+  !a ? b : !b ? a : effectRank[b.effect] > effectRank[a.effect] ? b : a
+
 export function createEngine(deps: Deps) {
   const env = deps.env ?? process.env
   const home = deps.home ?? os.homedir()
@@ -70,6 +73,9 @@ export function createEngine(deps: Deps) {
   const loadConfig = deps.config ?? (() => load(env, home))
 
   const calls = new Map<string, Call>()
+  /** The directory each session's `cd` tool moved to, for resolving relative file-tool paths the way the core does. */
+  const sessionCwd = new Map<string, string>()
+  const pendingCd = new Map<string, { sessionID: string; target: string | null }>()
   const escapes = new Map<string, number>()
   const logged = new Set<string>()
   const modelCache = new Map<string, Promise<Verdict | undefined>>()
@@ -80,6 +86,8 @@ export function createEngine(deps: Deps) {
   function purge() {
     const cutoff = now() - CALL_TTL_MS
     for (const [id, call] of calls) if (call.at < cutoff) calls.delete(id)
+    if (pendingCd.size > 500) pendingCd.clear()
+    if (sessionCwd.size > 1000) sessionCwd.clear()
     for (const [key, until] of escapes) if (until < now()) escapes.delete(key)
     if (logged.size > 2000) logged.clear()
     if (modelCache.size > 200) modelCache.clear()
@@ -145,6 +153,8 @@ export function createEngine(deps: Deps) {
       ...dirs.flatMap((dir) => [
         `^${pathRegex(dir)}/worktrees/[^/]+/(commondir|gitdir|config|config[.]worktree|hooks)(/|$)`,
         `^${pathRegex(dir)}/modules/.+/(config|config[.]worktree|hooks)(/|$)`,
+        // Nothing may be created or renamed in as a worktree or submodule entry.
+        `^${pathRegex(dir)}/(worktrees|modules)/[^/]+$`,
       ]),
       `^${pathRegex(root)}/(.*/)?[.]git/(config|config[.]worktree|hooks)(/|$)`,
       // Any `.git` entry, file or directory, at any depth: a gitfile (`gitdir: /tmp/x/.git`) redirects git to a
@@ -176,7 +186,16 @@ export function createEngine(deps: Deps) {
 
   /** Entries that may not be renamed, replaced or removed (not their contents): `.git` and `.opencode` themselves. */
   function protectedNodes(): string[] {
-    return [path.join(root, ".git"), path.join(root, ".opencode"), ...git()].map(canonical)
+    return [
+      // The worktree root itself: renaming it away and renaming another directory into its place swaps the whole tree.
+      root,
+      path.join(root, ".git"),
+      path.join(root, ".opencode"),
+      ...git(),
+      // The registries of linked worktrees and submodules: renaming them away and a planted copy in, with a
+      // `commondir` or config of the attacker's choosing, would run outside the sandbox.
+      ...git().flatMap((dir) => [path.join(dir, "worktrees"), path.join(dir, "modules")]),
+    ].map(canonical)
   }
 
   /** The harness's own state, wherever XDG points it. */
@@ -220,6 +239,11 @@ export function createEngine(deps: Deps) {
     /** `tool.execute.before`: remembers which session and agent run a shell command so later hooks can attribute it. */
     toolBefore(event: { tool: string; id: string; sessionID: string; agent: string; input: unknown }) {
       purge()
+      if (event.tool === "cd") {
+        const target = (event.input as { path?: unknown } | null)?.path
+        if (target === null || typeof target === "string") pendingCd.set(event.id, { sessionID: event.sessionID, target })
+        return
+      }
       if (event.tool !== "shell") return
       const input = event.input as { command?: unknown; workdir?: unknown } | null
       if (!input || typeof input.command !== "string") return
@@ -246,16 +270,6 @@ export function createEngine(deps: Deps) {
         : resolve(config, undefined, home)
       const owner = matches[0]
       if (settings.mode === "off") return
-      if (platform !== "darwin") {
-        // No backend here yet. Running the command anyway would look protected and not be, so refuse; `mode: "off"` is the
-        // explicit way to run unsandboxed (the classifier still applies).
-        refuse(
-          invocation,
-          `molly-sandbox has no sandbox backend for ${platform} yet, so it won't run this command. Set "mode": "off" in ${path.join(data, "sandbox", "config.json")} to run commands unsandboxed (the permission classifier still applies).`,
-          owner,
-        )
-        return
-      }
       if (owner && escapes.has(escapeKey(owner.sessionID, invocation.command))) {
         escapes.delete(escapeKey(owner.sessionID, invocation.command))
         log({
@@ -266,6 +280,16 @@ export function createEngine(deps: Deps) {
           sessionID: owner.sessionID,
           agent: owner.agent,
         })
+        return
+      }
+      if (platform !== "darwin") {
+        // No backend here yet. Running the command anyway would look protected and not be, so refuse; `mode: "off"` is the
+        // explicit way to run unsandboxed (the classifier still applies).
+        refuse(
+          invocation,
+          `molly-sandbox has no sandbox backend for ${platform} yet, so it won't run this command. Set "mode": "off" in ${path.join(data, "sandbox", "config.json")} to run commands unsandboxed (the permission classifier still applies).`,
+          owner,
+        )
         return
       }
       // A command on a remote machine runs there, where this host's sandbox does not apply. Trust the core when it says
@@ -292,7 +316,7 @@ export function createEngine(deps: Deps) {
           writable,
           denyRead: [...settings.denyRead, ...harnessPaths()],
           // A path nobody may read is not one a command may write either (`>> ~/.ssh/authorized_keys`).
-          denyWrite: [...protectedPaths(), ...projectConfig(), ...settings.denyWrite, ...settings.denyRead],
+          denyWrite: [...protectedPaths(), ...projectConfig(), ...settings.denyWrite, ...settings.denyRead, ...harnessPaths()],
           denyNodes: protectedNodes(),
           denyWriteRegex: gitRegexes(),
           network: settings.network,
@@ -301,6 +325,7 @@ export function createEngine(deps: Deps) {
           denySockets: [
             ...config.denySockets.map((item) => expandHome(item, home)),
             ...settings.denyRead,
+            ...harnessPaths(),
             ...[env.SSH_AUTH_SOCK, invocation.env.SSH_AUTH_SOCK].filter((item): item is string => !!item),
           ],
         })
@@ -333,6 +358,15 @@ export function createEngine(deps: Deps) {
       result?: { output?: unknown; content?: unknown; metadata?: unknown }
       error?: { message: string }
     }) {
+      const pending = pendingCd.get(event.id)
+      pendingCd.delete(event.id)
+      if (pending && event.tool === "cd" && event.status === "completed") {
+        const previous = sessionCwd.get(pending.sessionID) ?? root
+        const target = pending.target?.trim()
+        if (target === null || target === undefined || target === "") sessionCwd.delete(pending.sessionID)
+        // `host:/path` and `local:/path` name another environment: not a directory under this host's root.
+        else if (!/^[A-Za-z0-9._-]+:[\\/~]/.test(target)) sessionCwd.set(pending.sessionID, path.resolve(previous, expandHome(target, home)))
+      }
       const call = calls.get(event.id)
       calls.delete(event.id)
       if (event.tool !== "shell" || !call?.sandbox || event.status !== "completed" || !event.result) return
@@ -419,11 +453,33 @@ export function createEngine(deps: Deps) {
       if (event.action === "sandbox.escape")
         verdict = { effect: "ask", rule: "sandbox-escape", reason: "Running a command outside the sandbox needs the user's approval." }
       else if (event.action === "shell") verdict = classifyShell(raw, rules)
-      else if (event.action === "edit" || event.action === "read") verdict = classifyPaths(event.action, event.resources, rules)
-      else if (event.action === "webfetch") verdict = classifyHosts(event.resources, rules)
-      else if (event.action === "external_directory")
-        // grep, glob, list and read reach other directories through this request; the resource is `<dir>/*`.
-        verdict = classifyPaths("read", event.resources.map((resource) => resource.replace(/[\\/]?\*+$/, "") || "/"), rules)
+      else if (event.action === "edit" || event.action === "read") {
+        // A relative path resolves from the session's directory, which a `cd` tool call may have moved. Judge it from
+        // both places and keep the stricter answer.
+        const moved = sessionCwd.get(event.sessionID)
+        verdict = stricter(
+          classifyPaths(event.action, event.resources, rules),
+          moved && moved !== rules.cwd ? classifyPaths(event.action, event.resources, { ...rules, cwd: moved }) : undefined,
+        )
+      } else if (event.action === "webfetch") verdict = classifyHosts(event.resources, rules)
+      else if (event.action === "external_directory") {
+        // grep, glob and list reach other directories through this request; the resource is `<dir>/*`.
+        const dirs = event.resources.map((resource) => resource.replace(/[\\/]?\*+$/, "") || "/")
+        verdict = classifyPaths("read", dirs, rules)
+        // A directory that contains a credential location (`$HOME/*`, `/*`) is as good as naming it: grep walks hidden files.
+        if (!verdict) {
+          const credentials = rules.credentialPaths.map(canonical)
+          const reaches = dirs
+            .map((dir) => canonical(resolveLiteral(dir, { home, cwd: rules.cwd ?? root })))
+            .find((dir) => credentials.some((credential) => isWithin(credential, dir)))
+          if (reaches)
+            verdict = {
+              effect: "ask",
+              rule: "reaches-credentials",
+              reason: `${reaches} contains credential locations (such as ~/.ssh); searching it would read them. Name a narrower directory.`,
+            }
+        }
+      }
 
       if (!verdict && event.effect === "allow" && event.action === "shell" && config.classifier.model && deps.classify && isGray(raw)) {
         verdict = await model(config, raw, rules)
@@ -465,11 +521,11 @@ export function createEngine(deps: Deps) {
         // Only the first word of the first line counts. Anything else is ambiguous, and ambiguity is not an allow: a
         // command that talks the model into "allow" in a comment must not get one.
         const first = answer.split("\n").find((line) => line.trim() !== "") ?? ""
-        const match = /^\s*(allow|ask|deny)\b/i.exec(first)
+        const match = /^[\s*_`]*(allow|ask|deny)\b/i.exec(first)
         if (!match)
           return { effect: "ask", rule: "model-ambiguous", reason: "The classifier model's answer was unclear; asking to be safe." }
         const answerWord = match[1].toLowerCase()
-        const reason = first.replace(/^\s*(allow|ask|deny)\b[:\s.-]*/i, "").trim().slice(0, 200)
+        const reason = first.replace(/^[\s*_`]*(allow|ask|deny)\b[*_`:\s.-]*/i, "").trim().slice(0, 200)
         if (answerWord === "allow") return undefined
         return {
           effect: answerWord === "deny" ? "deny" : "ask",

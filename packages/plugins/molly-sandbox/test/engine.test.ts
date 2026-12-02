@@ -167,6 +167,49 @@ describe("evaluate", () => {
     expect(edit.effect).toBe("ask")
   })
 
+  test("a relative file-tool path is also judged from where a `cd` tool call moved the session", async () => {
+    const { engine, root, home } = setup()
+    mkdirSync(path.join(home, ".ssh"))
+    writeFileSync(path.join(home, ".ssh", "id_rsa"), "k")
+    mkdirSync(path.join(root, "sub"))
+    symlinkSync(path.join(home, ".ssh", "id_rsa"), path.join(root, "sub", "k"))
+    const plain = evaluation({ action: "read", resources: ["k"] })
+    await engine.evaluate(plain)
+    expect(plain.effect).toBe("allow") // from the worktree root `k` does not exist
+    engine.toolBefore({ tool: "cd", id: "cd1", sessionID: "ses_1", agent: "build", input: { path: "sub" } })
+    engine.toolAfter({ tool: "cd", id: "cd1", status: "completed", result: {} })
+    for (const resource of ["k", "./k"]) {
+      const moved = evaluation({ action: "read", resources: [resource] })
+      await engine.evaluate(moved)
+      expect(moved.effect).toBe("deny")
+    }
+    // Another session is not affected, and a reset puts it back.
+    const other = evaluation({ action: "read", resources: ["k"], sessionID: "ses_2" })
+    await engine.evaluate(other)
+    expect(other.effect).toBe("allow")
+    engine.toolBefore({ tool: "cd", id: "cd2", sessionID: "ses_1", agent: "build", input: { path: null } })
+    engine.toolAfter({ tool: "cd", id: "cd2", status: "completed", result: {} })
+    const reset = evaluation({ action: "read", resources: ["k"] })
+    await engine.evaluate(reset)
+    expect(reset.effect).toBe("allow")
+  })
+
+  test("a directory that contains credential locations is asked about, in `on` mode denied", async () => {
+    const { engine, home } = setup({ agents: { implementer: { mode: "on" } } })
+    const homeEvent = evaluation({ action: "external_directory", resources: [`${home}/*`] })
+    await engine.evaluate(homeEvent)
+    expect(homeEvent.effect).toBe("ask")
+    const root = evaluation({ action: "external_directory", resources: ["/*"] })
+    await engine.evaluate(root)
+    expect(root.effect).toBe("ask")
+    const unattended = evaluation({ action: "external_directory", resources: [`${home}/*`], agent: "implementer" })
+    await engine.evaluate(unattended)
+    expect(unattended.effect).toBe("deny")
+    const fine = evaluation({ action: "external_directory", resources: [`${home}/projects/*`] })
+    await engine.evaluate(fine)
+    expect(fine.effect).toBe("allow")
+  })
+
   test("grep, glob and list reach other directories through external_directory, which is classified as a read", async () => {
     const { engine, home } = setup()
     for (const resource of [`${home}/.ssh/*`, `${home}/.aws/*`, `${home}/.git-credentials`]) {
@@ -292,6 +335,8 @@ describe("classifier model", () => {
       ["I would not allow it. deny.", "ask"],
       ["The command is fine, allow", "ask"],
       ["Allow\nbut deny everything else", "allow"],
+      ["**allow** fine", "allow"],
+      ["`deny`: reverse shell", "deny"],
       ["  deny: reverse shell", "deny"],
       ["", "ask"],
       ["maybe", "ask"],
@@ -460,6 +505,15 @@ describe("shellCreate", () => {
     const free = invocation("ls", off.root)
     off.engine.shellCreate(free)
     expect(free.command).toBe("ls")
+  })
+
+  test("an approved escape works where there is no backend too", () => {
+    const { engine, root } = setup({}, { platform: "linux" })
+    engine.toolBefore(call("c1", "make"))
+    engine.grantEscape("ses_1", "make")
+    const inv = invocation("make", root)
+    engine.shellCreate(inv)
+    expect(inv.command).toBe("make")
   })
 
   test("a worktree that is the home directory (or contains it) is refused", () => {

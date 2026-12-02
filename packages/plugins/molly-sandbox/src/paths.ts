@@ -39,5 +39,5 @@ export function mollyHome(env: Record<string, string | undefined> = process.env,
 
 export function isWithin(child: string, parent: string): boolean {
   const relative = path.relative(parent, child)
-  return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative))
+  return relative === "" || (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative))
 }

@@ -384,6 +384,36 @@ run("sandbox on macOS", () => {
     }
   }, 20_000)
 
+  test("renaming can't swap the worktree root, the worktree registry or the submodule registry", () => {
+    const main = path.join(home, "ren-main")
+    const mine = path.join(home, "ren-mine")
+    mkdirSync(main)
+    const git = (cwd: string, ...args: string[]) =>
+      execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...args], { cwd, encoding: "utf8", stdio: "pipe" })
+    git(main, "init", "-q", "-b", "main")
+    writeFileSync(path.join(main, "a.txt"), "a")
+    git(main, "add", ".")
+    git(main, "commit", "-qm", "init")
+    git(main, "worktree", "add", "-q", "-b", "mine", mine)
+    const engine = engineFor({ mode: "on" }, () => mine)
+    const decoy = mkdtempSync(path.join(home, "decoy-"))
+    // The worktree root itself can't be renamed away (and so no other tree can be renamed into its place).
+    expect(exec(engine, `mv ${mine} ${mine}-saved`, mine).code).not.toBe(0)
+    expect(existsSync(path.join(mine, ".git"))).toBe(true)
+    // The registry of linked worktrees can't be renamed away or replaced.
+    const registry = path.join(main, ".git", "worktrees")
+    expect(exec(engine, `mv ${registry} ${registry}-saved`, mine).code).not.toBe(0)
+    expect(exec(engine, `mv ${decoy} ${registry}/planted`, mine).code).not.toBe(0)
+    expect(existsSync(path.join(registry, "planted"))).toBe(false)
+    expect(existsSync(registry)).toBe(true)
+    // Nor can anything be moved in as a submodule entry.
+    mkdirSync(path.join(main, ".git", "modules"), { recursive: true })
+    expect(exec(engine, `mv ${decoy} ${main}/.git/modules/m1`, mine).code).not.toBe(0)
+    expect(existsSync(path.join(main, ".git", "modules", "m1"))).toBe(false)
+    // Ordinary work in the worktree is unaffected.
+    expect(exec(engine, `echo b > b.txt && git add b.txt && git -c user.email=t@t -c user.name=t commit -qm two`, mine).code).toBe(0)
+  })
+
   test("a nested sandbox-exec can't loosen the profile", () => {
     const probe = path.join(home, "nested.txt")
     const result = exec(
