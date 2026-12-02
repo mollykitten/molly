@@ -38,6 +38,9 @@ import { offlineModels } from "../fixture/models"
 import { tmpdirScoped } from "../fixture/tmpdir"
 import { testEffect } from "../lib/effect"
 
+// The runner (`bun run test`) sets this; set it here too so the file also passes under a plain `bun test`.
+process.env.MOLLY_FLAG_DEFAULTS ??= "0"
+
 const e2e = testEffect(Layer.empty)
 
 const nodes = LayerNode.group([
@@ -101,6 +104,8 @@ const withUsage = (value: string, id: string, input: number, output: number) =>
 const harness = Effect.fnUntraced(function* (config: unknown = {}, brainPermissions?: PermissionSchema.Ruleset) {
   const dir = yield* tmpdirScoped()
   yield* Effect.promise(() => Bun.write(path.join(dir.path, "opencode.json"), JSON.stringify(config)))
+  // molly's judge reviews an executor's work and wakes it again; these tests are about the roles, not the judge.
+  yield* Effect.promise(() => Bun.write(path.join(dir.path, ".molly", "judge.json"), JSON.stringify({ mode: "off" })))
   const location = Location.Ref.make({ directory: AbsolutePath.make(dir.path) })
   const scope = yield* Effect.scope
   const global = yield* Layer.buildWithScope(tempGlobalLayer, scope)
@@ -543,7 +548,7 @@ describe("built-in team", () => {
       yield* eventually(() =>
         Effect.gen(function* () {
           const after = yield* h.sessions.get(child.id)
-          expect(after.agent).toBe("implementer")
+          expect(after.agent).toBe(Agent.ID.make("implementer"))
           // The implementer's slot default, not the scout's model and not the brain's.
           expect(after.model && `${after.model.providerID}/${after.model.id}`).toBe("anthropic/claude-sonnet-5-5")
         }),

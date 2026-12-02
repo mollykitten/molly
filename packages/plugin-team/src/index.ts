@@ -144,7 +144,7 @@ export default Plugin.define({
       )
 
       // Verdicts are read from each finished child's last message once per change of that child.
-      const reports = new Map<string, { readonly updated: number; readonly report: string | undefined }>()
+      const reports = new Map<string, { readonly stamp: string; readonly report: string }>()
 
       const state = Effect.fn("TeamPlugin.state")(function* (sessionID: string) {
         const id = sessionID as Session.ID
@@ -168,17 +168,21 @@ export default Plugin.define({
         yield* Effect.forEach(
           children.map(timed).filter((child) => !TeamState.isRunning(child)),
           (child) => {
+            // A child changes `updated` and `idle` with every round of work, so a report read for one stamp stays
+            // right until the next. Only a found report is kept: a child that has not answered yet is read again.
+            const stamp = `${child.time.updated}:${child.time.idle ?? ""}`
             const cached = reports.get(child.id)
-            if (cached?.updated === child.time.updated) {
-              if (cached.report !== undefined) texts.set(child.id, cached.report)
+            if (cached?.stamp === stamp) {
+              texts.set(child.id, cached.report)
               return Effect.void
             }
             return ctx.session.context({ sessionID: child.id as Session.ID }).pipe(
               Effect.map(TeamState.lastReport),
               Effect.tap((report) =>
                 Effect.sync(() => {
-                  reports.set(child.id, { updated: child.time.updated, report })
-                  if (report !== undefined) texts.set(child.id, report)
+                  if (report === undefined) return
+                  reports.set(child.id, { stamp, report })
+                  texts.set(child.id, report)
                 }),
               ),
               Effect.ignore,
