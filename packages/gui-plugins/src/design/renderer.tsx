@@ -65,7 +65,36 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
         if (target && session?.key === target.key) ctx.layout.open(key, session, { tab: "select", background: true })
       })
 
-      onCleanup(stop)
+      // The user pressed "Send to agent" in the canvas: each comment becomes a chip in the composer of the session whose
+      // Design tab is open here, and goes out only when the user presses send, unless automatic sending is on.
+      const stopComments = server.client.rpc(Design.Definition).events.on("comments", (event) => {
+        const session = ctx.sessions.current()
+        const screen = ctx.screen.current()
+        if (!session || !screen || session.directory !== event.data.directory) return
+        if (ctx.layout.state(key, session) === "closed") return
+
+        for (const note of event.data.notes) {
+          const commentID = `design:${note.commentID}`
+          // One chip per comment: sending the same comment again replaces its chip.
+          screen.composer.detach(commentID)
+          screen.composer.attach({
+            type: "note",
+            origin: ctx.id,
+            commentID,
+            label: note.label,
+            subtitle: ctx.t("note.subtitle"),
+            icon: ctx.icons.design,
+            subject: note.subject,
+            comment: note.comment,
+          })
+          if (ctx.stores.comments.value?.autoSend) screen.composer.send(commentID)
+        }
+      })
+
+      onCleanup(() => {
+        stop()
+        stopComments()
+      })
     },
   )
 
@@ -77,6 +106,18 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
       group: ctx.t("command.category"),
       enabled: !!ctx.sessions.current() && !ctx.layout.narrow(),
       run: () => show(ctx.sessions.current()),
+    }),
+  )
+
+  ctx.add(
+    Command,
+    (): Command => ({
+      id: "auto-send",
+      title: ctx.stores.comments.value?.autoSend ? ctx.t("command.autosend.off") : ctx.t("command.autosend.on"),
+      description: ctx.t("command.autosend.description"),
+      group: ctx.t("command.category"),
+      keywords: "comments automatic",
+      run: () => ctx.stores.comments.update((draft) => void (draft.autoSend = !draft.autoSend)),
     }),
   )
 

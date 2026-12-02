@@ -9,4 +9,8 @@ export default {
   "error.title": "Design is unavailable",
   "error.description": "The design server did not answer. Try again in a moment.",
   "error.retry": "Try again",
+  "note.subtitle": "Design comment",
+  "command.autosend.on": "Send Design comments to the agent automatically",
+  "command.autosend.off": "Stop sending Design comments automatically",
+  "command.autosend.description": "Off by default: a comment waits in the message until you press send.",
 } as const
