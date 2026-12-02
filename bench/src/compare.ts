@@ -24,7 +24,13 @@ export function resolveRun(ref: string, home = benchHome()): string {
     return join(runs, last)
   }
   if (names.includes(ref)) return join(runs, ref)
-  const byLabel = names.filter((n) => loadSummary(join(runs, n)).config.label === ref)
+  const byLabel = names.filter((n) => {
+    try {
+      return loadSummary(join(runs, n)).config.label === ref
+    } catch {
+      return false
+    }
+  })
   if (byLabel.length) return join(runs, byLabel.at(-1)!)
   throw new Error(`no run called "${ref}" in ${runs}`)
 }
@@ -41,13 +47,17 @@ function table(rows: Row[], md: boolean): string {
   return rows.map((r) => r.map((c, i) => c.padEnd(widths[i]!)).join("  ").trimEnd()).join("\n")
 }
 
-const mark = (r?: TaskResult) => (r ? (r.pass ? "pass" : "FAIL") : "-")
+const INFRA = new Set(["setup", "internal", "agent-error"])
+const isInfra = (r?: TaskResult) => !!r && !r.pass && !!r.failure && INFRA.has(r.failure)
+const mark = (r?: TaskResult) => (r ? (r.pass ? "pass" : r.failure ? `FAIL(${r.failure})` : "FAIL") : "-")
 const secs = (r?: TaskResult) => (r ? `${Math.round(r.durationMs / 1000)}s` : "-")
 const num = (n: number | undefined) => (n === undefined ? "-" : String(n))
 const kilo = (n: number) => `${(n / 1000).toFixed(1)}k`
 
 function verdict(a?: TaskResult, b?: TaskResult): string {
   if (!a || !b) return "only in one run"
+  // A provider error or a broken setup says nothing about the model: do not award the task to either side.
+  if (isInfra(a) || isInfra(b)) return "infra error, no verdict"
   if (a.pass === b.pass) return a.pass ? "same" : "both fail"
   return b.pass ? "B better" : "A better"
 }
@@ -76,6 +86,7 @@ export function renderCompare(a: RunSummary, b: RunSummary, md = false): string 
     ])
   }
   const common = ids.filter((id) => A.has(id) && B.has(id))
+  const infra = (m: Map<string, TaskResult>) => common.filter((id) => isInfra(m.get(id))).length
   const sum = (m: Map<string, TaskResult>, f: (t: TaskResult) => number) => common.reduce((n, id) => n + f(m.get(id)!), 0)
   const passed = (m: Map<string, TaskResult>) => common.filter((id) => m.get(id)!.pass).length
   rows.push([
@@ -97,5 +108,9 @@ export function renderCompare(a: RunSummary, b: RunSummary, md = false): string 
   const costA = sum(A, (t) => t.cost)
   const costB = sum(B, (t) => t.cost)
   const tail = costA || costB ? [`cost: A $${costA.toFixed(4)}, B $${costB.toFixed(4)}`] : ["cost: not reported by the provider"]
-  return [...head, "", table(rows, md), "", ...tail].join("\n")
+  const warn =
+    infra(A) || infra(B)
+      ? [`warning: ${infra(A)} task(s) in A and ${infra(B)} in B ended in infrastructure errors (provider, setup); the totals count them as failures.`]
+      : []
+  return [...head, "", table(rows, md), "", ...tail, ...warn].join("\n")
 }

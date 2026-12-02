@@ -73,6 +73,7 @@ export function loadTask(dir: string): LoadedTask {
   if (errors.length) throw new Error(`${name}: ${errors.join("; ")}`)
   const prompt = readFileSync(promptFile, "utf8").trim()
   if (!prompt) throw new Error(`${name}: prompt.md is empty`)
+  if (/^TODO\b/.test(prompt)) throw new Error(`${name}: prompt.md is still the scaffold stub`)
   return { ...(raw as Task), prompt, dir }
 }
 

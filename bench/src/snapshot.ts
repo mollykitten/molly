@@ -1,7 +1,7 @@
-import { mkdirSync, writeFileSync } from "node:fs"
+import { mkdirSync, readdirSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import type { LoadedTask, OverlayFile } from "./types"
-import { expandHome, runCmd, sha256 } from "./util"
+import { cleanEnv, expandHome, runCmd, sha256 } from "./util"
 
 const GIT_IDENTITY = {
   GIT_AUTHOR_NAME: "molly-bench",
@@ -11,12 +11,12 @@ const GIT_IDENTITY = {
 }
 
 async function sh(command: string, cwd: string, timeoutMs = 600_000) {
-  const r = await runCmd(command, { cwd, timeoutMs, env: { ...process.env, ...GIT_IDENTITY } })
+  const r = await runCmd(command, { cwd, timeoutMs, env: { ...cleanEnv(), ...GIT_IDENTITY } })
   if (r.code !== 0) throw new Error(`command failed (${r.code}): ${command}\n${(r.stderr || r.stdout).slice(-2000)}`)
   return r.stdout
 }
 
-const q = (s: string) => `'${s.replaceAll("'", "'\\''")}'`
+export const q = (s: string) => `'${s.replaceAll("'", "'\\''")}'`
 
 /**
  * Exports `rev` of the task repository into `dest` with `git archive`. The original repository is only read:
@@ -34,6 +34,8 @@ export async function createSnapshot(task: LoadedTask, dest: string, rev: string
     const target = join(dest, path)
     mkdirSync(target, { recursive: true })
     await sh(`git -C ${q(expandHome(sub.repo))} archive ${q(sha)} | tar -x -C ${q(target)}`, dest)
+    // A pipe reports tar's status, not git's: a pinned commit missing from the local repository would leave an empty directory.
+    if (readdirSync(target).length === 0) throw new Error(`submodule ${path}: commit ${sha} is not available in ${sub.repo}`)
   }
   await sh(`git init -q && git add -A && git commit -q --no-gpg-sign -m "bench snapshot of ${rev.slice(0, 10)}"`, dest)
   for (const command of task.setup ?? []) await sh(command, dest)
@@ -44,23 +46,20 @@ export async function applyOverlay(task: LoadedTask, dest: string, files: Overla
   if (!task.fix) throw new Error("overlay needs task.fix")
   const repo = expandHome(task.repo)
   for (const f of files) {
-    const r = await runCmd(`git -C ${q(repo)} show ${q(`${task.fix}:${f.path}`)}`, { cwd: dest, maxBuffer: 50_000_000 })
-    if (r.code !== 0) throw new Error(`overlay ${f.path}: not found in ${task.fix}`)
-    if (sha256(r.stdout) !== f.sha256) throw new Error(`overlay ${f.path}: content hash differs from the task definition`)
+    const r = await runCmd(`git -C ${q(repo)} show ${q(`${task.fix}:${f.path}`)}`, { cwd: dest, binary: true })
+    if (r.code !== 0 || !r.stdoutBytes) throw new Error(`overlay ${f.path}: not found in ${task.fix}`)
+    if (sha256(r.stdoutBytes) !== f.sha256) throw new Error(`overlay ${f.path}: content hash differs from the task definition`)
     const out = join(dest, f.path)
     mkdirSync(dirname(out), { recursive: true })
-    writeFileSync(out, r.stdout)
+    writeFileSync(out, r.stdoutBytes)
   }
 }
 
 /** Hash of a file as stored in `rev`, used when writing a new task definition. */
 export async function blobHash(repo: string, rev: string, path: string): Promise<string> {
-  const r = await runCmd(`git -C ${q(expandHome(repo))} show ${q(`${rev}:${path}`)}`, {
-    cwd: process.cwd(),
-    maxBuffer: 50_000_000,
-  })
-  if (r.code !== 0) throw new Error(`${rev}:${path} not found`)
-  return sha256(r.stdout)
+  const r = await runCmd(`git -C ${q(expandHome(repo))} show ${q(`${rev}:${path}`)}`, { cwd: process.cwd(), binary: true })
+  if (r.code !== 0 || !r.stdoutBytes) throw new Error(`${rev}:${path} not found`)
+  return sha256(r.stdoutBytes)
 }
 
 /** Paths the agent changed, relative to the snapshot commit. */

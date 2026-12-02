@@ -30,12 +30,29 @@ export function patchPluginSource(source: string): string | undefined {
  * is copied (it carries the model endpoint and key); instructions, plugins, agents and permissions of the
  * user's setup are deliberately left out so every run starts from the same blank state.
  */
-export function buildIsolation(root: string, config: RunConfig, providerConfig = DEFAULT_PROVIDER_CONFIG, pluginDir = DEFAULT_PLUGIN): Isolation {
+export function buildIsolation(
+  root: string,
+  config: RunConfig,
+  providerConfig = DEFAULT_PROVIDER_CONFIG,
+  pluginDir = DEFAULT_PLUGIN,
+  /** Paths the agent must not touch: the original repository the snapshot came from. */
+  denyPaths: string[] = [],
+): Isolation {
   const configDir = join(root, "config", "opencode")
   for (const d of [configDir, join(root, "data"), join(root, "state"), join(root, "cache")]) mkdirSync(d, { recursive: true })
 
   const source = JSON.parse(readFileSync(expandHome(providerConfig), "utf8")) as Record<string, unknown>
-  const slim = { $schema: source.$schema, provider: source.provider ?? {} }
+  const deny = (action: string, resource: string) => ({ action, resource, effect: "deny" })
+  const slim = {
+    $schema: source.$schema,
+    provider: source.provider ?? {},
+    // --auto approves whatever is not explicitly denied. Nothing outside the snapshot is needed to solve a task,
+    // and the original repository holds the real fix in its history. This is a guard rail, not a sandbox.
+    permissions: [
+      deny("external_directory", "*"),
+      ...denyPaths.flatMap((p) => [deny("read", `${p}*`), deny("edit", `${p}*`), deny("shell", `*${p}*`)]),
+    ],
+  }
   writeFileSync(join(configDir, "opencode.json"), JSON.stringify(slim, null, 2), { mode: 0o600 })
 
   if (config.promptSet) {
@@ -63,7 +80,12 @@ export function buildIsolation(root: string, config: RunConfig, providerConfig =
     cpSync(skills, join(configDir, "skills"), { recursive: true })
   }
 
+  // opencode resolves ~/.claude (CLAUDE.md, skills) and ~/.agents through Global.home, which this overrides
+  // without moving HOME itself: Go, Dart and Flutter caches stay where the checks expect them.
+  const fakeHome = join(root, "home")
+  mkdirSync(fakeHome, { recursive: true })
   const env: Record<string, string> = {
+    OPENCODE_TEST_HOME: fakeHome,
     XDG_CONFIG_HOME: join(root, "config"),
     XDG_DATA_HOME: join(root, "data"),
     XDG_STATE_HOME: join(root, "state"),

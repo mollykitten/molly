@@ -5,9 +5,9 @@ import { loadSummary, renderCompare, resolveRun } from "./src/compare"
 import { resolveBin, runAll, validateTaskRun } from "./src/runner"
 import { loadAllTasks, selectTasks } from "./src/tasks"
 import type { RunConfig } from "./src/types"
-import { blobHash } from "./src/snapshot"
+import { blobHash, q } from "./src/snapshot"
 import { TASKS_DIR } from "./src/tasks"
-import { expandHome, pool, runCmd } from "./src/util"
+import { expandHome, installSignalHandlers, parsePositive, pool, runCmd } from "./src/util"
 import { existsSync, mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
@@ -32,6 +32,7 @@ Without --prompt-set the stock prompt is used; with it, the molly-prompt plugin 
 const repoRoot = resolve(import.meta.dir, "..")
 
 async function main() {
+  installSignalHandlers()
   const [command, ...rest] = process.argv.slice(2)
   const { values, positionals } = parseArgs({
     args: rest,
@@ -84,7 +85,7 @@ async function main() {
     }
     case "run": {
       if (!values.model && !values["dry-run"]) throw new Error("--model is required, for example lutheos/deepseek-v4.1-flash")
-      const bin = values.bin ?? (await resolveBin(repoRoot)) ?? (values["dry-run"] ? "opencode" : undefined)
+      const bin = values.bin ? resolve(values.bin) : await resolveBin(repoRoot) ?? (values["dry-run"] ? "opencode" : undefined)
       if (!bin) throw new Error("no opencode binary found: build it (packages/cli, `bun run build --single --skip-install`) or pass --bin")
       let tasks = selectTasks(loadAllTasks(), values.tasks)
       if (values.limit) tasks = tasks.slice(0, Number(values.limit))
@@ -97,8 +98,8 @@ async function main() {
         promptSet: values["prompt-set"],
         skills: values.skills,
         bin,
-        parallel: Math.max(1, Number(values.parallel)),
-        timeoutSec: Number(values.timeout),
+        parallel: parsePositive("parallel", values.parallel!, { integer: true }),
+        timeoutSec: parsePositive("timeout", values.timeout!),
       }
       const { dir, summary } = await runAll(tasks, config, {
         providerConfig: values["provider-config"],
@@ -116,9 +117,10 @@ async function main() {
     }
     case "scaffold": {
       for (const k of ["id", "repo", "fix", "category", "lang", "run"] as const) if (!values[k]) throw new Error(`--${k} is required`)
+      if (!/^[a-z0-9][a-z0-9-]*$/.test(values.id!)) throw new Error("--id must be lowercase letters, digits and hyphens")
       const repo = values.repo!
       const rev = async (r: string) => {
-        const out = await runCmd(`git -C '${expandHome(repo)}' rev-parse --verify '${r}^{commit}'`, { cwd: process.cwd() })
+        const out = await runCmd(`git -C ${q(expandHome(repo))} rev-parse --verify ${q(`${r}^{commit}`)}`, { cwd: process.cwd() })
         if (out.code !== 0) throw new Error(`cannot resolve ${r} in ${repo}`)
         return out.stdout.trim()
       }
@@ -128,7 +130,7 @@ async function main() {
         ? await Promise.all(values.overlay.split(",").map(async (path) => ({ path: path.trim(), sha256: await blobHash(repo, fix, path.trim()) })))
         : undefined
       const submodules = values.submodule
-        ? Object.fromEntries(values.submodule.split(",").map((s) => s.split("=") as [string, string]).map(([k, v]) => [k, { repo: v }]))
+        ? Object.fromEntries(values.submodule.split(",").map((s) => [s.slice(0, s.indexOf("=")), s.slice(s.indexOf("=") + 1)] as [string, string]).map(([k, v]) => [k, { repo: v }]))
         : undefined
       const task = {
         id: values.id,

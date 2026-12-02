@@ -72,11 +72,11 @@ describe("buildIsolation", () => {
   }
   const base: RunConfig = { label: "x", model: "p/m", bin: "oc", parallel: 1, timeoutSec: 1 }
 
-  test("stock: provider only, molly prompt switched off, private dirs", () => {
+  test("stock: provider and deny rules only, molly prompt switched off, private dirs", () => {
     const home = fixtures()
     const iso = buildIsolation(tmp("bench-iso-"), base, join(home, "opencode.json"), join(home, "plugin"))
     const cfg = JSON.parse(readFileSync(join(iso.configDir, "opencode.json"), "utf8"))
-    expect(Object.keys(cfg).sort()).toEqual(["$schema", "provider"])
+    expect(Object.keys(cfg).sort()).toEqual(["$schema", "permissions", "provider"])
     expect(statSync(join(iso.configDir, "opencode.json")).mode & 0o777).toBe(0o600)
     expect(iso.env.MOLLY_PROMPT).toBe("0")
     expect(iso.env.OPENCODE_CONFIG_DIR).toBe(iso.configDir)

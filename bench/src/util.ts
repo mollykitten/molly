@@ -20,6 +20,8 @@ export function benchHome(): string {
 }
 
 export type CmdResult = {
+  /** Raw stdout bytes, only filled when `binary` is set. */
+  stdoutBytes?: Buffer
   code: number | null
   signal: string | null
   timedOut: boolean
@@ -37,6 +39,64 @@ export type CmdOptions = {
   stdoutFile?: string
   /** Keep at most this many trailing characters of in-memory output. */
   maxBuffer?: number
+  /** Collect stdout as raw bytes in `stdoutBytes` (for file contents that are not valid UTF-8). */
+  binary?: boolean
+}
+
+/** Process groups of everything currently running, so a signal can take them all down. */
+const live = new Set<number>()
+let handlersInstalled = false
+
+export function killAllLive() {
+  for (const pid of live) {
+    try {
+      process.kill(-pid, "SIGKILL")
+    } catch {
+      /* already gone */
+    }
+  }
+  live.clear()
+}
+
+/** Ctrl+C or SIGTERM must not leave agents running (and spending tokens) in their own process groups. */
+export function installSignalHandlers(onExit?: () => void) {
+  if (handlersInstalled) return
+  handlersInstalled = true
+  for (const signal of ["SIGINT", "SIGTERM"] as const) {
+    process.on(signal, () => {
+      killAllLive()
+      onExit?.()
+      process.exit(130)
+    })
+  }
+}
+
+/** A finite number within bounds, or an error naming the flag. */
+export function parsePositive(name: string, value: string, opts: { integer?: boolean } = {}): number {
+  const n = Number(value)
+  if (!Number.isFinite(n) || n <= 0 || (opts.integer && !Number.isInteger(n))) {
+    throw new Error(`--${name} must be a positive ${opts.integer ? "integer" : "number"}, got "${value}"`)
+  }
+  return n
+}
+
+/**
+ * Environment handed to the agent and to the checks: a whitelist, not the shell's whole environment, so tokens
+ * that happen to be exported (git hosting, cloud, other providers) never reach the model or its transcript.
+ * Extra names can be passed with MOLLY_BENCH_PASS_ENV=NAME1,NAME2 (for example a provider key).
+ */
+const ENV_ALLOW = [
+  "PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL", "LC_CTYPE", "TERM", "TMPDIR", "TZ",
+  "GOPATH", "GOCACHE", "GOMODCACHE", "GOFLAGS", "GOPROXY", "GONOSUMDB", "GOPRIVATE", "GOROOT", "GOTOOLCHAIN",
+  "PUB_CACHE", "PUB_HOSTED_URL", "FLUTTER_ROOT", "ANDROID_HOME", "ANDROID_SDK_ROOT", "JAVA_HOME",
+  "BUN_INSTALL", "NODE_PATH", "CARGO_HOME", "RUSTUP_HOME", "DEVELOPER_DIR",
+]
+
+export function cleanEnv(extra: Record<string, string> = {}, source: NodeJS.ProcessEnv = process.env): Record<string, string> {
+  const names = new Set([...ENV_ALLOW, ...(source.MOLLY_BENCH_PASS_ENV ?? "").split(",").map((n) => n.trim()).filter(Boolean)])
+  const env: Record<string, string> = {}
+  for (const n of names) if (source[n] !== undefined) env[n] = source[n]!
+  return { ...env, ...extra }
 }
 
 /**
@@ -55,11 +115,14 @@ export function runCmd(command: string, opts: CmdOptions): Promise<CmdResult> {
     })
     let stdout = ""
     let stderr = ""
+    const chunks: Buffer[] = []
     let timedOut = false
     const file = opts.stdoutFile ? createWriteStream(opts.stdoutFile) : undefined
     const tail = (acc: string, chunk: string) => (acc.length + chunk.length > max ? (acc + chunk).slice(-max) : acc + chunk)
+    if (child.pid) live.add(child.pid)
     child.stdout!.on("data", (d: Buffer) => {
-      if (file) file.write(d)
+      if (opts.binary) chunks.push(d)
+      else if (file) file.write(d)
       else stdout = tail(stdout, d.toString())
     })
     child.stderr!.on("data", (d: Buffer) => (stderr = tail(stderr, d.toString())))
@@ -72,7 +135,7 @@ export function runCmd(command: string, opts: CmdOptions): Promise<CmdResult> {
       }
     }
     let hard: ReturnType<typeof setTimeout> | undefined
-    const timer = opts.timeoutMs
+    const timer = opts.timeoutMs && opts.timeoutMs > 0
       ? setTimeout(() => {
           timedOut = true
           killGroup("SIGTERM")
@@ -84,8 +147,17 @@ export function runCmd(command: string, opts: CmdOptions): Promise<CmdResult> {
       if (hard) clearTimeout(hard)
       // Whatever the shell left in the group (backgrounded servers, test watchers) must not outlive the task.
       killGroup("SIGKILL")
+      if (child.pid) live.delete(child.pid)
       const done = () =>
-        resolvePromise({ code, signal, timedOut, stdout, stderr, durationMs: Date.now() - started })
+        resolvePromise({
+          code,
+          signal,
+          timedOut,
+          stdout,
+          stderr,
+          durationMs: Date.now() - started,
+          stdoutBytes: opts.binary ? Buffer.concat(chunks) : undefined,
+        })
       if (file) file.end(done)
       else done()
     }

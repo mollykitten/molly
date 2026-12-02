@@ -1,11 +1,12 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { spawnSync } from "node:child_process"
 import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { agentCommand, buildIsolation, DEFAULT_PLUGIN, DEFAULT_PROVIDER_CONFIG, emptyTokens, parseEvents, addTokens } from "./agent"
 import { runCheck, checkCommand } from "./check"
 import { createSnapshot } from "./snapshot"
 import type { LoadedTask, RunConfig, RunSummary, TaskResult } from "./types"
-import { benchHome, pool, runCmd } from "./util"
+import { benchHome, cleanEnv, expandHome, pool, runCmd } from "./util"
 
 export type RunOptions = {
   runDir: string
@@ -46,7 +47,7 @@ export async function runTask(task: LoadedTask, config: RunConfig, opts: RunOpti
     } catch (error) {
       return failedResult(task, opts.runDir, "setup", String(error))
     }
-    const iso = config.dryRun ? undefined : buildIsolation(join(tmp, "iso"), config, opts.providerConfig ?? DEFAULT_PROVIDER_CONFIG, opts.pluginDir ?? DEFAULT_PLUGIN)
+    const iso = config.dryRun ? undefined : buildIsolation(join(tmp, "iso"), config, opts.providerConfig ?? DEFAULT_PROVIDER_CONFIG, opts.pluginDir ?? DEFAULT_PLUGIN, denyPaths(task))
 
     log(`[${task.id}] ${config.dryRun ? "dry run, no agent" : `agent (${config.model})`}`)
     const started = Date.now()
@@ -54,7 +55,7 @@ export async function runTask(task: LoadedTask, config: RunConfig, opts: RunOpti
       ? { code: 0, timedOut: false, stderr: "", stdout: "", signal: null, durationMs: 0 }
       : await runCmd(agentCommand(config, task.prompt), {
           cwd: work,
-          env: { ...process.env, ...iso!.env },
+          env: cleanEnv(iso!.env),
           timeoutMs: (task.timeoutSec ?? config.timeoutSec) * 1000,
           stdoutFile: transcript,
         })
@@ -102,8 +103,32 @@ export async function runTask(task: LoadedTask, config: RunConfig, opts: RunOpti
   } catch (error) {
     return failedResult(task, opts.runDir, "internal", String(error))
   } finally {
-    rmSync(tmp, { recursive: true, force: true })
+    removeQuietly(tmp, log)
   }
+}
+
+/** Both spellings of the original repository, so a rule matches `~/dev/x` and `/Users/me/dev/x`. */
+export function denyPaths(task: LoadedTask): string[] {
+  const full = expandHome(task.repo).replace(/\/+$/, "")
+  return [...new Set([`${full}/`, `${task.repo.replace(/\/+$/, "")}/`])]
+}
+
+/** A directory the agent made read-only must not turn a finished task into a crashed run. */
+export function removeQuietly(dir: string, log: (line: string) => void = () => {}) {
+  try {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 3 })
+  } catch (error) {
+    try {
+      runCmdSyncChmod(dir)
+      rmSync(dir, { recursive: true, force: true })
+    } catch {
+      log(`warning: could not remove ${dir}: ${String(error)}`)
+    }
+  }
+}
+
+function runCmdSyncChmod(dir: string) {
+  spawnSync("chmod", ["-R", "u+rwX", dir])
 }
 
 export function summarize(config: RunConfig, startedAt: string, tasks: TaskResult[]): RunSummary {
@@ -139,6 +164,15 @@ export async function runAll(tasks: LoadedTask[], config: RunConfig, opts: Omit<
   const startedAt = new Date().toISOString()
   writeFileSync(join(dir, "config.json"), JSON.stringify(config, null, 2))
   const log = opts.log ?? (() => {})
+  if (!config.dryRun) {
+    // A typo in --prompt-set, --plugin or --provider-config would otherwise fail every task after its setup.
+    const probe = mkdtempSync(join(tmpdir(), "molly-bench-probe-"))
+    try {
+      buildIsolation(probe, config, opts.providerConfig ?? DEFAULT_PROVIDER_CONFIG, opts.pluginDir ?? DEFAULT_PLUGIN)
+    } finally {
+      removeQuietly(probe, log)
+    }
+  }
   const results = await pool(tasks, config.parallel, async (task) => {
     const result = await runTask(task, config, { ...opts, runDir: dir })
     writeFileSync(join(dir, "transcripts", `${task.id}.result.json`), JSON.stringify(result, null, 2))
@@ -182,13 +216,14 @@ export async function validateTaskRun(task: LoadedTask, log: (s: string) => void
   } catch (error) {
     return { id: task.id, ok: false, detail: String(error) }
   } finally {
-    rmSync(tmp, { recursive: true, force: true })
+    removeQuietly(tmp, log)
   }
 }
 
 /** Prebuilt opencode binary: $MOLLY_BIN, then this checkout, then the main checkout of the same repository. */
 export async function resolveBin(repoRoot: string): Promise<string | undefined> {
   const rel = "packages/cli/dist/cli-darwin-arm64/bin/opencode"
+  if (process.env.MOLLY_BIN && !existsSync(process.env.MOLLY_BIN)) throw new Error(`MOLLY_BIN=${process.env.MOLLY_BIN} does not exist`)
   const candidates = [process.env.MOLLY_BIN, join(repoRoot, rel)]
   const common = await runCmd("git rev-parse --git-common-dir", { cwd: repoRoot })
   if (common.code === 0) candidates.push(join(resolve(repoRoot, common.stdout.trim(), ".."), rel))

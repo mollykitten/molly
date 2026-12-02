@@ -1,7 +1,7 @@
 import { join } from "node:path"
 import { applyOverlay, changedPaths } from "./snapshot"
 import type { AnswerCheck, CommandCheck, LoadedTask } from "./types"
-import { runCmd, tailLines } from "./util"
+import { cleanEnv, runCmd, tailLines } from "./util"
 
 export type CheckOutcome = { pass: boolean; log: string; durationMs: number }
 
@@ -26,7 +26,7 @@ export async function checkCommand(task: LoadedTask, check: CommandCheck, dir: s
   }
   const r = await runCmd(check.run, {
     cwd: join(dir, check.cwd ?? "."),
-    env: { ...process.env, CI: "1" },
+    env: cleanEnv({ CI: "1" }),
     timeoutMs: (check.timeoutSec ?? 600) * 1000,
   })
   const out = tailLines(`${r.stdout}\n${r.stderr}`, 80)
