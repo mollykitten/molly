@@ -6,6 +6,7 @@ import { Effect, Path } from "effect"
 import { MOLLY_IDENTITY } from "../../shared/molly-identity"
 import { APP_USER_MODEL_ID } from "../constants"
 import { isCollidingDevShortcut } from "../identity"
+import { applyMollyServiceEnv } from "../molly-isolation"
 import { DesktopPaths } from "../paths"
 import { getUserShell, loadShellEnv } from "../service/shell-env"
 import { registerRendererProtocol, setDockIcon, setProtocolReporter } from "../windows"
@@ -58,6 +59,8 @@ export const preferApplicationEnvironment = Effect.gen(function* () {
       // Molly has no update feed. The bundled CLI must not check upstream's.
       ...(MOLLY_IDENTITY.autoUpdate ? {} : { OPENCODE_DISABLE_AUTOUPDATE: "1" }),
     })
+    // The merged login-shell environment may carry its own XDG directories; Molly's server must keep its own.
+    applyMollyServiceEnv()
   })
 })
 
