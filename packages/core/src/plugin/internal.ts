@@ -103,6 +103,7 @@ import { WriteTool } from "../tool/plugin/write.js"
 import { AgentPlugin } from "./agent.js"
 import BrowserPlugin from "@opencode/plugin-browser"
 import DesignPlugin from "@opencode/plugin-design"
+import TeamPlugin, { guard as TeamGuardPlugin } from "@opencode/plugin-team"
 import { BrowserTunnelHost } from "@opencode/plugin-browser/experimental/tunnel-host"
 import MollyLearnPlugin from "@opencode/plugin-molly-learn"
 import { BrowserTunnelGateway } from "../experimental/browser-tunnel.js"
@@ -259,7 +260,11 @@ const pre = [
 const post = [
   ConfigInstructionPlugin.Plugin,
   ConfigReferencePlugin.Plugin,
+  // Before the config agent plugin, so `agents.<role>` in config overrides molly's built-in roles.
+  TeamPlugin,
   ConfigAgentPlugin.Plugin,
+  // After it: re-applies the read-only roles' rules over whatever config appended.
+  TeamGuardPlugin,
   BrowserPlugin,
   DesignPlugin,
   ConfigCommandPlugin.Plugin,
