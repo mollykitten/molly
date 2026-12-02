@@ -181,6 +181,35 @@ From `docs/molly/ux-map.md` on `molly-ux-map` and canvas v34:
 - **Header status.** Sandbox and judge as text with an icon next to the title (`session.header` slot of the
   `inspector` plugin), sample state only. Clicking does nothing yet: Settings, Safety does not exist.
 
+## Upstream files this branch edits
+
+28 text files and the icon set (56 binary files under `packages/desktop/icons/`, replaced by the generator). Everything
+else is new and molly-owned: `themes/quiet.json`, `app/src/quiet/*`, `app/src/new-session/quiet/*`,
+`ui/src/components/{approval-card,state-mark}*`, `gui-plugins/src/{ambient,inspector}/*`, `desktop/script/generate-icons.ts`.
+The Quiet icon style lives in `app/src/quiet/icon-style.ts`, so `icon.tsx` is untouched.
+
+| File | Lines | Why it cannot be an override |
+| --- | --- | --- |
+| `app/src/session/requests/session-permission-dock.tsx` and the three e2e/perf files that read its markup | 111 + 42 | The permission dock has to render the unified card |
+| `app/src/new-session/view.tsx` | 40 | Hero, status line and the centered column, gated on the Quiet theme; a theme cannot swap a component |
+| `ui/src/i18n/en.ts`, `app/src/runtime/i18n/en.ts`, `app/src/runtime/i18n/desktop-native.ts` | 24, 8, 2 | New keys, and the About and Appearance copy and the app menu name. English only |
+| `plugin/src/gui/registries.ts`, `settings-pages.ts`, `settings-page-view.tsx`, `settings/appearance/appearance.tsx` | 10, 2, 2, 2 | `SettingsPage.page` accepts "appearance" so the plugin block can sit on that page |
+| `session/screen.tsx`, `new-session/view.tsx` (slot line) | 3 | The `stage.background` slot has to be inside the stage |
+| `gui-plugins/src/renderer.ts`, `gui-plugins/README.md` | 6, 4 | The built-in list and the guide block that `sdk-docs` checks against it |
+| `ui/src/theme/swatch.ts`, `ui/src/theme/context.tsx` | 4, 1 | A test requires one swatch per theme; the display name |
+| `app/src/app.tsx`, `app/src/index.css` | 10, 1 | Default theme, title, the icon style hook; the one stylesheet import |
+| `desktop/src/main/identity.ts` + test, `windows/{appearance,early}.ts`, both `index.html`, `dev-electron.ts`, `electron-builder.config.ts` | 10 + 10, 4, 4, 11 | The display name (window, Dock, About); `productName` stays |
+| `.oxlintrc.json` | 2 | Ignores the engine ported as is |
+
+## The display-name boundary
+
+Only display names change: the window titles, the Dock and About (`CFBundleName`, `CFBundleDisplayName`), the About text
+in Settings and the macOS app menu label. Everything that identifies the app to the system or the network stays
+upstream's, on purpose, so merges stay cheap and installed data does not move: `productName` (bundle, executable and
+updater file names), `protocols.name`, `copy-metainfo.ts`, `installer.nsh`, `appIDs` and the user data directory,
+`opencode://`, and the update feed at `opencode.ai/update/...`. The last two need a decision before a Molly build is
+released: as it stands a Molly build would claim `opencode://` and could update itself to an upstream build.
+
 ## Left
 
 - **Not built from the mockups.**
@@ -209,14 +238,18 @@ From `docs/molly/ux-map.md` on `molly-ux-map` and canvas v34:
   view.
 - **Packaging.** Not packaged here. `productName` stays `OpenCode*` (bundle, executable and updater file names), and
   the macOS display name is set through `CFBundleName`. The Icon Composer layer of the prod icon was regenerated
-  but not checked in a packaged macOS 26 build. Dev and beta use the same icon as prod, with no channel badge.
+  but not checked in a packaged macOS 26 build. The cat is mint on prod, peach on beta and lavender on dev.
   The `.ico` and Linux icons were not looked at.
 - **Locales.** Only English was changed. Other locales keep the old `settings.about.description` and
-  `settings.appearance.description`; the `ambient`, `inspector` plugins and the start screen have English only,
-  as the repo rules ask for new features.
+  `settings.appearance.description` and the app menu name (`desktop.menu.app`); the `ambient` and `inspector`
+  plugins, the approval card and the start screen have English only, as the repo rules ask for new features. No
+  test checks that locales carry the same keys, so this is known debt, not a failure.
 - **First paint.** Quiet loads as a bundled theme, so the embedded `oc-2` can show for a moment on a first start
   with no cached theme. Embedding Quiet as the machine's fallback would remove it, at the price of editing
   `machine.ts`.
+- **Untested code.** No unit tests for the ported engine, the icon generator, the mascot, the inspector view or
+  `icon-style.ts`; they were checked by looking at them in the Lab or the app. The first candidates for tests are the
+  reduced-motion switch of `FieldCanvas` and `icon-style.ts`.
 - **Running beside other worktrees.** `OPENCODE_DESKTOP_ISOLATED_SERVER=1` (the `dev:desktop` default) pins the
   service to port 3084, so two worktrees collide. Use `OPENCODE_DESKTOP_ISOLATED_SERVER=0` with private XDG dirs.
 - **Dead code after the permission dock moved to the card.** The old permission slots in
