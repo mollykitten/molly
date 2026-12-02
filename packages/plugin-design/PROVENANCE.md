@@ -35,15 +35,35 @@ Nothing was copied back; only counts were looked at.
   `dc-runtime.js`: one 21-token identifier regex, 10 shared 12-grams in 6,761 (0.1%).
 - **`skill/references/taste.md`, `canvas-index.md`, `skill/examples/*`, `canvas/fixtures/*`:** nothing beyond the same regex-sized runs; the prose
   pages share no run with the upstream pages.
-- **`skill/SKILL.md`: copied text found.** 33 runs of eight or more words are shared with Claude Desktop's `SKILL.md`: 397 of 5160 words
-  (7.7%), the longest 26 words. They are format rules, sentences and the HTML skeleton kept almost word for word in the kitten-canvas
-  rewrite. These lines of `skill/SKILL.md` carry them (line, words): 126 (10), 136 (19), 144 (9), 159 (11), 170-180 (23), 185-187 (18), 193 (11), 193-196 (17), 210 (8), 211 (11), 215 (15), 228 (8), 245 (11), 254 (14), 289 (8), 292 (9), 296 (9), 297 (11), 303 (9), 305 (10), 305-308 (26), 310 (8), 312-313 (11), 313-314 (9), 314-315 (11), 315 (8), 315-316 (13), 321 (11), 329-330 (21), 407 (11), 435 (8), 438 (8), 442 (11). Not rewritten yet; it needs the same
-  clean-room treatment as the reference pages.
+- **`skill/SKILL.md`: copied text was found, then removed by a clean-room rewrite** (below). Before: 33 runs of eight or more words shared with
+  Claude Desktop's `SKILL.md`, 397 of 5,160 words (7.7%), longest 26 words, including the HTML skeleton. After: 4 runs, 44 of 5,814 words (0.8%),
+  longest 13 words, all identifiers, format tokens or standard HTML boilerplate (see "Clean-room rewrite").
 - The comments of `support.js`, `validate.js` and the tests no longer cite `format.md` or `view-state.md`, and no longer describe the runtime
   as a clone.
 
 The compatibility itself (the same element names, `data-props`, `{{hole}}` syntax and editor names) is a property of the format. No claim is made
 about it beyond that the code was written independently.
+
+## Clean-room rewrite of `skill/SKILL.md` (2026-12-02)
+
+Method (the same split as the prompt clean room):
+1. **Dirty side** (the session that did the comparison, which had read Claude Desktop's `SKILL.md`) wrote a behavioral spec of what the skill must
+   make the agent do: workflow, format rules as plain facts, quality bar, comment handling, tool contracts. It lives outside the repository
+   (`~/.molly/design/cleanroom/spec.md`). The spec was run through the same n-gram comparison; nine lines that shared a run of 8+ words were
+   reworded until it shared none.
+2. **Clean side** was a separate process, `claude -p --model claude-opus-5-5` with a neutral system prompt (a senior technical writer writing an
+   original agent skill from a spec), all built-in tools off (`--tools ""`), no settings, skills, MCP servers or session memory
+   (`--setting-sources project --disable-slash-commands --strict-mcp-config --no-session-persistence`), run in an empty temporary folder. Its only
+   input was a short brief plus the spec; it never saw Claude Desktop's skill or the previous `SKILL.md`. It wrote the whole document, including
+   the example artboard, from the format facts.
+3. The dirty side made these edits to the output, and no others: the section numbers in two cross-references; a sentence about scripts that must not
+   name `innerHTML` or `appendChild` (the writer had misread the spec's shorthand); one sentence reworded after the comparison flagged it; the
+   comment-block example, regenerated from the real shape of `design_comments` output; two rows (`status`, `source`) in the comment field table; the
+   front matter. The example artboard passes `design_check` with 0 warnings.
+4. Comparison with Claude Desktop's `SKILL.md`, runs of 8 or more words: **before 33 runs / 397 words (7.7%); after 4 runs / 44 words (0.8%)**. The four
+   are the list `<iframe>`, `<object>`, `<embed>`, the `<!doctype html><html lang><head><meta charset><title><script src="./support.js">` opening of
+   an HTML file, the same opening up to `<helmet>`, and the `data-props` attribute with its first keys: identifiers and format tokens that any
+   document stating the format must contain. Runs of 6 words or more: 12 (1.7%), all of the same kind.
 
 ## License
 
