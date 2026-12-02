@@ -15,22 +15,10 @@ const symbol = (name: string) => `opencode-v2-icon-${name}`
 
 let spriteInserted = false
 
-// Quiet icon style: the mockups draw 1.8 strokes on a 24 grid with round caps and joins. The catalog artwork sets its
-// own caps, joins and widths on each path, so those are stripped here and set once on the symbol, scaled to the grid.
-const STROKE_ON_24_GRID = 1.8
-
-const ownStrokeStyle = /\s(?:stroke-width|stroke-linecap|stroke-linejoin)="[^"]*"/g
-
-function spriteSymbol(name: ReturnType<typeof artworkNames>[number]) {
-  const icon = getIcon(name)
-  const grid = Number(icon.viewBox.split(" ")[2])
-  const width = ((grid * STROKE_ON_24_GRID) / 24).toFixed(2)
-
-  return `<symbol id="${symbol(name)}" viewBox="${icon.viewBox}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round">${icon.body.replace(ownStrokeStyle, "")}</symbol>`
-}
-
 function spriteContent() {
-  return artworkNames().map(spriteSymbol).join("")
+  return artworkNames()
+    .map((name) => `<symbol id="${symbol(name)}" viewBox="${getIcon(name).viewBox}">${getIcon(name).body}</symbol>`)
+    .join("")
 }
 
 function ensureSprite() {
