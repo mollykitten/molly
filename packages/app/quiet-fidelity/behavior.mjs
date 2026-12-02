@@ -55,6 +55,47 @@ const open = async (id, theme = "dark") => {
   expect((await page.locator('[data-quiet="approval"] .q-approval-command').innerText()).includes("npm publish"), "real request: the command is on the approval card")
 }
 
+{
+  const page = await open("quiet-settings--safety-interactive")
+  const mode = page.locator('[role="group"][aria-label="Sandbox mode"] button')
+  const pressed = async (group) => (await group.evaluateAll((nodes) => nodes.find((n) => n.getAttribute("aria-pressed") === "true")?.textContent))
+
+  expect((await pressed(mode)) === "Ask", "16: the sandbox starts in Ask")
+  await mode.filter({ hasText: "On" }).click()
+  expect((await pressed(mode)) === "On", "16: choosing On sets the mode")
+  await mode.filter({ hasText: "Off" }).click()
+  expect((await page.locator('[role="alertdialog"]').count()) === 1, "16: Off asks first")
+  expect((await pressed(mode)) === "On", "16: the mode is unchanged while the question is open")
+  await page.locator('[role="alertdialog"] button', { hasText: "Cancel" }).click()
+  expect((await page.locator('[role="alertdialog"]').count()) === 0, "16: Cancel closes the question")
+  await mode.filter({ hasText: "Off" }).click()
+  await page.locator('[role="alertdialog"] button', { hasText: "Turn off" }).click()
+  expect((await pressed(mode)) === "Off", "16: confirming turns the sandbox off")
+
+  const network = page.locator("#sf-net, [data-quiet='networkSwitch']").first()
+  await network.click()
+  expect((await network.getAttribute("aria-checked")) === "false", "16: the network switch flips")
+
+  await page.locator('button[aria-label^="Change the sandbox mode for"]').first().click()
+  await page.locator(".qs-cell-edit button", { hasText: /^Ask$/ }).click()
+  expect((await page.locator("tbody tr").first().innerText()).includes("Ask"), "16: a class's mode changes from the table")
+
+  const rows = () => page.locator('[data-quiet="decisionsTable"] tbody tr').count()
+  expect((await rows()) === 6, "16: six decisions with the All filter")
+  await page.locator(".qs-filters a", { hasText: "Denied" }).click()
+  expect((await rows()) === 2, "16: Denied keeps two")
+  await page.locator(".qs-filters a", { hasText: "Escapes" }).click()
+  expect((await rows()) === 1, "16: Escapes keeps one")
+  expect((await page.locator(".qs-trust").count()) === 0, "16: a trusted profile has no Trust row")
+}
+
+{
+  const page = await open("quiet-settings--safety-untrusted")
+  expect((await page.locator(".qs-trust").count()) === 1, "16: an unapproved profile shows the Trust row")
+  await page.locator(".qs-trust button").click()
+  expect((await page.locator(".qs-trust").count()) === 0, "16: Trust removes the row")
+}
+
 await browser.close()
 process.exitCode = failures.length ? 1 : 0
 console.log(failures.length ? `${failures.length} checks failed` : "all behavior checks passed")

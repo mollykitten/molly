@@ -31,7 +31,8 @@ export function QuietMain(props: { children: JSX.Element }) {
   const topbar = createMemo<QuietTopbarModel>(() => page.topbar() ?? { type: "label", text: "molly" })
 
   // SAFETY: a settings nav item's key names one of the settings tabs.
-  const openSettings = (tab: string) => settings.open(tab as Parameters<typeof settings.open>[0])
+  const openSettings = (tab: string) =>
+    tab === "back" ? settings.close() : settings.open(tab as Parameters<typeof settings.open>[0])
 
   const navigation = createMemo<QuietNav>(() => {
     const current = screen()
@@ -39,6 +40,9 @@ export function QuietMain(props: { children: JSX.Element }) {
     if (current === "focus") return { type: "rail" }
 
     if (current === "session") return nav.groups()
+
+    // The settings screen publishes its own navigation.
+    if (current === "settings" && page.nav()) return page.nav()!
 
     return nav.home()
   })
@@ -58,6 +62,7 @@ export function QuietMain(props: { children: JSX.Element }) {
       <QuietShell
         theme={theme.mode()}
         screen={screen()}
+        page={page.page()}
         topbar={topbar()}
         nav={navigation()}
         actions={nav.actions(openSettings)}

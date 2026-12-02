@@ -89,6 +89,7 @@ export const safety: SafetyView = {
     ],
   },
   decisionsFile: "~/.molly/sandbox/decisions.jsonl",
+  home: "/Users/example/.molly",
 }
 
 const rows: readonly Omit<DecisionRow, "key">[] = [

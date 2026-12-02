@@ -22,7 +22,7 @@ export type QuietNav =
   | { type: "rail"; active?: "new" | "sessions" | "memory" }
   | {
       type: "settings"
-      items: readonly { key: string; label: string; active: boolean; /** Indented under the item above. */ indent?: boolean }[]
+      items: readonly { key: string; label: string; active: boolean; /** Indented under the item above. */ indent?: boolean; /** The way out of settings, set apart at the end. */ back?: boolean }[]
     }
 
 export type QuietNavActions = {

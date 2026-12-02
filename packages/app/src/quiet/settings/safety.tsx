@@ -27,6 +27,8 @@ export function QuietSafety(props: SafetyProps) {
   const judge = () => props.safety.judge
   const verify = () => props.safety.verify
 
+  const [confirmOff, setConfirmOff] = createSignal(false)
+
   const modeItems = () => SANDBOX_MODES.map((value) => ({ value, label: t(`quiet.safety.mode.${value}`) }))
 
   const writable = () => {
@@ -74,10 +76,32 @@ export function QuietSafety(props: SafetyProps) {
             items={modeItems()}
             value={sandbox().mode}
             disabled={props.busy}
-            onChange={(mode) => props.actions.setMode(mode)}
+            onChange={(mode) => (mode === "off" ? setConfirmOff(true) : (setConfirmOff(false), props.actions.setMode(mode)))}
             quiet="modeSegment"
           />
         </div>
+        <Show when={confirmOff()}>
+          <div class="qs-confirm" role="alertdialog" aria-label={t("quiet.safety.mode.offAsk")}>
+            <Notice tone="warn" icon={<WarningIcon size={14} />}>
+              {t("quiet.safety.mode.offAsk")}
+            </Notice>
+            <div>
+              <button
+                type="button"
+                data-danger=""
+                onClick={() => {
+                  setConfirmOff(false)
+                  props.actions.setMode("off")
+                }}
+              >
+                {t("quiet.safety.class.offConfirm")}
+              </button>
+              <button type="button" onClick={() => setConfirmOff(false)}>
+                {t("quiet.safety.class.cancel")}
+              </button>
+            </div>
+          </div>
+        </Show>
         <Row title={t("quiet.safety.network.title")} hint={t("quiet.safety.network.hint")}>
           <Switch
             label={t("quiet.safety.network.title")}
@@ -96,10 +120,10 @@ export function QuietSafety(props: SafetyProps) {
           />
         </Row>
         <Row title={t("quiet.safety.writable.title")} hint={writable()}>
-          <LinkButton onClick={() => props.actions.openFile("sandbox")}>{t("quiet.safety.edit")}</LinkButton>
+          <LinkButton disabled={!props.canOpen} onClick={() => props.actions.openFile("sandbox")}>{t("quiet.safety.edit")}</LinkButton>
         </Row>
         <Row title={t("quiet.safety.never.title")} hint={neverReadable()}>
-          <LinkButton onClick={() => props.actions.openFile("sandbox")}>{t("quiet.safety.edit")}</LinkButton>
+          <LinkButton disabled={!props.canOpen} onClick={() => props.actions.openFile("sandbox")}>{t("quiet.safety.edit")}</LinkButton>
         </Row>
         <Show when={!sandbox().supported}>
           <Notice tone="warn" icon={<WarningIcon size={14} />} quiet="sandboxNotice">
@@ -144,7 +168,7 @@ export function QuietSafety(props: SafetyProps) {
         <SectionHead title={t("quiet.safety.rules.title")} hint={t("quiet.safety.rules.description")} />
         <Row title={t("quiet.safety.hosts.title")} hint={hosts()}>
           <span class="qs-links">
-            <LinkButton onClick={() => props.actions.openFile("sandbox")}>{t("quiet.safety.edit")}</LinkButton>
+            <LinkButton disabled={!props.canOpen} onClick={() => props.actions.openFile("sandbox")}>{t("quiet.safety.edit")}</LinkButton>
           </span>
         </Row>
         <Row title={t("quiet.safety.gray.title")} hint={t("quiet.safety.gray.hint")}>
@@ -195,7 +219,7 @@ export function QuietSafety(props: SafetyProps) {
         </div>
         <div class="qs-foot" data-quiet="decisionsFooter">
           <span>{t("quiet.safety.decisions.kept", { file: props.safety.decisionsFile })}</span>
-          <LinkButton onClick={() => props.actions.openFile("decisions")}>{t("quiet.safety.decisions.open")}</LinkButton>
+          <LinkButton disabled={!props.canOpen} onClick={() => props.actions.openFile("decisions")}>{t("quiet.safety.decisions.open")}</LinkButton>
         </div>
       </section>
 
@@ -221,7 +245,7 @@ export function QuietSafety(props: SafetyProps) {
           </Notice>
         </Show>
         <Row title={t("quiet.safety.reviewers.title")} hint={reviewers()}>
-          <LinkButton onClick={() => props.actions.openFile("judge")}>{t("quiet.safety.edit")}</LinkButton>
+          <LinkButton disabled={!props.canOpen} onClick={() => props.actions.openFile("judge")}>{t("quiet.safety.edit")}</LinkButton>
         </Row>
         <Row title={t("quiet.safety.rounds.title")} hint={t("quiet.safety.rounds.hint")}>
           <span class="qs-stepper">

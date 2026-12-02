@@ -30,6 +30,7 @@ import { createPanelMotion, guardClosingFocus, panelOpacity, setPanelResizing } 
 import { createSidebarPeek } from "@/shell/sidebar-peek"
 import { windowDragEnabled } from "@/session/header/drag-area"
 import { useQuietActive } from "@/quiet/active"
+import { quietSettingsPage } from "@/quiet/settings/pages"
 import { QuietMain } from "@/quiet/shell/main"
 import { useLayout } from "@/shell/state/layout"
 
@@ -152,6 +153,9 @@ function MainShell(props: ParentProps) {
   const quiet = () => {
     if (!quietTheme()) return false
     const route = layout.route().type
+
+    // Settings: only the pages molly draws (Appearance, Safety, Bench); the others keep upstream's chrome around them.
+    if (route === "settings") return !!quietSettingsPage(settings.view())
 
     return route === "home" || route === "draft" || route === "session"
   }

@@ -301,7 +301,11 @@ function QuietNavigation(props: { nav: QuietNav; actions: QuietNavActions; scree
                 <a
                   href="#"
                   class="q-nav-row q-nav-row--setting"
-                  classList={{ "q-nav-row--active": item.active, "q-nav-row--indent": item.indent }}
+                  classList={{
+                    "q-nav-row--active": item.active,
+                    "q-nav-row--indent": item.indent,
+                    "q-nav-row--back": item.back,
+                  }}
                   aria-current={item.active ? "page" : undefined}
                   data-quiet={item.active ? "navActive" : undefined}
                   onClick={(event) => {

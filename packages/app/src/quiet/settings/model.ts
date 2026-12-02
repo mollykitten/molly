@@ -52,6 +52,8 @@ export type SafetyProps = {
   project: string
   /** Disables the controls while a write is in flight. */
   busy?: boolean
+  /** Whether this window can open the files the page names (a local desktop window); the links are dimmed without it. */
+  canOpen?: boolean
   /** The last write's failure, shown under the controls. */
   error?: string
   actions: SafetyActions

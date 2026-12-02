@@ -376,6 +376,12 @@
   padding-left: 28px;
 }
 
+/* The way out of settings: set apart at the foot of the list, quieter than the pages. */
+.q-root a.q-nav-row--back {
+  margin-top: auto;
+  color: var(--muted);
+}
+
 .q-root a.q-nav-row--active {
   background: var(--sel);
   color: var(--text);
