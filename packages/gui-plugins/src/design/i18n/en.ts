@@ -21,7 +21,7 @@ export default {
   "tweaks.title": "Tweaks",
   "tweaks.empty": "Select an artboard to see its tweaks.",
   "comments.title": "Comments",
-  "comments.open": "{count} open",
+  "comments.open": "{{count}} open",
   "comments.empty": "No comments yet. Click an element on an artboard to add one.",
   "comments.send": "Send to agent",
   "comments.delete": "Delete",

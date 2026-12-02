@@ -1,0 +1,16 @@
+import { chromium } from "@playwright/test"
+const b = await chromium.connectOverCDP("http://127.0.0.1:19466")
+const page = b.contexts()[0].pages()[0]
+const cdp = await page.context().newCDPSession(page)
+await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
+await page.keyboard.press("Escape")
+await page.waitForTimeout(500)
+await page.getByRole("button", { name: "Choose agent" }).click()
+await page.waitForTimeout(600)
+const items = await page.evaluate(() => [...document.querySelectorAll("*")].filter((e) => e.children.length === 0 && e.textContent?.trim() === "Design").map((e) => e.tagName + "." + e.className.slice(0, 30) + " role=" + e.getAttribute("role") + " parent=" + e.parentElement?.getAttribute("role")))
+console.log(items)
+await page.locator("text=Design").last().click({ timeout: 5000 })
+await page.waitForTimeout(4000)
+await page.screenshot({ path: "/tmp/claude-501/probe-design.png" })
+console.log(await page.evaluate(() => ({ panel: !!document.querySelector('[data-quiet="designPanel"]'), iframe: !!document.querySelector('iframe[title="Design canvas"]') })))
+await b.close()

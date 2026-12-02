@@ -50,7 +50,7 @@ test('panel target: none before a canvas exists, then the agent\'s canvas; the v
   const page = await request(port, { path: `/c/${id}/?t=${token}` });
   assert.equal(page.status, 200);
   // the app window frames the viewer; nothing else is allowed to
-  assert.equal(page.headers['content-security-policy'], 'frame-ancestors *');
+  assert.equal(page.headers['content-security-policy'], 'frame-ancestors * oc:');
   assert.equal(page.headers['x-frame-options'], undefined);
   const stranger = await request(port, { path: `/c/${id}/` });
   assert.equal(stranger.status, 401, 'without the token there is no page');
