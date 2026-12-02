@@ -112,7 +112,8 @@ async function guardFor(home: Home.Info, name: string, options: { baseHash?: str
 const candidateFile = (home: Home.Info, id: string) => path.join(Home.inbox(home), `${id}.json`)
 const save = (home: Home.Info, candidate: Candidate) => Home.writeAtomic(candidateFile(home, candidate.id), JSON.stringify(candidate, null, 2))
 
-export const get = (home: Home.Info, id: string) => Home.readJson<Candidate | undefined>(candidateFile(home, id), undefined)
+export const get = (home: Home.Info, id: string) =>
+  Home.CANDIDATE_ID.test(id) ? Home.readJson<Candidate | undefined>(candidateFile(home, id), undefined) : Promise.resolve(undefined)
 
 export async function list(home: Home.Info, state?: State): Promise<Candidate[]> {
   const names = (await readdir(Home.inbox(home)).catch(() => [] as string[])).filter((name) => name.endsWith(".json"))
@@ -157,7 +158,7 @@ export async function stage(
   input: Input,
   meta: { why: string; evidence: readonly Evidence[]; source: Source },
 ): Promise<Staged> {
-  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(input.name) || input.name.length > Lint.NAME_MAX)
+  if (!Home.SKILL_NAME.test(input.name) || input.name.length > Lint.NAME_MAX)
     return { ok: false, reason: `Skill name must be lowercase-hyphen, at most ${Lint.NAME_MAX} characters.` }
   const flag = (await flags(home))[input.name]
   if (flag?.locked) return { ok: false, reason: `Skill \`${input.name}\` is locked; nothing may change it.` }
@@ -245,6 +246,7 @@ export async function remember(home: Home.Info, input: Input, meta: { why: strin
 
 /** An explicit "forget": deletes a learned skill. The file survives in the ledger's blobs. */
 export async function forget(home: Home.Info, name: string) {
+  if (!Home.SKILL_NAME.test(name) || name.length > Lint.NAME_MAX) throw new Ledger.Refusal("missing", `\`${name}\` is not a valid skill name.`)
   const file = Home.skillFile(home, name)
   if ((await Home.readText(file)) === undefined) throw new Ledger.Refusal("missing", `There is no learned skill \`${name}\`.`)
   return Ledger.write(home, {
@@ -257,6 +259,7 @@ export async function forget(home: Home.Info, name: string) {
 }
 
 export async function rollback(home: Home.Info, entryID: string) {
+  if (!Home.ENTRY_ID.test(entryID)) throw new Ledger.Refusal("unknown-entry", `\`${entryID}\` is not a ledger entry ID.`)
   const entry = (await Ledger.read(home)).find((item) => item.id === entryID)
   const name = entry?.target.split("/")[1]
   const done = await Ledger.rollback(home, entryID, {
@@ -267,6 +270,13 @@ export async function rollback(home: Home.Info, entryID: string) {
     if (candidate?.state === "applied") await save(home, { ...candidate, state: "rolled_back" })
   }
   return done
+}
+
+/** Restores a snapshot. A locked skill refuses every write, so any lock stops the whole restore before it starts. */
+export async function restore(home: Home.Info, snapshotID: string) {
+  const locked = Object.entries(await flags(home)).filter(([, flag]) => flag.locked).map(([name]) => name)
+  if (locked.length > 0) throw new Ledger.Refusal("locked", `Unlock ${locked.join(", ")} before restoring a snapshot.`)
+  return Ledger.restore(home, snapshotID)
 }
 
 /** Applies every staged candidate, after a snapshot of the whole tree so the batch can be undone in one step. */

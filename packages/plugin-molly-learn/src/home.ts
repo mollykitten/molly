@@ -25,7 +25,16 @@ export const state = (home: Info, name: string) => path.join(home.root, "state",
 
 /** A path relative to the learned root, always with forward slashes; this is how ledger entries name files. */
 export const relative = (home: Info, file: string) => path.relative(home.root, file).split(path.sep).join("/")
-export const absolute = (home: Info, target: string) => path.join(home.root, ...target.split("/"))
+/** Resolves a ledger target to a file, refusing anything that would land outside the learned root. */
+export function absolute(home: Info, target: string): string {
+  const file = path.resolve(home.root, ...target.split("/"))
+  if (file !== home.root && !file.startsWith(home.root + path.sep)) throw new Error(`Path escapes the learned directory: ${target}`)
+  return file
+}
+
+export const SKILL_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/
+export const CANDIDATE_ID = /^c_[a-z0-9]+$/
+export const ENTRY_ID = /^l_[a-z0-9]+$/
 
 export async function readText(file: string): Promise<string | undefined> {
   return readFile(file, "utf8").catch((error: NodeJS.ErrnoException) => {

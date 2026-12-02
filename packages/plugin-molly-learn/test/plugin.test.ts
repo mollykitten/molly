@@ -14,7 +14,7 @@ afterEach(async () => {
   await Promise.all(cleanups.splice(0).map((cleanup) => cleanup()))
 })
 
-async function boot(options: { messages?: Message[]; parentID?: string; answer?: string; directory?: string; env?: Record<string, string>; seed?: (home: Home.Info) => Promise<unknown> } = {}) {
+async function boot(options: { messages?: Message[]; parentID?: string; parents?: Record<string, string>; answer?: string; directory?: string; env?: Record<string, string>; seed?: (home: Home.Info) => Promise<unknown> } = {}) {
   const t = await temp()
   cleanups.push(t.cleanup)
   await options.seed?.(t.home)
@@ -43,7 +43,7 @@ async function boot(options: { messages?: Message[]; parentID?: string; answer?:
     },
     session: {
       hook: (name: string, callback: (event: any) => Effect.Effect<void>) => Effect.sync(() => void (hooks[name] = callback)),
-      get: () => Effect.succeed({ parentID: options.parentID, location: { directory: options.directory ?? "/work/app" } }),
+      get: (input: { sessionID: string }) => Effect.succeed({ parentID: options.parents?.[input.sessionID] ?? options.parentID, location: { directory: options.directory ?? "/work/app" } }),
       context: () => Effect.succeed(state.messages),
       synthetic: (input: { text: string; description?: string }) => Effect.sync(() => void said.push(input)),
     },
@@ -141,14 +141,27 @@ describe("learn (explicit remember and forget)", () => {
   test("remember needs a quote that the user actually typed", async () => {
     const t = await boot({ messages: [user("msg_1", said1)] })
     const base = { action: "remember", ...fields() }
-    expect(await t.fails("learn", { ...base, quote: "something the user never said" })).toContain("typed")
-    expect(await t.fails("learn", { ...base, quote: "short" })).toContain("typed")
+    expect(await t.fails("learn", { ...base, quote: "something the user never said" })).toContain("latest message")
+    expect(await t.fails("learn", { ...base, quote: "short" })).toContain("latest message")
     expect(await Home.readText(Home.skillFile(t.home, "release-notes"))).toBeUndefined()
+  })
+
+  test("the quote must come from the latest user message, not an earlier one", async () => {
+    const t = await boot({ messages: [user("msg_1", said1), assistant("msg_2", "ok"), user("msg_3", "Thanks, now something else")] })
+    expect(await t.fails("learn", { action: "remember", ...fields(), quote: said1 })).toContain("latest message")
+  })
+
+  test("a path-traversal name cannot forget files outside the learned directory", async () => {
+    const t = await boot({ messages: [user("msg_1", "Forget everything about that, please do it now")] })
+    const outside = `${t.dir}/../molly-outside-${Date.now()}`
+    await Bun.write(`${outside}/SKILL.md`, "precious")
+    expect(await t.fails("learn", { action: "forget", name: `../../${outside.split("/").slice(-1)[0]}`, quote: "Forget everything about that" })).toContain("not a valid skill name")
+    expect(await Bun.file(`${outside}/SKILL.md`).text()).toBe("precious")
   })
 
   test("an assistant message cannot ground a remember", async () => {
     const t = await boot({ messages: [assistant("msg_a", said1)] })
-    expect(await t.fails("learn", { action: "remember", ...fields(), quote: said1 })).toContain("typed")
+    expect(await t.fails("learn", { action: "remember", ...fields(), quote: said1 })).toContain("latest message")
   })
 
   test("remember applies at once, shows the undo, and the catalog gets it with the next session", async () => {
@@ -193,6 +206,22 @@ describe("catalog at start", () => {
     expect(t.catalog().map((skill) => skill.id)).toEqual(["release-notes"])
     await t.newSession("ses_1")
     expect(t.state.reloads).toBe(0)
+  })
+})
+
+describe("catalog promotion", () => {
+  test("a subagent session's first prompt does not publish a new skill, a root session's does", async () => {
+    const t = await boot({
+      parents: { ses_sub: "ses_1" },
+      messages: [user("msg_1", "Always write release notes as one short bullet per change")],
+    })
+    await t.call("learn", { action: "remember", ...fields(), quote: "Always write release notes as one short bullet" })
+    await t.newSession("ses_sub")
+    expect(t.state.reloads).toBe(0)
+    expect(t.catalog()).toEqual([])
+    await t.newSession("ses_2")
+    expect(t.state.reloads).toBe(1)
+    expect(t.catalog().map((skill) => skill.id)).toEqual(["release-notes"])
   })
 })
 

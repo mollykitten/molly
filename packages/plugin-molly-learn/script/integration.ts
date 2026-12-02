@@ -72,6 +72,8 @@ await Bun.write(
   }),
 )
 
+const realMolly = path.join(homedir(), ".molly")
+const mollyBefore = await stat(realMolly).then((info) => info.mtimeMs, () => undefined)
 const installed = path.join(homedir(), ".config", "opencode")
 const before = await stat(installed).then((info) => info.mtimeMs, () => undefined)
 
@@ -230,14 +232,18 @@ try {
     console.log("codemode?", /execute/.test(secondRequest.text), match ? "tools array present" : "no tools array")
   }
   check("the learn tool is shown and propose is registered next to it (Code Mode: molly, 2 tools, 1 shown)", Boolean(secondRequest && /molly \(2 tools, 1 shown\)/.test(secondRequest.text) && secondRequest.text.includes("tools.molly.learn.learn(")))
-  const skillsAfter = JSON.stringify((await api("GET", "/api/skill")).data)
-  check("loading returns the learned text", skillsAfter.includes("newest first"))
+  // Load it the way the model's skill tool would: activate it in the new session and read the skill message.
+  await api("POST", `/api/experimental/session/${second}/skill`, { id: "release-notes", resume: false })
+  const loaded = (await settle(second, (all) => all.some((message) => message.type === "skill"))).find((message) => message.type === "skill")
+  check("activating the skill in the new session loads the learned text", Boolean(loaded?.text.includes("newest first") && loaded.text.includes("leave out ticket numbers")), loaded ? `${loaded.text.length} characters` : "no skill message")
 
   // Rollback restores the pre-state.
   const entry = /rollback (l_\w+)/.exec(approved)![1]!
   const rolled = await command(second, "learn", `rollback ${entry}`)
   check("rollback removes the skill file again", rolled.includes("Rolled back") && !(await Bun.file(file).exists()))
 
+  const mollyAfter = await stat(realMolly).then((info) => info.mtimeMs, () => undefined)
+  check("the real ~/.molly was not created or touched", mollyBefore === mollyAfter, `mtime ${mollyBefore} -> ${mollyAfter}`)
   const after = await stat(installed).then((info) => info.mtimeMs, () => undefined)
   check("the installed OpenCode config directory was not touched", before === after, `mtime ${before} -> ${after}`)
 } catch (error) {

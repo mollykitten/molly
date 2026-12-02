@@ -193,6 +193,19 @@ describe("pin and lock", () => {
     expect(await skillText(home)).toBeDefined()
   })
 
+  test("a lock stops a snapshot restore before it writes anything", async () => {
+    const home = await setup()
+    await Engine.approve(home, (await staged(home)).id)
+    const snap = await Ledger.snapshot(home, "manual")
+    await Engine.forget(home, "release-notes")
+    await Engine.setFlag(home, "release-notes", "locked", true)
+    await expect(Engine.restore(home, snap.id)).rejects.toMatchObject({ code: "locked" })
+    expect(await skillText(home)).toBeUndefined()
+    await Engine.setFlag(home, "release-notes", "locked", false)
+    await Engine.restore(home, snap.id)
+    expect(await skillText(home)).toBeDefined()
+  })
+
   test("flags persist and clear", async () => {
     const home = await setup()
     await Engine.setFlag(home, "a", "pinned", true)
@@ -234,6 +247,26 @@ describe("remember, forget, rollback", () => {
     expect((await Engine.skills(home)).length).toBe(2)
     await Ledger.restore(home, done.snapshot!.id)
     expect((await Engine.skills(home)).length).toBe(0)
+  })
+})
+
+describe("path safety", () => {
+  test("forget and the ledger refuse names and targets that leave the learned directory", async () => {
+    const home = await setup()
+    await expect(Engine.forget(home, "../../etc/hosts")).rejects.toMatchObject({ code: "missing" })
+    await expect(Engine.forget(home, "a/b")).rejects.toBeDefined()
+    await expect(
+      Ledger.write(home, { target: "skills/../../outside/SKILL.md", content: "x", actor: "user", action: "create" }),
+    ).rejects.toThrow("escapes")
+    expect(await Ledger.read(home)).toEqual([])
+    expect(await Engine.get(home, "../../x")).toBeUndefined()
+    await expect(Engine.rollback(home, "../x")).rejects.toMatchObject({ code: "unknown-entry" })
+  })
+
+  test("recovery on a machine that never learned anything creates nothing", async () => {
+    const home = await setup()
+    await Ledger.recover(home)
+    expect(await readdir(home.root.replace(/\/learned$/, ""))).toEqual([])
   })
 })
 

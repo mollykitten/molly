@@ -207,7 +207,9 @@ export type Recovery = {
  * Compares each file with the latest ledger entry for it. A file still at the entry's `before` state is a write
  * that crashed after the ledger entry: the blob is on disk, so the write is finished. Anything else is drift.
  */
-export function recover(home: Home.Info): Promise<Recovery> {
+export async function recover(home: Home.Info): Promise<Recovery> {
+  // Nothing was ever written, so there is nothing to repair and no reason to create the learned directory.
+  if ((await Home.readText(Home.ledger(home))) === undefined) return { repaired: [], drift: [] }
   return withLock(home, async () => {
     const latest = new Map<string, Entry>()
     for (const entry of await read(home)) if (FILE_ACTIONS.has(entry.action) && entry.target) latest.set(entry.target, entry)

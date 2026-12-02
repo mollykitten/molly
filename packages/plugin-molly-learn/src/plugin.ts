@@ -117,6 +117,8 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
           if (seen.has(event.sessionID)) return
           seen.add(event.sessionID)
           if (!dirty) return
+          // A subagent child is not a new conversation; wait for a root session.
+          if ((yield* ctx.session.get({ sessionID: event.sessionID })).parentID) return
           dirty = false
           served = yield* run("catalog", load)
           yield* ctx.skill.reload()
@@ -140,9 +142,11 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
         return undefined
       })
 
-      const userTexts = Effect.fnUntraced(function* (sessionID: Session.ID) {
+      // An explicit request is the user's current message, so `quote` is checked against the latest one they typed.
+      const latestUserText = Effect.fnUntraced(function* (sessionID: Session.ID) {
         const messages = yield* ctx.session.context({ sessionID })
-        return messages.flatMap((message) => (message.type === "user" ? [normalize(message.text)] : []))
+        const last = messages.findLast((message) => message.type === "user")
+        return last?.type === "user" ? normalize(last.text) : ""
       })
 
       // --- tools ----------------------------------------------------------------------------------------------------
@@ -189,8 +193,9 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
               const refusal = yield* allowed(context.sessionID).pipe(Effect.mapError((error) => fail(String(error))))
               if (refusal) return yield* fail(refusal)
               const quote = normalize(input.quote)
-              if (quote.length < 8 || !(yield* userTexts(context.sessionID).pipe(Effect.mapError((e) => fail(String(e))))).some((text) => text.includes(quote)))
-                return yield* fail("`quote` must be copied from a message the user typed in this session.")
+              const latest = yield* latestUserText(context.sessionID).pipe(Effect.mapError((e) => fail(String(e))))
+              if (quote.length < 12 || !latest.includes(quote))
+                return yield* fail("`quote` must be copied from the user's latest message in this session (at least 12 characters).")
 
               if (input.action === "forget") {
                 const entry = yield* run("forget", () => Engine.forget(home, input.name)).pipe(Effect.mapError((e) => fail(e.message)))
@@ -320,7 +325,7 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
             return `Rolled back ${arg}; ${done.target} is restored. To undo the rollback: /learn rollback ${done.id}`
           }
           case "restore": {
-            const done = yield* run("restore", () => Ledger.restore(home, arg))
+            const done = yield* run("restore", () => Engine.restore(home, arg))
             dirty = true
             return `Restored snapshot ${arg}: ${done.length} files changed.`
           }
