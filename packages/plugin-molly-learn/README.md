@@ -49,6 +49,10 @@ bun run script/integration.ts  # real server from source, isolated dirs, scripte
 
 The integration script uses a scripted OpenAI-compatible model, so it runs offline; the plugin, tools, `/learn`, inbox, apply, ledger and catalog reload are real. Override the ports with `MOLLY_IT_MODEL_PORT` and `MOLLY_IT_SERVER_PORT`.
 
+### To run later: one check with a real model
+
+The integration run never calls a real provider. Before relying on the review quality, run this once with a model you are happy to spend on: start the dev server with `MOLLY_HOME` and the XDG directories isolated as in the root `CLAUDE.md`, set `MOLLY_LEARN_MODEL=provider/model`, have a real session where you correct the format twice, run `/learn`, and read the candidate with `/learn show <id>`. Check that it is a lesson (not a log), cites your messages, and does not duplicate an existing skill. Not done yet.
+
 ## Known limits
 
 - The repo-local `.opencode/command/learn.md` (an upstream development command) shadows `/learn` when working inside the molly repository itself.
