@@ -11,7 +11,8 @@
     "./schemes": "./src/schemes.ts",
     "./terminal": "./src/terminal/index.ts",
     "./debug/options": "./src/debug/options.ts",
-    "./inspector/quiet": "./src/inspector/quiet/index.ts"
+    "./inspector/quiet": "./src/inspector/quiet/index.ts",
+    "./design/quiet": "./src/design/quiet/index.ts"
   },
   "scripts": {
     "typecheck": "bun check --no-script -b",

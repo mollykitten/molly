@@ -17,7 +17,11 @@ export function QuietSessionBody(props: {
 }) {
   let card!: HTMLDivElement
 
-  onMount(() => card.querySelector('[data-action="composer-submit"]')?.setAttribute("data-quiet", "send"))
+  onMount(() => {
+    card.querySelector('[data-action="composer-submit"]')?.setAttribute("data-quiet", "send")
+    // Fixtures only: the chip the fidelity suite measures (a Design comment attached to the draft).
+    card.querySelector('[data-slot="composer-attachments-scroll"] > .group')?.setAttribute("data-quiet", "attachment")
+  })
 
   return (
     <div class="q-page">

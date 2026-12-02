@@ -9,6 +9,7 @@ export function Frame(props: {
   topbar: QuietTopbarModel
   nav: QuietNav
   aside?: JSX.Element
+  split?: boolean
   children: JSX.Element
 }) {
   const theme = useTheme()
@@ -24,6 +25,7 @@ export function Frame(props: {
           topbar={props.topbar}
           nav={props.nav}
           aside={props.aside}
+          split={props.split}
           emulateWindow
         >
           {props.children}
