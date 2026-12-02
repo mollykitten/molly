@@ -3,8 +3,10 @@ import http from "node:http"
 import { getCACertificates, setDefaultCACertificates } from "node:tls"
 import { app, shell } from "electron"
 import { Effect, Path } from "effect"
+import { MOLLY_IDENTITY } from "../../shared/molly-identity"
 import { APP_USER_MODEL_ID } from "../constants"
 import { isCollidingDevShortcut } from "../identity"
+import { applyMollyServiceEnv } from "../molly-isolation"
 import { DesktopPaths } from "../paths"
 import { getUserShell, loadShellEnv } from "../service/shell-env"
 import { registerRendererProtocol, setDockIcon, setProtocolReporter } from "../windows"
@@ -54,7 +56,11 @@ export const preferApplicationEnvironment = Effect.gen(function* () {
       OPENCODE_EXPERIMENTAL_ICON_DISCOVERY: "true",
       OPENCODE_EXPERIMENTAL_FILEWATCHER: "true",
       OPENCODE_CLIENT: "desktop",
+      // Molly has no update feed (`MOLLY_IDENTITY.autoUpdate` is false). The bundled CLI must not check upstream's.
+      OPENCODE_DISABLE_AUTOUPDATE: "1",
     })
+    // The merged login-shell environment may carry its own XDG directories; Molly's server must keep its own.
+    applyMollyServiceEnv()
   })
 })
 
@@ -63,7 +69,7 @@ export const prepareDesktop = Effect.gen(function* () {
   const paths = yield* DesktopPaths.resolve
 
   if (app.isPackaged || process.env.OPENCODE_DESKTOP_DISABLE_PROTOCOL_REGISTRATION !== "1")
-    app.setAsDefaultProtocolClient("opencode")
+    app.setAsDefaultProtocolClient(MOLLY_IDENTITY.scheme)
   const runFork = Effect.runForkWith(yield* Effect.context())
   setProtocolReporter((level, message, data) =>
     runFork(scoped("protocol", level === "error" ? Effect.logError(message, data) : Effect.logWarning(message, data))),

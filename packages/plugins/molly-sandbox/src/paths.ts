@@ -41,3 +41,13 @@ export function isWithin(child: string, parent: string): boolean {
   const relative = path.relative(parent, child)
   return relative === "" || (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative))
 }
+
+/**
+ * The directory name the server uses under the XDG roots: `opencode`, or `OPENCODE_DIR_NAME` when that is a plain name.
+ * Same rule as `directoryName()` in `packages/util/src/global.ts`, repeated because this package does not depend on it.
+ */
+export function directoryName(env: Record<string, string | undefined> = process.env): string {
+  const value = env.OPENCODE_DIR_NAME
+
+  return value && /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(value) ? value : "opencode"
+}

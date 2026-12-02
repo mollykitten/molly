@@ -18,6 +18,7 @@ import {
   Stream,
 } from "effect"
 import { homedir } from "node:os"
+import { serverDirectoryName } from "../../shared/molly-identity"
 import { VERSION } from "../constants"
 import { marks } from "../lifecycle/marks"
 import {
@@ -350,7 +351,7 @@ function manifest(path: Path.Path, netLogPath: string | undefined) {
 function serverLogRoots(path: Path.Path) {
   const xdgData = process.env.XDG_DATA_HOME || path.join(homedir(), ".local", "share")
 
-  return [...new Set([path.join(xdgData, "opencode", "log"), path.join(app.getPath("userData"), "opencode", "log")])]
+  return [...new Set([path.join(xdgData, serverDirectoryName(process.env), "log"), path.join(app.getPath("userData"), "opencode", "log")])]
 }
 
 type Entry = { name: string; path: string; offset: number } | { name: string; data: Uint8Array }

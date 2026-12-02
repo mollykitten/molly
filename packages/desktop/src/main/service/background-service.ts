@@ -2,11 +2,13 @@ import { app } from "electron"
 import type { Endpoint } from "@opencode/client/service"
 import { Context, Effect, FileSystem, Layer, Option, Path, Schema } from "effect"
 import { SidecarChanged } from "../../shared/ipc-rpc/events"
+import { serverDirectoryName } from "../../shared/molly-identity"
 import { CHANNEL } from "../constants"
 import { emitIpcEvent } from "../ipc-events"
 import { ApplicationLifecycle } from "../lifecycle"
 import { endsApp } from "../lifecycle/machine"
 import { Shutdown } from "../lifecycle/shutdown"
+import { applyMollyServiceEnv } from "../molly-isolation"
 import { getRendererWindows } from "../windows"
 import { BackgroundServiceMachine } from "./background-service-machine"
 import { cleanStages } from "./cli-stages"
@@ -139,6 +141,8 @@ const prepare = Effect.fn("BackgroundService.prepare")(function* (mode: Backgrou
   const version = reuse ? undefined : serviceVersion({ channel: CHANNEL, isolated, mode, version: cli.version })
 
   if (isolated) process.env.XDG_STATE_HOME = app.getPath("userData")
+  // After the login-shell environment was merged: the server must not see the shell's XDG directories.
+  applyMollyServiceEnv()
   const client = yield* Effect.promise(() => import("@opencode/client/service"))
 
   const file = serviceFile(path, reuse)
@@ -152,7 +156,7 @@ function serviceFile(path: Path.Path, reuse: boolean) {
   return process.env.OPENCODE_DESKTOP_SERVER_CHANNEL === "local"
     ? path.join(
         process.env.XDG_STATE_HOME ?? path.join(app.getPath("home"), ".local", "state"),
-        "opencode",
+        serverDirectoryName(process.env),
         "service-local.json",
       )
     : undefined

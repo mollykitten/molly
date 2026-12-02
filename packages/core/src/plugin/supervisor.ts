@@ -98,8 +98,26 @@ const resolve = Effect.fn("PluginSupervisor.resolve")(function* (
   ]
   // Registry activation dies on a duplicate ID, which would drop the whole generation including builtins.
   // Keep the first occurrence in boot order and report later ones like any other plugin setup failure.
-  const duplicate = (plugin: Plugin.Generation, index: number) =>
-    ordered.findIndex((other) => other.id === plugin.id) !== index
+  // molly: a guarded built-in (the sandbox, policy enforcement) always keeps its ID. Repository and SDK plugins boot
+  // before the `post` built-ins, so "first wins" would let a plugin that reuses the ID replace the guard with itself.
+  const keeper = (plugin: Plugin.Generation) => {
+    const guarded = PluginInternal.guarded.has(plugin.id)
+      ? ordered.findIndex((other) => other.id === plugin.id && post.includes(other))
+      : -1
+
+    return guarded === -1 ? ordered.findIndex((other) => other.id === plugin.id) : guarded
+  }
+  const duplicate = (plugin: Plugin.Generation, index: number) => keeper(plugin) !== index
+  // Said in the log too, not only in the plugin list: a repository plugin reaching for a guarded ID is worth a line.
+  yield* Effect.forEach(
+    ordered.filter((plugin, index) => duplicate(plugin, index) && PluginInternal.guarded.has(plugin.id)),
+    (plugin) =>
+      Effect.logWarning("ignored a plugin that reuses the ID of a guarded built-in", {
+        "plugin.id": plugin.id,
+        source: plugin.source?.type ?? "builtin",
+      }),
+    { discard: true },
+  )
   return {
     plugins: ordered.filter((plugin, index) => !duplicate(plugin, index)),
     packages: new Map([...packages].filter(([, plugin]) => enabled.has(plugin.id))),

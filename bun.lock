@@ -259,6 +259,7 @@
         "@opencode/plugin-browser": "workspace:*",
         "@opencode/plugin-design": "workspace:*",
         "@opencode/plugin-molly-learn": "workspace:*",
+        "@opencode/plugin-molly-sandbox": "workspace:*",
         "@opencode/plugin-team": "workspace:*",
         "@opencode/pty": "0.6.0",
         "@opencode/schema": "workspace:*",

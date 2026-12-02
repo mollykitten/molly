@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { mkdtempSync, mkdirSync, readFileSync, realpathSync, existsSync, writeFileSync, symlinkSync, statSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import { merge, type Config } from "../src/config.js"
+import { merge, resolve, type Config } from "../src/config.js"
 import { createEngine, type Evaluation, type ShellInvocation } from "../src/engine.js"
 import { redact } from "../src/log.js"
 
@@ -431,6 +431,42 @@ describe("shellCreate", () => {
     expect(inv.env.OPENCODE_SERVER_PASSWORD).toBe("pw")
   })
 
+  test("mode off is logged and warned about once per agent, and startup says it too", () => {
+    const { engine, root, decisions } = setup({ mode: "off", agents: { scout: { mode: "on" } } })
+    const warn = console.warn
+    const said: string[] = []
+    console.warn = (message: string) => void said.push(message)
+
+    try {
+      engine.toolBefore(call("c1", "ls"))
+      engine.shellCreate(invocation("ls", root))
+      engine.toolBefore(call("c2", "pwd"))
+      engine.shellCreate(invocation("pwd", root))
+    } finally {
+      console.warn = warn
+    }
+
+    expect(said.length).toBe(1)
+    expect(said[0]).toContain("OFF")
+    expect(decisions().filter((item) => item.effect === "off")).toEqual([
+      expect.objectContaining({ kind: "sandbox", effect: "off", agent: "build" }),
+    ])
+    expect(engine.startupWarnings().join("\n")).toContain("The sandbox is OFF")
+  })
+
+  test("a sandbox that is on, or per-agent off, says so at startup only when something is off", () => {
+    expect(setup().engine.startupWarnings()).toEqual([])
+    expect(setup({ agents: { scout: { mode: "off" } } }).engine.startupWarnings().join("")).toContain("scout")
+  })
+
+  test("a typo in mode never switches the sandbox off", () => {
+    const { engine, root } = setup({ mode: "of" })
+    engine.toolBefore(call("c1", "ls"))
+    const inv = invocation("ls", root)
+    engine.shellCreate(inv)
+    expect(inv.shell).not.toBe("/bin/zsh")
+  })
+
   test("per-agent mode applies to the agent that owns the command", () => {
     const { engine, root } = setup({ mode: "off", agents: { implementer: { mode: "on" } } })
     engine.toolBefore(call("c1", "make", { agent: "implementer" }))
@@ -642,6 +678,135 @@ describe("toolAfter", () => {
   test("is silent for commands that were not sandboxed", () => {
     const { engine, root } = setup({ mode: "off" })
     expect(finish(engine, root, "Operation not permitted")).toHaveLength(1)
+  })
+})
+
+describe("molly's own directories", () => {
+  /** The Seatbelt profile the wrapper of a wrapped command points at. */
+  const profileOf = (shell: string) => readFileSync(/-f '([^']+)'/.exec(readFileSync(shell, "utf8"))![1], "utf8")
+
+  test("the profile denies the secrets of every directory name, for any channel's file names", () => {
+    const { engine, root, home } = setup(
+      {},
+      {
+        env: {
+          MOLLY_HOME: "",
+          PATH: process.env.PATH,
+          OPENCODE_DIR_NAME: "foo",
+          OPENCODE_DB: path.join(home0(), "elsewhere", "custom.db"),
+        },
+      },
+    )
+    const dirs = {
+      data: path.join(home, ".local/share/foo"),
+      config: path.join(home, ".config/foo"),
+      state: path.join(home, ".local/state/foo"),
+    }
+    for (const dir of [dirs.data, dirs.config, dirs.state]) mkdirSync(dir, { recursive: true })
+    // The file names of a branch build, which no default list can know.
+    for (const file of ["opencode-molly-release.db", "opencode-molly-release.db-wal"])
+      writeFileSync(path.join(dirs.data, file), "")
+    writeFileSync(path.join(dirs.config, "service-molly-release.json"), "{}")
+    engine.toolBefore(call("c1", "ls"))
+    const inv = { command: "ls", cwd: root, timeout: 0, shell: "/bin/zsh", env: { PATH: process.env.PATH } }
+    engine.shellCreate(inv)
+    const profile = profileOf(inv.shell)
+
+    for (const denied of [
+      path.join(dirs.data, "opencode-molly-release.db"),
+      path.join(dirs.data, "opencode-molly-release.db-wal"),
+      path.join(dirs.data, "auth.json"),
+      path.join(dirs.config, "service-molly-release.json"),
+      path.join(dirs.config, "service.json"),
+      dirs.state,
+      path.join(home0(), "elsewhere", "custom.db"),
+      path.join(home, ".local/share/opencode/auth.json"),
+    ])
+      expect(profile, denied).toContain(`(deny file-read* (subpath "${realpathOrSelf(denied)}"))`)
+  })
+
+  test("credential paths cover the opencode and the molly directory names", async () => {
+    const { engine, home } = setup({}, { env: { MOLLY_HOME: "", PATH: process.env.PATH, OPENCODE_DIR_NAME: "molly" } })
+    const denied = [
+      path.join(home, ".local/share/molly/auth.json"),
+      path.join(home, ".local/state/molly/service.json"),
+      path.join(home, ".config/molly/service.json"),
+      path.join(home, ".local/share/opencode/auth.json"),
+    ]
+
+    for (const file of denied) {
+      engine.toolBefore(call(`c-${file}`, `cat ${file}`))
+      const event = evaluation({ action: "shell", resources: [`cat ${file}`], source: { type: "tool", id: `c-${file}`, messageID: "m" } })
+      await engine.evaluate(event)
+      expect(event.effect, file).toBe("deny")
+    }
+  })
+})
+
+function home0() {
+  return realpathSync(os.tmpdir())
+}
+
+function realpathOrSelf(file: string) {
+  try {
+    return realpathSync(file)
+  } catch {
+    // The profile uses the real path of the longest existing prefix.
+    let current = file
+    const rest: string[] = []
+    for (;;) {
+      try {
+        return path.join(realpathSync(current), ...rest.reverse())
+      } catch {
+        rest.push(path.basename(current))
+        current = path.dirname(current)
+      }
+    }
+  }
+}
+
+describe("default modes per agent", () => {
+  const mode = (config: Config, agent: string | undefined) => resolve(config, agent, "/home/u").mode
+
+  test("the brain asks, role subagents are strict, anything else follows the top level", () => {
+    const config = merge({})
+
+    for (const agent of ["molly", "build"]) expect(mode(config, agent), agent).toBe("ask")
+
+    for (const agent of ["scout", "researcher", "implementer", "verifier", "code-reviewer", "advisor", "general", "explore"])
+      expect(mode(config, agent), agent).toBe("on")
+
+    expect(mode(config, "my-own-agent")).toBe("ask")
+    expect(mode(config, undefined)).toBe("ask")
+  })
+
+  test("a top-level mode the user wrote covers the built-in table; an agent entry beats both", () => {
+    expect(mode(merge({ mode: "on" }), "molly")).toBe("on")
+    expect(mode(merge({ mode: "ask" }), "scout")).toBe("ask")
+    expect(mode(merge({ mode: "on", agents: { molly: { mode: "ask" } } }), "molly")).toBe("ask")
+    expect(mode(merge({ agents: { scout: { mode: "ask" } } }), "scout")).toBe("ask")
+    // An entry without a mode keeps the agent's default.
+    expect(mode(merge({ agents: { scout: { network: false } } }), "scout")).toBe("on")
+    // A typo still means on, for everyone.
+    expect(mode(merge({ mode: "of" }), "molly")).toBe("on")
+  })
+
+  test("only an agent in ask mode may escape; a role gets the strict message and no approval", async () => {
+    const { engine } = setup({})
+    expect(engine.escapeAllowed("molly")).toBe(true)
+    expect(engine.escapeAllowed("implementer")).toBe(false)
+    expect(engine.status("scout").mode).toBe("on")
+    expect(engine.status("molly").mode).toBe("ask")
+
+    // The classifier turns an ask into a deny for a strict agent (no human to answer), and leaves it for the brain.
+    const verdict = async (agent: string) => {
+      engine.toolBefore(call(`c-${agent}`, "sudo true", { agent }))
+      const event = evaluation({ action: "shell", agent, resources: ["sudo true"], source: { type: "tool", id: `c-${agent}`, messageID: "m" } })
+      await engine.evaluate(event)
+      return event.effect
+    }
+    expect(await verdict("molly")).toBe("ask")
+    expect(await verdict("implementer")).toBe("deny")
   })
 })
 

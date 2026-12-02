@@ -14,9 +14,9 @@ import { verifyPreviewBinding } from "./script/preview-binding"
 const { FileMatcher } = createRequire(import.meta.resolve("electron-builder"))("app-builder-lib/out/fileMatcher")
 
 const channels = [
-  { channel: "dev", appId: "ai.opencode.desktop.dev", feed: "dev" },
-  { channel: "beta", appId: "ai.opencode.desktop.beta", feed: "beta" },
-  { channel: "prod", appId: "ai.opencode.desktop", feed: "latest" },
+  { channel: "dev", appId: "ai.molly.desktop.dev", productName: "Molly Dev" },
+  { channel: "beta", appId: "ai.molly.desktop.beta", productName: "Molly Beta" },
+  { channel: "prod", appId: "ai.molly.desktop", productName: "Molly" },
 ] as const
 
 function load(channel: string, target?: string): Configuration {
@@ -48,15 +48,13 @@ function trimFilter(dir: string, config: Configuration) {
   ]).createFilter()
 }
 
-test.each(channels)("channel identity for $channel", ({ channel, appId, feed }) => {
+test.each(channels)("channel identity for $channel", ({ channel, appId, productName }) => {
   const config = load(channel)
   expect(config.appId).toBe(appId)
-  // Every published channel updates from its own feed on the update service.
-  expect(config.publish).toEqual({
-    provider: "generic",
-    url: `https://opencode.ai/update/api/${feed}/desktop/opencode/`,
-    channel: "latest",
-  })
+  expect(config.productName).toBe(productName)
+  // Molly has no update feed, and its protocol is not OpenCode's, so it can run beside an installed OpenCode.app.
+  expect(config.publish).toBeNull()
+  expect(config.protocols).toEqual({ name: "Molly", schemes: ["molly"] })
   expect(config.extraMetadata?.desktopName).toBe(`${appId}.desktop`)
   // The executable must never end in `.desktop`: libappimage resolves the
   // AppImage's desktop entry by globbing `*.desktop`, and an ELF matching

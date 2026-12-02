@@ -20,7 +20,7 @@ import { Workspace } from "@opencode/core/workspace"
 import { LayerNode } from "@opencode/util/effect/layer-node"
 import { eq } from "drizzle-orm"
 import { Clock, Effect, Fiber, Layer, Schedule } from "effect"
-import { rm } from "node:fs/promises"
+import { chmod, rm } from "node:fs/promises"
 import path from "node:path"
 import { offlineModels } from "./fixture/models"
 import { disabledPersistentPtyLayer } from "./fixture/persistent-pty"
@@ -209,6 +209,57 @@ it.live("uses the saved location after the creating session moves and pauses if 
       lastOutput: `Directory no longer exists: ${directory}`,
     })
     expect(directories).toEqual([directory])
+  }),
+)
+
+it.live("runs the shell a create.before hook swapped in, which is how molly's sandbox wraps automations", () =>
+  Effect.gen(function* () {
+    const directory = AbsolutePath.make((yield* tmpdirScoped()).path)
+    yield* Effect.promise(() => Bun.write(path.join(directory, "opencode.json"), JSON.stringify({ automations: true })))
+    // Same basename as the real shell: the core picks the dialect and the arguments from it.
+    const wrapperDir = (yield* tmpdirScoped()).path
+    const wrapper = path.join(wrapperDir, "zsh")
+    yield* Effect.promise(async () => {
+      await Bun.write(wrapper, '#!/bin/sh\necho wrapped-by-hook\nexec /bin/zsh "$@"\n')
+      await chmod(wrapper, 0o755)
+    })
+    const sessions = yield* Session.Service
+    const session = yield* sessions.create({
+      location: { directory },
+      permissions: [{ action: "shell", resource: "*", effect: "allow" }],
+    })
+    const automations = yield* Automation.Service
+    const created = yield* automations.create({
+      name: "wrapped",
+      sessionID: session.id,
+      trigger,
+      action: { type: "shell", command: "echo automation-output" },
+    })
+    const instances = yield* Instance.Service
+    yield* Effect.gen(function* () {
+      const hooks = yield* PluginHooks.Service
+      yield* hooks.register("shell", "create.before", (input) =>
+        Effect.sync(() => {
+          input.shell = wrapper
+        }),
+      )
+    }).pipe(instances.provide(session))
+
+    const database = yield* Database.Service
+    yield* database.db
+      .update(AutomationTable)
+      .set({ next_due_at: yield* Clock.currentTimeMillis })
+      .where(eq(AutomationTable.id, created.id))
+      .run()
+    yield* automations.tick
+    const ran = yield* automations
+      .get(created.id)
+      .pipe(
+        Effect.repeat({ until: (row) => row.lastOutput !== undefined, schedule: Schedule.spaced("10 millis") }),
+        Effect.timeout("10 seconds"),
+      )
+    expect(ran.lastOutput).toContain("wrapped-by-hook")
+    expect(ran.lastOutput).toContain("automation-output")
   }),
 )
 
