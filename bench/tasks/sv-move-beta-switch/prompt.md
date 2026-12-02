@@ -1,0 +1,3 @@
+In the Flutter client the "Receive beta versions" switch (`BetaUpdatesTile`) sits in the system/support block of the main settings screen (`lib/features/settings/widgets/system_support.dart`). Move it to the Advanced settings screen (`lib/features/settings/views/advanced_settings_screen.dart`). Only its place changes: it keeps its visibility rule (`betaUpdatesSupported()`, not offered on Apple builds) and its storage. It should no longer appear in the system/support block. Keep the doc comments of the touched screens accurate.
+
+Update the settings tests for the new place and run `test/features/settings` before you finish.

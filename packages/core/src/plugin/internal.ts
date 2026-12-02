@@ -104,6 +104,7 @@ import { AgentPlugin } from "./agent.js"
 import BrowserPlugin from "@opencode/plugin-browser"
 import DesignPlugin from "@opencode/plugin-design"
 import { BrowserTunnelHost } from "@opencode/plugin-browser/experimental/tunnel-host"
+import MollyLearnPlugin from "@opencode/plugin-molly-learn"
 import { BrowserTunnelGateway } from "../experimental/browser-tunnel.js"
 import { CommandPlugin } from "./command.js"
 import { IdentityPlugin } from "./identity.js"
@@ -111,6 +112,8 @@ import { ForkNoticePlugin } from "./fork-notice.js"
 import { HomeMemoryPlugin } from "./home-memory.js"
 import { PlanPlugin } from "./plan.js"
 import { GoalPlugin } from "./goal.js"
+import { FlagsLogPlugin } from "./molly/flags-log.js"
+import { JudgePlugin } from "./molly/judge.js"
 import { ModelsDevPlugin } from "./models-dev.js"
 import { McpCodeModeDefaultsPlugin } from "./mcp-codemode-defaults.js"
 import { ProviderPlugins } from "./provider.js"
@@ -210,9 +213,13 @@ const pre = [
   AgentPlugin.Plugin,
   ForkNoticePlugin.Plugin,
   HomeMemoryPlugin.Plugin,
+  MollyLearnPlugin,
   PlanPlugin.Plugin,
   CommandPlugin.Plugin,
   GoalPlugin.Plugin,
+  // molly: independent completion review. Registered after the goal plugin so its idle hook runs after the goal loop's.
+  JudgePlugin.Plugin,
+  FlagsLogPlugin.Plugin,
   SkillPlugin.Plugin,
   VcsHgPlugin.Plugin,
   ModelsDevPlugin,

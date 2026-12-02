@@ -1,0 +1,13 @@
+{
+  "id": "lm-write-tests-url-safety",
+  "title": "Write tests for the webhook URL safety check",
+  "category": "test",
+  "lang": "ts",
+  "repo": "~/dev/lumea-app",
+  "base": "618722f9c6dbd4afdf337d39b433bd3d30a45d56",
+  "check": {
+    "type": "command",
+    "run": "f=modules/notifications/url-safety.test.ts\nsrc=modules/notifications/url-safety.ts\n[ -f \"$f\" ] || { echo \"missing $f\"; exit 1; }\ngit diff --quiet -- \"$src\" || { echo \"$src must not be modified\"; exit 1; }\nn=$(grep -cE \"^[[:space:]]*(it|test)(\\.each)?[(\\`[]\" \"$f\")\n[ \"$n\" -ge 4 ] || { echo \"need at least 4 test cases, found $n\"; exit 1; }\nbun test \"$f\" || exit 1\ncp \"$src\" \"$src.orig\"\nbad=0\nfor m in \"s/a === 127/a === 126/\" \"s/a === 10)/a === 11)/\" \"s/b >= 16/b >= 17/\" \"s/b >= 16/b >= 15/\" \"s/b <= 31/b <= 30/\" \"s/b <= 31/b <= 32/\" \"s/b === 168/b === 169/\" \"s/b === 254/b === 253/\" \"s/!== 'https:'/!== 'http:'/\" \"s/endsWith('.localhost')/endsWith('.localhosx')/\"; do\n  sed \"$m\" \"$src.orig\" > \"$src\"\n  cmp -s \"$src\" \"$src.orig\" && { echo \"mutation did not apply: $m\"; bad=1; continue; }\n  if bun test \"$f\" >/dev/null 2>&1; then echo \"mutation survived: $m\"; bad=1; fi\ndone\nmv \"$src.orig\" \"$src\"\nexit $bad"
+  },
+  "notes": "Test-writing task, validated against base only (no fix commit). The check requires modules/notifications/url-safety.test.ts to exist, pass, have at least 4 test cases, leave url-safety.ts untouched, and kill 10 sed mutations of url-safety.ts (range edges 172.15/16/31/32, 127/, 10/, 192.168, 169.254, https-only, .localhost suffix): each mutated copy must make the agent's tests fail. Chosen over bun --coverage because a coverage threshold cannot see off-by-one range edges. Base is HEAD of lumea-app at the time of mining (618722f9), where the module has no test."
+}
