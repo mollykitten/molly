@@ -9,10 +9,23 @@ import { Tooltip } from "@opencode/ui/tooltip"
 import { For, Show } from "solid-js"
 import { AutomationInspector, AutomationListRow } from "./view"
 import { CollapsedSidebarToggleSpace } from "@/shell/sidebar-toggle"
+import { QuietAutomationsRoute } from "@/quiet/automations/route"
+import { useQuietLayout } from "@/quiet/shell/layout"
 import { type AutomationItem, createAutomationsController } from "./model"
 import "./automations.css"
 
+/** The automations screen: molly's own inside the Quiet shell, upstream's everywhere else. */
 export function AutomationsScreen() {
+  const quiet = useQuietLayout()
+
+  return (
+    <Show when={quiet} fallback={<UpstreamAutomationsScreen />}>
+      <QuietAutomationsRoute />
+    </Show>
+  )
+}
+
+function UpstreamAutomationsScreen() {
   const controller = createAutomationsController()
   const dialog = useDialog()
   const language = controller.language

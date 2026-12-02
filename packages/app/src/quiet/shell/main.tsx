@@ -1,4 +1,4 @@
-import { createEffect, createMemo, onCleanup, Suspense, type JSX } from "solid-js"
+import { createEffect, createMemo, on, onCleanup, Show, Suspense, type JSX } from "solid-js"
 import { useTheme } from "@opencode/ui/theme/context"
 import { PluginSlot } from "@/runtime/plugin/render"
 import { PluginServerCover } from "@/runtime/plugin/server-shell"
@@ -6,12 +6,19 @@ import { usePlatform } from "@/runtime/platform/platform"
 import { windowDragEnabled } from "@/session/header/drag-area"
 import { useLayout } from "@/shell/state/layout"
 import { useSettingsSurface } from "@/settings/surface"
+import { createInboxIngest } from "../adapter/automations"
+import { createQuietBoard } from "../adapter/board"
+import { createBoardStore } from "../adapter/board-store"
 import { createQuietNav } from "../adapter/nav"
+import { QuietBoard } from "../board/board"
+import { QuietDataContext } from "./data"
 import { createQuietLayout, QuietLayoutContext } from "./layout"
 import type { QuietNav, QuietScreen, QuietTopbarModel } from "./model"
 import { QuietShell } from "./shell"
 
-const TOPBAR_HEIGHT = { home: 40, session: 48, focus: 48, settings: 48 } as const
+const allRail = ["new", "sessions", "memory", "inbox", "automations"] as const
+
+const TOPBAR_HEIGHT = { home: 40, session: 48, focus: 48, settings: 48, board: 48, automations: 48 } as const
 
 /**
  * molly's shell for the Quiet theme, in place of upstream's titlebar, sidebar and frame: the navigation and the top
@@ -25,10 +32,43 @@ export function QuietMain(props: { children: JSX.Element }) {
   const settings = useSettingsSurface()
   const page = createQuietLayout()
   const nav = createQuietNav()
+  const store = createBoardStore()
 
-  const screen = createMemo<QuietScreen>(() => page.screen() ?? (layout.route().type === "session" ? "session" : "home"))
+  // A new task opens a draft in the project of the board's tab, or in the last one used.
+  const board = createQuietBoard({
+    inbox: nav.inbox,
+    store,
+    newTask: (name) => {
+      const found = nav.home()
+      const project = found.type === "home" ? found.projects.find((item) => item.name === name) : undefined
 
-  const topbar = createMemo<QuietTopbarModel>(() => page.topbar() ?? { type: "label", text: "molly" })
+      void nav.newDraft(project?.key)
+      page.setBoard(false)
+    },
+  })
+
+  createInboxIngest(store)
+
+  const boardOpen = () => page.board()
+
+  const screen = createMemo<QuietScreen>(() =>
+    boardOpen() ? "board" : (page.screen() ?? (layout.route().type === "session" ? "session" : "home")),
+  )
+
+  const topbar = createMemo<QuietTopbarModel>(() =>
+    boardOpen()
+      ? { type: "board", mode: "kanban", onMode: (mode) => mode === "chat" && page.setBoard(false) }
+      : (page.topbar() ?? { type: "label", text: "molly" }),
+  )
+
+  // Going anywhere else (a card opens its session, the rail opens the automations) leaves the board.
+  createEffect(
+    on(
+      () => JSON.stringify(layout.route()),
+      () => page.setBoard(false),
+      { defer: true },
+    ),
+  )
 
   // SAFETY: a settings nav item's key names one of the settings tabs.
   const openSettings = (tab: string) => settings.open(tab as Parameters<typeof settings.open>[0])
@@ -36,7 +76,11 @@ export function QuietMain(props: { children: JSX.Element }) {
   const navigation = createMemo<QuietNav>(() => {
     const current = screen()
 
-    if (current === "focus") return { type: "rail" }
+    if (current === "board") return { type: "none" }
+
+    if (current === "automations") return { type: "rail", active: "automations", items: allRail }
+
+    if (current === "focus") return { type: "rail", items: allRail }
 
     if (current === "session") return nav.groups()
 
@@ -55,19 +99,28 @@ export function QuietMain(props: { children: JSX.Element }) {
 
   return (
     <QuietLayoutContext.Provider value={page}>
-      <QuietShell
-        theme={theme.mode()}
-        screen={screen()}
-        topbar={topbar()}
-        nav={navigation()}
-        actions={nav.actions(openSettings)}
-        draggable={windowDragEnabled(platform)}
-        background={<PluginSlot at="stage.background" input={{}} />}
-      >
-        <PluginServerCover>
-          <Suspense>{props.children}</Suspense>
-        </PluginServerCover>
-      </QuietShell>
+      <QuietDataContext.Provider value={{ store, waiting: board.waiting }}>
+        <QuietShell
+          theme={theme.mode()}
+          screen={screen()}
+          topbar={topbar()}
+          nav={navigation()}
+          actions={nav.actions(openSettings)}
+          draggable={windowDragEnabled(platform)}
+          background={<PluginSlot at="stage.background" input={{}} />}
+          aside={boardOpen() ? undefined : page.aside()}
+        >
+          <Show when={boardOpen()}>
+            <QuietBoard model={board.model()} />
+          </Show>
+          {/* The page stays mounted under the board, so going back to the chat finds it as it was. */}
+          <div style={{ display: boardOpen() ? "none" : "contents" }}>
+            <PluginServerCover>
+              <Suspense>{props.children}</Suspense>
+            </PluginServerCover>
+          </div>
+        </QuietShell>
+      </QuietDataContext.Provider>
     </QuietLayoutContext.Provider>
   )
 }

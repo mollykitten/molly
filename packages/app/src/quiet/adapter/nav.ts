@@ -1,3 +1,4 @@
+import { useNavigate } from "@solidjs/router"
 import { createMemo } from "solid-js"
 import { uuid } from "@opencode/util/uuid"
 import { displayName } from "@opencode/ui/project-avatar"
@@ -79,6 +80,7 @@ export function createQuietNav() {
   const servers = useServers()
   const tabs = useTabs()
   const layout = useLayout()
+  const navigate = useNavigate()
 
   const entries = () => inbox.entries()
 
@@ -155,9 +157,15 @@ export function createQuietNav() {
     openProject: (key) => void newDraft(key),
     rail: (key) => {
       if (key === "new") void newDraft()
+
+      // The inbox lives beside the automations, on the same page.
+      if (key === "inbox" || key === "automations") navigate("/automations")
+
+      // Back from the automations screen; on the session screens this button has always been inert.
+      if (key === "sessions" && layout.route().type === "automations") navigate("/")
     },
     settings,
   })
 
-  return { home, groups, actions, newDraft }
+  return { home, groups, actions, newDraft, inbox }
 }
