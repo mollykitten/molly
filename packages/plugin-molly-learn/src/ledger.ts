@@ -1,0 +1,320 @@
+export * as Ledger from "./ledger.js"
+
+import { appendFile, mkdir, open, readdir, rm, stat } from "node:fs/promises"
+import path from "node:path"
+import { Home } from "./home.js"
+
+export type Action = "create" | "patch" | "delete" | "rollback" | "restore" | "snapshot" | "scan-reject"
+export type Actor = "user" | "review" | "agent" | "system"
+
+export type Entry = {
+  readonly id: string
+  readonly ts: number
+  readonly actor: Actor
+  readonly action: Action
+  /** File path relative to the learned root, e.g. `skills/release/SKILL.md`. Empty for entries that touch no file. */
+  readonly target: string
+  /** sha256 of the file before this entry, or null when it did not exist. */
+  readonly before: string | null
+  /** sha256 of the file after this entry, or null when it was deleted. */
+  readonly after: string | null
+  readonly candidate?: string
+  readonly rollbackOf?: string
+  readonly note?: string
+  readonly rules?: readonly string[]
+}
+
+/** A refusal with a stable code, so callers can tell a locked skill from a stale candidate. */
+export class Refusal extends Error {
+  constructor(
+    readonly code: "locked" | "pinned" | "stale" | "exists" | "missing" | "unknown-entry" | "unknown-snapshot",
+    message: string,
+  ) {
+    super(message)
+  }
+}
+
+const FILE_ACTIONS: ReadonlySet<Action> = new Set(["create", "patch", "delete", "rollback", "restore"])
+const SNAPSHOTS_KEPT = 3
+const LOCK_STALE_MS = 30_000
+const LOCK_WAIT_MS = 5_000
+
+export const sha256 = (text: string) => new Bun.CryptoHasher("sha256").update(text).digest("hex")
+
+const id = (prefix: string) => `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+export const newID = id
+
+// --- locking -------------------------------------------------------------------------------------------------------
+
+const queues = new Map<string, Promise<unknown>>()
+
+/**
+ * Runs `work` while holding the learned tree's lock: serialized inside this process, and guarded across processes by
+ * an exclusively created lock file that goes stale after 30 seconds, so a killed process cannot wedge the tree.
+ */
+export async function withLock<T>(home: Home.Info, work: () => Promise<T>): Promise<T> {
+  const previous = queues.get(home.root) ?? Promise.resolve()
+  const run = previous.catch(() => undefined).then(() => withFileLock(home, work))
+  queues.set(home.root, run)
+  return run.finally(() => {
+    if (queues.get(home.root) === run) queues.delete(home.root)
+  })
+}
+
+async function withFileLock<T>(home: Home.Info, work: () => Promise<T>): Promise<T> {
+  const file = path.join(home.root, ".lock")
+  await mkdir(home.root, { recursive: true })
+  const deadline = Date.now() + LOCK_WAIT_MS
+  while (true) {
+    const handle = await open(file, "wx").catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "EEXIST") return undefined
+      throw error
+    })
+    if (handle) {
+      await handle.writeFile(`${process.pid} ${Date.now()}`)
+      await handle.close()
+      break
+    }
+    const age = await stat(file).then(
+      (info) => Date.now() - info.mtimeMs,
+      () => 0,
+    )
+    if (age > LOCK_STALE_MS) await rm(file, { force: true })
+    else if (Date.now() > deadline) throw new Error("the learned tree is locked by another process")
+    else await Bun.sleep(25)
+  }
+  return work().finally(() => rm(file, { force: true }))
+}
+
+// --- blobs and the log ---------------------------------------------------------------------------------------------
+
+export async function putBlob(home: Home.Info, text: string): Promise<string> {
+  const hash = sha256(text)
+  const file = path.join(Home.blobs(home), hash)
+  if ((await Home.readText(file)) === undefined) await Home.writeAtomic(file, text)
+  return hash
+}
+
+export const getBlob = (home: Home.Info, hash: string) => Home.readText(path.join(Home.blobs(home), hash))
+
+export async function read(home: Home.Info): Promise<Entry[]> {
+  const text = (await Home.readText(Home.ledger(home))) ?? ""
+  return text.split("\n").flatMap((line) => {
+    if (!line.trim()) return []
+    // A crash can leave one torn final line; the entries before it are still good.
+    try {
+      return [JSON.parse(line) as Entry]
+    } catch {
+      return []
+    }
+  })
+}
+
+/** Appends one entry. This is the only writer of the log, and callers hold the tree lock. */
+export async function append(home: Home.Info, fields: Omit<Entry, "id" | "ts">): Promise<Entry> {
+  const entry: Entry = { id: id("l"), ts: Date.now(), ...fields }
+  await mkdir(home.root, { recursive: true })
+  await appendFile(Home.ledger(home), `${JSON.stringify(entry)}\n`)
+  return entry
+}
+
+// --- changes -------------------------------------------------------------------------------------------------------
+
+export type Change = {
+  readonly target: string
+  /** The new file text, or null to delete the file. */
+  readonly content: string | null
+  readonly actor: Actor
+  readonly action: Action
+  readonly candidate?: string
+  readonly rollbackOf?: string
+  readonly note?: string
+  /** Called under the lock with the file's current text; a returned Refusal blocks the change. */
+  readonly guard?: (current: string | null) => Refusal | undefined | Promise<Refusal | undefined>
+}
+
+const fileHash = async (home: Home.Info, target: string) => {
+  const text = await Home.readText(Home.absolute(home, target))
+  return { text, hash: text === undefined ? null : sha256(text) }
+}
+
+async function materialize(home: Home.Info, target: string, content: string | null) {
+  const file = Home.absolute(home, target)
+  if (content === null) return Home.removeFile(file)
+  return Home.writeAtomic(file, content)
+}
+
+/**
+ * Records a change in the ledger without touching the file: both blobs, then the entry. A crash after this call
+ * leaves a record that `recover` rolls forward. Callers hold the tree lock.
+ */
+export async function record(home: Home.Info, change: Change): Promise<Entry> {
+  const current = await fileHash(home, change.target)
+  const refusal = await change.guard?.(current.text ?? null)
+  if (refusal) throw refusal
+  if (current.text !== undefined) await putBlob(home, current.text)
+  const after = change.content === null ? null : await putBlob(home, change.content)
+  return append(home, {
+    actor: change.actor,
+    action: change.action,
+    target: change.target,
+    before: current.hash,
+    after,
+    candidate: change.candidate,
+    rollbackOf: change.rollbackOf,
+    note: change.note,
+  })
+}
+
+/**
+ * The one way a learned file changes: ledger entry first, then the file. If the ledger write fails nothing is
+ * written, so there is never a change without a record of it.
+ */
+export function write(home: Home.Info, change: Change): Promise<Entry> {
+  return withLock(home, async () => {
+    const entry = await record(home, change)
+    await materialize(home, change.target, change.content)
+    return entry
+  })
+}
+
+/** Logs a rejected candidate. Only rule names are kept; the rejected text itself is not stored. */
+export function logRejection(home: Home.Info, input: { candidate?: string; rules: readonly string[]; note?: string }) {
+  return withLock(home, () =>
+    append(home, {
+      actor: "system",
+      action: "scan-reject",
+      target: "",
+      before: null,
+      after: null,
+      candidate: input.candidate,
+      rules: input.rules,
+      note: input.note,
+    }),
+  )
+}
+
+// --- recovery and rollback -----------------------------------------------------------------------------------------
+
+export type Recovery = {
+  /** Targets whose file was missing the change the ledger recorded; the change was applied. */
+  readonly repaired: readonly Entry[]
+  /** Targets whose file matches neither side of the latest entry, e.g. a hand edit. Reported, never touched. */
+  readonly drift: readonly { readonly target: string; readonly expected: string | null; readonly actual: string | null }[]
+}
+
+/**
+ * Compares each file with the latest ledger entry for it. A file still at the entry's `before` state is a write
+ * that crashed after the ledger entry: the blob is on disk, so the write is finished. Anything else is drift.
+ */
+export function recover(home: Home.Info): Promise<Recovery> {
+  return withLock(home, async () => {
+    const latest = new Map<string, Entry>()
+    for (const entry of await read(home)) if (FILE_ACTIONS.has(entry.action) && entry.target) latest.set(entry.target, entry)
+    const repaired: Entry[] = []
+    const drift: { target: string; expected: string | null; actual: string | null }[] = []
+    for (const entry of latest.values()) {
+      const current = await fileHash(home, entry.target)
+      if (current.hash === entry.after) continue
+      if (current.hash === entry.before && entry.before !== entry.after) {
+        const content = entry.after === null ? null : await getBlob(home, entry.after)
+        if (content === undefined) {
+          drift.push({ target: entry.target, expected: entry.after, actual: current.hash })
+          continue
+        }
+        await materialize(home, entry.target, content)
+        repaired.push(entry)
+        continue
+      }
+      drift.push({ target: entry.target, expected: entry.after, actual: current.hash })
+    }
+    return { repaired, drift }
+  })
+}
+
+/**
+ * Restores the file to how it was before `entryID`. Later edits to the same file are discarded with it, and the
+ * rollback is itself an entry, so it can be rolled back in turn.
+ */
+export async function rollback(
+  home: Home.Info,
+  entryID: string,
+  options: { actor?: Actor; guard?: Change["guard"] } = {},
+): Promise<Entry> {
+  const entry = (await read(home)).find((item) => item.id === entryID)
+  if (!entry || !FILE_ACTIONS.has(entry.action) || !entry.target)
+    throw new Refusal("unknown-entry", `No file-changing ledger entry ${entryID}.`)
+  const content = entry.before === null ? null : await getBlob(home, entry.before)
+  if (content === undefined) throw new Refusal("missing", `The blob for the state before ${entryID} is gone.`)
+  return write(home, {
+    target: entry.target,
+    content,
+    actor: options.actor ?? "user",
+    action: "rollback",
+    rollbackOf: entry.id,
+    candidate: entry.candidate,
+    guard: options.guard,
+  })
+}
+
+// --- snapshots -----------------------------------------------------------------------------------------------------
+
+export type Snapshot = {
+  readonly id: string
+  readonly ts: number
+  readonly label: string
+  readonly files: Readonly<Record<string, string>>
+}
+
+async function listFiles(directory: string): Promise<string[]> {
+  const entries = await readdir(directory, { withFileTypes: true }).catch(() => [])
+  const nested = await Promise.all(
+    entries.map((entry) =>
+      entry.isDirectory() ? listFiles(path.join(directory, entry.name)) : Promise.resolve([path.join(directory, entry.name)]),
+    ),
+  )
+  return nested.flat().filter((file) => !path.basename(file).includes(".tmp-"))
+}
+
+/** Saves every learned skill file, content-addressed, and keeps the newest three snapshots. */
+export function snapshot(home: Home.Info, label: string): Promise<Snapshot> {
+  return withLock(home, async () => {
+    const files = Object.fromEntries(
+      await Promise.all(
+        (await listFiles(Home.skills(home))).map(async (file) => [
+          Home.relative(home, file),
+          await putBlob(home, (await Home.readText(file)) ?? ""),
+        ]),
+      ),
+    )
+    const saved: Snapshot = { id: id("s"), ts: Date.now(), label, files }
+    await Home.writeAtomic(path.join(Home.snapshots(home), `${saved.id}.json`), JSON.stringify(saved))
+    await append(home, { actor: "system", action: "snapshot", target: "", before: null, after: null, note: `${saved.id} ${label}` })
+    const all = (await readdir(Home.snapshots(home))).filter((name) => name.endsWith(".json")).sort()
+    await Promise.all(all.slice(0, Math.max(0, all.length - SNAPSHOTS_KEPT)).map((name) => rm(path.join(Home.snapshots(home), name))))
+    return saved
+  })
+}
+
+export async function snapshots(home: Home.Info): Promise<Snapshot[]> {
+  const names = (await readdir(Home.snapshots(home)).catch(() => [])).filter((name) => name.endsWith(".json")).sort()
+  return Promise.all(names.map((name) => Home.readJson<Snapshot>(path.join(Home.snapshots(home), name), undefined as never)))
+}
+
+/** Puts the skill tree back as the snapshot saw it, after taking a snapshot of the current tree so this is undoable. */
+export async function restore(home: Home.Info, snapshotID: string, options: { guard?: Change["guard"] } = {}) {
+  const wanted = (await snapshots(home)).find((item) => item.id === snapshotID)
+  if (!wanted) throw new Refusal("unknown-snapshot", `No snapshot ${snapshotID}.`)
+  await snapshot(home, `before restoring ${snapshotID}`)
+  const current = (await listFiles(Home.skills(home))).map((file) => Home.relative(home, file))
+  const entries: Entry[] = []
+  for (const target of new Set([...current, ...Object.keys(wanted.files)])) {
+    const hash = wanted.files[target]
+    const content = hash === undefined ? null : await getBlob(home, hash)
+    if (content === undefined) throw new Refusal("missing", `A blob of snapshot ${snapshotID} is gone.`)
+    const existing = await fileHash(home, target)
+    if (existing.text === content || (existing.text === undefined && content === null)) continue
+    entries.push(await write(home, { target, content, actor: "user", action: "restore", note: snapshotID, guard: options.guard }))
+  }
+  return entries
+}
