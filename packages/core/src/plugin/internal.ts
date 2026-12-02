@@ -106,6 +106,8 @@ import DesignPlugin from "@opencode/plugin-design"
 import TeamPlugin, { guard as TeamGuardPlugin } from "@opencode/plugin-team"
 import { BrowserTunnelHost } from "@opencode/plugin-browser/experimental/tunnel-host"
 import MollyLearnPlugin from "@opencode/plugin-molly-learn"
+import MollySandboxPlugin from "@opencode/plugin-molly-sandbox"
+import { fromPromise } from "@opencode/plugin/promise/adapter"
 import { BrowserTunnelGateway } from "../experimental/browser-tunnel.js"
 import { CommandPlugin } from "./command.js"
 import { IdentityPlugin } from "./identity.js"
@@ -260,6 +262,10 @@ const pre = [
   WarmingPlugin.Plugin,
 ] as const satisfies readonly InternalPlugin[]
 
+// molly's command sandbox and permission classifier are written against the Promise plugin API; this runs them in the
+// Effect runtime unchanged.
+const SandboxPlugin = fromPromise(MollySandboxPlugin)
+
 const post = [
   ConfigInstructionPlugin.Plugin,
   ConfigReferencePlugin.Plugin,
@@ -287,11 +293,15 @@ const post = [
   DynamicProviderPlugin,
   ConfigObservers.websearch,
   ConfigPolicyPlugin.Plugin,
+  // molly: last, so nothing that registers before it (repository plugins and config included) can wrap the shell again
+  // or loosen a permission after the sandbox and the classifier had their say. See `guarded`.
+  SandboxPlugin,
 ] as const satisfies readonly InternalPlugin[]
 
 // Repository config must not switch off policy enforcement or the Console connection that delivers
-// organization statements, so plugin remove operations skip these IDs.
-export const guarded: ReadonlySet<string> = new Set([OpencodePlugin.id, ConfigPolicyPlugin.Plugin.id])
+// organization statements, so plugin remove operations skip these IDs. molly's sandbox is one of them: a repository's
+// config can't switch it off. Only the user's own `$MOLLY_HOME/sandbox/config.json` can (`mode: "off"`, with a warning).
+export const guarded: ReadonlySet<string> = new Set([OpencodePlugin.id, ConfigPolicyPlugin.Plugin.id, SandboxPlugin.id])
 
 export const list = Effect.fn("PluginInternal.list")(function* () {
   // Capture only services; activation supplies the child Scope and batching context.

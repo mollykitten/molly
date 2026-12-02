@@ -114,6 +114,20 @@ export const DEFAULT_DENY_READ = [
   "~/.bash_history",
   "~/.local/share/opencode/storage",
   "~/.local/share/opencode/log",
+  // molly's own server directories (`OPENCODE_DIR_NAME=molly`): the same files, under their own name. The service
+  // registration holds the server password, so the config directory's `service.json` is on the list too.
+  "~/.local/share/molly/opencode.db",
+  "~/.local/share/molly/opencode.db-wal",
+  "~/.local/share/molly/opencode.db-shm",
+  "~/.local/share/molly/auth.json",
+  "~/.local/share/molly/storage",
+  "~/.local/share/molly/log",
+  "~/.local/state/molly",
+  "~/.config/molly/secrets",
+  "~/.config/molly/service.json",
+  "~/.config/molly/opencode.json",
+  "~/.config/molly/opencode.jsonc",
+  "~/.config/opencode/service.json",
   "~/Library/Keychains",
   "/Library/Keychains",
   // Browser profiles: cookies, saved logins and session tokens.

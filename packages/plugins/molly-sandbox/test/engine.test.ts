@@ -431,6 +431,42 @@ describe("shellCreate", () => {
     expect(inv.env.OPENCODE_SERVER_PASSWORD).toBe("pw")
   })
 
+  test("mode off is logged and warned about once per agent, and startup says it too", () => {
+    const { engine, root, decisions } = setup({ mode: "off", agents: { scout: { mode: "on" } } })
+    const warn = console.warn
+    const said: string[] = []
+    console.warn = (message: string) => void said.push(message)
+
+    try {
+      engine.toolBefore(call("c1", "ls"))
+      engine.shellCreate(invocation("ls", root))
+      engine.toolBefore(call("c2", "pwd"))
+      engine.shellCreate(invocation("pwd", root))
+    } finally {
+      console.warn = warn
+    }
+
+    expect(said.length).toBe(1)
+    expect(said[0]).toContain("OFF")
+    expect(decisions().filter((item) => item.effect === "off")).toEqual([
+      expect.objectContaining({ kind: "sandbox", effect: "off", agent: "build" }),
+    ])
+    expect(engine.startupWarnings().join("\n")).toContain("The sandbox is OFF")
+  })
+
+  test("a sandbox that is on, or per-agent off, says so at startup only when something is off", () => {
+    expect(setup().engine.startupWarnings()).toEqual([])
+    expect(setup({ agents: { scout: { mode: "off" } } }).engine.startupWarnings().join("")).toContain("scout")
+  })
+
+  test("a typo in mode never switches the sandbox off", () => {
+    const { engine, root } = setup({ mode: "of" })
+    engine.toolBefore(call("c1", "ls"))
+    const inv = invocation("ls", root)
+    engine.shellCreate(inv)
+    expect(inv.shell).not.toBe("/bin/zsh")
+  })
+
   test("per-agent mode applies to the agent that owns the command", () => {
     const { engine, root } = setup({ mode: "off", agents: { implementer: { mode: "on" } } })
     engine.toolBefore(call("c1", "make", { agent: "implementer" }))
@@ -642,6 +678,28 @@ describe("toolAfter", () => {
   test("is silent for commands that were not sandboxed", () => {
     const { engine, root } = setup({ mode: "off" })
     expect(finish(engine, root, "Operation not permitted")).toHaveLength(1)
+  })
+})
+
+describe("molly's own directories", () => {
+  test("credential paths cover the opencode and the molly directory names, and service.json", async () => {
+    const { engine, home } = setup(
+      {},
+      { env: { MOLLY_HOME: "", PATH: process.env.PATH, OPENCODE_DIR_NAME: "molly" } },
+    )
+    const denied = [
+      path.join(home, ".local/share/molly/auth.json"),
+      path.join(home, ".local/state/molly/service.json"),
+      path.join(home, ".config/molly/service.json"),
+      path.join(home, ".local/share/opencode/auth.json"),
+    ]
+
+    for (const file of denied) {
+      engine.toolBefore(call(`c-${file}`, `cat ${file}`))
+      const event = evaluation({ action: "shell", resources: [`cat ${file}`], source: { type: "tool", id: `c-${file}`, messageID: "m" } })
+      await engine.evaluate(event)
+      expect(event.effect, file).toBe("deny")
+    }
   })
 })
 

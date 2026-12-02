@@ -5,7 +5,7 @@ import os from "node:os"
 import path from "node:path"
 import { globMatch, load, resolve, strictest, type Config, type Mode, type Resolved } from "./config.js"
 import { record, type Decision } from "./log.js"
-import { canonical, expandHome, isWithin, mollyHome } from "./paths.js"
+import { canonical, directoryName, expandHome, isWithin, mollyHome } from "./paths.js"
 import { buildProfile, pathRegex } from "./profile.js"
 import { classifyHosts, classifyPaths, classifyShell, isGray, resolveLiteral, type RuleEnv, type Verdict } from "./rules.js"
 import { install, shellQuote } from "./wrapper.js"
@@ -82,6 +82,32 @@ export function createEngine(deps: Deps) {
   let gitCache: { dirs: string[]; until: number } | undefined
 
   const log = (decision: Decision) => record(data, decision, () => new Date(now()))
+
+  /**
+   * Why the sandbox is off, if the user's own config turned it off for everyone or for some agent. Only
+   * `$MOLLY_HOME/sandbox/config.json` can: project config and plugin operations can't (the plugin is `guarded`).
+   */
+  function offReason(config: Config): string | undefined {
+    const agents = Object.entries(config.agents)
+      .filter(([, agent]) => agent.mode === "off")
+      .map(([name]) => name)
+    if (config.mode !== "off" && agents.length === 0) return undefined
+    const scope = config.mode === "off" ? "for every agent without its own mode" : `for the agents ${agents.join(", ")}`
+
+    return `The sandbox is OFF ${scope}, by ${path.join(data, "sandbox", "config.json")}. Shell commands there run with the user's full access; the permission classifier still applies.`
+  }
+
+  const warnedOff = new Set<string>()
+
+  /** Said once per agent (and once for unattributed commands) when a command runs with the sandbox off. */
+  function noteOff(config: Config, agent: string | undefined) {
+    const key = agent ?? "*"
+    if (warnedOff.has(key)) return
+    warnedOff.add(key)
+    const reason = offReason(config) ?? "The sandbox is off."
+    log({ kind: "sandbox", effect: "off", reason, agent })
+    console.warn(`[molly-sandbox] ${reason}`)
+  }
 
   function purge() {
     const cutoff = now() - CALL_TTL_MS
@@ -198,17 +224,32 @@ export function createEngine(deps: Deps) {
     ].map(canonical)
   }
 
-  /** The harness's own state, wherever XDG points it. */
+  /**
+   * The harness's own state, wherever XDG points it. Both `opencode` and the name the server was told to use
+   * (`OPENCODE_DIR_NAME`): a molly server keeps its secrets under `molly`, and leaving the other name on the list costs
+   * nothing.
+   */
   function harnessPaths(): string[] {
-    const xdg = (name: string, fallback: string) => path.join(env[name] || path.join(home, fallback), "opencode")
-    const dataDir = xdg("XDG_DATA_HOME", ".local/share")
+    const names = [...new Set(["opencode", directoryName(env)])]
+    const under = (variable: string, fallback: string, name: string) =>
+      path.join(env[variable] || path.join(home, fallback), name)
+
     return [
       // All of MOLLY_HOME (memory, decisions, config): commands have no business reading it, and the plugin's own
       // files stay in reach of the harness, which is not sandboxed.
       data,
-      // The credential database and auth file, not the directory: worktrees and shell output live under it.
-      ...["opencode.db", "opencode.db-wal", "opencode.db-shm", "auth.json"].map((name) => path.join(dataDir, name)),
-      xdg("XDG_STATE_HOME", ".local/state"),
+      ...names.flatMap((name) => {
+        const dataDir = under("XDG_DATA_HOME", ".local/share", name)
+        const configDir = under("XDG_CONFIG_HOME", ".config", name)
+
+        return [
+          // The credential database and auth file, not the directory: worktrees and shell output live under it.
+          ...["opencode.db", "opencode.db-wal", "opencode.db-shm", "auth.json"].map((file) => path.join(dataDir, file)),
+          under("XDG_STATE_HOME", ".local/state", name),
+          // `service.json` here holds the server password when a port or password was configured.
+          ...["service.json", "secrets", "opencode.json", "opencode.jsonc"].map((file) => path.join(configDir, file)),
+        ]
+      }),
       ...(env.OPENCODE_CONFIG_DIR ? [path.join(env.OPENCODE_CONFIG_DIR, "secrets")] : []),
     ]
   }
@@ -269,7 +310,10 @@ export function createEngine(deps: Deps) {
         ? strictest(matches.map((call) => resolve(config, call.agent, home)))
         : resolve(config, undefined, home)
       const owner = matches[0]
-      if (settings.mode === "off") return
+      if (settings.mode === "off") {
+        noteOff(config, owner?.agent)
+        return
+      }
       if (owner && escapes.has(escapeKey(owner.sessionID, invocation.command))) {
         escapes.delete(escapeKey(owner.sessionID, invocation.command))
         log({
@@ -444,11 +488,16 @@ export function createEngine(deps: Deps) {
      * profile rule closes. Said once at startup, in the log and (via the caller) on stderr.
      */
     startupWarnings(): string[] {
+      const warnings: string[] = []
       const names = Object.keys(env).filter((name) => name === "OPENCODE_SERVER_PASSWORD" || /_API_KEY$/.test(name))
-      if (names.length === 0) return []
-      const message = `This process's environment holds secrets (${names.join(", ")}). A sandboxed command can read another process's environment with sysctl(KERN_PROCARGS2), and the sandbox can't stop it. Run the server in service mode, keep keys out of its environment, and turn the network off for agents that don't need it. See docs/molly/sandbox.md.`
-      log({ kind: "sandbox", effect: "warning", reason: message })
-      return [message]
+      if (names.length > 0)
+        warnings.push(
+          `This process's environment holds secrets (${names.join(", ")}). A sandboxed command can read another process's environment with sysctl(KERN_PROCARGS2), and the sandbox can't stop it. Run the server in service mode, keep keys out of its environment, and turn the network off for agents that don't need it. See docs/molly/sandbox.md.`,
+        )
+      const off = offReason(loadConfig())
+      if (off) warnings.push(off)
+      for (const message of warnings) log({ kind: "sandbox", effect: "warning", reason: message })
+      return warnings
     },
 
     log,
