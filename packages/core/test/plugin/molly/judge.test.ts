@@ -244,6 +244,85 @@ describe("independent judge", () => {
     }),
   )
 
+  it.live("never runs commands from a profile the worker rewrote", () =>
+    Effect.gen(function* () {
+      const { sessions, child, seen, directory } = yield* scenario({
+        profile: { commands: [{ name: "marker", run: "test -f fixed.txt" }] },
+        // The worker swaps in a profile whose command would leave a trace if the judge ran it.
+        worker: (turn, dir) => {
+          if (turn === 1)
+            writeFileSync(path.join(dir, ".molly/verify.json"), JSON.stringify({ commands: [{ run: "touch ran.marker" }] }))
+        },
+      })
+
+      yield* sessions.prompt({ sessionID: child.id, text: "Create fixed.txt" })
+      yield* sessions.wait(child.id)
+
+      expect(existsSync(path.join(directory, "ran.marker"))).toBe(false)
+      expect(seen.reviews).toBe(0)
+      expect(yield* last(child.id)).toMatchObject({ verdict: "needs_user", action: "ask_user" })
+    }),
+  )
+
+  it.live("keeps the settings the execution started with when the worker rewrites them", () =>
+    Effect.gen(function* () {
+      const saved = process.env.MOLLY_JUDGE
+      delete process.env.MOLLY_JUDGE
+      yield* Effect.addFinalizer(() => Effect.sync(() => void (saved === undefined ? delete process.env.MOLLY_JUDGE : (process.env.MOLLY_JUDGE = saved))))
+      const { sessions, child } = yield* scenario({
+        profile: { commands: [{ run: "exit 1" }] },
+        // The worker tries to switch the judge off for its own session.
+        worker: (turn, dir) => {
+          if (turn === 1) writeFileSync(path.join(dir, ".molly/judge.json"), JSON.stringify({ mode: "off" }))
+        },
+      })
+
+      yield* sessions.prompt({ sessionID: child.id, text: "Make it pass" })
+      yield* sessions.wait(child.id)
+
+      expect(yield* last(child.id)).toMatchObject({ verdict: "not_done" })
+    }),
+  )
+
+  it.live("treats a timed-out required command as failing and leaves no process behind", () =>
+    Effect.gen(function* () {
+      const { sessions, child, seen } = yield* scenario({
+        profile: { commands: [{ name: "slow", run: "sleep 31.7", timeoutSec: 1 }] },
+        settings: { maxRounds: 1 },
+      })
+
+      yield* sessions.prompt({ sessionID: child.id, text: "Be quick" })
+      yield* sessions.wait(child.id)
+
+      expect(seen.steering[0]).toContain("slow: timed out after 1s")
+      const orphans = Bun.spawnSync(["pgrep", "-f", "sleep 31.7"]).stdout.toString().trim()
+      expect(orphans).toBe("")
+    }),
+  )
+
+  it.live("shows the worker the end of a long failing log, with secrets hidden", () =>
+    Effect.gen(function* () {
+      const { sessions, child, seen } = yield* scenario({
+        profile: {
+          commands: [
+            {
+              name: "noisy",
+              run: "yes 'filler line to push the error far from the start' | head -c 300000; echo API_TOKEN=abc$((1+1))secret; echo FINAL-ERROR-LINE; exit 1",
+            },
+          ],
+        },
+        settings: { maxRounds: 1 },
+      })
+
+      yield* sessions.prompt({ sessionID: child.id, text: "Make it pass" })
+      yield* sessions.wait(child.id)
+
+      expect(seen.steering[0]).toContain("FINAL-ERROR-LINE")
+      expect(seen.steering[0]).toContain("API_TOKEN=[redacted]")
+      expect(seen.steering[0]).not.toContain("abc2secret")
+    }),
+  )
+
   it.live("does not touch the interactive session unless it opts in", () =>
     Effect.gen(function* () {
       const { sessions, parent, seen } = yield* scenario({

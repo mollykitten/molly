@@ -37,7 +37,8 @@ It does not see the worker's reasoning, tool calls or history. Everything in the
 These hold whatever the reviewer says:
 
 - A required verify command that did not pass blocks "done".
-- If `.molly/verify.json` changed since the session's execution started, the answer is `needs_user`. A worker with edit rights could otherwise empty the profile. The baseline is taken when the user starts the execution, so a profile the user edits between turns is fine.
+- If `.molly/verify.json` changed since the session's execution started, the answer is `needs_user`, and none of its commands is run: they are code nobody approved. A worker with edit rights could otherwise empty the profile or plant a command. The baseline is taken when an execution starts, so a profile the user edits between turns is fine. Once a change was caught the baseline is frozen, so later wakes (a subagent report, a background notice) cannot launder it. `/judge reset` accepts the files as they are.
+- `.molly/judge.json` is read as it stood when the execution started. A worker that rewrites it (`"mode":"off"`, a lower `maxRounds`) changes nothing for this session.
 - A `.molly/verify.json` that is not valid is `needs_user`, never "no checks".
 - If no reviewer model can be reached or none gives a usable verdict, the answer is `needs_user` with "not independently verified". The judge never accepts work it could not review.
 - If the judge itself fails, the session goes idle unreviewed and the failure is logged. A broken judge must not break sessions.
@@ -64,7 +65,7 @@ These hold whatever the reviewer says:
 | `timeoutSec` | Defaults to 300, at most 1800. A command that runs longer counts as failed. |
 | `cwd` | A directory inside the project. Absolute paths and `..` are rejected. |
 
-At most 12 commands. Commands run in order, one at a time, with `CI=1` set.
+At most 12 commands. Commands run in order, one at a time, with `CI=1` set. One review spends at most 20 minutes on them in total; a command left over when the budget runs out counts as "was not run". The environment holds the server's variables except names containing `key`, `token`, `secret`, `password`, `credential`, `auth` or `cookie`. The end of each command's output (the last 16 KB) is kept, and values that look like credentials are replaced with `[redacted]` before the output goes to a model or back to the worker. That is best effort, not a guarantee.
 
 ### Proposing a profile
 
@@ -82,7 +83,7 @@ It never writes the file. Review the proposal, adjust it and save it yourself. A
 | `always` | Every session, including the interactive one you talk to. |
 | `off` | None. |
 
-A session can override this: `/judge on` and `/judge off`. `/judge reset` removes the override and the round count. `/judge status` shows the mode, models, profile and the last verdict.
+A session can override this: `/judge on` and `/judge off`. `/judge reset` removes the override and the round count, and accepts the current `.molly/*.json` files as the new baseline. `/judge status` shows the mode, models, profile and the last verdict.
 
 There is no separate "sessions plugin" in molly yet, so "executor" is defined by the parent link and the agent's edit rights. When that flow exists it only needs to start child sessions to be covered.
 
@@ -124,7 +125,9 @@ The goal plugin keeps its own reviewer on the worker's model, unchanged. For a s
 
 ## Limits worth knowing
 
-- Verify commands run on the host with the user's permissions, like any command the worker could run. A profile is code: review it as such.
+- Verify commands run on the host with the user's permissions and without going through the permission prompts. A profile is code: review it as such, especially in a repository you cloned. A profile that changed during a session is never run.
+- The digest goes to the reviewer model's provider: the goal, the names of changed files, the worker's last message and the output of failed commands. With automatic choice that can be any provider you have connected, not only the one the worker uses. Put the models you accept in `models` (and set `mode` to `off` for repositories that must not leave your provider) if that matters.
+- Review runs on the timer of the session going idle, so a subagent's parent waits for the verify suite to finish.
 - The judge checks every time the session goes idle, so a long verify suite runs once per finished turn. Keep required commands to what you would insist on before merging.
 - The change summary is git-only. Other version control gets a note that the change cannot be listed.
 - The tamper check hashes `.molly/verify.json` only. It does not stop a worker from weakening the project's own test scripts that a command calls.

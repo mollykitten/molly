@@ -78,3 +78,14 @@ export function clip(text: string, limit: number, keep: "start" | "end"): string
 export function escape(text: string): string {
   return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
 }
+
+/**
+ * Hides what looks like a credential in command output before it goes to a model or back to the worker. This is a
+ * best effort for the common shapes (`NAME=value`, bearer tokens, `sk-` keys), not a guarantee.
+ */
+export function redact(text: string): string {
+  return text
+    .replace(/\b([A-Za-z0-9_.-]*(?:key|token|secret|password|passwd|credential|authorization)[A-Za-z0-9_.-]*)(\s*[=:]\s*)(?:Bearer\s+)?\S+/gi, "$1$2[redacted]")
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]{12,}/g, "Bearer [redacted]")
+    .replace(/\b(?:sk|pk|ghp|gho|xox[abp])[-_][A-Za-z0-9_-]{16,}/g, "[redacted]")
+}

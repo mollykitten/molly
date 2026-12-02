@@ -254,6 +254,15 @@ describe("judge settings and loop", () => {
   })
 })
 
+describe("redaction", () => {
+  test("hides credential-shaped values and leaves the rest", () => {
+    expect(JudgeDigest.redact("API_KEY=abc123 and openai_token: xyz789\nok line")).toBe("API_KEY=[redacted] and openai_token: [redacted]\nok line")
+    expect(JudgeDigest.redact("Authorization: Bearer abcdefghijklmnop1234")).toBe("Authorization: [redacted]")
+    expect(JudgeDigest.redact("key sk-abcdefghijklmnopqrstuv end")).toBe("key [redacted] end")
+    expect(JudgeDigest.redact("error TS2322: not assignable")).toBe("error TS2322: not assignable")
+  })
+})
+
 describe("judge digest", () => {
   const base: JudgeDigest.Input = {
     goal: "Fix the <b>parser</b>",

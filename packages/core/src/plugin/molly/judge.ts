@@ -11,11 +11,11 @@ import { AppProcess } from "@opencode/util/process"
 import { Cause, Duration, Effect, Option, Schema, Stream } from "effect"
 import { ChildProcess } from "effect/process"
 import { createHash } from "node:crypto"
-import { readdir, readFile } from "node:fs/promises"
+import { mkdtemp, open, readdir, readFile, rm } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { JudgeConfig } from "./judge-config.js"
-import { JudgeDigest } from "./judge-digest.js"
+import { JudgeDigest, redact } from "./judge-digest.js"
 import { JudgeModels } from "./judge-models.js"
 import JUDGE from "./judge.txt"
 import { JudgeVerdict } from "./verdict.js"
@@ -23,6 +23,9 @@ import { VerifyProfile } from "./verify-profile.js"
 
 export const PLUGIN_ID = "molly.judge"
 const OUTPUT_LIMIT = 64 * 1024
+/** One review spends at most this long on verify commands, however many are listed. */
+export const TOTAL_VERIFY_MS = 20 * 60 * 1000
+const TAIL_BYTES = 16 * 1024
 const JUDGE_TIMEOUT = Duration.minutes(3)
 const COMMAND_USAGE = "Usage: /judge on | off | status | init | reset"
 
@@ -44,6 +47,7 @@ export const Plugin = define({
       loop: (id: string) => `loop:${id}`,
       override: (id: string) => `override:${id}`,
       baseline: (id: string) => `baseline:${id}`,
+      tampered: (id: string) => `tampered:${id}`,
       last: (id: string) => `last:${id}`,
     }
 
@@ -53,9 +57,11 @@ export const Plugin = define({
     const overrideOf = (sessionID: string) =>
       ctx.storage.get(key.override(sessionID)).pipe(Effect.map((value) => Option.getOrUndefined(decodeOverride(value))))
 
-    const settings = Effect.fn("JudgePlugin.settings")(function* (directory: string) {
-      const layer = (file: string) =>
-        read(file).pipe(
+    // `project` is the project file's text as it stood when the execution started, so a worker cannot loosen the
+    // judge by rewriting it; without a snapshot the file is read now.
+    const settings = Effect.fn("JudgePlugin.settings")(function* (directory: string, project?: string | null) {
+      const layer = (file: string, text?: string | null) =>
+        (text === undefined ? read(file) : Effect.succeed(text === null ? Option.none<string>() : Option.some(text))).pipe(
           Effect.flatMap((text) =>
             Option.match(text, {
               onNone: () => Effect.succeed({} as JudgeConfig.Partial),
@@ -71,7 +77,7 @@ export const Plugin = define({
       const home = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config")
       return JudgeConfig.merge(
         yield* layer(path.join(home, JudgeConfig.GLOBAL_FILE)),
-        yield* layer(path.join(directory, JudgeConfig.PROJECT_FILE)),
+        yield* layer(path.join(directory, JudgeConfig.PROJECT_FILE), project),
         JudgeConfig.fromEnv(process.env),
       )
     })
@@ -92,22 +98,38 @@ export const Plugin = define({
         Effect.orElseSucceed(() => false),
       )
 
-    const command = (cwd: string, run: VerifyProfile.Command) =>
+    // Verify commands get the server's environment without anything that looks like a credential.
+    const commandEnv = (): Record<string, string> => ({
+      ...Object.fromEntries(
+        Object.entries(process.env).filter(
+          (entry): entry is [string, string] => entry[1] !== undefined && !SECRET_NAME.test(entry[0]),
+        ),
+      ),
+      CI: "1",
+    })
+
+    const command = (cwd: string, run: VerifyProfile.Command, timeoutMs: number) =>
       Effect.gen(function* () {
         const started = Date.now()
         const dir = run.cwd === undefined ? cwd : path.join(cwd, run.cwd)
-        const shell = process.platform === "win32" ? ["cmd", ["/c", run.run]] : ["sh", ["-c", run.run]]
+        // The output goes to a file so the end of a long log survives: the process runner keeps only the beginning.
+        const scratch = process.platform === "win32" ? undefined : yield* Effect.tryPromise(() => mkdtemp(path.join(os.tmpdir(), "molly-verify-"))).pipe(Effect.option)
+        const outFile = scratch && Option.isSome(scratch) ? path.join(scratch.value, "out.log") : undefined
+        const spawn =
+          outFile === undefined
+            ? ChildProcess.make("cmd", ["/c", run.run], { cwd: dir, stdin: "ignore", extendEnv: false, env: commandEnv() })
+            : ChildProcess.make("sh", ["-c", 'exec >"$1" 2>&1; eval "$2"', "sh", outFile, run.run], {
+                cwd: dir,
+                stdin: "ignore",
+                extendEnv: false,
+                env: commandEnv(),
+              })
         const result = yield* proc
-          .run(
-            ChildProcess.make(shell[0] as string, shell[1] as string[], {
-              cwd: dir,
-              stdin: "ignore",
-              extendEnv: true,
-              env: { CI: "1" },
-            }),
-            { combineOutput: true, maxOutputBytes: OUTPUT_LIMIT, timeout: Duration.millis(run.timeoutMs) },
-          )
+          .run(spawn, { combineOutput: true, maxOutputBytes: OUTPUT_LIMIT, timeout: Duration.millis(timeoutMs) })
           .pipe(Effect.result)
+        const fileTail = outFile === undefined ? undefined : yield* tailOfFile(outFile)
+        if (scratch && Option.isSome(scratch))
+          yield* Effect.tryPromise(() => rm(scratch.value, { recursive: true, force: true })).pipe(Effect.ignore)
         const durationMs = Date.now() - started
         const base = { name: run.name, run: run.run, required: run.required, durationMs }
         if (result._tag === "Failure") {
@@ -115,7 +137,7 @@ export const Plugin = define({
           return {
             ...base,
             status: timedOut ? "timeout" : "error",
-            output: result.failure.message,
+            output: redact(fileTail?.trim() ? fileTail : result.failure.message),
           } satisfies VerifyProfile.Run
         }
         const exitCode = result.success.exitCode
@@ -123,7 +145,7 @@ export const Plugin = define({
           ...base,
           status: exitCode === 0 ? "passed" : "failed",
           exitCode,
-          output: tail((result.success.output ?? result.success.stdout).toString("utf8")),
+          output: redact(tail(fileTail ?? (result.success.output ?? result.success.stdout).toString("utf8"))),
         } satisfies VerifyProfile.Run
       })
 
@@ -153,6 +175,15 @@ export const Plugin = define({
       if (Option.isNone(text)) return { _tag: "missing" as const, hash: "absent" }
       return { _tag: "present" as const, hash: sha(text.value), parsed: VerifyProfile.parse(text.value) }
     })
+
+    // What the execution started with. Both files can switch the judge off or change what it demands, so a worker
+    // that edits them must not be trusted with the result.
+    const snapshot = Effect.fn("JudgePlugin.snapshot")(function* (directory: string) {
+      const profile = yield* loadProfile(directory)
+      const project = yield* read(path.join(directory, JudgeConfig.PROJECT_FILE))
+      return { verify: profile.hash, judge: Option.getOrNull(project) }
+    })
+    const decodeSnapshot = Schema.decodeUnknownOption(Schema.Struct({ verify: Schema.String, judge: Schema.NullOr(Schema.String) }))
 
     const proposeProfile = Effect.fn("JudgePlugin.propose")(function* (directory: string) {
       const names = new Set(yield* Effect.tryPromise(() => readdir(directory)).pipe(Effect.orElseSucceed(() => [] as string[])))
@@ -186,7 +217,7 @@ export const Plugin = define({
         for (let attempt = 0; attempt < 2; attempt++) {
           const reply = yield* ctx.experimental.generate.text({ prompt, model }).pipe(Effect.timeout(JUDGE_TIMEOUT), Effect.result)
           if (reply._tag === "Failure") {
-            failures.push(`${choice.providerID}/${choice.id}: ${String(reply.failure instanceof Error ? reply.failure.message : "failed")}`)
+            failures.push(`${choice.providerID}/${choice.id}: ${JudgeDigest.clip(String(reply.failure instanceof Error ? reply.failure.message : "failed"), 200, "start")}`)
             break
           }
           const verdict = JudgeVerdict.parse(reply.success.text)
@@ -206,7 +237,12 @@ export const Plugin = define({
     ) {
       const session = yield* ctx.session.get({ sessionID })
       const directory = session.location.directory
-      const config = yield* settings(directory)
+      let baseline = Option.getOrUndefined(decodeSnapshot(yield* ctx.storage.get(key.baseline(sessionID))))
+      if (baseline === undefined) {
+        baseline = yield* snapshot(directory)
+        yield* ctx.storage.set(key.baseline(sessionID), baseline)
+      }
+      const config = yield* settings(directory, baseline.judge)
       const applies = JudgeConfig.applies({
         mode: config.mode,
         ...(yield* overrideOf(sessionID).pipe(Effect.map((value) => (value ? { override: value } : {})))),
@@ -221,16 +257,24 @@ export const Plugin = define({
 
       const messages = yield* ctx.session.context({ sessionID })
       const profile = yield* loadProfile(directory)
-      const stored = yield* ctx.storage.get(key.baseline(sessionID))
-      const baseline = typeof stored === "string" ? stored : undefined
-      if (baseline === undefined) yield* ctx.storage.set(key.baseline(sessionID), profile.hash)
-      const tampered = baseline !== undefined && baseline !== profile.hash
+      // A changed profile stays distrusted across later wakes until the user accepts it with `/judge reset`.
+      const tampered = profile.hash !== baseline.verify
+      if (tampered) yield* ctx.storage.set(key.tampered(sessionID), true)
 
       const parsed = profile._tag === "present" ? profile.parsed : undefined
       const verifyProfile = parsed?.ok ? parsed.profile : undefined
       const runs: VerifyProfile.Run[] = []
-      if (verifyProfile) for (const item of verifyProfile.commands) runs.push(yield* command(directory, item))
-      const gate = verifyProfile ? VerifyProfile.gate(verifyProfile, runs) : { ok: true, blocking: [] }
+      // Nothing from a profile the worker changed is run: the commands are code, and nobody approved them.
+      if (verifyProfile && !tampered) {
+        let remaining = TOTAL_VERIFY_MS
+        for (const item of verifyProfile.commands) {
+          if (remaining <= 0) break
+          const result = yield* command(directory, item, Math.min(item.timeoutMs, remaining))
+          remaining -= result.durationMs
+          runs.push(result)
+        }
+      }
+      const gate = verifyProfile && !tampered ? VerifyProfile.gate(verifyProfile, runs) : { ok: true, blocking: [] }
 
       const worker = lastWorkerModel(messages)
       let verdict: JudgeVerdict.Verdict
@@ -310,9 +354,11 @@ export const Plugin = define({
             return Effect.forEach(Object.values(key), (build) => ctx.storage.remove(build(sessionID)), { discard: true })
           return Effect.gen(function* () {
             yield* ctx.storage.remove(key.loop(sessionID))
+            // Not every execution starts with the user: a subagent's report or a background notice wakes the session
+            // too. After a changed profile was caught, only `/judge reset` accepts it, so a wake cannot launder it.
+            if ((yield* ctx.storage.get(key.tampered(sessionID))) === true) return
             const session = yield* ctx.session.get({ sessionID })
-            const profile = yield* loadProfile(session.location.directory)
-            yield* ctx.storage.set(key.baseline(sessionID), profile.hash)
+            yield* ctx.storage.set(key.baseline(sessionID), yield* snapshot(session.location.directory))
           }).pipe(Effect.catchCause((cause) => Effect.logWarning("judge could not reset a session", { sessionID, cause })))
         }),
         Effect.forkScoped({ startImmediately: true }),
@@ -330,6 +376,9 @@ export const Plugin = define({
             if (control === "on" || control === "off") return yield* ctx.storage.set(key.override(input.sessionID), control)
             if (control === "reset") {
               yield* ctx.storage.remove(key.override(input.sessionID))
+              yield* ctx.storage.remove(key.tampered(input.sessionID))
+              // The next review takes the files as they are now: this is the user accepting them.
+              yield* ctx.storage.remove(key.baseline(input.sessionID))
               return yield* ctx.storage.remove(key.loop(input.sessionID))
             }
             if (control === "status") {
@@ -379,6 +428,23 @@ export function canEdit(rules: ReadonlyArray<{ action: string; resource: string;
   for (const rule of rules) if ((rule.action === "*" || rule.action === "edit") && rule.resource === "*") effect = rule.effect
   return effect !== "deny"
 }
+
+const SECRET_NAME = /(key|token|secret|password|passwd|credential|auth|cookie)/i
+
+async function tailBytes(file: string, bytes: number): Promise<string> {
+  const handle = await open(file, "r")
+  try {
+    const { size } = await handle.stat()
+    const length = Math.min(size, bytes)
+    const buffer = Buffer.alloc(length)
+    await handle.read(buffer, 0, length, size - length)
+    return buffer.toString("utf8")
+  } finally {
+    await handle.close()
+  }
+}
+
+const tailOfFile = (file: string) => Effect.tryPromise(() => tailBytes(file, TAIL_BYTES)).pipe(Effect.orElseSucceed(() => undefined))
 
 function tail(text: string, limit = 4_000): string {
   // eslint-disable-next-line no-control-regex
