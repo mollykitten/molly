@@ -35,6 +35,8 @@ import inspector from "./inspector"
 import inspectorRenderer from "./inspector/renderer"
 import design from "./design"
 import designRenderer from "./design/renderer"
+import team from "./team"
+import teamRenderer from "./team/renderer"
 
 // The window renders once every built-in is active, so the small renderer entries load with the app, like the
 // features they replaced. Heavy UI stays behind `lazy()` inside them.
@@ -61,4 +63,5 @@ export const builtins = compose({
   ambient: { ...ambient, windowEntry: eager(ambientRenderer) },
   inspector: { ...inspector, windowEntry: eager(inspectorRenderer) },
   design: { ...design, windowEntry: eager(designRenderer) },
+  team: { ...team, windowEntry: eager(teamRenderer) },
 })

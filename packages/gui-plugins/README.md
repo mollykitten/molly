@@ -834,6 +834,7 @@ export const builtins = compose({
   sources,
   goal,
   design,
+  team,
 })
 ```
 
@@ -862,6 +863,7 @@ export const builtins = compose({
   ambient: { ...ambient, windowEntry: eager(ambientRenderer) },
   inspector: { ...inspector, windowEntry: eager(inspectorRenderer) },
   design: { ...design, windowEntry: eager(designRenderer) },
+  team: { ...team, windowEntry: eager(teamRenderer) },
 })
 ```
 
