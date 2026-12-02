@@ -8,7 +8,7 @@ import { ConfigFlag } from "@opencode/schema/config/flag"
 import { MollyFlags } from "@opencode/schema/config/molly-flags"
 import { testEffect } from "../../lib/effect"
 
-const chosen: string[] = ["artifacts", "codemode_agents", "compaction_jobs", "full_codemode", "project_overlay", "sqlite_fts"]
+const chosen: string[] = ["artifacts", "codemode_agents", "compaction_jobs", "full_codemode", "sqlite_fts"]
 const keys = Object.keys(ConfigFlag.registry) as ConfigFlag.Key[]
 const document = (experimental: Record<string, boolean>) =>
   new Document({ type: "document", info: new Info({ experimental: new ConfigExperimental.Info(experimental) }) })
@@ -23,6 +23,7 @@ describe("molly flag defaults", () => {
       // Local and dev builds also have upstream's own on-by-default flags; releases have only molly's.
       for (const key of chosen) expect(flags[key as ConfigFlag.Key]).toEqual({ enabled: true, source: "default" })
       expect(flags.home_memory.enabled).toBe(channel === "dev" || channel === "local")
+      expect(flags.project_overlay.enabled).toBe(channel === "dev" || channel === "local")
       if (channel === "latest" || channel === "beta" || channel === "my-branch") expect([...on].sort()).toEqual(chosen)
     }
   })
@@ -34,8 +35,10 @@ describe("molly flag defaults", () => {
       expect(ConfigFlag.optInOnly.has(key)).toBe(false)
       expect(ConfigFlag.localOnly.has(key)).toBe(false)
     }
-    expect(MollyFlags.defaultOn("home_memory")).toBe(false)
-    expect(Object.keys(MollyFlags.leftOff)).toContain("home_memory")
+    for (const key of ["home_memory", "project_overlay"] as const) {
+      expect(MollyFlags.defaultOn(key)).toBe(false)
+      expect(Object.keys(MollyFlags.leftOff)).toContain(key)
+    }
   })
 
   test("config and OPENCODE_FLAGS still win over molly's defaults", () => {
@@ -67,6 +70,6 @@ describe("molly flag defaults", () => {
   test("MOLLY_FLAG_DEFAULTS=0 gives upstream's defaults back", () => {
     expect(FlagResolve.defaultsFromEnv({})?.("sqlite_fts")).toBe(true)
     expect(FlagResolve.defaultsFromEnv({ MOLLY_FLAG_DEFAULTS: "1" })?.("home_memory")).toBe(false)
-    expect(FlagResolve.defaultsFromEnv({ MOLLY_FLAG_DEFAULTS: "0" })).toBeUndefined()
+    for (const off of ["0", "false", "OFF", " no "]) expect(FlagResolve.defaultsFromEnv({ MOLLY_FLAG_DEFAULTS: off })).toBeUndefined()
   })
 })

@@ -22,13 +22,13 @@ export const releaseDefaults = {
     "agent() and llm() inside Code Mode scripts, so one script can fan work out to subagents and verify the results. Needs full_codemode.",
   compaction_jobs:
     "Keeps the list of subagents and running background jobs in compaction checkpoints, so long sessions do not lose track of them.",
-  project_overlay:
-    "A personal config directory per project, read like an extra .opencode directory, for settings that should not be committed.",
   artifacts: "Artifacts: pages and files the agent produces for the user, kept next to the session.",
 } as const satisfies Partial<Record<Key, string>>
 
 /** Flags molly decided to leave to upstream's default, with the reason. Kept so a reader does not have to guess. */
 export const leftOff = {
+  project_overlay:
+    "While molly is not rebranded it would read the installed OpenCode's ~/.config/opencode/project/<id>/. Turn it on once molly has its own data directory.",
   home_memory: "molly builds its own self-learning; upstream's shared global memory workspace would compete with it.",
 } as const satisfies Partial<Record<Key, string>>
 

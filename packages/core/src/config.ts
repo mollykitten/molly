@@ -409,7 +409,12 @@ export const layer = (options?: Options) =>
         const above = [...content, ...managedSettings]
         // Config can't read the Flag service, which reads Config, so it resolves project_overlay from everything but
         // the overlay itself.
-        const overlay = FlagResolve.resolve({ entries: [...below, ...above], channel: app.channel, overrides, ...(defaultOn ? { defaultOn } : {}) })
+        const overlay = FlagResolve.resolve({
+          entries: [...below, ...above],
+          channel: app.channel,
+          overrides,
+          ...(defaultOn ? { defaultOn } : {}),
+        })
           .project_overlay.enabled
           ? yield* ConfigDiscovery.overlay(options)
           : undefined

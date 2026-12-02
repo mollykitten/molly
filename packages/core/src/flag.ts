@@ -36,7 +36,8 @@ const make = Effect.fnUntraced(function* (updates: Stream.Stream<unknown>) {
   const defaultOn = yield* FlagResolve.Defaults
   const changes = yield* PubSub.unbounded<ReadonlySet<Key>>()
   yield* Effect.addFinalizer(() => PubSub.shutdown(changes))
-  const resolveEntries = (entries: readonly Entry[]) => resolve({ entries, channel: app.channel, overrides, ...(defaultOn ? { defaultOn } : {}) })
+  const resolveEntries = (entries: readonly Entry[]) =>
+    resolve({ entries, channel: app.channel, overrides, ...(defaultOn ? { defaultOn } : {}) })
   let current = resolveEntries(yield* config.entries())
   const refresh = Effect.gen(function* () {
     const next = resolveEntries(yield* config.entries())
