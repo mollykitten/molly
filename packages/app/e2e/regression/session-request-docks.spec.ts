@@ -447,8 +447,8 @@ test("shows a pending permission dock", async ({ page }) => {
   const permission = page.locator('[data-component="approval-card"]')
   await expect(permission).toBeVisible()
   await expect(permission.getByText("Run shell commands", { exact: true })).toBeVisible()
-  await expect(permission.getByText("git status")).toBeVisible()
-  await expect(permission.getByText("git diff")).toBeVisible()
+  await expect(permission.locator('[data-slot="approval-code"]').getByText("git status")).toBeVisible()
+  await expect(permission.locator('[data-slot="approval-code"]').getByText("git diff")).toBeVisible()
   await expect(permission.locator('[data-slot="approval-actions"] button')).toHaveCount(3)
   await expect(page.locator('[data-component="composer"]')).toHaveCount(0)
 
@@ -542,7 +542,7 @@ test("shows an auto-accepted permission in the dock once its replies stop answer
   await expect(permission).toHaveCount(0)
 
   await page.clock.fastForward(15_000)
-  await expect(permission.getByText("git status")).toBeVisible()
+  await expect(permission.locator('[data-slot="approval-code"]').getByText("git status")).toBeVisible()
   expect(attempts.count).toBe(3)
 })
 
@@ -789,7 +789,7 @@ test("recovers a running child session's permission on load and across reconnect
   const permission = page.locator('[data-component="approval-card"]')
   const composer = page.locator('[data-component="composer"]')
   await expect(permission).toBeVisible()
-  await expect(permission.getByText("git status")).toBeVisible()
+  await expect(permission.locator('[data-slot="approval-code"]').getByText("git status")).toBeVisible()
   await expect(composer).toHaveCount(0)
 
   // Resolved while offline and the child finished: reconnect must clear the cached request.
@@ -806,7 +806,7 @@ test("recovers a running child session's permission on load and across reconnect
   await transport.disconnect()
   await transport.waitForConnection({ after: second.id })
   await expect(permission).toBeVisible()
-  await expect(permission.getByText("git diff")).toBeVisible()
+  await expect(permission.locator('[data-slot="approval-code"]').getByText("git diff")).toBeVisible()
 
   const reply = page.waitForResponse(
     (response) =>

@@ -219,5 +219,9 @@ From `docs/molly/ux-map.md` on `molly-ux-map` and canvas v34:
   `machine.ts`.
 - **Running beside other worktrees.** `OPENCODE_DESKTOP_ISOLATED_SERVER=1` (the `dev:desktop` default) pins the
   service to port 3084, so two worktrees collide. Use `OPENCODE_DESKTOP_ISOLATED_SERVER=0` with private XDG dirs.
+- **Dead code after the permission dock moved to the card.** The old permission slots in
+  `session-ui/src/components/message-part.css` and the key `ui.permission.allowAlways` (and its translations) are
+  unused. They stay for now to keep the upstream diff small. The Playwright specs for the dock were edited by
+  reading, not run: this machine has no Playwright browsers.
 - **Known unrelated failure.** `gui-plugins/src/browser/electron-crash.test.ts` fails on this machine (`killed`
   instead of `crashed`); it is outside this branch's diff.
