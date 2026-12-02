@@ -79,3 +79,15 @@ describe("permissionSubject", () => {
     expect(permissionSubject({ action: "edit", resources: [], metadata: undefined })).toBe("edit")
   })
 })
+
+describe("the Always label", () => {
+  test("shows the start of a long scope, on its first line", () => {
+    const model = quietApproval({
+      request: request({ resources: [`${"x".repeat(80)}\nsecond line`] }),
+      t,
+      decide() {},
+    })
+
+    expect(model.secondary?.label).toBe(`ui.approval.action.always:${"x".repeat(39)}…`)
+  })
+})

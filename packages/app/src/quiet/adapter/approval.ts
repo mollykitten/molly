@@ -9,6 +9,15 @@ const isString = Schema.is(Schema.String)
 
 type Translate = (key: string, params?: Record<string, string | number>) => string
 
+// The scope names what "always" covers, and it can be a whole message; a button shows its start.
+const SCOPE_LABEL = 40
+
+const shorten = (scope: string) => {
+  const line = scope.split("\n")[0] ?? scope
+
+  return line.length > SCOPE_LABEL ? `${line.slice(0, SCOPE_LABEL - 1).trimEnd()}…` : line
+}
+
 /** What the user approves: a shell command as itself, anything else as its arguments, then the resources. */
 export function permissionSubject(request: Pick<PermissionRequest, "action" | "resources" | "metadata">) {
   const input = Option.match(decodeToolInput(request.metadata?.input), {
@@ -41,7 +50,7 @@ export function quietApproval(input: {
   const card = approvalRequest(request, { subject, scope, message: request.message })
 
   const once = { label: t("ui.permission.allowOnce"), onSelect: () => input.decide("once") }
-  const always = { label: t("ui.approval.action.always", { scope }), onSelect: () => input.decide("always") }
+  const always = { label: t("ui.approval.action.always", { scope: shorten(scope) }), onSelect: () => input.decide("always") }
   const deny = { label: t("ui.permission.deny"), onSelect: () => input.decide("reject") }
 
   if (card.type === "sandbox-escape") {
