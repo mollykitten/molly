@@ -3,11 +3,16 @@ import type { JSX } from "solid-js"
 // View models of the Quiet shell. The components take these and nothing else, so the same markup runs on real data
 // (adapters in `adapter/`) and on the fixtures that seed the mockups' sample content (`fixture/`).
 
-export type QuietScreen = "home" | "session" | "focus" | "settings"
+export type QuietScreen = "home" | "session" | "focus" | "settings" | "board" | "automations"
 
 export type QuietMark = "active" | "waiting" | "none"
 
 export type QuietSessionRow = { key: string; title: string; mark: QuietMark }
+
+export type QuietRailKey = "new" | "sessions" | "memory" | "inbox" | "automations"
+
+/** The rail of the focus screen (07): three buttons. The automations screen (14) lists all five. */
+export const defaultRailItems: readonly QuietRailKey[] = ["new", "sessions", "memory"]
 
 export type QuietNav =
   | {
@@ -16,14 +21,16 @@ export type QuietNav =
       recent: readonly { key: string; title: string }[]
     }
   | { type: "groups"; groups: readonly { key: string; name: string; sessions: readonly QuietSessionRow[] }[] }
-  | { type: "rail"; active?: "new" | "sessions" | "memory" }
+  | { type: "rail"; active?: QuietRailKey; items?: readonly QuietRailKey[] }
+  /** No navigation at all: the board fills the window under the top bar. */
+  | { type: "none" }
   | { type: "settings"; items: readonly { key: string; label: string; active: boolean }[] }
 
 export type QuietNavActions = {
   newSession: () => void
   openSession: (key: string) => void
   openProject: (key: string) => void
-  rail: (key: "new" | "sessions" | "memory") => void
+  rail: (key: QuietRailKey) => void
   settings: (key: string) => void
 }
 
@@ -39,7 +46,9 @@ export type QuietChecks = "pending" | "passed" | "none"
 
 export type QuietTopbarModel =
   | { type: "label"; text: string }
-  | { type: "title"; text: string }
+  | { type: "title"; text: string; action?: { label: string; onSelect: () => void } }
+  /** The board (08): the Chat/Kanban segment alone, centered. */
+  | { type: "board"; mode: "chat" | "kanban"; onMode?: (mode: "chat" | "kanban") => void }
   | {
       type: "session"
       title: string

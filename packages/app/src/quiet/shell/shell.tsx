@@ -1,18 +1,22 @@
 import { For, Match, Show, Switch, type JSX } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import {
+  CalendarIcon,
   ChatIcon,
   CircleCheckIcon,
   CircleIcon,
+  InboxIcon,
   InspectorIcon,
   MemoryIcon,
   PlusIcon,
   ShieldIcon,
 } from "./icons"
 import {
+  defaultRailItems,
   noNavActions,
   type QuietNav,
   type QuietNavActions,
+  type QuietRailKey,
   type QuietScreen,
   type QuietTopbarModel,
 } from "./model"
@@ -105,7 +109,22 @@ function QuietTopbar(props: {
               <div class="q-topbar-title" data-quiet="headerTitle">
                 {model().text}
               </div>
-              <span aria-hidden="true" class="q-topbar-end" />
+              <Show when={model().action} fallback={<span aria-hidden="true" class="q-topbar-end" />}>
+                {(action) => (
+                  <button type="button" class="q-topbar-action" data-quiet="newAutomation" onClick={() => action().onSelect()}>
+                    {action().label}
+                  </button>
+                )}
+              </Show>
+            </>
+          )}
+        </Match>
+        <Match when={narrow(props.model, "board")}>
+          {(model) => (
+            <>
+              <span class="q-grow" />
+              <ModeSegment mode={model().mode} onMode={model().onMode} />
+              <span class="q-grow" />
             </>
           )}
         </Match>
@@ -143,24 +162,7 @@ function QuietTopbar(props: {
                     {m().status}
                   </Show>
                 </div>
-                <div role="group" aria-label={language.t("quiet.mode.label")} class="q-segment" data-quiet="segment">
-                  <button
-                    type="button"
-                    aria-pressed={m().mode === "chat"}
-                    onClick={() => m().onMode?.("chat")}
-                  >
-                    {language.t("quiet.mode.chat")}
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={m().mode === "kanban"}
-                    aria-disabled={m().onMode ? undefined : true}
-                    title={m().onMode ? undefined : language.t("quiet.mode.kanbanSoon")}
-                    onClick={() => m().onMode?.("kanban")}
-                  >
-                    {language.t("quiet.mode.kanban")}
-                  </button>
-                </div>
+                <ModeSegment mode={m().mode} onMode={m().onMode} />
                 <button
                   type="button"
                   class="q-icon-button"
@@ -177,6 +179,27 @@ function QuietTopbar(props: {
         </Match>
       </Switch>
     </header>
+  )
+}
+
+function ModeSegment(props: { mode: "chat" | "kanban"; onMode?: (mode: "chat" | "kanban") => void }) {
+  const language = useLanguage()
+
+  return (
+    <div role="group" aria-label={language.t("quiet.mode.label")} class="q-segment" data-quiet="segment">
+      <button type="button" aria-pressed={props.mode === "chat"} onClick={() => props.onMode?.("chat")}>
+        {language.t("quiet.mode.chat")}
+      </button>
+      <button
+        type="button"
+        aria-pressed={props.mode === "kanban"}
+        aria-disabled={props.onMode ? undefined : true}
+        title={props.onMode ? undefined : language.t("quiet.mode.kanbanSoon")}
+        onClick={() => props.onMode?.("kanban")}
+      >
+        {language.t("quiet.mode.kanban")}
+      </button>
+    </div>
   )
 }
 
@@ -261,26 +284,44 @@ function QuietNavigation(props: { nav: QuietNav; actions: QuietNavActions; scree
           </nav>
         )}
       </Match>
+      <Match when={narrow(props.nav, "none")}>{null}</Match>
       <Match when={narrow(props.nav, "rail")}>
         {(rail) => {
-          const button = (key: "new" | "sessions" | "memory", label: string, icon: JSX.Element) => (
-            <button
-              type="button"
-              class="q-rail-button"
-              classList={{ "q-rail-button--on": (rail().active ?? "new") === key }}
-              aria-label={label}
-              data-quiet={key === "new" ? "railNew" : undefined}
-              onClick={() => props.actions.rail(key)}
-            >
-              {icon}
-            </button>
-          )
+          const labels: Record<QuietRailKey, string> = {
+            new: language.t("quiet.rail.newSession"),
+            sessions: language.t("quiet.rail.sessions"),
+            memory: language.t("quiet.rail.memory"),
+            inbox: language.t("quiet.rail.inbox"),
+            automations: language.t("quiet.rail.automations"),
+          }
+
+          const icons: Record<QuietRailKey, JSX.Element> = {
+            new: <PlusIcon size={17} />,
+            sessions: <ChatIcon size={18} />,
+            memory: <MemoryIcon size={18} />,
+            inbox: <InboxIcon size={18} />,
+            automations: <CalendarIcon size={18} />,
+          }
+
+          const active = () => rail().active ?? "new"
 
           return (
             <nav class="q-nav q-nav--rail" aria-label={language.t("quiet.rail.label")} data-quiet="rail">
-              {button("new", language.t("quiet.rail.newSession"), <PlusIcon size={17} />)}
-              {button("sessions", language.t("quiet.rail.sessions"), <ChatIcon size={18} />)}
-              {button("memory", language.t("quiet.rail.memory"), <MemoryIcon size={18} />)}
+              <For each={rail().items ?? defaultRailItems}>
+                {(key) => (
+                  <button
+                    type="button"
+                    class="q-rail-button"
+                    classList={{ "q-rail-button--new": key === "new", "q-rail-button--on": key !== "new" && active() === key }}
+                    aria-label={labels[key]}
+                    aria-current={active() === key && key !== "new" ? "page" : undefined}
+                    data-quiet={key === "new" ? "railNew" : active() === key ? "railActive" : undefined}
+                    onClick={() => props.actions.rail(key)}
+                  >
+                    {icons[key]}
+                  </button>
+                )}
+              </For>
             </nav>
           )
         }}
