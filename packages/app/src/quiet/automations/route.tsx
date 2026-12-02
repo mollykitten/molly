@@ -16,7 +16,11 @@ export function QuietAutomationsRoute() {
   return (
     <Show when={data}>
       {(shared) => {
-        const automations = createQuietAutomations({ store: shared().store, waiting: shared().waiting })
+        const automations = createQuietAutomations({
+          store: shared().store,
+          waiting: shared().waiting,
+          controller: shared().controller,
+        })
 
         useQuietScreen(() => "automations")
 

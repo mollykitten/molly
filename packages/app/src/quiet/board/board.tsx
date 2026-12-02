@@ -1,4 +1,4 @@
-import { For, Show } from "solid-js"
+import { For, Index, Show } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import type { BoardCard, BoardColumn, BoardModel } from "./model"
 import "./board.css"
@@ -46,7 +46,7 @@ export function QuietBoard(props: { model: BoardModel }) {
       </section>
 
       <div class="qb-columns" data-quiet="columns">
-        <For each={props.model.columns}>{(column, index) => <Column column={column} index={index()} />}</For>
+        <Index each={props.model.columns}>{(column, index) => <Column column={column()} index={index} />}</Index>
       </div>
     </>
   )
@@ -86,9 +86,10 @@ function Column(props: { column: BoardColumn; index: number }) {
           </div>
         )}
       </Show>
-      <For each={props.column.cards}>
-        {(card, row) => <Card card={card} waiting={props.column.id === "waiting"} id={`card${props.index}${row()}`} />}
-      </For>
+      {/* By position, so a recount does not rebuild the cards or the quick-add field under the person's hands. */}
+      <Index each={props.column.cards}>
+        {(card, row) => <Card card={card()} waiting={props.column.id === "waiting"} id={`card${props.index}${row}`} />}
+      </Index>
       <Show when={props.column.cards.length === 0 && !props.column.quickAdd}>
         <div class="qb-empty">{language.t("quiet.board.empty")}</div>
       </Show>

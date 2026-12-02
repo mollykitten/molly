@@ -1,7 +1,8 @@
+import { Automation } from "@opencode/schema/automation"
 import { displayName } from "@opencode/ui/project-avatar"
 import { createEffect, createMemo, createSignal, onCleanup } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
-import { createAutomationsController } from "@/automations/model"
+import type { AutomationsController } from "@/automations/model"
 import { useAutomationSource } from "@/automations/source"
 import { triggerLabel } from "@/automations/format"
 import { sessionBusy } from "@/shell/layout/project-avatar-state"
@@ -57,10 +58,15 @@ export function runningFor(ms: number, locale: string) {
  * the ideas of the local store, laid out in the five columns. A waiting session's primary action is the inline card's:
  * a permission is decided through the same `inbox.decide` the dock and the inline card use.
  */
-export function createQuietBoard(deps: { inbox: SessionInbox; store: BoardStore; newTask: (project?: string) => void }) {
+export function createQuietBoard(deps: {
+  inbox: SessionInbox
+  store: BoardStore
+  controller: AutomationsController
+  newTask: (project?: string) => void
+}) {
   const language = useLanguage()
   const source = useAutomationSource()
-  const automationController = createAutomationsController()
+  const automationController = deps.controller
   const [project, setProject] = createSignal<string | undefined>()
   const [now, setNow] = createSignal(Date.now())
 
@@ -151,13 +157,30 @@ export function createQuietBoard(deps: { inbox: SessionInbox; store: BoardStore;
     return waitingAction({ request, t: translate, decide: (decision) => deps.inbox.decide(entry, decision) })
   }
 
+  const names = createMemo(() =>
+    [
+      ...new Set([
+        ...sessions().map((item) => item.project),
+        ...automations().map((item) => item.project),
+        ...deps.store.ideas().map((idea) => idea.project),
+      ]),
+    ].toSorted((a, b) => a.localeCompare(b)),
+  )
+
+  // The tab of a project that is gone (its last card finished and left) falls back to All instead of an empty board.
+  const current = () => {
+    const chosen = project()
+
+    return chosen !== undefined && names().includes(chosen) ? chosen : undefined
+  }
+
   const built = createMemo(() =>
     buildColumns(
       {
         sessions: sessions(),
         automations: automations().map((item): BoardAutomationInput => boardAutomation(item, { when: (ms) => when(ms, locale()) })),
         ideas: deps.store.ideas().map((idea) => ({ key: idea.id, title: idea.title, project: idea.project, projectKey: idea.project })),
-        project: project(),
+        project: current(),
         today: startOfDay(now()),
       },
       words(),
@@ -180,16 +203,10 @@ export function createQuietBoard(deps: { inbox: SessionInbox; store: BoardStore;
     ),
   )
 
-  const projects = createMemo(() => {
-    const names = [...new Set([...sessions().map((item) => item.project), ...automations().map((item) => item.project), ...deps.store.ideas().map((idea) => idea.project)])].toSorted(
-      (a, b) => a.localeCompare(b),
-    )
-
-    return [
-      { key: "", label: language.t("quiet.board.all"), active: project() === undefined },
-      ...names.map((name) => ({ key: name, label: name, active: project() === name })),
-    ]
-  })
+  const projects = createMemo(() => [
+    { key: "", label: language.t("quiet.board.all"), active: current() === undefined },
+    ...names().map((name) => ({ key: name, label: name, active: current() === name })),
+  ])
 
   const columnNames = (): Record<BoardColumnId, string> => ({
     ideas: language.t("quiet.board.column.ideas"),
@@ -200,7 +217,8 @@ export function createQuietBoard(deps: { inbox: SessionInbox; store: BoardStore;
   })
 
   // A quick-added idea belongs to the project of the open tab, or else to the project of the newest session.
-  const ideaProject = () => project() ?? sessions()[0]?.project ?? ""
+  const ideaProject = () =>
+    current() ?? sessions().toSorted((a, b) => b.updated - a.updated)[0]?.project ?? names()[0] ?? ""
 
   const model = createMemo<BoardModel>(() => ({
     working: built().working,
@@ -208,11 +226,11 @@ export function createQuietBoard(deps: { inbox: SessionInbox; store: BoardStore;
     cost: money(built().cost, locale()),
     projects: projects(),
     onProject: (key) => setProject(key || undefined),
-    onNewTask: () => deps.newTask(project()),
+    onNewTask: () => deps.newTask(current()),
     columns: toBoardColumns(built(), columnNames(), {
       label: language.t("quiet.board.newTask"),
       placeholder: language.t("quiet.board.add"),
-      onAdd: (title) => void deps.store.addIdea({ title, project: ideaProject() }).catch(() => undefined),
+      onAdd: (title) => deps.store.addIdea({ title, project: ideaProject() }).then(() => undefined),
     }),
   }))
 
@@ -254,7 +272,7 @@ export function automationFacts(entries: Entries, language: Language): Automatio
     const name = project ? displayName(project) : displayName({ worktree: row.directory })
 
     // A run that starts a session names it; while that session is busy the run is running. Other runs leave no trace.
-    const runSessions = [row.runCount, row.runCount + 1].map((run) => `ses_${row.id}_${run}`)
+    const runSessions = [row.runCount, row.runCount + 1].map((run) => Automation.runSessionID(Automation.ID.make(row.id), run))
     const busy = runSessions.find((id) => sessionBusy(item.ctx.data, id))
 
     return {

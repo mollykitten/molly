@@ -6,6 +6,7 @@ import { usePlatform } from "@/runtime/platform/platform"
 import { windowDragEnabled } from "@/session/header/drag-area"
 import { useLayout } from "@/shell/state/layout"
 import { useSettingsSurface } from "@/settings/surface"
+import { createAutomationsController } from "@/automations/model"
 import { createInboxIngest } from "../adapter/automations"
 import { createQuietBoard } from "../adapter/board"
 import { createBoardStore } from "../adapter/board-store"
@@ -33,11 +34,13 @@ export function QuietMain(props: { children: JSX.Element }) {
   const page = createQuietLayout()
   const nav = createQuietNav()
   const store = createBoardStore()
+  const automations = createAutomationsController()
 
   // A new task opens a draft in the project of the board's tab, or in the last one used.
   const board = createQuietBoard({
     inbox: nav.inbox,
     store,
+    controller: automations,
     newTask: (name) => {
       const found = nav.home()
       const project = found.type === "home" ? found.projects.find((item) => item.name === name) : undefined
@@ -99,7 +102,7 @@ export function QuietMain(props: { children: JSX.Element }) {
 
   return (
     <QuietLayoutContext.Provider value={page}>
-      <QuietDataContext.Provider value={{ store, waiting: board.waiting }}>
+      <QuietDataContext.Provider value={{ store, waiting: board.waiting, controller: automations }}>
         <QuietShell
           theme={theme.mode()}
           screen={screen()}

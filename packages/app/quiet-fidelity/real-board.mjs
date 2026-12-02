@@ -67,12 +67,10 @@ writeFileSync(join(out, `board.${scheme}.json`), JSON.stringify(columns, null, 2
 
 await page.getByRole("button", { name: "Chat" }).click()
 await page.waitForTimeout(800)
-// The rail's automations button, present on the focus screen and the automations screen.
-// In-app navigation: a reload would forget the connection this page made.
-await page.evaluate(() => {
-  history.pushState({}, "", "/automations")
-  dispatchEvent(new PopStateEvent("popstate"))
-})
+// The focus screen (inspector open) has the five-button rail; its Automations button opens the screen.
+await page.getByRole("button", { name: "Open inspector" }).click()
+await page.waitForSelector('[data-screen="focus"]')
+await page.getByRole("button", { name: "Automations" }).click()
 await page.waitForSelector('[data-screen="automations"]', { timeout: 30_000 })
 await page.waitForTimeout(4000)
 await page.screenshot({ path: join(out, `automations.${scheme}.png`) })

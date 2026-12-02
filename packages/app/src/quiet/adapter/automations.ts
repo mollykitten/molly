@@ -1,6 +1,7 @@
+import { displayName } from "@opencode/ui/project-avatar"
 import { createEffect, createMemo, createSignal, onCleanup } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
-import { createAutomationsController } from "@/automations/model"
+import type { AutomationsController } from "@/automations/model"
 import { useAutomationSource } from "@/automations/source"
 import { automationsModel, type AutomationHandlers, type AutomationWords } from "./automation-map"
 import { automationFacts, runningFor, when } from "./board"
@@ -33,7 +34,7 @@ export function createInboxIngest(store: BoardStore) {
       ({ row, ctx }): RunObservation => ({
         id: row.id,
         name: row.name,
-        project: ctx.projects.list().find((project) => project.id === row.projectID)?.name ?? "",
+        project: displayName(ctx.projects.list().find((project) => project.id === row.projectID) ?? { worktree: row.directory }),
         runCount: row.runCount,
         lastRunAt: row.lastRunAt === undefined ? undefined : Number(row.lastRunAt),
         lastOutcome: row.lastOutcome,
@@ -46,16 +47,28 @@ export function createInboxIngest(store: BoardStore) {
       time: (ms) => when(ms, language.intl()),
     })
 
-    if (result.cursor > cursor) store.cursor.write(result.cursor)
+    if (!result.items.length) {
+      if (result.cursor > cursor) store.cursor.write(result.cursor)
 
-    if (result.items.length) void store.ingest(result.items).catch(() => undefined)
+      return
+    }
+
+    // The cursor moves only once the store has the results, so a failed save is tried again at the next look.
+    void store.ingest(result.items).then(
+      () => store.cursor.write(result.cursor),
+      () => undefined,
+    )
   })
 }
 
 /** The automations screen and its inbox on real data: the engine's list, restyled, and the same upstream flows behind it. */
-export function createQuietAutomations(deps: { store: BoardStore; waiting: () => readonly WaitingEntry[] }) {
+export function createQuietAutomations(deps: {
+  store: BoardStore
+  waiting: () => readonly WaitingEntry[]
+  controller: AutomationsController
+}) {
   const language = useLanguage()
-  const controller = createAutomationsController()
+  const controller = deps.controller
   const source = useAutomationSource()
   const [now, setNow] = createSignal(Date.now())
 

@@ -98,13 +98,13 @@ export function createBoardStore() {
     ready: () => state.ready,
     /** False while no server is connected: the board then shows no ideas and says so rather than losing a typed one. */
     available: () => !!home(),
-    addIdea: (input: { title: string; project: string; directory?: string }) => rpc()["ideas.add"](input, location()),
-    removeIdea: (id: string) => rpc()["ideas.remove"]({ id }, location()),
-    markRead: (id: string) => rpc()["inbox.markRead"]({ id }, location()),
-    dismiss: (id: string) => rpc()["inbox.dismiss"]({ id }, location()),
-    dismissAll: () => rpc()["inbox.dismissAll"]({}, location()),
+    addIdea: async (input: { title: string; project: string; directory?: string }) => rpc()["ideas.add"](input, location()),
+    removeIdea: async (id: string) => rpc()["ideas.remove"]({ id }, location()),
+    markRead: async (id: string) => rpc()["inbox.markRead"]({ id }, location()),
+    dismiss: async (id: string) => rpc()["inbox.dismiss"]({ id }, location()),
+    dismissAll: async () => rpc()["inbox.dismissAll"]({}, location()),
     /** Stores results of runs the window saw finish; the plugin ignores keys it already has or the person dismissed. */
-    ingest: (items: readonly NewResult[]) =>
+    ingest: async (items: readonly NewResult[]) =>
       Promise.all(items.map((item) => rpc()["inbox.add"](item, location()))),
     cursor: { read: readCursor, write: writeCursor },
   }

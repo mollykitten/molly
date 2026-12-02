@@ -35,7 +35,7 @@ export type BoardColumn = {
   emphasis: "base" | "strong" | "muted"
   cards: readonly BoardCard[]
   /** Only Ideas takes quick-add. */
-  quickAdd?: { label: string; placeholder: string; onAdd: (text: string) => void }
+  quickAdd?: { label: string; placeholder: string; onAdd: (text: string) => void | Promise<void> }
 }
 
 export type BoardProject = { key: string; label: string; active: boolean }

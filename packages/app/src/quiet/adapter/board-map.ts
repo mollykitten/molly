@@ -245,21 +245,24 @@ export function buildColumns(
   const empty = (): BoardColumns["columns"][BoardColumnId] => ({ cards: [], count: 0 })
   const columns: BoardColumns["columns"] = { ideas: empty(), progress: empty(), waiting: empty(), review: empty(), done: empty() }
 
-  const sessions = inputs.sessions
+  const placed = inputs.sessions
     .filter((session) => keep(session.projectKey))
     .flatMap((session) => {
       const column = columnOf(session, now)
 
       return column ? [{ session, column }] : []
     })
-    .toSorted((a, b) => (a.column === "waiting" ? a.session.updated - b.session.updated : b.session.updated - a.session.updated))
 
-  for (const { session, column } of sessions) {
-    const target = columns[column]
-    target.count += 1
+  for (const id of order) {
+    // Waiting for you is oldest first (it has waited longest); the rest are newest first.
+    const inColumn = placed
+      .filter((item) => item.column === id)
+      .toSorted((a, b) => (id === "waiting" ? a.session.updated - b.session.updated : b.session.updated - a.session.updated))
 
-    if (column === "done" && target.cards.length >= DONE_LIMIT) continue
-    target.cards.push(sessionCard(session, column, words, now, actions))
+    const target = columns[id]
+
+    target.count = inColumn.length
+    target.cards = inColumn.slice(0, id === "done" ? DONE_LIMIT : inColumn.length).map((item) => sessionCard(item.session, id, words, now, actions))
   }
 
   for (const automation of inputs.automations.filter((item) => keep(item.projectKey))) {

@@ -97,6 +97,19 @@ describe("buildColumns", () => {
     expect([built.working, built.waiting]).toEqual([2, 2])
   })
 
+  test("order holds inside each column when sessions of different columns are mixed", () => {
+    const built = build([
+      session({ key: "w701", status: "approval", updated: 701 }),
+      session({ key: "p201", status: "working", updated: 201 }),
+      session({ key: "w401", status: "approval", updated: 401 }),
+      session({ key: "p901", status: "working", updated: 901 }),
+      session({ key: "w101", status: "input", updated: 101 }),
+    ])
+
+    expect(built.columns.waiting.cards.map((card) => card.key)).toEqual(["w101", "w401", "w701"])
+    expect(built.columns.progress.cards.map((card) => card.key)).toEqual(["p901", "p201"])
+  })
+
   test("a waiting card carries the primary action and a way to open the session", () => {
     const card = build([session({ status: "approval", ask: "flutter test" })]).columns.waiting.cards[0]
 
