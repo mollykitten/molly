@@ -69,6 +69,8 @@ export function choose(input: {
   readonly worker?: { readonly providerID: string; readonly id: string }
   readonly available: ReadonlyArray<Candidate>
   readonly configured: ReadonlyArray<string>
+  /** Only models of the worker's provider are picked automatically. Configured models are not limited. */
+  readonly sameProviderOnly?: boolean
   readonly limit?: number
 }): ReadonlyArray<Choice> {
   const workerModel = input.worker && input.available.find((item) => key(item) === key(input.worker!))
@@ -81,6 +83,7 @@ export function choose(input: {
   })
   const others = [...input.available]
     .filter((item) => !configured.includes(item))
+    .filter((item) => !input.sameProviderOnly || input.worker === undefined || item.providerID === input.worker.providerID)
     .sort((a, b) => {
       const [fa, ca] = rank(a)
       const [fb, cb] = rank(b)

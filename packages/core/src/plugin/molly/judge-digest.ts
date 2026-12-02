@@ -79,13 +79,24 @@ export function escape(text: string): string {
   return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
 }
 
+// Every quantifier is bounded, so hostile output cannot make the matching slow.
+const SECRET_PAIR =
+  /([A-Za-z0-9_.-]{0,40}(?:key|token|secret|password|passwd|credential|authorization)[A-Za-z0-9_.-]{0,40}"?)(\s{0,3}[=:]\s{0,3})("[^"\n]{0,300}"|'[^'\n]{0,300}'|(?:Bearer\s+)?[^\s"',;]{1,300})/gi
+const URL_CREDENTIALS = /(:\/\/[^\s:@/]{1,64}:)[^\s@/]{1,200}@/g
+const KNOWN_TOKEN = /\b(?:sk|pk|ghp|gho|xox[abp])[-_][A-Za-z0-9_-]{16,200}/g
+const BEARER = /\bBearer\s+[A-Za-z0-9._~+/=-]{12,300}/g
+const REDACT_LIMIT = 256 * 1024
+
 /**
- * Hides what looks like a credential in command output before it goes to a model or back to the worker. This is a
- * best effort for the common shapes (`NAME=value`, bearer tokens, `sk-` keys), not a guarantee.
+ * Hides what looks like a credential in command output before it goes to a model or back to the worker: `NAME=value`
+ * and JSON `"name": "value"` pairs, `user:password@` in URLs, bearer tokens and common key prefixes. Best effort, not a
+ * guarantee. Input beyond 256 KB is cut first.
  */
 export function redact(text: string): string {
   return text
-    .replace(/\b([A-Za-z0-9_.-]*(?:key|token|secret|password|passwd|credential|authorization)[A-Za-z0-9_.-]*)(\s*[=:]\s*)(?:Bearer\s+)?\S+/gi, "$1$2[redacted]")
-    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]{12,}/g, "Bearer [redacted]")
-    .replace(/\b(?:sk|pk|ghp|gho|xox[abp])[-_][A-Za-z0-9_-]{16,}/g, "[redacted]")
+    .slice(-REDACT_LIMIT)
+    .replace(URL_CREDENTIALS, "$1[redacted]@")
+    .replace(SECRET_PAIR, (_all, name: string, separator: string) => `${name}${separator}[redacted]`)
+    .replace(BEARER, "Bearer [redacted]")
+    .replace(KNOWN_TOKEN, "[redacted]")
 }

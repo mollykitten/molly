@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test"
 import { JudgeConfig } from "@opencode/core/plugin/molly/judge-config"
 import { JudgeDigest } from "@opencode/core/plugin/molly/judge-digest"
+import { JudgeTrust } from "@opencode/core/plugin/molly/judge-trust"
+import { MollyHome } from "@opencode/core/plugin/molly/home"
 import { JudgeModels } from "@opencode/core/plugin/molly/judge-models"
 import { canEdit } from "@opencode/core/plugin/molly/judge"
 import { JudgeVerdict } from "@opencode/core/plugin/molly/verdict"
@@ -172,6 +174,19 @@ describe("judge model choice", () => {
     ])
   })
 
+  test("by default only the worker's provider is searched, and configured models may come from anywhere", () => {
+    const mixed = [model("a", "glm-5.3"), model("a", "deepseek-4.1-flash"), model("b", "qwen-3-flash"), model("b", "gpt-5-mini")]
+    const worker = { providerID: "a", id: "glm-5.3" }
+    expect(JudgeModels.choose({ worker, available: mixed, configured: [], sameProviderOnly: true }).map((item) => item.id)).toEqual([
+      "deepseek-4.1-flash",
+    ])
+    expect(JudgeModels.choose({ worker, available: mixed, configured: ["b/gpt-5-mini"], sameProviderOnly: true }).map((item) => item.id)).toEqual([
+      "gpt-5-mini",
+      "deepseek-4.1-flash",
+    ])
+    expect(JudgeModels.choose({ worker, available: mixed, configured: [] }).map((item) => item.providerID)).toContain("b")
+  })
+
   test("the configured list comes first, and a model that is not available is skipped", () => {
     const chosen = JudgeModels.choose({
       worker: { providerID: "lutheos", id: "kimi-k3.1-pro" },
@@ -195,13 +210,14 @@ describe("judge model choice", () => {
 
 describe("judge settings and loop", () => {
   test("later layers win and bad values are clamped or ignored", () => {
-    expect(JudgeConfig.merge()).toEqual({ mode: "executors", models: [], maxRounds: 3 })
+    expect(JudgeConfig.merge()).toEqual({ mode: "executors", models: [], maxRounds: 3, allowOtherProviders: false })
     const global = JudgeConfig.parse('{"mode":"always","maxRounds":99,"models":[" a/b ",""]}').value
     expect(global).toEqual({ mode: "always", maxRounds: JudgeConfig.MAX_ROUNDS_LIMIT, models: ["a/b"] })
     expect(JudgeConfig.merge(global, { mode: "off" }, JudgeConfig.fromEnv({ MOLLY_JUDGE_MAX_ROUNDS: "2" }))).toEqual({
       mode: "off",
       models: ["a/b"],
       maxRounds: 2,
+      allowOtherProviders: false,
     })
     expect(JudgeConfig.parse("{").warning).toBeDefined()
     expect(JudgeConfig.parse('{"mode":"sometimes"}').warning).toBeDefined()
@@ -254,7 +270,42 @@ describe("judge settings and loop", () => {
   })
 })
 
+describe("approval of a repository's profile", () => {
+  test("is untrusted until approved, pinned to the content, and per project", () => {
+    expect(JudgeTrust.state({}, "/p", "h1")).toBe("unapproved")
+    const approved = JudgeTrust.approve({}, "/p", "h1")
+    expect(JudgeTrust.state(approved, "/p", "h1")).toBe("trusted")
+    expect(JudgeTrust.state(approved, "/p", "h2")).toBe("changed")
+    expect(JudgeTrust.state(approved, "/other", "h1")).toBe("unapproved")
+    expect(JudgeTrust.parse(JudgeTrust.render(approved))).toEqual(approved)
+    // A damaged store approves nothing.
+    for (const bad of ["{", '{"projects":[]}', '{"projects":{"/p":1}}', undefined]) expect(JudgeTrust.parse(bad)).toEqual({})
+  })
+})
+
+describe("molly home", () => {
+  test("is MOLLY_HOME or ~/.molly, and never OpenCode's config directory", () => {
+    expect(MollyHome.dir({ MOLLY_HOME: "/data/molly" })).toBe("/data/molly")
+    expect(MollyHome.judge({ MOLLY_HOME: "/data/molly" })).toBe("/data/molly/judge")
+    expect(MollyHome.dir({})).toMatch(/\.molly$/)
+    expect(MollyHome.dir({ MOLLY_HOME: "  " })).toMatch(/\.molly$/)
+    expect(MollyHome.dir({})).not.toContain("opencode")
+  })
+})
+
 describe("redaction", () => {
+  test("hides JSON pairs and credentials in URLs, and stays fast on hostile input", () => {
+    expect(JudgeDigest.redact('{"password": "hunter2","api_key":"abcd1234","name":"ok"}')).toBe(
+      '{"password": [redacted],"api_key":[redacted],"name":"ok"}',
+    )
+    expect(JudgeDigest.redact("postgres://user:hunter2pass@host/db")).toBe("postgres://user:[redacted]@host/db")
+    for (const hostile of ["a.".repeat(8_000), "key".repeat(8_000), `token${" ".repeat(20_000)}x`, "a=".repeat(20_000)]) {
+      const started = performance.now()
+      JudgeDigest.redact(hostile)
+      expect(performance.now() - started).toBeLessThan(200)
+    }
+  })
+
   test("hides credential-shaped values and leaves the rest", () => {
     expect(JudgeDigest.redact("API_KEY=abc123 and openai_token: xyz789\nok line")).toBe("API_KEY=[redacted] and openai_token: [redacted]\nok line")
     expect(JudgeDigest.redact("Authorization: Bearer abcdefghijklmnop1234")).toBe("Authorization: [redacted]")

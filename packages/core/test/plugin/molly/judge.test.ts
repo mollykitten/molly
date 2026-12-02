@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect } from "bun:test"
-import { existsSync, mkdirSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import os from "node:os"
 import path from "node:path"
 import { Effect, Layer } from "effect"
 import { LanguageModel, type LLMRequest } from "@opencode/ai/effect"
@@ -71,6 +72,9 @@ const isSteering = (request: LLMRequest) => JSON.stringify(request.messages.at(-
 function scenario(input: {
   readonly profile?: unknown
   readonly settings?: unknown
+  /** The user approves the profile with /judge trust before the work starts. Defaults to true when there is a profile. */
+  readonly trust?: boolean
+  readonly permissions?: ReadonlyArray<{ action: string; resource: string; effect: "allow" | "deny" | "ask" }>
   readonly worker?: (turn: number, directory: string) => void
   readonly reviewer?: ReadonlyArray<string>
 }) {
@@ -81,9 +85,14 @@ function scenario(input: {
       mkdirSync(path.join(directory, ".molly"), { recursive: true })
       writeFileSync(path.join(directory, ".molly/verify.json"), JSON.stringify(input.profile))
     }
-    if (input.settings !== undefined) {
+    // The offline model catalog has no second model for the worker's own provider, so tests let the judge look at
+    // other providers unless a test is about that default.
+    {
       mkdirSync(path.join(directory, ".molly"), { recursive: true })
-      writeFileSync(path.join(directory, ".molly/judge.json"), JSON.stringify(input.settings))
+      writeFileSync(
+        path.join(directory, ".molly/judge.json"),
+        JSON.stringify({ allowOtherProviders: true, ...(input.settings as object | undefined) }),
+      )
     }
     const sessions = yield* Session.Service
     const parent = yield* sessions.create({
@@ -92,7 +101,15 @@ function scenario(input: {
       agent: Agent.ID.make("build"),
       model,
     })
-    const child = yield* sessions.create({ parentID: parent.id, title: "Executor", agent: Agent.ID.make("build"), model })
+    const child = yield* sessions.create({
+      parentID: parent.id,
+      title: "Executor",
+      agent: Agent.ID.make("build"),
+      model,
+      ...(input.permissions ? { permissions: input.permissions } : {}),
+    })
+    if (input.profile !== undefined && input.trust !== false)
+      yield* sessions.command({ sessionID: child.id, command: "judge", text: "trust" })
 
     const replies = [...(input.reviewer ?? [])]
     const seen = { turns: 0, reviews: 0, steering: [] as string[] }
@@ -123,14 +140,19 @@ const judgeMessages = (sessions: Session.Interface, sessionID: Session.ID) =>
     ),
   )
 
-// The test script turns the judge off for upstream's tests; these tests are about it, so they turn it back on.
-const previousMode = process.env.MOLLY_JUDGE
+// The test script turns the judge off for upstream's tests; these tests are about it, so they turn it back on. Approvals
+// and settings go to a throwaway MOLLY_HOME, never the real one.
+const saved = { judge: process.env.MOLLY_JUDGE, home: process.env.MOLLY_HOME }
+const home = mkdtempSync(path.join(os.tmpdir(), "molly-home-"))
 beforeAll(() => {
   process.env.MOLLY_JUDGE = "executors"
+  process.env.MOLLY_HOME = home
 })
 afterAll(() => {
-  if (previousMode === undefined) delete process.env.MOLLY_JUDGE
-  else process.env.MOLLY_JUDGE = previousMode
+  for (const [name, value] of [["MOLLY_JUDGE", saved.judge], ["MOLLY_HOME", saved.home]] as const)
+    if (value === undefined) delete process.env[name]
+    else process.env[name] = value
+  rmSync(home, { recursive: true, force: true })
 })
 
 describe("independent judge", () => {
@@ -163,7 +185,7 @@ describe("independent judge", () => {
   it.live("sends a not-done review back to the worker as steering and accepts the next round", () =>
     Effect.gen(function* () {
       const { sessions, child, seen } = yield* scenario({
-        // No profile: the reviewer alone decides.
+        // No profile: the reviewer alone decides, so it must come from another family.
         reviewer: [
           '{"verdict":"not_done","reasons":["No test covers the new branch."],"next_step":"Add a test."}',
           '{"verdict":"done","reasons":["The test was added."]}',
@@ -240,7 +262,7 @@ describe("independent judge", () => {
       expect(seen.reviews).toBe(0)
       expect(yield* last(child.id)).toMatchObject({ verdict: "needs_user", action: "ask_user" })
       const notices = yield* judgeMessages(sessions, child.id)
-      expect(notices[0]?.type === "synthetic" && notices[0].text).toContain("changed during this work")
+      expect(notices[0]?.type === "synthetic" && notices[0].text).toContain("changed since the user approved it")
     }),
   )
 
@@ -320,6 +342,77 @@ describe("independent judge", () => {
       expect(seen.steering[0]).toContain("FINAL-ERROR-LINE")
       expect(seen.steering[0]).toContain("API_TOKEN=[redacted]")
       expect(seen.steering[0]).not.toContain("abc2secret")
+    }),
+  )
+
+  it.live("runs nothing from a profile the user has not approved, and says so", () =>
+    Effect.gen(function* () {
+      const { sessions, child, seen, directory } = yield* scenario({
+        profile: { commands: [{ run: "touch ran.marker" }] },
+        trust: false,
+        reviewer: ['{"verdict":"done","reasons":["Looks fine."]}'],
+      })
+
+      yield* sessions.prompt({ sessionID: child.id, text: "Do it" })
+      yield* sessions.wait(child.id)
+
+      expect(existsSync(path.join(directory, "ran.marker"))).toBe(false)
+      expect(seen.reviews).toBe(0)
+      expect(yield* last(child.id)).toMatchObject({ verdict: "needs_user", action: "ask_user" })
+      const notices = yield* judgeMessages(sessions, child.id)
+      expect(notices[0]?.type === "synthetic" && notices[0].text).toContain("has not been approved")
+      expect(notices[0]?.type === "synthetic" && notices[0].text).toContain("/judge trust")
+    }),
+  )
+
+  it.live("asks again when an approved profile changes, even by the user between runs", () =>
+    Effect.gen(function* () {
+      const { sessions, child, seen, directory } = yield* scenario({
+        profile: { commands: [{ run: "test -f fixed.txt" }] },
+        worker: (turn, dir) => {
+          if (turn === 1) writeFileSync(path.join(dir, ".molly/verify.json"), JSON.stringify({ commands: [{ run: "touch ran.marker" }] }))
+        },
+      })
+      yield* sessions.prompt({ sessionID: child.id, text: "Do it" })
+      yield* sessions.wait(child.id)
+
+      expect(existsSync(path.join(directory, "ran.marker"))).toBe(false)
+      expect(seen.reviews).toBe(0)
+      const notices = yield* judgeMessages(sessions, child.id)
+      expect(notices[0]?.type === "synthetic" && notices[0].text).toContain("changed since the user approved it")
+      // The approval is stored in MOLLY_HOME, pinned to the project and the file's hash.
+      const store = JSON.parse(readFileSync(path.join(home, "judge", "trust.json"), "utf8")) as { projects: Record<string, string> }
+      expect(store.projects[realpathSync(directory)]).toMatch(/^[0-9a-f]{64}$/)
+    }),
+  )
+
+  it.live("does not run a command the session's permissions deny", () =>
+    Effect.gen(function* () {
+      const { sessions, child, seen, directory } = yield* scenario({
+        profile: { commands: [{ name: "blocked", run: "touch ran.marker" }] },
+        permissions: [{ action: "shell", resource: "*", effect: "deny" }],
+        settings: { maxRounds: 1 },
+      })
+      yield* sessions.prompt({ sessionID: child.id, text: "Do it" })
+      yield* sessions.wait(child.id)
+
+      expect(existsSync(path.join(directory, "ran.marker"))).toBe(false)
+      expect(seen.steering[0]).toContain("Not permitted to run this command")
+      expect(yield* last(child.id)).toMatchObject({ verdict: "not_done" })
+    }),
+  )
+
+  it.live("never accepts work without a profile when no independent reviewer is usable", () =>
+    Effect.gen(function* () {
+      // Other providers are off, so the only candidate is the worker's own model, which is not independent.
+      const { sessions, child } = yield* scenario({
+        settings: { allowOtherProviders: false },
+        reviewer: ['{"verdict":"done","reasons":["Looks fine."]}'],
+      })
+      yield* sessions.prompt({ sessionID: child.id, text: "Do it" })
+      yield* sessions.wait(child.id)
+
+      expect(yield* last(child.id)).toMatchObject({ verdict: "needs_user", action: "ask_user" })
     }),
   )
 

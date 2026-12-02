@@ -5,8 +5,8 @@ import type { JudgeVerdict } from "./verdict.js"
 
 /** Project settings, read from the project directory. They override the global file. */
 export const PROJECT_FILE = ".molly/judge.json"
-/** Global settings, under `$XDG_CONFIG_HOME` or `~/.config`. Deliberately not OpenCode's own config directory. */
-export const GLOBAL_FILE = "molly/judge.json"
+/** Global settings, in the judge's directory under `MOLLY_HOME` (`~/.molly/judge/settings.json`). */
+export const GLOBAL_FILE = "settings.json"
 
 export const MAX_ROUNDS_LIMIT = 10
 
@@ -25,14 +25,20 @@ export interface Config {
   readonly models: ReadonlyArray<string>
   /** How many times the judge may send the work back before it asks the user. */
   readonly maxRounds: number
+  /**
+   * Whether an automatically chosen judge may belong to another provider than the worker's. Off by default, because
+   * the digest goes to the judge's provider. Models named in `models` may always be any provider's.
+   */
+  readonly allowOtherProviders: boolean
 }
 
-export const DEFAULTS: Config = { mode: "executors", models: [], maxRounds: 3 }
+export const DEFAULTS: Config = { mode: "executors", models: [], maxRounds: 3, allowOtherProviders: false }
 
 const Raw = Schema.Struct({
   mode: Schema.optionalKey(Schema.Literals(["off", "executors", "always"])),
   models: Schema.optionalKey(Schema.Array(Schema.String)),
   maxRounds: Schema.optionalKey(Schema.Number),
+  allowOtherProviders: Schema.optionalKey(Schema.Boolean),
 })
 const decodeRaw = Schema.decodeUnknownOption(Schema.fromJsonString(Raw))
 
@@ -47,10 +53,11 @@ export function parse(text: string): { readonly value: Partial; readonly warning
   if (raw.models !== undefined) value.models = raw.models.map((item) => item.trim()).filter(Boolean)
   if (raw.maxRounds !== undefined && Number.isFinite(raw.maxRounds))
     value.maxRounds = Math.min(MAX_ROUNDS_LIMIT, Math.max(1, Math.floor(raw.maxRounds)))
+  if (raw.allowOtherProviders !== undefined) value.allowOtherProviders = raw.allowOtherProviders
   return { value }
 }
 
-/** `MOLLY_JUDGE` (`off`, `executors`, `always`), `MOLLY_JUDGE_MODELS` (comma-separated) and `MOLLY_JUDGE_MAX_ROUNDS`. */
+/** `MOLLY_JUDGE` (`off`, `executors`, `always`), `MOLLY_JUDGE_MODELS` (comma-separated), `MOLLY_JUDGE_MAX_ROUNDS` and `MOLLY_JUDGE_ANY_PROVIDER`. */
 export function fromEnv(env: Record<string, string | undefined>): Partial {
   const value: Partial = {}
   const mode = env.MOLLY_JUDGE?.trim().toLowerCase()
@@ -61,6 +68,9 @@ export function fromEnv(env: Record<string, string | undefined>): Partial {
   if (models && models.length > 0) value.models = models
   const rounds = Number.parseInt(env.MOLLY_JUDGE_MAX_ROUNDS ?? "", 10)
   if (Number.isFinite(rounds)) value.maxRounds = Math.min(MAX_ROUNDS_LIMIT, Math.max(1, rounds))
+  const any = env.MOLLY_JUDGE_ANY_PROVIDER?.trim().toLowerCase()
+  if (any === "1" || any === "true") value.allowOtherProviders = true
+  if (any === "0" || any === "false") value.allowOtherProviders = false
   return value
 }
 
