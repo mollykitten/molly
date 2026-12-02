@@ -1,0 +1,42 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-11-27T09:00:00Z"
+  },
+  "title": "The Long Count",
+  "launch": {
+    "view": "canvas"
+  },
+  "pages": [],
+  "boards": {
+    "Main.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1123,
+      "h": 1587,
+      "title": "A3 poster"
+    },
+    "Post.dc.html": {
+      "x": 1203,
+      "y": 0,
+      "w": 1080,
+      "h": 1350,
+      "title": "Social post 4:5"
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "Post.dc.html"
+  ],
+  "notes": {
+    "n1": {
+      "x": 0,
+      "y": -260,
+      "text": "The Long Count: poster and post",
+      "kind": "title1",
+      "maxW": 2283
+    }
+  },
+  "designSystems": []
+}

@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The Long Count: A3 poster</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300..600;1,6..72,300..600&family=Schibsted+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1C241F}a:hover{color:#1C241F}
+</style>
+</helmet>
+<div style="width: 1123px; height: 1587px; box-sizing: border-box; padding: 64px 72px 64px 64px; display: flex; gap: 56px; overflow: hidden; background: #DFE0D1; color: #1C241F; font-family: 'Schibsted Grotesk', system-ui, sans-serif;">
+
+  <div style="position: relative; width: 196px; flex-shrink: 0;" role="img" aria-label="An oak core drawn ring by ring, from 1611 at the bottom to 2022 at the top">
+    <div style="position: absolute; left: 0; top: 0; bottom: 0; width: 100px; overflow: hidden; border-radius: 50px; background: {{coreColor}}; box-shadow: inset 18px 0 22px -12px #8A5A22, inset -18px 0 22px -12px #8A5A22;">
+      <sc-for list="{{ rings }}" as="r" hint-placeholder-count="40">
+        <div style="position: absolute; left: 0; right: 0; top: {{ r.top }}px; height: {{ r.h }}px; background: #5E3510;"></div>
+      </sc-for>
+    </div>
+    <sc-for list="{{ ticks }}" as="t" hint-placeholder-count="6">
+      <div style="position: absolute; left: 112px; top: {{ t.top }}px; display: flex; align-items: center; gap: 10px; transform: translateY(-50%);">
+        <span style="width: 20px; height: 1px; background: #1C241F;"></span>
+        <span style="font-size: 16px; font-weight: 500; font-variant-numeric: tabular-nums; color: #3E4740;">{{ t.year }}</span>
+      </div>
+    </sc-for>
+  </div>
+
+  <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between;">
+    <div style="display: flex; flex-direction: column; gap: 40px;">
+      <h1 style="margin: 0; font-family: 'Newsreader', Georgia, serif; font-optical-sizing: auto; font-weight: 400; font-size: 212px; line-height: 0.93; letter-spacing: -0.035em; color: #1C241F;">The<br>Long<br>Count</h1>
+      <p style="margin: 0; max-width: 15em; font-family: 'Newsreader', Georgia, serif; font-style: italic; font-weight: 300; font-size: 44px; line-height: 1.18; letter-spacing: -0.01em; text-wrap: balance; color: #1C241F;">Four hundred and twelve years, read from one oak.</p>
+      <p style="margin: 0; max-width: 21em; font-size: 21px; line-height: 1.5; text-wrap: pretty; color: #3E4740;">The whole exhibition is a single core, drilled from a living tree. Every line is one summer. Walk its length, from the year the oak took root to the last ring before it was sampled.</p>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 28px; padding-top: 28px; border-top: 2px solid #1C241F;">
+      <p style="margin: 0; font-family: 'Newsreader', Georgia, serif; font-weight: 400; font-size: 64px; line-height: 1; letter-spacing: -0.02em;">14 March to 31 August</p>
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 40px; font-size: 21px; line-height: 1.4;">
+        <div style="display: flex; flex-direction: column; gap: 2px;">
+          <span style="font-weight: 600;">Gallery 3, [Museum name]</span>
+          <span style="color: #3E4740;">[Street address, city]</span>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 2px;">
+          <span style="font-weight: 600;">Tuesday to Sunday, 10:00 to 18:00</span>
+          <span style="color: #3E4740;">Free with museum entry</span>
+        </div>
+      </div>
+      <span style="font-size: 21px; font-weight: 600;">[museum website]</span>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"coreColor":{"editor":"color","default":"#D39A55","options":["#D39A55","#C98B6B","#B9A06A"]},"seed":{"editor":"number","default":7,"min":1,"max":99,"step":1},"$preview":{"width":1123,"height":1587}}'>
+class Component extends DCLogic {
+  growth(seed, count) {
+    let a = seed * 2654435761 >>> 0;
+    const rand = () => {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    const widths = [];
+    for (let i = 0; i < count; i++) {
+      const age = i / count;
+      const trend = 2.1 - 1.35 * Math.sqrt(age);
+      const wet = 0.55 + 0.25 * Math.sin(i / 23) + 0.2 * Math.sin(i / 7.3);
+      const drought = rand() < 0.08 ? 0.3 : 1;
+      const flush = rand() < 0.05 ? 1.9 : 1;
+      widths.push(trend * (0.45 + 1.1 * rand() * rand()) * (0.6 + 0.8 * wet) * drought * flush);
+    }
+    const mean = widths.reduce((s, w) => s + w, 0) / count;
+    return widths.map((w) => Math.min(w, mean * 2.6));
+  }
+  renderVals() {
+    const first = 1611;
+    const last = 2022;
+    const length = 1459;
+    const count = last - first + 1;
+    const widths = this.growth(this.props.seed ?? 7, count);
+    const total = widths.reduce((s, w) => s + w, 0);
+    const scale = length / total;
+    const rings = [];
+    const ends = [];
+    let pos = 0;
+    widths.forEach((w) => {
+      const size = w * scale;
+      pos += size;
+      ends.push(pos);
+      const band = Math.max(0.9, size * 0.3);
+      rings.push({ top: +(length - pos).toFixed(2), h: +band.toFixed(2) });
+    });
+    const at = (year) => +(length - ends[year - first]).toFixed(1);
+    const ticks = [2022, 1900, 1800, 1700, 1611].map((year) => ({ year, top: year === 2022 ? 10 : year === 1611 ? length - 10 : at(year) }));
+    return { coreColor: this.props.coreColor ?? '#D39A55', rings, ticks };
+  }
+}
+</script>
+</body>
+</html>

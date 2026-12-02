@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Вполголоса: слушаю</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=Literata:ital,opsz,wght@0,7..72,400..600;1,7..72,400..600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}a:hover{color:inherit}
+a,button{-webkit-tap-highlight-color:transparent;transition:transform 160ms cubic-bezier(0.23,1,0.32,1)}
+a:active,button:active{transform:scale(0.97)}
+a:focus-visible,button:focus-visible{outline:3px solid #2554D8;outline-offset:3px}
+@media (prefers-reduced-motion: reduce){a,button{transition:none}a:active,button:active{transform:none}}
+</style>
+</helmet>
+<div style="position: relative; width: 390px; height: 844px; overflow: hidden; background: #F2F2EF; color: #15171A; font-family: 'Golos Text', system-ui, sans-serif;">
+  <main style="box-sizing: border-box; height: 100%; padding: 60px 20px 0; display: flex; flex-direction: column; gap: 32px;">
+
+    <header style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
+      <h1 style="margin: 0; font-size: 34px; line-height: 1.1; font-weight: 700; letter-spacing: -0.02em;">Слушаю</h1>
+      <button type="button" aria-label="Профиль" style="width: 44px; height: 44px; border: 0; border-radius: 22px; background: #E3E3DE; display: flex; align-items: center; justify-content: center;"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="#15171A" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="7" r="3.5"/><path d="M3.5 17.5c1.2-3 3.6-4.5 6.5-4.5s5.3 1.5 6.5 4.5"/></svg></button>
+    </header>
+
+    <a href="Player.dc.html" style="display: flex; flex-direction: column; gap: 20px; padding: 20px; border-radius: 28px; background: #FFFFFF; box-shadow: 0 1px 0 #E6E6E1, 0 18px 40px -24px #9A9C94;">
+      <div style="display: flex; gap: 16px; align-items: flex-start;">
+        <div style="width: 132px; height: 132px; flex-shrink: 0; box-sizing: border-box; padding: 14px 14px 12px; display: flex; flex-direction: column; justify-content: space-between; border-radius: 10px; background: #1E3557; color: #F3F1EA; box-shadow: 0 10px 24px -10px #2A3446, inset 0 0 0 1px #33496B;" aria-hidden="true">
+          <span style="font-size: 12px; font-weight: 500; color: #F3F1EA;">Пушкин</span>
+          <span style="font-family: 'Literata', Georgia, serif; font-style: italic; font-size: 22px; line-height: 1; letter-spacing: -0.01em;">Капитан&#173;ская дочка</span>
+          <span style="height: 1px; background: #8FA3C2;"></span>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 6px; min-width: 0; padding-top: 2px;">
+          <span style="font-size: 13px; font-weight: 500; color: #5A5E66;">Глава IV из XIV</span>
+          <span style="font-family: 'Literata', Georgia, serif; font-size: 24px; line-height: 1.12; font-weight: 500; letter-spacing: -0.01em;">Поединок</span>
+          <span style="font-size: 15px; line-height: 1.35; color: #5A5E66;">Пушкин, «Капитанская дочка»</span>
+        </div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px;">
+        <div style="position: relative; height: 4px; border-radius: 2px; background: #E4E4DF;">
+          <div style="position: absolute; left: 0; top: 0; bottom: 0; width: 61%; border-radius: 2px; background: {{accent}};"></div>
+        </div>
+        <div style="display: flex; justify-content: space-between; font-size: 13px; color: #5A5E66; font-variant-numeric: tabular-nums;">
+          <span>14:02</span><span>осталось 8:58</span>
+        </div>
+      </div>
+      <span style="display: flex; align-items: center; justify-content: center; gap: 10px; height: 52px; border-radius: 26px; background: #15171A; color: #FFFFFF; font-size: 17px; font-weight: 600;">
+        <svg width="14" height="16" viewBox="0 0 14 16" aria-hidden="true"><path d="M1 1.8v12.4c0 .8.9 1.3 1.6.9l10-6.2c.6-.4.6-1.4 0-1.8l-10-6.2C1.9.5 1 1 1 1.8z" fill="#FFFFFF"/></svg>
+        Слушать дальше
+      </span>
+    </a>
+
+    <section style="display: flex; flex-direction: column; gap: 14px;">
+      <h2 style="margin: 0; font-size: 22px; line-height: 1.2; font-weight: 700; letter-spacing: -0.01em;">На полке</h2>
+      <div style="margin: 0 -20px; padding: 0 20px 24px; display: flex; gap: 14px; overflow-x: auto; scrollbar-width: none;">
+        <sc-for list="{{ shelf }}" as="b" hint-placeholder-count="3">
+          <button type="button" aria-label="{{ b.label }}" style="flex: 0 0 152px; display: flex; flex-direction: column; gap: 10px; padding: 0; border: 0; background: transparent; text-align: left; color: #15171A; font-family: 'Golos Text', system-ui, sans-serif;">
+            <span style="width: 152px; height: 152px; box-sizing: border-box; padding: 14px 14px 12px; display: flex; flex-direction: column; justify-content: space-between; border-radius: 10px; background: {{ b.bg }}; color: {{ b.fg }}; box-shadow: 0 12px 24px -14px #4A4D45;">
+              <span style="font-size: 12px; font-weight: 500;">{{ b.author }}</span>
+              <span style="font-family: 'Literata', Georgia, serif; font-style: italic; font-size: 21px; line-height: 1.02; letter-spacing: -0.01em;">{{ b.title }}</span>
+              <span style="height: 1px; background: {{ b.rule }};"></span>
+            </span>
+            <span style="display: flex; flex-direction: column; gap: 2px;">
+              <span style="font-size: 15px; line-height: 1.3; font-weight: 600;">{{ b.title }}</span>
+              <span style="font-size: 13px; line-height: 1.3; color: #5A5E66;">{{ b.status }}</span>
+            </span>
+          </button>
+        </sc-for>
+      </div>
+    </section>
+  </main>
+
+  <nav aria-label="Разделы" style="position: absolute; left: 0; right: 0; bottom: 0; box-sizing: border-box; height: 84px; padding: 8px 24px 26px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: #FBFBF9; box-shadow: 0 -1px 0 #E1E1DB;">
+    <a href="Main.dc.html" aria-current="page" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; font-weight: 600; color: #15171A;">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#15171A" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="6" rx="1.5" fill="#15171A"/><rect x="17" y="14" width="4" height="6" rx="1.5" fill="#15171A"/></svg>
+      Слушаю
+    </a>
+    <button type="button" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border: 0; background: transparent; font: 500 12px 'Golos Text', system-ui, sans-serif; color: #5A5E66;">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#5A5E66" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M5 4v16M10 4v16M15.5 4.5l4 15"/></svg>
+      Полка
+    </button>
+    <button type="button" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border: 0; background: transparent; font: 500 12px 'Golos Text', system-ui, sans-serif; color: #5A5E66;">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#5A5E66" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>
+      Поиск
+    </button>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#E2541B","options":["#E2541B","#2554D8","#15171A"]},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const shelf = [
+      { author: 'Тургенев', title: 'Первая любовь', bg: '#3E4A2C', fg: '#EEF0E4', rule: '#8C9878', status: 'Не начата' },
+      { author: 'Гоголь', title: 'Шинель', bg: '#2E3236', fg: '#ECEDEE', rule: '#7D8288', status: 'Прослушана' },
+      { author: 'Чехов', title: 'Дама с собачкой', bg: '#C9A35A', fg: '#1F1A10', rule: '#7A6230', status: 'Не начата' }
+    ].map((b) => ({ ...b, label: b.author + ', «' + b.title + '». ' + b.status }));
+    return {
+      accent: this.props.accent ?? '#E2541B',
+      shelf
+    };
+  }
+}
+</script>
+</body>
+</html>
