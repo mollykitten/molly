@@ -14,8 +14,10 @@ import { Home } from "./home.js"
 import { Ledger } from "./ledger.js"
 import { Lint } from "./lint.js"
 import { Review } from "./review.js"
+import { Learn } from "./rpc.js"
 import { Scan } from "./scan.js"
 import { Trust } from "./trust.js"
+import { View } from "./view.js"
 
 export const ID = "molly.learn"
 
@@ -414,6 +416,40 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
         }
       })
 
+      // --- the window ---------------------------------------------------------------------------------------------
+      // Read for a session, and the same decisions `/learn` offers. The user's click in the window is the user's own
+      // decision, so it goes through the same engine calls and refusals as the command.
+      // The handlers announce a change through this; it is set once the registration exists.
+      const announce: { current: Effect.Effect<void> } = { current: Effect.void }
+      const rpc = yield* ctx.rpc
+        .register(Learn.Definition, {
+          state: (input, call) =>
+            run("state", () => View.state(home, input.sessionID)).pipe(
+              Effect.catch((error) => Effect.fail(call.error("unavailable", error.message, {}))),
+            ),
+          decide: (input, call) =>
+            run("decide", () =>
+              input.decision === "approve" ? Engine.approve(home, input.id).then(() => undefined) : Engine.reject(home, input.id).then(() => undefined),
+            ).pipe(
+              Effect.flatMap(() => announce.current),
+              Effect.as({}),
+              Effect.catch((error) => Effect.fail(call.error("refused", error.message, {}))),
+            ),
+          undo: (input, call) =>
+            run("undo", () => Engine.rollback(home, input.entry).then(() => undefined)).pipe(
+              Effect.flatMap(() => announce.current),
+              Effect.as({}),
+              Effect.catch((error) => Effect.fail(call.error("refused", error.message, {}))),
+            ),
+        })
+        .pipe(Effect.orDie)
+      announce.current = rpc.events.emit("changed", {}).pipe(Effect.ignore)
+
+      // A proposal, a remembered rule or a command changes what the window shows; Code Mode runs the learn tools inside `execute`.
+      yield* ctx.tool.hook("execute.after", (event) =>
+        event.tool.startsWith("molly.learn") || event.tool === "execute" ? announce.current : Effect.void,
+      )
+
       yield* ctx.command.transform((editor) => {
         editor.add({
           name: "learn",
@@ -426,6 +462,7 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
                 return Effect.succeed(`learn failed: ${error instanceof Error ? error.message : String(error)}`)
               }),
               Effect.flatMap((text) => say(input.sessionID, input.delivery, text, "learn")),
+              Effect.tap(() => announce.current),
               Effect.asVoid,
             ),
         })

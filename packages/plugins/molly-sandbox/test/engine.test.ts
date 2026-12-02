@@ -644,3 +644,13 @@ describe("toolAfter", () => {
     expect(finish(engine, root, "Operation not permitted")).toHaveLength(1)
   })
 })
+
+describe("status", () => {
+  test("reports the mode and network of the agent, with the agent's override over the top level", () => {
+    const { engine } = setup({ mode: "on", network: true, agents: { scout: { mode: "ask", network: false } } })
+
+    expect(engine.status(undefined)).toEqual({ mode: "on", network: true })
+    expect(engine.status("scout")).toEqual({ mode: "ask", network: false })
+    expect(engine.status("other")).toEqual({ mode: "on", network: true })
+  })
+})

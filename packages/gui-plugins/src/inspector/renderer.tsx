@@ -1,0 +1,243 @@
+import { createMemo, createSignal, onCleanup, Show } from "solid-js"
+import { debounce } from "@solid-primitives/scheduled"
+import { Learn } from "@opencode/plugin-molly-learn/rpc"
+import { Sandbox } from "@opencode/plugin-molly-sandbox/rpc"
+import { Team } from "@opencode/plugin-team/rpc"
+import { Command, createKeyed, createLatest, Panel, Slot, Style, type MountedSession, type Plugin } from "@opencode/plugin/gui"
+import { Changes } from "@opencode/plugin/gui/review"
+import type { ApprovalDecision, ApprovalRequest } from "@opencode/ui/approval-card"
+import styles from "./inspector.css?inline"
+import { sampleChrome } from "./mock"
+import type { SessionChrome, TeamRow } from "./model"
+import { judgeStatus } from "./judge"
+import { learnChrome } from "./learn"
+import { teamRows } from "./team"
+import { HeaderStatus, InspectorView } from "./view"
+import type definition from "./index"
+
+/** Folds a burst of team events into one re-read. */
+const REFRESH_MS = 250
+
+/** How often the header asks the sandbox plugin again: its mode lives in a file the plugin re-reads on every command. */
+const SANDBOX_POLL_MS = 15_000
+
+/** The Team tab of the team plugin: the Details link of the section opens it. */
+const TEAM_TAB = "team:main"
+
+const setup: Plugin.Setup<typeof definition> = (ctx) => {
+  const changes = ctx.use(Changes)
+
+  // The team plugin reports when a role starts, ends or spends; the section re-reads for the session on screen.
+  const [teamChanges, setTeamChanges] = createSignal(0)
+  const refresh = debounce(() => setTeamChanges((count) => count + 1), REFRESH_MS)
+  onCleanup(() => refresh.clear())
+
+  // The learner reports a proposal, a decision or a command; the learned parts re-read.
+  const [learnChanges, setLearnChanges] = createSignal(0)
+  const refreshLearn = debounce(() => setLearnChanges((count) => count + 1), REFRESH_MS)
+  onCleanup(() => refreshLearn.clear())
+
+  createKeyed(
+    () => ctx.sessions.current()?.server,
+    (server) => {
+      const stopTeam = server.client.rpc(Team.Definition).events.on("changed", (event) => {
+        if (event.data.sessionID === ctx.sessions.current()?.id) refresh()
+      })
+
+      const stopLearn = server.client.rpc(Learn.Definition).events.on("changed", () => refreshLearn())
+
+      onCleanup(() => {
+        stopTeam()
+        stopLearn()
+      })
+    },
+  )
+
+  /** The real Team data of a session, read from the team plugin's RPC; empty while loading or when it fails. */
+  const useTeam = (session: () => MountedSession) => {
+    const state = createLatest(
+      () => ({ server: session().server, directory: session().directory, sessionID: session().id, changes: teamChanges() }),
+      (key, signal) =>
+        key.server.client
+          .rpc(Team.Definition)
+          .state({ sessionID: key.sessionID }, { location: { directory: key.directory }, signal })
+          .then((value) => ({ sessionID: key.sessionID, value })),
+    )
+
+    // A failed read, or the last answer for another session, is no answer: nothing is shown rather than something stale.
+    return createMemo(() => {
+      const latest = state.latest
+
+      return latest && !state.error && latest.sessionID === session().id ? teamRows(latest.value) : []
+    })
+  }
+
+  /** What the learner knows about a session: its pending candidates and today's changes; empty while loading or when the plugin is off. */
+  const useLearn = (session: () => MountedSession) => {
+    const state = createLatest(
+      () => ({ server: session().server, directory: session().directory, sessionID: session().id, changes: learnChanges() }),
+      (key, signal) =>
+        key.server.client
+          .rpc(Learn.Definition)
+          .state({ sessionID: key.sessionID }, { location: { directory: key.directory }, signal })
+          .then((value) => ({ sessionID: key.sessionID, value })),
+    )
+
+    return createMemo(() => {
+      const latest = state.latest
+
+      return latest && !state.error && latest.sessionID === session().id ? learnChrome(latest.value, (key) => ctx.t(key)) : undefined
+    })
+  }
+
+  ctx.add(Style, styles)
+
+  const review = createMemo(() => {
+    const live = changes()
+
+    return live.status === "active" ? live.value : undefined
+  })
+
+  // The sample state is for development builds only, behind a stored switch.
+  const mock = () => import.meta.env.DEV && ctx.stores.dev.value.mock
+
+  // The sample state is for development builds; everything else comes from the real backends. What has no backend
+  // yet (the judge, the sandbox, the plan, the context meter) stays absent and its section is left out.
+  const chrome = (team: readonly TeamRow[], learn?: ReturnType<typeof learnChrome>): SessionChrome => {
+    if (mock()) return sampleChrome
+
+    const real: { -readonly [Key in keyof SessionChrome]: SessionChrome[Key] } = {}
+
+    if (team.length > 0) real.team = team
+
+    if (learn?.waiting.length) real.waiting = learn.waiting
+
+    if (learn?.learned?.length) real.learned = learn.learned
+
+    return real
+  }
+
+  // A component of its own, so the reads below have a stable owner for as long as the panel shows the session.
+  const Live = (props: { session: MountedSession }) => {
+    const team = useTeam(() => props.session)
+    const learn = useLearn(() => props.session)
+
+    // A refusal (a locked skill, a candidate that changed) leaves the card where it is; the server already says why.
+    const decide = (request: ApprovalRequest, decision: ApprovalDecision) => {
+      // The sample cards are not candidates; a click on one decides nothing.
+      const id = !mock() && request.type === "learn" ? request.ref : undefined
+
+      if (!id) return
+
+      const approve = decision === "remember"
+
+      if (!approve && decision !== "forget") return
+
+      void props.session.server.client
+        .rpc(Learn.Definition)
+        .decide({ id, decision: approve ? "approve" : "reject" }, { location: { directory: props.session.directory } })
+        .then(refreshLearn, refreshLearn)
+    }
+
+    const undo = (entry: string) =>
+      void props.session.server.client
+        .rpc(Learn.Definition)
+        .undo({ entry }, { location: { directory: props.session.directory } })
+        .then(refreshLearn, refreshLearn)
+
+    return (
+      <InspectorView
+        t={ctx.t}
+        demo={mock()}
+        changes={review()?.diffs(props.session) ?? []}
+        chrome={chrome(team(), learn())}
+        onFullDiff={() => review()?.open(props.session)}
+        onTeamDetails={() => ctx.layout.open(TEAM_TAB, props.session, { tab: "select" })}
+        onDecide={decide}
+        onUndo={undo}
+      />
+    )
+  }
+
+  ctx.add(Command, () => ({
+    id: "mock",
+    title: ctx.t("command.mock"),
+    description: ctx.t("command.mock.description"),
+    enabled: import.meta.env.DEV,
+    run: () => ctx.stores.dev.update((draft) => void (draft.mock = !draft.mock)),
+  }))
+
+  // The sandbox plugin's resolved mode for this session's agent. Absent while loading, or when the plugin is not loaded.
+  const Header = (props: { session: MountedSession }) => {
+    const [tick, setTick] = createSignal(0)
+    const timer = setInterval(() => setTick((count) => count + 1), SANDBOX_POLL_MS)
+    onCleanup(() => clearInterval(timer))
+
+    const sandbox = createLatest(
+      () => ({ server: props.session.server, directory: props.session.directory, sessionID: props.session.id, tick: tick() }),
+      (key, signal) =>
+        key.server.client
+          .rpc(Sandbox.Definition)
+          .status({ sessionID: key.sessionID }, { location: { directory: key.directory }, signal })
+          .then((value) => ({ sessionID: key.sessionID, value })),
+    )
+
+    const header = createMemo(
+      (): SessionChrome => {
+        if (mock()) return sampleChrome
+
+        const real: { -readonly [Key in keyof SessionChrome]: SessionChrome[Key] } = {}
+        const latest = sandbox.latest
+
+        // A failed read, or an answer for another session, shows nothing: an indicator of safety must not go stale.
+        if (latest && !sandbox.error && latest.sessionID === props.session.id) real.sandbox = latest.value.mode === "off" ? "off" : "on"
+
+        const checks = judgeStatus(props.session.server.data.session.message.list(props.session.id))
+
+        if (checks) real.checks = checks
+
+        return real
+      },
+    )
+
+    return (
+      <Show when={header().sandbox || header().checks}>
+        <HeaderStatus t={ctx.t} chrome={header()} />
+      </Show>
+    )
+  }
+
+  ctx.add(Slot, {
+    at: "session.header",
+    order: 30,
+    render: (input) => <Header session={input.session} />,
+  })
+
+  const panel: Panel = {
+    id: "main",
+    region: "side",
+    list: () => [
+      {
+        get title() {
+          return ctx.t("title")
+        },
+        id: "inspector",
+        pinned: true,
+        // With no other tab open the inspector is the one shown, not an empty file pane.
+        fallback: true,
+        closable: false,
+      },
+    ],
+    render: (props) => <Live session={props.session} />,
+  }
+
+  ctx.add(Panel, () => {
+    const session = ctx.sessions.current()
+
+    if (!session?.project) return
+
+    return panel
+  })
+}
+
+export default setup

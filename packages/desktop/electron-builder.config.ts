@@ -237,6 +237,13 @@ const getBase = (appId: string): Configuration => {
   }
 }
 
+// The product name keeps the bundle, executable and updater file names stable; the Dock, About box and Cmd-Tab
+// read the display name from the bundle's Info.plist.
+const macDisplayName = (base: Configuration, name: string): Configuration["mac"] => ({
+  ...base.mac,
+  extendInfo: { ...base.mac?.extendInfo, CFBundleDisplayName: name, CFBundleName: name },
+})
+
 export function getConfig() {
   const channel = resolveChannel()
   const appId = APP_IDS[channel]
@@ -248,6 +255,7 @@ export function getConfig() {
         ...base,
         appId,
         productName: mollyProductName("dev"),
+        mac: macDisplayName(base, "Molly Dev"),
         deb: { fpm: [...previewCompressionFpm("deb"), metainfoFpm(appId)] },
         rpm: {
           packageName: "opencode-dev",
@@ -261,6 +269,7 @@ export function getConfig() {
         ...base,
         appId,
         productName: mollyProductName("beta"),
+        mac: macDisplayName(base, "Molly Beta"),
         deb: { fpm: [...previewCompressionFpm("deb"), metainfoFpm(appId)] },
         rpm: {
           packageName: "opencode-beta",
@@ -276,7 +285,7 @@ export function getConfig() {
         productName: mollyProductName("prod"),
         // An Icon Composer package compiles to Assets.car, which macOS 26 and later draw the app icon from
         // (Dock, Finder, system dialogs and the system icon styles). Older macOS keeps using the ICNS.
-        mac: { ...base.mac, icon: "resources/icons/icon.icon" },
+        mac: { ...macDisplayName(base, "Molly"), icon: "resources/icons/icon.icon" },
         // The DMG volume icon would otherwise use the same actool-generated ICNS.
         dmg: { icon: "resources/icons/icon.icns" },
         deb: { fpm: [metainfoFpm(appId), legacyDesktopEntryFpm] },

@@ -7,7 +7,8 @@
   "license": "MIT",
   "private": true,
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./rpc": "./src/rpc.ts"
   },
   "scripts": {
     "typecheck": "bun check --no-script -p tsconfig.test.json",

@@ -11,7 +11,7 @@ const sessionID = "ses_timeline_state_regression"
 
 const location = { directory: "C:/OpenCode/TimelineStateRegression" }
 
-const permission = '[data-component="dock-prompt"][data-kind="permission"]'
+const permission = '[data-component="approval-card"]'
 
 // The elicitation dock shares the question dock's frame.
 const elicitation = '[data-component="dock-prompt"][data-kind="question"]'

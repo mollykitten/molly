@@ -6,6 +6,7 @@ import { ExternalLink } from "@/runtime/platform/external-link"
 import { SettingsList } from "@/settings/list"
 import { SettingsRow } from "@/settings/row"
 import { createAppearanceSettingsController, type AppearanceSettingsController } from "@/settings/general/controllers"
+import { PluginSettingsSections } from "@/runtime/plugin/settings-page-view"
 import { ThemePicker } from "./theme-picker"
 import "@/settings/settings.css"
 
@@ -86,6 +87,7 @@ export const SettingsAppearance: Component = () => {
       </div>
 
       <div class="settings-tab-body">
+        <PluginSettingsSections page="appearance" />
         <div class="settings-section">
           <SettingsList>
             <SettingsRow

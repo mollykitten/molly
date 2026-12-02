@@ -409,8 +409,9 @@ export interface SettingsPage {
    * Adds a section to a host page. Omit it to add a page.
    * - `general`: the General page.
    * - `servers`: the Servers page.
+   * - `appearance`: the Appearance page, above the host's own rows.
    */
-  readonly page?: "general" | "servers"
+  readonly page?: "general" | "servers" | "appearance"
   /**
    * `general`: with `page: "general"`, adds rows to that page's General section instead of a section of its own:
    * `render` returns settings rows, which the host places in its list. Search lists the entries under the host
@@ -880,6 +881,13 @@ export interface Theme {
 export interface SlotMap {
   /** Full-width strip under the window content, above toasts. */
   readonly "window.bottom": Record<string, never>
+  /**
+   * The back of the stage that shows a session or the new-session screen, above the stage's own background and under
+   * its content. Render one absolutely positioned layer that fills the stage (`position: absolute; inset: 0`), ignores
+   * pointer events (`pointer-events: none`) and sits at `z-index: -1`. Every visible stage renders its own copy, so keep
+   * the layer light and stop its work while it is hidden or while the user asks for reduced motion.
+   */
+  readonly "stage.background": Record<string, never>
   /** The timeline title row. Cached timelines stay mounted while hidden; `active` is false then. */
   readonly "session.header": {
     /** The timeline's owning session screen; always present, also while the timeline is cached. */

@@ -428,6 +428,13 @@ export function createEngine(deps: Deps) {
       escapes.set(escapeKey(sessionID, command), now() + ESCAPE_TTL_MS)
     },
 
+    /** The mode and network setting that apply to an agent, read from the config as it is now. */
+    status(agent: string | undefined): { mode: Mode; network: boolean } {
+      const { mode, network } = resolve(loadConfig(), agent, home)
+
+      return { mode, network }
+    },
+
     escapeAllowed(agent: string): boolean {
       return resolve(loadConfig(), agent, home).mode === "ask"
     },

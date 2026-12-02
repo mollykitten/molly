@@ -444,12 +444,12 @@ test("shows a pending permission dock", async ({ page }) => {
   await page.goto(sessionHref(sessionID))
   await expectSessionTitle(page, title)
 
-  const permission = page.locator('[data-component="dock-prompt"][data-kind="permission"]')
+  const permission = page.locator('[data-component="approval-card"]')
   await expect(permission).toBeVisible()
   await expect(permission.getByText("Run shell commands", { exact: true })).toBeVisible()
-  await expect(permission.getByText("git status")).toBeVisible()
-  await expect(permission.getByText("git diff")).toBeVisible()
-  await expect(permission.locator('[data-slot="permission-footer-actions"] button')).toHaveCount(3)
+  await expect(permission.locator('[data-slot="approval-code"]').getByText("git status")).toBeVisible()
+  await expect(permission.locator('[data-slot="approval-code"]').getByText("git diff")).toBeVisible()
+  await expect(permission.locator('[data-slot="approval-actions"] button')).toHaveCount(3)
   await expect(page.locator('[data-component="composer"]')).toHaveCount(0)
 
   const reply = page.waitForResponse((response) => response.request().method() === "POST")
@@ -491,12 +491,12 @@ test("sends one permission reply and closes the dock when it lands, before permi
   await page.goto(sessionHref(sessionID))
   await expectSessionTitle(page, title)
 
-  const permission = page.locator('[data-component="dock-prompt"][data-kind="permission"]')
-  const actions = permission.locator('[data-slot="permission-footer-actions"]')
+  const permission = page.locator('[data-component="approval-card"]')
+  const actions = permission.locator('[data-slot="approval-actions"]')
   await permission.getByRole("button", { name: "Allow once" }).dblclick()
   await expect.poll(() => replies.length).toBe(1)
 
-  for (const name of ["Deny", "Allow always", "Allow once"])
+  for (const name of ["Deny", "Always for git status", "Allow once"])
     await expect(actions.getByRole("button", { name, exact: true })).toBeDisabled()
 
   released.resolve()
@@ -529,7 +529,7 @@ test("shows an auto-accepted permission in the dock once its replies stop answer
 
   await page.goto(sessionHref(sessionID))
   await expectSessionTitle(page, title)
-  const permission = page.locator('[data-component="dock-prompt"][data-kind="permission"]')
+  const permission = page.locator('[data-component="approval-card"]')
 
   // Each reply times out, then the next one starts after its retry delay.
   await expect.poll(() => attempts.count).toBe(1)
@@ -542,7 +542,7 @@ test("shows an auto-accepted permission in the dock once its replies stop answer
   await expect(permission).toHaveCount(0)
 
   await page.clock.fastForward(15_000)
-  await expect(permission.getByText("git status")).toBeVisible()
+  await expect(permission.locator('[data-slot="approval-code"]').getByText("git status")).toBeVisible()
   expect(attempts.count).toBe(3)
 })
 
@@ -656,17 +656,17 @@ test("names the MCP tool, the hook's message and the full input in the permissio
   await page.goto(sessionHref(sessionID))
   await expectSessionTitle(page, title)
 
-  const permission = page.locator('[data-component="dock-prompt"][data-kind="permission"]')
-  const input = permission.locator('[data-slot="permission-input"]')
+  const permission = page.locator('[data-component="approval-card"]')
+  const input = permission.locator('[data-slot="approval-code"]')
   await expect(permission.getByText("linear_save_comment")).toBeVisible()
   await expect(permission.getByText("Posts a comment on a Linear issue")).toBeVisible()
   await expect(input.getByText("issueId: ENG-1")).toBeVisible()
   await expect(input.getByText('labels: ["bug"]')).toBeVisible()
   // The user approves these arguments, so a long one stays whole and scrolls inside the dock instead of being cut
-  await expect(input.getByText(`body: ${body}`, { exact: true })).toBeVisible()
+  await expect(input.getByText(`body: ${body}`)).toBeVisible()
   await expect.poll(() => input.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true)
-  // "Allow always" saves the wildcard, so its scope stays visible next to this call's input
-  await expect(permission.locator('[data-slot="permission-patterns"]').getByText("*", { exact: true })).toBeVisible()
+  // "Always for *" saves the wildcard, so its scope stays visible in the button
+  await expect(permission.getByRole("button", { name: "Always for *" })).toBeVisible()
 })
 
 test("loads a running subagent's question without polling idle subagents on every update", async ({ page }) => {
@@ -786,10 +786,10 @@ test("recovers a running child session's permission on load and across reconnect
   const first = await transport.waitForConnection()
   await expectSessionTitle(page, title)
 
-  const permission = page.locator('[data-component="dock-prompt"][data-kind="permission"]')
+  const permission = page.locator('[data-component="approval-card"]')
   const composer = page.locator('[data-component="composer"]')
   await expect(permission).toBeVisible()
-  await expect(permission.getByText("git status")).toBeVisible()
+  await expect(permission.locator('[data-slot="approval-code"]').getByText("git status")).toBeVisible()
   await expect(composer).toHaveCount(0)
 
   // Resolved while offline and the child finished: reconnect must clear the cached request.
@@ -806,7 +806,7 @@ test("recovers a running child session's permission on load and across reconnect
   await transport.disconnect()
   await transport.waitForConnection({ after: second.id })
   await expect(permission).toBeVisible()
-  await expect(permission.getByText("git diff")).toBeVisible()
+  await expect(permission.locator('[data-slot="approval-code"]').getByText("git diff")).toBeVisible()
 
   const reply = page.waitForResponse(
     (response) =>
