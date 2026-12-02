@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test"
+import type { SessionMetadata } from "@opencode/schema/session-metadata"
 import { judgeNeedsUser, readReview } from "./signals"
 
-const user = (metadata?: Record<string, unknown>) => ({ type: "user", metadata })
+const user = (metadata?: SessionMetadata) => ({ type: "user", metadata })
+
 const assistant = () => ({ type: "assistant" })
 
 describe("judgeNeedsUser", () => {
@@ -46,10 +48,16 @@ describe("readReview", () => {
     })
   })
 
-  test.each([undefined, {}, { review: "MR !1" }, { review: { label: "" } }, { review: { comments: 1 } }, { review: [] }])(
-    "%j is no review",
-    (metadata) => {
-      expect(readReview(metadata as Record<string, unknown> | undefined)).toBeUndefined()
-    },
-  )
+  const none: (SessionMetadata | undefined)[] = [
+    undefined,
+    {},
+    { review: "MR !1" },
+    { review: { label: "" } },
+    { review: { comments: 1 } },
+    { review: [] },
+  ]
+
+  test.each(none)("%j is no review", (metadata) => {
+    expect(readReview(metadata)).toBeUndefined()
+  })
 })

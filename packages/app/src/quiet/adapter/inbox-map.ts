@@ -18,6 +18,7 @@ export type NewResult = { key: string; title: string; source: string; project: s
 export type StoredResult = NewResult & { id: string; read: boolean }
 
 const TITLE_MAX = 90
+
 const BODY_MAX = 200
 
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text)
@@ -31,7 +32,7 @@ export function runsToIngest(
   runs: readonly RunObservation[],
   cursor: number,
   words: { done: (name: string) => string; time: (ms: number) => string },
-): { items: NewResult[]; cursor: number } {
+) {
   const items: NewResult[] = []
   let next = cursor
 

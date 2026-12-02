@@ -98,6 +98,19 @@ const meta = (review: BoardReview | undefined, fallback: string) =>
     ? `+${review.added ?? 0} −${review.removed ?? 0}`
     : fallback
 
+function waitingState(input: BoardSessionInput, words: BoardWords) {
+  switch (input.status) {
+    case "approval":
+      return words.needsApproval
+    case "input":
+      return words.question
+    case "failed":
+      return words.failed
+    default:
+      return words.judge
+  }
+}
+
 export type BoardCardActions = {
   open: (key: string) => (() => void) | undefined
   /** The primary action of a waiting session: the approval path of the inline card, or opening the session. */
@@ -117,14 +130,7 @@ export function sessionCard(
   const base = { key: input.key, title: input.title, where: where(input.project, input.branch), onOpen: open }
 
   if (column === "waiting") {
-    const state =
-      input.status === "approval"
-        ? words.needsApproval
-        : input.status === "input"
-          ? words.question
-          : input.status === "failed"
-            ? words.failed
-            : words.judge
+    const state = waitingState(input, words)
 
     const tone: BoardTone = input.status === "failed" ? "del" : "accent"
 
@@ -218,12 +224,14 @@ export function buildColumns(
   actions: BoardCardActions & { openAutomation: (key: string) => (() => void) | undefined },
 ): BoardColumns {
   const keep = (projectKey: string) => !inputs.project || inputs.project === projectKey
-  const columns = Object.fromEntries(order.map((id) => [id, { cards: [] as BoardCard[], count: 0 }])) as BoardColumns["columns"]
+  const empty = (): BoardColumns["columns"][BoardColumnId] => ({ cards: [], count: 0 })
+  const columns: BoardColumns["columns"] = { ideas: empty(), progress: empty(), waiting: empty(), review: empty(), done: empty() }
 
   const sessions = inputs.sessions
     .filter((session) => keep(session.projectKey))
     .flatMap((session) => {
       const column = columnOf(session, now)
+
       return column ? [{ session, column }] : []
     })
     .toSorted((a, b) => (a.column === "waiting" ? a.session.updated - b.session.updated : b.session.updated - a.session.updated))
@@ -231,12 +239,14 @@ export function buildColumns(
   for (const { session, column } of sessions) {
     const target = columns[column]
     target.count += 1
+
     if (column === "done" && target.cards.length >= DONE_LIMIT) continue
     target.cards.push(sessionCard(session, column, words, now, actions))
   }
 
   for (const automation of inputs.automations.filter((item) => keep(item.projectKey))) {
     const made = automationCard(automation, words, now, actions.openAutomation(automation.key))
+
     if (!made) continue
     columns[made.column].cards.push(made.card)
     columns[made.column].count += 1

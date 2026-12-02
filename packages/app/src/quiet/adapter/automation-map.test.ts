@@ -35,6 +35,7 @@ const words: AutomationWords = {
 }
 
 const calls: string[] = []
+
 const handlers: AutomationHandlers = {
   pause: (id) => calls.push(`pause ${id}`),
   resume: (id) => calls.push(`resume ${id}`),

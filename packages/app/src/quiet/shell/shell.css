@@ -215,9 +215,21 @@
 
 .q-root[data-screen="home"] .q-main > *,
 .q-root[data-screen="session"] .q-main > *,
-.q-root[data-screen="focus"] .q-main > * {
+.q-root[data-screen="focus"] .q-main > *,
+.q-root[data-screen="home"] .q-main > .q-host > *,
+.q-root[data-screen="session"] .q-main > .q-host > *,
+.q-root[data-screen="focus"] .q-main > .q-host > * {
   flex: 1 1 0;
   min-height: 0;
+}
+
+/* The page under the board: transparent to layout while the page shows, gone while the board does. */
+.q-host {
+  display: contents;
+}
+
+.q-host[hidden] {
+  display: none;
 }
 
 .q-home {

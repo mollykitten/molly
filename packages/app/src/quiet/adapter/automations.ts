@@ -103,10 +103,12 @@ export function createQuietAutomations(deps: { store: BoardStore; waiting: () =>
   const handlers: AutomationHandlers = {
     pause: (id) => {
       const entry = entryOf(id)
+
       if (entry) controller.update(entry, "pause")
     },
     resume: (id) => {
       const entry = entryOf(id)
+
       if (entry) controller.update(entry, "resume")
     },
     open: (id) => {
@@ -117,6 +119,7 @@ export function createQuietAutomations(deps: { store: BoardStore; waiting: () =>
     },
     fix: (id) => {
       const entry = entryOf(id)
+
       if (entry) controller.fixInSession(entry)
     },
   }

@@ -100,6 +100,7 @@ describe("inboxEntries", () => {
 
   test("opening and dismissing act on the stored result", () => {
     const calls: string[] = []
+
     const [entry] = inboxEntries({
       stored: [stored({ id: "r9" })],
       waiting: [],

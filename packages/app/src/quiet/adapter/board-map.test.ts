@@ -11,6 +11,7 @@ import {
 } from "./board-map"
 
 const NOW = Date.UTC(2026, 11, 3, 12)
+
 const HOUR = 3_600_000
 
 const session = (patch: Partial<BoardSessionInput> = {}): BoardSessionInput => ({
@@ -125,6 +126,7 @@ describe("buildColumns", () => {
     const many = Array.from({ length: DONE_LIMIT + 3 }, (_, index) =>
       session({ key: `d${index}`, status: "done", updated: NOW - index * HOUR }),
     )
+
     const done = build(many).columns.done
 
     expect(done.cards.length).toBe(DONE_LIMIT)
@@ -143,7 +145,9 @@ describe("buildColumns", () => {
       state: "scheduled",
       next: "Fri",
     }
+
     const idea = { key: "i1", title: "Windows tray icons", project: "sota-client", projectKey: "p1" }
+
     const inputs = {
       sessions: [
         session({ key: "a", status: "working", cost: 1 }),
@@ -211,6 +215,7 @@ describe("automations on the board", () => {
 describe("toBoardColumns", () => {
   test("keeps the five columns in order and quick-add on Ideas only", () => {
     const built = buildColumns({ sessions: [], automations: [], ideas: [] }, words, NOW, actions)
+
     const columns = toBoardColumns(
       built,
       { ideas: "Ideas", progress: "In progress", waiting: "Waiting for you", review: "In review", done: "Done" },

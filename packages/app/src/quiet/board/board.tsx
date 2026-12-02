@@ -77,6 +77,7 @@ function Column(props: { column: BoardColumn; index: number }) {
               onKeyDown={(event) => {
                 if (event.key !== "Enter" || event.isComposing) return
                 const text = event.currentTarget.value.trim()
+
                 if (!text) return
                 add().onAdd(text)
                 event.currentTarget.value = ""

@@ -114,7 +114,7 @@ export function QuietMain(props: { children: JSX.Element }) {
             <QuietBoard model={board.model()} />
           </Show>
           {/* The page stays mounted under the board, so going back to the chat finds it as it was. */}
-          <div style={{ display: boardOpen() ? "none" : "contents" }}>
+          <div class="q-host" hidden={boardOpen()}>
             <PluginServerCover>
               <Suspense>{props.children}</Suspense>
             </PluginServerCover>

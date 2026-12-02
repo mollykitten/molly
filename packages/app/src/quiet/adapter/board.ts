@@ -226,6 +226,7 @@ export const when = (ms: number, locale: string) => {
 }
 
 type Entries = ReturnType<ReturnType<typeof useAutomationSource>["entries"]>
+
 type Language = ReturnType<typeof useLanguage>
 
 /** The automations of every server as the facts the pure mapping reads. */
