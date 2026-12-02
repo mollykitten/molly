@@ -40,6 +40,8 @@ import {
 import { BaseBranchPicker } from "./workspace/selector"
 import { NewSessionBrickBreaker } from "./brick-breaker"
 import { PluginSlot } from "@/runtime/plugin/render"
+import { QuietHero } from "./quiet/hero"
+import { QuietStatusLine } from "./quiet/status-line"
 import { NewSessionPinBoard } from "./pin-board"
 import { NewSessionWordmark } from "./wordmark"
 import {
@@ -53,6 +55,9 @@ import {
 export const WorkspaceOnboardingSchema = Persistence.struct({
   used: Schema.Boolean,
 })
+
+// molly: shows the Quiet hero in place of the upstream wordmark.
+const QUIET_START = true
 
 export function NewSessionView(props: {
   composer: ComposerModel
@@ -102,15 +107,28 @@ export function NewSessionView(props: {
           active={props.composer.state.drag === "active"}
           input={props.composer.model.selection.current()?.capabilities.input}
         />
-        <div class="absolute inset-x-0 top-[25.375%] flex justify-center px-6">
+        <div
+          class="absolute flex justify-center px-6"
+          classList={{
+            "inset-x-0 top-[25.375%]": !QUIET_START,
+            "inset-0 items-center pb-10": QUIET_START,
+          }}
+        >
           <div class={NEW_SESSION_CONTENT_WIDTH}>
-            <NewSessionWordmark
-              ref={setLogo}
-              state={wordmark}
-              onEvent={dispatchWordmark}
-              play
-              sound={settings.sounds.interfaceEnabled}
-            />
+            {/* molly: the Quiet start screen replaces the upstream wordmark. It stays wired, so the pin board and the
+                game below still work if the wordmark comes back. */}
+            <Show
+              when={!QUIET_START}
+              fallback={<QuietHero />}
+            >
+              <NewSessionWordmark
+                ref={setLogo}
+                state={wordmark}
+                onEvent={dispatchWordmark}
+                play
+                sound={settings.sounds.interfaceEnabled}
+              />
+            </Show>
             <div class="mt-8 flex flex-col gap-3">
               <div data-slot="new-session-composer" class="flex flex-col gap-1">
                 <div class="relative z-10">
@@ -132,6 +150,7 @@ export function NewSessionView(props: {
               <Show when={props.project.empty()}>
                 <PromptProjectAddButton controller={props.project} />
               </Show>
+              <QuietStatusLine />
             </div>
           </div>
         </div>

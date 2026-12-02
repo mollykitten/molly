@@ -77,7 +77,8 @@
       "v2-quiet-ring": "rgba(36,124,80,0.4)",
       "v2-quiet-text-2": "#37332c",
       "v2-quiet-text-3": "#4a453d",
-      "v2-quiet-placeholder": "#756e63"
+      "v2-quiet-placeholder": "#756e63",
+      "v2-quiet-lift": "0 18px 48px rgba(60,48,30,0.08)"
     }
   },
   "dark": {
@@ -151,7 +152,8 @@
       "v2-quiet-ring": "rgba(159,227,193,0.35)",
       "v2-quiet-text-2": "#ddd7cd",
       "v2-quiet-text-3": "#c9c2b6",
-      "v2-quiet-placeholder": "#958e83"
+      "v2-quiet-placeholder": "#958e83",
+      "v2-quiet-lift": "0 24px 60px rgba(0,0,0,0.35)"
     }
   }
 }

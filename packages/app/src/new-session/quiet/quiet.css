@@ -1,0 +1,75 @@
+/* The Quiet start screen, screen 03 of the mockups. Colors come from the theme; the --v2-quiet-* tokens fall back to
+   upstream tokens, so other themes keep a sane look. */
+[data-component="new-session-hero"] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 28px;
+  text-align: center;
+}
+
+[data-component="new-session-mascot"] {
+  margin: 0;
+  font-family: var(--font-family-mono);
+  font-size: 11px;
+  line-height: 13px;
+  letter-spacing: 0;
+  color: var(--v2-text-text-accent);
+  opacity: 0.85;
+  white-space: pre;
+  user-select: none;
+}
+
+[data-slot="new-session-heading"] {
+  margin: 0;
+  font-size: 40px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+  color: var(--v2-text-text-base);
+
+  > span {
+    color: var(--v2-text-text-accent);
+  }
+}
+
+[data-component="new-session-status"] {
+  margin: 8px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  font-family: var(--v2-font-family-code, var(--font-family-mono));
+  font-size: 11.5px;
+  line-height: 16px;
+  color: var(--v2-text-text-muted);
+
+  > span + span::before {
+    content: "\00a0·\00a0";
+  }
+}
+
+/* The composer card of the start screen: radius 20, three rows of 16px text, a 40px accent send button. */
+[data-component="new-session"] [data-component="composer"] {
+  border-radius: 20px;
+  border: 1px solid var(--v2-quiet-line, var(--v2-border-border-base));
+  background: var(--v2-background-bg-layer-01);
+  box-shadow: var(--v2-quiet-lift, var(--v2-elevation-raised));
+}
+
+[data-component="new-session"] [data-component="composer-scroll"] {
+  min-height: 84px;
+
+  :is([data-component="composer-editor"], .pointer-events-none) {
+    font-size: 16px;
+    line-height: 24px;
+  }
+}
+
+[data-component="new-session"] [data-slot="composer-actions"] [data-component="icon-button-v2"] {
+  width: 40px;
+  height: 40px;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--v2-text-text-accent);
+  color: var(--v2-quiet-on-accent, var(--v2-text-text-inverse));
+}
