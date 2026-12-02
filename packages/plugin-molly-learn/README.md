@@ -2,11 +2,13 @@
 
 molly's self-learning plugin (steps 1 and 2 of `docs/molly/self-improvement-plan.md`). It is built in: core registers it in `packages/core/src/plugin/internal.ts`.
 
-The model never changes what reaches a prompt by itself. It **proposes**; a deterministic pipeline checks and stages the proposal; the user approves; only then bytes change, always with a ledger entry first.
+The model **proposes**; a deterministic pipeline checks and stages the proposal; the user approves; only then bytes change, always with a ledger entry first. There is exactly one path that applies something without a click, an explicit "remember" or "forget" in the user's own message, and the session itself (not the model) has to confirm that the message says so (see `learn` below). Anything it cannot confirm is staged like a proposal.
 
 ## Where data lives
 
 `$MOLLY_HOME/learned` (`MOLLY_HOME` defaults to `~/.molly`). Nothing is read from or written to `~/.config/opencode` or any other directory of an installed OpenCode.
+
+`MOLLY_HOME` must be an absolute path; a leading `~` is expanded. A relative value, `~user`, `/` or a value with a NUL byte switches the plugin off (one warning in the log, no tools, no command, nothing written) instead of guessing a directory. Every directory is created `0700` and every file `0600`, because candidates quote the user and skills shape later prompts.
 
 ```
 learned/
@@ -18,26 +20,43 @@ learned/
   state/flags.json         per-skill pin and lock
   state/usage.json         today's estimated review tokens
   config.json              optional: { "enabled": false, "disabledDirectories": ["/work/private"] }
+  .lock                    held while a change is made (see Guarantees)
 ```
 
 ## Surface
 
 - `tools.molly.learn.propose`: stages a skill create or patch. Never writes a skill. A patch requires that the skill was loaded with the `skill` tool in the same session (read before patch).
-- `tools.molly.learn.learn`: an explicit "remember" or "forget" from the user. It must quote the user's own words (at least 12 characters), checked against the latest message the user typed. That check is a grounding aid, not a security boundary: `learn` is the one path that skips approval, so it only ever writes skills, never user facts, and every use prints a rollback command.
-- `/learn`: reviews the current session once (a stateless `generate.text` over a digest of the last messages, with the quality rules in `src/review.ts`) and stages candidates. Subcommands: `list`, `show`, `approve <id|all>`, `reject`, `history`, `rollback <entry>`, `restore <snapshot>`, `skills`, `pin|unpin|lock|unlock <skill>`, `help`.
+- `tools.molly.learn.learn`: the model's route for "remember …" / "forget …". Nothing it passes is trusted, so the session decides, with `Trust.explicit` (`src/trust.ts`), whether the user asked. It applies at once, with a printed rollback, only when all of this holds:
+  1. a message the user typed (a `user` message in the session, never a synthetic, system or tool message) is in this turn, and the turn runs from the last time the session went idle, so a message steered in mid-turn counts with everything before it;
+  2. the model's `quote` (at least 12 characters) is inside that message, opens a sentence or line of it (after at most a few lead-in words such as "please" or "also"), is not part of a question, is not a negation ("don't remember"), and itself starts with a request to remember or forget ("remember", "from now on", "going forward", "next time", "запомни", "впредь", "forget", "забудь" and a few similar phrases). A bare "always" or "never" does not count, and neither does "I can't remember where…" or "do you remember…?";
+  3. since the session last went idle, nothing but the user's own learned skills has been read: no other tool has completed in this turn (a web page, a file, a command or MCP output cannot be in the context the call was written from), and a skill that is not in `learned/skills` (a project's, say) counts as outside content;
+  4. when the call comes from a Code Mode `execute` script (the usual route, since the tool is reached as `tools.molly.learn.learn`), every text argument is written out verbatim in the source of a script running in the same assistant message. A script can fetch or read anything while it runs, but it can then only pass that on as a value; text it computed does not appear in its own source, so run-time data cannot reach the arguments. A script that cannot be seen is treated the same way;
+  5. the text has no URL, shell or destructive command, encoded payload or credential path (`Scan.risky`).
 
-Subagent sessions and projects listed in `disabledDirectories` never learn. `MOLLY_LEARN_MODEL=provider/model` picks a cheaper model for review, and `MOLLY_LEARN_DAILY_TOKENS` (default 200000) caps the estimated review tokens per day.
+  If any check fails, a `remember` is **staged** as a candidate, never applied, and the tool result says so and tells the model to send the user to `/learn show` and `/learn approve`. A `forget` that fails the checks is refused with a pointer to `/learn forget <skill>`, which is the user's own command. The ledger records these writes with `actor: "agent"` and a note, never as the user. It only ever writes skills, never facts about the user.
+- `/learn`: reviews the current session once (a stateless `generate.text` over a digest of the last messages, with the quality rules in `src/review.ts`) and stages candidates. Subcommands: `list`, `show`, `approve <id|all>`, `reject`, `forget <skill>`, `history`, `rollback <entry>`, `restore <snapshot>`, `skills`, `pin|unpin|lock|unlock <skill>`, `help`.
+
+Subagent sessions and projects listed in `disabledDirectories` never learn.
+
+**What the review model sees.** `/learn` sends the model behind `MOLLY_LEARN_MODEL` (`provider/model`; a malformed value is reported as a setting) up to the last 40 messages, at most 40000 characters, each cut to 2000, plus the text of the existing learned skills (up to 24000 characters, whole skills only). Key-shaped strings (`Scan.redact`) and invisible characters are removed first, but anything else the user typed goes with it, so point `MOLLY_LEARN_MODEL` only at a provider you are happy to show your conversations. When it is unset the host's default model resolution applies; which account pays for that in every configuration is not verified here.
+
+**Budget.** `MOLLY_LEARN_DAILY_TOKENS` (default 200000; `0` switches review off; anything that is not a non-negative integer means the default) caps estimated tokens per day. A review is counted before the call as the prompt estimate (Latin about 4 characters a token, other scripts about 1.5) plus a flat 4000-token reserve for the answer, and given back if the request fails. These are estimates, not provider usage.
+
+**Housekeeping.** At start and before each review, staged candidates older than 30 days become `expired` and decided ones older than 90 days are deleted from `inbox/`. `ledger.jsonl` and `blobs/` are never pruned: rollback and the audit trail depend on them.
 
 ## Guarantees
 
 - Every file write goes through `Ledger.write`: both blobs and the ledger entry first, then an atomic temp-file rename. A failed ledger write writes nothing.
 - On start, `Ledger.recover` finishes a write that crashed between its ledger entry and its file, and reports files that match neither side of their latest entry (hand edits) as drift without touching them.
 - Rollback restores the state before one entry; later edits to that file are discarded with it, and the rollback is itself an entry that can be rolled back.
-- Candidate text must pass the scan (prompt-injection phrases, invisible or bidi Unicode, key-shaped strings) or it is dropped and only the rule names are logged; it must pass lint (frontmatter, name, description at most 100 characters, body at most 24000 characters) or it is not staged. Incident-log shaped bodies draw warnings that travel with the candidate.
-- A locked skill refuses every write, including rollback. A pinned skill cannot be forgotten.
-- A locked skill also blocks `/learn restore` as a whole.
-- Approved skills reach the catalog through `ctx.skill.transform`. The catalog is per location, not per session, so it is refreshed (`ctx.skill.reload()`) when the first prompt of a root session that has not prompted since the server started arrives. A session that is already running may see the new skill as a catalog update after that; strict per-session freezing is a later step ("apply now" is its opposite).
+- Candidate text must pass the scan (prompt-injection phrases, invisible or bidi Unicode, key-shaped strings) or it is dropped and only the rule names are logged; it must pass lint (frontmatter, name, description at most 100 characters, body at most 24000 characters) or it is not staged. Incident-log shaped bodies draw warnings that travel with the candidate. The scan is a filter on known phrasings, not a security boundary: rephrased text passes it, which is why the approval step exists.
+- A locked skill refuses every write, including rollback. A pinned skill cannot be forgotten. A locked skill also blocks `/learn restore` as a whole.
+- Checking a proposal (flags, duplicates, scan, lint) and staging it happen under the tree lock, as does the guard of every write, so a `lock` set a moment earlier is honoured and concurrent identical proposals make one candidate.
+- The tree lock is an in-process queue plus a lock file whose owner refreshes its mtime every 5 seconds. A lock untouched for 30 seconds is taken over with one atomic rename; a lock is released only if it still holds the releasing process's own token. This keeps a desktop service and a CLI from interleaving; it is best effort across processes, not protection against an adversary.
+- A damaged candidate or usage file is skipped. A damaged `state/flags.json` or `config.json` stops the operation with the file's name instead of reading as defaults, because locks, pins and `disabledDirectories` must not vanish quietly.
+- Approved skills reach the catalog through `ctx.skill.transform`. The catalog is per location, not per session, so it is refreshed (`ctx.skill.reload()`) on the first prompt of a root session that this process has not seen, if the ledger changed since the catalog was built (approvals from another process count). A session that is already running may see the new skill as a catalog update after that; strict per-session freezing is a later step ("apply now" is its opposite).
 - Names and IDs that reach the filesystem are validated, and the ledger refuses any target outside the learned directory.
+- No Bun-only API is used (`node:crypto`, `node:timers/promises`), since core also runs on Node.
 
 ## Tests
 
@@ -51,11 +70,12 @@ The integration script uses a scripted OpenAI-compatible model, so it runs offli
 
 ### To run later: one check with a real model
 
-The integration run never calls a real provider. Before relying on the review quality, run this once with a model you are happy to spend on: start the dev server with `MOLLY_HOME` and the XDG directories isolated as in the root `CLAUDE.md`, set `MOLLY_LEARN_MODEL=provider/model`, have a real session where you correct the format twice, run `/learn`, and read the candidate with `/learn show <id>`. Check that it is a lesson (not a log), cites your messages, and does not duplicate an existing skill. Not done yet.
+The integration run never calls a real provider. A live check was run once (OpenRouter, a DeepSeek flash model, 14 of 14 checks, reported in a comment on PR #2); its script is a copy of `script/integration.ts` with a proxy to the provider and was not committed, and it ran before the approval changes of the review round. To repeat it, or before relying on review quality after a prompt change: start the dev server with `MOLLY_HOME` and the XDG directories isolated as in the root `CLAUDE.md`, set `MOLLY_LEARN_MODEL=provider/model`, have a real session where you correct the format twice, run `/learn`, and read the candidate with `/learn show <id>`. Check that it is a lesson (not a log), cites your messages, and does not duplicate an existing skill.
 
 ## Known limits
 
 - The repo-local `.opencode/command/learn.md` (an upstream development command) shadows `/learn` when working inside the molly repository itself.
 - `home_memory` is on by default in local and dev builds (a flag in core, untouched here); it is a separate system and the two do not share files.
+- What the `learn` gate cannot see: text the user pasted into the same message that asks to remember (a pasted page can contain a "remember …" of its own), and outside content from an earlier turn that is still in the context. Risky-looking content is staged regardless, and every applied write prints a rollback; `/learn history` shows it as an agent write.
 - Skills are global only; project-scoped skills (project wins on a name clash) come later.
 - Facts about the user (`user.md`), the background review loop, the curator and all UI are later steps.

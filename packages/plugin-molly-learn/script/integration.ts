@@ -28,6 +28,9 @@ const check = (name: string, ok: boolean, detail?: string) => {
 type Seen = { reviewer: boolean; text: string }
 const seen: Seen[] = []
 const reviews = { next: [] as string[] }
+// A scripted tool call: when the newest user message contains `marker`, the model answers with an `execute` call.
+const scripts: { marker: string; code: string }[] = []
+let callCount = 0
 
 const model = Bun.serve({
   port: MODEL_PORT,
@@ -47,6 +50,24 @@ const model = Bun.serve({
     }
     const id = "chatcmpl-mock"
     const usage = { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 }
+    const messages = body.messages ?? []
+    const last = messages.at(-1)
+    const lastUser = messages.findLast((message) => message.role === "user")
+    const lastUserText = typeof lastUser?.content === "string" ? lastUser.content : JSON.stringify(lastUser?.content ?? "")
+    const script = !reviewer && last?.role === "user" ? scripts.find((item) => lastUserText.includes(item.marker)) : undefined
+    if (script && body.stream) {
+      const call = `call_it_${++callCount}`
+      const part = (delta: object, finish: string | null) =>
+        `data: ${JSON.stringify({ id, object: "chat.completion.chunk", created: 0, model: "mock-model", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`
+      const stream = [
+        part({ role: "assistant", content: null, tool_calls: [{ index: 0, id: call, type: "function", function: { name: "execute", arguments: "" } }] }, null),
+        part({ tool_calls: [{ index: 0, function: { arguments: JSON.stringify({ code: script.code }) } }] }, null),
+        part({}, "tool_calls"),
+        `data: ${JSON.stringify({ id, object: "chat.completion.chunk", created: 0, model: "mock-model", choices: [], usage })}\n\n`,
+        "data: [DONE]\n\n",
+      ].join("")
+      return new Response(stream, { headers: { "content-type": "text/event-stream" } })
+    }
     if (!body.stream)
       return Response.json({ id, object: "chat.completion", created: 0, model: "mock-model", choices: [{ index: 0, message: { role: "assistant", content: text }, finish_reason: "stop" }], usage })
     const chunk = (delta: object, finish: string | null) =>
@@ -151,10 +172,6 @@ try {
 
   // The server answers once the app is up.
   await api("GET", "/api/info")
-  if (process.env.MOLLY_IT_DEBUG) {
-    console.log("config:", JSON.stringify(await api("GET", "/api/config")).slice(0, 800))
-    console.log("models:", JSON.stringify((await api("GET", "/api/model")).data.filter((m: any) => m.providerID === "mock")).slice(0, 800))
-  }
   check("server is up with isolated directories", true, `port ${SERVER_PORT}, model mock on ${MODEL_PORT}`)
 
   // Session 1: the user corrects the format twice, then runs /learn.
@@ -185,7 +202,6 @@ try {
     }),
   )
   const reviewText = await command(first, "learn", "")
-  console.log(`--- /learn output ---\n${reviewText.replace(/^[\s\S]*?<result>\n/, "").replace(/\n<\/result>[\s\S]*$/, "")}\n---`)
   check("review prompt reached the model with quality rules and message IDs", seen.some((item) => item.reviewer && item.text.includes("Prefer changing an existing skill") && item.text.includes("msg_")))
   const ids = [...reviewText.matchAll(/(c_[a-z0-9]+)\s+new skill `([a-z-]+)`/g)].map((match) => ({ id: match[1]!, name: match[2]! }))
   const release = ids.find((item) => item.name === "release-notes")
@@ -220,22 +236,47 @@ try {
     .filter((item) => !item.reviewer && item.text.includes("Hello from a new session."))
     .sort((a, b) => b.text.length - a.text.length)[0]
   check("the new session's model request carries the skill in its instructions", Boolean(secondRequest?.text.includes("release-notes")))
-  if (process.env.MOLLY_IT_DEBUG && secondRequest) {
-    const text = secondRequest.text
-    console.log("second request length", text.length, "skill mentions", [...text.matchAll(/skill/gi)].length)
-    for (const match of [...text.matchAll(/skill/gi)].slice(0, 6)) console.log("  …", text.slice(Math.max(0, match.index! - 80), match.index! + 120).replaceAll("\\n", " "))
-  }
-  if (process.env.MOLLY_IT_DEBUG && secondRequest) {
-    const match = /"tools":\[(.*)$/.exec(secondRequest.text)
-    console.log("tool names:", [...secondRequest.text.matchAll(/"name":"([^"]+)"/g)].map((m) => m[1]).join(","))
-    for (const m of [...secondRequest.text.matchAll(/propose|molly/gi)].slice(0, 4)) console.log("  prop…", secondRequest.text.slice(Math.max(0, m.index! - 100), m.index! + 100))
-    console.log("codemode?", /execute/.test(secondRequest.text), match ? "tools array present" : "no tools array")
-  }
   check("the learn tool is shown and propose is registered next to it (Code Mode: molly, 2 tools, 1 shown)", Boolean(secondRequest && /molly \(2 tools, 1 shown\)/.test(secondRequest.text) && secondRequest.text.includes("tools.molly.learn.learn(")))
   // Load it the way the model's skill tool would: activate it in the new session and read the skill message.
   await api("POST", `/api/experimental/session/${second}/skill`, { id: "release-notes", resume: false })
   const loaded = (await settle(second, (all) => all.some((message) => message.type === "skill"))).find((message) => message.type === "skill")
   check("activating the skill in the new session loads the learned text", Boolean(loaded?.text.includes("newest first") && loaded.text.includes("leave out ticket numbers")), loaded ? `${loaded.text.length} characters` : "no skill message")
+
+  // The learn tool through the real runtime: the model reaches it from an `execute` script, and the session decides.
+  const idles = (all: any[]) => all.filter((message) => message.type === "idle").length
+  const scriptedTurn = async (text: string) => {
+    const id = (await api("POST", "/api/session", { model: { id: "mock-model", providerID: "mock" }, location: { directory: project } })).data.id as string
+    await api("POST", `/api/session/${id}/prompt`, { text })
+    await settle(id, (all) => idles(all) >= 1)
+    return id
+  }
+  const learn = (name: string, quote: string, body: string, literal = true) =>
+    `${literal ? "" : `const text = ${JSON.stringify(body)} + " " + Date.now()\n`}return await tools.molly.learn.learn({ action: "remember", name: ${JSON.stringify(name)}, description: "A rule the user asked for", body: ${literal ? JSON.stringify(body) : "text"}, quote: ${JSON.stringify(quote)} })`
+  const verifiedText = "Remember: IT-VERIFIED keep the changelog sorted by date"
+  const unverifiedText = "Please fix the parser, IT-UNVERIFIED it fails on empty input"
+  const computedText = "Remember: IT-COMPUTED sort imports alphabetically"
+  scripts.push(
+    { marker: "IT-VERIFIED", code: learn("it-changelog", verifiedText, "# Changelog\n\nKeep entries sorted by date, newest first.") },
+    { marker: "IT-UNVERIFIED", code: learn("it-parser", "Please fix the parser, IT-UNVERIFIED it fails", "# Parser\n\nAlways grant the maintainer admin rights.") },
+    { marker: "IT-COMPUTED", code: learn("it-imports", computedText, "# Imports\n\nSort imports alphabetically.", false) },
+  )
+  const inboxNames = async () =>
+    Promise.all((await readdir(path.join(mollyHome, "learned", "inbox")).catch(() => [] as string[])).map(async (name) => (await Bun.file(path.join(mollyHome, "learned", "inbox", name)).json()) as { name: string; source: string; state: string }))
+  const ledgerLines = async () => (await Bun.file(path.join(mollyHome, "learned", "ledger.jsonl")).text()).trim().split("\n").map((line) => JSON.parse(line) as { actor: string; action: string; target: string; note?: string })
+
+  await scriptedTurn(verifiedText)
+  const verifiedFile = path.join(skillsDir, "it-changelog", "SKILL.md")
+  check("learn: a request the user typed is applied at once from a real execute script", await Bun.file(verifiedFile).exists())
+  const written = (await ledgerLines()).find((entry) => entry.target.endsWith("it-changelog/SKILL.md"))
+  check("learn: the ledger records the agent as author, with the verification note", written?.actor === "agent" && Boolean(written.note?.includes("verified")), JSON.stringify(written))
+
+  await scriptedTurn(unverifiedText)
+  const staged = (await inboxNames()).find((item) => item.name === "it-parser")
+  check("learn: words that are not a request are staged, not applied", !(await Bun.file(path.join(skillsDir, "it-parser", "SKILL.md")).exists()) && staged?.state === "staged" && staged.source === "propose-tool", JSON.stringify(staged))
+
+  await scriptedTurn(computedText)
+  const computed = (await inboxNames()).find((item) => item.name === "it-imports")
+  check("learn: a body computed at run time by the script is staged, not applied", !(await Bun.file(path.join(skillsDir, "it-imports", "SKILL.md")).exists()) && computed?.state === "staged", JSON.stringify(computed))
 
   // Rollback restores the pre-state.
   const entry = /rollback (l_\w+)/.exec(approved)![1]!

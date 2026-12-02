@@ -7,16 +7,22 @@ import type { SessionMessage } from "@opencode/schema/session-message"
 import { Skill } from "@opencode/schema/skill"
 import { Tool } from "@opencode/schema/tool"
 import { Plugin } from "@opencode/plugin/effect"
-import { Effect, Schema } from "effect"
+import { Cause, Effect, Schema } from "effect"
+import { stat } from "node:fs/promises"
 import { Engine } from "./engine.js"
 import { Home } from "./home.js"
 import { Ledger } from "./ledger.js"
+import { Lint } from "./lint.js"
 import { Review } from "./review.js"
+import { Scan } from "./scan.js"
+import { Trust } from "./trust.js"
 
 export const ID = "molly.learn"
 
 const fail = (message: string) => new Tool.Error({ message })
-const normalize = (text: string) => text.toLowerCase().replace(/\s+/g, " ").trim()
+const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max)}…` : text)
+const SESSIONS_TRACKED = 200
+const OUTPUT_RESERVE_TOKENS = 4_000
 
 const ProposeInput = Schema.Struct({
   kind: Schema.Literals(["create", "patch"]).annotate({
@@ -57,8 +63,9 @@ const PROPOSE_DESCRIPTION = [
 ].join("\n")
 
 const LEARN_DESCRIPTION = [
-  'Apply an explicit request from the user to remember or forget how to do a kind of task, for example "remember to always …" or "forget that rule". It takes effect at once and the user can undo it.',
-  "Only call it when the user's own message asks for it, and pass those words in `quote`. For lessons you worked out yourself use propose instead. Never use it for facts about the user.",
+  'Act on an explicit request from the user to remember or forget how to do a kind of task, for example "remember to always …" or "forget that rule". Pass the user\'s own words, copied from their latest message, in `quote`.',
+  "The session itself decides whether it takes effect at once (with an undo) or waits for the user's approval; you cannot influence that, and the result says which happened. If it only staged the change, tell the user to review it with /learn.",
+  "Only call it when the user's latest message asks for it. For lessons you worked out yourself use propose instead. Never use it for facts about the user.",
 ].join("\n")
 
 const HELP = `/learn            review this session and stage candidates
@@ -70,6 +77,7 @@ const HELP = `/learn            review this session and stage candidates
 /learn rollback <entry>   undo one ledger entry
 /learn skills             list learned skills and their flags
 /learn pin|unpin|lock|unlock <skill>
+/learn forget <skill>     delete a learned skill (undo with rollback)
 /learn restore <snapshot> put the skill tree back as a snapshot saw it`
 
 export function make(options: { home?: Home.Info; env?: Record<string, string | undefined> } = {}) {
@@ -77,7 +85,12 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
     id: ID,
     effect: Effect.fn("MollyLearn")(function* (ctx) {
       const env = options.env ?? process.env
-      const home = options.home ?? Home.resolve(env)
+      const resolved = yield* Effect.try({ try: () => options.home ?? Home.resolve(env), catch: (error) => error as Error }).pipe(
+        Effect.catch((error) => Effect.as(Effect.logWarning(`molly-learn is off: ${error.message}`), undefined)),
+      )
+      // A MOLLY_HOME that cannot name one stable directory switches the plugin off; nothing is written anywhere.
+      if (!resolved) return
+      const home = resolved
       const run = <A>(label: string, work: () => Promise<A>) =>
         Effect.tryPromise({ try: work, catch: (error) => (error instanceof Error ? error : new Error(`${label} failed`)) })
 
@@ -90,6 +103,8 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
         ),
         Effect.ignore,
       )
+      // Staged candidates expire after 30 days and long-decided ones are dropped; the ledger itself is never pruned.
+      yield* run("sweep", () => Engine.sweep(home)).pipe(Effect.ignore)
 
       // --- catalog: approved skills start working with the next session ---------------------------------------------
       const load = () =>
@@ -104,22 +119,31 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
             }),
           ),
         )
+      // The ledger grows with every approval, rollback and restore, from this process or another, so its size and mtime
+      // say whether anything changed since the catalog was last built.
+      const stamp = () =>
+        stat(Home.ledger(home)).then(
+          (info) => `${info.size}:${info.mtimeMs}`,
+          () => "none",
+        )
       let served = yield* run("catalog", load).pipe(Effect.orElseSucceed(() => [] as Skill.Info[]))
-      let dirty = false
+      let servedStamp = yield* run("stamp", stamp).pipe(Effect.orElseSucceed(() => "none"))
       const seen = new Set<string>()
 
       yield* ctx.skill.transform((editor) => {
         for (const skill of served) editor.add(skill)
       })
-      // The first prompt of a session we have not seen publishes whatever was approved since the last one.
+      // The first prompt of a session we have not seen publishes whatever was approved since the catalog was built.
       yield* ctx.session.hook("prompt", (event) =>
         Effect.gen(function* () {
           if (seen.has(event.sessionID)) return
           seen.add(event.sessionID)
-          if (!dirty) return
+          if (seen.size > SESSIONS_TRACKED) seen.delete(seen.values().next().value!)
           // A subagent child is not a new conversation; wait for a root session.
           if ((yield* ctx.session.get({ sessionID: event.sessionID })).parentID) return
-          dirty = false
+          const now = yield* run("stamp", stamp)
+          if (now === servedStamp) return
+          servedStamp = now
           served = yield* run("catalog", load)
           yield* ctx.skill.reload()
         }).pipe(Effect.catchCause((cause) => Effect.logWarning("molly-learn catalog refresh failed", { cause }))),
@@ -130,23 +154,24 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
       yield* ctx.tool.hook("execute.after", (event) => {
         if (event.tool !== "skill" || event.status !== "completed") return Effect.void
         const id = (event.input as { id?: unknown }).id
-        if (typeof id === "string") viewed.set(event.sessionID, (viewed.get(event.sessionID) ?? new Set()).add(id))
+        if (typeof id === "string") {
+          viewed.set(event.sessionID, (viewed.get(event.sessionID) ?? new Set()).add(id))
+          if (viewed.size > SESSIONS_TRACKED) viewed.delete(viewed.keys().next().value!)
+        }
         return Effect.void
       })
 
       const allowed = Effect.fnUntraced(function* (sessionID: Session.ID) {
         const session = yield* ctx.session.get({ sessionID })
         if (session.parentID) return "Subagent sessions do not learn."
-        const settings = yield* run("config", () => Engine.config(home))
-        if (!Engine.learnable(settings, session.location.directory)) return "Learning is switched off for this project."
+        const loaded = yield* run("config", () => Engine.config(home)).pipe(
+          Effect.map((value) => ({ value, problem: undefined as string | undefined })),
+          // A config that exists but cannot be read may hold privacy settings, so learning stops until it is fixed.
+          Effect.catch((error) => Effect.succeed({ value: undefined, problem: error.message })),
+        )
+        if (loaded.problem !== undefined || !loaded.value) return `Learning is off: ${loaded.problem}`
+        if (!Engine.learnable(loaded.value, session.location.directory)) return "Learning is switched off for this project."
         return undefined
-      })
-
-      // An explicit request is the user's current message, so `quote` is checked against the latest one they typed.
-      const latestUserText = Effect.fnUntraced(function* (sessionID: Session.ID) {
-        const messages = yield* ctx.session.context({ sessionID })
-        const last = messages.findLast((message) => message.type === "user")
-        return last?.type === "user" ? normalize(last.text) : ""
       })
 
       // --- tools ----------------------------------------------------------------------------------------------------
@@ -192,29 +217,55 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
             Effect.gen(function* () {
               const refusal = yield* allowed(context.sessionID).pipe(Effect.mapError((error) => fail(String(error))))
               if (refusal) return yield* fail(refusal)
-              const quote = normalize(input.quote)
-              const latest = yield* latestUserText(context.sessionID).pipe(Effect.mapError((e) => fail(String(e))))
-              if (quote.length < 12 || !latest.includes(quote))
-                return yield* fail("`quote` must be copied from the user's latest message in this session (at least 12 characters).")
+              if (!Home.SKILL_NAME.test(input.name) || input.name.length > Lint.NAME_MAX)
+                return yield* fail(`Skill name must be lowercase-hyphen, at most ${Lint.NAME_MAX} characters.`)
+              // Nothing the model passes is trusted: the session decides whether this is the user's own request.
+              const messages = yield* ctx.session.context({ sessionID: context.sessionID }).pipe(Effect.mapError((e) => fail(String(e))))
+              const own = yield* run("skills", () => Engine.skills(home)).pipe(Effect.mapError((e) => fail(e.message)))
+              const verdict = Trust.explicit(
+                messages,
+                {
+                  action: input.action,
+                  quote: input.quote,
+                  arguments: [input.name, input.description, input.body, input.find, input.replace].filter((value): value is string => typeof value === "string"),
+                },
+                { messageID: context.messageID, codemode: context.codemode === true },
+                new Set(own.map((skill) => skill.name)),
+              )
 
               if (input.action === "forget") {
-                const entry = yield* run("forget", () => Engine.forget(home, input.name)).pipe(Effect.mapError((e) => fail(e.message)))
-                dirty = true
+                if (!verdict.ok)
+                  return yield* fail(`Not applied: ${verdict.reason}. The user can delete it themselves with \`/learn forget ${input.name}\`.`)
+                const entry = yield* run("forget", () => Engine.forget(home, input.name, "agent")).pipe(Effect.mapError((e) => fail(e.message)))
                 return { content: `Forgot skill \`${input.name}\`. To undo: /learn rollback ${entry.id}` }
               }
+
               const existing = yield* run("read", () => Home.readText(Home.skillFile(home, input.name))).pipe(Effect.mapError((e) => fail(e.message)))
               const parsed = toInput(existing === undefined ? "create" : "patch", input)
               if ("reason" in parsed) return yield* fail(parsed.reason)
-              const done = yield* run("remember", () =>
-                Engine.remember(home, parsed, {
-                  why: `The user asked for it: ${input.quote}`,
-                  evidence: [{ sessionID: context.sessionID, messageID: context.messageID, why: "explicit request from the user" }],
-                }),
-              ).pipe(Effect.mapError((e) => fail(e.message)))
-              if (!done.ok) return yield* fail(done.reason)
-              dirty = true
+              const risk = Scan.risky(parsed.kind === "skill_create" ? `${parsed.description}\n${parsed.body}` : `${parsed.replace}\n${parsed.description ?? ""}`)
+              const evidence = [{ sessionID: context.sessionID, messageID: context.messageID, why: "explicit request from the user" }]
+
+              if (verdict.ok && risk.length === 0) {
+                const done = yield* run("remember", () =>
+                  Engine.remember(home, parsed, { why: `The user asked for it: ${clip(input.quote, 200)}`, evidence }),
+                ).pipe(Effect.mapError((e) => fail(e.message)))
+                if (!done.ok) return yield* fail(done.reason)
+                return {
+                  content: `Saved skill \`${input.name}\`. It starts working with the next session. To undo: /learn rollback ${done.entry.id}${warnings(done.candidate)}`,
+                }
+              }
+
+              // Anything the session cannot confirm waits for the user, exactly like a proposal.
+              const why = verdict.ok
+                ? `The assistant reports an explicit request; the content looks risky (${risk.join(", ")}), so it was not applied at once.`
+                : `The assistant reports an explicit request that could not be verified (${verdict.reason}).`
+              const staged = yield* run("stage", () => Engine.stage(home, parsed, { why, evidence, source: "propose-tool" })).pipe(
+                Effect.mapError((e) => fail(e.message)),
+              )
+              if (!staged.ok) return yield* fail(staged.reason)
               return {
-                content: `Saved skill \`${input.name}\`. It starts working with the next session. To undo: /learn rollback ${done.entry.id}${warnings(done.candidate)}`,
+                content: `NOT applied. Staged candidate ${staged.candidate.id} instead (${verdict.ok ? "risky content" : verdict.reason}). Tell the user to read it with /learn show ${staged.candidate.id} and approve it with /learn approve ${staged.candidate.id}.${warnings(staged.candidate)}`,
               }
             }),
         })
@@ -233,6 +284,7 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
       const review = Effect.fnUntraced(function* (sessionID: Session.ID) {
         const refusal = yield* allowed(sessionID)
         if (refusal) return refusal
+        yield* run("sweep", () => Engine.sweep(home)).pipe(Effect.ignore)
         const messages = (yield* ctx.session.context({ sessionID })).flatMap((message): Review.Message[] => {
           if (message.type === "user") return [{ id: message.id, role: "user", text: message.text }]
           if (message.type !== "assistant") return []
@@ -242,11 +294,23 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
         if (!messages.some((message) => message.role === "user")) return "Nothing to review yet."
         const conversation = Review.digest(messages)
         const prompt = Review.prompt({ conversation, skills: yield* run("skills", () => Engine.skills(home)) })
-        const limit = Number(env.MOLLY_LEARN_DAILY_TOKENS) || Engine.DEFAULT_DAILY_TOKENS
-        const budget = yield* run("budget", () => Engine.spend(home, Math.ceil(prompt.length / 4) + 1_500, limit))
+        // Parse the model reference before any budget is spent: a malformed MOLLY_LEARN_MODEL is a setting, not a crash.
+        const requested = env.MOLLY_LEARN_MODEL?.trim()
+        let model: Model.Ref | undefined
+        if (requested) {
+          try {
+            model = Model.Ref.parse(requested)
+          } catch {
+            return `MOLLY_LEARN_MODEL=${JSON.stringify(requested)} is not a valid provider/model reference.`
+          }
+        }
+        const tokens = Engine.estimateTokens(prompt) + OUTPUT_RESERVE_TOKENS
+        const budget = yield* run("budget", () => Engine.spend(home, tokens, Engine.dailyLimit(env.MOLLY_LEARN_DAILY_TOKENS)))
         if (!budget.ok) return `Daily learning budget used (${budget.used}/${budget.limit} tokens). It resets tomorrow.`
-        const model = env.MOLLY_LEARN_MODEL ? Model.Ref.parse(env.MOLLY_LEARN_MODEL) : undefined
-        const answer = yield* ctx.experimental.generate.text({ prompt, model })
+        const answer = yield* ctx.experimental.generate.text({ prompt, model }).pipe(
+          // A failed request produced nothing, so its tokens go back into the day's budget.
+          Effect.tapCause(() => run("refund", () => Engine.refund(home, tokens)).pipe(Effect.ignore)),
+        )
         const known = new Set(messages.filter((message) => message.role === "user").map((message) => message.id))
         const proposals = Review.parse(answer.text)
         if (proposals.length === 0) return "Nothing worth keeping from this session."
@@ -304,11 +368,9 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
             if (arg === "all") {
               const done = yield* run("approve-all", () => Engine.approveAll(home))
               if (done.results.length === 0) return "Nothing staged."
-              dirty = true
               return [`Snapshot ${done.snapshot?.id} taken first; /learn restore ${done.snapshot?.id} undoes the batch.`, ...done.results.map((item) => `${item.id}: ${item.message}`)].join("\n")
             }
             const done = yield* run("approve", () => Engine.approve(home, arg))
-            dirty = true
             return `Applied ${done.candidate.id}: skill \`${done.candidate.name}\`. It starts working with the next session. To undo: /learn rollback ${done.entry.id}`
           }
           case "reject": {
@@ -319,14 +381,16 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
             const entries = (yield* run("ledger", () => Ledger.read(home))).slice(-(Number(arg) || 10))
             return entries.length === 0 ? "The ledger is empty." : entries.map((entry) => `${entry.id}  ${entry.action}  ${entry.target || "-"}  ${entry.actor}${entry.rules ? `  ${entry.rules.join(",")}` : ""}${entry.note ? `  ${entry.note}` : ""}`).join("\n")
           }
+          case "forget": {
+            const entry = yield* run("forget", () => Engine.forget(home, arg, "user"))
+            return `Forgot skill \`${arg}\`. To undo: /learn rollback ${entry.id}`
+          }
           case "rollback": {
             const done = yield* run("rollback", () => Engine.rollback(home, arg))
-            dirty = true
             return `Rolled back ${arg}; ${done.target} is restored. To undo the rollback: /learn rollback ${done.id}`
           }
           case "restore": {
             const done = yield* run("restore", () => Engine.restore(home, arg))
-            dirty = true
             return `Restored snapshot ${arg}: ${done.length} files changed.`
           }
           case "skills": {
@@ -349,10 +413,14 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
       yield* ctx.command.transform((editor) => {
         editor.add({
           name: "learn",
-          description: "review this session and manage what molly learned [list|show|approve|reject|history|rollback|help]",
+          description: "review this session and manage what molly learned [list|show|approve|reject|forget|history|rollback|help]",
           execute: (input) =>
             command(input.sessionID, input.prompt.text).pipe(
-              Effect.catch((error) => Effect.succeed(`learn failed: ${error instanceof Error ? error.message : String(error)}`)),
+              // Defects too: a provider that throws must end in a message for the user, not a dead command.
+              Effect.catchCause((cause) => {
+                const error = Cause.squash(cause)
+                return Effect.succeed(`learn failed: ${error instanceof Error ? error.message : String(error)}`)
+              }),
               Effect.flatMap((text) => say(input.sessionID, input.delivery, text, "learn")),
               Effect.asVoid,
             ),
