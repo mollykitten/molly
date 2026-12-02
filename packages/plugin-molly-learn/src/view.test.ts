@@ -4,7 +4,6 @@ import os from "node:os"
 import path from "node:path"
 import { Engine } from "./engine.js"
 import { Home } from "./home.js"
-import { Lint } from "./lint.js"
 import { View } from "./view.js"
 
 const roots: string[] = []
@@ -56,6 +55,24 @@ describe("View.state", () => {
       ["second-skill", true],
       ["first-skill", false],
     ])
-    expect(Lint.parse("---\nname: x\ndescription: y\n---\n")?.data.description).toBe("y")
+  })
+
+  test("only the newest entry of a skill can be undone from the window", async () => {
+    const info = await home()
+    const made = await Engine.remember(info, create("one-skill"), { why: "asked", evidence: [] })
+    if (!made.ok) throw new Error("setup failed")
+    const patched = await Engine.remember(
+      info,
+      { kind: "skill_patch", name: "one-skill", find: "Do the thing.", replace: "Do the other thing." },
+      { why: "asked", evidence: [] },
+    )
+    if (!patched.ok) throw new Error("setup failed")
+
+    const rows = (await View.state(info, "ses_a")).today.filter((item) => item.name === "one-skill")
+
+    expect(rows.map((item) => [item.action, item.undoable])).toEqual([
+      ["patch", true],
+      ["create", false],
+    ])
   })
 })

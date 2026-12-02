@@ -10,7 +10,9 @@ export type PermissionLike = {
 }
 
 /** The two fields of a request's metadata the cards read: the agent's reason to leave the sandbox, and the judge flag. */
-const Metadata = Schema.Struct({ reason: Schema.optionalKey(Schema.String), judge: Schema.optionalKey(Schema.Boolean) })
+const Metadata = Schema.Struct({ reason: Schema.optionalKey(Schema.Unknown), judge: Schema.optionalKey(Schema.Unknown) })
+
+const isString = Schema.is(Schema.String)
 
 const decodeMetadata = Schema.decodeUnknownOption(Metadata)
 
@@ -37,7 +39,7 @@ export function approvalRequest(
     return {
       type: "sandbox-escape",
       command: request.resources[0] ?? fallback.subject,
-      agentReason: metadata.reason ?? "",
+      agentReason: isString(metadata.reason) ? metadata.reason : "",
       source: request.action,
     }
   }

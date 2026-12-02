@@ -1,5 +1,5 @@
 import { For, Show } from "solid-js"
-import { ApprovalRequestCard, type ApprovalDecision } from "@opencode/ui/approval-card"
+import { ApprovalRequestCard, type ApprovalDecision, type ApprovalRequest } from "@opencode/ui/approval-card"
 import { Icon } from "@opencode/ui/icon"
 import { StateMark, type StateMarkName } from "@opencode/ui/state-mark"
 import type en from "./i18n/en"
@@ -64,7 +64,7 @@ export function InspectorView(props: {
   onRunChecks?: () => void
   /** Rolls back one ledger entry of the learner. */
   onUndo?: (entry: string) => void
-  onDecide?: (index: number, decision: ApprovalDecision) => void
+  onDecide?: (request: ApprovalRequest, decision: ApprovalDecision) => void
 }) {
   return (
     <div data-component="quiet-inspector">
@@ -75,8 +75,8 @@ export function InspectorView(props: {
             <span data-slot="inspector-count">{props.chrome.waiting?.length}</span>
           </div>
           <For each={props.chrome.waiting}>
-            {(request, index) => (
-              <ApprovalRequestCard request={request} onDecide={(decision) => props.onDecide?.(index(), decision)} />
+            {(request) => (
+              <ApprovalRequestCard request={request} onDecide={(decision) => props.onDecide?.(request, decision)} />
             )}
           </For>
         </section>

@@ -7,6 +7,8 @@ const working: TraceMessage = { type: "assistant" }
 
 const finished: TraceMessage = { type: "assistant", finish: "stop" }
 
+const step: TraceMessage = { type: "assistant", finish: "tool-calls" }
+
 const steer = (round: number): TraceMessage => ({ type: "synthetic", metadata: { source: "judge", round } })
 
 const parked: TraceMessage = { type: "synthetic", metadata: { source: "judge", round: 3, parked: true } }
@@ -27,6 +29,7 @@ describe("judgeStatus", () => {
   test("a round shows while the worker is on what the judge sent back", () => {
     expect(judgeStatus([user, finished, steer(1)])).toEqual({ state: "round", round: 1 })
     expect(judgeStatus([user, finished, steer(2), working])).toEqual({ state: "round", round: 2 })
+    expect(judgeStatus([user, finished, steer(2), step, step])).toEqual({ state: "round", round: 2 })
   })
 
   test("a finished turn after a round leaves no claim, because a pass is silent", () => {

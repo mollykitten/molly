@@ -5,7 +5,7 @@ import { Sandbox } from "@opencode/plugin-molly-sandbox/rpc"
 import { Team } from "@opencode/plugin-team/rpc"
 import { Command, createKeyed, createLatest, Panel, Slot, Style, type MountedSession, type Plugin } from "@opencode/plugin/gui"
 import { Changes } from "@opencode/plugin/gui/review"
-import type { ApprovalDecision } from "@opencode/ui/approval-card"
+import type { ApprovalDecision, ApprovalRequest } from "@opencode/ui/approval-card"
 import styles from "./inspector.css?inline"
 import { sampleChrome } from "./mock"
 import type { SessionChrome, TeamRow } from "./model"
@@ -58,13 +58,17 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     const state = createLatest(
       () => ({ server: session().server, directory: session().directory, sessionID: session().id, changes: teamChanges() }),
       (key, signal) =>
-        key.server.client.rpc(Team.Definition).state({ sessionID: key.sessionID }, { location: { directory: key.directory }, signal }),
+        key.server.client
+          .rpc(Team.Definition)
+          .state({ sessionID: key.sessionID }, { location: { directory: key.directory }, signal })
+          .then((value) => ({ sessionID: key.sessionID, value })),
     )
 
+    // A failed read, or the last answer for another session, is no answer: nothing is shown rather than something stale.
     return createMemo(() => {
       const latest = state.latest
 
-      return latest ? teamRows(latest) : []
+      return latest && !state.error && latest.sessionID === session().id ? teamRows(latest.value) : []
     })
   }
 
@@ -73,13 +77,16 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     const state = createLatest(
       () => ({ server: session().server, directory: session().directory, sessionID: session().id, changes: learnChanges() }),
       (key, signal) =>
-        key.server.client.rpc(Learn.Definition).state({ sessionID: key.sessionID }, { location: { directory: key.directory }, signal }),
+        key.server.client
+          .rpc(Learn.Definition)
+          .state({ sessionID: key.sessionID }, { location: { directory: key.directory }, signal })
+          .then((value) => ({ sessionID: key.sessionID, value })),
     )
 
     return createMemo(() => {
       const latest = state.latest
 
-      return latest ? learnChrome(latest, (key) => ctx.t(key)) : undefined
+      return latest && !state.error && latest.sessionID === session().id ? learnChrome(latest.value, (key) => ctx.t(key)) : undefined
     })
   }
 
@@ -116,8 +123,9 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     const learn = useLearn(() => props.session)
 
     // A refusal (a locked skill, a candidate that changed) leaves the card where it is; the server already says why.
-    const decide = (index: number, decision: ApprovalDecision) => {
-      const id = learn()?.ids[index]
+    const decide = (request: ApprovalRequest, decision: ApprovalDecision) => {
+      // The sample cards are not candidates; a click on one decides nothing.
+      const id = !mock() && request.type === "learn" ? request.ref : undefined
 
       if (!id) return
 
@@ -168,7 +176,10 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     const sandbox = createLatest(
       () => ({ server: props.session.server, directory: props.session.directory, sessionID: props.session.id, tick: tick() }),
       (key, signal) =>
-        key.server.client.rpc(Sandbox.Definition).status({ sessionID: key.sessionID }, { location: { directory: key.directory }, signal }),
+        key.server.client
+          .rpc(Sandbox.Definition)
+          .status({ sessionID: key.sessionID }, { location: { directory: key.directory }, signal })
+          .then((value) => ({ sessionID: key.sessionID, value })),
     )
 
     const header = createMemo(
@@ -178,7 +189,8 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
         const real: { -readonly [Key in keyof SessionChrome]: SessionChrome[Key] } = {}
         const latest = sandbox.latest
 
-        if (latest) real.sandbox = latest.mode === "off" ? "off" : "on"
+        // A failed read, or an answer for another session, shows nothing: an indicator of safety must not go stale.
+        if (latest && !sandbox.error && latest.sessionID === props.session.id) real.sandbox = latest.value.mode === "off" ? "off" : "on"
 
         const checks = judgeStatus(props.session.server.data.session.message.list(props.session.id))
 

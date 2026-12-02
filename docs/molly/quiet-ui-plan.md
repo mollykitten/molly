@@ -195,6 +195,19 @@ From `docs/molly/ux-map.md` on `molly-ux-map` and canvas v34:
 The learn and sandbox RPCs are new files in `packages/plugin-molly-learn` and `packages/plugins/molly-sandbox` (their
 own branches' packages) plus a `./rpc` export; `bun.lock` gained the `gui-plugins` workspace dependencies.
 
+Known gaps of the real wiring, found in review and left for the owners of those packages:
+
+- A command whose upstream permission is already `ask` skips the classifier's message, so it shows as a plain
+  permission card without the reason (`molly-sandbox` `engine.ts`).
+- `Engine.approve` checks the candidate's state outside the tree lock; two clicks, or a click and `/learn`, can race.
+- The sandbox status is the mode of the session's agent: a subagent with its own override, a non-macOS host and remote
+  machines are not reflected.
+- `decide` and `undo` are HTTP RPCs behind the server password. If a sandboxed command can read that password (see
+  `sandbox.md`, known gaps), it could approve its own staged candidate, as it can already reply to a permission.
+- The card's `[molly-sandbox]` prefix is a string shared by convention between `molly-sandbox` and the app.
+- Undo in Learned today rolls back to before that entry and drops later changes to the same skill, so only the
+  newest entry of a skill offers it.
+
 Still sample-only (development flag), because the backend has no data to give:
 
 - **Judge: Accept as done, Send back, Open checks, the check rows and "Checks passed".** The judge keeps its verdict

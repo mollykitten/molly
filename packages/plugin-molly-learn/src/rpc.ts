@@ -10,6 +10,8 @@ export const Candidate = Schema.Struct({
   kind: Schema.Literals(["create", "patch"]),
   /** The skill's one-line description from the SKILL.md the candidate would write. */
   summary: Schema.String,
+  /** The whole SKILL.md the candidate would write: what the user is asked to accept. */
+  content: Schema.String,
   /** The general lesson, in the proposer's words. */
   why: Schema.String,
   /** Who wrote the text: the session review, or the assistant (a proposal or an explicit request it could not confirm). */

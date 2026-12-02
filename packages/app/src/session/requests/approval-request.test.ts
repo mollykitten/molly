@@ -35,4 +35,12 @@ describe("approvalRequest", () => {
       message: "plain",
     })
   })
+
+  test("metadata of the wrong shape is ignored, not fatal", () => {
+    expect(approvalRequest({ action: "sandbox.escape", resources: ["ls"], metadata: { reason: 5, judge: "yes" } }, fallback)).toMatchObject({
+      type: "sandbox-escape",
+      agentReason: "",
+    })
+    expect(approvalRequest({ action: "bash", resources: [], metadata: "nope" }, fallback)).toMatchObject({ type: "permission", source: "bash" })
+  })
 })

@@ -371,6 +371,7 @@ const source = {
   "ui.approval.reason.escape": "Runs once, outside the sandbox, within 10 minutes. The rules still apply.",
   "ui.approval.reason.learn": "From: {{from}}. It becomes a skill from the next session.",
   "ui.approval.reason.brain": "The advisor only answers the brain. This question is the brain's.",
+  "ui.approval.showText": "Show the full text",
   "ui.approval.flags": "Flagged: {{flags}}. Read it before you remember it.",
   "ui.approval.agentSays": "The agent says: {{reason}}",
   "ui.approval.action.always": "Always for {{scope}}",

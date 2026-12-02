@@ -39,7 +39,8 @@ export function judgeStatus(messages: readonly TraceMessage[]): SessionChrome["c
 
   if (latest.value.parked) return { state: "needs-you" }
 
-  if (after.some((message) => message.type === "assistant" && message.finish !== undefined)) return undefined
+  // A step that ends in tool calls is the worker still working; only a step that stops, fails or hits a limit ends the turn.
+  if (after.some((message) => message.type === "assistant" && message.finish !== undefined && message.finish !== "tool-calls")) return undefined
 
   const round = latest.value.round
 

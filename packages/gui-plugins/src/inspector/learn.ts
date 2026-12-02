@@ -8,12 +8,12 @@ const FROM = { review: "learned.from.review", assistant: "learned.from.assistant
 /**
  * The learner's data as the parts of the session chrome it fills: staged candidates wait for the user as approval
  * cards (Remember applies, Forget discards), and today's changes to the skills are the Learned today section.
- * `ids` maps a card's position back to its candidate, so a decision reaches the right one.
+ * Each card carries its candidate's id in `ref`, so a decision reaches the card's own candidate whatever the order.
  */
 export function learnChrome(
   state: Learn.State,
   from: (key: (typeof FROM)[keyof typeof FROM]) => string,
-): Pick<SessionChrome, "learned"> & { waiting: ApprovalRequest[]; ids: string[] } {
+): Pick<SessionChrome, "learned"> & { waiting: ApprovalRequest[] } {
   return {
     waiting: state.staged.map((candidate) => ({
       type: "learn",
@@ -21,8 +21,9 @@ export function learnChrome(
       summary: candidate.summary || candidate.why,
       from: from(FROM[candidate.source]),
       flags: candidate.flags,
+      detail: candidate.content,
+      ref: candidate.id,
     })),
-    ids: state.staged.map((candidate) => candidate.id),
     learned: state.today.map((item) => ({
       entry: item.entry,
       name: item.name,

@@ -90,6 +90,10 @@ export type ApprovalRequest =
       flags?: readonly string[]
       /** The learner can edit a candidate before it applies. Without that, Edit is not offered. */
       editable?: boolean
+      /** The full text of the skill, shown on request, so what is remembered can be read first. */
+      detail?: string
+      /** What the host maps the card back to, such as a candidate id; the card never reads it. */
+      ref?: string
     }
   | { type: "judge"; checks: readonly ApprovalCheck[]; reason: string }
   | { type: "brain"; question: string; context: string; source: string; answers: readonly [string, string] }
@@ -241,6 +245,12 @@ export function ApprovalRequestCard(props: {
             <div data-slot="approval-skill">
               <span data-slot="approval-skill-name">{item().name}</span>
               <div data-slot="approval-note">{item().summary}</div>
+              <Show when={item().detail}>
+                <details data-slot="approval-detail">
+                  <summary>{i18n.t("ui.approval.showText")}</summary>
+                  <pre>{item().detail}</pre>
+                </details>
+              </Show>
               <Show when={item().flags?.length}>
                 <div data-slot="approval-note" data-tone="warn">
                   {i18n.t("ui.approval.flags", { flags: item().flags?.join(", ") ?? "" })}

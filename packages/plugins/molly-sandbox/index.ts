@@ -22,19 +22,6 @@ export default Plugin.define({
       },
     })
 
-    // Read only: the window shows how this session's shell commands run. Nothing here changes the mode.
-    await ctx.rpc.register(Sandbox.Definition, {
-      status: async (input, call) => {
-        try {
-          const session = await ctx.session.get({ sessionID: input.sessionID })
-
-          return engine.status(session.agent)
-        } catch (error) {
-          return call.error("notFound", String(error), {})
-        }
-      },
-    })
-
     for (const warning of engine.startupWarnings()) console.warn(`[molly-sandbox] ${warning}`)
 
     await ctx.tool.hook("execute.before", (event) => {
@@ -83,6 +70,24 @@ export default Plugin.define({
         },
       })
     })
+
+    // Read only: the window shows how this session's shell commands run. Nothing here changes the mode. This goes last
+    // and cannot fail the plugin: a host that refuses it must not take the hooks above down with it.
+    try {
+      await ctx.rpc.register(Sandbox.Definition, {
+        status: async (input, call) => {
+          try {
+            const session = await ctx.session.get({ sessionID: input.sessionID })
+
+            return engine.status(session.agent)
+          } catch (error) {
+            return call.error("notFound", String(error), {})
+          }
+        },
+      })
+    } catch (error) {
+      console.warn(`[molly-sandbox] the status RPC is unavailable: ${String(error)}`)
+    }
   },
 })
 
