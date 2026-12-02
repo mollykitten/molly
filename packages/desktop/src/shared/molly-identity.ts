@@ -16,6 +16,8 @@ export const MOLLY_IDENTITY = {
   scheme: "molly",
   /** Name shown by the OS for the protocol registration. */
   protocolName: "Molly",
+  /** The directory name under the XDG roots for the server's data, config, cache and state. OpenCode's is `opencode`. */
+  directoryName: "molly",
   /** Molly has no update feed. The packaged app neither ships `app-update.yml` nor lets the bundled CLI check upstream. */
   autoUpdate: false,
   /**
@@ -43,20 +45,26 @@ export function mollyProductName(channel: MollyChannel) {
 }
 
 /**
- * Where the packaged app's server keeps its data, config, cache and registration file: one `xdg` directory inside
- * the app's own user data. The server (the bundled `opencode` binary) resolves its directories from these variables,
- * and without them it would use `~/.local/share/opencode` and friends, which an installed OpenCode.app shares, and
- * would adopt (and replace) that app's running background service through the registration file in the state dir.
+ * What the packaged app sets for itself and the server it starts. `OPENCODE_DIR_NAME` makes the server (and the client
+ * code in the main process) use `molly` directories under the user's own XDG roots (`~/.local/share/molly`,
+ * `~/.config/molly`, `~/.local/state/molly`, `~/.cache/molly`). Without it the server would use `opencode`, which an
+ * installed OpenCode.app shares, and would adopt (and replace) that app's running background service through the
+ * registration file in the state directory. The XDG variables themselves are not touched, so shells, `gh` and git in
+ * the app see the user's real configuration.
  */
-export function mollyServiceEnv(userData: string, join: (...parts: string[]) => string) {
-  const root = join(userData, "xdg")
-
+export function mollyServiceEnv() {
   return {
-    XDG_DATA_HOME: join(root, "data"),
-    XDG_CONFIG_HOME: join(root, "config"),
-    XDG_CACHE_HOME: join(root, "cache"),
-    XDG_STATE_HOME: join(root, "state"),
+    OPENCODE_DIR_NAME: MOLLY_IDENTITY.directoryName,
     // The bundled CLI would check upstream's release feed. Molly updates by being rebuilt.
     OPENCODE_DISABLE_AUTOUPDATE: "1",
   } as const
+}
+
+/** The server's config directory, by the same rule as `roots()` in `packages/util/src/global-roots.ts`. */
+export function mollyConfigDir(
+  env: Record<string, string | undefined>,
+  home: string,
+  join: (...parts: string[]) => string,
+) {
+  return join(env.XDG_CONFIG_HOME || join(home, ".config"), MOLLY_IDENTITY.directoryName)
 }

@@ -155,7 +155,7 @@ function serviceFile(path: Path.Path, reuse: boolean) {
   return process.env.OPENCODE_DESKTOP_SERVER_CHANNEL === "local"
     ? path.join(
         process.env.XDG_STATE_HOME ?? path.join(app.getPath("home"), ".local", "state"),
-        "opencode",
+        process.env.OPENCODE_DIR_NAME || "opencode",
         "service-local.json",
       )
     : undefined

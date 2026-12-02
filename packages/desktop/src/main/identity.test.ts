@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import path from "node:path"
 import { isCollidingDevShortcut, resolveIdentity } from "./identity"
-import { MOLLY_IDENTITY, mollyServiceEnv } from "../shared/molly-identity"
+import { MOLLY_IDENTITY, mollyConfigDir, mollyServiceEnv } from "../shared/molly-identity"
 
 test.each([
   {
@@ -95,15 +95,18 @@ test("molly never claims an OpenCode bundle id, user data directory or protocol"
   expect(MOLLY_IDENTITY.autoUpdate).toBe(false)
 })
 
-test("the packaged server's directories all sit inside the app's own user data", () => {
-  const userData = "/Users/me/Library/Application Support/ai.molly.desktop"
-  const env = mollyServiceEnv(userData, path.join)
+test("the packaged server gets its own directory name and leaves the user's XDG variables alone", () => {
+  const env: Record<string, string> = mollyServiceEnv()
 
-  for (const key of ["XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"] as const)
-    expect(env[key].startsWith(`${userData}/`)).toBe(true)
-
-  expect(new Set([env.XDG_DATA_HOME, env.XDG_CONFIG_HOME, env.XDG_CACHE_HOME, env.XDG_STATE_HOME]).size).toBe(4)
+  expect(env.OPENCODE_DIR_NAME).toBe("molly")
   expect(env.OPENCODE_DISABLE_AUTOUPDATE).toBe("1")
+  expect(Object.keys(env).filter((key) => key.startsWith("XDG_"))).toEqual([])
+})
+
+test("the config directory follows the user's XDG_CONFIG_HOME, as the server's does", () => {
+  expect(mollyConfigDir({}, "/Users/me", path.join)).toBe("/Users/me/.config/molly")
+  expect(mollyConfigDir({ XDG_CONFIG_HOME: "/custom" }, "/Users/me", path.join)).toBe("/custom/molly")
+  expect(mollyConfigDir({ XDG_CONFIG_HOME: "" }, "/Users/me", path.join)).toBe("/Users/me/.config/molly")
 })
 
 test("the managed service never shares OpenCode's port", () => {
