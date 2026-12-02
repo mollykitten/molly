@@ -49,14 +49,14 @@
 }
 
 /* The composer card of the start screen: radius 20, three rows of 16px text, a 40px accent send button. */
-[data-component="new-session"] [data-component="composer"] {
+html[data-theme="quiet"] [data-component="new-session"] [data-component="composer"] {
   border-radius: 20px;
   border: 1px solid var(--v2-quiet-line, var(--v2-border-border-base));
   background: var(--v2-background-bg-layer-01);
   box-shadow: var(--v2-quiet-lift, var(--v2-elevation-raised));
 }
 
-[data-component="new-session"] [data-component="composer-scroll"] {
+html[data-theme="quiet"] [data-component="new-session"] [data-component="composer-scroll"] {
   min-height: 84px;
 
   :is([data-component="composer-editor"], .pointer-events-none) {
@@ -65,7 +65,7 @@
   }
 }
 
-[data-component="new-session"] [data-slot="composer-actions"] [data-component="icon-button-v2"] {
+html[data-theme="quiet"] [data-component="new-session"] [data-slot="composer-actions"] [data-component="icon-button-v2"] {
   width: 40px;
   height: 40px;
   padding: 10px;

@@ -39,6 +39,7 @@ import {
 } from "./workspace/checkout-machine"
 import { BaseBranchPicker } from "./workspace/selector"
 import { NewSessionBrickBreaker } from "./brick-breaker"
+import { useTheme } from "@opencode/ui/theme/context"
 import { PluginSlot } from "@/runtime/plugin/render"
 import { QuietHero } from "./quiet/hero"
 import { QuietStatusLine } from "./quiet/status-line"
@@ -56,9 +57,6 @@ export const WorkspaceOnboardingSchema = Persistence.struct({
   used: Schema.Boolean,
 })
 
-// molly: shows the Quiet hero in place of the upstream wordmark.
-const QUIET_START = true
-
 export function NewSessionView(props: {
   composer: ComposerModel
   project: PromptProjectController
@@ -72,6 +70,9 @@ export function NewSessionView(props: {
   )
 
   const settings = useSettings()
+  // molly: the Quiet theme shows the hero in place of the upstream wordmark; other themes keep upstream's start screen.
+  const theme = useTheme()
+  const quiet = () => theme.themeId() === "quiet"
 
   const [wordmark, setWordmark] = createSignal(createWordmarkState(false))
   const [logo, setLogo] = createSignal<HTMLDivElement>()
@@ -110,15 +111,15 @@ export function NewSessionView(props: {
         <div
           class="absolute flex justify-center px-6"
           classList={{
-            "inset-x-0 top-[25.375%]": !QUIET_START,
-            "inset-0 items-center pb-10": QUIET_START,
+            "inset-x-0 top-[25.375%]": !quiet(),
+            "inset-0 items-center pb-10": quiet(),
           }}
         >
           <div class={NEW_SESSION_CONTENT_WIDTH}>
             {/* molly: the Quiet start screen replaces the upstream wordmark. It stays wired, so the pin board and the
                 game below still work if the wordmark comes back. */}
             <Show
-              when={!QUIET_START}
+              when={!quiet()}
               fallback={<QuietHero />}
             >
               <NewSessionWordmark
@@ -150,7 +151,9 @@ export function NewSessionView(props: {
               <Show when={props.project.empty()}>
                 <PromptProjectAddButton controller={props.project} />
               </Show>
-              <QuietStatusLine />
+              <Show when={quiet()}>
+                <QuietStatusLine />
+              </Show>
             </div>
           </div>
         </div>
