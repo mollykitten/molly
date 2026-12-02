@@ -5,12 +5,30 @@ the `design_*` tools; the Design panel (`packages/gui-plugins/src/design`) shows
 
 - `src/index.ts`: the built-in server plugin. Registers the `design_*` tools, the check after `write`/`edit`, the
   `molly.design` RPC and the `molly-design` skill.
-- `src/rpc.ts`: the RPC the panel calls (`state`) and follows (`opened`).
+- `src/agent.ts`: the `design` agent (a primary agent called Design). Its text is `instructions`, added to the base prompt,
+  never a `system` prompt. Its rules close everything except reading, the skill, the `design_*` tools and `edit` under
+  `.molly/design/` and `design/`; the shell and helpers are denied, and a guard puts the rules back after a global `allow`.
+- `src/rpc.ts`: the RPC the panel calls (`state`, `comments`, `send`, `remove`) and follows (`opened`, `comments`).
 - `canvas/`: the canvas engine in plain JS (format validator, design linter, live server, viewer). See PROVENANCE.md.
 - `skill/`: the skill and the pages `design_reference` serves.
 
 A project's canvas lives in `.molly/design/` of the workspace: `canvas.json`, the artboards, assets and a `.state/` folder
 (comments, render reports) that is git-ignored.
+
+## Comments
+
+The viewer's "Send to agent" does not talk to the model. The plugin turns each comment into a note (`composerNote` in
+`canvas/src/agent-text.js`: a fixed sentence around one `<canvas-comment>` JSON block with the id, the canvas and the
+element, and the user's words with angle brackets replaced), publishes it as the `comments` event, and the window attaches
+it to the chat composer as a chip. The user sends it; the `prompt` hook then marks the comment as sent. The agent answers
+with `design_resolve` and the reply shows in the comment thread. Automatic sending is a window setting, off by default.
+
+## Live check
+
+```bash
+bun script/integration.ts     # BIN=<built opencode>: the Design agent against a scripted model, 13 checks
+bun script/demo-model.ts <dir> # a scripted model and a seeded home, to look at Design in the desktop app
+```
 
 ```bash
 bun run test        # canvas engine tests
