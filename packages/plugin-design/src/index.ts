@@ -50,12 +50,32 @@ export default Plugin.define({
         })
         .pipe(Effect.orDie)
 
+      /** The session that started each canvas, so a comment's chip goes where the agent works. */
+      const sessions = new Map<string, string>()
       const instance = createInstance({
         directory,
         assets: Assets.all(),
         log: (text: string) => void Effect.runFork(Effect.logWarning(`[molly-design] ${text}`)),
+        // The viewer's "Send to agent" becomes note chips in the chat composer; the user sends them. The comments count as
+        // sent when a prompt carrying them goes out (see the `prompt` hook below), not when the chips are attached.
+        deliver: async (comments: unknown[], info: { canvasId: string; root: string; title: string }) => {
+          const notes = instance.notes(comments, info)
+          if (notes.length === 0) return { delivered: false, reason: "nothing the chat can take" }
+          const sessionID = sessions.get(info.root)
+          await Effect.runPromise(
+            rpc.events
+              .emit("comments", {
+                directory,
+                ...(sessionID ? { sessionID } : {}),
+                notes: notes.map((note) => ({ commentID: note.id, label: note.label, subject: note.subject, comment: note.comment })),
+              })
+              .pipe(Effect.ignore),
+          )
+          return { delivered: false, queued: true, reason: "added to the message in the chat" }
+        },
         // The panel opens and re-points itself when the agent starts a canvas.
-        onCanvas: (_root: string, info: { sessionID?: string }) => {
+        onCanvas: (root: string, info: { sessionID?: string }) => {
+          if (info.sessionID) sessions.set(root, info.sessionID)
           void Effect.runPromise(
             rpc.events
               .emit("opened", { directory, ...(info.sessionID ? { sessionID: info.sessionID } : {}) })
@@ -125,6 +145,11 @@ export default Plugin.define({
           })
         }
       })
+
+      // A prompt that carries a comment's note block is the moment the comment counts as sent.
+      yield* ctx.session.hook("prompt", (event) =>
+        Effect.sync(() => void instance.markSentFromPrompt(event.prompt.text)).pipe(Effect.ignore),
+      )
 
       // After a write or edit that touched a canvas file, append the check result to the tool's output.
       yield* ctx.tool.hook("execute.after", (event) =>

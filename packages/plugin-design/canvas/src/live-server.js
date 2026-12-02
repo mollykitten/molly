@@ -342,7 +342,10 @@ export function createLiveServer(options = {}) {
     } finally {
       for (const c of batch) inFlight.delete(key(c));
     }
-    if (result?.delivered === false) return { delivered: false, reason: result.reason ?? 'not delivered' };
+    if (result?.delivered === false) {
+      // queued: the host put them in the user's own message; they count as sent when that message goes out
+      return { delivered: false, ...(result.queued === true ? { queued: true } : {}), reason: result.reason ?? 'not delivered' };
+    }
     const unconfirmed = result?.unconfirmed === true;
     markSent(entry.root, batch, { unconfirmed });
     commentsChanged(entry);

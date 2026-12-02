@@ -14,9 +14,20 @@ export const State = Schema.Struct({
 }).annotate({ identifier: "Design.State" })
 export type State = typeof State.Type
 
+/** One comment the user sent from the viewer, as the chat composer takes it: a note chip (see `composerNote` in the canvas). */
+export const Note = Schema.Struct({
+  commentID: Schema.String,
+  label: Schema.String,
+  subject: Schema.String,
+  comment: Schema.String,
+}).annotate({ identifier: "Design.Note" })
+export type Note = typeof Note.Type
+
 /**
  * The Design plugin's RPC. The window reads the panel's `state` for a project directory and follows `opened`, which
- * the plugin publishes when the agent starts or takes over a canvas, so the panel can open and re-point itself.
+ * the plugin publishes when the agent starts or takes over a canvas, so the panel can open and re-point itself. The
+ * viewer's "Send to agent" arrives as `comments`: the window puts each one in the chat composer as a note chip, and the
+ * user sends it.
  * The schemas are Standard Schemas too, so Promise clients can call it.
  */
 export const Definition = Rpc.define({
@@ -28,6 +39,15 @@ export const Definition = Rpc.define({
     },
   },
   events: {
+    comments: {
+      schema: Schema.toStandardSchemaV1(
+        Schema.Struct({
+          directory: Schema.String,
+          sessionID: Schema.optionalKey(Schema.String),
+          notes: Schema.Array(Note),
+        }),
+      ),
+    },
     opened: {
       schema: Schema.toStandardSchemaV1(
         Schema.Struct({ directory: Schema.String, sessionID: Schema.optionalKey(Schema.String) }),

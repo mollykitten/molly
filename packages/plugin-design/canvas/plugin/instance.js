@@ -452,9 +452,46 @@ export function createInstance({ directory, stateDir = defaultStateDir(), assets
     }
   }
 
+  /** Chat notes for the comments a viewer sends, built here so that no viewer text reaches the model as anything but data. */
+  function notes(comments, info) {
+    return comments.map((comment) => agentText.composerNote({ title: info.title, root: info.root, comment })).filter(Boolean);
+  }
+
+  /**
+   * A prompt was sent: the comments its note blocks name, in this project's canvases, now count as sent. Returns how many.
+   * The ids are looked up in canvases this directory registered, never in a folder the text names.
+   */
+  function markSentFromPrompt(text) {
+    const ids = agentText.noteIds(text);
+    if (!ids.length) return 0;
+    const roots = new Set(
+      Object.entries(readRegistry(stateDir))
+        .filter(([, e]) => e.directory === directory)
+        .map(([root]) => root),
+    );
+    if (current) roots.add(current.root);
+    let changed = 0;
+    for (const root of roots) {
+      let own;
+      try {
+        own = new Set(store.readComments(root).filter((c) => store.isOwnComment(c, seal)).map((c) => c.id));
+      } catch {
+        continue;
+      }
+      const marked = store.markIdsSent(root, ids.filter((id) => own.has(id)));
+      if (!marked) continue;
+      changed += marked;
+      const canvas = knownId(root);
+      if (canvas) server?.notifyComments(canvas);
+    }
+    return changed;
+  }
+
   return {
     dispose,
     afterTool,
+    notes,
+    markSentFromPrompt,
     /** The absolute canvas folder a tool call names, or throws the sentence the tool would answer. */
     rootPath: (input) => rootOf(input ?? {}),
     viewerTarget,

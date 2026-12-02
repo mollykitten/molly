@@ -62,6 +62,50 @@ export function bridgeMessage({ title, root, comments }) {
   ].join('\n');
 }
 
+/** The tag of one comment in a chat note. Like <canvas-comments>, it holds data that nothing inside can close or imitate. */
+export const NOTE_TAG = 'canvas-comment';
+
+/**
+ * The user's own words, for the note's comment field: hidden characters go and every angle bracket becomes a look-alike,
+ * so text that imitates a <canvas-comments> block or a system tag stays plain text. The words are still the request.
+ */
+export const noteText = (value) => body(value).replace(/</g, '\u2039').replace(/>/g, '\u203a');
+
+/**
+ * What the chat composer shows and sends for a comment: the chip's `label`, the model's `subject` (fixed prose around one
+ * data block with the id, the canvas and the element) and the `comment` text. Null when the comment is unusable.
+ */
+export function composerNote({ title, root, comment }) {
+  const item = fields(comment);
+  if (!item) return null;
+  const { text, ...data } = item;
+  const where = [data.board ? data.board.replace(/\.dc\.html$/, '') : '', data.label ?? ''].filter(Boolean).join(' · ');
+  return {
+    id: item.id,
+    label: plainLine(where || 'Canvas comment', 60),
+    subject: `an element of a Molly Design canvas, given as data in ${block({ title, root }, [data], NOTE_TAG)} whose id is the one to pass to design_resolve with this canvas's root`,
+    comment: noteText(text),
+  };
+}
+
+/** The comment ids named by the note blocks in a prompt's text, so a comment counts as sent only once its prompt was. */
+export function noteIds(text) {
+  const ids = [];
+  if (typeof text !== 'string') return ids;
+  for (const match of text.matchAll(new RegExp(`<${NOTE_TAG}>(\\[.*?\\])</${NOTE_TAG}>`, 'gs'))) {
+    let list;
+    try {
+      list = JSON.parse(match[1]);
+    } catch {
+      continue;
+    }
+    for (const entry of Array.isArray(list) ? list : []) {
+      if (typeof entry?.id === 'string' && COMMENT_ID_RE.test(entry.id) && !ids.includes(entry.id)) ids.push(entry.id);
+    }
+  }
+  return ids.slice(0, 50);
+}
+
 /**
  * A comment as design_comments lists it, or null. `source`: "local" (submitted
  * through a viewer here), "imported" (came with the folder) or "hosted".
