@@ -17,7 +17,7 @@ const out = await page.evaluate(
       const r = el.getBoundingClientRect()
       const cs = getComputedStyle(el)
       const id = [el.tagName.toLowerCase(), el.getAttribute("data-quiet") && `[q=${el.getAttribute("data-quiet")}]`, el.getAttribute("data-component") && `[c=${el.getAttribute("data-component")}]`, el.getAttribute("data-slot") && `[s=${el.getAttribute("data-slot")}]`, el.getAttribute("data-action") && `[a=${el.getAttribute("data-action")}]`, (el.className && typeof el.className === "string") ? "." + el.className.split(/\s+/).slice(0, 4).join(".") : ""].filter(Boolean).join("")
-      lines.push(`${"  ".repeat(d)}${id} ${Math.round(r.x * 10) / 10},${Math.round(r.y * 10) / 10} ${Math.round(r.width * 10) / 10}x${Math.round(r.height * 10) / 10} pad=${cs.padding} font=${cs.fontSize}/${cs.lineHeight} ${cs.fontWeight} gap=${cs.gap}${el.children.length === 0 ? " “" + (el.textContent || "").slice(0, 30) + "”" : ""}`)
+      lines.push(`${"  ".repeat(d)}${id} ${Math.round(r.x * 10) / 10},${Math.round(r.y * 10) / 10} ${Math.round(r.width * 10) / 10}x${Math.round(r.height * 10) / 10} pad=${cs.padding} font=${cs.fontSize}/${cs.lineHeight} ${cs.fontWeight} gap=${cs.gap} ls=${cs.letterSpacing} ff=${cs.fontFamily.slice(0, 14)} fv=${cs.fontVariationSettings}/${cs.fontFeatureSettings}/${cs.fontKerning}/${cs.textRendering}${el.children.length === 0 ? " “" + (el.textContent || "").slice(0, 30) + "”" : ""}`)
       if (d < depth) for (const c of el.children) walk(c, d + 1)
     }
     const el = document.querySelector(selector)

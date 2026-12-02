@@ -104,6 +104,9 @@
   line-height: 1.55;
   font-weight: 400;
   letter-spacing: normal;
+  /* The mockups use the static text cut of Inter; the app's variable font would pick a narrower one at large sizes. */
+  font-optical-sizing: none;
+  text-rendering: auto;
   -webkit-font-smoothing: auto;
 }
 
@@ -119,10 +122,6 @@
 
 .q-root a:hover {
   color: var(--link-h);
-}
-
-.q-root button {
-  font-family: inherit;
 }
 
 .q-root .q-sr {

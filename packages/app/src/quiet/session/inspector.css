@@ -1,0 +1,208 @@
+/* The inspector of screen 07 (QuietInspector.dc.html): radius 18, 20px between sections. */
+
+.q-inspector {
+  flex: 0 0 340.52px;
+  width: 340.52px;
+  align-self: stretch;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 4px 12px 12px 0;
+  padding: 22px 20px;
+  border-radius: 18px;
+  background: var(--panel-2);
+  border: 1px solid var(--line-3);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.q-inspector .q-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: none;
+}
+
+.q-inspector h2 {
+  margin: 0;
+  font-family: "Inter", sans-serif;
+  font-weight: 600;
+  font-size: 15px;
+  letter-spacing: -0.01em;
+}
+
+.q-inspector .q-section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.q-inspector .q-section-head > span.q-mono {
+  font-size: 12px;
+}
+
+.q-inspector .q-section-head a {
+  font-size: 13px;
+}
+
+.q-inspector .q-ask {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--ask);
+  box-shadow: 0 0 0 1px var(--ring);
+}
+
+.q-inspector .q-ask-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.q-inspector .q-btn--sm {
+  min-height: 34px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+
+.q-inspector .q-btn--ghost.q-btn--sm {
+  padding: 0 10px;
+}
+
+.q-inspector .q-file {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.q-inspector .q-file > .q-ellipsis {
+  color: var(--text-2);
+}
+
+.q-inspector .q-check {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13.5px;
+}
+
+.q-inspector .q-check-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.q-inspector .q-check-note {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.q-inspector .q-tick {
+  display: inline-flex;
+  color: var(--todo);
+}
+
+.q-inspector .q-check .q-tick {
+  color: var(--muted);
+}
+
+.q-inspector .q-tick[data-done] {
+  color: var(--ok);
+}
+
+.q-inspector .q-plan-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.q-inspector .q-member {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.q-inspector .q-member-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+
+.q-inspector .q-member-state[data-state="waiting"] {
+  color: var(--q-accent, var(--ok));
+}
+
+.q-inspector .q-member-state[data-state="done"] {
+  color: var(--ok);
+}
+
+.q-inspector .q-learned {
+  gap: 12px;
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--soft);
+}
+
+.q-inspector .q-learned-name {
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.q-inspector .q-learned p {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text-3);
+}
+
+.q-inspector .q-btn--inverse {
+  min-height: 38px;
+  padding: 0 14px;
+  background: var(--inv);
+  color: var(--inv-t);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.q-inspector .q-btn--quiet {
+  min-height: 38px;
+  padding: 0 14px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+.q-inspector .q-meter {
+  margin-top: auto;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.q-inspector .q-meter-track {
+  height: 2px;
+  border-radius: 2px;
+  background: var(--line-2);
+  overflow: hidden;
+}
+
+.q-inspector .q-meter-fill {
+  height: 2px;
+  background: var(--q-accent, var(--ok));
+}
+
+.q-inspector .q-meter-text {
+  display: flex;
+  justify-content: space-between;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11.5px;
+}

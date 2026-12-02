@@ -1,0 +1,40 @@
+import { Show, onMount, type JSX } from "solid-js"
+import { QuietTimeline } from "./timeline"
+import type { QuietTurn } from "./model"
+import "./session.css"
+
+/**
+ * The children of the shell's `<main>` on a session: the conversation column and, pinned below it, the composer.
+ * The composer comes in as an element (the real one, or a fixture's) and takes the Quiet card by CSS.
+ */
+export function QuietSessionBody(props: {
+  turns: readonly QuietTurn[]
+  composer: JSX.Element
+  /** "64k of 200k · $0.41", drawn next to the send button. */
+  counter?: string
+  /** Blocks after the last turn, e.g. a live approval card. */
+  tail?: JSX.Element
+}) {
+  let card!: HTMLDivElement
+
+  onMount(() => card.querySelector('[data-action="composer-submit"]')?.setAttribute("data-quiet", "send"))
+
+  return (
+    <>
+      <div class="q-column" data-quiet="column">
+        <QuietTimeline turns={props.turns} />
+        {props.tail}
+      </div>
+      <div class="q-composer-wrap" data-quiet="composerWrap">
+        <div class="q-session-composer" data-quiet="composer" ref={card}>
+          {props.composer}
+          <Show when={props.counter}>
+            <span class="q-counter" data-quiet="counter">
+              {props.counter}
+            </span>
+          </Show>
+        </div>
+      </div>
+    </>
+  )
+}

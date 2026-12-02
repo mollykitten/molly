@@ -1,19 +1,24 @@
-import { createEffect, createSignal, Show } from "solid-js"
+import { createEffect, createSignal, Show, type JSX } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useTheme } from "@opencode/ui/theme/context"
+import { Composer } from "@/composer/composer"
 import { createComposerEditor } from "@/composer/editor/interaction"
 import type { ComposerPersistedState } from "@/composer/types"
 import { DialogLabRuntime, LAB_DIRECTORY, LAB_PROJECTS, LAB_SERVER } from "@/lab/dialog-runtime"
-import { NewSessionLocation } from "@/new-session/view"
 import { QuietNewSession } from "@/new-session/quiet/screen"
 import { createPromptProjectController } from "@/new-session/project/selector"
 import { createNewSessionWorkspaceController } from "@/new-session/workspace/controller"
+import { NewSessionLocation } from "@/new-session/view"
 import { useLocal } from "@/providers/models/selection"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useDirectoryPicker } from "@/workspaces/selection/picker"
 import { LocationProvider } from "@/workspaces/location"
+import { homeNav, homeQuickActions, homeStatus, sessionNav } from "./fixture/mockup"
+import { focusTurns, inspector, sessionProject, sessionTitle, workingTurns } from "./fixture/session"
+import { QuietSessionBody } from "./session/body"
+import { QuietInspector } from "./session/inspector"
+import type { QuietNav, QuietScreen, QuietTopbarModel } from "./shell/model"
 import { QuietShell } from "./shell/shell"
-import { homeNav, homeQuickActions, homeStatus } from "./fixture/mockup"
 
 // The Quiet shell on the mockups' sample content: no server, the real components. The fidelity suite measures these
 // states (quiet-fidelity/), and `?globals=theme:dark|light` picks the scheme.
@@ -24,7 +29,13 @@ const projects = LAB_PROJECTS.map((project) => ({
   worktrees: project.sandboxes.map((directory) => ({ directory, strategy: "git" })),
 }))
 
-function Frame(props: { screen: "home"; children: any }) {
+function Frame(props: {
+  screen: QuietScreen
+  topbar: QuietTopbarModel
+  nav: QuietNav
+  aside?: JSX.Element
+  children: JSX.Element
+}) {
   const theme = useTheme()
 
   createEffect(() => theme.themeId() !== "quiet" && theme.setTheme("quiet"))
@@ -35,8 +46,9 @@ function Frame(props: { screen: "home"; children: any }) {
         <QuietShell
           theme={theme.mode()}
           screen={props.screen}
-          topbar={{ type: "label", text: "molly" }}
-          nav={homeNav}
+          topbar={props.topbar}
+          nav={props.nav}
+          aside={props.aside}
           emulateWindow
         >
           {props.children}
@@ -46,13 +58,40 @@ function Frame(props: { screen: "home"; children: any }) {
   )
 }
 
+function useLabComposer(placeholder: string) {
+  const local = useLocal()
+  const [state, setState] = createStore<{ agent: string }>({ agent: "build" })
+  const draft = createStore<ComposerPersistedState>({ prompt: [], cursor: 0, context: { items: [] } })
+
+  const editor = createComposerEditor({
+    store: draft,
+    commands: () => [],
+    context: () => [],
+    searchContextFiles: () => [],
+    view: {
+      placeholder: () => placeholder,
+      agent: {
+        options: () => local.agent.list().map((agent) => ({ id: agent.name, label: agent.name })),
+        current: () => state.agent,
+        onSelect: (agent) => setState("agent", agent),
+      },
+      variant: {
+        options: () => local.model.variant.list().map((id) => ({ id, label: id })),
+        current: () => local.model.variant.current() ?? "default",
+        onSelect: local.model.variant.set,
+      },
+      submit: { stopping: () => false, onStop() {}, onSubmit() {} },
+    },
+  })
+
+  return { ...editor, model: { selection: local.model, paid: true, loading: false } }
+}
+
 function HomeLab() {
   const language = useLanguage()
-  const local = useLocal()
   const pickDirectory = useDirectoryPicker()
   const [directory, setDirectory] = createSignal(LAB_DIRECTORY)
-
-  const [state, setState] = createStore<{ worktree?: string; agent: string }>({ worktree: "main", agent: "build" })
+  const [state, setState] = createStore<{ worktree?: string }>({ worktree: "main" })
 
   const project = createPromptProjectController({
     controls: () => ({
@@ -71,30 +110,7 @@ function HomeLab() {
     setSelectedBranch: () => {},
   })
 
-  const draft = createStore<ComposerPersistedState>({ prompt: [], cursor: 0, context: { items: [] } })
-
-  const editor = createComposerEditor({
-    store: draft,
-    commands: () => [],
-    context: () => [],
-    searchContextFiles: () => [],
-    view: {
-      placeholder: () => language.t("quiet.home.placeholder"),
-      agent: {
-        options: () => local.agent.list().map((agent) => ({ id: agent.name, label: agent.name })),
-        current: () => state.agent,
-        onSelect: (agent) => setState("agent", agent),
-      },
-      variant: {
-        options: () => local.model.variant.list().map((id) => ({ id, label: id })),
-        current: () => local.model.variant.current() ?? "default",
-        onSelect: local.model.variant.set,
-      },
-      submit: { stopping: () => false, onStop() {}, onSubmit() {} },
-    },
-  })
-
-  const composer = { ...editor, model: { selection: local.model, paid: true, loading: false } }
+  const composer = useLabComposer(language.t("quiet.home.placeholder"))
 
   return (
     <QuietNewSession
@@ -105,7 +121,7 @@ function HomeLab() {
             <NewSessionLocation
               project={selected()}
               workspace={workspace}
-              onDone={editor.restoreFocus}
+              onDone={composer.restoreFocus}
               onboarding={false}
               onProjects={() => {}}
             />
@@ -114,6 +130,19 @@ function HomeLab() {
       )}
       quickActions={homeQuickActions}
       status={homeStatus}
+    />
+  )
+}
+
+function SessionLab(props: { focus: boolean }) {
+  const language = useLanguage()
+  const composer = useLabComposer(language.t("quiet.session.placeholder"))
+
+  return (
+    <QuietSessionBody
+      turns={props.focus ? focusTurns : workingTurns}
+      composer={<Composer model={composer} />}
+      counter={props.focus ? undefined : "64k of 200k · $0.41"}
     />
   )
 }
@@ -128,8 +157,57 @@ export const Home = {
   render: () => (
     <DialogLabRuntime>
       <LocationProvider directory={LAB_DIRECTORY}>
-        <Frame screen="home">
+        <Frame screen="home" topbar={{ type: "label", text: "molly" }} nav={homeNav}>
           <HomeLab />
+        </Frame>
+      </LocationProvider>
+    </DialogLabRuntime>
+  ),
+}
+
+export const Session = {
+  render: () => (
+    <DialogLabRuntime>
+      <LocationProvider directory={LAB_DIRECTORY}>
+        <Frame
+          screen="session"
+          topbar={{
+            type: "session",
+            title: sessionTitle,
+            project: sessionProject,
+            sandbox: true,
+            checks: "pending",
+            mode: "chat",
+            inspector: false,
+          }}
+          nav={sessionNav}
+        >
+          <SessionLab focus={false} />
+        </Frame>
+      </LocationProvider>
+    </DialogLabRuntime>
+  ),
+}
+
+export const Inspector = {
+  render: () => (
+    <DialogLabRuntime>
+      <LocationProvider directory={LAB_DIRECTORY}>
+        <Frame
+          screen="focus"
+          topbar={{
+            type: "session",
+            title: sessionTitle,
+            project: sessionProject,
+            sandbox: true,
+            checks: "passed",
+            mode: "chat",
+            inspector: true,
+          }}
+          nav={{ type: "rail" }}
+          aside={<QuietInspector model={inspector} label="Session inspector" />}
+        >
+          <SessionLab focus />
         </Frame>
       </LocationProvider>
     </DialogLabRuntime>
