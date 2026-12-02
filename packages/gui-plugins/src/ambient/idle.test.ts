@@ -4,30 +4,28 @@ import { watchAway } from "./idle"
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-let focused = true
-
-let disposers: Array<() => void> = []
+const state = { focused: true, disposers: [] as Array<() => void> }
 
 const start = (delay = 20) => {
   const calls: string[] = []
 
-  disposers.push(watchAway({ delay, pause: () => calls.push("pause"), resume: () => calls.push("resume") }))
+  state.disposers.push(watchAway({ delay, pause: () => calls.push("pause"), resume: () => calls.push("resume") }))
 
   return calls
 }
 
 const setFocus = (next: boolean) => {
-  focused = next
+  state.focused = next
 
   window.dispatchEvent(new Event(next ? "focus" : "blur"))
 }
 
-document.hasFocus = () => focused
+document.hasFocus = () => state.focused
 
 afterEach(() => {
-  for (const dispose of disposers) dispose()
-  disposers = []
-  focused = true
+  for (const dispose of state.disposers) dispose()
+  state.disposers = []
+  state.focused = true
 })
 
 test("the live background is on by default", () => {
