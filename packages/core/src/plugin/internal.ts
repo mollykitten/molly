@@ -104,6 +104,7 @@ import { AgentPlugin } from "./agent.js"
 import BrowserPlugin from "@opencode/plugin-browser"
 import TeamPlugin, { guard as TeamGuardPlugin } from "@opencode/plugin-team"
 import { BrowserTunnelHost } from "@opencode/plugin-browser/experimental/tunnel-host"
+import MollyLearnPlugin from "@opencode/plugin-molly-learn"
 import { BrowserTunnelGateway } from "../experimental/browser-tunnel.js"
 import { CommandPlugin } from "./command.js"
 import { IdentityPlugin } from "./identity.js"
@@ -212,6 +213,7 @@ const pre = [
   AgentPlugin.Plugin,
   ForkNoticePlugin.Plugin,
   HomeMemoryPlugin.Plugin,
+  MollyLearnPlugin,
   PlanPlugin.Plugin,
   CommandPlugin.Plugin,
   GoalPlugin.Plugin,
