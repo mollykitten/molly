@@ -153,7 +153,7 @@ function MainShell(props: ParentProps) {
     if (!quietTheme()) return false
     const route = layout.route().type
 
-    return route === "home" || route === "draft" || route === "session"
+    return route === "home" || route === "draft" || route === "session" || route === "automations"
   }
 
   createTipToasts()

@@ -71,7 +71,13 @@ await page.waitForTimeout(800)
 await page.getByRole("button", { name: "Open inspector" }).click()
 await page.waitForSelector('[data-screen="focus"]')
 await page.getByRole("button", { name: "Automations" }).click()
-await page.waitForSelector('[data-screen="automations"]', { timeout: 30_000 })
+await page
+  .waitForSelector('[data-screen="automations"]', { timeout: 30_000 })
+  .catch(async (error) => {
+    await page.screenshot({ path: join(out, `automations.${scheme}.failed.png`) })
+    console.log(JSON.stringify({ url: page.url(), screen: await page.evaluate(() => document.querySelector('[data-quiet="root"]')?.dataset.screen), errors }))
+    throw error
+  })
 await page.waitForTimeout(4000)
 await page.screenshot({ path: join(out, `automations.${scheme}.png`) })
 
