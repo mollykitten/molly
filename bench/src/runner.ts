@@ -1,0 +1,193 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { dirname, join, resolve } from "node:path"
+import { agentCommand, buildIsolation, DEFAULT_PLUGIN, DEFAULT_PROVIDER_CONFIG, emptyTokens, parseEvents, addTokens } from "./agent"
+import { runCheck, checkCommand } from "./check"
+import { createSnapshot } from "./snapshot"
+import type { LoadedTask, RunConfig, RunSummary, TaskResult } from "./types"
+import { benchHome, pool, runCmd } from "./util"
+
+export type RunOptions = {
+  runDir: string
+  providerConfig?: string
+  pluginDir?: string
+  log?: (line: string) => void
+}
+
+const failedResult = (task: LoadedTask, runDir: string, failure: TaskResult["failure"], error: string, durationMs = 0): TaskResult => ({
+  id: task.id,
+  pass: false,
+  failure,
+  durationMs,
+  checkMs: 0,
+  tokens: emptyTokens(),
+  cost: 0,
+  toolCalls: 0,
+  agentExitCode: null,
+  timedOut: false,
+  transcript: join(runDir, "transcripts", `${task.id}.jsonl`),
+  checkLog: join(runDir, "checks", `${task.id}.log`),
+  error,
+})
+
+/** One task, start to finish, in a throwaway directory that is removed afterwards. */
+export async function runTask(task: LoadedTask, config: RunConfig, opts: RunOptions): Promise<TaskResult> {
+  const log = opts.log ?? (() => {})
+  const tmp = mkdtempSync(join(tmpdir(), `molly-bench-${task.id.slice(0, 24)}-`))
+  const work = join(tmp, "work")
+  const transcript = join(opts.runDir, "transcripts", `${task.id}.jsonl`)
+  const checkLog = join(opts.runDir, "checks", `${task.id}.log`)
+  mkdirSync(dirname(transcript), { recursive: true })
+  mkdirSync(dirname(checkLog), { recursive: true })
+  try {
+    log(`[${task.id}] snapshot`)
+    try {
+      await createSnapshot(task, work)
+    } catch (error) {
+      return failedResult(task, opts.runDir, "setup", String(error))
+    }
+    const iso = buildIsolation(join(tmp, "iso"), config, opts.providerConfig ?? DEFAULT_PROVIDER_CONFIG, opts.pluginDir ?? DEFAULT_PLUGIN)
+
+    log(`[${task.id}] agent (${config.model})`)
+    const started = Date.now()
+    const agent = await runCmd(agentCommand(config, task.prompt), {
+      cwd: work,
+      env: { ...process.env, ...iso.env },
+      timeoutMs: (task.timeoutSec ?? config.timeoutSec) * 1000,
+      stdoutFile: transcript,
+    })
+    const durationMs = Date.now() - started
+    writeFileSync(join(opts.runDir, "transcripts", `${task.id}.stderr.txt`), agent.stderr)
+
+    const events = existsSync(transcript) ? readFileSync(transcript, "utf8") : ""
+    const stats = parseEvents(events)
+    const promptLog = join(iso.configDir, "logs", "molly-prompt.log")
+    const promptLoaded = config.promptSet
+      ? existsSync(promptLog) && readFileSync(promptLog, "utf8").includes("molly-prompt loaded")
+      : undefined
+
+    const base: TaskResult = {
+      id: task.id,
+      pass: false,
+      durationMs,
+      checkMs: 0,
+      tokens: stats.tokens,
+      cost: stats.cost,
+      toolCalls: stats.toolCalls,
+      agentExitCode: agent.code,
+      timedOut: agent.timedOut,
+      transcript,
+      checkLog,
+      promptLoaded,
+    }
+    if (agent.timedOut) {
+      writeFileSync(checkLog, "agent timed out; check skipped\n")
+      return { ...base, failure: "timeout" }
+    }
+
+    log(`[${task.id}] check`)
+    const outcome = await runCheck(task, work, stats.finalText)
+    writeFileSync(checkLog, outcome.log + "\n")
+    const agentFailed = agent.code !== 0 || stats.errors.length > 0
+    return {
+      ...base,
+      pass: outcome.pass,
+      checkMs: outcome.durationMs,
+      failure: outcome.pass ? undefined : outcome.failure === "modified-files" ? "modified-files" : agentFailed ? "agent-error" : "check",
+      error: agentFailed ? [...stats.errors, agent.stderr.trim().split("\n").at(-1) ?? ""].filter(Boolean).join(" | ").slice(0, 500) : undefined,
+    }
+  } catch (error) {
+    return failedResult(task, opts.runDir, "internal", String(error))
+  } finally {
+    rmSync(tmp, { recursive: true, force: true })
+  }
+}
+
+export function summarize(config: RunConfig, startedAt: string, tasks: TaskResult[]): RunSummary {
+  return {
+    version: 1,
+    config,
+    startedAt,
+    finishedAt: new Date().toISOString(),
+    tasks,
+    totals: {
+      tasks: tasks.length,
+      passed: tasks.filter((t) => t.pass).length,
+      durationMs: tasks.reduce((n, t) => n + t.durationMs, 0),
+      tokens: tasks.reduce((acc, t) => addTokens(acc, t.tokens), emptyTokens()),
+      cost: tasks.reduce((n, t) => n + t.cost, 0),
+      toolCalls: tasks.reduce((n, t) => n + t.toolCalls, 0),
+    },
+  }
+}
+
+export function newRunDir(now = new Date()): string {
+  const stamp = now.toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15)
+  const root = join(benchHome(), "runs")
+  let dir = join(root, stamp)
+  for (let i = 2; existsSync(dir); i++) dir = join(root, `${stamp}-${i}`)
+  mkdirSync(dir, { recursive: true })
+  return dir
+}
+
+export async function runAll(tasks: LoadedTask[], config: RunConfig, opts: Omit<RunOptions, "runDir"> & { runDir?: string }): Promise<{ dir: string; summary: RunSummary }> {
+  const dir = opts.runDir ?? newRunDir()
+  mkdirSync(dir, { recursive: true })
+  const startedAt = new Date().toISOString()
+  writeFileSync(join(dir, "config.json"), JSON.stringify(config, null, 2))
+  const log = opts.log ?? (() => {})
+  const results = await pool(tasks, config.parallel, async (task) => {
+    const result = await runTask(task, config, { ...opts, runDir: dir })
+    writeFileSync(join(dir, "transcripts", `${task.id}.result.json`), JSON.stringify(result, null, 2))
+    log(`[${task.id}] ${result.pass ? "PASS" : `FAIL (${result.failure})`} ${(result.durationMs / 1000).toFixed(0)}s, ${result.toolCalls} tool calls`)
+    return result
+  })
+  const summary = summarize(config, startedAt, results)
+  writeFileSync(join(dir, "summary.json"), JSON.stringify(summary, null, 2))
+  return { dir, summary }
+}
+
+export type ValidationReport = { id: string; ok: boolean; baseFails?: boolean; fixPasses?: boolean; detail: string }
+
+/**
+ * Proves a task is fair: with the hidden files in place the check must fail on the base commit and, when the
+ * task records the real fix, pass on the fix commit. Answer tasks have no code to run and are only parsed.
+ */
+export async function validateTaskRun(task: LoadedTask, log: (s: string) => void = () => {}): Promise<ValidationReport> {
+  if (task.check.type !== "command") return { id: task.id, ok: true, detail: "answer check, nothing to run" }
+  const check = task.check
+  const tmp = mkdtempSync(join(tmpdir(), `molly-bench-validate-${task.id.slice(0, 20)}-`))
+  try {
+    const base = join(tmp, "base")
+    log(`[${task.id}] base snapshot`)
+    await createSnapshot(task, base)
+    const b = await checkCommand(task, check, base)
+    const baseFails = !b.pass
+    if (!task.fix) return { id: task.id, ok: baseFails, baseFails, detail: baseFails ? "fails on base" : `passes on base!\n${b.log}` }
+    const fix = join(tmp, "fix")
+    log(`[${task.id}] fix snapshot`)
+    await createSnapshot(task, fix, task.fix)
+    const f = await checkCommand(task, check, fix)
+    const fixPasses = f.pass
+    return {
+      id: task.id,
+      ok: baseFails && fixPasses,
+      baseFails,
+      fixPasses,
+      detail: baseFails && fixPasses ? "fails on base, passes on fix" : `base ${b.pass ? "PASSES" : "fails"}, fix ${f.pass ? "passes" : "FAILS"}\n--- base\n${b.log}\n--- fix\n${f.log}`,
+    }
+  } catch (error) {
+    return { id: task.id, ok: false, detail: String(error) }
+  } finally {
+    rmSync(tmp, { recursive: true, force: true })
+  }
+}
+
+/** Prebuilt opencode binary: $MOLLY_BIN, then this checkout, then the main checkout of the same repository. */
+export async function resolveBin(repoRoot: string): Promise<string | undefined> {
+  const rel = "packages/cli/dist/cli-darwin-arm64/bin/opencode"
+  const candidates = [process.env.MOLLY_BIN, join(repoRoot, rel)]
+  const common = await runCmd("git rev-parse --git-common-dir", { cwd: repoRoot })
+  if (common.code === 0) candidates.push(join(resolve(repoRoot, common.stdout.trim(), ".."), rel))
+  return candidates.find((c): c is string => !!c && existsSync(c))
+}
