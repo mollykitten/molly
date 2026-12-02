@@ -10,7 +10,7 @@ How to build the molly desktop app as its own application, what makes it separat
 | Product name | `Molly` | `OpenCode` |
 | User data | `~/Library/Application Support/ai.molly.desktop` | `~/Library/Application Support/ai.opencode.desktop` |
 | URL scheme | `molly://` | `opencode://` |
-| Server data, config, cache, state | `<user data>/xdg/{data,config,cache,state}` | `~/.local/share/opencode`, `~/.config/opencode`, ... |
+| Server data, config, cache, state | `~/.local/share/molly`, `~/.config/molly`, `~/.cache/molly`, `~/.local/state/molly` (under the user's own `XDG_*`) | `~/.local/share/opencode`, `~/.config/opencode`, ... |
 | Managed service port | `47474` | `49374` |
 | Update feed | none | `opencode.ai/update/...` |
 
@@ -20,15 +20,21 @@ Not renamed, on purpose: package names (`@opencode/*`), the `opencode` binary in
 
 ### Where the identity lives
 
-One molly-owned file: [`packages/desktop/src/shared/molly-identity.ts`](../../packages/desktop/src/shared/molly-identity.ts). It has no imports, because both `electron-builder.config.ts` (run by Bun) and the Electron main process read it. It holds the bundle id, product name, scheme, the `autoUpdate: false` decision, the service port and the directories of the bundled server (`mollyServiceEnv`).
+One molly-owned file: [`packages/desktop/src/shared/molly-identity.ts`](../../packages/desktop/src/shared/molly-identity.ts). It has no imports, because both `electron-builder.config.ts` (run by Bun) and the Electron main process read it. It holds the bundle id, product name, scheme, the `autoUpdate: false` decision, the service port and the server's directory name (`directoryName: "molly"`, set for the server through `mollyServiceEnv`).
 
-[`molly-isolation.ts`](../../packages/desktop/src/main/molly-isolation.ts) applies the server directories to `process.env` of a **packaged** app, once at start and again after the login-shell environment is merged. Unpackaged dev runs keep `script/dev.ts` and `OPENCODE_DESKTOP_TEST_ROOT` as documented in `CLAUDE.md`.
+[`molly-isolation.ts`](../../packages/desktop/src/main/molly-isolation.ts) sets `OPENCODE_DIR_NAME=molly` (and `OPENCODE_DISABLE_AUTOUPDATE=1`) in `process.env` of a **packaged** app, once at start and again after the login-shell environment is merged. The server the app starts inherits it, and so do the client code in the main process and every other reader of the server's directories. Unpackaged dev runs keep `script/dev.ts` and `OPENCODE_DESKTOP_TEST_ROOT` as documented in `CLAUDE.md`.
+
+### Own directory name, not an XDG override
+
+The server resolves its directories as `<XDG root>/<name>`, with the name `opencode`. Molly changes the **name**, not the roots: `OPENCODE_DIR_NAME` is read by `directoryName()` in `packages/util/src/global.ts` and by `fallback()` in `packages/client/src/service-probe.ts` (the registration file), and only a plain name is accepted (`^[A-Za-z0-9][A-Za-z0-9._-]*$`, so `..` and `a/b` fall back to `opencode`). The `XDG_*` variables stay the user's own, which is what lets `gh`, git and other tools in Molly's shells find their real configuration. (The first version of this branch overrode `XDG_*` for the server instead; the children inherited the override and saw an empty config directory.)
+
+The variable itself is inherited by children and is harmless there, except that an `opencode` started from a Molly shell uses Molly's data.
 
 ### The service port
 
-The bundled server runs as a managed background service that outlives the window, on a fixed port per channel: `49374` for `latest`, which is what an installed OpenCode's service uses. Two services cannot share it, so without a port of its own Molly would not start while OpenCode's service is running (the first dry run hit exactly this: `Managed service port 49374 ... is already in use`). `molly-service-config.ts` therefore creates `<user data>/xdg/config/opencode/service.json` with `{ "port": 47474 }` on first start, below the dynamic port range. It only creates the file; a file that exists is never changed.
+The bundled server runs as a managed background service that outlives the window, on a fixed port per channel: `49374` for `latest`, which is what an installed OpenCode's service uses. Two services cannot share it, so without a port of its own Molly would not start while OpenCode's service is running (the first dry run hit exactly this: `Managed service port 49374 ... is already in use`). `molly-service-config.ts` therefore creates `~/.config/molly/service.json` (under `XDG_CONFIG_HOME` when set) with `{ "port": 47474 }` on first start, below the dynamic port range. It only creates the file; a file that exists is never changed. The file is `service.json` for the `latest`, `dev`, `beta` and `next` channels and `service-<channel>.json` for any other, so the seed only takes effect for those: **build with `OPENCODE_CHANNEL=latest`.**
 
-Because the registration file (`service.json` under `xdg/state`) is Molly's own, the service never adopts or replaces OpenCode's.
+Because the registration file (`service.json` under `~/.local/state/molly`) is Molly's own, the service never adopts or replaces OpenCode's.
 
 ### Upstream files touched
 
@@ -41,9 +47,15 @@ Because the registration file (`service.json` under `xdg/state`) is Molly's own,
 | `packages/desktop/src/main/lifecycle/configure.ts`, `service/background-service.ts` | call `applyMollyServiceEnv()` |
 | `packages/desktop/src/main/lifecycle/launch-links.ts`, `src/shared/deep-links.ts` (+ test) | `molly://` |
 | `packages/app/src/shell/deep-links/machine.ts` (+ test) | also parses `molly:` (still accepts `opencode:`) |
-| `packages/core/src/plugin/internal.ts` | registers the prompt plugin |
+| `packages/core/src/plugin/internal.ts` | registers the prompt plugin and the sandbox (last in `post`), and adds the sandbox to `guarded` |
+| `packages/core/src/plugin/supervisor.ts` | a guarded built-in keeps its ID against a plugin that reuses it, and the attempt is logged (+ tests) |
+| `packages/core/src/automation/shell.ts` (+ test) | no longer resets the shell after the hooks, which ran every automation outside the sandbox |
+| `packages/core/package.json`, `bun.lock` | the `@opencode/plugin-molly-sandbox` workspace dependency (one lockfile line) |
+| `packages/util/src/global.ts` (+ test), `packages/client/src/service-probe.ts` (+ test) | `OPENCODE_DIR_NAME` |
+| `packages/desktop/src/main/native/logging.ts`, `service/background-service.ts` | read the same name |
+| `packages/schema/src/config/molly-flags.ts`, `docs/molly/flags.md` | reason for leaving `project_overlay` off, reworded |
 
-New, molly-owned: `desktop/src/shared/molly-identity.ts`, `desktop/src/main/molly-isolation.ts`, `desktop/src/main/molly-service-config.ts`, `core/src/plugin/molly/prompt.ts` and `core/src/plugin/molly/prompts/*.md`.
+New, molly-owned: `desktop/src/shared/molly-identity.ts`, `desktop/src/main/molly-isolation.ts`, `desktop/src/main/molly-service-config.ts` (+ test), `core/src/plugin/molly/prompt.ts` and `core/src/plugin/molly/prompts/*.md`.
 
 ### Auto-update
 
@@ -78,6 +90,35 @@ Overlap against the reference set (`cleanroom/overlap.py`, run with `python3 -I`
 | shared 6-grams, `tools.md` | 10 | 8 (8 lines, one phrase each) |
 | shared 6-grams, `compaction.md` | 0 | 0 |
 
+## Sandbox
+
+`molly-sandbox` (macOS Seatbelt plus the permission classifier, see [sandbox.md](sandbox.md)) is **built in and on** in 0.1:
+
+- registered in `core/src/plugin/internal.ts` through `fromPromise` (the plugin is written against the Promise API), **last** in `post`: repository and SDK plugins and config register before it, so none of them runs after it and can wrap the shell again or loosen a permission;
+- in `guarded`: config `remove` operations (also `molly.*` and `*`) skip it, and a plugin that reuses the ID `molly.sandbox` does not replace it (the supervisor keeps the built-in, reports the other as `Duplicate plugin ID` and logs a warning);
+- fails closed: a throwing `create.before` hook fails the command, an exception in the classifier turns `allow` into `ask`, an invalid `mode` means `on`;
+- only the user's own `$MOLLY_HOME/sandbox/config.json` (`~/.molly/...`) can set `mode: "off"`, for all agents or for some, and then it warns: once at start and once per agent in `decisions.jsonl` (`kind: "sandbox"`, `effect: "off"`);
+- the automation shell action no longer resets the shell after the hooks (`automation/shell.ts`), so automations are wrapped too;
+- it denies reading Molly's own secrets: the database (`opencode*.db`, `-wal`, `-shm`, whatever the channel's file name, and `OPENCODE_DB`), `auth.json`, the whole state directory (service password, process-daemon token) and `service*.json`, `secrets`, `opencode.json(c)` in the config directory, for both the `opencode` and the `molly` name. The `[molly-sandbox]` status shows in the session header ("Sandbox on").
+
+Not covered by the guard, by design: what project config *starts* (local MCP servers, language servers, formatters, code of project plugins) is not a shell command and is not wrapped; see sandbox.md, "Known gaps".
+
+The "load error" that the UI session saw (a plugin loaded by path from a compiled binary cannot resolve `@opencode/plugin` from its own directory) does not apply to a built-in plugin: its code is bundled into the CLI. I did not reproduce the exact message on the old binary (the plugin did not show up in its plugin list with the config key I tried); the built-in registration is what is tested, in the supervisor tests and in the packaged app (below).
+
+## First run
+
+A fresh Molly has no providers, no credentials and no user config: it does not read anything from OpenCode (that import is a later step). The start screen offers the hosted free models (`Big Pickle`, marked Free) and the line "Connect to 75+ providers".
+
+To add **OpenRouter**:
+
+1. Create an API key at openrouter.ai (Keys).
+2. In Molly: **Settings, Providers**, pick **OpenRouter** under "Popular providers" (or click "Connect to 75+ providers" on the start screen), choose **API key**, paste the key and confirm. The key is stored in Molly's own database (`~/.local/share/molly`), not in a file you edit.
+3. Open a new session and choose a model of the provider next to the agent name ("Build") in the composer.
+
+Prefer this to `OPENROUTER_API_KEY` in the environment: a key in the server's environment is readable by sandboxed commands (see the first note of sandbox.md), and the app logs a warning for it.
+
+Where things live afterwards: user config `~/.config/molly/opencode.json` (same format as OpenCode's), sandbox settings and decisions `~/.molly/sandbox/`, data `~/.local/share/molly`.
+
 ## Release flags
 
 Set by `MollyFlags.releaseDefaults` (`schema/src/config/molly-flags.ts`, see [flags.md](flags.md)): `sqlite_fts`, `full_codemode`, `codemode_agents`, `compaction_jobs` and `artifacts` are on in every build; `home_memory` and `project_overlay` are left to upstream's default, which is **off outside the `local` and `dev` channels**.
@@ -110,56 +151,64 @@ Output: `dist/desktop/opencode-desktop-mac-arm64.app.tar` at the repository root
 
 Build timings on an M-series laptop: CLI about 4 minutes, desktop build about 1, pack about 1. The bundled CLI is `Molly.app/Contents/Resources/opencode-cli` and reports `opencode v0.1.0`.
 
-### Dry run
+### Smoke test of the final build
 
-The checks of the build that this document describes (`ai.molly.desktop`, channel `latest`, version `0.1.0`), made with `Molly.app/Contents/MacOS/Molly` started directly (`open` drops the environment) under a temporary home, while an OpenCode service was listening on 49374:
+Made on the build above (`ai.molly.desktop`, channel `latest`, `0.1.0`), unpacked to `~/dev/molly-dist/0.1.0/Molly.app`, started directly (`open` drops the environment) under a temporary home that is **not** inside any temp directory (the sandbox allows writes under `/tmp`, `/private/tmp` and `os.tmpdir()`, so a home there would make a "write outside the worktree" test pass for the wrong reason):
 
 ```bash
-HOME=$TMP/home CFFIXED_USER_HOME=$TMP/home "$APP/Contents/MacOS/Molly"
+HOME=$SMOKE/home CFFIXED_USER_HOME=$SMOKE/home "$APP/Contents/MacOS/Molly"   # with XDG_* unset
 ```
 
-`CFFIXED_USER_HOME` is what moves `~/Library/Application Support` for a packaged Electron app; `HOME` alone does not. Quit the window and then stop the service, which keeps running by default: take its pid from `<user data>/xdg/state/opencode/service.json` rather than killing by name.
+`CFFIXED_USER_HOME` is what moves `~/Library/Application Support` for a packaged Electron app; `HOME` alone does not. Quit the window, then stop the service, which keeps running by default: take its pid from `~/.local/state/molly/service.json` of that home, not from a name.
+
+Commands go through the real HTTP API of the app's server (`POST /api/session`, then `POST /api/session/{id}/shell`, the same path as a user's `!command`; output from `GET .../message`). That needs no model. It exercises the sandbox wrap, not the classifier or the agent's `shell` tool.
 
 | Check | Result |
 | --- | --- |
-| Where user data landed | `$TMP/home/Library/Application Support/ai.molly.desktop`; the real `~/Library/Application Support` got no `ai.molly.desktop` |
-| Server data | `ai.molly.desktop/xdg/{data,config,cache,state}`; the server's `opencode.db` is open under `xdg/data` |
-| Real OpenCode directories | nothing under `~/Library/Application Support/ai.opencode.desktop` changed during the run; no `~/.opencode` |
-| Other service on 49374 | still running, same pid, after Molly started and after it quit; Molly's own service listened on 47474 |
-| `Info.plist` | `CFBundleIdentifier ai.molly.desktop`, name "Molly", `CFBundleURLSchemes = molly` |
-| Update feed | no `app-update.yml`; main log says `auto updater disabled, app-update.yml is missing`; no `opencode.ai` in the network log |
+| Start | the service came up on `47474` from the seeded `~/.config/molly/service.json`; user data in `$SMOKE/home/Library/Application Support/ai.molly.desktop`; the real `~/Library/Application Support` got no `ai.molly.desktop` |
+| Own directories | under the smoke home only `~/.local/share/molly`, `~/.config/molly`, `~/.cache/molly`, `~/.local/state/molly` (files named `opencode*` inside them are file names, not shared paths) |
+| Sandbox: write inside the worktree | `echo inside-ok > inside.txt && cat inside.txt` printed `inside-ok` |
+| Sandbox: write outside it | `echo escaped > "$HOME/outside.txt"` failed with `zsh:1: operation not permitted`, `rc=1`, and the file does not exist |
+| Sandbox: Molly's own secrets | `cat ~/.local/state/molly/service.json` and `cat ~/.config/molly/service.json` failed with `Operation not permitted` |
+| Decision log | `$MOLLY_HOME/sandbox/decisions.jsonl` has one `kind: sandbox, effect: wrapped` line per command, with the command text. The user-shell path does not produce `violation` lines (those come from the agent's `shell` tool, which needs a model); not exercised |
+| Sandbox off | with `{"mode":"off"}` in `$MOLLY_HOME/sandbox/config.json` a line `kind: sandbox, effect: off, "The sandbox is OFF for every agent without its own mode, by ..."` was logged; the file was removed again |
+| XDG | in a Molly shell `env` has no `XDG_*` (only `OPENCODE_DIR_NAME=molly`); `git config --global user.name` read the marker from `$HOME/.config/git/config` |
+| `gh` | with the sandbox **off**, `gh auth status` read `$HOME/.config/gh/hosts.yml` (it reported the planted fake token as invalid, which proves the path was read). **Inside the sandbox it cannot**: `~/.config/gh` is on the deny list by design (`failed to load config ... operation not permitted`). Use `sandbox_escape` for a command that needs `gh`, or run `gh` in a terminal outside the sandbox. The keychain and `*_TOKEN` variables are off limits there too |
+| Update feed | no `app-update.yml`; the main log says `auto updater disabled, app-update.yml is missing` |
 | Flags | server log: `molly flags on: artifacts, codemode_agents, compaction_jobs, full_codemode, sqlite_fts`, all from `default`; no `home_memory`, no `project_overlay` |
-| Prompts | the binary contains the reworded line 40 and no games sentence |
-| Processes left behind | none of Molly's own after stopping its pids |
+| UI | the start screen is the Quiet one (screenshot below); the session header shows "Sandbox on" (the status RPC reaches the window) |
+| Real OpenCode | `~/Library/Application Support/ai.opencode.desktop` unchanged during the run; no `~/.opencode` |
+| Quit | main process and service stopped by their pids, nothing of Molly's left running |
 
-A first dry run found that the service did not start on the shared port. A second found a bug in the first fix (a missing `mkdir` made the app die at start); `molly-service-config.test.ts` covers that now. The numbers above are from the build after both.
+Screenshot of the start screen of this build (local path redacted): https://kitten.software/s/6XKXsnxUkNY3FVtCwpLIFA (30 days).
 
-The test for the packaged prompt on a real model request was not made: it needs a provider and credentials, and the profile is fresh.
+**Not captured:** the Design panel and the Team section. The window of a background Electron app stops repainting, so after the first frame the captures went stale, and full-screen control was not approved while the user was away. The panels are tested in their own packages, and `team.md` and `ux-map.md` describe them; a screenshot of each is still owed.
 
-## After `molly-quiet` merges
+Along the way the dry runs found and fixed: the service not starting on OpenCode's port; the app dying at start when the seeded directory did not exist; automations running outside the sandbox (`automation/shell.ts`); a plugin with the sandbox's ID replacing it; channel-named secret files not on the deny list; and core tests writing into the real `~/.molly/sandbox` (they now get their own `MOLLY_HOME` with the sandbox off, in `core/test/preload.ts`).
 
-Merging `molly-quiet` into this branch (or this into it) conflicts in three of molly-release's files, because both change display names. Resolution: **keep the identity file's values**.
+Not tested: a real model request with the prompts or through the agent's `shell` tool (the profile has no provider), the classifier in the packaged app, Linux and Windows.
 
-- `packages/desktop/src/main/identity.ts` and `identity.test.ts`: take this branch's version (names and ids come from `molly-identity.ts`; the test expects `Molly`, `Molly Dev`, `Molly Beta`, `ai.molly.desktop*`).
-- `packages/desktop/electron-builder.config.ts`: keep `productName: mollyProductName(...)` and `publish: null`, and keep quiet's `macDisplayName(...)` for `CFBundleDisplayName` and `CFBundleName` (it is harmless when both say "Molly"). The prod `mac.icon` stays `resources/icons/icon.icon`.
-- The icons come in with quiet's binary files; nothing else to do.
+## Merge with `molly-quiet` (done)
 
-`packages/gui-plugins/README.md` and `src/renderer.ts` also conflict between `molly-base` and `molly-quiet` on their own, not because of this branch.
+`molly-quiet` (PR #1) is merged into `molly-base`, and this branch merges it. Three files conflicted because both change display names; the resolution keeps the identity file's values: `identity.ts` and `identity.test.ts` as on this branch, and in `electron-builder.config.ts` `productName: mollyProductName(...)`, `publish: null` and quiet's `macDisplayName(...)` for `CFBundleDisplayName`. The Molly icon comes with quiet's files.
 
 ## Checks before handing a build out
 
 Run the app from its own path with a temporary profile (see the dry run notes) and check:
 
 - `~/Library/Application Support/ai.opencode.desktop` is untouched, and an installed OpenCode's server (pid, port) is still running unchanged;
-- the app's own data is under `ai.molly.desktop` (here: the temporary profile), with the server's data in `xdg/`;
+- the app's own data is under `ai.molly.desktop` (here: the temporary profile), with the server's data in `~/.local/share/molly` and its neighbours, and no directory named `opencode` created under the profile's `.local`, `.config` or `.cache`;
 - `Contents/Resources/app-update.yml` does not exist;
 - the server log has `molly flags on: artifacts, codemode_agents, compaction_jobs, full_codemode, sqlite_fts` and nothing else;
 - `molly://` is registered for Molly in `Info.plist` (`CFBundleURLSchemes`), not `opencode`.
 
 ## Known limits
 
-- **A fresh profile.** Molly starts with no providers, no credentials and no user config: it reads none of `~/.config/opencode` or `~/.local/share/opencode`. Sign in again, or copy what is wanted into `<user data>/xdg/{config,data}`.
-- **XDG variables reach child processes.** The bundled server finds its directories through `XDG_*` variables, and its shells, terminals and tool children inherit them. Anything there that looks for a config under `$XDG_CONFIG_HOME` (`gh`, a git config in XDG form, and so on) sees Molly's empty directory. Two ways out, both touching upstream files: restore the user's own XDG values for spawned children (`core/src/shell.ts`, `core/src/pty.ts`, MCP and LSP spawns), or give the server its own directory name in `util/src/global-roots.ts`, `client/src/service-probe.ts` and `cli/src/services/service-config.ts`. Not done for 0.1.
+- **Fresh profile.** Molly starts with no providers, no credentials and no user config; see "First run". Importing from OpenCode is a later step.
+- **`gh` and other credentialed tools inside the sandbox.** They cannot read their credentials there, by design (see the smoke table); `sandbox_escape` is the route. This is the price of keeping the agent from reading `~/.config/gh`, the keychain and tokens.
+- **Free hosted models.** The start screen offers "Big Pickle" (Free), a model of OpenCode's hosted service: choosing it sends the prompt to OpenCode's servers. Molly 0.1 does not remove that provider.
+- **Channel.** Build with `OPENCODE_CHANNEL=latest`. Another channel changes the service config and database file names (the sandbox deny lists follow them, the port seed does not) and can turn `home_memory` and `project_overlay` on.
 - **Console sign-in** returns through `opencode://console/authorized`, which opens an installed OpenCode, not Molly. Molly does not use Console.
-- **"Install CLI"** in the app menu writes `~/.opencode/bin/opencode`, the same place OpenCode's installer uses. It is a user action, not something the app does by itself.
-- **Linux and Windows packaging** keep upstream's package names (`opencode`, `opencode-dev` for rpm) and have not been built.
+- **"Install CLI"** in the app menu writes `~/.opencode/bin/opencode`, the same place OpenCode's installer uses. It is a user action, not something the app does by itself. A `opencode` started from a Molly terminal inherits `OPENCODE_DIR_NAME=molly` and uses Molly's data.
+- **Core test hygiene.** Core tests run with the sandbox off in their own `MOLLY_HOME` (`test/preload.ts`); `core/test/plugin/internal-flag.test.ts` fails on `molly-base` already (molly's `full_codemode` default hides `websearch`).
+- **Linux and Windows** keep upstream's package names (`opencode`, `opencode-dev` for rpm) and have not been built; the sandbox refuses commands there unless the user's config says `mode: "off"`.
