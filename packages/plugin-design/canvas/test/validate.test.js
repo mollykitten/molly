@@ -436,7 +436,7 @@ test('assets: subfolder references are allowed', () => {
   assert.deepEqual(errs(validateArtboard(artboard({ body }), 'A.dc.html')), []);
 });
 
-// --- names (view-state.md grammar) -------------------------------------
+// --- names (view-state grammar) -------------------------------------
 
 const oneBoard = (key) => canvas({ boards: { [key]: { x: 0, y: 0, w: 100, h: 100 } }, order: [key] });
 

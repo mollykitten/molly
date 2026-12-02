@@ -157,7 +157,7 @@ test('protocol: kc:escape only with the right nonce and no extra fields', () => 
 
 const el =(board, tid, path, label) => ({ board, tid, path, kind: 'text', label });
 
-test('view-state: formats and fields exactly as in view-state.md', () => {
+test('view-state: formats and fields exactly as the viewer writes them', () => {
   const state = KC.buildViewState({
     mode: 'canvas',
     pages: [{ id: 'flows', name: 'Flows' }],

@@ -1,27 +1,27 @@
 /*!
  * Molly Design — support.js
- * Browser runtime for .dc.html artboards (the format is a compatible clone of Claude Design).
+ * Browser runtime for .dc.html artboards.
  *
  * Contract: window.ArtRuntime.mount({ root, props, filename?, onError? })
  *           -> { setProps(next), destroy(), templateInfo }
  *  - onError(err) is called for every error shown in the banner (including
  *    errors from the async re-render after setState);
  *  - templateInfo[tid] = { tid, path, tag, kind, label? } describes the template nodes
- *    for selection and comments (the view-state reference (clean-room rewrite pending)).
+ *    for selection and comments.
  *
- * Principles (see the spec, section "Runtime", and the format reference (clean-room rewrite pending)):
+ * Principles:
  *  - The <x-dc> markup is taken as content.cloneNode(true): it is NOT executed
  *    and NOT rebuilt from strings (no innerHTML). Exactly one
  *    <script type="text/x-dc" data-dc-script> block is executed: the author's Component class.
  *  - {{hole}} is a dotted path into the renderVals() object only. Expressions, calls and
  *    literals are forbidden: ArtRuntimeError {path, message, filename?, offset?,
  *    line?, column?} + banner (x-dc-error).
- *  - <sc-for list="{{items}}" as="item"> and <sc-if value="{{flag}}"> follow format.md.
+ *  - <sc-for list="{{items}}" as="item"> and <sc-if value="{{flag}}"> follow the rules of the skill and its examples.
  *  - setProps → targeted re-render by hole subscriptions (not a full re-render).
  *  - Vanilla JS, no dependencies; loaded with a classic <script src="./support.js">.
  *
- * Original work (Molly Design): semantics were checked against format.md,
- * the Claude Design original code was not copied.
+ * Original work (Molly Design), written for the .dc.html format as molly's skill and examples describe it. See
+ * PROVENANCE.md for what was compared and found.
  */
 (function (global) {
   'use strict';
@@ -69,7 +69,7 @@
   const PATH_RE = /^[A-Za-z_$][A-Za-z0-9_$]*(?:\.[A-Za-z_$][A-Za-z0-9_$]*)*$/;
   const SEG_RE = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
   const HOLE_RE = /\{\{\s*([^{}]*?)\s*\}\}/g;
-  // Keywords are allowed as values (compatible with the hint-* examples in format.md),
+  // Keywords are allowed as values (the hint-* examples use them),
   // but renderVals() takes priority.
   const KEYWORDS = Object.assign(Object.create(null), { true: true, false: false, null: null });
 
@@ -685,7 +685,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Template anchors: data-kc-tid / data-kc-path (view-state.md)
+  // Template anchors: data-kc-tid / data-kc-path (see the view-state notes)
   // ---------------------------------------------------------------------------
 
   // tid is the number of an ELEMENT of the <x-dc> fragment in document order (zero-based), including

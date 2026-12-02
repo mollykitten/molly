@@ -1,5 +1,5 @@
 // Name and id grammar shared by the validator, the live server and the tools.
-// Source of truth: the view-state reference (clean-room rewrite pending) — the viewer
+// Source of truth: the view-state notes in skill/TODO.md and this file — the viewer
 // names artboards by encodeURIComponent(stem) + ".dc.html" and discards a
 // whole record when a name does not match.
 

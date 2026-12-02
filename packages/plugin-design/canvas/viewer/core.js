@@ -1,6 +1,6 @@
 /*!
  * Molly Design — viewer/core.js
- * Pure viewer functions: camera, names and anchors (view-state.md), view-state,
+ * Pure viewer functions: camera, names and anchors, view-state,
  * validation of iframe messages, parsing of live events. No DOM, so it is tested as is.
  */
 (function (global) {
@@ -206,7 +206,7 @@
     return typeof path === 'string' && PATH_RE.test(path);
   };
 
-  // --- view-state (view-state.md) ---------------------------------------------
+  // --- view-state ---------------------------------------------
 
   var LIST_CHARS = 1200;
 

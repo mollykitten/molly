@@ -2,7 +2,7 @@
 //
 // Pure functions, no DOM. Structure (elements and attributes) comes from the
 // tokenizer in ./html.js; script and hole rules are inspected with regexes per
-// the format rules (the format reference (clean-room rewrite pending) + spec § Format).
+// the format rules of the .dc.html format as molly's skill and examples state them.
 // Every check returns {path, message} records (plus `line` and a `fix` recipe
 // where known); `path` identifies the location (the artboard file path, or a
 // JSON-pointer-ish location in the canvas index). Errors here also refuse the
@@ -38,9 +38,9 @@ const HANDLER_ATTR_RE = /^on(abort|afterprint|animation\w+|auxclick|before\w+|be
 const WHOLE_HOLE_RE = /^\s*\{\{[^{}]*\}\}\s*$/;
 const URL_ATTRS = new Set(['href', 'src', 'action', 'formaction', 'xlink:href']);
 
-// Spec narrows the verbatim format's editor set to these string values.
-// `null` stays allowed: format.md reserves it for callback/object props.
-// The narrowed set of the host plus the editors references/format.md teaches.
+// The host narrows the editor set to these string values.
+// `null` stays allowed: it marks callback/object props.
+// The narrowed set of the host plus the editor names a model may reach for.
 const ALLOWED_EDITORS = new Set(['text', 'color', 'number', 'select', 'boolean', 'size', 'int', 'float', 'range', 'enum']);
 
 const BOARD_MIN = 40;
@@ -60,7 +60,7 @@ const SRC_ATTR_RE = /(?:^|\s)src\s*=\s*(?:["']\s*)?data:/gi;
 const CSS_URL_RE = /url\(\s*(?:["']\s*)?data:/gi;
 
 function decodeEntities(s) {
-  // format.md: the runtime reads data-props with getAttribute, so HTML
+  // the runtime reads data-props with getAttribute, so HTML
   // entities decode before JSON.parse. `&amp;` last, as it escapes the rest.
   return s
     .replace(/&(?:#39|#x27|apos);/g, "'")

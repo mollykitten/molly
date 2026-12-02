@@ -8,7 +8,7 @@ import { stripHidden } from './text.js';
 export const LIMITS = {
   text: 4000, label: 60, errorMessage: 300, errorsPerBoard: 20, sendIds: 100, propValues: 50, propText: 1000,
 };
-/** What a selected element can be (view-state.md). */
+/** What a selected element can be. */
 export const SELECTION_KINDS = ['text', 'image', 'shape', 'line', 'other'];
 /** A comment may also be the viewer's "fix this render error" or "make these defaults". */
 export const COMMENT_KINDS = [...SELECTION_KINDS, 'error', 'props'];
@@ -103,7 +103,7 @@ export function sanitizePatch(body) {
 }
 
 /**
- * The view-state record of view-state.md. A name or id that does not match its
+ * The view-state record. A name or id that does not match its
  * grammar discards the whole record; unknown keys are dropped.
  * @returns {{view: object} | {error: string}}
  */

@@ -483,9 +483,9 @@ test('setProps: write precision: only the nodes of the changed hole are written'
   assert.deepEqual(writes.slice(), [untouchedNode], 'a write only to the title node');
 });
 
-// --- template anchors (view-state.md) ----------------------------------------
+// --- template anchors (view-state) ----------------------------------------
 
-// A minimal file from the format reference (clean-room rewrite pending).
+// A minimal artboard.
 const MINIMAL =
   '<x-dc>\n<helmet>\n  <style>\n    body { margin: 0; }\n  </style>\n</helmet>\n' +
   '<div style="padding: 32px">\n  <h1>{{title}}</h1>\n' +
@@ -496,7 +496,7 @@ const MINIMAL =
 
 const tidOf = (el) => el.getAttribute('data-kc-tid') + ':' + el.getAttribute('data-kc-path');
 
-test('anchors: tid and path match the view-state.md example (0:0, 1:0/0, 2:1, 3:1/0, 4:1/1, 5:1/1/0)', () => {
+test('anchors: tid and path match the example (0:0, 1:0/0, 2:1, 3:1/0, 4:1/1, 5:1/1/0)', () => {
   const { document, ArtRuntime } = boot(MINIMAL);
   const handle = ArtRuntime.mount({ root: document.body });
 

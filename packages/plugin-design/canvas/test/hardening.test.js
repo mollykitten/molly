@@ -73,7 +73,7 @@ test('css: a color named after an Object property does not crash the linter', ()
 
 // --- false errors -------------------------------------------------------------
 
-test('validator: the editors format.md teaches are accepted, and retrieval() is not eval', () => {
+test('validator: the editors the skill names are accepted, and retrieval() is not eval', () => {
   const props = Object.fromEntries(
     ['int', 'float', 'range', 'enum'].map((editor) => [editor, { editor, default: 1 }]),
   );

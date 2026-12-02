@@ -130,7 +130,7 @@ export function age(iso, now = Date.now()) {
   return `${Math.round(seconds / 86400)} days ago`;
 }
 
-/** The stored view state (view-state.md), re-filtered before the agent sees it. */
+/** The stored view state, re-filtered before the agent sees it. */
 export function viewReport({ root, view, connected, now }) {
   const out = {};
   if (typeof view.mode === 'string') out.mode = plainLine(view.mode, 10);
