@@ -231,7 +231,7 @@ function build(input: Input, current: string | undefined): { content: string } |
 export function stage(
   home: Home.Info,
   input: Input,
-  meta: { why: string; evidence: readonly Evidence[]; source: Source },
+  meta: { why: string; evidence: readonly Evidence[]; source: Source; project?: string },
 ): Promise<Staged> {
   if (!Home.SKILL_NAME.test(input.name) || input.name.length > Lint.NAME_MAX)
     return Promise.resolve({ ok: false, reason: `Skill name must be lowercase-hyphen, at most ${Lint.NAME_MAX} characters.` })
@@ -264,6 +264,7 @@ export function stage(
       kind: input.kind,
       name: input.name,
       proposal: { content: built.content, baseHash },
+      project: meta.project,
       why: meta.why,
       evidence: meta.evidence,
       source: meta.source,
@@ -351,7 +352,7 @@ export function reject(home: Home.Info, id: string, reason?: string) {
  * An explicit "remember" whose trigger the caller has verified against the session (see `Trust.explicit`): staged and
  * applied in one step, reversible with the returned entry. The ledger records the agent as the author.
  */
-export async function remember(home: Home.Info, input: Input, meta: { why: string; evidence: readonly Evidence[] }) {
+export async function remember(home: Home.Info, input: Input, meta: { why: string; evidence: readonly Evidence[]; project?: string }) {
   const staged = await stage(home, input, { ...meta, source: "explicit-request" })
   if (!staged.ok) return staged
   return { ok: true as const, ...(await approve(home, staged.candidate.id, "verified-request")) }

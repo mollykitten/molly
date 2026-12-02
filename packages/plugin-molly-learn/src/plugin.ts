@@ -289,6 +289,13 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
         return undefined
       })
 
+      /** The folder name of the project a session runs in; the Memory screen shows it next to what was learned there. */
+      const projectOf = (sessionID: Session.ID) =>
+        ctx.session.get({ sessionID }).pipe(
+          Effect.map((session) => Memory.projectName(Memory.slug(session.location.directory))),
+          Effect.orElseSucceed(() => undefined),
+        )
+
       // --- tools ----------------------------------------------------------------------------------------------------
       yield* ctx.tool.transform((editor) => {
         editor.namespace({
@@ -308,11 +315,13 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
               if ("reason" in parsed) return yield* fail(parsed.reason)
               if (parsed.kind === "skill_patch" && !viewed.get(context.sessionID)?.has(parsed.name))
                 return yield* fail(`Load skill \`${parsed.name}\` with the skill tool in this session before proposing a patch to it.`)
+              const project = yield* projectOf(context.sessionID)
               const staged = yield* run("stage", () =>
                 Engine.stage(home, parsed, {
                   why: input.why,
                   evidence: [{ sessionID: context.sessionID, messageID: context.messageID, why: input.why }],
                   source: "propose-tool",
+                  project,
                 }),
               ).pipe(Effect.mapError((error) => fail(error.message)))
               if (!staged.ok) return yield* fail(staged.reason)
@@ -397,9 +406,10 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
               const risk = Scan.risky(parsed.kind === "skill_create" ? `${parsed.description}\n${parsed.body}` : `${parsed.replace}\n${parsed.description ?? ""}`)
               const evidence = [{ sessionID: context.sessionID, messageID: context.messageID, why: "explicit request from the user" }]
 
+              const project = yield* projectOf(context.sessionID)
               if (verdict.ok && risk.length === 0) {
                 const done = yield* run("remember", () =>
-                  Engine.remember(home, parsed, { why: `The user asked for it: ${clip(input.quote, 200)}`, evidence }),
+                  Engine.remember(home, parsed, { why: `The user asked for it: ${clip(input.quote, 200)}`, evidence, project }),
                 ).pipe(Effect.mapError((e) => fail(e.message)))
                 if (!done.ok) return yield* fail(done.reason)
                 return {
@@ -411,7 +421,7 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
               const why = verdict.ok
                 ? `The assistant reports an explicit request; the content looks risky (${risk.join(", ")}), so it was not applied at once.`
                 : `The assistant reports an explicit request that could not be verified (${verdict.reason}).`
-              const staged = yield* run("stage", () => Engine.stage(home, parsed, { why, evidence, source: "propose-tool" })).pipe(
+              const staged = yield* run("stage", () => Engine.stage(home, parsed, { why, evidence, source: "propose-tool", project })).pipe(
                 Effect.mapError((e) => fail(e.message)),
               )
               if (!staged.ok) return yield* fail(staged.reason)
@@ -508,6 +518,7 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
                 why: proposal.why,
                 evidence: cited.map((messageID) => ({ sessionID, messageID, why: proposal.why })),
                 source: "review",
+                project,
               }),
             )
             if (!result.ok) lines.push(`- dropped ${label}: ${result.reason}`)
