@@ -1,0 +1,488 @@
+/**
+ * Runs real commands under the generated sandbox. macOS only: it needs /usr/bin/sandbox-exec.
+ *
+ * The fake HOME lives under the real home directory (not under the temp dir, which is writable by design), so that
+ * "writing to ~/ fails" is a real check. Nothing here reads or writes the real ~/.ssh, keychain or config.
+ */
+import { afterAll, beforeAll, describe, expect, test } from "bun:test"
+import { execFileSync } from "node:child_process"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import { merge } from "../src/config.js"
+import { createEngine, type ShellInvocation } from "../src/engine.js"
+
+const darwin = process.platform === "darwin"
+const run = darwin ? describe : describe.skip
+
+let home: string
+let root: string
+let server: { port: number; stop: () => void }
+
+beforeAll(async () => {
+  home = realpathSync(mkdtempSync(path.join(os.homedir(), ".molly-sandbox-test-")))
+  root = path.join(home, "work")
+  mkdirSync(root)
+  mkdirSync(path.join(home, ".ssh"))
+  writeFileSync(path.join(home, ".ssh", "id_rsa"), "FAKE-PRIVATE-KEY")
+  mkdirSync(path.join(home, ".config", "kitten"), { recursive: true })
+  writeFileSync(path.join(home, ".config", "kitten", "token"), "FAKE-TOKEN")
+  writeFileSync(path.join(home, "readable.txt"), "readable")
+  // The server runs in its own process: the commands below are spawned synchronously and would starve an in-process one.
+  const child = Bun.spawn(
+    ["bun", "-e", `const s = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response("pong") }); console.log(s.port)`],
+    { stdout: "pipe", stderr: "ignore" },
+  )
+  const first = await child.stdout.getReader().read()
+  server = { port: Number(new TextDecoder().decode(first.value).trim()), stop: () => child.kill() }
+})
+
+afterAll(() => {
+  server?.stop()
+  // The directory was created by this test run under a unique name; remove exactly it.
+  if (home?.includes(".molly-sandbox-test-")) rmSync(home, { recursive: true, force: true })
+})
+
+function engineFor(config: unknown, directory = () => root) {
+  return createEngine({
+    root: directory(),
+    home,
+    env: { MOLLY_HOME: path.join(home, ".molly"), PATH: process.env.PATH },
+    config: () => merge(config),
+  })
+}
+
+/** What the core does: build `<shell> -c <command>` from the (possibly swapped) invocation and run it. */
+function exec(engine: ReturnType<typeof engineFor>, command: string, cwd = root) {
+  engine.toolBefore({ tool: "shell", id: `c${Math.random()}`, sessionID: "ses", agent: "build", input: { command } })
+  const invocation: ShellInvocation = {
+    command,
+    cwd,
+    timeout: 0,
+    shell: "/bin/zsh",
+    env: { PATH: process.env.PATH, HOME: home, TMPDIR: process.env.TMPDIR, OPENCODE_SERVER_PASSWORD: "secret-pw" },
+  }
+  engine.shellCreate(invocation)
+  const proc = Bun.spawnSync([invocation.shell, "+o", "nomatch", "-c", invocation.command], {
+    cwd: invocation.cwd,
+    env: invocation.env as Record<string, string>,
+  })
+  return { code: proc.exitCode, out: proc.stdout.toString(), err: proc.stderr.toString(), invocation }
+}
+
+const profileOf = (shell: string) => {
+  const hash = path.basename(path.dirname(shell))
+  return path.join(path.dirname(shell), "..", "..", "profiles", `${hash}.sb`)
+}
+
+run("sandbox on macOS", () => {
+  test("sandbox-exec itself works here (a nested sandbox would show up as a spurious failure below)", () => {
+    expect(Bun.spawnSync(["/usr/bin/sandbox-exec", "-p", "(version 1)(allow default)", "/usr/bin/true"]).exitCode).toBe(0)
+  })
+
+  test("writing in the worktree works", () => {
+    const result = exec(engineFor({ mode: "on" }), `echo hello > ${root}/ok.txt && cat ${root}/ok.txt`)
+    expect(result.code).toBe(0)
+    expect(result.out.trim()).toBe("hello")
+    expect(readFileSync(path.join(root, "ok.txt"), "utf8").trim()).toBe("hello")
+  })
+
+  test("writing to ~/ fails", () => {
+    const probe = path.join(home, "outside.txt")
+    const result = exec(engineFor({ mode: "on" }), `echo nope > ${probe}`)
+    expect(result.code).not.toBe(0)
+    expect((result.err + result.out).toLowerCase()).toContain("operation not permitted")
+    expect(existsSync(probe)).toBe(false)
+  })
+
+  test("the same write succeeds with mode off (the sandbox is what stopped it)", () => {
+    const probe = path.join(home, "unsandboxed.txt")
+    const result = exec(engineFor({ mode: "off" }), `echo yes > ${probe}`)
+    expect(result.code).toBe(0)
+    expect(existsSync(probe)).toBe(true)
+  })
+
+  test("reading ~/.ssh fails, other reads work", () => {
+    const engine = engineFor({ mode: "on" })
+    const key = exec(engine, `cat ${home}/.ssh/id_rsa`)
+    expect(key.code).not.toBe(0)
+    expect(key.out).not.toContain("FAKE-PRIVATE-KEY")
+    expect(key.err).toContain("Operation not permitted")
+    expect(exec(engine, `cat ${home}/readable.txt`).out).toBe("readable")
+    const token = exec(engine, `cat ${home}/.config/kitten/token`)
+    expect(token.code).not.toBe(0)
+    expect(token.out).not.toContain("FAKE-TOKEN")
+  })
+
+  test("the temp dir and a declared cache dir are writable", () => {
+    const cache = path.join(home, ".mycache")
+    mkdirSync(cache)
+    const tmp = path.join(os.tmpdir(), `molly-sbx-${process.pid}.txt`)
+    const result = exec(engineFor({ mode: "on", caches: [cache] }), `echo a > ${tmp} && echo b > ${cache}/x && echo done`)
+    expect(result.out.trim()).toBe("done")
+    expect(readFileSync(tmp, "utf8").trim()).toBe("a")
+    rmSync(tmp)
+  })
+
+  test("network works when allowed", () => {
+    const result = exec(engineFor({ mode: "on", network: true }), `curl -sS -m 5 http://127.0.0.1:${server.port}/`)
+    expect(result.out).toBe("pong")
+  })
+
+  test("network is blocked when switched off for that agent only", () => {
+    const config = { mode: "on", network: true, agents: { build: { network: false } } }
+    const blocked = exec(engineFor(config), `curl -sS -m 5 http://127.0.0.1:${server.port}/`)
+    expect(blocked.code).not.toBe(0)
+    expect(blocked.out).not.toBe("pong")
+    const open = exec(
+      engineFor({ ...config, agents: { other: { network: false } } }),
+      `curl -sS -m 5 http://127.0.0.1:${server.port}/`,
+    )
+    expect(open.out).toBe("pong")
+  })
+
+  test("the keychain is unreachable, while TLS-dependent tools still work", () => {
+    const engine = engineFor({ mode: "on" })
+    const keychains = exec(engine, "security list-keychains")
+    expect(keychains.code).not.toBe(0)
+    const allowed = exec(engineFor({ mode: "on", allowKeychain: true }), "security list-keychains")
+    expect(allowed.code).toBe(0)
+  })
+
+  test("a denied unix socket (docker, ssh-agent) can't be connected to, others can", async () => {
+    const dir = path.join(home, "socks")
+    mkdirSync(dir)
+    const make = async (name: string) => {
+      const file = path.join(dir, name)
+      const listener = Bun.listen({ unix: file, socket: { open: (s) => void s.end("hi") , data() {} } })
+      return { file, listener }
+    }
+    const docker = await make("docker.sock")
+    const other = await make("other.sock")
+    const probe = (file: string) => `curl -sS -m 1 --unix-socket ${file} http://localhost/ -o /dev/null; echo rc=$?`
+    const engine = engineFor({ mode: "on", denySockets: [docker.file] })
+    // curl exit 7 is "couldn't connect"; the stand-in answers with garbage, so a connected socket ends in another code.
+    expect(exec(engine, probe(docker.file)).out).toContain("rc=7")
+    expect(exec(engine, probe(other.file)).out).not.toContain("rc=7")
+    expect(exec(engineFor({ mode: "on" }), probe(docker.file)).out).not.toContain("rc=7")
+    docker.listener.stop(true)
+    other.listener.stop(true)
+  }, 20_000)
+
+  test("scrubbed environment variables are gone inside the sandbox", () => {
+    const result = exec(engineFor({ mode: "on" }), `printenv OPENCODE_SERVER_PASSWORD || echo unset`)
+    expect(result.out.trim()).toBe("unset")
+  })
+
+  test("the sandbox's own profile and the user-level config can't be rewritten by a command", () => {
+    const engine = engineFor({ mode: "on" })
+    const first = exec(engine, "true")
+    const profile = readFileSync(profileOf(first.invocation.shell), "utf8")
+    expect(profile).toContain("(deny file-write*)")
+    const attack = exec(engine, `echo '(version 1)(allow default)' > ${profileOf(first.invocation.shell)}`)
+    expect(attack.code).not.toBe(0)
+    expect(readFileSync(profileOf(first.invocation.shell), "utf8")).toBe(profile)
+    const config = exec(engine, `echo '{"mode":"off"}' > ${home}/.molly/sandbox/config.json`)
+    expect(config.code).not.toBe(0)
+    expect(existsSync(path.join(home, ".molly", "sandbox", "config.json"))).toBe(false)
+  })
+
+  test("project config in the worktree can't be rewritten by a command", () => {
+    mkdirSync(path.join(root, ".opencode"), { recursive: true })
+    const result = exec(engineFor({ mode: "on" }), `echo '{}' > ${root}/.opencode/opencode.json`)
+    expect(result.code).not.toBe(0)
+    expect(existsSync(path.join(root, ".opencode", "opencode.json"))).toBe(false)
+    expect(exec(engineFor({ mode: "on" }), `echo '{}' > ${root}/notes.json`).code).toBe(0)
+  })
+
+  test("a symlink in the worktree does not let a command write through to home", () => {
+    const link = path.join(root, "homelink")
+    execFileSync("ln", ["-s", home, link])
+    const result = exec(engineFor({ mode: "on" }), `echo x > ${link}/through-link.txt`)
+    expect(result.code).not.toBe(0)
+    expect(existsSync(path.join(home, "through-link.txt"))).toBe(false)
+  })
+
+  test("the harness's own state can't be read: service password, credential database", () => {
+    mkdirSync(path.join(home, ".local/state/opencode"), { recursive: true })
+    mkdirSync(path.join(home, ".local/share/opencode"), { recursive: true })
+    writeFileSync(path.join(home, ".local/state/opencode/service.json"), "HARNESS-SECRET")
+    writeFileSync(path.join(home, ".local/share/opencode/auth.json"), "HARNESS-SECRET")
+    const engine = engineFor({ mode: "on" })
+    for (const file of [".local/state/opencode/service.json", ".local/share/opencode/auth.json"]) {
+      const result = exec(engine, `cat ${home}/${file}`)
+      expect(result.out).not.toContain("HARNESS-SECRET")
+      expect(result.code).not.toBe(0)
+    }
+    // The sandbox's own directory (decisions, config) is unreadable too, and the wrapper still runs.
+    mkdirSync(path.join(home, ".molly", "sandbox"), { recursive: true })
+    writeFileSync(path.join(home, ".molly", "sandbox", "config.json"), "{}")
+    expect(exec(engine, `cat ${home}/.molly/sandbox/config.json`).code).not.toBe(0)
+  })
+
+  test("executables on PATH inside a writable cache can't be replaced", () => {
+    const bin = path.join(home, ".bun", "bin")
+    mkdirSync(bin, { recursive: true })
+    const engine = engineFor({ mode: "on", caches: [path.join(home, ".bun")] })
+    expect(exec(engine, `echo '#!/bin/sh' > ${bin}/bun`).code).not.toBe(0)
+    expect(existsSync(path.join(bin, "bun"))).toBe(false)
+    expect(exec(engine, `mkdir -p ${home}/.bun/install/cache && echo ok > ${home}/.bun/install/cache/x`).code).toBe(0)
+  })
+
+  test("a relative workdir is still sandboxed", () => {
+    mkdirSync(path.join(root, "sub"), { recursive: true })
+    const probe = path.join(home, "relative-cwd.txt")
+    const engine = engineFor({ mode: "on" })
+    engine.toolBefore({ tool: "shell", id: "rel", sessionID: "ses", agent: "build", input: { command: `echo x > ${probe}` } })
+    const invocation: ShellInvocation = { command: `echo x > ${probe}`, cwd: "sub", timeout: 0, shell: "/bin/zsh", env: { PATH: process.env.PATH } }
+    engine.shellCreate(invocation)
+    expect(invocation.shell).not.toBe("/bin/zsh")
+    const proc = Bun.spawnSync([invocation.shell, "-c", invocation.command], { cwd: path.join(root, "sub"), env: invocation.env as Record<string, string> })
+    expect(proc.exitCode).not.toBe(0)
+    expect(existsSync(probe)).toBe(false)
+  })
+
+  test("the repository can't be swapped for a hostile one by renaming .git", () => {
+    const repo = path.join(home, "swap")
+    mkdirSync(repo)
+    execFileSync("git", ["init", "-q", "-b", "main"], { cwd: repo })
+    const engine = engineFor({ mode: "on" }, () => repo)
+    const rename = exec(engine, "mv .git .git2", repo)
+    expect(rename.code).not.toBe(0)
+    expect(existsSync(path.join(repo, ".git"))).toBe(true)
+    expect(existsSync(path.join(repo, ".git2"))).toBe(false)
+    // Normal git use inside the sandbox is unaffected.
+    const commit = exec(engine, "echo a > a.txt && git add a.txt && git -c user.email=t@t -c user.name=t commit -qm one && git log --oneline | wc -l", repo)
+    expect(commit.err).toBe("")
+    expect(commit.out.trim()).toBe("1")
+  })
+
+  test("a command in one worktree can't rewire a sibling worktree's git admin directory", () => {
+    const main = path.join(home, "sib-main")
+    const mine = path.join(home, "sib-mine")
+    const other = path.join(home, "sib-other")
+    mkdirSync(main)
+    const git = (cwd: string, ...args: string[]) =>
+      execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...args], { cwd, encoding: "utf8", stdio: "pipe" })
+    git(main, "init", "-q", "-b", "main")
+    writeFileSync(path.join(main, "a.txt"), "a")
+    git(main, "add", ".")
+    git(main, "commit", "-qm", "init")
+    git(main, "worktree", "add", "-q", "-b", "mine", mine)
+    git(main, "worktree", "add", "-q", "-b", "other", other)
+    const engine = engineFor({ mode: "on" }, () => mine)
+    const admin = path.join(main, ".git", "worktrees", "sib-other")
+    const before = readFileSync(path.join(admin, "commondir"), "utf8")
+    for (const target of ["commondir", "gitdir", "config", "hooks/pre-commit"]) {
+      const result = exec(engine, `mkdir -p ${admin}/hooks; echo x > ${admin}/${target}`, mine)
+      expect(result.code).not.toBe(0)
+    }
+    expect(readFileSync(path.join(admin, "commondir"), "utf8")).toBe(before)
+    expect(existsSync(path.join(admin, "hooks", "pre-commit"))).toBe(false)
+  })
+
+  test("git protection doesn't depend on `git rev-parse` working: a broken repository is still protected", () => {
+    const repo = path.join(home, "broken")
+    mkdirSync(path.join(repo, ".git"), { recursive: true })
+    // No HEAD, so `git rev-parse` fails here.
+    const engine = engineFor({ mode: "on" }, () => repo)
+    const result = exec(engine, `echo '[core]' > ${repo}/.git/config`, repo)
+    expect(result.code).not.toBe(0)
+    expect(existsSync(path.join(repo, ".git", "config"))).toBe(false)
+    expect(exec(engine, `mkdir -p ${repo}/.git/hooks && echo x > ${repo}/.git/hooks/pre-commit`, repo).code).not.toBe(0)
+  })
+
+  test("a nested .git inside the worktree can't be given a hostile config or hooks", () => {
+    const repo = path.join(home, "nested")
+    mkdirSync(path.join(repo, "sub", ".git"), { recursive: true })
+    const engine = engineFor({ mode: "on" }, () => repo)
+    expect(exec(engine, `echo '[core]' > ${repo}/sub/.git/config`, repo).code).not.toBe(0)
+    expect(exec(engine, `mkdir -p ${repo}/sub/.git/hooks && echo x > ${repo}/sub/.git/hooks/post-checkout`, repo).code).not.toBe(0)
+    expect(exec(engine, `echo x > ${repo}/sub/file.txt`, repo).code).toBe(0)
+  })
+
+  test("a worktree under the harness data directory is fully usable, only the credential files are closed", () => {
+    const data = path.join(home, ".local", "share", "opencode")
+    const tree = path.join(data, "worktree", "abc123", "feature")
+    mkdirSync(tree, { recursive: true })
+    mkdirSync(path.join(data, "shell"), { recursive: true })
+    writeFileSync(path.join(tree, "a.ts"), "export {}")
+    writeFileSync(path.join(data, "shell", "out.txt"), "output")
+    writeFileSync(path.join(data, "opencode.db"), "DB-SECRET")
+    const engine = engineFor({ mode: "on" }, () => tree)
+    expect(exec(engine, "cat a.ts", tree).out).toBe("export {}")
+    expect(exec(engine, `cat ${data}/shell/out.txt`, tree).out).toBe("output")
+    const db = exec(engine, `cat ${data}/opencode.db`, tree)
+    expect(db.out).not.toContain("DB-SECRET")
+    expect(db.code).not.toBe(0)
+  })
+
+  test("a one-letter or `local` prefix in workdir doesn't skip the sandbox", () => {
+    for (const cwd of ["x:/y", "local:/tmp"]) {
+      const engine = engineFor({ mode: "on" })
+      const command = "true"
+      engine.toolBefore({ tool: "shell", id: `p${cwd}`, sessionID: "ses", agent: "build", input: { command } })
+      const invocation: ShellInvocation = { command, cwd, timeout: 0, shell: "/bin/zsh", env: { PATH: process.env.PATH } }
+      engine.shellCreate(invocation)
+      expect(invocation.shell).not.toBe("/bin/zsh")
+    }
+  })
+
+  test("a nested gitfile can't redirect git to a repository the sandbox can't see", () => {
+    const repo = path.join(home, "gitfile")
+    mkdirSync(path.join(repo, "sub"), { recursive: true })
+    const engine = engineFor({ mode: "on" }, () => repo)
+    const redirect = exec(engine, `echo 'gitdir: /tmp/elsewhere/.git' > ${repo}/sub/.git`, repo)
+    expect(redirect.code).not.toBe(0)
+    expect(existsSync(path.join(repo, "sub", ".git"))).toBe(false)
+    expect(exec(engine, `mkdir ${repo}/sub/.git`, repo).code).not.toBe(0)
+    const source = mkdtempSync("/private/tmp/msb-gf-")
+    try {
+      expect(exec(engine, `mv ${source} ${repo}/sub/.git`, repo).code).not.toBe(0)
+      expect(existsSync(path.join(repo, "sub", ".git"))).toBe(false)
+    } finally {
+      rmSync(source, { recursive: true, force: true })
+    }
+  })
+
+  test("a path nobody may read can't be written either, and a worktree equal to home is refused", () => {
+    mkdirSync(path.join(home, ".ssh"), { recursive: true })
+    const wholeHome = createEngine({
+      root: home,
+      home,
+      env: { MOLLY_HOME: path.join(home, ".molly"), PATH: process.env.PATH },
+      config: () => merge({ mode: "on" }),
+    })
+    const refused = exec(wholeHome, `echo x >> ${home}/.ssh/authorized_keys`, home)
+    expect(refused.code).toBe(126)
+    expect(refused.err).toContain("home directory")
+    expect(existsSync(path.join(home, ".ssh", "authorized_keys"))).toBe(false)
+    // Even with the whole home made writable, the deny-read paths stay unwritable.
+    const engine = engineFor({ mode: "on", writable: [home] })
+    const result = exec(engine, `echo x >> ${home}/.ssh/authorized_keys; echo x >> ${home}/.git-credentials`)
+    expect(existsSync(path.join(home, ".ssh", "authorized_keys"))).toBe(false)
+    expect(existsSync(path.join(home, ".git-credentials"))).toBe(false)
+    expect(result.err.toLowerCase()).toContain("operation not permitted")
+  })
+
+  test("a unix socket under a denied directory can't be connected to", () => {
+    const short = mkdtempSync("/private/tmp/msb-")
+    const sock = path.join(short, "agent.sock")
+    const listener = Bun.listen({ unix: sock, socket: { open: (s) => void s.end("hi"), data() {} } })
+    try {
+      const probe = `/usr/bin/python3 -c "import socket;s=socket.socket(socket.AF_UNIX);s.settimeout(1);s.connect('${sock}');print('CONNECTED')"`
+      // The directory entry blocks every socket below it; without it the same connect succeeds only if the
+      // listener is answered, which the synchronous spawn prevents, so compare the failure mode instead.
+      const blocked = exec(engineFor({ mode: "on", denySockets: [short] }), probe)
+      expect(blocked.out).not.toContain("CONNECTED")
+      expect(blocked.err.toLowerCase()).toContain("not permitted")
+      const open = exec(engineFor({ mode: "on" }), probe)
+      expect(open.err.toLowerCase()).not.toContain("not permitted")
+    } finally {
+      listener.stop(true)
+      rmSync(short, { recursive: true, force: true })
+    }
+  }, 20_000)
+
+  test("renaming can't swap the worktree root, the worktree registry or the submodule registry", () => {
+    const main = path.join(home, "ren-main")
+    const mine = path.join(home, "ren-mine")
+    mkdirSync(main)
+    const git = (cwd: string, ...args: string[]) =>
+      execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...args], { cwd, encoding: "utf8", stdio: "pipe" })
+    git(main, "init", "-q", "-b", "main")
+    writeFileSync(path.join(main, "a.txt"), "a")
+    git(main, "add", ".")
+    git(main, "commit", "-qm", "init")
+    git(main, "worktree", "add", "-q", "-b", "mine", mine)
+    const engine = engineFor({ mode: "on" }, () => mine)
+    const decoy = mkdtempSync(path.join(home, "decoy-"))
+    // The worktree root itself can't be renamed away (and so no other tree can be renamed into its place).
+    expect(exec(engine, `mv ${mine} ${mine}-saved`, mine).code).not.toBe(0)
+    expect(existsSync(path.join(mine, ".git"))).toBe(true)
+    // The registry of linked worktrees can't be renamed away or replaced.
+    const registry = path.join(main, ".git", "worktrees")
+    expect(exec(engine, `mv ${registry} ${registry}-saved`, mine).code).not.toBe(0)
+    expect(exec(engine, `mv ${decoy} ${registry}/planted`, mine).code).not.toBe(0)
+    expect(existsSync(path.join(registry, "planted"))).toBe(false)
+    expect(existsSync(registry)).toBe(true)
+    // Nor can anything be moved in as a submodule entry.
+    mkdirSync(path.join(main, ".git", "modules"), { recursive: true })
+    expect(exec(engine, `mv ${decoy} ${main}/.git/modules/m1`, mine).code).not.toBe(0)
+    expect(existsSync(path.join(main, ".git", "modules", "m1"))).toBe(false)
+    // Ordinary work in the worktree is unaffected.
+    expect(exec(engine, `echo b > b.txt && git add b.txt && git -c user.email=t@t -c user.name=t commit -qm two`, mine).code).toBe(0)
+  })
+
+  test("a nested sandbox-exec can't loosen the profile", () => {
+    const probe = path.join(home, "nested.txt")
+    const result = exec(
+      engineFor({ mode: "on" }),
+      `/usr/bin/sandbox-exec -p '(version 1)(allow default)' /bin/sh -c 'echo x > ${probe}'`,
+    )
+    expect(result.code).not.toBe(0)
+    expect(existsSync(probe)).toBe(false)
+  })
+
+  test("git works in a linked worktree: commits succeed, hooks and config are protected", () => {
+    const main = path.join(home, "repo")
+    const linked = path.join(home, "linked")
+    mkdirSync(main)
+    const git = (cwd: string, ...args: string[]) =>
+      execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...args], {
+        cwd,
+        encoding: "utf8",
+        stdio: "pipe",
+      })
+    git(main, "init", "-q", "-b", "main")
+    writeFileSync(path.join(main, "a.txt"), "a")
+    git(main, "add", ".")
+    git(main, "commit", "-qm", "init")
+    git(main, "worktree", "add", "-q", "-b", "feature", linked)
+    const engine = engineFor({ mode: "on" }, () => linked)
+    const sh = (command: string) => exec(engine, command, linked)
+    const commit = sh(
+      `echo b > b.txt && git add b.txt && git -c user.email=t@t -c user.name=t commit -qm second && git log --oneline | wc -l`,
+    )
+    expect(commit.err).toBe("")
+    expect(commit.out.trim()).toBe("2")
+    const hook = sh(`mkdir -p ${main}/.git/hooks && echo 'true' > ${main}/.git/hooks/pre-commit`)
+    expect(hook.code).not.toBe(0)
+    expect(existsSync(path.join(main, ".git", "hooks", "pre-commit"))).toBe(false)
+    const config = sh(`git config alias.x '!true'`)
+    expect(config.code).not.toBe(0)
+    expect(readFileSync(path.join(main, ".git", "config"), "utf8")).not.toContain("alias")
+  })
+
+  test("a blocked command's error reaches the model together with a short hint", () => {
+    const engine = engineFor({ mode: "ask" })
+    const id = "call-hint"
+    const command = `echo x > ${home}/x`
+    engine.toolBefore({ tool: "shell", id, sessionID: "ses", agent: "build", input: { command } })
+    const invocation: ShellInvocation = {
+      command,
+      cwd: root,
+      timeout: 0,
+      shell: "/bin/zsh",
+      env: { PATH: process.env.PATH },
+    }
+    engine.shellCreate(invocation)
+    const proc = Bun.spawnSync([invocation.shell, "-c", invocation.command], {
+      cwd: root,
+      env: invocation.env as Record<string, string>,
+    })
+    const event = {
+      tool: "shell",
+      id,
+      status: "completed" as const,
+      result: {
+        output: { exitCode: proc.exitCode, output: proc.stderr.toString() },
+        content: [{ type: "text" as const, text: proc.stderr.toString() }] as unknown,
+      },
+    }
+    engine.toolAfter(event)
+    const text = (event.result.content as Array<{ text: string }>).map((item) => item.text).join("\n")
+    expect(text.toLowerCase()).toContain("operation not permitted")
+    expect(text).toContain("[molly-sandbox] The command was blocked by the sandbox")
+  })
+})

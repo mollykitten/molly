@@ -833,6 +833,8 @@ const layer = () =>
           timeout: input.timeout ?? 0,
           shell: target.shell ?? input.shell ?? (yield* shell.resolve({ priority: "config" })),
           env: { ...baseEnv, TERM: "xterm-256color", OPENCODE_TERMINAL: "1" },
+          sessionID: Schema.is(SessionSchema.ID)(sessionID) ? sessionID : undefined,
+          local: target.local,
         }
         yield* hooks.trigger("shell", "create.before", invocation)
         if (before) yield* before(invocation)

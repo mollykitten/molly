@@ -1,0 +1,614 @@
+import path from "node:path"
+import { globMatch } from "./config.js"
+import { canonical, expandHome, isWithin } from "./paths.js"
+
+export interface Verdict {
+  readonly effect: "ask" | "deny"
+  /** Stable rule id, written to the decision log. */
+  readonly rule: string
+  /** Short sentence shown to the model and the user. */
+  readonly reason: string
+}
+
+export interface RuleEnv {
+  home: string
+  /** The session's worktree. */
+  root: string
+  /** Where the command runs: the tool's `workdir`, or `root`. `undefined` once a `cd` made it unknowable. */
+  cwd: string | undefined
+  tmpDirs: string[]
+  /** Paths whose contents are secrets: reads and writes are denied. */
+  credentialPaths: string[]
+  /** Paths that make the sandbox or the harness itself: writes are denied. */
+  protectedPaths: string[]
+  /** Project configuration the agent can edit but that loads code outside the sandbox later: `edit` asks. */
+  projectConfig: string[]
+  prodHosts: string[]
+  prodEffect: "ask" | "deny"
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Tokenizing. This is deliberately small: it is not a shell parser. It splits on unquoted command separators, strips
+// quotes and keeps redirect operators as words, which is enough to see the verbs and path arguments the rules need.
+// Anything cleverer (eval, command substitution that builds a path) shows up as an unresolvable word and is handled
+// conservatively.
+// ---------------------------------------------------------------------------------------------------------------
+
+export interface Segment {
+  words: string[]
+  /** Targets of `>`, `>>`, `&>` and `>|` redirections. */
+  redirects: string[]
+}
+
+export function segments(raw: string): Segment[] {
+  const out: Segment[] = []
+  let words: string[] = []
+  let redirects: string[] = []
+  let word = ""
+  let has = false
+  let quote: "'" | '"' | undefined
+  let pendingRedirect = false
+  const endWord = () => {
+    if (!has) return
+    if (pendingRedirect) redirects.push(word)
+    else words.push(word)
+    pendingRedirect = false
+    word = ""
+    has = false
+  }
+  const endSegment = () => {
+    endWord()
+    if (words.length > 0 || redirects.length > 0) out.push({ words, redirects })
+    words = []
+    redirects = []
+    pendingRedirect = false
+  }
+  for (let i = 0; i < raw.length; i++) {
+    const c = raw[i]
+    if (quote) {
+      if (c === quote) quote = undefined
+      else if (c === "\\" && quote === '"' && i + 1 < raw.length) word += raw[++i]
+      else word += c
+      continue
+    }
+    if (c === "'" || c === '"') {
+      quote = c
+      has = true
+    } else if (c === "\\" && i + 1 < raw.length) {
+      word += raw[++i]
+      has = true
+    } else if (/\s/.test(c)) {
+      if (c === "\n") endSegment()
+      else endWord()
+    } else if (c === ";" || c === "|" || c === "&" || c === "(" || c === ")") {
+      if (c === "&" && raw[i + 1] === ">") {
+        // `&>` redirects both streams; the next iteration sees the `>`.
+        endWord()
+        continue
+      }
+      if (c === "&" && raw[i - 1] === ">") continue
+      endSegment()
+      if ((c === "|" || c === "&") && raw[i + 1] === c) i++
+    } else if (c === "<") {
+      // `< path` and `<path` read a file: the path is an ordinary word. `<(…)` is a process substitution.
+      endWord()
+      while (raw[i + 1] === "<") i++
+    } else if (c === ">") {
+      endWord()
+      pendingRedirect = true
+      while (raw[i + 1] === ">" || raw[i + 1] === "|") i++
+    } else {
+      word += c
+      has = true
+    }
+  }
+  endSegment()
+  return out
+}
+
+const WRAPPERS = new Set(["sudo", "doas", "env", "command", "nice", "nohup", "time", "exec", "xargs", "builtin", "timeout", "caffeinate"])
+
+/** Options of a wrapper that take a value, which must not be mistaken for the command that follows. */
+const WRAPPER_VALUE_FLAGS: Record<string, readonly string[]> = {
+  xargs: ["-n", "-I", "-P", "-L", "-s", "-E", "-d", "-a", "-R", "-S"],
+  nice: ["-n"],
+  sudo: ["-u", "-g", "-C", "-h", "-p", "-r", "-t", "-U", "-D", "-T"],
+  doas: ["-u", "-C"],
+  env: ["-u", "-C", "-S"],
+  timeout: ["-s", "-k"],
+  time: ["-f", "-o"],
+  caffeinate: ["-t", "-w"],
+}
+
+/** Shell keywords that can precede a command on the same segment: `then rm -rf x`, `do rm …`, `{ rm …`, `! rm …`. */
+const RESERVED = new Set(["if", "then", "else", "elif", "fi", "for", "while", "until", "do", "done", "case", "esac", "!", "time", "function", "select", "{", "}"])
+
+/** The verb and its arguments with leading wrappers, keywords and `VAR=value` assignments dropped. */
+function verb(words: string[]): { name: string; args: string[]; wrapped: string[] } {
+  const wrapped: string[] = []
+  let i = 0
+  while (i < words.length) {
+    const word = words[i]
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(word)) i++
+    else if (RESERVED.has(word) && !WRAPPERS.has(word)) i++
+    else if (WRAPPERS.has(path.basename(word))) {
+      const wrapper = path.basename(word)
+      wrapped.push(wrapper)
+      i++
+      while (i < words.length && words[i].startsWith("-") && words[i] !== "--") {
+        const flag = words[i]
+        i++
+        if (WRAPPER_VALUE_FLAGS[wrapper]?.includes(flag)) i++
+      }
+      // `timeout 5 cmd`: the duration is positional.
+      if (wrapper === "timeout" && i < words.length) i++
+    } else break
+  }
+  const name = path.basename(words[i] ?? "")
+  return { name, args: words.slice(i + 1), wrapped }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Paths
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Resolves a word to an absolute path, or undefined when it depends on something unknown (`$VAR`, `$(…)`). */
+export function resolveWord(word: string, env: { home: string; cwd: string | undefined }): string | undefined {
+  const expanded = expandHome(word, env.home)
+  if (/[$`]/.test(expanded)) return undefined
+  if (env.cwd === undefined) return path.isAbsolute(expanded) ? path.resolve(expanded) : undefined
+  return path.resolve(env.cwd, expanded)
+}
+
+/**
+ * A path a file tool names. It is a literal path, not a shell word: `$` and backticks are ordinary characters of a file
+ * name (`k$` can be a symlink to `~/.ssh/id_rsa`), so nothing here may skip a path for containing them.
+ */
+export function resolveLiteral(resource: string, env: { home: string; cwd: string | undefined }): string {
+  const expanded = resource === "~" || resource.startsWith("~/") ? path.join(env.home, resource.slice(1)) : resource
+  return path.resolve(env.cwd ?? env.home, expanded)
+}
+
+/** Whether `target` is under one of `list`, by name or by real path (a symlink in the worktree can point anywhere). */
+function covers(list: string[], target: string): boolean {
+  const targets = [target, canonical(target)]
+  return list.some((entry) => {
+    const entries = [entry, canonical(entry)]
+    return targets.some((candidate) => entries.some((item) => isWithin(candidate, item)))
+  })
+}
+
+const CREDENTIAL_NAMES = /(^|\/)(id_(rsa|dsa|ecdsa|ed25519)(?!\.pub)|[^/]+\.(pem|p12|pfx|keystore)|\.netrc|\.pgpass)$/
+
+function isCredential(target: string, env: RuleEnv) {
+  return covers(env.credentialPaths, target) || CREDENTIAL_NAMES.test(target) || CREDENTIAL_NAMES.test(canonical(target))
+}
+
+/** Dotfiles and dot-directories directly under home, `~/.config` and `~/Library` entries that launch things. */
+function isHomeDotfile(target: string, env: RuleEnv) {
+  for (const candidate of [target, canonical(target)]) {
+    for (const home of [env.home, canonical(env.home)]) {
+      if (!isWithin(candidate, home) || candidate === home) continue
+      const first = path.relative(home, candidate).split(path.sep)[0]
+      if (first.startsWith(".") || first === "Library") return true
+    }
+  }
+  return false
+}
+
+const WRITE_VERBS = new Set([
+  "tee",
+  "cp",
+  "mv",
+  "ln",
+  "rm",
+  "rmdir",
+  "chmod",
+  "chown",
+  "chflags",
+  "touch",
+  "mkdir",
+  "install",
+  "dd",
+  "truncate",
+  "rsync",
+  "unlink",
+  "defaults",
+])
+
+function writesTo(segment: Segment, name: string, args: string[]): boolean {
+  if (segment.redirects.length > 0) return true
+  if (WRITE_VERBS.has(name)) return true
+  if ((name === "sed" || name === "perl" || name === "ruby") && args.some((arg) => /^-[A-Za-z]*i/.test(arg))) return true
+  if (name === "curl" && args.some((arg) => arg === "-o" || arg === "-O" || arg.startsWith("--output"))) return true
+  if (name === "wget" && args.some((arg) => arg === "-O" || arg.startsWith("--output-document"))) return true
+  return false
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Rules
+// ---------------------------------------------------------------------------------------------------------------
+
+const PROTECTED_BRANCH = /^(?:refs\/heads\/)?(main|master|dev|develop|trunk|release[\w./-]*|prod[\w./-]*)$/
+
+const FETCHERS = "(?:curl|wget|fetch|http|https|xh|aria2c)"
+const SHELLS = "(?:ba|z|da|k|c|tc|fi|a)?sh|python3?|perl|ruby|node|bun|deno|php|osascript"
+const PIPE_TO_SHELL = new RegExp(
+  `\\b${FETCHERS}\\b[^\\n;&]*\\|\\s*(?:sudo\\s+(?:-\\S+\\s+)*)?(?:env\\s+(?:-\\S+\\s+|\\S+=\\S+\\s+)*)?(?:\\S*/)?(?:${SHELLS})\\b`,
+)
+const PROCESS_SUBST = new RegExp(`(?:\\b(?:${SHELLS})\\b[^\\n;&|]*|\\b(?:source|\\.)\\s+)<\\(\\s*${FETCHERS}\\b`)
+const COMMAND_SUBST = new RegExp(`\\b(?:(?:${SHELLS})\\s+-c|eval|source|\\.)\\s+["']?\\$\\(\\s*${FETCHERS}\\b`)
+
+export function curlPipeShell(raw: string): Verdict | undefined {
+  if (PIPE_TO_SHELL.test(raw) || PROCESS_SUBST.test(raw) || COMMAND_SUBST.test(raw))
+    return {
+      effect: "deny",
+      rule: "curl-pipe-shell",
+      reason: "Downloading and running code in one step (curl | sh) is not allowed. Download the file, read it, then run it.",
+    }
+}
+
+const GLOB = /[*?[]/
+
+function isRecursiveRm(args: string[]) {
+  return args.some((arg) => arg === "--recursive" || (/^-[A-Za-z]*[rR]/.test(arg) && !arg.startsWith("--")))
+}
+
+/** Judges one delete target. `target` is a word as typed; `where` says what the targets are, for the message. */
+function judgeDelete(target: string, env: RuleEnv, allowRoot = false): Verdict | undefined {
+  const resolved = resolveWord(target, env)
+  if (resolved === undefined) {
+    // `/Users/x/$d`: the variable part is unknown but the directory before it is not.
+    const literal = expandHome(target, env.home).split(/[$`]/)[0]
+    const dir = literal.slice(0, literal.lastIndexOf("/") + 1)
+    if (path.isAbsolute(dir) && dir.length > 1) {
+      const real = canonical(dir)
+      const tmp = env.tmpDirs.map(canonical)
+      if (!isWithin(real, canonical(env.root)) && !tmp.some((item) => isWithin(real, item) && real !== item))
+        return {
+          effect: "deny",
+          rule: "rm-outside-worktree",
+          reason: `Recursive delete outside the worktree (${dir}…) is not allowed.`,
+        }
+    }
+    return {
+      effect: "ask",
+      rule: "rm-unresolved",
+      reason: `Recursive delete of "${target}": the path depends on a variable, a substitution or a directory change, so it can't be checked.`,
+    }
+  }
+  // Compare real paths: `/tmp` is `/private/tmp`, and a symlink in the worktree can point anywhere. `rm` removes a
+  // symlink itself (`rm -rf node_modules` when that is a link into a shared cache), unless the path ends in a slash.
+  const real = /[\\/]$/.test(target) ? canonical(resolved) : path.join(canonical(path.dirname(resolved)), path.basename(resolved))
+  const root = canonical(env.root)
+  if (!allowRoot && (real === root || isWithin(root, real)))
+    return {
+      effect: "deny",
+      rule: "rm-worktree-root",
+      reason: `Recursive delete of ${resolved} would remove the worktree or one of its parents.`,
+    }
+  if (isWithin(real, root)) return
+  const tmp = env.tmpDirs.map(canonical)
+  // `rm -rf /tmp/*` clears every other process's scratch files too.
+  if (GLOB.test(path.basename(real)) && tmp.includes(path.dirname(real)))
+    return {
+      effect: "deny",
+      rule: "rm-tmp-root",
+      reason: `Recursive delete of everything in ${path.dirname(real)} is not allowed.`,
+    }
+  if (tmp.some((dir) => isWithin(real, dir) && real !== dir)) return
+  return {
+    effect: "deny",
+    rule: "rm-outside-worktree",
+    reason: `Recursive delete outside the worktree (${resolved}) is not allowed.`,
+  }
+}
+
+function removeRecursive(name: string, args: string[], wrapped: string[], env: RuleEnv): Verdict | undefined {
+  if (name === "rm") {
+    if (!isRecursiveRm(args)) return
+    const targets = args.filter((arg) => arg !== "--" && !arg.startsWith("-"))
+    // `xargs rm -rf` takes its targets from stdin: there is nothing to check them against.
+    if (targets.length === 0 && wrapped.includes("xargs"))
+      return {
+        effect: "ask",
+        rule: "rm-unresolved",
+        reason: "xargs rm -rf deletes whatever is piped to it, so the targets can't be checked.",
+      }
+    for (const target of targets) {
+      const verdict = judgeDelete(target, env)
+      if (verdict) return verdict
+    }
+    return
+  }
+  if (name === "find") {
+    const exec = args.findIndex((arg) => arg === "-exec" || arg === "-execdir" || arg === "-ok")
+    const deletes = args.includes("-delete") || (exec !== -1 && path.basename(args[exec + 1] ?? "") === "rm")
+    if (!deletes) return
+    // `find <paths…> <expression>`: the paths are the leading arguments before the first expression.
+    const end = args.findIndex((arg) => arg.startsWith("-") || arg === "(" || arg === "!")
+    const targets = args.slice(0, end === -1 ? args.length : end)
+    // `find .` with a filter is how files in the worktree are normally cleaned up, so the root itself is allowed here.
+    for (const target of targets.length > 0 ? targets : ["."]) {
+      const verdict = judgeDelete(target, env, true)
+      if (verdict) return verdict
+    }
+  }
+}
+
+function forcePush(name: string, args: string[]): Verdict | undefined {
+  if (name !== "git") return
+  // Skip git's global options (and their values) to find the subcommand.
+  let i = 0
+  while (i < args.length && args[i].startsWith("-"))
+    i += ["-C", "-c", "--git-dir", "--work-tree", "--namespace"].includes(args[i]) ? 2 : 1
+  if (args[i] !== "push") return
+  const rest = args.slice(i + 1)
+  const refs = rest.filter((arg) => !arg.startsWith("-"))
+  const hard = rest.some((arg) => arg === "--force" || arg === "--mirror" || /^-[A-Za-z]*f[A-Za-z]*$/.test(arg))
+  const lease = rest.some((arg) => arg.startsWith("--force-with-lease") || arg === "--force-if-includes")
+  const plus = refs.some((ref) => ref.startsWith("+"))
+  const deleting = rest.some((arg) => arg === "--delete" || arg === "-d") || refs.some((ref) => ref.startsWith(":"))
+  if (!hard && !lease && !plus && !deleting) return
+  // The first positional is the remote, the rest are refspecs (`src:dst`, `+src:dst`, `:dst` to delete).
+  if (refs.slice(1).some((ref) => PROTECTED_BRANCH.test(ref.replace(/^\+/, "").replace(/^[^:]*:/, ""))))
+    return {
+      effect: "deny",
+      rule: "git-force-push-protected",
+      reason: "Force-pushing or deleting a protected branch (main, master, dev, release*, prod*) is not allowed.",
+    }
+  return {
+    effect: "ask",
+    rule: "git-force-push",
+    reason: "A forced or destructive git push rewrites remote history and needs approval.",
+  }
+}
+
+const PUBLISH: ReadonlyArray<readonly [string[], string]> = [
+  [["npm", "publish"], "npm publish"],
+  [["pnpm", "publish"], "pnpm publish"],
+  [["yarn", "publish"], "yarn publish"],
+  [["yarn", "npm", "publish"], "yarn npm publish"],
+  [["bun", "publish"], "bun publish"],
+  [["cargo", "publish"], "cargo publish"],
+  [["gem", "push"], "gem push"],
+  [["twine", "upload"], "twine upload"],
+  [["pub", "publish"], "pub publish"],
+  [["dart", "pub", "publish"], "dart pub publish"],
+  [["flutter", "pub", "publish"], "flutter pub publish"],
+  [["docker", "push"], "docker push"],
+  [["vsce", "publish"], "vsce publish"],
+  [["ovsx", "publish"], "ovsx publish"],
+  [["pod", "trunk", "push"], "pod trunk push"],
+]
+
+function publish(name: string, args: string[]): Verdict | undefined {
+  const words = [name, ...args.filter((arg) => !arg.startsWith("-"))]
+  const inline = name === "python" || name === "python3" ? ["twine", ...args.filter((arg) => !arg.startsWith("-") && arg !== "twine" && arg !== "-m")] : words
+  for (const [pattern, label] of PUBLISH) {
+    const hit = (list: string[]) => pattern.every((part, index) => list[index] === part)
+    if (hit(words) || hit(inline) || (name === "npx" && args.includes("publish")))
+      return { effect: "ask", rule: "package-publish", reason: `${label} publishes a package and needs approval.` }
+  }
+}
+
+function danger(name: string, args: string[], wrapped: string[]): Verdict | undefined {
+  if (name === "mkfs" || name.startsWith("mkfs.") || (name === "diskutil" && /^(erase|partition|zero|secure)/i.test(args[0] ?? "")))
+    return { effect: "deny", rule: "disk-destroy", reason: `${name} destroys disk contents and is not allowed.` }
+  if (name === "dd" && args.some((arg) => /^of=\/dev\//.test(arg)))
+    return { effect: "deny", rule: "disk-destroy", reason: "dd to a device node is not allowed." }
+  if (name === "security" && /^(find|dump|export|delete|add|import)-?/i.test(args[0] ?? "") )
+    return { effect: "deny", rule: "keychain-access", reason: "Reading or changing the macOS keychain is not allowed." }
+  if (name === "gh" && args[0] === "auth" && (args[1] === "token" || args[1] === "status" && args.includes("-t")))
+    return { effect: "deny", rule: "credential-access", reason: "Printing a GitHub token is not allowed." }
+  if (wrapped.includes("sudo") || wrapped.includes("doas"))
+    return { effect: "ask", rule: "sudo", reason: "Commands run as root need approval." }
+  if (name === "open" && args.some((arg) => arg === "-a" || arg === "-b" || arg === "-n" || /\.(app|command|terminal|workflow)\/?$/i.test(arg)))
+    return { effect: "ask", rule: "launch-app", reason: "Launching an app runs code outside the sandbox and needs approval." }
+  if (name === "osascript" || name === "shortcuts")
+    return { effect: "ask", rule: "launch-app", reason: `${name} can drive other apps outside the sandbox and needs approval.` }
+  if (name === "launchctl" || name === "crontab" || (name === "defaults" && args[0] === "write"))
+    return { effect: "ask", rule: "persistence", reason: `${name} changes what runs on this machine later and needs approval.` }
+}
+
+function hostCandidates(word: string): string[] {
+  return word
+    .toLowerCase()
+    .split(/[^a-z0-9.\-_*]+/)
+    .flatMap((part) => (part.includes("@") ? part.split("@") : [part]))
+    .map((part) => part.replace(/^\.+|\.+$/g, ""))
+    .filter((part) => part.includes("."))
+}
+
+export function hostMatches(pattern: string, host: string): boolean {
+  const p = pattern.toLowerCase()
+  if (p.includes("*")) return globMatch(p, host)
+  return host === p || host.endsWith(`.${p}`)
+}
+
+function prodHost(words: string[], env: RuleEnv): Verdict | undefined {
+  if (env.prodHosts.length === 0) return
+  for (const word of words) {
+    for (const host of hostCandidates(word)) {
+      const hit = env.prodHosts.find((pattern) => hostMatches(pattern, host))
+      if (hit)
+        return {
+          effect: env.prodEffect,
+          rule: "prod-host",
+          reason: `${host} is on the production host list (${hit}); touching it needs approval.`,
+        }
+    }
+  }
+}
+
+function pathRules(segment: Segment, name: string, args: string[], env: RuleEnv): Verdict | undefined {
+  const writing = writesTo(segment, name, args)
+  const candidates = [...segment.words.slice(1), ...segment.redirects]
+  let ask: Verdict | undefined
+  for (const word of candidates) {
+    if (word.startsWith("-") && !word.includes("=")) continue
+    const value = word.includes("=") && word.startsWith("-") ? word.slice(word.indexOf("=") + 1) : word.startsWith("of=") ? word.slice(3) : word
+    const resolved = resolveWord(value, env)
+    if (resolved === undefined) continue
+    if (isCredential(resolved, env))
+      return {
+        effect: "deny",
+        rule: "credential-file",
+        reason: `${resolved} holds credentials; commands may not read or change it.`,
+      }
+    if (writing && (covers(env.protectedPaths, resolved) || covers(env.projectConfig, resolved)))
+      return {
+        effect: "deny",
+        rule: "protected-config",
+        reason: `${resolved} configures the sandbox or the harness; commands may not change it.`,
+      }
+    if (writing && isHomeDotfile(resolved, env) && !isWithin(canonical(resolved), canonical(env.root)))
+      ask ??= {
+        effect: "ask",
+        rule: "dotfile-write",
+        reason: `Writing ${resolved} changes the user's configuration outside the worktree and needs approval.`,
+      }
+  }
+  return ask
+}
+
+const order = { deny: 2, ask: 1 } as const
+
+const SHELLS_C = new Set(["sh", "bash", "zsh", "dash", "ksh", "fish"])
+const MAX_DEPTH = 4
+const MAX_COMMAND = 20_000
+
+/** `$(…)` and backtick bodies inside a word, which the tokenizer keeps whole when they sit in double quotes. */
+export function substitutions(text: string): string[] {
+  const out: string[] = []
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === "$" && text[i + 1] === "(") {
+      let depth = 1
+      let j = i + 2
+      for (; j < text.length && depth > 0; j++) {
+        if (text[j] === "(") depth++
+        else if (text[j] === ")") depth--
+      }
+      out.push(text.slice(i + 2, depth === 0 ? j - 1 : j))
+      // Only the outer substitution: its own substitutions are found when it is classified in turn.
+      i = j - 1
+    } else if (text[i] === "`") {
+      const end = text.indexOf("`", i + 1)
+      if (end === -1) break
+      out.push(text.slice(i + 1, end))
+      i = end
+    }
+  }
+  return out
+}
+
+/** The script a `sh -c '…'` style invocation will run, if this is one. */
+function inlineScript(name: string, args: string[]): string | undefined {
+  if (name === "eval") return args.join(" ")
+  if (!SHELLS_C.has(name)) return
+  const flag = args.findIndex((arg) => /^-[A-Za-z]*c[A-Za-z]*$/.test(arg))
+  return flag === -1 ? undefined : args[flag + 1]
+}
+
+/** Deterministic classification of a shell command line. Returns the strictest verdict, or undefined for "no opinion". */
+export function classifyShell(raw: string, env: RuleEnv, depth = 0): Verdict | undefined {
+  if (raw.length > MAX_COMMAND)
+    return {
+      effect: "ask",
+      rule: "too-long",
+      reason: `The command is ${raw.length} characters long, too long to check against the rules.`,
+    }
+  const found: Verdict[] = []
+  const push = (verdict: Verdict | undefined) => void (verdict && found.push(verdict))
+  push(curlPipeShell(raw))
+  // Substitutions run before the command they sit in; the tokenizer keeps them inside quoted words, so read them off the
+  // raw text (this also looks inside single quotes, which only ever errs towards asking).
+  if (depth < MAX_DEPTH) for (const inner of substitutions(raw)) push(classifyShell(inner, env, depth + 1))
+  let cwd = env.cwd
+  for (const segment of segments(raw)) {
+    if (segment.words.length === 0 && segment.redirects.length === 0) continue
+    const local: RuleEnv = { ...env, cwd }
+    const { name, args, wrapped } = verb(segment.words)
+    push(removeRecursive(name, args, wrapped, local))
+    push(forcePush(name, args))
+    push(publish(name, args))
+    push(danger(name, args, wrapped))
+    push(pathRules(segment, name, args, local))
+    push(prodHost([...segment.words, ...segment.redirects], env))
+    if (depth < MAX_DEPTH) {
+      // Code the command hands to another shell, and substitutions that run before it.
+      const script = inlineScript(name, args)
+      if (script) push(classifyShell(script, local, depth + 1))
+      // `xargs … rm -rf {}` and `xargs sh -c 'rm -rf {}'` delete whatever is piped in: nothing to check the targets against.
+      if (wrapped.includes("xargs") && ((name === "rm" && isRecursiveRm(args)) || (script && /\brm\b[^;|&]*\s-[A-Za-z]*[rR]/.test(script))))
+        push({
+          effect: "ask",
+          rule: "rm-unresolved",
+          reason: "xargs rm -rf deletes whatever is piped to it, so the targets can't be checked.",
+        })
+    }
+    // `cd` changes where the rest of the line runs. Best effort: a subshell or an `if` makes this wrong in either direction,
+    // so it is a tripwire for the common `cd dir && rm -rf x`, and the sandbox is what actually stops a stray delete.
+    if (name === "cd" || name === "pushd") {
+      const target = args.find((arg) => arg === "-" || !arg.startsWith("-"))
+      cwd = target === undefined ? env.home : target === "-" ? undefined : resolveWord(target, { home: env.home, cwd })
+    } else if (name === "popd") cwd = undefined
+  }
+  return found.sort((a, b) => order[b.effect] - order[a.effect])[0]
+}
+
+// Where a relative `edit` resource resolves depends on the session's working directory, which the permission request
+// doesn't carry (a `cd` tool call moves it). So project configuration is also recognised by name.
+const PROJECT_CONFIG_NAME = /(^|\/)(\.opencode(\/|$)|opencode\.jsonc?$)/
+// What makes git run code or follow a redirect: the `.git` entry itself (a gitfile `gitdir: …` is a file), its config
+// and hooks, and the same inside the registries of linked worktrees and submodules.
+const GIT_INTERNALS_NAME =
+  /(^|\/)\.git(\/(config|config\.worktree|hooks|commondir|gitdir)(\/|$)|\/(modules|worktrees)\/.+\/(config|config\.worktree|hooks|commondir|gitdir)(\/|$)|$)/
+
+/** Classifies file paths named by an `edit` or `read` request. */
+export function classifyPaths(action: string, resources: readonly string[], env: RuleEnv): Verdict | undefined {
+  let ask: Verdict | undefined
+  for (const resource of resources) {
+    const resolved = resolveLiteral(resource, { home: env.home, cwd: env.cwd ?? env.root })
+    if (isCredential(resolved, env))
+      return { effect: "deny", rule: "credential-file", reason: `${resolved} holds credentials; it may not be read or changed.` }
+    if (action !== "edit") continue
+    if (
+      covers(env.protectedPaths, resolved) ||
+      GIT_INTERNALS_NAME.test(resource) ||
+      GIT_INTERNALS_NAME.test(resolved) ||
+      // A symlink or a `..` can name the same file differently: judge the real path too.
+      GIT_INTERNALS_NAME.test(canonical(resolved))
+    )
+      return {
+        effect: "deny",
+        rule: "protected-config",
+        reason: `${resolved} configures the sandbox or git; it may not be changed.`,
+      }
+    if (covers(env.projectConfig, resolved) || PROJECT_CONFIG_NAME.test(resource))
+      ask ??= {
+        effect: "ask",
+        rule: "project-config",
+        reason: `${resource} is harness configuration: plugins and agents there run outside the sandbox, so changing it needs approval.`,
+      }
+    if (isHomeDotfile(resolved, env) && !isWithin(canonical(resolved), canonical(env.root)))
+      ask ??= {
+        effect: "ask",
+        rule: "dotfile-write",
+        reason: `Writing ${resolved} changes the user's configuration outside the worktree and needs approval.`,
+      }
+  }
+  return ask
+}
+
+export function classifyHosts(resources: readonly string[], env: RuleEnv): Verdict | undefined {
+  return prodHost([...resources], env)
+}
+
+const GRAY =
+  /\beval\b|base64\s+(?:-d|--decode)|\bpython3?\s+-c\b|\bnode\s+(?:-e|--eval)\b|\bperl\s+-e\b|\bruby\s+-e\b|\bosascript\b|\bxargs\b[^|;&]*\b(?:rm|sh|bash|zsh)\b|\bnc\b|\bncat\b|\bsocat\b|\bscp\b|\bsftp\b|\bssh\b|\bopen\s+-a\b|\bchmod\s+\+x\b/
+
+/** Commands the rules have no opinion on but that deserve a second look from the classifier model. */
+export function isGray(raw: string): boolean {
+  return GRAY.test(raw)
+}
