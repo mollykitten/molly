@@ -159,6 +159,28 @@ Screens (one commit each):
 - **07 Inspector.** New `inspector` plugin: a side panel with Changes (files and +/-, from the review plugin) and
   Team (the session's running subagents).
 
+## Round 2: the UX map decisions
+
+From `docs/molly/ux-map.md` on `molly-ux-map` and canvas v34:
+
+- **Glows.** The app had none to remove: the theme tokens carry no glow, the lift on the start composer is a plain
+  drop shadow, and the approval card marks "waiting" with a 1px ring. The new card, inspector and header status add
+  no glow, text shadow or halo.
+- **Unified approval card.** `packages/ui/src/components/approval-card.tsx` (`ApprovalCard` for the anatomy,
+  `ApprovalRequestCard` for the variants). Variants: command, permission, sandbox escape, risky action, learn
+  candidate, judge verdict, brain question. Action order is the same everywhere; a risky action flips it so Deny is
+  the filled default. Strings are `ui.approval.*` keys. The permission dock is now this card (Allow once, Always for
+  X, Deny) and the e2e spec follows its markup. `StateMark` is the circle family for states.
+- **Mock data.** Only the permission card has a backend. The other variants take their data from whoever raises them
+  (sandbox, classifier, learn, judge, brain); the Lab page `UI/ApprovalCard` shows all of them. Sample session state
+  for the inspector and the header lives in `gui-plugins/src/inspector/mock.ts` and shows only in development builds,
+  after the palette command "Show sample session state".
+- **Inspector.** Sections follow the map: Waiting for you, Changes, Checks, Plan, Team, Learned today and the context
+  meter. Changes and Team (running subagents) are real; the rest renders from the sample state until its backend
+  lands. A section without data is left out.
+- **Header status.** Sandbox and judge as text with an icon next to the title (`session.header` slot of the
+  `inspector` plugin), sample state only. Clicking does nothing yet: Settings, Safety does not exist.
+
 ## Left
 
 - **Not built from the mockups.**
@@ -166,10 +188,12 @@ Screens (one commit each):
     only on Home).
   - 06: the Chat/Kanban segment (Kanban is planned only). The mockup's approval and tool-summary copy is not used:
     the app's own strings have no key for it.
-  - 07: the 60px icon rail (needs a collapsed state in the shell), the Plan, Learned today and context-meter
-    sections (the plugin API exposes no todos, learned items or token counts yet), and Team roles ("brain",
-    "advisor"). The inspector was only typechecked and linted: there is no session to open it on without sending a
-    prompt to an external model, and the Lab has no plugin host.
+  - 07: the 60px icon rail (needs a collapsed state in the shell). Plan, Learned today, Checks and the context meter
+    exist as sections but render only from the sample state: the plugin API exposes no todos, learned items, check
+    results or token counts yet. The inspector was seen only in the Lab: there is no session to open it on without
+    sending a prompt to an external model, and the Lab has no plugin host.
+  - Header statuses, approval variants other than the permission dock, and Settings, Safety have no backend in this
+    branch.
 - **Layout.** The default layout is still upstream's top tabs; the mockups assume the side navigation. Switching
   the default `tabLayout` to `vertical` is one line in `settings/model.tsx` but changes behavior for everyone, so it
   waits for a decision.

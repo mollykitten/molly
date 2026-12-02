@@ -1,7 +1,10 @@
-import { createMemo, For, Show } from "solid-js"
-import { Panel, Style, type MountedSession, type Plugin } from "@opencode/plugin/gui"
+import { createMemo, Show } from "solid-js"
+import { Command, Panel, Slot, Style, type MountedSession, type Plugin } from "@opencode/plugin/gui"
 import { Changes } from "@opencode/plugin/gui/review"
 import styles from "./inspector.css?inline"
+import { sampleChrome } from "./mock"
+import type { SessionChrome } from "./model"
+import { HeaderStatus, InspectorView } from "./view"
 import type definition from "./index"
 
 const setup: Plugin.Setup<typeof definition> = (ctx) => {
@@ -15,58 +18,42 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     return live.status === "active" ? live.value : undefined
   })
 
-  const Section = (props: { session: MountedSession }) => {
-    const diffs = () => review()?.diffs(props.session) ?? []
-    const team = () => props.session.background.filter((task) => task.type === "subagent")
+  // The sample state is for development builds only, behind a stored switch.
+  const mock = () => import.meta.env.DEV && ctx.stores.dev.value.mock
 
-    return (
-      <div data-component="quiet-inspector">
-        <section data-slot="inspector-section">
-          <div data-slot="inspector-head">
-            <h3>{ctx.t("changes.title")}</h3>
-            <Show when={diffs().length > 0}>
-              <button type="button" onClick={() => review()?.open(props.session)}>
-                {ctx.t("changes.full")}
-              </button>
-            </Show>
-          </div>
-          <Show when={diffs().length > 0} fallback={<span data-slot="inspector-muted">{ctx.t("changes.empty")}</span>}>
-            <For each={diffs()}>
-              {(diff) => (
-                <div data-slot="inspector-row">
-                  <span data-slot="inspector-file">{diff.file}</span>
-                  <span data-slot="inspector-counts">
-                    <Show when={diff.additions > 0}>
-                      <span data-kind="add">+{diff.additions}</span>
-                    </Show>{" "}
-                    <Show when={diff.deletions > 0}>
-                      <span data-kind="del">−{diff.deletions}</span>
-                    </Show>
-                  </span>
-                </div>
-              )}
-            </For>
-          </Show>
-        </section>
+  // What exists today: the session's running subagents. Everything else waits for its backend or the sample flag.
+  const chrome = (session: MountedSession): SessionChrome => {
+    if (mock()) return sampleChrome
 
-        <Show when={team().length > 0}>
-          <section data-slot="inspector-section">
-            <h3>{ctx.t("team.title")}</h3>
-            <For each={team()}>
-              {(task) => (
-                <div data-slot="inspector-row">
-                  <span>
-                    {task.agent ?? task.label} <span data-slot="inspector-muted">· {task.label}</span>
-                  </span>
-                  <span data-slot="inspector-state">{ctx.t("team.working")}</span>
-                </div>
-              )}
-            </For>
-          </section>
-        </Show>
-      </div>
-    )
+    const team = session.background
+      .filter((task) => task.type === "subagent")
+      .map((task) => ({
+        name: task.agent ?? task.label,
+        role: task.label,
+        state: "running" as const,
+        word: "working" as const,
+      }))
+
+    return team.length > 0 ? { team } : {}
   }
+
+  ctx.add(Command, () => ({
+    id: "mock",
+    title: ctx.t("command.mock"),
+    description: ctx.t("command.mock.description"),
+    enabled: import.meta.env.DEV,
+    run: () => ctx.stores.dev.update((draft) => void (draft.mock = !draft.mock)),
+  }))
+
+  ctx.add(Slot, {
+    at: "session.header",
+    order: 30,
+    render: (input) => (
+      <Show when={mock()}>
+        <HeaderStatus t={ctx.t} chrome={chrome(input.session)} />
+      </Show>
+    ),
+  })
 
   const panel: Panel = {
     id: "main",
@@ -81,7 +68,14 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
         closable: false,
       },
     ],
-    render: (props) => <Section session={props.session} />,
+    render: (props) => (
+      <InspectorView
+        t={ctx.t}
+        changes={review()?.diffs(props.session) ?? []}
+        chrome={chrome(props.session)}
+        onFullDiff={() => review()?.open(props.session)}
+      />
+    ),
   }
 
   ctx.add(Panel, () => {

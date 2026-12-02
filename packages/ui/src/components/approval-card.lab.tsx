@@ -78,7 +78,7 @@ export default {
   tags: ["autodocs"],
   parameters: { docs: { description: { component: docs } } },
   render: () => (
-    <div style={{ display: "grid", "grid-template-columns": "repeat(auto-fit, minmax(340px, 1fr))", gap: "28px 24px", padding: "24px" }}>
+    <div style={{ display: "grid", "grid-template-columns": "repeat(auto-fit, minmax(340px, 1fr))", gap: "28px 24px", padding: "24px", zoom: "var(--lab-zoom, 1)" }}>
       <For each={requests}>
         {(item) => (
           <div>

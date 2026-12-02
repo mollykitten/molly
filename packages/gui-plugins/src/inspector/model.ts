@@ -1,0 +1,30 @@
+import type { ApprovalRequest } from "@opencode/ui/approval-card"
+import type { StateMarkName } from "@opencode/ui/state-mark"
+
+/** One row of Changes. */
+export type ChangeRow = { readonly file: string; readonly additions: number; readonly deletions: number }
+
+/** One row of Team: who, in which role, and the state with its word. */
+export type TeamRow = {
+  readonly name: string
+  readonly role: string
+  readonly state: StateMarkName
+  readonly word: "working" | "waiting" | "done" | "notCalled"
+}
+
+/**
+ * The parts of a session the inspector and the header show beyond Changes: what waits for the user, the checks,
+ * the plan, the team, what was learned and the context meter. Each one is absent when its backend does not exist or
+ * does not apply, and the view then leaves the section out.
+ */
+export type SessionChrome = {
+  readonly sandbox?: "on" | "off"
+  /** The judge: `round` carries `round` and `of`, as in "Checks 2 of 3". Absent when the judge does not apply. */
+  readonly checks?: { readonly state: "pending" | "running" | "passed" | "needs-you" | "round"; readonly round?: number; readonly of?: number }
+  readonly waiting?: readonly ApprovalRequest[]
+  readonly checkRows?: readonly { readonly name: string; readonly state: StateMarkName; readonly result: string }[]
+  readonly plan?: readonly { readonly text: string; readonly done: boolean }[]
+  readonly team?: readonly TeamRow[]
+  readonly learned?: { readonly name: string; readonly summary: string }
+  readonly context?: { readonly used: string; readonly limit: string; readonly cache: number; readonly cost: string; readonly share: number }
+}
