@@ -13,7 +13,6 @@
 // ../../src/*.ts; this file knows nothing about the plugin API.
 
 import { cpSync, existsSync, lstatSync, mkdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { basename, dirname, join, resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -21,7 +20,7 @@ import { createLiveServer } from '../src/live-server.js';
 import * as store from '../src/store.js';
 import { resolveRoot, rootProblem, linkProblem, isInside, expandHome } from '../src/paths.js';
 import { readRegistry, updateRegistry } from '../src/registry.js';
-import { createSeal, defaultStateDir } from '../src/trust.js';
+import { createSeal, defaultStateDir, designHome } from '../src/trust.js';
 import { checkCanvas, formatCheck, findingLine } from '../src/check.js';
 import * as agentText from '../src/agent-text.js';
 
@@ -95,11 +94,17 @@ function ensureIndex(root) {
   mkdirSync(root, { recursive: true });
   // 'wx' never follows or replaces an entry that appeared in the meantime
   writeFileSync(path, `${JSON.stringify(freshIndex(), null, 2)}\n`, { flag: 'wx' });
-  // the state folder (comments, runtime reports) is not part of the design
+  return true;
+}
+
+/**
+ * The state folder (comments, the canvas id, render reports) is not part of the design and must not be committed.
+ * Written for every canvas that is opened, also one that came with a folder, and never over an existing file.
+ */
+function ensureIgnore(root) {
   try {
     writeFileSync(join(root, '.gitignore'), `${store.STATE_DIR}/\n`, { flag: 'wx' });
   } catch {}
-  return true;
 }
 
 /**
@@ -194,6 +199,7 @@ export function createInstance({ directory, stateDir = defaultStateDir(), onCanv
     const problem = rootProblem(requested, { stateDir });
     if (problem) throw new Error(problem);
     const created = ensureIndex(requested);
+    ensureIgnore(requested);
     const root = canonical(requested);
     await ensureServer();
     // a folder copied with its state folder must not share the original's id
@@ -349,8 +355,7 @@ export function createInstance({ directory, stateDir = defaultStateDir(), onCanv
    * the artboards, and the packaged fixture must stay as it was.
    */
   async function demoViewer() {
-    const data = process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share');
-    const root = join(data, 'molly-design', 'demo', 'spring-menu');
+    const root = join(designHome(), 'demo', 'spring-menu');
     if (!existsSync(join(root, 'canvas.json'))) {
       rmSync(root, { recursive: true, force: true });
       mkdirSync(dirname(root), { recursive: true });
@@ -427,6 +432,8 @@ export function createInstance({ directory, stateDir = defaultStateDir(), onCanv
   return {
     dispose,
     afterTool,
+    /** The absolute canvas folder a tool call names, or throws the sentence the tool would answer. */
+    rootPath: (input) => rootOf(input ?? {}),
     viewerTarget,
     demoViewer,
     handlers: { init, check, comments, resolve: resolveComments, view },

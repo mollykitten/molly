@@ -194,7 +194,7 @@ test('files: hidden entries, traversal and escaping symlinks are refused', async
   writeFileSync(join(dirname(root), 'above.txt'), 'SECRET');
 
   const attempts = [
-    '.env', '.state/comments.json', '.KITTEN/comments.json', '%2ekitten/comments.json', 'a/../.env',
+    '.env', '.state/comments.json', '.STATE/comments.json', '%2estate/comments.json', 'a/../.env',
     '../above.txt', '%2e%2e/above.txt', 'a/%2e%2e/%2e%2e/above.txt', '..%2fabove.txt', 'a%2f..%2f..%2fabove.txt',
     'a%5c..%5cabove.txt', '%00', '%E0%A4%A', 'leak.txt', 'peek.json', 'dir-leak/secret.txt', 'a', 'a/', '', '/etc/hosts',
   ];

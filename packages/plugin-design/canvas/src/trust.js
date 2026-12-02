@@ -11,10 +11,17 @@ import { join } from 'node:path';
 
 import { sleepSync } from './sleep.js';
 
-/** Private per-user state: the registry of live canvases and the sealing key. */
-export const defaultStateDir = () =>
-  process.env.MOLLY_DESIGN_STATE_DIR ||
-  join(process.env.XDG_STATE_HOME || join(homedir(), '.local', 'state'), 'molly-design');
+/** Molly's own folder in the user's home; `MOLLY_HOME` moves it. Everything Molly Design keeps outside a project is under it. */
+export const mollyHome = () => process.env.MOLLY_HOME || join(homedir(), '.molly');
+
+/** Where Molly Design keeps what is not part of a project: the sealing key, the registry and the demo board. */
+export const designHome = () => join(mollyHome(), 'design');
+
+/**
+ * Private per-user state: the registry of live canvases and the sealing key. `MOLLY_DESIGN_STATE_DIR` overrides it.
+ * It sits beside the demo board, not above it: a canvas folder may never contain or sit in the state folder.
+ */
+export const defaultStateDir = () => process.env.MOLLY_DESIGN_STATE_DIR || join(designHome(), 'state');
 
 /** Creates the key file unless there is one: the first writer wins. */
 function createKey(file) {

@@ -1,7 +1,7 @@
 // The host-independent half of the plugin: init, the auto-check after a write, the panel target and the demo.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { createInstance } from '../plugin/instance.js';
@@ -65,17 +65,18 @@ test('panel target: a canvas already on disk at the default folder is shown with
   assert.ok(target?.url);
 });
 
-test('demo: the spring menu is served from a copy, so the packaged fixture never gets state files', async (t) => {
-  const data = makeTmp('data');
-  const before = process.env.XDG_DATA_HOME;
-  process.env.XDG_DATA_HOME = data;
+test('demo: the spring menu is served from a copy under MOLLY_HOME, so the packaged fixture never gets state files', async (t) => {
+  const home = makeTmp('molly-home');
+  const before = process.env.MOLLY_HOME;
+  process.env.MOLLY_HOME = home;
   t.after(() => {
-    if (before === undefined) delete process.env.XDG_DATA_HOME;
-    else process.env.XDG_DATA_HOME = before;
+    if (before === undefined) delete process.env.MOLLY_HOME;
+    else process.env.MOLLY_HOME = before;
   });
   const { instance } = open(t);
   const demo = await instance.demoViewer();
-  assert.ok(demo.root.startsWith(data) || demo.root.includes('molly-design'));
+  assert.ok(realpathSync(demo.root).startsWith(realpathSync(home)), demo.root);
+  assert.ok(demo.root.endsWith(join('design', 'demo', 'spring-menu')));
   const { port, id, token } = parseUrl(demo.url);
   const api = await request(port, { path: `/c/${id}/api/canvas`, headers: { 'x-design-token': token } });
   assert.equal(api.status, 200);
@@ -112,4 +113,34 @@ test('tools fail with a sentence when there is no canvas', async (t) => {
   const { instance } = open(t);
   await assert.rejects(() => instance.handlers.check({}), /no canvas at .*design_init/);
   await assert.rejects(() => instance.handlers.init({ root: 5 }), /"root" must be a folder path/);
+});
+
+test('default state folder is under MOLLY_HOME, never under XDG state or data folders', async () => {
+  const { defaultStateDir, mollyHome } = await import('../src/trust.js');
+  const keep = { state: process.env.MOLLY_DESIGN_STATE_DIR, home: process.env.MOLLY_HOME };
+  delete process.env.MOLLY_DESIGN_STATE_DIR;
+  process.env.MOLLY_HOME = '/tmp/molly-home-x';
+  try {
+    assert.equal(mollyHome(), '/tmp/molly-home-x');
+    assert.equal(defaultStateDir(), join('/tmp/molly-home-x', 'design', 'state'));
+    process.env.MOLLY_DESIGN_STATE_DIR = '/tmp/elsewhere';
+    assert.equal(defaultStateDir(), '/tmp/elsewhere', 'the override still wins');
+  } finally {
+    for (const [name, value] of [['MOLLY_DESIGN_STATE_DIR', keep.state], ['MOLLY_HOME', keep.home]]) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
+});
+
+test('init: a canvas that came with a folder gets its state folder ignored too, and an existing .gitignore is kept', async (t) => {
+  const { directory, instance } = open(t);
+  const root = join(directory, '.molly', 'design');
+  mkdirSync(root, { recursive: true });
+  writeFileSync(join(root, 'canvas.json'), JSON.stringify({ v: 3, title: 'Cloned', boards: {}, order: [] }));
+  await instance.handlers.init({}, { sessionID: 'ses_1' });
+  assert.equal(readFileSync(join(root, '.gitignore'), 'utf8').trim(), '.state/');
+  writeFileSync(join(root, '.gitignore'), 'mine\n');
+  await instance.handlers.init({}, { sessionID: 'ses_1' });
+  assert.equal(readFileSync(join(root, '.gitignore'), 'utf8'), 'mine\n');
 });
