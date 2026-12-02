@@ -7,6 +7,18 @@ import { PluginHost } from "@opencode/core/plugin/host"
 import { MollyPromptPlugin } from "@opencode/core/plugin/molly/prompt"
 import { OptimizePlugin } from "@opencode/core/plugin/optimize"
 import { Provider } from "@opencode/core/provider"
+import { name as edit } from "@opencode/core/tool/plugin/edit"
+import { name as glob } from "@opencode/core/tool/plugin/glob"
+import { name as grep } from "@opencode/core/tool/plugin/grep"
+import { name as question } from "@opencode/core/tool/plugin/question"
+import { name as read } from "@opencode/core/tool/plugin/read"
+import { name as shell } from "@opencode/core/tool/plugin/shell"
+import { name as skill } from "@opencode/core/tool/plugin/skill"
+import { name as subagent } from "@opencode/core/tool/plugin/subagent"
+import { name as webfetch } from "@opencode/core/tool/plugin/webfetch"
+import { name as websearch } from "@opencode/core/tool/plugin/websearch"
+import { name as write } from "@opencode/core/tool/plugin/write"
+import { TeamRoles } from "@opencode/plugin-team/roles"
 import { Session } from "@opencode/core/session"
 import { SessionSystemPrompt } from "@opencode/core/session/system-prompt"
 import type { SessionHooks } from "@opencode/plugin/effect/session"
@@ -149,5 +161,18 @@ describe("molly prompt texts", () => {
       "new\n\nAvailable subagents:\n- a",
     )
     expect(MollyPromptPlugin.mergeDescription("old", "new")).toBe("new")
+  })
+
+  test("every tools.md section names a registered tool", () => {
+    const registered = [shell, subagent, read, edit, write, grep, glob, question, skill, webfetch, websearch].sort()
+    expect([...MollyPromptPlugin.toolSections.keys()].sort()).toEqual(registered)
+  })
+
+  test("no team role sets its own system, so base.md sits under all of them", () => {
+    expect(TeamRoles.all.length).toBeGreaterThan(0)
+    for (const role of TeamRoles.all) {
+      expect(Object.keys(role), role.id).not.toContain("system")
+      expect(role.instructions, role.id).not.toBe("")
+    }
   })
 })
