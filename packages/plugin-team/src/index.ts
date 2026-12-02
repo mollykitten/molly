@@ -34,6 +34,9 @@ const changing = [
 
 const runKey = (sessionID: string) => `run:${sessionID}`
 
+/** Upstream's default agent; its id is fixed in core (`Agent.defaultID`), which this package cannot import. */
+const UPSTREAM_BUILD = Agent.ID.make("build")
+
 /**
  * Molly's built-in Mixture of Agents: the `molly` brain, the role agents and the advisor, as ordinary agents that
  * the user can override per role in config (`agents.<id>`), plus the `molly.team` RPC the Team panel reads.
@@ -56,6 +59,11 @@ export default Plugin.define({
             agent.permissions.splice(0, agent.permissions.length, ...role.permissions)
           })
         }
+        // molly is the default agent, and it covers `build`, so upstream's `build` leaves the selector (a session that
+        // already runs it keeps it: only the listing hides it). Both are set before the config agent plugin, so
+        // `default_agent` and `agents.build.hidden: false` in any config layer still win.
+        editor.default(Agent.ID.make(TeamRoles.brain.id))
+        if (editor.get(UPSTREAM_BUILD)) editor.update(UPSTREAM_BUILD, (agent) => void (agent.hidden = true))
         // Receives only the global permissions the config plugin appends to every agent, so the guard that runs
         // after it can tell them from a role's own rules. It is removed there and never reaches a session.
         editor.update(TeamGuard.PROBE, (agent) => {
