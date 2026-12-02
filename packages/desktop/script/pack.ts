@@ -65,7 +65,10 @@ if (!app && os === "win") {
 // electron-builder writes resources/app-update.yml only for dmg, zip and nsis targets, not for --dir builds.
 // electron-updater reads its feed from that file, so write the one those targets would.
 async function writeUpdateConfig(resources: string) {
-  const publish = getConfig().publish
+  const publish = getConfig().publish as { provider: string; url: string; channel: string } | null | undefined
+
+  // Molly has no update feed (`publish: null`), so there is nothing for electron-updater to read.
+  if (!publish) return
   const name: string = (await Bun.file("package.json").json()).name
   await Bun.write(
     path.join(resources, "app-update.yml"),

@@ -36,6 +36,8 @@ describe("deep links", () => {
   test.each([
     { url: project, link: { type: "open-project", directory: "C:\\work\\api" } },
     { url: "opencode://open-project?directory=/repo", link: { type: "open-project", directory: "/repo" } },
+    { url: "molly://open-project?directory=/repo", link: { type: "open-project", directory: "/repo" } },
+    { url: "molly://session/ses_abc123", link: { type: "session", sessionID: "ses_abc123" } },
     { url: "opencode://open-project?directory=C:/work/api", link: { type: "open-project", directory: "C:/work/api" } },
     { url: session, link: { type: "new-session", directory: "/repo", prompt: "fix the build" } },
     {

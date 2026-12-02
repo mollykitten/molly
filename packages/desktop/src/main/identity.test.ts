@@ -1,41 +1,43 @@
 import { expect, test } from "bun:test"
+import path from "node:path"
 import { isCollidingDevShortcut, resolveIdentity } from "./identity"
+import { MOLLY_IDENTITY, mollyServiceEnv } from "../shared/molly-identity"
 
 test.each([
   {
     channel: "dev",
     packaged: true,
-    appName: "OpenCode Dev",
-    appID: "ai.opencode.desktop.dev",
-    appUserModelID: "ai.opencode.desktop.dev",
+    appName: "Molly Dev",
+    appID: "ai.molly.desktop.dev",
+    appUserModelID: "ai.molly.desktop.dev",
   },
   {
     channel: "beta",
     packaged: true,
-    appName: "OpenCode Beta",
-    appID: "ai.opencode.desktop.beta",
-    appUserModelID: "ai.opencode.desktop.beta",
+    appName: "Molly Beta",
+    appID: "ai.molly.desktop.beta",
+    appUserModelID: "ai.molly.desktop.beta",
   },
   {
     channel: "prod",
     packaged: true,
-    appName: "OpenCode",
-    appID: "ai.opencode.desktop",
-    appUserModelID: "ai.opencode.desktop",
+    appName: "Molly",
+    appID: "ai.molly.desktop",
+    appUserModelID: "ai.molly.desktop",
   },
   {
     channel: "local",
     packaged: false,
-    appName: "OpenCode Dev",
-    appID: "ai.opencode.desktop.dev",
-    appUserModelID: "ai.opencode.desktop.local",
+    appName: "Molly Dev",
+    appID: "ai.molly.desktop.dev",
+    appUserModelID: "ai.molly.desktop.local",
   },
   {
     channel: "dev",
     packaged: false,
-    appName: "OpenCode Dev",
-    appID: "ai.opencode.desktop.dev",
-    appUserModelID: "ai.opencode.desktop.local",
+    appName: "Molly Dev",
+    appID: "ai.molly.desktop.dev",
+    appUserModelID: "ai.molly.desktop.local",
   },
 ] as const)(
   "identity for $channel (packaged=$packaged) isolates unpackaged AUMID from installed channels",
@@ -44,24 +46,24 @@ test.each([
   },
 )
 
-const installedExe = "C:\\Users\\user\\AppData\\Local\\Programs\\ai.opencode.desktop.dev\\OpenCode Dev.exe"
+const installedExe = "C:\\Users\\user\\AppData\\Local\\Programs\\ai.molly.desktop.dev\\Molly Dev.exe"
 
 const devElectron = "D:\\repo\\node_modules\\electron\\dist\\electron.exe"
 
 test.each([
   {
     name: "unpackaged Electron.lnk claiming the installed dev AUMID",
-    shortcut: { appUserModelId: "ai.opencode.desktop.dev", target: devElectron },
+    shortcut: { appUserModelId: "ai.molly.desktop.dev", target: devElectron },
     expected: true,
   },
   {
     name: "case-insensitive AUMID match",
-    shortcut: { appUserModelId: "AI.OpenCode.Desktop.Dev", target: devElectron },
+    shortcut: { appUserModelId: "AI.Molly.Desktop.Dev", target: devElectron },
     expected: true,
   },
   {
     name: "unpackaged Electron.lnk with the isolated local AUMID",
-    shortcut: { appUserModelId: "ai.opencode.desktop.local", target: devElectron },
+    shortcut: { appUserModelId: "ai.molly.desktop.local", target: devElectron },
     expected: false,
   },
   {
@@ -76,9 +78,30 @@ test.each([
   },
   {
     name: "shortcut targeting the installed executable itself",
-    shortcut: { appUserModelId: "ai.opencode.desktop.dev", target: installedExe.toLowerCase() },
+    shortcut: { appUserModelId: "ai.molly.desktop.dev", target: installedExe.toLowerCase() },
     expected: false,
   },
 ])("isCollidingDevShortcut returns $expected for $name", ({ shortcut, expected }) => {
-  expect(isCollidingDevShortcut(shortcut, "ai.opencode.desktop.dev", installedExe)).toBe(expected)
+  expect(isCollidingDevShortcut(shortcut, "ai.molly.desktop.dev", installedExe)).toBe(expected)
+})
+
+test("molly never claims an OpenCode bundle id, user data directory or protocol", () => {
+  for (const channel of ["local", "dev", "beta", "prod"] as const) {
+    expect(resolveIdentity(channel, true).appID.startsWith("ai.opencode")).toBe(false)
+    expect(resolveIdentity(channel, false).appID.startsWith("ai.opencode")).toBe(false)
+  }
+
+  expect(MOLLY_IDENTITY.scheme).not.toBe("opencode")
+  expect(MOLLY_IDENTITY.autoUpdate).toBe(false)
+})
+
+test("the packaged server's directories all sit inside the app's own user data", () => {
+  const userData = "/Users/me/Library/Application Support/ai.molly.desktop"
+  const env = mollyServiceEnv(userData, path.join)
+
+  for (const key of ["XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"] as const)
+    expect(env[key].startsWith(`${userData}/`)).toBe(true)
+
+  expect(new Set([env.XDG_DATA_HOME, env.XDG_CONFIG_HOME, env.XDG_CACHE_HOME, env.XDG_STATE_HOME]).size).toBe(4)
+  expect(env.OPENCODE_DISABLE_AUTOUPDATE).toBe("1")
 })
