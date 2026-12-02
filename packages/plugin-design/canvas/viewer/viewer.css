@@ -920,3 +920,18 @@ body[data-mode="static"] .kc-help-touch-comment { display: none; }
   :root { --line: rgba(128, 128, 128, 0.7); }
   .kc-capsule, .kc-panel { background: var(--solid); }
 }
+
+/* Inside Molly's Design panel (?host=molly): the panel draws the header, the Tweaks and the comments, the page keeps the stage,
+ * the comment button and Fit. The stage takes the panel's `--soft` ground. */
+:root[data-host="molly"] #kc-head,
+:root[data-host="molly"] #kc-panel,
+:root[data-host="molly"] #kc-focusbar,
+:root[data-host="molly"] #kc-comments-open,
+:root[data-host="molly"] #kc-panel-toggle,
+:root[data-host="molly"] #kc-theme,
+:root[data-host="molly"] #kc-help-open,
+:root[data-host="molly"] #kc-live {
+  display: none !important;
+}
+:root[data-host="molly"][data-theme="dark"] { --bg: #201e1b; }
+:root[data-host="molly"][data-theme="light"] { --bg: #f8f5f0; }

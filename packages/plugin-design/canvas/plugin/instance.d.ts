@@ -30,8 +30,25 @@ export interface Instance {
   readonly handlers: Handlers
   /** The chat notes for comments a viewer sends: the chip label, the model's subject and the sanitised comment text. */
   notes(comments: readonly unknown[], info: { readonly title: string; readonly root: string }): readonly ComposerNote[]
+  /** The panel canvas's comments, oldest first, for the native column. */
+  threads(): { readonly root: string | null; readonly items: readonly Thread[] }
+  /** Chat notes for the user's own unresolved comments with these ids in the panel canvas. */
+  notesFor(ids: readonly string[]): readonly ComposerNote[]
+  /** Deletes a comment of the panel canvas. */
+  removeComment(id: string): boolean
   /** The comments named in a sent prompt's text now count as sent; returns how many changed. */
   markSentFromPrompt(text: string): number
+}
+
+export interface Thread {
+  readonly id: string
+  readonly pin: number
+  readonly source: "local" | "imported"
+  readonly status: "open" | "sent" | "resolved"
+  readonly createdAt: string
+  readonly text: string
+  readonly reply?: string
+  readonly replyAuthor?: string
 }
 
 export interface ComposerNote {

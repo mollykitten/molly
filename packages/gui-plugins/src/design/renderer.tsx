@@ -1,7 +1,8 @@
 import { createEffect, createSignal, lazy, onCleanup, Suspense } from "solid-js"
 import { Design } from "@opencode/plugin-design/rpc"
-import { Command, createKeyed, MenuItem, Panel, type MountedSession, type PanelTab, type Plugin } from "@opencode/plugin/gui"
+import { Command, createKeyed, MenuItem, Panel, Style, type MountedSession, type PanelTab, type Plugin } from "@opencode/plugin/gui"
 import { onIdle } from "@opencode/plugin/gui/builtin"
+import { quietDesignStyles } from "./quiet"
 import type definition from "./index"
 
 const TAB = "main"
@@ -26,11 +27,14 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     },
   }
 
+  ctx.add(Style, quietDesignStyles)
+
   ctx.add(Panel, {
     id: TAB,
     region: "side",
     wide: true,
-    width: 640,
+    // Screen 11 at 1440px: the conversation keeps about 400px and the panel the rest.
+    width: 980,
     list: (input) => (input.open.includes(TAB) ? [tab] : []),
     render: (props) => (
       <Suspense>

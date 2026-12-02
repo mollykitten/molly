@@ -487,9 +487,85 @@ export function createInstance({ directory, stateDir = defaultStateDir(), assets
     return changed;
   }
 
+  // --- the native comment column ---------------------------------------------------------
+
+  /** The folder of the canvas the panel shows, or null for the demo board. Sync: it starts no server. */
+  function panelRoot() {
+    if (current && existsSync(join(current.root, 'canvas.json'))) return current.root;
+    const fallback = canonical(resolveRoot(undefined, directory));
+    if (!existsSync(join(fallback, 'canvas.json')) || rootProblem(fallback, { stateDir }) || linkProblem(fallback, directory)) {
+      return null;
+    }
+    return fallback;
+  }
+
+  /**
+   * The panel canvas's comments as the column shows them: oldest first, so the numbers match the pins. Text is already
+   * stripped of hidden characters; `source` says whether the user wrote it here ("local") or it came with the folder.
+   */
+  function threads() {
+    const root = panelRoot();
+    if (!root) return { root: null, items: [] };
+    let stored = [];
+    try {
+      stored = store.readComments(root);
+    } catch {
+      return { root, items: [] };
+    }
+    const items = stored
+      .map((c) => store.publicComment(c, seal))
+      .filter((c) => typeof c.id === 'string' && agentText.COMMENT_ID_RE.test(c.id))
+      .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))
+      .slice(0, 200)
+      .map((c, index) => {
+        const replies = Array.isArray(c.replies) ? c.replies.filter((r) => typeof r?.text === 'string') : [];
+        const last = replies.at(-1);
+        return {
+          id: c.id,
+          pin: index + 1,
+          source: c.source,
+          status: c.status === 'resolved' ? 'resolved' : c.status === 'sent' ? 'sent' : 'open',
+          createdAt: typeof c.createdAt === 'string' ? c.createdAt : '',
+          text: c.text,
+          ...(last ? { reply: String(last.text).slice(0, 600), replyAuthor: String(last.author ?? 'agent').slice(0, 40) } : {}),
+        };
+      });
+    return { root, items };
+  }
+
+  /** Chat notes for the user's own, unresolved comments with these ids in the panel canvas. */
+  function notesFor(ids) {
+    const root = panelRoot();
+    if (!root || !Array.isArray(ids)) return [];
+    let stored = [];
+    try {
+      stored = store.readComments(root);
+    } catch {
+      return [];
+    }
+    const wanted = stored.filter((c) => ids.includes(c.id) && c.status !== 'resolved' && store.isOwnComment(c, seal));
+    return notes(
+      wanted.map((c) => store.publicComment(c, seal)),
+      { title: store.canvasTitle(root), root },
+    );
+  }
+
+  /** Deletes a comment of the panel canvas, as the viewer's Delete does. */
+  function removeComment(id) {
+    const root = panelRoot();
+    if (!root || typeof id !== 'string' || !agentText.COMMENT_ID_RE.test(id)) return false;
+    store.deleteComment(root, id);
+    const canvas = knownId(root);
+    if (canvas) server?.notifyComments(canvas);
+    return true;
+  }
+
   return {
     dispose,
     afterTool,
+    threads,
+    notesFor,
+    removeComment,
     notes,
     markSentFromPrompt,
     /** The absolute canvas folder a tool call names, or throws the sentence the tool would answer. */

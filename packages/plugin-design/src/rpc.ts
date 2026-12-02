@@ -23,6 +23,21 @@ export const Note = Schema.Struct({
 }).annotate({ identifier: "Design.Note" })
 export type Note = typeof Note.Type
 
+/** One comment of the panel's canvas, for the comment column. */
+export const Thread = Schema.Struct({
+  id: Schema.String,
+  /** The number on the pin, counted from the oldest comment. */
+  pin: Schema.Number,
+  /** "local": the user wrote it here. "imported": it came with the folder and is not the user's request. */
+  source: Schema.Literals(["local", "imported"]),
+  status: Schema.Literals(["open", "sent", "resolved"]),
+  createdAt: Schema.String,
+  text: Schema.String,
+  reply: Schema.optionalKey(Schema.String),
+  replyAuthor: Schema.optionalKey(Schema.String),
+}).annotate({ identifier: "Design.Thread" })
+export type Thread = typeof Thread.Type
+
 /**
  * The Design plugin's RPC. The window reads the panel's `state` for a project directory and follows `opened`, which
  * the plugin publishes when the agent starts or takes over a canvas, so the panel can open and re-point itself. The
@@ -33,6 +48,21 @@ export type Note = typeof Note.Type
 export const Definition = Rpc.define({
   id: "molly.design",
   methods: {
+    /** The comments of the canvas the panel shows. */
+    comments: {
+      input: Schema.toStandardSchemaV1(Schema.Struct({})),
+      output: Schema.toStandardSchemaV1(Schema.Struct({ items: Schema.Array(Thread) })),
+    },
+    /** Puts these comments in the chat composer as note chips, as the viewer's "Send to agent" does. */
+    send: {
+      input: Schema.toStandardSchemaV1(Schema.Struct({ ids: Schema.Array(Schema.String) })),
+      output: Schema.toStandardSchemaV1(Schema.Struct({ queued: Schema.Number })),
+    },
+    /** Deletes a comment. */
+    remove: {
+      input: Schema.toStandardSchemaV1(Schema.Struct({ id: Schema.String })),
+      output: Schema.toStandardSchemaV1(Schema.Struct({ removed: Schema.Boolean })),
+    },
     state: {
       input: Schema.toStandardSchemaV1(Schema.Struct({})),
       output: Schema.toStandardSchemaV1(State),

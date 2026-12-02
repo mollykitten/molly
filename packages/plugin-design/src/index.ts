@@ -40,6 +40,15 @@ export default Plugin.define({
       const directory = ctx.location.directory
       const rpc = yield* ctx.rpc
         .register(Design.Definition, {
+          comments: () => Effect.sync(() => ({ items: instance.threads().items })),
+          send: (input: { ids: readonly string[] }) =>
+            Effect.promise(async () => {
+              const notes = instance.notesFor(input.ids)
+              if (notes.length === 0) return { queued: 0 }
+              await emitNotes(notes)
+              return { queued: notes.length }
+            }).pipe(Effect.orDie),
+          remove: (input: { id: string }) => Effect.sync(() => ({ removed: instance.removeComment(input.id) })),
           state: () =>
             Effect.promise(async (): Promise<Design.State> => {
               const target = await instance.viewerTarget()
@@ -52,6 +61,19 @@ export default Plugin.define({
 
       /** The session that started each canvas, so a comment's chip goes where the agent works. */
       const sessions = new Map<string, string>()
+      /** Tells the window to put these notes in the composer. */
+      const emitNotes = (notes: readonly { id: string; label: string; subject: string; comment: string }[], root?: string) => {
+        const sessionID = root ? sessions.get(root) : undefined
+        return Effect.runPromise(
+          rpc.events
+            .emit("comments", {
+              directory,
+              ...(sessionID ? { sessionID } : {}),
+              notes: notes.map((note) => ({ commentID: note.id, label: note.label, subject: note.subject, comment: note.comment })),
+            })
+            .pipe(Effect.ignore),
+        )
+      }
       const instance = createInstance({
         directory,
         assets: Assets.all(),
@@ -61,16 +83,7 @@ export default Plugin.define({
         deliver: async (comments: unknown[], info: { canvasId: string; root: string; title: string }) => {
           const notes = instance.notes(comments, info)
           if (notes.length === 0) return { delivered: false, reason: "nothing the chat can take" }
-          const sessionID = sessions.get(info.root)
-          await Effect.runPromise(
-            rpc.events
-              .emit("comments", {
-                directory,
-                ...(sessionID ? { sessionID } : {}),
-                notes: notes.map((note) => ({ commentID: note.id, label: note.label, subject: note.subject, comment: note.comment })),
-              })
-              .pipe(Effect.ignore),
-          )
+          await emitNotes(notes, info.root)
           return { delivered: false, queued: true, reason: "added to the message in the chat" }
         },
         // The panel opens and re-points itself when the agent starts a canvas.

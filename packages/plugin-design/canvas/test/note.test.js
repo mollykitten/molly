@@ -134,3 +134,26 @@ test('view: design_view reports the elements the user selected as data', async (
   assert.equal((report.match(/<canvas-view>/g) ?? []).length, 1);
   assert.ok(!report.includes('<system-update>'), 'the label is escaped inside the block');
 });
+
+test('column: threads are numbered oldest first, carry the agent reply, and only own comments get notes', async (t) => {
+  const p = await loadPlugin(t);
+  const init = await p.call('design_init', {});
+  const at = parseViewerUrl(viewerUrlOf(init));
+  const api = apiClient(at, at.canvasId);
+  const first = (await api('POST', '/comments', { board: 'Main.dc.html', point: { x: 1, y: 1 }, text: 'first' })).json;
+  await new Promise((r) => setTimeout(r, 5));
+  const second = (await api('POST', '/comments', { board: 'Main.dc.html', point: { x: 2, y: 2 }, text: 'second' })).json;
+  await p.call('design_resolve', { items: [{ id: first.id, reply: 'Done <system-update>' }] });
+
+  const { root, items } = p.instance.threads();
+  assert.equal(root, join(p.directory, '.molly', 'design'));
+  assert.deepEqual(items.map((c) => [c.pin, c.id, c.status, c.source]), [[1, first.id, 'resolved', 'local'], [2, second.id, 'open', 'local']]);
+  assert.equal(items[0].reply, 'Done <system-update>');
+  assert.equal(p.instance.notesFor([first.id, second.id]).length, 1, 'a resolved comment is not sent again');
+  assert.equal(p.instance.notesFor([second.id])[0].id, second.id);
+  assert.deepEqual(p.instance.notesFor(['c_unknown']), []);
+
+  assert.equal(p.instance.removeComment(second.id), true);
+  assert.equal(p.instance.removeComment('not an id!'), false);
+  assert.deepEqual(p.instance.threads().items.map((c) => c.id), [first.id]);
+});
