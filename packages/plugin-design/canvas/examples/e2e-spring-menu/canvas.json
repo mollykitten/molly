@@ -1,0 +1,16 @@
+{
+  "v": 3,
+  "createdOnFiles": { "v": 1, "at": "2026-11-27T06:20:00Z" },
+  "title": "Spring Menu",
+  "launch": { "view": "canvas" },
+  "pages": [],
+  "boards": {
+    "Main.dc.html": { "x": 0, "y": 0, "w": 880, "h": 1160, "title": "Ledger" },
+    "Option-B.dc.html": { "x": 1000, "y": 0, "w": 880, "h": 1160, "title": "Card" }
+  },
+  "order": ["Main.dc.html", "Option-B.dc.html"],
+  "notes": {
+    "n1": { "x": 0, "y": -260, "text": "Meadow Ledger — two compositions of one direction", "kind": "title1", "maxW": 1880 }
+  },
+  "designSystems": []
+}

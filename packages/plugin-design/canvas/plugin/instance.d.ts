@@ -1,0 +1,37 @@
+export interface CanvasInfo {
+  readonly canvasId: string
+  readonly url: string
+  readonly sessionID?: string
+}
+
+export interface Viewer {
+  readonly root: string
+  readonly url: string
+}
+
+export interface Handlers {
+  init(input: Record<string, unknown>, context?: { readonly sessionID?: string }): Promise<string>
+  check(input: Record<string, unknown>): Promise<string>
+  comments(input: Record<string, unknown>): Promise<string>
+  resolve(input: Record<string, unknown>): Promise<string>
+  view(input: Record<string, unknown>): Promise<string>
+}
+
+export interface Instance {
+  dispose(): Promise<void>
+  /** The check summary to append to a finished write or edit, or null when it touched no canvas file. */
+  afterTool(tool: string, input: unknown): string | null
+  /** The canvas the panel shows (the agent's, else the project's default), or null when there is none. */
+  viewerTarget(): Promise<Viewer | null>
+  /** The packaged demo board, copied where the viewer may write next to it. */
+  demoViewer(): Promise<Viewer>
+  readonly handlers: Handlers
+}
+
+export function createInstance(input: {
+  directory: string
+  stateDir?: string
+  onCanvas?: (root: string, info: CanvasInfo) => void
+  deliver?: (comments: unknown[], info: { canvasId: string; root: string; title: string }) => unknown
+  log?: (text: string) => void
+}): Instance
