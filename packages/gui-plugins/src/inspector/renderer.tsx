@@ -1,14 +1,54 @@
-import { createMemo, Show } from "solid-js"
-import { Command, Panel, Slot, Style, type MountedSession, type Plugin } from "@opencode/plugin/gui"
+import { createMemo, createSignal, onCleanup, Show } from "solid-js"
+import { debounce } from "@solid-primitives/scheduled"
+import { Team } from "@opencode/plugin-team/rpc"
+import { Command, createKeyed, createLatest, Panel, Slot, Style, type MountedSession, type Plugin } from "@opencode/plugin/gui"
 import { Changes } from "@opencode/plugin/gui/review"
 import styles from "./inspector.css?inline"
 import { sampleChrome } from "./mock"
-import type { SessionChrome } from "./model"
+import type { SessionChrome, TeamRow } from "./model"
+import { teamRows } from "./team"
 import { HeaderStatus, InspectorView } from "./view"
 import type definition from "./index"
 
+/** Folds a burst of team events into one re-read. */
+const REFRESH_MS = 250
+
+/** The Team tab of the team plugin: the Details link of the section opens it. */
+const TEAM_TAB = "team:main"
+
 const setup: Plugin.Setup<typeof definition> = (ctx) => {
   const changes = ctx.use(Changes)
+
+  // The team plugin reports when a role starts, ends or spends; the section re-reads for the session on screen.
+  const [teamChanges, setTeamChanges] = createSignal(0)
+  const refresh = debounce(() => setTeamChanges((count) => count + 1), REFRESH_MS)
+  onCleanup(() => refresh.clear())
+
+  createKeyed(
+    () => ctx.sessions.current()?.server,
+    (server) => {
+      const stop = server.client.rpc(Team.Definition).events.on("changed", (event) => {
+        if (event.data.sessionID === ctx.sessions.current()?.id) refresh()
+      })
+
+      onCleanup(stop)
+    },
+  )
+
+  /** The real Team data of a session, read from the team plugin's RPC; empty while loading or when it fails. */
+  const useTeam = (session: () => MountedSession) => {
+    const state = createLatest(
+      () => ({ server: session().server, directory: session().directory, sessionID: session().id, changes: teamChanges() }),
+      (key, signal) =>
+        key.server.client.rpc(Team.Definition).state({ sessionID: key.sessionID }, { location: { directory: key.directory }, signal }),
+    )
+
+    return createMemo(() => {
+      const latest = state.latest
+
+      return latest ? teamRows(latest) : []
+    })
+  }
 
   ctx.add(Style, styles)
 
@@ -21,20 +61,24 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
   // The sample state is for development builds only, behind a stored switch.
   const mock = () => import.meta.env.DEV && ctx.stores.dev.value.mock
 
-  // What exists today: the session's running subagents. Everything else waits for its backend or the sample flag.
-  const chrome = (session: MountedSession): SessionChrome => {
-    if (mock()) return sampleChrome
+  // The sample state is for development builds; everything else comes from the real backends. What has no backend
+  // yet (the judge, the sandbox, the plan, the context meter) stays absent and its section is left out.
+  const chrome = (team: readonly TeamRow[]): SessionChrome => (mock() ? sampleChrome : team.length > 0 ? { team } : {})
 
-    const team = session.background
-      .filter((task) => task.type === "subagent")
-      .map((task) => ({
-        name: task.agent ?? task.label,
-        role: task.label,
-        state: "running" as const,
-        word: "working" as const,
-      }))
+  // A component of its own, so the reads below have a stable owner for as long as the panel shows the session.
+  const Live = (props: { session: MountedSession }) => {
+    const team = useTeam(() => props.session)
 
-    return team.length > 0 ? { team } : {}
+    return (
+      <InspectorView
+        t={ctx.t}
+        demo={mock()}
+        changes={review()?.diffs(props.session) ?? []}
+        chrome={chrome(team())}
+        onFullDiff={() => review()?.open(props.session)}
+        onTeamDetails={() => ctx.layout.open(TEAM_TAB, props.session, { tab: "select" })}
+      />
+    )
   }
 
   ctx.add(Command, () => ({
@@ -49,8 +93,8 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     at: "session.header",
     order: 30,
     render: (input) => (
-      <Show when={mock()}>
-        <HeaderStatus t={ctx.t} chrome={chrome(input.session)} />
+      <Show when={chrome([]).sandbox || chrome([]).checks}>
+        <HeaderStatus t={ctx.t} chrome={chrome([])} />
       </Show>
     ),
   })
@@ -68,14 +112,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
         closable: false,
       },
     ],
-    render: (props) => (
-      <InspectorView
-        t={ctx.t}
-        changes={review()?.diffs(props.session) ?? []}
-        chrome={chrome(props.session)}
-        onFullDiff={() => review()?.open(props.session)}
-      />
-    ),
+    render: (props) => <Live session={props.session} />,
   }
 
   ctx.add(Panel, () => {

@@ -52,9 +52,15 @@ export function HeaderStatus(props: { t: Translate; chrome: SessionChrome }) {
 /** Screen 07: one panel of plain sections. A section without data is left out. */
 export function InspectorView(props: {
   t: Translate
+  /** Sample state: the controls of sections that have no backend yet show, so the screen reads like the design. */
+  demo?: boolean
   changes: readonly ChangeRow[]
   chrome: SessionChrome
   onFullDiff?: () => void
+  onTeamDetails?: () => void
+  onRunChecks?: () => void
+  onRemember?: () => void
+  onForget?: () => void
   onDecide?: (index: number, decision: ApprovalDecision) => void
 }) {
   return (
@@ -105,7 +111,11 @@ export function InspectorView(props: {
         <section data-slot="inspector-section">
           <div data-slot="inspector-head">
             <h3>{props.t("checks.title")}</h3>
-            <button type="button">{props.t("checks.run")}</button>
+            <Show when={props.demo || props.onRunChecks}>
+              <button type="button" onClick={() => props.onRunChecks?.()}>
+                {props.t("checks.run")}
+              </button>
+            </Show>
           </div>
           <For each={props.chrome.checkRows}>
             {(row) => (
@@ -139,7 +149,11 @@ export function InspectorView(props: {
         <section data-slot="inspector-section">
           <div data-slot="inspector-head">
             <h3>{props.t("team.title")}</h3>
-            <button type="button">{props.t("team.details")}</button>
+            <Show when={props.onTeamDetails}>
+              <button type="button" onClick={() => props.onTeamDetails?.()}>
+                {props.t("team.details")}
+              </button>
+            </Show>
           </div>
           <For each={props.chrome.team}>
             {(row) => (
@@ -165,12 +179,16 @@ export function InspectorView(props: {
             </h3>
             <div data-slot="inspector-skill">{learned().name}</div>
             <p>{learned().summary}</p>
-            <div data-slot="inspector-learned-actions">
-              <button type="button" data-emphasis="inverse">
-                {props.t("learned.remember")}
-              </button>
-              <button type="button">{props.t("learned.forget")}</button>
-            </div>
+            <Show when={props.demo || props.onRemember || props.onForget}>
+              <div data-slot="inspector-learned-actions">
+                <button type="button" data-emphasis="inverse" onClick={() => props.onRemember?.()}>
+                  {props.t("learned.remember")}
+                </button>
+                <button type="button" onClick={() => props.onForget?.()}>
+                  {props.t("learned.forget")}
+                </button>
+              </div>
+            </Show>
           </section>
         )}
       </Show>

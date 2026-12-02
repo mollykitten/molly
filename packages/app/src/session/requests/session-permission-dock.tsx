@@ -2,6 +2,7 @@ import { Option, Schema } from "effect"
 import type { PermissionRequest } from "@opencode/client/promise"
 import { ApprovalRequestCard, type ApprovalDecision } from "@opencode/ui/approval-card"
 import { useLanguage } from "@/runtime/i18n/language"
+import { approvalRequest } from "./approval-request"
 
 const decodeToolInput = Schema.decodeUnknownOption(Schema.Record(Schema.String, Schema.Unknown))
 
@@ -41,10 +42,11 @@ export function SessionPermissionDock(props: {
     return [...lines, ...props.request.resources].join("\n") || props.request.action
   }
 
+  // "Run outside the sandbox" is a one-time grant: the sandbox plugin allows that exact command once.
   const decide = (decision: ApprovalDecision) => {
     if (decision === "always") return props.onDecide("always")
 
-    if (decision === "once") return props.onDecide("once")
+    if (decision === "once" || decision === "run-outside") return props.onDecide("once")
 
     props.onDecide("reject")
   }
@@ -53,13 +55,11 @@ export function SessionPermissionDock(props: {
     <ApprovalRequestCard
       disabled={props.responding}
       onDecide={decide}
-      request={{
-        type: "permission",
+      request={approvalRequest(props.request, {
         subject: subject(),
         scope: props.request.resources[0] ?? props.request.action,
-        source: props.request.action,
         message: props.request.message ?? toolDescription(),
-      }}
+      })}
     />
   )
 }

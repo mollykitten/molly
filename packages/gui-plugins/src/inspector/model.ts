@@ -9,7 +9,7 @@ export type TeamRow = {
   readonly name: string
   readonly role: string
   readonly state: StateMarkName
-  readonly word: "working" | "waiting" | "done" | "notCalled"
+  readonly word: "working" | "waiting" | "done" | "notCalled" | "failed" | "unavailable"
 }
 
 /**

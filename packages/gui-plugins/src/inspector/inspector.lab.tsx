@@ -33,7 +33,7 @@ export default {
           background: "var(--v2-quiet-card, var(--v2-background-bg-layer-01))",
         }}
       >
-        <InspectorView t={t} changes={changes} chrome={sampleChrome} onFullDiff={() => undefined} />
+        <InspectorView t={t} demo changes={changes} chrome={sampleChrome} onFullDiff={() => undefined} />
       </div>
     </div>
   ),

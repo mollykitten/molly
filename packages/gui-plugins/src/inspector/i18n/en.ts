@@ -13,6 +13,8 @@ export default {
   "team.waiting": "Waiting for you",
   "team.done": "Done",
   "team.notCalled": "Not called",
+  "team.failed": "Failed",
+  "team.unavailable": "No model",
   "learned.title": "Learned",
   "learned.accent": "today",
   "learned.remember": "Remember",
