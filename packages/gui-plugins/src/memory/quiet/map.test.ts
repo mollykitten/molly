@@ -55,8 +55,7 @@ describe("the Memory view model from the learner's overview", () => {
   test("the summary counts live skills and facts, names the new ones, and has no token saving", () => {
     const { model } = build()
 
-    expect(model.summary.map((part) => part.text)).toEqual(["3 skills", "1 new this week", "1 fact"])
-    expect(model.summary[1]?.accent).toBe("1 new")
+    expect(model.summary).toEqual({ text: "3 skills, 1 new this week, 1 fact", accent: "1 new" })
     expect(model.topbar).toEqual({ title: "Memory", suffix: "Molly", note: "Last review 11:58" })
   })
 
@@ -217,7 +216,7 @@ describe("an empty memory", () => {
   test("keeps the chrome and says in one muted line what each section lacks", () => {
     const { model } = build({ overview: empty() })
 
-    expect(model.summary.map((part) => part.text)).toEqual(["0 skills", "0 facts"])
+    expect(model.summary).toEqual({ text: "0 skills, 0 facts", accent: undefined })
     expect(model.topbar.note).toBeUndefined()
     expect(model.waiting).toMatchObject({ count: "0", empty: "Nothing is waiting for you.", cards: [] })
     expect(model.skills).toMatchObject({ empty: "Nothing learned yet.", rows: [] })

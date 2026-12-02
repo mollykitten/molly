@@ -95,8 +95,8 @@ export type MemoryModel = {
   /** The top bar: "Memory · Molly" and "Last review 11:58". */
   topbar: { title: string; suffix: string; note?: string }
   heading: string
-  /** The summary line: the parts are joined with a comma, and `accent` is the part of `text` drawn in the accent color. */
-  summary: readonly { text: string; accent?: string }[]
+  /** The summary line, and the part of it (`accent`) drawn in the accent color. */
+  summary: { text: string; accent?: string }
   tabs: { label: string; options: readonly { key: "skills" | "facts"; label: string; active: boolean; onSelect?: () => void }[] }
   /** One muted line instead of the sections: the learner is loading or not available. */
   message?: string

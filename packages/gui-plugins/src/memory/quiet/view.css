@@ -1,6 +1,20 @@
 /* The Memory screen of mockup 10 (QuietMemory.dc.html): every number is the mockup's. The colors are the shell's tokens
  * (`.q-root`); the page is the children of the shell's main column, the history is its aside. */
 
+/* The page owns its padding, gap and scrolling: the plugin cover between the shell's main column and the page adds
+ * wrappers of its own, so the column cannot lay the sections out. */
+.qm-page {
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 12px 28px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+  overflow-y: auto;
+}
+
 .qm-head {
   display: flex;
   flex-wrap: wrap;

@@ -44,12 +44,7 @@ const event = (key: string, time: string, text: string, action?: string, dim = f
 export const memoryFixture: MemoryModel = {
   topbar: { title: "Memory", suffix: "Molly", note: "Last review 11:58" },
   heading: "What Molly learned",
-  summary: [
-    { text: "23 skills" },
-    { text: "4 new this week", accent: "4 new" },
-    { text: "61 facts" },
-    { text: "18% fewer tokens per task" },
-  ],
+  summary: { text: "23 skills, 4 new this week, 61 facts, 18% fewer tokens per task", accent: "4 new" },
   tabs: {
     label: "Memory section",
     options: [

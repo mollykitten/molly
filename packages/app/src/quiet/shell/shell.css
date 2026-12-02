@@ -389,7 +389,7 @@
   color: var(--text);
 }
 
-/* The Memory screen (QuietMemory.dc.html): the page lays the main column out itself, the history is the aside. */
+/* The Memory screen (QuietMemory.dc.html): the page owns its padding, gap and scroll (.qm-page), the history is the aside. */
 
 /* The artboard breaks lines greedily; the app's pretty wrapping would move words between lines. */
 .q-root[data-screen="memory"] {
@@ -398,8 +398,7 @@
 
 .q-root[data-screen="memory"] .q-main {
   flex: 999 1 560px;
-  padding: 12px 28px 32px;
-  gap: 26px;
+  overflow: hidden;
 }
 
 .q-rail-button--base {

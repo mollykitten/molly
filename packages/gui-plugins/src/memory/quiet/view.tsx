@@ -228,24 +228,20 @@ function Fact(props: { fact: FactModel }) {
   )
 }
 
-function Summary(props: { parts: MemoryModel["summary"] }) {
+function Summary(props: { summary: MemoryModel["summary"] }) {
+  const start = () => (props.summary.accent ? props.summary.text.indexOf(props.summary.accent) : -1)
+
   return (
     <div class="qm-summary" data-quiet="summary">
-      <Index each={props.parts}>
-        {(part, index) => (
+      <Show when={start() >= 0 && props.summary.accent} fallback={props.summary.text}>
+        {(accent) => (
           <>
-            <Show when={index > 0}>{", "}</Show>
-            <Show when={part().accent} fallback={part().text}>
-              {(accent) => (
-                <>
-                  <span class="qm-accent">{accent()}</span>
-                  {part().text.slice(accent().length)}
-                </>
-              )}
-            </Show>
+            {props.summary.text.slice(0, start())}
+            <span class="qm-accent">{accent()}</span>
+            {props.summary.text.slice(start() + accent().length)}
           </>
         )}
-      </Index>
+      </Show>
     </div>
   )
 }
@@ -258,11 +254,11 @@ export function QuietMemory(props: { model: MemoryModel }) {
   const m = () => props.model
 
   return (
-    <>
+    <div class="qm-page" data-quiet="page">
       <div class="qm-head" data-quiet="heading">
         <div class="qm-titles" data-quiet="title">
           <h1 class="qm-title">{m().heading}</h1>
-          <Summary parts={m().summary} />
+          <Summary summary={m().summary} />
         </div>
         <div role="group" aria-label={m().tabs.label} class="qm-segment" data-quiet="segment">
           <Index each={m().tabs.options}>
@@ -359,7 +355,7 @@ export function QuietMemory(props: { model: MemoryModel }) {
           </Show>
         </section>
       </Show>
-    </>
+    </div>
   )
 }
 

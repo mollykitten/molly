@@ -326,22 +326,21 @@ function historyRow(row: Learn.HistoryRow, input: MemoryInput): HistoryModel | u
 }
 
 function summary(overview: Learn.Overview | undefined, text: MemoryText): MemoryModel["summary"] {
-  if (!overview) return []
+  if (!overview) return { text: "" }
 
   const live = overview.skills.filter((skill) => !skill.rolledBack)
   const fresh = live.filter((skill) => skill.isNew).length
-  const parts: { text: string; accent?: string }[] = [{ text: text.plural("quiet.memory.summary.skills", live.length) }]
+  const parts = [text.plural("quiet.memory.summary.skills", live.length)]
 
-  if (fresh > 0) {
-    parts.push({
-      text: text.t("quiet.memory.summary.new", { count: fresh }),
-      accent: text.t("quiet.memory.summary.new.accent", { count: fresh }),
-    })
+  if (fresh > 0) parts.push(text.t("quiet.memory.summary.new", { count: fresh }))
+
+  parts.push(text.plural("quiet.memory.summary.facts", overview.facts.length))
+
+  // The language owns how a list of short phrases is joined.
+  return {
+    text: new Intl.ListFormat(text.locale, { type: "unit", style: "short" }).format(parts),
+    accent: fresh > 0 ? text.t("quiet.memory.summary.new.accent", { count: fresh }) : undefined,
   }
-
-  parts.push({ text: text.plural("quiet.memory.summary.facts", overview.facts.length) })
-
-  return parts
 }
 
 function visibleSkills(overview: Learn.Overview | undefined, filter: MemoryUi["filter"]) {

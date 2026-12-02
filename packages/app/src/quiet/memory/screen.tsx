@@ -1,4 +1,4 @@
-import { createMemo, Show, type Accessor } from "solid-js"
+import { createMemo, Show, untrack, type Accessor } from "solid-js"
 import {
   createMemoryController,
   memoryModel,
@@ -90,10 +90,17 @@ export function QuietMemoryScreen() {
     }),
   )
 
-  // Keyed: another server, or the same one reconnected, is another learner to read.
+  // Keyed by the server's key, a string, so a notification that rebuilds the target does not rebuild the screen (and drop
+  // an open editor); another server is another learner to read. The client is read once for the key it belongs to.
   return (
-    <Show when={target()} keyed fallback={<QuietMemoryFrame model={unavailable} />}>
-      {(found) => <LiveMemory client={found.ctx.sdk.api} directory={found.directory} />}
+    <Show when={target()?.key} keyed fallback={<QuietMemoryFrame model={unavailable} />}>
+      {(_server) => {
+        const found = untrack(target)
+
+        if (!found) return undefined
+
+        return <LiveMemory client={found.ctx.sdk.api} directory={found.directory} />
+      }}
     </Show>
   )
 }
