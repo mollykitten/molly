@@ -1,15 +1,13 @@
 import { Option, Schema } from "effect"
-import { For, Show } from "solid-js"
 import type { PermissionRequest } from "@opencode/client/promise"
-import { Button } from "@opencode/ui/button"
-import { DockPrompt } from "@opencode/session-ui/dock-prompt"
-import { Icon } from "@opencode/ui/icon"
+import { ApprovalRequestCard, type ApprovalDecision } from "@opencode/ui/approval-card"
 import { useLanguage } from "@/runtime/i18n/language"
 
 const decodeToolInput = Schema.decodeUnknownOption(Schema.Record(Schema.String, Schema.Unknown))
 
 const isString = Schema.is(Schema.String)
 
+// The permission dock is the Quiet approval card: what is asked, why, and Allow once, Always for it, Deny.
 export function SessionPermissionDock(props: {
   request: PermissionRequest
   responding: boolean
@@ -22,87 +20,46 @@ export function SessionPermissionDock(props: {
     // SAFETY: an action without a curated description returns the key itself, which the check below detects.
     const value = language.t(key as Parameters<typeof language.t>[0])
 
-    if (value === key) return ""
+    if (value === key) return undefined
 
     return value
   }
 
-  const input = () =>
-    Option.match(decodeToolInput(props.request.metadata?.input), {
-      onNone: () => [],
-      onSome: (value) =>
-        Object.entries(value).map(([key, item]) => `${key}: ${isString(item) ? item : JSON.stringify(item)}`),
+  // The user approves these exact arguments, so the whole input is shown; a shell command shows as itself.
+  const subject = () => {
+    const input = Option.match(decodeToolInput(props.request.metadata?.input), {
+      onNone: () => ({}),
+      onSome: (value) => value,
     })
 
+    const command = "command" in input && isString(input.command) ? input.command : undefined
+
+    if (command) return command
+
+    const lines = Object.entries(input).map(([key, item]) => `${key}: ${isString(item) ? item : JSON.stringify(item)}`)
+
+    return [...lines, ...props.request.resources].join("\n") || props.request.action
+  }
+
+  const decide = (decision: ApprovalDecision) => {
+    if (decision === "always") return props.onDecide("always")
+
+    if (decision === "once") return props.onDecide("once")
+
+    props.onDecide("reject")
+  }
+
   return (
-    <DockPrompt
-      kind="permission"
-      header={
-        <div data-slot="permission-row" data-variant="header">
-          <span data-slot="permission-icon">
-            <Icon name="warning" size="normal" />
-          </span>
-          <div data-slot="permission-header-title">{language.t("notification.permission.title")}</div>
-        </div>
-      }
-      footer={
-        <>
-          <div />
-          <div data-slot="permission-footer-actions">
-            <Button variant="ghost" size="normal" onClick={() => props.onDecide("reject")} disabled={props.responding}>
-              {language.t("ui.permission.deny")}
-            </Button>
-            <Button
-              variant="neutral"
-              size="normal"
-              onClick={() => props.onDecide("always")}
-              disabled={props.responding}
-            >
-              {language.t("ui.permission.allowAlways")}
-            </Button>
-            <Button variant="submit" size="normal" onClick={() => props.onDecide("once")} disabled={props.responding}>
-              {language.t("ui.permission.allowOnce")}
-            </Button>
-          </div>
-        </>
-      }
-    >
-      <div data-slot="permission-row">
-        <span data-slot="permission-spacer" aria-hidden="true" />
-        <Show when={toolDescription()} fallback={<code data-slot="permission-action">{props.request.action}</code>}>
-          <div data-slot="permission-hint">{toolDescription()}</div>
-        </Show>
-      </div>
-
-      <Show when={props.request.message}>
-        {(message) => (
-          <div data-slot="permission-row">
-            <span data-slot="permission-spacer" aria-hidden="true" />
-            <div data-slot="permission-hint">{message()}</div>
-          </div>
-        )}
-      </Show>
-
-      <Show when={input().length > 0}>
-        <div data-slot="permission-row">
-          <span data-slot="permission-spacer" aria-hidden="true" />
-          {/* Scrolls rather than truncates: the user approves these arguments, so all of them must be reachable */}
-          <div data-slot="permission-input" data-scrollable>
-            <For each={input()}>{(line) => <code class="text-text-weak break-all">{line}</code>}</For>
-          </div>
-        </div>
-      </Show>
-
-      <Show when={props.request.resources.length > 0}>
-        <div data-slot="permission-row">
-          <span data-slot="permission-spacer" aria-hidden="true" />
-          <div data-slot="permission-patterns">
-            <For each={props.request.resources}>
-              {(pattern) => <code class="text-text-base break-all">{pattern}</code>}
-            </For>
-          </div>
-        </div>
-      </Show>
-    </DockPrompt>
+    <ApprovalRequestCard
+      disabled={props.responding}
+      onDecide={decide}
+      request={{
+        type: "permission",
+        subject: subject(),
+        scope: props.request.resources[0] ?? props.request.action,
+        source: props.request.action,
+        message: props.request.message ?? toolDescription(),
+      }}
+    />
   )
 }

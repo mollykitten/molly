@@ -30,13 +30,6 @@ html[data-theme="quiet"] {
     box-shadow: none;
   }
 
-  /* The approval card: a 14px card with an accent ring, without a halo. */
-  [data-kind="permission"] {
-    border-radius: 14px;
-    background: var(--v2-quiet-ask, var(--v2-background-bg-layer-01));
-    box-shadow: 0 0 0 1px var(--v2-quiet-ring, var(--v2-border-border-base));
-  }
-
   /* The session title sits in the middle of the header. */
   .session-header-title {
     justify-content: center;
