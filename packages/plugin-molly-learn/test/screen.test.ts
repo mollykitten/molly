@@ -63,7 +63,10 @@ describe("what the screen's buttons do", () => {
     const w = await boot()
     await Engine.stage(w.home, create("alpha-skill"), { ...meta, source: "review" })
     await Engine.stage(w.home, create("beta-skill"), { ...meta, source: "review" })
-    const [first, second] = await Engine.list(w.home, "staged")
+    // Two candidates staged in the same millisecond have no fixed order, so pick them by name.
+    const staged = await Engine.list(w.home, "staged")
+    const first = staged.find((item) => item.name === "alpha-skill")
+    const second = staged.find((item) => item.name === "beta-skill")
     expect((await w.window("decide", { id: first!.id, decision: "approve" })).ok).toBe(true)
     expect((await w.window("decide", { id: second!.id, decision: "reject" })).ok).toBe(true)
     expect((await Engine.get(w.home, first!.id))?.state).toBe("applied")
