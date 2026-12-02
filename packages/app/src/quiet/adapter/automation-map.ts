@@ -69,11 +69,12 @@ export type AutomationHandlers = {
   fix: (id: string) => void
 }
 
+// A shell run's output opens with its exit code; the reason is the first line after it.
 const firstLine = (text: string | undefined) =>
   (text ?? "")
     .split("\n")
     .map((line) => line.trim())
-    .find(Boolean)
+    .find((line) => line && !/^Exit code: \d+$/.test(line))
 
 function action(key: string, label: string, onSelect: () => void, muted = false): AutomationAction {
   return { key, label, muted, onSelect }

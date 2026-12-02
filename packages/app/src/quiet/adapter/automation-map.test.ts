@@ -104,6 +104,12 @@ describe("automationRow", () => {
     expect(row.actions.map((action) => action.label)).toEqual(["Fix in session", "Pause"])
   })
 
+  test("a shell run's exit code line is not the reason it failed", () => {
+    const row = automationRow(facts({ lastOutcome: "failed", lastOutput: "Exit code: 1\nTimed out after 15 min" }), NOW, words, handlers)
+
+    expect(row.detail).toBe("Timed out after 15 min Waiting for you.")
+  })
+
   test("a paused row resumes", () => {
     expect(automationRow(facts({ status: "paused" }), NOW, words, handlers).actions.map((action) => action.label)).toEqual(["Resume"])
   })
