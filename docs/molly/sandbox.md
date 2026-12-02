@@ -261,10 +261,10 @@ What the sandbox does **not** stop. Read this before trusting it with an agent.
 **Heuristics**
 
 - **Attribution by command text.** `create.before` carries no session or agent, so a command is matched to the agent that
-  asked for it by its exact text. If two agents run byte-identical commands at the same instant the stricter settings
-  win; a lenient agent can therefore make a strict agent's identical command run with the lenient settings only if the
-  strict one's call is not registered yet. Remote machines (`host:/path`) are not wrapped; any other path is, existing
-  or not. The core diff above removes all of this.
+  asked for it by its exact text. If two agents run byte-identical commands at the same time, the stricter of their
+  settings applies to both. A command that matches no agent (the user's own `!command`, an automation) follows the
+  top-level settings. Remote machines (`host:/path`) are not wrapped; any other path is, existing or not. The core diff
+  above removes this heuristic.
 - **The rule table is a tripwire, not a parser.** Variables, `eval` of built strings, encoded payloads and scripts the
   agent wrote earlier in the session defeat it; the sandbox is the backstop for commands, the upstream rules for tools.
 - **A blocked command is detected by its error text** (`operation not permitted`), so a tool that swallows the error
