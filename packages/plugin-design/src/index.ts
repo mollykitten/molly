@@ -1,4 +1,5 @@
 import { Plugin } from "@opencode/plugin/effect"
+import { Agent } from "@opencode/schema/agent"
 import { Skill } from "@opencode/schema/skill"
 import { AbsolutePath } from "@opencode/schema/schema"
 import { Tool } from "@opencode/schema/tool"
@@ -8,6 +9,7 @@ import { createInstance } from "../canvas/plugin/instance.js"
 import { Design } from "./rpc.js"
 import { DesignSkill } from "./skill.js"
 import { DesignTools } from "./tools.js"
+import { DesignAgent } from "./agent.js"
 import { Docs } from "./docs.js"
 import { Assets } from "./assets.js"
 
@@ -144,6 +146,54 @@ export default Plugin.define({
             content: DesignSkill.content,
           }),
         )
+      })
+    }),
+})
+
+/**
+ * The `design` agent: a primary agent that works only on the canvas. Its instructions are added to the base prompt (an
+ * `instructions` text, not a `system` prompt), and it is registered before the config agent plugin so `agents.design` in
+ * config can still change it.
+ */
+export const agent = Plugin.define({
+  id: "molly.design.agent",
+  effect: (ctx) =>
+    Effect.gen(function* () {
+      yield* ctx.agent.transform((editor) => {
+        editor.update(DesignAgent.id, (item) => {
+          item.name = Agent.Name.make(DesignAgent.name)
+          item.description = DesignAgent.description
+          item.mode = "primary"
+          item.color = DesignAgent.color
+          item.instructions = DesignAgent.instructions
+          // The agent's rules replace the generic defaults of a new agent; a user's rules are appended after them by the
+          // config plugin (see `agentGuard`).
+          item.permissions.splice(0, item.permissions.length, ...DesignAgent.permissions)
+        })
+        // Receives only the global permissions the config plugin appends to every agent, so the guard can tell them from
+        // the agent's own rules. It is removed there and never reaches a session.
+        editor.update(DesignAgent.PROBE, (item) => {
+          item.mode = "subagent"
+          item.hidden = true
+          item.permissions.splice(0, item.permissions.length)
+        })
+      })
+    }),
+})
+
+/** After the config agent plugin: puts the agent's rules back after any global `allow`, so "only the canvas" stays true. */
+export const agentGuard = Plugin.define({
+  id: "molly.design.agent.guard",
+  effect: (ctx) =>
+    Effect.gen(function* () {
+      yield* ctx.agent.transform((editor) => {
+        const global = editor.get(DesignAgent.PROBE)?.permissions ?? []
+        const current = editor.get(DesignAgent.id)
+        if (current) {
+          const hardened = DesignAgent.harden({ role: DesignAgent.permissions, current: current.permissions, global })
+          editor.update(DesignAgent.id, (item) => item.permissions.splice(0, item.permissions.length, ...hardened.permissions))
+        }
+        editor.remove(DesignAgent.PROBE)
       })
     }),
 })
