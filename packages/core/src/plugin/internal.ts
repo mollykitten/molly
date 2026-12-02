@@ -113,6 +113,7 @@ import { ForkNoticePlugin } from "./fork-notice.js"
 import { HomeMemoryPlugin } from "./home-memory.js"
 import { PlanPlugin } from "./plan.js"
 import { GoalPlugin } from "./goal.js"
+import { MollyPromptPlugin } from "./molly/prompt.js"
 import { FlagsLogPlugin } from "./molly/flags-log.js"
 import { JudgePlugin } from "./molly/judge.js"
 import { ModelsDevPlugin } from "./models-dev.js"
@@ -228,6 +229,8 @@ const pre = [
   ...WebSearchPlugins,
   PatchTool.Plugin,
   ...OptimizePlugin.Plugins,
+  // molly: after the model optimizers, so its base prompt replaces whatever they put in the first system part.
+  MollyPromptPlugin.Plugin,
   VerbosityPlugin.Plugin,
   IdentityPlugin.Plugin,
   EditTool.Plugin,
