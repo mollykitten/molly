@@ -1,0 +1,146 @@
+/* molly Quiet shell: the design tokens of the mockups ("Molly: UI directions", screens 03 and 06-09), verbatim.
+ * Every Quiet component sits under `.q-root`; the root carries `data-th="dark" | "light"` (the resolved color scheme).
+ * Nothing here applies to other themes: the shell only mounts while the Quiet theme is active. */
+.q-root {
+  --bg: #141311;
+  --panel: #1e1c19;
+  --panel-2: #1a1816;
+  --soft: #201e1b;
+  --ask: #1c1b18;
+  --card: #1b1916;
+  --card-line: #2a2723;
+  --card-wait: #211f1b;
+  --card-wait-line: #3a3630;
+  --seg: #1e1c19;
+  --seg-on: #2b2824;
+  --nav-btn: #1f1d1a;
+  --sel: #22201c;
+  --raise: #2b2824;
+  --line: #2e2a26;
+  --line-2: #2b2824;
+  --line-3: #262320;
+  --dash: #36322d;
+  --dot: #2e2a26;
+  --text: #eee9e2;
+  --text-2: #ddd7cd;
+  --text-3: #c9c2b6;
+  --muted: #a8a196;
+  --ph: #958e83;
+  --inv: #eee9e2;
+  --inv-t: #141311;
+  --on-acc: #141311;
+  --ok: #9fe3c1;
+  --todo: #6b655c;
+  --del: #e8a598;
+  --del-t: #f0c4ba;
+  --del-bg: rgba(232, 165, 152, 0.07);
+  --add-t: #cdefdd;
+  --add-bg: rgba(159, 227, 193, 0.07);
+  --warn: #f2c38b;
+  --pill: rgba(30, 28, 25, 0.8);
+  --ring: rgba(159, 227, 193, 0.35);
+  --lift: 0 24px 60px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(159, 227, 193, 0.04);
+  --link: #9fe3c1;
+  --link-h: #cff3e0;
+}
+
+.q-root[data-th="light"] {
+  --bg: #f6f3ee;
+  --panel: #ffffff;
+  --panel-2: #ffffff;
+  --soft: #f8f5f0;
+  --ask: #ffffff;
+  --card: #ffffff;
+  --card-line: #e4ded5;
+  --card-wait: #ffffff;
+  --card-wait-line: #c9c0b3;
+  --seg: #ece7df;
+  --seg-on: #ffffff;
+  --nav-btn: #ece7df;
+  --sel: #ece7df;
+  --raise: #ece7df;
+  --line: #e4ded5;
+  --line-2: #e4ded5;
+  --line-3: #e4ded5;
+  --dash: #cfc7bb;
+  --dot: #dcd5ca;
+  --text: #1e1c19;
+  --text-2: #37332c;
+  --text-3: #4a453d;
+  --muted: #6e675d;
+  --ph: #756e63;
+  --inv: #1e1c19;
+  --inv-t: #f6f3ee;
+  --on-acc: #ffffff;
+  --ok: #247c50;
+  --todo: #a39b8f;
+  --del: #a63f2d;
+  --del-t: #8a3322;
+  --del-bg: rgba(168, 64, 46, 0.07);
+  --add-t: #1d5c40;
+  --add-bg: rgba(36, 124, 80, 0.08);
+  --warn: #9a5c0c;
+  --pill: rgba(255, 255, 255, 0.85);
+  --ring: rgba(36, 124, 80, 0.4);
+  --lift: 0 18px 48px rgba(60, 48, 30, 0.08), 0 0 0 1px rgba(30, 28, 25, 0.03);
+  --link: #247c50;
+  --link-h: #1a5c3b;
+}
+
+.q-root {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Inter", system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.55;
+  font-weight: 400;
+  letter-spacing: normal;
+  -webkit-font-smoothing: auto;
+}
+
+.q-root *,
+.q-root *::before,
+.q-root *::after {
+  box-sizing: border-box;
+}
+
+.q-root a {
+  color: var(--link);
+}
+
+.q-root a:hover {
+  color: var(--link-h);
+}
+
+.q-root button {
+  font-family: inherit;
+}
+
+.q-root .q-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.q-root textarea::placeholder {
+  color: var(--ph);
+}
+
+.q-root button:focus-visible,
+.q-root input:focus-visible,
+.q-root a:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}

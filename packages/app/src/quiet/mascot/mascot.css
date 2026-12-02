@@ -1,0 +1,24 @@
+/* Fixed cell metrics: the silhouette is sampled on 6.6 x 13 px cells (see mask.ts). Do not let the theme, the
+ * zoom-dependent typography or a utility class change any of these. */
+pre[data-component="quiet-mascot"] {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 400;
+  font-style: normal;
+  line-height: 13px;
+  letter-spacing: 0;
+  word-spacing: 0;
+  font-variant-ligatures: none;
+  font-feature-settings: "liga" 0, "calt" 0;
+  font-kerning: none;
+  text-transform: none;
+  text-indent: 0;
+  tab-size: 8;
+  white-space: pre;
+  opacity: 0.85;
+  user-select: none;
+}
