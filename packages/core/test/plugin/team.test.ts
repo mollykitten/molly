@@ -15,6 +15,7 @@ import { Location } from "@opencode/core/location"
 import { LocationServiceMap } from "@opencode/core/location-service-map"
 import { Model } from "@opencode/core/model"
 import { Permission } from "@opencode/core/permission"
+import type { Permission as PermissionSchema } from "@opencode/schema/permission"
 import { PermissionPolicy } from "@opencode/core/permission/policy"
 import { Plugin } from "@opencode/core/plugin"
 import { Provider } from "@opencode/core/provider"
@@ -97,7 +98,7 @@ const withUsage = (value: string, id: string, input: number, output: number) =>
     StreamEvent.textEnd({ id }),
   )
 
-const harness = Effect.fnUntraced(function* (config: unknown = {}) {
+const harness = Effect.fnUntraced(function* (config: unknown = {}, brainPermissions?: PermissionSchema.Ruleset) {
   const dir = yield* tmpdirScoped()
   yield* Effect.promise(() => Bun.write(path.join(dir.path, "opencode.json"), JSON.stringify(config)))
   const location = Location.Ref.make({ directory: AbsolutePath.make(dir.path) })
@@ -128,6 +129,7 @@ const harness = Effect.fnUntraced(function* (config: unknown = {}) {
     location,
     agent: Agent.ID.make("molly"),
     model: Model.Ref.make({ id: Model.ID.make("molly"), providerID: Provider.ID.make("test") }),
+    ...(brainPermissions ? { permissions: brainPermissions } : {}),
   })
   const tools = Context.get(services, Tool.Service)
   const agent = (id: string) => agents.find((item) => item.id === id)
@@ -170,7 +172,7 @@ describe("built-in team", () => {
   e2e.live("read-only roles cannot edit: the rules deny it and the model is never shown an edit tool", () =>
     Effect.gen(function* () {
       const h = yield* harness()
-      for (const id of ["scout", "researcher", "verifier", "code-reviewer", "advisor"]) {
+      for (const id of ["scout", "researcher", "code-reviewer", "advisor"]) {
         for (const action of ["edit"]) {
           expect(`${id}:${evaluate(id, h.agents, action, "src/a.ts")}`).toBe(`${id}:deny`)
         }
@@ -196,7 +198,7 @@ describe("built-in team", () => {
     Effect.gen(function* () {
       const h = yield* harness()
       const verdict = (id: string, command: string) => shell(id, h.agents, command)
-      for (const id of ["scout", "advisor", "researcher"]) {
+      for (const id of ["scout", "advisor", "researcher", "code-reviewer"]) {
         expect(`${id}:${yield* verdict(id, "rg --files")}`).toBe(`${id}:allow`)
         expect(`${id}:${yield* verdict(id, "git log --oneline | head -5")}`).toBe(`${id}:allow`)
         // Commands that write or run something while looking read-only are denied however they are attached.
@@ -208,12 +210,15 @@ describe("built-in team", () => {
           "find . -exec sh -c x ;",
           "find . -fprint out.txt",
           "rg --pre sh x",
+          "gh pr view 1 > ~/.zshrc",
+          "glab mr view 1 > f",
+          "gh pr diff 1 >> f",
         ]) {
           expect(`${id}:${command}:${yield* verdict(id, command)}`).toBe(`${id}:${command}:deny`)
         }
         // A command off the read-only list is denied, or for the researcher (whose tools are unknown) asks first,
         // even when chained to an allowed one.
-        const unlisted = id === "researcher" ? "ask" : "deny"
+        const unlisted = id === "researcher" || id === "code-reviewer" ? "ask" : "deny"
         for (const command of ["rm -rf node_modules", "rg x; rm -rf y", "rg x && touch f", "rg x | tee f"]) {
           expect(`${id}:${command}:${yield* verdict(id, command)}`).toBe(`${id}:${command}:${unlisted}`)
         }
@@ -221,7 +226,7 @@ describe("built-in team", () => {
       // The reviewer asks for what is not read-only, and still never auto-allows a write.
       expect(yield* verdict("code-reviewer", "git diff main")).toBe("allow")
       expect(yield* verdict("code-reviewer", "bun run typecheck")).toBe("ask")
-      expect(yield* verdict("code-reviewer", "git diff main > out.patch")).toBe("ask")
+      expect(yield* verdict("code-reviewer", "git diff main > out.patch")).toBe("deny")
       expect(yield* verdict("code-reviewer", "git diff --output=f")).toBe("deny")
       expect(yield* verdict("verifier", "bun test")).toBe("allow")
       expect(yield* verdict("implementer", "git push origin main")).toBe("ask")
@@ -412,9 +417,241 @@ describe("built-in team", () => {
     }),
   )
 
-  e2e.live("the advisor's answer goes to the brain and shows as an advisor call", () =>
+  const readOnly = ["scout", "researcher", "code-reviewer", "advisor"]
+  const widening = [
+    [
+      "a global shell allow and a global allow-all",
+      { permissions: [{ action: "*", resource: "*", effect: "allow" }, { action: "shell", resource: "*", effect: "allow" }] },
+    ],
+    ["a v1 permission block", { permission: { edit: "allow", bash: "allow" } }],
+  ] as const
+
+  for (const [name, config] of widening) {
+    e2e.live(`${name} cannot open the shell or the edit tools of a read-only role`, () =>
+      Effect.gen(function* () {
+        const h = yield* harness(config)
+        // The config really reached the agents: the role's rules, the global ones, then the role's rules again.
+        expect(h.agent("scout")!.permissions.length).toBeGreaterThan(TeamRoles.scout.permissions.length * 2)
+        for (const id of readOnly) {
+          expect(`${id}:edit:${evaluate(id, h.agents, "edit", "src/a.ts")}`).toBe(`${id}:edit:deny`)
+          for (const command of ["rg x > f", "gh pr view 1 > ~/.zshrc", "glab mr view 1 > f", "git diff --output=f"]) {
+            expect(`${id}:${command}:${yield* shell(id, h.agents, command)}`).toBe(`${id}:${command}:deny`)
+          }
+          expect(`${id}:rm:${yield* shell(id, h.agents, "rm -rf node_modules")}`).not.toBe(`${id}:rm:allow`)
+        }
+        // The roles that may write are not touched by the hard layer.
+        expect(evaluate("implementer", h.agents, "edit", "src/a.ts")).toBe("allow")
+        // The probe agent that tells global rules from a role's own never reaches a session.
+        expect(h.agent("molly-team-probe")).toBeUndefined()
+      }),
+    )
+  }
+
+  e2e.live("a user's own deny rule still applies to a read-only role", () =>
+    Effect.gen(function* () {
+      const h = yield* harness({ permissions: [{ action: "read", resource: "*.secret", effect: "deny" }] })
+      expect(evaluate("scout", h.agents, "read", "config/prod.secret")).toBe("deny")
+      expect(evaluate("scout", h.agents, "read", "src/a.ts")).toBe("allow")
+    }),
+  )
+
+  e2e.live("a read-only role does not inherit its parent's session allow rules", () =>
+    Effect.gen(function* () {
+      const grants = [
+        { action: "shell", resource: "*", effect: "allow" },
+        { action: "edit", resource: "*", effect: "allow" },
+        { action: "read", resource: "*.secret", effect: "deny" },
+      ] as const
+      const h = yield* harness({}, grants)
+      yield* h.llm.serve(
+        script({
+          molly: [
+            TestLLM.toolCalls(
+              StreamEvent.toolCall({
+                id: "call-scout",
+                name: "subagent",
+                input: { agent: "scout", description: "Look", prompt: "Where is x?" },
+              }),
+              StreamEvent.toolCall({
+                id: "call-impl",
+                name: "subagent",
+                input: { agent: "implementer", description: "Do", prompt: "Do y." },
+              }),
+            ),
+            withUsage("Waiting.", "brain-1", 100, 10),
+            withUsage("Thanks.", "brain-2", 100, 10),
+          ],
+          scout: [withUsage("done: here", "scout-1", 100, 10)],
+          implementer: [withUsage("done: did", "impl-1", 100, 10)],
+        }),
+      )
+      yield* h.sessions.prompt({ sessionID: h.brain.id, text: "Go." })
+      yield* h.sessions.wait(h.brain.id)
+      yield* eventually(() =>
+        Effect.gen(function* () {
+          expect((yield* h.sessions.list({ parentID: h.brain.id })).data).toHaveLength(2)
+        }),
+      )
+      const children = (yield* h.sessions.list({ parentID: h.brain.id })).data
+      const scout = children.find((child) => child.agent === "scout")!
+      const implementer = children.find((child) => child.agent === "implementer")!
+      // Only the deny survives for the scout; the writer keeps what its parent had.
+      expect(scout.permissions).toEqual([{ action: "read", resource: "*.secret", effect: "deny" }])
+      expect(implementer.permissions).toEqual(grants)
+      const effective = (action: string, resource: string) =>
+        PermissionPolicy.evaluateAll(
+          PermissionPolicy.fromRules(h.agent("scout")!.permissions, scout.permissions ?? []),
+          action,
+          [resource],
+        )
+      expect(effective("edit", "src/a.ts")).toBe("deny")
+      expect(effective("shell", "rm -rf x")).toBe("deny")
+      expect(effective("read", "a.secret")).toBe("deny")
+    }),
+    30_000,
+  )
+
+  e2e.live("a follow-up that switches a child to another role gives it that role's default model", () =>
+    Effect.gen(function* () {
+      const providers = {
+        anthropic: { name: "Anthropic", models: { "claude-haiku-5-5": haiku, "claude-sonnet-5-5": haiku } },
+      }
+      const h = yield* harness({ providers })
+      const child = yield* h.sessions.create({
+        parentID: h.brain.id,
+        title: "Look",
+        agent: Agent.ID.make("scout"),
+        model: Model.Ref.make({ id: Model.ID.make("claude-haiku-5-5"), providerID: Provider.ID.make("anthropic") }),
+      })
+      yield* h.llm.serve(
+        script({
+          molly: [
+            TestLLM.toolCall("call-switch", "subagent", {
+              agent: "implementer",
+              description: "Now do it",
+              prompt: "Add the flag.",
+              sessionID: child.id,
+            }),
+            withUsage("Waiting.", "brain-1", 100, 10),
+            withUsage("Thanks.", "brain-2", 100, 10),
+          ],
+          implementer: [withUsage("done: added", "impl-1", 100, 10)],
+        }),
+      )
+      yield* h.sessions.prompt({ sessionID: h.brain.id, text: "Continue." })
+      yield* h.sessions.wait(h.brain.id)
+      yield* eventually(() =>
+        Effect.gen(function* () {
+          const after = yield* h.sessions.get(child.id)
+          expect(after.agent).toBe("implementer")
+          // The implementer's slot default, not the scout's model and not the brain's.
+          expect(after.model && `${after.model.providerID}/${after.model.id}`).toBe("anthropic/claude-sonnet-5-5")
+        }),
+      )
+    }),
+    30_000,
+  )
+
+  e2e.live("a follow-up to a child of the same role keeps its model", () =>
+    Effect.gen(function* () {
+      const providers = { anthropic: { name: "Anthropic", models: { "claude-haiku-5-5": haiku } } }
+      const h = yield* harness({ providers })
+      const kept = Model.Ref.make({ id: Model.ID.make("custom"), providerID: Provider.ID.make("mine") })
+      const child = yield* h.sessions.create({ parentID: h.brain.id, title: "Look", agent: Agent.ID.make("scout"), model: kept })
+      yield* h.llm.serve(
+        script({
+          molly: [
+            TestLLM.toolCall("call-again", "subagent", {
+              agent: "scout",
+              description: "Look again",
+              prompt: "And y?",
+              sessionID: child.id,
+            }),
+            withUsage("Waiting.", "brain-1", 100, 10),
+            withUsage("Thanks.", "brain-2", 100, 10),
+          ],
+          scout: [withUsage("done: there", "scout-1", 100, 10)],
+        }),
+      )
+      yield* h.sessions.prompt({ sessionID: h.brain.id, text: "Continue." })
+      yield* h.sessions.wait(h.brain.id)
+      yield* eventually(() =>
+        Effect.gen(function* () {
+          expect((yield* h.llm.requests()).some((request) => request.model.id === "scout")).toBe(true)
+        }),
+      )
+      const after = yield* h.sessions.get(child.id)
+      expect(after.model && `${after.model.providerID}/${after.model.id}`).toBe("mine/custom")
+    }),
+    30_000,
+  )
+
+  e2e.live("without a model for the advisor the call is refused, the brain is told, and the panel says so", () =>
     Effect.gen(function* () {
       const h = yield* harness()
+      yield* h.llm.serve(
+        script({
+          molly: [
+            TestLLM.toolCall("call-adv", "subagent", { agent: "advisor", description: "Ask", prompt: "Queue or retry?" }),
+            withUsage("The advisor is not available, so I decide: the queue.", "brain-1", 100, 10),
+          ],
+        }),
+      )
+      yield* h.sessions.prompt({ sessionID: h.brain.id, text: "Decide." })
+      yield* h.sessions.wait(h.brain.id)
+      const requests = yield* h.llm.requests()
+      const last = JSON.stringify(requests.filter((request) => request.model.id === "molly").at(-1)?.messages)
+      expect(last).toContain("The advisor is unavailable")
+      expect(requests.some((request) => request.model.id === "advisor")).toBe(false)
+      expect((yield* h.sessions.list({ parentID: h.brain.id })).data).toHaveLength(0)
+      const state = yield* h.rpc.state({ sessionID: h.brain.id })
+      expect(state.roles.find((item) => item.id === "advisor")).toMatchObject({ available: false, modelSource: "none", model: null })
+      expect(state.roles.find((item) => item.id === "scout")).toMatchObject({ available: true })
+    }),
+    30_000,
+  )
+
+  e2e.live("a default advisor model that is connected makes the advisor available", () =>
+    Effect.gen(function* () {
+      const h = yield* harness({
+        providers: { openrouter: { name: "OpenRouter", models: { "moonshotai/kimi-k3.1-pro": haiku } } },
+      })
+      const state = yield* h.rpc.state({ sessionID: h.brain.id })
+      expect(state.roles.find((item) => item.id === "advisor")).toMatchObject({
+        available: true,
+        modelSource: "default",
+        model: "openrouter/moonshotai/kimi-k3.1-pro",
+      })
+    }),
+  )
+
+  e2e.live("reads every page of a brain's children", () =>
+    Effect.gen(function* () {
+      const h = yield* harness()
+      yield* Effect.forEach(
+        Array.from({ length: 130 }, (_, index) => index),
+        (index) =>
+          h.sessions.create({ parentID: h.brain.id, title: `run ${index}`, agent: Agent.ID.make("scout") }),
+        { concurrency: 8, discard: true },
+      )
+      const state = yield* h.rpc.state({ sessionID: h.brain.id })
+      expect(state.roles.find((item) => item.id === "scout")?.runs).toBe(130)
+    }),
+    60_000,
+  )
+
+  e2e.live("a session that does not exist is a typed notFound error", () =>
+    Effect.gen(function* () {
+      const h = yield* harness()
+      const exit = yield* Effect.exit(h.rpc.state({ sessionID: "ses_doesnotexist000000000000" }))
+      expect(exit._tag).toBe("Failure")
+      expect(JSON.stringify(exit)).toContain("notFound")
+    }),
+  )
+
+  e2e.live("the advisor's answer goes to the brain and shows as an advisor call", () =>
+    Effect.gen(function* () {
+      const h = yield* harness({ agents: { advisor: { model: "mine/kimi" } } })
       yield* h.llm.serve(
         script({
           molly: [

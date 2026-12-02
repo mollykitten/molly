@@ -102,7 +102,7 @@ import { WellKnown } from "../wellknown.js"
 import { WriteTool } from "../tool/plugin/write.js"
 import { AgentPlugin } from "./agent.js"
 import BrowserPlugin from "@opencode/plugin-browser"
-import TeamPlugin from "@opencode/plugin-team"
+import TeamPlugin, { guard as TeamGuardPlugin } from "@opencode/plugin-team"
 import { BrowserTunnelHost } from "@opencode/plugin-browser/experimental/tunnel-host"
 import { BrowserTunnelGateway } from "../experimental/browser-tunnel.js"
 import { CommandPlugin } from "./command.js"
@@ -260,6 +260,8 @@ const post = [
   // Before the config agent plugin, so `agents.<role>` in config overrides molly's built-in roles.
   TeamPlugin,
   ConfigAgentPlugin.Plugin,
+  // After it: re-applies the read-only roles' rules over whatever config appended.
+  TeamGuardPlugin,
   BrowserPlugin,
   ConfigCommandPlugin.Plugin,
   ConfigObservers.compaction,

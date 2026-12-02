@@ -43,6 +43,8 @@ export interface Input {
   readonly defaults: ReadonlyMap<string, string>
   /** The last report text of each child, by session id, to read the verdict from. */
   readonly reports: ReadonlyMap<string, string>
+  /** The agent each child was spawned as, by session id. A child later switched to another agent keeps its first role. */
+  readonly spawned?: ReadonlyMap<string, string>
 }
 
 export const emptyTokens: Team.Tokens = { input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0, total: 0 }
@@ -116,10 +118,11 @@ function run(session: SessionLike, state: Input): Team.Run {
 export function build(input: Input): Team.State {
   const byAgent = new Map<string, Team.Run[]>()
   for (const child of input.children) {
-    if (child.agent === undefined) continue
-    const runs = byAgent.get(child.agent) ?? []
+    const agent = input.spawned?.get(child.id) ?? child.agent
+    if (agent === undefined) continue
+    const runs = byAgent.get(agent) ?? []
     runs.push(run(child, input))
-    byAgent.set(child.agent, runs)
+    byAgent.set(agent, runs)
   }
 
   const roles = input.roles.map((role): Team.Role => {
@@ -134,7 +137,10 @@ export function build(input: Input): Team.State {
       : configured
         ? ref(configured)
         : (fallback ?? null)
-    const modelSource: Team.Role["modelSource"] = isBrain || (!configured && !fallback) ? "inherited" : configured ? "config" : "default"
+    // The advisor never inherits: with no model of its own it is unavailable.
+    const noModel = !isBrain && !configured && !fallback
+    const modelSource: Team.Role["modelSource"] =
+      noModel && role.slot === "advisor" ? "none" : isBrain || noModel ? "inherited" : configured ? "config" : "default"
     const own = isBrain ? input.session : undefined
     const cost = isBrain ? input.session.cost : runs.reduce((sum, item) => sum + item.cost, 0)
     const tokens = own ? tokensOf(own.tokens) : runs.reduce((sum, item) => addTokens(sum, item.tokens), emptyTokens)
@@ -153,6 +159,7 @@ export function build(input: Input): Team.State {
       readOnly: role.readOnly,
       model,
       modelSource,
+      available: modelSource !== "none",
       state,
       runs: runs.length,
       cost,

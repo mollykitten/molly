@@ -51,8 +51,25 @@ describe("TeamRoles", () => {
       )
       expect(`${role.id}:${allowsWrite}`).toBe(`${role.id}:false`)
     }
+    // The verifier has an unrestricted shell, so it is not promised read-only.
     const writes = TeamRoles.all.filter((role) => !role.readOnly).map((role) => role.id)
-    expect(writes).toEqual(["molly", "implementer"])
+    expect(writes).toEqual(["molly", "implementer", "verifier"])
+  })
+
+  test("the shell guards come last in every read-only role, so nothing before them can reopen a write", () => {
+    for (const role of TeamRoles.all.filter((item) => item.readOnly)) {
+      const tail = role.permissions.slice(-11)
+      expect(`${role.id}:${tail.every((rule) => rule.action === "shell" && rule.effect === "deny")}`).toBe(`${role.id}:true`)
+      expect(tail.some((rule) => rule.resource === "*>*")).toBe(true)
+    }
+  })
+
+  test("every team role asks before reading outside the project, except the implementer", () => {
+    for (const role of TeamRoles.all.filter((item) => item.mode === "subagent" && item.id !== "implementer")) {
+      const last = role.permissions.findLast((rule) => rule.action === "external_directory")
+      expect(`${role.id}:${last?.effect}`).toBe(`${role.id}:ask`)
+    }
+    expect(TeamRoles.implementer.permissions.some((rule) => rule.action === "external_directory")).toBe(false)
   })
 
   test("only the brain may delegate or ask the user", () => {

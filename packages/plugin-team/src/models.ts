@@ -5,14 +5,17 @@ export type Slot = "fast" | "standard" | "advisor"
 
 /**
  * Default models per slot, in order of preference, as `providerID/modelID`. They are only used when the model is
- * available in the project; otherwise the role runs on the model of the session that spawned it. A user changes a
- * role's model with `agents.<role>.model` in the molly config, which always wins over these.
- * The advisor id is a best guess at the catalog id of Kimi K3.1 Pro; verify it against your provider list.
+ * available in the project; otherwise the role runs on the model of the session that spawned it, except the advisor,
+ * which never falls back: a second opinion from the same model as the brain is no second opinion, so with no advisor
+ * model the call is refused and the Team panel says so. A user changes a role's model with `agents.<role>.model` in the
+ * molly config, which always wins over these.
  */
 export const defaults: Readonly<Record<Slot, readonly string[]>> = {
   fast: ["anthropic/claude-haiku-5-5"],
   standard: ["anthropic/claude-sonnet-5-5"],
-  advisor: ["moonshotai/kimi-k3.1-pro", "moonshotai/kimi-k3.1-pro-latest"],
+  // OpenRouter's catalog id (`moonshotai/kimi-k3.1-pro`, checked against its public /api/v1/models), then Moonshot's own
+  // provider, then the id this project's maintainer serves it under.
+  advisor: ["openrouter/moonshotai/kimi-k3.1-pro", "moonshotai/kimi-k3.1-pro", "lutheos/kimi-k3.1-pro-abliterated"],
 }
 
 /** The first default of the slot that is available, or undefined when none is, so the role inherits the parent's model. */
@@ -24,7 +27,7 @@ export function pick(slot: Slot | undefined, available: ReadonlySet<string>): st
 /** What `subagent` should receive as `model` for a spawn, or undefined to leave the choice to the agent and the parent. */
 export function spawnModel(input: {
   readonly slot: Slot | undefined
-  /** The caller named a model or continues an existing child: leave it alone. */
+  /** The caller named a model, or continues an existing child of the same role: leave it alone. */
   readonly explicit: boolean
   /** The role has a model from config or from an agent file: that already decides. */
   readonly configured: boolean
@@ -33,6 +36,14 @@ export function spawnModel(input: {
   if (input.explicit || input.configured) return undefined
   return pick(input.slot, input.available)
 }
+
+/** True when a spawn of this slot would run with no model at all of its own, and falling back is not acceptable. */
+export const unavailable = (input: {
+  readonly slot: Slot | undefined
+  readonly explicit: boolean
+  readonly configured: boolean
+  readonly available: ReadonlySet<string>
+}) => input.slot === "advisor" && !input.explicit && !input.configured && pick(input.slot, input.available) === undefined
 
 /** `providerID/modelID` for a model, as the `subagent` tool and the slots write it. */
 export const ref = (model: { readonly providerID: string; readonly id: string }) => `${model.providerID}/${model.id}`

@@ -22,7 +22,10 @@ export interface Role {
   readonly color: string
   /** Added to the base prompt while the agent runs, so the harness rules stay intact. */
   readonly instructions: string
-  /** The role keeps no write access when true; used by tests and the Team panel. */
+  /**
+   * The role cannot change anything: no edit tools and no shell that writes. A hard layer re-applies its rules after
+   * config, so a global `allow` cannot reopen them. False for a role that has an unrestricted shell.
+   */
   readonly readOnly: boolean
   readonly permissions: readonly Rule[]
 }
@@ -54,9 +57,9 @@ const safeShell = readOnlyShell.map((pattern) => rule("shell", "allow", pattern)
 /**
  * Read-only shell commands that still write or run something: a redirect, `find -delete`/`-exec`/`-fprint`, `git --output`,
  * `rg --pre`. Each shell command and each redirect reaches the rules as separate resources (`rg x > f` is one resource),
- * so these come after the allow list: the last match wins. A redirect is denied, or asks, per role.
+ * so they come last in every read-only role: the last match wins, so nothing before them (a `gh pr view *` allow, a user's rule) can reopen a write.
  */
-const shellGuards = (redirect: Effect) => [
+const shellGuards = () => [
   rule("shell", "deny", "find* -delete*"),
   rule("shell", "deny", "find* -exec*"),
   rule("shell", "deny", "find* -ok*"),
@@ -67,7 +70,7 @@ const shellGuards = (redirect: Effect) => [
   rule("shell", "deny", "git* --output*"),
   rule("shell", "deny", "git grep* -O*"),
   rule("shell", "deny", "git grep* --open-files-in-pager*"),
-  rule("shell", redirect, "*>*"),
+  rule("shell", "deny", "*>*"),
 ]
 const envFiles = [
   rule("read", "ask", "*.env"),
@@ -115,10 +118,11 @@ export const scout: Role = {
   readOnly: true,
   permissions: [
     rule("*", "deny"),
-    rule("external_directory", "allow"),
+    rule("external_directory", "ask"),
     ...reading,
     ...safeShell,
-    ...shellGuards("deny"),
+    rule("edit", "deny"),
+    ...shellGuards(),
   ],
 }
 
@@ -136,13 +140,12 @@ export const researcher: Role = {
     // Connected tools are unknown here, so anything not listed asks first; a user allows specific ones in config.
     rule("*", "ask"),
     rule("edit", "deny"),
-    rule("external_directory", "allow"),
+    rule("external_directory", "ask"),
     ...reading,
     rule("webfetch", "allow"),
     rule("websearch", "allow"),
     rule("shell", "ask"),
     ...safeShell,
-    ...shellGuards("deny"),
     rule("shell", "allow", "gh pr view *"),
     rule("shell", "allow", "gh pr diff *"),
     rule("shell", "allow", "gh pr checks *"),
@@ -151,6 +154,8 @@ export const researcher: Role = {
     rule("shell", "allow", "glab mr view *"),
     rule("shell", "allow", "glab ci status *"),
     ...noDelegation,
+    rule("edit", "deny"),
+    ...shellGuards(),
   ],
 }
 
@@ -176,11 +181,12 @@ export const verifier: Role = {
   slot: "standard",
   color: "#22c55e",
   instructions: TeamPrompts.verifier,
-  readOnly: true,
+  // It has the shell, and a shell can write; the edit tools are denied, nothing more is promised.
+  readOnly: false,
   permissions: [
     rule("*", "ask"),
     rule("edit", "deny"),
-    rule("external_directory", "allow"),
+    rule("external_directory", "ask"),
     ...reading,
     rule("webfetch", "allow"),
     rule("shell", "allow"),
@@ -203,12 +209,13 @@ export const reviewer: Role = {
   readOnly: true,
   permissions: [
     rule("*", "deny"),
-    rule("external_directory", "allow"),
+    rule("external_directory", "ask"),
     ...reading,
     // Static analysis is allowed to run, but it is the shell: anything beyond the read-only list asks.
     rule("shell", "ask"),
     ...safeShell,
-    ...shellGuards("ask"),
+    rule("edit", "deny"),
+    ...shellGuards(),
   ],
 }
 
@@ -224,10 +231,11 @@ export const advisor: Role = {
   readOnly: true,
   permissions: [
     rule("*", "deny"),
-    rule("external_directory", "allow"),
+    rule("external_directory", "ask"),
     ...reading,
     ...safeShell,
-    ...shellGuards("deny"),
+    rule("edit", "deny"),
+    ...shellGuards(),
   ],
 }
 

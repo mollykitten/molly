@@ -38,3 +38,26 @@ describe("TeamModels.spawnModel", () => {
     expect(TeamModels.spawnModel({ ...base, available: new Set() })).toBeUndefined()
   })
 })
+
+describe("TeamModels.unavailable", () => {
+  const base = { slot: "advisor", explicit: false, configured: false, available: new Set<string>() } as const
+
+  test("the advisor with no default available and no model of its own is unavailable", () => {
+    expect(TeamModels.unavailable(base)).toBe(true)
+  })
+
+  test("a connected default, a configured model, or an explicit model or follow-up makes it available", () => {
+    expect(TeamModels.unavailable({ ...base, available: new Set([TeamModels.defaults.advisor[2]!]) })).toBe(false)
+    expect(TeamModels.unavailable({ ...base, configured: true })).toBe(false)
+    expect(TeamModels.unavailable({ ...base, explicit: true })).toBe(false)
+  })
+
+  test("no other role is ever unavailable: they inherit the parent's model", () => {
+    expect(TeamModels.unavailable({ ...base, slot: "fast" })).toBe(false)
+    expect(TeamModels.unavailable({ ...base, slot: undefined })).toBe(false)
+  })
+
+  test("the advisor defaults include OpenRouter's catalog id for Kimi K3.1 Pro", () => {
+    expect(TeamModels.defaults.advisor).toContain("openrouter/moonshotai/kimi-k3.1-pro")
+  })
+})

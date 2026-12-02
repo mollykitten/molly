@@ -43,8 +43,10 @@ export const Role = Schema.Struct({
   readOnly: Schema.Boolean,
   /** The model the role runs on, as `providerID/modelID`; null while it inherits the session's model. */
   model: Schema.NullOr(Schema.String),
-  /** Where the model comes from: the user's config, a built-in default, or the parent session. */
-  modelSource: Schema.Literals(["config", "default", "inherited"]),
+  /** Where the model comes from: the user's config, a built-in default, the parent session, or nowhere (the advisor with no model). */
+  modelSource: Schema.Literals(["config", "default", "inherited", "none"]),
+  /** False for the advisor while no model is available for it: a call is refused and the brain is told. */
+  available: Schema.Boolean,
   state: RoleState,
   runs: Schema.Finite,
   cost: Schema.Finite,
@@ -82,6 +84,7 @@ export const Definition = Rpc.define({
     state: {
       input: Schema.toStandardSchemaV1(Schema.Struct({ sessionID: Schema.String })),
       output: Schema.toStandardSchemaV1(State),
+      errors: { notFound: Schema.toStandardSchemaV1(Schema.Struct({})) },
     },
   },
   events: {

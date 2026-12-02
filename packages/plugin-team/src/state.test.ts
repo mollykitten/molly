@@ -128,6 +128,21 @@ describe("TeamState.build", () => {
     expect(role(state, "scout").children[0]).toMatchObject({ verdict: null, note: "" })
   })
 
+  test("a child switched to another agent keeps the role it was spawned as", () => {
+    const child = session("ses_sw", { agent: "implementer", time: { updated: 2, busy: 1, idle: 2 }, outcome: "succeeded" })
+    const state = TeamState.build(input([child], { spawned: new Map([["ses_sw", "scout"]]) }))
+    expect(role(state, "scout")).toMatchObject({ runs: 1, state: "done" })
+    expect(role(state, "implementer").runs).toBe(0)
+  })
+
+  test("the advisor with no model is unavailable and never reports the brain's model", () => {
+    const state = TeamState.build(input([]))
+    expect(role(state, "advisor")).toMatchObject({ available: false, model: null, modelSource: "none" })
+    expect(role(state, "scout")).toMatchObject({ available: true, modelSource: "inherited" })
+    const withDefault = TeamState.build(input([], { defaults: new Map([["advisor", "openrouter/moonshotai/kimi-k3.1-pro"]]) }))
+    expect(role(withDefault, "advisor")).toMatchObject({ available: true, modelSource: "default" })
+  })
+
   test("children of unknown agents are ignored", () => {
     const state = TeamState.build(input([session("ses_g", { agent: "general" })]))
     expect(state.roles.reduce((sum, item) => sum + item.runs, 0)).toBe(0)
