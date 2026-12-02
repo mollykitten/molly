@@ -5,7 +5,7 @@ import os from "node:os"
 import path from "node:path"
 import { globMatch, load, resolve, strictest, type Config, type Mode, type Resolved } from "./config.js"
 import { record, type Decision } from "./log.js"
-import { canonical, mollyHome } from "./paths.js"
+import { canonical, expandHome, mollyHome } from "./paths.js"
 import { buildProfile } from "./profile.js"
 import { classifyHosts, classifyPaths, classifyShell, isGray, type RuleEnv, type Verdict } from "./rules.js"
 import { install } from "./wrapper.js"
@@ -183,6 +183,8 @@ export function createEngine(deps: Deps) {
           denyRead: settings.denyRead,
           denyWrite: protectedPaths(),
           network: settings.network,
+          allowKeychain: config.allowKeychain,
+          denySockets: [...config.denySockets.map((item) => expandHome(item, home)), ...(env.SSH_AUTH_SOCK ? [env.SSH_AUTH_SOCK] : []), ...(invocation.env.SSH_AUTH_SOCK ? [invocation.env.SSH_AUTH_SOCK] : [])],
         })
         const wrapper = install(data, profile, real)
         invocation.shell = wrapper.shell

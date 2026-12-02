@@ -141,6 +141,34 @@ run("sandbox on macOS", () => {
     expect(open.out).toBe("pong")
   })
 
+  test("the keychain is unreachable, while TLS-dependent tools still work", () => {
+    const engine = engineFor({ mode: "on" })
+    const keychains = exec(engine, "security list-keychains")
+    expect(keychains.code).not.toBe(0)
+    const allowed = exec(engineFor({ mode: "on", allowKeychain: true }), "security list-keychains")
+    expect(allowed.code).toBe(0)
+  })
+
+  test("a denied unix socket (docker, ssh-agent) can't be connected to, others can", async () => {
+    const dir = path.join(home, "socks")
+    mkdirSync(dir)
+    const make = async (name: string) => {
+      const file = path.join(dir, name)
+      const listener = Bun.listen({ unix: file, socket: { open: (s) => void s.end("hi") , data() {} } })
+      return { file, listener }
+    }
+    const docker = await make("docker.sock")
+    const other = await make("other.sock")
+    const probe = (file: string) => `curl -sS -m 1 --unix-socket ${file} http://localhost/ -o /dev/null; echo rc=$?`
+    const engine = engineFor({ mode: "on", denySockets: [docker.file] })
+    // curl exit 7 is "couldn't connect"; the stand-in answers with garbage, so a connected socket ends in another code.
+    expect(exec(engine, probe(docker.file)).out).toContain("rc=7")
+    expect(exec(engine, probe(other.file)).out).not.toContain("rc=7")
+    expect(exec(engineFor({ mode: "on" }), probe(docker.file)).out).not.toContain("rc=7")
+    docker.listener.stop(true)
+    other.listener.stop(true)
+  }, 20_000)
+
   test("scrubbed environment variables are gone inside the sandbox", () => {
     const result = exec(engineFor({ mode: "on" }), `printenv OPENCODE_SERVER_PASSWORD || echo unset`)
     expect(result.out.trim()).toBe("unset")

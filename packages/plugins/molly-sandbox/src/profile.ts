@@ -8,6 +8,10 @@ export interface ProfileInput {
   /** Paths commands may not write even when they sit inside a writable directory. */
   denyWrite: readonly string[]
   network: boolean
+  /** Lets commands talk to `securityd`, which serves the keychain. Off by default: file-read denies don't cover it. */
+  allowKeychain?: boolean
+  /** Unix sockets commands may not connect to: the Docker daemon and ssh-agent hand out root or your keys. */
+  denySockets?: readonly string[]
 }
 
 /** Quotes a string for SBPL. Only `"` and `\` need escaping inside a double-quoted literal. */
@@ -49,7 +53,20 @@ export function buildProfile(input: ProfileInput): string {
   const denyRead = dedupe(input.denyRead)
   for (const item of denyRead) lines.push(`(deny file-read* ${subpath(item)})`)
   if (!input.network) lines.push("(deny network*)")
+  for (const socket of dedupeSockets(input.denySockets ?? []))
+    lines.push(`(deny network-outbound (remote unix-socket (path-literal ${quote(socket)})))`)
+  // The keychain is reached through a Mach service, not through files, so the `~/Library/Keychains` read deny alone
+  // doesn't stop `security find-generic-password`. TLS, git over https and codesign keep working without it.
+  if (!input.allowKeychain)
+    lines.push(
+      `(deny mach-lookup (global-name "com.apple.SecurityServer") (global-name "com.apple.securityd") (global-name "com.apple.securityd.xpc"))`,
+    )
   return lines.join("\n") + "\n"
+}
+
+/** A socket is often a symlink (`/var/run/docker.sock`), and the sandbox may see either name, so block both. */
+function dedupeSockets(items: readonly string[]): string[] {
+  return [...new Set(items.flatMap((item) => [item, canonical(item)]))]
 }
 
 function dedupe(items: readonly string[]): string[] {

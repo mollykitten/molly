@@ -29,11 +29,15 @@ export interface ClassifierConfig {
 export interface Config {
   mode: Mode
   network: boolean
+  /** Lets sandboxed commands use the macOS keychain (for example git's osxkeychain helper). */
+  allowKeychain: boolean
   /** Cache directories that stay writable. */
   caches: string[]
   /** Extra writable directories on top of the worktree, the temp dir and `caches`. */
   writable: string[]
   denyRead: string[]
+  /** Unix sockets sandboxed commands may not connect to. `SSH_AUTH_SOCK` is always added. */
+  denySockets: string[]
   /** Environment variable names or `*` globs removed from sandboxed commands. */
   scrubEnv: string[]
   agents: Record<string, AgentConfig>
@@ -79,6 +83,8 @@ export const DEFAULT_DENY_READ = [
   "~/Library/Cookies",
 ]
 
+export const DEFAULT_DENY_SOCKETS = ["/var/run/docker.sock", "~/.docker/run/docker.sock", "~/.colima/default/docker.sock"]
+
 export const DEFAULT_SCRUB_ENV = [
   "OPENCODE_SERVER_PASSWORD",
   "OPENCODE_SERVER_USERNAME",
@@ -92,9 +98,11 @@ export function defaults(): Config {
   return {
     mode: "ask",
     network: true,
+    allowKeychain: false,
     caches: [...DEFAULT_CACHES],
     writable: [],
     denyRead: [...DEFAULT_DENY_READ],
+    denySockets: [...DEFAULT_DENY_SOCKETS],
     scrubEnv: [...DEFAULT_SCRUB_ENV],
     agents: {},
     classifier: { enabled: true, prodHosts: [], prodEffect: "ask", timeoutMs: 4000 },
@@ -119,9 +127,11 @@ export function merge(input: unknown): Config {
   if (!isRecord(input)) return config
   if ("mode" in input) config.mode = mode(input.mode) ?? "on"
   if (typeof input.network === "boolean") config.network = input.network
+  if (typeof input.allowKeychain === "boolean") config.allowKeychain = input.allowKeychain
   config.caches = strings(input.caches) ?? config.caches
   config.writable = strings(input.writable) ?? config.writable
   config.denyRead = [...config.denyRead, ...(strings(input.denyRead) ?? [])]
+  config.denySockets = [...config.denySockets, ...(strings(input.denySockets) ?? [])]
   config.scrubEnv = strings(input.scrubEnv) ?? config.scrubEnv
   if (isRecord(input.agents)) {
     for (const [name, value] of Object.entries(input.agents)) {

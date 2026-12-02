@@ -40,6 +40,16 @@ describe("buildProfile", () => {
     expect(buildProfile({ ...base, network: false })).toContain("(deny network*)")
   })
 
+  test("denies the keychain Mach service unless allowed", () => {
+    expect(buildProfile(base)).toContain(`(global-name "com.apple.SecurityServer")`)
+    expect(buildProfile({ ...base, allowKeychain: true })).not.toContain("mach-lookup")
+  })
+
+  test("blocks connecting to the listed unix sockets", () => {
+    const text = buildProfile({ ...base, denySockets: ["/var/run/docker.sock"] })
+    expect(text).toContain(`(deny network-outbound (remote unix-socket (path-literal "/var/run/docker.sock")))`)
+  })
+
   test("quotes paths so a hostile name cannot inject rules", () => {
     const evil = `/tmp/x") (allow file-write* (subpath "/`
     const text = buildProfile({ ...base, writable: [evil] })
