@@ -8,7 +8,7 @@ Everything here stays private. The task set describes work in private repositori
 
 ## How a task runs
 
-1. **Snapshot.** The task's base commit is exported with `git archive` into a temporary directory, and a fresh one-commit git repository is created in it. The original repository is only read: no worktree, ref or config is added to it, and the agent sees no history, so it cannot look the real fix up with `git log` or `git show`. Submodules are exported at the commit pinned by the base commit. The task's `setup` commands run (for example `flutter pub get --offline`).
+1. **Snapshot.** The task's base commit is exported with `git archive` into a temporary directory, and a fresh one-commit git repository is created in it. The original repository is only read: no worktree, ref or config is added to it, and the snapshot has no history, so `git log` inside it shows only the snapshot commit (see [Isolation](#isolation) for the original repository). Submodules are exported at the commit pinned by the base commit. The task's `setup` commands run (for example `flutter pub get --offline`).
 2. **Agent.** `opencode run --standalone --auto --format json -m <model> "<prompt>"` runs in the snapshot, with a private config and data directory (see [Isolation](#isolation)). A per-task timeout kills the whole process group.
 3. **Check.** Hidden files (usually the tests of the real fix) are copied in from the fix commit and the check command runs. Exit code 0 means pass. A *question* task checks the agent's final message against regular expressions instead, and fails if the agent changed any file.
 4. **Record.** Pass or fail, time, tokens, cost (when the provider reports one), tool calls, the transcript path. The temporary directory is removed.
@@ -88,10 +88,15 @@ Read it with care: one run per condition is one sample, and an agent that passes
 Each task gets its own throwaway tree:
 
 - `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME` and `OPENCODE_CONFIG_DIR` point into a temporary directory. Sessions, logs and caches never mix with the installed OpenCode, and nothing under `~/.config/opencode` is written.
-- Only the `provider` block of the user's `~/.config/opencode/opencode.json` is copied into the isolated config (it carries the model endpoint and key, and the file is written with mode 0600). The user's instructions, plugins, agents and permission rules are left out, so every run starts from the same blank state.
+- `OPENCODE_TEST_HOME` points at an empty private directory. opencode reads `~/.claude/CLAUDE.md`, `~/.claude/skills` and `~/.agents/skills` through that setting, so the user's global rules and skills do not leak into a run. Skills are on only when `--skills <dir>` is given.
+- Only the `provider` block of the user's `~/.config/opencode/opencode.json` is copied into the isolated config (it carries the model endpoint and key; the file is written with mode 0600). The user's instructions, plugins, agents and permission rules are left out, so every run starts from the same blank state.
+- The agent and the checks get a **whitelisted environment** (`PATH`, `HOME`, the Go, Dart and Flutter variables, and so on), not the shell's whole environment, so exported tokens never reach the model or its transcript. Let extra names through with `MOLLY_BENCH_PASS_ENV=NAME1,NAME2`.
 - With `--prompt-set`, the molly-prompt plugin is copied into the isolated config with its hardcoded `~/.config/opencode` lookup pointed at the isolated directory, and the prompt set is copied next to it. `promptLoaded` in the results confirms the plugin really loaded. Without it, `MOLLY_PROMPT=0` is set and no plugin is installed.
-- The home directory is **not** isolated: Go, Flutter and Dart caches are shared, which is what lets the checks run offline.
-- `--auto` approves every permission request that is not explicitly denied, so the agent can run any shell command in the snapshot. It also can reach outside it. Run the bench on a machine and an account where that is acceptable.
+- `HOME` itself is **not** moved: Go, Dart and Flutter caches are shared, which is what lets the checks run offline.
+
+What this does **not** do. `--auto` approves every permission request that is not explicitly denied. The isolated config denies `external_directory` and any read, edit or shell command that mentions the original repository, so the agent should not wander out of the snapshot or look the real fix up with `git log` in the original repository. That is a guard rail enforced by opencode's permission system, not a sandbox: a shell command can still do things the rules do not recognise. Run the bench on a machine and an account where that is acceptable, and treat a suspiciously fast pass with a `git` call into the original repository in its transcript as a leaked task.
+
+The transcripts hold the agent's tool output. They are not redacted. They live outside the repository and should stay there.
 
 ## Add a task
 
