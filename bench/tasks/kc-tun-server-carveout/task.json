@@ -1,0 +1,24 @@
+{
+  "id": "kc-tun-server-carveout",
+  "title": "Keep the VPN server's own address out of the tun",
+  "category": "multifile",
+  "lang": "go",
+  "repo": "~/dev/kittencore",
+  "base": "f0f0982377629d2a77bc60db693bf7b52735a110",
+  "fix": "656421ebd2081a453e2e64458fb21a8c8bf22c86",
+  "check": {
+    "type": "command",
+    "cwd": "core",
+    "run": "go test ./config/ -run 'TestBuildTun|TestBuildConfigExcludesServerAddressFromTun' -count=1",
+    "overlay": [
+      {
+        "path": "core/config/tun_test.go",
+        "sha256": "9c222ac58c2a0b2b74e20051b077bc76e764aaa685b740cb58949007bf65a88a"
+      },
+      {
+        "path": "core/config/builder_test.go",
+        "sha256": "3d7447d472227b5e53cc6c94ae61a1e0328c406a12161dd269c06384208efa47"
+      }
+    ]
+  }
+}

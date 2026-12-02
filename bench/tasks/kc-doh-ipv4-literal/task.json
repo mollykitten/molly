@@ -1,0 +1,20 @@
+{
+  "id": "kc-doh-ipv4-literal",
+  "title": "DoH proxy transport must reject non-IPv4 dns_servers",
+  "category": "bugfix",
+  "lang": "go",
+  "repo": "~/dev/kittencore",
+  "base": "b4f06262aad2eda26bd2f0d14655c67309407a8b",
+  "fix": "1ed2777824a5637d7433b2acaa6d1d6f8850f79b",
+  "check": {
+    "type": "command",
+    "cwd": "core",
+    "run": "go test ./config/ -run 'TestParseLocalOptionsDNSProxyHTTPSNeedsIPv4Literals' -count=1",
+    "overlay": [
+      {
+        "path": "core/config/options_test.go",
+        "sha256": "ccf5b98a02ecf9c040e8e1b495a004c38d4b2766d422a2dfa42aee69977af0b3"
+      }
+    ]
+  }
+}
