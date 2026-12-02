@@ -1,0 +1,92 @@
+import { createSignal, lazy, onCleanup, Suspense } from "solid-js"
+import { Design } from "@opencode/plugin-design/rpc"
+import { Command, createKeyed, MenuItem, Panel, type MountedSession, type PanelTab, type Plugin } from "@opencode/plugin/gui"
+import { onIdle } from "@opencode/plugin/gui/builtin"
+import type definition from "./index"
+
+const TAB = "main"
+
+/**
+ * The Design tab of a session's side region: a live viewer of the canvas the agent draws on. The server plugin serves
+ * the viewer on loopback; this entry only frames it. When the agent starts a canvas, the tab opens and re-points.
+ */
+const setup: Plugin.Setup<typeof definition> = (ctx) => {
+  const key = `${ctx.id}:${TAB}`
+  const DesignView = lazy(() => import("./panel"))
+  // The tab is small; load it while idle so it opens without a blank frame.
+  onCleanup(onIdle(() => void DesignView.preload()))
+
+  // Counts the canvases the agent started, so the open tab asks the server where to point again.
+  const [opened, setOpened] = createSignal(0)
+
+  const tab: PanelTab = {
+    id: TAB,
+    get title() {
+      return ctx.t("tab.title")
+    },
+  }
+
+  ctx.add(Panel, {
+    id: TAB,
+    region: "side",
+    wide: true,
+    width: 640,
+    list: (input) => (input.open.includes(TAB) ? [tab] : []),
+    render: (props) => (
+      <Suspense>
+        <DesignView session={props.session} version={opened} />
+      </Suspense>
+    ),
+  })
+
+  const show = (session: MountedSession | undefined) => {
+    if (session) ctx.layout.open(key, session, { tab: "select" })
+  }
+
+  // The agent started or took over a canvas in a session: show the tab there, and make an open tab follow it.
+  createKeyed(
+    () => ctx.sessions.current()?.server,
+    (server) => {
+      const stop = server.client.rpc(Design.Definition).events.on("opened", (event) => {
+        setOpened((count) => count + 1)
+        const target = ctx.sessions.list().find((ref) => ref.server.id === server.id && ref.id === event.data.sessionID)
+        const session = ctx.sessions.current()
+
+        // Only the routed session has a mounted object; the tab of any other opens once the user visits it.
+        if (target && session?.key === target.key) ctx.layout.open(key, session, { tab: "select", background: true })
+      })
+
+      onCleanup(stop)
+    },
+  )
+
+  ctx.add(
+    Command,
+    (): Command => ({
+      id: "open",
+      title: ctx.t("command.title"),
+      group: ctx.t("command.category"),
+      enabled: !!ctx.sessions.current() && !ctx.layout.narrow(),
+      run: () => show(ctx.sessions.current()),
+    }),
+  )
+
+  ctx.add(MenuItem, (): MenuItem | undefined => {
+    const session = ctx.sessions.current()
+
+    if (!session || ctx.layout.narrow()) return undefined
+
+    return {
+      menu: "session.panel",
+      id: "open",
+      title: ctx.t("tab.title"),
+      description: ctx.t("menu.description"),
+      opened: ctx.layout.state(key, session) !== "closed",
+      icon: ctx.icons.design,
+      order: 20,
+      run: () => show(session),
+    }
+  })
+}
+
+export default setup

@@ -1,0 +1,15 @@
+{
+  "v": 3,
+  "createdOnFiles": { "v": 1, "at": "2026-11-27T00:00:00Z" },
+  "title": "Spring Menu",
+  "launch": { "view": "canvas" },
+  "boards": {
+    "Main.dc.html": { "x": 0, "y": 0, "w": 640, "h": 400, "title": "Menu" },
+    "Option-B.dc.html": { "x": 760, "y": 0, "w": 640, "h": 400, "title": "Night", "page": "main" }
+  },
+  "order": ["Main.dc.html", "Option-B.dc.html"],
+  "pages": [{ "id": "main", "name": "Main" }],
+  "notes": {},
+  "designSystems": [],
+  "tokens": "tokens.json"
+}

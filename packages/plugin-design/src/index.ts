@@ -1,0 +1,149 @@
+import { Plugin } from "@opencode/plugin/effect"
+import { Skill } from "@opencode/schema/skill"
+import { AbsolutePath } from "@opencode/schema/schema"
+import { Tool } from "@opencode/schema/tool"
+import { Effect } from "effect"
+import { isAbsolute, join, parse, relative } from "node:path"
+import { createInstance } from "../canvas/plugin/instance.js"
+import { Design } from "./rpc.js"
+import { DesignSkill } from "./skill.js"
+import { DesignTools } from "./tools.js"
+import { Docs } from "./docs.js"
+import { Assets } from "./assets.js"
+
+/** Whether `file` is `dir` or lies under it, lexically. */
+const inside = (dir: string, file: string) => {
+  const rel = relative(dir, file)
+  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel))
+}
+const parsedRoot = (path: string) => parse(path).root
+const posix = (path: string) => path.replaceAll("\\", "/")
+/** The tools that write to the canvas folder. */
+const writes = (definition: DesignTools.Definition) => definition.handler === "init" || definition.handler === "resolve"
+
+const message = (error: unknown) => String((error as { message?: unknown } | undefined)?.message ?? error)
+
+/** The text parts of a tool result's content, as a list the hook can append to. */
+const parts = (result: { content?: unknown; output?: unknown }) => {
+  if (Array.isArray(result.content)) return result.content as { type: "text"; text: string }[]
+  const base = result.content ?? result.output
+  if (base === undefined || base === null) return []
+  return [{ type: "text" as const, text: typeof base === "string" ? base : JSON.stringify(base) }]
+}
+
+export default Plugin.define({
+  id: "molly.design",
+  effect: (ctx) =>
+    Effect.gen(function* () {
+      const directory = ctx.location.directory
+      const rpc = yield* ctx.rpc
+        .register(Design.Definition, {
+          state: () =>
+            Effect.promise(async (): Promise<Design.State> => {
+              const target = await instance.viewerTarget()
+              if (target) return { viewerUrl: target.url, root: target.root, demo: false }
+              const demo = await instance.demoViewer()
+              return { viewerUrl: demo.url, root: null, demo: true }
+            }).pipe(Effect.orDie),
+        })
+        .pipe(Effect.orDie)
+
+      const instance = createInstance({
+        directory,
+        assets: Assets.all(),
+        log: (text: string) => void Effect.runFork(Effect.logWarning(`[molly-design] ${text}`)),
+        // The panel opens and re-points itself when the agent starts a canvas.
+        onCanvas: (_root: string, info: { sessionID?: string }) => {
+          void Effect.runPromise(
+            rpc.events
+              .emit("opened", { directory, ...(info.sessionID ? { sessionID: info.sessionID } : {}) })
+              .pipe(Effect.ignore),
+          )
+        },
+      })
+      yield* Effect.addFinalizer(() => Effect.promise(() => instance.dispose()).pipe(Effect.ignore))
+
+      /**
+       * Asks the permission system before a tool touches a canvas folder, the way the file tools do: `edit` for what
+       * writes, `read` for what reads, and `external_directory` first when the folder is outside the project.
+       */
+      const authorize = (definition: DesignTools.Definition, root: string, context: Tool.Context) =>
+        Effect.gen(function* () {
+          const project = ctx.location.project.directory
+          const outside =
+            !inside(directory, root) && (project === parsedRoot(project) || !inside(project, root))
+          const invocation = {
+            sessionID: context.sessionID,
+            agent: context.agent,
+            source: { type: "tool" as const, messageID: context.messageID, id: context.id },
+            metadata: { input: { root } },
+          }
+          // The file each tool reads or writes under the canvas folder, so a rule such as `.molly/design/**` matches it.
+          const file = join(root, definition.handler === "resolve" ? ".state/comments.json" : "canvas.json")
+          const action = writes(definition) ? "edit" : "read"
+          if (outside)
+            yield* ctx.permission.assert({
+              ...invocation,
+              action: "external_directory",
+              resources: [posix(join(root, "*"))],
+              save: [],
+            })
+          const resource = outside ? posix(file) : posix(relative(directory, file))
+          yield* ctx.permission.assert({ ...invocation, action, resources: [resource], save: outside ? [] : [resource] })
+        })
+
+      yield* ctx.tool.transform((editor) => {
+        for (const definition of DesignTools.list) {
+          editor.add({
+            name: definition.name,
+            description: definition.description,
+            input: definition.input,
+            // Listed as native tools, so every model can call them directly. `permission` hides the tool from an agent
+            // that may not edit (or read) at all.
+            options: { codemode: false, permission: writes(definition) ? "edit" : "read" },
+            execute: (input: unknown, context) =>
+              Effect.gen(function* () {
+                const args = (input ?? {}) as Record<string, unknown>
+                const handler = definition.handler
+                if (handler === "reference") return { content: Docs.read(String(args.name)) }
+                const root = yield* Effect.try({
+                  try: () => instance.rootPath(args),
+                  catch: (error) => error,
+                }).pipe(Effect.option)
+                // A root the tool would refuse anyway is answered by the tool, with its own sentence.
+                if (root._tag === "Some") yield* authorize(definition, root.value, context)
+                return yield* Effect.promise(async () => {
+                  try {
+                    return { content: await instance.handlers[handler](args, context) }
+                  } catch (error) {
+                    return { content: `ERROR ${message(error)}` }
+                  }
+                })
+              }),
+          })
+        }
+      })
+
+      // After a write or edit that touched a canvas file, append the check result to the tool's output.
+      yield* ctx.tool.hook("execute.after", (event) =>
+        Effect.sync(() => {
+          if (event.status !== "completed") return
+          const summary = instance.afterTool(event.tool, event.input)
+          if (!summary) return
+          event.result = { ...event.result, content: [...parts(event.result), { type: "text", text: `\n${summary}` }] }
+        }),
+      )
+
+      yield* ctx.skill.transform((editor) => {
+        editor.add(
+          Skill.Info.make({
+            id: Skill.ID.make(DesignSkill.id),
+            name: Skill.Name.make(DesignSkill.name),
+            description: DesignSkill.description,
+            path: AbsolutePath.make(`skill://${DesignSkill.id}/SKILL.md`),
+            content: DesignSkill.content,
+          }),
+        )
+      })
+    }),
+})

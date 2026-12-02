@@ -29,6 +29,8 @@ import sources from "./sources"
 import sourcesRenderer from "./sources/renderer"
 import goal from "./goal"
 import goalRenderer from "./goal/renderer"
+import design from "./design"
+import designRenderer from "./design/renderer"
 import team from "./team"
 import teamRenderer from "./team/renderer"
 
@@ -54,5 +56,6 @@ export const builtins = compose({
   "microsoft-office": { ...microsoftOffice, windowEntry: eager(microsoftOfficeRenderer) },
   sources: { ...sources, windowEntry: eager(sourcesRenderer) },
   goal: { ...goal, windowEntry: eager(goalRenderer) },
+  design: { ...design, windowEntry: eager(designRenderer) },
   team: { ...team, windowEntry: eager(teamRenderer) },
 })

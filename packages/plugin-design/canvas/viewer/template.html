@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- artboard frames are srcdoc only: they cannot leave over the network (location, meta refresh) -->
+<meta http-equiv="Content-Security-Policy" content="frame-src 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:,">
+<title>@@TITLE@@</title>
+<style>@@CSS@@</style>
+</head>
+<body data-view="canvas" data-mode="@@MODE@@">
+<main id="kc-stage" tabindex="0" role="region" aria-label="Canvas">
+  <div id="kc-canvas"></div>
+  <div id="kc-overlay"></div>
+  <div id="kc-pins"></div>
+  <div id="kc-empty" hidden><strong>No artboards here yet</strong><span>Once they appear in canvas.json, the canvas will show them.</span></div>
+</main>
+<!-- phone cutouts: Play uses this frame to compute the free screen -->
+<div id="kc-play-safe" aria-hidden="true"></div>
+
+<header id="kc-head" class="kc-capsule">
+  <button id="kc-back" class="kc-icon-btn" type="button" aria-label="Back to the canvas" title="Back (Esc)"><svg viewBox="0 0 20 20" aria-hidden="true"><polyline points="12,4 6,10 12,16"/></svg></button>
+  <h1 id="kc-title"></h1>
+  <div id="kc-pages" role="tablist" aria-label="Pages" hidden></div>
+</header>
+
+<nav id="kc-tools" class="kc-capsule" role="toolbar" aria-label="Tools">
+  <span id="kc-live" role="status" hidden><span class="kc-dot" aria-hidden="true"></span><span id="kc-live-text"></span></span>
+  <button id="kc-comment-toggle" class="kc-icon-btn" type="button" aria-pressed="false" aria-label="Comment mode" title="Comment (C)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4h12v9H9l-5 4z"/><line x1="10" y1="6.5" x2="10" y2="10.5"/><line x1="8" y1="8.5" x2="12" y2="8.5"/></svg></button>
+  <button id="kc-comments-open" class="kc-icon-btn" type="button" aria-expanded="false" aria-controls="kc-panel" aria-label="Comments" title="Comments ([)"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="3.5" width="13" height="13" rx="3"/><line x1="7" y1="8" x2="13" y2="8"/><line x1="7" y1="12" x2="11" y2="12"/></svg><span id="kc-comments-badge" aria-hidden="true" hidden></span></button>
+  <button id="kc-panel-toggle" class="kc-icon-btn" type="button" aria-expanded="false" aria-controls="kc-panel" aria-label="Sidebar" title="Sidebar (])"><svg viewBox="0 0 20 20" aria-hidden="true"><line x1="3" y1="7" x2="17" y2="7"/><line x1="3" y1="13" x2="17" y2="13"/><circle cx="8" cy="7" r="2.2"/><circle cx="12.5" cy="13" r="2.2"/></svg></button>
+  <button id="kc-fit-mobile" class="kc-icon-btn" type="button" aria-label="Fit all" title="Fit all"><svg viewBox="0 0 20 20" aria-hidden="true"><polyline points="3,7 3,3 7,3"/><polyline points="13,3 17,3 17,7"/><polyline points="17,13 17,17 13,17"/><polyline points="7,17 3,17 3,13"/></svg></button>
+  <button id="kc-theme" class="kc-icon-btn" type="button" aria-label="Theme: auto"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path class="kc-fill" d="M10 3.5a6.5 6.5 0 0 1 0 13z"/></svg></button>
+  <button id="kc-help-open" class="kc-icon-btn" type="button" aria-label="Keys" title="Keys (?)"><span aria-hidden="true">?</span></button>
+</nav>
+
+<div id="kc-zoombar" class="kc-capsule" role="toolbar" aria-label="Zoom">
+  <button id="kc-zoom-out" class="kc-icon-btn" type="button" aria-label="Zoom out" title="Zoom out (-)"><svg viewBox="0 0 20 20" aria-hidden="true"><line x1="5" y1="10" x2="15" y2="10"/></svg></button>
+  <button id="kc-zoom-label" class="kc-text-btn" type="button" title="Zoom 100% (Shift+0)">100%</button>
+  <button id="kc-zoom-in" class="kc-icon-btn" type="button" aria-label="Zoom in" title="Zoom in (+)"><svg viewBox="0 0 20 20" aria-hidden="true"><line x1="5" y1="10" x2="15" y2="10"/><line x1="10" y1="5" x2="10" y2="15"/></svg></button>
+  <span class="kc-divider" aria-hidden="true"></span>
+  <button id="kc-fit" class="kc-text-btn" type="button" title="Fit all (Shift+1)">Fit</button>
+</div>
+
+<div id="kc-focusbar" class="kc-capsule" role="toolbar" aria-label="Move between artboards">
+  <button id="kc-prev" class="kc-icon-btn" type="button" aria-label="Previous artboard" title="Previous (left arrow)"><svg viewBox="0 0 20 20" aria-hidden="true"><polyline points="12,5 7,10 12,15"/></svg></button>
+  <span id="kc-focus-label" aria-live="polite"></span>
+  <button id="kc-next" class="kc-icon-btn" type="button" aria-label="Next artboard" title="Next (right arrow)"><svg viewBox="0 0 20 20" aria-hidden="true"><polyline points="8,5 13,10 8,15"/></svg></button>
+</div>
+
+<aside id="kc-panel" class="kc-panel" aria-labelledby="kc-panel-title" data-open="false" data-state="list">
+  <div class="kc-grip" aria-hidden="true"></div>
+  <header class="kc-panel-head">
+    <span id="kc-panel-swatch" aria-hidden="true" hidden></span>
+    <div class="kc-panel-heading">
+      <h2 id="kc-panel-title">Comments</h2>
+      <p id="kc-panel-sub" hidden></p>
+    </div>
+    <button id="kc-panel-close" class="kc-icon-btn" type="button" aria-label="Close sidebar"><svg viewBox="0 0 20 20" aria-hidden="true"><line x1="5.5" y1="5.5" x2="14.5" y2="14.5"/><line x1="14.5" y1="5.5" x2="5.5" y2="14.5"/></svg></button>
+  </header>
+  <nav id="kc-crumbs" aria-label="Path to the element" hidden></nav>
+  <div id="kc-tabs" role="tablist" aria-label="Artboard sections" hidden>
+    <button id="kc-tab-design" class="kc-tab" type="button" role="tab" aria-controls="kc-view-design" aria-selected="true">Design</button>
+    <button id="kc-tab-comments" class="kc-tab" type="button" role="tab" aria-controls="kc-view-list" aria-selected="false">Comments <span id="kc-tab-count" class="kc-count">0</span></button>
+  </div>
+  <div id="kc-panel-error" role="alert" hidden></div>
+  <div id="kc-comment-filters" role="tablist" aria-label="Comment status" hidden></div>
+  <div class="kc-panel-body">
+    <section id="kc-view-list" aria-label="Comments" hidden>
+      <ol id="kc-comment-list"></ol>
+      <p id="kc-comment-empty" class="kc-muted"></p>
+    </section>
+    <section id="kc-view-design" aria-label="Design" hidden>
+      <h3 class="kc-section-title">Tweaks</h3>
+      <div id="kc-controls"></div>
+      <p id="kc-panel-empty" class="kc-muted" hidden></p>
+      <div class="kc-defaults">
+        <button id="kc-send-defaults" class="kc-btn" type="button" disabled>Send to agent as defaults</button>
+        <button id="kc-copy" class="kc-btn kc-btn-quiet" type="button" disabled>Copy as defaults</button>
+      </div>
+      <h3 class="kc-section-title">Actions</h3>
+      <div class="kc-actions">
+        <button id="kc-act-play" class="kc-action kc-action-play" type="button" hidden><span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 2.3v7.4L9.8 6z"/></svg>Play</span><kbd>P</kbd></button>
+        <button id="kc-act-focus" class="kc-action" type="button"><span>Open in focus</span><kbd>F</kbd></button>
+        <button id="kc-act-comment" class="kc-action" type="button"><span>Comment</span><kbd>C</kbd></button>
+        <button id="kc-act-link" class="kc-action" type="button"><span>Link to board</span><kbd>L</kbd></button>
+      </div>
+    </section>
+    <section id="kc-view-element" aria-label="Element" hidden>
+      <div id="kc-element-kind"></div>
+      <div id="kc-element-style"></div>
+      <ol id="kc-thread"></ol>
+      <p id="kc-thread-empty" class="kc-muted"></p>
+    </section>
+    <p id="kc-panel-hint" class="kc-muted" hidden>Select an artboard to configure its properties.</p>
+    <section id="kc-tokens" data-has="false" hidden>
+      <h3 id="kc-tokens-head">Tokens</h3>
+      <div id="kc-tokens-body"></div>
+    </section>
+  </div>
+  <footer id="kc-panel-foot" class="kc-panel-foot" hidden>
+    <button id="kc-send-all" class="kc-btn kc-btn-primary" type="button" disabled hidden>Send all (0)</button>
+    <form id="kc-reply" autocomplete="off" hidden>
+      <label id="kc-reply-name-row" class="kc-name-row" hidden><span>Your name</span><input id="kc-reply-name" class="kc-input" type="text" maxlength="60" autocomplete="name"></label>
+      <textarea id="kc-reply-text" class="kc-input" rows="2" aria-label="Comment on the element" placeholder="What should change in this element?"></textarea>
+      <div class="kc-composer-foot">
+        <span id="kc-reply-hint" class="kc-hint"></span>
+        <button id="kc-reply-send" class="kc-btn kc-btn-primary" type="submit">Send to agent</button>
+      </div>
+    </form>
+  </footer>
+</aside>
+
+<form id="kc-composer" role="dialog" aria-labelledby="kc-composer-target" autocomplete="off" hidden>
+  <div id="kc-composer-target"></div>
+  <label id="kc-composer-name-row" class="kc-name-row" hidden><span>Your name</span><input id="kc-composer-name" class="kc-input" type="text" maxlength="60" autocomplete="name"></label>
+  <textarea id="kc-composer-text" class="kc-input" rows="3" aria-label="Comment text" placeholder="What should change?"></textarea>
+  <div class="kc-composer-foot">
+    <span id="kc-composer-hint"></span>
+    <button id="kc-composer-cancel" class="kc-btn kc-btn-quiet" type="button">Cancel</button>
+    <button id="kc-composer-submit" class="kc-btn kc-btn-primary" type="submit">Add</button>
+  </div>
+</form>
+
+<div id="kc-playbar" class="kc-capsule" role="toolbar" aria-label="Play controls">
+  <span id="kc-play-title" aria-live="polite"></span>
+  <span class="kc-divider" aria-hidden="true"></span>
+  <button id="kc-play-restart" class="kc-text-btn" type="button" aria-label="Restart" title="Start the artboard over"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.6 8.2A5.7 5.7 0 1 1 4.5 11.6"/><polyline points="3.4,4.6 4.6,8.4 8.4,7.4"/></svg><span>Restart</span></button>
+  <button id="kc-play-exit" class="kc-text-btn" type="button" title="Exit Play (Esc)"><svg viewBox="0 0 20 20" aria-hidden="true"><line x1="5.5" y1="5.5" x2="14.5" y2="14.5"/><line x1="14.5" y1="5.5" x2="5.5" y2="14.5"/></svg><span>Exit</span></button>
+</div>
+
+<div id="kc-toast" role="status" aria-live="polite"></div>
+
+<div id="kc-help" hidden>
+  <div class="kc-help-card" role="dialog" aria-modal="true" aria-labelledby="kc-help-title">
+    <header class="kc-panel-head"><h2 id="kc-help-title">Keys and gestures</h2><button id="kc-help-close" class="kc-icon-btn" type="button" aria-label="Close"><svg viewBox="0 0 20 20" aria-hidden="true"><line x1="5.5" y1="5.5" x2="14.5" y2="14.5"/><line x1="14.5" y1="5.5" x2="5.5" y2="14.5"/></svg></button></header>
+    <table>
+      <tbody class="kc-help-touch">
+        <tr><th scope="row">Pan and zoom</th><td>one or two fingers, pinch</td></tr>
+        <tr><th scope="row">Select an artboard, then an element</th><td>tap, then tap again inside it</td></tr>
+        <tr><th scope="row">Open an artboard</th><td>double tap or "Open in focus" in the panel</td></tr>
+        <tr><th scope="row">Start an interactive artboard</th><td>the Play button by the name</td></tr>
+        <tr class="kc-help-touch-comment"><th scope="row">Comment</th><td>the comment button, then tap an element</td></tr>
+      </tbody>
+      <tbody class="kc-help-keys">
+        <tr><th scope="row">Pan the canvas</th><td>wheel, two fingers, <kbd>Space</kbd> + mouse, middle button, arrows</td></tr>
+        <tr><th scope="row">Zoom</th><td><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + wheel, pinch, <kbd>+</kbd> <kbd>-</kbd></td></tr>
+        <tr><th scope="row">Fit all</th><td><kbd>Shift</kbd> <kbd>1</kbd></td></tr>
+        <tr><th scope="row">Fit selection</th><td><kbd>Shift</kbd> <kbd>2</kbd></td></tr>
+        <tr><th scope="row">Zoom 100%</th><td><kbd>Shift</kbd> <kbd>0</kbd></td></tr>
+        <tr><th scope="row">Select an artboard, then an element</th><td>click; click again or <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + click; <kbd>Shift</kbd> adds</td></tr>
+        <tr><th scope="row">Open an artboard</th><td>double click or <kbd>Enter</kbd> on the label</td></tr>
+        <tr><th scope="row">Adjacent element of the selected artboard</th><td><kbd>Alt</kbd> <kbd>↑</kbd> <kbd>↓</kbd></td></tr>
+        <tr><th scope="row">Focus the selected artboard</th><td><kbd>F</kbd></td></tr>
+        <tr><th scope="row">Start an interactive artboard (Play)</th><td><kbd>P</kbd></td></tr>
+        <tr><th scope="row">Link to artboard</th><td><kbd>L</kbd></td></tr>
+        <tr><th scope="row">Between artboards in focus</th><td><kbd>←</kbd> <kbd>→</kbd></td></tr>
+        <tr><th scope="row">Sidebar</th><td><kbd>]</kbd></td></tr>
+        <tr><th scope="row">Back, exit Play, clear the selection</th><td><kbd>Esc</kbd></td></tr>
+      </tbody>
+      <tbody id="kc-help-comments" class="kc-help-keys">
+        <tr><th scope="row">Comment mode</th><td><kbd>C</kbd></td></tr>
+        <tr><th scope="row">List of comments</th><td><kbd>[</kbd></td></tr>
+        <tr><th scope="row">Save the comment</th><td><kbd>Enter</kbd>, new line <kbd>Shift</kbd> <kbd>Enter</kbd></td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div id="kc-loading" hidden>
+  <p id="kc-loading-text" role="status"></p>
+  <button id="kc-loading-retry" class="kc-btn" type="button" hidden>Retry</button>
+</div>
+
+<script type="application/json" id="kc-config">@@CONFIG@@</script>
+@@DATA@@
+<script type="text/plain" id="kc-support-src">@@SUPPORT_SRC@@</script>
+<script type="text/plain" id="kc-frame-src">@@FRAME_SRC@@</script>
+<script id="kc-viewer-src">@@VIEWER_JS@@</script>
+</body>
+</html>

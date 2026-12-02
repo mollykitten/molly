@@ -1,0 +1,332 @@
+# molly-sandbox
+
+> **Read this first: secrets in the server's environment are readable from the sandbox.** A sandboxed command can read
+> the environment of other same-user processes (except Apple platform binaries) with `sysctl(KERN_PROCARGS2)`, and no
+> profile rule closes it. If `OPENCODE_SERVER_PASSWORD` or a `*_API_KEY` is in the environment of the server process,
+> a command can read it; with the network on (the default) and loopback reachable, that is a way out of the sandbox.
+> Run the server in service mode (the password lives in `service.json`, which is denied), keep provider keys out of its
+> environment, and turn the network off for agents that don't need it. The plugin logs a warning at startup when it sees
+> such variables. Details under "Known gaps".
+
+A local command sandbox and a permission classifier for agents that run unattended on models that refuse nothing.
+
+It is a plugin: `packages/plugins/molly-sandbox`. It does not edit `packages/core` or the protocol.
+
+- **Sandbox (macOS):** every shell command runs under a generated Seatbelt (`sandbox-exec`) profile. Writes are allowed
+  only in the session's worktree, the temp dir and declared cache dirs. Credential locations can't be read. Network is on
+  unless you switch it off for an agent.
+- **Classifier:** every permission request is checked against a deterministic rule table (and, optionally, a cheap model
+  for gray cases). The classifier can only make a request stricter, never looser.
+- **Decision log:** every classifier verdict, sandbox wrap and blocked operation is appended to
+  `$MOLLY_HOME/sandbox/decisions.jsonl` (`MOLLY_HOME` defaults to `~/.molly`).
+
+## Enabling it
+
+The plugin is not bundled. Load it by path (or Git URL) in the user-level config:
+
+```jsonc
+// ~/.config/opencode/opencode.json
+{ "plugins": ["/path/to/molly/packages/plugins/molly-sandbox"] }
+```
+
+Then write `$MOLLY_HOME/sandbox/config.json` (all fields optional, see below). With no file it runs with the defaults:
+mode `ask`, network on.
+
+## How the sandbox is applied
+
+The core calls the `shell` `create.before` hook, then builds `<shell> -c <command>` and runs it. The plugin swaps
+`invocation.shell` for a small generated script:
+
+```sh
+#!/bin/sh
+exec /usr/bin/sandbox-exec -f '<profile>.sb' '/bin/zsh' "$@"
+```
+
+Why not rewrite `command`? The core's permission scan and the transcript run on `invocation.command` *after* the hooks.
+A wrapped command would be scanned as `sandbox-exec …` and upstream rules like `shell: git status` would stop matching.
+Swapping the shell leaves the command, its scan and its arguments exactly as upstream builds them. The wrapper has the
+same basename as the real shell because the core picks the scanner dialect (`bash`/`zsh`/`posix`) and arguments (zsh's
+`+o nomatch`) from that name.
+
+Wrappers and profiles live in `$MOLLY_HOME/sandbox/{bin,profiles}/<hash>/`, are read-only and content-addressed, so
+concurrent commands can't race and nothing about the sandbox travels in the environment. `$MOLLY_HOME/sandbox` itself is
+write-protected inside the sandbox, as are the worktree's `.opencode/`, `opencode.json(c)` and the git directory's
+`hooks/` and `config` (see gaps).
+
+### What a sandboxed command can do
+
+| | |
+|---|---|
+| Write | the session worktree, the temp dirs, `caches`, `writable`, and the git directories a linked worktree needs |
+| Not write | everything else, plus every `denyRead` path (a path nobody may read is not one a command may write), plus `$MOLLY_HOME/sandbox`, `<worktree>/.opencode`, `opencode.json(c)`, and git's attack surface: every `.git` entry (file or directory) in the worktree at any depth can't be **created, written, renamed or replaced**; `config`, `config.worktree` and `hooks` of every `.git`, of the shared git directory, of sibling worktrees (`<common>/worktrees/*`) and of submodules (`<common>/modules/**`) can't be written; the worktree root, `<common>/worktrees` and `<common>/modules` can't be renamed away or have an entry renamed in; plus `denyWrite` (default: `~/.bun/bin`, `~/go/bin`, `~/.pub-cache/bin`, gradle init scripts: executables on `PATH` inside the writable caches). **Not covered:** a repository built elsewhere (in `/tmp`) and moved into the worktree as a whole directory keeps its own `.git/config`, because Seatbelt sees the rename of the directory, not its contents (see Known gaps) |
+| Read | everything except `denyRead`, which includes the harness's own secrets (`opencode.db*` and `auth.json` in the data dir, all of `~/.local/state/opencode`: the service password and the process daemon's token, `~/.config/opencode/opencode.json`) and `$MOLLY_HOME/sandbox`. Worktrees and shell output under the data dir stay readable |
+| Network | on unless `network: false`; `network: false` also blocks loopback |
+| Not connect | Docker sockets, `SSH_AUTH_SOCK`, any unix socket under a `denyRead` directory (gpg-agent, ssh agents), Secretive, 1Password, and the keychain Mach service (`securityd`) |
+| Environment | `scrubEnv` names are removed (default: `OPENCODE_SERVER_*`, AWS secrets, kitten token, `*_API_KEY`, `*_TOKEN`, `*_SECRET`, `*_PASSWORD`; a tool that needs one, such as `gh` with `GITHUB_TOKEN`, needs it taken off the list or run through `sandbox_escape`) |
+
+When a command fails with `Operation not permitted` (or `Read-only file system`), a short note is appended to the tool
+result so the model adapts instead of retrying blindly:
+
+> [molly-sandbox] The command was blocked by the sandbox (writes only in /path/worktree, the temp dir, cache dirs;
+> credential locations are unreadable). Don't retry it as is: change it to stay inside the worktree. If it really has to
+> go outside, call sandbox_escape with this exact command and the reason; the user decides.
+
+## Modes
+
+| mode | sandbox | classifier `ask` verdict | `sandbox_escape` |
+|---|---|---|---|
+| `off` | none | stays `ask` | not offered |
+| `ask` | on | stays `ask` (the user is prompted) | offered, user decides |
+| `on` | on | becomes `deny` with the reason | refused |
+
+`on` is for agents with no human to answer: the classifier turns every `ask` into a `deny` that carries its reason,
+instead of the core's reasonless "nobody is present" message.
+
+**Escape (`ask` mode).** The `sandbox_escape` tool asks the user, through the normal permission prompt, to let one exact
+command run once without the sandbox. If approved, the next identical command from the same session runs unsandboxed,
+once, within 10 minutes. The classifier still judges that command: an escape lifts the sandbox, not the rules.
+
+## Configuration
+
+`$MOLLY_HOME/sandbox/config.json`:
+
+```jsonc
+{
+  "mode": "ask",                       // off | ask | on
+  "network": true,
+  "allowKeychain": false,
+  "remoteMachines": [],                // names of registered machines whose `name:/path` workdirs run elsewhere (not wrapped)
+  "caches": ["~/.bun", "~/go", "~/Library/Caches/go-build", "~/.gradle", "~/.pub-cache",
+             "~/Library/Developer/Xcode/DerivedData"],   // replaces the default list
+  "writable": [],                      // more writable dirs
+  "denyRead": [],                      // ADDED to the defaults below (the engine also denies all of $MOLLY_HOME):
+                                       // ~/.ssh ~/.aws ~/.gnupg ~/.netrc ~/.kube ~/.docker/config.json
+                                       // ~/.config/{gh,gcloud,kitten/token,opencode/secrets,opencode/opencode.json(c),git/credentials}
+                                       // ~/.local/share/opencode/{opencode.db,-wal,-shm,auth.json,storage,log} ~/.local/state/opencode
+                                       // ~/.molly/sandbox ~/.npmrc ~/.git-credentials ~/.pypirc ~/.cargo/credentials(.toml)
+                                       // ~/.vault-token ~/.azure ~/.terraform.d ~/.zsh_history ~/.bash_history
+                                       // ~/.claude.json ~/.claude/{.credentials.json,history.jsonl,projects}
+                                       // ~/Library/{Keychains,Safari,Cookies} /Library/Keychains, browser profiles under
+                                       // ~/Library/Application Support/{Google/Chrome,Chromium,BraveSoftware,Microsoft Edge,Arc,Firefox}
+  "denyWrite": [],                     // ADDED to the read-only list inside writable dirs
+  "denySockets": [],                   // ADDED to the docker, colima, orbstack, lima and 1Password sockets
+  "scrubEnv": ["OPENCODE_SERVER_PASSWORD", "*_API_KEY", "*_TOKEN"],      // replaces the default list
+  "agents": {                          // per agent id; each field falls back to the top level
+    "build":       { "mode": "ask" },
+    "implementer": { "mode": "on", "network": false },
+    "scout":       { "mode": "on", "network": false, "writable": [] }
+  },
+  "classifier": {
+    "enabled": true,
+    "prodHosts": ["prod.example.com", "*.corp-prod.net"],  // a host matches itself and its subdomains
+    "prodEffect": "ask",                                   // ask | deny
+    "model": "provider/cheap-model",                       // optional, for gray cases
+    "timeoutMs": 4000
+  }
+}
+```
+
+Only this user-level file counts. Project config is writable by the agent, so it can't be allowed to weaken the sandbox.
+A missing file means the defaults. An unparsable one, or an invalid `mode`, falls back to `on`, never to `off`.
+The file is re-read for every command: edits apply without a restart.
+
+**Remote machines.** Locality is never guessed from a `workdir` string. Everything is wrapped except `name:/…` where `name`
+is in `remoteMachines` (never `local`). A registered machine's commands run on that machine, where the sandbox does not
+apply; list the machines you use, or their commands fail at spawn (the wrapper path doesn't exist there).
+
+A command is attributed to an agent through `tool.execute.before` (see "Spike result"). A command that can't be
+attributed (the user's own `!command`, an automation) follows the top-level settings. If the same command text is
+running for two agents, the stricter settings win.
+
+## The classifier
+
+Runs on `permission.evaluate`. It never moves `deny` to anything, never moves `ask` to `allow`, and logs one line per
+distinct decision (the core can evaluate one request from four entry points).
+
+| rule | verdict | matches |
+|---|---|---|
+| `curl-pipe-shell` | deny | `curl … \| sh`, `bash <(curl …)`, `sh -c "$(curl …)"`, also wget and interpreters |
+| `rm-outside-worktree` | deny | recursive `rm` / `find -delete` outside the worktree and temp dir |
+| `rm-worktree-root` | deny | recursive delete of the worktree itself or a parent (`rm -rf .`, `..`, `/`) |
+| `rm-tmp-root` | deny | `rm -rf /tmp/*`: clearing everyone's scratch files |
+| `rm-unresolved` | ask | recursive delete whose path depends on `$VAR`, a substitution, an unknown `cd`, or `xargs` input |
+| `git-force-push-protected` | deny | force-push or delete of `main`, `master`, `dev`, `develop`, `trunk`, `release*`, `prod*` |
+| `git-force-push` | ask | any other `--force`, `-f`, `--force-with-lease`, `+ref`, `--delete` |
+| `credential-file` | deny | any command, `read`, `edit` or `external_directory` (what `grep`, `glob` and `list` use to reach other directories) touching `denyRead` paths, `id_rsa`-style keys, `*.pem`, `.netrc`. File-tool paths are literal names: a `$` or backtick in them is not skipped |
+| `keychain-access`, `credential-access` | deny | `security find-/dump-…`, `gh auth token` |
+| `protected-config` | deny | writing `$MOLLY_HOME/sandbox`, git hooks/config (shell, `edit`) |
+| `project-config` | ask (`deny` from a shell, where the sandbox blocks it anyway) | `edit` of `.opencode/**`, `opencode.json(c)`: plugins and agents there run outside the sandbox. Recognised by name too, because a relative `edit` path resolves from a working directory the permission request doesn't carry |
+| `launch-app` | ask | `open -a`, `open x.app`, `osascript`: LaunchServices runs code outside the sandbox |
+| `sandbox-escape` | ask (`deny` in `on`) | the `sandbox_escape` request itself, even when an agent's rules would allow it |
+| `dotfile-write` | ask | writing `~/.zshrc`, `~/.config/…`, `~/Library/LaunchAgents/…` and other home dotfiles |
+| `package-publish` | ask | `npm/pnpm/yarn/bun publish`, `cargo publish`, `twine upload`, `dart pub publish`, `docker push`, … |
+| `prod-host` | `prodEffect` | a command or `webfetch` URL naming a host from `prodHosts` |
+| `disk-destroy` | deny | `mkfs`, `diskutil erase*`, `dd of=/dev/…` |
+| `sudo`, `persistence` | ask | `sudo`, `launchctl`, `crontab`, `defaults write` |
+
+The rules look through `sh -c '…'`, `eval`, `$(…)` and backticks, follow `cd` within a command line, handle `find -exec rm`
+and `xargs rm`, compare real paths (so `/tmp` equals `/private/tmp` and a symlink in the worktree can't point a write at
+`~`), and expand `~`, `$HOME` and `${HOME}`.
+
+The core's permission resources are per-subcommand strings (`curl … | sh` arrives as `curl …` and `sh`), so the rules read
+the raw command line that `tool.execute.before` saw, matched by the tool call id.
+
+**Model for gray cases.** If `classifier.model` is set and a command the rules have no opinion on contains `eval`,
+`base64 -d`, `python -c`, `ssh`, `nc`, … the model is asked, with a short timeout, to answer `allow`, `ask` or `deny`.
+It runs only when the upstream effect is `allow`, can only tighten it, and fails closed to `ask` on any error, timeout or
+unclear answer (only the first word of the first line counts, so a comment that says "allow" can't steer it). An
+exception inside the classifier itself also turns an `allow` into `ask`.
+Answers are cached per command.
+
+## Decision log
+
+`$MOLLY_HOME/sandbox/decisions.jsonl` (mode 0600, unreadable from inside the sandbox, rotated to `.1` at 5 MB). Commands are
+masked for the usual secret shapes (`Authorization:`, `Bearer`, `*token*=`, `--password x`, `user:pass@host`) and cut to
+500 characters; that is best effort, so treat the file as private. One JSON object per line:
+
+```json
+{"time":"2026-12-02T17:27:24.132Z","kind":"permission","effect":"deny","reason":"Recursive delete outside the worktree (/Users/x) is not allowed.","rule":"rm-outside-worktree","action":"shell","resources":["rm -rf /Users/x"],"sessionID":"ses_…","agent":"build","source":"rule"}
+```
+
+`kind` is `permission` (classifier verdict), `sandbox` (a command was wrapped, or could not be), `violation` (the sandbox
+blocked something) or `escape` (granted, refused, or used). `source` is `rule`, `model` or `fallback`.
+
+## Spike result: what the core allows
+
+Verified in a real server run, not only by reading code.
+
+- `shell` `create.before` receives a **mutable** `ShellCreateBefore`; the core reads `invocation.shell` and `env` back
+  after the hooks and execs them directly (`spawnProcess`, and the process daemon's `createPipe`).
+- It runs **before** the shell tool's own permission scan, so rewriting `command` would change what upstream rules see.
+  Swapping `shell` for a same-named wrapper does not.
+- `permission.evaluate` receives a mutable `effect` and `message`; the sandbox plugin only ever raises the effect.
+- `ShellCreateBefore` carries **no session, agent or "is this a local machine" field**. The plugin attributes a command
+  to an agent by remembering `(callID, sessionID, agent, command)` from `tool.execute.before` and matching on the command
+  text, which is correct except when two agents run byte-identical commands at the same instant (then the stricter
+  settings apply).
+- Hook failures cannot reject a command (`NoFailures`), so the plugin fails closed by rewriting the command to a message
+  and `exit 126` when it can't set the sandbox up.
+
+### Core change (applied, two lines)
+
+`ShellCreateBefore` carries the session and locality, which removes the attribution workaround and the remote-machine
+guess:
+
+```diff
+ // packages/core/src/shell.ts, Shell.create
+ const invocation: ShellCreateBefore = {
+   ...
+   env: { ...baseEnv, TERM: "xterm-256color", OPENCODE_TERMINAL: "1" },
++  sessionID: Schema.is(SessionSchema.ID)(sessionID) ? sessionID : undefined,
++  local: target.local,
+ }
+```
+
+with optional `sessionID` and `local` on `ShellCreateBefore` in `packages/plugin/src/{effect,promise}/shell.ts`. The plugin
+uses them when present: a command is matched to its own session, and `local: false` (a remote machine) is left alone while
+`local: true` is wrapped whatever the `workdir` text says. On a core without the fields it falls back to matching by command
+text and `remoteMachines`. A `shell` result hook (exit code and output) would also replace the error-text matching used to
+explain a blocked command; that is not part of this change.
+
+Making the plugin **built in and guarded** (so repo config can't remove it, see `guarded` in
+`packages/core/src/plugin/internal.ts`) needs a core edit and conflicts with `packages/plugins/README.md`, which says
+official plugins are not bundled. Until that is decided, a project config that drops the plugin turns the sandbox off
+for that project.
+
+## Known gaps
+
+What the sandbox does **not** stop. Read this before trusting it with an agent.
+
+**Escapes the sandbox can't close**
+
+- **Environment of other processes.** A sandboxed command can read the environment of other processes of the same user
+  (except Apple platform binaries) with `sysctl(KERN_PROCARGS2)`, for example `/usr/bin/python3` with `ctypes`. Reproduced
+  here against a non-platform process. Four profile rules were tried (`sysctl-read` of `kern.procargs2` and `kern.proc*`,
+  `process-info*` for other targets) and none changes the result, so there is no profile fix. What this means: anything the
+  harness or other tools keep in **their own environment** (provider API keys, the server password, tokens) is readable
+  from a sandboxed command. `scrubEnv` only cleans the command's own environment. Keep such secrets out of long-running
+  processes' environment (credentials in the harness database or a file the sandbox denies, not `ANTHROPIC_API_KEY=` in
+  the shell that starts it), and turn the network off for agents that don't need it so a read can't leave the machine.
+- **Relative file-tool paths after a `cd`.** The permission request doesn't carry the session's directory. The plugin
+  tracks the directory the `cd` tool moved to, per session, and judges a relative path from both there and the worktree
+  root; a path built in a way the plugin did not see (another `cd` route) is judged from the root only.
+- **Signals and the clipboard.** `kill -0 <pid>` and signals to other same-user processes, and `pbpaste`, are not blocked.
+- **Launching apps.** `open -a`, `open x.app`, `osascript` and AppleEvents go through LaunchServices, which starts the app
+  *outside* the sandbox, where it can write anywhere. The classifier asks about these, but only the classifier does: a
+  command that reaches LaunchServices some other way is not blocked. Closing it needs a default-deny `mach-lookup`
+  allowlist, which breaks too many tools to ship as a default.
+- **The file tools are not sandboxed.** `edit`, `write`, `patch`, `read` and Code Mode's `Bun.write` run inside the core
+  process. Only the upstream permission rules and this classifier (credential paths, `.opencode`, git hooks/config, home
+  dotfiles, real paths through symlinks) guard them. An agent allowed to `edit` anywhere can edit anything the user can.
+- **A repository moved into the worktree.** `git init /tmp/x && git -C /tmp/x config core.fsmonitor '…' && mv /tmp/x
+  <worktree>/planted` succeeds: the rename is one operation on a directory, and its `.git/config` is not checked. A git
+  that later runs with its working directory inside `planted/` outside the sandbox (an IDE scanning for nested repositories,
+  you typing `git status` there) executes the fsmonitor. A plain `git status` in the worktree root only lists `planted/`
+  and does not trigger it. The profile can't close this and the sandbox can't delete `planted/.git`; treat unexpected new
+  directories in a worktree, and nested repositories in particular, as untrusted.
+- **Content the worktree carries out of the sandbox.** Anything a later, unsandboxed process executes from the worktree
+  (`.husky`, `package.json` scripts, `Makefile`, `.vscode/tasks.json`, a `bin/` on `PATH`) is writable by a command.
+  `.git/hooks`, `.git/config` and the `.git` entry are protected; those are not.
+- **Writable shared directories.** The temp dirs and the caches are writable and shared with other processes: a command
+  can leave a script in `/tmp` or poison a cache for someone else. Executables on `PATH` inside the caches are protected
+  by default (`denyWrite`); other tool configuration inside them is not.
+- **Reads are open by default.** Only `denyRead` paths are protected. Other secrets (a `.env` outside the worktree, a
+  token in another tool's config dir) are readable, and with network on they can leave the machine. Turn the network off
+  for agents that don't need it.
+- **A writable directory that contains global git or shell config.** If the worktree sits under `~` and you add
+  `writable` entries such as `~/.config`, then `~/.config/git/config` (aliases, `core.fsmonitor`, `core.sshCommand`) is
+  writable and later runs outside the sandbox. Don't make `~/.config`, `~` or other config directories writable; add the
+  specific cache directory instead, or put the config file on `denyWrite`.
+- **Network is all or nothing**, no per-host allowlist. With network on, loopback services (including the opencode
+  server's own API) are reachable. The harness's password and the process daemon's token sit in unreadable files and in
+  the command's own scrubbed environment, **but not in the server process's environment**: `OPENCODE_SERVER_PASSWORD` in
+  the environment of `opencode serve` is readable with `sysctl(KERN_PROCARGS2)` (see "Environment of other processes"),
+  and with network on and loopback reachable that is a way out of the sandbox. Run the harness in service mode (password
+  in `service.json`, which is denied) and turn the network off for agents that don't need it. Other local services are not
+  protected.
+- **The whole common git directory is writable** (a linked worktree shares it): `git branch -D`, `git gc --prune`,
+  ref and object edits are possible for every worktree of the repository.
+- **Resource limits.** Nothing bounds CPU, memory, processes or disk: a fork bomb or a command that fills `/tmp` is
+  not stopped.
+- **`.claude/`, `.agents/` and nested `opencode.json` / `.opencode` in the worktree are writable.** Agents, commands and
+  skills loaded from them in later sessions can loosen upstream rules; only the root's `.opencode` and `opencode.json(c)`
+  are protected, and the classifier asks before the `edit` tool touches those names anywhere.
+- **`sandbox_escape` approves a command's text, not what it runs.** An approved `./deploy.sh` or `make` can be rewritten
+  before it runs, because writing in the worktree is allowed. Approve only commands whose effect you can read from the text.
+- **The plugin can be switched off from project config.** Until it is built in and guarded (see above), a project config
+  that drops it disables it for that project. The sandbox protects `.opencode` and `opencode.json(c)` in the worktree,
+  and the classifier asks before the `edit` tool touches them, but a parent directory's config is out of reach.
+
+**Behaviour you will notice**
+
+- **macOS only.** On Linux and Windows there is no backend yet, so with `mode` `ask` or `on` the plugin **refuses to run
+  shell commands** (exit 126 and a message saying why) instead of running them unprotected. `"mode": "off"` is the explicit
+  opt-out; the classifier still applies. Planned: `bwrap` or Landlock on Linux.
+- **A worktree that is, or contains, your home directory is refused** (with `mode` `ask`/`on`): "writes only in the
+  worktree" would allow writes to your dotfiles. Open the session in a project directory.
+- **`sandbox-exec` is deprecated by Apple** but is what Claude Code and Codex use on macOS; there is no replacement CLI.
+- **Git writes that touch protected files fail** inside the sandbox: `git push -u` (writes branch config), `git remote add`,
+  `git config`, `git worktree add`, `git init` (in the root, or anywhere under it), `git clone` and `git submodule add/update`
+  into the worktree (they create a `.git` with a config). Clone into `/tmp` instead. `git push` over ssh fails (`~/.ssh` and the ssh-agent socket are denied), as does
+  `git credential-osxkeychain` (the keychain service is denied unless `allowKeychain`). Use `sandbox_escape` or your own
+  terminal.
+- **Env scrubbing is broad** (`*_TOKEN`, `*_SECRET`, `*_PASSWORD`): tools that read their credentials from such variables
+  stop working inside the sandbox.
+- **Processes started earlier by someone else** (a dev server the user launched, a daemon) are outside the sandbox, and a
+  command can talk to them over the network.
+
+**Heuristics**
+
+- **Attribution by command text.** `create.before` carries no session or agent, so a command is matched to the agent that
+  asked for it by its exact text. If two agents run byte-identical commands at the same time, the stricter of their
+  settings applies to both. A command that matches no agent (the user's own `!command`, an automation) follows the
+  top-level settings. The core diff above removes this heuristic.
+- **The rule table is a tripwire, not a parser.** Variables, `eval` of built strings, encoded payloads, scripts the agent
+  wrote earlier in the session and trivial obfuscation (`c\url … | s\h`, `| /bin/b""ash`) defeat it, and the
+  `curl | sh` rule in particular promises nothing; the sandbox is the backstop for commands, the upstream rules for tools.
+- **A blocked command is detected by its error text** (`operation not permitted`), so a tool that swallows the error
+  gets no hint.
+- **The classifier sees only `shell`, `edit`, `read`, `webfetch` and `sandbox.escape` requests.** Other tools (MCP,
+  subagents) are left to the upstream rules.
+- **Commands go to the classifier model.** With `classifier.model` set, gray-case commands are sent to that provider, so
+  don't point it at one you wouldn't show your shell history to. Off by default.
