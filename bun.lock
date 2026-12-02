@@ -257,6 +257,7 @@
         "@opencode/codemode": "workspace:*",
         "@opencode/plugin": "workspace:*",
         "@opencode/plugin-browser": "workspace:*",
+        "@opencode/plugin-team": "workspace:*",
         "@opencode/pty": "0.6.0",
         "@opencode/schema": "workspace:*",
         "@opencode/util": "workspace:*",
@@ -640,6 +641,21 @@
         "@opencode/plugin": "workspace:*",
         "@opencode/schema": "workspace:*",
         "@opencode/util": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@tsconfig/bun": "catalog:",
+        "@types/bun": "catalog:",
+        "@typescript/native": "catalog:",
+        "typescript": "catalog:",
+      },
+    },
+    "packages/plugin-team": {
+      "name": "@opencode/plugin-team",
+      "version": "2.4.3",
+      "dependencies": {
+        "@opencode/plugin": "workspace:*",
+        "@opencode/schema": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
@@ -1923,6 +1939,8 @@
     "@opencode/plugin-browser": ["@opencode/plugin-browser@workspace:packages/plugin-browser"],
 
     "@opencode/plugin-figma": ["@opencode/plugin-figma@workspace:packages/plugins/figma"],
+
+    "@opencode/plugin-team": ["@opencode/plugin-team@workspace:packages/plugin-team"],
 
     "@opencode/protocol": ["@opencode/protocol@workspace:packages/protocol"],
 
