@@ -432,6 +432,18 @@ export function createEngine(deps: Deps) {
       return resolve(loadConfig(), agent, home).mode === "ask"
     },
 
+    /**
+     * Secrets in this process's environment can be read by a sandboxed command through `sysctl(KERN_PROCARGS2)`, which no
+     * profile rule closes. Said once at startup, in the log and (via the caller) on stderr.
+     */
+    startupWarnings(): string[] {
+      const names = Object.keys(env).filter((name) => name === "OPENCODE_SERVER_PASSWORD" || /_API_KEY$/.test(name))
+      if (names.length === 0) return []
+      const message = `This process's environment holds secrets (${names.join(", ")}). A sandboxed command can read another process's environment with sysctl(KERN_PROCARGS2), and the sandbox can't stop it. Run the server in service mode, keep keys out of its environment, and turn the network off for agents that don't need it. See docs/molly/sandbox.md.`
+      log({ kind: "sandbox", effect: "warning", reason: message })
+      return [message]
+    },
+
     log,
     data,
   }
@@ -439,8 +451,11 @@ export function createEngine(deps: Deps) {
   async function classify(event: Evaluation) {
       const config = loadConfig()
       if (event.effect === "deny") return
-      // The escape is part of the sandbox, not of the optional classifier: it is never silent.
-      if (!config.classifier.enabled && event.action !== "sandbox.escape") return
+      // The escape and the credential and git checks for file tools belong to the sandbox, not to the optional
+      // classifier: switching the classifier off does not switch them off.
+      const hardOnly = !config.classifier.enabled
+      const fileTool = event.action === "edit" || event.action === "read" || event.action === "external_directory"
+      if (hardOnly && event.action !== "sandbox.escape" && !fileTool) return
       const call = event.source ? calls.get(event.source.id) : undefined
       const agent = event.agent ?? call?.agent
       const resolved = resolve(config, agent, home)
@@ -481,7 +496,10 @@ export function createEngine(deps: Deps) {
         }
       }
 
-      if (!verdict && event.effect === "allow" && event.action === "shell" && config.classifier.model && deps.classify && isGray(raw)) {
+      if (hardOnly && verdict && event.action !== "sandbox.escape" && verdict.rule !== "credential-file" && verdict.rule !== "protected-config")
+        verdict = undefined
+
+      if (!verdict && !hardOnly && event.effect === "allow" && event.action === "shell" && config.classifier.model && deps.classify && isGray(raw)) {
         verdict = await model(config, raw, rules)
         source = verdict?.rule === "model-unavailable" ? "fallback" : "model"
       }

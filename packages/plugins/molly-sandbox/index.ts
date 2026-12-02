@@ -21,6 +21,8 @@ export default Plugin.define({
       },
     })
 
+    for (const warning of engine.startupWarnings()) console.warn(`[molly-sandbox] ${warning}`)
+
     await ctx.tool.hook("execute.before", (event) => {
       engine.toolBefore(event)
     })

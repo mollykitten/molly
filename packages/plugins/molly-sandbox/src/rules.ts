@@ -560,7 +560,10 @@ export function classifyShell(raw: string, env: RuleEnv, depth = 0): Verdict | u
 // Where a relative `edit` resource resolves depends on the session's working directory, which the permission request
 // doesn't carry (a `cd` tool call moves it). So project configuration is also recognised by name.
 const PROJECT_CONFIG_NAME = /(^|\/)(\.opencode(\/|$)|opencode\.jsonc?$)/
-const GIT_INTERNALS_NAME = /(^|\/)\.git\/(hooks|config)(\/|$)/
+// What makes git run code or follow a redirect: the `.git` entry itself (a gitfile `gitdir: …` is a file), its config
+// and hooks, and the same inside the registries of linked worktrees and submodules.
+const GIT_INTERNALS_NAME =
+  /(^|\/)\.git(\/(config|config\.worktree|hooks|commondir|gitdir)(\/|$)|\/(modules|worktrees)\/.+\/(config|config\.worktree|hooks|commondir|gitdir)(\/|$)|$)/
 
 /** Classifies file paths named by an `edit` or `read` request. */
 export function classifyPaths(action: string, resources: readonly string[], env: RuleEnv): Verdict | undefined {
@@ -570,7 +573,13 @@ export function classifyPaths(action: string, resources: readonly string[], env:
     if (isCredential(resolved, env))
       return { effect: "deny", rule: "credential-file", reason: `${resolved} holds credentials; it may not be read or changed.` }
     if (action !== "edit") continue
-    if (covers(env.protectedPaths, resolved) || GIT_INTERNALS_NAME.test(resource))
+    if (
+      covers(env.protectedPaths, resolved) ||
+      GIT_INTERNALS_NAME.test(resource) ||
+      GIT_INTERNALS_NAME.test(resolved) ||
+      // A symlink or a `..` can name the same file differently: judge the real path too.
+      GIT_INTERNALS_NAME.test(canonical(resolved))
+    )
       return {
         effect: "deny",
         rule: "protected-config",

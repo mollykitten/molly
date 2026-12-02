@@ -1,5 +1,13 @@
 # molly-sandbox
 
+> **Read this first: secrets in the server's environment are readable from the sandbox.** A sandboxed command can read
+> the environment of other same-user processes (except Apple platform binaries) with `sysctl(KERN_PROCARGS2)`, and no
+> profile rule closes it. If `OPENCODE_SERVER_PASSWORD` or a `*_API_KEY` is in the environment of the server process,
+> a command can read it; with the network on (the default) and loopback reachable, that is a way out of the sandbox.
+> Run the server in service mode (the password lives in `service.json`, which is denied), keep provider keys out of its
+> environment, and turn the network off for agents that don't need it. The plugin logs a warning at startup when it sees
+> such variables. Details under "Known gaps".
+
 A local command sandbox and a permission classifier for agents that run unattended on models that refuse nothing.
 
 It is a plugin: `packages/plugins/molly-sandbox`. It does not edit `packages/core` or the protocol.
@@ -91,11 +99,15 @@ once, within 10 minutes. The classifier still judges that command: an escape lif
   "caches": ["~/.bun", "~/go", "~/Library/Caches/go-build", "~/.gradle", "~/.pub-cache",
              "~/Library/Developer/Xcode/DerivedData"],   // replaces the default list
   "writable": [],                      // more writable dirs
-  "denyRead": [],                      // ADDED to the defaults: ~/.ssh ~/.aws ~/.gnupg ~/.netrc ~/.kube
-                                       // ~/.docker/config.json ~/.config/{gh,gcloud,kitten/token,opencode/secrets}
-                                       // ~/.npmrc ~/.git-credentials ~/.pypirc ~/.cargo/credentials ~/.vault-token ~/.azure
-                                       // ~/.terraform.d ~/.docker ~/.claude shell history, keychains, browser profiles,
-                                       // all of $MOLLY_HOME and the harness database/auth/state
+  "denyRead": [],                      // ADDED to the defaults below (the engine also denies all of $MOLLY_HOME):
+                                       // ~/.ssh ~/.aws ~/.gnupg ~/.netrc ~/.kube ~/.docker/config.json
+                                       // ~/.config/{gh,gcloud,kitten/token,opencode/secrets,opencode/opencode.json(c),git/credentials}
+                                       // ~/.local/share/opencode/{opencode.db,-wal,-shm,auth.json,storage,log} ~/.local/state/opencode
+                                       // ~/.molly/sandbox ~/.npmrc ~/.git-credentials ~/.pypirc ~/.cargo/credentials(.toml)
+                                       // ~/.vault-token ~/.azure ~/.terraform.d ~/.zsh_history ~/.bash_history
+                                       // ~/.claude.json ~/.claude/{.credentials.json,history.jsonl,projects}
+                                       // ~/Library/{Keychains,Safari,Cookies} /Library/Keychains, browser profiles under
+                                       // ~/Library/Application Support/{Google/Chrome,Chromium,BraveSoftware,Microsoft Edge,Arc,Firefox}
   "denyWrite": [],                     // ADDED to the read-only list inside writable dirs
   "denySockets": [],                   // ADDED to the docker, colima, orbstack, lima and 1Password sockets
   "scrubEnv": ["OPENCODE_SERVER_PASSWORD", "*_API_KEY", "*_TOKEN"],      // replaces the default list
@@ -261,6 +273,10 @@ What the sandbox does **not** stop. Read this before trusting it with an agent.
 - **Reads are open by default.** Only `denyRead` paths are protected. Other secrets (a `.env` outside the worktree, a
   token in another tool's config dir) are readable, and with network on they can leave the machine. Turn the network off
   for agents that don't need it.
+- **A writable directory that contains global git or shell config.** If the worktree sits under `~` and you add
+  `writable` entries such as `~/.config`, then `~/.config/git/config` (aliases, `core.fsmonitor`, `core.sshCommand`) is
+  writable and later runs outside the sandbox. Don't make `~/.config`, `~` or other config directories writable; add the
+  specific cache directory instead, or put the config file on `denyWrite`.
 - **Network is all or nothing**, no per-host allowlist. With network on, loopback services (including the opencode
   server's own API) are reachable. The harness's password and the process daemon's token sit in unreadable files and in
   the command's own scrubbed environment, **but not in the server process's environment**: `OPENCODE_SERVER_PASSWORD` in

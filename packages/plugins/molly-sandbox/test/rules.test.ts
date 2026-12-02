@@ -205,6 +205,29 @@ describe("classifyPaths", () => {
     expect(classifyPaths("edit", ["/Users/tester/.molly/sandbox/config.json"], env)?.effect).toBe("deny")
     expect(classifyPaths("edit", ["/Users/tester/.zshrc"], env)?.effect).toBe("ask")
   })
+  test("file tools can't plant a gitfile or touch git internals, at any depth", () => {
+    for (const resource of [
+      "sub/.git",
+      "/work/proj/sub/.git",
+      "a/b/.git",
+      ".git/config.worktree",
+      "x/.git/config",
+      "x/.git/hooks/pre-commit",
+      ".git/worktrees/other/commondir",
+      ".git/worktrees/other/gitdir",
+      ".git/worktrees/other/config",
+      ".git/modules/m/hooks/post-checkout",
+      ".git/modules/m/config.worktree",
+    ]) {
+      const verdict = classifyPaths("edit", [resource], env)
+      expect(verdict?.effect).toBe("deny")
+      expect(verdict?.rule).toBe("protected-config")
+    }
+    // Reading them, and files that merely contain the letters, are fine.
+    expect(classifyPaths("read", ["sub/.git"], env)).toBeUndefined()
+    expect(classifyPaths("edit", ["src/.github/workflows/ci.yml", "docs/.gitkeep", "x/.gitignore"], env)).toBeUndefined()
+  })
+
   test("leaves ordinary paths alone, and reads of dotfiles", () => {
     expect(classifyPaths("edit", ["src/index.ts"], env)).toBeUndefined()
     expect(classifyPaths("read", ["/Users/tester/.zshrc"], env)).toBeUndefined()

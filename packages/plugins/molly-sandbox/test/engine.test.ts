@@ -167,6 +167,47 @@ describe("evaluate", () => {
     expect(edit.effect).toBe("ask")
   })
 
+  test("with the classifier off, the credential and git checks for file tools still apply, nothing else does", async () => {
+    const { engine, home } = setup({ classifier: { enabled: false } })
+    const checks: Array<[string, string[], string]> = [
+      ["read", [path.join(home, ".ssh", "id_rsa")], "deny"],
+      ["edit", ["~/.aws/credentials"], "deny"],
+      ["edit", ["sub/.git"], "deny"],
+      ["edit", [".git/config"], "deny"],
+      ["external_directory", [`${home}/.ssh/*`], "deny"],
+      // Classifier-only verdicts stay off.
+      ["edit", [".opencode/plugins/x.ts"], "allow"],
+      ["edit", ["~/.zshrc"], "allow"],
+      ["external_directory", [`${home}/*`], "allow"],
+      ["shell", ["rm -rf /Users/someone"], "allow"],
+      ["webfetch", ["https://prod.example.com"], "allow"],
+    ]
+    for (const [action, resources, expected] of checks) {
+      const event = evaluation({ action, resources })
+      await engine.evaluate(event)
+      expect([action, resources[0], event.effect]).toEqual([action, resources[0], expected])
+    }
+  })
+
+  test("startup warns when this process's environment holds secrets a command could read", () => {
+    const quiet = setup({}, { env: { MOLLY_HOME: "/tmp/x", PATH: "/bin" } })
+    expect(quiet.engine.startupWarnings()).toEqual([])
+    const home = realpathSync(mkdtempSync(path.join(os.tmpdir(), "molly-warn-")))
+    const root = path.join(home, "work")
+    mkdirSync(root)
+    const engine = createEngine({
+      root,
+      home,
+      env: { MOLLY_HOME: path.join(home, ".molly"), OPENCODE_SERVER_PASSWORD: "x", ANTHROPIC_API_KEY: "y", PATH: "/bin" },
+      config: () => merge({}),
+    })
+    const [warning] = engine.startupWarnings()
+    expect(warning).toContain("OPENCODE_SERVER_PASSWORD")
+    expect(warning).toContain("ANTHROPIC_API_KEY")
+    expect(warning).not.toContain('"x"')
+    expect(readFileSync(path.join(home, ".molly", "sandbox", "decisions.jsonl"), "utf8")).toContain('"effect":"warning"')
+  })
+
   test("a relative file-tool path is also judged from where a `cd` tool call moved the session", async () => {
     const { engine, root, home } = setup()
     mkdirSync(path.join(home, ".ssh"))
