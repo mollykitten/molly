@@ -19,6 +19,9 @@ pre[data-component="quiet-mascot"] {
   text-indent: 0;
   tab-size: 8;
   white-space: pre;
+  /* The accent, as on the mockup (`color: {{accent}}; opacity: 0.85`). `--q-accent` is already the readable, darkened
+   * accent in the light theme, like the rest of the Quiet shell. */
+  color: var(--q-accent, var(--ok));
   opacity: 0.85;
   user-select: none;
 }
