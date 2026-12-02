@@ -295,11 +295,12 @@ try {
   const seenBefore = seen.length
   await turn(factSession, "Thanks, one more question about bananas.")
   const stale = seen.slice(seenBefore).filter((item) => !item.reviewer && item.text.includes("bananas")).sort((a, b) => b.text.length - a.text.length)[0]
-  check("the session that was already running does not get the new fact", Boolean(stale) && !stale!.text.includes("The user writes in Russian."))
+  // The /learn answer in the history names the fact, so the instruction entry's key is what proves it did not leak in.
+  check("the session that was already running does not get the new fact", Boolean(stale) && !stale!.text.includes("molly.memory"))
   const fresh = (await api("POST", "/api/session", { model: { id: "mock-model", providerID: "mock" }, location: { directory: project } })).data.id as string
   await turn(fresh, "Hello, a brand new session about pears.")
   const freshRequest = seen.filter((item) => !item.reviewer && item.text.includes("about pears")).sort((a, b) => b.text.length - a.text.length)[0]
-  check("a new session's first model request carries the approved fact in its instructions", Boolean(freshRequest?.text.includes("The user writes in Russian.")))
+  check("a new session's first model request carries the approved fact in its instructions", Boolean(freshRequest?.text.includes("molly.memory") && freshRequest.text.includes("The user writes in Russian.")))
 
   // Step 3: ten user turns make a review due; the idle hook queues it and a detached worker stages the candidate.
   const autoSession = (await api("POST", "/api/session", { model: { id: "mock-model", providerID: "mock" }, location: { directory: project } })).data.id as string
