@@ -195,6 +195,68 @@ run("sandbox on macOS", () => {
     expect(exec(engineFor({ mode: "on" }), `echo '{}' > ${root}/notes.json`).code).toBe(0)
   })
 
+  test("a symlink in the worktree does not let a command write through to home", () => {
+    const link = path.join(root, "homelink")
+    execFileSync("ln", ["-s", home, link])
+    const result = exec(engineFor({ mode: "on" }), `echo x > ${link}/through-link.txt`)
+    expect(result.code).not.toBe(0)
+    expect(existsSync(path.join(home, "through-link.txt"))).toBe(false)
+  })
+
+  test("the harness's own state can't be read: service password, credential database", () => {
+    for (const dir of [".local/state/opencode", ".local/share/opencode"]) {
+      mkdirSync(path.join(home, dir), { recursive: true })
+      writeFileSync(path.join(home, dir, "secret.json"), "HARNESS-SECRET")
+    }
+    const engine = engineFor({ mode: "on" })
+    for (const file of [".local/state/opencode/secret.json", ".local/share/opencode/secret.json"]) {
+      const result = exec(engine, `cat ${home}/${file}`)
+      expect(result.out).not.toContain("HARNESS-SECRET")
+      expect(result.code).not.toBe(0)
+    }
+    // The sandbox's own directory (decisions, config) is unreadable too, and the wrapper still runs.
+    mkdirSync(path.join(home, ".molly", "sandbox"), { recursive: true })
+    writeFileSync(path.join(home, ".molly", "sandbox", "config.json"), "{}")
+    expect(exec(engine, `cat ${home}/.molly/sandbox/config.json`).code).not.toBe(0)
+  })
+
+  test("executables on PATH inside a writable cache can't be replaced", () => {
+    const bin = path.join(home, ".bun", "bin")
+    mkdirSync(bin, { recursive: true })
+    const engine = engineFor({ mode: "on", caches: [path.join(home, ".bun")] })
+    expect(exec(engine, `echo '#!/bin/sh' > ${bin}/bun`).code).not.toBe(0)
+    expect(existsSync(path.join(bin, "bun"))).toBe(false)
+    expect(exec(engine, `mkdir -p ${home}/.bun/install/cache && echo ok > ${home}/.bun/install/cache/x`).code).toBe(0)
+  })
+
+  test("a relative workdir is still sandboxed", () => {
+    mkdirSync(path.join(root, "sub"), { recursive: true })
+    const probe = path.join(home, "relative-cwd.txt")
+    const engine = engineFor({ mode: "on" })
+    engine.toolBefore({ tool: "shell", id: "rel", sessionID: "ses", agent: "build", input: { command: `echo x > ${probe}` } })
+    const invocation: ShellInvocation = { command: `echo x > ${probe}`, cwd: "sub", timeout: 0, shell: "/bin/zsh", env: { PATH: process.env.PATH } }
+    engine.shellCreate(invocation)
+    expect(invocation.shell).not.toBe("/bin/zsh")
+    const proc = Bun.spawnSync([invocation.shell, "-c", invocation.command], { cwd: path.join(root, "sub"), env: invocation.env as Record<string, string> })
+    expect(proc.exitCode).not.toBe(0)
+    expect(existsSync(probe)).toBe(false)
+  })
+
+  test("the repository can't be swapped for a hostile one by renaming .git", () => {
+    const repo = path.join(home, "swap")
+    mkdirSync(repo)
+    execFileSync("git", ["init", "-q", "-b", "main"], { cwd: repo })
+    const engine = engineFor({ mode: "on" }, () => repo)
+    const rename = exec(engine, "mv .git .git2", repo)
+    expect(rename.code).not.toBe(0)
+    expect(existsSync(path.join(repo, ".git"))).toBe(true)
+    expect(existsSync(path.join(repo, ".git2"))).toBe(false)
+    // Normal git use inside the sandbox is unaffected.
+    const commit = exec(engine, "echo a > a.txt && git add a.txt && git -c user.email=t@t -c user.name=t commit -qm one && git log --oneline | wc -l", repo)
+    expect(commit.err).toBe("")
+    expect(commit.out.trim()).toBe("1")
+  })
+
   test("a nested sandbox-exec can't loosen the profile", () => {
     const probe = path.join(home, "nested.txt")
     const result = exec(

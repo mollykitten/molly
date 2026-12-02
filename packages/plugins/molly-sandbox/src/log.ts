@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync } from "node:fs"
+import { appendFileSync, mkdirSync, renameSync, statSync } from "node:fs"
 import path from "node:path"
 
 export interface Decision {
@@ -18,13 +18,37 @@ export function decisionsFile(home: string): string {
   return path.join(home, "sandbox", "decisions.jsonl")
 }
 
+const MAX_BYTES = 5 * 1024 * 1024
+const MAX_FIELD = 500
+
+/** Masks the usual ways a secret sits in a command line. Best effort: the log is still private (0600). */
+export function redact(text: string): string {
+  return text
+    .replace(/(authorization:\s*)(bearer\s+|basic\s+|token\s+)?[^\s'"]+/gi, "$1[redacted]")
+    .replace(/\b(bearer\s+)[A-Za-z0-9._~+/=-]{8,}/gi, "$1[redacted]")
+    .replace(/(\b[A-Za-z0-9_]*(?:token|secret|password|passwd|passphrase|api[_-]?key|apikey|credential)[A-Za-z0-9_]*\s*[=:]\s*)("[^"]*"|'[^']*'|\S+)/gi, "$1[redacted]")
+    .replace(/(--?(?:token|password|passwd|secret|api-key|apikey|auth)\s+)\S+/gi, "$1[redacted]")
+    .replace(/(:\/\/[^/\s:@]+:)[^@\s/]+@/g, "$1[redacted]@")
+    .slice(0, MAX_FIELD)
+}
+
 /** Appends one JSON line. Logging never throws: a full disk must not turn into an allowed or a failed command. */
 export function record(home: string, decision: Decision, now: () => Date = () => new Date()): void {
   try {
     const file = decisionsFile(home)
-    mkdirSync(path.dirname(file), { recursive: true, mode: 0o755 })
-    const line = JSON.stringify({ time: now().toISOString(), ...decision, resources: decision.resources?.slice(0, 20) })
-    appendFileSync(file, line + "\n", { mode: 0o644 })
+    mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 })
+    try {
+      if (statSync(file).size > MAX_BYTES) renameSync(file, `${file}.1`)
+    } catch {
+      // no file yet
+    }
+    const line = JSON.stringify({
+      time: now().toISOString(),
+      ...decision,
+      reason: redact(decision.reason),
+      resources: decision.resources?.slice(0, 20).map(redact),
+    })
+    appendFileSync(file, line + "\n", { mode: 0o600 })
   } catch {
     // intentionally ignored
   }

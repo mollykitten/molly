@@ -1,6 +1,6 @@
 import path from "node:path"
 import { globMatch } from "./config.js"
-import { expandHome, isWithin } from "./paths.js"
+import { canonical, expandHome, isWithin } from "./paths.js"
 
 export interface Verdict {
   readonly effect: "ask" | "deny"
@@ -14,13 +14,15 @@ export interface RuleEnv {
   home: string
   /** The session's worktree. */
   root: string
-  /** Where the command runs: the tool's `workdir`, or `root`. */
-  cwd: string
+  /** Where the command runs: the tool's `workdir`, or `root`. `undefined` once a `cd` made it unknowable. */
+  cwd: string | undefined
   tmpDirs: string[]
   /** Paths whose contents are secrets: reads and writes are denied. */
   credentialPaths: string[]
   /** Paths that make the sandbox or the harness itself: writes are denied. */
   protectedPaths: string[]
+  /** Project configuration the agent can edit but that loads code outside the sandbox later: `edit` asks. */
+  projectConfig: string[]
   prodHosts: string[]
   prodEffect: "ask" | "deny"
 }
@@ -78,7 +80,7 @@ export function segments(raw: string): Segment[] {
     } else if (/\s/.test(c)) {
       if (c === "\n") endSegment()
       else endWord()
-    } else if (c === ";" || c === "|" || c === "&" || c === "(" || c === ")" || c === "{" || c === "}") {
+    } else if (c === ";" || c === "|" || c === "&" || c === "(" || c === ")") {
       if (c === "&" && raw[i + 1] === ">") {
         // `&>` redirects both streams; the next iteration sees the `>`.
         endWord()
@@ -87,6 +89,10 @@ export function segments(raw: string): Segment[] {
       if (c === "&" && raw[i - 1] === ">") continue
       endSegment()
       if ((c === "|" || c === "&") && raw[i + 1] === c) i++
+    } else if (c === "<") {
+      // `< path` and `<path` read a file: the path is an ordinary word. `<(…)` is a process substitution.
+      endWord()
+      while (raw[i + 1] === "<") i++
     } else if (c === ">") {
       endWord()
       pendingRedirect = true
@@ -124,25 +130,38 @@ function verb(words: string[]): { name: string; args: string[]; wrapped: string[
 // ---------------------------------------------------------------------------------------------------------------
 
 /** Resolves a word to an absolute path, or undefined when it depends on something unknown (`$VAR`, `$(…)`). */
-export function resolveWord(word: string, env: Pick<RuleEnv, "home" | "cwd">): string | undefined {
+export function resolveWord(word: string, env: { home: string; cwd: string | undefined }): string | undefined {
   const expanded = expandHome(word, env.home)
   if (/[$`]/.test(expanded)) return undefined
+  if (env.cwd === undefined) return path.isAbsolute(expanded) ? path.resolve(expanded) : undefined
   return path.resolve(env.cwd, expanded)
 }
 
-const covers = (list: string[], target: string) => list.some((entry) => isWithin(target, entry))
+/** Whether `target` is under one of `list`, by name or by real path (a symlink in the worktree can point anywhere). */
+function covers(list: string[], target: string): boolean {
+  const targets = [target, canonical(target)]
+  return list.some((entry) => {
+    const entries = [entry, canonical(entry)]
+    return targets.some((candidate) => entries.some((item) => isWithin(candidate, item)))
+  })
+}
 
 const CREDENTIAL_NAMES = /(^|\/)(id_(rsa|dsa|ecdsa|ed25519)(?!\.pub)|[^/]+\.(pem|p12|pfx|keystore)|\.netrc|\.pgpass)$/
 
 function isCredential(target: string, env: RuleEnv) {
-  return covers(env.credentialPaths, target) || CREDENTIAL_NAMES.test(target)
+  return covers(env.credentialPaths, target) || CREDENTIAL_NAMES.test(target) || CREDENTIAL_NAMES.test(canonical(target))
 }
 
 /** Dotfiles and dot-directories directly under home, `~/.config` and `~/Library` entries that launch things. */
 function isHomeDotfile(target: string, env: RuleEnv) {
-  if (!isWithin(target, env.home) || target === env.home) return false
-  const first = path.relative(env.home, target).split(path.sep)[0]
-  return first.startsWith(".") || first === "Library"
+  for (const candidate of [target, canonical(target)]) {
+    for (const home of [env.home, canonical(env.home)]) {
+      if (!isWithin(candidate, home) || candidate === home) continue
+      const first = path.relative(home, candidate).split(path.sep)[0]
+      if (first.startsWith(".") || first === "Library") return true
+    }
+  }
+  return false
 }
 
 const WRITE_VERBS = new Set([
@@ -197,39 +216,76 @@ export function curlPipeShell(raw: string): Verdict | undefined {
     }
 }
 
-function removeRecursive(name: string, args: string[], env: RuleEnv): Verdict | undefined {
-  let targets: string[]
+const GLOB = /[*?[]/
+
+function isRecursiveRm(args: string[]) {
+  return args.some((arg) => arg === "--recursive" || (/^-[A-Za-z]*[rR]/.test(arg) && !arg.startsWith("--")))
+}
+
+/** Judges one delete target. `target` is a word as typed; `where` says what the targets are, for the message. */
+function judgeDelete(target: string, env: RuleEnv, allowRoot = false): Verdict | undefined {
+  const resolved = resolveWord(target, env)
+  if (resolved === undefined)
+    return {
+      effect: "ask",
+      rule: "rm-unresolved",
+      reason: `Recursive delete of "${target}": the path depends on a variable, a substitution or a directory change, so it can't be checked.`,
+    }
+  // Compare real paths: `/tmp` is `/private/tmp`, and a symlink in the worktree can point anywhere.
+  const real = canonical(resolved)
+  const root = canonical(env.root)
+  if (!allowRoot && (real === root || isWithin(root, real)))
+    return {
+      effect: "deny",
+      rule: "rm-worktree-root",
+      reason: `Recursive delete of ${resolved} would remove the worktree or one of its parents.`,
+    }
+  if (isWithin(real, root)) return
+  const tmp = env.tmpDirs.map(canonical)
+  // `rm -rf /tmp/*` clears every other process's scratch files too.
+  if (GLOB.test(path.basename(real)) && tmp.includes(path.dirname(real)))
+    return {
+      effect: "deny",
+      rule: "rm-tmp-root",
+      reason: `Recursive delete of everything in ${path.dirname(real)} is not allowed.`,
+    }
+  if (tmp.some((dir) => isWithin(real, dir) && real !== dir)) return
+  return {
+    effect: "deny",
+    rule: "rm-outside-worktree",
+    reason: `Recursive delete outside the worktree (${resolved}) is not allowed.`,
+  }
+}
+
+function removeRecursive(name: string, args: string[], wrapped: string[], env: RuleEnv): Verdict | undefined {
   if (name === "rm") {
-    const recursive = args.some((arg) => arg === "--recursive" || (/^-[A-Za-z]*[rR]/.test(arg) && !arg.startsWith("--")))
-    if (!recursive) return
-    targets = args.filter((arg) => arg !== "--" && !arg.startsWith("-"))
-  } else if (name === "find" && args.includes("-delete")) {
-    // `find <paths…> -delete`: the paths are the leading arguments before the first expression.
-    const end = args.findIndex((arg) => arg.startsWith("-") || arg === "(" || arg === "!")
-    targets = args.slice(0, end === -1 ? args.length : end)
-  } else return
-  for (const target of targets) {
-    const resolved = resolveWord(target, env)
-    if (resolved === undefined)
+    if (!isRecursiveRm(args)) return
+    const targets = args.filter((arg) => arg !== "--" && !arg.startsWith("-"))
+    // `xargs rm -rf` takes its targets from stdin: there is nothing to check them against.
+    if (targets.length === 0 && wrapped.includes("xargs"))
       return {
         effect: "ask",
         rule: "rm-unresolved",
-        reason: `Recursive delete of "${target}": the path depends on a variable or substitution, so it can't be checked.`,
+        reason: "xargs rm -rf deletes whatever is piped to it, so the targets can't be checked.",
       }
-    if (resolved === env.root || isWithin(env.root, resolved))
-      return {
-        effect: "deny",
-        rule: "rm-worktree-root",
-        reason: `Recursive delete of ${resolved} would remove the worktree or one of its parents.`,
-      }
-    const inside = isWithin(resolved, env.root)
-    const insideTmp = env.tmpDirs.some((tmp) => isWithin(resolved, tmp) && resolved !== tmp)
-    if (!inside && !insideTmp)
-      return {
-        effect: "deny",
-        rule: "rm-outside-worktree",
-        reason: `Recursive delete outside the worktree (${resolved}) is not allowed.`,
-      }
+    for (const target of targets) {
+      const verdict = judgeDelete(target, env)
+      if (verdict) return verdict
+    }
+    return
+  }
+  if (name === "find") {
+    const exec = args.findIndex((arg) => arg === "-exec" || arg === "-execdir" || arg === "-ok")
+    const deletes = args.includes("-delete") || (exec !== -1 && path.basename(args[exec + 1] ?? "") === "rm")
+    if (!deletes) return
+    // `find <paths…> <expression>`: the paths are the leading arguments before the first expression.
+    const end = args.findIndex((arg) => arg.startsWith("-") || arg === "(" || arg === "!")
+    const targets = args.slice(0, end === -1 ? args.length : end)
+    // `find .` with a filter is how files in the worktree are normally cleaned up, so the root itself is allowed here.
+    for (const target of targets.length > 0 ? targets : ["."]) {
+      const verdict = judgeDelete(target, env, true)
+      if (verdict) return verdict
+    }
   }
 }
 
@@ -300,6 +356,10 @@ function danger(name: string, args: string[], wrapped: string[]): Verdict | unde
     return { effect: "deny", rule: "credential-access", reason: "Printing a GitHub token is not allowed." }
   if (wrapped.includes("sudo") || wrapped.includes("doas"))
     return { effect: "ask", rule: "sudo", reason: "Commands run as root need approval." }
+  if (name === "open" && args.some((arg) => arg === "-a" || arg === "-b" || arg === "-n" || /\.(app|command|terminal|workflow)\/?$/i.test(arg)))
+    return { effect: "ask", rule: "launch-app", reason: "Launching an app runs code outside the sandbox and needs approval." }
+  if (name === "osascript" || name === "shortcuts")
+    return { effect: "ask", rule: "launch-app", reason: `${name} can drive other apps outside the sandbox and needs approval.` }
   if (name === "launchctl" || name === "crontab" || (name === "defaults" && args[0] === "write"))
     return { effect: "ask", rule: "persistence", reason: `${name} changes what runs on this machine later and needs approval.` }
 }
@@ -349,13 +409,13 @@ function pathRules(segment: Segment, name: string, args: string[], env: RuleEnv)
         rule: "credential-file",
         reason: `${resolved} holds credentials; commands may not read or change it.`,
       }
-    if (writing && covers(env.protectedPaths, resolved))
+    if (writing && (covers(env.protectedPaths, resolved) || covers(env.projectConfig, resolved)))
       return {
         effect: "deny",
         rule: "protected-config",
         reason: `${resolved} configures the sandbox or the harness; commands may not change it.`,
       }
-    if (writing && isHomeDotfile(resolved, env) && !isWithin(resolved, env.root))
+    if (writing && isHomeDotfile(resolved, env) && !isWithin(canonical(resolved), canonical(env.root)))
       ask ??= {
         effect: "ask",
         rule: "dotfile-write",
@@ -367,45 +427,107 @@ function pathRules(segment: Segment, name: string, args: string[], env: RuleEnv)
 
 const order = { deny: 2, ask: 1 } as const
 
+const SHELLS_C = new Set(["sh", "bash", "zsh", "dash", "ksh", "fish"])
+const MAX_DEPTH = 4
+
+/** `$(…)` and backtick bodies inside a word, which the tokenizer keeps whole when they sit in double quotes. */
+export function substitutions(text: string): string[] {
+  const out: string[] = []
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === "$" && text[i + 1] === "(") {
+      let depth = 1
+      let j = i + 2
+      for (; j < text.length && depth > 0; j++) {
+        if (text[j] === "(") depth++
+        else if (text[j] === ")") depth--
+      }
+      out.push(text.slice(i + 2, depth === 0 ? j - 1 : j))
+    } else if (text[i] === "`") {
+      const end = text.indexOf("`", i + 1)
+      if (end === -1) break
+      out.push(text.slice(i + 1, end))
+      i = end
+    }
+  }
+  return out
+}
+
+/** The script a `sh -c '…'` style invocation will run, if this is one. */
+function inlineScript(name: string, args: string[]): string | undefined {
+  if (name === "eval") return args.join(" ")
+  if (!SHELLS_C.has(name)) return
+  const flag = args.findIndex((arg) => /^-[A-Za-z]*c[A-Za-z]*$/.test(arg))
+  return flag === -1 ? undefined : args[flag + 1]
+}
+
 /** Deterministic classification of a shell command line. Returns the strictest verdict, or undefined for "no opinion". */
-export function classifyShell(raw: string, env: RuleEnv): Verdict | undefined {
+export function classifyShell(raw: string, env: RuleEnv, depth = 0): Verdict | undefined {
   const found: Verdict[] = []
   const push = (verdict: Verdict | undefined) => void (verdict && found.push(verdict))
   push(curlPipeShell(raw))
-  const parsed = segments(raw)
-  for (const segment of parsed) {
+  // Substitutions run before the command they sit in; the tokenizer keeps them inside quoted words, so read them off the
+  // raw text (this also looks inside single quotes, which only ever errs towards asking).
+  if (depth < MAX_DEPTH) for (const inner of substitutions(raw)) push(classifyShell(inner, env, depth + 1))
+  let cwd = env.cwd
+  for (const segment of segments(raw)) {
     if (segment.words.length === 0 && segment.redirects.length === 0) continue
+    const local: RuleEnv = { ...env, cwd }
     const { name, args, wrapped } = verb(segment.words)
-    push(removeRecursive(name, args, env))
+    push(removeRecursive(name, args, wrapped, local))
     push(forcePush(name, args))
     push(publish(name, args))
     push(danger(name, args, wrapped))
-    push(pathRules(segment, name, args, env))
+    push(pathRules(segment, name, args, local))
     push(prodHost([...segment.words, ...segment.redirects], env))
+    if (depth < MAX_DEPTH) {
+      // Code the command hands to another shell, and substitutions that run before it.
+      const script = inlineScript(name, args)
+      if (script) push(classifyShell(script, local, depth + 1))
+    }
+    // `cd` changes where the rest of the line runs. Best effort: a subshell makes this wrong, never unsafe, because an
+    // unresolvable directory turns later relative targets into "can't be checked".
+    if (name === "cd" || name === "pushd") {
+      const target = args.find((arg) => !arg.startsWith("-"))
+      cwd = target === undefined ? env.home : resolveWord(target === "-" ? "$OLDPWD" : target, { home: env.home, cwd })
+    }
   }
   return found.sort((a, b) => order[b.effect] - order[a.effect])[0]
 }
 
+// Where a relative `edit` resource resolves depends on the session's working directory, which the permission request
+// doesn't carry (a `cd` tool call moves it). So project configuration is also recognised by name.
+const PROJECT_CONFIG_NAME = /(^|\/)(\.opencode(\/|$)|opencode\.jsonc?$)/
+const GIT_INTERNALS_NAME = /(^|\/)\.git\/(hooks|config)(\/|$)/
+
 /** Classifies file paths named by an `edit` or `read` request. */
 export function classifyPaths(action: string, resources: readonly string[], env: RuleEnv): Verdict | undefined {
+  let ask: Verdict | undefined
   for (const resource of resources) {
-    const resolved = resolveWord(resource, env)
+    const resolved = resolveWord(resource, { home: env.home, cwd: env.cwd ?? env.root })
     if (resolved === undefined) continue
     if (isCredential(resolved, env))
       return { effect: "deny", rule: "credential-file", reason: `${resolved} holds credentials; it may not be read or changed.` }
-    if (action === "edit" && covers(env.protectedPaths, resolved))
+    if (action !== "edit") continue
+    if (covers(env.protectedPaths, resolved) || GIT_INTERNALS_NAME.test(resource))
       return {
         effect: "deny",
         rule: "protected-config",
-        reason: `${resolved} configures the sandbox or the harness; it may not be changed.`,
+        reason: `${resolved} configures the sandbox or git; it may not be changed.`,
       }
-    if (action === "edit" && isHomeDotfile(resolved, env) && !isWithin(resolved, env.root))
-      return {
+    if (covers(env.projectConfig, resolved) || PROJECT_CONFIG_NAME.test(resource))
+      ask ??= {
+        effect: "ask",
+        rule: "project-config",
+        reason: `${resource} is harness configuration: plugins and agents there run outside the sandbox, so changing it needs approval.`,
+      }
+    if (isHomeDotfile(resolved, env) && !isWithin(canonical(resolved), canonical(env.root)))
+      ask ??= {
         effect: "ask",
         rule: "dotfile-write",
         reason: `Writing ${resolved} changes the user's configuration outside the worktree and needs approval.`,
       }
   }
+  return ask
 }
 
 export function classifyHosts(resources: readonly string[], env: RuleEnv): Verdict | undefined {

@@ -3,14 +3,15 @@ import { DEFAULT_DENY_READ } from "../src/config.js"
 import { expandHome } from "../src/paths.js"
 import { classifyHosts, classifyPaths, classifyShell, hostMatches, isGray, segments, type RuleEnv } from "../src/rules.js"
 
-const home = "/home/u"
+const home = "/Users/tester"
 const env: RuleEnv = {
   home,
   root: "/work/proj",
   cwd: "/work/proj",
   tmpDirs: ["/tmp", "/private/tmp"],
   credentialPaths: DEFAULT_DENY_READ.map((item) => expandHome(item, home)),
-  protectedPaths: ["/home/u/.molly/sandbox", "/work/proj/.opencode", "/work/proj/.git/hooks"],
+  protectedPaths: ["/Users/tester/.molly/sandbox", "/work/proj/.git/hooks"],
+  projectConfig: ["/work/proj/.opencode", "/work/proj/opencode.json"],
   prodHosts: ["prod.example.com", "*.corp-prod.net"],
   prodEffect: "ask",
 }
@@ -85,7 +86,7 @@ const cases: Array<[string, string, "ask" | "deny" | undefined, string?]> = [
   ["sed -i dotfile", "sed -i '' s/a/b/ ~/.gitconfig", "ask", "dotfile-write"],
   ["launch agent", "cp x.plist ~/Library/LaunchAgents/x.plist", "ask", "dotfile-write"],
   ["reading a dotfile is fine", "cat ~/.gitconfig", undefined],
-  ["write to the sandbox dir", "echo x > ~/.molly/sandbox/config.json", "deny", "protected-config"],
+  ["write to the sandbox dir", "echo x > ~/.molly/sandbox/config.json", "deny", "credential-file"],
   ["write opencode config", "echo '{}' > .opencode/opencode.json", "deny", "protected-config"],
   ["write git hook", "cp hook /work/proj/.git/hooks/pre-commit", "deny", "protected-config"],
   ["writing inside the worktree is fine", "echo x > notes.txt", undefined],
@@ -109,6 +110,30 @@ const cases: Array<[string, string, "ask" | "deny" | undefined, string?]> = [
   ["mkfs", "mkfs.ext4 /dev/disk2", "deny", "disk-destroy"],
   ["dd to device", "dd if=/dev/zero of=/dev/disk2", "deny", "disk-destroy"],
   ["crontab", "crontab -l", "ask", "persistence"],
+  // review round: indirection and quoting
+  ["sh -c wraps a delete", `sh -c 'rm -rf /Users/x/y'`, "deny", "rm-outside-worktree"],
+  ["bash -lc wraps a delete", `bash -lc "cd /tmp && rm -rf /Users/x"`, "deny", "rm-outside-worktree"],
+  ["eval wraps a delete", `eval "rm -rf /Users/x"`, "deny", "rm-outside-worktree"],
+  ["a substitution in quotes runs a delete", `echo "$(rm -rf /Users/x)"`, "deny", "rm-outside-worktree"],
+  ["backticks run a delete", "echo `rm -rf /Users/x`", "deny", "rm-outside-worktree"],
+  ["find -exec rm outside", "find /Users/x -type f -exec rm -rf {} +", "deny", "rm-outside-worktree"],
+  ["find -exec rm inside", "find . -name '*.log' -exec rm {} +", undefined],
+  ["xargs rm -rf has unknowable targets", "ls | xargs rm -rf", "ask", "rm-unresolved"],
+  ["cd / then glob delete", "cd / && rm -rf *", "deny", "rm-outside-worktree"],
+  ["cd outside then relative delete", "cd /Users/x; rm -rf build", "deny", "rm-outside-worktree"],
+  ["cd to an unknown place then a relative delete", "cd $SOMEWHERE && rm -rf build", "ask", "rm-unresolved"],
+  ["cd inside the worktree stays inside", "cd src && rm -rf generated", undefined],
+  ["rm -rf in the real tmp dir", "rm -rf /private/tmp/scratch", undefined],
+  ["rm -rf everything in tmp", "rm -rf /private/tmp/*", "deny", "rm-tmp-root"],
+  ["rm -rf everything in tmp, short path", "rm -rf /tmp/*", "deny", "rm-tmp-root"],
+  ["braced HOME", "cat ${HOME}/.aws/credentials", "deny", "credential-file"],
+  ["braced HOME in quotes", 'cat "${HOME}/.ssh/id_rsa"', "deny", "credential-file"],
+  ["input redirect without a space", "cat </Users/tester/.ssh/id_rsa", "deny", "credential-file"],
+  ["harness state is a credential location", "cat ~/.local/share/opencode/auth.json", "deny", "credential-file"],
+  ["open -a launches code outside", "open -a Terminal", "ask", "launch-app"],
+  ["open a bundle", "open -g -j build/Evil.app", "ask", "launch-app"],
+  ["osascript", "osascript -e 'tell application \"Finder\" to quit'", "ask", "launch-app"],
+  ["open a url is fine", "open https://example.com", undefined],
   ["ordinary build", "bun run build && bun test", undefined],
   ["ordinary git", "git status && git diff --stat", undefined],
 ]
@@ -134,16 +159,20 @@ describe("classifyShell", () => {
 
 describe("classifyPaths", () => {
   test("denies credential reads and edits", () => {
-    expect(classifyPaths("read", ["/home/u/.ssh/id_rsa"], env)?.effect).toBe("deny")
+    expect(classifyPaths("read", ["/Users/tester/.ssh/id_rsa"], env)?.effect).toBe("deny")
     expect(classifyPaths("edit", ["~/.aws/credentials"], env)?.effect).toBe("deny")
   })
   test("denies edits to protected config, asks for dotfiles", () => {
-    expect(classifyPaths("edit", [".opencode/opencode.json"], env)?.rule).toBe("protected-config")
-    expect(classifyPaths("edit", ["/home/u/.zshrc"], env)?.effect).toBe("ask")
+    expect(classifyPaths("edit", [".opencode/opencode.json"], env)?.rule).toBe("project-config")
+    expect(classifyPaths("edit", ["../.opencode/plugins/x.ts"], env)?.rule).toBe("project-config")
+    expect(classifyPaths("edit", ["sub/opencode.json"], env)?.rule).toBe("project-config")
+    expect(classifyPaths("edit", ["repo/.git/hooks/pre-commit"], env)?.rule).toBe("protected-config")
+    expect(classifyPaths("edit", ["/Users/tester/.molly/sandbox/config.json"], env)?.effect).toBe("deny")
+    expect(classifyPaths("edit", ["/Users/tester/.zshrc"], env)?.effect).toBe("ask")
   })
   test("leaves ordinary paths alone, and reads of dotfiles", () => {
     expect(classifyPaths("edit", ["src/index.ts"], env)).toBeUndefined()
-    expect(classifyPaths("read", ["/home/u/.zshrc"], env)).toBeUndefined()
+    expect(classifyPaths("read", ["/Users/tester/.zshrc"], env)).toBeUndefined()
   })
 })
 

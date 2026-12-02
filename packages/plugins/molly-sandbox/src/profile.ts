@@ -7,6 +7,12 @@ export interface ProfileInput {
   denyRead: readonly string[]
   /** Paths commands may not write even when they sit inside a writable directory. */
   denyWrite: readonly string[]
+  /**
+   * Paths whose own entry may not be created, renamed, replaced or removed, without touching their children. This is
+   * how `.git` itself is protected: a command that renames it and plants another `.git` would make the harness's own
+   * git run a hostile config outside the sandbox.
+   */
+  denyNodes?: readonly string[]
   network: boolean
   /** Lets commands talk to `securityd`, which serves the keychain. Off by default: file-read denies don't cover it. */
   allowKeychain?: boolean
@@ -50,6 +56,9 @@ export function buildProfile(input: ProfileInput): string {
   const denyWrite = dedupe(input.denyWrite)
   if (denyWrite.length > 0)
     lines.push(`(deny file-write* ${denyWrite.map((item) => `${subpath(item)}`).join(" ")})`)
+  const denyNodes = dedupe(input.denyNodes ?? [])
+  if (denyNodes.length > 0)
+    lines.push(`(deny file-write* ${denyNodes.map((item) => `(literal ${quote(item)})`).join(" ")})`)
   const denyRead = dedupe(input.denyRead)
   for (const item of denyRead) lines.push(`(deny file-read* ${subpath(item)})`)
   if (!input.network) lines.push("(deny network*)")

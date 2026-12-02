@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
-import { existsSync, statSync } from "node:fs"
+import { existsSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { globMatch, load, resolve, strictest, type Config, type Mode, type Resolved } from "./config.js"
@@ -8,7 +8,7 @@ import { record, type Decision } from "./log.js"
 import { canonical, expandHome, mollyHome } from "./paths.js"
 import { buildProfile } from "./profile.js"
 import { classifyHosts, classifyPaths, classifyShell, isGray, type RuleEnv, type Verdict } from "./rules.js"
-import { install } from "./wrapper.js"
+import { install, shellQuote } from "./wrapper.js"
 
 export interface ShellInvocation {
   command: string
@@ -100,14 +100,39 @@ export function createEngine(deps: Deps) {
 
   const tmpDirs = () => [...new Set([...TMP_DIRS, os.tmpdir()].map(canonical))]
 
+  /** Project configuration that loads code outside the sandbox later. */
+  function projectConfig(): string[] {
+    return [path.join(root, ".opencode"), path.join(root, "opencode.json"), path.join(root, "opencode.jsonc")].map(canonical)
+  }
+
   function protectedPaths(): string[] {
     return [
       path.join(data, "sandbox"),
-      path.join(root, ".opencode"),
-      path.join(root, "opencode.json"),
-      path.join(root, "opencode.jsonc"),
-      ...git().flatMap((dir) => [path.join(dir, "hooks"), path.join(dir, "config"), path.join(dir, "config.worktree")]),
+      ...git().flatMap((dir) => [
+        path.join(dir, "hooks"),
+        path.join(dir, "config"),
+        path.join(dir, "config.worktree"),
+        // A linked worktree's gitdir points back at the common dir through these two files.
+        path.join(dir, "commondir"),
+        path.join(dir, "gitdir"),
+      ]),
     ].map(canonical)
+  }
+
+  /** Entries that may not be renamed, replaced or removed (not their contents): `.git` and `.opencode` themselves. */
+  function protectedNodes(): string[] {
+    return [path.join(root, ".git"), path.join(root, ".opencode"), ...git()].map(canonical)
+  }
+
+  /** The harness's own state, wherever XDG points it. */
+  function harnessPaths(): string[] {
+    const xdg = (name: string, fallback: string) => path.join(env[name] || path.join(home, fallback), "opencode")
+    return [
+      path.join(data, "sandbox"),
+      xdg("XDG_DATA_HOME", ".local/share"),
+      xdg("XDG_STATE_HOME", ".local/state"),
+      ...(env.OPENCODE_CONFIG_DIR ? [path.join(env.OPENCODE_CONFIG_DIR, "secrets")] : []),
+    ]
   }
 
   function ruleEnv(config: Config, resolved: Resolved, cwd: string): RuleEnv {
@@ -116,8 +141,9 @@ export function createEngine(deps: Deps) {
       root,
       cwd,
       tmpDirs: tmpDirs(),
-      credentialPaths: resolved.denyRead.map(canonical),
+      credentialPaths: [...resolved.denyRead, ...harnessPaths()].map(canonical),
       protectedPaths: protectedPaths(),
+      projectConfig: projectConfig(),
       prodHosts: config.classifier.prodHosts,
       prodEffect: config.classifier.prodEffect,
     }
@@ -173,15 +199,18 @@ export function createEngine(deps: Deps) {
         })
         return
       }
-      // A remote machine's paths mean nothing here. Don't wrap what we can't locate; the wrapper path would not exist there.
-      if (!existsSync(invocation.cwd) || !statSync(invocation.cwd).isDirectory()) return
+      // `host:/path` names a directory on a registered remote machine, which this host's sandbox can't wrap. Anything
+      // else is local, including a relative `workdir` the core has not resolved yet, and a path that does not exist
+      // (the command then fails on its own). Skipping the wrapper for those would run the command unsandboxed.
+      if (/^[A-Za-z0-9._-]+:[\\/]/.test(invocation.cwd)) return
       try {
         const real = path.isAbsolute(invocation.shell) ? invocation.shell : which(invocation.shell, env)
         const writable = [root, ...tmpDirs(), ...settings.writable, ...git()]
         const profile = buildProfile({
           writable,
-          denyRead: settings.denyRead,
-          denyWrite: protectedPaths(),
+          denyRead: [...settings.denyRead, ...harnessPaths()],
+          denyWrite: [...protectedPaths(), ...projectConfig(), ...settings.denyWrite],
+          denyNodes: protectedNodes(),
           network: settings.network,
           allowKeychain: config.allowKeychain,
           denySockets: [...config.denySockets.map((item) => expandHome(item, home)), ...(env.SSH_AUTH_SOCK ? [env.SSH_AUTH_SOCK] : []), ...(invocation.env.SSH_AUTH_SOCK ? [invocation.env.SSH_AUTH_SOCK] : [])],
@@ -204,7 +233,7 @@ export function createEngine(deps: Deps) {
         // Fail closed: a command that can't be sandboxed must not run unsandboxed.
         const message = error instanceof Error ? error.message : String(error)
         log({ kind: "sandbox", effect: "failed-closed", reason: message, sessionID: owner?.sessionID })
-        invocation.command = `echo ${JSON.stringify(`molly-sandbox could not set up the sandbox: ${message}`)} >&2; exit 126`
+        invocation.command = `printf '%s\\n' ${shellQuote(`molly-sandbox could not set up the sandbox: ${message}`)} >&2; exit 126`
       }
     },
 
@@ -257,13 +286,15 @@ export function createEngine(deps: Deps) {
       const call = event.source ? calls.get(event.source.id) : undefined
       const agent = event.agent ?? call?.agent
       const resolved = resolve(config, agent, home)
-      const cwd = call?.workdir ? path.resolve(root, call.workdir) : root
+      const cwd = call?.workdir ? path.resolve(root, expandHome(call.workdir, home)) : root
       const rules = ruleEnv(config, resolved, cwd)
 
       let verdict: Verdict | undefined
       let source: Decision["source"] = "rule"
       const raw = call?.command ?? event.resources.join("\n")
-      if (event.action === "shell") verdict = classifyShell(raw, rules)
+      if (event.action === "sandbox.escape")
+        verdict = { effect: "ask", rule: "sandbox-escape", reason: "Running a command outside the sandbox needs the user's approval." }
+      else if (event.action === "shell") verdict = classifyShell(raw, rules)
       else if (event.action === "edit" || event.action === "read") verdict = classifyPaths(event.action, event.resources, rules)
       else if (event.action === "webfetch") verdict = classifyHosts(event.resources, rules)
 

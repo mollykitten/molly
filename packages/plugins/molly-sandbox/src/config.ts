@@ -36,6 +36,8 @@ export interface Config {
   /** Extra writable directories on top of the worktree, the temp dir and `caches`. */
   writable: string[]
   denyRead: string[]
+  /** Paths that stay read-only even inside a writable directory. */
+  denyWrite: string[]
   /** Unix sockets sandboxed commands may not connect to. `SSH_AUTH_SOCK` is always added. */
   denySockets: string[]
   /** Environment variable names or `*` globs removed from sandboxed commands. */
@@ -58,6 +60,15 @@ export const DEFAULT_CACHES = [
   "~/Library/Developer/Xcode/DerivedData",
 ]
 
+/** Directories inside the writable caches that hold executables on `PATH` or tool configuration. */
+export const DEFAULT_DENY_WRITE = [
+  "~/.bun/bin",
+  "~/go/bin",
+  "~/.pub-cache/bin",
+  "~/.gradle/init.d",
+  "~/.gradle/gradle.properties",
+]
+
 export const DEFAULT_DENY_READ = [
   "~/.ssh",
   "~/.aws",
@@ -69,6 +80,12 @@ export const DEFAULT_DENY_READ = [
   "~/.config/gcloud",
   "~/.config/kitten/token",
   "~/.config/opencode/secrets",
+  // The harness's own state: provider credentials (database, auth.json), the service password (service.json) and the
+  // process daemon's socket and token. Reading them from a command would hand over the harness.
+  "~/.local/share/opencode",
+  "~/.local/state/opencode",
+  "~/Library/Application Support/opencode",
+  "~/.molly/sandbox",
   "~/.npmrc",
   "~/Library/Keychains",
   "/Library/Keychains",
@@ -83,7 +100,16 @@ export const DEFAULT_DENY_READ = [
   "~/Library/Cookies",
 ]
 
-export const DEFAULT_DENY_SOCKETS = ["/var/run/docker.sock", "~/.docker/run/docker.sock", "~/.colima/default/docker.sock"]
+export const DEFAULT_DENY_SOCKETS = [
+  "/var/run/docker.sock",
+  "~/.docker/run/docker.sock",
+  "~/.colima/default/docker.sock",
+  "~/.orbstack/run/docker.sock",
+  "~/.rd/docker.sock",
+  "~/.lima/default/sock/docker.sock",
+  // 1Password's ssh-agent and secret socket.
+  "~/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock",
+]
 
 export const DEFAULT_SCRUB_ENV = [
   "OPENCODE_SERVER_PASSWORD",
@@ -92,6 +118,11 @@ export const DEFAULT_SCRUB_ENV = [
   "AWS_SESSION_TOKEN",
   "KITTEN_TOKEN",
   "*_API_KEY",
+  "*_TOKEN",
+  "*_SECRET",
+  "*_SECRET_KEY",
+  "*_PASSWORD",
+  "*_PASSPHRASE",
 ]
 
 export function defaults(): Config {
@@ -102,6 +133,7 @@ export function defaults(): Config {
     caches: [...DEFAULT_CACHES],
     writable: [],
     denyRead: [...DEFAULT_DENY_READ],
+    denyWrite: [...DEFAULT_DENY_WRITE],
     denySockets: [...DEFAULT_DENY_SOCKETS],
     scrubEnv: [...DEFAULT_SCRUB_ENV],
     agents: {},
@@ -131,6 +163,7 @@ export function merge(input: unknown): Config {
   config.caches = strings(input.caches) ?? config.caches
   config.writable = strings(input.writable) ?? config.writable
   config.denyRead = [...config.denyRead, ...(strings(input.denyRead) ?? [])]
+  config.denyWrite = [...config.denyWrite, ...(strings(input.denyWrite) ?? [])]
   config.denySockets = [...config.denySockets, ...(strings(input.denySockets) ?? [])]
   config.scrubEnv = strings(input.scrubEnv) ?? config.scrubEnv
   if (isRecord(input.agents)) {
@@ -187,6 +220,7 @@ export interface Resolved {
   network: boolean
   writable: string[]
   denyRead: string[]
+  denyWrite: string[]
 }
 
 /** The effective settings for one agent, with `~` expanded. `agent` undefined means "not matched to an agent". */
@@ -198,6 +232,7 @@ export function resolve(config: Config, agent: string | undefined, home: string)
     network: override?.network ?? config.network,
     writable: expand([...config.caches, ...config.writable, ...(override?.writable ?? [])]),
     denyRead: expand([...config.denyRead, ...(override?.denyRead ?? [])]),
+    denyWrite: expand(config.denyWrite),
   }
 }
 
@@ -212,12 +247,13 @@ export function strictest(items: Resolved[]): Resolved {
       network: acc.network && item.network,
       writable: acc.writable.filter((entry) => item.writable.includes(entry)),
       denyRead: [...new Set([...acc.denyRead, ...item.denyRead])],
+      denyWrite: [...new Set([...acc.denyWrite, ...item.denyWrite])],
     }),
     first,
   )
 }
 
 export function globMatch(pattern: string, value: string): boolean {
-  const escaped = pattern.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")
+  const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")
   return new RegExp(`^${escaped}$`).test(value)
 }
