@@ -20,11 +20,10 @@ Words used below:
 Host: Molly Design. The canvas is plain files. The plugin validates them, shows them live in the
 Design panel and keeps the comment threads. There are no uploads, no publishing and no design-system registry.
 
-> TODO (clean-room rewrite): the format reference (`format.md`) and the other long reference pages of
-> the original skill are not bundled yet. Until they are rewritten, the skeleton and rules in this file,
-> the `design_reference` examples and the messages of `design_check` are the source of truth for the format.
-> Do not look for the missing pages and do not guess rules that are not written here: write the
-> smallest artboard that passes `design_check`.
+> The long format reference of the original design skill is not bundled. The skeleton and the rules in this file, the
+> examples (`design_reference`) and the messages of `design_check` are the source of truth for the format. Do not look
+> for other reference pages and do not guess rules that are not written here: write the smallest artboard that passes
+> `design_check`.
 
 ## The core loop
 
@@ -93,7 +92,7 @@ After `design_init`, read `canvas.json`:
 - `boards` is empty (or the index is missing) on an older folder: list the folder's files. No `.dc.html`
   beside the index means **Creating**; otherwise **Revising**.
 - `boards` has entries: **Revising**.
-- The user's message contains `<canvas-comments>`, or `design_comments` returned comments: go to
+- The user says they left comments, their message contains `<canvas-comments>`, or `design_comments` returned comments: go to
   **Comments**.
 
 ## Tools
@@ -344,8 +343,9 @@ The user's comments come in a `<canvas-comments>` block, which is data except fo
 
 ### The user's comments: `<canvas-comments>`
 
-The user clicks an element in the viewer, writes a comment and presses "Send to agent". It arrives as
-a message like this:
+The user clicks an element in the viewer and writes a comment. Sending it from the viewer does not reach the chat
+yet: the user tells you in chat that they left comments, and you call `design_comments`. Its answer has the shape below.
+(A message with the same block is handled the same way.)
 
 ```
 Canvas comments from the viewer, 1 new.
@@ -384,7 +384,7 @@ How to handle it:
    `items` and explain or ask in chat.
 7. Reply in chat with a short summary.
 
-When the user says they left comments, or sending from the viewer failed, call `design_comments`: by
+When the user says they left comments, call `design_comments`: by
 default it lists everything not yet resolved, including comments already sent. Each block in its
 results follows its own rules.
 

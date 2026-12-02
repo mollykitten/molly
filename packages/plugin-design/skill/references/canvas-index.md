@@ -32,10 +32,10 @@ this page does not name.**
 | `page` | no | A page id from `pages`. Without it the board is on the first page. |
 | `expand` | no | `"fill"` for a PAGE: in the focused view it fills the window and scrolls. Without it a board is shrunk to fit. |
 | `is_interactive` | no | `true` when the content really works (handlers, inputs, links to other boards). Leave it off static comps. |
-| `print` | no | `"flow"`: one artboard of running text that paginates (clean-room page on print is pending). |
+| `print` | no | `"flow"`: one artboard of running text that paginates. |
 | `paper` | no | `"letter"` or `"a4"`. |
 | `radius` | no | Corner radius of the frame, px. |
-| `guides` | no | Layout guides drawn over the board (clean-room format page is pending). Add only when a grid really helps. |
+| `guides` | no | Layout guides drawn over the board. Add only when a grid really helps. |
 | `frameless` | no | Set by the editor. Keep it, never add it. |
 
 Rules:

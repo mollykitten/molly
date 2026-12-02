@@ -24,6 +24,13 @@ describe("design_reference", () => {
     expect(DesignSkill.content.startsWith("# Molly Design")).toBe(true)
   })
 
+  test("no maintainer note reaches the model", () => {
+    for (const text of [DesignSkill.content, ...Docs.names.map((name) => Docs.read(name))]) {
+      expect(text).not.toContain("<!--")
+      expect(text).not.toMatch(/TODO|clean-room rewrite/)
+    }
+  })
+
   test("the skill does not point at the reference pages that are not bundled", () => {
     expect(DesignSkill.content).not.toMatch(/references\/(format|craft|print|diagrams|view-state|questions|shaders|brand-)/)
     expect(DesignSkill.content).not.toMatch(/canvas_(init|check|publish)/)
