@@ -1,6 +1,6 @@
 # Team: the brain, the roles and the advisor
 
-molly's Mixture of Agents mode is built in. A primary agent, `molly` (the brain), plans, delegates and accepts results. Under it work five roles, `scout`, `researcher`, `implementer`, `verifier` and `code-reviewer`, and an `advisor` that only the brain can ask. They are ordinary OpenCode agents defined by molly itself, so nothing depends on a user's personal `~/.config/opencode`.
+molly's Mixture of Agents mode is built in. A primary agent, `molly` (the brain), plans, delegates and accepts results. Under it work five roles, `scout`, `researcher`, `implementer`, `verifier` and `code-reviewer`, and an `advisor` that only the brain can ask. They are ordinary OpenCode agents defined by molly itself, so molly does not need anything from a user's personal OpenCode setup. (Upstream's own config, such as agent files under `~/.config/opencode/agents`, still applies and can override a role; see "Overriding a role".)
 
 Code: `packages/plugin-team` (server plugin `molly.team`), `packages/gui-plugins/src/team` (the Team section), tests in `packages/plugin-team/src/*.test.ts` and `packages/core/test/plugin/team.test.ts`.
 
@@ -10,13 +10,19 @@ Code: `packages/plugin-team` (server plugin `molly.team`), `packages/gui-plugins
 |---|---|---|---|
 | `molly` | primary | the model you picked for the session | everything; may ask the user (`question`) and call any role |
 | `scout` | subagent | `fast` | read, grep, glob, read-only shell (`rg`, `git log`, `git diff`, ...) |
-| `researcher` | subagent | `fast` | the same plus web fetch and search; every other tool asks first |
+| `researcher` | subagent | `fast` | the same plus web fetch and search, read-only `gh`/`glab`; every other tool asks first |
 | `implementer` | subagent | `standard` | edit and shell; `git commit`, `git push`, `git reset --hard`, `rm -rf` ask first |
-| `verifier` | subagent | `standard` | read and any shell; no edits; other tools ask first |
+| `verifier` | subagent | `standard` | read and any shell; no edit tools; other tools ask first. Not read-only: its shell can write |
 | `code-reviewer` | subagent | `standard` | read and read-only shell; any other shell command asks; no edits |
 | `advisor` | subagent | `advisor` | read and read-only shell; no edits |
 
-"Read-only shell" means a short allow list (`rg`, `grep`, `ls`, `wc`, `head`, `tail`, `find`, and read-only `git` commands) after which a few forms that write or run something are denied: any redirect (`>`, `>>`), `find -delete/-exec/-fprint`, `git --output`, `rg --pre`. The shell tool settles each command of a chained line separately, so `rg x; rm -rf y` and `rg x | tee f` are stopped by the second command. The reviewer asks instead of denying on a redirect. The verifier's shell is not restricted beyond asking for commit, push and `rm -rf`, so it can write files through the shell even though it has no edit tool.
+"Read-only shell" means a short allow list (`rg`, `grep`, `ls`, `wc`, `head`, `tail`, `find`, read-only `git` commands, and for the researcher `gh pr view` and similar), and at the very end of every read-only role's rules a block of denies for the forms that still write or run something: any redirect (`>`, `>>`; the shell tool hands a command with a redirect to the rules as one whole-line resource, which an allow like `gh pr view *` would match, hence the deny comes last), `find -delete/-exec/-fprint`, `git --output`, `rg --pre`. The shell tool settles each command of a chained line separately, so `rg x; rm -rf y` and `rg x | tee f` are stopped by the second command. The read-only roles are `scout`, `researcher`, `code-reviewer` and `advisor`. The verifier has an unrestricted shell (it must run builds and tests), so it is not promised read-only: it has no edit tool, but its shell can write files.
+
+Every team role except the implementer asks before reading outside the project (`external_directory`).
+
+### The hard layer
+
+Config appends to every agent's rules after molly's: first the global `permissions` (any config layer, and the v1 `permission:` migration), then the agent's own `agents.<role>.permissions` or agent file. Last match wins, so a global `allow` would silently reopen a scout's shell. A second plugin (`molly.team.guard`) therefore runs after the config agent plugin and, for the four read-only roles, puts the role's rules back after the global ones and keeps the user's global `deny` rules after those. An explicit `agents.<role>.permissions` stays last and wins: that is a deliberate choice, and it is logged once as a warning. A child session of a read-only role also does not inherit its parent's session-level allow rules (`session.permissions`, which are evaluated after the agent's rules): on its first prompt only the `deny` rules of the parent's session survive.
 
 Only `molly` may call `subagent` or `question`; every role has both denied. Roles run one level below the brain (`experimental.subagent_depth` defaults to 1). A role's `description` (see `packages/plugin-team/src/roles.ts`) is what the brain reads in the `subagent` tool's list of available agents, so it is the routing rule.
 
@@ -30,9 +36,11 @@ A role asks for a slot, not for a model. Defaults, in order of preference (`pack
 |---|---|
 | `fast` | `anthropic/claude-haiku-5-5` |
 | `standard` | `anthropic/claude-sonnet-5-5` |
-| `advisor` | `moonshotai/kimi-k3.1-pro`, then `moonshotai/kimi-k3.1-pro-latest` (best guess at the catalog id; check it against your provider list) |
+| `advisor` | `openrouter/moonshotai/kimi-k3.1-pro` (OpenRouter's catalog id, checked against its public `/api/v1/models`), then `moonshotai/kimi-k3.1-pro`, then `lutheos/kimi-k3.1-pro-abliterated` |
 
-A default is used only when that model is available in the project. Otherwise the role runs on the model of the session that started it, so a fresh install without those providers still works. The choice is made when the brain spawns the role (a `tool.execute.before` hook on `subagent`), and never overrides a model named in the call or set in config.
+A default is used only when that model is available in the project. Otherwise the role runs on the model of the session that started it, so a fresh install without those providers still works. The choice is made when the brain spawns the role (a `tool.execute.before` hook on `subagent`), and never overrides a model named in the call or set in config. A follow-up to an existing child of the same role keeps that child's model; a follow-up that switches the child to another role gives it that role's default.
+
+The advisor is the exception: it never falls back to the brain's model, because a second opinion from the same model is no second opinion. With no model in `agents.advisor.model` and none of the defaults connected, a call to the advisor is refused with an error the brain reads ("The advisor is unavailable ... decide yourself"), one warning is logged, and the Team section shows "Unavailable: no model" for it.
 
 ## Overriding a role
 
@@ -92,10 +100,12 @@ The advisor answers the brain silently. It has no `question` tool and no way to 
 
 The `molly.team` RPC (`packages/plugin-team/src/rpc.ts`, id `molly.team`):
 
-- `state({ sessionID })` returns `Team.State` for a session of the brain: one row per role with `state` (`idle`, `running`, `done`, `failed`), `model` and `modelSource` (`config`, `default` or `inherited`), the number of `runs`, `cost` and `tokens`, and each run (title, state, model, verdict and note, cost, tokens). It also has the advisor's `calls`, `state`, `cost` and `runs`, and a session `total`.
+- `state({ sessionID })` (typed error `notFound` for an unknown session) returns `Team.State` for a session of the brain: one row per role with `state` (`idle`, `running`, `done`, `failed`), `model`, `modelSource` (`config`, `default`, `inherited` or `none`) and `available` (false for the advisor with no model), the number of `runs`, `cost` and `tokens`, and each run (title, state, model, verdict and note, cost, tokens). It also has the advisor's `calls`, `state`, `cost` and `runs`, and a session `total`.
 - event `changed({ sessionID })` is published when a child of that session starts, ends or spends, so a client re-reads instead of polling.
 
 A role's state is `running` while any run is; otherwise it follows its newest finished run (a later success clears an earlier failure); a role never called is `idle`. State, cost and tokens come straight from the child sessions (`parentID`, `time.busy`/`time.idle`, `outcome`, `cost`, `tokens`), and the verdict from each child's last message. No core change was needed for this.
+
+The brain's children are read page by page to the end of the list. Each run keeps the role it was spawned as (stored when the `subagent` call completes), so a later follow-up that switches the child to another agent does not move its history. Verdicts are read from a child's last message once per change of that child (cached by session id and update time).
 
 Advisor calls are counted as advisor child sessions: a follow-up the brain sends to the same advisor session is not counted again, though its cost is.
 
@@ -110,12 +120,12 @@ Not verified visually: the section type-checks, lints (`bun run lint:changed`) a
 ## Tests
 
 - `packages/plugin-team/src`: report contract parsing, model slots, role definitions, Team state building (`bun test` in the package).
-- `packages/core/test/plugin/team.test.ts`: real agent and config plugins resolve the roles; config loading and overrides; permission enforcement per role (rules, and that the model is never shown an edit tool); a scripted session with a mock model in which the brain starts `scout` and `implementer` in one step, the test holds the model so both roles are in flight at once, reads the Team data mid-run (both `running`), releases, and reads it again (both `done`, with verdicts, tokens and cost); an advisor call; slot defaults, a config model and the inherited model reaching the spawned child. No paid models.
+- `packages/core/test/plugin/team.test.ts`: real agent and config plugins resolve the roles; config loading and overrides; permission enforcement per role (rules, and that the model is never shown an edit tool); a global allow-all, a global shell allow and a v1 `permission:` block cannot reopen a read-only role, nor can an inherited session allow; redirects on `gh pr view` and `glab mr view`; a scripted session with a mock model in which the brain starts `scout` and `implementer` in one step, the test holds the model so both roles are in flight at once, reads the Team data mid-run (both `running`), releases, and reads it again (both `done`, with verdicts, tokens and cost); an advisor call; slot defaults, a config model and the inherited model reaching the spawned child. No paid models.
 
 ## Limits and open decisions
 
 - molly does not make `molly` the default agent (see above).
-- The advisor catalog id is a best guess. A wrong id only means the advisor runs on the session's model until `agents.advisor.model` is set.
 - `researcher`, `verifier` and the reviewer ask before using tools they do not know (MCP tools), because molly cannot list a user's connected tools. Allow the ones you trust in config.
 - Global instruction files (`~/.claude/CLAUDE.md` through `instructions`) reach every agent, roles included; a global "you are the brain, delegate" rule would also reach the scout. Keep the brain's role in `molly`, not in a global file.
-- Core was touched in one place only: `packages/core/src/plugin/internal.ts` registers the plugin (before the config agent plugin, so config overrides apply), plus the workspace dependency in `packages/core/package.json`.
+- Core was touched in one place only: `packages/core/src/plugin/internal.ts` registers two plugins (the team plugin before the config agent plugin, so config overrides apply, and the guard after it), plus the workspace dependency in `packages/core/package.json`.
+- `plugin-team` is private, like the other molly packages: molly does not publish core to npm, and the publish script is untouched.

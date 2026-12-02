@@ -52,7 +52,12 @@ function Row(props: { ctx: Context; role: Team.Role }) {
   return (
     <li class="border-b border-v2-border-border-muted py-2.5 last:border-b-0">
       <div class="flex min-w-0 items-baseline justify-between gap-3">
-        <span class="min-w-0 truncate font-[530] text-v2-text-text-base">{props.role.name}</span>
+        <span class="min-w-0 truncate font-[530] text-v2-text-text-base">
+          {props.role.name}
+          <Show when={props.role.readOnly}>
+            <span class="font-[440] text-v2-text-text-faint">{` · ${props.ctx.t("readonly")}`}</span>
+          </Show>
+        </span>
         <State ctx={props.ctx} state={props.role.state} />
       </div>
       <div class="mt-0.5 flex min-w-0 items-baseline justify-between gap-3 text-v2-text-text-faint">
@@ -148,7 +153,9 @@ export default function TeamView(props: { session: MountedSession; changes: Acce
                           ctx={ctx}
                           state={role().state}
                           label={
-                            current().advisor.state === "running"
+                            !role().available
+                              ? ctx.t("advisor.unavailable")
+                              : current().advisor.state === "running"
                               ? ctx.t("advisor.running")
                               : current().advisor.calls > 0 && current().advisor.state === "done"
                                 ? ctx.plural("advisor.answered", current().advisor.calls)

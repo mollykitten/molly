@@ -22,6 +22,8 @@ export default {
   "model.inherited": "Session model",
   "model.default": "Default model",
   "model.config": "From config",
+  "model.none": "No model",
+  "advisor.unavailable": "Unavailable: no model",
   "verdict.done": "done",
   "verdict.partial": "partial",
   "verdict.stop": "needs an answer",
