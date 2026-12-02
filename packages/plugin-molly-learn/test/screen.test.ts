@@ -2,7 +2,6 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { Engine } from "../src/engine.js"
 import { Home } from "../src/home.js"
 import { Ledger } from "../src/ledger.js"
-import { Memory } from "../src/memory.js"
 import { create, fields, meta } from "./fixture.js"
 import { user, world } from "./world.js"
 
@@ -17,7 +16,6 @@ const boot = async (options: Parameters<typeof world>[0] = {}) => {
 }
 const changes = async (w: { home: Home.Info }) => (await Ledger.read(w.home)).filter((entry) => entry.action !== "applied")
 
-const PROJECT = Memory.slug("/work/app")
 const stageFact = (w: { home: Home.Info }, text: string) =>
   Engine.stageFact(w.home, { store: "user", text, quote: text }, { why: "w", evidence: [{ sessionID: "ses_1", messageID: "u1", why: "w" }], source: "review", project: "app" })
 
