@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { mkdtempSync, mkdirSync, readFileSync, realpathSync, existsSync, writeFileSync, symlinkSync, statSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import { merge, type Config } from "../src/config.js"
+import { merge, resolve, type Config } from "../src/config.js"
 import { createEngine, type Evaluation, type ShellInvocation } from "../src/engine.js"
 import { redact } from "../src/log.js"
 
@@ -764,6 +764,51 @@ function realpathOrSelf(file: string) {
     }
   }
 }
+
+describe("default modes per agent", () => {
+  const mode = (config: Config, agent: string | undefined) => resolve(config, agent, "/home/u").mode
+
+  test("the brain asks, role subagents are strict, anything else follows the top level", () => {
+    const config = merge({})
+
+    for (const agent of ["molly", "build"]) expect(mode(config, agent), agent).toBe("ask")
+
+    for (const agent of ["scout", "researcher", "implementer", "verifier", "code-reviewer", "advisor", "general", "explore"])
+      expect(mode(config, agent), agent).toBe("on")
+
+    expect(mode(config, "my-own-agent")).toBe("ask")
+    expect(mode(config, undefined)).toBe("ask")
+  })
+
+  test("a top-level mode the user wrote covers the built-in table; an agent entry beats both", () => {
+    expect(mode(merge({ mode: "on" }), "molly")).toBe("on")
+    expect(mode(merge({ mode: "ask" }), "scout")).toBe("ask")
+    expect(mode(merge({ mode: "on", agents: { molly: { mode: "ask" } } }), "molly")).toBe("ask")
+    expect(mode(merge({ agents: { scout: { mode: "ask" } } }), "scout")).toBe("ask")
+    // An entry without a mode keeps the agent's default.
+    expect(mode(merge({ agents: { scout: { network: false } } }), "scout")).toBe("on")
+    // A typo still means on, for everyone.
+    expect(mode(merge({ mode: "of" }), "molly")).toBe("on")
+  })
+
+  test("only an agent in ask mode may escape; a role gets the strict message and no approval", async () => {
+    const { engine } = setup({})
+    expect(engine.escapeAllowed("molly")).toBe(true)
+    expect(engine.escapeAllowed("implementer")).toBe(false)
+    expect(engine.status("scout").mode).toBe("on")
+    expect(engine.status("molly").mode).toBe("ask")
+
+    // The classifier turns an ask into a deny for a strict agent (no human to answer), and leaves it for the brain.
+    const verdict = async (agent: string) => {
+      engine.toolBefore(call(`c-${agent}`, "sudo true", { agent }))
+      const event = evaluation({ action: "shell", agent, resources: ["sudo true"], source: { type: "tool", id: `c-${agent}`, messageID: "m" } })
+      await engine.evaluate(event)
+      return event.effect
+    }
+    expect(await verdict("molly")).toBe("ask")
+    expect(await verdict("implementer")).toBe("deny")
+  })
+})
 
 describe("status", () => {
   test("reports the mode and network of the agent, with the agent's override over the top level", () => {

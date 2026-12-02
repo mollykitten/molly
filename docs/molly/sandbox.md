@@ -85,6 +85,16 @@ result so the model adapts instead of retrying blindly:
 `on` is for agents with no human to answer: the classifier turns every `ask` into a `deny` that carries its reason,
 instead of the core's reasonless "nobody is present" message.
 
+**Defaults per agent in molly 0.1.** The one place is `DEFAULT_AGENT_MODES` in `packages/plugins/molly-sandbox/src/config.ts`:
+
+| agent | mode | what the user sees |
+|---|---|---|
+| `molly` (the brain a person talks to), `build` | `ask` | a blocked command can be allowed once: `sandbox_escape` raises the approval card ("Allow once") |
+| `scout`, `researcher`, `implementer`, `verifier`, `code-reviewer`, `advisor`, and the upstream subagents `general`, `explore` | `on` | no escape and no card; the command fails with the sandbox's own message and the tool result says "This agent has no escape" |
+| any other agent, and commands that can't be attributed to one (the user's own `!command`) | top-level `mode`, `ask` unless set | as above |
+
+The classifier is on for everyone. Precedence, highest first: the user's `agents.<id>.mode`, a top-level `mode` the user wrote (it then covers the table too), the table, `ask`. All of it in the user's `$MOLLY_HOME/sandbox/config.json`; project config has no say. An executor that runs under an agent ID of its own (an agent from a config or agent file) is not in the table: list it under `agents` with `"mode": "on"`, or set a top-level `"mode": "on"` for a server that only runs unattended work.
+
 **Escape (`ask` mode).** The `sandbox_escape` tool asks the user, through the normal permission prompt, to let one exact
 command run once without the sandbox. If approved, the next identical command from the same session runs unsandboxed,
 once, within 10 minutes. The classifier still judges that command: an escape lifts the sandbox, not the rules.
