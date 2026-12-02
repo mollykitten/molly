@@ -21,6 +21,8 @@ const environment = {
       return !/(?:^|_)(?:API_KEY|AUTHORIZATION|TOKEN|SECRET|PASSWORD|CREDENTIALS?)$/i.test(name)
     }),
   ),
+  // molly turns some experimental flags on in every build; upstream's tests assert the release defaults.
+  MOLLY_FLAG_DEFAULTS: "0",
   HOME: home,
   OPENCODE_TEST_HOME: home,
   XDG_CONFIG_HOME: path.join(home, ".config"),

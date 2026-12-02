@@ -2,6 +2,7 @@ export * as FlagResolve from "./resolve.js"
 
 import { Context, Record } from "effect"
 import { ConfigFlag } from "@opencode/schema/config/flag"
+import { MollyFlags } from "@opencode/schema/config/molly-flags"
 import type { Document, Entry } from "@opencode/schema/config"
 
 export interface State {
@@ -16,6 +17,17 @@ export interface State {
  */
 export const Overrides = Context.Reference<string | undefined>("@opencode/Flag/Overrides", {
   defaultValue: () => process.env.OPENCODE_FLAGS,
+})
+
+/**
+ * molly: flags that default to on in every build (see `MollyFlags`), read by the running server and by config. Set
+ * `MOLLY_FLAG_DEFAULTS=0` to get upstream's defaults back; upstream's own tests do, so their release assertions hold.
+ */
+export const defaultsFromEnv = (env: Record<string, string | undefined>) =>
+  env.MOLLY_FLAG_DEFAULTS === "0" ? undefined : MollyFlags.defaultOn
+
+export const Defaults = Context.Reference<((key: ConfigFlag.Key) => boolean) | undefined>("@opencode/Flag/Defaults", {
+  defaultValue: () => defaultsFromEnv(process.env),
 })
 
 // Any other channel, such as a release or a branch preview build, keeps flags off so none turns on by accident.
@@ -34,6 +46,8 @@ export function resolve(input: {
   readonly entries: readonly Entry[]
   readonly channel: string
   readonly overrides?: string
+  /** molly: flags that default to on in every build, below config and `OPENCODE_FLAGS`. See `MollyFlags`. */
+  readonly defaultOn?: (key: ConfigFlag.Key) => boolean
 }) {
   const env = new Map(
     (input.overrides ?? "")
@@ -60,7 +74,7 @@ export function resolve(input: {
         ? [override, "env"]
         : configured !== undefined
           ? [configured, "config"]
-          : [!optInOnly && onByDefault(input.channel), "default"]
+          : [!optInOnly && (onByDefault(input.channel) || (input.defaultOn?.(key) ?? false)), "default"]
     return { enabled, source }
   })
 }

@@ -153,6 +153,7 @@ export const layer = (options?: Options) =>
       const processes = yield* AppProcess.Service
       const app = yield* App.Service
       const overrides = yield* FlagResolve.Overrides
+      const defaultOn = yield* FlagResolve.Defaults
       const integrations = new Map<string, ConfigIntegration.Document>()
       // Integrations set their documents from outside this layer, so their reloads run with its services.
       const context = yield* Effect.context<FSUtil.Service | Global.Service | Location.Service>()
@@ -408,7 +409,7 @@ export const layer = (options?: Options) =>
         const above = [...content, ...managedSettings]
         // Config can't read the Flag service, which reads Config, so it resolves project_overlay from everything but
         // the overlay itself.
-        const overlay = FlagResolve.resolve({ entries: [...below, ...above], channel: app.channel, overrides })
+        const overlay = FlagResolve.resolve({ entries: [...below, ...above], channel: app.channel, overrides, ...(defaultOn ? { defaultOn } : {}) })
           .project_overlay.enabled
           ? yield* ConfigDiscovery.overlay(options)
           : undefined
