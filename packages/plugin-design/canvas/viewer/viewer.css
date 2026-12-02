@@ -1,31 +1,29 @@
 /*
- * Molly Design — viewer.css. Figma-lite: neutral background, floating capsules,
- * one accent. The theme changes only the chrome: the artboard sheet is set by the artboard itself (#fff
+ * Molly Design — viewer.css. Quiet palette (warm neutrals, one mint accent, no glows), floating capsules. The theme changes only the chrome: the artboard sheet is set by the artboard itself (#fff
  * by default).
  * Radii: capsules and pins are round, panels and cards 14/10, controls 8.
  * Layers: stage 0, capsules 20, panels 25, Play panel 26, composer 30, toast 40, help 50.
  */
 :root {
   color-scheme: light;
-  --bg: #eceef2;
-  --bg-focus: #dfe2e8;
-  --surface: rgba(255, 255, 255, 0.8);
+  --bg: #f6f3ee;
+  --bg-focus: #ece7df;
+  --surface: rgba(255, 255, 255, 0.85);
   --solid: #ffffff;
-  --sunken: rgba(18, 24, 38, 0.055);
-  --ink: #15171c;
-  --ink-2: #505662;
-  --line: rgba(18, 24, 38, 0.11);
-  --accent: #1264d6;
+  --sunken: rgba(30, 28, 25, 0.05);
+  --ink: #1e1c19;
+  --ink-2: #6e675d;
+  --line: #e4ded5;
+  --accent: #247c50;
   --accent-ink: #ffffff;
-  --accent-soft: rgba(18, 100, 214, 0.13);
-  --accent-text: #0c52b4;
-  --accent-glow: rgba(18, 100, 214, 0.26);
-  --danger: #b42318;
-  --ok: #117a43;
-  --warn: #9a5b00;
+  --accent-soft: rgba(36, 124, 80, 0.12);
+  --accent-text: #1a5c3b;
+  --danger: #a63f2d;
+  --ok: #247c50;
+  --warn: #9a5c0c;
   --warn-dot: #f2b200;
-  --shadow: 0 1px 2px rgba(22, 30, 48, 0.08), 0 10px 30px rgba(22, 30, 48, 0.13);
-  --board-shadow: 0 1px 2px rgba(22, 30, 48, 0.1), 0 6px 20px rgba(22, 30, 48, 0.09);
+  --shadow: 0 1px 2px rgba(60, 48, 30, 0.06), 0 10px 30px rgba(60, 48, 30, 0.1);
+  --board-shadow: 0 1px 2px rgba(60, 48, 30, 0.08), 0 6px 20px rgba(60, 48, 30, 0.07);
   --note-gray: #50566a;
   --note-red: #a8201a;
   --note-orange: #9a4a00;
@@ -40,24 +38,23 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --bg: #17181b;
-    --bg-focus: #0e0f11;
-    --surface: rgba(38, 40, 46, 0.8);
-    --solid: #25272d;
-    --sunken: rgba(255, 255, 255, 0.07);
-    --ink: #eef0f4;
-    --ink-2: #adb3be;
-    --line: rgba(255, 255, 255, 0.11);
-    --accent: #63a1ff;
-    --accent-ink: #06101f;
-    --accent-soft: rgba(99, 161, 255, 0.2);
-    --accent-text: #8dbcff;
-    --accent-glow: rgba(99, 161, 255, 0.3);
-    --danger: #ff8f85;
-    --ok: #5ed592;
-    --warn: #f0b45a;
-    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 34px rgba(0, 0, 0, 0.45);
-    --board-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 8px 26px rgba(0, 0, 0, 0.4);
+    --bg: #141311;
+    --bg-focus: #0e0d0c;
+    --surface: rgba(30, 28, 25, 0.85);
+    --solid: #1e1c19;
+    --sunken: rgba(255, 255, 255, 0.06);
+    --ink: #eee9e2;
+    --ink-2: #a8a196;
+    --line: #2e2a26;
+    --accent: #9fe3c1;
+    --accent-ink: #141311;
+    --accent-soft: rgba(159, 227, 193, 0.16);
+    --accent-text: #9fe3c1;
+    --danger: #e8a598;
+    --ok: #9fe3c1;
+    --warn: #f2c38b;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 34px rgba(0, 0, 0, 0.4);
+    --board-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 8px 26px rgba(0, 0, 0, 0.35);
     --note-gray: #b3b9c6;
     --note-red: #ff9d95;
     --note-orange: #ffb868;
@@ -70,24 +67,23 @@
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #17181b;
-  --bg-focus: #0e0f11;
-  --surface: rgba(38, 40, 46, 0.8);
-  --solid: #25272d;
-  --sunken: rgba(255, 255, 255, 0.07);
-  --ink: #eef0f4;
-  --ink-2: #adb3be;
-  --line: rgba(255, 255, 255, 0.11);
-  --accent: #63a1ff;
-  --accent-ink: #06101f;
-  --accent-soft: rgba(99, 161, 255, 0.2);
-  --accent-text: #8dbcff;
-  --accent-glow: rgba(99, 161, 255, 0.3);
-  --danger: #ff8f85;
-  --ok: #5ed592;
-  --warn: #f0b45a;
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 34px rgba(0, 0, 0, 0.45);
-  --board-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 8px 26px rgba(0, 0, 0, 0.4);
+  --bg: #141311;
+  --bg-focus: #0e0d0c;
+  --surface: rgba(30, 28, 25, 0.85);
+  --solid: #1e1c19;
+  --sunken: rgba(255, 255, 255, 0.06);
+  --ink: #eee9e2;
+  --ink-2: #a8a196;
+  --line: #2e2a26;
+  --accent: #9fe3c1;
+  --accent-ink: #141311;
+  --accent-soft: rgba(159, 227, 193, 0.16);
+  --accent-text: #9fe3c1;
+  --danger: #e8a598;
+  --ok: #9fe3c1;
+  --warn: #f2c38b;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 34px rgba(0, 0, 0, 0.4);
+  --board-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 8px 26px rgba(0, 0, 0, 0.35);
   --note-gray: #b3b9c6;
   --note-red: #ff9d95;
   --note-orange: #ffb868;
@@ -192,7 +188,7 @@ body[data-view="focused"] .kc-frame.kc-focus-target iframe:not(.kc-frame-pending
   .kc-board-ui:hover .kc-shield { box-shadow: 0 0 0 1px var(--accent); }
 }
 .kc-board-ui.kc-selected .kc-shield {
-  box-shadow: 0 0 0 2px var(--accent), 0 0 0 6px var(--accent-soft), 0 10px 36px var(--accent-glow);
+  box-shadow: 0 0 0 2px var(--accent), 0 0 0 6px var(--accent-soft);
 }
 .kc-label {
   position: absolute;
