@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import type { PermissionRequest } from "@opencode/client/promise"
-import { permissionSubject, quietApproval } from "./approval"
+import { permissionSubject, quietApproval, waitingAction } from "./approval"
 
 const t = (key: string, params?: Record<string, string | number>) =>
   params ? `${key}:${Object.values(params).join(",")}` : key
@@ -89,5 +89,34 @@ describe("the Always label", () => {
     })
 
     expect(model.secondary?.label).toBe(`ui.approval.action.always:${"x".repeat(39)}…`)
+  })
+})
+
+describe("waitingAction (the board's Waiting card)", () => {
+  test("is the inline card's primary answer, given through the same decide", () => {
+    const board: string[] = []
+    const inline: string[] = []
+
+    const action = waitingAction({ request: request(), t, decide: (response) => board.push(response) })
+    const card = quietApproval({ request: request(), t, decide: (response) => inline.push(response) })
+
+    expect(action?.label).toBe(card.primary.label)
+
+    action?.onSelect()
+    card.primary.onSelect?.()
+    expect(board).toEqual(["once"])
+    expect(board).toEqual(inline)
+  })
+
+  test.each([
+    ["leaving the sandbox", { action: "sandbox.escape" }, "ui.approval.action.runOutside"],
+    ["a risky action", { message: "[molly-sandbox] writes outside the worktree" }, "ui.permission.allowOnce"],
+  ])("%s keeps its variant's label and answers once", (_, patch, label) => {
+    const calls: string[] = []
+    const action = waitingAction({ request: request(patch), t, decide: (response) => calls.push(response) })
+
+    expect(action?.label).toBe(label)
+    action?.onSelect()
+    expect(calls).toEqual(["once"])
   })
 })

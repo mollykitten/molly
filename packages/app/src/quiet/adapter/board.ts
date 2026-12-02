@@ -5,7 +5,7 @@ import { useAutomationSource } from "@/automations/source"
 import { triggerLabel } from "@/automations/format"
 import { sessionBusy } from "@/shell/layout/project-avatar-state"
 import { inboxInWorktree, inboxWaiting, type InboxEntry, type SessionInbox } from "@/shell/titlebar/inbox-model"
-import { quietApproval, permissionSubject } from "./approval"
+import { permissionSubject, waitingAction } from "./approval"
 import { boardAutomation, type AutomationFacts } from "./automation-map"
 import {
   buildColumns,
@@ -145,9 +145,7 @@ export function createQuietBoard(deps: { inbox: SessionInbox; store: BoardStore;
 
     if (!request) return undefined
 
-    const answer = quietApproval({ request, t: translate, decide: (decision) => deps.inbox.decide(entry, decision) }).primary
-
-    return answer.onSelect ? { label: answer.label, onSelect: answer.onSelect } : undefined
+    return waitingAction({ request, t: translate, decide: (decision) => deps.inbox.decide(entry, decision) })
   }
 
   const built = createMemo(() =>
