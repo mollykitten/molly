@@ -32,7 +32,7 @@ export function QuietBench(props: BenchProps) {
   }
 
   return (
-    <>
+    <div class="qs-page" data-page="bench">
       <div class="qs-bench-head" data-quiet="intro">
         <div class="qs-intro">
           <h1>{t("quiet.bench.title")}</h1>
@@ -132,7 +132,7 @@ export function QuietBench(props: BenchProps) {
           )}
         </Show>
       </section>
-    </>
+    </div>
   )
 }
 

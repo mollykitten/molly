@@ -1,4 +1,5 @@
-import { Match, Show, Switch } from "solid-js"
+import { Match, onCleanup, onMount, Show, Switch } from "solid-js"
+import { useDialog } from "@opencode/ui/context/dialog"
 import { useLanguage } from "@/runtime/i18n/language"
 import { PluginSettingsSections } from "@/runtime/plugin/settings-page-view"
 import { useSettingsSurface } from "@/settings/surface"
@@ -25,7 +26,24 @@ export function QuietSettingsScreen() {
   const language = useLanguage()
   const surface = useSettingsSurface()
 
+  const dialog = useDialog()
+
   const page = () => quietSettingsPage(surface.view()) ?? "appearance"
+
+  // Escape leaves Settings, as it does upstream, wherever focus is (the screen has no focus root of its own).
+  onMount(() => {
+    const leave = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || dialog.active) return
+      // A control with its own use for Escape (the class mode editor, the project list) handles it first.
+      if (event.target instanceof Element && event.target.closest("[role='listbox'], .qs-cell-edit")) return
+
+      event.preventDefault()
+      surface.close()
+    }
+
+    document.addEventListener("keydown", leave)
+    onCleanup(() => document.removeEventListener("keydown", leave))
+  })
 
   useQuietScreen(() => "settings")
   useQuietSettings(page, () => quietSettingsNav(page(), (key) => language.t(`quiet.settings.nav.${key}`)))

@@ -239,28 +239,15 @@
   padding: 20px 32px 40px;
 }
 
-/* Safety and Bench stack their blocks in the page itself: a column with the artboards' gaps and padding. */
+/* Safety and Bench draw their own column (`.qs-page`, settings.css) inside `main`: the route wraps the page in a box of
+ * its own, so the column cannot be `main` itself. `main` keeps the artboards' width limit and no padding. */
 .q-root[data-screen="settings"][data-page="safety"] .q-main,
 .q-root[data-screen="settings"][data-page="bench"] .q-main {
-  display: flex;
-  flex-direction: column;
-  padding: 12px 28px 40px;
-  gap: 36px;
+  padding: 0;
 }
 
 .q-root[data-screen="settings"][data-page="safety"] .q-main {
   max-width: 980px;
-}
-
-/* In a window shorter than the page the column scrolls; its blocks keep their height instead of squeezing each other. */
-.q-root[data-screen="settings"][data-page="safety"] .q-main > *,
-.q-root[data-screen="settings"][data-page="bench"] .q-main > * {
-  flex-shrink: 0;
-}
-
-.q-root[data-screen="settings"][data-page="bench"] .q-main {
-  padding-bottom: 32px;
-  gap: 30px;
 }
 
 /* navigation */

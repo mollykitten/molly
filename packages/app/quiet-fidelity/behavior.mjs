@@ -95,7 +95,7 @@ const open = async (id, theme = "dark") => {
   await page.setViewportSize({ width: 1440, height: 800 })
   await page.waitForTimeout(300)
   const squeezed = await page.evaluate(() =>
-    [...document.querySelectorAll('[data-quiet="main"] > *')].filter((el) => el.scrollHeight - el.clientHeight > 1).length,
+    [...document.querySelectorAll('[data-quiet="main"] .qs-page > *')].filter((el) => el.scrollHeight - el.clientHeight > 1).length,
   )
   expect(squeezed === 0, `16: no block is squeezed in an 800px window (${squeezed} are)`)
 }

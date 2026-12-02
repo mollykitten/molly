@@ -60,7 +60,7 @@ export function QuietSafety(props: SafetyProps) {
       : t("quiet.safety.reviewers.none")
 
   return (
-    <>
+    <div class="qs-page" data-page="safety">
       <div class="qs-intro" data-quiet="intro">
         <h1>{t("quiet.safety.title")}</h1>
         <div>{t("quiet.safety.description")}</div>
@@ -359,7 +359,7 @@ export function QuietSafety(props: SafetyProps) {
           {t("quiet.safety.verify.changeNote")}
         </Notice>
       </section>
-    </>
+    </div>
   )
 }
 

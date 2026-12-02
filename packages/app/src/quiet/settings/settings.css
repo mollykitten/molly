@@ -1,6 +1,27 @@
 /* Settings, Safety (16) and Bench (15): every number taken from the artboards' markup (QuietSafety.dc.html,
  * QuietBench.dc.html). The pages render straight into the shell's `main`, which stacks them (shell.css). */
 
+/* The page's column: the artboards' padding and the gap between blocks. It keeps its height in a window shorter than the
+ * page (the column scrolls), whatever box the route puts around it. */
+.q-root .qs-page {
+  flex: none;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 36px;
+  width: 100%;
+  padding: 12px 28px 40px;
+}
+
+.q-root .qs-page[data-page="bench"] {
+  gap: 30px;
+  padding-bottom: 32px;
+}
+
+.q-root .qs-page > * {
+  flex: none;
+}
+
 .q-root .qs-intro {
   display: flex;
   flex-direction: column;
