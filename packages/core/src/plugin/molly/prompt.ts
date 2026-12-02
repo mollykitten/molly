@@ -21,6 +21,9 @@ import TOOLS from "./prompts/tools.md" with { type: "text" }
  * `MOLLY_PROMPT=0` switches the whole plugin off and gives the stock prompts back, without a rebuild.
  */
 
+/** The three texts as compiled in, for tests and for anything that wants to show them. */
+export const texts = { base: BASE, tools: TOOLS, compaction: COMPACTION } as const
+
 /** The switch the user's earlier plugin had, kept with the same name and value. */
 export const enabled = (env: Record<string, string | undefined>) => env.MOLLY_PROMPT !== "0"
 

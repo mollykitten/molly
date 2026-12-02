@@ -26,9 +26,8 @@ import { Model } from "@opencode/schema/model"
 import { Effect } from "effect"
 import { testEffect } from "../../lib/effect"
 import { PluginTestLayer } from "../fixture"
-import BASE from "../../../src/plugin/molly/prompts/base.md" with { type: "text" }
-import COMPACTION from "../../../src/plugin/molly/prompts/compaction.md" with { type: "text" }
-import TOOLS from "../../../src/plugin/molly/prompts/tools.md" with { type: "text" }
+
+const { base: BASE, compaction: COMPACTION, tools: TOOLS } = MollyPromptPlugin.texts
 
 const it = testEffect(PluginTestLayer)
 const stock = SessionSystemPrompt.make([])
