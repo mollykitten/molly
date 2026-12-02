@@ -71,10 +71,11 @@ export const start = Effect.fnUntraced(function* (
     { command: action.command, cwd: directory, shell: program, metadata: { sessionID: owner.id } },
     (input) =>
       Effect.sync(() => {
-        // Hooks can set the environment, but the stored command and its working directory are fixed.
+        // Hooks can set the environment, but the stored command and its working directory are fixed. The shell is not
+        // reset: it already is `program` unless a hook changed it, and molly's sandbox changes it on purpose (its
+        // wrapper runs the same program under Seatbelt), so resetting it here would run every automation unsandboxed.
         input.command = action.command
         input.cwd = directory
-        input.shell = program
         input.timeout = 0
       }),
   )

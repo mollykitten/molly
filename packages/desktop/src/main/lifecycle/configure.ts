@@ -7,6 +7,7 @@ import { app } from "electron"
 import { debugBuild, memoryLogInterval } from "@opencode/gui-plugins/debug/options"
 import { APP_ID, APP_NAME, APP_USER_MODEL_ID, CHANNEL } from "../constants"
 import { debuggingSwitches } from "../diagnostics/options"
+import { applyMollyServiceEnv } from "../molly-isolation"
 import { applySmoothScrolling } from "../native/smooth-scrolling"
 
 const testOnboarding = process.env.OPENCODE_TEST_ONBOARDING === "1"
@@ -58,6 +59,9 @@ export function configureApplication() {
   if (customUserData) {
     app.setPath("sessionData", path.join(customUserData, "session"))
   }
+
+  // The server's own directories live inside userData, so they follow it. This is Molly's, not upstream's.
+  applyMollyServiceEnv()
 
   // Reads the settings store, so it runs once userData is set.
   applySmoothScrolling()

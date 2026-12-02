@@ -22,15 +22,18 @@ It is a plugin: `packages/plugins/molly-sandbox`. It does not edit `packages/cor
 
 ## Enabling it
 
-The plugin is not bundled. Load it by path (or Git URL) in the user-level config:
+In molly the plugin is **built in** and always on: `packages/core/src/plugin/internal.ts` registers it last in the
+`post` list (through `fromPromise`, since it is written against the Promise plugin API), so repository and SDK plugins
+and config have no say after it. It is in `guarded`: plugin `remove` operations from config skip it, and a plugin that
+reuses the ID `molly.sandbox` does not replace it (the supervisor keeps the built-in and logs a warning). Only the
+user's own `$MOLLY_HOME/sandbox/config.json` can turn it off (`mode: "off"`, for everyone or per agent), and then it
+says so: a warning at start and one line per agent in `decisions.jsonl` (`kind: "sandbox"`, `effect: "off"`).
 
-```jsonc
-// ~/.config/opencode/opencode.json
-{ "plugins": ["/path/to/molly/packages/plugins/molly-sandbox"] }
-```
-
-Then write `$MOLLY_HOME/sandbox/config.json` (all fields optional, see below). With no file it runs with the defaults:
-mode `ask`, network on.
+Write `$MOLLY_HOME/sandbox/config.json` (all fields optional, see below). With no file it runs with the defaults:
+mode `ask`, network on. A server that is not molly's (an OpenCode build without this registration) can still load the
+plugin by path from the user-level config: `{ "plugins": ["/path/to/molly/packages/plugins/molly-sandbox"] }`; a path
+load needs `@opencode/plugin` to resolve from the plugin's directory, which a compiled binary can't do outside a
+checkout, which is why molly builds it in.
 
 ## How the sandbox is applied
 
@@ -59,7 +62,7 @@ write-protected inside the sandbox, as are the worktree's `.opencode/`, `opencod
 |---|---|
 | Write | the session worktree, the temp dirs, `caches`, `writable`, and the git directories a linked worktree needs |
 | Not write | everything else, plus every `denyRead` path (a path nobody may read is not one a command may write), plus `$MOLLY_HOME/sandbox`, `<worktree>/.opencode`, `opencode.json(c)`, and git's attack surface: every `.git` entry (file or directory) in the worktree at any depth can't be **created, written, renamed or replaced**; `config`, `config.worktree` and `hooks` of every `.git`, of the shared git directory, of sibling worktrees (`<common>/worktrees/*`) and of submodules (`<common>/modules/**`) can't be written; the worktree root, `<common>/worktrees` and `<common>/modules` can't be renamed away or have an entry renamed in; plus `denyWrite` (default: `~/.bun/bin`, `~/go/bin`, `~/.pub-cache/bin`, gradle init scripts: executables on `PATH` inside the writable caches). **Not covered:** a repository built elsewhere (in `/tmp`) and moved into the worktree as a whole directory keeps its own `.git/config`, because Seatbelt sees the rename of the directory, not its contents (see Known gaps) |
-| Read | everything except `denyRead`, which includes the harness's own secrets (`opencode.db*` and `auth.json` in the data dir, all of `~/.local/state/opencode`: the service password and the process daemon's token, `~/.config/opencode/opencode.json`) and `$MOLLY_HOME/sandbox`. Worktrees and shell output under the data dir stay readable |
+| Read | everything except `denyRead`, which includes the harness's own secrets, for both the `opencode` and the `molly` directory names (`OPENCODE_DIR_NAME`): the database (`opencode*.db` with `-wal` and `-shm`, whatever the channel's file name, and `OPENCODE_DB`) and `auth.json` in the data dir, all of the state directory (`~/.local/state/molly`: the service registration with the password and the process daemon's token), and `service*.json`, `secrets` and `opencode.json(c)` in the config directory and `$MOLLY_HOME/sandbox`. Worktrees and shell output under the data dir stay readable |
 | Network | on unless `network: false`; `network: false` also blocks loopback |
 | Not connect | Docker sockets, `SSH_AUTH_SOCK`, any unix socket under a `denyRead` directory (gpg-agent, ssh agents), Secretive, 1Password, and the keychain Mach service (`securityd`) |
 | Environment | `scrubEnv` names are removed (default: `OPENCODE_SERVER_*`, AWS secrets, kitten token, `*_API_KEY`, `*_TOKEN`, `*_SECRET`, `*_PASSWORD`; a tool that needs one, such as `gh` with `GITHUB_TOKEN`, needs it taken off the list or run through `sandbox_escape`) |
@@ -82,6 +85,16 @@ result so the model adapts instead of retrying blindly:
 `on` is for agents with no human to answer: the classifier turns every `ask` into a `deny` that carries its reason,
 instead of the core's reasonless "nobody is present" message.
 
+**Defaults per agent in molly 0.1.** The one place is `DEFAULT_AGENT_MODES` in `packages/plugins/molly-sandbox/src/config.ts`:
+
+| agent | mode | what the user sees |
+|---|---|---|
+| `molly` (the brain a person talks to), `build` | `ask` | a blocked command can be allowed once: `sandbox_escape` raises the approval card ("Allow once") |
+| `scout`, `researcher`, `implementer`, `verifier`, `code-reviewer`, `advisor`, and the upstream subagents `general`, `explore` | `on` | no escape and no card; the command fails with the sandbox's own message and the tool result says "This agent has no escape" |
+| any other agent, and commands that can't be attributed to one (the user's own `!command`) | top-level `mode`, `ask` unless set | as above |
+
+The classifier is on for everyone. Precedence, highest first: the user's `agents.<id>.mode`, a top-level `mode` the user wrote (it then covers the table too), the table, `ask`. All of it in the user's `$MOLLY_HOME/sandbox/config.json`; project config has no say. An executor that runs under an agent ID of its own (an agent from a config or agent file) is not in the table: list it under `agents` with `"mode": "on"`, or set a top-level `"mode": "on"` for a server that only runs unattended work.
+
 **Escape (`ask` mode).** The `sandbox_escape` tool asks the user, through the normal permission prompt, to let one exact
 command run once without the sandbox. If approved, the next identical command from the same session runs unsandboxed,
 once, within 10 minutes. The classifier still judges that command: an escape lifts the sandbox, not the rules.
@@ -102,7 +115,8 @@ once, within 10 minutes. The classifier still judges that command: an escape lif
   "denyRead": [],                      // ADDED to the defaults below (the engine also denies all of $MOLLY_HOME):
                                        // ~/.ssh ~/.aws ~/.gnupg ~/.netrc ~/.kube ~/.docker/config.json
                                        // ~/.config/{gh,gcloud,kitten/token,opencode/secrets,opencode/opencode.json(c),git/credentials}
-                                       // ~/.local/share/opencode/{opencode.db,-wal,-shm,auth.json,storage,log} ~/.local/state/opencode
+                                       // ~/.local/share/opencode/{opencode.db,-wal,-shm,auth.json,storage,log} ~/.local/state/opencode (and the same under `molly`,
+                                       // plus service*.json in the config directory and the channel-named database files)
                                        // ~/.molly/sandbox ~/.npmrc ~/.git-credentials ~/.pypirc ~/.cargo/credentials(.toml)
                                        // ~/.vault-token ~/.azure ~/.terraform.d ~/.zsh_history ~/.bash_history
                                        // ~/.claude.json ~/.claude/{.credentials.json,history.jsonl,projects}
@@ -228,10 +242,10 @@ uses them when present: a command is matched to its own session, and `local: fal
 text and `remoteMachines`. A `shell` result hook (exit code and output) would also replace the error-text matching used to
 explain a blocked command; that is not part of this change.
 
-Making the plugin **built in and guarded** (so repo config can't remove it, see `guarded` in
-`packages/core/src/plugin/internal.ts`) needs a core edit and conflicts with `packages/plugins/README.md`, which says
-official plugins are not bundled. Until that is decided, a project config that drops the plugin turns the sandbox off
-for that project.
+The plugin is **built in and guarded** in molly (see "Enabling it"). The core edits are small: the registration and the
+`guarded` entry in `packages/core/src/plugin/internal.ts`, the duplicate-ID rule in `plugin/supervisor.ts`, and the
+automation shell action in `automation/shell.ts`, which used to reset the shell after the hooks and so ran every
+automation outside the sandbox.
 
 ## Known gaps
 
@@ -293,9 +307,10 @@ What the sandbox does **not** stop. Read this before trusting it with an agent.
   are protected, and the classifier asks before the `edit` tool touches those names anywhere.
 - **`sandbox_escape` approves a command's text, not what it runs.** An approved `./deploy.sh` or `make` can be rewritten
   before it runs, because writing in the worktree is allowed. Approve only commands whose effect you can read from the text.
-- **The plugin can be switched off from project config.** Until it is built in and guarded (see above), a project config
-  that drops it disables it for that project. The sandbox protects `.opencode` and `opencode.json(c)` in the worktree,
-  and the classifier asks before the `edit` tool touches them, but a parent directory's config is out of reach.
+- **Project configuration still runs outside the sandbox.** The plugin can't be switched off from project config, but
+  what a project config *starts* (local MCP servers, language servers, formatters, code of project plugins) is not a
+  shell command and is not wrapped. The sandbox protects `.opencode` and `opencode.json(c)` in the worktree, and the
+  classifier asks before the `edit` tool touches them, but a parent directory's config is out of reach.
 
 **Behaviour you will notice**
 

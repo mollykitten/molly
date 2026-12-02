@@ -108,7 +108,8 @@ export function parseDeepLink(value: string): DeepLink | undefined {
   if (!URL.canParse(value)) return
   const url = new URL(value)
 
-  if (url.protocol !== "opencode:") return
+  // Molly registers `molly://`; `opencode://` still parses so links built by upstream-derived code keep working.
+  if (url.protocol !== "molly:" && url.protocol !== "opencode:") return
 
   if (url.hostname === "session") return parseSessionLink(url)
   const directory = url.searchParams.get("directory")

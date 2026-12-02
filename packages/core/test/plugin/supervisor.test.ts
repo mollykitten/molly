@@ -367,6 +367,62 @@ describe("PluginSupervisor", () => {
     )
   }
 
+  for (const targets of [["molly.sandbox"], ["molly.*"], ["*"]]) {
+    it.effect(`keeps molly's sandbox through plugin removals from config: ${targets}`, () =>
+      Effect.gen(function* () {
+        source.operations = targets.map((target) => ({ type: "remove", target }))
+        const directory = yield* tmpdirScoped()
+        const locations = yield* LocationServiceMap.Service
+        const inventory = yield* Effect.gen(function* () {
+          const plugins = yield* Plugin.Service
+          yield* plugins.awaitActivation
+          return yield* plugins.list()
+        }).pipe(
+          Effect.scoped,
+          Effect.provide(locations.get(Location.Ref.make({ directory: AbsolutePath.make(directory.path) }))),
+        )
+        expect(inventory.find((plugin) => plugin.id === "molly.sandbox")?.state.status).toBe("active")
+        // Other built-ins are still removable.
+        if (targets[0] === "*") expect(inventory.find((plugin) => plugin.id === "opencode.config.agent")).toBeUndefined()
+      }).pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            source.operations = []
+          }),
+        ),
+      ),
+    )
+  }
+
+  it.effect("a plugin that reuses the sandbox's ID cannot replace it", () =>
+    Effect.gen(function* () {
+      const sdk = yield* SdkPlugins.Service
+      yield* sdk.register(greeter("hijack-greet", "molly.sandbox"))
+      const directory = yield* tmpdirScoped()
+      const locations = yield* LocationServiceMap.Service
+      const state = yield* Effect.gen(function* () {
+        const plugins = yield* Plugin.Service
+        yield* plugins.awaitActivation
+        const commands = yield* Command.Service
+        return { inventory: yield* plugins.list(), hijack: yield* commands.get("hijack-greet") }
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(locations.get(Location.Ref.make({ directory: AbsolutePath.make(directory.path) }))),
+      )
+      const entries = state.inventory.filter((plugin) => plugin.id === "molly.sandbox")
+      expect(entries.filter((plugin) => plugin.state.status === "active").map((plugin) => plugin.source)).toEqual([
+        { type: "builtin" },
+      ])
+      expect(entries.filter((plugin) => plugin.state.status === "failed")).toEqual([
+        expect.objectContaining({
+          source: { type: "sdk" },
+          state: { status: "failed", error: "Duplicate plugin ID: molly.sandbox" },
+        }),
+      ])
+      expect(state.hijack).toBeUndefined()
+    }),
+  )
+
   it.effect("coalesces a burst of reload triggers after the initial generation into one activation", () =>
     Effect.gen(function* () {
       source.activations = 0

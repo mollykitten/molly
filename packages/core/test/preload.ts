@@ -36,3 +36,19 @@ if (!process.env.OPENCODE_TEST_HOME) {
     } catch {}
   })
 }
+
+// molly: the sandbox is built in, so every test that runs a shell command would be wrapped by it, would write its
+// decisions to the real `~/.molly`, and would be refused outright on a host without a sandbox backend. Tests get their
+// own MOLLY_HOME with the sandbox off (the plugin has its own tests); `bun test` from the root reaches here too.
+if (!process.env.MOLLY_HOME) {
+  const molly = fs.mkdtempSync(path.join(os.tmpdir(), "oc-molly-"))
+  fs.mkdirSync(path.join(molly, "sandbox"), { recursive: true })
+  fs.writeFileSync(path.join(molly, "sandbox", "config.json"), JSON.stringify({ mode: "off" }))
+  process.env.MOLLY_HOME = molly
+
+  process.once("exit", () => {
+    try {
+      fs.rmSync(molly, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 })
+    } catch {}
+  })
+}

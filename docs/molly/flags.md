@@ -18,7 +18,7 @@ The set lives in one place: `packages/schema/src/config/molly-flags.ts`, with a 
 
 | Flag | Why |
 | --- | --- |
-| `project_overlay` | While molly is not rebranded it would read the installed OpenCode's `~/.config/opencode/project/<id>/`. Turn it on once molly has its own data directory. |
+| `project_overlay` | Reads a per-project overlay from the user's config directory. The packaged app now has its own (`~/.config/molly`), so it would not read an installed OpenCode's, but 0.1 keeps it off until the overlay itself is reviewed. |
 | `home_memory` | molly builds its own self-learning. Upstream's shared global memory workspace would compete with it. It stays off in releases and can still be turned on with `experimental.home_memory`. |
 
 Every other flag keeps upstream's default. That includes `opencode_api`, which is `localOnly` and stays unavailable in releases whatever the config says.

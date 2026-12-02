@@ -9,7 +9,16 @@ import { roots } from "#global-roots"
 import { Flock } from "./flock.js"
 import { makeGlobalNode } from "./effect/app-node.js"
 
-const app = "opencode"
+/**
+ * The directory name under the XDG roots. molly's packaged app sets `OPENCODE_DIR_NAME=molly` for itself and the server it
+ * starts, so the two keep their data, config, cache and registration in `molly` directories while the XDG variables
+ * stay the user's own (tools in a molly shell still find `gh` and git config). Anything that is not a plain name is
+ * ignored. `packages/client/src/service-probe.ts` reads the same variable.
+ */
+export const directoryName = (env: Record<string, string | undefined> = process.env) =>
+  env.OPENCODE_DIR_NAME && /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(env.OPENCODE_DIR_NAME) ? env.OPENCODE_DIR_NAME : "opencode"
+
+const app = directoryName()
 const { data, cache, config, state, tmp } = roots(app)
 
 const paths = {

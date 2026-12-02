@@ -28,6 +28,8 @@ export interface ClassifierConfig {
 
 export interface Config {
   mode: Mode
+  /** Whether the user's file set a top-level `mode`. Then it also covers agents that have a built-in default below. */
+  modeExplicit: boolean
   network: boolean
   /**
    * Names of registered remote machines (`name:/path` working directories). Their commands run elsewhere and are not
@@ -49,6 +51,29 @@ export interface Config {
   scrubEnv: string[]
   agents: Record<string, AgentConfig>
   classifier: ClassifierConfig
+}
+
+/**
+ * The built-in mode per agent, the one place for molly's defaults. The brain a person talks to (`molly`, and `build`
+ * while it is selectable) runs in `ask`: a blocked command can be allowed once by the user through the approval card.
+ * Every role subagent and the upstream subagents run in `on`: nobody is there to answer, so there is no escape and the
+ * command fails with the sandbox's own message. An agent that is not listed (a user's own, a worktree executor that
+ * runs under some other agent ID) and commands that can't be attributed follow the top-level mode, `ask` unless set.
+ *
+ * Overridden by the user's `$MOLLY_HOME/sandbox/config.json`: `agents.<id>.mode` wins over everything, and a top-level
+ * `mode` the user wrote wins over this table. Project config has no say.
+ */
+export const DEFAULT_AGENT_MODES: Readonly<Record<string, Mode>> = {
+  molly: "ask",
+  build: "ask",
+  scout: "on",
+  researcher: "on",
+  implementer: "on",
+  verifier: "on",
+  "code-reviewer": "on",
+  advisor: "on",
+  general: "on",
+  explore: "on",
 }
 
 export const DEFAULT_CACHES = [
@@ -114,6 +139,20 @@ export const DEFAULT_DENY_READ = [
   "~/.bash_history",
   "~/.local/share/opencode/storage",
   "~/.local/share/opencode/log",
+  // molly's own server directories (`OPENCODE_DIR_NAME=molly`): the same files, under their own name. The service
+  // registration holds the server password, so the config directory's `service.json` is on the list too.
+  "~/.local/share/molly/opencode.db",
+  "~/.local/share/molly/opencode.db-wal",
+  "~/.local/share/molly/opencode.db-shm",
+  "~/.local/share/molly/auth.json",
+  "~/.local/share/molly/storage",
+  "~/.local/share/molly/log",
+  "~/.local/state/molly",
+  "~/.config/molly/secrets",
+  "~/.config/molly/service.json",
+  "~/.config/molly/opencode.json",
+  "~/.config/molly/opencode.jsonc",
+  "~/.config/opencode/service.json",
   "~/Library/Keychains",
   "/Library/Keychains",
   // Browser profiles: cookies, saved logins and session tokens.
@@ -169,6 +208,7 @@ export const DEFAULT_SCRUB_ENV = [
 export function defaults(): Config {
   return {
     mode: "ask",
+    modeExplicit: false,
     network: true,
     allowKeychain: false,
     remoteMachines: [],
@@ -199,7 +239,10 @@ const mode = (value: unknown): Mode | undefined =>
 export function merge(input: unknown): Config {
   const config = defaults()
   if (!isRecord(input)) return config
-  if ("mode" in input) config.mode = mode(input.mode) ?? "on"
+  if ("mode" in input) {
+    config.mode = mode(input.mode) ?? "on"
+    config.modeExplicit = true
+  }
   if (typeof input.network === "boolean") config.network = input.network
   if (typeof input.allowKeychain === "boolean") config.allowKeychain = input.allowKeychain
   config.remoteMachines = (strings(input.remoteMachines) ?? []).filter((name) => name !== "local")
@@ -270,8 +313,9 @@ export interface Resolved {
 export function resolve(config: Config, agent: string | undefined, home: string): Resolved {
   const override = agent === undefined ? undefined : config.agents[agent]
   const expand = (list: string[]) => list.map((item) => expandHome(item, home))
+  const builtin = agent === undefined || config.modeExplicit ? undefined : DEFAULT_AGENT_MODES[agent]
   return {
-    mode: override?.mode ?? config.mode,
+    mode: override?.mode ?? builtin ?? config.mode,
     network: override?.network ?? config.network,
     writable: expand([...config.caches, ...config.writable, ...(override?.writable ?? [])]),
     denyRead: expand([...config.denyRead, ...(override?.denyRead ?? [])]),

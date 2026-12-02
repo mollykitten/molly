@@ -41,7 +41,11 @@ function fail(message: string) {
  * always resolve the same registration path.
  */
 export function fallback() {
-  return join(process.env["XDG_STATE_HOME"] || join(homedir(), ".local", "state"), "opencode", "service.json")
+  // `OPENCODE_DIR_NAME` names the directory under the XDG roots (molly's packaged app sets it); same rule as
+  // `directoryName()` in `packages/util/src/global.ts`, repeated here because this module imports nothing.
+  const name = /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(process.env["OPENCODE_DIR_NAME"] ?? "") ? process.env["OPENCODE_DIR_NAME"]! : "opencode"
+
+  return join(process.env["XDG_STATE_HOME"] || join(homedir(), ".local", "state"), name, "service.json")
 }
 
 /** Whether two registrations describe the same service instance. */
