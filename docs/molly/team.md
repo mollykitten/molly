@@ -16,6 +16,8 @@ Code: `packages/plugin-team` (server plugin `molly.team`), `packages/gui-plugins
 | `code-reviewer` | subagent | `standard` | read and read-only shell; any other shell command asks; no edits |
 | `advisor` | subagent | `advisor` | read and read-only shell; no edits |
 
+"Read-only shell" means a short allow list (`rg`, `grep`, `ls`, `wc`, `head`, `tail`, `find`, and read-only `git` commands) after which a few forms that write or run something are denied: any redirect (`>`, `>>`), `find -delete/-exec/-fprint`, `git --output`, `rg --pre`. The shell tool settles each command of a chained line separately, so `rg x; rm -rf y` and `rg x | tee f` are stopped by the second command. The reviewer asks instead of denying on a redirect. The verifier's shell is not restricted beyond asking for commit, push and `rm -rf`, so it can write files through the shell even though it has no edit tool.
+
 Only `molly` may call `subagent` or `question`; every role has both denied. Roles run one level below the brain (`experimental.subagent_depth` defaults to 1). A role's `description` (see `packages/plugin-team/src/roles.ts`) is what the brain reads in the `subagent` tool's list of available agents, so it is the routing rule.
 
 A role's prompt is added to the base prompt (the agent `instructions` field), never substituted for it. The harness rules about `<background-result>` and `<system-update>` therefore stay intact for every agent, the brain included. If you replace a role's prompt with `system` in config, those rules are yours to copy.
@@ -108,7 +110,7 @@ Not verified visually: the section type-checks, lints (`bun run lint:changed`) a
 ## Tests
 
 - `packages/plugin-team/src`: report contract parsing, model slots, role definitions, Team state building (`bun test` in the package).
-- `packages/core/test/plugin/team.test.ts`: real agent and config plugins resolve the roles; config loading and overrides; permission enforcement per role (rules, and that the model is never shown an edit tool); a scripted session with a mock model in which the brain starts `scout` and `implementer` in one step, both run at the same time, and the Team data shows both with their verdicts, tokens and cost; an advisor call. No paid models.
+- `packages/core/test/plugin/team.test.ts`: real agent and config plugins resolve the roles; config loading and overrides; permission enforcement per role (rules, and that the model is never shown an edit tool); a scripted session with a mock model in which the brain starts `scout` and `implementer` in one step, the test holds the model so both roles are in flight at once, reads the Team data mid-run (both `running`), releases, and reads it again (both `done`, with verdicts, tokens and cost); an advisor call; slot defaults, a config model and the inherited model reaching the spawned child. No paid models.
 
 ## Limits and open decisions
 

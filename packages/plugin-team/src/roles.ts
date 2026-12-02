@@ -51,7 +51,24 @@ export const readOnlyShell = [
 
 const safeShell = readOnlyShell.map((pattern) => rule("shell", "allow", pattern))
 // `find` can write or run commands; the rest of the read-only list cannot.
-const findGuards = [rule("shell", "deny", "find * -delete*"), rule("shell", "deny", "find * -exec*"), rule("shell", "deny", "find * -ok*")]
+/**
+ * Read-only shell commands that still write or run something: a redirect, `find -delete`/`-exec`/`-fprint`, `git --output`,
+ * `rg --pre`. Each shell command and each redirect reaches the rules as separate resources (`rg x > f` is one resource),
+ * so these come after the allow list: the last match wins. A redirect is denied, or asks, per role.
+ */
+const shellGuards = (redirect: Effect) => [
+  rule("shell", "deny", "find* -delete*"),
+  rule("shell", "deny", "find* -exec*"),
+  rule("shell", "deny", "find* -ok*"),
+  rule("shell", "deny", "find* -fprint*"),
+  rule("shell", "deny", "find* -fls*"),
+  rule("shell", "deny", "rg* --pre*"),
+  rule("shell", "deny", "rg* --hostname-bin*"),
+  rule("shell", "deny", "git* --output*"),
+  rule("shell", "deny", "git grep* -O*"),
+  rule("shell", "deny", "git grep* --open-files-in-pager*"),
+  rule("shell", redirect, "*>*"),
+]
 const envFiles = [
   rule("read", "ask", "*.env"),
   rule("read", "ask", "*.env.*"),
@@ -101,7 +118,7 @@ export const scout: Role = {
     rule("external_directory", "allow"),
     ...reading,
     ...safeShell,
-    ...findGuards,
+    ...shellGuards("deny"),
   ],
 }
 
@@ -125,7 +142,7 @@ export const researcher: Role = {
     rule("websearch", "allow"),
     rule("shell", "ask"),
     ...safeShell,
-    ...findGuards,
+    ...shellGuards("deny"),
     rule("shell", "allow", "gh pr view *"),
     rule("shell", "allow", "gh pr diff *"),
     rule("shell", "allow", "gh pr checks *"),
@@ -191,7 +208,7 @@ export const reviewer: Role = {
     // Static analysis is allowed to run, but it is the shell: anything beyond the read-only list asks.
     rule("shell", "ask"),
     ...safeShell,
-    ...findGuards,
+    ...shellGuards("ask"),
   ],
 }
 
@@ -210,7 +227,7 @@ export const advisor: Role = {
     rule("external_directory", "allow"),
     ...reading,
     ...safeShell,
-    ...findGuards,
+    ...shellGuards("deny"),
   ],
 }
 
