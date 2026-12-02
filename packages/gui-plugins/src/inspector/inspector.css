@@ -1,0 +1,77 @@
+/* The session inspector, screen 07 of the Quiet mockups: one panel of plain sections. */
+[data-component="quiet-inspector"] {
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+  box-sizing: border-box;
+  min-height: 100%;
+  padding: 22px 20px;
+  font-size: 14px;
+  color: var(--v2-text-text-base);
+
+  h3 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+}
+
+[data-slot="inspector-section"] {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+[data-slot="inspector-head"] {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+
+  button {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--v2-text-text-accent);
+    font-size: 13px;
+    cursor: pointer;
+  }
+}
+
+[data-slot="inspector-row"] {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+[data-slot="inspector-file"] {
+  font-family: var(--v2-font-family-code, var(--font-family-mono));
+  font-size: 12.5px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--v2-quiet-text-2, var(--v2-text-text-base));
+}
+
+[data-slot="inspector-counts"] {
+  font-family: var(--v2-font-family-code, var(--font-family-mono));
+  font-size: 12.5px;
+  white-space: nowrap;
+
+  [data-kind="add"] {
+    color: var(--v2-text-text-accent);
+  }
+
+  [data-kind="del"] {
+    color: var(--v2-quiet-del, var(--v2-state-fg-danger));
+  }
+}
+
+[data-slot="inspector-muted"] {
+  color: var(--v2-text-text-muted);
+}
+
+[data-slot="inspector-state"] {
+  color: var(--v2-text-text-accent);
+}
