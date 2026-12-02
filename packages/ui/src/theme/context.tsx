@@ -110,6 +110,7 @@ const names = new Map(
     oxocarbon: "Oxocarbon",
     palenight: "Palenight",
     poimandres: "Poimandres",
+    quiet: "Quiet",
     rosepine: "Rose Pine",
     sakura: "Sakura",
     shadesofpurple: "Shades of Purple",
