@@ -24,15 +24,20 @@ export class Service extends Context.Service<Service, Interface>()("@opencode/Fl
 
 export const Overrides = FlagResolve.Overrides
 
+/** molly: the flags that default to on in every build. See `MollyFlags`. */
+export const Defaults = FlagResolve.Defaults
+
 export const resolve = FlagResolve.resolve
 
 const make = Effect.fnUntraced(function* (updates: Stream.Stream<unknown>) {
   const app = yield* App.Service
   const config = yield* Config.Service
   const overrides = yield* Overrides
+  const defaultOn = yield* FlagResolve.Defaults
   const changes = yield* PubSub.unbounded<ReadonlySet<Key>>()
   yield* Effect.addFinalizer(() => PubSub.shutdown(changes))
-  const resolveEntries = (entries: readonly Entry[]) => resolve({ entries, channel: app.channel, overrides })
+  const resolveEntries = (entries: readonly Entry[]) =>
+    resolve({ entries, channel: app.channel, overrides, ...(defaultOn ? { defaultOn } : {}) })
   let current = resolveEntries(yield* config.entries())
   const refresh = Effect.gen(function* () {
     const next = resolveEntries(yield* config.entries())

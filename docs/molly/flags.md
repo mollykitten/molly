@@ -1,0 +1,64 @@
+# Experimental flags in molly
+
+Upstream turns experimental flags on in local and dev builds and leaves them off in releases (apart from `optInOnly` flags, which always need an explicit opt-in). A packaged molly would have none of them, so molly turns a chosen set on in every build.
+
+The set lives in one place: `packages/schema/src/config/molly-flags.ts`, with a comment per flag. It is wired in by `FlagResolve.Defaults` in `packages/core/src/flag/resolve.ts`.
+
+## On by default in every build
+
+| Flag | What it gives |
+| --- | --- |
+| `sqlite_fts` | Full-text search over past sessions, and the session search and read tools. |
+| `full_codemode` | Code Mode: one script calls several tools instead of one call per step. |
+| `codemode_agents` | `agent()` and `llm()` inside Code Mode scripts, for fan-out to subagents. Needs `full_codemode`. |
+| `compaction_jobs` | Subagents and running background jobs are listed in compaction checkpoints. |
+| `artifacts` | Artifacts the agent produces for the user. |
+
+## Left to upstream's default
+
+| Flag | Why |
+| --- | --- |
+| `project_overlay` | While molly is not rebranded it would read the installed OpenCode's `~/.config/opencode/project/<id>/`. Turn it on once molly has its own data directory. |
+| `home_memory` | molly builds its own self-learning. Upstream's shared global memory workspace would compete with it. It stays off in releases and can still be turned on with `experimental.home_memory`. |
+
+Every other flag keeps upstream's default. That includes `opencode_api`, which is `localOnly` and stays unavailable in releases whatever the config says.
+
+## Not flags
+
+- **`goal`**: the goal loop (`/goal`) is always registered. There is nothing to enable.
+- **`automation`**: automations are on unless the top-level `automations` setting is `false`. There is no `experimental.automation` key.
+
+## Precedence
+
+Highest first:
+
+1. `OPENCODE_FLAGS` (`key`, `-key`, `all`);
+2. `experimental.<key>` from the highest-priority config document that sets `experimental`, then `all_flags`;
+3. molly's defaults (the table above);
+4. upstream's default: on for `local` and `dev` channels, off otherwise, and off for `optInOnly` flags.
+
+So `experimental.sqlite_fts: false` or `OPENCODE_FLAGS=-sqlite_fts` still turns a molly default off. A user's own `experimental` block does not switch the rest of molly's set off, because molly's defaults sit below config rather than being a config document of their own.
+
+`all_flags: true` and `OPENCODE_FLAGS=all` are not used for this on purpose: they would also enable `home_memory`.
+
+The option descriptions in the config schema still say "defaults to on in local and dev builds and off in releases". For the flags in the table that is no longer true in molly. The schema text is left alone so the generated client and the Rust CLI do not need regenerating.
+
+## Escape hatch
+
+`MOLLY_FLAG_DEFAULTS=0` (or `false`, `off`, `no`) turns molly's defaults off and gives upstream's back. Upstream's own tests run with it set in `packages/core/script/test.ts`, because they assert the release defaults, so run them with `bun run test`, not a bare `bun test`, in `packages/core`. `experimental.all_flags: false` does not turn molly's defaults off: it only falls through.
+
+Two things worth knowing about the set: `full_codemode` is described upstream as work in progress, and `sqlite_fts` builds a full-text index of every session in the database in the background and keeps it after the flag is turned off.
+
+## Changing the set
+
+Edit `releaseDefaults` in `packages/schema/src/config/molly-flags.ts`, with a one-line reason. A test (`packages/core/test/plugin/molly/flags.test.ts`) checks that every key exists, none is opt-in or local-only, and `home_memory` stays out.
+
+## Checking a build
+
+The server logs the flags that are on at startup:
+
+```
+molly flags on: artifacts, codemode_agents, compaction_jobs, full_codemode, sqlite_fts
+```
+
+`GET /api/experimental/flag` reports only the flags clients adapt their UI to (today `full_codemode`).
