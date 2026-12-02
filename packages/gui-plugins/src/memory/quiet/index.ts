@@ -6,7 +6,7 @@ export { formatTokens, formatWhen, memoryFactKey, memoryModel, type MemoryAction
 
 export { QuietMemory, QuietMemoryHistory } from "./view"
 
-export { memoryText, type MemoryKey, type MemoryPluralKey, type MemoryText } from "./strings"
+export { memoryText, type MemoryKey, type MemoryPlainKey, type MemoryPluralKey, type MemoryText } from "./strings"
 
 export type {
   Badge,

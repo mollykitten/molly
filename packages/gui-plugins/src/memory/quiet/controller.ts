@@ -87,7 +87,8 @@ export function createMemoryController(input: {
   text: () => MemoryText
   now?: () => number
 }) {
-  const rpc = input.client.rpc(Learn.Definition)
+  // Read again on every call: a server that restarts or signs in again gets a new client.
+  const rpc = () => input.client.rpc(Learn.Definition)
   const call: CallOptions | undefined = input.directory ? { location: { directory: input.directory } } : undefined
 
   const [overview, setOverview] = createSignal<Learn.Overview>()
@@ -101,7 +102,7 @@ export function createMemoryController(input: {
     generation += 1
     const mine = generation
 
-    void rpc.overview({}, call).then(
+    void rpc().overview({}, call).then(
       (next) => {
         if (mine !== generation) return
         setOverview(next)
@@ -117,7 +118,7 @@ export function createMemoryController(input: {
   // A timer of its own: the debounce of the scheduler package does nothing outside a browser build, where the tests run.
   let pending: ReturnType<typeof setTimeout> | undefined
 
-  const stop = rpc.events.on("changed", () => {
+  const stop = rpc().events.on("changed", () => {
     clearTimeout(pending)
     pending = setTimeout(refresh, REFRESH_MS)
   })
@@ -161,7 +162,7 @@ export function createMemoryController(input: {
     decide: (id, decision) =>
       run(
         `card:${id}`,
-        () => rpc.decide({ id, decision }, call),
+        () => rpc().decide({ id, decision }, call),
         () => {
           if (ui.card?.id === id) setUi("card", undefined)
         },
@@ -179,7 +180,7 @@ export function createMemoryController(input: {
       // Saving changes the staged text and re-checks it; it does not approve.
       run(
         `card:${card.id}`,
-        () => rpc.edit({ id: card.id, content: card.value }, call),
+        () => rpc().edit({ id: card.id, content: card.value }, call),
         () => setUi("card", undefined),
       )
     },
@@ -188,7 +189,7 @@ export function createMemoryController(input: {
       setError(`skill:${name}`, undefined)
       setUi("skill", { name, mode })
 
-      void rpc.skill({ name }, call).then(
+      void rpc().skill({ name }, call).then(
         ({ content }) => {
           if (ui.skill?.name === name) setUi("skill", { name, mode, value: content })
         },
@@ -209,14 +210,14 @@ export function createMemoryController(input: {
 
       run(
         `skill:${skill.name}`,
-        () => rpc.saveSkill({ name: skill.name, content }, call),
+        () => rpc().saveSkill({ name: skill.name, content }, call),
         () => setUi("skill", undefined),
       )
     },
     closeSkill: () => setUi("skill", undefined),
-    flag: (name, flag, value) => run(`skill:${name}`, () => rpc.flag({ name, flag, value }, call)),
-    undo: (entry, place) => run(place, () => rpc.undo({ entry }, call)),
-    dismiss: (name) => run(`skill:${name}`, () => rpc.dismiss({ name }, call)),
+    flag: (name, flag, value) => run(`skill:${name}`, () => rpc().flag({ name, flag, value }, call)),
+    undo: (entry, place) => run(place, () => rpc().undo({ entry }, call)),
+    dismiss: (name) => run(`skill:${name}`, () => rpc().dismiss({ name }, call)),
     openFact: (key, text) => {
       setError(`fact:${key}`, undefined)
       setUi("fact", { key, value: text })
@@ -230,18 +231,18 @@ export function createMemoryController(input: {
       run(
         `fact:${edit.key}`,
         () =>
-          rpc.saveFact({ ...placeOf(fact), old: fact.text, text: edit.value }, call),
+          rpc().saveFact({ ...placeOf(fact), old: fact.text, text: edit.value }, call),
         () => setUi("fact", undefined),
       )
     },
     closeFact: () => setUi("fact", undefined),
     removeFact: (fact) =>
-      run(`fact:${memoryFactKey(fact)}`, () => rpc.removeFact({ ...placeOf(fact), text: fact.text }, call)),
+      run(`fact:${memoryFactKey(fact)}`, () => rpc().removeFact({ ...placeOf(fact), text: fact.text }, call)),
     snapshots: () => setUi("snapshots", (open) => !open),
     restore: (snapshot) =>
       run(
         "snapshots",
-        () => rpc.restore({ snapshot }, call),
+        () => rpc().restore({ snapshot }, call),
         () => setUi("snapshots", false),
       ),
     openSettings: (settings) => {
@@ -261,7 +262,7 @@ export function createMemoryController(input: {
       run(
         "settings",
         () =>
-          rpc.configure(
+          rpc().configure(
             { enabled: settings.enabled, auto: settings.auto, reviewModel: settings.model.trim(), dailyTokens },
             call,
           ),

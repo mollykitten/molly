@@ -115,9 +115,12 @@ type Plural<Key extends string> = Key extends `${infer Base}.other` ? (`${Base}.
 /** The base of every plural pair: what `plural` takes. */
 export type MemoryPluralKey = Plural<MemoryKey>
 
+/** The keys that are not half of a plural pair: what `t` takes. */
+export type MemoryPlainKey = Exclude<MemoryKey, `${MemoryPluralKey}.one` | `${MemoryPluralKey}.other`>
+
 /** The language the screen is written in: the window's `language.t` and `language.plural`, and its locale for dates and numbers. */
 export type MemoryText = {
-  t: (key: MemoryKey, params?: Record<string, string | number>) => string
+  t: (key: MemoryPlainKey, params?: Record<string, string | number>) => string
   plural: (key: MemoryPluralKey, count: number, params?: Record<string, string | number>) => string
   locale: string
 }

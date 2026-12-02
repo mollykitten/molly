@@ -284,6 +284,19 @@
   font-size: 13px;
 }
 
+/* Links keep the browser's underline, as in the mockup (the app resets it); the filters draw none. */
+.q-root .qm-links a,
+.q-root .qm-event a,
+.q-root .qm-settings > a,
+.q-root .qm-history-foot a {
+  text-decoration: underline;
+}
+
+.qm-event > a {
+  flex: 0 0 auto;
+  font-size: 13px;
+}
+
 .q-root a.qm-muted-link,
 .q-root a.qm-muted-link:hover {
   color: var(--muted);

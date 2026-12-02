@@ -1,5 +1,5 @@
 import type { Learn } from "@opencode/plugin-molly-learn/rpc"
-import type { MemoryKey, MemoryText } from "./strings"
+import type { MemoryPlainKey, MemoryText } from "./strings"
 import type { Badge, CardModel, Editor, FactModel, HistoryModel, Link, MemoryModel, SkillModel } from "./model"
 
 /** What the screen itself remembers between reads: the open tab and editors, and the last refusal of each action. */
@@ -116,7 +116,7 @@ function usageLine(skill: Learn.SkillRow, text: MemoryText) {
   return skill.project
 }
 
-const CARD_HEADING: Record<Learn.Pending["kind"], MemoryKey> = {
+const CARD_HEADING: Record<Learn.Pending["kind"], MemoryPlainKey> = {
   create: "quiet.memory.card.skill.create",
   patch: "quiet.memory.card.skill.patch",
   fact: "quiet.memory.card.fact",
@@ -167,7 +167,7 @@ function flagLink(skill: Learn.SkillRow, flag: "pinned" | "locked", input: Memor
   const labels = {
     pinned: ["quiet.memory.action.pin", "quiet.memory.action.unpin"],
     locked: ["quiet.memory.action.lock", "quiet.memory.action.unlock"],
-  } as const satisfies Record<typeof flag, readonly [MemoryKey, MemoryKey]>
+  } as const satisfies Record<typeof flag, readonly [MemoryPlainKey, MemoryPlainKey]>
 
   return { label: text.t(labels[flag][on ? 1 : 0]), muted: true, onSelect: () => actions.flag(skill.name, flag, !on) }
 }
@@ -281,7 +281,7 @@ function factRow(fact: Learn.FactRow, input: MemoryInput): FactModel {
   }
 }
 
-const SKILL_HISTORY: Record<Learn.HistoryRow["action"], MemoryKey> = {
+const SKILL_HISTORY: Record<Learn.HistoryRow["action"], MemoryPlainKey> = {
   create: "quiet.memory.history.skill.create",
   patch: "quiet.memory.history.skill.patch",
   delete: "quiet.memory.history.skill.delete",
@@ -293,7 +293,7 @@ const SKILL_HISTORY: Record<Learn.HistoryRow["action"], MemoryKey> = {
   unlock: "quiet.memory.history.skill.unlock",
 }
 
-const FACT_HISTORY: Partial<Record<Learn.HistoryRow["action"], MemoryKey>> = {
+const FACT_HISTORY: Partial<Record<Learn.HistoryRow["action"], MemoryPlainKey>> = {
   create: "quiet.memory.history.fact.create",
   patch: "quiet.memory.history.fact.patch",
   delete: "quiet.memory.history.fact.delete",
@@ -311,7 +311,7 @@ function historyRow(row: Learn.HistoryRow, input: MemoryInput): HistoryModel | u
   let action: Link | undefined
 
   if (row.mode !== "none") {
-    const label: MemoryKey = row.mode === "restore" ? "quiet.memory.action.restore" : "quiet.memory.action.rollBack"
+    const label: MemoryPlainKey = row.mode === "restore" ? "quiet.memory.action.restore" : "quiet.memory.action.rollBack"
     action = { label: text.t(label), onSelect: () => actions.undo(row.entry, place) }
   }
 
