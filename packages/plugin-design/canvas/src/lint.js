@@ -512,7 +512,7 @@ export function lintArtboard(source, { path = '', board } = {}) {
   for (const family of PLACEHOLDERS) {
     if (families.has(family)) {
       warn(families.get(family), `font family "${spelled.get(family)}" is a placeholder from the skeleton, not a font`,
-        'choose the faces (references/taste.md section 2) and put their real names in the font link and the styles');
+        'choose the faces (design_reference taste, section 2) and put their real names in the font link and the styles');
     }
   }
 
@@ -757,7 +757,7 @@ export function lintArtboard(source, { path = '', board } = {}) {
   const plain = (h) => h.family === null || PLAIN_FAMILIES.has(h.family);
   if (type.headings.length && type.headings.every(plain)) {
     warn(type.headings[0].line, 'headings use only a system or Inter stack — no expressive display face',
-      'set headings in a face chosen for the subject (a Google Fonts <link> in <head> or <helmet>): pick it from the matching group in references/taste.md section 2');
+      'set headings in a face chosen for the subject (a Google Fonts <link> in <head> or <helmet>): pick it from the matching group in the taste page (design_reference taste) section 2');
   }
 
   // --- sc-if used as if it had an else ---------------------------------------

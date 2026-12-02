@@ -94,7 +94,7 @@ test('repeat: the headline face of a recent canvas warns, with file, line and a 
   assert.equal(warning.file, 'Main.dc.html');
   assert.ok(warning.line > 1);
   assert.match(warning.message, /headline font "Prata" repeats one of your last 3 canvases/);
-  assert.match(warning.fix, /taste\.md section 2/);
+  assert.match(warning.fix, /design_reference taste, section 2/);
   const report = formatCheck(checkCanvas(root, { stateDir }));
   assert.ok(!report.includes(old), 'another canvas is never named');
   assert.match(report, /Keep it when revising an existing design.*say so$/m, 'the recipe is not cut off');

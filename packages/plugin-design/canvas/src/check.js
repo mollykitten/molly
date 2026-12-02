@@ -156,7 +156,7 @@ function repeatedFaces(root, canvas, checked, stateDir) {
         file,
         line: heading.line,
         message: `headline font "${name.slice(0, 60)}" repeats one of your last ${RECENT_CANVASES} canvases`,
-        fix: 'new design: pick another face for this subject (references/taste.md section 2) and change the font link too. Keep it when revising an existing design or when the user or a brand asked for it, and say so',
+        fix: 'new design: pick another face for this subject (design_reference taste, section 2) and change the font link too. Keep it when revising an existing design or when the user or a brand asked for it, and say so',
       });
       break;
     }
@@ -228,8 +228,8 @@ export function checkCanvas(root, { files, now = Date.now(), stateDir } = {}) {
       continue;
     }
     const format = validateArtboard(source, name);
-    for (const e of format.errors) push(errors, name, e, 'see references/format.md');
-    for (const w of format.warnings) push(warnings, name, w, 'see references/format.md');
+    for (const e of format.errors) push(errors, name, e, 'fix what the message names (the format page is not bundled yet; design_reference has the examples)');
+    for (const w of format.warnings) push(warnings, name, w, 'fix what the message names (the format page is not bundled yet; design_reference has the examples)');
     const lint = lintArtboard(source, { path: name, board: canvas?.boards?.[name] });
     for (const e of lint.errors) push(errors, name, e);
     for (const w of lint.warnings) push(warnings, name, w);
