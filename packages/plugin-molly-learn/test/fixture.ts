@@ -12,12 +12,13 @@ export async function temp() {
   return { dir, home, cleanup: () => rm(dir, { recursive: true, force: true }) }
 }
 
-export const create = (name = "release-notes") => ({
-  kind: "skill_create" as const,
+export const fields = (name = "release-notes") => ({
   name,
   description: "Write release notes in the user's format",
   body: "# Release notes\n\nUse one short bullet per change, newest first, no ticket numbers.",
 })
+
+export const create = (name = "release-notes") => ({ kind: "skill_create" as const, ...fields(name) })
 
 export const meta = {
   why: "The user corrected the format of release notes twice.",

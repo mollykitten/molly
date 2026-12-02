@@ -39,7 +39,7 @@ describe("Ledger", () => {
     await edit(home, "v3")
     const rolled = await Ledger.rollback(home, middle.id)
     expect(await read(home)).toBe("v1")
-    expect(Ledger.sha256((await read(home))!)).toBe(middle.before)
+    expect<string | null>(Ledger.sha256((await read(home))!)).toBe(middle.before)
     expect(rolled.action).toBe("rollback")
     expect(rolled.rollbackOf).toBe(middle.id)
     // The rollback is an entry like any other, so it can itself be undone.
