@@ -7,6 +7,7 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useGlobal } from "@/runtime/server/runtime"
 import { useSettingsSurface } from "@/settings/surface"
+import { whenAvailable } from "./retry"
 import type { BenchProps, BenchRunRow, DecisionRow, SafetyActions, SafetyProps } from "./model"
 
 /** The server the settings screen shows, its client, and the molly.settings RPC on it. */
@@ -30,6 +31,9 @@ const decodeFailure = Schema.decodeUnknownOption(Schema.Struct({ message: Schema
 /** What a failed call says: an RPC error or an Error carries `message`; anything else is shown as it is. */
 const messageOf = (failure: Parameters<typeof decodeFailure>[0]) =>
   Option.match(decodeFailure(failure), { onNone: () => String(failure), onSome: (value) => value.message })
+
+/** A resource's value, or nothing while it loads or after it failed: reading a failed resource would throw. */
+const settled = <T>(resource: { readonly error: unknown; (): T | undefined }) => (resource.error ? undefined : resource())
 
 const clock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
 
@@ -80,7 +84,7 @@ export function createSafetyData() {
 
       return client ? { client, where: directory() } : undefined
     },
-    (key) => key.client.safety({}, key.where ? { location: { directory: key.where } } : {}),
+    (key) => whenAvailable(() => key.client.safety({}, key.where ? { location: { directory: key.where } } : {})),
   )
 
   const [decisions, { refetch: reloadDecisions }] = createResource(
@@ -90,7 +94,7 @@ export function createSafetyData() {
       return client ? { client, filter: filter() } : undefined
     },
     async (key): Promise<DecisionRow[]> => {
-      const answer = await key.client.decisions({ filter: key.filter, limit: 50 })
+      const answer = await whenAvailable(() => key.client.decisions({ filter: key.filter, limit: 50 }))
 
       return answer.items.map((item, index) => ({
         key: `${item.time}-${index}`,
@@ -146,7 +150,7 @@ export function createSafetyData() {
     setFilter,
     setProject: setPicked,
     openFile: (file) => {
-      const current = safety()
+      const current = settled(safety)
       const where = directory()
 
       if (!current || !platform.openPath) return
@@ -165,10 +169,10 @@ export function createSafetyData() {
   // Getters, so the page reads the latest answer when it spreads this: one object, no remounting.
   const props: SafetyProps = {
     get safety() {
-      return safety()!
+      return settled(safety)!
     },
     get decisions() {
-      return decisions() ?? []
+      return settled(decisions) ?? []
     },
     get filter() {
       return filter()
@@ -193,8 +197,8 @@ export function createSafetyData() {
 
   return {
     props,
-    ready: () => !!safety(),
-    loading: () => safety.loading && !safety(),
+    ready: () => !!settled(safety),
+    loading: () => safety.loading && !settled(safety),
     failure: () => (safety.error ? messageOf(safety.error) : undefined),
     retry: () => void reload(),
   }
@@ -222,11 +226,11 @@ export function createBenchData() {
   const [a, setA] = createSignal<string>()
   const [b, setB] = createSignal<string>()
 
-  const [runs, { refetch }] = createResource(rpc, (client) => client.benchRuns({}))
+  const [runs, { refetch }] = createResource(rpc, (client) => whenAvailable(() => client.benchRuns({})))
 
   // Until the reader picks, A is the run before the newest and B the newest: the comparison people open this page for.
-  const pickedA = () => a() ?? runs()?.runs[1]?.id
-  const pickedB = () => b() ?? runs()?.runs[0]?.id
+  const pickedA = () => a() ?? settled(runs)?.runs[1]?.id
+  const pickedB = () => b() ?? settled(runs)?.runs[0]?.id
 
   const [compare] = createResource(
     () => {
@@ -238,7 +242,7 @@ export function createBenchData() {
     },
     async (key) => {
       try {
-        return { value: await key.client.benchCompare({ a: key.left, b: key.right }) }
+        return { value: await whenAvailable(() => key.client.benchCompare({ a: key.left, b: key.right })) }
       } catch (failure) {
         return { error: messageOf(failure) }
       }
@@ -246,7 +250,7 @@ export function createBenchData() {
   )
 
   const rows = (): BenchRunRow[] =>
-    (runs()?.runs ?? []).map((run) => ({
+    (settled(runs)?.runs ?? []).map((run) => ({
       id: run.id,
       label: run.label,
       model: run.model,
@@ -264,10 +268,10 @@ export function createBenchData() {
       return rows()
     },
     get dir() {
-      return runs()?.dir ?? ""
+      return settled(runs)?.dir ?? ""
     },
     get tasks() {
-      return Math.max(0, ...(runs()?.runs ?? []).map((run) => run.total))
+      return Math.max(0, ...(settled(runs)?.runs ?? []).map((run) => run.total))
     },
     get a() {
       return pickedA()
@@ -286,8 +290,8 @@ export function createBenchData() {
 
   return {
     props,
-    ready: () => !!runs(),
-    loading: () => runs.loading && !runs(),
+    ready: () => !!settled(runs),
+    loading: () => runs.loading && !settled(runs),
     failure: () => (runs.error ? messageOf(runs.error) : undefined),
     retry: () => void refetch(),
   }

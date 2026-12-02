@@ -34,6 +34,7 @@ export function QuietSettingsScreen() {
   onMount(() => {
     const leave = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented || dialog.active) return
+
       // A control with its own use for Escape (the class mode editor, the project list) handles it first.
       if (event.target instanceof Element && event.target.closest("[role='listbox'], .qs-cell-edit")) return
 
