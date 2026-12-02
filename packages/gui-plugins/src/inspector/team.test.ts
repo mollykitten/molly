@@ -39,7 +39,7 @@ describe("teamRows", () => {
     )
 
     expect(rows.map((row) => [row.role, row.name, row.word])).toEqual([
-      ["molly", "claude-opus-5-5", "done"],
+      ["molly", "claude-opus-5-5", "ready"],
       ["scout", "claude-haiku-5-5", "done"],
       ["advisor", "kimi-k3.1-pro", "notCalled"],
     ])

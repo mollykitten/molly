@@ -9,7 +9,7 @@ export type TeamRow = {
   readonly name: string
   readonly role: string
   readonly state: StateMarkName
-  readonly word: "working" | "waiting" | "done" | "notCalled" | "failed" | "unavailable"
+  readonly word: "working" | "waiting" | "done" | "notCalled" | "ready" | "failed" | "unavailable"
 }
 
 /** One change to the learned skills made today. `entry` is the ledger entry an undo rolls back. */
@@ -19,6 +19,7 @@ export type LearnedRow = {
   readonly summary: string
   readonly action: "create" | "patch" | "delete"
   readonly undoable: boolean
+  readonly undone: boolean
 }
 
 /**

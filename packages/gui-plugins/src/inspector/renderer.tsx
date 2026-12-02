@@ -223,6 +223,8 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
         },
         id: "inspector",
         pinned: true,
+        // With no other tab open the inspector is the one shown, not an empty file pane.
+        fallback: true,
         closable: false,
       },
     ],

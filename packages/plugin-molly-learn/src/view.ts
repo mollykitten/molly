@@ -71,6 +71,7 @@ export async function state(home: Home.Info, sessionID: string, now = Date.now()
             summary: summaries.get(entry.id) ?? "",
             ts: entry.ts,
             undoable: !undone.has(entry.id) && newest.get(entry.target) === entry.id,
+            undone: undone.has(entry.id),
           },
         ]
       })

@@ -38,6 +38,7 @@ export const sampleChrome: SessionChrome = {
       summary: "On a network change, wait for the old core to close first, then start the new one.",
       action: "create",
       undoable: true,
+      undone: false,
     },
   ],
   context: { used: "64k", limit: "200k", cache: 82, cost: "$0.47", share: 32 },

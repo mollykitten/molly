@@ -33,8 +33,8 @@ export function teamRows(state: Team.State): TeamRow[] {
       return [{ name, role: role.id, ...(state.advisor.calls === 0 ? ROW_STATE.idle : live) }]
     }
 
-    // The brain is idle between turns; that reads as done, not as "not called".
-    const row = role.kind === "brain" && role.state === "idle" ? ROW_STATE.done : ROW_STATE[role.state]
+    // The brain is idle between turns: ready, not "not called" and not "done".
+    const row = role.kind === "brain" && role.state === "idle" ? ({ state: "pending", word: "ready" } as const) : ROW_STATE[role.state]
 
     return [{ name, role: role.id, ...row }]
   })

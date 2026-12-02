@@ -184,7 +184,10 @@ export function InspectorView(props: {
               <div data-slot="inspector-learned-item">
                 <div data-slot="inspector-skill">
                   {learned.name}
-                  <Show when={learned.action !== "create"}>
+                  <Show when={learned.undone}>
+                    <span data-slot="inspector-muted"> · {props.t("learned.undone")}</span>
+                  </Show>
+                  <Show when={!learned.undone && learned.action !== "create"}>
                     <span data-slot="inspector-muted"> · {props.t(`learned.${learned.action}`)}</span>
                   </Show>
                 </div>

@@ -7,7 +7,7 @@ const state: Learn.State = {
     { id: "c_1", name: "release-notes", kind: "create", summary: "Write release notes.", content: "---\nname: release-notes\n---\nbody", why: "corrected", source: "assistant", flags: ["shell-exec"], created: 1 },
     { id: "c_2", name: "commit-style", kind: "patch", summary: "", content: "text", why: "Keep subjects short.", source: "review", flags: [], created: 2 },
   ],
-  today: [{ entry: "l_1", name: "release-notes", action: "create", summary: "Write release notes.", ts: 3, undoable: true }],
+  today: [{ entry: "l_1", name: "release-notes", action: "create", summary: "Write release notes.", ts: 3, undoable: true, undone: false }],
 }
 
 describe("learnChrome", () => {
@@ -30,7 +30,7 @@ describe("learnChrome", () => {
 
   test("today's changes become the learned rows", () => {
     expect(learnChrome(state, (key) => key).learned).toEqual([
-      { entry: "l_1", name: "release-notes", summary: "Write release notes.", action: "create", undoable: true },
+      { entry: "l_1", name: "release-notes", summary: "Write release notes.", action: "create", undoable: true, undone: false },
     ])
   })
 })

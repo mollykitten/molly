@@ -30,6 +30,7 @@ export function learnChrome(
       summary: item.summary,
       action: item.action,
       undoable: item.undoable,
+      undone: item.undone,
     })),
   }
 }

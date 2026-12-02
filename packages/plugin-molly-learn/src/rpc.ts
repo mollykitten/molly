@@ -30,8 +30,10 @@ export const Learned = Schema.Struct({
   /** The one-line description of the skill (for a create or patch), when known. */
   summary: Schema.String,
   ts: Schema.Finite,
-  /** The ledger entry can still be undone: nothing has rolled it back yet. */
+  /** The ledger entry can still be undone: it is the newest of its skill and nothing has rolled it back. */
   undoable: Schema.Boolean,
+  /** A rollback has undone this entry. */
+  undone: Schema.Boolean,
 }).annotate({ identifier: "Learn.Learned" })
 export type Learned = typeof Learned.Type
 
