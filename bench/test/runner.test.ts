@@ -87,6 +87,16 @@ describe("runTask", () => {
     expect(after).toEqual(before)
   })
 
+  test("dry run spawns no agent and scores a do-nothing agent: the base commit fails its check", async () => {
+    const marker = join(tmp("bench-marker-"), "spawned")
+    const bin = fakeBin(`touch '${marker}'`)
+    const r = await runTask(task, config(bin, { dryRun: true }), { runDir: tmp("bench-run-"), providerConfig: "/nonexistent" })
+    expect(existsSync(marker)).toBe(false)
+    expect(r.pass).toBe(false)
+    expect(r.failure).toBe("check")
+    expect(r.toolCalls).toBe(0)
+  })
+
   test("without a prompt set the molly prompt is off and promptLoaded is not claimed", async () => {
     const r = await runTask(task, config(fakeBin("true")), { runDir: tmp("bench-run-"), providerConfig })
     expect(r.promptLoaded).toBeUndefined()

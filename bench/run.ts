@@ -19,6 +19,7 @@ const USAGE = `molly bench
                        [--label name] [--agent name] [--prompt-set dir] [--skills dir]
                        [--parallel N] [--timeout seconds] [--bin path]
                        [--provider-config path] [--plugin dir]
+  bun bench/run.ts run --dry-run [--tasks ...]   # no model: snapshot + check only (floor of a do-nothing agent)
   bun bench/run.ts compare <runA> <runB> [--md]
   bun bench/run.ts scaffold --id <id> --repo <path> --fix <commit> --category <c> --lang <go|dart|ts>
                             --run "<check command>" [--cwd dir] [--overlay "path1,path2"] [--base <commit>]
@@ -39,6 +40,7 @@ async function main() {
       tasks: { type: "string" },
       limit: { type: "string" },
       model: { type: "string" },
+      "dry-run": { type: "boolean", default: false },
       agent: { type: "string" },
       label: { type: "string" },
       "prompt-set": { type: "string" },
@@ -81,15 +83,16 @@ async function main() {
       return
     }
     case "run": {
-      if (!values.model) throw new Error("--model is required, for example lutheos/deepseek-v4.1-flash")
-      const bin = values.bin ?? (await resolveBin(repoRoot))
+      if (!values.model && !values["dry-run"]) throw new Error("--model is required, for example lutheos/deepseek-v4.1-flash")
+      const bin = values.bin ?? (await resolveBin(repoRoot)) ?? (values["dry-run"] ? "opencode" : undefined)
       if (!bin) throw new Error("no opencode binary found: build it (packages/cli, `bun run build --single --skip-install`) or pass --bin")
       let tasks = selectTasks(loadAllTasks(), values.tasks)
       if (values.limit) tasks = tasks.slice(0, Number(values.limit))
       if (!tasks.length) throw new Error("no tasks selected")
       const config: RunConfig = {
-        label: values.label ?? (values["prompt-set"] ? "molly" : "stock"),
-        model: values.model,
+        label: values.label ?? (values["dry-run"] ? "dry-run" : values["prompt-set"] ? "molly" : "stock"),
+        model: values.model ?? "none",
+        dryRun: values["dry-run"] || undefined,
         agent: values.agent,
         promptSet: values["prompt-set"],
         skills: values.skills,

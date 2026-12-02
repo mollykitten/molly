@@ -46,22 +46,25 @@ export async function runTask(task: LoadedTask, config: RunConfig, opts: RunOpti
     } catch (error) {
       return failedResult(task, opts.runDir, "setup", String(error))
     }
-    const iso = buildIsolation(join(tmp, "iso"), config, opts.providerConfig ?? DEFAULT_PROVIDER_CONFIG, opts.pluginDir ?? DEFAULT_PLUGIN)
+    const iso = config.dryRun ? undefined : buildIsolation(join(tmp, "iso"), config, opts.providerConfig ?? DEFAULT_PROVIDER_CONFIG, opts.pluginDir ?? DEFAULT_PLUGIN)
 
-    log(`[${task.id}] agent (${config.model})`)
+    log(`[${task.id}] ${config.dryRun ? "dry run, no agent" : `agent (${config.model})`}`)
     const started = Date.now()
-    const agent = await runCmd(agentCommand(config, task.prompt), {
-      cwd: work,
-      env: { ...process.env, ...iso.env },
-      timeoutMs: (task.timeoutSec ?? config.timeoutSec) * 1000,
-      stdoutFile: transcript,
-    })
+    const agent = config.dryRun
+      ? { code: 0, timedOut: false, stderr: "", stdout: "", signal: null, durationMs: 0 }
+      : await runCmd(agentCommand(config, task.prompt), {
+          cwd: work,
+          env: { ...process.env, ...iso!.env },
+          timeoutMs: (task.timeoutSec ?? config.timeoutSec) * 1000,
+          stdoutFile: transcript,
+        })
+    if (config.dryRun) writeFileSync(transcript, "")
     const durationMs = Date.now() - started
     writeFileSync(join(opts.runDir, "transcripts", `${task.id}.stderr.txt`), agent.stderr)
 
     const events = existsSync(transcript) ? readFileSync(transcript, "utf8") : ""
     const stats = parseEvents(events)
-    const promptLog = join(iso.configDir, "logs", "molly-prompt.log")
+    const promptLog = join(iso?.configDir ?? tmp, "logs", "molly-prompt.log")
     const promptLoaded = config.promptSet
       ? existsSync(promptLog) && readFileSync(promptLog, "utf8").includes("molly-prompt loaded")
       : undefined

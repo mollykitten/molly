@@ -80,6 +80,8 @@ export type RunConfig = {
   /** Directory with skills copied into the isolated config. Absent means skills off. */
   skills?: string
   bin: string
+  /** Skip the agent: snapshot, setup and check only. Measures the floor of an agent that does nothing. */
+  dryRun?: boolean
   parallel: number
   timeoutSec: number
 }
