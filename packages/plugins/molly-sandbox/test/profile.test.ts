@@ -47,7 +47,7 @@ describe("buildProfile", () => {
 
   test("blocks connecting to the listed unix sockets", () => {
     const text = buildProfile({ ...base, denySockets: ["/var/run/docker.sock"] })
-    expect(text).toContain(`(deny network-outbound (remote unix-socket (path-literal "/var/run/docker.sock")))`)
+    expect(text).toContain(`(deny network-outbound (remote unix-socket (subpath "/var/run/docker.sock")))`)
   })
 
   test("quotes paths so a hostile name cannot inject rules", () => {

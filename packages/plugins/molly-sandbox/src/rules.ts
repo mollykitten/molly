@@ -160,6 +160,15 @@ export function resolveWord(word: string, env: { home: string; cwd: string | und
   return path.resolve(env.cwd, expanded)
 }
 
+/**
+ * A path a file tool names. It is a literal path, not a shell word: `$` and backticks are ordinary characters of a file
+ * name (`k$` can be a symlink to `~/.ssh/id_rsa`), so nothing here may skip a path for containing them.
+ */
+export function resolveLiteral(resource: string, env: { home: string; cwd: string | undefined }): string {
+  const expanded = resource === "~" || resource.startsWith("~/") ? path.join(env.home, resource.slice(1)) : resource
+  return path.resolve(env.cwd ?? env.home, expanded)
+}
+
 /** Whether `target` is under one of `list`, by name or by real path (a symlink in the worktree can point anywhere). */
 function covers(list: string[], target: string): boolean {
   const targets = [target, canonical(target)]
@@ -557,8 +566,7 @@ const GIT_INTERNALS_NAME = /(^|\/)\.git\/(hooks|config)(\/|$)/
 export function classifyPaths(action: string, resources: readonly string[], env: RuleEnv): Verdict | undefined {
   let ask: Verdict | undefined
   for (const resource of resources) {
-    const resolved = resolveWord(resource, { home: env.home, cwd: env.cwd ?? env.root })
-    if (resolved === undefined) continue
+    const resolved = resolveLiteral(resource, { home: env.home, cwd: env.cwd ?? env.root })
     if (isCredential(resolved, env))
       return { effect: "deny", rule: "credential-file", reason: `${resolved} holds credentials; it may not be read or changed.` }
     if (action !== "edit") continue

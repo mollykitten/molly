@@ -75,7 +75,7 @@ export function buildProfile(input: ProfileInput): string {
   for (const item of denyRead) lines.push(`(deny file-read* ${subpath(item)})`)
   if (!input.network) lines.push("(deny network*)")
   for (const socket of dedupeSockets(input.denySockets ?? []))
-    lines.push(`(deny network-outbound (remote unix-socket (path-literal ${quote(socket)})))`)
+    lines.push(`(deny network-outbound (remote unix-socket (subpath ${quote(socket)})))`)
   // The keychain is reached through a Mach service, not through files, so the `~/Library/Keychains` read deny alone
   // doesn't stop `security find-generic-password`. TLS, git over https and codesign keep working without it.
   if (!input.allowKeychain)
@@ -85,7 +85,8 @@ export function buildProfile(input: ProfileInput): string {
   return lines.join("\n") + "\n"
 }
 
-/** A socket is often a symlink (`/var/run/docker.sock`), and the sandbox may see either name, so block both. */
+/** A socket is often a symlink (`/var/run/docker.sock`), and the sandbox may see either name, so block both. A directory
+ * entry blocks every socket below it. */
 function dedupeSockets(items: readonly string[]): string[] {
   return [...new Set(items.flatMap((item) => [item, canonical(item)]))]
 }

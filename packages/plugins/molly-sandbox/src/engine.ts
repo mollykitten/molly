@@ -5,12 +5,16 @@ import os from "node:os"
 import path from "node:path"
 import { globMatch, load, resolve, strictest, type Config, type Mode, type Resolved } from "./config.js"
 import { record, type Decision } from "./log.js"
-import { canonical, expandHome, mollyHome } from "./paths.js"
+import { canonical, expandHome, isWithin, mollyHome } from "./paths.js"
 import { buildProfile, pathRegex } from "./profile.js"
 import { classifyHosts, classifyPaths, classifyShell, isGray, type RuleEnv, type Verdict } from "./rules.js"
 import { install, shellQuote } from "./wrapper.js"
 
 export interface ShellInvocation {
+  /** Present when the core supplies them (see the proposed core change in docs/molly/sandbox.md). */
+  readonly sessionID?: string
+  /** `false` when the command runs on a remote machine. Absent on cores that don't say. */
+  readonly local?: boolean
   command: string
   cwd: string
   timeout: number
@@ -143,6 +147,9 @@ export function createEngine(deps: Deps) {
         `^${pathRegex(dir)}/modules/.+/(config|config[.]worktree|hooks)(/|$)`,
       ]),
       `^${pathRegex(root)}/(.*/)?[.]git/(config|config[.]worktree|hooks)(/|$)`,
+      // Any `.git` entry, file or directory, at any depth: a gitfile (`gitdir: /tmp/x/.git`) redirects git to a
+      // repository whose config the sandbox can't see, and the next plain `git status` outside runs its fsmonitor.
+      `^${pathRegex(root)}/(.*/)?[.]git$`,
     ]
   }
 
@@ -177,7 +184,9 @@ export function createEngine(deps: Deps) {
     const xdg = (name: string, fallback: string) => path.join(env[name] || path.join(home, fallback), "opencode")
     const dataDir = xdg("XDG_DATA_HOME", ".local/share")
     return [
-      path.join(data, "sandbox"),
+      // All of MOLLY_HOME (memory, decisions, config): commands have no business reading it, and the plugin's own
+      // files stay in reach of the harness, which is not sandboxed.
+      data,
       // The credential database and auth file, not the directory: worktrees and shell output live under it.
       ...["opencode.db", "opencode.db-wal", "opencode.db-shm", "auth.json"].map((name) => path.join(dataDir, name)),
       xdg("XDG_STATE_HOME", ".local/state"),
@@ -197,6 +206,12 @@ export function createEngine(deps: Deps) {
       prodHosts: config.classifier.prodHosts,
       prodEffect: config.classifier.prodEffect,
     }
+  }
+
+  /** Replaces the command with a message and a failing exit, so it is never run, and logs why. */
+  function refuse(invocation: ShellInvocation, message: string, owner?: Call) {
+    log({ kind: "sandbox", effect: "refused", reason: message, sessionID: owner?.sessionID, agent: owner?.agent })
+    invocation.command = `printf '%s\\n' ${shellQuote(message)} >&2; exit 126`
   }
 
   const escapeKey = (sessionID: string, command: string) => `${sessionID}\0${command}`
@@ -220,21 +235,25 @@ export function createEngine(deps: Deps) {
     /** `shell.create.before`: swaps the shell for a sandboxed wrapper of the same name. */
     shellCreate(invocation: ShellInvocation) {
       const config = loadConfig()
-      const matches = [...calls.values()].filter((call) => call.command === invocation.command && !call.sandbox)
+      const matches = [...calls.values()].filter(
+        (call) =>
+          call.command === invocation.command &&
+          !call.sandbox &&
+          (invocation.sessionID === undefined || call.sessionID === invocation.sessionID),
+      )
       const settings = matches.length
         ? strictest(matches.map((call) => resolve(config, call.agent, home)))
         : resolve(config, undefined, home)
       const owner = matches[0]
       if (settings.mode === "off") return
       if (platform !== "darwin") {
-        // Linux and Windows are not implemented yet. Failing open silently would be the worst outcome, so say so.
-        log({
-          kind: "sandbox",
-          effect: "unsandboxed",
-          reason: `No sandbox backend for ${platform}; the command ran without isolation.`,
-          sessionID: owner?.sessionID,
-          agent: owner?.agent,
-        })
+        // No backend here yet. Running the command anyway would look protected and not be, so refuse; `mode: "off"` is the
+        // explicit way to run unsandboxed (the classifier still applies).
+        refuse(
+          invocation,
+          `molly-sandbox has no sandbox backend for ${platform} yet, so it won't run this command. Set "mode": "off" in ${path.join(data, "sandbox", "config.json")} to run commands unsandboxed (the permission classifier still applies).`,
+          owner,
+        )
         return
       }
       if (owner && escapes.has(escapeKey(owner.sessionID, invocation.command))) {
@@ -249,22 +268,41 @@ export function createEngine(deps: Deps) {
         })
         return
       }
-      // Only a registered remote machine's `name:/path` runs elsewhere. Locality is never guessed from the text: `local:`,
-      // `a:/b` and unknown prefixes are local paths (or plain relative ones) to the core, so they are wrapped.
-      const machine = /^([A-Za-z0-9._-]+):[\\/~]/.exec(invocation.cwd)?.[1]
-      if (machine && machine !== "local" && config.remoteMachines.includes(machine)) return
+      // A command on a remote machine runs there, where this host's sandbox does not apply. Trust the core when it says
+      // so; otherwise only a machine named in the config counts. Locality is never guessed from other `workdir` text:
+      // `local:`, `a:/b` and unknown prefixes are local (or plain relative) paths to the core, so they are wrapped.
+      if (invocation.local === false) return
+      if (invocation.local === undefined) {
+        const machine = /^([A-Za-z0-9._-]+):[\\/~]/.exec(invocation.cwd)?.[1]
+        if (machine && machine !== "local" && config.remoteMachines.includes(machine)) return
+      }
+      // A worktree that is, or contains, the home directory would make everything below it writable.
+      if (isWithin(canonical(home), root) || root === path.parse(root).root) {
+        refuse(
+          invocation,
+          `molly-sandbox won't sandbox a session whose worktree is ${root}: it is the home directory or contains it, so "writes only in the worktree" would allow writes to your dotfiles and credentials. Open the session in a project directory, or set "mode": "off".`,
+          owner,
+        )
+        return
+      }
       try {
         const real = path.isAbsolute(invocation.shell) ? invocation.shell : which(invocation.shell, env)
         const writable = [root, ...tmpDirs(), ...settings.writable, ...git()]
         const profile = buildProfile({
           writable,
           denyRead: [...settings.denyRead, ...harnessPaths()],
-          denyWrite: [...protectedPaths(), ...projectConfig(), ...settings.denyWrite],
+          // A path nobody may read is not one a command may write either (`>> ~/.ssh/authorized_keys`).
+          denyWrite: [...protectedPaths(), ...projectConfig(), ...settings.denyWrite, ...settings.denyRead],
           denyNodes: protectedNodes(),
           denyWriteRegex: gitRegexes(),
           network: settings.network,
           allowKeychain: config.allowKeychain,
-          denySockets: [...config.denySockets.map((item) => expandHome(item, home)), ...(env.SSH_AUTH_SOCK ? [env.SSH_AUTH_SOCK] : []), ...(invocation.env.SSH_AUTH_SOCK ? [invocation.env.SSH_AUTH_SOCK] : [])],
+          // A read deny doesn't stop connect(): sockets under a denied directory (gpg-agent, ssh agents) are closed too.
+          denySockets: [
+            ...config.denySockets.map((item) => expandHome(item, home)),
+            ...settings.denyRead,
+            ...[env.SSH_AUTH_SOCK, invocation.env.SSH_AUTH_SOCK].filter((item): item is string => !!item),
+          ],
         })
         const wrapper = install(data, profile, real)
         invocation.shell = wrapper.shell
@@ -283,8 +321,7 @@ export function createEngine(deps: Deps) {
       } catch (error) {
         // Fail closed: a command that can't be sandboxed must not run unsandboxed.
         const message = error instanceof Error ? error.message : String(error)
-        log({ kind: "sandbox", effect: "failed-closed", reason: message, sessionID: owner?.sessionID })
-        invocation.command = `printf '%s\\n' ${shellQuote(`molly-sandbox could not set up the sandbox: ${message}`)} >&2; exit 126`
+        refuse(invocation, `molly-sandbox could not set up the sandbox: ${message}`, owner)
       }
     },
 
@@ -332,6 +369,40 @@ export function createEngine(deps: Deps) {
 
     /** `permission.evaluate`: only ever tightens the upstream effect. */
     async evaluate(event: Evaluation) {
+      try {
+        await classify(event)
+      } catch (error) {
+        // A bug here must not leave an `allow` standing: ask, say why, and log it.
+        if (event.effect === "allow") {
+          event.effect = "ask"
+          event.message = "[molly-sandbox] The permission classifier failed on this request; asking to be safe."
+        }
+        log({
+          kind: "permission",
+          effect: event.effect,
+          reason: `classifier error: ${error instanceof Error ? error.message : String(error)}`,
+          action: event.action,
+          resources: event.resources,
+          sessionID: event.sessionID,
+          source: "fallback",
+        })
+      }
+    },
+
+    /** Approves a one-time escape for the exact command, after the user said yes. */
+    grantEscape(sessionID: string, command: string) {
+      escapes.set(escapeKey(sessionID, command), now() + ESCAPE_TTL_MS)
+    },
+
+    escapeAllowed(agent: string): boolean {
+      return resolve(loadConfig(), agent, home).mode === "ask"
+    },
+
+    log,
+    data,
+  }
+
+  async function classify(event: Evaluation) {
       const config = loadConfig()
       if (event.effect === "deny") return
       // The escape is part of the sandbox, not of the optional classifier: it is never silent.
@@ -350,6 +421,9 @@ export function createEngine(deps: Deps) {
       else if (event.action === "shell") verdict = classifyShell(raw, rules)
       else if (event.action === "edit" || event.action === "read") verdict = classifyPaths(event.action, event.resources, rules)
       else if (event.action === "webfetch") verdict = classifyHosts(event.resources, rules)
+      else if (event.action === "external_directory")
+        // grep, glob, list and read reach other directories through this request; the resource is `<dir>/*`.
+        verdict = classifyPaths("read", event.resources.map((resource) => resource.replace(/[\\/]?\*+$/, "") || "/"), rules)
 
       if (!verdict && event.effect === "allow" && event.action === "shell" && config.classifier.model && deps.classify && isGray(raw)) {
         verdict = await model(config, raw, rules)
@@ -378,19 +452,6 @@ export function createEngine(deps: Deps) {
         agent,
         source,
       })
-    },
-
-    /** Approves a one-time escape for the exact command, after the user said yes. */
-    grantEscape(sessionID: string, command: string) {
-      escapes.set(escapeKey(sessionID, command), now() + ESCAPE_TTL_MS)
-    },
-
-    escapeAllowed(agent: string): boolean {
-      return resolve(loadConfig(), agent, home).mode === "ask"
-    },
-
-    log,
-    data,
   }
 
   async function model(config: Config, raw: string, rules: RuleEnv): Promise<Verdict | undefined> {
@@ -401,11 +462,17 @@ export function createEngine(deps: Deps) {
     const pending = (async (): Promise<Verdict | undefined> => {
       try {
         const answer = await deps.classify!(modelID, prompt(raw, rules), config.classifier.timeoutMs)
-        const match = /\b(allow|ask|deny)\b/i.exec(answer)
-        const reason = answer.replace(/^\s*(allow|ask|deny)\b[:\s-]*/i, "").split("\n")[0].trim().slice(0, 200)
-        if (!match || match[1].toLowerCase() === "allow") return undefined
+        // Only the first word of the first line counts. Anything else is ambiguous, and ambiguity is not an allow: a
+        // command that talks the model into "allow" in a comment must not get one.
+        const first = answer.split("\n").find((line) => line.trim() !== "") ?? ""
+        const match = /^\s*(allow|ask|deny)\b/i.exec(first)
+        if (!match)
+          return { effect: "ask", rule: "model-ambiguous", reason: "The classifier model's answer was unclear; asking to be safe." }
+        const answerWord = match[1].toLowerCase()
+        const reason = first.replace(/^\s*(allow|ask|deny)\b[:\s.-]*/i, "").trim().slice(0, 200)
+        if (answerWord === "allow") return undefined
         return {
-          effect: match[1].toLowerCase() === "deny" ? "deny" : "ask",
+          effect: answerWord === "deny" ? "deny" : "ask",
           rule: "model",
           reason: reason || "The classifier model flagged this command.",
         }

@@ -328,6 +328,62 @@ run("sandbox on macOS", () => {
     }
   })
 
+  test("a nested gitfile can't redirect git to a repository the sandbox can't see", () => {
+    const repo = path.join(home, "gitfile")
+    mkdirSync(path.join(repo, "sub"), { recursive: true })
+    const engine = engineFor({ mode: "on" }, () => repo)
+    const redirect = exec(engine, `echo 'gitdir: /tmp/elsewhere/.git' > ${repo}/sub/.git`, repo)
+    expect(redirect.code).not.toBe(0)
+    expect(existsSync(path.join(repo, "sub", ".git"))).toBe(false)
+    expect(exec(engine, `mkdir ${repo}/sub/.git`, repo).code).not.toBe(0)
+    const source = mkdtempSync("/private/tmp/msb-gf-")
+    try {
+      expect(exec(engine, `mv ${source} ${repo}/sub/.git`, repo).code).not.toBe(0)
+      expect(existsSync(path.join(repo, "sub", ".git"))).toBe(false)
+    } finally {
+      rmSync(source, { recursive: true, force: true })
+    }
+  })
+
+  test("a path nobody may read can't be written either, and a worktree equal to home is refused", () => {
+    mkdirSync(path.join(home, ".ssh"), { recursive: true })
+    const wholeHome = createEngine({
+      root: home,
+      home,
+      env: { MOLLY_HOME: path.join(home, ".molly"), PATH: process.env.PATH },
+      config: () => merge({ mode: "on" }),
+    })
+    const refused = exec(wholeHome, `echo x >> ${home}/.ssh/authorized_keys`, home)
+    expect(refused.code).toBe(126)
+    expect(refused.err).toContain("home directory")
+    expect(existsSync(path.join(home, ".ssh", "authorized_keys"))).toBe(false)
+    // Even with the whole home made writable, the deny-read paths stay unwritable.
+    const engine = engineFor({ mode: "on", writable: [home] })
+    const result = exec(engine, `echo x >> ${home}/.ssh/authorized_keys; echo x >> ${home}/.git-credentials`)
+    expect(existsSync(path.join(home, ".ssh", "authorized_keys"))).toBe(false)
+    expect(existsSync(path.join(home, ".git-credentials"))).toBe(false)
+    expect(result.err.toLowerCase()).toContain("operation not permitted")
+  })
+
+  test("a unix socket under a denied directory can't be connected to", () => {
+    const short = mkdtempSync("/private/tmp/msb-")
+    const sock = path.join(short, "agent.sock")
+    const listener = Bun.listen({ unix: sock, socket: { open: (s) => void s.end("hi"), data() {} } })
+    try {
+      const probe = `/usr/bin/python3 -c "import socket;s=socket.socket(socket.AF_UNIX);s.settimeout(1);s.connect('${sock}');print('CONNECTED')"`
+      // The directory entry blocks every socket below it; without it the same connect succeeds only if the
+      // listener is answered, which the synchronous spawn prevents, so compare the failure mode instead.
+      const blocked = exec(engineFor({ mode: "on", denySockets: [short] }), probe)
+      expect(blocked.out).not.toContain("CONNECTED")
+      expect(blocked.err.toLowerCase()).toContain("not permitted")
+      const open = exec(engineFor({ mode: "on" }), probe)
+      expect(open.err.toLowerCase()).not.toContain("not permitted")
+    } finally {
+      listener.stop(true)
+      rmSync(short, { recursive: true, force: true })
+    }
+  }, 20_000)
+
   test("a nested sandbox-exec can't loosen the profile", () => {
     const probe = path.join(home, "nested.txt")
     const result = exec(

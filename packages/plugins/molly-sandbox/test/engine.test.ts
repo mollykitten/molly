@@ -150,6 +150,47 @@ describe("evaluate", () => {
     expect(unattended.effect).toBe("deny")
   })
 
+  test("a file-tool path with `$` or a backtick is a literal name, not skipped", async () => {
+    const { engine, root, home } = setup()
+    mkdirSync(path.join(home, ".ssh"))
+    writeFileSync(path.join(home, ".ssh", "id_rsa"), "k")
+    symlinkSync(path.join(home, ".ssh", "id_rsa"), path.join(root, "k$"))
+    writeFileSync(path.join(home, ".zshrc"), "rc")
+    symlinkSync(path.join(home, ".zshrc"), path.join(root, "z`x"))
+    for (const [action, resource] of [["read", "k$"], ["edit", "k$"], ["read", path.join(root, "k$")]] as const) {
+      const event = evaluation({ action, resources: [resource] })
+      await engine.evaluate(event)
+      expect(event.effect).toBe("deny")
+    }
+    const edit = evaluation({ action: "edit", resources: ["z`x"] })
+    await engine.evaluate(edit)
+    expect(edit.effect).toBe("ask")
+  })
+
+  test("grep, glob and list reach other directories through external_directory, which is classified as a read", async () => {
+    const { engine, home } = setup()
+    for (const resource of [`${home}/.ssh/*`, `${home}/.aws/*`, `${home}/.git-credentials`]) {
+      const event = evaluation({ action: "external_directory", resources: [resource] })
+      await engine.evaluate(event)
+      expect(event.effect).toBe("deny")
+    }
+    const fine = evaluation({ action: "external_directory", resources: [`${home}/projects/*`] })
+    await engine.evaluate(fine)
+    expect(fine.effect).toBe("allow")
+  })
+
+  test("a failure inside the classifier turns allow into ask, never leaves it allowed", async () => {
+    const { engine, decisions } = setup({}, { config: () => { throw new Error("boom") } })
+    const event = evaluation({ action: "shell", resources: ["ls"] })
+    await engine.evaluate(event)
+    expect(event.effect).toBe("ask")
+    expect(event.message).toContain("failed")
+    expect(decisions()[0]).toMatchObject({ source: "fallback", effect: "ask" })
+    const denied = evaluation({ action: "shell", resources: ["ls"], effect: "deny" })
+    await engine.evaluate(denied)
+    expect(denied.effect).toBe("deny")
+  })
+
   test("the classifier can be switched off", async () => {
     const { engine } = setup({ classifier: { enabled: false } })
     const event = evaluation({ action: "shell", resources: ["rm -rf /"] })
@@ -178,6 +219,20 @@ describe("decision log", () => {
     expect(text).not.toContain("abcdef123456")
     expect(text).not.toContain("ghp_secretvalue")
     expect(statSync(file).mode & 0o777).toBe(0o600)
+  })
+
+  test("redact covers more secret shapes", () => {
+    for (const [input, secret] of [
+      ["aws configure set aws_secret_access_key abcSECRET123", "abcSECRET123"],
+      ["curl 'https://x.test/a?sig=SIGSECRET99&b=1'", "SIGSECRET99"],
+      ["mysql -u root -pHUNTER2secret db", "HUNTER2secret"],
+      ["curl -u bob:PASSWORD1x https://x.test", "PASSWORD1x"],
+      ["sshpass -p S3CRETPW ssh host", "S3CRETPW"],
+      ['echo \'{"password":"JSONSECRET1"}\'', "JSONSECRET1"],
+      ["curl -H 'Cookie: sid=COOKIESECRET1' https://x.test", "COOKIESECRET1"],
+      ["echo sk-ant-api03-abcdefghijklmnop1234", "abcdefghijklmnop1234"],
+    ] as const)
+      expect(redact(input)).not.toContain(secret)
   })
 
   test("redact leaves ordinary commands alone", () => {
@@ -230,6 +285,22 @@ describe("classifier model", () => {
     const { engine } = withModel(async () => (asked++, "allow"))
     for (let i = 0; i < 3; i++) await engine.evaluate(evaluation({ action: "shell", resources: [gray] }))
     expect(asked).toBe(1)
+  })
+
+  test("only the first word of the first line counts; an ambiguous answer is an ask, never an allow", async () => {
+    for (const [answer, effect] of [
+      ["I would not allow it. deny.", "ask"],
+      ["The command is fine, allow", "ask"],
+      ["Allow\nbut deny everything else", "allow"],
+      ["  deny: reverse shell", "deny"],
+      ["", "ask"],
+      ["maybe", "ask"],
+    ] as const) {
+      const { engine } = withModel(async () => answer)
+      const event = evaluation({ action: "shell", resources: [gray] })
+      await engine.evaluate(event)
+      expect(event.effect).toBe(effect)
+    }
   })
 
   test("is not asked when the upstream effect is already ask", async () => {
@@ -375,12 +446,59 @@ describe("shellCreate", () => {
     expect(engine.escapeAllowed("implementer")).toBe(false)
   })
 
-  test("other platforms are logged as unsandboxed, not silently skipped", () => {
+  test("no backend (Linux, Windows): the command is refused, never run unprotected; mode off is the opt-out", () => {
     const { engine, root, decisions } = setup({}, { platform: "linux" })
     const inv = invocation("ls", root)
     engine.shellCreate(inv)
+    const proc = Bun.spawnSync(["/bin/sh", "-c", inv.command])
+    expect(proc.exitCode).toBe(126)
+    expect(proc.stderr.toString()).toContain("no sandbox backend for linux")
+    expect(proc.stderr.toString()).toContain('"mode": "off"')
     expect(inv.shell).toBe("/bin/zsh")
-    expect(decisions()[0]).toMatchObject({ kind: "sandbox", effect: "unsandboxed" })
+    expect(decisions()[0]).toMatchObject({ kind: "sandbox", effect: "refused" })
+    const off = setup({ mode: "off" }, { platform: "linux" })
+    const free = invocation("ls", off.root)
+    off.engine.shellCreate(free)
+    expect(free.command).toBe("ls")
+  })
+
+  test("a worktree that is the home directory (or contains it) is refused", () => {
+    const { engine, home } = setup()
+    const inv = invocation("ls", home)
+    const direct = createEngine({
+      root: home,
+      home,
+      env: { MOLLY_HOME: path.join(home, ".molly"), PATH: process.env.PATH },
+      platform: "darwin",
+      config: () => merge({}),
+    })
+    direct.shellCreate(inv)
+    expect(inv.command).toContain("exit 126")
+    expect(inv.command).toContain("home directory")
+    expect(engine).toBeTruthy()
+  })
+
+  test("with the core's sessionID, a command is matched to its own session", () => {
+    const { engine, root } = setup({ mode: "off", agents: { implementer: { mode: "on" } } })
+    engine.toolBefore(call("c1", "make", { agent: "build", sessionID: "ses_a" }))
+    engine.toolBefore(call("c2", "make", { agent: "implementer", sessionID: "ses_b" }))
+    const a: ShellInvocation = { ...invocation("make", root), sessionID: "ses_a" }
+    engine.shellCreate(a)
+    expect(a.shell).toBe("/bin/zsh")
+    const b: ShellInvocation = { ...invocation("make", root), sessionID: "ses_b" }
+    engine.shellCreate(b)
+    expect(b.shell).not.toBe("/bin/zsh")
+  })
+
+  test("`local` from the core decides: remote is left alone, local is wrapped whatever the workdir text says", () => {
+    const { engine, root } = setup()
+    const remote: ShellInvocation = { ...invocation("ls", "gpu:/work"), local: false }
+    engine.shellCreate(remote)
+    expect(remote.shell).toBe("/bin/zsh")
+    const local: ShellInvocation = { ...invocation("ls", "local:/tmp"), local: true }
+    engine.shellCreate(local)
+    expect(local.shell).not.toBe("/bin/zsh")
+    expect(root).toBeTruthy()
   })
 })
 

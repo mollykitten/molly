@@ -97,6 +97,22 @@ export const DEFAULT_DENY_READ = [
   "~/.config/opencode/opencode.jsonc",
   "~/.molly/sandbox",
   "~/.npmrc",
+  "~/.git-credentials",
+  "~/.config/git/credentials",
+  "~/.pypirc",
+  "~/.cargo/credentials",
+  "~/.cargo/credentials.toml",
+  "~/.vault-token",
+  "~/.azure",
+  "~/.terraform.d",
+  "~/.docker",
+  "~/.claude",
+  "~/.claude.json",
+  // Shell history often holds pasted tokens.
+  "~/.zsh_history",
+  "~/.bash_history",
+  "~/.local/share/opencode/storage",
+  "~/.local/share/opencode/log",
   "~/Library/Keychains",
   "/Library/Keychains",
   // Browser profiles: cookies, saved logins and session tokens.
@@ -119,6 +135,8 @@ export const DEFAULT_DENY_SOCKETS = [
   "~/.lima/default/sock/docker.sock",
   // 1Password's ssh-agent and secret socket.
   "~/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock",
+  // Secretive's ssh agent.
+  "~/Library/Containers/com.maxgoedjen.Secretive.SecretAgent/Data",
 ]
 
 export const DEFAULT_SCRUB_ENV = [
@@ -137,6 +155,10 @@ export const DEFAULT_SCRUB_ENV = [
   "*_CREDENTIALS",
   "*_PRIVATE_KEY",
   "*_AUTH",
+  "*_PAT",
+  "*_KEY",
+  "PGPASSWORD",
+  "MYSQL_PWD",
   "DATABASE_URL",
 ]
 
