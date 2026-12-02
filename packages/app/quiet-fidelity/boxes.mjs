@@ -92,7 +92,7 @@ export const screens = {
       resetRow: "main > div:nth-child(1) > div:last-child",
       previewSection: "main > section",
       previewBox: "main > section > div:nth-child(2)",
-      previewCard: "main > section > div:nth-child(2) > div > div",
+      previewCard: "main > section > div:nth-child(2) > div > div:nth-child(2)",
     },
   },
 }

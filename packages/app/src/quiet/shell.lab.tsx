@@ -1,6 +1,5 @@
-import { createEffect, createSignal, Show, type JSX } from "solid-js"
+import { createSignal, Show } from "solid-js"
 import { createStore } from "solid-js/store"
-import { useTheme } from "@opencode/ui/theme/context"
 import { Composer } from "@/composer/composer"
 import { createComposerEditor } from "@/composer/editor/interaction"
 import type { ComposerPersistedState } from "@/composer/types"
@@ -17,8 +16,7 @@ import { homeNav, homeQuickActions, homeStatus, sessionNav } from "./fixture/moc
 import { focusTurns, inspector, sessionProject, sessionTitle, workingTurns } from "./fixture/session"
 import { QuietSessionBody } from "./session/body"
 import { QuietInspector } from "./session/inspector"
-import type { QuietNav, QuietScreen, QuietTopbarModel } from "./shell/model"
-import { QuietShell } from "./shell/shell"
+import { Frame } from "./fixture/frame"
 
 // The Quiet shell on the mockups' sample content: no server, the real components. The fidelity suite measures these
 // states (quiet-fidelity/), and `?globals=theme:dark|light` picks the scheme.
@@ -28,35 +26,6 @@ const projects = LAB_PROJECTS.map((project) => ({
   used: true,
   worktrees: project.sandboxes.map((directory) => ({ directory, strategy: "git" })),
 }))
-
-function Frame(props: {
-  screen: QuietScreen
-  topbar: QuietTopbarModel
-  nav: QuietNav
-  aside?: JSX.Element
-  children: JSX.Element
-}) {
-  const theme = useTheme()
-
-  createEffect(() => theme.themeId() !== "quiet" && theme.setTheme("quiet"))
-
-  return (
-    <div style={{ display: "flex", "flex-direction": "column", height: "100vh", width: "100vw", overflow: "hidden" }}>
-      <Show when={theme.themeId() === "quiet"}>
-        <QuietShell
-          theme={theme.mode()}
-          screen={props.screen}
-          topbar={props.topbar}
-          nav={props.nav}
-          aside={props.aside}
-          emulateWindow
-        >
-          {props.children}
-        </QuietShell>
-      </Show>
-    </div>
-  )
-}
 
 function useLabComposer(placeholder: string) {
   const local = useLocal()

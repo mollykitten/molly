@@ -191,12 +191,9 @@
   padding: 16px 32px 24px;
 }
 
+/* The page inside lays its own columns out (the Appearance block wraps them with a 40px / 48px gap). */
 .q-root[data-screen="settings"] .q-main {
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  align-content: flex-start;
-  gap: 40px 48px;
+  display: block;
   padding: 20px 32px 40px;
 }
 

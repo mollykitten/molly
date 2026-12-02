@@ -13,7 +13,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
-  gap: 32px;
+  gap: 40px 48px;
   padding-bottom: 32px;
   color: var(--v2-text-text-base);
   font-size: 14px;
@@ -38,11 +38,31 @@
 }
 
 [data-slot="appearance-controls"] {
-  flex: 1 1 300px;
-  max-width: 340px;
+  flex: 1 1 340px;
+  max-width: 420px;
   display: flex;
   flex-direction: column;
   gap: 30px;
+}
+
+/* The heading of the page when the host shows none: 28px title and a muted line, 6px apart. */
+[data-slot="appearance-intro"] {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+
+  h1 {
+    margin: 0;
+    font-size: 28px;
+    font-weight: 600;
+    line-height: 1.15;
+    letter-spacing: -0.025em;
+  }
+
+  p {
+    margin: 0;
+    color: var(--v2-text-text-muted);
+  }
 }
 
 [data-slot="appearance-section"] {
@@ -217,7 +237,7 @@
 }
 
 [data-slot="appearance-preview"] {
-  flex: 999 1 320px;
+  flex: 999 1 480px;
   min-width: 0;
   display: flex;
   flex-direction: column;

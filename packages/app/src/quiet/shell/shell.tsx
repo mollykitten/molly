@@ -1,6 +1,5 @@
 import { For, Match, Show, Switch, type JSX } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
-import { PluginSlot } from "@/runtime/plugin/render"
 import {
   ChatIcon,
   CircleCheckIcon,
@@ -31,6 +30,8 @@ export function QuietShell(props: {
   topbar: QuietTopbarModel
   nav: QuietNav
   actions?: QuietNavActions
+  /** The live background layer (the `stage.background` plugin slot); fixtures draw none. */
+  background?: JSX.Element
   /** The inspector, to the right of the page. */
   aside?: JSX.Element
   /** Draws the three window dots the mockups show where macOS puts its own traffic lights (fixtures only). */
@@ -41,7 +42,7 @@ export function QuietShell(props: {
 }) {
   return (
     <div class="q-root" data-th={props.theme} data-screen={props.screen} data-component="quiet-shell" data-quiet="root">
-      <PluginSlot at="stage.background" input={{}} />
+      {props.background}
       <QuietTopbar model={props.topbar} screen={props.screen} emulateWindow={props.emulateWindow} draggable={props.draggable} />
       <div class="q-body">
         <QuietNavigation nav={props.nav} actions={props.actions ?? noNavActions} screen={props.screen} />
