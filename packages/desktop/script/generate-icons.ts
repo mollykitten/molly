@@ -14,7 +14,16 @@ const MASTER = 1024
 
 const SAMPLES = 4
 
-const TILE = { background: [0x14, 0x13, 0x11], line: [0x2e, 0x2a, 0x26], cat: [0x9f, 0xe3, 0xc1] } as const
+const TILE = { background: [0x14, 0x13, 0x11], line: [0x2e, 0x2a, 0x26] } as const
+
+// The cat's color tells the channels apart in the Dock: mint for prod, peach for beta, lavender for dev.
+const CAT_COLORS = {
+  prod: [0x9f, 0xe3, 0xc1],
+  beta: [0xf2, 0xb8, 0xa0],
+  dev: [0xb9, 0xc4, 0xff],
+} as const
+
+type CatColor = (typeof CAT_COLORS)[keyof typeof CAT_COLORS]
 
 // macOS app icon grid: an 824px tile centered on the 1024px canvas, corners close to Apple's continuous curve.
 const TILE_SIZE = 824
@@ -84,7 +93,7 @@ function tileAt(x: number, y: number) {
 }
 
 // Premultiplied RGBA floats, 0..1, MASTER x MASTER.
-function renderMaster() {
+function renderMaster(color: CatColor) {
   const pixels = new Float32Array(MASTER * MASTER * 4)
   const tileAlpha = new Float32Array(MASTER * MASTER)
   const scale = CAT_HEIGHT / CAT_BOUNDS.height
@@ -123,9 +132,9 @@ function renderMaster() {
 
       const colors = [0, 1, 2].map((channel) => {
         const base = TILE.background[channel]
-        const fur = base + (TILE.cat[channel] - base) * catCover
+        const fur = base + (color[channel] - base) * catCover
 
-        return (fur + (TILE.cat[channel] - fur) * noseCover) / 255
+        return (fur + (color[channel] - fur) * noseCover) / 255
       })
 
       const alpha = tile / total
@@ -141,7 +150,7 @@ function renderMaster() {
 
 // The production Icon Composer package (icons/prod/icon.icon) takes a full-bleed square layer and applies the macOS
 // 26 mask itself, so it gets the same cat at the same proportion, on a flat dark square with no tile or shadow.
-function renderFlat() {
+function renderFlat(color: CatColor) {
   const pixels = new Float32Array(MASTER * MASTER * 4)
   const scale = (CAT_HEIGHT / TILE_SIZE) * MASTER / CAT_BOUNDS.height
   const total = SAMPLES * SAMPLES
@@ -169,8 +178,8 @@ function renderFlat() {
 
       for (let channel = 0; channel < 3; channel++) {
         const base = TILE.background[channel]
-        const mixed = base + (TILE.cat[channel] - base) * fur
-        pixels[index + channel] = (mixed + (TILE.cat[channel] - mixed) * dim) / 255
+        const mixed = base + (color[channel] - base) * fur
+        pixels[index + channel] = (mixed + (color[channel] - mixed) * dim) / 255
       }
 
       pixels[index + 3] = 1
@@ -357,17 +366,17 @@ const arg = process.argv[2]
 
 const channels = arg === "dev" || arg === "beta" || arg === "prod" ? [arg] : ["dev", "beta", "prod"]
 
-const master = renderMaster()
-
 const sizes = new Set<number>([...ICNS_TYPES.map(([, size]) => size), ...NAMED_SIZES.map(([, size]) => size), 48])
-
-const images = new Map([...sizes].map((size) => [size, png(size, resize(master, size))] as const))
 
 channels.forEach((channel) => {
   const dir = path.join(iconsDir, channel)
+  const color = CAT_COLORS[channel]
+  const master = renderMaster(color)
+  const images = new Map([...sizes].map((size) => [size, png(size, resize(master, size))] as const))
   mkdirSync(dir, { recursive: true })
 
-  if (channel === "prod") writeFileSync(path.join(dir, "icon.icon/Assets/icon.png"), png(MASTER, resize(renderFlat(), MASTER)))
+  if (channel === "prod")
+    writeFileSync(path.join(dir, "icon.icon/Assets/icon.png"), png(MASTER, resize(renderFlat(color), MASTER)))
 
   NAMED_SIZES.forEach(([name, size]) => writeFileSync(path.join(dir, name), images.get(size)!))
   writeFileSync(path.join(dir, "icon.icns"), icns(images))
