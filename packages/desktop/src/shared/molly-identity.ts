@@ -60,26 +60,3 @@ export function mollyServiceEnv(userData: string, join: (...parts: string[]) => 
     OPENCODE_DISABLE_AUTOUPDATE: "1",
   } as const
 }
-
-/**
- * The service config file's text with `port` set when it has none. `undefined` means leave the file alone: it already
- * has a port, or it is not a JSON object that this could extend.
- */
-export function withServicePort(text: string | undefined, port: number) {
-  let current: Record<string, unknown> = {}
-
-  if (text !== undefined) {
-    try {
-      const parsed: unknown = JSON.parse(text)
-
-      if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return undefined
-      current = parsed as Record<string, unknown>
-    } catch {
-      return undefined
-    }
-  }
-
-  if (current.port !== undefined) return undefined
-
-  return JSON.stringify({ ...current, port }, null, 2) + "\n"
-}

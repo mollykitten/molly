@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import path from "node:path"
 import { isCollidingDevShortcut, resolveIdentity } from "./identity"
-import { MOLLY_IDENTITY, mollyServiceEnv, withServicePort } from "../shared/molly-identity"
+import { MOLLY_IDENTITY, mollyServiceEnv } from "../shared/molly-identity"
 
 test.each([
   {
@@ -106,12 +106,7 @@ test("the packaged server's directories all sit inside the app's own user data",
   expect(env.OPENCODE_DISABLE_AUTOUPDATE).toBe("1")
 })
 
-test("the managed service never shares OpenCode's port, and a user's port or a broken file is left alone", () => {
+test("the managed service never shares OpenCode's port", () => {
   expect([49374, 49375]).not.toContain(MOLLY_IDENTITY.servicePort)
   expect(MOLLY_IDENTITY.servicePort).toBeLessThan(49152)
-  expect(JSON.parse(withServicePort(undefined, 47474)!)).toEqual({ port: 47474 })
-  expect(JSON.parse(withServicePort('{"hostname":"127.0.0.1"}', 47474)!)).toEqual({ hostname: "127.0.0.1", port: 47474 })
-  expect(withServicePort('{"port":5000}', 47474)).toBeUndefined()
-  expect(withServicePort("not json", 47474)).toBeUndefined()
-  expect(withServicePort("[1]", 47474)).toBeUndefined()
 })
