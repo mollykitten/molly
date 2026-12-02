@@ -51,39 +51,3 @@ export type QuietComposerFooter = {
   /** "64k of 200k · $0.41". */
   counter?: string
 }
-
-// The inspector (07). A section without data is left out, never shown empty.
-export type QuietInspectorModel = {
-  waiting?: {
-    title: string
-    count: number
-    ask: string
-    primary: { label: string; onSelect?: () => void }
-    secondary?: { label: string; onSelect?: () => void }
-  }
-  changes?: {
-    title: string
-    link: { label: string; onSelect?: () => void }
-    files: readonly { path: string; added?: number; removed?: number }[]
-  }
-  checks?: {
-    title: string
-    link: { label: string; onSelect?: () => void }
-    items: readonly { name: string; state: "passed" | "pending"; note: string }[]
-  }
-  plan?: { title: string; items: readonly { text: string; done: boolean }[] }
-  team?: {
-    title: string
-    link: { label: string; onSelect?: () => void }
-    members: readonly { name: string; role: string; state: "waiting" | "done" | "idle"; label: string }[]
-  }
-  learned?: {
-    /** "Learned" and the accent word "today". */
-    title: readonly [string, string]
-    name: string
-    summary: string
-    primary: { label: string; onSelect?: () => void }
-    secondary: { label: string; onSelect?: () => void }
-  }
-  meter?: { percent: number; left: string; right: string }
-}

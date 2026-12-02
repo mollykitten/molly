@@ -1,5 +1,6 @@
 // Screens 06 and 07: the working session on the mockups' sample content, verbatim.
-import type { QuietInspectorModel, QuietTurn } from "../session/model"
+import type { QuietInspectorModel } from "@opencode/gui-plugins/inspector/quiet"
+import type { QuietTurn } from "../session/model"
 
 const prompt =
   "Android tunnel drops when switching from Wi‑Fi → LTE. Logs are in Lumea ticket #4821, take a look and fix it."
@@ -103,10 +104,13 @@ export const focusTurns: readonly QuietTurn[] = [
 export const inspector: QuietInspectorModel = {
   waiting: {
     title: "Waiting for you",
-    count: 1,
-    ask: "Build for arm64 and check on the emulator?",
-    primary: { label: "Build" },
-    secondary: { label: "Open" },
+    items: [
+      {
+        ask: "Build for arm64 and check on the emulator?",
+        primary: { label: "Build" },
+        secondary: { label: "Open" },
+      },
+    ],
   },
   changes: {
     title: "Changes",
@@ -127,6 +131,7 @@ export const inspector: QuietInspectorModel = {
   },
   plan: {
     title: "Plan",
+    labels: { done: "Done", notDone: "Not done" },
     items: [
       { text: "Find the race", done: true },
       { text: "Wait for the core to close", done: true },
@@ -146,10 +151,14 @@ export const inspector: QuietInspectorModel = {
   },
   learned: {
     title: ["Learned", "today"],
-    name: "android-netswitch-race",
-    summary: "On a network change, wait for the old core to close first, then start the new one.",
-    primary: { label: "Remember" },
-    secondary: { label: "Forget" },
+    items: [
+      {
+        name: "android-netswitch-race",
+        summary: "On a network change, wait for the old core to close first, then start the new one.",
+        primary: { label: "Remember" },
+        secondary: { label: "Forget" },
+      },
+    ],
   },
   meter: { percent: 32, left: "64k of 200k · cache 82%", right: "$0.47" },
 }

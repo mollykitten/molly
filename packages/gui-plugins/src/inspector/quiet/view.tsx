@@ -1,30 +1,70 @@
-import { For, Show } from "solid-js"
-import { useLanguage } from "@/runtime/i18n/language"
-import { CircleCheckIcon, CircleDotIcon, CircleIcon } from "../shell/icons"
+import { For, Show, type JSX } from "solid-js"
 import type { QuietInspectorModel } from "./model"
-import "./inspector.css"
+import "./view.css"
 
-function Tick(props: { done: boolean }) {
-  const language = useLanguage()
-
-  return (
-  <span
-    class="q-tick"
-    data-done={props.done ? "" : undefined}
-    role="img"
-    aria-label={props.done ? language.t("quiet.plan.done") : language.t("quiet.plan.notDone")}
+// The stroke icons of the mockups (24 grid). Local copies: this view lives in a plugin and cannot import the app's.
+const Svg = (props: { size: number; width?: number; children: JSX.Element }) => (
+  <svg
+    aria-hidden="true"
+    width={props.size}
+    height={props.size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width={props.width ?? 1.8}
+    stroke-linecap="round"
+    stroke-linejoin="round"
   >
-    <Show when={props.done} fallback={<CircleIcon size={16} width={2} />}>
-      <CircleCheckIcon size={16} width={2} />
-    </Show>
-  </span>
+    {props.children}
+  </svg>
+)
+
+const Circle = (props: { size: number; width?: number }) => (
+  <Svg {...props}>
+    <circle cx="12" cy="12" r="9" />
+  </Svg>
+)
+
+const CircleCheck = (props: { size: number; width?: number }) => (
+  <Svg {...props}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M8 12l3 3 5-6" />
+  </Svg>
+)
+
+const CircleDot = (props: { size: number }) => (
+  <Svg {...props}>
+    <circle cx="12" cy="12" r="9" />
+    <circle cx="12" cy="12" r="2.4" fill="currentColor" stroke="none" />
+  </Svg>
+)
+
+function Tick(props: { done: boolean; label: string }) {
+  return (
+    <span class="q-tick" data-done={props.done ? "" : undefined} role="img" aria-label={props.label}>
+      <Show when={props.done} fallback={<Circle size={16} width={2} />}>
+        <CircleCheck size={16} width={2} />
+      </Show>
+    </span>
   )
 }
 
 const stateIcon = (state: "waiting" | "done" | "idle") =>
-  state === "waiting" ? <CircleDotIcon size={14} /> : state === "done" ? <CircleCheckIcon size={14} /> : <CircleIcon size={14} />
+  state === "waiting" ? <CircleDot size={14} /> : state === "done" ? <CircleCheck size={14} /> : <Circle size={14} />
 
-/** The inspector of the mockups (07). A section with no data is left out. */
+const link = (action: { label: string; onSelect?: () => void }) => (
+  <a
+    href="#"
+    onClick={(event) => {
+      event.preventDefault()
+      action.onSelect?.()
+    }}
+  >
+    {action.label}
+  </a>
+)
+
+/** The inspector of the mockups (screen 07). A section with no data is left out, never shown empty. */
 export function QuietInspector(props: { model: QuietInspectorModel; label: string }) {
   const m = () => props.model
 
@@ -35,23 +75,30 @@ export function QuietInspector(props: { model: QuietInspectorModel; label: strin
           <section class="q-section" data-quiet="waiting">
             <div class="q-section-head">
               <h2>{waiting().title}</h2>
-              <span class="q-mono q-muted">{waiting().count}</span>
+              <span class="q-mono q-muted">{waiting().items.length}</span>
             </div>
-            <div class="q-ask">
-              <div>{waiting().ask}</div>
-              <div class="q-ask-actions">
-                <button type="button" class="q-btn q-btn--primary q-btn--sm" onClick={() => waiting().primary.onSelect?.()}>
-                  {waiting().primary.label}
-                </button>
-                <Show when={waiting().secondary}>
-                  {(secondary) => (
-                    <button type="button" class="q-btn q-btn--ghost q-btn--sm" onClick={() => secondary().onSelect?.()}>
-                      {secondary().label}
+            <For each={waiting().items}>
+              {(item) => (
+                <div class="q-ask">
+                  <div>{item.ask}</div>
+                  <Show when={item.flags?.length}>
+                    <div class="q-flags">{item.flags!.join(" · ")}</div>
+                  </Show>
+                  <div class="q-ask-actions">
+                    <button type="button" class="q-btn q-btn--primary q-btn--sm" onClick={() => item.primary.onSelect?.()}>
+                      {item.primary.label}
                     </button>
-                  )}
-                </Show>
-              </div>
-            </div>
+                    <Show when={item.secondary}>
+                      {(secondary) => (
+                        <button type="button" class="q-btn q-btn--ghost q-btn--sm" onClick={() => secondary().onSelect?.()}>
+                          {secondary().label}
+                        </button>
+                      )}
+                    </Show>
+                  </div>
+                </div>
+              )}
+            </For>
           </section>
         )}
       </Show>
@@ -61,9 +108,7 @@ export function QuietInspector(props: { model: QuietInspectorModel; label: strin
           <section class="q-section" data-quiet="changes">
             <div class="q-section-head">
               <h2>{changes().title}</h2>
-              <a href="#" onClick={(event) => (event.preventDefault(), changes().link.onSelect?.())}>
-                {changes().link.label}
-              </a>
+              {link(changes().link)}
             </div>
             <For each={changes().files}>
               {(file) => (
@@ -73,7 +118,7 @@ export function QuietInspector(props: { model: QuietInspectorModel; label: strin
                     <Show when={file.added !== undefined}>
                       <span class="q-tone q-tone--accent">+{file.added}</span>
                     </Show>
-                    <Show when={file.removed !== undefined}>
+                    <Show when={file.removed}>
                       {" "}
                       <span class="q-tone q-tone--del">−{file.removed}</span>
                     </Show>
@@ -90,17 +135,15 @@ export function QuietInspector(props: { model: QuietInspectorModel; label: strin
           <section class="q-section" data-quiet="checks">
             <div class="q-section-head">
               <h2>{checks().title}</h2>
-              <a href="#" onClick={(event) => (event.preventDefault(), checks().link.onSelect?.())}>
-                {checks().link.label}
-              </a>
+              {link(checks().link)}
             </div>
             <For each={checks().items}>
               {(item) => (
                 <div class="q-check">
                   <span class="q-check-name">
                     <span class="q-tick" data-done={item.state === "passed" ? "" : undefined}>
-                      <Show when={item.state === "passed"} fallback={<CircleIcon size={14} />}>
-                        <CircleCheckIcon size={14} />
+                      <Show when={item.state === "passed"} fallback={<Circle size={14} />}>
+                        <CircleCheck size={14} />
                       </Show>
                     </span>
                     {item.name}
@@ -120,7 +163,7 @@ export function QuietInspector(props: { model: QuietInspectorModel; label: strin
             <For each={plan().items}>
               {(item) => (
                 <div class="q-plan-item">
-                  <Tick done={item.done} />
+                  <Tick done={item.done} label={item.done ? plan().labels.done : plan().labels.notDone} />
                   <span classList={{ "q-muted": item.done }}>{item.text}</span>
                 </div>
               )}
@@ -134,9 +177,7 @@ export function QuietInspector(props: { model: QuietInspectorModel; label: strin
           <section class="q-section" data-quiet="team">
             <div class="q-section-head">
               <h2>{team().title}</h2>
-              <a href="#" onClick={(event) => (event.preventDefault(), team().link.onSelect?.())}>
-                {team().link.label}
-              </a>
+              {link(team().link)}
             </div>
             <For each={team().members}>
               {(member) => (
@@ -161,16 +202,28 @@ export function QuietInspector(props: { model: QuietInspectorModel; label: strin
             <h2>
               {learned().title[0]} <span class="q-accent">{learned().title[1]}</span>
             </h2>
-            <div class="q-mono q-learned-name">{learned().name}</div>
-            <p>{learned().summary}</p>
-            <div class="q-ask-actions">
-              <button type="button" class="q-btn q-btn--inverse" onClick={() => learned().primary.onSelect?.()}>
-                {learned().primary.label}
-              </button>
-              <button type="button" class="q-btn q-btn--quiet" onClick={() => learned().secondary.onSelect?.()}>
-                {learned().secondary.label}
-              </button>
-            </div>
+            <For each={learned().items}>
+              {(item) => (
+                <>
+                  <div class="q-mono q-learned-name">{item.name}</div>
+                  <p>{item.summary}</p>
+                  <Show when={item.primary}>
+                    <div class="q-ask-actions">
+                      <button type="button" class="q-btn q-btn--inverse" onClick={() => item.primary!.onSelect?.()}>
+                        {item.primary!.label}
+                      </button>
+                      <Show when={item.secondary}>
+                        {(secondary) => (
+                          <button type="button" class="q-btn q-btn--quiet" onClick={() => secondary().onSelect?.()}>
+                            {secondary().label}
+                          </button>
+                        )}
+                      </Show>
+                    </div>
+                  </Show>
+                </>
+              )}
+            </For>
           </section>
         )}
       </Show>

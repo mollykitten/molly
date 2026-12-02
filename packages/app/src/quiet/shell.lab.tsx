@@ -1,5 +1,6 @@
 import { createSignal, Show } from "solid-js"
 import { createStore } from "solid-js/store"
+import { QuietInspector } from "@opencode/gui-plugins/inspector/quiet"
 import { Composer } from "@/composer/composer"
 import { createComposerEditor } from "@/composer/editor/interaction"
 import type { ComposerPersistedState } from "@/composer/types"
@@ -15,7 +16,6 @@ import { LocationProvider } from "@/workspaces/location"
 import { homeNav, homeQuickActions, homeStatus, sessionNav } from "./fixture/mockup"
 import { focusTurns, inspector, sessionProject, sessionTitle, workingTurns } from "./fixture/session"
 import { QuietSessionBody } from "./session/body"
-import { QuietInspector } from "./session/inspector"
 import { Frame } from "./fixture/frame"
 
 // The Quiet shell on the mockups' sample content: no server, the real components. The fidelity suite measures these
