@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { readdir } from "node:fs/promises"
+import { readdir, stat } from "node:fs/promises"
+import { homedir } from "node:os"
 import { Engine } from "../src/engine.js"
 import { Home } from "../src/home.js"
 import { Ledger } from "../src/ledger.js"
@@ -25,6 +26,139 @@ describe("Home", () => {
   test("MOLLY_HOME decides the root and defaults to ~/.molly", () => {
     expect(Home.resolve({ MOLLY_HOME: "/tmp/mh" }).root).toBe("/tmp/mh/learned")
     expect(Home.resolve({}).root).toEndWith("/.molly/learned")
+    expect(Home.resolve({ MOLLY_HOME: "   " }).root).toEndWith("/.molly/learned")
+    expect(Home.resolve({ MOLLY_HOME: "/tmp/a/../mh/" }).root).toBe("/tmp/mh/learned")
+  })
+
+  test("a leading ~ is expanded", () => {
+    const home = homedir()
+    expect(Home.resolve({ MOLLY_HOME: "~" }).root).toBe(`${home}/learned`)
+    expect(Home.resolve({ MOLLY_HOME: "~/state/molly" }).root).toBe(`${home}/state/molly/learned`)
+  })
+
+  test("relative, ~user, root and NUL values are refused instead of guessed", () => {
+    for (const value of ["relative/dir", "./x", "..", "~bob/x", "/", "/tmp/x\0y"])
+      expect(() => Home.resolve({ MOLLY_HOME: value })).toThrow(Home.InvalidHome)
+    expect(() => Home.resolve({ MOLLY_HOME: "relative/dir" })).toThrow("absolute path")
+  })
+
+  test("directories are owner-only and files are 0600", async () => {
+    const home = await setup()
+    await Engine.remember(home, create(), meta)
+    await Engine.stage(home, create("other-skill"), meta)
+    const modes = async (dir: string): Promise<[string, number][]> =>
+      (
+        await Promise.all(
+          (await readdir(dir, { withFileTypes: true })).map(async (entry) => {
+            const full = `${dir}/${entry.name}`
+            const here: [string, number][] = [[full, (await stat(full)).mode & 0o777]]
+            return entry.isDirectory() ? [...here, ...(await modes(full))] : here
+          }),
+        )
+      ).flat()
+    const all = await modes(home.root)
+    expect(all.length).toBeGreaterThan(5)
+    for (const [file, mode] of all) expect([file, mode & 0o077]).toEqual([file, 0])
+    expect((await stat(home.root)).mode & 0o077).toBe(0)
+  })
+})
+
+describe("damaged files", () => {
+  test("a corrupt candidate is skipped; staging and listing still work", async () => {
+    const home = await setup()
+    const good = await staged(home)
+    await Bun.write(`${home.root}/inbox/c_broken.json`, "{not json")
+    await Bun.write(`${home.root}/inbox/c_odd.json`, '"a string"')
+    expect((await Engine.list(home)).map((item) => item.id)).toEqual([good.id])
+    expect((await staged(home, create("other-skill"))).id).not.toBe(good.id)
+  })
+
+  test("a corrupt flags file fails closed with its name, instead of dropping locks", async () => {
+    const home = await setup()
+    await Bun.write(`${home.root}/state/flags.json`, "oops")
+    await expect(Engine.flags(home)).rejects.toThrow("flags.json is not valid JSON")
+    await expect(Engine.stage(home, create(), meta)).rejects.toThrow("flags.json")
+  })
+
+  test("a corrupt config fails closed; a corrupt usage file reads as an empty day", async () => {
+    const home = await setup()
+    await Bun.write(`${home.root}/config.json`, "oops")
+    await expect(Engine.config(home)).rejects.toBeInstanceOf(Home.Corrupt)
+    await Bun.write(`${home.root}/state/usage.json`, "oops")
+    expect((await Engine.spend(home, 100, 1000)).ok).toBe(true)
+  })
+
+  test("config values of the wrong type are ignored", async () => {
+    const home = await setup()
+    await Bun.write(`${home.root}/config.json`, JSON.stringify({ disabledDirectories: ["/ok", 5, null] }))
+    expect(await Engine.config(home)).toEqual({ enabled: true, disabledDirectories: ["/ok"] })
+  })
+})
+
+describe("maintenance", () => {
+  test("sweep expires old staged candidates and drops long-decided ones, never touching the ledger", async () => {
+    const home = await setup()
+    const old = await staged(home)
+    const fresh = await staged(home, create("fresh-skill"))
+    const done = await staged(home, create("done-skill"))
+    await Engine.approve(home, done.id)
+    const day = 86_400_000
+    const inbox = (id: string) => `${home.root}/inbox/${id}.json`
+    await Bun.write(inbox(old.id), JSON.stringify({ ...old, created: Date.now() - 31 * day }))
+    await Bun.write(inbox(done.id), JSON.stringify({ ...(await Engine.get(home, done.id)), decided: Date.now() - 91 * day }))
+    const ledgerBefore = await Ledger.read(home)
+
+    expect(await Engine.sweep(home)).toEqual({ expired: 1, pruned: 1 })
+    expect((await Engine.get(home, old.id))?.state).toBe("expired")
+    expect((await Engine.get(home, fresh.id))?.state).toBe("staged")
+    expect(await Engine.get(home, done.id)).toBeUndefined()
+    expect(await Ledger.read(home)).toEqual(ledgerBefore)
+    // The expired one is pruned only after the longer window.
+    expect(await Engine.prune(home, Date.now() + 91 * day)).toBeGreaterThanOrEqual(1)
+  })
+})
+
+describe("staging under the lock", () => {
+  test("concurrent identical proposals make exactly one candidate", async () => {
+    const home = await setup()
+    const results = await Promise.all(Array.from({ length: 6 }, () => Engine.stage(home, create(), meta)))
+    expect(new Set(results.map((item) => (item.ok ? item.candidate.id : "x"))).size).toBe(1)
+    expect((await Engine.list(home)).length).toBe(1)
+  })
+
+  test("a lock set while a proposal is waiting holds", async () => {
+    const home = await setup()
+    await Engine.remember(home, create(), meta)
+    const patch: Engine.Input = { kind: "skill_patch", name: "release-notes", find: "newest first", replace: "oldest first" }
+    const [locked, result] = await Promise.all([Engine.setFlag(home, "release-notes", "locked", true), Engine.stage(home, patch, meta)])
+    expect(locked).toBeUndefined()
+    // Whichever ran first, the outcome is consistent: either it was staged before the lock, or refused after it.
+    const candidates = await Engine.list(home, "staged")
+    expect(result.ok ? candidates.length : 0).toBe(result.ok ? 1 : 0)
+    if (result.ok) await expect(Engine.approve(home, result.candidate.id)).rejects.toMatchObject({ code: "locked" })
+    else expect(result.reason).toContain("locked")
+  })
+
+  test("pin and lock only name valid skills", async () => {
+    const home = await setup()
+    expect(() => Engine.setFlag(home, "../escape", "locked", true)).toThrow("not a valid skill name")
+  })
+})
+
+describe("daily budget", () => {
+  test("Cyrillic counts for more than Latin, and a refund gives tokens back", async () => {
+    expect(Engine.estimateTokens("абвгдежз".repeat(100))).toBeGreaterThan(Engine.estimateTokens("abcdefgh".repeat(100)) * 2)
+    const home = await setup()
+    expect((await Engine.spend(home, 600, 1000)).ok).toBe(true)
+    expect((await Engine.spend(home, 600, 1000)).ok).toBe(false)
+    await Engine.refund(home, 600)
+    expect((await Engine.spend(home, 600, 1000)).ok).toBe(true)
+  })
+
+  test("MOLLY_LEARN_DAILY_TOKENS: 0 switches review off, junk means the default", () => {
+    expect(Engine.dailyLimit("0")).toBe(0)
+    expect(Engine.dailyLimit("5000")).toBe(5000)
+    for (const junk of [undefined, "", "abc", "-5", "1.5"]) expect(Engine.dailyLimit(junk)).toBe(Engine.DEFAULT_DAILY_TOKENS)
   })
 })
 
@@ -220,7 +354,7 @@ describe("remember, forget, rollback", () => {
     const home = await setup()
     const done = await Engine.remember(home, create(), meta)
     if (!done.ok) throw new Error(done.reason)
-    expect(done.candidate.source).toBe("user-explicit")
+    expect(done.candidate.source).toBe("explicit-request")
     expect(await skillText(home)).toBeDefined()
     await Engine.rollback(home, done.entry.id)
     expect(await skillText(home)).toBeUndefined()

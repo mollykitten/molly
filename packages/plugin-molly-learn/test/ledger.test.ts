@@ -172,4 +172,48 @@ describe("Ledger", () => {
     await edit(home, "fine", "create")
     expect(await read(home)).toBe("fine")
   })
+
+  test("sha256 is a plain SHA-256 (no Bun-only API)", () => {
+    expect(Ledger.sha256("abc")).toBe("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+  })
+
+  test("a lock held by a live process is not taken, and a stale one is reclaimed exactly once", async () => {
+    const home = await setup()
+    const { utimes } = await import("node:fs/promises")
+    const lock = `${home.root}/.lock`
+    await Bun.write(lock, "1 1 stale")
+    const old = new Date(Date.now() - 120_000)
+    await utimes(lock, old, old)
+    // Two writers race to reclaim the same stale lock; both complete, in order, and nothing is lost.
+    await Promise.all([edit(home, "a", "create"), Ledger.write(home, { target: "skills/b/SKILL.md", content: "b", actor: "user", action: "create" })])
+    expect(await read(home)).toBe("a")
+    expect(await Home.readText(Home.absolute(home, "skills/b/SKILL.md"))).toBe("b")
+    expect((await readdir(home.root)).filter((name) => name.startsWith(".lock"))).toEqual([])
+  })
+
+  test("releasing never removes a lock that now belongs to someone else", async () => {
+    const home = await setup()
+    await Ledger.withLock(home, async () => {
+      // Another process reclaimed the lock after a long pause and holds its own now.
+      await Bun.write(`${home.root}/.lock`, "42 1 someone-else")
+    })
+    expect(await Bun.file(`${home.root}/.lock`).text()).toBe("42 1 someone-else")
+  })
+
+  test("a fresh lock held by another process makes a waiter fail instead of stealing it", async () => {
+    const home = await setup()
+    await Bun.write(`${home.root}/.lock`, "42 1 live")
+    const started = Date.now()
+    await expect(Ledger.withLock(home, async () => 1)).rejects.toThrow("locked by another process")
+    expect(Date.now() - started).toBeGreaterThanOrEqual(4_000)
+    expect(await Bun.file(`${home.root}/.lock`).text()).toBe("42 1 live")
+  }, 15_000)
+
+  test("a damaged snapshot is skipped", async () => {
+    const home = await setup()
+    await Ledger.write(home, { target, content: "x", actor: "user", action: "create" })
+    const good = await Ledger.snapshot(home, "good")
+    await Bun.write(`${Home.snapshots(home)}/s_0000.json`, "{broken")
+    expect((await Ledger.snapshots(home)).map((item) => item.id)).toEqual([good.id])
+  })
 })

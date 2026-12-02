@@ -17,14 +17,15 @@ export const SKILLS_LIMIT = 24_000
 const cut = (text: string) => (text.length > MESSAGE_LIMIT ? `${text.slice(0, MESSAGE_LIMIT)} [cut]` : text)
 
 /**
- * A compact transcript of the newest messages, newest last, within a character budget. The text is data from a
- * conversation, so invisible characters are stripped and every message keeps its ID for evidence.
+ * A compact transcript of the newest messages (at most 40, 40000 characters), newest last. This text is sent to the
+ * review model, wherever `MOLLY_LEARN_MODEL` points, so key-shaped strings are replaced with a marker first. It is also
+ * data from a conversation, so invisible characters are stripped, and every message keeps its ID for evidence.
  */
 export function digest(messages: readonly Message[]) {
   const picked: string[] = []
   let size = 0
   for (const message of messages.slice(-DIGEST_MESSAGES).reverse()) {
-    const block = `<message id="${message.id}" role="${message.role}">\n${Scan.strip(cut(message.text))}\n</message>`
+    const block = `<message id="${message.id}" role="${message.role}">\n${Scan.redact(Scan.strip(cut(message.text)))}\n</message>`
     if (size + block.length > DIGEST_LIMIT) break
     picked.unshift(block)
     size += block.length
@@ -65,11 +66,18 @@ Answer with one JSON object and nothing else:
 ]}`
 
 export function prompt(input: { conversation: string; skills: readonly Engine.SkillFile[] }) {
-  const existing = input.skills
-    .map((skill) => `<skill name="${skill.name}">\n${Scan.strip(skill.text)}\n</skill>`)
-    .join("\n")
-    .slice(0, SKILLS_LIMIT)
-  return `${RULES}\n\n<skills>\n${existing || "(none yet)"}\n</skills>\n\n<conversation>\n${input.conversation}\n</conversation>`
+  // Whole skills only: a skill cut in half would show the reviewer a text that is not what is on disk.
+  const blocks: string[] = []
+  let size = 0
+  for (const skill of input.skills) {
+    const block = `<skill name="${skill.name}">\n${Scan.redact(Scan.strip(skill.text))}\n</skill>`
+    if (size + block.length > SKILLS_LIMIT) break
+    blocks.push(block)
+    size += block.length + 1
+  }
+  const omitted = input.skills.length - blocks.length
+  const existing = omitted > 0 ? [...blocks, `(${omitted} more learned skills not shown)`] : blocks
+  return `${RULES}\n\n<skills>\n${existing.join("\n") || "(none yet)"}\n</skills>\n\n<conversation>\n${input.conversation}\n</conversation>`
 }
 
 export type Proposal = {

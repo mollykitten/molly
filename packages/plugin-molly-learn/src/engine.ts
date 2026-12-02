@@ -1,6 +1,6 @@
 export * as Engine from "./engine.js"
 
-import { readdir } from "node:fs/promises"
+import { readdir, rm } from "node:fs/promises"
 import path from "node:path"
 import { Diff } from "./diff.js"
 import { Home } from "./home.js"
@@ -10,7 +10,7 @@ import { Scan } from "./scan.js"
 
 export type Kind = "skill_create" | "skill_patch"
 export type State = "staged" | "applied" | "rejected" | "expired" | "rolled_back"
-export type Source = "review" | "propose-tool" | "user-explicit"
+export type Source = "review" | "propose-tool" | "explicit-request"
 
 export type Evidence = {
   readonly sessionID?: string
@@ -31,7 +31,7 @@ export type Candidate = {
   readonly checks: { readonly lint: Lint.Result; readonly scan: readonly string[] }
   readonly created: number
   decided?: number
-  decidedBy?: "user"
+  decidedBy?: "user" | "verified-request"
   ledgerEntry?: string
   reason?: string
 }
@@ -88,6 +88,7 @@ export const flags = (home: Home.Info) => Home.readJson<Flags>(flagsFile(home), 
 
 /** `locked` blocks every write to a skill; `pinned` blocks deleting it. Both survive restarts and rollbacks. */
 export function setFlag(home: Home.Info, name: string, flag: "pinned" | "locked", value: boolean) {
+  if (!Home.SKILL_NAME.test(name) || name.length > Lint.NAME_MAX) throw new Ledger.Refusal("missing", `\`${name}\` is not a valid skill name.`)
   return Ledger.withLock(home, async () => {
     const all = await flags(home)
     const next = { ...all, [name]: { ...all[name], [flag]: value } }
@@ -96,9 +97,10 @@ export function setFlag(home: Home.Info, name: string, flag: "pinned" | "locked"
   })
 }
 
-async function guardFor(home: Home.Info, name: string, options: { baseHash?: string | null; deleting?: boolean }) {
-  const set = (await flags(home))[name]
-  return (current: string | null) => {
+/** The guard reads the flags itself, so it sees them as they are when `Ledger.write` calls it under the tree lock. */
+function guardFor(home: Home.Info, name: string, options: { baseHash?: string | null; deleting?: boolean }): Ledger.Change["guard"] {
+  return async (current) => {
+    const set = (await flags(home))[name]
     if (set?.locked) return new Ledger.Refusal("locked", `Skill \`${name}\` is locked; unlock it before changing it.`)
     if (set?.pinned && options.deleting) return new Ledger.Refusal("pinned", `Skill \`${name}\` is pinned and cannot be deleted.`)
     if (options.baseHash !== undefined && (current === null ? null : Ledger.sha256(current)) !== options.baseHash)
@@ -115,10 +117,14 @@ const save = (home: Home.Info, candidate: Candidate) => Home.writeAtomic(candida
 export const get = (home: Home.Info, id: string) =>
   Home.CANDIDATE_ID.test(id) ? Home.readJson<Candidate | undefined>(candidateFile(home, id), undefined) : Promise.resolve(undefined)
 
+const isCandidate = (value: unknown): value is Candidate =>
+  typeof value === "object" && value !== null && typeof (value as Candidate).id === "string" && typeof (value as Candidate).state === "string"
+
+/** Candidates that cannot be read are skipped: one damaged file must not stop learning. */
 export async function list(home: Home.Info, state?: State): Promise<Candidate[]> {
   const names = (await readdir(Home.inbox(home)).catch(() => [] as string[])).filter((name) => name.endsWith(".json"))
-  const all = await Promise.all(names.map((name) => Home.readJson<Candidate>(path.join(Home.inbox(home), name), undefined as never)))
-  return all.filter((item) => state === undefined || item.state === state).sort((a, b) => a.created - b.created)
+  const all = await Promise.all(names.map((name) => Home.readJsonLoose<unknown>(path.join(Home.inbox(home), name), undefined)))
+  return all.filter(isCandidate).filter((item) => state === undefined || item.state === state).sort((a, b) => a.created - b.created)
 }
 
 /** Staged candidates older than the window stop waiting for a decision. */
@@ -126,6 +132,23 @@ export async function expire(home: Home.Info, now = Date.now()) {
   const old = (await list(home, "staged")).filter((item) => now - item.created > EXPIRE_DAYS * 86_400_000)
   await Promise.all(old.map((item) => save(home, { ...item, state: "expired", decided: now })))
   return old.length
+}
+
+export const KEEP_DECIDED_DAYS = 90
+
+/**
+ * Deletes decided candidates (applied, rejected, expired, rolled back) once they are old enough. The ledger and its blobs
+ * are never pruned: rollback and the audit trail depend on them, and a skill-sized text per entry stays small.
+ */
+export async function prune(home: Home.Info, now = Date.now()) {
+  const old = (await list(home)).filter((item) => item.state !== "staged" && now - (item.decided ?? item.created) > KEEP_DECIDED_DAYS * 86_400_000)
+  await Promise.all(old.map((item) => rm(candidateFile(home, item.id), { force: true })))
+  return old.length
+}
+
+/** One maintenance pass: expire the stale, then drop the long decided. */
+export async function sweep(home: Home.Info, now = Date.now()) {
+  return { expired: await expire(home, now), pruned: await prune(home, now) }
 }
 
 function build(input: Input, current: string | undefined): { content: string } | { reason: string } {
@@ -152,51 +175,56 @@ function build(input: Input, current: string | undefined): { content: string } |
   }
 }
 
-/** Checks a proposal and, when it passes, stages it in the inbox. Nothing outside the inbox changes. */
-export async function stage(
+/**
+ * Checks a proposal and, when it passes, stages it in the inbox. Nothing outside the inbox changes. The checks and the
+ * write run under the tree lock, so two proposals cannot both pass the duplicate check and a `lock` set meanwhile holds.
+ */
+export function stage(
   home: Home.Info,
   input: Input,
   meta: { why: string; evidence: readonly Evidence[]; source: Source },
 ): Promise<Staged> {
   if (!Home.SKILL_NAME.test(input.name) || input.name.length > Lint.NAME_MAX)
-    return { ok: false, reason: `Skill name must be lowercase-hyphen, at most ${Lint.NAME_MAX} characters.` }
-  const flag = (await flags(home))[input.name]
-  if (flag?.locked) return { ok: false, reason: `Skill \`${input.name}\` is locked; nothing may change it.` }
+    return Promise.resolve({ ok: false, reason: `Skill name must be lowercase-hyphen, at most ${Lint.NAME_MAX} characters.` })
+  return Ledger.withLock(home, async (): Promise<Staged> => {
+    const flag = (await flags(home))[input.name]
+    if (flag?.locked) return { ok: false, reason: `Skill \`${input.name}\` is locked; nothing may change it.` }
 
-  const current = await Home.readText(Home.skillFile(home, input.name))
-  const built = build(input, current)
-  if ("reason" in built) return { ok: false, reason: built.reason }
+    const current = await Home.readText(Home.skillFile(home, input.name))
+    const built = build(input, current)
+    if ("reason" in built) return { ok: false, reason: built.reason }
 
-  const findings = Scan.scan(`${built.content}\n${meta.why}\n${meta.evidence.map((item) => item.why).join("\n")}`)
-  if (findings.length > 0) {
-    const rules = findings.map((finding) => `${finding.kind}:${finding.rule}`)
-    await Ledger.logRejection(home, { rules, note: `${input.kind} ${input.name} dropped by the safety scan` })
-    return { ok: false, reason: `Rejected by the safety scan (${rules.join(", ")}). Rewrite the text without those patterns.` }
-  }
+    const findings = Scan.scan(`${built.content}\n${meta.why}\n${meta.evidence.map((item) => item.why).join("\n")}`)
+    if (findings.length > 0) {
+      const rules = findings.map((finding) => `${finding.kind}:${finding.rule}`)
+      await Ledger.appendRejection(home, { rules, note: `${input.kind} ${input.name} dropped by the safety scan` })
+      return { ok: false, reason: `Rejected by the safety scan (${rules.join(", ")}). Rewrite the text without those patterns.` }
+    }
 
-  const lint = Lint.skill(input.name, built.content)
-  if (lint.errors.length > 0) return { ok: false, reason: `Lint failed: ${lint.errors.join("; ")}` }
+    const lint = Lint.skill(input.name, built.content)
+    if (lint.errors.length > 0) return { ok: false, reason: `Lint failed: ${lint.errors.join("; ")}` }
 
-  const baseHash = current === undefined ? null : Ledger.sha256(current)
-  const duplicate = (await list(home, "staged")).find(
-    (item) => item.name === input.name && item.proposal.content === built.content && item.proposal.baseHash === baseHash,
-  )
-  if (duplicate) return { ok: true, candidate: duplicate }
+    const baseHash = current === undefined ? null : Ledger.sha256(current)
+    const duplicate = (await list(home, "staged")).find(
+      (item) => item.name === input.name && item.proposal.content === built.content && item.proposal.baseHash === baseHash,
+    )
+    if (duplicate) return { ok: true, candidate: duplicate }
 
-  const candidate: Candidate = {
-    id: Ledger.newID("c"),
-    kind: input.kind,
-    name: input.name,
-    proposal: { content: built.content, baseHash },
-    why: meta.why,
-    evidence: meta.evidence,
-    source: meta.source,
-    state: "staged",
-    checks: { lint, scan: [] },
-    created: Date.now(),
-  }
-  await save(home, candidate)
-  return { ok: true, candidate }
+    const candidate: Candidate = {
+      id: Ledger.newID("c"),
+      kind: input.kind,
+      name: input.name,
+      proposal: { content: built.content, baseHash },
+      why: meta.why,
+      evidence: meta.evidence,
+      source: meta.source,
+      state: "staged",
+      checks: { lint, scan: [] },
+      created: Date.now(),
+    }
+    await save(home, candidate)
+    return { ok: true, candidate }
+  })
 }
 
 export async function diff(home: Home.Info, candidate: Candidate) {
@@ -205,17 +233,19 @@ export async function diff(home: Home.Info, candidate: Candidate) {
 }
 
 /** Writes an approved candidate: guard, ledger entry, then the file, all under the tree lock. */
-export async function approve(home: Home.Info, id: string, decidedBy: "user" = "user") {
+export async function approve(home: Home.Info, id: string, decidedBy: "user" | "verified-request" = "user") {
   const candidate = await get(home, id)
   if (!candidate) throw new Ledger.Refusal("missing", `No candidate ${id}.`)
   if (candidate.state !== "staged") throw new Ledger.Refusal("stale", `Candidate ${id} is already ${candidate.state}.`)
   const entry = await Ledger.write(home, {
     target: `skills/${candidate.name}/SKILL.md`,
     content: candidate.proposal.content,
-    actor: candidate.source === "user-explicit" ? "user" : candidate.source === "review" ? "review" : "agent",
+    // The ledger names who wrote the text, not who approved it: the user's click is recorded on the candidate.
+    actor: candidate.source === "review" ? "review" : "agent",
     action: candidate.kind === "skill_create" ? "create" : "patch",
     candidate: candidate.id,
-    guard: await guardFor(home, candidate.name, { baseHash: candidate.proposal.baseHash }),
+    note: decidedBy === "verified-request" ? "applied at once on an explicit request verified against the user's message" : undefined,
+    guard: guardFor(home, candidate.name, { baseHash: candidate.proposal.baseHash }),
   })
   candidate.state = "applied"
   candidate.decided = entry.ts
@@ -237,24 +267,28 @@ export async function reject(home: Home.Info, id: string, reason?: string) {
   return candidate
 }
 
-/** An explicit "remember" from the user: staged and applied in one step, reversible with the returned entry. */
+/**
+ * An explicit "remember" whose trigger the caller has verified against the session (see `Trust.explicit`): staged and
+ * applied in one step, reversible with the returned entry. The ledger records the agent as the author.
+ */
 export async function remember(home: Home.Info, input: Input, meta: { why: string; evidence: readonly Evidence[] }) {
-  const staged = await stage(home, input, { ...meta, source: "user-explicit" })
+  const staged = await stage(home, input, { ...meta, source: "explicit-request" })
   if (!staged.ok) return staged
-  return { ok: true as const, ...(await approve(home, staged.candidate.id)) }
+  return { ok: true as const, ...(await approve(home, staged.candidate.id, "verified-request")) }
 }
 
-/** An explicit "forget": deletes a learned skill. The file survives in the ledger's blobs. */
-export async function forget(home: Home.Info, name: string) {
+/** Deletes a learned skill. The file survives in the ledger's blobs. `by` says who asked: the user's command or the agent. */
+export async function forget(home: Home.Info, name: string, by: "user" | "agent" = "user") {
   if (!Home.SKILL_NAME.test(name) || name.length > Lint.NAME_MAX) throw new Ledger.Refusal("missing", `\`${name}\` is not a valid skill name.`)
   const file = Home.skillFile(home, name)
   if ((await Home.readText(file)) === undefined) throw new Ledger.Refusal("missing", `There is no learned skill \`${name}\`.`)
   return Ledger.write(home, {
     target: Home.relative(home, file),
     content: null,
-    actor: "user",
+    actor: by,
     action: "delete",
-    guard: await guardFor(home, name, { deleting: true }),
+    note: by === "agent" ? "forgotten at once on an explicit request verified against the user's message" : undefined,
+    guard: guardFor(home, name, { deleting: true }),
   })
 }
 
@@ -263,7 +297,7 @@ export async function rollback(home: Home.Info, entryID: string) {
   const entry = (await Ledger.read(home)).find((item) => item.id === entryID)
   const name = entry?.target.split("/")[1]
   const done = await Ledger.rollback(home, entryID, {
-    guard: name ? await guardFor(home, name, {}) : undefined,
+    guard: name ? guardFor(home, name, {}) : undefined,
   })
   if (entry?.candidate) {
     const candidate = await get(home, entry.candidate)
@@ -302,26 +336,61 @@ export async function approveAll(home: Home.Info) {
 export const DEFAULT_DAILY_TOKENS = 200_000
 const day = (now: number) => new Date(now).toISOString().slice(0, 10)
 
+/**
+ * Estimated tokens of a prompt. Latin text runs about four characters a token; Cyrillic and other scripts about
+ * one and a half, so counting every character as a quarter token would undercount them badly.
+ */
+export function estimateTokens(text: string) {
+  let wide = 0
+  for (const char of text) if (char.charCodeAt(0) > 0x7f) wide++
+  return Math.ceil((text.length - wide) / 4 + wide / 1.5)
+}
+
 /** Counts estimated tokens against today's limit; returns false, spending nothing, when the call would exceed it. */
 export function spend(home: Home.Info, tokens: number, limit = DEFAULT_DAILY_TOKENS, now = Date.now()) {
   return Ledger.withLock(home, async () => {
     const file = Home.state(home, "usage.json")
-    const usage = await Home.readJson<{ day: string; tokens: number }>(file, { day: day(now), tokens: 0 })
-    const used = usage.day === day(now) ? usage.tokens : 0
-    if (used + tokens > limit) return { ok: false as const, used, limit }
-    await Home.writeAtomic(file, JSON.stringify({ day: day(now), tokens: used + tokens }))
-    return { ok: true as const, used: used + tokens, limit }
+    const usage = await usageToday(file, now)
+    if (usage.tokens + tokens > limit) return { ok: false as const, used: usage.tokens, limit }
+    await Home.writeAtomic(file, JSON.stringify({ day: day(now), tokens: usage.tokens + tokens }))
+    return { ok: true as const, used: usage.tokens + tokens, limit }
   })
+}
+
+/** Gives back tokens counted for a call that then failed, so an outage does not burn the day's budget. */
+export function refund(home: Home.Info, tokens: number, now = Date.now()) {
+  return Ledger.withLock(home, async () => {
+    const file = Home.state(home, "usage.json")
+    const usage = await usageToday(file, now)
+    await Home.writeAtomic(file, JSON.stringify({ day: day(now), tokens: Math.max(0, usage.tokens - tokens) }))
+  })
+}
+
+// A damaged usage file reads as an empty day: the budget is a cost guard, not a safety control.
+async function usageToday(file: string, now: number) {
+  const usage = await Home.readJsonLoose<{ day?: string; tokens?: number }>(file, {})
+  return { tokens: usage.day === day(now) && typeof usage.tokens === "number" ? usage.tokens : 0 }
+}
+
+/** `MOLLY_LEARN_DAILY_TOKENS`: a non-negative integer, where 0 switches review off; anything else means the default. */
+export function dailyLimit(value: string | undefined) {
+  if (value === undefined || value.trim() === "") return DEFAULT_DAILY_TOKENS
+  const parsed = Number(value)
+  return Number.isInteger(parsed) && parsed >= 0 ? parsed : DEFAULT_DAILY_TOKENS
 }
 
 // --- configuration -------------------------------------------------------------------------------------------------
 
 export type Config = { enabled: boolean; disabledDirectories: string[] }
 
-/** `learned/config.json`: a global switch and project directories that must never be learned from. */
+/**
+ * `learned/config.json`: a global switch and project directories that must never be learned from. A file that exists but
+ * does not parse throws `Home.Corrupt` instead of reading as defaults: the privacy settings in it must not vanish quietly.
+ */
 export async function config(home: Home.Info): Promise<Config> {
   const stored = await Home.readJson<Partial<Config>>(path.join(home.root, "config.json"), {})
-  return { enabled: stored.enabled ?? true, disabledDirectories: stored.disabledDirectories ?? [] }
+  const dirs = Array.isArray(stored.disabledDirectories) ? stored.disabledDirectories.filter((dir): dir is string => typeof dir === "string") : []
+  return { enabled: stored.enabled !== false, disabledDirectories: dirs }
 }
 
 export const learnable = (settings: Config, directory: string) =>
