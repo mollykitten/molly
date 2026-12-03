@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { DEFAULT_DENY_READ } from "../src/config.js"
-import { expandHome } from "../src/paths.js"
+import { expandHome, mollyHome } from "../src/paths.js"
 import { classifyHosts, classifyPaths, classifyShell, hostMatches, isGray, segments, type RuleEnv } from "../src/rules.js"
 
 const home = "/Users/tester"
@@ -255,5 +255,15 @@ describe("isGray", () => {
     expect(isGray("python3 -c 'import os; os.system(x)'")).toBe(true)
     expect(isGray("echo aGk= | base64 --decode | sh")).toBe(true)
     expect(isGray("ls -la")).toBe(false)
+  })
+})
+
+describe("MOLLY_HOME", () => {
+  test("is trimmed, a leading ~ is expanded, and blank means ~/.molly", () => {
+    expect(mollyHome({ MOLLY_HOME: "  /data/molly  " }, home)).toBe("/data/molly")
+    expect(mollyHome({ MOLLY_HOME: "~" }, home)).toBe(home)
+    expect(mollyHome({ MOLLY_HOME: " ~/molly-data " }, home)).toBe("/Users/tester/molly-data")
+    expect(mollyHome({ MOLLY_HOME: "   " }, home)).toBe("/Users/tester/.molly")
+    expect(mollyHome({}, home)).toBe("/Users/tester/.molly")
   })
 })

@@ -1,11 +1,12 @@
 import { createEffect, Show, type JSX } from "solid-js"
 import { useTheme } from "@opencode/ui/theme/context"
-import type { QuietNav, QuietScreen, QuietTopbarModel } from "../shell/model"
+import type { QuietNav, QuietScreen, QuietSettingsPage, QuietTopbarModel } from "../shell/model"
 import { QuietShell } from "../shell/shell"
 
 /** A full-window host for the Lab: the Quiet theme on, the shell filling a 100vh column. Fixtures only. */
 export function Frame(props: {
   screen: QuietScreen
+  page?: QuietSettingsPage
   topbar: QuietTopbarModel
   nav: QuietNav
   aside?: JSX.Element
@@ -21,6 +22,7 @@ export function Frame(props: {
         <QuietShell
           theme={theme.mode()}
           screen={props.screen}
+          page={props.page}
           topbar={props.topbar}
           nav={props.nav}
           aside={props.aside}

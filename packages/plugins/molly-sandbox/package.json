@@ -9,7 +9,11 @@
   "exports": {
     ".": "./index.ts",
     "./server": "./index.ts",
-    "./rpc": "./src/rpc.ts"
+    "./rpc": "./src/rpc.ts",
+    "./user-config": "./src/user-config.ts",
+    "./decisions": "./src/decisions.ts",
+    "./log": "./src/log.ts",
+    "./paths": "./src/paths.ts"
   },
   "scripts": {
     "test": "bun test",

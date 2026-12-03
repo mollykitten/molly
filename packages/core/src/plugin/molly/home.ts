@@ -1,15 +1,15 @@
 export * as MollyHome from "./home.js"
 
-import os from "node:os"
+import { mollyHome } from "@opencode/plugin-molly-sandbox/paths"
 import path from "node:path"
 
 /**
- * Where molly keeps its own data. `MOLLY_HOME`, or `~/.molly`. It is never OpenCode's config directory, so a molly
- * run does not read or write what an installed OpenCode keeps.
+ * Where molly keeps its own data. `MOLLY_HOME` (trimmed, a leading `~` expanded), or `~/.molly`. It is never OpenCode's
+ * config directory, so a molly run does not read or write what an installed OpenCode keeps. The sandbox plugin resolves
+ * the same directory with the same function, so the two never disagree about where the files are.
  */
 export function dir(env: Record<string, string | undefined> = process.env): string {
-  const set = env.MOLLY_HOME?.trim()
-  return set ? path.resolve(set) : path.join(os.homedir(), ".molly")
+  return mollyHome(env)
 }
 
 /** The judge's settings and the profiles the user has approved live here. */
