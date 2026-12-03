@@ -625,7 +625,6 @@ export const dict = {
   "settings.tab.projects": "Проєкти",
   "settings.tab.extensions": "Розширення",
   "settings.preferences.description": "Налаштуйте параметри, тему та поведінку за замовчуванням",
-  "settings.appearance.description": "Налаштуйте тему та шрифти",
   "settings.notifications.description": "Виберіть, коли отримувати сповіщення та чути звуки",
   "settings.shortcuts.description": "Налаштуйте ярлики для типових дій",
   "settings.servers.description": "Керуйте підключеннями до сервера",

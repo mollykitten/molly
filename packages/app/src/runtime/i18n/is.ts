@@ -570,7 +570,6 @@ export const dict = {
   "settings.tab.projects": "Verkefni",
   "settings.tab.extensions": "Viðbætur",
   "settings.preferences.description": "Sérsníddu kjörstillingar, þema og sjálfgefna hegðun",
-  "settings.appearance.description": "Sérsníddu þema og leturgerðir",
   "settings.notifications.description": "Veldu hvenær þú færð tilkynningar og heyrir hljóð",
   "settings.shortcuts.description": "Sérsníddu flýtileiðir fyrir algengar aðgerðir",
   "settings.servers.description": "Stjórnaðu tengingum við netþjóna",

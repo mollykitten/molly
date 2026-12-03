@@ -635,7 +635,6 @@ export const dict = {
   "settings.tab.projects": "Projeler",
   "settings.tab.extensions": "Uzantılar",
   "settings.preferences.description": "Tercihleri, temayı ve varsayılan davranışı özelleştirin",
-  "settings.appearance.description": "Temayı ve yazı tiplerini özelleştirin",
   "settings.notifications.description": "Ne zaman bildirim ve sesli uyarı alacağınızı seçin",
   "settings.shortcuts.description": "Yaygın eylemlerin kısayollarını özelleştirin",
   "settings.servers.description": "Sunucu bağlantılarını yönetin",

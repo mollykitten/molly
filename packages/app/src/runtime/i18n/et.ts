@@ -567,7 +567,6 @@ export const dict = {
   "settings.tab.projects": "Projektid",
   "settings.tab.extensions": "Laiendused",
   "settings.preferences.description": "Kohandage eelistusi, teemat ja vaikekäitumist",
-  "settings.appearance.description": "Kohandage teemat ja fonte",
   "settings.notifications.description": "Valige, millal teavitusi saada ja helisid kuulda",
   "settings.shortcuts.description": "Kohandage levinud toimingute otseteid",
   "settings.servers.description": "Hallake serveriühendusi",

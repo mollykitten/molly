@@ -22,11 +22,11 @@ type Mode = (typeof modes)[number]
 
 /**
  * The Quiet block of Settings › Appearance (screen 09): theme, background, accent, levels and a live preview of the
- * background behind a miniature start screen. The host's own rows follow it.
+ * background behind a miniature start screen. The settings screen puts the interface rows (fonts, zoom, motion) under it.
  */
 export function AppearancePage(props: {
   ctx: SetupContext<typeof definition>
-  /** The page heading, when the host has none of its own above the block (the Quiet settings screen). */
+  /** The page heading, which the Quiet settings screen supplies. */
   intro?: JSX.Element
 }) {
   const ctx = props.ctx

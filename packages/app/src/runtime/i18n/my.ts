@@ -397,7 +397,6 @@ export const dict = {
   "settings.tab.projects": "ပရောဂျက်များ",
   "settings.tab.extensions": "တိုးချဲ့မှုများ",
   "settings.preferences.description": "နှစ်သက်ရာများ၊ အပြင်အဆင်နှင့် မူရင်းအပြုအမူကို စိတ်ကြိုက်ပြင်ဆင်ပါ",
-  "settings.appearance.description": "အပြင်အဆင်နှင့် ဖောင့်များကို စိတ်ကြိုက်ပြင်ဆင်ပါ",
   "settings.notifications.description": "အကြောင်းကြားချက်များ လက်ခံချိန်နှင့် အသံကြားရမည့်ချိန်ကို ရွေးပါ",
   "settings.shortcuts.description": "အသုံးများသော လုပ်ဆောင်ချက်များအတွက် ဖြတ်လမ်းများကို စိတ်ကြိုက်ပြင်ဆင်ပါ",
   "settings.servers.description": "ဆာဗာချိတ်ဆက်မှုများကို စီမံပါ",

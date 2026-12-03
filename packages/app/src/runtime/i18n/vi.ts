@@ -402,7 +402,6 @@ export const dict = {
   "settings.tab.projects": "Dự án",
   "settings.tab.extensions": "Tiện ích mở rộng",
   "settings.preferences.description": "Tùy chỉnh tùy chọn, chủ đề và hành vi mặc định",
-  "settings.appearance.description": "Tùy chỉnh chủ đề và phông chữ",
   "settings.notifications.description": "Chọn thời điểm nhận thông báo và phát âm thanh",
   "settings.shortcuts.description": "Tùy chỉnh phím tắt cho các hành động thường dùng",
   "settings.servers.description": "Quản lý kết nối máy chủ",

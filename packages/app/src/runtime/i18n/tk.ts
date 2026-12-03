@@ -538,7 +538,6 @@ export const dict = {
   "settings.tab.projects": "Taslamalar",
   "settings.tab.extensions": "Giňeltmeler",
   "settings.preferences.description": "Saýlamalary, temany we başlangyç özüni alyp barşy sazlaň",
-  "settings.appearance.description": "Temany we şriftleri sazlaň",
   "settings.notifications.description": "Bildirişleri haçan almalydygyny we sesleri haçan eşitmelidigini saýlaň",
   "settings.shortcuts.description": "Adaty hereketler üçin gysga ýollary sazlaň",
   "settings.servers.description": "Serwer birikmelerini dolandyryň",

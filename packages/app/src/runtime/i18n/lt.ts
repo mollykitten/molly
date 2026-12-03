@@ -580,7 +580,6 @@ export const dict = {
   "settings.tab.projects": "Projektai",
   "settings.tab.extensions": "Plėtiniai",
   "settings.preferences.description": "Tinkinkite nuostatas, temą ir numatytąjį elgesį",
-  "settings.appearance.description": "Tinkinkite temą ir šriftus",
   "settings.notifications.description": "Pasirinkite, kada gauti pranešimus ir girdėti garsus",
   "settings.shortcuts.description": "Tinkinkite dažnų veiksmų sparčiuosius klavišus",
   "settings.servers.description": "Tvarkykite serverių ryšius",

@@ -566,7 +566,6 @@ export const dict = {
   "settings.tab.projects": "projekty",
   "settings.tab.extensions": "Rozšírenia",
   "settings.preferences.description": "Prispôsobte preferencie a tému a predvolené správanie",
-  "settings.appearance.description": "Prispôsobte si tému a písma",
   "settings.notifications.description": "Vyberte, kedy chcete dostávať upozornenia a počuť zvuky",
   "settings.shortcuts.description": "Prispôsobte si skratky pre bežné akcie",
   "settings.servers.description": "Spravujte pripojenia k serveru",

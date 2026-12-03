@@ -542,7 +542,6 @@ export const dict = {
   "settings.tab.projects": "Նախագծեր",
   "settings.tab.extensions": "Ընդլայնումներ",
   "settings.preferences.description": "Կարգավորեք նախընտրությունները, թեման և լռելյայն վարքագիծը",
-  "settings.appearance.description": "Կարգավորեք թեման և տառատեսակները",
   "settings.notifications.description": "Ընտրեք՝ երբ ստանալ ծանուցումներ և լսել ձայներ",
   "settings.shortcuts.description": "Կարգավորեք տարածված գործողությունների դյուրանցումները",
   "settings.servers.description": "Կառավարեք սերվերների կապերը",

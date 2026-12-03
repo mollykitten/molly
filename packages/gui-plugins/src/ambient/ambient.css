@@ -45,16 +45,11 @@
   gap: 30px;
 }
 
-/* The heading of the page when the host shows none: 28px title and a muted line, 6px apart. Upstream's page has its own
- * heading, so this one is shown only inside molly's Quiet settings screen (`.q-root`). */
+/* The heading of the page: 28px title and a muted line, 6px apart. */
 [data-slot="appearance-intro"] {
-  display: none;
+  display: flex;
   flex-direction: column;
   gap: 6px;
-
-  :where(.q-root) & {
-    display: flex;
-  }
 
   h1 {
     margin: 0;

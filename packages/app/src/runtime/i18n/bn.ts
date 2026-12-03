@@ -543,7 +543,6 @@ export const dict = {
   "settings.tab.projects": "প্রকল্প",
   "settings.tab.extensions": "এক্সটেনশন",
   "settings.preferences.description": "পছন্দ, থিম এবং ডিফল্ট আচরণ কাস্টমাইজ করুন",
-  "settings.appearance.description": "থিম এবং ফন্ট কাস্টমাইজ করুন",
   "settings.notifications.description": "কখন বিজ্ঞপ্তি পাবেন ও শব্দ শুনবেন তা বেছে নিন",
   "settings.shortcuts.description": "সাধারণ কাজের শর্টকাট কাস্টমাইজ করুন",
   "settings.servers.description": "সার্ভার সংযোগ পরিচালনা করুন",
