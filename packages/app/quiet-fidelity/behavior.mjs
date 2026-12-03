@@ -197,6 +197,23 @@ for (const [id, key, label] of [
   expect((await page.locator("main").innerText()).includes("Builds go through fvm."), "10 live: the Facts tab lists the facts")
 }
 
+// 09: fonts, zoom and reduced motion under the Quiet block of Appearance, on a memory of their own.
+{
+  const page = await open("quiet-appearance--appearance-with-interface")
+  const motion = page.locator('[role="group"][aria-label="Reduce motion"] button')
+  expect((await motion.allInnerTexts()).join("|") === "System|On|Off", "09: reduce motion offers System, On and Off")
+  expect((await motion.nth(0).getAttribute("aria-pressed")) === "true", "09: reduce motion starts on System")
+  await motion.nth(2).click()
+  expect((await motion.nth(2).getAttribute("aria-pressed")) === "true" && (await motion.nth(0).getAttribute("aria-pressed")) === "false", "09: choosing Off presses Off only")
+  const zoom = page.locator('[data-action="settings-zoom"]')
+  await zoom.selectOption("1.25")
+  expect((await zoom.inputValue()) === "1.25", "09: the zoom level is chosen from the list")
+  const field = page.locator('[data-action="settings-ui-font"]')
+  await field.fill("Iosevka")
+  expect((await field.inputValue()) === "Iosevka", "09: the UI font field keeps what is typed")
+  expect((await page.locator('[data-action^="settings-"][data-action$="-font"]').count()) === 3, "09: three font fields (UI, code, terminal)")
+}
+
 await browser.close()
 process.exitCode = failures.length ? 1 : 0
 console.log(failures.length ? `${failures.length} checks failed` : "all behavior checks passed")

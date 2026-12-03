@@ -6,6 +6,7 @@ import { useSettingsSurface } from "@/settings/surface"
 import { useQuietScreen, useQuietSettings, useQuietTopbar } from "../shell/layout"
 import { QuietBench } from "./bench"
 import { createBenchData, createSafetyData } from "./data"
+import { QuietInterfaceSection } from "./interface"
 import { quietSettingsNav, quietSettingsPage } from "./pages"
 import { QuietSafety } from "./safety"
 import "./settings.css"
@@ -58,6 +59,7 @@ export function QuietSettingsScreen() {
     <Switch>
       <Match when={page() === "appearance"}>
         <PluginSettingsSections page="appearance" />
+        <QuietInterfaceSection />
       </Match>
       <Match when={page() === "safety"}>
         <SafetyPage />

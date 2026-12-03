@@ -720,3 +720,50 @@
     transition: none;
   }
 }
+
+/* Appearance, the rest of it (interface.tsx): fonts, zoom and reduced motion as rows of the Safety kind, under the Quiet
+ * block of the ambient plugin, left-aligned with it. */
+.q-root .qs-interface {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 640px;
+  padding: 8px 0 40px;
+  gap: 4px;
+  border-top: 1px solid var(--line-3);
+}
+
+.q-root .qs-interface .qs-row {
+  gap: 8px 16px;
+}
+
+.q-root .qs-select,
+.q-root .qs-input {
+  min-height: 34px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--seg);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+}
+
+.q-root .qs-select {
+  cursor: pointer;
+}
+
+.q-root .qs-input {
+  width: 260px;
+  min-width: 0;
+}
+
+.q-root .qs-input::placeholder {
+  color: var(--ph);
+}
+
+.q-root .qs-select:focus-visible,
+.q-root .qs-input:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
