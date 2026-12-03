@@ -17,9 +17,9 @@ export function mcpLines(rows: readonly MollyExtensions.McpRow[]): McpLine[] {
   return rows.map((row) => ({
     ...row,
     enabled: row.state !== "disabled" && row.state !== "waiting",
-    canRestart: row.state === "connected" || row.state === "failed",
+    canRestart: row.state === "connected" || row.state === "failed" || row.state === "pending",
     canSignIn: row.state === "needs_auth",
-    toolCount: row.tools.length,
+    toolCount: row.toolTotal,
   }))
 }
 

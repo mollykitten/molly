@@ -10,6 +10,7 @@ const row = (fields: Partial<MollyExtensions.McpRow> & { name: string }): MollyE
   envNames: [],
   scope: "global",
   tools: [],
+  toolTotal: fields.tools?.length ?? 0,
   switchedOff: false,
   editable: false,
   ...fields,
@@ -20,6 +21,14 @@ describe("mcpLines", () => {
     const [line] = mcpLines([row({ name: "fs", tools: [{ name: "read" }, { name: "write" }] })])
 
     expect(line).toMatchObject({ enabled: true, canRestart: true, canSignIn: false, toolCount: 2 })
+  })
+
+  test("a server still connecting can be restarted too", () => {
+    expect(mcpLines([row({ name: "a", state: "pending" })])[0]).toMatchObject({ canRestart: true, enabled: true })
+  })
+
+  test("the tool count is how many the server lists, not how many the page was sent", () => {
+    expect(mcpLines([row({ name: "a", tools: [{ name: "x" }], toolTotal: 640 })])[0]?.toolCount).toBe(640)
   })
 
   test("a server that needs a sign-in offers it, and cannot restart", () => {

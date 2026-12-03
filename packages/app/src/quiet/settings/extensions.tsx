@@ -29,6 +29,8 @@ export type ExtensionsActions = {
   signIn: (name: string) => void
   /** Approves the project's servers as shown; `hash` is the one the answer carried. */
   approveProject: (hash: string) => void
+  /** Moves a damaged file of yours aside so the page can write again. */
+  startOver: (file: "servers" | "disabled") => void
   setPluginEnabled: (id: string, enabled: boolean) => void
   setSkillEnabled: (id: string, enabled: boolean) => void
   setProject: (key: string) => void
@@ -42,6 +44,8 @@ export type ExtensionsProps = {
   project: string
   mcp: readonly McpLine[]
   approval: MollyExtensions.Approval
+  /** Files of yours the page could not read whole. */
+  problems: readonly MollyExtensions.Problem[]
   plugins: readonly PluginLine[]
   skills: readonly MollyExtensions.SkillRow[]
   /** What a call is working on (`mcp:<name>`, `plugin:<id>`, `skill:<id>`, `approval`); one call at a time. */
@@ -79,10 +83,44 @@ export function QuietExtensions(props: ExtensionsProps) {
         </div>
       </Show>
 
+      <Problems {...props} />
       <McpSection {...props} />
       <PluginsSection {...props} />
       <SkillsSection {...props} />
     </div>
+  )
+}
+
+// --- files that could not be read ---------------------------------------------------------------------------------
+
+function Problems(props: ExtensionsProps) {
+  const t = useLanguage().t
+
+  return (
+    <Show when={props.problems.length > 0}>
+      <section class="qs-section" data-quiet="storeProblems">
+        <For each={props.problems}>
+          {(problem) => (
+            <div class="qs-ext-problem" role="alert" data-file={problem.file} data-damaged={problem.damaged ? "" : undefined}>
+              <span class="qs-warn">{problem.message}</span>
+              <Show when={problem.damaged}>
+                <span class="qs-muted">{t("quiet.extensions.problem.damaged")}</span>
+                <button
+                  type="button"
+                  class="qs-cell-button"
+                  data-action="store-start-over"
+                  disabled={props.busy !== undefined}
+                  onClick={() => props.actions.startOver(problem.file)}
+                >
+                  {t("quiet.extensions.problem.startOver")}
+                </button>
+              </Show>
+            </div>
+          )}
+        </For>
+        <ErrorLine message={props.error?.id.startsWith("store:") ? props.error.message : undefined} />
+      </section>
+    </Show>
   )
 }
 
@@ -121,6 +159,29 @@ function McpSection(props: ExtensionsProps) {
                 ? t("quiet.extensions.approval.changed", { files: props.approval.files.join(", ") })
                 : t("quiet.extensions.approval.unapproved", { files: props.approval.files.join(", ") })}
             </Notice>
+            <ul class="qs-ext-approval-list" aria-label={t("quiet.extensions.approval.servers")}>
+              <For each={props.approval.servers}>
+                {(server) => (
+                  <li data-quiet="approvalServer" data-server={server.name}>
+                    <span class="qs-ext-approval-name">{server.name}</span>
+                    <Mono>{server.target}</Mono>
+                    <Show when={server.envNames.length > 0}>
+                      <span class="qs-muted">
+                        {t("quiet.extensions.mcp.env")}: <Mono small>{server.envNames.join(", ")}</Mono>
+                      </span>
+                    </Show>
+                    <Show when={server.headerNames.length > 0}>
+                      <span class="qs-muted">
+                        {t("quiet.extensions.mcp.headers")}: <Mono small>{server.headerNames.join(", ")}</Mono>
+                      </span>
+                    </Show>
+                    <Show when={server.replaces}>
+                      {(replaced) => <span class="qs-warn">{t("quiet.extensions.approval.replaces", { source: replaced() })}</span>}
+                    </Show>
+                  </li>
+                )}
+              </For>
+            </ul>
             <div>
               <button
                 type="button"
@@ -280,6 +341,13 @@ function sourceLabel(line: McpLine, t: ReturnType<typeof useLanguage>["t"]) {
   return line.source ?? t(`quiet.extensions.scope.${line.scope}`)
 }
 
+function targetLabel(line: McpLine, t: ReturnType<typeof useLanguage>["t"]) {
+  if (line.transport === "stdio") return t("quiet.extensions.mcp.command")
+  if (line.transport === "http") return t("quiet.extensions.mcp.address")
+
+  return t("quiet.extensions.mcp.unknownTarget")
+}
+
 function McpDetails(props: { line: McpLine; error: string | undefined }) {
   const t = useLanguage().t
 
@@ -289,8 +357,7 @@ function McpDetails(props: { line: McpLine; error: string | undefined }) {
         <div class="qs-muted">{props.line.title}</div>
       </Show>
       <div>
-        <span class="qs-muted">{props.line.transport === "stdio" ? t("quiet.extensions.mcp.command") : t("quiet.extensions.mcp.address")}</span>{" "}
-        <Mono>{props.line.target || "–"}</Mono>
+        <span class="qs-muted">{targetLabel(props.line, t)}</span> <Mono>{props.line.target || "–"}</Mono>
       </div>
       <Show when={props.line.envNames.length > 0}>
         <div>
@@ -318,6 +385,11 @@ function McpDetails(props: { line: McpLine; error: string | undefined }) {
       <ErrorLine message={props.error} />
       <Show when={props.line.state === "connected"}>
         <Show when={props.line.tools.length > 0} fallback={<div class="qs-muted">{t("quiet.extensions.mcp.noTools")}</div>}>
+          <Show when={props.line.toolTotal > props.line.tools.length}>
+            <div class="qs-muted">
+              {t("quiet.extensions.mcp.toolsShown", { shown: props.line.tools.length, total: props.line.toolTotal })}
+            </div>
+          </Show>
           <ul class="qs-ext-tools" aria-label={t("quiet.extensions.mcp.tools")}>
             <For each={props.line.tools}>
               {(tool) => (
@@ -481,6 +553,7 @@ function AddServer(props: {
                 value={current().args}
                 onInput={(event) => patch({ args: event.currentTarget.value })}
               />
+              <span class="qs-muted qs-ext-secret">{t("quiet.extensions.form.argsNote")}</span>
             </div>
           </>
         )}

@@ -145,6 +145,33 @@
   gap: 8px;
 }
 
+.q-root .qs-ext-approval-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.q-root .qs-ext-approval-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+}
+
+.q-root .qs-ext-approval-name {
+  color: var(--text);
+}
+
+.q-root .qs-ext-problem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+}
+
 .q-root .qs-ext-secret {
   font-size: 12px;
 }

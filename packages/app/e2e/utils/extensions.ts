@@ -19,6 +19,7 @@ type Row = {
   scope: string
   source?: string
   tools: { name: string; description?: string }[]
+  toolTotal: number
   switchedOff: boolean
   editable: boolean
 }
@@ -38,7 +39,13 @@ export type ExtensionsState = {
   home: string
   directory: string
   servers: Row[]
-  approval: { state: "none" | "unapproved" | "changed" | "trusted"; hash?: string; files: string[] }
+  approval: {
+    state: "none" | "unapproved" | "changed" | "trusted"
+    hash?: string
+    files: string[]
+    servers: { name: string; transport: "stdio" | "http"; target: string; headerNames: string[]; envNames: string[]; file?: string; replaces?: string }[]
+  }
+  problems: { file: "servers" | "disabled"; message: string; damaged: boolean }[]
   pluginsOff: string[]
   skills: Skill[]
 }
@@ -73,7 +80,8 @@ export function fakeExtensions(initial: Partial<ExtensionsState> = {}) {
     home: "/Users/me/.molly",
     directory: "C:/OpenCode/QuietSettings",
     servers: [],
-    approval: { state: "none", files: [] },
+    approval: { state: "none", files: [], servers: [] },
+    problems: [],
     pluginsOff: [],
     skills: [],
     ...initial,
@@ -90,6 +98,7 @@ export function fakeExtensions(initial: Partial<ExtensionsState> = {}) {
     pluginsOff: state.pluginsOff,
     pluginsLocked: ["opencode.sandbox"],
     skills: state.skills,
+    problems: state.problems,
     home: state.home,
   })
 
@@ -102,6 +111,7 @@ export function fakeExtensions(initial: Partial<ExtensionsState> = {}) {
     if (row) {
       row.state = "connected"
       row.tools = tools
+      row.toolTotal = tools.length
     }
   }
 
@@ -130,6 +140,7 @@ export function fakeExtensions(initial: Partial<ExtensionsState> = {}) {
         scope: "molly",
         source: "~/.molly/mcp/servers.json",
         tools: [],
+        toolTotal: 0,
         switchedOff: false,
         editable: true,
       })
@@ -154,6 +165,10 @@ export function fakeExtensions(initial: Partial<ExtensionsState> = {}) {
         row.switchedOff = !enabled
         row.state = enabled ? "connected" : "disabled"
       }
+    }
+
+    if (method === "repairStore") {
+      state.problems = []
     }
 
     if (method === "skillSetEnabled") {

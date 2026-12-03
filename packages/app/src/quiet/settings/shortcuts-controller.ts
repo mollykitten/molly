@@ -149,6 +149,23 @@ function signature(stroke: string) {
   return [kb.ctrl && "ctrl", kb.alt && "alt", kb.shift && "shift", kb.meta && "meta", kb.key].filter(Boolean).join("+")
 }
 
+/**
+ * Keys the system takes before the app sees them, or that everyone expects to quit, close or hide a window: a command put on
+ * one of them would either never run or lock the user out of the way to leave. Named in the message that refuses them.
+ */
+const RESERVED: readonly { readonly keybind: string; readonly title: Parameters<ReturnType<typeof useLanguage>["t"]>[0]; readonly mac?: boolean }[] = [
+  { keybind: "mod+q", title: "quiet.shortcuts.reserved.quit" },
+  { keybind: "mod+w", title: "quiet.shortcuts.reserved.close" },
+  { keybind: "mod+h", title: "quiet.shortcuts.reserved.hide", mac: true },
+  { keybind: "mod+m", title: "quiet.shortcuts.reserved.minimize", mac: true },
+]
+
+export function reservedFor(chord: readonly string[], t: ReturnType<typeof useLanguage>["t"]) {
+  if (chord.length !== 1) return []
+
+  return RESERVED.filter((item) => (!item.mac || IS_MAC) && signature(item.keybind) === chord[0]).map((item) => t(item.title))
+}
+
 // Two chords clash when one starts the other: the shorter one would run before the longer could finish.
 function clashes(a: readonly string[], b: readonly string[]) {
   const shorter = a.length <= b.length ? a : b
@@ -165,11 +182,16 @@ function listFor(
 ) {
   const out = new Map<string, KeybindMeta>()
   out.set(PALETTE_ID, { title: palette, group: "General" })
+  // A command the app registers but turned off in this build (the debug bar, the sample session state) is not offered:
+  // it has no effect to put a key on. The catalog remembers it from a development run, so the live option decides.
+  const off = new Set(command.options.filter((option) => option.disabled).map((option) => option.id))
   // A command that shares another's shortcut is set through that command, unless it already has its own.
   const follower = (opt: { id: string; follows?: string }) => !!opt.follows && !Predicate.isString(map[opt.id])
 
   for (const opt of command.catalog) {
     if (opt.id.startsWith("suggested.")) continue
+
+    if (off.has(opt.id)) continue
 
     // The catalog remembers commands that are not registered right now; a removed or renamed plugin's never return.
     if (opt.plugin && plugins && !plugins.has(opt.plugin)) continue
@@ -182,6 +204,8 @@ function listFor(
 
   for (const opt of command.options) {
     if (opt.id.startsWith("suggested.")) continue
+
+    if (opt.disabled) continue
 
     if (opt.hidden) continue
 
@@ -306,13 +330,14 @@ export function createKeybindSettingsController(
     Array.from(list().keys()).flatMap((id) => chords(effective(id)).map((chord) => ({ id, title: title(id), chord }))),
   )
 
-  // The commands a chord would clash with, other than the one being recorded.
+  // The commands a chord would clash with, other than the one being recorded, and what the system keeps for itself.
   const conflicts = (keybind: string, id: string) => {
     const chord = chords(keybind)[0]
 
     if (!chord) return []
+    const reserved = reservedFor(chord, language.t)
 
-    return [...new Set(used().flatMap((item) => (item.id !== id && clashes(chord, item.chord) ? [item.title] : [])))]
+    return [...new Set([...reserved, ...used().flatMap((item) => (item.id !== id && clashes(chord, item.chord) ? [item.title] : []))])]
   }
 
   const [notice, setNotice] = createSignal<{ title: string; description: string }>()

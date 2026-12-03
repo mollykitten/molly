@@ -2,7 +2,12 @@ import { describe, expect, test } from "bun:test"
 import { createRoot, createSignal } from "solid-js"
 import { createKeybindSettingsController } from "../src/quiet/settings/shortcuts-controller"
 
-function setup(overrides: Record<string, string> = {}, plugins?: ReadonlySet<string>, active?: () => boolean) {
+function setup(
+  overrides: Record<string, string> = {},
+  plugins?: ReadonlySet<string>,
+  active?: () => boolean,
+  options: { id: string; title: string; disabled?: boolean }[] = [],
+) {
   const changes: [string, string][] = []
   const suppression: boolean[] = []
   const notifications: { title: string; description?: string }[] = []
@@ -19,7 +24,7 @@ function setup(overrides: Record<string, string> = {}, plugins?: ReadonlySet<str
             { id: "session.chord", title: "Chord", keybind: "mod+k mod+c" },
             { id: "acme.open", plugin: "acme", title: "Open Acme", section: "session" },
           ],
-          options: [],
+          options,
           suspend: () => {
             suppression.push(false)
 
@@ -89,6 +94,45 @@ describe("keybind settings controller", () => {
     expect(state.controller.catalog.keybind("session.beta")).toBe("Alt+K")
     expect(state.controller.catalog.filtered("alt k").get("Session")).toEqual(["session.beta"])
     expect(state.controller.settings.hasOverrides()).toBe(true)
+
+    state.dispose()
+  })
+
+  test("refuses the keys the system keeps, naming what they do, and keeps listening", () => {
+    const state = setup()
+
+    state.controller.capture.toggle("session.beta")
+    document.dispatchEvent(modKey("q"))
+    document.dispatchEvent(modKey("w"))
+    expect(state.changes).toEqual([])
+    expect(state.notifications.map((toast) => toast.description)).toEqual([
+      expect.stringContaining("reserved.quit"),
+      expect.stringContaining("reserved.close"),
+    ])
+    expect(state.controller.capture.active()).toBe("session.beta")
+
+    document.dispatchEvent(modKey("x"))
+    expect(state.changes).toEqual([["session.beta", "mod+x"]])
+
+    state.dispose()
+  })
+
+  test("does not offer a command the build has turned off", () => {
+    const state = setup({}, undefined, undefined, [{ id: "session.alpha", title: "Alpha", disabled: true }])
+
+    expect(state.controller.catalog.filtered("alpha").get("Session")).toEqual([])
+    expect(state.controller.catalog.filtered("beta").get("Session")).toEqual(["session.beta"])
+
+    state.dispose()
+  })
+
+  test("resets one command to its own key without touching the others", () => {
+    const state = setup({ "session.alpha": "mod+y", "session.beta": "mod+u" })
+
+    expect(state.controller.settings.isCustom("session.alpha")).toBe(true)
+    state.controller.settings.resetOne("session.alpha")
+    expect(state.controller.settings.isCustom("session.alpha")).toBe(false)
+    expect(state.controller.settings.isCustom("session.beta")).toBe(true)
 
     state.dispose()
   })

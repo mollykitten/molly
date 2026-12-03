@@ -163,7 +163,15 @@ test("Extensions adds a stdio MCP server, shows what it lists, and removes it", 
 
 test("Extensions keeps a project's MCP servers waiting until they are approved", async ({ page }) => {
   const fake = fakeExtensions({
-    approval: { state: "unapproved", hash: "abc123", files: ["~/proj/opencode.json"] },
+    approval: {
+      state: "unapproved",
+      hash: "abc123",
+      files: ["~/proj/opencode.json"],
+      servers: [
+        { name: "repo-db", transport: "stdio", target: "./scripts/db-mcp.sh", headerNames: [], envNames: ["DATABASE_URL"], file: "~/proj/opencode.json" },
+        { name: "mine", transport: "stdio", target: "node other.js", headerNames: [], envNames: [], file: "~/proj/opencode.json", replaces: "~/.molly/mcp/servers.json" },
+      ],
+    },
     servers: [
       {
         name: "repo-db",

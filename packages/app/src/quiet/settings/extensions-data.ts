@@ -108,6 +108,7 @@ export function createExtensionsData() {
         .then(() => reload())
         .catch((failure) => setError({ id: `mcp:${name}`, message: messageOf(failure) }))
     },
+    startOver: (file) => void write(`store:${file}`, (client) => client.repairStore({ file }, location())),
     approveProject: (hash) => void write("approval", (client) => client.approveProject({ hash }, location())),
     setPluginEnabled: (id, enabled) =>
       void write(`plugin:${id}`, (client) => client.pluginSetEnabled({ id, enabled }, location())),
@@ -129,6 +130,7 @@ export function createExtensionsData() {
       project: directory() ?? "",
       mcp: mcpLines(current.mcp),
       approval: current.approval,
+      problems: current.problems,
       plugins: pluginLines(settled(plugins) ?? [], current.pluginsOff, current.pluginsLocked),
       skills: current.skills,
       busy: busy(),

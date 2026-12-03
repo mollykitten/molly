@@ -43,6 +43,7 @@ export const mcpRows: readonly MollyExtensions.McpRow[] = [
       { name: "write_file", description: "Create a new file or overwrite an existing one." },
       { name: "list_directory", description: "List files and directories in a path." },
     ],
+    toolTotal: 3,
     switchedOff: false,
     editable: true,
   },
@@ -57,6 +58,7 @@ export const mcpRows: readonly MollyExtensions.McpRow[] = [
     scope: "global",
     source: "~/.config/opencode/opencode.json",
     tools: [],
+    toolTotal: 0,
     switchedOff: false,
     editable: false,
   },
@@ -71,6 +73,7 @@ export const mcpRows: readonly MollyExtensions.McpRow[] = [
     scope: "global",
     source: "~/.config/opencode/opencode.json",
     tools: [],
+    toolTotal: 0,
     switchedOff: false,
     editable: false,
   },
@@ -84,6 +87,7 @@ export const mcpRows: readonly MollyExtensions.McpRow[] = [
     scope: "molly",
     source: "~/.molly/mcp/servers.json",
     tools: [],
+    toolTotal: 0,
     switchedOff: true,
     editable: true,
   },
@@ -97,6 +101,7 @@ export const mcpRows: readonly MollyExtensions.McpRow[] = [
     scope: "project",
     source: "~/dev/sota-client/opencode.json",
     tools: [],
+    toolTotal: 0,
     switchedOff: false,
     editable: false,
   },
@@ -106,9 +111,28 @@ export const approvalWaiting: MollyExtensions.Approval = {
   state: "unapproved",
   hash: "9f2a41c07d3e8b65a1f0c44d2e7b9a3865c1d0f4e2a7b8c93d61f5a0e4b7c2d1",
   files: ["~/dev/sota-client/opencode.json"],
+  servers: [
+    {
+      name: "repo-db",
+      transport: "stdio",
+      target: "./scripts/db-mcp.sh",
+      headerNames: [],
+      envNames: ["DATABASE_URL"],
+      file: "~/dev/sota-client/opencode.json",
+    },
+    {
+      name: "filesystem",
+      transport: "stdio",
+      target: "npx -y @modelcontextprotocol/server-filesystem /",
+      headerNames: [],
+      envNames: [],
+      file: "~/dev/sota-client/opencode.json",
+      replaces: "~/.molly/mcp/servers.json",
+    },
+  ],
 }
 
-export const approvalNone: MollyExtensions.Approval = { state: "none", files: [] }
+export const approvalNone: MollyExtensions.Approval = { state: "none", files: [], servers: [] }
 
 const serverPlugins: readonly ServerPlugin[] = [
   { id: "opencode.sandbox", source: { type: "builtin" }, state: { status: "active" } },
@@ -169,6 +193,7 @@ export const noActions: ExtensionsActions = {
   restartServer: () => undefined,
   signIn: () => undefined,
   approveProject: () => undefined,
+  startOver: () => undefined,
   setPluginEnabled: () => undefined,
   setSkillEnabled: () => undefined,
   setProject: () => undefined,
@@ -185,6 +210,7 @@ export const extensionsProps = (fields: Partial<ExtensionsProps> = {}): Extensio
   project: "/Users/me/dev/sota-client",
   mcp: mcpLines(mcpRows),
   approval: approvalWaiting,
+  problems: [],
   plugins,
   skills,
   busy: undefined,
