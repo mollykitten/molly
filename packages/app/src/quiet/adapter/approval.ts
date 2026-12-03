@@ -90,3 +90,13 @@ export function quietApproval(input: {
     deny,
   }
 }
+
+/**
+ * The primary action of a waiting card on the board: the inline card's own primary answer (its label, its variant), given
+ * through the same `decide`. A card that has no primary answer to give has no action on the board either.
+ */
+export function waitingAction(input: Parameters<typeof quietApproval>[0]) {
+  const primary = quietApproval(input).primary
+
+  return primary.onSelect ? { label: primary.label, onSelect: primary.onSelect } : undefined
+}

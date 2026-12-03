@@ -105,3 +105,34 @@ export const CalendarIcon = (props: Props) =>
       <path d="M4 10h16M9 3v4M15 3v4" />
     </>,
   )
+
+/** The state circle that runs: a full ring at 30% with an arc on top. */
+export const CircleRunIcon = (props: Props) =>
+  svg(
+    props,
+    1.8,
+    <>
+      <circle cx="12" cy="12" r="9" opacity="0.3" />
+      <path d="M12 3a9 9 0 019 9" />
+    </>,
+  )
+
+export const CircleCrossIcon = (props: Props) =>
+  svg(
+    props,
+    1.8,
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9 9l6 6M15 9l-6 6" />
+    </>,
+  )
+
+export const CirclePauseIcon = (props: Props) =>
+  svg(
+    props,
+    1.8,
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M10 9v6M14 9v6" />
+    </>,
+  )

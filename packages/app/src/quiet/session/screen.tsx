@@ -9,7 +9,7 @@ import { useServer } from "@/runtime/server/current"
 import type { SessionModel } from "@/session/model"
 import { quietApproval } from "../adapter/approval"
 import { buildQuietTurns, type QuietTurnKey } from "../adapter/turns"
-import { useQuietScreen, useQuietTopbar } from "../shell/layout"
+import { useQuietLayout, useQuietScreen, useQuietTopbar } from "../shell/layout"
 import { QuietSessionBody } from "./body"
 import "./real.css"
 import type { QuietBlock } from "./model"
@@ -39,6 +39,7 @@ export function QuietSessionPanel(props: {
 }) {
   const language = useLanguage()
   const server = useServer()
+  const quiet = useQuietLayout()
   const session = props.session
 
   // The count picks the singular or plural form: "1 action", "4 actions".
@@ -109,6 +110,7 @@ export function QuietSessionPanel(props: {
     mode: "chat",
     inspector: props.sideOpen(),
     status: <PluginSlot at="session.header" input={{ session: props.view(), screen: props.screen, active: true, compact: false }} />,
+    onMode: (mode) => mode === "kanban" && quiet?.setBoard(true),
     onInspector: props.toggleSide,
   }))
 

@@ -117,6 +117,7 @@ import { PlanPlugin } from "./plan.js"
 import { GoalPlugin } from "./goal.js"
 import { MollyPromptPlugin } from "./molly/prompt.js"
 import { FlagsLogPlugin } from "./molly/flags-log.js"
+import { BoardPlugin } from "./molly/board.js"
 import { JudgePlugin } from "./molly/judge.js"
 import { ModelsDevPlugin } from "./models-dev.js"
 import { McpCodeModeDefaultsPlugin } from "./mcp-codemode-defaults.js"
@@ -223,6 +224,8 @@ const pre = [
   GoalPlugin.Plugin,
   // molly: independent completion review. Registered after the goal plugin so its idle hook runs after the goal loop's.
   JudgePlugin.Plugin,
+  // molly: the kanban's ideas and the automation inbox, behind the `molly.board` RPC.
+  BoardPlugin.Plugin,
   FlagsLogPlugin.Plugin,
   SkillPlugin.Plugin,
   VcsHgPlugin.Plugin,

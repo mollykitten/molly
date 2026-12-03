@@ -111,7 +111,22 @@ function QuietTopbar(props: {
               <div class="q-topbar-title" data-quiet="headerTitle">
                 {model().text}
               </div>
-              <span aria-hidden="true" class="q-topbar-end" />
+              <Show when={model().action} fallback={<span aria-hidden="true" class="q-topbar-end" />}>
+                {(action) => (
+                  <button type="button" class="q-topbar-action" data-quiet="newAutomation" onClick={() => action().onSelect()}>
+                    {action().label}
+                  </button>
+                )}
+              </Show>
+            </>
+          )}
+        </Match>
+        <Match when={narrow(props.model, "board")}>
+          {(model) => (
+            <>
+              <span class="q-grow" />
+              <ModeSegment mode={model().mode} onMode={model().onMode} />
+              <span class="q-grow" />
             </>
           )}
         </Match>
@@ -163,24 +178,7 @@ function QuietTopbar(props: {
                     {m().status}
                   </Show>
                 </div>
-                <div role="group" aria-label={language.t("quiet.mode.label")} class="q-segment" data-quiet="segment">
-                  <button
-                    type="button"
-                    aria-pressed={m().mode === "chat"}
-                    onClick={() => m().onMode?.("chat")}
-                  >
-                    {language.t("quiet.mode.chat")}
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={m().mode === "kanban"}
-                    aria-disabled={m().onMode ? undefined : true}
-                    title={m().onMode ? undefined : language.t("quiet.mode.kanbanSoon")}
-                    onClick={() => m().onMode?.("kanban")}
-                  >
-                    {language.t("quiet.mode.kanban")}
-                  </button>
-                </div>
+                <ModeSegment mode={m().mode} onMode={m().onMode} />
                 <button
                   type="button"
                   class="q-icon-button"
@@ -197,6 +195,27 @@ function QuietTopbar(props: {
         </Match>
       </Switch>
     </header>
+  )
+}
+
+function ModeSegment(props: { mode: "chat" | "kanban"; onMode?: (mode: "chat" | "kanban") => void }) {
+  const language = useLanguage()
+
+  return (
+    <div role="group" aria-label={language.t("quiet.mode.label")} class="q-segment" data-quiet="segment">
+      <button type="button" aria-pressed={props.mode === "chat"} onClick={() => props.onMode?.("chat")}>
+        {language.t("quiet.mode.chat")}
+      </button>
+      <button
+        type="button"
+        aria-pressed={props.mode === "kanban"}
+        aria-disabled={props.onMode ? undefined : true}
+        title={props.onMode ? undefined : language.t("quiet.mode.kanbanSoon")}
+        onClick={() => props.onMode?.("kanban")}
+      >
+        {language.t("quiet.mode.kanban")}
+      </button>
+    </div>
   )
 }
 
@@ -281,6 +300,7 @@ function QuietNavigation(props: { nav: QuietNav; actions: QuietNavActions; scree
           </nav>
         )}
       </Match>
+      <Match when={narrow(props.nav, "none")}>{null}</Match>
       <Match when={narrow(props.nav, "rail")}>
         {(rail) => {
           const button = (key: QuietRailKey, label: string, icon: JSX.Element) => (

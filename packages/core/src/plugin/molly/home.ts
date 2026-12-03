@@ -16,3 +16,8 @@ export function dir(env: Record<string, string | undefined> = process.env): stri
 export function judge(env: Record<string, string | undefined> = process.env): string {
   return path.join(dir(env), "judge")
 }
+
+/** The board's ideas and inbox live here, in one file. */
+export function board(env: Record<string, string | undefined> = process.env): string {
+  return path.join(dir(env), "board")
+}
