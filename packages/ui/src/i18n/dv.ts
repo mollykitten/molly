@@ -167,7 +167,6 @@ export const dict = {
   "ui.common.submit": "ހުށަހެޅުން",
   "ui.common.showMore": "އިތުރަށް ދައްކާ",
   "ui.permission.deny": "ދޮގުކުރުން",
-  "ui.permission.allowAlways": "އަބަދުވެސް ހުއްދަ ދޭށެވެ",
   "ui.permission.allowOnce": "އެއްފަހަރު ހުއްދަ ދޭށެވެ",
   "ui.message.expand": "މެސެޖް ފުޅާކުރުން",
   "ui.message.collapse": "ކޮލަޕްސް މެސެޖް",

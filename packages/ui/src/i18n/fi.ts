@@ -185,7 +185,6 @@ export const dict = {
   "ui.common.submit": "Lähetä",
   "ui.common.showMore": "Näytä lisää",
   "ui.permission.deny": "Kiellä",
-  "ui.permission.allowAlways": "Salli aina",
   "ui.permission.allowOnce": "Salli kerran",
   "ui.message.expand": "Laajenna viesti",
   "ui.message.collapse": "Kutista viesti",

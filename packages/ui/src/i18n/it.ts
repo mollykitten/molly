@@ -217,7 +217,6 @@ export const dict = {
   "ui.common.submit": "Invia",
   "ui.common.showMore": "Mostra di più",
   "ui.permission.deny": "Nega",
-  "ui.permission.allowAlways": "Consenti sempre",
   "ui.permission.allowOnce": "Consenti una volta",
   "ui.message.expand": "Espandi il messaggio",
   "ui.message.collapse": "Comprimi messaggio",

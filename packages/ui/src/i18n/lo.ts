@@ -171,7 +171,6 @@ export const dict = {
   "ui.common.submit": "ສົ່ງ",
   "ui.common.showMore": "ສະແດງເພີ່ມເຕີມ",
   "ui.permission.deny": "ປະຕິເສດ",
-  "ui.permission.allowAlways": "ອະນຸຍາດສະເໝີ",
   "ui.permission.allowOnce": "ອະນຸຍາດຄັ້ງດຽວ",
   "ui.message.expand": "ຂະຫຍາຍຂໍ້ຄວາມ",
   "ui.message.collapse": "ຫຍໍ້ຂໍ້ຄວາມ",

@@ -165,7 +165,6 @@ export const dict = {
   "ui.common.submit": "አስረክብ",
   "ui.common.showMore": "ተጨማሪ አሳይ",
   "ui.permission.deny": "ክድ",
-  "ui.permission.allowAlways": "ሁልጊዜ ፍቀድ",
   "ui.permission.allowOnce": "አንድ ጊዜ ፍቀድ",
   "ui.message.expand": "መልዕክት ዘርጋ",
   "ui.message.collapse": "መልዕክት ሰብስብ",

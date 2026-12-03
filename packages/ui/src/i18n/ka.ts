@@ -166,7 +166,6 @@ export const dict = {
   "ui.common.submit": "გაგზავნა",
   "ui.common.showMore": "აჩვენე მეტი",
   "ui.permission.deny": "უარი",
-  "ui.permission.allowAlways": "ყოველთვის ნებადართული",
   "ui.permission.allowOnce": "დაშვება ერთხელ",
   "ui.message.expand": "გაფართოვდეს შეტყობინება",
   "ui.message.collapse": "წერილის ჩაკეცვა",

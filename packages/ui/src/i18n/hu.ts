@@ -171,7 +171,6 @@ export const dict = {
   "ui.common.submit": "Beküld",
   "ui.common.showMore": "Mutasson többet",
   "ui.permission.deny": "Megtagadás",
-  "ui.permission.allowAlways": "Mindig engedje meg",
   "ui.permission.allowOnce": "Engedje meg egyszer",
   "ui.message.expand": "Üzenet kibontása",
   "ui.message.collapse": "Üzenet összecsukása",

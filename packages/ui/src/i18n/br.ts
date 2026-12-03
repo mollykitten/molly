@@ -223,7 +223,6 @@ export const dict = {
   "ui.common.showMore": "Mostrar mais",
 
   "ui.permission.deny": "Negar",
-  "ui.permission.allowAlways": "Permitir sempre",
   "ui.permission.allowOnce": "Permitir uma vez",
 
   "ui.message.expand": "Expandir mensagem",

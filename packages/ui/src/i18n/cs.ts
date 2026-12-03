@@ -174,7 +174,6 @@ export const dict = {
   "ui.common.submit": "Odeslat",
   "ui.common.showMore": "Zobrazit více",
   "ui.permission.deny": "Odmítnout",
-  "ui.permission.allowAlways": "Vždy povolit",
   "ui.permission.allowOnce": "Povolit jednou",
   "ui.message.expand": "Rozbalte zprávu",
   "ui.message.collapse": "Sbalit zprávu",

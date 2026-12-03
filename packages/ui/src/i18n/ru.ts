@@ -180,7 +180,6 @@ export const dict = {
   "ui.common.file": "Файл",
 
   "ui.permission.deny": "Запретить",
-  "ui.permission.allowAlways": "Разрешить всегда",
   "ui.permission.allowOnce": "Разрешить один раз",
 
   "ui.message.expand": "Развернуть сообщение",

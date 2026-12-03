@@ -172,7 +172,6 @@ export const dict = {
   "ui.common.submit": "ដាក់ស្នើ",
   "ui.common.showMore": "មើលច្រើនទៀត",
   "ui.permission.deny": "បដិសេធ",
-  "ui.permission.allowAlways": "អនុញ្ញាតជានិច្ច",
   "ui.permission.allowOnce": "អនុញ្ញាតម្តង",
   "ui.message.expand": "ពង្រីកសារ",
   "ui.message.collapse": "បង្រួមសារ",

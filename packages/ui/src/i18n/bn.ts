@@ -168,7 +168,6 @@ export const dict = {
   "ui.common.submit": "জমা দিন",
   "ui.common.showMore": "আরও দেখান",
   "ui.permission.deny": "অস্বীকার করুন",
-  "ui.permission.allowAlways": "সর্বদা অনুমতি দিন",
   "ui.permission.allowOnce": "একবার অনুমতি দিন",
   "ui.message.expand": "বার্তা প্রসারিত করুন",
   "ui.message.collapse": "বার্তা সঙ্কুচিত করুন",

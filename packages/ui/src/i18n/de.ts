@@ -196,7 +196,6 @@ export const dict = {
   "ui.common.showMore": "Mehr anzeigen",
 
   "ui.permission.deny": "Verweigern",
-  "ui.permission.allowAlways": "Immer erlauben",
   "ui.permission.allowOnce": "Einmal erlauben",
 
   "ui.message.expand": "Nachricht ausklappen",

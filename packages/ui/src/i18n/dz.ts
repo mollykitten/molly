@@ -177,7 +177,6 @@ export const dict = {
   "ui.common.moreCount.one": "+{{count}} མངམ།",
   "ui.common.moreCount.other": "+{{count}} མངམ།",
   "ui.permission.deny": "ཁས༌མི༌ལེན",
-  "ui.permission.allowAlways": "ཨ་རྟག་ར་གནང་བཅུག།",
   "ui.permission.allowOnce": "ཚར་གཅིག་འབད་བཅུག།",
   "ui.message.expand": "འཕྲིན་དོན་རྒྱ་བསྐྱེད།",
   "ui.message.collapse": "བརྡབ་པའི་འཕྲིན་དོན།",

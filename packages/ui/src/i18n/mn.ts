@@ -166,7 +166,6 @@ export const dict = {
   "ui.common.submit": "Илгээх",
   "ui.common.showMore": "Илүү ихийг харуулах",
   "ui.permission.deny": "Үгүйсгэх",
-  "ui.permission.allowAlways": "Үргэлж зөвшөөрөх",
   "ui.permission.allowOnce": "Нэг удаа зөвшөөрнө үү",
   "ui.message.expand": "Зурвасыг дэлгэх",
   "ui.message.collapse": "Зурвасыг буулгах",

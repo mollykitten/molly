@@ -169,7 +169,6 @@ export const dict = {
   "ui.common.submit": "Υποβολή",
   "ui.common.showMore": "Εμφάνιση περισσότερων",
   "ui.permission.deny": "Απόρριψη",
-  "ui.permission.allowAlways": "Να επιτρέπεται πάντα",
   "ui.permission.allowOnce": "Να επιτρέπεται μία φορά",
   "ui.message.expand": "Ανάπτυξη μηνύματος",
   "ui.message.collapse": "Σύμπτυξη μηνύματος",

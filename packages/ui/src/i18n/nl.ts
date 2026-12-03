@@ -203,7 +203,6 @@ export const dict = {
   "ui.common.submit": "Verzenden",
   "ui.common.showMore": "Laat meer zien",
   "ui.permission.deny": "Weigeren",
-  "ui.permission.allowAlways": "Altijd toestaan",
   "ui.permission.allowOnce": "Eén keer toestaan",
   "ui.message.expand": "Bericht uitvouwen",
   "ui.message.collapse": "Bericht samenvouwen",

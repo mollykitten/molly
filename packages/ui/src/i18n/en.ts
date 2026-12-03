@@ -355,7 +355,6 @@ const source = {
   "ui.common.moreCount.other": "+{{count}} more",
 
   "ui.permission.deny": "Deny",
-  "ui.permission.allowAlways": "Allow always",
   "ui.permission.allowOnce": "Allow once",
 
   "ui.approval.kind.command": "Run a command",

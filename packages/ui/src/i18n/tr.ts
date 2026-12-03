@@ -187,7 +187,6 @@ export const dict = {
   "ui.common.moreCount.other": "+{{count}} daha",
 
   "ui.permission.deny": "Reddet",
-  "ui.permission.allowAlways": "Her zaman izin ver",
   "ui.permission.allowOnce": "Bir kez izin ver",
 
   "ui.message.expand": "Mesajı genişlet",

@@ -178,7 +178,6 @@ export const dict = {
   "ui.common.showMore": "显示更多",
 
   "ui.permission.deny": "拒绝",
-  "ui.permission.allowAlways": "始终允许",
   "ui.permission.allowOnce": "允许一次",
 
   "ui.message.expand": "展开消息",

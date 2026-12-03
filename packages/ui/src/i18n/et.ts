@@ -169,7 +169,6 @@ export const dict = {
   "ui.common.submit": "Esita",
   "ui.common.showMore": "Näita rohkem",
   "ui.permission.deny": "Keela",
-  "ui.permission.allowAlways": "Luba alati",
   "ui.permission.allowOnce": "Luba üks kord",
   "ui.message.expand": "Laienda sõnumit",
   "ui.message.collapse": "Ahenda sõnum",
