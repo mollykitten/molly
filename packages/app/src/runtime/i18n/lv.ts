@@ -575,7 +575,6 @@ export const dict = {
   "settings.tab.projects": "Projekti",
   "settings.tab.extensions": "Paplašinājumi",
   "settings.preferences.description": "Pielāgojiet preferences, tēmu un noklusējuma darbību",
-  "settings.appearance.description": "Pielāgojiet tēmu un fontus",
   "settings.notifications.description": "Izvēlieties, kad saņemt paziņojumus un dzirdēt skaņas",
   "settings.shortcuts.description": "Pielāgojiet biežāko darbību saīsnes",
   "settings.servers.description": "Pārvaldiet serveru savienojumus",

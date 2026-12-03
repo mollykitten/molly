@@ -393,7 +393,6 @@ export const dict = {
   "settings.tab.projects": "គម្រោង",
   "settings.tab.extensions": "ផ្នែកបន្ថែម",
   "settings.preferences.description": "ប្ដូរចំណូលចិត្ត រូបរាង និងឥរិយាបថលំនាំដើមតាមបំណង",
-  "settings.appearance.description": "ប្ដូររូបរាង និងពុម្ពអក្សរតាមបំណង",
   "settings.notifications.description": "ជ្រើសពេលដែលត្រូវទទួលការជូនដំណឹង និងឮសំឡេង",
   "settings.shortcuts.description": "ប្ដូរផ្លូវកាត់សម្រាប់សកម្មភាពទូទៅតាមបំណង",
   "settings.servers.description": "គ្រប់គ្រងការតភ្ជាប់ម៉ាស៊ីនមេ",

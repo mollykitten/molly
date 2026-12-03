@@ -532,7 +532,6 @@ export const dict = {
   "settings.tab.projects": "ፕሮጀክቶች",
   "settings.tab.extensions": "ቅጥያዎች",
   "settings.preferences.description": "ምርጫዎችን፣ ገጽታን እና ነባሪ ባህሪን ያብጁ",
-  "settings.appearance.description": "ገጽታን እና ቅርጸ ቁምፊዎችን ያብጁ",
   "settings.notifications.description": "ማሳወቂያዎች መቼ እንደሚደርሱዎት እና ድምፆች መቼ እንደሚሰሙ ይምረጡ",
   "settings.shortcuts.description": "ለተለመዱ ድርጊቶች አቋራጮችን ያብጁ",
   "settings.servers.description": "የአገልጋይ ግንኙነቶችን ያስተዳድሩ",

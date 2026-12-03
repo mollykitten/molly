@@ -554,7 +554,6 @@ export const dict = {
   "settings.tab.projects": "پروجیکٹ",
   "settings.tab.extensions": "ایکسٹینشن",
   "settings.preferences.description": "ترجیحاں، تھیم تے ڈیفالٹ رویہ اپنی مرضی مطابق بناؤ",
-  "settings.appearance.description": "تھیم تے فونٹ اپنی مرضی مطابق بناؤ",
   "settings.notifications.description": "چنو کہ نوٹیفکیشن کدوں آون تے آوازاں کدوں سنن",
   "settings.shortcuts.description": "عام کمّاں دے شارٹ کٹ اپنی مرضی مطابق بناؤ",
   "settings.servers.description": "سرور کنکشن سنبھالو",

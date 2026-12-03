@@ -394,7 +394,6 @@ export const dict = {
   "settings.tab.projects": "Projek",
   "settings.tab.extensions": "Sambungan",
   "settings.preferences.description": "Sesuaikan keutamaan, tema, dan tingkah laku lalai",
-  "settings.appearance.description": "Sesuaikan tema dan fon",
   "settings.notifications.description": "Pilih masa menerima notifikasi dan mendengar bunyi",
   "settings.shortcuts.description": "Sesuaikan pintasan untuk tindakan biasa",
   "settings.servers.description": "Urus sambungan pelayan",

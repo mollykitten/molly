@@ -394,7 +394,6 @@ export const dict = {
   "settings.tab.projects": "פרויקטים",
   "settings.tab.extensions": "הרחבות",
   "settings.preferences.description": "התאם אישית את ההעדפות, ערכת הנושא והתנהגות ברירת המחדל",
-  "settings.appearance.description": "התאם אישית עיצוב וגופנים",
   "settings.notifications.description": "בחר מתי לקבל התראות ולשמוע צלילים",
   "settings.shortcuts.description": "התאם אישית קיצורי דרך לפעולות נפוצות",
   "settings.servers.description": "ניהול חיבורי שרתים",

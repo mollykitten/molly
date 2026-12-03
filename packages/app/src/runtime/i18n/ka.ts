@@ -539,7 +539,6 @@ export const dict = {
   "settings.tab.projects": "პროექტები",
   "settings.tab.extensions": "გაფართოებები",
   "settings.preferences.description": "მოარგეთ პარამეტრები, თემა და ნაგულისხმევი ქცევა",
-  "settings.appearance.description": "მოარგეთ თემა და შრიფტები",
   "settings.notifications.description": "აირჩიეთ, როდის მიიღოთ შეტყობინებები და მოისმინოთ ხმები",
   "settings.shortcuts.description": "მოარგეთ გავრცელებული მოქმედებების მალსახმობები",
   "settings.servers.description": "მართეთ სერვერებთან კავშირები",

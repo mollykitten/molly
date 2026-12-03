@@ -740,7 +740,6 @@ export const dict = {
   "settings.tab.projects": "Projektit",
   "settings.tab.extensions": "Laajennukset",
   "settings.preferences.description": "Mukauta asetuksia ja teemaa ja oletuskäyttäytymistä",
-  "settings.appearance.description": "Mukauta teemaa ja fontteja",
   "settings.notifications.description": "Valitse, milloin haluat vastaanottaa ilmoituksia ja kuulla ääniä",
   "settings.shortcuts.description": "Mukauta yleisten toimintojen pikakuvakkeita",
   "settings.servers.description": "Hallinnoi palvelinyhteyksiä",

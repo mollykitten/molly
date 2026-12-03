@@ -571,7 +571,6 @@ export const dict = {
   "settings.tab.projects": "Projektet",
   "settings.tab.extensions": "Zgjerimet",
   "settings.preferences.description": "Personalizoni preferencat, temën dhe sjelljen e parazgjedhur",
-  "settings.appearance.description": "Personalizoni temën dhe fontet",
   "settings.notifications.description": "Zgjidhni kur të merrni njoftime dhe të dëgjoni tinguj",
   "settings.shortcuts.description": "Personalizoni shkurtoret për veprimet e zakonshme",
   "settings.servers.description": "Menaxhoni lidhjet me serverët",

@@ -547,7 +547,6 @@ export const dict = {
   "settings.tab.projects": "Проекти",
   "settings.tab.extensions": "Разширения",
   "settings.preferences.description": "Персонализирайте предпочитанията и темата и поведението по подразбиране",
-  "settings.appearance.description": "Персонализирайте темата и шрифтовете",
   "settings.notifications.description": "Изберете кога да получавате известия и да чувате звуци",
   "settings.shortcuts.description": "Персонализирайте преки пътища за обичайни действия",
   "settings.servers.description": "Управлявайте връзките със сървъра",

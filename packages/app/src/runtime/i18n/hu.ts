@@ -577,7 +577,6 @@ export const dict = {
   "settings.tab.projects": "Projektek",
   "settings.tab.extensions": "Bővítmények",
   "settings.preferences.description": "A beállítások, a téma és az alapértelmezett viselkedés testreszabása",
-  "settings.appearance.description": "A téma és a betűtípusok testreszabása",
   "settings.notifications.description": "Válassza ki, mikor kapjon értesítéseket és halljon hangokat",
   "settings.shortcuts.description": "A gyakori műveletek billentyűparancsainak testreszabása",
   "settings.servers.description": "Szerverkapcsolatok kezelése",

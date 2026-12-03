@@ -798,7 +798,6 @@ export const dict = {
   "settings.tab.projects": "Projekter",
   "settings.tab.extensions": "Udvidelser",
   "settings.preferences.description": "Tilpas præferencer og tema og standardadfærd",
-  "settings.appearance.description": "Tilpas tema og skrifttyper",
   "settings.notifications.description": "Vælg, hvornår du vil modtage notifikationer og høre lyde",
   "settings.shortcuts.description": "Tilpas genveje til almindelige handlinger",
   "settings.servers.description": "Administrer serverforbindelser",
