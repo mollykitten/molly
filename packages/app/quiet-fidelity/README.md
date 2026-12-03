@@ -21,7 +21,7 @@ Measures the app against the Quiet mockups ("Molly: UI directions" canvas, scree
   Safety page's controls on a stateful fake, the Memory screen on a learner that lives in the page:
   `quiet-memory--live`).
 - `real.mjs`: the real route tree in the running desktop app (Electron over CDP): the Quiet shell replaces upstream's
-  chrome, the sizes that do not depend on content match, another theme gets the same shell, and Settings under Quiet
+  chrome, the sizes that do not depend on content match, a stale stored theme starts on Quiet, and Settings under Quiet
   (navigation, Safety and Bench on the server's data, Escape). `SEEDED=1` when the app runs on a seeded `MOLLY_HOME`.
 - `real-design.mjs`: Design mode in the real app (a **beta-channel** build: a packaged `latest` build opens no debugging port),
   with the scripted model of `packages/plugin-design/script/demo-model.ts`: choosing the Design agent opens the panel, a

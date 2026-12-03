@@ -1,7 +1,7 @@
 // Checks the REAL route tree in the running desktop app (Electron over CDP), not a fixture:
 //   1. the shell is molly's: no upstream sidebar or tabs, the key boxes exist, the sizes that do not depend on content
 //      (composer card, send button, mascot, sidebar width) match the artboard;
-//   2. it is the same under another theme: no theme chooses between Quiet and upstream.
+//   2. a stored theme id that no longer exists (an old upstream theme) starts the app on Quiet.
 //
 //   CDP=http://127.0.0.1:19333 node real.mjs      (start the app as quiet-fidelity/README.md says)
 import { readFileSync } from "node:fs"
@@ -130,27 +130,17 @@ await page.keyboard.press("Escape")
 await page.waitForTimeout(1500)
 expect(await page.evaluate(() => document.querySelector('[data-quiet="root"]')?.dataset.screen !== "settings"), "settings: Escape leaves them")
 
-// The three pages do not depend on the theme: another one opens the same screen.
+// 2. A theme chosen before the other bundled themes were removed: the window starts on Quiet, never upstream's shell.
 await reload("oc-2", "dark")
-await page.keyboard.press("Meta+,")
-await page.waitForTimeout(2000)
-expect(
-  await page.evaluate(() => document.querySelector('[data-quiet="root"]')?.dataset.screen === "settings" && !document.querySelector(".settings-screen")),
-  "oc-2: Settings is molly's screen too",
-)
-await page.keyboard.press("Escape")
-await page.waitForTimeout(1000)
-
-// 2. Another theme: still the Quiet shell, never upstream's tab strip or start screen.
-await reload("oc-2", "dark")
-const other = await page.evaluate(() => ({
+const stale = await page.evaluate(() => ({
   quiet: !!document.querySelector('[data-quiet="root"]'),
-  tabs: !!document.querySelector('[data-slot="titlebar-tabs"]'),
+  theme: document.documentElement.dataset.theme,
+  tabs: [...document.querySelectorAll('[data-slot="titlebar-tabs"]')].some((el) => el.getClientRects().length > 0),
   wordmark: !!document.querySelector('[data-component="new-session-wordmark"]'),
 }))
-console.log("-- real app, another theme (oc-2)")
-expect(other.quiet, "oc-2: the Quiet shell is on")
-expect(!other.tabs && !other.wordmark, "oc-2: no upstream tab strip or wordmark")
+console.log("-- real app, stale stored theme (oc-2)")
+expect(stale.quiet && stale.theme === "quiet", `stale theme: the window starts on Quiet (${stale.theme})`)
+expect(!stale.tabs && !stale.wordmark, "stale theme: no upstream tab strip or wordmark")
 
 await reload("quiet", "light")
 await browser.close()
