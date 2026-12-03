@@ -290,6 +290,7 @@ package() {
 
   # The hash comes last: stapling changes the file.
   (cd "$out" && shasum -a 256 "$(basename "$dmg")" > "$(basename "$dmg").sha256")
+  chmod 644 "$dmg" "$dmg.sha256"
   summarize
   rm -rf "$work"
 }
