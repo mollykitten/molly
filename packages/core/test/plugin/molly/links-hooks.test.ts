@@ -353,8 +353,9 @@ describe("linked repos: permissions", () => {
         expect((yield* verdict(resource)).effect).toBe("deny")
       expect((yield* verdict("../../home/links/trust.json", path.join(molly, "repos", "client"))).effect).toBe("deny")
       expect((yield* verdict(path.join(home, "links/trust.json"))).message).toContain("Only you change it")
-      // Other files in molly's home, and the project itself, are not this plugin's business.
-      expect((yield* verdict(path.join(home, "notes.md"))).effect).toBe("allow")
+      // The whole of molly's home is closed to the file tools, not only the approval stores (molly-home-guard.test.ts).
+      expect((yield* verdict(path.join(home, "notes.md"))).effect).toBe("deny")
+      // The project itself is not this plugin's business.
       expect((yield* verdict("src/own.ts")).effect).toBe("allow")
       void directory
       rmSync(alias, { force: true })

@@ -1,0 +1,251 @@
+/* Settings, Models. The page is built from Safety's own pieces (settings.css: rows, tables, segment, switch, picker); this
+ * file adds only what Models needs on top. Plain text and hairlines: the one raised thing is the model list that opens
+ * under a button, as the project list of Safety does. */
+
+.q-root .qs-page[data-page="models"] {
+  gap: 34px;
+}
+
+/* A section head with a control at its right edge (where the config writes go). */
+.q-root .qs-section-split {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px 24px;
+}
+
+.q-root .qs-layer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.q-root .qs-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* tables with a control in a cell: the rows are as tall as the button, so every cell centers on it */
+
+.q-root .qs-table[data-quiet="rolesTable"] td,
+.q-root .qs-table[data-quiet="capsTable"] td {
+  padding-top: 5px;
+  padding-bottom: 5px;
+  vertical-align: middle;
+}
+
+.q-root .qs-table[data-quiet="profilesTable"] td {
+  padding-top: 9px;
+  padding-bottom: 9px;
+  vertical-align: baseline;
+}
+
+.q-root .qs-model-empty {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.q-root .qs-model-empty[data-tone="warn"],
+.q-root .qs-table td[data-tone="warn"] {
+  color: var(--warn);
+}
+
+.q-root .qs-from-extra {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.q-root .qs-from-extra[data-inline] {
+  display: inline;
+  margin-left: 8px;
+}
+
+/* the model picker: a button, and a list under it with a filter once the catalog is long */
+
+.q-root .qs-model-picker > button[data-mono] {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12.5px;
+}
+
+.q-root .qs-model-picker .qs-pop {
+  position: absolute;
+  z-index: 3;
+  right: 0;
+  top: 100%;
+  box-sizing: border-box;
+  margin-top: 4px;
+  padding: 4px;
+  width: max-content;
+  min-width: 240px;
+  max-width: min(440px, 80vw);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: var(--lift);
+}
+
+.q-root .qs-model-picker .qs-pop ul {
+  position: static;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  max-height: 264px;
+  overflow-y: auto;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.q-root .qs-model-picker li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+  white-space: nowrap;
+}
+
+.q-root .qs-model-picker li[data-clear] {
+  color: var(--muted);
+  border-bottom: 1px solid var(--line-2);
+  border-radius: 6px 6px 0 0;
+  margin-bottom: 2px;
+}
+
+.q-root .qs-model-picker li:focus-visible {
+  outline: 2px solid var(--q-accent, var(--ok));
+  outline-offset: -2px;
+}
+
+.q-root .qs-model-picker .qs-option-note {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.q-root .qs-model-picker .qs-option-empty {
+  color: var(--muted);
+  cursor: default;
+}
+
+.q-root .qs-filter,
+.q-root .qs-input {
+  box-sizing: border-box;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.q-root .qs-filter {
+  display: block;
+  width: calc(100% - 4px);
+  margin: 2px 2px 6px;
+}
+
+.q-root .qs-filter::placeholder,
+.q-root .qs-input::placeholder {
+  color: var(--muted);
+}
+
+.q-root .qs-filter:focus-visible,
+.q-root .qs-input:focus-visible {
+  outline: 2px solid var(--q-accent, var(--ok));
+  outline-offset: 1px;
+}
+
+.q-root .qs-input[aria-invalid="true"] {
+  border-color: var(--warn);
+}
+
+/* a cap typed into its cell */
+
+.q-root .qs-cap-edit {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.q-root .qs-input {
+  width: 84px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12.5px;
+}
+
+/* profiles */
+
+.q-root .qs-sets {
+  display: inline-block;
+  max-width: 460px;
+  white-space: normal;
+  line-height: 1.5;
+}
+
+.q-root .qs-set {
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.q-root .qs-guess {
+  margin-left: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.q-root .qs-clip[data-narrow] {
+  max-width: 220px;
+}
+
+/* the command a person types to approve a project's profile file: shown, never run by the page */
+
+.q-root .qs-command {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.q-root .qs-command > span:last-child {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* The list grows out of its button: from its top right corner, short, ease-out. Not from scale(0): it starts near full
+ * size, so it reads as the same object appearing and not as one coming from nothing. */
+@keyframes qs-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+.q-root .qs-model-picker .qs-pop {
+  transform-origin: top right;
+  animation: qs-pop-in 130ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .q-root .qs-model-picker .qs-pop {
+    animation: none;
+  }
+}
+
+/* the last column ends on the page's right edge, where the pickers of the rows above end */
+.q-root .qs-table[data-fill] th[data-end],
+.q-root .qs-table[data-fill] td[data-end] {
+  padding-right: 0;
+}

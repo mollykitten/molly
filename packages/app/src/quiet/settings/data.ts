@@ -11,7 +11,7 @@ import { whenAvailable } from "./retry"
 import type { BenchProps, BenchRunRow, DecisionRow, SafetyActions, SafetyProps } from "./model"
 
 /** The server the settings screen shows, its client, and the molly.settings RPC on it. */
-function useSettingsRpc() {
+export function useSettingsRpc() {
   const surface = useSettingsSurface()
   const global = useGlobal()
 
@@ -29,16 +29,16 @@ function useSettingsRpc() {
 const decodeFailure = Schema.decodeUnknownOption(Schema.Struct({ message: Schema.String }))
 
 /** What a failed call says: an RPC error or an Error carries `message`; anything else is shown as it is. */
-const messageOf = (failure: Parameters<typeof decodeFailure>[0]) =>
+export const messageOf = (failure: Parameters<typeof decodeFailure>[0]) =>
   Option.match(decodeFailure(failure), { onNone: () => String(failure), onSome: (value) => value.message })
 
 /** A resource's value, or nothing while it loads or after it failed: reading a failed resource would throw. */
-const settled = <T>(resource: { readonly error: unknown; (): T | undefined }) => (resource.error ? undefined : resource())
+export const settled = <T>(resource: { readonly error: unknown; (): T | undefined }) => (resource.error ? undefined : resource())
 
 const clock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
 
 /** The directory the verify profile belongs to: the one picked, else the project of the tab Settings opened from. */
-function useProjectDirectory() {
+export function useProjectDirectory() {
   const { surface, ctx } = useSettingsRpc()
   const [picked, setPicked] = createSignal<string>()
 

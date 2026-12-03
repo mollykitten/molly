@@ -126,6 +126,37 @@ const bench = await page.evaluate(() => ({
 expect(bench.page === "bench", "bench: the page")
 if (process.env.SEEDED) expect(bench.runs === 4 && bench.compare > 1, `bench: the seeded runs and a comparison (${bench.runs} runs, ${bench.compare} rows)`)
 
+// Models on the server's `molly.models` RPC. `MOLLY_HOME=<dir>` (the app's home) lets the check read the file the page wrote.
+await openPage("Models")
+const models = await page.evaluate(() => ({
+  page: document.querySelector('[data-quiet="root"]')?.dataset.page,
+  title: document.querySelector('[data-quiet="headerTitle"]')?.textContent,
+  roles: document.querySelectorAll('[data-quiet="rolesTable"] tbody tr').length,
+  caps: document.querySelectorAll('[data-quiet="capsTable"] tbody tr').length,
+  slots: document.querySelectorAll('[data-quiet="slotsSection"] .qs-row').length,
+  error: document.querySelector(".qs-empty, .qs-error")?.textContent ?? "",
+}))
+expect(models.page === "models" && models.title?.replace(/\s+/g, " ").trim() === "Settings · Models", "models: the page and its top bar")
+expect(models.roles === 7 && models.caps === 3 && models.slots === 3, `models: roles, caps and slots from the server (${models.roles}, ${models.caps}, ${models.slots}) ${models.error}`)
+
+// A write through the page reaches the user's routing file and comes back as the answer.
+await page.locator('tr[data-cap="day"]').getByRole("button", { name: "Change your cap for Today" }).click()
+await page.locator(".qs-input").fill("4")
+await page.keyboard.press("Enter")
+await page.waitForTimeout(1500)
+expect((await page.locator('tr[data-cap="day"]').innerText()).replace(/\s+/g, " ").includes("$4 "), "models: a cap set on the page is the answer the server gave back")
+
+if (process.env.MOLLY_HOME) {
+  const file = join(process.env.MOLLY_HOME, "routing", "settings.json")
+  expect(JSON.parse(readFileSync(file, "utf8")).caps?.day === 4, "models: the cap is in the user's routing file")
+}
+
+await page.locator('tr[data-cap="day"]').getByRole("button", { name: "Change your cap for Today" }).click()
+await page.locator(".qs-input").fill("")
+await page.keyboard.press("Enter")
+await page.waitForTimeout(1500)
+expect((await page.locator('tr[data-cap="day"]').innerText()).replace(/\s+/g, " ").startsWith("Today None"), "models: clearing the cap removes it")
+
 await page.keyboard.press("Escape")
 await page.waitForTimeout(1500)
 expect(await page.evaluate(() => document.querySelector('[data-quiet="root"]')?.dataset.screen !== "settings"), "settings: Escape leaves them")
