@@ -196,6 +196,12 @@ describe("spend", () => {
 describe("ledger", () => {
   const file = () => path.join(mkdtempSync(path.join(os.tmpdir(), "routing-ledger-")), "routing", "ledger.jsonl")
 
+  test("a session created after the ledger started counts in full, even before the file exists", () => {
+    const ledger = new Ledger(file())
+    ledger.record({ session: "new", root: "new", cumulative: 1, created: Date.now() + 1 })
+    expect(ledger.totals.root("new")).toBe(1)
+  })
+
   test("counts the growth of a session, and a subagent under the same root", () => {
     const ledger = new Ledger(file())
     ledger.record({ session: "root", root: "root", cumulative: 0.3, created: Date.now() + 1 })

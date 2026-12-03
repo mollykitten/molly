@@ -22,10 +22,14 @@ export class Ledger {
   /** When the ledger began; set after the first `refresh`. */
   since = 0
 
+  private readonly startedAt: number
+
   constructor(
     readonly file: string,
     private readonly now: () => number = Date.now,
-  ) {}
+  ) {
+    this.startedAt = now()
+  }
 
   /** Reads what other writers (and this one) appended since the last call. A missing file is an empty ledger. */
   refresh(): void {
@@ -75,7 +79,7 @@ export class Ledger {
   append(entry: Omit<Entry, "t"> & { readonly t?: number }): void {
     const full: Entry = { ...entry, t: entry.t ?? this.now() }
     mkdirSync(path.dirname(this.file), { recursive: true })
-    if (!existsSync(this.file)) appendFileSync(this.file, `${JSON.stringify({ since: full.t })}\n`)
+    if (!existsSync(this.file)) appendFileSync(this.file, `${JSON.stringify({ since: Math.min(this.startedAt, full.t) })}\n`)
     appendFileSync(this.file, `${JSON.stringify(full)}\n`)
     this.refresh()
   }
@@ -94,7 +98,7 @@ export class Ledger {
     this.refresh()
     const seen = this.totals.lastSeen(input.session)
     const known = seen !== undefined
-    const baseline = known ? seen : input.created < (this.since || this.now()) ? input.cumulative : 0
+    const baseline = known ? seen : input.created < (this.since || this.startedAt) ? input.cumulative : 0
     const delta = Math.max(0, input.cumulative - baseline)
     if (delta > 0 || !known)
       this.append({
