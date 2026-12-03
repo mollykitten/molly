@@ -53,7 +53,9 @@ if [ -z "$app" ]; then
   checkout="$(cd "$(dirname "$0")/.." && pwd)"
   app="$checkout/packages/desktop/dist/mac-arm64/Molly.app"
 fi
-binary="$app/Contents/MacOS/Molly"
+# The executable is named after the channel ("Molly", "Molly Beta", "Molly Dev"): read it from the bundle.
+exe="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist" 2>/dev/null || echo Molly)"
+binary="$app/Contents/MacOS/$exe"
 [ -x "$binary" ] || { echo "no Molly binary at $binary (use --app)" >&2; exit 2; }
 
 mkdir -p "$root/home" || exit 2
