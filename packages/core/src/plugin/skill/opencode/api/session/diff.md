@@ -7,6 +7,7 @@ Structured per-file diffs of the files a turn changed. A turn runs from the firs
 Parameters:
 - `from?: string` User message whose turn to diff. Defaults to the turn of the newest user message.
 - `to?: string` Later user message whose turn ends the range. Defaults to the turn of `from` alone.
+- `scope?: "turn" | "session"` `session` diffs every turn, from the first user message to the newest, and takes no `from` or `to`. Defaults to `turn`.
 - `context?: string` Unchanged lines around each hunk. Omit for full-file patches.
 
 Returns: `{ data: FileDiff.Info[] }`

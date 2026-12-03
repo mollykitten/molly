@@ -537,6 +537,24 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
         }),
       )
       .handle(
+        "session.restore",
+        Effect.fnUntraced(function* (ctx) {
+          yield* Effect.log("session.restore", { sessionID: ctx.params.sessionID, files: ctx.payload.files.length })
+          yield* session.restore({ sessionID: ctx.params.sessionID, ...ctx.payload }).pipe(
+            Effect.catchTag("Session.NotFoundError", missingSession),
+            Effect.catchTag("Session.MessageNotFoundError", missingMessage),
+            Effect.catchTag("Session.BusyError", busySession),
+            Effect.catchTag(
+              "Session.TurnRangeError",
+              (error) => new InvalidRequestError({ message: error.message, field: error.field }),
+            ),
+            Effect.catchTag("Snapshot.Error", failedSnapshot("restore session files", ctx.params.sessionID)),
+            locationErrors,
+          )
+          return HttpApiSchema.NoContent.make()
+        }),
+      )
+      .handle(
         "session.inbox.list",
         Effect.fnUntraced(function* (ctx) {
           if (wantsMediaRefs(ctx.request))

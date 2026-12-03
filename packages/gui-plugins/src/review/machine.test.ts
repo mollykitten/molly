@@ -23,7 +23,9 @@ const git: ReviewDiffTarget = {
 
 const branch: ReviewDiffTarget = { ...git, mode: "branch" }
 
-const turn: ReviewDiffTarget = { kind: "turn", serverID: "local", sessionID: "ses_1" }
+const turn: ReviewDiffTarget = { kind: "turn", serverID: "local", sessionID: "ses_1", scope: "turn" }
+
+const wholeSession: ReviewDiffTarget = { ...turn, scope: "session" }
 
 const alpha: FileDiffInfo[] = [{ file: "src/alpha.ts", patch: "", additions: 1, deletions: 0, status: "modified" }]
 
@@ -211,6 +213,20 @@ describe("another target", () => {
 
     expect(state.effects).toEqual([{ type: "fetch", target: branch, attempt: 2 }])
     expect(reviewDiffView(state.state)).toEqual({ status: "ready", rows: beta, version: 5 })
+  })
+
+  // The last turn and the whole session are two reads of the same session; a toggle between them must load again.
+  test("the whole session and the last turn are different targets", () => {
+    const state = play(INITIAL_REVIEW_DIFF_STATE, ready(turn), { type: "fetch.succeeded", attempt: 1, rows: { rows: alpha, version: 1 } })
+    const switched = play(state.state, ready(wholeSession))
+
+    expect(switched.effects).toEqual([{ type: "fetch", target: wholeSession, attempt: 2 }])
+    // Both scopes are a read of the session, so a finished turn refreshes either.
+    const settled = play(switched.state, { type: "fetch.succeeded", attempt: 2, rows: { rows: beta, version: 2 } })
+
+    expect(play(settled.state, { type: "refresh", source: "turn" }).effects).toEqual([
+      { type: "fetch", target: wholeSession, attempt: 3 },
+    ])
   })
 
   test("never carries the previous target's failure", () => {

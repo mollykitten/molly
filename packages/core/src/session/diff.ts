@@ -6,6 +6,7 @@ import { Location } from "@opencode/schema/location"
 import { Database } from "../database/database.js"
 import { LocationServiceMap } from "../location-service-map.js"
 import { Snapshot } from "../snapshot.js"
+import { RelativePath } from "../schema.js"
 import { PATCH_CONTEXT_LINES } from "../vcs/patch.js"
 import { MessageNotFoundError } from "./error.js"
 import { SessionMessage } from "./message.js"
@@ -20,32 +21,29 @@ export class TurnRangeError extends Schema.TaggedError<TurnRangeError>()("Sessio
 
 const decodeLocation = Schema.decodeUnknownSync(Schema.fromJsonString(Location.Ref))
 
-/**
- * Diff the files changed by the turn containing a user message. A turn runs from
- * the first prompt after the Session was last idle until the next idle marker, so
- * prompts steered in while it was busy belong to the same turn; `to` extends the
- * range through the turn containing a later user message. Compares the range's
- * first recorded start snapshot with its last recorded end snapshot; only a step
- * still running in the active Session compares against the working copy. Like VCS
- * diffs, an omitted `context` yields full-file patches.
- *
- * A Session without any idle marker predates them, so its prompts span until the
- * next user message instead.
- *
- * Snapshot trees live in the repository of the Location that captured them, so a
- * range spanning a location switch is rejected rather than diffed wrongly.
- */
-export const turn = Effect.fn("SessionDiff.turn")(function* (
+type RangeInput = {
+  readonly session: SessionSchema.Info
+  /** The process is currently executing this Session. */
+  readonly active: boolean
+  readonly from?: SessionMessage.ID
+  readonly to?: SessionMessage.ID
+  /** `"session"` spans every turn, from the first user message to the newest; `from` and `to` must then be omitted. */
+  readonly scope?: "turn" | "session"
+}
+
+/** The snapshots a range of turns spans and the Location whose repository holds them. */
+type Range = {
+  readonly location: ReturnType<typeof decodeLocation>
+  /** The tree at the range's start. */
+  readonly from: Snapshot.ID
+  /** The tree at its end, or `undefined` while a step still runs and the working copy is its end. */
+  readonly recorded: string | undefined
+  readonly running: boolean
+}
+
+const range = Effect.fn("SessionDiff.range")(function* (
   db: Database.Interface["db"],
-  locations: Context.Service.Shape<typeof LocationServiceMap.Service>,
-  input: {
-    readonly session: SessionSchema.Info
-    /** The process is currently executing this Session. */
-    readonly active: boolean
-    readonly from?: SessionMessage.ID
-    readonly to?: SessionMessage.ID
-    readonly context?: number
-  },
+  input: RangeInput,
 ) {
   const sessionID = input.session.id
   // Selecting only seq lets the (session_id, type, seq) index answer these without reading message rows,
@@ -75,18 +73,25 @@ export const turn = Effect.fn("SessionDiff.turn")(function* (
       return yield* new TurnRangeError({ sessionID, field, message: `Message ${id} is not a user message` })
     return row
   })
-  const anchor = input.from
-    ? yield* resolve("from", input.from)
-    : yield* db
-        .select({ id: SessionMessageTable.id, seq: SessionMessageTable.seq })
-        .from(SessionMessageTable)
-        .where(and(eq(SessionMessageTable.session_id, sessionID), eq(SessionMessageTable.type, "user")))
-        .orderBy(desc(SessionMessageTable.seq))
-        .limit(1)
-        .get()
-        .pipe(Effect.orDie)
-  if (!anchor) return []
-  const last = input.to ? yield* resolve("to", input.to) : anchor
+  if (input.scope === "session" && (input.from || input.to))
+    return yield* new TurnRangeError({
+      sessionID,
+      field: input.from ? "from" : "to",
+      message: "scope \"session\" spans every turn and takes no range",
+    })
+  const edge = (order: typeof asc | typeof desc) =>
+    db
+      .select({ id: SessionMessageTable.id, seq: SessionMessageTable.seq })
+      .from(SessionMessageTable)
+      .where(and(eq(SessionMessageTable.session_id, sessionID), eq(SessionMessageTable.type, "user")))
+      .orderBy(order(SessionMessageTable.seq))
+      .limit(1)
+      .get()
+      .pipe(Effect.orDie)
+  const anchor =
+    input.scope === "session" ? yield* edge(asc) : input.from ? yield* resolve("from", input.from) : yield* edge(desc)
+  if (!anchor) return undefined
+  const last = input.scope === "session" ? yield* edge(desc) : input.to ? yield* resolve("to", input.to) : anchor
   if (last.seq < anchor.seq)
     return yield* new TurnRangeError({ sessionID, field: "to", message: `Message ${last.id} precedes ${anchor.id}` })
   // Without any marker, history predates idle markers and a prompt's turn ends at the next prompt.
@@ -117,7 +122,7 @@ export const turn = Effect.fn("SessionDiff.turn")(function* (
   const first = steps[0]
   const final = steps[steps.length - 1]
   const from = steps.find((step) => step.start)?.start
-  if (!first || !final || !from) return []
+  if (!first || !final || !from) return undefined
   const switches = yield* db
     .select({
       seq: SessionMessageTable.seq,
@@ -135,15 +140,63 @@ export const turn = Effect.fn("SessionDiff.turn")(function* (
   const after = switches.find((row) => row.seq > first.seq)?.previous
   const location = before ? decodeLocation(before) : after ? decodeLocation(after) : input.session.location
   const recorded = steps.findLast((step) => step.end)?.end
+  return {
+    location,
+    from: Snapshot.ID.make(from),
+    recorded: recorded ?? undefined,
+    running: input.active && final.completed === null,
+  } satisfies Range
+})
+
+/**
+ * Diff the files changed by the turn containing a user message. A turn runs from
+ * the first prompt after the Session was last idle until the next idle marker, so
+ * prompts steered in while it was busy belong to the same turn; `to` extends the
+ * range through the turn containing a later user message. Compares the range's
+ * first recorded start snapshot with its last recorded end snapshot; only a step
+ * still running in the active Session compares against the working copy. Like VCS
+ * diffs, an omitted `context` yields full-file patches.
+ *
+ * A Session without any idle marker predates them, so its prompts span until the
+ * next user message instead.
+ *
+ * Snapshot trees live in the repository of the Location that captured them, so a
+ * range spanning a location switch is rejected rather than diffed wrongly.
+ */
+export const turn = Effect.fn("SessionDiff.turn")(function* (
+  db: Database.Interface["db"],
+  locations: Context.Service.Shape<typeof LocationServiceMap.Service>,
+  input: RangeInput & { readonly context?: number },
+) {
+  const found = yield* range(db, input)
+  if (!found) return []
   return yield* Effect.gen(function* () {
     const snapshot = yield* Snapshot.Service
-    const running = input.active && final.completed === null
-    const to = running ? ((yield* snapshot.capture()) ?? recorded) : recorded
+    const to = found.running ? ((yield* snapshot.capture()) ?? found.recorded) : found.recorded
     if (!to) return []
     return yield* snapshot.diff({
-      from: Snapshot.ID.make(from),
+      from: found.from,
       to: Snapshot.ID.make(to),
       context: input.context ?? PATCH_CONTEXT_LINES,
     })
-  }).pipe(Effect.provide(locations.get(location)))
+  }).pipe(Effect.provide(locations.get(found.location)))
+})
+
+/**
+ * Put files a range of turns changed back as they were when the range began: each path is restored from the range's
+ * first recorded snapshot, and a path that did not exist then is removed. Takes the same range as `turn`, so the files
+ * of a diff it returned restore to its "before" side. Paths are relative to the Location's root; the caller keeps the
+ * Session idle while this runs.
+ */
+export const restore = Effect.fn("SessionDiff.restore")(function* (
+  db: Database.Interface["db"],
+  locations: Context.Service.Shape<typeof LocationServiceMap.Service>,
+  input: RangeInput & { readonly files: readonly string[] },
+) {
+  const found = yield* range(db, input)
+  if (!found || input.files.length === 0) return
+  yield* Effect.gen(function* () {
+    const snapshot = yield* Snapshot.Service
+    yield* snapshot.restore({ files: new Map(input.files.map((file) => [RelativePath.make(file), found.from])) })
+  }).pipe(Effect.provide(locations.get(found.location)))
 })

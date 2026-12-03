@@ -63,6 +63,8 @@ import type {
   SessionContextOutput,
   SessionDiffInput,
   SessionDiffOutput,
+  SessionRestoreInput,
+  SessionRestoreOutput,
   SessionInboxListInput,
   SessionInboxListOutput,
   SessionInboxCancelInput,
@@ -686,11 +688,19 @@ const EndpointSessionDiff = (raw: RawClient["server.session"]) => (input: Sessio
   preserveEffect<SessionDiffOutput>()(
     raw["session.diff"]({
       params: { sessionID: input["sessionID"] },
-      query: { from: input["from"], to: input["to"], context: input["context"] },
+      query: { from: input["from"], to: input["to"], scope: input["scope"], context: input["context"] },
     }).pipe(
       Effect.mapError(mapClientError),
       Effect.map((value) => value.data),
     ),
+  )
+
+const EndpointSessionRestore = (raw: RawClient["server.session"]) => (input: SessionRestoreInput) =>
+  preserveEffect<SessionRestoreOutput>()(
+    raw["session.restore"]({
+      params: { sessionID: input["sessionID"] },
+      payload: { from: input["from"], to: input["to"], scope: input["scope"], files: input["files"] },
+    }).pipe(Effect.mapError(mapClientError)),
   )
 
 const EndpointSessionInboxList = (raw: RawClient["server.session"]) => (input: SessionInboxListInput) =>
@@ -825,6 +835,7 @@ const adaptGroupSession = (raw: RawClient["server.session"]) => ({
   },
   context: EndpointSessionContext(raw),
   diff: EndpointSessionDiff(raw),
+  restore: EndpointSessionRestore(raw),
   inbox: {
     list: EndpointSessionInboxList(raw),
     cancel: EndpointSessionInboxCancel(raw),
