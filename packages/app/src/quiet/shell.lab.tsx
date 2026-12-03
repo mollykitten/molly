@@ -24,6 +24,7 @@ import { LocationProvider } from "@/workspaces/location"
 import { homeNav, homeQuickActions, homeStatus, sessionNav } from "./fixture/mockup"
 import { DesignStage, designModel, designProject, designTitle, designTurns } from "./fixture/design"
 import { focusTurns, inspector, sessionProject, sessionTitle, workingTurns } from "./fixture/session"
+import { installMarkdownMedia } from "@/runtime/markdown-media"
 import { markdownStream, markdownStreamTurns, markdownTurns } from "./fixture/markdown"
 import { QuietSessionBody } from "./session/body"
 import { QuietBoard } from "./board/board"
@@ -31,6 +32,10 @@ import { QuietAutomations, QuietInbox } from "./automations/screen"
 import { board } from "./fixture/board"
 import { automations, automationsNav, inbox } from "./fixture/automations"
 import { Frame } from "./fixture/frame"
+
+// The app sets the media mode when it starts (images are links); these states render its components, so they set it too.
+// Only this story's page: the Lab's own providers must leave session-ui's default (images kept) for its component tests.
+installMarkdownMedia()
 
 // The Quiet shell on the mockups' sample content: no server, the real components. The fidelity suite measures these
 // states (quiet-fidelity/), and `?globals=theme:dark|light` picks the scheme.

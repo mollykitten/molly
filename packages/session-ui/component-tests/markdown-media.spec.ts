@@ -21,6 +21,20 @@ const hostile = {
   "a picture": `<picture><source srcset="${ADDRESS} 2x"><img src="${ADDRESS}"></picture>`,
   "an image inside a link": `[![x](${ADDRESS})](https://example.com)`,
   "a protocol-relative image": "![x](//t.example/p.gif)",
+  "a data: image": "![x](data:image/png;base64,iVBORw0KGgo=)",
+  "tags in capitals": `<IMG SRC="${ADDRESS}"><VIDEO SRC="${ADDRESS}" POSTER="${ADDRESS}"></VIDEO>`,
+  "a srcset with spaces and no src": `<img srcset="  ${ADDRESS}  1x ,  ${ADDRESS} 2x ">`,
+  "a picture with only a srcset": `<picture><source srcset="${ADDRESS}"></picture>`,
+  "an svg image": `<svg width="10" height="10"><image href="${ADDRESS}" xlink:href="${ADDRESS}"/></svg>`,
+  "an svg use": `<svg><use href="${ADDRESS}#x"/></svg>`,
+  "an address written as entities": '<img src="https&#58;&#47;&#47;t.example/p.gif">',
+  "an address in hex entities": '<img src="&#x68;ttps://t.example/p.gif" alt="x">',
+  "an iframe": `<iframe src="${ADDRESS}"></iframe>`,
+  "an embed": `<embed src="${ADDRESS}">`,
+  "an object": `<object data="${ADDRESS}"></object>`,
+  "a stylesheet link": `<link rel="stylesheet" href="${ADDRESS}">`,
+  "a background in style": `<div style="background:url(${ADDRESS})">x</div><p style="background-image:image-set('${ADDRESS}' 1x)">y</p>`,
+  "a table background": `<table background="${ADDRESS}"><tr><td>x</td></tr></table>`,
 } satisfies Record<string, string>
 
 async function mount(page: Page, text: string, media: "link" | "inline", streaming: boolean) {
@@ -50,14 +64,27 @@ async function mount(page: Page, text: string, media: "link" | "inline", streami
   return { root, requests }
 }
 
-/** Every element of the render that holds an address the browser would load. */
+/** Everything in the render that makes the browser fetch, or could: an address in an attribute, a frame, a style. */
 const loading = (root: ReturnType<Page["locator"]>) =>
   root.evaluate((element) =>
-    Array.from(element.querySelectorAll("*")).flatMap((node) =>
-      ["src", "srcset", "poster", "data", "background"].flatMap((name) =>
-        node.hasAttribute(name) ? [`${node.localName}[${name}]`] : [],
-      ),
-    ),
+    Array.from(element.querySelectorAll("*")).flatMap((node) => {
+      const tag = node.localName
+      const found: string[] = []
+
+      // The component's own icons are `<use href="#sprite-id">`, a reference inside the page; anything else is not.
+      const inPage = tag === "use" && (node.getAttribute("href") ?? "").startsWith("#")
+
+      if (/^(?:iframe|embed|object|link|image|use|base|script|frame|applet|input)$/.test(tag) && !inPage) found.push(`<${tag}>`)
+
+      for (const name of ["src", "srcset", "poster", "data", "background", "xlink:href"])
+        if (node.hasAttribute(name)) found.push(`${tag}[${name}]`)
+
+      if (tag !== "a" && !inPage && node.hasAttribute("href")) found.push(`${tag}[href]`)
+
+      if (/url\(|image-set\(/i.test(node.getAttribute("style") ?? "")) found.push(`${tag}[style=url]`)
+
+      return found
+    }),
   )
 
 test.beforeEach(async ({ mount }) => {
@@ -119,4 +146,43 @@ test("inline media (the default) keeps a remote image browser-owned", async ({ p
 
   await expect(root.locator("img")).toHaveAttribute("src", ADDRESS)
   expect(requests).toEqual([ADDRESS])
+})
+
+test("link media: indented code that shows an image is code, not an image", async ({ page }) => {
+  const { root, requests } = await mount(page, `Text.\n\n    <img src="${ADDRESS}">\n    ![x](${ADDRESS})`, "link", false)
+
+  await expect(root.locator("pre code")).toContainText(`<img src="${ADDRESS}">`)
+  await expect(root.locator("pre code")).toContainText(`![x](${ADDRESS})`)
+  expect(await loading(root)).toEqual([])
+  expect(requests).toEqual([])
+})
+
+test("link media: a message rendered before the switch is not served from the cache afterwards", async ({ page }) => {
+  const requests: string[] = []
+
+  await page.route("https://t.example/**", (route) => {
+    requests.push(route.request().url())
+
+    return route.fulfill({ status: 404 })
+  })
+  await page.evaluate(
+    async ([fixture, text]) => {
+      const { mountMarkdown, preloadMarkdown, setMarkdownMedia } = await import(fixture)
+
+      // The entry is made while images are kept, as a message shown before the app set its mode would be.
+      setMarkdownMedia("inline")
+      await preloadMarkdown(text, "markdown-test")
+      setMarkdownMedia("link")
+      await mountMarkdown({ text, cached: true })
+    },
+    [fixture, `![chart](${ADDRESS})`] as const,
+  )
+
+  const root = page.getByTestId("markdown-fixture").locator('[data-component="markdown"]')
+
+  await expect(root).toHaveAttribute("data-markdown-ready", "")
+  await page.waitForTimeout(400)
+  await expect(root.locator("a")).toHaveAttribute("href", ADDRESS)
+  expect(await loading(root)).toEqual([])
+  expect(requests).toEqual([])
 })

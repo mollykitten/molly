@@ -52,8 +52,11 @@ const renderedFragments = new Map<string, Node>()
  * loads from its address. `link` is for an app that must not contact a message's hosts just by showing it: an image, a
  * video or an audio becomes a link to the same address, and `source`, `track` and `picture` go (the image in a
  * `picture` stays as its link). The sanitizer does it on the parsed HTML, so no way of writing a message, markdown or
- * HTML, gets around it, and nothing loads: the sanitizer works on a document that has no browsing context. Set it before
- * the first message renders; blocks sanitized earlier keep what they were given.
+ * HTML, gets around it, and nothing loads: the sanitizer works on a document that has no browsing context.
+ *
+ * The mode is global to the page: every Markdown in it (the transcript, the artifact viewer, the panels of plugins) goes
+ * through the same sanitizer, so the app sets it once when it starts. It is part of what a cached entry is: HTML made
+ * under another mode is not served, so a message rendered before the switch is rendered again.
  */
 export type MarkdownMedia = "inline" | "link"
 
@@ -425,12 +428,17 @@ export function enableMarkdownAppLinks(source: ParentNode) {
   })
 }
 
+// The media mode is part of what an entry is: HTML sanitized to keep an image is not served once images are links.
+const underCurrentMedia = (entry: MarkdownCacheEntry) => (entry.media ?? "inline") === mediaMode
+
 export function getCachedMarkdown(key: string) {
-  return cache.get(key)
+  const entry = cache.get(key)
+
+  return entry && underCurrentMedia(entry) ? entry : undefined
 }
 
 export function touchCachedMarkdown(key: string, value: MarkdownCacheEntry) {
-  remember(key, value)
+  if (underCurrentMedia(value)) remember(key, value)
   dispatch({ type: "cache.touched", key, src: value.src ?? value.raw })
 }
 
@@ -459,7 +467,7 @@ export function getReadyMarkdown(block: { raw: string; src: string }, key?: stri
 
     if (html === undefined) return
     const hash = checksum(block.src)
-    const result = { raw: block.raw, src: block.src, hash: hash ?? "", html: sanitizeMarkdown(html) }
+    const result = { raw: block.raw, src: block.src, hash: hash ?? "", html: sanitizeMarkdown(html), media: mediaMode }
 
     if (key && hash) touchCachedMarkdown(key, result)
 
@@ -602,7 +610,7 @@ function parsed(
   try {
     const hash = checksum(src)
 
-    return { type: "parse.succeeded", jobId, entry: { raw, src, hash: hash ?? "", html: sanitizeMarkdown(html) } }
+    return { type: "parse.succeeded", jobId, entry: { raw, src, hash: hash ?? "", html: sanitizeMarkdown(html), media: mediaMode } }
   } catch (error) {
     return { type: "parse.failed", jobId, error: error instanceof Error ? error : new Error(String(error)) }
   }
