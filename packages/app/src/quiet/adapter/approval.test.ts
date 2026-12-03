@@ -107,11 +107,19 @@ describe("the Always label", () => {
     expect(model.title).toBe("ui.approval.kind.spendCap")
     expect(model.command).toBe("$2.03 of $2 this session")
     expect(model.risky).toBe(true)
+    // A spend cap is not a command: it gets the meter, not the terminal prompt every command card has.
+    expect(model.icon).toBe("meter")
     expect(model.primary.label).toBe("ui.approval.action.raiseOnce")
     expect(model.deny?.label).toBe("ui.approval.action.stop")
     model.primary.onSelect?.()
     model.deny?.onSelect?.()
     expect(calls).toEqual(["once", "reject"])
+  })
+
+  test("only the spend cap card changes the icon; a command card keeps the terminal prompt", () => {
+    const model = quietApproval({ request: request({ action: "bash", resources: ["ls"] }), t, decide: () => {} })
+
+    expect(model.icon).toBeUndefined()
   })
 
   test("the escalation card names both models and switches only on the primary answer", () => {

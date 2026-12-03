@@ -6,6 +6,16 @@ export type ResolvedMode = "light" | "dark"
 
 export const DEFAULT_THEME_ID = "oc-2"
 
+/**
+ * The theme a start selects. A stored id counts only while it names a bundled theme other than the embedded default:
+ * one chosen before the other bundled themes were removed starts on `wanted` (the app's own default) instead.
+ */
+export function startingThemeId(stored: string | null, wanted: string | undefined, bundled: ReadonlySet<string>) {
+  const kept = stored && stored !== DEFAULT_THEME_ID && bundled.has(stored) ? stored : undefined
+
+  return kept || wanted || DEFAULT_THEME_ID
+}
+
 /** A bundled theme import that has not settled by then shows the default theme until it arrives. */
 export const THEME_LOAD_TIMEOUT_MS = 5_000
 

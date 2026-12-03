@@ -11,6 +11,7 @@
 .q-root[data-screen="focus"],
 .q-root[data-screen="settings"][data-page="safety"],
 .q-root[data-screen="settings"][data-page="bench"],
+.q-root[data-screen="settings"][data-page="models"],
 .q-root[data-screen="automations"],
 .q-root[data-screen="memory"] {
   font-size: 15px;
@@ -89,7 +90,8 @@
 
 /* Screens 15 and 16: a wrapping bar with a 12px gap and a title that runs to the edge. */
 .q-root[data-screen="settings"][data-page="safety"] .q-topbar,
-.q-root[data-screen="settings"][data-page="bench"] .q-topbar {
+.q-root[data-screen="settings"][data-page="bench"] .q-topbar,
+.q-root[data-screen="settings"][data-page="models"] .q-topbar {
   gap: 12px;
   flex-wrap: wrap;
 }
@@ -294,11 +296,13 @@
 /* Safety and Bench draw their own column (`.qs-page`, settings.css) inside `main`: the route wraps the page in a box of
  * its own, so the column cannot be `main` itself. `main` keeps the artboards' width limit and no padding. */
 .q-root[data-screen="settings"][data-page="safety"] .q-main,
-.q-root[data-screen="settings"][data-page="bench"] .q-main {
+.q-root[data-screen="settings"][data-page="bench"] .q-main,
+.q-root[data-screen="settings"][data-page="models"] .q-main {
   padding: 0;
 }
 
-.q-root[data-screen="settings"][data-page="safety"] .q-main {
+.q-root[data-screen="settings"][data-page="safety"] .q-main,
+.q-root[data-screen="settings"][data-page="models"] .q-main {
   max-width: 980px;
 }
 
@@ -413,7 +417,8 @@
 }
 
 .q-root[data-page="safety"] .q-nav-row--setting,
-.q-root[data-page="bench"] .q-nav-row--setting {
+.q-root[data-page="bench"] .q-nav-row--setting,
+.q-root[data-page="models"] .q-nav-row--setting {
   min-height: 36px;
 }
 

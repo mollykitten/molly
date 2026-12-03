@@ -80,9 +80,6 @@ export const dict = {
   "command.category.settings": "การตั้งค่า",
   "command.logs.export": "ส่งออกบันทึก",
 
-  "theme.scheme.system": "ระบบ",
-  "theme.scheme.light": "สว่าง",
-  "theme.scheme.dark": "มืด",
 
   "command.project.open": "เปิดโปรเจกต์",
   "command.provider.connect": "เชื่อมต่อผู้ให้บริการ",
@@ -376,7 +373,6 @@ export const dict = {
   "common.dismiss": "ปิด",
   "common.requestFailed": "คำขอล้มเหลว",
   "common.moreOptions": "ตัวเลือกเพิ่มเติม",
-  "common.learnMore": "เรียนรู้เพิ่มเติม",
   "common.rename": "เปลี่ยนชื่อ",
   "common.export": "ส่งออก",
   "common.reset": "รีเซ็ต",
@@ -430,10 +426,6 @@ export const dict = {
     "เลือกเชลล์ที่จะใช้กับเทอร์มินัล เชลล์ที่เข้ากันได้จะใช้สำหรับการเรียกเครื่องมือของเอเจนต์ด้วย",
   "settings.general.row.shell.autoDefault": "อัตโนมัติ (ค่าเริ่มต้น)",
   "settings.general.row.shell.terminalOnly": "เทอร์มินัลเท่านั้น",
-  "settings.general.row.colorScheme.title": "โทนสี",
-  "settings.general.row.colorScheme.description": "เลือกว่าจะให้ OpenCode ใช้ธีมตามระบบ สว่าง หรือมืด",
-  "settings.general.row.theme.title": "ธีม",
-  "settings.general.row.theme.description": "ปรับแต่งธีมของ OpenCode",
   "settings.general.row.font.title": "แบบอักษรโค้ด",
   "settings.general.row.font.description": "ปรับแต่งแบบอักษรที่ใช้ในบล็อกโค้ด",
   "settings.general.row.terminalFont.title": "แบบอักษรเทอร์มินัล",

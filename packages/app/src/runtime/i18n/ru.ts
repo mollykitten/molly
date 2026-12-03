@@ -80,9 +80,6 @@ export const dict = {
   "command.category.settings": "Настройки",
   "command.logs.export": "Экспортировать журналы",
 
-  "theme.scheme.system": "Системная",
-  "theme.scheme.light": "Светлая",
-  "theme.scheme.dark": "Тёмная",
 
   "command.project.open": "Открыть проект",
   "command.provider.connect": "Подключить провайдера",
@@ -366,7 +363,6 @@ export const dict = {
   "common.dismiss": "Закрыть",
   "common.requestFailed": "Запрос не выполнен",
   "common.moreOptions": "Дополнительные опции",
-  "common.learnMore": "Подробнее",
   "common.rename": "Переименовать",
   "common.export": "Экспортировать",
   "common.reset": "Сбросить",
@@ -396,10 +392,6 @@ export const dict = {
     "Выберите оболочку для терминала. Совместимые оболочки также используются агентом при вызове инструментов.",
   "settings.general.row.shell.autoDefault": "Авто (по умолчанию)",
   "settings.general.row.shell.terminalOnly": "только терминал",
-  "settings.general.row.colorScheme.title": "Цветовая схема",
-  "settings.general.row.colorScheme.description": "Выберите, следует ли OpenCode системной, светлой или тёмной теме",
-  "settings.general.row.theme.title": "Тема",
-  "settings.general.row.theme.description": "Настройте оформление OpenCode.",
   "settings.general.row.font.title": "Шрифт кода",
   "settings.general.row.font.description": "Настройте шрифт, используемый в блоках кода",
   "settings.general.row.terminalFont.title": "Шрифт терминала",

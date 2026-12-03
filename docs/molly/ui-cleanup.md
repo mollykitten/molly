@@ -43,16 +43,16 @@ fork boundary is respected: `packages/app`, `ui`, `desktop`, `gui-plugins` and `
 | --- | --- |
 | `home/*` (`HomeView`, `ProjectLanding`, project onboarding) | no route reaches them any more (the first-run screen is `quiet/firstrun/`); `HomeCommandPalette` and the project browser are still used. See "Still upstream" |
 | Upstream settings chrome and tabs: `settings/shell.tsx` (`UpstreamSettingsScreen`, `RootSettings`), `navigation.tsx`, search, `general`, `notifications`, `keybinds`, `providers`, `models`, `extensions`, `workspaces`, `servers`, `experimental`, `about` | no Quiet page yet; "More settings" and the pop-out window render them. `models` is the next screen (Settings → Models) |
-| `settings/appearance/*` (`SettingsAppearance`, theme picker) | the pop-out settings window (`platform.settingsWindow`) still renders upstream's Appearance tab; the in-app Appearance is Quiet's |
+| `settings/appearance/appearance.tsx` (fonts, zoom, reduce motion; the theme picker and colour-scheme rows are gone) | the pop-out settings window (`platform.settingsWindow`) still renders upstream's Appearance tab; the in-app Appearance is Quiet's |
 | `shell/titlebar/*` and the vertical tabs sidebar, `Titlebar` itself | the hidden `Titlebar` owns the tab state and tab commands; the routes without a Quiet screen (other Settings tabs, `connect`, `components`) show it |
 | Experimental Inbox layout: `shell/titlebar/inbox.tsx` (+ its Lab pages), `tabLayout: "inbox"` in `settings/model.tsx` and General → Interface | it is a stored setting wired through the settings schema, navigation seeds and the titlebar; removing it is a settings migration, not a screen swap. It only draws on non-Quiet routes. Candidate for the Settings rewrite. `inbox-model.ts` and its machines stay in any case: Quiet navigation and the board read sessions through `createSessionInbox` |
 | `servers/connect/*`, `Wordmark` and `Splash` (`@opencode/ui`) | the connect screen and error screens still use them |
-| Upstream themes (`ui/src/theme/themes/*.json`, the theme list) | PR #14 left the theme list, zoom and reduce-motion rows for the owner to decide. The code no longer depends on the theme. Open decision |
+| Embedded `oc-2` theme (`ui/src/theme/themes/oc-2.json`) | the machine's embedded default: it paints until Quiet has loaded, the static stylesheet carries its tokens, and `desktop/src/main/windows/defaults.ts` reads its background. Hidden from every list: Quiet is the only theme anyone can pick. Plugins can still register a theme through the SDK |
 | `composer/*`, `composer/editor` fade rule | Quiet embeds the real composer; `quiet/composer.css` overrides the fade, and the upstream rule is the base of that override |
 | `session/timeline/{interaction,follow,cursor,machine,model,turn-diffs,quote-highlight,quote-background,voice-delegation,...}` | the composer region and Quiet session still read them |
 | `shell/titlebar/inbox-model.ts` family, `settings/{surface,route,row}.tsx` | used by Quiet navigation, the board and the kept settings |
 | `Show agent` setting text ("defaults to Build agent") | wording, not a replaced screen; left for the copy pass |
-| `session-ui/*` timeline renderer (`timeline-next/**`, `components/message-part*`, tool renderers) | outside the stated fork boundary (`session-ui` is not in the list of molly's own UI packages). Nothing in app, desktop or gui-plugins reaches it after this cleanup except its Lab pages; the list is at the end of this file as a ready follow-up |
+| `session-ui` `message-part.css` | the remaining tool renderers (`session-ui/src/tools`) and the BTW panel still use 137 of its selectors, so only the components went, not the stylesheet |
 | `plugin` SDK `mobile` and slot types, `packages/plugin-team` | off limits |
 
 ## Still upstream (and what became of it)
@@ -222,60 +222,23 @@ when nothing in the repository refers to it any more (neither as a literal nor u
   Quiet shell turns its wide navigation and its aside into sheets, and the session's inspector opens as a sheet. Checked
   at 420px (see "Still upstream", row 6). The Kanban board, Design mode and the Memory history were not opened at that
   width.
-- **Other themes.** The Quiet screens carry their own palette (`.q-root`), but the shared parts inside them (the
-  composer, dialogs, menus) read the active theme's tokens, and 48 themes are still selectable from the upstream
-  Appearance tab (pop-out window, "More settings"). Under another theme the Quiet screens render, but no one has
-  looked at them there. All `--v2-quiet-*` uses carry fallbacks, so nothing is unstyled. Pinning the theme to Quiet is
-  the open decision below.
-- **`quiet-fidelity/real.mjs`** was edited (Quiet expected under another theme) and not run: it needs a debug-channel
-  app. The Lab harness (`compare`, `behavior`) was run.
+- **Stored themes.** A theme chosen before the cleanup (any id but `quiet`) no longer exists, and the provider now starts on Quiet instead of the embedded `oc-2`. The `quiet-fidelity/real.mjs` check for that case was written and not run (it needs a debug-channel app).
+- **`quiet-fidelity/real.mjs`** was edited and not run: it needs a debug-channel app. The Lab harness (`compare`, `behavior`) was run.
+
+## Still upstream: Settings and the pop-out window
+
+The crash, first-run, server and narrow-window screens are done (see "Still upstream (and what became of it)"). What is
+left is Settings, which the Settings and themes sessions own; nothing here was deleted.
+
+| Upstream screen | How it is reached | Notes |
+| --- | --- | --- |
+| Remaining Settings tabs: Preferences (`general`), notifications, keybinds, providers, models, extensions, workspaces, servers, experimental, about, and the per-project pages | the sidebar item "More settings" and every Settings link that is not Appearance, Safety or Bench | upstream chrome (`settings/shell.tsx`, `navigation.tsx`, search) around them. Models is the next screen |
+| Appearance rows with no Quiet equivalent: UI, code and terminal fonts, zoom, reduce motion | the pop-out settings window (`platform.settingsWindow`); the main window's Appearance is Quiet's | the theme and colour-scheme rows were removed with the other themes: Quiet's Appearance has the scheme |
+| Experimental Inbox sidebar and the Interface setting (General) | General → Interface, non-Quiet routes only | a stored setting (`tabLayout`), kept until the Settings rewrite |
 
 ## Not removed, for a decision
 
-- **`session-ui` timeline renderer.** After this cleanup nothing in `app`, `desktop` or `gui-plugins` reaches these
-  files; only `session-ui`'s own Lab pages and tests do. `session-ui` is outside the stated fork boundary, so they stay
-  until you say they may go (their Lab pages, CSS and tests go with them):
-
-<details><summary>36 files</summary>
-
-- `components/message-nav.tsx`
-- `components/message-part.tsx`
-- `components/tool-count-label.tsx`
-- `components/tool-count-summary.tsx`
-- `components/tool-status-title-machine.ts`
-- `components/tool-status-title.tsx`
-- `message/relative-time.ts`
-- `timeline-next/codemode.ts`
-- `timeline-next/compaction.tsx`
-- `timeline-next/errors.ts`
-- `timeline-next/event-row.tsx`
-- `timeline-next/events.ts`
-- `timeline-next/index.ts`
-- `timeline-next/nested-rail.ts`
-- `timeline-next/projection.ts`
-- `timeline-next/row.tsx`
-- `timeline-next/rules.ts`
-- `timeline-next/separator.tsx`
-- `timeline-next/spacing.ts`
-- `timeline-next/status-line.tsx`
-- `timeline-next/status.ts`
-- `timeline-next/tools/activity-label.ts`
-- `timeline-next/tools/assistant-content.tsx`
-- `timeline-next/tools/codemode-tools.tsx`
-- `timeline-next/tools/context-group.tsx`
-- `timeline-next/tools/error-card.tsx`
-- `timeline-next/tools/explore.tsx`
-- `timeline-next/tools/file-group.tsx`
-- `timeline-next/tools/patch.tsx`
-- `timeline-next/tools/script.tsx`
-- `timeline-next/tools/shell.tsx`
-- `timeline-next/tools/thought.tsx`
-- `timeline-next/tools/tool-display.tsx`
-- `timeline/group-label-fixtures.ts`
-- `timeline/placement-fixtures.ts`
-- `timeline/placement-reactivity.ts`
-
-</details>
+- **`session-ui` timeline renderer: done** in the sweep branch (36 files, the Lab pages, specs and stylesheets that went with them, 30 `ui` i18n keys).
 
 - **Playwright e2e and perf specs that read the old session DOM** and were not run here (no baseline, and the default
   theme has been Quiet since #10, so they were already off the shipped UI): `e2e/stability/*`,
@@ -285,7 +248,7 @@ when nothing in the repository refers to it any more (neither as a literal nor u
   `component-tests/{timeline-detail,focus-ring}.spec.ts`, `perf/{navigation,tabs,send}.bench.ts`. Only the specs and
   benches whose selectors are gone from the code were deleted (`session-header`, `timeline-stream`, `timeline-geometry`,
   `timeline-cache`, `mobile-session`, `mobile-session-options`, `perf/timeline`, `perf/stream`).
-- **The experimental Inbox layout and the theme list** (see "Kept").
+- **The experimental Inbox layout** (see "Kept").
 
 ## Result
 
@@ -318,3 +281,26 @@ The comparison run skipped the image step of `compare.mjs` (the mockup PNGs need
 committed); the boxes it measures do not depend on it. `bun run lint:changed` reports problems only in files this
 branch did not touch (`providers/claude-agent-details.ts`, `providers/connect/dialog.tsx`,
 `settings/providers/providers.tsx`, `memory/quiet/controller.ts`).
+
+## Sweep (follow-up branch)
+
+Lines against `origin/molly-base` after #23 (`git diff --numstat`; 261 files, +82 / -23,895):
+
+| package | removed | added | files |
+| --- | --- | --- | --- |
+| `packages/session-ui` | 16,817 | 0 | 71 |
+| `packages/ui` | 5,070 | 48 | 116 |
+| `packages/app` | 1,953 | 13 | 73 |
+| `packages/desktop`, `packages/gui-plugins`, `packages/theme` | 0 | 0 | 0 |
+
+What it removed: the 36 unreachable `session-ui` timeline files with their stylesheets, exports, tests, Lab pages and
+component specs (`message-part.css` stays, see "Kept"); 46 bundled themes and the swatch module that only the theme
+picker used; the theme picker and the colour-scheme row of upstream's Appearance page; 30 + 10 i18n keys in every
+locale. `bun.lock` and no `package.json` changed: no dependency became unused.
+
+Checks: typecheck of `app`, `ui`, `desktop`, `gui-plugins` and `session-ui` clean; root `bun run check` exit 0;
+`app` 3,068 tests pass (was 3,084; the theme picker's machine test went), `ui` 647 (was 697: the swatch tests and the
+timeline-renderer tests went, one test for the stored-theme rule came), `session-ui` 618, `desktop` 606, `gui-plugins`
+2,185 with the same one known failure; `quiet-fidelity` compare in the Lab: delta table identical to the one before
+#23, worst 2.0px; `behavior` 58 ok. No packaged build: the Lab frame forces Quiet, and what changed outside it is the
+startup rule for a stale stored theme, which is unit-tested.

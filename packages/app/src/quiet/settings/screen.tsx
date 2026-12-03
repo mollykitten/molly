@@ -6,6 +6,7 @@ import { useSettingsSurface } from "@/settings/surface"
 import { useQuietScreen, useQuietSettings, useQuietTopbar } from "../shell/layout"
 import { QuietBench } from "./bench"
 import { createBenchData, createSafetyData } from "./data"
+import { ModelsPage } from "./models-page"
 import { quietSettingsNav, quietSettingsPage } from "./pages"
 import { QuietSafety } from "./safety"
 import "./settings.css"
@@ -13,6 +14,7 @@ import "./settings.css"
 /** The muted tail of the top bar: screens 15 and 16 name their section, 09 has none. */
 const SUFFIX = {
   appearance: undefined,
+  models: "quiet.settings.nav.models",
   safety: "quiet.settings.nav.safety",
   bench: "quiet.settings.nav.developer",
 } as const
@@ -58,6 +60,9 @@ export function QuietSettingsScreen() {
     <Switch>
       <Match when={page() === "appearance"}>
         <PluginSettingsSections page="appearance" />
+      </Match>
+      <Match when={page() === "models"}>
+        <ModelsPage />
       </Match>
       <Match when={page() === "safety"}>
         <SafetyPage />

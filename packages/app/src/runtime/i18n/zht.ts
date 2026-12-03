@@ -84,9 +84,6 @@ export const dict = {
 
   "command.category.settings": "設定",
   "command.logs.export": "匯出記錄檔",
-  "theme.scheme.system": "系統",
-  "theme.scheme.light": "淺色",
-  "theme.scheme.dark": "深色",
 
   "command.project.open": "開啟專案",
   "command.provider.connect": "連線提供者",
@@ -368,7 +365,6 @@ export const dict = {
   "common.dismiss": "忽略",
   "common.requestFailed": "要求失敗",
   "common.moreOptions": "更多選項",
-  "common.learnMore": "深入了解",
   "common.rename": "重新命名",
   "common.export": "匯出",
   "common.reset": "重設",
@@ -397,10 +393,6 @@ export const dict = {
   "settings.general.row.shell.description": "選擇終端機使用的 Shell。相容的 Shell 也會用於代理程式工具呼叫。",
   "settings.general.row.shell.autoDefault": "自動（預設）",
   "settings.general.row.shell.terminalOnly": "僅限終端機",
-  "settings.general.row.colorScheme.title": "配色方案",
-  "settings.general.row.colorScheme.description": "選擇 OpenCode 要跟隨系統、淺色或深色主題",
-  "settings.general.row.theme.title": "主題",
-  "settings.general.row.theme.description": "自訂 OpenCode 的主題。",
   "settings.general.row.font.title": "程式碼字型",
   "settings.general.row.font.description": "自訂程式碼區塊使用的字型",
   "settings.general.row.terminalFont.title": "終端機字型",

@@ -99,9 +99,6 @@ export const dict = {
   "command.category.settings": "Налаштування",
   "command.logs.export": "Експортувати журнали",
 
-  "theme.scheme.system": "Системна",
-  "theme.scheme.light": "Світла",
-  "theme.scheme.dark": "Темна",
 
   "command.project.open": "Відкрити проєкт",
   "command.provider.connect": "Підключити провайдера",
@@ -405,7 +402,6 @@ export const dict = {
   "common.moreCountSuffix": " (ще {{count}})",
   "common.requestFailed": "Запит не виконано",
   "common.moreOptions": "Більше параметрів",
-  "common.learnMore": "Дізнатися більше",
   "common.rename": "Перейменувати",
   "common.export": "Експортувати",
   "common.reset": "Скинути",
@@ -454,10 +450,6 @@ export const dict = {
   "settings.general.row.shell.description": "Оболонка для термінала та інструментів агента",
   "settings.general.row.shell.autoDefault": "Автоматично (за замовчуванням)",
   "settings.general.row.shell.terminalOnly": "тільки термінал",
-  "settings.general.row.colorScheme.title": "Кольорова схема",
-  "settings.general.row.colorScheme.description": "Виберіть, чи OpenCode використовує системну, світлу або темну тему",
-  "settings.general.row.theme.title": "Тема",
-  "settings.general.row.theme.description": "Налаштуйте тему OpenCode.",
   "settings.general.row.font.title": "Шрифт коду",
   "settings.general.row.font.description": "Налаштуйте шрифт, який використовується в блоках коду",
   "settings.general.row.terminalFont.title": "Шрифт термінала",

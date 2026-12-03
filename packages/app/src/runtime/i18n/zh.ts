@@ -84,9 +84,6 @@ export const dict = {
   "command.category.settings": "设置",
   "command.logs.export": "导出日志",
 
-  "theme.scheme.system": "系统",
-  "theme.scheme.light": "浅色",
-  "theme.scheme.dark": "深色",
 
   "command.project.open": "打开项目",
 
@@ -375,7 +372,6 @@ export const dict = {
   "common.dismiss": "忽略",
   "common.requestFailed": "请求失败",
   "common.moreOptions": "更多选项",
-  "common.learnMore": "了解更多",
   "common.rename": "重命名",
   "common.export": "导出",
   "common.reset": "重置",
@@ -404,10 +400,6 @@ export const dict = {
   "settings.general.row.shell.description": "选择终端使用的 shell。兼容的 shell 也会用于智能体工具调用。",
   "settings.general.row.shell.autoDefault": "自动（默认）",
   "settings.general.row.shell.terminalOnly": "仅终端",
-  "settings.general.row.colorScheme.title": "配色方案",
-  "settings.general.row.colorScheme.description": "选择 OpenCode 跟随系统、浅色或深色主题",
-  "settings.general.row.theme.title": "主题",
-  "settings.general.row.theme.description": "自定义 OpenCode 的主题。",
   "settings.general.row.font.title": "代码字体",
   "settings.general.row.font.description": "自定义代码块使用的字体",
   "settings.general.row.terminalFont.title": "终端字体",

@@ -80,9 +80,6 @@ export const dict = {
   "command.category.settings": "Postavke",
   "command.logs.export": "Izvezi zapisnike",
 
-  "theme.scheme.system": "Sistem",
-  "theme.scheme.light": "Svijetlo",
-  "theme.scheme.dark": "Tamno",
 
   "command.project.open": "Otvori projekat",
   "command.provider.connect": "Poveži provajdera",
@@ -366,7 +363,6 @@ export const dict = {
   "common.dismiss": "Odbaci",
   "common.requestFailed": "Zahtjev nije uspio",
   "common.moreOptions": "Više opcija",
-  "common.learnMore": "Saznaj više",
   "common.rename": "Preimenuj",
   "common.export": "Izvezi",
   "common.reset": "Vrati na početno stanje",
@@ -396,10 +392,6 @@ export const dict = {
     "Odaberi shell koji se koristi za terminal. Kompatibilni shellovi koriste se i za pozive alata agenta.",
   "settings.general.row.shell.autoDefault": "Automatski (podrazumijevano)",
   "settings.general.row.shell.terminalOnly": "samo terminal",
-  "settings.general.row.colorScheme.title": "Šema boja",
-  "settings.general.row.colorScheme.description": "Odaberi da li OpenCode prati sistemsku, svijetlu ili tamnu temu",
-  "settings.general.row.theme.title": "Tema",
-  "settings.general.row.theme.description": "Prilagodi temu OpenCode-a.",
   "settings.general.row.font.title": "Font za kod",
   "settings.general.row.font.description": "Prilagodi font koji se koristi u blokovima koda",
   "settings.general.row.terminalFont.title": "Font terminala",

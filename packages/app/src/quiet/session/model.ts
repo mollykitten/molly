@@ -21,6 +21,8 @@ export type QuietApprovalModel = {
   deny?: { label: string; onSelect?: () => void }
   /** A risky action makes Deny the filled default (the unified approval card's rule). */
   risky?: boolean
+  /** The icon before the title. The terminal prompt is for a command; a spend cap says so with a meter. */
+  icon?: "terminal" | "meter"
 }
 
 export type QuietBlock =

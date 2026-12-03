@@ -92,9 +92,6 @@ export const dict = {
   "command.category.settings": "Ayarlar",
   "command.logs.export": "Günlükleri dışa aktar",
 
-  "theme.scheme.system": "Sistem",
-  "theme.scheme.light": "Açık",
-  "theme.scheme.dark": "Koyu",
 
   "command.project.open": "Proje aç",
   "command.provider.connect": "Sağlayıcı bağla",
@@ -382,7 +379,6 @@ export const dict = {
   "common.dismiss": "Kapat",
   "common.requestFailed": "İstek başarısız",
   "common.moreOptions": "Daha fazla seçenek",
-  "common.learnMore": "Daha fazla bilgi",
   "common.rename": "Yeniden adlandır",
   "common.export": "Dışa aktar",
   "common.reset": "Sıfırla",
@@ -412,11 +408,6 @@ export const dict = {
     "Terminalinizde kullanılacak kabuğu seçin. Uyumlu kabuklar, ajan araç çağrılarında da kullanılır.",
   "settings.general.row.shell.autoDefault": "Otomatik (Varsayılan)",
   "settings.general.row.shell.terminalOnly": "yalnızca terminal",
-  "settings.general.row.colorScheme.title": "Renk şeması",
-  "settings.general.row.colorScheme.description":
-    "OpenCode'un sistem, açık veya koyu temayı takip etip etmeyeceğini seçin",
-  "settings.general.row.theme.title": "Tema",
-  "settings.general.row.theme.description": "OpenCode'un temasını özelleştirin.",
   "settings.general.row.font.title": "Kod yazı tipi",
   "settings.general.row.font.description": "Kod bloklarında kullanılan yazı tipini özelleştirin",
   "settings.general.row.terminalFont.title": "Terminal yazı tipi",

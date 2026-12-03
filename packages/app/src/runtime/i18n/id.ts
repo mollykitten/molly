@@ -80,9 +80,6 @@ export const dict = {
   "command.category.settings": "Pengaturan",
   "command.logs.export": "Ekspor log",
 
-  "theme.scheme.system": "Sistem",
-  "theme.scheme.light": "Terang",
-  "theme.scheme.dark": "Gelap",
 
   "command.project.open": "Buka proyek",
   "command.provider.connect": "Hubungkan penyedia",
@@ -395,7 +392,6 @@ export const dict = {
   "common.moreCountSuffix": " (+{{count}} lainnya)",
   "common.requestFailed": "Permintaan gagal",
   "common.moreOptions": "Opsi lainnya",
-  "common.learnMore": "Pelajari lebih lanjut",
   "common.rename": "Ganti nama",
   "common.export": "Ekspor",
   "common.reset": "Atur ulang",
@@ -469,10 +465,6 @@ export const dict = {
   "settings.general.row.shell.description": "Shell yang digunakan oleh terminal dan alat agen",
   "settings.general.row.shell.autoDefault": "Otomatis (Bawaan)",
   "settings.general.row.shell.terminalOnly": "hanya terminal",
-  "settings.general.row.colorScheme.title": "Skema warna",
-  "settings.general.row.colorScheme.description": "Pilih apakah OpenCode mengikuti tema sistem, terang, atau gelap",
-  "settings.general.row.theme.title": "Tema",
-  "settings.general.row.theme.description": "Sesuaikan tema OpenCode.",
   "settings.general.row.font.title": "Font kode",
   "settings.general.row.font.description": "Sesuaikan font yang digunakan di blok kode",
   "settings.general.row.terminalFont.title": "Font terminal",

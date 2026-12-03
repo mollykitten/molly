@@ -281,9 +281,6 @@ export const dict = {
   "command.category.settings": "Ajustes",
   "command.logs.export": "Exportar registros",
 
-  "theme.scheme.system": "Sistema",
-  "theme.scheme.light": "Claro",
-  "theme.scheme.dark": "Oscuro",
 
   "command.project.open": "Abrir proyecto",
   "command.provider.connect": "Conectar proveedor",
@@ -568,7 +565,6 @@ export const dict = {
   "common.dismiss": "Descartar",
   "common.requestFailed": "Solicitud fallida",
   "common.moreOptions": "Más opciones",
-  "common.learnMore": "Más información",
   "common.rename": "Renombrar",
   "common.export": "Exportar",
   "common.reset": "Restablecer",
@@ -597,10 +593,6 @@ export const dict = {
   "settings.general.row.shell.description": "Shell que usan el terminal y las herramientas del agente",
   "settings.general.row.shell.autoDefault": "Automático (predeterminado)",
   "settings.general.row.shell.terminalOnly": "solo en el terminal",
-  "settings.general.row.colorScheme.title": "Esquema de color",
-  "settings.general.row.colorScheme.description": "Elige si OpenCode sigue el tema del sistema, claro u oscuro",
-  "settings.general.row.theme.title": "Tema",
-  "settings.general.row.theme.description": "Personaliza el tema de OpenCode.",
   "settings.general.row.font.title": "Fuente de código",
   "settings.general.row.font.description": "Personaliza la fuente usada en bloques de código",
   "settings.general.row.terminalFont.title": "Fuente del terminal",

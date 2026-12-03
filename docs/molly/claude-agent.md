@@ -83,11 +83,11 @@ Open points to look at again before anything is shared or sold:
 
 1. If Molly is ever distributed, this provider must stay "bring your own installed Claude Code", or be revisited against
    Anthropic's current terms. A reviewer should read those terms again at that point.
-2. Upstream sets `CLAUDE_CODE_ENTRYPOINT=opencode` (`claude/query-options.ts`). Its comment says the SDK's default
-   label, `sdk-ts`, uses the 5-hour plan limit about 1.8 times faster, and that the override avoids that. So the
-   program reports a different entrypoint than the SDK's default, and that changes how its usage is counted against the
-   plan. It is an environment variable for the official program, not a header Molly writes. Molly has not changed it. The
-   decision whether to keep it is the maintainer's and is open.
+2. Entry point label: decided (2026-12-03). Upstream sets `CLAUDE_CODE_ENTRYPOINT=opencode`
+   (`claude/query-options.ts`) so that usage is counted differently from the SDK's default label, `sdk-ts`, which its
+   comment says uses the 5-hour plan limit about 1.8 times faster. Molly does not relabel its traffic: it unsets the
+   variable and lets the SDK report its default. The plan limit may run out sooner; that is the accepted cost. When
+   merging upstream, keep this line as Molly's.
 
 ## Where it shows up
 

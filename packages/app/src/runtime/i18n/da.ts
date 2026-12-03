@@ -196,9 +196,6 @@ export const dict = {
   "command.category.workspace": "Arbejdsområde",
 
   "command.category.settings": "Indstillinger",
-  "theme.scheme.system": "System",
-  "theme.scheme.light": "Lys",
-  "theme.scheme.dark": "Mørk",
 
   "command.project.open": "Åbn projekt",
   "command.provider.connect": "Tilslut udbyder",
@@ -478,7 +475,6 @@ export const dict = {
   "common.dismiss": "Afvis",
   "common.requestFailed": "Forespørgsel mislykkedes",
   "common.moreOptions": "Flere muligheder",
-  "common.learnMore": "Lær mere",
   "common.rename": "Omdøb",
   "common.export": "Eksportér",
   "common.reset": "Nulstil",
@@ -508,11 +504,6 @@ export const dict = {
     "Vælg den shell, der bruges i din terminal. Kompatible shells bruges også til agentens værktøjskald.",
   "settings.general.row.shell.autoDefault": "Automatisk (standard)",
   "settings.general.row.shell.terminalOnly": "kun terminal",
-  "settings.general.row.colorScheme.title": "Farveskema",
-  "settings.general.row.colorScheme.description":
-    "Vælg, om OpenCode skal følge systemtemaet eller bruge et lyst eller mørkt tema",
-  "settings.general.row.theme.title": "Tema",
-  "settings.general.row.theme.description": "Tilpas OpenCodes tema.",
   "settings.general.row.font.title": "Kode-skrifttype",
   "settings.general.row.font.description": "Tilpas skrifttypen, der bruges i kodeblokke",
   "settings.general.row.terminalFont.title": "Terminalskrifttype",

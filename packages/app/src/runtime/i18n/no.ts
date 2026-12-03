@@ -263,9 +263,6 @@ export const dict = {
   "command.category.settings": "Innstillinger",
   "command.logs.export": "Eksporter logger",
 
-  "theme.scheme.system": "System",
-  "theme.scheme.light": "Lys",
-  "theme.scheme.dark": "Mørk",
 
   "command.project.open": "Åpne prosjekt",
   "command.provider.connect": "Koble til leverandør",
@@ -509,7 +506,6 @@ export const dict = {
   "common.dismiss": "Avvis",
   "common.requestFailed": "Forespørsel mislyktes",
   "common.moreOptions": "Flere alternativer",
-  "common.learnMore": "Lær mer",
   "common.rename": "Gi nytt navn",
   "common.export": "Eksporter",
   "common.reset": "Tilbakestill",
@@ -534,11 +530,6 @@ export const dict = {
 
   "settings.general.row.language.title": "Språk",
   "settings.general.row.language.description": "Endre visningsspråket for OpenCode",
-  "settings.general.row.colorScheme.title": "Fargevalg",
-  "settings.general.row.colorScheme.description":
-    "Velg om OpenCode skal følge systeminnstillingen eller bruke lyst eller mørkt tema",
-  "settings.general.row.theme.title": "Tema",
-  "settings.general.row.theme.description": "Tilpass temaet i OpenCode.",
   "settings.general.row.font.title": "Kodefont",
   "settings.general.row.font.description": "Tilpass skrifttypen som brukes i kodeblokker",
   "settings.general.row.terminalFont.title": "Terminalskrift",

@@ -1,7 +1,7 @@
 // Checks the REAL route tree in the running desktop app (Electron over CDP), not a fixture:
 //   1. the shell is molly's: no upstream sidebar or tabs, the key boxes exist, the sizes that do not depend on content
 //      (composer card, send button, mascot, sidebar width) match the artboard;
-//   2. it is the same under another theme: no theme chooses between Quiet and upstream.
+//   2. a stored theme id that no longer exists (an old upstream theme) starts the app on Quiet.
 //
 //   CDP=http://127.0.0.1:19333 node real.mjs      (start the app as quiet-fidelity/README.md says)
 import { readFileSync } from "node:fs"
@@ -126,31 +126,52 @@ const bench = await page.evaluate(() => ({
 expect(bench.page === "bench", "bench: the page")
 if (process.env.SEEDED) expect(bench.runs === 4 && bench.compare > 1, `bench: the seeded runs and a comparison (${bench.runs} runs, ${bench.compare} rows)`)
 
+// Models on the server's `molly.models` RPC. `MOLLY_HOME=<dir>` (the app's home) lets the check read the file the page wrote.
+await openPage("Models")
+const models = await page.evaluate(() => ({
+  page: document.querySelector('[data-quiet="root"]')?.dataset.page,
+  title: document.querySelector('[data-quiet="headerTitle"]')?.textContent,
+  roles: document.querySelectorAll('[data-quiet="rolesTable"] tbody tr').length,
+  caps: document.querySelectorAll('[data-quiet="capsTable"] tbody tr').length,
+  slots: document.querySelectorAll('[data-quiet="slotsSection"] .qs-row').length,
+  error: document.querySelector(".qs-empty, .qs-error")?.textContent ?? "",
+}))
+expect(models.page === "models" && models.title?.replace(/\s+/g, " ").trim() === "Settings · Models", "models: the page and its top bar")
+expect(models.roles === 7 && models.caps === 3 && models.slots === 3, `models: roles, caps and slots from the server (${models.roles}, ${models.caps}, ${models.slots}) ${models.error}`)
+
+// A write through the page reaches the user's routing file and comes back as the answer.
+await page.locator('tr[data-cap="day"]').getByRole("button", { name: "Change your cap for Today" }).click()
+await page.locator(".qs-input").fill("4")
+await page.keyboard.press("Enter")
+await page.waitForTimeout(1500)
+expect((await page.locator('tr[data-cap="day"]').innerText()).replace(/\s+/g, " ").includes("$4 "), "models: a cap set on the page is the answer the server gave back")
+
+if (process.env.MOLLY_HOME) {
+  const file = join(process.env.MOLLY_HOME, "routing", "settings.json")
+  expect(JSON.parse(readFileSync(file, "utf8")).caps?.day === 4, "models: the cap is in the user's routing file")
+}
+
+await page.locator('tr[data-cap="day"]').getByRole("button", { name: "Change your cap for Today" }).click()
+await page.locator(".qs-input").fill("")
+await page.keyboard.press("Enter")
+await page.waitForTimeout(1500)
+expect((await page.locator('tr[data-cap="day"]').innerText()).replace(/\s+/g, " ").startsWith("Today None"), "models: clearing the cap removes it")
+
 await page.keyboard.press("Escape")
 await page.waitForTimeout(1500)
 expect(await page.evaluate(() => document.querySelector('[data-quiet="root"]')?.dataset.screen !== "settings"), "settings: Escape leaves them")
 
-// The three pages do not depend on the theme: another one opens the same screen.
+// 2. A theme chosen before the other bundled themes were removed: the window starts on Quiet, never upstream's shell.
 await reload("oc-2", "dark")
-await page.keyboard.press("Meta+,")
-await page.waitForTimeout(2000)
-expect(
-  await page.evaluate(() => document.querySelector('[data-quiet="root"]')?.dataset.screen === "settings" && !document.querySelector(".settings-screen")),
-  "oc-2: Settings is molly's screen too",
-)
-await page.keyboard.press("Escape")
-await page.waitForTimeout(1000)
-
-// 2. Another theme: still the Quiet shell, never upstream's tab strip or start screen.
-await reload("oc-2", "dark")
-const other = await page.evaluate(() => ({
+const stale = await page.evaluate(() => ({
   quiet: !!document.querySelector('[data-quiet="root"]'),
-  tabs: !!document.querySelector('[data-slot="titlebar-tabs"]'),
+  theme: document.documentElement.dataset.theme,
+  tabs: [...document.querySelectorAll('[data-slot="titlebar-tabs"]')].some((el) => el.getClientRects().length > 0),
   wordmark: !!document.querySelector('[data-component="new-session-wordmark"]'),
 }))
-console.log("-- real app, another theme (oc-2)")
-expect(other.quiet, "oc-2: the Quiet shell is on")
-expect(!other.tabs && !other.wordmark, "oc-2: no upstream tab strip or wordmark")
+console.log("-- real app, stale stored theme (oc-2)")
+expect(stale.quiet && stale.theme === "quiet", `stale theme: the window starts on Quiet (${stale.theme})`)
+expect(!stale.tabs && !stale.wordmark, "stale theme: no upstream tab strip or wordmark")
 
 await reload("quiet", "light")
 await browser.close()

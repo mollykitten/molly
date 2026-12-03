@@ -11,6 +11,8 @@
     "./rpc": "./src/rpc.ts",
     "./contract": "./src/contract.ts",
     "./roles": "./src/roles.ts",
+    "./models": "./src/models.ts",
+    "./slots": "./src/slots.ts",
     "./state": "./src/state.ts",
     "./profiles": "./src/profiles.ts",
     "./routing": "./src/routing/index.ts",

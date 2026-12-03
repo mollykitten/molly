@@ -1,7 +1,7 @@
 import { Predicate } from "effect"
 import { createMemo, createSignal, Show } from "solid-js"
 import { createStore } from "solid-js/store"
-import type { SessionMessageInfo } from "@opencode/client/promise"
+import type { PermissionRequest, SessionMessageInfo } from "@opencode/client/promise"
 import { QuietDesignPanel, quietDesignStyles } from "@opencode/gui-plugins/design/quiet"
 import { QuietInspector, QuietReposChip, quietInspectorStyles, type QuietRepo } from "@opencode/gui-plugins/inspector/quiet"
 import { Composer } from "@/composer/composer"
@@ -304,7 +304,11 @@ export const Design = {
 }
 
 // Real message shapes (the session UI's own fixtures) through the same mappers the session screen uses.
-function RealMessagesLab(props: { document: { messages: readonly SessionMessageInfo[] }; permission?: boolean }) {
+function RealMessagesLab(props: {
+  document: { messages: readonly SessionMessageInfo[] }
+  permission?: boolean
+  request?: PermissionRequest
+}) {
   const language = useLanguage()
   const composer = useLabComposer(language.t("quiet.session.placeholder"))
   const [open, setOpen] = createSignal<ReadonlySet<string>>(new Set())
@@ -331,7 +335,8 @@ function RealMessagesLab(props: { document: { messages: readonly SessionMessageI
             {
               type: "approval",
               model: quietApproval({
-                request: activePermissionRequest,
+                // SAFETY: the session UI's fixture request carries every field of the request that the card reads.
+                request: props.request ?? (activePermissionRequest as PermissionRequest),
                 t: translate,
                 decide() {},
               }),
@@ -356,6 +361,36 @@ export const RealEditAndTest = {
           nav={sessionNav}
         >
           <RealMessagesLab document={editThenTestDocument} />
+        </Frame>
+      </LocationProvider>
+    </DialogLabRuntime>
+  ),
+}
+
+// The spend cap card of the routing plugin: the same card as a command, with a meter before its title and not the
+// terminal prompt.
+export const RealSpendCap = {
+  render: () => (
+    <DialogLabRuntime>
+      <LocationProvider directory={LAB_DIRECTORY}>
+        <Frame
+          screen="session"
+          topbar={{ type: "session", title: "Cap check", project: "opencode", sandbox: false, checks: "none", mode: "chat", inspector: false }}
+          nav={sessionNav}
+        >
+          <RealMessagesLab
+            document={permissionPendingDocument}
+            permission
+            // SAFETY: the fixture carries every field of the request that the card reads; the rest does not affect it.
+            request={
+              {
+                ...activePermissionRequest,
+                action: "molly.routing.cap",
+                resources: ["session"],
+                metadata: { routing: { type: "cap", scope: "session", text: "$1.50 of $1.20" } },
+              } as PermissionRequest
+            }
+          />
         </Frame>
       </LocationProvider>
     </DialogLabRuntime>

@@ -1,7 +1,5 @@
-import { createEffect, createMemo, createSignal, onMount, untrack, type Accessor } from "solid-js"
+import { createEffect, createMemo, createSignal, untrack, type Accessor } from "solid-js"
 import type { ConfigEntry, ConfigShellOption } from "@opencode/client/promise"
-import type { ColorScheme } from "@opencode/ui/theme/context"
-import { useTheme } from "@opencode/ui/theme/context"
 import {
   monoDefault,
   monoFontFamily,
@@ -13,7 +11,7 @@ import {
   terminalDefault,
   terminalFontFamily,
   terminalInput,
-  useSettings,
+  useSettings
 } from "@/settings/model"
 import { usePlatform } from "@/runtime/platform/platform"
 import { desktopZoomLevels, type DesktopZoomLevel } from "@/shell/commands/desktop-menu"
@@ -31,7 +29,7 @@ import {
   transitionOptimisticSetting,
   type OptimisticSettingEffect,
   type OptimisticSettingEvent,
-  type SettingWriteFailure,
+  type SettingWriteFailure
 } from "./machine"
 
 /**
@@ -155,29 +153,8 @@ export function createAppearanceSettingsController() {
   const settings = useSettings()
   const platform = usePlatform()
   const language = useLanguage()
-  const theme = useTheme()
-  const themes = createMemo(() => theme.ids().map((id) => ({ id, name: theme.name(id) })))
-
-  onMount(() => void theme.loadThemes())
 
   return {
-    scheme: {
-      current: theme.colorScheme,
-      select: (value: ColorScheme) => theme.setColorScheme(value),
-    },
-    theme: {
-      options: themes,
-      ids: theme.ids,
-      name: theme.name,
-      current: createMemo(() => themes().find((option) => option.id === theme.committedThemeId())),
-      committedId: theme.committedThemeId,
-      mode: theme.mode,
-      swatch: theme.swatch,
-      select: (option: { id: string } | null) => option && theme.setTheme(option.id),
-      selectId: (id: string) => theme.setTheme(id),
-      preview: (id: string) => theme.previewTheme(id),
-      cancelPreview: () => theme.cancelPreview(),
-    },
     zoom: {
       available: () => platform.zoomLevel !== undefined,
       options: [...desktopZoomLevels],
