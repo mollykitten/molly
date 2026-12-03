@@ -346,6 +346,7 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
                 }
 
                 case "automations":
+                case "memory":
                 case "settings":
                 case "connect":
                 case "components":

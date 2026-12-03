@@ -1,6 +1,7 @@
 import { Show, onMount, type JSX } from "solid-js"
 import { QuietTimeline } from "./timeline"
 import type { QuietTurn } from "./model"
+import "../composer.css"
 import "./session.css"
 
 /**

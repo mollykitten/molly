@@ -1,6 +1,6 @@
 # @opencode/plugin-molly-learn
 
-molly's self-learning plugin (steps 1 and 2 of `docs/molly/self-improvement-plan.md`). It is built in: core registers it in `packages/core/src/plugin/internal.ts`.
+molly's self-learning plugin (steps 1 to 4 of `docs/molly/self-improvement-plan.md`, and the data side of the Memory screen). It is built in: core registers it in `packages/core/src/plugin/internal.ts`.
 
 The model **proposes**; a deterministic pipeline checks and stages the proposal; the user approves; only then bytes change, always with a ledger entry first. There is exactly one path that applies something without a click, an explicit "remember" or "forget" in the user's own message, and the session itself (not the model) has to confirm that the message says so (see `learn` below). Anything it cannot confirm is staged like a proposal.
 
@@ -17,9 +17,14 @@ learned/
   ledger.jsonl             append-only log of every file change and every rejection
   blobs/<sha256>           content-addressed before/after text of every change
   snapshots/<id>.json      whole-tree manifests taken before bulk operations (newest 3 kept)
-  state/flags.json         per-skill pin and lock
+  memory/user.md           approved facts about the user (one line each, at most 1400 characters)
+  memory/environment.md    approved facts about the machine and tools (1000)
+  memory/projects/<slug>/notes.md   approved facts of one project (2000 each); <slug> is the folder name plus a hash of its path
+  state/flags.json         per-skill pin, lock and hidden
   state/usage.json         today's estimated review tokens
-  config.json              optional: { "enabled": false, "disabledDirectories": ["/work/private"] }
+  state/skill-usage.json   how many times each learned skill was loaded with the `skill` tool
+  state/review.json        when the last review finished, and how the last one that did not run ended (budget, interrupted, failed)
+  config.json              optional: { "enabled", "auto", "disabledDirectories", "reviewModel", "dailyTokens", "factInterval", "skillInterval" }
   .lock                    held while a change is made (see Guarantees)
 ```
 
@@ -34,9 +39,29 @@ learned/
   5. the text has no URL, shell or destructive command, encoded payload or credential path (`Scan.risky`).
 
   If any check fails, a `remember` is **staged** as a candidate, never applied, and the tool result says so and tells the model to send the user to `/learn show` and `/learn approve`. A `forget` that fails the checks is refused with a pointer to `/learn forget <skill>`, which is the user's own command. The ledger records these writes with `actor: "agent"` and a note, never as the user. It only ever writes skills, never facts about the user.
+- `learn` also saves a **fact**: pass `fact` (one declarative sentence) and `store` (`user`, `environment` or `project`) instead of a skill. The same gate decides (`Trust.explicit`), plus the grounding rule below; a verified request is applied at once with a printed rollback, anything else is staged. A fact is forgotten by the user, on the Memory screen.
 - `/learn`: reviews the current session once (a stateless `generate.text` over a digest of the last messages, with the quality rules in `src/review.ts`) and stages candidates. Subcommands: `list`, `show`, `approve <id|all>`, `reject`, `forget <skill>`, `history`, `rollback <entry>`, `restore <snapshot>`, `skills`, `pin|unpin|lock|unlock <skill>`, `help`.
 
-Subagent sessions and projects listed in `disabledDirectories` never learn.
+Subagent sessions, automation sessions (a prompt whose metadata names an automation or marks it unattended), archived sessions (upstream's memory maintenance runs in one) and projects listed in `disabledDirectories` never learn: no counters, no review, no tools, no memory block.
+
+## Background review (step 3)
+
+Two counters per session, as in Hermes: the user's turns since the last fact review and the tool iterations (completed tool calls) since the last skill review, 10 each (`factInterval` and `skillInterval` in `config.json`). The `experimental.idle` hook only compares and enqueues; it never awaits a model, and a failure in it is logged and never reaches the user's execution. A detached worker (one fiber at a time, one job per session) runs each job as a stateless `generate.text` over a digest of what is new since the session's last review, with the review model, and **only stages candidates**. A due skill counter asks for skills; a due fact counter also asks for facts (a correction is a skill signal whichever counter fired).
+
+A live prompt cancels the running review and drops the queue without waiting for either: the tokens counted for the cancelled call go back into the day's budget and the counters are restored, so it comes back at the next idle. Settings: `config.json` `enabled` (global switch; off, nothing learns), `auto` (the background review only; `/learn` and the explicit tools still work), `reviewModel` (`MOLLY_LEARN_MODEL` wins) and `dailyTokens` (`MOLLY_LEARN_DAILY_TOKENS` wins). Nothing here creates a session, so a review cannot trigger a review.
+
+## Memory stores (step 4)
+
+Approved facts live in three small stores (see the layout above) and reach a session as an instruction entry `molly.memory` put at the session's first prompt: **applied at the next session start**. A fact approved later does not enter a session that is already running (the entry is put once, and a session that already has one, after a restart, is left alone). Subagent, automation, archived and private-project sessions get no block.
+
+- **Routing: one fact, one place.** A fact is one declarative line of at most 240 characters. An instruction to the assistant ("always …") is refused (that is a skill); a machine fact in the user store, or a personal one in the environment store, is refused; a fact already saved in any store, already waiting, or already said by a learned skill or a staged skill is refused. A lesson offered as both a skill and a fact is staged once, as the skill.
+- **Grounding.** A fact needs a `quote` that is in a message the user typed word for word (an automation's text, a tool result or the assistant's words cannot ground it), and the fact may not say more than the quote does (half of its longer words must be in it).
+- **Budgets.** Enforced when a candidate is staged and again at approval, against the file as it is then; over the budget the write is refused with a message that says to remove or merge facts first. When the block is built a line that fails the safety scan now is left out and each store is cut to its budget.
+- **Approval.** A fact is always read and approved on its own (never part of `/learn approve all`). Edits and removals on the Memory screen go through the ledger as the user's own change and can be rolled back, like a skill's.
+
+## The Memory screen
+
+`Learn.Definition` (`src/rpc.ts`) carries what the window needs: `overview` (waiting candidates from every session, skills with usage, flags, project and source sessions, facts, the ledger as a timeline with what each row can undo, snapshots, settings) and the decisions: `decide`, `edit` (a staged candidate; it stays staged), `skill` and `saveSkill`, `flag` (pin, lock), `forget`, `dismiss`, `saveFact`, `removeFact`, `undo`, `restore`, `configure`. Each is the engine call the matching `/learn` subcommand makes, with the same refusals. Pin and lock changes are recorded in the ledger (without a target, so they never become the newest entry of a skill's file). `script/seed-memory.ts` fills a scratch `MOLLY_HOME` with the sample content of mockup 10.
 
 **What the review model sees.** `/learn` sends the model behind `MOLLY_LEARN_MODEL` (`provider/model`; a malformed value is reported as a setting) up to the last 40 messages, at most 40000 characters, each cut to 2000, plus the text of the existing learned skills (up to 24000 characters, whole skills only). Key-shaped strings (`Scan.redact`) and invisible characters are removed first, but anything else the user typed goes with it, so point `MOLLY_LEARN_MODEL` only at a provider you are happy to show your conversations. When it is unset the host's default model resolution applies; which account pays for that in every configuration is not verified here.
 
@@ -62,9 +87,10 @@ Subagent sessions and projects listed in `disabledDirectories` never learn.
 ## Tests
 
 ```bash
-bun test                       # unit tests
+bun test                       # unit tests (auto, memory and screen tests use a scripted fake host and a fake model)
 bun run typecheck
 bun run script/integration.ts  # real server from source, isolated dirs, scripted model, ports 14811/14812
+MOLLY_HOME=$(mktemp -d) bun run script/seed-memory.ts   # sample content for the Memory screen
 ```
 
 The integration script uses a scripted OpenAI-compatible model, so it runs offline; the plugin, tools, `/learn`, inbox, apply, ledger and catalog reload are real. Override the ports with `MOLLY_IT_MODEL_PORT` and `MOLLY_IT_SERVER_PORT`.
@@ -80,4 +106,7 @@ The integration run never calls a real provider. A live check was run once (Open
 - What the `learn` gate cannot see: text the user pasted into the same message that asks to remember (a pasted page can contain a "remember …" of its own), and outside content from an earlier turn that is still in the context. Risky-looking content is staged regardless, and every applied write prints a rollback; `/learn history` shows it as an agent write.
 - Also outside the gate's sight: instruction files and skills a repository supplies on its own (they are in the context from the start), a project skill that reuses the id of a learned one (the project wins in the catalog), and a narrative sentence such as "Remember that bug from yesterday." which reads as a request.
 - Skills are global only; project-scoped skills (project wins on a name clash) come later.
-- Facts about the user (`user.md`), the background review loop, the curator and all UI are later steps.
+- Snapshots and `/learn restore` cover skills only; a fact is undone with a rollback of its ledger entry.
+- Tool iterations are completed tool calls, not model loop iterations as in Hermes. Skill usage counts only start with this version.
+- Not done: the "search before asking the user to repeat" line and enabling `sqlite_fts` (step 4 of the plan), prompt amendments (step 6, out of the first release), the curator and the eval set.
+- A fact is forgotten from the Memory screen, not by the model: the `learn` tool refuses a forget of a fact.

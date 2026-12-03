@@ -278,6 +278,8 @@ const post = [
   TeamGuardPlugin,
   // And the `design` agent's: only the canvas folder is writable, whatever the global rules say.
   DesignAgentGuardPlugin,
+  // molly: after config too, so a user's own `system` for explore is seen and kept; see the plugin.
+  MollyPromptPlugin.Explore,
   BrowserPlugin,
   DesignPlugin,
   ConfigCommandPlugin.Plugin,

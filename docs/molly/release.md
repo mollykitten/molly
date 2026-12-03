@@ -69,12 +69,18 @@ There is no feed: `publish: null` means electron-builder writes no `app-update.y
 
 `base.md`, `tools.md` and `compaction.md` are in `packages/core/src/plugin/molly/prompts/` and are compiled into the CLI binary. They were written from a behavior spec without the originals. The built-in plugin `molly.prompt` (`core/src/plugin/molly/prompt.ts`):
 
-- replaces the first system part with `base.md` for every agent whose own config has **no `system`**. It registers after the model optimizers (`opencode.prompt.*`), so it also replaces the GPT, Trinity and Anthropic additions;
+- replaces the first system part with `base.md` for every agent whose own config has **no `system`**: `molly`, `build`, `plan`, `general` and the team roles. It registers after the model optimizers (`opencode.prompt.*`), so it also replaces the GPT, Trinity and Anthropic additions;
 - replaces the description of each tool that has a `## <tool>` section in `tools.md` (all eleven section names are real tool ids; the `Available subagents:` tail that the subagent tool adds is kept);
 - replaces the compaction prompt with `compaction.md`;
 - is switched off by `MOLLY_PROMPT=0` (checked on every request).
 
 The team roles (`molly`, `scout`, `researcher`, `implementer`, `verifier`, `code-reviewer`, `advisor`) set `instructions`, not `system`. So `base.md` sits under **every** role, and the role text follows it. An agent from a user's config or an agent file that sets `system` keeps its own prompt. (A test asserts no team role sets `system`.)
+
+Upstream's `explore` is the one stock agent that shipped its text as a `system`. The plugin `molly.prompt.explore` (registered after the config agent plugin) moves that text into `instructions` when it is still the stock text, so `explore` also gets `base.md` and keeps its read-only rules after it; a `system` the user set for `explore` is left alone. The hidden `title` and `summary` agents keep their own prompts on purpose: their output format is their whole job, and the compaction agent has `compaction.md`. `packages/core/test/plugin/molly/everywhere.test.ts` builds each agent's system parts the way a session does (`MOLLY_PROMPT_DUMP=<dir> bun test everywhere` writes them to files): `system[0]` is `base.md`, `system[1]` holds the role text, the harness rules appear once.
+
+### Default agent
+
+`molly` (the brain, shown as "Molly") is the default primary agent, and upstream's `build` is hidden from the selector, because Molly covers it. `plan` stays selectable. Both are set by the team plugin before the config agent plugin, so the user's config still decides: `default_agent: "plan"` (or any visible agent) picks another default, and `agents.build.hidden: false` together with `default_agent: "build"` brings Build back. A session that already runs `build` keeps it; only the listing hides it.
 
 Texts differ from what was in `~/.config/opencode/instructions/molly/`:
 
@@ -157,10 +163,12 @@ Build timings on an M-series laptop: CLI about 4 minutes, desktop build about 1,
 Made on the build above (`ai.molly.desktop`, channel `latest`, `0.1.0`), unpacked to `~/dev/molly-dist/0.1.0/Molly.app`, started directly (`open` drops the environment) under a temporary home that is **not** inside any temp directory (the sandbox allows writes under `/tmp`, `/private/tmp` and `os.tmpdir()`, so a home there would make a "write outside the worktree" test pass for the wrong reason):
 
 ```bash
-HOME=$SMOKE/home CFFIXED_USER_HOME=$SMOKE/home "$APP/Contents/MacOS/Molly"   # with XDG_* unset
+script/molly-smoke-launch.sh "$SMOKE" --app "$APP"     # $SMOKE: a directory outside any temp dir; the fake home is $SMOKE/home
 ```
 
-`CFFIXED_USER_HOME` is what moves `~/Library/Application Support` for a packaged Electron app; `HOME` alone does not. Quit the window, then stop the service, which keeps running by default: take its pid from `~/.local/state/molly/service.json` of that home, not from a name.
+**Always launch through that script, never by hand.** It sets `HOME` and `CFFIXED_USER_HOME` to the fake home (`CFFIXED_USER_HOME` is what moves `~/Library/Application Support` for a packaged Electron app; `HOME` alone does not), unsets `XDG_*`, and passes Chromium's `--use-mock-keychain`. Without that switch Chromium's os_crypt (Electron `safeStorage`) tries to create its key in a login keychain that does not exist under a fake home, and macOS puts "Keychain Not Found: A keychain cannot be found to store 'Molly Key'" on the user's real screen (a launch by hand, as an earlier version of this recipe said, did exactly that). With the switch the keychain is in memory and the real one is not touched. Anything else to pass to the app goes after `--`; other environment (for example `OPENCODE_DESKTOP_REMOTE_DEBUGGING_PORT`, honored by debug-channel builds only) passes through.
+
+The script runs in the foreground; quit the window, or stop the script (Ctrl-C, or kill it when it was started in the background). On any exit it stops the app and then the background service, which would otherwise outlive the window: the service pid is read from `~/.local/state/molly/service.json` of that home, never taken from a name or a port, and only a process whose command line is inside the run's root is stopped.
 
 The first set of commands goes through the real HTTP API of the app's server (`POST /api/session`, then `POST /api/session/{id}/shell`, the same path as a user's `!command`; output from `GET .../message`). That needs no model and exercises the sandbox wrap. The per-agent modes were checked with a scripted provider (below), which does run the agent loop and the agent's tools, so the `execute` and `sandbox_escape` tools are the real ones. The card itself was not looked at (no screenshot of it); what was checked is the permission request it is built from.
 

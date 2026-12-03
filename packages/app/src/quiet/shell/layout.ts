@@ -1,4 +1,4 @@
-import { createContext, createEffect, createSignal, onCleanup, useContext, type Accessor } from "solid-js"
+import { createContext, createEffect, createSignal, onCleanup, useContext, type Accessor, type JSX } from "solid-js"
 import type { QuietScreen, QuietTopbarModel } from "./model"
 
 /**
@@ -8,8 +8,11 @@ import type { QuietScreen, QuietTopbarModel } from "./model"
 export type QuietLayout = {
   screen: Accessor<QuietScreen | undefined>
   topbar: Accessor<QuietTopbarModel | undefined>
+  /** What the page puts to the right of its column (the Memory screen's history). */
+  aside: Accessor<JSX.Element | undefined>
   setScreen: (screen: QuietScreen | undefined) => void
   setTopbar: (model: QuietTopbarModel | undefined) => void
+  setAside: (aside: JSX.Element | undefined) => void
 }
 
 export const QuietLayoutContext = createContext<QuietLayout>()
@@ -17,8 +20,9 @@ export const QuietLayoutContext = createContext<QuietLayout>()
 export function createQuietLayout(): QuietLayout {
   const [screen, setScreen] = createSignal<QuietScreen>()
   const [topbar, setTopbar] = createSignal<QuietTopbarModel>()
+  const [aside, setAside] = createSignal<JSX.Element>()
 
-  return { screen, topbar, setScreen, setTopbar: (model) => setTopbar(() => model) }
+  return { screen, topbar, aside, setScreen, setTopbar: (model) => setTopbar(() => model), setAside: (next) => setAside(() => next) }
 }
 
 /** The shell's layout, or undefined when the page is not inside the Quiet shell. */
@@ -38,4 +42,12 @@ export function useQuietScreen(screen: Accessor<QuietScreen | undefined>) {
 
   createEffect(() => layout?.setScreen(screen()))
   onCleanup(() => layout?.setScreen(undefined))
+}
+
+/** Publishes the page's aside for as long as it is mounted. */
+export function useQuietAside(aside: Accessor<JSX.Element | undefined>) {
+  const layout = useQuietLayout()
+
+  createEffect(() => layout?.setAside(aside()))
+  onCleanup(() => layout?.setAside(undefined))
 }

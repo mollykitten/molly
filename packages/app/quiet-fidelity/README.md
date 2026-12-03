@@ -1,6 +1,6 @@
 # Quiet fidelity
 
-Measures the app against the Quiet mockups ("Molly: UI directions" canvas, screens 03, 06, 07, 09, 11) instead of by eye.
+Measures the app against the Quiet mockups ("Molly: UI directions" canvas, screens 03, 06, 07, 09, 10, 11) instead of by eye.
 
 ## What is here
 
@@ -10,13 +10,14 @@ Measures the app against the Quiet mockups ("Molly: UI directions" canvas, scree
 - `boxes.mjs`: the key boxes per screen. `mock` is the selector in the artboard; the app tags the same element with
   `data-quiet="<key>"`.
 - `capture-mockups.mjs`: renders every artboard in Chrome (reduced motion, seeded `Math.random`, both themes) and writes
-  `reference/<screen>.<theme>.json`. The window is 1440 wide; 06, 07 and 09 are taller than 900 and scroll as
-  documents, so their window is as tall as the document (1080, 1105, 997). The app is measured in the same window.
+  `reference/<screen>.<theme>.json`. The window is 1440 wide; 06, 07, 09 and 10 are taller than 900 and scroll as
+  documents, so their window is as tall as the document (1080, 1105, 997, 1040). The app is measured in the same window.
 - `compare.mjs`: the app side. Opens the Lab states of `src/quiet/shell.lab.tsx` and
-  `gui-plugins/src/ambient/appearance.lab.tsx` (the real components on the mockups' sample content), measures every
+  `src/quiet/memory.lab.tsx` and `gui-plugins/src/ambient/appearance.lab.tsx` (the real components on the mockups' sample content), measures every
   key box and fails when one is more than 4px off the artboard in x, y, width or height. Writes the delta table
   (`out/deltas.md`), side-by-side images and diff overlays (`out/compare/`).
-- `behavior.mjs`: behavior of the components in a real browser (summaries toggle, approval answers, inspector).
+- `behavior.mjs`: behavior of the components in a real browser (summaries toggle, approval answers, inspector, the Memory
+  screen on a learner that lives in the page: `quiet-memory--live`).
 - `real.mjs`: the real route tree in the running desktop app (Electron over CDP): the Quiet shell replaces upstream's
   chrome, the sizes that do not depend on content match, and another theme keeps upstream's shell.
 - `real-design.mjs`: Design mode in the real app (a **beta-channel** build: a packaged `latest` build opens no debugging port),
@@ -47,4 +48,14 @@ OPENCODE_DESKTOP_REMOTE_DEBUGGING_PORT=19333 OPENCODE_DESKTOP_ISOLATED_SERVER=0 
 CDP=http://127.0.0.1:19333 node quiet-fidelity/real.mjs
 ```
 
-Stop the app and the Lab afterwards; the app's background service outlives its window.
+That is the dev app: it runs under the real `HOME`, so it uses the real keychain entry and needs no mock keychain. To drive a
+**packaged** build instead (a debug-channel one, since the `latest` channel has no debugging port), never start it by hand
+under a fake home: macOS then shows "Keychain Not Found ... 'Molly Key'" on the real screen. Use the launcher, which
+isolates the home, passes `--use-mock-keychain` and stops the app and its service on exit:
+
+```bash
+OPENCODE_DESKTOP_REMOTE_DEBUGGING_PORT=19333 script/molly-smoke-launch.sh ~/dev/molly-smoke --app /path/to/Molly.app &
+CDP=http://127.0.0.1:19333 node quiet-fidelity/real.mjs
+```
+
+Stop the app and the Lab afterwards; the dev app's background service outlives its window (the launcher stops its own).

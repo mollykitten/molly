@@ -2,6 +2,7 @@ import { onCleanup, onMount } from "solid-js"
 import { createKeyed } from "@opencode/plugin/gui"
 import { observeReducedMotion, prefersReducedMotion } from "@opencode/ui/motion"
 import { AsciiField, type Field, type FieldOptions } from "./field.js"
+import { watchAway } from "./idle"
 
 /**
  * One canvas drawn by the live background engine. The engine reads `options` on every frame, so a change applies
@@ -21,6 +22,17 @@ export function FieldCanvas(props: { options: () => FieldOptions; component: "am
   onMount(() => {
     run()
     onCleanup(observeReducedMotion(run))
+
+    // Hidden or unfocused for a while: stop the loop (the last frame stays), and start the same field again on return.
+    // Under reduced motion there is no loop to stop.
+    onCleanup(
+      watchAway({
+        pause: () => {
+          if (!field?.reduce) field?.stop()
+        },
+        resume: () => field?.start(),
+      }),
+    )
 
     if (!canvas) return
 

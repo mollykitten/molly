@@ -44,7 +44,7 @@ const model = Bun.serve({
     if (reviewer) {
       const prompt = (body.messages ?? []).map((message) => (typeof message.content === "string" ? message.content : JSON.stringify(message.content))).join("\n")
       const users = [...prompt.matchAll(/<message id="([^"]+)" role="user">\n([\s\S]*?)\n<\/message>/g)]
-      const evidence = users.filter((match) => /bullet|ticket/i.test(match[2]!)).map((match) => match[1]!)
+      const evidence = users.filter((match) => /bullet|ticket|Russian|bananas/i.test(match[2]!)).map((match) => match[1]!)
       text = reviews.next.shift() ?? JSON.stringify({ candidates: [] })
       text = text.replaceAll('"__EVIDENCE__"', JSON.stringify(evidence).slice(1, -1))
     }
@@ -277,6 +277,59 @@ try {
   await scriptedTurn(computedText)
   const computed = (await inboxNames()).find((item) => item.name === "it-imports")
   check("learn: a body computed at run time by the script is staged, not applied", !(await Bun.file(path.join(skillsDir, "it-imports", "SKILL.md")).exists()) && computed?.state === "staged", JSON.stringify(computed))
+
+  // Step 4: an approved fact reaches the next session's first request, and not the session that was already running.
+  const factSession = (await api("POST", "/api/session", { model: { id: "mock-model", providerID: "mock" }, location: { directory: project } })).data.id as string
+  await turn(factSession, "I write in Russian, so please answer me in Russian.")
+  reviews.next.push(
+    JSON.stringify({
+      candidates: [{ kind: "fact", store: "user", text: "The user writes in Russian.", quote: "I write in Russian", why: "The user said so.", evidence: ["__EVIDENCE__"] }],
+    }),
+  )
+  const factReview = await command(factSession, "learn", "")
+  const factID = /(c_[a-z0-9]+)\s+fact \(user\)/.exec(factReview)?.[1]
+  check("/learn staged a fact for the user store, grounded in the user's quote", Boolean(factID), factReview.slice(0, 160))
+  check("a staged fact is not in any memory file", !(await Bun.file(path.join(mollyHome, "learned", "memory", "user.md")).exists()))
+  const factApproved = await command(factSession, "learn", `approve ${factID}`)
+  check("approving the fact writes memory/user.md through the ledger", factApproved.includes("Applied") && (await Bun.file(path.join(mollyHome, "learned", "memory", "user.md")).text()) === "- The user writes in Russian.\n", factApproved.slice(0, 160))
+  const seenBefore = seen.length
+  await turn(factSession, "Thanks, one more question about bananas.")
+  const stale = seen.slice(seenBefore).filter((item) => !item.reviewer && item.text.includes("bananas")).sort((a, b) => b.text.length - a.text.length)[0]
+  // The /learn answer in the history names the fact, so the instruction entry's key is what proves it did not leak in.
+  check("the session that was already running does not get the new fact", Boolean(stale) && !stale!.text.includes("molly.memory"))
+  const fresh = (await api("POST", "/api/session", { model: { id: "mock-model", providerID: "mock" }, location: { directory: project } })).data.id as string
+  await turn(fresh, "Hello, a brand new session about pears.")
+  const freshRequest = seen.filter((item) => !item.reviewer && item.text.includes("about pears")).sort((a, b) => b.text.length - a.text.length)[0]
+  check("a new session's first model request carries the approved fact in its instructions", Boolean(freshRequest?.text.includes("molly.memory") && freshRequest.text.includes("The user writes in Russian.")))
+
+  // Step 3: ten user turns make a review due; the idle hook queues it and a detached worker stages the candidate.
+  const autoSession = (await api("POST", "/api/session", { model: { id: "mock-model", providerID: "mock" }, location: { directory: project } })).data.id as string
+  reviews.next.push(
+    JSON.stringify({
+      candidates: [
+        {
+          kind: "create",
+          name: "commit-messages",
+          description: "Write commit messages as one imperative line",
+          body: "# Commit messages\n\nWrite one imperative line under 72 characters, then a body only when the why is not obvious.",
+          why: "The user corrected the commit message format.",
+          evidence: ["__EVIDENCE__"],
+        },
+      ],
+    }),
+  )
+  const reviewsBefore = seen.filter((item) => item.reviewer).length
+  await turn(autoSession, "Write the commit message for this change.")
+  await turn(autoSession, "No, one imperative line, short, no ticket numbers.")
+  for (let index = 3; index <= 10; index++) await turn(autoSession, `Next change number ${index}, please.`)
+  let autoStaged: { name: string; source: string; state: string } | undefined
+  for (let index = 0; index < 100 && !autoStaged; index++) {
+    autoStaged = (await inboxNames()).find((item) => item.name === "commit-messages")
+    if (!autoStaged) await Bun.sleep(100)
+  }
+  check("the background review staged one candidate from the review source after ten turns", autoStaged?.source === "review" && autoStaged.state === "staged", JSON.stringify(autoStaged))
+  check("the background review made exactly one model call", seen.filter((item) => item.reviewer).length === reviewsBefore + 1, `${seen.filter((item) => item.reviewer).length - reviewsBefore} review calls`)
+  check("the review did not write a skill file", !(await Bun.file(path.join(skillsDir, "commit-messages", "SKILL.md")).exists()))
 
   // Rollback restores the pre-state.
   const entry = /rollback (l_\w+)/.exec(approved)![1]!

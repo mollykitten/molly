@@ -1,0 +1,35 @@
+/* The scroll area of molly's composer (start screen and session).
+ *
+ * Upstream masks `composer-scroll` with a 16px fade at the top, sized for its own 16px of top padding: the fade only
+ * covers that padding until text scrolls under it. The Quiet composers have 2px of padding (the mockup is a plain
+ * textarea), so the same mask put the first line under a shade. Here the fade grows with the scroll position instead:
+ * none at rest, the full 16px once the text has scrolled 16px, so nothing is shaded over the first line and a long
+ * prompt still fades out where it runs under the top edge. The bottom fade (`--composer-fade-bottom`, set by the
+ * editor) is upstream's and unchanged. */
+@property --q-composer-fade-top {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes q-composer-fade-top {
+  from {
+    --q-composer-fade-top: 0px;
+  }
+  to {
+    --q-composer-fade-top: 16px;
+  }
+}
+
+.q-root :is(.q-home-composer, .q-session-composer) [data-component="composer-scroll"] {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    black var(--q-composer-fade-top),
+    black calc(100% - var(--composer-fade-bottom, 0px)),
+    transparent
+  );
+  animation: q-composer-fade-top linear both;
+  animation-timeline: scroll(self block);
+  animation-range: 0 16px;
+}

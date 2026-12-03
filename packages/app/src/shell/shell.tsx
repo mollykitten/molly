@@ -148,8 +148,11 @@ function MainShell(props: ParentProps) {
   const quietTheme = useQuietActive()
   const layout = useLayout()
 
-  // molly: the Quiet shell takes the screens the mockups design; every other route keeps upstream's chrome.
+  // molly: the Quiet shell takes the screens the mockups design; every other route keeps upstream's chrome. Memory is
+  // molly's own screen and has no other chrome, so it takes the Quiet shell under any theme.
   const quiet = () => {
+    if (layout.route().type === "memory") return true
+
     if (!quietTheme()) return false
     const route = layout.route().type
 

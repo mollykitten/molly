@@ -5,7 +5,7 @@ import en from "./i18n/en"
 
 export default Plugin.define({
   stores: {
-    // The look of the live background. It is off until the user turns it on, so the default costs no power.
+    // The look of the live background. On by default; the user can turn it off in Settings, Appearance.
     look: Store.global(
       Schema.Struct({
         enabled: Schema.Boolean,
