@@ -14,10 +14,9 @@ import { judgeStatus } from "./judge"
 import { learnChrome } from "./learn"
 import { teamRows } from "./team"
 import { QuietReposChip, quietInspectorStyles, quietReposModel } from "./quiet"
-import { quietShellActive } from "./quiet/active"
 import { quietInspectorModel } from "./quiet/map"
 import { QuietInspector } from "./quiet/view"
-import { HeaderStatus, InspectorView } from "./view"
+import { HeaderStatus } from "./view"
 import type definition from "./index"
 
 /** Folds a burst of team events into one re-read. */
@@ -180,40 +179,23 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
         .undo({ entry }, { location: { directory: props.session.directory } })
         .then(refreshLearn, refreshLearn)
 
-    const quiet = quietShellActive()
     const changes = () => review()?.diffs(props.session) ?? []
     const onFullDiff = () => review()?.open(props.session)
     const onTeamDetails = () => ctx.layout.open(TEAM_TAB, props.session, { tab: "select" })
 
     return (
-      <Show
-        when={quiet()}
-        fallback={
-          <InspectorView
-            t={ctx.t}
-            demo={mock()}
-            changes={changes()}
-            chrome={chrome(team(), learn(), repos())}
-            onFullDiff={onFullDiff}
-            onTeamDetails={onTeamDetails}
-            onDecide={decide}
-            onUndo={undo}
-          />
-        }
-      >
-        <QuietInspector
-          label={ctx.t("title")}
-          model={quietInspectorModel({
-            t: ctx.t,
-            chrome: chrome(team(), learn(), repos()),
-            changes: changes(),
-            onFullDiff,
-            onTeamDetails,
-            onDecide: decide,
-            onUndo: undo,
-          })}
-        />
-      </Show>
+      <QuietInspector
+        label={ctx.t("title")}
+        model={quietInspectorModel({
+          t: ctx.t,
+          chrome: chrome(team(), learn(), repos()),
+          changes: changes(),
+          onFullDiff,
+          onTeamDetails,
+          onDecide: decide,
+          onUndo: undo,
+        })}
+      />
     )
   }
 
@@ -271,15 +253,12 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     render: (input) => <Header session={input.session} />,
   })
 
-  // "+2 repos" next to the other header marks, in the Quiet shell only; nothing at all while the project links nothing.
+  // "+2 repos" next to the other header marks; nothing at all while the project links nothing.
   const ReposHeader = (props: { session: MountedSession }) => {
-    const quiet = quietShellActive()
     const repos = useRepos(() => props.session)
     const model = createMemo(() => quietReposModel({ t: ctx.t, repos: repos() }))
 
-    return (
-      <Show when={quiet() && model()}>{(value) => <QuietReposChip model={value()} />}</Show>
-    )
+    return <Show when={model()}>{(value) => <QuietReposChip model={value()} />}</Show>
   }
 
   ctx.add(Slot, {
