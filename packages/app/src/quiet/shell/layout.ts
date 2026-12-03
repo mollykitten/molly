@@ -13,6 +13,9 @@ export type QuietLayout = {
   setScreen: (screen: QuietScreen | undefined) => void
   setTopbar: (model: QuietTopbarModel | undefined) => void
   setAside: (aside: JSX.Element | undefined) => void
+  /** The Kanban board takes the window in place of the page; the page stays mounted underneath. */
+  board: Accessor<boolean>
+  setBoard: (open: boolean) => void
 }
 
 export const QuietLayoutContext = createContext<QuietLayout>()
@@ -21,8 +24,18 @@ export function createQuietLayout(): QuietLayout {
   const [screen, setScreen] = createSignal<QuietScreen>()
   const [topbar, setTopbar] = createSignal<QuietTopbarModel>()
   const [aside, setAside] = createSignal<JSX.Element>()
+  const [board, setBoard] = createSignal(false)
 
-  return { screen, topbar, aside, setScreen, setTopbar: (model) => setTopbar(() => model), setAside: (next) => setAside(() => next) }
+  return {
+    screen,
+    topbar,
+    aside,
+    setScreen,
+    setTopbar: (model) => setTopbar(() => model),
+    setAside: (next) => setAside(() => next),
+    board,
+    setBoard,
+  }
 }
 
 /** The shell's layout, or undefined when the page is not inside the Quiet shell. */

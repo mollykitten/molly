@@ -187,3 +187,5 @@ const MAX_FIX_OUTPUT = 2000
 const statuses: AutomationInfo["status"][] = ["active", "paused", "done"]
 
 export type AutomationItem = ReturnType<ReturnType<typeof createAutomationsController>["entries"]>[number]
+
+export type AutomationsController = ReturnType<typeof createAutomationsController>
