@@ -37,6 +37,7 @@ import design from "./design"
 import designRenderer from "./design/renderer"
 import team from "./team"
 import teamRenderer from "./team/renderer"
+import { remoteInstalls } from "./molly-gates"
 
 // The window renders once every built-in is active, so the small renderer entries load with the app, like the
 // features they replaced. Heavy UI stays behind `lazy()` inside them.
@@ -55,8 +56,9 @@ export const builtins = compose({
   browser: { ...browser, windowEntry: eager(browserRenderer) },
   pairing: { ...pairing, windowEntry: eager(pairingRenderer) },
   updater: { ...updater, windowEntry: eager(updaterRenderer) },
-  ssh: { ...ssh, windowEntry: eager(sshRenderer) },
-  wsl: { ...wsl, windowEntry: eager(wslRenderer) },
+  // molly: no window entry, so no "Add SSH machine" and no WSL setup. See `molly-gates.ts`.
+  ssh: remoteInstalls ? { ...ssh, windowEntry: eager(sshRenderer) } : ssh,
+  wsl: remoteInstalls ? { ...wsl, windowEntry: eager(wslRenderer) } : wsl,
   "microsoft-office": { ...microsoftOffice, windowEntry: eager(microsoftOfficeRenderer) },
   sources: { ...sources, windowEntry: eager(sourcesRenderer) },
   goal: { ...goal, windowEntry: eager(goalRenderer) },

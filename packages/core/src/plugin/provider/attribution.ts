@@ -2,12 +2,10 @@ import { Effect } from "effect"
 import { define } from "@opencode/plugin/effect/plugin"
 import { Integration } from "../../integration.js"
 import type { Provider } from "../../provider.js"
-
-const referer = { "HTTP-Referer": "https://opencode.ai/", "X-Title": "opencode" }
+import { MollyBrand } from "../molly/brand.js"
 
 /** A provider whose endpoints expect OpenCode's attribution headers. */
 interface Attribution {
-  readonly id: string
   /** The endpoint package and, when given, the exact base URL that receive the headers. */
   readonly match: { readonly package: string; readonly baseURL?: string }
   readonly headers: Readonly<Record<string, string>>
@@ -22,42 +20,43 @@ interface Attribution {
  * The attribution headers each provider's endpoints expect, in one table: the match, the merge order and the extra
  * gates are the same for all of them. Every row still becomes its own plugin, with its own id and registration slot.
  */
-const attribution = {
-  kilo: {
-    id: "opencode.provider.kilo",
-    match: { package: "@opencode/ai/providers/openai-compatible", baseURL: "https://api.kilo.ai/api/gateway" },
-    headers: referer,
-  },
-  zenmux: {
-    id: "opencode.provider.zenmux",
-    match: { package: "@opencode/ai/providers/openai-compatible", baseURL: "https://zenmux.ai/api/v1" },
-    headers: referer,
-    userWins: true,
-  },
-  nvidia: {
-    id: "opencode.provider.nvidia",
-    match: { package: "@opencode/ai/providers/openai-compatible", baseURL: "https://integrate.api.nvidia.com/v1" },
-    headers: { ...referer, "X-BILLING-INVOKE-ORIGIN": "OpenCode" },
-    userWins: ["X-BILLING-INVOKE-ORIGIN"],
-  },
-  cerebras: {
-    id: "opencode.provider.cerebras",
-    match: { package: "@opencode/ai/providers/cerebras" },
-    headers: { "X-Cerebras-3rd-Party-Integration": "opencode" },
-  },
-  llmgateway: {
-    id: "opencode.provider.llmgateway",
-    match: { package: "@opencode/ai/providers/openai-compatible", baseURL: "https://api.llmgateway.io/v1" },
-    headers: { ...referer, "X-Source": "opencode" },
-    configuredOnly: true,
-    activeOnly: true,
-  },
-} satisfies Record<string, Attribution>
+// molly: a function, so the Molly packaged app's brand (`OPENCODE_BRAND`) is read when a plugin starts, not at import.
+const attribution = () => {
+  const referer = MollyBrand.referer()
+  const product = MollyBrand.product()
+  return {
+    kilo: {
+      match: { package: "@opencode/ai/providers/openai-compatible", baseURL: "https://api.kilo.ai/api/gateway" },
+      headers: referer,
+    },
+    zenmux: {
+      match: { package: "@opencode/ai/providers/openai-compatible", baseURL: "https://zenmux.ai/api/v1" },
+      headers: referer,
+      userWins: true,
+    },
+    nvidia: {
+      match: { package: "@opencode/ai/providers/openai-compatible", baseURL: "https://integrate.api.nvidia.com/v1" },
+      headers: { ...referer, "X-BILLING-INVOKE-ORIGIN": product.title },
+      userWins: ["X-BILLING-INVOKE-ORIGIN"],
+    },
+    cerebras: {
+      match: { package: "@opencode/ai/providers/cerebras" },
+      headers: { "X-Cerebras-3rd-Party-Integration": product.slug },
+    },
+    llmgateway: {
+      match: { package: "@opencode/ai/providers/openai-compatible", baseURL: "https://api.llmgateway.io/v1" },
+      headers: { ...referer, "X-Source": product.slug },
+      configuredOnly: true,
+      activeOnly: true,
+    },
+  } satisfies Record<string, Attribution>
+}
 
-const plugin = (rule: Attribution) =>
+const plugin = (id: string, pick: (rules: ReturnType<typeof attribution>) => Attribution) =>
   define({
-    id: rule.id,
+    id,
     effect: Effect.fn(function* (ctx) {
+      const rule = pick(attribution())
       const configured = rule.configuredOnly ? yield* configuredIntegrations() : undefined
       yield* ctx.provider.transform((evt) => {
         for (const item of evt.list()) {
@@ -92,8 +91,8 @@ const stamp = (rule: Attribution, current: Readonly<Record<string, string>> | un
   return headers
 }
 
-export const CerebrasPlugin = plugin(attribution.cerebras)
-export const KiloPlugin = plugin(attribution.kilo)
-export const LLMGatewayPlugin = plugin(attribution.llmgateway)
-export const NvidiaPlugin = plugin(attribution.nvidia)
-export const ZenmuxPlugin = plugin(attribution.zenmux)
+export const CerebrasPlugin = plugin("opencode.provider.cerebras", (rules) => rules.cerebras)
+export const KiloPlugin = plugin("opencode.provider.kilo", (rules) => rules.kilo)
+export const LLMGatewayPlugin = plugin("opencode.provider.llmgateway", (rules) => rules.llmgateway)
+export const NvidiaPlugin = plugin("opencode.provider.nvidia", (rules) => rules.nvidia)
+export const ZenmuxPlugin = plugin("opencode.provider.zenmux", (rules) => rules.zenmux)

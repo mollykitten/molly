@@ -11,11 +11,11 @@ import type { PluginInternal } from "../internal.js"
 import { foldSettings } from "./configured.js"
 import { activeCredential } from "./credential-settings.js"
 import { ProviderRefresh } from "./refresh.js"
+import { MollyBrand } from "../molly/brand.js"
 
 const integrationID = Integration.ID.make("openrouter")
 const openrouterPackage = "@opencode/ai/providers/openrouter"
 const defaultBaseURL = "https://openrouter.ai/api/v1"
-const referer = { "HTTP-Referer": "https://opencode.ai/", "X-Title": "opencode" }
 
 const UserModelsResponse = Schema.Struct({ data: Schema.Array(Schema.Unknown) })
 const decodeUserModel = Schema.decodeUnknownOption(Schema.Struct({ id: Schema.NonEmptyString }))
@@ -72,7 +72,7 @@ export const OpenRouterPlugin = define({
       for (const item of evt.list()) {
         if (item.provider.package !== openrouterPackage) continue
         evt.update(item.provider.id, (provider) => {
-          provider.headers = { ...provider.headers, ...referer }
+          provider.headers = { ...provider.headers, ...MollyBrand.referer() }
         })
       }
     })
@@ -96,7 +96,7 @@ function fetchUserModels(http: HttpClient.HttpClient, baseURL: string, apiKey: s
         HttpClientRequest.acceptJson,
         HttpClientRequest.bearerToken(apiKey),
         HttpClientRequest.setHeaders({
-          ...referer,
+          ...MollyBrand.referer(),
           "User-Agent": App.useragent(app),
         }),
       ),

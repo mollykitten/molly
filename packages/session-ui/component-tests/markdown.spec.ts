@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test"
+import type { Page } from "@playwright/test"
 import { expect, sourceURL, test } from "../../lab/playwright/test"
 
 const png = Buffer.from(
@@ -677,16 +677,10 @@ for (const theme of ["light", "dark"]) {
   })
 }
 
-test("keeps favicon space stable across loading and failure without fetching private hosts", async ({ page }) => {
+test("never asks a favicon service for a link and keeps the local mark's space", async ({ page }) => {
   const requested: string[] = []
-  let release: () => void = () => undefined
-  const loading = new Promise<void>((resolve) => (release = resolve))
-  await page.route("https://www.google.com/s2/favicons?**", async (route) => {
+  await page.route(/google\.com\/s2\/favicons|\/favicon\.ico/, async (route) => {
     requested.push(route.request().url())
-
-    if (route.request().url().includes("developer.mozilla.org")) await loading
-
-    if (route.request().url().includes("broken.example.org")) return route.abort()
     await route.fulfill({ status: 200, contentType: "image/png", body: png })
   })
 
@@ -705,51 +699,25 @@ test("keeps favicon space stable across loading and failure without fetching pri
 
   const markdown = page.getByTestId("markdown-fixture").locator('[data-component="markdown"]')
   await expect(markdown).toHaveAttribute("data-markdown-ready", "")
-  const docs = markdown.getByRole("link", { name: "docs" })
-  const mark = docs.locator(".markdown-link-favicon")
-
-  const artwork = (mark: Locator) =>
-    mark.evaluate((icon) => {
-      const style = getComputedStyle(icon, "::before")
-
-      return { mask: style.maskImage, background: style.backgroundImage }
-    })
-
-  await expect.poll(() => requested.some((url) => url.includes("developer.mozilla.org"))).toBe(true)
-  await expect(mark).not.toHaveAttribute("data-loaded", "")
-  expect((await artwork(mark)).mask).toContain("data:image/svg+xml")
-  expect((await mark.boundingBox())?.width).toBe(14)
-  // A late web font swap also changes the link width; measure after fonts settle.
   await page.evaluate(() => document.fonts.ready.then(() => undefined))
-  const width = await docs.evaluate((link) => link.getBoundingClientRect().width)
-  release()
-  await expect(mark).toHaveAttribute("data-loaded", "")
-  expect(await artwork(mark)).toEqual({
-    mask: "none",
-    background: expect.stringContaining("https://www.google.com/s2/favicons?domain=developer.mozilla.org"),
-  })
-  await expect(mark.locator("img")).toBeHidden()
-  expect(await docs.evaluate((link) => link.getBoundingClientRect().width)).toBe(width)
 
-  const missing = markdown.getByRole("link", { name: "missing" }).locator(".markdown-link-favicon")
-  await expect(missing).not.toHaveAttribute("data-loaded", "")
-  expect((await artwork(missing)).mask).toContain("data:image/svg+xml")
-  await expect(markdown.getByRole("link", { name: "private" }).locator(".markdown-link-favicon img")).toHaveCount(0)
-  await expect(markdown.getByRole("link", { name: "GitHub" }).locator(".markdown-link-favicon img")).toHaveCount(0)
+  for (const name of ["docs", "missing", "private", "GitHub"]) {
+    const mark = markdown.getByRole("link", { name }).locator(".markdown-link-favicon")
+    await expect(mark.locator("img")).toHaveCount(0)
+    await expect(mark).not.toHaveAttribute("data-loaded", "")
+  }
 
-  // Routing disables the browser cache, so a loaded favicon's CSS artwork requests its URL again here. That includes
-  // the page's own example.com link, whose favicon can load before this route exists and its artwork after.
-  const domains = new Set(requested.map((url) => new URL(url).searchParams.get("domain")))
-  domains.delete("example.com")
+  // The globe is a local mask: it reserves the 14px the remote icon used to.
+  const docs = markdown.getByRole("link", { name: "docs" }).locator(".markdown-link-favicon")
+  expect((await docs.boundingBox())?.width).toBe(14)
+  expect(await docs.evaluate((icon) => getComputedStyle(icon, "::before").maskImage)).toContain("data:image/svg+xml")
 
-  expect(domains).toEqual(new Set(["developer.mozilla.org", "broken.example.org"]))
-  expect(requested.every((url) => !url.includes("localhost") && !url.includes("github.com"))).toBe(true)
+  // Give a stray request time to show up before asserting there was none.
+  await page.waitForTimeout(300)
+  expect(requested).toEqual([])
 })
 
 test("keeps link icons on the same line as the start of their label", async ({ page }) => {
-  await page.route("https://www.google.com/s2/favicons?**", (route) =>
-    route.fulfill({ status: 200, contentType: "image/png", body: png }),
-  )
   await page.evaluate(async (fixture) => {
     const { mountMarkdown } = await import(fixture)
     await mountMarkdown({
@@ -763,7 +731,7 @@ test("keeps link icons on the same line as the start of their label", async ({ p
   }, fixture)
   const markdown = page.getByTestId("markdown-fixture").locator('[data-component="markdown"]')
   await expect(markdown).toHaveAttribute("data-markdown-ready", "")
-  await expect(markdown.locator(".markdown-link-favicon img")).toHaveCount(2)
+  await expect(markdown.locator(".markdown-link-favicon img")).toHaveCount(0)
   await page.evaluate(() => document.fonts.ready.then(() => undefined))
 
   const result = await markdown.evaluate((root: HTMLElement) => {
@@ -795,9 +763,6 @@ test("keeps link icons on the same line as the start of their label", async ({ p
 })
 
 test("selects the whole paragraph on triple click across link icons", async ({ page }) => {
-  await page.route("https://www.google.com/s2/favicons?**", (route) =>
-    route.fulfill({ status: 200, contentType: "image/png", body: png }),
-  )
   await page.evaluate(async (fixture) => {
     const { mountMarkdown } = await import(fixture)
     await mountMarkdown({
@@ -807,7 +772,7 @@ test("selects the whole paragraph on triple click across link icons", async ({ p
   }, fixture)
   const markdown = page.getByTestId("markdown-fixture").locator('[data-component="markdown"]')
   await expect(markdown).toHaveAttribute("data-markdown-ready", "")
-  await expect(markdown.locator(".markdown-link-favicon img[data-loaded]")).toHaveCount(1)
+  await expect(markdown.locator(".markdown-link-favicon")).toHaveCount(2)
 
   // Click the plain text after the last link, so the selection has to extend back across both icons.
   const point = await markdown.evaluate((root: HTMLElement) => {

@@ -38,6 +38,7 @@ import { App } from "../app.js"
 import { Instructions } from "../instructions/index.js"
 import { Permission } from "../permission.js"
 import { PluginHooks } from "../plugin/hooks.js"
+import { MollyBrand } from "../plugin/molly/brand.js"
 import { QuestionTool } from "../tool/plugin/question.js"
 import { Tool } from "../tool.js"
 import { SessionAffinity } from "./affinity.js"
@@ -323,17 +324,14 @@ export const layer = Layer.effect(
       const base = ai.request({
         model: model.model,
         http: {
-          headers: {
-            "x-opencode-session-id": session.id,
-            ...(session.parentID ? { "x-opencode-parent-session-id": session.parentID } : {}),
-            "x-session-affinity": affinity,
-            "X-Session-Id": affinity,
-            ...(session.parentID ? { "x-parent-session-id": session.parentID } : {}),
-            "User-Agent": App.useragent(app),
-            "x-opencode-project": session.projectID,
-            "x-opencode-session": affinity,
-            "x-opencode-client": app.name,
-          },
+          // molly: which provider gets which of these headers is MollyBrand's decision; see its comment.
+          headers: MollyBrand.requestHeaders({
+            providerID: model.ref.providerID,
+            session,
+            affinity,
+            clientName: app.name,
+            useragent: App.useragent(app),
+          }),
         },
         // TODO: Persist cache lineage so nested forks reuse the root session's cache key.
         affinity: /^ses_[0-9a-f]{64}$/.test(affinity) ? affinity.slice(4) : affinity,

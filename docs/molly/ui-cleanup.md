@@ -145,8 +145,8 @@ Left, and who owns it:
 
 What the desktop app or its local server sends to opencode.ai or other upstream services, or downloads from them. Found
 by a read-only audit of the working tree (app, desktop, ui, gui-plugins, plugin, core, server, cli); **flagged, not
-changed**, except the two rows marked "removed here". Paths are relative to `packages/`. The release session needs this
-before Molly is shared. What was not checked is at the end.
+changed**, except the two rows marked "removed here" and what the "Privacy defaults" section below changed. Paths are
+relative to `packages/`. The release session needs this before Molly is shared. What was not checked is at the end.
 
 ### Automatically, with no action from the user
 
@@ -182,6 +182,36 @@ before Molly is shared. What was not checked is at the end.
 | B18 | `gui-plugins/src/browser/profile/install.ts:23-50`, `extensions.ts:249-255` | Google and Microsoft extension stores | the extension id and the Chromium version. **Downloads and runs** a browser extension in the pane's profile | when an extension is installed in the browser pane |
 | B19 | `gui-plugins/src/browser/github-pr.ts:139`, `address.ts:4,20` | `api.github.com/repos/<owner>/<repo>/pulls/<n>`, `google.com/search?q=` | the PR coordinates; the search typed in the address bar | when a GitHub PR opens in a tab; when a search is typed |
 | B20 | `core/src/tool/plugin/webfetch.ts:58`, `core/src/plugin/websearch/*.ts`, `core/src/plugin/skill/opencode.md`, `report.md` | the URL the agent chose; `mcp.exa.ai`, `mcp.firecrawl.dev`, `search.parallel.ai`, `api.tavily.com`, `agent.tinyfish.ai`; `opencode.ai/docs`; `gh issue … --repo anomalyco/opencode` | the search query, a user agent naming `+https://opencode.ai`. The built-in `opencode` and `report` skills tell the agent to read upstream's docs; `report` files an issue only after the user agrees | when the agent calls the tool; whether web search asks first: not checked |
+
+### Privacy defaults (the `privacy-defaults` branch)
+
+What became of each row above, for the packaged app. One switch carries most of it: the app sets `OPENCODE_BRAND=molly`
+(and `OPENCODE_DISABLE_FREE_MODELS=1`) for the server it starts, in `mollyServiceEnv`
+(`desktop/src/shared/molly-identity.ts`). Without `OPENCODE_BRAND`, every changed core path behaves as upstream's, so an
+installed OpenCode, an unpackaged dev run and `bun test` keep upstream's behavior unless a test sets it. The core edits
+are marked `molly:` and live next to `core/src/plugin/molly/brand.ts`.
+
+| Row | Status | What changed |
+| --- | --- | --- |
+| A1 | **kept, renamed** | The models catalog fetch stays. Its `User-Agent` is now `molly/<version>` (`App.useragent`, which every outgoing request shares). `models.opencode.ai` still sees the IP and the server's version, and the 5-minute poll. `OPENCODE_DISABLE_MODELS_FETCH=1` still turns it off; Molly does not set it, because the bundled snapshot is 10 MB stale. |
+| A2 | **removed** | What's New no longer fetches `opencode.ai/changelog.json`. It reads `gui-plugins/src/updater/release-notes.json`, bundled at build time, in the same changelog format. The file is `[]` now, so the panel has nothing to show and does not open; the release build fills it in. (`whats-new-notes.ts` holds the reading, `whats-new.tsx` only the dialog.) |
+| A3 | **off** | `session-ui/src/components/markdown.tsx`: `remoteFavicons = false`. External links keep the local globe mark and no request goes to Google. Opt-in in Settings was not built: nothing asks for it yet. |
+| A4 | **changed** | `core/src/plugin/molly/brand.ts` decides the headers. No `x-opencode-project`, ever. Session headers (`x-opencode-session-id`, `-parent-session-id`, `x-session-affinity`, `X-Session-Id`, `x-parent-session-id`, `x-opencode-session`, `x-opencode-client`) only go to Zen and Go (`opencode`, `opencode-go`); Fireworks gets `x-session-affinity` (it routes its prompt cache by it); the Claude Code provider reads `x-opencode-session-id` in-process; every other provider gets only `User-Agent`. OpenRouter, Kilo, ZenMux, NVIDIA and LLMGateway get `HTTP-Referer: https://kitten.software/molly` and `X-Title: Molly`; NVIDIA's `X-BILLING-INVOKE-ORIGIN` is `Molly`, Cerebras's `X-Cerebras-3rd-Party-Integration` and LLMGateway's `X-Source` are `molly`. A call that belongs to no session (`generate`) sends its `x-opencode-session` only to the gateway. |
+| A5 | unchanged | Only the avatar of a clone of `anomalyco/opencode` itself requests `opencode.ai/favicon.svg`. No other project triggers it, so it was left. |
+| B1 | **off** | `OPENCODE_DISABLE_FREE_MODELS=1`: no free Zen models, no public key, no auto-enabled `opencode` provider. A user can still connect Zen with their own API key, and the row says "OpenCode Zen" (`provider.connect.opencode.name`, the integration name, the key field's label). |
+| B2, B3, B4 | **off** | Under `OPENCODE_BRAND` the `opencode` integration has no "OpenCode account" (device sign-in) method, only the API key. Nothing else starts the Console flow, so no device login, access token, workspace config, instructions or skills, no budgets and no artifact publishing to `opencode.ai/console`. The code path stays (`plugin/provider/opencode.ts`), gated by `MollyBrand.active()`. The dialog follows the server's method list, so it shows the key step only. |
+| B5 | removed earlier | |
+| B6 | **partly** | The Appearance link is gone: that page was deleted earlier. The extension links (`console-extensions.ts`, `extensions.tsx`, `project-extensions.tsx`) show only for a Console workspace, which cannot be connected now. Left: "Open Console" on the Zen key screen (the user chose Zen and needs a key from there), and the Go and free-limit panels (`free-limit-panel.tsx`, `go-limit-tray.tsx`, `usage-exceeded-dialogs.tsx`), reachable only after a Zen limit error. All are links, opened on a click. |
+| B7 | **removed** | `app/src/tips/model.ts` has no tips: both upstream tips (Chrome Web Store, `anoma.ly`, with `utm_source=opencode-desktop`) are gone, and so is the probe for the Hex app. None of the two was about Molly. The `tips.browse.*` and `tips.hex.*` strings stay in the dictionaries, unused. |
+| B9 | off | Unchanged: `OPENCODE_DISABLE_AUTOUPDATE=1` in Molly's processes. |
+| B10, B11 | **hidden** | The SSH and WSL built-ins have no window entry and no main entry (`gui-plugins/src/molly-gates.ts`, `remoteInstalls = false`; their ids stay reserved). Both download and run upstream's `opencode` CLI on the other machine: Molly's version equals upstream's, so what ran there would not be a Molly build, and the WSL path pipes `curl … \| bash` with no signature check. Back on when Molly can build and ship its own remote CLI. |
+| B12 | unchanged | The MCP OAuth `client_id` URL on `opencode.ai`. It matters only when a user signs in to an MCP server; deferred. |
+| B13 | **off** | `PushList.relays` (the two upstream relays) are not allowed under `OPENCODE_BRAND`; only relays the owner adds (`experimental.push.relays`, `OPENCODE_EXPERIMENTAL_PUSH_RELAYS`) are. No phone can register by default. The desktop has no push pairing screen to hide: the phone registers through the API from its own app, which Molly does not have. The "Pair device" plugin is a different thing, see B21. |
+| B14–B20 | unchanged | |
+| **B21** (new) | flagged | **Remote access.** The pairing plugin (`gui-plugins/src/pairing`) and `opencode service set remote true` open an end-to-end encrypted tunnel through OpenTunnel (`@opentunnel/client`, `cli/src/services/remote-tunnel.ts`): the service becomes reachable at `https://<random route>.<tunnel hostname>`. Only when the user turns it on and accepts the prompt. It is not Molly's relay and the copy says "OpenCode app"; hide or rename before sharing the build widely. Not changed here, it was not in the brief. |
+| — | left | ChatGPT's `originator: "opencode"` (`provider/openai.ts`) and xAI's `referrer: "opencode"` (`provider/xai.ts`) sit in sign-in flows those providers check; changing them could break the sign-in. The Claude Code provider's internal `x-opencode-claude-agent-*` headers never leave the process. |
+
+The packaged app also sets `OPENCODE_BRAND` only when packaged (`applyMollyServiceEnv`), so `bun run dev` shows upstream's behavior. The version in `molly/<version>` is the server's, the same one the old string carried.
 
 ### Only in dev, beta, CI or the build
 

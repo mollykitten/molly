@@ -164,6 +164,18 @@ describe("OpencodePlugin", () => {
     }),
   )
 
+  it.effect("molly offers Zen with an API key only: no Console sign-in, and the name says Zen", () =>
+    withEnv({ OPENCODE_BRAND: "molly" }, () =>
+      Effect.gen(function* () {
+        yield* addPlugin()
+        const integrations = yield* Integration.Service
+        const integration = yield* integrations.get(Integration.ID.make("opencode"))
+        expect(integration?.name).toBe("OpenCode Zen")
+        expect(integration?.methods).toEqual([{ type: "key", label: "API key (service account)" }])
+      }),
+    ),
+  )
+
   it.live("uses a canonical custom server throughout device authorization", () =>
     Effect.acquireUseRelease(
       Effect.sync(() => {
