@@ -105,5 +105,17 @@ provider's own storage.
 Unit tests (packages/core): `bun run test test/plugin/provider/claude-agent test/plugin/molly/prompt.test.ts`.
 Typecheck: `bun typecheck` in `packages/core` and `packages/app`.
 
-Live run on a real Claude Code login: see the PR description. It needs the user's approval each time, because it spends
-subscription usage.
+Live run, 2026-12-03, from source on the maintainer's own signed-in `claude` (2.1.334), in private data directories:
+
+1. `opencode auth login claude-agent --method claude-login` only recorded the choice. No token was asked for or shown.
+2. With a server running, the provider listed 13 models from the real login (`claude-agent/haiku`, `sonnet`, `opus`,
+   `fable` and dated ids).
+3. One prompt, "Reply with exactly the word OK and nothing else.", on `claude-agent/haiku` answered `OK`, with cost 0
+   (the subscription pays) and 2 input, 4 output tokens, 64,564 cache-write tokens.
+
+The 64k cache write is the whole first request: Claude Code's own prompt, Molly's `base.md`, the instructions and the
+`opencode` MCP tool list. It is paid once per chat and then read from the cache, but it is large, so expect a short
+chat on the subscription to use more of the plan than the visible text suggests.
+
+Not run: the packaged desktop app and a screenshot of the session view. A live run needs the user's approval each time,
+because it spends subscription usage.

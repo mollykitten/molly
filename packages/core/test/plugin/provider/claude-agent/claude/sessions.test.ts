@@ -437,6 +437,7 @@ describe("Claude sessions", () => {
         "claude-agent": {
           [ClaudeSystemPrompt.AGENT_OPTION]: "AGENT-ROLE",
           [ClaudeSystemPrompt.INSTRUCTIONS_OPTION]: "OPENCODE-INSTRUCTIONS",
+          [ClaudeSystemPrompt.BASE_OPTION]: "MOLLY-BASE",
         },
       }
       yield* TestTools.step(test.model, first, TestTools.tools, "primary", settings)
@@ -447,6 +448,7 @@ describe("Claude sessions", () => {
       expect(branch.sdkMcpServers).toEqual(chat.sdkMcpServers)
       expect(chat.appendSystemPrompt).toContain("AGENT-ROLE")
       expect(chat.appendSystemPrompt).toContain("OPENCODE-INSTRUCTIONS")
+      expect(chat.appendSystemPrompt).toContain("MOLLY-BASE")
       expect(branch.appendSystemPrompt).toBe(chat.appendSystemPrompt)
       // The reply ends at the tool call, and the throwaway process and fork are cleaned up.
       expect(parts.filter((part) => part.type === "tool-call")).toHaveLength(2)
