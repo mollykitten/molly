@@ -21,7 +21,6 @@ import { useWorkspaceLocation } from "@/workspaces/location"
 import { useServerSDK } from "@/runtime/server/client"
 import { useData } from "@/runtime/server/current"
 import { pluginLabels } from "@/providers/catalog/plugin"
-import { ExternalLink } from "@/runtime/platform/external-link"
 import { usePlatform } from "@/runtime/platform/platform"
 import { ConsoleName, ConsoleReplaced, createConsoleSources } from "@/settings/providers/console-link"
 import { ProjectFolderMissing } from "./project-folder-missing"
@@ -508,11 +507,7 @@ export const ProjectSettingsExtensions: Component<{
               <ProjectSectionHeader
                 kind="skills"
                 empty={projectSkills().length === 0}
-                action={
-                  <ExternalLink class="settings-extension-link" href="https://opencode.ai/docs/skills">
-                    {language.t("settings.extensions.addSkills")}
-                  </ExternalLink>
-                }
+                action={<span>{language.t("settings.extensions.manageConfig")}</span>}
               />
               <Show when={projectSkills().length > 0}>
                 <ExtensionCard>{skillRows(projectSkills())}</ExtensionCard>

@@ -117,12 +117,21 @@ English-first; they were not touched).
 | Zen's free models (picker section, the "Free models provided by OpenCode" title) | `provider.connect.opencode.freeName`, `dialog.model.unpaid.freeModels.title` | "OpenCode Zen · free, runs on opencode.ai" |
 | Connect-server page: wordmark, `server.connect.*` copy | `servers/connect/screen.tsx` | Quiet page with the cat; the strings say Molly (the `opencode pair` command stays) |
 
+Also done, at the request of the release session (the Settings session confirmed it had left these keys alone):
+
+- **About** is "Molly by kitten.software", the version (still copyable) and one line, "Based on OpenCode (MIT license)",
+  which opens the third-party notices dialog; that dialog now starts with OpenCode's `LICENSE` verbatim
+  (`settings/about/notices/opencode-license.txt`, copyright line kept). The wordmark animation, the credits, the
+  trademark, tagline and copyright lines, the website link and the contributors fetch are gone, with their strings in
+  every locale and their CSS.
+- **Settings copy** that named OpenCode as the app (`settings.general.row.*`, the scrolling and keep-running rows,
+  `settings.workspaces.empty.description`, `project.settings.*`) says Molly. The Help and feedback links in Settings and
+  the titlebar open Molly's issue tracker; the "Add skills" links to opencode.ai docs are removed.
+
 Left, and who owns it:
 
-- **Settings copy** (`settings.general.row.*`, `settings.about.*`, `project.settings.*`, `settings.workspaces.empty.*`, the
-  scrolling and keep-running rows) and `settings/about/about.tsx` (links to opencode.ai, anomalyco/opencode contributors,
-  an author's GitHub and X pages): the Settings session's, and the message went to it. `settings.about.trademark` and
-  `.copyright` may need to stay as attribution.
+- **Appearance's "Learn more"** link (`settings/appearance/appearance.tsx:119`, `opencode.ai/docs/themes`) and the theme
+  list name `OpenCode` (`ui/src/theme/context.tsx`): the themes session's.
 - **Provider and service copy** that is about OpenCode the service, not the app: `provider.connect.console.*`,
   `usage.*` (Go, Console), `dialog.provider.opencode*`, `command.provider.connect.description`; and the links
   `opencode.ai/go` and `opencode.ai/console` in `session/usage-exceeded-dialogs.tsx`, `session/composer/free-limit-panel.tsx`,
@@ -130,9 +139,76 @@ Left, and who owns it:
 - **Packaging identity** (`desktop/package.json` author `OpenCode` / `hello@opencode.ai` / homepage `opencode.ai`,
   `ai.opencode.desktop` app ids and `opencode-desktop-*` artifact names in `desktop/electron-builder.config.ts`): the
   release session's.
-- **Theme list** name `OpenCode` (`ui/src/theme/context.tsx`): the themes session's.
 - **Tips** with `utm_source=opencode-desktop` links to a Chrome store page and `anoma.ly` (`app/src/tips/model.ts`): see
   "Outbound to upstream".
+
+## Outbound to upstream
+
+What the desktop app or its local server sends to opencode.ai or other upstream services, or downloads from them. Found
+by a read-only audit of the working tree (app, desktop, ui, gui-plugins, plugin, core, server, cli); **flagged, not
+changed**, except the two rows marked "removed here". Paths are relative to `packages/`. The release session needs this
+before Molly is shared. What was not checked is at the end.
+
+### Automatically, with no action from the user
+
+| # | `file:line` | To | What goes | Off by |
+| --- | --- | --- | --- | --- |
+| A1 | `core/src/models-dev.ts:762,919,1052`, `cli/src/server-process.ts:117-121` | `https://models.opencode.ai/experimental/v2.0/api.json` (the default source; the 10 MB catalog in `core/src/models-dev/snapshot.txt` is read first) | GET with `User-Agent: opencode/<channel>/<version>/desktop`, `If-None-Match`; IP and version are visible. At start, then every 5 minutes | `OPENCODE_DISABLE_MODELS_FETCH=1`; Molly does not set it. `OPENCODE_MODELS_URL` / `OPENCODE_MODELS_PATH` move the source |
+| A2 | `gui-plugins/src/updater/whats-new.tsx:8,60`, `updater/renderer.tsx:132-200` | `https://opencode.ai/changelog.json`, and the images and videos it names (any host) | a plain GET, once after the app's version changes (not on the first run) | the `general.releaseNotes` setting; no flag |
+| A3 | `session-ui/src/components/markdown.tsx:658` | `https://www.google.com/s2/favicons?domain=<host>` (Google) | the host of every external link in a rendered message, and the IP | nothing |
+| A4 | `core/src/session/model-request.ts:325-335`, `core/src/plugin/provider/attribution.ts:6-60` | the chosen provider's host; for Zen and Go `https://opencode.ai/inference/<vendor>/…` | `x-opencode-session-id`, `-parent-session-id`, `-project` (a hash of the origin remote), `-client`, `x-session-affinity`, `User-Agent: opencode/…`; for OpenRouter, Kilo, ZenMux, NVIDIA, Cerebras and LLMGateway also `HTTP-Referer: https://opencode.ai/` and `X-Title: opencode` | by the choice of provider only |
+| A5 | `ui/src/data-display/project-avatar/project-avatar.tsx:71-83` | `https://opencode.ai/favicon.svg` | an image request, only for a clone of anomalyco/opencode itself | nothing; other projects do not trigger it |
+| — | `desktop/src/renderer/platform/notifications.ts`, `app/src/runtime/platform/web.ts` | `https://opencode.ai/favicon-96x96-v3.png` as the notification icon | an image request per notification | **removed here**: no icon argument |
+
+### On a user's action
+
+| # | `file:line` | To | What goes | When, and off by |
+| --- | --- | --- | --- | --- |
+| B1 | `core/src/plugin/provider/opencode.ts:481-486`, `core/src/model.ts:100,232,344-350` | Zen and Go: `https://opencode.ai/inference/…` | the whole prompt, context and attachments, plus A4's headers. Without a key the `opencode` provider switches itself on with `apiKey: "public"` and its free models lead the list (`PREFERRED_FREE`, `big-pickle` first) | when a message is sent with such a model. The client no longer selects it (see row 5 above), but the server still offers it. `OPENCODE_DISABLE_FREE_MODELS=1` removes the free models and the public key; Molly does not set it |
+| B2 | `core/src/plugin/provider/opencode.ts:117-150,255-290,393-440`, `core/src/console-access.ts:7` | `https://opencode.ai/console/auth/device/*`, `/api/v2/config`, `/instructions`, `/skills` | device login, the access token in `Authorization`, `x-org-id`; what comes back (config, instructions, skills of the workspace) is written to disk and reaches the agent's prompts | after "OpenCode Console" is connected in the providers dialog (`app/src/providers/connect/dialog.tsx:270,1044,1429`); then it polls. Do not connect it |
+| B3 | `core/src/usage-limits.ts:44,107` | `https://opencode.ai/console/api/policies/current-budgets`, Go usage | the Console bearer token, the workspace id | when the limits panel opens with Console connected |
+| B4 | `core/src/plugin/provider/opencode-artifacts.ts:185`, `opencode-watches.ts:691` | `opencode.ai/console/api/…` | artifact files and comments (this is the replacement for "share"); watches only behind the `console_watches` flag | when the agent publishes an artifact and Console allows it. There is no classic session share in `core/src` or `server/src` |
+| B5 | `app/src/settings/about/contributors.ts:16`, `about.tsx:52-54` | `https://api.github.com/repos/anomalyco/opencode/contributors` | IP and user agent | **removed here**: About no longer fetches it |
+| B6 | links, no data sent (the system browser opens): `app/src/settings/general/general.tsx:410`, `shell/titlebar/titlebar.tsx:961`, `settings/about/about.tsx`, `settings/appearance/appearance.tsx:119`, `settings/providers/extensions.tsx:387`, `settings/workspaces/project-extensions.tsx:512`, `settings/providers/console-extensions.ts:6`, `session/composer/free-limit-panel.tsx:13`, `session/composer/go-limit-tray.tsx:34`, `session/usage-exceeded-dialogs.tsx:19` | opencode.ai (`/docs`, `/console`, `/go`, `/desktop-feedback`), github.com/anomalyco/opencode | nothing | on a click. Replaced here: the Help menu, the Home help link, the Settings and titlebar feedback links, About, the "Add skills" links. Left: `appearance.tsx` (themes session) and the Go and Console links |
+| B7 | `app/src/tips/model.ts:71,84` | the Chrome Web Store, `https://anoma.ly/hex/?utm_source=opencode-desktop&utm_campaign=tip-hex` | utm marks in the URL | on a click on a tip; the tip itself shows on a timer |
+| B9 | `cli/src/commands/handlers/default.ts:76-95`, `cli/src/services/updater.ts:324,542-543,608-616` | `https://opencode.ai/update/api/<channel>/<artifact>/{npm,homebrew}`, `curl https://opencode.ai/v2/install` | the current version and channel. **Downloads and runs** a new CLI (a bash installer, `bun install --global --trust`) | every 10 minutes while the user keeps the TUI of an installed `opencode` open; not the desktop service. `OPENCODE_DISABLE_AUTOUPDATE=1`; Molly sets it only in its own processes (`desktop/src/shared/molly-identity.ts:59`) |
+| B10 | `gui-plugins/src/ssh/remote-cli.ts:79,91`, `ssh/bootstrap.ts:106-139` | `https://registry.npmjs.org/@opencode/cli-<target>`; the fallback uploads the tarball over ssh | version and platform. **Downloads and runs on the remote machine** the upstream CLI: Molly's version equals upstream's, so what runs there is not a Molly build | when an SSH machine is added; no flag |
+| B11 | `gui-plugins/src/wsl/remote-cli.ts:46`, `wsl/runtime.ts:51` | `curl … raw.githubusercontent.com/anomalyco/opencode/v2/install \| bash` inside WSL | **Downloads and runs**, no signature check. Windows only | when WSL is set up |
+| B12 | `core/src/mcp/oauth.ts:37,622` | `https://opencode.ai/oauth/opencode/client.json` as the OAuth `client_id` | the URL goes to the user's MCP server, which fetches the document itself | on an OAuth sign-in to an MCP server |
+| B13 | `core/src/push/list.ts:84`, `push/sender.ts:156-185` | `https://opencode-notify-relay.anomalyco.workers.dev`, `https://notify.dev.opencode.ai` | a sealed box with the session notification | only when a phone is paired and pushes are on; the defaults stay in the relay list even with `OPENCODE_EXPERIMENTAL_PUSH_RELAYS` |
+| B14 | `core/src/ripgrep/binary.ts:132-150` | `github.com/BurntSushi/ripgrep/releases` (not upstream) | an asset request; **downloads and runs** `rg`, SHA-256 pinned | on the first grep if `rg` is not in PATH |
+| B15 | `core/src/formatter/builtins.ts:85-113`, `util/src/npm.ts:483-527` | the npm registry | a package name; **downloads and runs** prettier, oxfmt or biome | when the project's `package.json` names one and a format runs (default on or off: not checked) |
+| B16 | `core/src/plugin/module.ts:108-113`, `plugin/supervisor.ts:203`, `provider.ts:221` | the npm registry | **downloads and runs** npm plugins and provider packages | only what the user writes in config (`plugin`, `provider.npm`) |
+| B17 | `core/src/skill/discovery.ts:78-170` | URLs in the config's `skills.urls` | GET of skill files (instructions, not code) | only if the user sets them |
+| B18 | `gui-plugins/src/browser/profile/install.ts:23-50`, `extensions.ts:249-255` | Google and Microsoft extension stores | the extension id and the Chromium version. **Downloads and runs** a browser extension in the pane's profile | when an extension is installed in the browser pane |
+| B19 | `gui-plugins/src/browser/github-pr.ts:139`, `address.ts:4,20` | `api.github.com/repos/<owner>/<repo>/pulls/<n>`, `google.com/search?q=` | the PR coordinates; the search typed in the address bar | when a GitHub PR opens in a tab; when a search is typed |
+| B20 | `core/src/tool/plugin/webfetch.ts:58`, `core/src/plugin/websearch/*.ts`, `core/src/plugin/skill/opencode.md`, `report.md` | the URL the agent chose; `mcp.exa.ai`, `mcp.firecrawl.dev`, `search.parallel.ai`, `api.tavily.com`, `agent.tinyfish.ai`; `opencode.ai/docs`; `gh issue … --repo anomalyco/opencode` | the search query, a user agent naming `+https://opencode.ai`. The built-in `opencode` and `report` skills tell the agent to read upstream's docs; `report` files an issue only after the user agrees | when the agent calls the tool; whether web search asks first: not checked |
+
+### Only in dev, beta, CI or the build
+
+| # | `file:line` | What | Note |
+| --- | --- | --- | --- |
+| C1 | `desktop/src/renderer/startup/sentry.ts:8-13` | Sentry events to the DSN in `VITE_SENTRY_DSN` | no DSN in the repo: it reports only if one is set at build time. Breadcrumbs are off; on `prod` the global handlers are off too |
+| C2 | `app/src/app.tsx:66,89-90` | `captureException` from the error boundary on `local`, `dev` and `beta` | the same DSN |
+| C3 | `app/vite.config.ts:9-24` | Sentry source-map upload | only with `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` |
+| C4 | `../.github/workflows/release.yml:365-367` (repo root) | `VITE_SENTRY_DSN: vars.WEB_SENTRY_DSN` into the desktop bundle | upstream's workflow: do not use it as it is |
+| C5 | `desktop/script/build.ts:28-30`, `script/utils.ts:12-20,86-92` | `bun install @opencode/cli-<os>-<cpu>@dev` or `@beta` from npm: **upstream's CLI is embedded instead of Molly's** | when `OPENCODE_CHANNEL` is unset (default `dev`) and `packages/cli/dist` is missing. A `prod` build without `cli/dist` fails. Always build with `OPENCODE_CHANNEL=prod` and a built `cli/dist` |
+| C6 | `gui-plugins/src/ssh/remote-cli.ts:129` | the beta CLI on the remote | only unpackaged dev |
+| C7 | `desktop/script/copy-metainfo.ts:37-43` | anomalyco and opencode.ai URLs in the Linux metainfo | strings in a file, Linux only |
+| C8 | `ai/script/recording-cost-report.ts:5` | `https://models.opencode.ai/api.json` | a developer script |
+
+### Checked and clean
+
+- **Electron auto-update**: `desktop/electron-builder.config.ts:207` sets `publish: null`, so no `app-update.yml` is written and `gui-plugins/src/updater/main.ts:34` never starts the updater; no `setFeedURL`. The web updater is for the PWA.
+- **Crash reporter**: `desktop/src/main/native/logging.ts:262` `crashReporter.start({ uploadToServer: false })`; the debug archive goes to Downloads and nowhere else.
+- **Telemetry**: no OpenTelemetry, PostHog, analytics or similar in core, server, cli, desktop, gui-plugins or plugin.
+- **Session share**: nothing in `core/src` or `server/src` sends a session to opencode.ai; `share` and `enterprise.url` are config fields with no reader (`core/src/config/normalize.ts:228-229`). Publishing is B4.
+- **Molly's own plugins** (`core/src/plugin/molly/*`, `plugin-team`, the pairing, team, memory, goal, review, inspector and design GUI plugins): no HTTP calls.
+- **Content-Security-Policy**: none found in `desktop/src/main/windows/` or `desktop/src/renderer/index.html`, so the renderer limits no network itself.
+
+### Not checked
+
+Whether formatting is on by default (B15) and whether web search asks first (B20); which model Molly's routing picks on a fresh install (B1, `core/src/plugin/molly/routing.ts`); Google Fonts in the design preview's CSP (`plugin-design/canvas/viewer/frames.js:49-50`); downloads the build itself makes (electron-builder); URLs in the other locales' dictionaries; the TUI (`packages/tui` fetches tree-sitter queries from `raw.githubusercontent.com`) and `cli-rs`, needed only by an installed CLI; `packages/data` (the opencode.ai/data site, not in the app).
 
 ## i18n
 

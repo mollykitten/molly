@@ -1,4 +1,5 @@
 import apache from "./apache-2.0.txt?raw"
+import openCodeLicense from "./opencode-license.txt?raw"
 import betterOfficeNotice from "./betteroffice-notice.txt?raw"
 import { crates, crateTexts } from "./crates"
 import { fonts } from "./fonts"
@@ -10,6 +11,17 @@ import nerdFontsNotice from "./nerd-fonts-notice.txt?raw"
  * Notices and license texts are reproduced verbatim from each project, so they are not translated.
  */
 export const notices = [
+  {
+    name: "OpenCode",
+    detail: undefined,
+    detailKey: "settings.about.notices.openCode" as const,
+    // No page to link to: the license text below is the one Molly ships.
+    url: undefined,
+    license: "MIT License",
+    notice: "Copyright (c) 2025 opencode",
+    // The LICENSE file of the repository, verbatim.
+    text: openCodeLicense,
+  },
   {
     name: "OpenMono",
     detail: undefined,

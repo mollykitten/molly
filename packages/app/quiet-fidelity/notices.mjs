@@ -34,6 +34,8 @@ const states = {
   "no-model": { id: "quiet-notices--no-model", card: '[data-quiet="noModel"]' },
   "narrow-home": { id: "quiet-notices--narrow-home", narrowOnly: true },
   "narrow-nav-open": { id: "quiet-notices--narrow-home", narrowOnly: true, openNav: true },
+  // Settings → About: Molly's name, the version and the one credit line; nothing of OpenCode's marketing.
+  about: { id: "quiet-notices--about", about: true },
   // The server connect page (web builds): the pairing link, the password, a refused link, a check in flight.
   "connect-pairing": { id: "app-connect-to-server--pairing-link", connect: true },
   "connect-password": { id: "app-connect-to-server--password", connect: true },
@@ -79,7 +81,7 @@ try {
         page.on("pageerror", (error) => errors.push(error.message))
         await prepare(page, { theme })
         await page.goto(`${base}/?id=${state.id}&globals=theme:${theme}`)
-        await page.waitForSelector('[data-quiet="root"]', { timeout: 60_000 })
+        await page.waitForSelector('[data-quiet="root"], .settings-about-content', { timeout: 60_000 })
         await page.evaluate(() => document.fonts.ready)
         await page.waitForTimeout(600)
 
@@ -94,7 +96,7 @@ try {
         }
 
         const found = await page.evaluate(
-          ({ notice, card, openNav, narrowOnly, segment, aside, openAside, layout, connect }) => {
+          ({ notice, card, openNav, narrowOnly, segment, aside, openAside, layout, connect, about }) => {
             const problems = []
             const doc = document.documentElement
             const vw = innerWidth
@@ -128,6 +130,15 @@ try {
                 if (!root.querySelector('[data-quiet="noticeBody"]')?.textContent?.trim()) problems.push("no body")
                 if (!root.querySelector('button[data-kind="primary"]')) problems.push("no primary action")
               }
+            }
+
+            if (about) {
+              const page = document.querySelector(".settings-about-content")
+              const text = page?.textContent ?? ""
+              if (!page) problems.push("no About page")
+              if (!text.includes("Molly by kitten.software")) problems.push("no Molly title")
+              if (!text.includes("Based on OpenCode (MIT license)")) problems.push("no credit line")
+              if (/opencode\.ai|anomaly|discord|contributors/i.test(text)) problems.push("upstream marketing on the About page")
             }
 
             if (connect) {
@@ -192,6 +203,7 @@ try {
             openAside: !!state.openAside,
             layout: !!state.layout,
             connect: !!state.connect,
+            about: !!state.about,
           },
         )
 

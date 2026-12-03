@@ -9,6 +9,8 @@ import { homeNav } from "./fixture/mockup"
 import { Bare, Frame } from "./fixture/frame"
 import { LocationProvider } from "@/workspaces/location"
 import { useLanguage } from "@/runtime/i18n/language"
+import { SettingsAbout } from "@/settings/about/about"
+import "@/settings/settings.css"
 
 // The states a user can land in that no mockup draws: crashes, an unreachable server, an empty first start, nothing
 // connected, narrow windows. Same Quiet tokens and components as the screens, on fixtures; `?globals=theme:dark|light`
@@ -242,6 +244,19 @@ export const NarrowHome = {
           <HomeLab />
         </Frame>
       </LocationProvider>
+    </DialogLabRuntime>
+  ),
+}
+
+// Settings → About: Molly's name, the version, and the one line that credits OpenCode and opens its license.
+export const About = {
+  render: () => (
+    <DialogLabRuntime>
+      <Bare>
+        <div class="settings-about" style={{ display: "flex", "flex-direction": "column", flex: "1", "min-height": "0", "overflow-y": "auto" }}>
+          <SettingsAbout active />
+        </div>
+      </Bare>
     </DialogLabRuntime>
   ),
 }
