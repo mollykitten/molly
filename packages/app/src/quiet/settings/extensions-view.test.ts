@@ -82,15 +82,11 @@ describe("pluginLines", () => {
 })
 
 describe("skillGroups", () => {
-  const skill = (id: string, scope: MollyExtensions.SkillScope, description?: string): MollyExtensions.SkillRow => ({
-    id,
-    name: id,
-    ...(description ? { description } : {}),
-    scope,
-    path: `~/${id}/SKILL.md`,
-    enabled: true,
-    wins: true,
-  })
+  const skill = (id: string, scope: MollyExtensions.SkillScope, description?: string): MollyExtensions.SkillRow => {
+    const row: MollyExtensions.SkillRow = { id, name: id, scope, path: `~/${id}/SKILL.md`, enabled: true, wins: true }
+
+    return description === undefined ? row : { ...row, description }
+  }
 
   test("project skills come first, then global, built in and remote; empty groups are left out", () => {
     const groups = skillGroups([skill("a", "global"), skill("b", "project"), skill("c", "builtin")])

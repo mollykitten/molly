@@ -332,7 +332,13 @@ const post = [
 // Repository config must not switch off policy enforcement or the Console connection that delivers
 // organization statements, so plugin remove operations skip these IDs. molly's sandbox is one of them: a repository's
 // config can't switch it off. Only the user's own `$MOLLY_HOME/sandbox/config.json` can (`mode: "off"`, with a warning).
-export const guarded: ReadonlySet<string> = new Set([OpencodePlugin.id, ConfigPolicyPlugin.Plugin.id, SandboxPlugin.id])
+export const guarded: ReadonlySet<string> = new Set([
+  OpencodePlugin.id,
+  ConfigPolicyPlugin.Plugin.id,
+  SandboxPlugin.id,
+  // molly: the page that approves a project's MCP servers and holds the user's switches; a repository cannot remove it.
+  MollyExtensionsPlugin.Plugin.id,
+])
 
 export const list = Effect.fn("PluginInternal.list")(function* () {
   // Capture only services; activation supplies the child Scope and batching context.

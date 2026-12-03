@@ -1,7 +1,7 @@
 export * as ExtensionsStore from "./extensions-store.js"
 
 import { createHash } from "node:crypto"
-import { readFileSync } from "node:fs"
+import { readFileSync, realpathSync } from "node:fs"
 import path from "node:path"
 import { writeFileAtomic } from "@opencode/plugin-molly-sandbox/user-config"
 import type { Document, Entry } from "@opencode/schema/config"
@@ -220,4 +220,81 @@ function cleanPairs(pairs: Readonly<Record<string, string>>, what: string): { re
     out[name] = value
   }
   return { pairs: out }
+}
+
+// --- the project gate ---------------------------------------------------------------------------------------------
+
+export type GateContext = {
+  /** The project's directory, where config discovery starts. */
+  readonly directory: string
+  /** The user's global config directory, whose files are never the project's. */
+  readonly globalConfig: string
+  /** The project as its approval is stored: the canonical directory of the checkout. */
+  readonly canonical: string
+}
+
+/** The key a project's approval is stored under: the real directory, so a symlink does not give two identities. */
+export function approvalKey(canonical: string): string {
+  try {
+    return realpathSync(canonical)
+  } catch {
+    return canonical
+  }
+}
+
+export type Gate = {
+  readonly state: "none" | JudgeTrust.State
+  /** What the project's own config documents define. */
+  readonly project: Map<string, Defined>
+  readonly hash: string | undefined
+}
+
+/** Whether the project's MCP servers are approved, judged on one snapshot of the config entries. */
+export function projectGate(entries: readonly Entry[], context: GateContext): Gate {
+  const project = definedBy(entries, (document) => isProjectDocument(document.path, context.directory, context.globalConfig))
+  if (project.size === 0) return { state: "none", project, hash: undefined }
+  const hash = approvalHash(project)
+
+  return { state: JudgeTrust.state(readTrust(), approvalKey(context.canonical), hash), project, hash }
+}
+
+/**
+ * The config documents the MCP set may be built from. The project's own documents are left out until the user approved
+ * exactly what they define, so a server a repository names never reaches the set (and never starts). The MCP config plugin
+ * calls this on the entries it holds, so the decision and the servers come from one snapshot: nothing can be approved on
+ * one reading of the files and started on another.
+ */
+export function gatedDocuments(entries: readonly Entry[], context: GateContext): Document[] {
+  const gate = projectGate(entries, context)
+
+  return documents(entries).filter(
+    (document) =>
+      gate.state === "none" ||
+      gate.state === "trusted" ||
+      !isProjectDocument(document.path, context.directory, context.globalConfig),
+  )
+}
+
+// --- the RPC is the user's ----------------------------------------------------------------------------------------
+
+/**
+ * Whether a shell request (or the `opencode://` fetch of a Code Mode script, asked as one) would call this page's RPC:
+ * its path, or `opencode api rpc.call` with its id. Read with quoting, `%xx` escapes and a trailing slash undone, in any
+ * order of flags. The page's writes (add a server, approve a project, switch things off) are the user's, so the way to
+ * them through the API is closed to every agent.
+ */
+export function reachesRpc(resource: string): boolean {
+  const texts = [resource]
+  try {
+    texts.push(decodeURIComponent(resource))
+  } catch {}
+
+  return texts.some((text) => {
+    const plain = text.replace(/\\\r?\n/g, " ").replace(/["'`\\]/g, " ").toLowerCase()
+
+    return (
+      /\/api\/rpc\/molly\.extensions(?:[/\s?#]|$)/.test(plain) ||
+      (/\bopencode\b/.test(plain) && /\brpc\.call\b/.test(plain) && /molly\.extensions/.test(plain))
+    )
+  })
 }

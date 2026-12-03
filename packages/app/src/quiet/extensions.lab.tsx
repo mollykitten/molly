@@ -16,6 +16,7 @@ export default {
 }
 
 const extensionsTopbar = { type: "title", text: "Settings", suffix: "Extensions" } as const
+
 const shortcutsTopbar = { type: "title", text: "Settings", suffix: "Shortcuts" } as const
 
 /** A project whose servers wait for approval, a server that needs a sign-in, one that failed, one switched off. */
@@ -75,6 +76,7 @@ const rows: Record<KeybindGroup, [string, string, string][]> = {
 function ShortcutsStory(props: { recording?: string; notice?: boolean }) {
   const [custom, setCustom] = createSignal(new Set(["settings.open"]))
   const all = () => groups.flatMap((group) => rows[group])
+
   const props2: ShortcutsProps = {
     groups,
     filtered: (query) => {

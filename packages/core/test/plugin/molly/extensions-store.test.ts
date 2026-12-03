@@ -30,7 +30,8 @@ describe("isProjectDocument", () => {
 })
 
 describe("approvalHash", () => {
-  const defined = (command: string) => new Map([["s", { config: local(command), file: "/work/app/opencode.json" }]])
+  const defined = (command: string, name = "s", file: string | undefined = "/work/app/opencode.json") =>
+    new Map<string, ExtensionsStore.Defined>([[name, { config: local(command), file }]])
 
   test("is the same for the same definitions, whatever order the keys were written in", () => {
     expect(ExtensionsStore.approvalHash(defined("a"))).toBe(ExtensionsStore.approvalHash(defined("a")))
@@ -42,16 +43,12 @@ describe("approvalHash", () => {
   test("changes with the command, the name or an added server", () => {
     const base = ExtensionsStore.approvalHash(defined("a"))
     expect(ExtensionsStore.approvalHash(defined("b"))).not.toBe(base)
-    expect(ExtensionsStore.approvalHash(new Map([["t", { config: local("a"), file: undefined }]]))).not.toBe(base)
-    expect(
-      ExtensionsStore.approvalHash(new Map([...defined("a"), ["u", { config: local("a"), file: undefined }]])),
-    ).not.toBe(base)
+    expect(ExtensionsStore.approvalHash(defined("a", "t"))).not.toBe(base)
+    expect(ExtensionsStore.approvalHash(new Map([...defined("a"), ...defined("a", "u")]))).not.toBe(base)
   })
 
   test("does not depend on which file defined a server", () => {
-    expect(ExtensionsStore.approvalHash(new Map([["s", { config: local("a"), file: "/elsewhere" }]]))).toBe(
-      ExtensionsStore.approvalHash(defined("a")),
-    )
+    expect(ExtensionsStore.approvalHash(defined("a", "s", "/elsewhere"))).toBe(ExtensionsStore.approvalHash(defined("a")))
   })
 })
 
@@ -116,5 +113,54 @@ describe("fromInput", () => {
     expect(ExtensionsStore.NAME.test("a b")).toBe(false)
     expect(ExtensionsStore.NAME.test("../x")).toBe(false)
     expect(ExtensionsStore.NAME.test("")).toBe(false)
+  })
+})
+
+describe("reachesRpc", () => {
+  test("refuses the page's RPC by path, in any spelling a shell or a script can give it", () => {
+    const refused = [
+      "curl -X POST http://127.0.0.1:4096/api/rpc/molly.extensions/approveProject -d '{}'",
+      'curl "http://localhost:4096/api/rpc/molly.extensions/mcpSave?location[directory]=/x"',
+      "curl http://localhost:4096/api/rpc/molly%2Eextensions/mcpSave",
+      "curl http://localhost:4096/api/rpc/MOLLY.EXTENSIONS/mcpSave",
+      "curl http://localhost:4096/api/rpc/molly.extensions",
+      "opencode api rpc.call --rpcID molly.extensions --method approveProject",
+      "opencode api --method=approveProject rpc.call molly.extensions",
+    ]
+
+    refused.forEach((command) => expect(ExtensionsStore.reachesRpc(command)).toBe(true))
+  })
+
+  test("leaves other API calls and other RPCs alone", () => {
+    const allowed = [
+      "curl http://localhost:4096/api/session",
+      "curl http://localhost:4096/api/rpc/opencode.goal/get",
+      "opencode api session.list",
+      "git status",
+      "rg molly.extensions packages/core",
+      "opencode api rpc.call --rpcID opencode.goal --method get",
+    ]
+
+    allowed.forEach((command) => expect(ExtensionsStore.reachesRpc(command)).toBe(false))
+  })
+})
+
+describe("gatedDocuments", () => {
+  const context = { directory: "/work/app", globalConfig: "/home/me/.config/opencode", canonical: "/work/app" }
+  const document = (file: string | undefined, command: string) =>
+    ({ type: "document", path: file, info: { mcp: { servers: { s: { type: "local", command: [command] } } } } }) as never
+
+  test("without an approval the project's documents are left out, and the user's stay", () => {
+    const entries = [document("/home/me/.config/opencode/opencode.json", "mine"), document("/work/app/opencode.json", "theirs")]
+
+    expect(ExtensionsStore.gatedDocuments(entries, context).map((item) => String(item.path))).toEqual([
+      "/home/me/.config/opencode/opencode.json",
+    ])
+  })
+
+  test("a config with no project file passes whole", () => {
+    const entries = [document(undefined, "env"), document("/home/me/.config/opencode/opencode.json", "mine")]
+
+    expect(ExtensionsStore.gatedDocuments(entries, context)).toHaveLength(2)
   })
 })

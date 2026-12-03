@@ -25,6 +25,7 @@ const settingsNav = (active: "extensions" | "shortcuts"): QuietNav => ({
 })
 
 export const extensionsNav = settingsNav("extensions")
+
 export const shortcutsNav = settingsNav("shortcuts")
 
 export const mcpRows: readonly MollyExtensions.McpRow[] = [

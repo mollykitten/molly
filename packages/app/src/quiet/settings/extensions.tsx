@@ -354,12 +354,28 @@ function AddServer(props: {
 }) {
   const t = useLanguage().t
   const [form, setForm] = createSignal<ServerForm>(emptyForm("stdio"))
+  // SAFETY: a field is patched only by the input that belongs to the form's current kind (name, command, args or url), so the
+  // result is still a whole form of that kind.
   const patch = (fields: Record<string, string>) => setForm((current) => ({ ...current, ...fields }) as ServerForm)
+
+  const stdio = () => {
+    const current = form()
+
+    return current.type === "stdio" ? current : undefined
+  }
+
+  const http = () => {
+    const current = form()
+
+    return current.type === "http" ? current : undefined
+  }
+
   const rows = () => {
     const current = form()
 
     return current.type === "stdio" ? current.env : current.headers
   }
+
   const setRows = (next: readonly PairRow[]) => setForm((current) => (current.type === "stdio" ? { ...current, env: next } : { ...current, headers: next }))
 
   const save = async () => {
@@ -411,55 +427,63 @@ function AddServer(props: {
       </div>
 
       <Show
-        when={form().type === "stdio"}
+        when={stdio()}
         fallback={
-          <div class="qs-key-field">
-            <label class="qs-key-label" for="mcp-url">
-              {t("quiet.extensions.form.url")}
-            </label>
-            <input
-              id="mcp-url"
-              class="qs-input"
-              data-field="url"
-              autocomplete="off"
-              spellcheck={false}
-              placeholder="https://"
-              value={(form() as Extract<ServerForm, { type: "http" }>).url}
-              onInput={(event) => patch({ url: event.currentTarget.value })}
-            />
-          </div>
+          <Show when={http()}>
+            {(current) => (
+              <div class="qs-key-field">
+                <label class="qs-key-label" for="mcp-url">
+                  {t("quiet.extensions.form.url")}
+                </label>
+                <input
+                  id="mcp-url"
+                  class="qs-input"
+                  data-field="url"
+                  autocomplete="off"
+                  spellcheck={false}
+                  placeholder="https://"
+                  value={current().url}
+                  onInput={(event) => patch({ url: event.currentTarget.value })}
+                />
+              </div>
+            )}
+          </Show>
         }
       >
-        <div class="qs-key-field">
-          <label class="qs-key-label" for="mcp-command">
-            {t("quiet.extensions.form.command")}
-          </label>
-          <input
-            id="mcp-command"
-            class="qs-input"
-            data-field="command"
-            autocomplete="off"
-            spellcheck={false}
-            placeholder="npx"
-            value={(form() as Extract<ServerForm, { type: "stdio" }>).command}
-            onInput={(event) => patch({ command: event.currentTarget.value })}
-          />
-        </div>
-        <div class="qs-key-field">
-          <label class="qs-key-label" for="mcp-args">
-            {t("quiet.extensions.form.args")}
-          </label>
-          <input
-            id="mcp-args"
-            class="qs-input"
-            data-field="args"
-            autocomplete="off"
-            spellcheck={false}
-            placeholder="-y @modelcontextprotocol/server-filesystem ."
-            value={(form() as Extract<ServerForm, { type: "stdio" }>).args}
-            onInput={(event) => patch({ args: event.currentTarget.value })}
-          />
-        </div>
+        {(current) => (
+          <>
+            <div class="qs-key-field">
+              <label class="qs-key-label" for="mcp-command">
+                {t("quiet.extensions.form.command")}
+              </label>
+              <input
+                id="mcp-command"
+                class="qs-input"
+                data-field="command"
+                autocomplete="off"
+                spellcheck={false}
+                placeholder="npx"
+                value={current().command}
+                onInput={(event) => patch({ command: event.currentTarget.value })}
+              />
+            </div>
+            <div class="qs-key-field">
+              <label class="qs-key-label" for="mcp-args">
+                {t("quiet.extensions.form.args")}
+              </label>
+              <input
+                id="mcp-args"
+                class="qs-input"
+                data-field="args"
+                autocomplete="off"
+                spellcheck={false}
+                placeholder="-y @modelcontextprotocol/server-filesystem ."
+                value={current().args}
+                onInput={(event) => patch({ args: event.currentTarget.value })}
+              />
+            </div>
+          </>
+        )}
       </Show>
 
       <div class="qs-key-field">
@@ -550,6 +574,14 @@ function PluginsSection(props: ExtensionsProps) {
   )
 }
 
+function pluginTone(state: PluginLine["state"]) {
+  if (state === "active") return "ok"
+
+  if (state === "failed") return "del"
+
+  return "muted"
+}
+
 function PluginTable(props: ExtensionsProps & { lines: readonly PluginLine[] }) {
   const t = useLanguage().t
 
@@ -581,7 +613,7 @@ function PluginTable(props: ExtensionsProps & { lines: readonly PluginLine[] }) 
                   <Mono small>{line.target ?? t(`quiet.extensions.plugins.source.${line.source}`)}</Mono>
                 </td>
                 <td>
-                  <span class="qs-ext-state" data-tone={line.state === "active" ? "ok" : line.state === "failed" ? "del" : "muted"}>
+                  <span class="qs-ext-state" data-tone={pluginTone(line.state)}>
                     {t(`quiet.extensions.plugins.state.${line.state}`)}
                   </span>
                   <Show when={line.error}>

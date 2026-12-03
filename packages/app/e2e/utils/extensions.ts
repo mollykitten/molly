@@ -43,15 +43,20 @@ export type ExtensionsState = {
   skills: Skill[]
 }
 
+type McpParams = { protocolVersion?: string; capabilities?: Record<string, never>; clientInfo?: { name: string; version: string } }
+
 /** Asks a stdio MCP server for its tools: initialize, initialized, tools/list. */
 export async function listTools(child: ChildProcessWithoutNullStreams) {
   const lines = createInterface({ input: child.stdout })
   const pending = new Map<number, (message: { result?: { tools?: { name: string; description?: string }[] } }) => void>()
   lines.on("line", (line) => {
+    // SAFETY: the fake MCP server writes JSON-RPC lines; only `id` and `result.tools` are read, and a reply without them is ignored.
     const message = JSON.parse(line) as { id?: number; result?: never }
+
     if (message.id !== undefined) pending.get(message.id)?.(message)
   })
-  const call = (id: number, method: string, params: unknown) =>
+
+  const call = (id: number, method: string, params: McpParams) =>
     new Promise<{ result?: { tools?: { name: string; description?: string }[] } }>((resolve) => {
       pending.set(id, resolve)
       child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`)
@@ -73,6 +78,7 @@ export function fakeExtensions(initial: Partial<ExtensionsState> = {}) {
     skills: [],
     ...initial,
   }
+
   const children = new Map<string, ChildProcessWithoutNullStreams>()
   /** What the page sent, in order, so a spec can look at it. Secret values are in here: this is the test's own record. */
   const calls: { method: string; input: unknown }[] = []
@@ -99,6 +105,7 @@ export function fakeExtensions(initial: Partial<ExtensionsState> = {}) {
     }
   }
 
+  // oxlint-disable-next-line anti-slop/no-unknown-parameters -- the hook of the mock server: each method below names what its input is
   const rpc = ({ rpcID, method, input }: { rpcID: string; method: string; input: unknown }) => {
     if (rpcID !== "molly.extensions") return undefined
     calls.push({ method, input })
@@ -106,10 +113,12 @@ export function fakeExtensions(initial: Partial<ExtensionsState> = {}) {
     if (method === "overview") return overview()
 
     if (method === "mcpSave") {
+      // SAFETY: the page sends this method's input in the shape the schema declares (`MollyExtensions.Definition`).
       const { name, server } = input as {
         name: string
         server: { type: "stdio"; command: string; args: string[]; env: Record<string, string> } | { type: "http"; url: string; headers: Record<string, string> }
       }
+
       state.servers = state.servers.filter((row) => row.name !== name)
       state.servers.push({
         name,
@@ -124,10 +133,12 @@ export function fakeExtensions(initial: Partial<ExtensionsState> = {}) {
         switchedOff: false,
         editable: true,
       })
+
       if (server.type === "stdio") void connect(name, server.command, server.args)
     }
 
     if (method === "mcpRemove") {
+      // SAFETY: the page sends this method's input in the shape the schema declares (`MollyExtensions.Definition`).
       const { name } = input as { name: string }
       children.get(name)?.kill()
       children.delete(name)
@@ -135,8 +146,10 @@ export function fakeExtensions(initial: Partial<ExtensionsState> = {}) {
     }
 
     if (method === "mcpSetEnabled") {
+      // SAFETY: the page sends this method's input in the shape the schema declares (`MollyExtensions.Definition`).
       const { name, enabled } = input as { name: string; enabled: boolean }
       const row = state.servers.find((item) => item.name === name)
+
       if (row) {
         row.switchedOff = !enabled
         row.state = enabled ? "connected" : "disabled"
@@ -144,11 +157,13 @@ export function fakeExtensions(initial: Partial<ExtensionsState> = {}) {
     }
 
     if (method === "skillSetEnabled") {
+      // SAFETY: the page sends this method's input in the shape the schema declares (`MollyExtensions.Definition`).
       const { id, enabled } = input as { id: string; enabled: boolean }
       state.skills.filter((skill) => skill.id === id).forEach((skill) => (skill.enabled = enabled))
     }
 
     if (method === "pluginSetEnabled") {
+      // SAFETY: the page sends this method's input in the shape the schema declares (`MollyExtensions.Definition`).
       const { id, enabled } = input as { id: string; enabled: boolean }
       state.pluginsOff = enabled ? state.pluginsOff.filter((item) => item !== id) : [...state.pluginsOff, id]
     }

@@ -2,8 +2,8 @@ import type { SettingsView } from "@/settings/route"
 import type { QuietNav, QuietSettingsPage } from "../shell/model"
 
 /**
- * The settings pages molly draws itself (the Quiet screens 09, 16 and 15, Models, Providers and About). Settings has no
- * other pages: upstream's settings shell is gone, and the route (`settings/route.ts`) maps a link to a page that no
+ * The settings pages molly draws itself (the Quiet screens 09, 16 and 15, Models, Providers, Extensions, Shortcuts and About).
+ * Settings has no other pages: upstream's settings shell is gone, and the route (`settings/route.ts`) maps a link to a page that no
  * longer exists to Appearance.
  */
 export const QUIET_SETTINGS_TABS = ["appearance", "models", "providers", "extensions", "shortcuts", "safety", "bench", "about"] as const

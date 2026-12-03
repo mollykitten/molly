@@ -1,6 +1,5 @@
 export * as MollyExtensionsPlugin from "./extensions.js"
 
-import { realpathSync } from "node:fs"
 import path from "node:path"
 import { define } from "@opencode/plugin/effect/plugin"
 import type { Document, Entry } from "@opencode/schema/config"
@@ -29,12 +28,13 @@ const MAX_TOOLS = 200
  * The server side of Settings > Extensions (`MollyExtensions`, in `@opencode/schema`), and the gate that keeps a project's
  * own MCP servers from starting until the user approves them.
  *
- * The gate is the part of this plugin that matters: a repository's `opencode.json` can name any command as an MCP
- * server, and without it the server would run as soon as the project is opened. Here every server defined by a project
- * config document is taken out of the set the MCP service connects, unless the user approved exactly those definitions
- * (the hash of all of them together, in `$MOLLY_HOME/mcp/trust.json`). The only writer of that approval is
+ * The gate matters most: a repository's `opencode.json` can name any command as an MCP server, and it would run as soon
+ * as the project is opened. The MCP config plugin therefore builds the set only from the documents the gate lets through
+ * (`ExtensionsStore.gatedDocuments`): a project's own documents count once the user approved exactly what they define
+ * (the hash of all the definitions together, in `$MOLLY_HOME/mcp/trust.json`). The only writer of that approval is
  * `approveProject`, which must send the hash of what the page showed. There is no slash command and no agent tool for
- * it, and `$MOLLY_HOME` is not writable by agents.
+ * it, `$MOLLY_HOME` is not writable by agents, and a shell or Code Mode request that reaches this RPC is refused
+ * (`ExtensionsStore.reachesRpc`, applied by the links plugin's permission hook).
  *
  * It also adds the servers the user typed in on the page (`$MOLLY_HOME/mcp/servers.json`) to the set, applies the
  * "off" switch to any server by name, and takes the skills the user switched off out of the registry.
@@ -215,7 +215,7 @@ export const Plugin = define({
         mcp: yield* mcpRows(entries),
         approval: { state: current.state, ...(current.hash ? { hash: current.hash } : {}), files },
         pluginsOff: [...disabled.plugins],
-        pluginsLocked: [...guarded, PLUGIN_ID],
+        pluginsLocked: [...guarded],
         skills: yield* skillRows(entries),
         home: MollyHome.dir(),
       }
@@ -313,9 +313,9 @@ export const Plugin = define({
 
         pluginSetEnabled: ({ id, enabled }, call) =>
           Effect.gen(function* () {
-            if (guarded.has(id) || id === PLUGIN_ID)
+            if (guarded.has(id))
               return yield* Effect.fail(call.error("invalid", "This plugin keeps safety rules in force, or is the one behind this page, and cannot be switched off.", { reason: "locked" }))
-            if (!/^[A-Za-z0-9@._/:*-]{1,200}$/.test(id))
+            if (!/^[A-Za-z0-9@._/:-]{1,200}$/.test(id))
               return yield* Effect.fail(call.error("invalid", "That is not a plugin id.", { reason: "id" }))
             const disabled = ExtensionsStore.readDisabled()
             const plugins = new Set(disabled.plugins)
@@ -348,8 +348,13 @@ export const Plugin = define({
 })
 
 /**
- * The MCP gate and the user's own servers, as a transform on the MCP set. `events` is the config update feed. Split from
- * the plugin so a test can register it beside the config plugin without the rest of the plugin context.
+ * The user's own servers and the page's off switch, as a transform on the MCP set, and the judgement of the project's
+ * servers the page shows. `events` is the config update feed. Split from the plugin so a test can register it beside the
+ * config plugin without the rest of the plugin context.
+ *
+ * It does not decide what a project's servers may do: that is `ConfigMcpPlugin`, which builds the set from the gated
+ * documents (`ExtensionsStore.gatedDocuments`) on its own snapshot of the config, so the approval and the servers
+ * cannot come from two readings of the files.
  */
 export const registerMcp = Effect.fn("MollyExtensions.registerMcp")(function* (
   events: Stream.Stream<{ readonly type: string }, unknown>,
@@ -358,19 +363,16 @@ export const registerMcp = Effect.fn("MollyExtensions.registerMcp")(function* (
   const mcp = yield* Mcp.Service
   const location = yield* Location.Service
   const global = yield* Global.Service
-  const directory: string = location.directory
-  const approvalKey = () => {
-    const base = location.project.canonical as string
-    try {
-      return realpathSync(base)
-    } catch {
-      return base
-    }
+  const context: ExtensionsStore.GateContext = {
+    directory: location.directory,
+    globalConfig: global.config,
+    canonical: location.project.canonical,
   }
-  const isProject = (document: Document) => ExtensionsStore.isProjectDocument(document.path, directory, global.config)
+  const isProject = (document: Document) => ExtensionsStore.isProjectDocument(document.path, context.directory, context.globalConfig)
+  const approvalKey = () => ExtensionsStore.approvalKey(context.canonical)
 
-  // The MCP config plugin keeps the entries it read in the same way: refreshed on every config update, then the set is
-  // rebuilt. A transform runs synchronously, so it cannot read them itself.
+  // The same way the MCP config plugin keeps its entries: refreshed on every config update, then the set is rebuilt. A
+  // transform runs synchronously, so it cannot read them itself. Only the timeout defaults come from here.
   const loaded = { entries: [] as Entry[] }
   yield* events.pipe(
     Stream.filter((event) => event.type === "config.updated"),
@@ -378,7 +380,7 @@ export const registerMcp = Effect.fn("MollyExtensions.registerMcp")(function* (
       config.entries().pipe(
         Effect.tap((entries) => Effect.sync(() => (loaded.entries = entries))),
         Effect.andThen(mcp.reload()),
-        Effect.catchCause((cause) => Effect.logError("failed to reload the MCP gate", { cause })),
+        Effect.catchCause((cause) => Effect.logError("failed to reload the user's MCP servers", { cause })),
       ),
     ),
     Effect.ignore,
@@ -386,34 +388,17 @@ export const registerMcp = Effect.fn("MollyExtensions.registerMcp")(function* (
   )
   loaded.entries = yield* config.entries()
 
-  const gate = (entries: readonly Entry[]) => {
-    const project = ExtensionsStore.definedBy(entries, isProject)
-    if (project.size === 0) return { state: "none" as const, project, hash: undefined }
-    const hash = ExtensionsStore.approvalHash(project)
-    return { state: JudgeTrust.state(ExtensionsStore.readTrust(), approvalKey(), hash), project, hash }
-  }
+  const gate = (entries: readonly Entry[]) => ExtensionsStore.projectGate(entries, context)
 
   yield* mcp.transform((editor) => {
-    const entries = loaded.entries
-    const timeout = ExtensionsStore.timeoutDefaults(entries)
+    const timeout = ExtensionsStore.timeoutDefaults(loaded.entries)
     const merged = (config: McpSchema.ServerConfig) => ({ ...config, timeout: { ...timeout, ...config.timeout } })
 
-    // 1. A project's servers do not run until approved. A name the user's own config also defines falls back to it.
-    const current = gate(entries)
-    if (current.state !== "trusted" && current.project.size > 0) {
-      const own = ExtensionsStore.definedBy(entries, (document) => !isProject(document))
-      for (const name of current.project.keys()) {
-        editor.remove(name)
-        const fallback = own.get(name)
-        if (fallback) editor.set(name, merged(fallback.config))
-      }
-    }
-
-    // 2. The servers the user added on the page are theirs: they replace a config server of the same name.
+    // The servers the user added on the page are theirs: they replace a config server of the same name.
     const store = ExtensionsStore.readMcp()
     for (const [name, config] of Object.entries(store.servers)) editor.set(name, merged(config))
 
-    // 3. The switch on the page, for any server.
+    // The switch on the page, for any server.
     for (const name of store.off) editor.update(name, (server) => void (server.disabled = true))
   })
 

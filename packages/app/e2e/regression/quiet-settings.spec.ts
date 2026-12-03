@@ -99,7 +99,7 @@ test("About names the app, its version and what it is based on", async ({ page }
 // Extensions and Shortcuts: the page follows the server (a stateful stand-in for `molly.extensions`, with a real fake MCP
 // script behind the server it adds), and a shortcut that was recorded is the one that runs.
 
-const skill = (id: string, scope: string, enabled = true, extra: Record<string, unknown> = {}) => ({
+const skill = (id: string, scope: string, enabled = true, extra: { path?: string; wins?: boolean; shadowedBy?: string } = {}) => ({
   id,
   name: id,
   description: `The ${id} skill`,
@@ -113,6 +113,7 @@ const skill = (id: string, scope: string, enabled = true, extra: Record<string, 
 
 test("Extensions adds a stdio MCP server, shows what it lists, and removes it", async ({ page }) => {
   const fake = fakeExtensions()
+
   try {
     await openPage(page, "Extensions", { onRpc: fake.rpc })
     await expect(page.locator('[data-quiet="mcpSection"]')).toContainText("No MCP servers yet.")
@@ -179,6 +180,7 @@ test("Extensions keeps a project's MCP servers waiting until they are approved",
       },
     ],
   })
+
   await openPage(page, "Extensions", { onRpc: fake.rpc })
 
   const row = page.locator('[data-quiet="mcpRow"][data-server="repo-db"]')
@@ -201,6 +203,7 @@ test("Extensions switches a skill off and a plugin off, and says which skill win
       skill("deploy", "global", true, { wins: false, shadowedBy: "~/proj/.claude/skills/deploy/SKILL.md" }),
     ],
   })
+
   await openPage(page, "Extensions", {
     onRpc: fake.rpc,
     plugins: [
@@ -262,6 +265,7 @@ test("Shortcuts refuses a key another command has, and resets one command to its
     .locator('[data-quiet="shortcutRow"]')
     .filter({ has: page.getByRole("cell", { name: "New session", exact: true }) })
     .locator("[data-keybind-id]")
+
   const palette = page.locator('[data-keybind-id="command.palette"]')
   const before = await palette.innerText()
   const taken = await newSession.innerText()

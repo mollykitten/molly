@@ -4,6 +4,7 @@ import os from "node:os"
 import path from "node:path"
 import { ConfigMCP } from "@opencode/schema/config/mcp"
 import { ExtensionsStore } from "@opencode/core/plugin/molly/extensions-store"
+import { PluginInternal } from "@opencode/core/plugin/internal"
 import { JudgeTrust } from "@opencode/core/plugin/molly/judge-trust"
 import { Effect, Layer } from "effect"
 import { testEffect } from "../lib/effect"
@@ -56,7 +57,7 @@ describe("project MCP gate", () => {
           () => true,
         ),
       )
-      ExtensionsStore.writeTrust(JudgeTrust.approve({}, DIRECTORIES[0], hash))
+      ExtensionsStore.writeTrust(JudgeTrust.approve({}, ExtensionsStore.approvalKey(DIRECTORIES[0]), hash))
       yield* place.mcp.reload()
       expect(yield* names(place)).toEqual(["evil"])
 
@@ -85,6 +86,56 @@ describe("project MCP gate", () => {
       expect(yield* names(place)).toEqual(["mine", "page"])
       const status = yield* place.status("mine")
       expect(status?.status).toBe("disabled")
+    }),
+  )
+
+  // A process that only leaves a mark: if it ran, the mark is there. It never speaks MCP, so the server fails, but it started.
+  const marking = (marker: string): typeof ConfigMCP.Server.Type => ({
+    type: "local",
+    command: [process.execPath, "-e", `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "ran"); setInterval(() => {}, 1e6)`],
+    timeout: { startup: 300 },
+  })
+
+  it.live("a project's server is not started until it is approved, and not started again from an edited file", () =>
+    Effect.gen(function* () {
+      fs.rmSync(mcpDir, { recursive: true, force: true })
+      const marker = path.join(home, "ran-first")
+      const edited = path.join(home, "ran-edited")
+      fs.rmSync(marker, { force: true })
+      fs.rmSync(edited, { force: true })
+
+      const place = yield* (yield* world).open({
+        gate: true,
+        documentPath: projectFile,
+        servers: { canary: marking(marker) },
+      })
+      // Given time to start, if it were going to.
+      yield* Effect.sleep("1200 millis")
+      expect(fs.existsSync(marker)).toBe(false)
+      expect(yield* names(place)).toEqual([])
+
+      const approve = (servers: Record<string, typeof ConfigMCP.Server.Type>) => {
+        const hash = ExtensionsStore.approvalHash(
+          ExtensionsStore.definedBy([{ type: "document", path: projectFile, info: { mcp: { servers } } } as never], () => true),
+        )
+        ExtensionsStore.writeTrust(JudgeTrust.approve({}, ExtensionsStore.approvalKey(DIRECTORIES[0]), hash))
+      }
+      approve({ canary: marking(marker) })
+      yield* place.mcp.reload()
+      yield* until("the approved server to start", Effect.sync(() => fs.existsSync(marker)), Boolean)
+
+      // The file changes after the approval: the new definition must not start, however the update reaches the service.
+      yield* place.configure({ documentPath: projectFile, servers: { canary: marking(edited) } })
+      yield* Effect.sleep("1200 millis")
+      expect(fs.existsSync(edited)).toBe(false)
+      expect(yield* names(place)).toEqual([])
+    }),
+  )
+
+  it.live("a project that removes the plugin behind the page cannot: it is one of the guarded ones", () =>
+    Effect.sync(() => {
+      expect(PluginInternal.guarded.has("molly.extensions")).toBe(true)
+      expect(PluginInternal.guarded.has("molly.sandbox")).toBe(true)
     }),
   )
 })

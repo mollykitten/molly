@@ -59,6 +59,7 @@ export interface MockServerConfig {
   // Runs on POST /api/integration/:id/connect/key; returning `{ error }` rejects the key with a 400 and that message.
   onConnectKey?: (input: { integrationID: string; body: unknown }) => void | { error: string }
   // Answers a plugin RPC (`POST /api/rpc/:rpcID/:method`) with its output; returning undefined leaves the call unsupported.
+  // oxlint-disable-next-line anti-slop/no-unknown-returns -- the output of any plugin RPC; the page that calls it decodes it
   onRpc?: (call: { rpcID: string; method: string; input: unknown }) => unknown
   // Terminal shells the settings offer (`/api/config/shell`).
   shells?: unknown[]
@@ -1297,6 +1298,7 @@ function mockHandlers(
           const answer = config.onRpc?.({
             rpcID: ctx.params.rpcID,
             method: ctx.params.method,
+            // SAFETY: the wire body of `rpc.call` is `{ input? }`; the mock hands the input on as it came.
             input: (ctx.payload as { input?: unknown } | undefined)?.input,
           })
 

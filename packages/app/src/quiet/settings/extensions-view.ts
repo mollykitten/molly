@@ -43,8 +43,13 @@ export type ServerPlugin = {
   readonly state: { readonly status: "active" } | { readonly status: "failed"; readonly error: string }
 }
 
-const sourceTarget = (source: ServerPlugin["source"]) =>
-  source.type === "package" ? source.target : source.type === "local" ? source.path : undefined
+function sourceTarget(source: ServerPlugin["source"]) {
+  if (source.type === "package") return source.target
+
+  if (source.type === "local") return source.path
+
+  return undefined
+}
 
 /**
  * Every plugin the server runs, then the ones switched off here (the server's list leaves them out). A plugin that
@@ -57,6 +62,7 @@ export function pluginLines(
 ): PluginLine[] {
   const isLocked = new Set(locked)
   const turnedOff = new Set(off)
+
   const running = plugins.flatMap((plugin) =>
     plugin.id === undefined
       ? []
@@ -71,10 +77,12 @@ export function pluginLines(
           },
         ],
   )
+
   const seen = new Set(running.map((line) => line.id))
-  const rest = off
-    .filter((id) => !seen.has(id))
-    .map((id) => ({ id, source: "unknown" as const, target: undefined, state: "off" as const, error: undefined, locked: false }))
+
+  const rest = off.flatMap((id) =>
+    seen.has(id) ? [] : [{ id, source: "unknown" as const, target: undefined, state: "off" as const, error: undefined, locked: false }],
+  )
 
   return [...running, ...rest].sort((a, b) => a.id.localeCompare(b.id))
 }
@@ -83,7 +91,7 @@ export function pluginLines(
  * What the Plugins section lists at first: plugins that are not built in, and any built-in one that failed or was
  * switched off (so it can be seen and switched back). The rest of the built-ins, over a hundred, wait behind a link.
  */
-export function pluginGroups(lines: readonly PluginLine[]): { readonly shown: PluginLine[]; readonly builtin: PluginLine[] } {
+export function pluginGroups(lines: readonly PluginLine[]) {
   const noteworthy = (line: PluginLine) => line.source !== "builtin" || line.state !== "active"
 
   return { shown: lines.filter(noteworthy), builtin: lines.filter((line) => !noteworthy(line)) }
@@ -96,6 +104,7 @@ const SCOPE_ORDER: readonly MollyExtensions.SkillScope[] = ["project", "global",
 /** Project skills first (they win over a global skill of the same name), then the user's, then the ones that ship with Molly. */
 export function skillGroups(rows: readonly MollyExtensions.SkillRow[], query = ""): SkillGroup[] {
   const needle = query.trim().toLowerCase()
+
   const shown = needle
     ? rows.filter((row) => [row.id, row.name, row.description ?? ""].some((text) => text.toLowerCase().includes(needle)))
     : rows
@@ -119,7 +128,7 @@ export type ServerForm =
   | { readonly type: "http"; readonly name: string; readonly url: string; readonly headers: readonly PairRow[] }
 
 const pairs = (rows: readonly PairRow[]) =>
-  Object.fromEntries(rows.filter((row) => row.key.trim() !== "").map((row) => [row.key.trim(), row.value]))
+  Object.fromEntries(rows.flatMap((row) => (row.key.trim() === "" ? [] : [[row.key.trim(), row.value] as const])))
 
 /** The call's input from what was typed; the secrets go to the server and nowhere else. */
 export function serverInput(form: ServerForm): MollyExtensions.McpInput {

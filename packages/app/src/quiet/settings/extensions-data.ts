@@ -23,7 +23,7 @@ export function createExtensionsData() {
   const { ctx } = useSettingsRpc()
   const rpc = createMemo(() => ctx()?.sdk.api.rpc(MollyExtensions.Definition))
   const { projects, directory, setPicked } = useProjectDirectory()
-  const mcp = useMcpController()
+  const mcp = useMcpController(directory)
   const [busy, setBusy] = createSignal<string>()
   const [error, setError] = createSignal<{ id: string; message: string }>()
 
@@ -45,8 +45,12 @@ export function createExtensionsData() {
   // The server's list leaves out a plugin that is switched off, and its own state changes when plugins load.
   const [plugins, { refetch: reloadPlugins }] = createResource(
     () => sdk.scope,
-    async (): Promise<readonly ServerPlugin[]> => (await sdk.api.plugin.list(undefined)).data as readonly ServerPlugin[],
+    async (): Promise<readonly ServerPlugin[]> => {
+      // SAFETY: `ServerPlugin` is the part of the server's `Plugin.Info` this page reads (id, source, state), in the same shapes.
+      return (await sdk.api.plugin.list(undefined)).data as readonly ServerPlugin[]
+    },
   )
+
   onCleanup(sdk.event.on("plugin.updated", () => void reloadPlugins()))
 
   // A server that was just added or restarted is still connecting when the call returns; look again until it settles.
