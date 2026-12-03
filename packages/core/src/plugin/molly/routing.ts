@@ -2,6 +2,7 @@ export * as RoutingPlugin from "./routing.js"
 
 import { define } from "@opencode/plugin/effect/plugin"
 import { Agent } from "@opencode/schema/agent"
+import { isRunSession } from "@opencode/schema/automation"
 import { Model } from "@opencode/schema/model"
 import { Provider } from "@opencode/schema/provider"
 import { Session } from "@opencode/schema/session"
@@ -13,8 +14,8 @@ import {
   RoutingRules as Rules,
   RoutingSpend as Spend,
 } from "@opencode/plugin-team/routing"
-import { Cause, DateTime, Deferred, Effect, Option, Schema, Scope, Stream } from "effect"
-import { readFile } from "node:fs/promises"
+import { Cause, DateTime, Deferred, Effect, Exit, Option, Schema, Scope, Stream } from "effect"
+import { readFile, stat } from "node:fs/promises"
 import path from "node:path"
 import { ModelGate } from "../../model-gate.js"
 import { MollyHome } from "./home.js"
@@ -25,10 +26,12 @@ export const ESCALATE_ACTION = "molly.routing.escalate"
 export const CAP_ACTION = "molly.routing.cap"
 
 const MAX_DECISIONS = 40
+/** The most a settings file may weigh, in bytes. */
+const MAX_FILE = 64 * 1024
 const ref = (value: Config.Ref) =>
   Model.Ref.make({ providerID: Provider.ID.make(value.providerID), id: Model.ID.make(value.id) })
 const text = (value: { readonly providerID: string; readonly id: string }) => `${value.providerID}/${value.id}`
-const isAutomation = (id: string) => id.startsWith("ses_aut_")
+const isAutomation = (id: string) => isRunSession(id as Session.ID)
 const decodeDecisions = Schema.decodeUnknownOption(Schema.Array(Routing.Decision))
 
 type Decision = typeof Routing.Decision.Type
@@ -42,7 +45,14 @@ export const Plugin = define({
     const ledger = new Ledger(path.join(MollyHome.routing(), "ledger.jsonl"))
 
     // ---- configuration -------------------------------------------------------------------------------------------
-    const read = (file: string) => Effect.tryPromise(() => readFile(file, "utf8")).pipe(Effect.option)
+    // A settings file is a small regular file. A project file is untrusted, and a link to a pipe or a device must not be
+    // able to hang every model call of the project, so anything else is read as "no file".
+    const read = (file: string) =>
+      Effect.tryPromise(async () => {
+        const info = await stat(file)
+        if (!info.isFile() || info.size > MAX_FILE) throw new Error("not a settings file")
+        return readFile(file, "utf8")
+      }).pipe(Effect.option)
     const layer = (file: string, warnings: string[]) =>
       read(file).pipe(
         Effect.map((content) =>
@@ -96,6 +106,19 @@ export const Plugin = define({
     // ---- decisions shown in the transcript and the Team section ------------------------------------------------
     const decisionsKey = (root: string) => `decisions:${root}`
     let notify: (sessionID: string) => Effect.Effect<void> = () => Effect.void
+
+    // Accounting and display must never change what a request does: a failure (a full disk, an unreadable home) is
+    // logged, and only interruption passes through.
+    const safely =
+      (label: string) =>
+      <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+        effect.pipe(
+          Effect.catchCause((cause) =>
+            Cause.hasInterruptsOnly(cause)
+              ? Effect.failCause(cause)
+              : Effect.logWarning(`molly routing: ${label}`, { cause }).pipe(Effect.as(undefined)),
+          ),
+        ) as Effect.Effect<A | undefined, never, R>
 
     const decisionsOf = (root: string) =>
       ctx.storage
@@ -209,39 +232,51 @@ export const Plugin = define({
       if (pending) return yield* Deferred.await(pending)
       const answer = yield* Deferred.make<boolean>()
       asking.set(key, answer)
-      const granted = yield* ctx.permission
-        .assert({
-          sessionID,
-          action: CAP_ACTION,
-          resources: [state.scope],
-          metadata: {
-            routing: {
-              type: "cap",
-              scope: state.scope,
-              spent: state.spent,
-              limit: state.limit,
-              cap: state.cap,
-              text: Spend.headerText(state),
+      return yield* Effect.gen(function* () {
+        const granted = yield* ctx.permission
+          .assert({
+            sessionID,
+            action: CAP_ACTION,
+            resources: [state.scope],
+            metadata: {
+              routing: {
+                type: "cap",
+                scope: state.scope,
+                spent: state.spent,
+                limit: state.limit,
+                cap: state.cap,
+                text: Spend.headerText(state),
+              },
             },
-          },
-        })
-        .pipe(Effect.as(true), declined)
-      if (granted) yield* raiseOnce(state.scope, root)
-      yield* record(
-        sessionID,
-        {
-          kind: "cap",
-          model: null,
-          outcome: granted ? "raised" : "stopped",
-          text: granted
-            ? `Raised the ${state.scope} cap once: ${Spend.money(state.limit + state.cap)}`
-            : `Stopped at the ${state.scope} cap: ${Spend.headerText(state)}`,
-        },
-        { transcript: "later" },
+          })
+          .pipe(Effect.as(true), declined)
+        // The answer is the user's. Writing it down is accounting: a failure there must not turn "No" into "go on".
+        yield* Effect.gen(function* () {
+          if (granted) yield* raiseOnce(state.scope, root)
+          yield* record(
+            sessionID,
+            {
+              kind: "cap",
+              model: null,
+              outcome: granted ? "raised" : "stopped",
+              text: granted
+                ? `Raised the ${state.scope} cap once: ${Spend.money(state.limit + state.cap)}`
+                : `Stopped at the ${state.scope} cap: ${Spend.headerText(state)}`,
+            },
+            { transcript: "later" },
+          )
+        }).pipe(safely("could not record the cap decision"))
+        return granted
+      }).pipe(
+        // Whatever happens, including the user ending the session with the card open, the window is released and the
+        // calls waiting on this card get an answer (no), so none of them waits for ever.
+        Effect.onExit((exit) =>
+          Effect.suspend(() => {
+            asking.delete(key)
+            return Deferred.succeed(answer, Exit.isSuccess(exit) ? exit.value : false)
+          }),
+        ),
       )
-      yield* Deferred.succeed(answer, granted)
-      asking.delete(key)
-      return granted
     })
 
     yield* gate.guard((request) =>
@@ -249,11 +284,19 @@ export const Plugin = define({
         const session =
           request.sessionID === undefined ? undefined : yield* ctx.session.get({ sessionID: request.sessionID })
         const directory = session ? session.location.directory : ctx.location.directory
-        const { config } = yield* settings(directory)
+        const { config, warnings } = yield* settings(directory)
+        // A file that could not be read means no cap from it; say so once, so it does not pass as "no cap".
+        for (const warning of warnings)
+          if (!warned.has(warning)) {
+            warned.add(warning)
+            yield* Effect.logWarning("molly routing: ignoring a settings file", { warning })
+          }
         if (Object.keys(config.caps).length === 0) return
         const root = request.sessionID === undefined ? undefined : yield* rootOf(request.sessionID)
-        const evaluation = Spend.evaluate(config.caps, yield* windowsFor(root), config.warnAt)
-        const stopped = Spend.stoppedBy(evaluation)
+        const check = Effect.gen(function* () {
+          return Spend.stoppedBy(Spend.evaluate(config.caps, yield* windowsFor(root), config.warnAt))
+        })
+        let stopped = yield* check
         if (!stopped) return
         // Only the user's own main turn may ask. Titles, compactions, reviews, learn and automations stop silently:
         // nobody is there to answer, and a card for background work would only interrupt.
@@ -263,10 +306,15 @@ export const Plugin = define({
           root !== undefined &&
           !isAutomation(request.sessionID)
         if (interactive) {
-          if (yield* capCard(request.sessionID!, root!, stopped)) return
-          return yield* new ModelGate.RefusedError({
-            reason: `Spend cap reached (${Spend.headerText(stopped)}, ${stopped.scope}). Raise the cap in your molly routing settings, or continue tomorrow.`,
-          })
+          // Raising one window can leave another (the day, the month) past its limit: ask for each, until the call may go.
+          for (let round = 0; stopped; round++) {
+            if (round >= Config.SCOPES.length || !(yield* capCard(request.sessionID!, root!, stopped)))
+              return yield* new ModelGate.RefusedError({
+                reason: `Spend cap reached (${Spend.headerText(stopped)}, ${stopped.scope}). Raise the cap in your molly routing settings, or continue tomorrow.`,
+              })
+            stopped = yield* check
+          }
+          return
         }
         const key = `${stopped.scope}:${windowKey(stopped.scope, root)}`
         if (!warned.has(key)) {
@@ -305,7 +353,8 @@ export const Plugin = define({
 
     yield* gate.onUsage((usage) =>
       Effect.sync(() => ledger.append({ kind: "background", cost: usage.cost, model: text(usage.model) })).pipe(
-        Effect.ignore,
+        safely("could not record a model call in the ledger"),
+        Effect.asVoid,
       ),
     )
 
@@ -324,7 +373,7 @@ export const Plugin = define({
             ...(session.model ? { model: text(session.model) } : {}),
           })
           yield* notify(root)
-        }).pipe(Effect.ignore),
+        }).pipe(safely("could not count a session's spend"), Effect.asVoid),
       ),
       Effect.forkScoped({ startImmediately: true }),
     )
@@ -417,10 +466,14 @@ export const Plugin = define({
         const session = yield* ctx.session.get({ sessionID: event.sessionID })
         const { config } = yield* settings(session.location.directory)
         if (event.kind === "primary") {
+          // Nothing to offer without a model, or once it was offered: skip reading the transcript on every step.
+          if (config.escalation.model === undefined || streakOf(event.sessionID).offered) return
           const rounds = yield* judgeRounds(event.sessionID).pipe(Effect.orElseSucceed(() => 0))
           update(event.sessionID, (streak) => Escalation.onJudge(streak, rounds))
           const step = Escalation.decide(streakOf(event.sessionID), config, event.model)
           if (step.action === "none") return
+          // An automation's run has nobody to answer a card; only the user's own `auto` setting may switch it.
+          if (step.action === "ask" && isAutomation(event.sessionID)) return
           const target = yield* escalate(event.sessionID, step, event.model)
           // Only the same provider can change this very request; any other takes effect from the next model call.
           if (target && target.providerID === event.model.providerID) event.model = target
@@ -434,7 +487,7 @@ export const Plugin = define({
         })
         pending.set(`${event.sessionID}:${event.kind}`, decision)
         if (decision.type === "routed") event.model = ref(decision.model)
-      }).pipe(Effect.ignore),
+      }).pipe(safely("could not route a request"), Effect.asVoid),
     )
 
     // The request hooks run once per real request, so a decision is recorded once, even for a title that resolves twice.
@@ -452,7 +505,7 @@ export const Plugin = define({
           outcome: decision.type === "routed" ? "applied" : "skipped",
           text: line,
         })
-      }).pipe(Effect.ignore)
+      }).pipe(safely("could not record a routing decision"), Effect.asVoid)
     yield* ctx.session.hook("title", settled("title"))
     yield* ctx.session.hook("compaction", settled("compaction"))
     yield* ctx.session.hook("generate", settled("generate"))

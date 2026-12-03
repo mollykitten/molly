@@ -88,7 +88,10 @@ const harness = Effect.fnUntraced(function* (input: {
   readonly project?: unknown
   readonly judge?: unknown
   /** Answers every request that is not a review. */
-  readonly respond?: (request: { readonly model: { readonly id: string } }, seen: string[]) => TestLLM.Response | undefined
+  readonly respond?: (
+    request: { readonly model: { readonly id: string } },
+    seen: string[],
+  ) => TestLLM.Response | undefined
 }) {
   const home = mkdtempSync(path.join(os.tmpdir(), "molly-routing-home-"))
   process.env.MOLLY_HOME = home
@@ -100,12 +103,16 @@ const harness = Effect.fnUntraced(function* (input: {
   }
   const dir = yield* tmpdirScoped()
   mkdirSync(path.join(dir.path, ".molly"), { recursive: true })
-  if (input.project !== undefined) writeFileSync(path.join(dir.path, ".molly", "routing.json"), JSON.stringify(input.project))
+  if (input.project !== undefined)
+    writeFileSync(path.join(dir.path, ".molly", "routing.json"), JSON.stringify(input.project))
   writeFileSync(path.join(dir.path, ".molly", "judge.json"), JSON.stringify(input.judge ?? { mode: "off" }))
   const location = Location.Ref.make({ directory: AbsolutePath.make(dir.path) })
   const scope = yield* Effect.scope
   const global = yield* Layer.buildWithScope(tempGlobalLayer, scope)
-  const llmContext = yield* Layer.buildWithScope(TestLLM.testLayer({ fallback: TestLLM.text("fallback", "fallback") }), scope)
+  const llmContext = yield* Layer.buildWithScope(
+    TestLLM.testLayer({ fallback: TestLLM.text("fallback", "fallback") }),
+    scope,
+  )
   const context = yield* Layer.buildWithScope(
     AppNodeBuilder.build(nodes, [
       Database.node.replace(Database.configured({ path: ":memory:" })),
@@ -119,7 +126,8 @@ const harness = Effect.fnUntraced(function* (input: {
   yield* Plugin.awaitActivation.pipe(Effect.provideContext(services))
   yield* Provider.Service.use((providers) =>
     providers.transform((editor) => {
-      for (const id of [router, other]) editor.update(id, (provider) => void (provider.package = "@opencode/ai/providers/openai"))
+      for (const id of [router, other])
+        editor.update(id, (provider) => void (provider.package = "@opencode/ai/providers/openai"))
       for (const [provider, id] of [
         [router, "auto"],
         [router, "cheap"],
@@ -158,16 +166,17 @@ const harness = Effect.fnUntraced(function* (input: {
       readonly id?: string
       readonly permissions?: ReadonlyArray<{ action: string; resource: string; effect: "allow" | "deny" | "ask" }>
     } = {},
-  ) =>
-    {
-      const base = {
-        agent: Agent.ID.make("build"),
-        model: options.model ?? AUTO,
-        ...(options.id ? { id: Session.ID.make(options.id) } : {}),
-        ...(options.permissions ? { permissions: [...options.permissions] } : {}),
-      }
-      return options.parentID ? sessions.create({ ...base, parentID: options.parentID }) : sessions.create({ ...base, location })
+  ) => {
+    const base = {
+      agent: Agent.ID.make("build"),
+      model: options.model ?? AUTO,
+      ...(options.id ? { id: Session.ID.make(options.id) } : {}),
+      ...(options.permissions ? { permissions: [...options.permissions] } : {}),
     }
+    return options.parentID
+      ? sessions.create({ ...base, parentID: options.parentID })
+      : sessions.create({ ...base, location })
+  }
   /** The card the user is looking at, or undefined. */
   const card = (action: string) =>
     permission.list().pipe(Effect.map((list) => list.find((item) => item.action === action)))
@@ -179,11 +188,28 @@ const harness = Effect.fnUntraced(function* (input: {
   /** The session has gone idle after its last message. `wait` can return before a queued prompt has started. */
   const idle = (sessionID: Session.ID) =>
     until(
-      sessions.messages({ sessionID, order: "asc" }).pipe(
-        Effect.map((messages) => (messages.length > 1 && messages.at(-1)?.type === "idle" ? true : undefined)),
-      ),
+      sessions
+        .messages({ sessionID, order: "asc" })
+        .pipe(Effect.map((messages) => (messages.length > 1 && messages.at(-1)?.type === "idle" ? true : undefined))),
     )
-  return { sessions, llm, rpc, permission, gate, models, hooks, available, requests, texts, create, card, answer, prompt, state, idle }
+  return {
+    sessions,
+    llm,
+    rpc,
+    permission,
+    gate,
+    models,
+    hooks,
+    available,
+    requests,
+    texts,
+    create,
+    card,
+    answer,
+    prompt,
+    state,
+    idle,
+  }
 })
 
 describe("routing by request kind", () => {
@@ -194,7 +220,8 @@ describe("routing by request kind", () => {
       const resolve = (kind: "primary" | "title" | "compaction" | "generate") =>
         h.models.resolve(session, h.available, { kind, agent: Agent.ID.make("build") })
       expect(String((yield* resolve("primary")).ref.id)).toBe("auto")
-      for (const kind of ["title", "compaction", "generate"] as const) expect(String((yield* resolve(kind)).ref.id)).toBe("cheap")
+      for (const kind of ["title", "compaction", "generate"] as const)
+        expect(String((yield* resolve(kind)).ref.id)).toBe("cheap")
     }),
   )
 
@@ -202,7 +229,10 @@ describe("routing by request kind", () => {
     Effect.gen(function* () {
       const h = yield* harness({ global: { routes: { compaction: "other/opus" } } })
       const session = yield* h.create()
-      const resolved = yield* h.models.resolve(session, h.available, { kind: "compaction", agent: Agent.ID.make("build") })
+      const resolved = yield* h.models.resolve(session, h.available, {
+        kind: "compaction",
+        agent: Agent.ID.make("build"),
+      })
       expect(String(resolved.ref.id)).toBe("auto")
       // The request hook is what writes the decision, once per real request.
       yield* h.hooks.trigger("session", "compaction", {
@@ -232,7 +262,9 @@ describe("routing by request kind", () => {
       const rows = yield* until(
         h.sessions.messages({ sessionID: session.id, order: "asc" }).pipe(
           Effect.map((messages) => {
-            const found = messages.filter((message) => message.type === "synthetic" && message.metadata?.source === "routing")
+            const found = messages.filter(
+              (message) => message.type === "synthetic" && message.metadata?.source === "routing",
+            )
             return found.length > 0 ? found : undefined
           }),
         ),
@@ -279,7 +311,10 @@ describe("escalation", () => {
       expect(h.requests).toContain("big")
       expect(String((yield* h.sessions.get(child.id)).model?.id)).toBe("big")
       const state = yield* h.state(child.id)
-      expect(state.decisions.find((item) => item.kind === "escalation")).toMatchObject({ outcome: "accepted", model: "router/big" })
+      expect(state.decisions.find((item) => item.kind === "escalation")).toMatchObject({
+        outcome: "accepted",
+        model: "router/big",
+      })
     }),
   )
 
@@ -315,6 +350,18 @@ describe("escalation", () => {
     }),
   )
 
+  e2e.live("an automation run is never asked: nobody is there to answer the card", () =>
+    Effect.gen(function* () {
+      const h = yield* harness({ global: { escalation: { model: "router/big" } }, ...judged })
+      const owner = yield* h.create()
+      const run = yield* h.create({ parentID: owner.id, id: "ses_aut_test_1" })
+      yield* h.sessions.prompt({ sessionID: run.id, text: "do the work" })
+      yield* h.idle(run.id)
+      expect((yield* h.permission.list()).filter((item) => item.action === ESCALATE_ACTION)).toEqual([])
+      expect(h.requests).not.toContain("big")
+    }),
+  )
+
   e2e.live("a project cannot turn auto on", () =>
     Effect.gen(function* () {
       const h = yield* harness({
@@ -341,7 +388,9 @@ describe("spend caps", () => {
       const session = yield* h.create()
       expect((yield* h.state(session.id)).header).toMatchObject({ text: "$0.00 of $1.20", level: "ok" })
       yield* h.prompt(session.id)
-      yield* until(h.state(session.id).pipe(Effect.map((state) => (state.header?.text === "$1.00 of $1.20" ? state : undefined))))
+      yield* until(
+        h.state(session.id).pipe(Effect.map((state) => (state.header?.text === "$1.00 of $1.20" ? state : undefined))),
+      )
       expect((yield* h.state(session.id)).header).toMatchObject({ level: "warn", text: "$1.00 of $1.20" })
       // Below the cap a new turn starts; it ends past it.
       yield* h.prompt(session.id)
@@ -371,7 +420,9 @@ describe("spend caps", () => {
       yield* h.sessions.prompt({ sessionID: session.id, text: "raise" })
       yield* h.answer(CAP_ACTION, "once")
       yield* h.sessions.wait(session.id)
-      const state = yield* until(h.state(session.id).pipe(Effect.map((item) => (item.caps[0]?.spent === 3 ? item : undefined))))
+      const state = yield* until(
+        h.state(session.id).pipe(Effect.map((item) => (item.caps[0]?.spent === 3 ? item : undefined))),
+      )
       expect(state.caps[0]).toMatchObject({ cap: 1.2, limit: 2.4, spent: 3, level: "stop" })
       expect(state.decisions.some((item) => item.outcome === "raised")).toBe(true)
       // The raise is state, not config: the configured cap is untouched, and the stop is back at the new limit.
@@ -381,17 +432,61 @@ describe("spend caps", () => {
     }),
   )
 
+  e2e.live(
+    "ending the session with the card open releases the window: the next turn asks again, it does not hang",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* harness({ global: caps })
+        const session = yield* h.create()
+        yield* h.prompt(session.id)
+        yield* h.prompt(session.id)
+        yield* until(h.state(session.id).pipe(Effect.map((state) => (state.level === "stop" ? state : undefined))))
+        yield* h.sessions.prompt({ sessionID: session.id, text: "first" })
+        yield* until(h.card(CAP_ACTION))
+        yield* h.sessions.interrupt(session.id)
+        yield* until(Effect.map(h.card(CAP_ACTION), (card) => (card === undefined ? true : undefined)))
+        yield* h.sessions.prompt({ sessionID: session.id, text: "second" })
+        yield* h.answer(CAP_ACTION, "reject")
+      }),
+  )
+
+  e2e.live("raising one window asks for the next one that is also past its limit", () =>
+    Effect.gen(function* () {
+      const h = yield* harness({ global: { caps: { session: 1.2, day: 1.5 } } })
+      const session = yield* h.create()
+      yield* h.prompt(session.id)
+      yield* h.prompt(session.id)
+      yield* until(h.state(session.id).pipe(Effect.map((state) => (state.level === "stop" ? state : undefined))))
+      yield* h.sessions.prompt({ sessionID: session.id, text: "both" })
+      const first = yield* until(h.card(CAP_ACTION))
+      expect(first.resources).toEqual(["session"])
+      yield* h.permission.reply({ requestID: first.id, reply: "once" })
+      // The session's window is raised, but the day is past its cap too: it is asked as well, before the call goes.
+      const second = yield* until(
+        h.card(CAP_ACTION).pipe(Effect.map((card) => (card && card.id !== first.id ? card : undefined))),
+      )
+      expect(second.resources).toEqual(["day"])
+      yield* h.permission.reply({ requestID: second.id, reply: "reject" })
+      yield* h.sessions.wait(session.id)
+      expect(h.requests.filter((id) => id === "auto")).toHaveLength(3)
+    }),
+  )
+
   e2e.live("a subagent's spend counts toward its root session's cap", () =>
     Effect.gen(function* () {
       const h = yield* harness({ global: caps })
       const parent = yield* h.create()
       const child = yield* h.create({ parentID: parent.id })
       yield* h.prompt(child.id)
-      const seen = yield* until(h.state(parent.id).pipe(Effect.map((state) => (state.caps[0]?.spent === 1 ? state : undefined))))
+      const seen = yield* until(
+        h.state(parent.id).pipe(Effect.map((state) => (state.caps[0]?.spent === 1 ? state : undefined))),
+      )
       expect(seen.header?.text).toBe("$1.00 of $1.20")
       yield* h.sessions.prompt({ sessionID: parent.id, text: "go" })
       // The parent's own turn plus the child's turn is past the cap, though neither is alone.
-      const stopped = yield* until(h.state(parent.id).pipe(Effect.map((state) => (state.level === "stop" ? state : undefined))))
+      const stopped = yield* until(
+        h.state(parent.id).pipe(Effect.map((state) => (state.level === "stop" ? state : undefined))),
+      )
       expect(stopped.header?.text).toBe("$2.00 of $1.20")
       // Another step of the same run is a new call past the cap, so the user is asked.
       yield* h.answer(CAP_ACTION, "reject")
@@ -408,7 +503,9 @@ describe("spend caps", () => {
       expect(refused).toBeInstanceOf(ModelGate.RefusedError)
       expect(refused.message).toContain("background work is stopped")
       // A title or a compaction of the session stops the same way, and an automation's run too.
-      const title = yield* h.models.resolve(session, h.available, { kind: "title", agent: Agent.ID.make("title") }).pipe(Effect.flip)
+      const title = yield* h.models
+        .resolve(session, h.available, { kind: "title", agent: Agent.ID.make("title") })
+        .pipe(Effect.flip)
       expect(title).toBeInstanceOf(ModelGate.RefusedError)
       const run = yield* h.create({ parentID: session.id, id: "ses_aut_test_1" })
       const before = h.requests.length
@@ -423,7 +520,9 @@ describe("spend caps", () => {
       const h = yield* harness({ global: { caps: { day: 1 } } })
       const session = yield* h.create()
       yield* h.gate.report({ model: AUTO, cost: 0.9, tokens: { input: 10, output: 1 } })
-      const state = yield* until(h.state(session.id).pipe(Effect.map((item) => (item.backgroundToday > 0 ? item : undefined))))
+      const state = yield* until(
+        h.state(session.id).pipe(Effect.map((item) => (item.backgroundToday > 0 ? item : undefined))),
+      )
       expect(state.caps[0]).toMatchObject({ scope: "day", spent: 0.9, level: "warn" })
       expect(state.backgroundToday).toBeCloseTo(0.9)
     }),

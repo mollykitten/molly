@@ -36,7 +36,9 @@ export interface Usage {
 
 export interface Interface {
   /** Registers a check run before every model call. The first to fail refuses it. Removed with the scope. */
-  readonly guard: (check: (request: Request) => Effect.Effect<void, RefusedError>) => Effect.Effect<void, never, Scope.Scope>
+  readonly guard: (
+    check: (request: Request) => Effect.Effect<void, RefusedError>,
+  ) => Effect.Effect<void, never, Scope.Scope>
   /** Registers a listener for the usage of calls that belong to no session. Removed with the scope. */
   readonly onUsage: (listener: (usage: Usage) => Effect.Effect<void>) => Effect.Effect<void, never, Scope.Scope>
   readonly check: (request: Request) => Effect.Effect<void, RefusedError>
@@ -51,13 +53,22 @@ export const layer = Layer.sync(Service, () => {
   const register = <T>(set: Set<T>, item: T) =>
     Effect.gen(function* () {
       set.add(item)
-      yield* Scope.addFinalizer(yield* Scope.Scope, Effect.sync(() => set.delete(item)))
+      yield* Scope.addFinalizer(
+        yield* Scope.Scope,
+        Effect.sync(() => set.delete(item)),
+      )
     })
   return Service.of({
     guard: (check) => register(checks, check),
     onUsage: (listener) => register(listeners, listener),
     check: (request) => Effect.forEach([...checks], (check) => check(request), { discard: true }),
-    report: (usage) => Effect.forEach([...listeners], (listener) => listener(usage), { discard: true }),
+    // A listener only records: its failure (a full disk) must not break the call that already happened and was paid for.
+    report: (usage) =>
+      Effect.forEach(
+        [...listeners],
+        (listener) => Effect.suspend(() => listener(usage)).pipe(Effect.catchCause(() => Effect.void)),
+        { discard: true },
+      ),
   })
 })
 
@@ -71,4 +82,6 @@ const open: Interface = {
 }
 
 /** The gate when the graph has one, else one that allows everything: a bare layer in a test or an embedding works. */
-export const optional = Effect.serviceOption(Service).pipe(Effect.map((gate) => (gate._tag === "Some" ? gate.value : open)))
+export const optional = Effect.serviceOption(Service).pipe(
+  Effect.map((gate) => (gate._tag === "Some" ? gate.value : open)),
+)

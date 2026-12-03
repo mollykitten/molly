@@ -85,6 +85,7 @@ Nothing changes while the card is open. "Switch" switches the session's model. T
 - **Session**: the cost of the session and everything under it (subagents, automation runs), from the usage the session already records (`session.usage.updated`). A session that began before the ledger did is counted from the moment the ledger first saw it.
 - **Day and month**: the same, for every session, plus model calls that belong to no session and are recorded nowhere else: the judge's review, learn reviews, other plugins' `generate.text`. Their usage comes from the provider's reply (or the catalog price) through the gate. A day is your local calendar day.
 - Not counted yet: image and video generation, and a turn in flight (a step that starts under the cap may end over it).
+- Failures of the accounting itself (a full disk, an unwritable `$MOLLY_HOME`) are logged and never change what a request does; a "No" on a card is never turned into a "go on" by such a failure.
 
 The ledger is `$MOLLY_HOME/routing/ledger.jsonl`, append-only so several servers sharing one home never overwrite each other; each reader keeps its own totals and reads only new bytes.
 
@@ -92,7 +93,7 @@ The ledger is `$MOLLY_HOME/routing/ledger.jsonl`, append-only so several servers
 
 - **80%**: the header cost turns amber and reads "$1.00 of $1.20". Several caps: the header shows the one that is stopped, else the one closest to its limit, else the session's ("today" or "this month" is appended for the other two).
 - **100%**: new model calls in that scope are refused before they leave (`ModelGate`, checked for every session request, subagents included, and for `Generate.text`).
-  - Your main turn, or a subagent's under it, raises a card: **Spend cap reached** `$2.03 of $2 this session` — [ Stop ] [ Raise the cap once ]. Stop is the filled default. "Raise the cap once" adds one more cap's worth for that window (this session, today, this month); reaching the new limit asks again. Parallel subagents hitting the same cap share one card.
+  - Your main turn, or a subagent's under it, raises a card: **Spend cap reached** `$2.03 of $2 this session` — [ Stop ] [ Raise the cap once ]. Stop is the filled default. "Raise the cap once" adds one more cap's worth for that window (this session, today, this month); reaching the new limit asks again. Parallel subagents hitting the same cap share one card, and ending the session with the card open releases the window. Raising one window can leave another past its limit (the day, the month): each is asked in turn before the call goes.
   - Titles, compactions, the judge, learn reviews and automation runs **stop silently**: no card, one warning in the log, one line in the Team section. The judge treats a refused review like an unreachable reviewer ("not independently verified"), so work is never accepted unchecked.
 - The card is asked even when your permission rules allow everything, and it is denied when nobody is present to answer (an unattended run).
 - A refused call fails with the message "Spend cap reached (…). Raise the cap in your molly routing settings, or continue tomorrow." (`session error type: spend.cap`).
@@ -134,6 +135,11 @@ The links are private and expire in 30 days. Not checked in the app: the escalat
 - The Quiet inspector's short Team list is unchanged; Routing and Spend are in the Team tab that its Details link opens.
 - Strings are English only (RU arrives through i18n with the rest).
 - Image and video tools are not behind the gate.
+- The first turn of a session that began before the ledger did is not counted (its first usage event already includes that turn). Later turns are.
+- The judge's and learn's spend counts toward the day and month, not toward a session's cap: those calls name no session.
+- The header of a session refreshes when that session's own cost moves; a day or month amount that grew in another session shows at the next change here.
+- A settings file must be a regular file under 64 KB; anything else (a link to a pipe, a huge file) reads as "no file", with a warning in the log.
+- With the user's `auto` off, an automation run is never asked to switch models (nobody is there to answer); it stays on its model.
 - Escalation across providers lags one model call (above).
 - A decline is counted as a failed tool call (above).
 - After Stop the session shows no message of its own: the refusal is a session error (`spend.cap`) that this renderer does not draw, and the "Stopped at the cap" row is written without waking the session, so it reaches the transcript with the next turn. A transcript row that neither wakes the model nor waits for a turn needs a message type that does not exist yet.
