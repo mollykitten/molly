@@ -6,7 +6,20 @@ import path from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 import { Home } from "./home.js"
 
-export type Action = "create" | "patch" | "delete" | "rollback" | "restore" | "snapshot" | "scan-reject" | "applied"
+export type Action =
+  | "create"
+  | "patch"
+  | "delete"
+  | "rollback"
+  | "restore"
+  | "snapshot"
+  | "scan-reject"
+  | "applied"
+  // A flag change touches no file: the entry has no target and the skill's name in `note`.
+  | "pin"
+  | "unpin"
+  | "lock"
+  | "unlock"
 export type Actor = "user" | "review" | "agent" | "system"
 
 export type Entry = {
@@ -29,7 +42,7 @@ export type Entry = {
 /** A refusal with a stable code, so callers can tell a locked skill from a stale candidate. */
 export class Refusal extends Error {
   constructor(
-    readonly code: "locked" | "pinned" | "stale" | "exists" | "missing" | "unknown-entry" | "unknown-snapshot",
+    readonly code: "locked" | "pinned" | "stale" | "exists" | "missing" | "unknown-entry" | "unknown-snapshot" | "rejected",
     message: string,
   ) {
     super(message)
@@ -155,8 +168,11 @@ export async function append(home: Home.Info, fields: Omit<Entry, "id" | "ts">):
 
 export type Change = {
   readonly target: string
-  /** The new file text, or null to delete the file. */
-  readonly content: string | null
+  /**
+   * The new file text, or null to delete the file. A function is called under the lock with the file's current text, so a
+   * change built from the file (add one fact to a list) cannot be based on a stale copy; it may throw a `Refusal`.
+   */
+  readonly content: string | null | ((current: string | null) => string | null | Promise<string | null>)
   readonly actor: Actor
   readonly action: Action
   readonly candidate?: string
@@ -182,12 +198,17 @@ async function materialize(home: Home.Info, target: string, content: string | nu
  * leaves a record that `recover` rolls forward. Callers hold the tree lock.
  */
 export async function record(home: Home.Info, change: Change): Promise<Entry> {
+  return (await recordWith(home, change)).entry
+}
+
+async function recordWith(home: Home.Info, change: Change): Promise<{ entry: Entry; content: string | null }> {
   const current = await fileHash(home, change.target)
   const refusal = await change.guard?.(current.text ?? null)
   if (refusal) throw refusal
+  const content = typeof change.content === "function" ? await change.content(current.text ?? null) : change.content
   if (current.text !== undefined) await putBlob(home, current.text)
-  const after = change.content === null ? null : await putBlob(home, change.content)
-  return append(home, {
+  const after = content === null ? null : await putBlob(home, content)
+  const entry = await append(home, {
     actor: change.actor,
     action: change.action,
     target: change.target,
@@ -197,6 +218,7 @@ export async function record(home: Home.Info, change: Change): Promise<Entry> {
     rollbackOf: change.rollbackOf,
     note: change.note,
   })
+  return { entry, content }
 }
 
 /**
@@ -205,8 +227,8 @@ export async function record(home: Home.Info, change: Change): Promise<Entry> {
  */
 export function write(home: Home.Info, change: Change): Promise<Entry> {
   return withLock(home, async () => {
-    const entry = await record(home, change)
-    await materialize(home, change.target, change.content)
+    const { entry, content } = await recordWith(home, change)
+    await materialize(home, change.target, content)
     // The file is in place: from here on a mismatch is someone's edit, not a write that crashed half way.
     await append(home, { actor: "system", action: "applied", target: "", before: null, after: null, note: entry.id })
     return entry

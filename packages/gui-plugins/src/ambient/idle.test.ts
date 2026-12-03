@@ -4,30 +4,33 @@ import { watchAway } from "./idle"
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-type State = { focused: boolean; disposers: Array<() => void> }
+// Test-only state, reset in afterEach: the module-state rule is for plugin code that outlives a window.
+// ast-grep-ignore: gui-plugin-no-module-state
+let focused = true
 
-const state: State = { focused: true, disposers: [] }
+// ast-grep-ignore: gui-plugin-no-module-state
+let disposers: Array<() => void> = []
 
 const start = (delay = 20) => {
   const calls: string[] = []
 
-  state.disposers.push(watchAway({ delay, pause: () => calls.push("pause"), resume: () => calls.push("resume") }))
+  disposers.push(watchAway({ delay, pause: () => calls.push("pause"), resume: () => calls.push("resume") }))
 
   return calls
 }
 
 const setFocus = (next: boolean) => {
-  state.focused = next
+  focused = next
 
   window.dispatchEvent(new Event(next ? "focus" : "blur"))
 }
 
-document.hasFocus = () => state.focused
+document.hasFocus = () => focused
 
 afterEach(() => {
-  for (const dispose of state.disposers) dispose()
-  state.disposers = []
-  state.focused = true
+  for (const dispose of disposers) dispose()
+  disposers = []
+  focused = true
 })
 
 test("the live background is on by default", () => {

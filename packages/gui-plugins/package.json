@@ -11,7 +11,10 @@
     "./schemes": "./src/schemes.ts",
     "./terminal": "./src/terminal/index.ts",
     "./debug/options": "./src/debug/options.ts",
-    "./inspector/quiet": "./src/inspector/quiet/index.ts"
+    "./inspector/quiet": "./src/inspector/quiet/index.ts",
+    "./memory/quiet": "./src/memory/quiet/index.ts",
+    "./memory/quiet/strings": "./src/memory/quiet/strings.ts",
+    "./memory/quiet/testing": "./src/memory/quiet/testing.ts"
   },
   "scripts": {
     "typecheck": "bun check --no-script -b",

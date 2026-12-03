@@ -97,7 +97,7 @@ describe("damaged files", () => {
       await expect(Engine.config(home)).rejects.toThrow("config.json")
     }
     await write({ enabled: true, disabledDirectories: ["/ok/", "~/private"] })
-    expect(await Engine.config(home)).toEqual({ enabled: true, disabledDirectories: ["/ok", `${homedir()}/private`] })
+    expect(await Engine.config(home)).toMatchObject({ enabled: true, disabledDirectories: ["/ok", `${homedir()}/private`] })
   })
 })
 
@@ -422,14 +422,14 @@ describe("budget and config", () => {
 
   test("learning can be switched off globally or per project directory", async () => {
     const home = await setup()
-    expect(await Engine.config(home)).toEqual({ enabled: true, disabledDirectories: [] })
+    expect(await Engine.config(home)).toMatchObject({ enabled: true, auto: true, disabledDirectories: [], factInterval: 10, skillInterval: 10 })
     await Bun.write(`${home.root}/config.json`, JSON.stringify({ disabledDirectories: ["/work/private"] }))
     const settings = await Engine.config(home)
     expect(Engine.learnable(settings, "/work/open")).toBe(true)
     expect(Engine.learnable(settings, "/work/private")).toBe(false)
     expect(Engine.learnable(settings, "/work/private/sub")).toBe(false)
     expect(Engine.learnable(settings, "/work/private-other")).toBe(true)
-    expect(Engine.learnable({ enabled: false, disabledDirectories: [] }, "/work/open")).toBe(false)
+    expect(Engine.learnable({ ...settings, enabled: false }, "/work/open")).toBe(false)
   })
 })
 

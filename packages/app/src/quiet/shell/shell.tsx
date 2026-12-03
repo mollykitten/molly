@@ -1,10 +1,12 @@
 import { For, Match, Show, Switch, type JSX } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import {
+  CalendarIcon,
   ChatIcon,
   CircleCheckIcon,
   CircleIcon,
   GearIcon,
+  InboxIcon,
   InspectorIcon,
   MemoryIcon,
   PlusIcon,
@@ -14,12 +16,16 @@ import {
   noNavActions,
   type QuietNav,
   type QuietNavActions,
+  type QuietRailKey,
   type QuietScreen,
   type QuietSettingsPage,
   type QuietTopbarModel,
 } from "./model"
 import "./tokens.css"
 import "./shell.css"
+
+/** The key each rail button is tagged with for the fidelity suite. */
+const RAIL_KEYS = { new: "railNew", sessions: undefined, memory: "railMemory", inbox: "railInbox", automations: "railAutomations" } as const
 
 /** The member of a discriminated union that has the given `type`, or nothing, for a `<Match when>`. */
 function narrow<T extends { type: string }, K extends T["type"]>(value: T, type: K): Extract<T, { type: K }> | undefined {
@@ -114,6 +120,20 @@ function QuietTopbar(props: {
               </div>
               <Show when={!model().suffix}>
                 <span aria-hidden="true" class="q-topbar-end" />
+              </Show>
+            </>
+          )}
+        </Match>
+        <Match when={narrow(props.model, "page")}>
+          {(model) => (
+            <>
+              <div class="q-topbar-title" data-quiet="headerTitle">
+                {model().title} <span class="q-muted">· {model().suffix}</span>
+              </div>
+              <Show when={model().note}>
+                <span class="q-topbar-note" data-quiet="headerStatus">
+                  {model().note}
+                </span>
               </Show>
             </>
           )}
@@ -274,13 +294,18 @@ function QuietNavigation(props: { nav: QuietNav; actions: QuietNavActions; scree
       </Match>
       <Match when={narrow(props.nav, "rail")}>
         {(rail) => {
-          const button = (key: "new" | "sessions" | "memory", label: string, icon: JSX.Element) => (
+          const button = (key: QuietRailKey, label: string, icon: JSX.Element) => (
             <button
               type="button"
               class="q-rail-button"
-              classList={{ "q-rail-button--on": (rail().active ?? "new") === key }}
+              classList={{
+                "q-rail-button--on": !rail().full && (rail().active ?? "new") === key,
+                "q-rail-button--base": !!rail().full && key === "new",
+                "q-rail-button--current": !!rail().full && rail().active === key,
+              }}
               aria-label={label}
-              data-quiet={key === "new" ? "railNew" : undefined}
+              aria-current={rail().full && rail().active === key ? "page" : undefined}
+              data-quiet={RAIL_KEYS[key]}
               onClick={() => props.actions.rail(key)}
             >
               {icon}
@@ -289,9 +314,13 @@ function QuietNavigation(props: { nav: QuietNav; actions: QuietNavActions; scree
 
           return (
             <nav class="q-nav q-nav--rail" aria-label={language.t("quiet.rail.label")} data-quiet="rail">
-              {button("new", language.t("quiet.rail.newSession"), <PlusIcon size={17} />)}
+              {button("new", language.t("quiet.rail.newSession"), <PlusIcon size={rail().full ? 18 : 17} width={rail().full ? 1.7 : undefined} />)}
               {button("sessions", language.t("quiet.rail.sessions"), <ChatIcon size={18} />)}
               {button("memory", language.t("quiet.rail.memory"), <MemoryIcon size={18} />)}
+              <Show when={rail().full}>
+                {button("inbox", language.t("quiet.rail.inbox"), <InboxIcon size={18} />)}
+                {button("automations", language.t("quiet.rail.automations"), <CalendarIcon size={18} />)}
+              </Show>
               <button
                 type="button"
                 class="q-rail-button q-rail-button--settings"

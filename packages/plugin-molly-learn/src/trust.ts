@@ -198,3 +198,11 @@ function inSource(source: string, value: string) {
   ]
   return forms.some((form) => source.includes(form))
 }
+
+/**
+ * A message the user typed, as opposed to one an automation delivered (it embeds its trigger's data), a synthetic or
+ * system message, or tool output. Only these can ground a fact about the user or count as a turn of theirs.
+ */
+export function typed(message: SessionMessage.Info): message is SessionMessage.Info & { type: "user" } {
+  return message.type === "user" && !(message.metadata && "automation" in message.metadata)
+}

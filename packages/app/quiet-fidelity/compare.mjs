@@ -25,6 +25,7 @@ const states = {
   appearance: "quiet-appearance--appearance",
   safety: "quiet-settings--safety",
   bench: "quiet-settings--bench",
+  memory: "quiet-memory--memory",
 }
 
 mkdirSync(join(here, "out", "app"), { recursive: true })

@@ -1,4 +1,4 @@
-import { createContext, createEffect, createSignal, onCleanup, useContext, type Accessor } from "solid-js"
+import { createContext, createEffect, createSignal, onCleanup, useContext, type Accessor, type JSX } from "solid-js"
 import type { QuietNav, QuietScreen, QuietSettingsPage, QuietTopbarModel } from "./model"
 
 /**
@@ -8,11 +8,14 @@ import type { QuietNav, QuietScreen, QuietSettingsPage, QuietTopbarModel } from 
 export type QuietLayout = {
   screen: Accessor<QuietScreen | undefined>
   topbar: Accessor<QuietTopbarModel | undefined>
+  /** What the page puts to the right of its column (the Memory screen's history). */
+  aside: Accessor<JSX.Element | undefined>
   /** The settings page, and the settings navigation, while the settings screen is up. */
   page: Accessor<QuietSettingsPage | undefined>
   nav: Accessor<QuietNav | undefined>
   setScreen: (screen: QuietScreen | undefined) => void
   setTopbar: (model: QuietTopbarModel | undefined) => void
+  setAside: (aside: JSX.Element | undefined) => void
   setPage: (page: QuietSettingsPage | undefined) => void
   setNav: (nav: QuietNav | undefined) => void
 }
@@ -22,16 +25,20 @@ export const QuietLayoutContext = createContext<QuietLayout>()
 export function createQuietLayout(): QuietLayout {
   const [screen, setScreen] = createSignal<QuietScreen>()
   const [topbar, setTopbar] = createSignal<QuietTopbarModel>()
+  const [aside, setAside] = createSignal<JSX.Element>()
+
   const [page, setPage] = createSignal<QuietSettingsPage>()
   const [nav, setNav] = createSignal<QuietNav>()
 
   return {
     screen,
     topbar,
+    aside,
     page,
     nav,
     setScreen,
     setTopbar: (model) => setTopbar(() => model),
+    setAside: (next) => setAside(() => next),
     setPage,
     setNav: (next) => setNav(() => next),
   }
@@ -54,6 +61,14 @@ export function useQuietScreen(screen: Accessor<QuietScreen | undefined>) {
 
   createEffect(() => layout?.setScreen(screen()))
   onCleanup(() => layout?.setScreen(undefined))
+}
+
+/** Publishes the page's aside for as long as it is mounted. */
+export function useQuietAside(aside: Accessor<JSX.Element | undefined>) {
+  const layout = useQuietLayout()
+
+  createEffect(() => layout?.setAside(aside()))
+  onCleanup(() => layout?.setAside(undefined))
 }
 
 /** Publishes the settings screen's page and navigation for as long as it is mounted. */

@@ -3,7 +3,9 @@ export * as MollyPromptPlugin from "./prompt.js"
 import { define } from "@opencode/plugin/effect/plugin"
 import type { SessionHooks } from "@opencode/plugin/effect/session"
 import { Effect } from "effect"
+import { Agent } from "../../agent.js"
 import { SessionSystemPrompt } from "../../session/system-prompt.js"
+import { PROMPT_EXPLORE } from "../agent.js"
 
 import BASE from "./prompts/base.md" with { type: "text" }
 import COMPACTION from "./prompts/compaction.md" with { type: "text" }
@@ -12,9 +14,11 @@ import TOOLS from "./prompts/tools.md" with { type: "text" }
 /**
  * molly's own prompts, built in (the texts are `prompts/*.md`, written from a behavior spec without the originals):
  *
- * - `base.md` replaces the stock base prompt of every agent that has no `system` of its own. molly's role agents (the
- *   `molly` brain, scout, implementer, ...) set `instructions`, not `system`, so they get this base and their role text
- *   is appended after it; an agent from a user's config or agent file with its own `system` keeps it.
+ * - `base.md` replaces the stock base prompt of every agent that has no `system` of its own: `build`, `general`, `plan`
+ *   and molly's role agents (the `molly` brain, scout, implementer, ...). Those set `instructions`, not `system`, so
+ *   they get this base and their role text is appended after it. Upstream's `explore` ships its text as a `system`, so
+ *   `Explore` (below) moves it to `instructions`; an agent from a user's config or agent file with its own `system`
+ *   keeps it, and so do the hidden utility agents (title, summary), whose output format is their whole job.
  * - `tools.md` replaces the description of every tool that has a `## <tool name>` section.
  * - `compaction.md` replaces the compaction prompt.
  *
@@ -98,5 +102,26 @@ export const Plugin = define({
         event.system[0] = { ...system, text: COMPACTION.trimEnd() }
       }),
     )
+  }),
+})
+
+/**
+ * Upstream's `explore` agent carries its read-only text as a `system`, which would replace `base.md`. Here that text
+ * becomes the agent's `instructions`, so it sits after the base like every role's does. Registered after the config
+ * agent plugin: a `system` the user set for `explore` differs from the stock text, so it is left alone, and the user
+ * keeps full control of that agent.
+ */
+export const Explore = define({
+  id: "molly.prompt.explore",
+  effect: Effect.fn("MollyPromptExplore")(function* (ctx) {
+    yield* ctx.agent.transform((editor) => {
+      if (!enabled(process.env)) return
+      const explore = editor.get(Agent.ID.make("explore"))
+      if (explore?.system !== PROMPT_EXPLORE || explore.instructions !== undefined) return
+      editor.update(explore.id, (agent) => {
+        agent.instructions = PROMPT_EXPLORE
+        delete agent.system
+      })
+    })
   }),
 })

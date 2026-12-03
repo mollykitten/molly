@@ -54,7 +54,11 @@ export function absolute(home: Info, target: string): string {
   return file
 }
 
+/** Facts the user approved: `memory/user.md`, `memory/environment.md` and `memory/projects/<slug>/notes.md`. */
+export const memory = (home: Info) => path.join(home.root, "memory")
+
 export const SKILL_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/
+export const PROJECT_SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/
 export const CANDIDATE_ID = /^c_[a-z0-9]+$/
 export const ENTRY_ID = /^l_[a-z0-9]+$/
 
