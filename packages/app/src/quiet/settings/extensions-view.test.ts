@@ -1,0 +1,143 @@
+import { describe, expect, test } from "bun:test"
+import type { MollyExtensions } from "@opencode/schema/molly-extensions"
+import { formReady, mcpLines, pluginLines, serverInput, skillGroups, splitArgs, type ServerPlugin } from "./extensions-view"
+
+const row = (fields: Partial<MollyExtensions.McpRow> & { name: string }): MollyExtensions.McpRow => ({
+  state: "connected",
+  transport: "stdio",
+  target: "node server.js",
+  headerNames: [],
+  envNames: [],
+  scope: "global",
+  tools: [],
+  switchedOff: false,
+  editable: false,
+  ...fields,
+})
+
+describe("mcpLines", () => {
+  test("a connected server is on, can restart and has no sign-in", () => {
+    const [line] = mcpLines([row({ name: "fs", tools: [{ name: "read" }, { name: "write" }] })])
+
+    expect(line).toMatchObject({ enabled: true, canRestart: true, canSignIn: false, toolCount: 2 })
+  })
+
+  test("a server that needs a sign-in offers it, and cannot restart", () => {
+    expect(mcpLines([row({ name: "a", state: "needs_auth", error: "sign in" })])[0]).toMatchObject({
+      canSignIn: true,
+      canRestart: false,
+      enabled: true,
+    })
+  })
+
+  test("a disabled server and one waiting for approval are off", () => {
+    const lines = mcpLines([row({ name: "a", state: "disabled" }), row({ name: "b", state: "waiting", scope: "project" })])
+
+    expect(lines.map((line) => line.enabled)).toEqual([false, false])
+    expect(lines.map((line) => line.canRestart)).toEqual([false, false])
+  })
+
+  test("a failed server can restart, and keeps its error", () => {
+    expect(mcpLines([row({ name: "a", state: "failed", error: "spawn ENOENT" })])[0]).toMatchObject({
+      canRestart: true,
+      error: "spawn ENOENT",
+    })
+  })
+})
+
+describe("pluginLines", () => {
+  const plugin = (id: string | undefined, source: ServerPlugin["source"], state: ServerPlugin["state"] = { status: "active" }): ServerPlugin => ({
+    id,
+    source,
+    state,
+  })
+
+  test("lists the plugins the server runs, then the ones switched off that it no longer lists", () => {
+    const lines = pluginLines(
+      [plugin("opencode.sandbox", { type: "builtin" }), plugin("acme", { type: "package", target: "@acme/molly" })],
+      ["gone"],
+      ["opencode.sandbox"],
+    )
+
+    expect(lines.map((line) => [line.id, line.state, line.locked, line.target])).toEqual([
+      ["acme", "active", false, "@acme/molly"],
+      ["gone", "off", false, undefined],
+      ["opencode.sandbox", "active", true, undefined],
+    ])
+  })
+
+  test("a failed plugin keeps its error, and one with no id cannot be named", () => {
+    const lines = pluginLines(
+      [plugin("bad", { type: "local", path: "/p/bad.ts" }, { status: "failed", error: "boom" }), plugin(undefined, { type: "sdk" })],
+      [],
+      [],
+    )
+
+    expect(lines).toEqual([{ id: "bad", source: "local", target: "/p/bad.ts", state: "failed", error: "boom", locked: false }])
+  })
+
+  test("a plugin switched off but still running (until the restart) is shown as off", () => {
+    expect(pluginLines([plugin("acme", { type: "package", target: "acme" })], ["acme"], [])[0]?.state).toBe("off")
+  })
+})
+
+describe("skillGroups", () => {
+  const skill = (id: string, scope: MollyExtensions.SkillScope, description?: string): MollyExtensions.SkillRow => ({
+    id,
+    name: id,
+    ...(description ? { description } : {}),
+    scope,
+    path: `~/${id}/SKILL.md`,
+    enabled: true,
+    wins: true,
+  })
+
+  test("project skills come first, then global, built in and remote; empty groups are left out", () => {
+    const groups = skillGroups([skill("a", "global"), skill("b", "project"), skill("c", "builtin")])
+
+    expect(groups.map((group) => group.scope)).toEqual(["project", "global", "builtin"])
+  })
+
+  test("a query matches the id, the name and the description, ignoring case", () => {
+    const rows = [skill("deploy", "global", "Ship it to staging"), skill("review", "global", "Read a diff")]
+
+    expect(skillGroups(rows, "STAGING")[0]?.skills.map((item) => item.id)).toEqual(["deploy"])
+    expect(skillGroups(rows, "zzz")).toEqual([])
+  })
+})
+
+describe("the add form", () => {
+  test("a command line becomes a command, its arguments and the environment; empty names are dropped", () => {
+    expect(
+      serverInput({
+        type: "stdio",
+        name: "fs",
+        command: " npx ",
+        args: `-y "my pkg" --flag=x`,
+        env: [
+          { key: "TOKEN", value: "s3cret" },
+          { key: " ", value: "ignored" },
+        ],
+      }),
+    ).toEqual({ type: "stdio", command: "npx", args: ["-y", "my pkg", "--flag=x"], env: { TOKEN: "s3cret" } })
+  })
+
+  test("a URL server sends its headers", () => {
+    expect(
+      serverInput({ type: "http", name: "x", url: " https://a.test/mcp ", headers: [{ key: "Authorization", value: "Bearer t" }] }),
+    ).toEqual({ type: "http", url: "https://a.test/mcp", headers: { Authorization: "Bearer t" } })
+  })
+
+  test("splitArgs keeps quoted words together", () => {
+    expect(splitArgs(`a "b c" 'd e' f`)).toEqual(["a", "b c", "d e", "f"])
+    expect(splitArgs("")).toEqual([])
+  })
+
+  test("Save needs a name and a command or an address", () => {
+    expect(formReady({ type: "stdio", name: "", command: "x", args: "", env: [] })).toBe(false)
+    expect(formReady({ type: "stdio", name: "a", command: " ", args: "", env: [] })).toBe(false)
+    expect(formReady({ type: "stdio", name: "a", command: "x", args: "", env: [] })).toBe(true)
+    expect(formReady({ type: "http", name: "a", url: "", headers: [] })).toBe(false)
+    expect(formReady({ type: "http", name: "a", url: "https://a.test", headers: [] })).toBe(true)
+  })
+})

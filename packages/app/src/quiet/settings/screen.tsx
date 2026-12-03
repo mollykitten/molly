@@ -9,6 +9,7 @@ import { createBenchData, createSafetyData } from "./data"
 import { QuietInterfaceSection } from "./interface"
 import { AboutPage } from "./about-page"
 import { ModelsPage } from "./models-page"
+import { ExtensionsPage } from "./extensions-page"
 import { ProvidersPage } from "./providers-page"
 import { ShortcutsPage } from "./shortcuts-page"
 import { quietSettingsNav, quietSettingsPage } from "./pages"
@@ -74,6 +75,9 @@ export function QuietSettingsScreen() {
       </Match>
       <Match when={page() === "providers"}>
         <ProvidersPage />
+      </Match>
+      <Match when={page() === "extensions"}>
+        <ExtensionsPage />
       </Match>
       <Match when={page() === "shortcuts"}>
         <ShortcutsPage />
