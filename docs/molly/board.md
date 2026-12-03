@@ -47,9 +47,9 @@ Rows come from the engine (`experimental.automation.list`), restyled. Only what 
 - The rail has no unread badge, as in 14; the count is in the inbox heading.
 - The fixtures that the fidelity suite measures hold the artboards' content, including the inbox that shows no waiting items; on real data waiting items come first.
 
-## Upstream UI these screens replace (for the cleanup branch)
+## Upstream UI these screens replace (done in the cleanup branch, see `ui-cleanup.md`)
 
-Nothing is deleted here. Safe to remove once this and the other Quiet branches have merged, in this order of confidence:
+Nothing was deleted in the board branch. Safe to remove once this and the other Quiet branches have merged, in this order of confidence:
 
 - `packages/app/src/automations/view.tsx`, `automations.css`, `code-block.tsx`, and `UpstreamAutomationsScreen` in `automations/route.tsx` (no longer routed). Keep `model.ts` (the controller the Quiet screen and the board use), `source.ts` and `format.ts`.
 - The upstream chrome behind `/automations`: `Titlebar` and the vertical tabs sidebar are no longer shown on that route (the Quiet shell has been mounted for it unconditionally); `shell/shell.tsx` keeps the titlebar mounted out of sight for its tab state.

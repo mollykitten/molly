@@ -248,7 +248,7 @@ sample content: `quiet/shell.lab.tsx`, `gui-plugins/src/ambient/appearance.lab.t
 running desktop app. Windows are 1440 wide; 06, 07 and 09 are taller than 900 and scroll as documents on the canvas, so
 they are measured in a window as tall as the artboard's document (1080, 1105, 997).
 
-**Upstream switch points** (all gated on `useQuietActive()`: the Quiet theme and a window wider than 767px):
+**Upstream switch points** (they were gated on `useQuietActive()`; the gate and the upstream branches are gone, see `ui-cleanup.md`):
 
 | File | Change |
 | --- | --- |
