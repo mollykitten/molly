@@ -55,6 +55,75 @@ const open = async (id, theme = "dark") => {
   expect((await page.locator('[data-quiet="approval"] .q-approval-command').innerText()).includes("npm publish"), "real request: the command is on the approval card")
 }
 
+{
+  const page = await open("quiet-memory--memory")
+  const rail = await page.locator('nav[aria-label="Navigation"] button').evaluateAll((buttons) => buttons.map((b) => b.getAttribute("aria-label")))
+  expect(rail.join("|") === "New session|Sessions|Memory|Inbox|Automations", `10: the rail has the mockup's five buttons (${rail.join("|")})`)
+  expect((await page.locator('nav button[aria-current="page"]').getAttribute("aria-label")) === "Memory", "10: Memory is the current page in the rail")
+  expect((await page.locator('[role="group"] button[aria-pressed="true"]').innerText()) === "Skills", "10: the Skills tab is pressed")
+  expect((await page.locator("article").count()) === 2, "10: two waiting cards")
+  expect((await page.locator('[data-quiet^="skillRow"]').count()) === 5, "10: five skill rows")
+  expect((await page.locator('[data-quiet^="historyRow"]').count()) === 5, "10: five history rows")
+  await page.keyboard.press("Tab")
+  const focused = await page.evaluate(() => document.activeElement?.tagName)
+  expect(focused === "BUTTON" || focused === "A", "10: Tab reaches a button or a link")
+}
+
+{
+  const page = await open("quiet-memory--live")
+  const calls = () => page.evaluate(() => window.__memoryCalls.map(([name]) => name).join(","))
+  const count = (selector) => page.locator(selector).count()
+  expect((await count("article")) === 2, "10 live: the learner's two waiting candidates are cards")
+  expect((await count('[data-quiet^="skillRow"]')) === 4, "10 live: four skills, one rolled back")
+  expect(!(await page.locator("main").innerText()).includes("fewer tokens"), "10 live: no token saving is invented")
+
+  // Edit on a card is a textarea that survives a change event and saves without approving.
+  await page.locator("article").first().getByRole("button", { name: "Edit" }).click()
+  const field = page.getByLabel("Text of android-netswitch-race")
+  await field.fill("A new lesson.")
+  await field.focus()
+  await page.evaluate(() => window.__memoryEmit())
+  await page.waitForTimeout(450)
+  expect((await field.inputValue()) === "A new lesson." && (await page.evaluate(() => document.activeElement?.tagName)) === "TEXTAREA", "10 live: a change event keeps the open editor, its text and its focus")
+  await page.locator("article").first().getByRole("button", { name: "Save" }).click()
+  await page.waitForTimeout(300)
+  expect((await calls()).includes("edit") && !(await calls()).includes("decide"), "10 live: Save calls edit and does not decide")
+
+  // Remember approves; a refusal is one warning line and the card stays.
+  await page.locator("article").first().getByRole("button", { name: "Remember" }).click()
+  await page.waitForTimeout(400)
+  expect((await count("article")) === 1, "10 live: Remember approves the card away")
+  await page.locator("article").first().getByRole("button", { name: "Forget" }).click()
+  await page.waitForTimeout(400)
+  expect((await page.locator("article").first().innerText()).includes("The candidate changed since it was staged."), "10 live: a refusal shows as one line on its card")
+  expect((await count("article")) === 1 && (await page.locator('[role="alert"]').count()) === 0, "10 live: the card stays and no alert box opens")
+
+  // Skills: Edit loads the text, Open on a locked one is read-only, Pin calls flag.
+  await page.locator('[data-quiet="skillRow1"]').getByRole("link", { name: "Edit" }).click()
+  await page.waitForTimeout(300)
+  expect((await page.getByLabel("Text of skill flutter-test-first").inputValue()).includes("Sample text of flutter-test-first"), "10 live: Edit on a skill loads its text")
+  await page.getByRole("button", { name: "Cancel" }).click()
+  await page.locator('[data-quiet="skillRow2"]').getByRole("link", { name: "Open" }).click()
+  await page.waitForTimeout(300)
+  expect((await page.getByLabel("Text of skill sing-box-migration").getAttribute("readonly")) !== null, "10 live: a locked skill opens read-only")
+  await page.getByRole("button", { name: "Close" }).click()
+  await page.locator('[data-quiet="skillRow3"]').getByRole("link", { name: "Pin" }).click()
+  await page.waitForTimeout(300)
+  expect((await calls()).includes("flag"), "10 live: Pin calls flag")
+
+  // History, snapshots, settings and the Facts tab.
+  await page.getByRole("link", { name: "Restore a snapshot" }).click()
+  await page.getByRole("group", { name: "Snapshots" }).getByRole("link", { name: "Restore" }).first().click()
+  await page.waitForTimeout(300)
+  expect((await page.evaluate(() => window.__memoryCalls.find(([name]) => name === "restore")?.[1].snapshot)) === "snap_2", "10 live: a snapshot is restored by its id")
+  await page.getByRole("link", { name: "Change" }).click()
+  await page.getByRole("button", { name: "Save" }).click()
+  await page.waitForTimeout(300)
+  expect((await page.evaluate(() => window.__memoryCalls.find(([name]) => name === "configure")?.[1].dailyTokens)) === 200000, "10 live: the review settings are sent with configure")
+  await page.getByRole("button", { name: "Facts" }).click()
+  expect((await page.locator("main").innerText()).includes("Builds go through fvm."), "10 live: the Facts tab lists the facts")
+}
+
 await browser.close()
 process.exitCode = failures.length ? 1 : 0
 console.log(failures.length ? `${failures.length} checks failed` : "all behavior checks passed")

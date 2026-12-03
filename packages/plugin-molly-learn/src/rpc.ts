@@ -7,8 +7,8 @@ import { Rpc } from "@opencode/schema/rpc"
 export const Candidate = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
-  kind: Schema.Literals(["create", "patch"]),
-  /** The skill's one-line description from the SKILL.md the candidate would write. */
+  kind: Schema.Literals(["create", "patch", "fact"]),
+  /** The skill's one-line description from the SKILL.md the candidate would write; for a fact, the fact. */
   summary: Schema.String,
   /** The whole SKILL.md the candidate would write: what the user is asked to accept. */
   content: Schema.String,
@@ -50,6 +50,109 @@ export type Decision = typeof Decision.Type
 
 const Refused = Schema.toStandardSchemaV1(Schema.Struct({}))
 
+// --- the Memory screen ---------------------------------------------------------------------------------------------
+
+export const Store = Schema.Literals(["user", "environment", "project"]).annotate({ identifier: "Learn.Store" })
+export type Store = typeof Store.Type
+
+/** A session something was learned from. The title is read when the screen asks and is absent for a session that is gone. */
+export const Source = Schema.Struct({
+  id: Schema.String,
+  title: Schema.optionalKey(Schema.String),
+}).annotate({ identifier: "Learn.Source" })
+export type Source = typeof Source.Type
+
+/** A staged candidate from any session: what "Waiting for you" on the Memory screen lists. */
+export const Pending = Schema.Struct({
+  id: Schema.String,
+  kind: Schema.Literals(["create", "patch", "fact"]),
+  /** The skill's name, or the fact's text. */
+  name: Schema.String,
+  /** The skill's one-line description; for a fact, the fact. */
+  summary: Schema.String,
+  /** The whole SKILL.md, or the fact's text: what an edit starts from. */
+  content: Schema.String,
+  why: Schema.String,
+  store: Schema.optionalKey(Store),
+  /** The project a fact belongs to (its folder name), or the project the session ran in. */
+  project: Schema.optionalKey(Schema.String),
+  sessions: Schema.Array(Source),
+  source: Schema.Literals(["review", "assistant"]),
+  flags: Schema.Array(Schema.String),
+  edited: Schema.Boolean,
+  created: Schema.Finite,
+}).annotate({ identifier: "Learn.Pending" })
+export type Pending = typeof Pending.Type
+
+export const SkillRow = Schema.Struct({
+  name: Schema.String,
+  description: Schema.String,
+  /** The project the session that taught it ran in, when known. */
+  project: Schema.optionalKey(Schema.String),
+  /** How many times the `skill` tool loaded it since usage is counted. */
+  uses: Schema.Finite,
+  pinned: Schema.Boolean,
+  locked: Schema.Boolean,
+  /** Learned in the last seven days. */
+  isNew: Schema.Boolean,
+  /** A rollback removed it; `restore` is the ledger entry whose rollback brings it back. */
+  rolledBack: Schema.Boolean,
+  restore: Schema.optionalKey(Schema.String),
+  sessions: Schema.Array(Source),
+}).annotate({ identifier: "Learn.SkillRow" })
+export type SkillRow = typeof SkillRow.Type
+
+export const FactRow = Schema.Struct({
+  store: Store,
+  project: Schema.optionalKey(Schema.String),
+  /** The project's key in the store layout; what an edit or a removal names the file by. */
+  projectKey: Schema.optionalKey(Schema.String),
+  text: Schema.String,
+  sessions: Schema.Array(Source),
+}).annotate({ identifier: "Learn.FactRow" })
+export type FactRow = typeof FactRow.Type
+
+export const HistoryRow = Schema.Struct({
+  entry: Schema.String,
+  ts: Schema.Finite,
+  action: Schema.Literals(["create", "patch", "delete", "rollback", "restore", "pin", "unpin", "lock", "unlock"]),
+  subject: Schema.Literals(["skill", "fact"]),
+  /** The skill's name, or the store a fact went to (`user`, `environment` or the project's folder name). */
+  name: Schema.String,
+  actor: Schema.Literals(["user", "review", "agent", "system"]),
+  /** What the row offers: undo this entry, restore what it undid, or nothing. */
+  mode: Schema.Literals(["roll-back", "restore", "none"]),
+}).annotate({ identifier: "Learn.HistoryRow" })
+export type HistoryRow = typeof HistoryRow.Type
+
+export const Settings = Schema.Struct({
+  enabled: Schema.Boolean,
+  auto: Schema.Boolean,
+  /** `provider/model`, or absent when the host's default model does the review. */
+  model: Schema.optionalKey(Schema.String),
+  dailyTokens: Schema.Finite,
+  usedTokens: Schema.Finite,
+  folders: Schema.Finite,
+  factInterval: Schema.Finite,
+  skillInterval: Schema.Finite,
+}).annotate({ identifier: "Learn.Settings" })
+export type Settings = typeof Settings.Type
+
+export const Overview = Schema.Struct({
+  waiting: Schema.Array(Pending),
+  skills: Schema.Array(SkillRow),
+  facts: Schema.Array(FactRow),
+  history: Schema.Array(HistoryRow),
+  snapshots: Schema.Array(Schema.Struct({ id: Schema.String, ts: Schema.Finite, label: Schema.String })),
+  settings: Settings,
+  /** When the last review finished, and how the last one that did not run ended. */
+  lastReview: Schema.optionalKey(Schema.Finite),
+  lastSkipped: Schema.optionalKey(Schema.Literals(["budget", "off", "interrupted", "failed"])),
+}).annotate({ identifier: "Learn.Overview" })
+export type Overview = typeof Overview.Type
+
+const Ok = Schema.toStandardSchemaV1(Schema.Struct({}))
+
 /**
  * The learner's RPC. The window reads `state` for a session and follows `changed`. `decide` and `undo` call the same
  * engine functions as `/learn approve`, `/learn reject` and `/learn rollback`, with the same refusals (a locked skill, a
@@ -71,6 +174,71 @@ export const Definition = Rpc.define({
     undo: {
       input: Schema.toStandardSchemaV1(Schema.Struct({ entry: Schema.String })),
       output: Schema.toStandardSchemaV1(Schema.Struct({})),
+      errors: { refused: Refused },
+    },
+    // The Memory screen: everything the learner holds, and the decisions the screen offers. Each is the engine call the
+    // matching `/learn` subcommand makes, with the same refusals (a locked skill, a candidate that went stale).
+    overview: {
+      input: Ok,
+      output: Schema.toStandardSchemaV1(Overview),
+      errors: { unavailable: Refused },
+    },
+    skill: {
+      input: Schema.toStandardSchemaV1(Schema.Struct({ name: Schema.String })),
+      output: Schema.toStandardSchemaV1(Schema.Struct({ content: Schema.String })),
+      errors: { refused: Refused },
+    },
+    edit: {
+      input: Schema.toStandardSchemaV1(Schema.Struct({ id: Schema.String, content: Schema.String })),
+      output: Ok,
+      errors: { refused: Refused },
+    },
+    saveSkill: {
+      input: Schema.toStandardSchemaV1(Schema.Struct({ name: Schema.String, content: Schema.String })),
+      output: Ok,
+      errors: { refused: Refused },
+    },
+    flag: {
+      input: Schema.toStandardSchemaV1(Schema.Struct({ name: Schema.String, flag: Schema.Literals(["pinned", "locked"]), value: Schema.Boolean })),
+      output: Ok,
+      errors: { refused: Refused },
+    },
+    forget: {
+      input: Schema.toStandardSchemaV1(Schema.Struct({ name: Schema.String })),
+      output: Ok,
+      errors: { refused: Refused },
+    },
+    dismiss: {
+      input: Schema.toStandardSchemaV1(Schema.Struct({ name: Schema.String })),
+      output: Ok,
+      errors: { refused: Refused },
+    },
+    saveFact: {
+      input: Schema.toStandardSchemaV1(Schema.Struct({ store: Store, projectKey: Schema.optionalKey(Schema.String), old: Schema.String, text: Schema.String })),
+      output: Ok,
+      errors: { refused: Refused },
+    },
+    removeFact: {
+      input: Schema.toStandardSchemaV1(Schema.Struct({ store: Store, projectKey: Schema.optionalKey(Schema.String), text: Schema.String })),
+      output: Ok,
+      errors: { refused: Refused },
+    },
+    restore: {
+      input: Schema.toStandardSchemaV1(Schema.Struct({ snapshot: Schema.String })),
+      output: Ok,
+      errors: { refused: Refused },
+    },
+    configure: {
+      input: Schema.toStandardSchemaV1(
+        Schema.Struct({
+          enabled: Schema.optionalKey(Schema.Boolean),
+          auto: Schema.optionalKey(Schema.Boolean),
+          reviewModel: Schema.optionalKey(Schema.String),
+          dailyTokens: Schema.optionalKey(Schema.Finite),
+          disabledDirectories: Schema.optionalKey(Schema.Array(Schema.String)),
+        }),
+      ),
+      output: Ok,
       errors: { refused: Refused },
     },
   },

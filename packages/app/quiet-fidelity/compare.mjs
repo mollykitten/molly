@@ -23,6 +23,7 @@ const states = {
   session: "quiet-shell--session",
   inspector: "quiet-shell--inspector",
   appearance: "quiet-appearance--appearance",
+  memory: "quiet-memory--memory",
 }
 
 mkdirSync(join(here, "out", "app"), { recursive: true })

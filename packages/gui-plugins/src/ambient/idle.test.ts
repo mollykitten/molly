@@ -4,8 +4,11 @@ import { watchAway } from "./idle"
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
+// Test-only state, reset in afterEach: the module-state rule is for plugin code that outlives a window.
+// ast-grep-ignore: gui-plugin-no-module-state
 let focused = true
 
+// ast-grep-ignore: gui-plugin-no-module-state
 let disposers: Array<() => void> = []
 
 const start = (delay = 20) => {

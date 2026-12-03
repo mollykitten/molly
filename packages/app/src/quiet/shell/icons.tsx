@@ -85,3 +85,23 @@ export const MemoryIcon = (props: Props) =>
   )
 
 export const TerminalIcon = (props: Props) => svg(props, 1.8, <path d="M5 8l4 4-4 4M12 17h7" />)
+
+export const InboxIcon = (props: Props) =>
+  svg(
+    props,
+    1.7,
+    <>
+      <path d="M4 13l2.5-7h11L20 13v5a2 2 0 01-2 2H6a2 2 0 01-2-2z" />
+      <path d="M4 13h4.5a3.5 3.5 0 007 0H20" />
+    </>,
+  )
+
+export const CalendarIcon = (props: Props) =>
+  svg(
+    props,
+    1.7,
+    <>
+      <rect x="4" y="5" width="16" height="15" rx="3" />
+      <path d="M4 10h16M9 3v4M15 3v4" />
+    </>,
+  )
