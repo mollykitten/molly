@@ -1,7 +1,8 @@
 import { Predicate } from "effect"
-import { For, Match, Show, Switch } from "solid-js"
+import { For, Index, Match, Show, Switch } from "solid-js"
 import { CircleDotIcon, ChevronDownIcon, ChevronRightIcon, MeterIcon, TerminalIcon } from "../shell/icons"
 import type { QuietApprovalModel, QuietBlock, QuietDiffLine, QuietTurn, Segment } from "./model"
+import { QuietMarkdown } from "./markdown"
 import "./session.css"
 
 const DIFF_MARK = { add: "+ ", del: "− ", ctx: "  " } satisfies Record<QuietDiffLine["kind"], string>
@@ -26,29 +27,32 @@ function Segments(props: { value: readonly Segment[] }) {
   )
 }
 
-/** The conversation: user bubbles and the assistant's blocks, in the mockups' column. */
+/**
+ * The conversation: user bubbles and the assistant's blocks, in the mockups' column. `Index`, not `For`: the turns are
+ * rebuilt on every streamed delta, and `For` keys by object, so it would mount every reply's Markdown again per token.
+ */
 export function QuietTimeline(props: { turns: readonly QuietTurn[] }) {
   return (
-    <For each={props.turns}>
+    <Index each={props.turns}>
       {(turn) => (
         <Switch>
-          <Match when={narrow(turn, "user")}>
+          <Match when={narrow(turn(), "user")}>
             {(user) => (
               <div class="q-bubble" data-quiet="userBubble">
                 {user().text}
               </div>
             )}
           </Match>
-          <Match when={narrow(turn, "assistant")}>
+          <Match when={narrow(turn(), "assistant")}>
             {(assistant) => (
               <div class="q-assistant" data-quiet="assistant">
-                <For each={assistant().blocks}>{(block) => <QuietBlockView block={block} />}</For>
+                <Index each={assistant().blocks}>{(block) => <QuietBlockView block={block()} />}</Index>
               </div>
             )}
           </Match>
         </Switch>
       )}
-    </For>
+    </Index>
   )
 }
 
@@ -64,6 +68,7 @@ export function QuietBlockView(props: { block: QuietBlock }) {
           </p>
         )}
       </Match>
+      <Match when={narrow(props.block, "markdown")}>{(block) => <QuietMarkdown block={block()} />}</Match>
       <Match when={narrow(props.block, "actions")}>{(block) => <ActionsGroup block={block()} />}</Match>
       <Match when={narrow(props.block, "row")}>
         {(row) => (

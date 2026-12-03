@@ -33,6 +33,9 @@ const assistant = (id: string, content: Part[]) =>
 
 const user = (id: string, value: string) => ({ id, type: "user", text: value, time: { created: 1000 } }) satisfies Part
 
+const md = (id: string, value: string, streaming = false) =>
+  ({ type: "markdown", id, text: value, streaming }) satisfies QuietBlock
+
 function build(messages: Part[], rest: Partial<QuietTurnsInput> = {}) {
   return buildQuietTurns({
     // SAFETY: the fixtures carry exactly the fields the mapper reads from each message.
@@ -78,7 +81,7 @@ describe("buildQuietTurns", () => {
       {
         type: "assistant",
         id: "a1",
-        blocks: [{ type: "text", segments: ["Wait for ", { code: "onClosed" }, " first, then ``start``."] }],
+        blocks: [md("a1:0", "Wait for `onClosed` first, then ``start``.")],
       },
     ])
   })
@@ -91,7 +94,7 @@ describe("buildQuietTurns", () => {
       assistant("a1", [reasoning("hmm"), text("Done.")]),
     ])
 
-    expect(turns).toEqual([{ type: "assistant", id: "a1", blocks: [{ type: "text", segments: ["Done."] }] }])
+    expect(turns).toEqual([{ type: "assistant", id: "a1", blocks: [md("a1:1", "Done.")] }])
   })
 
   const three = assistant("a1", [
@@ -321,7 +324,7 @@ describe("buildQuietTurns", () => {
       ]),
     )
 
-    expect(blocks.map((block) => block.type)).toEqual(["actions", "text", "actions"])
+    expect(blocks.map((block) => block.type)).toEqual(["actions", "markdown", "actions"])
     expect(blocks.map((block) => (block.type === "actions" ? block.rows.length : 0))).toEqual([1, 0, 2])
     expect(actionsOf(blocks.slice(2)).label).toBe("Now the fix · 2 actions")
   })
@@ -357,7 +360,7 @@ describe("buildQuietTurns", () => {
 
     const appended = build([user("u1", "hi"), assistant("a1", [text("Sure.")])], { tail: [approval] })
     expect(appended).toHaveLength(2)
-    expect(blocksOf(appended, 1).map((block) => block.type)).toEqual(["text", "approval"])
+    expect(blocksOf(appended, 1).map((block) => block.type)).toEqual(["markdown", "approval"])
 
     const created = build([user("u1", "hi")], { tail: [approval] })
     expect(created.map((turn) => turn.type)).toEqual(["user", "assistant"])
@@ -368,28 +371,80 @@ describe("buildQuietTurns", () => {
 
   test("nothing is added at the end of a turn that ends with text", () => {
     const turns = build([assistant("a1", [text("Done.")])], { working: false })
-    expect(blocksOf(turns).map((block) => block.type)).toEqual(["text"])
-    expect(build([assistant("a1", [text("Done.")])], { working: true, tail: [] })).toEqual(turns)
+    expect(blocksOf(turns).map((block) => block.type)).toEqual(["markdown"])
+    // Working only marks the text as still growing; it adds no "waiting" block (that is the caller's job).
+    expect(blocksOf(build([assistant("a1", [text("Done.")])], { working: true, tail: [] }))).toEqual([md("a1:0", "Done.", true)])
   })
 })
 
 describe("replies that use markdown", () => {
-  test("paragraphs become blocks, bold marks go and list items get a bullet", () => {
-    const turns = build([
-      {
-        id: "msg_1",
-        type: "assistant",
-        agent: "build",
-        model: { id: "m", providerID: "p" },
-        content: [{ type: "text", text: "Updated the label to **Running checks**.\n\n- 1 test passed\n- 0 tests failed" }],
-        time: { created: 1 },
-      },
-    ])
+  const reply = "## Done\n\nSee [the notes](https://example.com/notes).\n\n```ts\nconst a = 1\n```\n\n- one\n- two"
 
-    const blocks = turns[0].type === "assistant" ? turns[0].blocks : []
-    expect(blocks.length).toBe(2)
-    expect(blocks[0]).toEqual({ type: "text", segments: ["Updated the label to Running checks."] })
-    expect(blocks[1]).toEqual({ type: "text", segments: ["• 1 test passed\n• 0 tests failed"] })
+  test("a text part is one block holding the markdown the model wrote, for the view to render", () => {
+    const turns = build([assistant("a1", [text("Updated the label to **Running checks**.\n\n- 1 test passed\n- 0 tests failed")])])
+
+    expect(blocksOf(turns)).toEqual([
+      md("a1:0", "Updated the label to **Running checks**.\n\n- 1 test passed\n- 0 tests failed"),
+    ])
+  })
+
+  test("links, headings, fences and lists reach the view untouched", () => {
+    const [block] = blocksOf(build([assistant("a1", [text(reply)])]))
+
+    expect(block).toEqual(md("a1:0", reply))
+  })
+
+  test("each text part has its own id, from its message and its place in it, so the view can keep its renderer", () => {
+    const parts = [text("Before."), tool("t1", "read", { path: "a" }), text("After.")]
+    const first = blocksOf(build([assistant("a1", parts)])).filter((block) => block.type === "markdown")
+    const again = blocksOf(build([assistant("a1", [...parts, text("More.")])])).filter((block) => block.type === "markdown")
+
+    expect(first.map((block) => (block.type === "markdown" ? block.id : ""))).toEqual(["a1:0", "a1:2"])
+    expect(again.slice(0, 2).map((block) => (block.type === "markdown" ? block.id : ""))).toEqual(["a1:0", "a1:2"])
+  })
+
+  test("only the last part of the message being written streams", () => {
+    const streaming = (messages: Part[], working: boolean) =>
+      build(messages, { working })
+        .flatMap((turn) => (turn.type === "assistant" ? turn.blocks : []))
+        .flatMap((block) => (block.type === "markdown" ? [block.streaming] : []))
+
+    const open = assistant("a1", [text("First."), tool("t1", "read", { path: "a" }), text("Second, cut off in a [lin")])
+
+    expect(streaming([open], true)).toEqual([false, true])
+    expect(streaming([open], false)).toEqual([false, false])
+    // An earlier message is settled even while a later one streams.
+    expect(streaming([open, user("u2", "go on"), assistant("a2", [text("Next")])], true)).toEqual([false, false, true])
+  })
+
+  test("a text part that reasoning or a tool call follows is complete, so it does not stream", () => {
+    const streaming = (messages: Part[]) =>
+      blocksOf(build(messages, { working: true })).flatMap((block) => (block.type === "markdown" ? [block.streaming] : []))
+
+    expect(streaming([assistant("a1", [text("Thinking it over."), reasoning("hmm")])])).toEqual([false])
+    expect(streaming([assistant("a1", [text("First."), reasoning("hmm"), text("Then, cut off")])])).toEqual([false, true])
+  })
+
+  test("an assistant message with a user or shell message after it is done, even while the session works", () => {
+    const streaming = (messages: Part[]) =>
+      build(messages, { working: true })
+        .flatMap((turn) => (turn.type === "assistant" ? turn.blocks : []))
+        .flatMap((block) => (block.type === "markdown" ? [block.streaming] : []))
+
+    expect(streaming([assistant("a1", [text("Done.")]), user("u2", "and now?")])).toEqual([false])
+    expect(streaming([assistant("a1", [text("Done.")]), { id: "s1", type: "shell", command: "ls", time: { created: 2 } }])).toEqual([false])
+  })
+
+  test("a text part that is only blank adds no block", () => {
+    expect(blocksOf(build([assistant("a1", [text("  \n"), tool("t1", "read", { path: "a" })])])).map((b) => b.type)).toEqual(["actions"])
+  })
+
+  test("the summary of a group drops the markup of the sentence before it", () => {
+    const summary = (value: string) =>
+      actionsOf(blocksOf(build([assistant("a1", [text(value), tool("t1", "read", { path: "a" })])]))).label
+
+    expect(summary("## Reading the [tunnel](https://x.test) code next.")).toBe("Reading the tunnel code next · 1 actions")
+    expect(summary("- **Found** the `cause`. More.")).toBe("Found the cause · 1 actions")
   })
 })
 

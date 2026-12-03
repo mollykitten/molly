@@ -26,8 +26,13 @@ export type QuietApprovalModel = {
 }
 
 export type QuietBlock =
-  /** A paragraph; `{ code }` segments are inline code. */
+  /** A paragraph; `{ code }` segments are inline code. Fixtures only: a real reply is a `markdown` block. */
   | { type: "text"; segments: readonly (string | { code: string })[] }
+  /**
+   * A text part of a reply, as the model wrote it: markdown. `id` is stable across the stream (the message and the part's
+   * place in it), so the view keeps its renderer while the text grows; `streaming` is true while that text still grows.
+   */
+  | { type: "markdown"; id: string; text: string; streaming: boolean }
   | {
       type: "actions"
       /** "4 actions · 9 s", or "<summary> · 4 actions" when collapsed. */

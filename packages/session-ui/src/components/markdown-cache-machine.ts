@@ -3,6 +3,8 @@ export type MarkdownCacheEntry = {
   src?: string
   hash: string
   html: string
+  /** The media mode the HTML was sanitized under. An entry made under another mode is not served; none means `inline`. */
+  media?: "inline" | "link"
 }
 
 export type RunningParseJob = {

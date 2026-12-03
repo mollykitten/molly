@@ -1,5 +1,5 @@
 import { Predicate } from "effect"
-import { createEffect, createMemo, on, Show, type Accessor, type JSX } from "solid-js"
+import { createMemo, onCleanup, Show, type Accessor, type JSX } from "solid-js"
 import { createStore } from "solid-js/store"
 import type { MountedSession, SessionScreen } from "@opencode/plugin/gui"
 import { displayName } from "@opencode/ui/project-avatar"
@@ -114,21 +114,32 @@ export function QuietSessionPanel(props: {
     onInspector: props.toggleSide,
   }))
 
-  // Follow the conversation while the reader is at its end.
-  let scroller: HTMLDivElement | undefined
+  // Follow the conversation while the reader is at its end. A reply's markdown renders after the turns change and grows as
+  // it does (a code block, a table), so this watches the column's size, which every change to the conversation moves, and
+  // not the turns. While the reader is at the end the end stays in view; once they scroll up, nothing pulls them back. The
+  // flag is the reader's position before the column grew: measured after, a tall block would look like scrolling up.
+  // Set up when the scroller exists: the body mounts once the session is ready.
+  const follow = (element: HTMLDivElement) => {
+    const column = element.querySelector("[data-quiet='column']")
 
-  const nearEnd = () => !scroller || scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 120
+    if (!column || typeof ResizeObserver === "undefined") return
+    let following = true
 
-  createEffect(
-    on(turns, () => {
-      if (!nearEnd()) return
-      requestAnimationFrame(() => scroller?.scrollTo({ top: scroller.scrollHeight }))
-    }),
-  )
+    const atEnd = () => element.scrollHeight - element.scrollTop - element.clientHeight < 120
+    const track = () => (following = atEnd())
+    const observer = new ResizeObserver(() => following && element.scrollTo({ top: element.scrollHeight }))
+
+    element.addEventListener("scroll", track, { passive: true })
+    observer.observe(column)
+    onCleanup(() => {
+      element.removeEventListener("scroll", track)
+      observer.disconnect()
+    })
+  }
 
   return (
     <Show when={props.ready()}>
-      <QuietSessionBody turns={turns()} composer={props.composer} scrollRef={(element) => (scroller = element)} />
+      <QuietSessionBody turns={turns()} composer={props.composer} scrollRef={follow} />
     </Show>
   )
 }

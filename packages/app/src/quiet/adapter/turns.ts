@@ -97,37 +97,16 @@ const inputPath = (input: Rec) => str(input.path) ?? str(input.filePath)
 
 // --- text -----------------------------------------------------------------------------------------------------------
 
-/** Paragraphs of a reply, with the markdown the Quiet view does not render turned into plain text: bold and list marks. */
-function paragraphs(text: string) {
-  return text
-    .split(/\n{2,}/)
-    .map((paragraph) =>
-      paragraph
-        .replace(/\*\*([^*\n]+)\*\*/g, "$1")
-        .replace(/^[ \t]*[-*][ \t]+/gm, "• ")
-        .trim(),
-    )
-    .filter(Boolean)
-}
-
-function textSegments(text: string) {
-  const segments: (string | { code: string })[] = []
-  let last = 0
-
-  for (const match of text.matchAll(/(?<!`)`([^`\n]+)`(?!`)/g)) {
-    if (match.index > last) segments.push(text.slice(last, match.index))
-    segments.push({ code: match[1] })
-    last = match.index + match[0].length
-  }
-
-  if (last < text.length) segments.push(text.slice(last))
-
-  return segments
-}
-
 /** The first sentence of a text part, without markup, the trailing period or colon, at most 80 characters. */
 function firstSentence(text: string) {
-  const line = text.replaceAll("`", "").trim().split("\n")[0].trim()
+  const line = text
+    .trim()
+    .split("\n")[0]
+    .replace(/^\s*(#{1,6}|>|[-*]|\d+\.)\s+/, "")
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/[`*~]+/g, "")
+    .trim()
+
   const sentence = (/^(.+?[.!?])(?=\s|$)/.exec(line)?.[1] ?? line).replace(/[.:]+$/, "").trim()
 
   return sentence ? clip(sentence, MAX_SUMMARY) : undefined
@@ -433,7 +412,13 @@ function actionsBlock(tools: readonly Tool[], preceding: string | undefined, inp
   return { type: "actions", label, open, rows: tools.map(toolRow), onToggle: () => input.onToggle(groupID) }
 }
 
-function assistantBlocks(content: Extract<SessionMessageInfo, { type: "assistant" }>["content"], input: QuietTurnsInput) {
+function assistantBlocks(
+  message: Extract<SessionMessageInfo, { type: "assistant" }>,
+  input: QuietTurnsInput,
+  /** Whether this is the message the session is writing now, so its last text part may still grow. */
+  live: boolean,
+) {
+  const content = message.content
   const blocks: QuietBlock[] = []
   let index = 0
 
@@ -443,9 +428,13 @@ function assistantBlocks(content: Extract<SessionMessageInfo, { type: "assistant
     if (part.type === "reasoning") {
       index++
     } else if (part.type === "text") {
+      const id = `${message.id}:${index}`
+
       index++
 
-      for (const paragraph of paragraphs(part.text)) blocks.push({ type: "text", segments: textSegments(paragraph) })
+      // Only the last part of the message can still grow: a part that something follows (a reasoning part or a tool call
+      // starts after it) is complete, so it is drawn settled and its renderer is not kept live.
+      if (part.text.trim()) blocks.push({ type: "markdown", id, text: part.text, streaming: live && index === content.length })
     } else {
       const tools: Tool[] = []
 
@@ -496,11 +485,14 @@ export function userText(message: { readonly text: string; readonly metadata?: u
 export function buildQuietTurns(input: QuietTurnsInput): QuietTurn[] {
   const turns: QuietTurn[] = []
 
+  // The message being written is the last one. A user or shell message after an assistant message means that one is done.
+  const writing = input.working ? input.messages.at(-1) : undefined
+
   for (const message of input.messages) {
     if (message.type === "user") {
       if (message.text.trim()) turns.push({ type: "user", id: message.id, text: userText(message) })
     } else if (message.type === "assistant") {
-      const blocks = assistantBlocks(message.content, input)
+      const blocks = assistantBlocks(message, input, message === writing)
 
       if (blocks.length) turns.push({ type: "assistant", id: message.id, blocks })
     } else if (message.type === "shell") {

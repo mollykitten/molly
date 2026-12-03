@@ -275,6 +275,99 @@ for (const [id, key, label] of [
   expect((await text2(page, 'tr[data-role="advisor"]')).includes("No model"), "Models: the advisor with no model says so")
 }
 
+// A reply is markdown, rendered by the shared Markdown component under Quiet's tokens.
+for (const theme of ["dark", "light"]) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1080 }, reducedMotion: "reduce" })
+  const page = await context.newPage()
+  const outside = []
+  const errors = []
+
+  page.on("request", (request) => {
+    if (!/^(http:\/\/127\.0\.0\.1|data:|blob:|about:)/.test(request.url())) outside.push(request.url())
+  })
+  page.on("pageerror", (error) => errors.push(error.message))
+  await prepare(page, { theme })
+  await page.goto(`${base}/?id=quiet-shell--replies-markdown&globals=theme:${theme}`)
+  await page.waitForSelector(".q-md [data-markdown-block] h2", { timeout: 60_000 })
+  await page.waitForTimeout(800)
+
+  const md = page.locator(".q-md").first()
+  const link = md.locator("a.external-link").first()
+  const shown = (await md.innerText()).replace(/\s+/g, " ")
+
+  expect((await md.locator("h2").innerText()) === "What changed", `markdown ${theme}: a heading is a heading`)
+  expect((await link.getAttribute("href")) === "https://example.com/changelog", `markdown ${theme}: a link keeps its address`)
+  expect((await link.innerText()) === "the changelog", `markdown ${theme}: a link shows its text, not the markup`)
+  expect(
+    (await link.getAttribute("target")) === "_blank" && (await link.getAttribute("rel"))?.includes("noopener") === true,
+    `markdown ${theme}: a link leaves for the system browser (the window opens none itself)`,
+  )
+  expect(!shown.includes("](") && !shown.includes("## ") && !shown.includes("```"), `markdown ${theme}: no markup shows as text`)
+  expect((await md.locator("ol > li").count()) === 3 && (await md.locator("ul > li").count()) === 2, `markdown ${theme}: numbered and bulleted lists`)
+  expect((await md.locator("blockquote").count()) === 1, `markdown ${theme}: a quote`)
+  expect((await md.locator("table th").count()) === 2 && (await md.locator("table td").count()) === 4, `markdown ${theme}: a table`)
+  expect((await md.locator("li > code").first().innerText()) === "updater.ts", `markdown ${theme}: inline code`)
+
+  const code = md.locator('[data-component="markdown-code"] pre')
+  const font = await code.evaluate((node) => getComputedStyle(node).fontFamily)
+
+  expect(font.includes("JetBrains Mono") && (await code.locator("code span").count()) > 10, `markdown ${theme}: a code block is mono and highlighted`)
+  expect((await md.locator("a.external-link .markdown-link-favicon").first().evaluate((node) => getComputedStyle(node).display)) === "none", `markdown ${theme}: no globe or favicon beside a link`)
+  expect((await md.locator("img").count()) === 0 && outside.length === 0, `markdown ${theme}: no image, and nothing asked of the network (${outside.join(" ") || "none"})`)
+  expect((await md.locator('a[href="https://images.example/latency.png"]').innerText()) === "Latency chart", `markdown ${theme}: an image in a reply is a link to it`)
+
+  // The plain reply under it lays out as before: two paragraphs, 14px apart.
+  const plain = page.locator(".q-md").nth(1).locator("p")
+  const [a, b] = await plain.evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect()))
+
+  expect((await plain.count()) === 2 && Math.round(b.top - a.bottom) === 14, `markdown ${theme}: paragraphs sit 14px apart (${Math.round(b.top - a.bottom)})`)
+  expect(errors.length === 0, `markdown ${theme}: no page errors (${errors.join(" | ") || "none"})`)
+  await context.close()
+}
+
+// While it streams a cut-off fence or link never breaks the layout, and the renderer survives every delta.
+{
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1080 }, reducedMotion: "reduce" })
+  const page = await context.newPage()
+  const errors = []
+
+  page.on("pageerror", (error) => errors.push(error.message))
+  await prepare(page, { theme: "dark" })
+  await page.goto(`${base}/?id=quiet-shell--replies-streaming&globals=theme:dark`)
+  await page.waitForSelector(".q-md [data-markdown-block]", { timeout: 60_000 })
+  await page.waitForTimeout(500)
+  await page.evaluate(() => document.querySelector('.q-md [data-component="markdown"]').setAttribute("data-probe", "same"))
+
+  const settle = async () => {
+    await page.waitForTimeout(500)
+
+    return (await page.locator(".q-md").innerText()).replace(/\s+/g, " ")
+  }
+
+  expect((await page.locator('.q-md [data-component="markdown-code"]').count()) === 1, "stream: an unclosed fence is already a code block")
+  expect((await settle()).includes("const a"), "stream: its code shows")
+
+  await page.evaluate(() => window.__quietStream(1))
+  expect(!(await settle()).includes("```"), "stream: the fence closing leaves no backticks")
+
+  await page.evaluate(() => window.__quietStream(2))
+
+  const open = await settle()
+
+  expect(open.includes("See [the notes](http") || open.includes("See the notes"), "stream: a link cut off in its address shows as text or as a link, never as nothing")
+  expect((await page.locator(".q-md pre").count()) === 1 && (await page.locator(".q-md").evaluate((node) => node.scrollWidth <= node.clientWidth + 1)), "stream: the column does not overflow")
+
+  await page.evaluate(() => window.__quietStream(3))
+
+  const done = await settle()
+
+  expect(done.endsWith("for why.") && !done.includes("**"), "stream: the settled reply has no markup left")
+  expect((await page.locator('.q-md a.external-link[href="https://example.com/notes"]').count()) === 1, "stream: the finished link is a link")
+  expect((await page.locator('.q-md [data-component="markdown"]').first().getAttribute("data-probe")) === "same", "stream: the renderer is the same element after every delta")
+  expect(errors.length === 0, `stream: no page errors (${errors.join(" | ") || "none"})`)
+  await context.close()
+}
+
 await browser.close()
 process.exitCode = failures.length ? 1 : 0
 console.log(failures.length ? `${failures.length} checks failed` : "all behavior checks passed")

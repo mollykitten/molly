@@ -1,4 +1,5 @@
 import { installQuietIcons } from "@/quiet/icon-style"
+import { installMarkdownMedia } from "@/runtime/markdown-media"
 import "@/index.css"
 import { VoiceProvider } from "@/voice/context"
 import { VoiceOverlay } from "@/voice/composer"
@@ -72,6 +73,9 @@ export function AppBaseProviders(
     onThemeApplied?: (mode: "light" | "dark", scheme: "system" | "light" | "dark") => void
   }>,
 ) {
+  // Before any child renders: the mode is global, and a block rendered under another one is rendered again.
+  installMarkdownMedia()
+
   onMount(() => {
     onCleanup(installFocusRescue())
     onCleanup(installQuietIcons())
