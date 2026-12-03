@@ -1,6 +1,6 @@
-/* The Quiet look of the working session, screens 06 and 07 of the mockups. It reads the theme's tokens, so it only
-   applies while the Quiet theme is on; other themes keep upstream's look. */
-html[data-theme="quiet"] {
+/* The Quiet look of the elements the working session still takes from upstream, screens 06 and 07 of the mockups. It
+   reads the theme's tokens. `html:root` has the specificity of the old `html[data-theme="quiet"]`, so nothing moves. */
+html:root {
   /* The user's message: a 18px bubble on the panel color. */
   [data-component="user-message"] [data-slot="user-message-text"] {
     border-radius: 18px;
