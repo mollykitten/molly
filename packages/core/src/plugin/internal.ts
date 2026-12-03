@@ -274,6 +274,8 @@ const post = [
   ConfigAgentPlugin.Plugin,
   // After it: re-applies the read-only roles' rules over whatever config appended.
   TeamGuardPlugin,
+  // molly: after config too, so a user's own `system` for explore is seen and kept; see the plugin.
+  MollyPromptPlugin.Explore,
   BrowserPlugin,
   DesignPlugin,
   ConfigCommandPlugin.Plugin,

@@ -1,6 +1,7 @@
 import { For, Show, onMount, type JSX } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import { QuietMascot } from "@/quiet/mascot/mascot"
+import "@/quiet/composer.css"
 import "./home.css"
 
 export type QuietQuickAction = { key: string; label: string; onSelect?: () => void }
