@@ -104,7 +104,7 @@ import { WriteTool } from "../tool/plugin/write.js"
 import { AgentPlugin } from "./agent.js"
 import BrowserPlugin from "@opencode/plugin-browser"
 import DesignPlugin, { agent as DesignAgentPlugin, agentGuard as DesignAgentGuardPlugin } from "@opencode/plugin-design"
-import TeamPlugin, { guard as TeamGuardPlugin } from "@opencode/plugin-team"
+import TeamPlugin, { guard as TeamGuardPlugin, subsessions as SubsessionsPlugin } from "@opencode/plugin-team"
 import { BrowserTunnelHost } from "@opencode/plugin-browser/experimental/tunnel-host"
 import MollyLearnPlugin from "@opencode/plugin-molly-learn"
 import MollySandboxPlugin from "@opencode/plugin-molly-sandbox"
@@ -302,6 +302,8 @@ const post = [
   ConfigAgentPlugin.Plugin,
   // After it: re-applies the read-only roles' rules over whatever config appended.
   TeamGuardPlugin,
+  // molly: sub-sessions (`session_start` and the rest) and the permission rules that keep linked sessions apart.
+  SubsessionsPlugin,
   // And the `design` agent's: only the canvas folder is writable, whatever the global rules say.
   DesignAgentGuardPlugin,
   // molly: after config too, so a user's own `system` for explore is seen and kept; see the plugin.

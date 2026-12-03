@@ -15,6 +15,13 @@
     "./slots": "./src/slots.ts",
     "./state": "./src/state.ts",
     "./profiles": "./src/profiles.ts",
+    "./sessions": "./src/sessions/plugin.ts",
+    "./sessions/rpc": "./src/sessions/rpc.ts",
+    "./sessions/link": "./src/sessions/link.ts",
+    "./sessions/status": "./src/sessions/status.ts",
+    "./sessions/notes": "./src/sessions/notes.ts",
+    "./sessions/safety": "./src/sessions/safety.ts",
+    "./sessions/settings": "./src/sessions/settings.ts",
     "./routing": "./src/routing/index.ts",
     "./routing/rpc": "./src/routing/rpc.ts",
     "./routing/spend": "./src/routing/spend.ts"

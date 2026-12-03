@@ -9,6 +9,7 @@ import { TeamRoles } from "./roles.js"
 import { TeamSlots } from "./slots.js"
 import { ProfileConfig } from "./profile-config.js"
 import { Team } from "./rpc.js"
+import Subsessions from "./sessions/plugin.js"
 import { TeamState } from "./state.js"
 
 /** A session with its times as plain milliseconds, which is what the Team data reads. */
@@ -294,3 +295,9 @@ export const guard = Plugin.define({
       })
     }),
 })
+
+/**
+ * Sub-sessions: full sessions of their own that the brain starts, nested under it, with reports back and messages both
+ * ways. See `docs/molly/team.md`.
+ */
+export const subsessions = Subsessions
