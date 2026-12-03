@@ -109,11 +109,9 @@ export function QuietSessionPanel(props: {
     return proposalBlocks()
   })
 
-  // A note names a session of this server; one this window does not know has nothing to open.
-  const openSession = (sessionID: string) =>
-    session.shared.data.session.get(sessionID)
-      ? () => tabs.select(tabs.addSessionTab({ server: server.key, sessionId: sessionID }))
-      : undefined
+  // A note names a session of this server, written by the plugin (only it sets the note's source), and the session page
+  // loads it by id: the window need not hold it already, which the sidebar's list does not guarantee.
+  const openSession = (sessionID: string) => () => tabs.select(tabs.addSessionTab({ server: server.key, sessionId: sessionID }))
 
   const turns = createMemo(() =>
     buildQuietTurns({

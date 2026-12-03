@@ -1737,6 +1737,8 @@ export function currentSession(session: MockSession, fallbackDirectory?: string)
     location: { directory: seed.location?.directory ?? seed.directory ?? fallbackDirectory },
     subpath: session.subpath ?? session.path,
     revert: session.revert,
+    // Host annotations, such as the link of a sub-session (`molly.subsession`); absent unless a scenario sets them.
+    ...(session.metadata === undefined ? {} : { metadata: session.metadata }),
   }
 }
 
