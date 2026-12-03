@@ -9,20 +9,21 @@ import { resolveThemeVariantV2, themeV2ToCss } from "./v2/resolve"
 import type { DesktopTheme } from "./types"
 import {
   createThemeState,
-  DEFAULT_THEME_ID,
+  
   parseColorScheme,
   selectColorScheme,
   selectCommittedThemeId,
   selectMode,
   selectThemeId,
   selectThemesLoading,
+  startingThemeId,
   transitionTheme,
   type ColorScheme,
   type ResolvedMode,
   type ThemeEffect,
   type ThemeEvent,
   type ThemeMachineState,
-  type ThemeTransition,
+  type ThemeTransition
 } from "./machine"
 
 export type { ColorScheme } from "./machine"
@@ -236,11 +237,8 @@ export const { use: useTheme, provider: ThemeProvider } = createSimpleContext({
     onThemeApplied?: (mode: "light" | "dark", scheme: ColorScheme) => void
   }) => {
     // An id no theme has yet stays selected until `settle`: a registered theme can arrive after startup.
-    // A theme chosen before the other bundled themes were removed no longer exists: only a bundled id other than the
-    // embedded default is honored, anything else starts on `defaultTheme`.
-    const stored = read(STORAGE_KEYS.THEME_ID)
     const initial = createThemeState({
-      themeId: (stored && stored !== DEFAULT_THEME_ID && knownThemes().has(stored) ? stored : undefined) || props.defaultTheme || DEFAULT_THEME_ID,
+      themeId: startingThemeId(read(STORAGE_KEYS.THEME_ID), props.defaultTheme, knownThemes()),
       scheme: parseColorScheme(read(STORAGE_KEYS.COLOR_SCHEME)),
       systemMode: getSystemMode(),
       defaultTheme: oc2Theme,
