@@ -46,6 +46,11 @@ describe("notes between sessions", () => {
     }
   })
 
+  test("a message is cut to a size a receiver can take", () => {
+    const text = Notes.message({ from: "child", name: "a", sessionID: "s", text: "y".repeat(Notes.MAX_MESSAGE * 2) })
+    expect(Array.from(text.split("\n").find((line) => line.startsWith("yyy")) ?? "").length).toBe(Notes.MAX_MESSAGE)
+  })
+
   test("attribute values cannot break out of the tag", () => {
     const text = Notes.message({ from: "child", name: 'a" onload="x', sessionID: "s", text: "hi" })
     expect(text).toContain("name=\"a' onload='x\"")

@@ -287,7 +287,20 @@ export default Plugin.define({
             }),
             metadata: { source: SubsessionSafety.SOURCE, from: parent.id },
           } as never)
-          .pipe(Effect.mapError((error) => failure(`Could not start the session: ${String(error)}`)))
+          .pipe(
+            Effect.mapError((error) => failure(`Could not start the session: ${String(error)}`)),
+            // A session that never got its brief would sit in the sidebar doing nothing: take it back.
+            Effect.tapError(() =>
+              Effect.all(
+                [
+                  ctx.session.remove({ sessionID }).pipe(Effect.ignore),
+                  ctx.storage.remove(SubsessionLink.recordKey(parent.id, sessionID)),
+                  ctx.storage.remove(SubsessionLink.parentKey(sessionID)),
+                ],
+                { discard: true },
+              ),
+            ),
+          )
         yield* emit(parent.id)
         return record
       })

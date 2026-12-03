@@ -49,6 +49,14 @@ export function report(input: {
   return [PREAMBLE, head, body, "</session-report>"].join("\n") + tail
 }
 
+/** The most one message carries; a session that needs to say more writes a file and says where. */
+export const MAX_MESSAGE = 8000
+
+const cap = (text: string, max: number) => {
+  const chars = Array.from(text)
+  return chars.length <= max ? text : `${chars.slice(0, max - 1).join("")}…`
+}
+
 /** A message one linked session sends the other. The direction names the sender. */
 export function message(input: {
   readonly from: "parent" | "child"
@@ -57,7 +65,7 @@ export function message(input: {
   readonly text: string
 }): string {
   const head = `<session-message from="${input.from}" name="${attribute(input.name)}" sessionID="${attribute(input.sessionID)}">`
-  return [PREAMBLE, head, neutralize(input.text), "</session-message>"].join("\n")
+  return [PREAMBLE, head, cap(neutralize(input.text), MAX_MESSAGE), "</session-message>"].join("\n")
 }
 
 /** The brief a sub-session starts from: what the parent asks for, then the context it was given. */
