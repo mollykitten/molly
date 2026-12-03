@@ -20,6 +20,7 @@ fork boundary is respected: `packages/app`, `ui`, `desktop`, `gui-plugins` and `
 | `new-session/view.tsx` | `QuietNewSession` or `UpstreamNewSessionView` (wordmark, pin board, brick breaker, provider tip) | `QuietNewSession` |
 | `home/route.tsx` | Quiet redirect or upstream home | the Quiet redirect, with upstream's home only as its first-start fallback (kept, below) |
 | `gui-plugins/src/inspector/quiet/active.ts` `quietShellActive()` | inspector plugin chose `QuietInspector`, the `+N repos` chip and the Design panel by theme | deleted; always the Quiet versions |
+| `quiet/quiet.css` | scoped to `html[data-theme="quiet"]` | `html:root`, which has the same specificity, so nothing moves under Quiet |
 | `quiet/icon-style.ts` | restyled the icon sprite while `data-theme="quiet"` and put the originals back otherwise | always the Quiet stroke, no restore path |
 
 ## Delete
@@ -59,6 +60,19 @@ fork boundary is respected: `packages/app`, `ui`, `desktop`, `gui-plugins` and `
 Dictionaries: `packages/app/src/runtime/i18n/*.ts`, `packages/ui/src/i18n/*.ts` (about 60 locales each) and the per-plugin
 dictionaries under `packages/gui-plugins/src/*/i18n/`. A key was removed from every locale file of its dictionary
 when nothing in the repository refers to it any more (neither as a literal nor under a template prefix).
+
+## Known limits
+
+- **Narrow windows.** The Quiet shell used to switch off below 768px. The main window's minimum width is 420
+  (`desktop/src/main/windows/index.ts`), so a window between 420 and 767px now gets the Quiet shell, whose sidebar is
+  220 to 264px wide. The inspector cannot open there (`sideVisible` still needs `isDesktop()`). Not drawn or checked.
+- **Other themes.** The Quiet screens carry their own palette (`.q-root`), but the shared parts inside them (the
+  composer, dialogs, menus) read the active theme's tokens, and 48 themes are still selectable from the upstream
+  Appearance tab (pop-out window, "More settings"). Under another theme the Quiet screens render, but no one has
+  looked at them there. All `--v2-quiet-*` uses carry fallbacks, so nothing is unstyled. Pinning the theme to Quiet is
+  the open decision below.
+- **`quiet-fidelity/real.mjs`** was edited (Quiet expected under another theme) and not run: it needs a debug-channel
+  app. The Lab harness (`compare`, `behavior`) was run.
 
 ## Not removed, for a decision
 
@@ -119,13 +133,13 @@ when nothing in the repository refers to it any more (neither as a literal nor u
 
 ## Result
 
-Lines removed against `origin/molly-base` (`git diff --numstat`, 225 files, +119 / -25,996):
+Lines removed against `origin/molly-base` (`git diff --numstat`; the whole branch is 230 files, +233 / -26,564, the additions being this file and the edits that replaced removed code):
 
 | package | removed | added | files | of which i18n | of which tests, Lab pages and specs |
 | --- | --- | --- | --- | --- | --- |
-| `packages/app` | 24,601 | 33 | 148 | 915 | 12,362 |
-| `packages/gui-plugins` | 482 | 21 | 9 | 5 | 17 |
-| `packages/session-ui` (two Lab pages that rendered the deleted timeline) | 844 | 0 | 2 | 0 | 844 |
+| `packages/app` | 24,677 | 59 | 150 | 915 | 12,362 |
+| `packages/gui-plugins` | 483 | 21 | 9 | 5 | 17 |
+| `packages/session-ui` (three Lab pages that rendered the deleted timeline) | 1,332 | 0 | 3 | 0 | 1,332 |
 | `packages/ui` | 67 | 0 | 64 | 63 | 0 |
 | `packages/desktop`, `packages/theme` | 0 | 0 | 0 | 0 | 0 |
 
