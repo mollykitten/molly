@@ -213,6 +213,15 @@ describe("sub-sessions", () => {
       expect(worker!.agent).toBe(h.brain.agent)
       expect(worker!.permissions).toContainEqual({ action: "session_start", resource: "*", effect: "deny" })
 
+      // The window reads the family of either side from the plugin.
+      const family = yield* h.rpc.linked({ sessionID: h.brain.id })
+      expect(family.parent).toBeNull()
+      expect(family.children.map((child) => child.name)).toEqual(["worker"])
+      expect(family.children[0]).toMatchObject({ sessionID: worker!.id, directory: link.directory, branch: null, pr: null, initiation: "user_asked" })
+      const fromChild = yield* h.rpc.linked({ sessionID: worker!.id })
+      expect(fromChild.children).toEqual([])
+      expect(fromChild.parent?.sessionID).toBe(h.brain.id)
+
       // Its turn ends; the parent is told, and since nothing else works it is started again.
       yield* h.sessions.wait(worker!.id)
       yield* eventually(() =>

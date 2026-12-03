@@ -65,6 +65,7 @@
     "@opencode/client": "workspace:*",
     "@opencode/schema": "workspace:*",
     "@opencode/gui-plugins": "workspace:*",
+    "@opencode/plugin-team": "workspace:*",
     "@opencode/plugin": "workspace:*",
     "@opencode/session-ui": "workspace:*",
     "@opencode/ui": "workspace:*",

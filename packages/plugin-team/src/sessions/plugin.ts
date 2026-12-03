@@ -157,6 +157,18 @@ export default Plugin.define({
         return out.toSorted((a, b) => a.link.created - b.link.created)
       })
 
+      const linkedRow = (row: Row): Subsessions.Linked => ({
+        sessionID: row.link.sessionID,
+        name: row.link.name,
+        title: row.title,
+        status: row.status,
+        directory: row.link.directory,
+        branch: row.link.branch ?? null,
+        pr: row.link.pr ?? null,
+        initiation: row.link.initiation,
+        created: row.link.created,
+      })
+
       const pick = (all: readonly Row[], reference: string) =>
         all.find((row) => row.link.sessionID === reference || row.link.name === reference)
 
@@ -627,6 +639,33 @@ export default Plugin.define({
               }
               return cards.toSorted((a, b) => a.created - b.created)
             }).pipe(Effect.orElseSucceed(() => [])),
+          linked: (input) =>
+            Effect.gen(function* () {
+              const self = yield* ctx.session.get({ sessionID: input.sessionID as Session.ID })
+              const own = SubsessionLink.read(self)
+              const parentSession = own ? yield* ctx.session.get({ sessionID: own.parentID as Session.ID }).pipe(Effect.option) : undefined
+              const parentRow: Subsessions.Linked | null =
+                own && parentSession && parentSession._tag === "Some"
+                  ? {
+                      sessionID: own.parentID,
+                      name: "parent",
+                      title: parentSession.value.title ?? "Session",
+                      status: SubsessionStatus.derive({
+                        busy: parentSession.value.time.busy === undefined ? undefined : Number(parentSession.value.time.busy.epochMilliseconds),
+                        idle: parentSession.value.time.idle === undefined ? undefined : Number(parentSession.value.time.idle.epochMilliseconds),
+                        outcome: parentSession.value.outcome,
+                        waiting: yield* isWaiting(own.parentID),
+                      }),
+                      directory: parentSession.value.location.directory,
+                      branch: null,
+                      pr: null,
+                      initiation: own.initiation,
+                      created: own.created,
+                    }
+                  : null
+              const children = own ? [] : (yield* rows(self.id)).map(linkedRow)
+              return { parent: parentRow, children }
+            }).pipe(Effect.orElseSucceed(() => ({ parent: null, children: [] }))),
           start: (input, call) =>
             Effect.gen(function* () {
               const record = SubsessionProposals.decode(yield* ctx.storage.get(SubsessionProposals.recordKey(input.proposalID)))

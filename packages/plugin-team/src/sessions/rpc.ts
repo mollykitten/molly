@@ -25,6 +25,28 @@ export const Started = Schema.Struct({ sessionID: Schema.String, name: Schema.St
 })
 export type Started = typeof Started.Type
 
+/** One linked session as the Inspector lists it: what the parent sees of a sub-session, or of its own parent. */
+export const Linked = Schema.Struct({
+  sessionID: Schema.String,
+  name: Schema.String,
+  title: Schema.String,
+  status: Schema.Literals(["starting", "working", "idle", "waiting", "failed", "stopped"]),
+  directory: Schema.String,
+  branch: Schema.NullOr(Schema.String),
+  pr: Schema.NullOr(Schema.Struct({ url: Schema.String, number: Schema.Finite })),
+  initiation: Schema.Literals(["user_asked", "offer", "own_initiative"]),
+  created: Schema.Finite,
+}).annotate({ identifier: "Subsessions.Linked" })
+export type Linked = typeof Linked.Type
+
+export const Family = Schema.Struct({
+  /** The session that started this one; absent for a session that is nobody's child. */
+  parent: Schema.NullOr(Linked),
+  /** The sub-sessions this one started, oldest first. */
+  children: Schema.Array(Linked),
+}).annotate({ identifier: "Subsessions.Family" })
+export type Family = typeof Family.Type
+
 const Fail = { failed: Schema.toStandardSchemaV1(Schema.Struct({ message: Schema.String })) }
 
 /**
@@ -38,6 +60,11 @@ export const Definition = Rpc.define({
     proposals: {
       input: Schema.toStandardSchemaV1(Schema.Struct({ sessionID: Schema.String })),
       output: Schema.toStandardSchemaV1(Schema.Array(Proposal)),
+      errors: {},
+    },
+    linked: {
+      input: Schema.toStandardSchemaV1(Schema.Struct({ sessionID: Schema.String })),
+      output: Schema.toStandardSchemaV1(Family),
       errors: {},
     },
     start: {
