@@ -645,6 +645,9 @@ export const SettingsProviders: Component<{
                         <Show when={item.id === "opencode" || item.id === "opencode-go"}>
                           <Badge>{language.t("dialog.provider.tag.recommended")}</Badge>
                         </Show>
+                        <Show when={item.id === "claude-agent"}>
+                          <Badge>{language.t("dialog.provider.claudeAgent.subscription")}</Badge>
+                        </Show>
                       </div>
                       <Show when={note(item.id)}>
                         {(key) => <p class="settings-provider-description">{language.t(key())}</p>}

@@ -25,7 +25,7 @@ import { Persistence } from "@/runtime/persistence/schema"
 import { Schema } from "effect"
 import type { FormField, IntegrationInfo } from "@opencode/client/promise"
 import { createProviderDialogController } from "./controller"
-import { CONSOLE_INTEGRATION, type ProviderDialogBody } from "./dialog-machine"
+import { CLAUDE_AGENT_INTEGRATION, CONSOLE_INTEGRATION, type ProviderDialogBody } from "./dialog-machine"
 import { connectMethods, selectProviderConnectView, type ProviderConnectMethod } from "./machine"
 import type { ProviderFormInput, ProviderFormView } from "./form-machine"
 import { ConsoleAuthorization } from "./console"
@@ -283,6 +283,8 @@ const METHOD_ICON = {
 
 const providerNote = (id: string) => {
   if (id === "opencode-go") return "dialog.provider.opencodeGo.tagline" as const
+  // molly: say where the usage goes before anyone connects it.
+  if (id === CLAUDE_AGENT_INTEGRATION) return "dialog.provider.claudeAgent.subscription" as const
 }
 
 const rank = (id: string) => (popularProviders.includes(id) ? popularProviders.indexOf(id) : popularProviders.length)
@@ -1342,7 +1344,13 @@ function ProviderSteps(props: { provider: string; controller: ProviderDialogCont
     return (
       <div data-component="claude-agent-setup" class={STEP_CLASS}>
         <p>{language.t("provider.connect.claudeAgent.description")}</p>
+        <p data-slot="claude-agent-subscription" class="text-v2-text-text-muted">
+          {language.t("provider.connect.claudeAgent.subscription")}
+        </p>
         <Show when={problem()}>{(message) => <ErrorLine>{message()}</ErrorLine>}</Show>
+        <p data-slot="claude-agent-terminal" class="text-v2-text-text-muted">
+          {language.t("provider.connect.claudeAgent.terminal")}
+        </p>
         <TextInput
           class="!w-full"
           appearance="large"
