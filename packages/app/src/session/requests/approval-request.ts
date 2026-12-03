@@ -23,6 +23,7 @@ export const SANDBOX_PREFIX = "[molly-sandbox]"
 
 /** The actions of molly's routing cards: offer a stronger model, and a spend cap that was reached. */
 export const ROUTING_ESCALATE = "molly.routing.escalate"
+
 export const ROUTING_CAP = "molly.routing.cap"
 
 const Routing = Schema.Struct({
@@ -33,6 +34,7 @@ const Routing = Schema.Struct({
   scope: Schema.optionalKey(Schema.String),
   text: Schema.optionalKey(Schema.String),
 })
+
 const decodeRouting = Schema.decodeUnknownOption(Schema.Struct({ routing: Routing }))
 
 /** The action of the sandbox plugin's `sandbox_escape` tool. */
@@ -60,6 +62,7 @@ export function approvalRequest(
 
   if (request.action === ROUTING_ESCALATE || request.action === ROUTING_CAP) {
     const routing = Option.getOrUndefined(Option.map(decodeRouting(request.metadata), (value) => value.routing))
+
     if (request.action === ROUTING_ESCALATE) {
       return {
         type: "escalate",
@@ -69,7 +72,9 @@ export function approvalRequest(
         source: "routing",
       }
     }
+
     const scope = routing?.scope ?? request.resources[0] ?? "session"
+
     return {
       type: "spend-cap",
       scope,

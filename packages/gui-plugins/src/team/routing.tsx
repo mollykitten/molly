@@ -24,6 +24,12 @@ export default function RoutingView(props: { session: MountedSession; changes: A
         .catch(() => undefined),
   )
 
+  const ruleText = (rule: Routing.State["rules"][number]) => {
+    if (rule.state === "unset") return ctx.t("routing.unset")
+
+    return rule.state === "off" ? ctx.t("routing.off") : rule.model
+  }
+
   return (
     <Show when={state.latest?.configured ? state.latest : undefined}>
       {(current) => (
@@ -36,7 +42,7 @@ export default function RoutingView(props: { session: MountedSession; changes: A
                   <li class="flex min-w-0 items-baseline justify-between gap-3 border-b border-v2-border-border-muted py-2 last:border-b-0">
                     <span class="shrink-0 text-v2-text-text-base">{ctx.t(`routing.kind.${rule.kind}`)}</span>
                     <span class="min-w-0 truncate text-v2-text-text-faint">
-                      {rule.state === "unset" ? ctx.t("routing.unset") : rule.state === "off" ? ctx.t("routing.off") : rule.model}
+                      {ruleText(rule)}
                     </span>
                   </li>
                 )}

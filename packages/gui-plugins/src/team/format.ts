@@ -25,7 +25,9 @@ function trim(value: number) {
 /** "$0.41 of $2": what a cap line reads. With `spentOnly`, just the amount. */
 export function capLine(cap: { readonly spent: number; readonly limit: number }, spentOnly = false): string {
   if (spentOnly) return formatCost(cap.spent)
+
   const amount = (value: number) => (value >= 10 ? "$" + value.toFixed(value >= 100 ? 0 : 1).replace(/[.]0$/, "") : "$" + value.toFixed(2))
+
   return amount(cap.spent) + " of " + amount(cap.limit).replace(/[.]00$/, "")
 }
 

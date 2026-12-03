@@ -97,7 +97,9 @@ export function SessionContextUsage(props: {
 
   const showCost = createMemo(() => {
     if (capped()) return true
+
     if (spent() > 0) return true
+
     const ref = info()?.model ?? messages().findLast((item) => item.type === "assistant")?.model
 
     if (ref?.providerID === "opencode-go") return false

@@ -93,6 +93,7 @@ describe("the Always label", () => {
 
   test("a spend cap stops by default; raising it is the outlined answer and a Stop is a plain rejection", () => {
     const calls: string[] = []
+
     const model = quietApproval({
       request: request({
         action: "molly.routing.cap",
@@ -115,6 +116,7 @@ describe("the Always label", () => {
 
   test("the escalation card names both models and switches only on the primary answer", () => {
     const calls: string[] = []
+
     const model = quietApproval({
       request: request({
         action: "molly.routing.escalate",
