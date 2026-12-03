@@ -47,32 +47,32 @@ type NewSessionViewProps = {
 // molly: the start screen is molly's own (new-session/quiet).
 export function NewSessionView(props: NewSessionViewProps) {
   return (
-      <QuietNewSession
-        composer={props.composer}
-        location={() => (
-          <Show when={props.project.selected()}>
-            {(project) => (
-              <NewSessionLocation
-                project={project()}
-                workspace={props.workspace}
-                onDone={props.composer.restoreFocus}
-                onboarding={false}
-                onProjects={() => props.location({ project: undefined })}
-                onWorktree={
-                  project().id && project().vcs === "git"
-                    ? () => props.location({ project: project() })
-                    : undefined
-                }
-              />
-            )}
-          </Show>
-        )}
-        addProject={
-          <Show when={props.project.empty()}>
-            <PromptProjectAddButton controller={props.project} />
-          </Show>
-        }
-      />
+    <QuietNewSession
+      composer={props.composer}
+      location={() => (
+        <Show when={props.project.selected()}>
+          {(project) => (
+            <NewSessionLocation
+              project={project()}
+              workspace={props.workspace}
+              onDone={props.composer.restoreFocus}
+              onboarding={false}
+              onProjects={() => props.location({ project: undefined })}
+              onWorktree={
+                project().id && project().vcs === "git"
+                  ? () => props.location({ project: project() })
+                  : undefined
+              }
+            />
+          )}
+        </Show>
+      )}
+      addProject={
+        <Show when={props.project.empty()}>
+          <PromptProjectAddButton controller={props.project} />
+        </Show>
+      }
+    />
   )
 }
 

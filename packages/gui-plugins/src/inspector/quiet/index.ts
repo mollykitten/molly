@@ -1,7 +1,6 @@
 import repos from "./repos.css?inline"
 import styles from "./view.css?inline"
 
-
 export { quietInspectorModel, quietReposModel, type QuietInspectorInput } from "./map"
 
 export { QuietReposChip } from "./repos"

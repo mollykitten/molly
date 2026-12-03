@@ -1,14 +1,4 @@
-import {
-  batch,
-  ErrorBoundary,
-  Show,
-  createMemo,
-  createEffect,
-  on,
-  onCleanup,
-  type Accessor,
-} from "solid-js"
-import { createStore } from "solid-js/store"
+import { batch, ErrorBoundary, Show, createMemo, createEffect, on, onCleanup, type Accessor } from "solid-js"
 import { ResizeHandle } from "@opencode/ui/resize-handle"
 import type { BackgroundTask, MountedSession, SessionScreen } from "@opencode/plugin/gui"
 import { ComposerDropzone } from "@/composer/dropzone"
@@ -115,8 +105,6 @@ function SessionScreenContent(props: {
 
   const messagesReady = timeline.ready
 
-  const [store, setStore] = createStore<{ timelineScrollbarHidden: boolean }>({ timelineScrollbarHidden: false })
-
   const sideVisible = createMemo(() => isDesktop() && screen.side.open())
 
   // The chat keeps its open width as the far end of a close's travel.
@@ -167,15 +155,6 @@ function SessionScreenContent(props: {
   // The pinned header toggle tabs in the chat's order, so a settled open panel shows its own copy in its strip.
   const toggleInPanel = createMemo(() => sideVisible() && sideMotion.openAtRest())
 
-  const hideTimelineScrollbar = () => setStore("timelineScrollbarHidden", true)
-
-  const revealTimelineScrollbar = (event: Event) => {
-    if (!store.timelineScrollbarHidden) return
-
-    if (!(event.target instanceof Element) || !event.target.closest('[data-slot="session-timeline-scroll"]')) return
-    setStore("timelineScrollbarHidden", false)
-  }
-
   const composer = createActiveSessionRegion({
     session,
     screen,
@@ -208,7 +187,6 @@ function SessionScreenContent(props: {
 
     return <SessionErrorFallback error={cause} sessionID={session.identity.params.id} />
   }
-
 
   // molly: the conversation is molly's own (quiet/session); the side region, panes and the composer region are shared.
   const sessionPanelContent = () => (
@@ -256,11 +234,6 @@ function SessionScreenContent(props: {
             ref={chat}
             class="relative z-10 min-w-0 shrink-0 flex flex-col min-h-0 h-full flex-1 md:flex-none"
             data-slot="session-chat-panel"
-            data-scrollbar-hidden={store.timelineScrollbarHidden}
-            onPointerMove={revealTimelineScrollbar}
-            onPointerDown={revealTimelineScrollbar}
-            on:wheel={{ passive: true, handleEvent: revealTimelineScrollbar }}
-            onKeyDown={revealTimelineScrollbar}
           >
             <Show when={!!session.identity.params.id}>
               <SessionPanelFrame raised>
@@ -314,12 +287,7 @@ function SessionScreenContent(props: {
                       contentWidth={screen.side.contentWidth}
                       drag={drag}
                       toggle={
-                        <div
-                          data-slot="session-review-panel-toggle"
-                          classList={{ invisible: !toggleInPanel() }}
-                          onPointerDown={hideTimelineScrollbar}
-                          onClick={hideTimelineScrollbar}
-                        >
+                        <div data-slot="session-review-panel-toggle" classList={{ invisible: !toggleInPanel() }}>
                           <SessionReviewToggle onToggle={region.toggle} />
                         </div>
                       }
