@@ -1,6 +1,6 @@
 # Quiet fidelity
 
-Measures the app against the Quiet mockups ("Molly: UI directions" canvas, screens 03, 06, 07, 09) instead of by eye.
+Measures the app against the Quiet mockups ("Molly: UI directions" canvas, screens 03, 06, 07, 09, 11) instead of by eye.
 
 ## What is here
 
@@ -19,6 +19,10 @@ Measures the app against the Quiet mockups ("Molly: UI directions" canvas, scree
 - `behavior.mjs`: behavior of the components in a real browser (summaries toggle, approval answers, inspector).
 - `real.mjs`: the real route tree in the running desktop app (Electron over CDP): the Quiet shell replaces upstream's
   chrome, the sizes that do not depend on content match, and another theme keeps upstream's shell.
+- `real-design.mjs`: Design mode in the real app (a **beta-channel** build: a packaged `latest` build opens no debugging port),
+  with the scripted model of `packages/plugin-design/script/demo-model.ts`: choosing the Design agent opens the panel, a
+  comment on the canvas becomes a chip, sending it gets the agent's reply in the thread; screenshots in both schemes and the
+  sizes that do not depend on content against screen 11.
 - `images.mjs`, `dump.mjs`, `prepare.mjs`: image helpers, an element-tree dump for tuning CSS, deterministic pages.
 
 ## Running
