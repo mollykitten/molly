@@ -227,6 +227,8 @@ export const dict = {
   "dialog.provider.anthropic.note": "Direct access to Claude models via API key",
   "dialog.provider.claudeAgent.note": "Use your Claude plan or another Claude Code login",
   "dialog.provider.claudeAgent.subscription": "Runs on your Claude subscription",
+  "dialog.provider.claudeAgent.apiKey": "Uses an API key, not your subscription",
+  "dialog.provider.claudeAgent.oneAccount": "Molly uses one Claude account: {{dir}}",
   "dialog.provider.copilot.note": "AI models for coding assistance via GitHub Copilot",
   "dialog.provider.openai.note": "GPT models for fast, capable general AI tasks",
   "dialog.provider.google.note": "Gemini models for fast, structured responses",
@@ -330,8 +332,11 @@ export const dict = {
     "Your OpenCode credentials will be stored on this server. Models will be available through this server.",
   "provider.connect.claudeAgent.description":
     "Use your Claude plan or another Claude Code login. Install Claude Code and sign in first.",
-  "provider.connect.claudeAgent.subscription":
-    "Runs on your Claude subscription, through the Claude Code you installed. Molly never sees your Claude login.",
+  "provider.connect.claudeAgent.neutral":
+    "Molly drives the Claude Code you installed and never sees your Claude login.",
+  "provider.connect.claudeAgent.subscription": "Chats run on your Claude subscription.",
+  "provider.connect.claudeAgent.apiKey":
+    "Chats are billed to an API key or another endpoint set in your shell or in Molly's settings, not to your subscription.",
   "provider.connect.claudeAgent.terminal":
     "Not signed in yet? Run this in your terminal, then come back and check again. Molly has no sign-in page of its own.",
   "provider.connect.claudeAgent.install": "Install Claude Code",

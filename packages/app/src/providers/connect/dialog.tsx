@@ -25,6 +25,7 @@ import { Persistence } from "@/runtime/persistence/schema"
 import { Schema } from "effect"
 import type { FormField, IntegrationInfo } from "@opencode/client/promise"
 import { createProviderDialogController } from "./controller"
+import { claudeAgentBadgeKey, claudeAgentDetails, claudeAgentOneAccount } from "../claude-agent-details"
 import { CLAUDE_AGENT_INTEGRATION, CONSOLE_INTEGRATION, type ProviderDialogBody } from "./dialog-machine"
 import { connectMethods, selectProviderConnectView, type ProviderConnectMethod } from "./machine"
 import type { ProviderFormInput, ProviderFormView } from "./form-machine"
@@ -281,10 +282,10 @@ const METHOD_ICON = {
   external: "server",
 } as const satisfies Record<ProviderConnectMethod["type"], string>
 
-const providerNote = (id: string) => {
-  if (id === "opencode-go") return "dialog.provider.opencodeGo.tagline" as const
-  // molly: say where the usage goes before anyone connects it.
-  if (id === CLAUDE_AGENT_INTEGRATION) return "dialog.provider.claudeAgent.subscription" as const
+const providerNote = (row: { id: string; metadata?: Record<string, unknown> }) => {
+  if (row.id === "opencode-go") return "dialog.provider.opencodeGo.tagline" as const
+  // molly: say where the usage goes once the server knows, and nothing about it before.
+  if (row.id === CLAUDE_AGENT_INTEGRATION) return claudeAgentBadgeKey(claudeAgentDetails(row.metadata))
 }
 
 const rank = (id: string) => (popularProviders.includes(id) ? popularProviders.indexOf(id) : popularProviders.length)
@@ -443,7 +444,7 @@ function ProviderPicker(props: { directory?: string; onSelect: (provider: string
                               {language.t("dialog.provider.environmentOnly")}
                             </span>
                           </Show>
-                          <Show when={!disabled(provider) && !account() && providerNote(provider.id)}>
+                          <Show when={!disabled(provider) && !account() && providerNote(provider)}>
                             {(key) => (
                               <span class="min-w-0 shrink-[999] truncate font-[440] text-v2-text-text-muted">
                                 {language.t(key())}
@@ -1344,9 +1345,25 @@ function ProviderSteps(props: { provider: string; controller: ProviderDialogCont
     return (
       <div data-component="claude-agent-setup" class={STEP_CLASS}>
         <p>{language.t("provider.connect.claudeAgent.description")}</p>
-        <p data-slot="claude-agent-subscription" class="text-v2-text-text-muted">
-          {language.t("provider.connect.claudeAgent.subscription")}
+        <p data-slot="claude-agent-neutral" class="text-v2-text-text-muted">
+          {language.t("provider.connect.claudeAgent.neutral")}
         </p>
+        <Show when={props.controller.claudeDetails().billing}>
+          {(billing) => (
+            <p data-slot="claude-agent-billing" class="text-v2-text-text-muted">
+              {language.t(
+                billing() === "api" ? "provider.connect.claudeAgent.apiKey" : "provider.connect.claudeAgent.subscription",
+              )}
+            </p>
+          )}
+        </Show>
+        <Show when={claudeAgentOneAccount(props.controller.claudeDetails())}>
+          {(dir) => (
+            <p data-slot="claude-agent-one-account" class="text-v2-text-text-muted">
+              {language.t("dialog.provider.claudeAgent.oneAccount", { dir: dir() })}
+            </p>
+          )}
+        </Show>
         <Show when={problem()}>{(message) => <ErrorLine>{message()}</ErrorLine>}</Show>
         <p data-slot="claude-agent-terminal" class="text-v2-text-text-muted">
           {language.t("provider.connect.claudeAgent.terminal")}
