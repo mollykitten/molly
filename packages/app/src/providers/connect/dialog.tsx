@@ -310,6 +310,8 @@ function ProviderPicker(props: { directory?: string; onSelect: (provider: string
       .list()
       .filter((row) => row.metadata?.source !== "mcp")
       .filter((row) => row.id !== "opencode-go" || row.connections.some((item) => item.type === "credential"))
+      // molly: OpenCode's own service (Zen) and its plan are not offered, as on Settings → Providers.
+      .filter((row) => row.id !== "opencode" && row.id !== "opencode-go")
       .filter((row) => !query || `${row.id} ${row.name}`.toLowerCase().includes(query))
   })
 

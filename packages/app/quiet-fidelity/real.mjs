@@ -87,8 +87,8 @@ expect(
 )
 expect(
   (await page.evaluate(() => [...document.querySelectorAll(".q-nav--settings a")].map((a) => a.textContent).join("|"))) ===
-    "Appearance|Models|Safety|Developer|Bench|More settings|Back to the app",
-  "settings: the navigation is the artboards' items, More settings and the way back",
+    "Appearance|Models|Providers|Safety|Developer|Bench|About|Back to the app",
+  "settings: the navigation is the artboards' items, Providers, About and the way back, no way into upstream's settings",
 )
 expect(await page.evaluate(() => !!document.querySelector('[data-quiet="previewSection"]')), "settings: Appearance shows its live preview")
 
@@ -96,6 +96,30 @@ const openPage = async (name) => {
   await page.locator(".q-nav--settings a", { hasText: new RegExp(`^${name}$`) }).click()
   await page.waitForTimeout(3500)
 }
+
+// Providers and About are Quiet pages too: the catalog of connectable providers comes from the server, OpenCode's own
+// service is not offered, and nothing on either page is upstream's settings screen.
+await openPage("Providers")
+const providers = await page.evaluate(() => ({
+  page: document.querySelector('[data-quiet="root"]')?.dataset.page,
+  title: document.querySelector('[data-quiet="headerTitle"]')?.textContent,
+  sections: ["connectedSection", "availableSection"].map((key) => !!document.querySelector(`[data-quiet="${key}"]`)),
+  zen:
+    !!document.querySelector('[data-provider="opencode"], [data-provider="opencode-go"]') ||
+    /recommended|opencode zen|opencode go/i.test(document.querySelector(".qs-page")?.textContent ?? ""),
+  upstream: !!document.querySelector(".settings-screen, .settings-tab-header"),
+  scrollsSideways: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+}))
+expect(providers.page === "providers" && providers.title?.replace(/\s+/g, " ").trim() === "Settings · Providers", "providers: the page and its top bar")
+expect(providers.sections.every(Boolean), "providers: the connected and connectable sections")
+expect(!providers.zen && !providers.upstream, "providers: no Zen, no Recommended, no upstream settings")
+expect(!providers.scrollsSideways, "providers: nothing reaches past the window")
+
+await openPage("About")
+expect(
+  await page.evaluate(() => !!document.querySelector('[data-page="about"]') && /Molly/.test(document.querySelector('[data-page="about"]')?.textContent ?? "")),
+  "about: the Quiet page names Molly",
+)
 
 await openPage("Safety")
 const safety = await page.evaluate(() => {

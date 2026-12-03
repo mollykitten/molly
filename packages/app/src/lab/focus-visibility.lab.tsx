@@ -43,7 +43,6 @@ import { WaitingButton } from "@/providers/connect/step-actions"
 import { SessionHeaderActions } from "@/session/header/session-header-actions"
 import { SettingsList } from "@/settings/list"
 import { SettingsRow } from "@/settings/row"
-import { SettingsSearchField } from "@/settings/search-field"
 import { trackTabHeader } from "@/settings/tab-header"
 import { forceFocusStyles } from "./force-focus"
 
@@ -2167,7 +2166,6 @@ function ModelsPanel() {
             <span class="text-11-regular text-v2-text-text-muted">Choose which models appear in the model picker.</span>
           </div>
         </div>
-        <SettingsSearchField value="" active={false} placeholder="Search models" onInput={() => undefined} />
       </div>
       <div class="settings-tab-body settings-models">
         <SettingsList variant="catalog">

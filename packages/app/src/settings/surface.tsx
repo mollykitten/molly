@@ -297,7 +297,9 @@ export const { use: useSettingsSurface, provider: SettingsSurfaceProvider } = cr
       },
       back,
       close,
-      canPopOut: () => !platform.settingsWindow && !!platform.openSettingsWindow,
+      // molly: the pop-out window would draw upstream's settings shell, which Molly no longer has, and the Quiet screen
+      // needs the Quiet shell around it.
+      canPopOut: () => false,
       async popOut(target?: SettingsView) {
         if (platform.settingsWindow || !platform.openSettingsWindow) return false
         const current = target ?? (open() ? view() : { type: "root", tab: "general" })
