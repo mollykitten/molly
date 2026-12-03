@@ -2,8 +2,9 @@
 //
 //   node capture-mockups.mjs [screen ...]
 //
-// The window is 1440 wide. The artboards of 06, 07 and 09 are taller than 900 and scroll as documents, so the
-// reference is taken in a window as tall as the artboard's document; the app is measured in the same window.
+// The window is 1440 wide. The artboards of 06, 07, 09 and 10 are taller than 900 and scroll as documents, so the
+// reference is taken in a window as tall as the artboard's document (06: 1080, 07: 1105, 09: 997, 10: 1040, whose root has
+// min-height 1040); the app is measured in the same window.
 // Screenshots go to `out/mock/` (not committed).
 import { mkdirSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"

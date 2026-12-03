@@ -12,7 +12,6 @@ import {
   ShieldIcon,
 } from "./icons"
 import {
-  defaultRailItems,
   noNavActions,
   type QuietNav,
   type QuietNavActions,
@@ -22,6 +21,9 @@ import {
 } from "./model"
 import "./tokens.css"
 import "./shell.css"
+
+/** The key each rail button is tagged with for the fidelity suite. */
+const RAIL_KEYS = { new: "railNew", sessions: undefined, memory: "railMemory", inbox: "railInbox", automations: "railAutomations" } as const
 
 /** The member of a discriminated union that has the given `type`, or nothing, for a `<Match when>`. */
 function narrow<T extends { type: string }, K extends T["type"]>(value: T, type: K): Extract<T, { type: K }> | undefined {
@@ -125,6 +127,20 @@ function QuietTopbar(props: {
               <span class="q-grow" />
               <ModeSegment mode={model().mode} onMode={model().onMode} />
               <span class="q-grow" />
+            </>
+          )}
+        </Match>
+        <Match when={narrow(props.model, "page")}>
+          {(model) => (
+            <>
+              <div class="q-topbar-title" data-quiet="headerTitle">
+                {model().title} <span class="q-muted">· {model().suffix}</span>
+              </div>
+              <Show when={model().note}>
+                <span class="q-topbar-note" data-quiet="headerStatus">
+                  {model().note}
+                </span>
+              </Show>
             </>
           )}
         </Match>
@@ -287,41 +303,33 @@ function QuietNavigation(props: { nav: QuietNav; actions: QuietNavActions; scree
       <Match when={narrow(props.nav, "none")}>{null}</Match>
       <Match when={narrow(props.nav, "rail")}>
         {(rail) => {
-          const labels: Record<QuietRailKey, string> = {
-            new: language.t("quiet.rail.newSession"),
-            sessions: language.t("quiet.rail.sessions"),
-            memory: language.t("quiet.rail.memory"),
-            inbox: language.t("quiet.rail.inbox"),
-            automations: language.t("quiet.rail.automations"),
-          }
-
-          const icons: Record<QuietRailKey, JSX.Element> = {
-            new: <PlusIcon size={17} />,
-            sessions: <ChatIcon size={18} />,
-            memory: <MemoryIcon size={18} />,
-            inbox: <InboxIcon size={18} />,
-            automations: <CalendarIcon size={18} />,
-          }
-
-          const active = () => rail().active ?? "new"
+          const button = (key: QuietRailKey, label: string, icon: JSX.Element) => (
+            <button
+              type="button"
+              class="q-rail-button"
+              classList={{
+                "q-rail-button--on": !rail().full && (rail().active ?? "new") === key,
+                "q-rail-button--base": !!rail().full && key === "new",
+                "q-rail-button--current": !!rail().full && rail().active === key,
+              }}
+              aria-label={label}
+              aria-current={rail().full && rail().active === key ? "page" : undefined}
+              data-quiet={RAIL_KEYS[key]}
+              onClick={() => props.actions.rail(key)}
+            >
+              {icon}
+            </button>
+          )
 
           return (
             <nav class="q-nav q-nav--rail" aria-label={language.t("quiet.rail.label")} data-quiet="rail">
-              <For each={rail().items ?? defaultRailItems}>
-                {(key) => (
-                  <button
-                    type="button"
-                    class="q-rail-button"
-                    classList={{ "q-rail-button--new": key === "new", "q-rail-button--on": key !== "new" && active() === key }}
-                    aria-label={labels[key]}
-                    aria-current={active() === key && key !== "new" ? "page" : undefined}
-                    data-quiet={key === "new" ? "railNew" : active() === key ? "railActive" : undefined}
-                    onClick={() => props.actions.rail(key)}
-                  >
-                    {icons[key]}
-                  </button>
-                )}
-              </For>
+              {button("new", language.t("quiet.rail.newSession"), <PlusIcon size={rail().full ? 18 : 17} width={rail().full ? 1.7 : undefined} />)}
+              {button("sessions", language.t("quiet.rail.sessions"), <ChatIcon size={18} />)}
+              {button("memory", language.t("quiet.rail.memory"), <MemoryIcon size={18} />)}
+              <Show when={rail().full}>
+                {button("inbox", language.t("quiet.rail.inbox"), <InboxIcon size={18} />)}
+                {button("automations", language.t("quiet.rail.automations"), <CalendarIcon size={18} />)}
+              </Show>
             </nav>
           )
         }}

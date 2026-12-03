@@ -8,10 +8,10 @@ import type { QuietScreen, QuietTopbarModel } from "./model"
 export type QuietLayout = {
   screen: Accessor<QuietScreen | undefined>
   topbar: Accessor<QuietTopbarModel | undefined>
+  /** What the page puts to the right of its column (the Memory screen's history). */
+  aside: Accessor<JSX.Element | undefined>
   setScreen: (screen: QuietScreen | undefined) => void
   setTopbar: (model: QuietTopbarModel | undefined) => void
-  /** The page's aside, to the right of it (the inbox of the automations screen). */
-  aside: Accessor<JSX.Element | undefined>
   setAside: (aside: JSX.Element | undefined) => void
   /** The Kanban board takes the window in place of the page; the page stays mounted underneath. */
   board: Accessor<boolean>
@@ -29,10 +29,10 @@ export function createQuietLayout(): QuietLayout {
   return {
     screen,
     topbar,
+    aside,
     setScreen,
     setTopbar: (model) => setTopbar(() => model),
-    aside,
-    setAside: (element) => setAside(() => element),
+    setAside: (next) => setAside(() => next),
     board,
     setBoard,
   }

@@ -25,6 +25,7 @@ const states = {
   appearance: "quiet-appearance--appearance",
   board: "quiet-shell--kanban",
   automations: "quiet-shell--automations",
+  memory: "quiet-memory--memory",
 }
 
 mkdirSync(join(here, "out", "app"), { recursive: true })

@@ -80,7 +80,6 @@ export function createQuietNav() {
   const servers = useServers()
   const tabs = useTabs()
   const layout = useLayout()
-  const navigate = useNavigate()
 
   const entries = () => inbox.entries()
 
@@ -144,25 +143,41 @@ export function createQuietNav() {
   })
 
   const newDraft = createNewDraft()
+  const navigate = useNavigate()
+
+  const openSession = (key: string) => {
+    const entry = entries().find((item) => item.key === key)
+
+    if (!entry) return
+    entry.ctx.projects.touch(entry.ctx.projects.forSession(entry.session)?.worktree ?? entry.session.location.directory)
+    tabs.select(tabs.addSessionTab({ server: entry.server, sessionId: entry.session.id }))
+  }
 
   const actions = (settings: (key: string) => void): QuietNavActions => ({
     newSession: () => void newDraft(),
-    openSession: (key) => {
-      const entry = entries().find((item) => item.key === key)
-
-      if (!entry) return
-      entry.ctx.projects.touch(entry.ctx.projects.forSession(entry.session)?.worktree ?? entry.session.location.directory)
-      tabs.select(tabs.addSessionTab({ server: entry.server, sessionId: entry.session.id }))
-    },
+    openSession,
     openProject: (key) => void newDraft(key),
     rail: (key) => {
       if (key === "new") void newDraft()
 
-      // The inbox lives beside the automations, on the same page.
-      if (key === "inbox" || key === "automations") navigate("/automations")
+      if (key === "memory") navigate("/memory")
 
-      // Back from the automations screen; on the session screens this button has always been inert.
-      if (key === "sessions" && layout.route().type === "automations") navigate("/")
+      if (key === "automations") navigate("/automations")
+
+      // Inbox opens the newest session that waits for an answer; with none waiting it does nothing.
+      if (key === "inbox") {
+        const waitingEntry = entries().find(waiting)
+
+        if (waitingEntry) openSession(waitingEntry.key)
+      }
+
+      // Sessions leaves the Memory and automations screens for the newest session, or a new one. On the session screens it stays as it was.
+      if (key === "sessions" && (layout.route().type === "memory" || layout.route().type === "automations")) {
+        const latest = entries()[0]
+
+        if (latest) openSession(latest.key)
+        else void newDraft()
+      }
     },
     settings,
   })

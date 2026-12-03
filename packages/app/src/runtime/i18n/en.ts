@@ -1,6 +1,8 @@
+import { memoryText } from "@opencode/gui-plugins/memory/quiet/strings"
 import { DESKTOP_NATIVE_ENGLISH } from "./desktop-native"
 
 export const dict = {
+  ...memoryText,
   "experiment.voiceCalls": "Voice calls",
   "automations.title": "Automations",
   "automations.new": "New automation",
@@ -729,6 +731,8 @@ export const dict = {
   "quiet.rail.newSession": "New session",
   "quiet.rail.sessions": "Sessions",
   "quiet.rail.memory": "Memory",
+  "quiet.rail.inbox": "Inbox",
+  "quiet.rail.automations": "Automations",
   "quiet.settings.title": "Settings",
   "quiet.settings.nav": "Settings sections",
   "quiet.mode.label": "Mode",
@@ -756,8 +760,6 @@ export const dict = {
   "quiet.plan.done": "Done",
   "quiet.plan.notDone": "Not done",
   "quiet.inspector.label": "Session inspector",
-  "quiet.rail.inbox": "Inbox",
-  "quiet.rail.automations": "Automations",
   "quiet.board.title": "Board",
   "quiet.board.working": "{{count}} working",
   "quiet.board.waiting": "{{count}} waiting for you",

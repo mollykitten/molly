@@ -7,9 +7,10 @@ import { Diff } from "./diff.js"
 import { Home } from "./home.js"
 import { Ledger } from "./ledger.js"
 import { Lint } from "./lint.js"
+import { Memory } from "./memory.js"
 import { Scan } from "./scan.js"
 
-export type Kind = "skill_create" | "skill_patch"
+export type Kind = "skill_create" | "skill_patch" | "fact"
 export type State = "staged" | "applied" | "rejected" | "expired" | "rolled_back"
 export type Source = "review" | "propose-tool" | "explicit-request"
 
@@ -19,12 +20,30 @@ export type Evidence = {
   readonly why: string
 }
 
+/** A fact candidate: one line for one of the memory stores. The store file is rebuilt from the file as it is at approval. */
+export type FactInfo = {
+  readonly store: Memory.Store
+  readonly project?: string
+  readonly text: string
+  /** The user's own words the fact rests on. */
+  readonly quote: string
+}
+
 export type Candidate = {
   readonly id: string
   readonly kind: Kind
+  /** The skill's name; for a fact, its text. */
   readonly name: string
-  /** The full SKILL.md this candidate would leave on disk, and the hash of the file it was written against. */
+  /**
+   * The full SKILL.md this candidate would leave on disk, and the hash of the file it was written against. For a fact it
+   * is a preview of the store file; approving a fact adds the line to the file as it is then, not to this copy.
+   */
   readonly proposal: { readonly content: string; readonly baseHash: string | null }
+  readonly fact?: FactInfo
+  /** The project the session ran in (its folder name), where it was known when the candidate was staged. */
+  readonly project?: string
+  /** The user edited the proposal before deciding. */
+  readonly edited?: number
   readonly why: string
   readonly evidence: readonly Evidence[]
   readonly source: Source
@@ -56,6 +75,13 @@ export type Input =
 
 export const EXPIRE_DAYS = 30
 
+/** The ledger target a candidate writes to. */
+export const targetOf = (candidate: Candidate) =>
+  candidate.fact ? Memory.target({ store: candidate.fact.store, project: candidate.fact.project }) : `skills/${candidate.name}/SKILL.md`
+
+/** The skill a ledger target belongs to, or undefined for anything else (a fact file). */
+export const skillOf = (target: string) => (target.startsWith("skills/") ? target.split("/")[1] : undefined)
+
 // --- skills on disk ------------------------------------------------------------------------------------------------
 
 export type SkillFile = {
@@ -82,19 +108,33 @@ export async function skills(home: Home.Info): Promise<SkillFile[]> {
 
 // --- pin and lock --------------------------------------------------------------------------------------------------
 
-type Flags = Record<string, { pinned?: boolean; locked?: boolean }>
+type Flags = Record<string, { pinned?: boolean; locked?: boolean; hidden?: boolean }>
 const flagsFile = (home: Home.Info) => Home.state(home, "flags.json")
 
 export const flags = (home: Home.Info) => Home.readJson<Flags>(flagsFile(home), {})
 
-/** `locked` blocks every write to a skill; `pinned` blocks deleting it. Both survive restarts and rollbacks. */
-export function setFlag(home: Home.Info, name: string, flag: "pinned" | "locked", value: boolean) {
+/**
+ * `locked` blocks every write to a skill; `pinned` blocks deleting it; `hidden` takes a rolled-back skill out of the
+ * Memory list. All survive restarts and rollbacks. A change of `pinned` or `locked` is recorded in the ledger, with no
+ * target (it touches no file) so it never becomes the newest entry of a skill's file.
+ */
+export function setFlag(home: Home.Info, name: string, flag: "pinned" | "locked" | "hidden", value: boolean) {
   if (!Home.SKILL_NAME.test(name) || name.length > Lint.NAME_MAX) throw new Ledger.Refusal("missing", `\`${name}\` is not a valid skill name.`)
   return Ledger.withLock(home, async () => {
     const all = await flags(home)
+    const before = Boolean(all[name]?.[flag])
     const next = { ...all, [name]: { ...all[name], [flag]: value } }
-    if (!next[name]!.pinned && !next[name]!.locked) delete next[name]
+    if (!next[name]!.pinned && !next[name]!.locked && !next[name]!.hidden) delete next[name]
     await Home.writeAtomic(flagsFile(home), JSON.stringify(next, null, 2))
+    if (flag !== "hidden" && before !== value)
+      await Ledger.append(home, {
+        actor: "user",
+        action: flag === "pinned" ? (value ? "pin" : "unpin") : value ? "lock" : "unlock",
+        target: "",
+        before: null,
+        after: null,
+        note: name,
+      })
   })
 }
 
@@ -191,7 +231,7 @@ function build(input: Input, current: string | undefined): { content: string } |
 export function stage(
   home: Home.Info,
   input: Input,
-  meta: { why: string; evidence: readonly Evidence[]; source: Source },
+  meta: { why: string; evidence: readonly Evidence[]; source: Source; project?: string },
 ): Promise<Staged> {
   if (!Home.SKILL_NAME.test(input.name) || input.name.length > Lint.NAME_MAX)
     return Promise.resolve({ ok: false, reason: `Skill name must be lowercase-hyphen, at most ${Lint.NAME_MAX} characters.` })
@@ -224,6 +264,7 @@ export function stage(
       kind: input.kind,
       name: input.name,
       proposal: { content: built.content, baseHash },
+      project: meta.project,
       why: meta.why,
       evidence: meta.evidence,
       source: meta.source,
@@ -239,8 +280,9 @@ export function stage(
 }
 
 export async function diff(home: Home.Info, candidate: Candidate) {
-  const current = await Home.readText(Home.skillFile(home, candidate.name))
-  return Diff.unified(current ?? null, candidate.proposal.content, `skills/${candidate.name}/SKILL.md`)
+  const target = targetOf(candidate)
+  const current = await Home.readText(Home.absolute(home, target))
+  return Diff.unified(current ?? null, candidate.proposal.content, target)
 }
 
 /** Writes an approved candidate: guard, ledger entry, then the file, all under the tree lock. */
@@ -248,6 +290,7 @@ export async function approve(home: Home.Info, id: string, decidedBy: "user" | "
   const candidate = await get(home, id)
   if (!candidate) throw new Ledger.Refusal("missing", `No candidate ${id}.`)
   if (candidate.state !== "staged") throw new Ledger.Refusal("stale", `Candidate ${id} is already ${candidate.state}.`)
+  if (candidate.fact) return approveFact(home, candidate, candidate.fact, decidedBy)
   const entry = await Ledger.write(home, {
     target: `skills/${candidate.name}/SKILL.md`,
     content: candidate.proposal.content,
@@ -264,6 +307,31 @@ export async function approve(home: Home.Info, id: string, decidedBy: "user" | "
   candidate.ledgerEntry = entry.id
   await save(home, candidate)
   return { candidate, entry }
+}
+
+/**
+ * Adds an approved fact to its store. The store file is rebuilt under the lock from the file as it is now, so approving
+ * two facts in a row works, and the routing, duplicate and budget checks run again against what is on disk.
+ */
+async function approveFact(home: Home.Info, candidate: Candidate, fact: FactInfo, decidedBy: "user" | "verified-request") {
+  const place: Memory.Place = { store: fact.store, project: fact.project }
+  const target = Memory.target(place)
+  const exists = (await Home.readText(Home.absolute(home, target))) !== undefined
+  const entry = await Ledger.write(home, {
+    target,
+    content: async () => {
+      const built = Memory.add(place, fact.text, await Memory.all(home))
+      if (!built.ok) throw new Ledger.Refusal("rejected", built.reason)
+      return built.content
+    },
+    actor: candidate.source === "review" ? "review" : "agent",
+    action: exists ? "patch" : "create",
+    candidate: candidate.id,
+    note: decidedBy === "verified-request" ? "applied at once on an explicit request verified against the user's message" : undefined,
+  })
+  const saved: Candidate = { ...candidate, state: "applied", decided: entry.ts, decidedBy, ledgerEntry: entry.id }
+  await save(home, saved)
+  return { candidate: saved, entry }
 }
 
 export function reject(home: Home.Info, id: string, reason?: string) {
@@ -284,7 +352,7 @@ export function reject(home: Home.Info, id: string, reason?: string) {
  * An explicit "remember" whose trigger the caller has verified against the session (see `Trust.explicit`): staged and
  * applied in one step, reversible with the returned entry. The ledger records the agent as the author.
  */
-export async function remember(home: Home.Info, input: Input, meta: { why: string; evidence: readonly Evidence[] }) {
+export async function remember(home: Home.Info, input: Input, meta: { why: string; evidence: readonly Evidence[]; project?: string }) {
   const staged = await stage(home, input, { ...meta, source: "explicit-request" })
   if (!staged.ok) return staged
   return { ok: true as const, ...(await approve(home, staged.candidate.id, "verified-request")) }
@@ -308,7 +376,7 @@ export async function forget(home: Home.Info, name: string, by: "user" | "agent"
 export async function rollback(home: Home.Info, entryID: string) {
   if (!Home.ENTRY_ID.test(entryID)) throw new Ledger.Refusal("unknown-entry", `\`${entryID}\` is not a ledger entry ID.`)
   const entry = (await Ledger.read(home)).find((item) => item.id === entryID)
-  const name = entry?.target.split("/")[1]
+  const name = entry ? skillOf(entry.target) : undefined
   const done = await Ledger.rollback(home, entryID, {
     guard: name ? guardFor(home, name, {}) : undefined,
   })
@@ -334,8 +402,9 @@ export async function restore(home: Home.Info, snapshotID: string) {
  */
 export async function approveAll(home: Home.Info) {
   const staged = await list(home, "staged")
-  const eligible = staged.filter((item) => item.source === "review" && item.checks.scan.length === 0)
-  const skipped = staged.filter((item) => !eligible.includes(item)).map((item) => ({ id: item.id, ok: false, message: `not applied in bulk (${item.source === "review" ? `flagged ${item.checks.scan.join(", ")}` : `proposed by the assistant`}); read it with /learn show and approve it by id` }))
+  // A fact about the user is always read and approved on its own, so it is never part of a bulk approval.
+  const eligible = staged.filter((item) => item.source === "review" && item.checks.scan.length === 0 && !item.fact)
+  const skipped = staged.filter((item) => !eligible.includes(item)).map((item) => ({ id: item.id, ok: false, message: `not applied in bulk (${item.fact ? "a fact is approved on its own" : item.source === "review" ? `flagged ${item.checks.scan.join(", ")}` : `proposed by the assistant`}); read it with /learn show and approve it by id` }))
   if (eligible.length === 0) return { snapshot: undefined, results: skipped }
   const snapshot = await Ledger.snapshot(home, `before approving ${eligible.length} candidates`)
   const results: { id: string; ok: boolean; message: string }[] = []
@@ -377,6 +446,11 @@ export function spend(home: Home.Info, tokens: number, limit = DEFAULT_DAILY_TOK
   })
 }
 
+/** Estimated review tokens counted so far today. */
+export async function used(home: Home.Info, now = Date.now()) {
+  return (await usageToday(Home.state(home, "usage.json"), now)).tokens
+}
+
 /** Gives back tokens counted for a call that then failed, so an outage does not burn the day's budget. */
 export function refund(home: Home.Info, tokens: number, now = Date.now()) {
   return Ledger.withLock(home, async () => {
@@ -399,29 +473,261 @@ export function dailyLimit(value: string | undefined) {
   return Number.isInteger(parsed) && parsed >= 0 ? parsed : DEFAULT_DAILY_TOKENS
 }
 
+// --- facts ---------------------------------------------------------------------------------------------------------
+
+/** Lines of text a skill says (its description and every body line), to tell a fact from a lesson a skill already holds. */
+const lines = (text: string) => text.split("\n").map((line) => line.replace(/^[\s>*#-]+/, "").trim()).filter((line) => line.length >= 12)
+
+export type StageFact = { readonly store: Memory.Store; readonly project?: string; readonly text: string; readonly quote: string }
+
+/**
+ * Checks a fact and, when it passes, stages it. A fact passes the routing rule (`Memory.check`), is not already saved in
+ * any store, not already waiting, and not already said by a skill (a lesson about how to work is a skill, and a skill
+ * wins). The checks and the write run under the tree lock.
+ */
+export function stageFact(
+  home: Home.Info,
+  input: StageFact,
+  meta: { why: string; evidence: readonly Evidence[]; source: Source; project?: string },
+): Promise<Staged> {
+  const place: Memory.Place = { store: input.store, project: input.project }
+  if (input.store === "project" && !(input.project && Home.PROJECT_SLUG.test(input.project)))
+    return Promise.resolve({ ok: false, reason: "A project fact needs the project it belongs to." })
+  return Ledger.withLock(home, async (): Promise<Staged> => {
+    const text = input.text.replace(/\s+/g, " ").trim()
+    const findings = Scan.scan(`${text}\n${input.quote}\n${meta.why}`)
+    if (findings.length > 0) {
+      const rules = findings.map((finding) => `${finding.kind}:${finding.rule}`)
+      await Ledger.appendRejection(home, { rules, note: `fact for the ${input.store} store dropped by the safety scan` })
+      return { ok: false, reason: `Rejected by the safety scan (${rules.join(", ")}).` }
+    }
+    const waiting = (await list(home, "staged")).find((item) => item.fact && Memory.sameFact(item.fact.text, text))
+    if (waiting) return { ok: true, candidate: waiting }
+
+    const built = Memory.add(place, text, await Memory.all(home))
+    if (!built.ok) return { ok: false, reason: built.reason }
+
+    const covered = [...(await skills(home)).map((skill) => ({ name: skill.name, said: [skill.description, ...lines(skill.body)] })), ...(await list(home, "staged")).flatMap((item) => (item.fact ? [] : [{ name: item.name, said: lines(item.proposal.content) }]))].find((skill) =>
+      skill.said.some((line) => Memory.overlaps(line, text)),
+    )
+    if (covered) return { ok: false, reason: `Skill \`${covered.name}\` already says this; a lesson about how to work is kept in one place, the skill.` }
+
+    const current = await Home.readText(Home.absolute(home, Memory.target(place)))
+    const candidate: Candidate = {
+      id: Ledger.newID("c"),
+      kind: "fact",
+      name: built.text,
+      proposal: { content: built.content, baseHash: current === undefined ? null : Ledger.sha256(current) },
+      fact: { store: input.store, project: input.project, text: built.text, quote: input.quote.trim() },
+      project: meta.project,
+      why: meta.why,
+      evidence: meta.evidence,
+      source: meta.source,
+      state: "staged",
+      checks: { lint: { errors: [], warnings: [] }, scan: Scan.risky(built.text) },
+      created: Date.now(),
+    }
+    await save(home, candidate)
+    return { ok: true, candidate }
+  })
+}
+
+/** An explicit "remember" of a fact, whose trigger the caller has verified: staged and applied in one step. */
+export async function rememberFact(home: Home.Info, input: StageFact, meta: { why: string; evidence: readonly Evidence[]; project?: string }) {
+  const staged = await stageFact(home, input, { ...meta, source: "explicit-request" })
+  if (!staged.ok) return staged
+  return { ok: true as const, ...(await approve(home, staged.candidate.id, "verified-request")) }
+}
+
+/** Replaces one fact of a store, as the user's own edit. The new text goes through the same rule as a proposal. */
+export function editFact(home: Home.Info, place: Memory.Place, old: string, text: string) {
+  return Ledger.write(home, {
+    target: Memory.target(place),
+    content: async (current) => {
+      const facts = Memory.parse(current ?? "")
+      const at = facts.indexOf(old)
+      if (at === -1) throw new Ledger.Refusal("stale", "That fact changed or is gone; reload Memory.")
+      const others = (await Memory.all(home)).map((entry) => ({ ...entry, facts: entry.target === Memory.target(place) ? facts.filter((_, i) => i !== at) : entry.facts }))
+      const verdict = Memory.check(place, text, others)
+      if (!verdict.ok) throw new Ledger.Refusal("rejected", verdict.reason)
+      const next = facts.map((fact, i) => (i === at ? verdict.text : fact))
+      if (Memory.size(next) > Memory.BUDGET[place.store])
+        throw new Ledger.Refusal("rejected", `The ${place.store} store would use ${Memory.size(next)} of ${Memory.BUDGET[place.store]} characters.`)
+      return Memory.render(next)
+    },
+    actor: "user",
+    action: "patch",
+  })
+}
+
+/** Removes one fact of a store, as the user's own decision. The file goes with its last fact; the ledger keeps the text. */
+export function removeFact(home: Home.Info, place: Memory.Place, text: string) {
+  return Ledger.write(home, {
+    target: Memory.target(place),
+    content: (current) => {
+      const facts = Memory.parse(current ?? "")
+      if (!facts.includes(text)) throw new Ledger.Refusal("stale", "That fact changed or is gone; reload Memory.")
+      const next = facts.filter((fact) => fact !== text)
+      return next.length === 0 ? null : Memory.render(next)
+    },
+    actor: "user",
+    action: "delete",
+  })
+}
+
+// --- editing -------------------------------------------------------------------------------------------------------
+
+/** Checks the whole text of a SKILL.md a person wrote; returns the lint result or the reason it cannot be saved. */
+function checkSkillText(name: string, content: string): { ok: true; lint: Lint.Result } | { ok: false; reason: string } {
+  const findings = Scan.scan(content)
+  if (findings.length > 0) return { ok: false, reason: `Rejected by the safety scan (${findings.map((item) => `${item.kind}:${item.rule}`).join(", ")}).` }
+  const lint = Lint.skill(name, content)
+  if (lint.errors.length > 0) return { ok: false, reason: `Lint failed: ${lint.errors.join("; ")}` }
+  return { ok: true, lint }
+}
+
+/**
+ * The user's edit of a staged candidate before deciding. For a skill `content` is the whole SKILL.md; for a fact it is the
+ * one line. The checks run again, and the candidate stays staged: editing is not approving.
+ */
+export function editCandidate(home: Home.Info, id: string, content: string) {
+  return Ledger.withLock(home, async () => {
+    const candidate = await get(home, id)
+    if (!candidate) throw new Ledger.Refusal("missing", `No candidate ${id}.`)
+    if (candidate.state !== "staged") throw new Ledger.Refusal("stale", `Candidate ${id} is already ${candidate.state}.`)
+    if (candidate.fact) {
+      const place: Memory.Place = { store: candidate.fact.store, project: candidate.fact.project }
+      const built = Memory.add(place, content, await Memory.all(home))
+      if (!built.ok) throw new Ledger.Refusal("rejected", built.reason)
+      const saved: Candidate = {
+        ...candidate,
+        name: built.text,
+        fact: { ...candidate.fact, text: built.text },
+        proposal: { ...candidate.proposal, content: built.content },
+        checks: { lint: candidate.checks.lint, scan: Scan.risky(built.text) },
+        edited: Date.now(),
+      }
+      await save(home, saved)
+      return saved
+    }
+    const checked = checkSkillText(candidate.name, content.endsWith("\n") ? content : `${content}\n`)
+    if (!checked.ok) throw new Ledger.Refusal("rejected", checked.reason)
+    const text = content.endsWith("\n") ? content : `${content}\n`
+    const saved: Candidate = {
+      ...candidate,
+      proposal: { ...candidate.proposal, content: text },
+      checks: { lint: checked.lint, scan: Scan.risky(text) },
+      edited: Date.now(),
+    }
+    await save(home, saved)
+    return saved
+  })
+}
+
+/** The user's edit of a learned skill, through the ledger like every change; a locked skill refuses it. */
+export async function editSkill(home: Home.Info, name: string, content: string) {
+  if (!Home.SKILL_NAME.test(name) || name.length > Lint.NAME_MAX) throw new Ledger.Refusal("missing", `\`${name}\` is not a valid skill name.`)
+  const text = content.endsWith("\n") ? content : `${content}\n`
+  const checked = checkSkillText(name, text)
+  if (!checked.ok) throw new Ledger.Refusal("rejected", checked.reason)
+  if ((await Home.readText(Home.skillFile(home, name))) === undefined) throw new Ledger.Refusal("missing", `There is no learned skill \`${name}\`.`)
+  return Ledger.write(home, { target: `skills/${name}/SKILL.md`, content: text, actor: "user", action: "patch", guard: guardFor(home, name, {}) })
+}
+
+// --- usage and review state ----------------------------------------------------------------------------------------
+
+export type SkillUsage = Record<string, { uses: number; last: number }>
+const usageFile = (home: Home.Info) => Home.state(home, "skill-usage.json")
+
+export const usage = (home: Home.Info) => Home.readJsonLoose<SkillUsage>(usageFile(home), {})
+
+/** Counts one load of a learned skill with the `skill` tool. A damaged file reads as empty: this is a statistic. */
+export function recordUse(home: Home.Info, name: string, now = Date.now()) {
+  return Ledger.withLock(home, async () => {
+    const all = await usage(home)
+    await Home.writeAtomic(usageFile(home), JSON.stringify({ ...all, [name]: { uses: (all[name]?.uses ?? 0) + 1, last: now } }))
+  })
+}
+
+export type ReviewState = { last?: number; candidates?: number; skipped?: "budget" | "off" | "interrupted" | "failed" }
+const reviewFile = (home: Home.Info) => Home.state(home, "review.json")
+
+export const reviewState = (home: Home.Info) => Home.readJsonLoose<ReviewState>(reviewFile(home), {})
+
+export function markReview(home: Home.Info, state: ReviewState) {
+  return Ledger.withLock(home, () => Home.writeAtomic(reviewFile(home), JSON.stringify(state)))
+}
+
 // --- configuration -------------------------------------------------------------------------------------------------
 
-export type Config = { enabled: boolean; disabledDirectories: string[] }
+export const DEFAULT_INTERVAL = 10
+
+export type Config = {
+  /** Global switch: off, nothing learns and no tool answers. */
+  enabled: boolean
+  /** Automatic review in the background. The `/learn` command and the explicit tools work without it. */
+  auto: boolean
+  disabledDirectories: string[]
+  /** `provider/model` of the review model; the environment variable wins over it. */
+  reviewModel?: string
+  /** Estimated review tokens per day; the environment variable wins over it. */
+  dailyTokens?: number
+  /** User turns between reviews for facts, and tool iterations between reviews for skills. */
+  factInterval: number
+  skillInterval: number
+}
+
+const configFile = (home: Home.Info) => path.join(home.root, "config.json")
 
 /**
  * `learned/config.json`: a global switch and project directories that must never be learned from. A file that exists but
  * does not parse throws `Home.Corrupt` instead of reading as defaults: the privacy settings in it must not vanish quietly.
  */
 export async function config(home: Home.Info): Promise<Config> {
-  const file = path.join(home.root, "config.json")
+  const file = configFile(home)
   const stored = await Home.readJson<unknown>(file, {})
   const bad = (why: string) => new Error(`${file} ${why}; fix or delete it.`)
   if (typeof stored !== "object" || stored === null || Array.isArray(stored)) throw bad("must be a JSON object")
-  const { enabled = true, disabledDirectories = [] } = stored as { enabled?: unknown; disabledDirectories?: unknown }
+  const { enabled = true, auto = true, disabledDirectories = [], reviewModel, dailyTokens, factInterval = DEFAULT_INTERVAL, skillInterval = DEFAULT_INTERVAL } = stored as Record<string, unknown>
   if (typeof enabled !== "boolean") throw bad('has an "enabled" that is not true or false')
+  if (typeof auto !== "boolean") throw bad('has an "auto" that is not true or false')
   if (!Array.isArray(disabledDirectories) || disabledDirectories.some((dir) => typeof dir !== "string"))
     throw bad('has a "disabledDirectories" that is not a list of paths')
+  if (reviewModel !== undefined && typeof reviewModel !== "string") throw bad('has a "reviewModel" that is not text')
+  if (dailyTokens !== undefined && !(Number.isInteger(dailyTokens) && (dailyTokens as number) >= 0)) throw bad('has a "dailyTokens" that is not a non-negative integer')
+  for (const [key, value] of [["factInterval", factInterval], ["skillInterval", skillInterval]] as const)
+    if (!Number.isInteger(value) || (value as number) < 1) throw bad(`has a "${key}" that is not a positive integer`)
   const directories = (disabledDirectories as string[]).map((dir) => {
     const expanded = dir === "~" ? homedir() : dir.startsWith("~/") ? path.join(homedir(), dir.slice(2)) : dir
     if (!path.isAbsolute(expanded)) throw bad(`has the relative path ${JSON.stringify(dir)} in "disabledDirectories"`)
     return path.resolve(expanded)
   })
-  return { enabled, disabledDirectories: directories }
+  return {
+    enabled,
+    auto,
+    disabledDirectories: directories,
+    reviewModel: reviewModel as string | undefined,
+    dailyTokens: dailyTokens as number | undefined,
+    factInterval: factInterval as number,
+    skillInterval: skillInterval as number,
+  }
+}
+
+/** Changes some settings, keeping the rest of the file as it is. The values are checked by reading the result back. */
+export function configure(home: Home.Info, patch: Partial<Omit<Config, "disabledDirectories">> & { disabledDirectories?: readonly string[] }) {
+  return Ledger.withLock(home, async () => {
+    const file = configFile(home)
+    const stored = await Home.readJson<Record<string, unknown>>(file, {})
+    const next = { ...stored, ...Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined)) }
+    await Home.writeAtomic(file, JSON.stringify(next, null, 2))
+    try {
+      return await config(home)
+    } catch (error) {
+      // Put the old file back: a setting that does not validate must not leave the privacy settings unreadable.
+      await Home.writeAtomic(file, JSON.stringify(stored, null, 2))
+      throw error
+    }
+  })
 }
 
 export const learnable = (settings: Config, directory: string) =>

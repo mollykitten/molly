@@ -3,16 +3,13 @@ import type { JSX } from "solid-js"
 // View models of the Quiet shell. The components take these and nothing else, so the same markup runs on real data
 // (adapters in `adapter/`) and on the fixtures that seed the mockups' sample content (`fixture/`).
 
-export type QuietScreen = "home" | "session" | "focus" | "settings" | "board" | "automations"
+export type QuietScreen = "home" | "session" | "focus" | "settings" | "memory" | "board" | "automations"
 
 export type QuietMark = "active" | "waiting" | "none"
 
 export type QuietSessionRow = { key: string; title: string; mark: QuietMark }
 
 export type QuietRailKey = "new" | "sessions" | "memory" | "inbox" | "automations"
-
-/** The rail of the focus screen (07): three buttons. The automations screen (14) lists all five. */
-export const defaultRailItems: readonly QuietRailKey[] = ["new", "sessions", "memory"]
 
 export type QuietNav =
   | {
@@ -21,10 +18,16 @@ export type QuietNav =
       recent: readonly { key: string; title: string }[]
     }
   | { type: "groups"; groups: readonly { key: string; name: string; sessions: readonly QuietSessionRow[] }[] }
-  | { type: "rail"; active?: QuietRailKey; items?: readonly QuietRailKey[] }
+  | {
+      type: "rail"
+      active?: QuietRailKey
+      /** The five-button rail of the Memory screen: it adds Inbox and Automations. */
+      full?: boolean
+    }
   /** No navigation at all: the board fills the window under the top bar. */
   | { type: "none" }
   | { type: "settings"; items: readonly { key: string; label: string; active: boolean }[] }
+
 
 export type QuietNavActions = {
   newSession: () => void
@@ -49,6 +52,8 @@ export type QuietTopbarModel =
   | { type: "title"; text: string; action?: { label: string; onSelect: () => void } }
   /** The board (08): the Chat/Kanban segment alone, centered. */
   | { type: "board"; mode: "chat" | "kanban"; onMode?: (mode: "chat" | "kanban") => void }
+  /** A page of its own: the title, a muted suffix after it, and a note on the right ("Memory · Molly", "Last review 11:58"). */
+  | { type: "page"; title: string; suffix: string; note?: string }
   | {
       type: "session"
       title: string

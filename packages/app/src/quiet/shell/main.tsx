@@ -17,9 +17,7 @@ import { createQuietLayout, QuietLayoutContext } from "./layout"
 import type { QuietNav, QuietScreen, QuietTopbarModel } from "./model"
 import { QuietShell } from "./shell"
 
-const allRail = ["new", "sessions", "memory", "inbox", "automations"] as const
-
-const TOPBAR_HEIGHT = { home: 40, session: 48, focus: 48, settings: 48, board: 48, automations: 48 } as const
+const TOPBAR_HEIGHT = { home: 40, session: 48, focus: 48, settings: 48, memory: 48, board: 48, automations: 48 } as const
 
 /**
  * molly's shell for the Quiet theme, in place of upstream's titlebar, sidebar and frame: the navigation and the top
@@ -81,9 +79,12 @@ export function QuietMain(props: { children: JSX.Element }) {
 
     if (current === "board") return { type: "none" }
 
-    if (current === "automations") return { type: "rail", active: "automations", items: allRail }
+    if (current === "automations") return { type: "rail", active: "automations", full: true }
 
-    if (current === "focus") return { type: "rail", items: allRail }
+    // The focus screen reaches the whole app: its rail has the five buttons (the mockup of 07 shows three).
+    if (current === "focus") return { type: "rail", full: true }
+
+    if (current === "memory") return { type: "rail", active: "memory", full: true }
 
     if (current === "session") return nav.groups()
 

@@ -126,4 +126,4 @@ export const inbox: InboxModel = {
   ],
 }
 
-export const automationsNav = { type: "rail", active: "automations", items: ["new", "sessions", "memory", "inbox", "automations"] } as const
+export const automationsNav = { type: "rail", active: "automations", full: true } as const
