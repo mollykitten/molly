@@ -93,13 +93,18 @@ export function newSessionLocation(page: Page) {
   return page.locator('[data-component="new-session"] [data-action="prompt-project"]')
 }
 
-// The selected checkout's branch opens the project's worktree step.
+// The place chip: where the session runs. It opens the popover that chooses the folder, a new worktree or an existing one.
 export function newSessionWorktree(page: Page) {
-  return page.locator('[data-component="new-session"] [data-action="prompt-worktree"]')
+  return page.locator('[data-action="prompt-worktree"]')
 }
 
+export function newSessionPlace(page: Page) {
+  return page.locator('[data-quiet="place-popover"]')
+}
+
+// The base a new worktree starts from; visible only while "New worktree" is chosen.
 export function newSessionBaseBranch(page: Page) {
-  return page.locator('[data-component="new-session"] button[aria-description="Choose base branch"]')
+  return page.locator('[data-quiet="place-base"]')
 }
 
 // Opens a draft on the local project with "New worktree" selected. Worktree creation stays pending until the test
@@ -153,9 +158,11 @@ export async function openWorktreeDraft(page: Page, input: WorkspaceInput & { dr
   const editor = page.locator('[data-component="composer-editor"]')
   await expect(editor).toBeVisible({ timeout: APP_READY_TIMEOUT })
   await newSessionWorktree(page).click()
-  await expect(page.getByRole("combobox", { name: "Search worktrees", exact: true })).toBeFocused()
-  await page.getByRole("option", { name: /^New worktree/ }).click()
+  await newSessionPlace(page).getByRole("radio", { name: "New worktree" }).click()
   await expect(newSessionBaseBranch(page)).toBeVisible()
+  // Closing the popover hands focus back to the composer.
+  await page.keyboard.press("Escape")
+  await expect(newSessionPlace(page)).toHaveCount(0)
   await expect(editor).toBeEditable()
 
   return { ...workspace, draftID, editor, worktree, calls, worktreeRequests, creates, prompts }

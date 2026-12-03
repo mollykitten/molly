@@ -57,10 +57,8 @@
 }
 
 .q-root .q-loc-pop {
-  position: absolute;
-  bottom: calc(100% + 8px);
-  left: 0;
-  z-index: 30;
+  position: fixed;
+  z-index: 60;
   width: 340px;
   max-height: min(60vh, 440px);
   overflow-y: auto;
