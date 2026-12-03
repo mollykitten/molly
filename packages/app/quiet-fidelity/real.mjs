@@ -129,7 +129,12 @@ const extensions = await page.evaluate(() => ({
 }))
 expect(extensions.page === "extensions" && extensions.title?.replace(/\s+/g, " ").trim() === "Settings · Extensions", `extensions: the page and its top bar ${extensions.error}`)
 expect(extensions.sections.every(Boolean), "extensions: MCP, plugins and skills sections")
-expect(extensions.plugins > 5, `extensions: the server's plugins are listed (${extensions.plugins})`)
+// Built-in plugins that run fine sit behind a link (there are over a hundred); opening it lists them with their switches.
+await page.locator('[data-quiet="builtinToggle"]').getByRole("link", { name: /^Show \d+ built-in plugins$/ }).click()
+const builtinRows = await page.locator('[data-quiet="pluginRow"]').count()
+expect(builtinRows > 5, `extensions: the server's built-in plugins are listed behind their link (${builtinRows}, ${extensions.plugins} before it)`)
+const lockedRow = page.locator('[data-quiet="pluginRow"][data-plugin="molly.extensions"]')
+expect((await lockedRow.innerText()).includes("Always on"), "extensions: the plugin behind the page cannot be switched off")
 expect(!extensions.upstream && !extensions.scrollsSideways, "extensions: no upstream settings, nothing reaches past the window")
 
 const fakeMcp = join(here, "..", "e2e", "utils", "fake-mcp-server.mjs")
