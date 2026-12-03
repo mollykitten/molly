@@ -25,19 +25,25 @@ one account only, and the UI says where the usage goes.
 ### What Claude sees (Molly's prompts)
 
 Claude Code replaces OpenCode's first system part with its own prompt. Molly's `base.md` is written into exactly that
-part, so without a change it would be dropped. What reaches Claude now:
+part, so on this provider it is dropped. It is also a whole agent prompt, with its own identity, tool-usage rules and
+tool names, and Claude sees the tools as `mcp__opencode__*`, so stacking it on Claude Code's prompt would give two
+identities and duplicated or contradicting tool guidance. Molly therefore gives this provider a short overlay instead,
+`packages/core/src/plugin/molly/prompts/claude-agent.md` (about 2 KB, under a tenth of `base.md`):
 
 | Piece | Reaches Claude? | How |
 |---|---|---|
-| Claude Code's own prompt (`claude_code` preset) | yes | Stays. The subscription login expects Claude Code's own prompt. |
-| Molly's `base.md` (rendered with the tool names) | yes | Appended after a one-line runtime note, under the heading "Who you are in this session (from Molly)", which says it wins over a conflicting identity above. The chat and its compaction and generate branches get identical text, because they share one prompt cache. |
+| Claude Code's own prompt (`claude_code` preset) | yes | Stays. This is ordinary Claude Code usage, tuned for its tools. |
+| `claude-agent.md` overlay | yes | Appended right after the one-line runtime note. It says Claude runs inside Molly, Molly's house style for talking to the user, how approval cards and the sandbox behave, and how Molly's roles and `subagent` delegation work. It does not rename the identity, restate tool rules or repeat Claude Code's own guidance. Same text for a chat and its compaction and generate branches (they share one prompt cache), whichever agent runs. |
+| `base.md` | no | See above. |
 | A role's own text (Molly roles use `instructions`) | yes | Forwarded with the other instruction sources, except the date and environment, which Claude Code writes itself. |
-| An agent that has its own `system` | yes, as its role | Molly's `base.md` is not added for it, the same rule Molly's prompt plugin uses for every other model. |
+| An agent that has its own `system` | yes, as its role | Sent as "Agent role", as upstream does. |
 | Tool descriptions from `tools.md` | yes | The MCP tool descriptions are built from the same tool list Molly edits. |
-| `compaction.md` | no | A compaction branch is a copy of the chat that keeps its system prompt for the cache, and Molly's summary task arrives as user input. |
+| `compaction.md` | no | Claude Code's own compaction behavior is left alone; a compaction branch keeps the chat's system prompt for the cache and the task arrives as user input. |
 
-`MOLLY_PROMPT=0` switches Molly's prompts off here as everywhere. Cost: `base.md` is about 30 KB, so every chat carries
-roughly 7k extra tokens of prompt (cached after the first turn).
+`MOLLY_PROMPT=0` switches the overlay off here as it switches Molly's prompts off everywhere.
+
+The overlay was written fresh, not trimmed from any vendor prompt. `overlap.py` from the clean-room kit
+(`ccd-prompts/cleanroom/`) found 0 shared 8-word sequences between it and the vendor originals.
 
 ## One account only
 
@@ -105,7 +111,9 @@ provider's own storage.
 Unit tests (packages/core): `bun run test test/plugin/provider/claude-agent test/plugin/molly/prompt.test.ts`.
 Typecheck: `bun typecheck` in `packages/core` and `packages/app`.
 
-Live run, 2026-12-03, from source on the maintainer's own signed-in `claude` (2.1.334), in private data directories:
+Live run, 2026-12-03, from source on the maintainer's own signed-in `claude` (2.1.334), in private data directories.
+It ran on an earlier variant of this change that appended the whole `base.md` instead of the overlay; the overlay
+variant has had no live run yet.
 
 1. `opencode auth login claude-agent --method claude-login` only recorded the choice. No token was asked for or shown.
 2. With a server running, the provider listed 13 models from the real login (`claude-agent/haiku`, `sonnet`, `opus`,
@@ -113,9 +121,10 @@ Live run, 2026-12-03, from source on the maintainer's own signed-in `claude` (2.
 3. One prompt, "Reply with exactly the word OK and nothing else.", on `claude-agent/haiku` answered `OK`, with cost 0
    (the subscription pays) and 2 input, 4 output tokens, 64,564 cache-write tokens.
 
-The 64k cache write is the whole first request: Claude Code's own prompt, Molly's `base.md`, the instructions and the
-`opencode` MCP tool list. It is paid once per chat and then read from the cache, but it is large, so expect a short
-chat on the subscription to use more of the plan than the visible text suggests.
+The cache write is the whole first request: Claude Code's own prompt, Molly's text, the instructions and the `opencode`
+MCP tool list. It is paid once per chat and then read from the cache, but it is large, so expect a short chat on the
+subscription to use more of the plan than the visible text suggests. With the overlay it is smaller than in that run by
+about 7k tokens.
 
 Not run: the packaged desktop app and a screenshot of the session view. A live run needs the user's approval each time,
 because it spends subscription usage.

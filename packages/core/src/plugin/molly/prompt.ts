@@ -8,6 +8,7 @@ import { SessionSystemPrompt } from "../../session/system-prompt.js"
 import { PROMPT_EXPLORE } from "../agent.js"
 
 import BASE from "./prompts/base.md" with { type: "text" }
+import CLAUDE_AGENT from "./prompts/claude-agent.md" with { type: "text" }
 import COMPACTION from "./prompts/compaction.md" with { type: "text" }
 import TOOLS from "./prompts/tools.md" with { type: "text" }
 
@@ -26,7 +27,7 @@ import TOOLS from "./prompts/tools.md" with { type: "text" }
  */
 
 /** The three texts as compiled in, for tests and for anything that wants to show them. */
-export const texts = { base: BASE, tools: TOOLS, compaction: COMPACTION } as const
+export const texts = { base: BASE, tools: TOOLS, compaction: COMPACTION, claudeAgent: CLAUDE_AGENT } as const
 
 /** The switch the user's earlier plugin had, kept with the same name and value. */
 export const enabled = (env: Record<string, string | undefined>) => env.MOLLY_PROMPT !== "0"
@@ -66,15 +67,16 @@ export function mergeDescription(original: unknown, replacement: string): string
 }
 
 /**
- * The base prompt for an agent as the model should see it, or undefined when molly's prompts are off or the agent has a
- * `system` of its own (which then keeps it). The plugin below writes the same text into the first system part. A provider
- * that replaces that part with its own prompt (Claude Agent: Claude Code's) asks for it here instead, so it does not depend
- * on hook order and gives the same text for a chat and for its compaction and generate branches (they share the prompt
- * cache, so their system prompts must match).
+ * What molly adds to Claude Code's own prompt when a chat runs on the Claude Agent provider, or undefined when molly's
+ * prompts are off (`MOLLY_PROMPT=0`). That provider replaces the first system part, where `base.md` goes, with Claude
+ * Code's prompt, and `base.md` is a whole agent prompt with its own identity and tool rules, which would clash with it.
+ * So the provider gets `claude-agent.md` instead: a short overlay on where the model is running, molly's house style,
+ * approval cards and roles. The text is the same for a chat and for its compaction and generate branches, because they
+ * share one prompt cache.
  */
-export function baseFor(input: { readonly hasSystem: boolean; readonly tools: ReadonlyArray<string> }) {
-  if (!enabled(process.env) || input.hasSystem) return undefined
-  return SessionSystemPrompt.render(BASE.trimEnd(), [...input.tools])
+export function claudeAgentOverlay(env: Record<string, string | undefined> = process.env) {
+  if (!enabled(env)) return undefined
+  return CLAUDE_AGENT.trimEnd()
 }
 
 export const toolSections = parseToolSections(TOOLS)

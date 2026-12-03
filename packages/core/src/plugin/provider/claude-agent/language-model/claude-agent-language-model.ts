@@ -47,8 +47,8 @@ export class Model implements LanguageModelV3 {
     const agent = typeof role === "string" ? role : undefined
     const loaded = settings?.[ClaudeSystemPrompt.INSTRUCTIONS_OPTION]
     const instructions = typeof loaded === "string" ? loaded : undefined
-    const mollyBase = settings?.[ClaudeSystemPrompt.BASE_OPTION]
-    const base = typeof mollyBase === "string" ? mollyBase : undefined
+    const mollyOverlay = settings?.[ClaudeSystemPrompt.OVERLAY_OPTION]
+    const overlay = typeof mollyOverlay === "string" ? mollyOverlay : undefined
     const effort = parseEffort(settings?.effort)
     const primary = kind === "primary"
     const branch = kind === "generate" || kind === "compaction"
@@ -60,7 +60,7 @@ export class Model implements LanguageModelV3 {
     const convert = ConvertClaudeStream.make(offered)
     // Titles are standalone tasks, so OpenCode's system prompt replaces Claude Code's.
     const system =
-      primary || branch ? ClaudeSystemPrompt.make(agent, instructions, base) : ClaudeSystemPrompt.utility(options.prompt)
+      primary || branch ? ClaudeSystemPrompt.make(agent, instructions, overlay) : ClaudeSystemPrompt.utility(options.prompt)
     let cancelled = false
     let task: Promise<void>
     const stream = new ReadableStream({

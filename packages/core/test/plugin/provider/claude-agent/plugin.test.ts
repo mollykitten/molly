@@ -21,6 +21,7 @@ import { Money } from "@opencode/schema/money"
 import { Plugin } from "@opencode/core/plugin"
 import { PluginHooks } from "@opencode/core/plugin/hooks"
 import { PluginHost } from "@opencode/core/plugin/host"
+import { MollyPromptPlugin } from "@opencode/core/plugin/molly/prompt"
 import { ID, make } from "@opencode/core/plugin/provider/claude-agent/index"
 import { limitTurn } from "./lib/limit-turn"
 import { Provider } from "@opencode/core/provider"
@@ -571,9 +572,10 @@ describe("ClaudeAgentPlugin session hooks", () => {
     }),
   )
 
-  // molly's base.md replaces OpenCode's first system part, which this provider drops for Claude Code's own prompt, so the
-  // provider asks the molly prompt plugin for it directly, on chats and on their branches alike (they share a prompt cache).
-  it.live("passes molly's base prompt to Claude for an agent without its own system, and never for one with it", () =>
+  // molly's base.md is a whole agent prompt written into OpenCode's first system part, which this provider drops for Claude
+  // Code's own prompt. molly gives the provider its short overlay instead, on chats and on their branches alike (they share
+  // a prompt cache), and the overlay does not depend on which agent runs.
+  it.live("passes molly's overlay to Claude on every kind of request, unless molly's prompts are off", () =>
     Effect.gen(function* () {
       yield* addPlugin(FakeIO.make({ claude: FakeClaude.make([]) }))
       yield* addAgents
@@ -583,18 +585,15 @@ describe("ClaudeAgentPlugin session hooks", () => {
       try {
         delete process.env.MOLLY_PROMPT
         for (const kind of ["context", "generate", "compaction"] as const) {
-          const build = yield* hooks.trigger("session", kind, hookEvent(session.id, "build"))
-          const base = build.options[ClaudeSystemPrompt.BASE_OPTION]
-          expect(typeof base === "string" && base.includes("You are Molly")).toBe(true)
-          expect(base).not.toContain("${OPENCODE_TOOL_GUIDANCE}")
-          // The agent's own system is its role, and molly's base does not replace it.
-          const reviewer = yield* hooks.trigger("session", kind, hookEvent(session.id, "reviewer"))
-          expect(reviewer.options[ClaudeSystemPrompt.BASE_OPTION]).toBeUndefined()
+          for (const agent of ["build", "reviewer"]) {
+            const event = yield* hooks.trigger("session", kind, hookEvent(session.id, agent))
+            expect(event.options[ClaudeSystemPrompt.OVERLAY_OPTION]).toBe(MollyPromptPlugin.texts.claudeAgent.trimEnd())
+          }
         }
         // MOLLY_PROMPT=0 gives the stock behavior back.
         process.env.MOLLY_PROMPT = "0"
         const off = yield* hooks.trigger("session", "context", hookEvent(session.id, "build"))
-        expect(off.options[ClaudeSystemPrompt.BASE_OPTION]).toBeUndefined()
+        expect(off.options[ClaudeSystemPrompt.OVERLAY_OPTION]).toBeUndefined()
       } finally {
         if (before === undefined) delete process.env.MOLLY_PROMPT
         else process.env.MOLLY_PROMPT = before
