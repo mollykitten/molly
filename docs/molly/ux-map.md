@@ -154,6 +154,7 @@ Branches: `molly-quiet` (PR #1), `molly-learn` (PR #2), `molly-design`, `molly-s
 | Revert | Transcript: "Revert to here" on a user message; Inspector Changes: revert per file | available, reverted (row "Reverted 2 files", with Undo) | Revert, Undo | upstream (session commands) | not checked |
 | Comments in the diff | "Full diff" opens the review tab; comments attach to the composer as a chip "2 comments" | draft, attached, sent | Add comment, Send to agent | upstream (`review` plugin) | not checked |
 | Goal (`/goal`) | Header status "Goal: 2 of 4", Plan section heading in the inspector | active, paused, complete, failed | Pause, Resume, Clear | upstream (`goal` plugin) | differs: has its own icons (active, paused, complete); the header text is design only |
+| Linked repos (`/link`, `/unlink`) | Header text "+2 repos" with a popover list; "Repos" section in the inspector after Team | linked, needs approval, folder missing (warning row with the triangle) | none in the window; `/link <path or group>`, `/link trust <code>`, `/unlink` | molly-linked-repos | no mockup: follows the Team and Changes rows and the muted header status, see `linked-repos.md` |
 | Search past sessions | Search field at the top of the sidebar; results as session rows with a match line | idle, results, empty | type, open | upstream (flag `sqlite_fts`, on in molly) | not checked |
 
 ### 2.3 Judging the work

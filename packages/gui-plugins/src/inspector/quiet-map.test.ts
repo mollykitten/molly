@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test"
 import type { ApprovalDecision, ApprovalRequest } from "@opencode/ui/approval-card"
 import en from "./i18n/en"
-import type { LearnedRow, SessionChrome } from "./model"
-import { quietInspectorModel, type QuietInspectorInput } from "./quiet/map"
+import type { LearnedRow, RepoRow, SessionChrome } from "./model"
+import { quietInspectorModel, quietReposModel, type QuietInspectorInput } from "./quiet/map"
 
 const t: QuietInspectorInput["t"] = (key, params) =>
   en[key].replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(params?.[name] ?? ""))
@@ -167,3 +167,49 @@ describe("quietInspectorModel", () => {
     expect(model.meter).toEqual({ percent: 32, left: "64k of 200k · cache 82%", right: "$0.47" })
   })
 })
+
+describe("linked repos", () => {
+  const repo = (row: Partial<RepoRow>): RepoRow => ({ name: "client", role: "client", branch: "main", path: "/dev/sota-client", state: "ok", ...row })
+
+  test("no repos leave the section and the chip out", () => {
+    expect(quietInspectorModel(input()).repos).toBeUndefined()
+    expect(quietReposModel({ t, repos: undefined })).toBeUndefined()
+    expect(quietReposModel({ t, repos: [] })).toBeUndefined()
+  })
+
+  test("the inspector lists each repo with its role, branch and path", () => {
+    const model = quietInspectorModel(input({ repos: [repo({}), repo({ name: "core", role: undefined, branch: undefined, path: "/dev/kittencore" })] }))
+
+    expect(model.repos?.title).toBe("Repos")
+    expect(model.repos?.items).toEqual([
+      { name: "client", role: "client", branch: "main", path: "/dev/sota-client" },
+      { name: "core", path: "/dev/kittencore" },
+    ])
+  })
+
+  test("a repo that cannot be used says why, and the chip turns to attention", () => {
+    const rows = [
+      repo({ name: "a", state: "unapproved" }),
+      repo({ name: "b", state: "missing" }),
+      repo({ name: "c", state: "invalid", problem: "/x is not a directory." }),
+    ]
+
+    const model = quietInspectorModel(input({ repos: rows }))
+
+    expect(model.repos?.items.map((item) => item.note)).toEqual([
+      "Not approved yet. Run /link status to review it",
+      "Folder not found",
+      "/x is not a directory.",
+    ])
+    expect(quietReposModel({ t, repos: rows })?.attention).toBe(true)
+
+    expect(quietReposModel({ t, repos: [repo({})] })?.attention).toBe(false)
+  })
+
+  test("the chip counts the repos, singular and plural", () => {
+    expect(quietReposModel({ t, repos: [repo({})] })?.label).toBe("+1 repo")
+    expect(quietReposModel({ t, repos: [repo({}), repo({ name: "core" }), repo({ name: "crm" })] })?.label).toBe("+3 repos")
+    expect(quietReposModel({ t, repos: [repo({})] })?.hint).toContain("/link")
+  })
+})
+

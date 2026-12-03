@@ -12,6 +12,11 @@ export function dir(env: Record<string, string | undefined> = process.env): stri
   return mollyHome(env)
 }
 
+/** Linked repos: the user's groups and the approvals of project link files live here. */
+export function links(env: Record<string, string | undefined> = process.env): string {
+  return path.join(dir(env), "links")
+}
+
 /** The routing rules, spend ledger and caps live here. */
 export function routing(env: Record<string, string | undefined> = process.env): string {
   return path.join(dir(env), "routing")

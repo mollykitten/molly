@@ -195,6 +195,33 @@ run("sandbox on macOS", () => {
     expect(exec(engineFor({ mode: "on" }), `echo '{}' > ${root}/notes.json`).code).toBe(0)
   })
 
+  test("a linked repo next to the worktree can be read by a command but never written", () => {
+    // A linked repo (docs/molly/linked-repos.md) is a reference for the file tools; the sandbox knows nothing about it.
+    // It sits under the fake home, outside the worktree, which is the case that matters: temp dirs are writable by design.
+    const linked = path.join(home, "linked-api")
+    mkdirSync(path.join(linked, "src"), { recursive: true })
+    writeFileSync(path.join(linked, "src", "api.ts"), "export const version = 1\n")
+    const engine = engineFor({ mode: "on" })
+    expect(exec(engine, `cat ${linked}/src/api.ts`).out).toContain("version = 1")
+    expect(exec(engine, `grep -r version ${linked}`).code).toBe(0)
+    for (const attack of [
+      `echo x > ${linked}/src/new.ts`,
+      `echo x >> ${linked}/src/api.ts`,
+      `rm ${linked}/src/api.ts`,
+      `mkdir ${linked}/extra`,
+      `cd ${linked} && touch here`,
+    ]) {
+      const result = exec(engine, attack)
+      expect(result.code).not.toBe(0)
+    }
+    expect(existsSync(path.join(linked, "src", "new.ts"))).toBe(false)
+    expect(readFileSync(path.join(linked, "src", "api.ts"), "utf8")).toBe("export const version = 1\n")
+    expect(existsSync(path.join(linked, "extra"))).toBe(false)
+    expect(existsSync(path.join(linked, "here"))).toBe(false)
+    // The worktree itself stays writable.
+    expect(exec(engine, `echo x > ${root}/inside.txt`).code).toBe(0)
+  })
+
   test("a symlink in the worktree does not let a command write through to home", () => {
     const link = path.join(root, "homelink")
     execFileSync("ln", ["-s", home, link])
