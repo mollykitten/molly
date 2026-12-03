@@ -7,7 +7,6 @@ import { Persistence } from "@/runtime/persistence/schema"
 import { Persist, persisted } from "@/runtime/persistence/storage"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { useGlobal } from "@/runtime/server/runtime"
-import { useSettingsDialog } from "@/settings/command"
 import { useSettings } from "@/settings/model"
 import { useTabs } from "@/shell/tabs/tabs"
 import type { InboxEntry } from "@/shell/titlebar/inbox-model"
@@ -51,7 +50,6 @@ export function NavigationSessions(props: {
   const tabs = useTabs()
   const pins = usePins()
   const source = createNavigationSource()
-  const moreSettings = useSettingsDialog("general")
 
   const [state, setState] = persisted(Persist.window("navigation.sessions"), SessionsViewSchema, {
     collapsed: {},
@@ -151,7 +149,6 @@ export function NavigationSessions(props: {
         <NavigationCustomizeMenu
           filters={local.filters}
           onFilters={(filters) => setLocal("filters", filters)}
-          onMoreSettings={moreSettings}
           projects={source.projects()}
           servers={source.servers()}
         />

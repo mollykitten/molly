@@ -81,11 +81,10 @@ export function useProjectStart() {
     if (next.type === "reconnect") {
       if (actions.authenticate(conn)) return false
 
-      if (conn.type === "plugin" && conn.connect) void conn.connect().catch(() => settings.openServers(server))
-      else {
-        void global.servers.retry()
-        settings.openServers(server)
-      }
+      // molly: a failed reconnect used to open the Servers page; Settings has none now, and the server's own notice
+      // (`ServerUnavailablePanel`) says what is wrong and offers a retry.
+      if (conn.type === "plugin" && conn.connect) void conn.connect().catch(() => undefined)
+      else void global.servers.retry()
 
       return false
     }

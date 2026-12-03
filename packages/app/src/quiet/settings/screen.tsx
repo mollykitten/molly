@@ -7,7 +7,9 @@ import { useQuietScreen, useQuietSettings, useQuietTopbar } from "../shell/layou
 import { QuietBench } from "./bench"
 import { createBenchData, createSafetyData } from "./data"
 import { QuietInterfaceSection } from "./interface"
+import { AboutPage } from "./about-page"
 import { ModelsPage } from "./models-page"
+import { ProvidersPage } from "./providers-page"
 import { quietSettingsNav, quietSettingsPage } from "./pages"
 import { QuietSafety } from "./safety"
 import "./settings.css"
@@ -16,14 +18,15 @@ import "./settings.css"
 const SUFFIX = {
   appearance: undefined,
   models: "quiet.settings.nav.models",
+  providers: "quiet.settings.nav.providers",
+  about: "quiet.settings.nav.about",
   safety: "quiet.settings.nav.safety",
   bench: "quiet.settings.nav.developer",
 } as const
 
 /**
- * molly's settings screen for the Quiet theme (screens 09, 16 and 15), in place of upstream's tab list: the navigation
- * and the top bar go to the Quiet shell, the page renders into its `main`. Upstream's settings stay as they are for
- * the pages molly does not draw and for every other theme (see `settings/shell.tsx`).
+ * molly's settings screen (screens 09, 16 and 15, Models, Providers and About): the navigation and the top bar go to the
+ * Quiet shell, the page renders into its `main`. It is the only settings screen; upstream's is gone (`settings/shell.tsx`).
  */
 export function QuietSettingsScreen() {
   const language = useLanguage()
@@ -31,7 +34,7 @@ export function QuietSettingsScreen() {
 
   const dialog = useDialog()
 
-  const page = () => quietSettingsPage(surface.view()) ?? "appearance"
+  const page = () => quietSettingsPage(surface.view())
 
   // Escape leaves Settings, as it does upstream, wherever focus is (the screen has no focus root of its own).
   onMount(() => {
@@ -65,6 +68,12 @@ export function QuietSettingsScreen() {
       </Match>
       <Match when={page() === "models"}>
         <ModelsPage />
+      </Match>
+      <Match when={page() === "providers"}>
+        <ProvidersPage />
+      </Match>
+      <Match when={page() === "about"}>
+        <AboutPage />
       </Match>
       <Match when={page() === "safety"}>
         <SafetyPage />

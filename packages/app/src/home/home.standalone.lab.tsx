@@ -212,7 +212,6 @@ function HomeLab(props: HomeArgs) {
           project: {
             ...navigation.project,
             openNewSession: home.project.openProjectNewSession,
-            edit: (_, project) => setActivity(`Edit ${project.name}`),
             hide: (_, project) => {
               setState("visible", (items) => items.filter((item) => item.worktree !== project.worktree))
 

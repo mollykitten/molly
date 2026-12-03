@@ -1,18 +1,18 @@
 import { describe, expect, test } from "bun:test"
-import { quietSettingsNav, quietSettingsPage } from "./pages"
+import { parseSettingsView } from "@/settings/route"
+import { QUIET_SETTINGS_TABS, quietSettingsNav, quietSettingsPage } from "./pages"
 
 describe("quietSettingsPage", () => {
-  test("names the pages molly draws", () => {
-    expect(quietSettingsPage({ type: "root", tab: "appearance" })).toBe("appearance")
-    expect(quietSettingsPage({ type: "root", tab: "safety" })).toBe("safety")
-    expect(quietSettingsPage({ type: "root", tab: "bench" })).toBe("bench")
-    expect(quietSettingsPage({ type: "root", tab: "models" })).toBe("models")
+  test("every page Settings has is a Quiet page", () => {
+    QUIET_SETTINGS_TABS.forEach((tab) => expect(quietSettingsPage({ type: "root", tab })).toBe(tab))
   })
 
-  test("leaves every other tab and a project view to upstream", () => {
-    expect(quietSettingsPage({ type: "root", tab: "general" })).toBeUndefined()
-    expect(quietSettingsPage({ type: "root", tab: "providers" })).toBeUndefined()
-    expect(quietSettingsPage({ type: "project", tab: "appearance" })).toBeUndefined()
+  // Settings never shows anything upstream drew: a link to a page that is gone ends on a Quiet page.
+  test("a link to a page that is gone ends on a Quiet page", () => {
+    const gone = ["general", "notifications", "shortcuts", "projects", "workspaces", "extensions", "servers", "experimental"]
+
+    gone.forEach((tab) => expect(QUIET_SETTINGS_TABS).toContain(quietSettingsPage(parseSettingsView(`?tab=${tab}`))))
+    expect(QUIET_SETTINGS_TABS).toContain(quietSettingsPage(parseSettingsView("?server=local&project=%2Fwork")))
   })
 })
 
@@ -28,6 +28,13 @@ describe("quietSettingsNav", () => {
     expect((models.type === "settings" ? models.items : []).filter((item) => item.active).map((item) => item.key)).toEqual(["models"])
   })
 
+  test("has no way into upstream's settings", () => {
+    const labels = items.map((item) => item.label)
+
+    expect(labels).not.toContain("More settings")
+    expect(items.map((item) => item.key)).toEqual(["appearance", "models", "providers", "safety", "bench", "bench", "about", "back"])
+  })
+
   test("puts Bench under Developer and ends with the way back", () => {
     const bench = items.findIndex((item) => item.indent)
 
@@ -37,7 +44,7 @@ describe("quietSettingsNav", () => {
   })
 
   test("every key but the way back is a settings tab", () => {
-    const tabs = new Set(["appearance", "models", "safety", "bench", "providers"])
+    const tabs = new Set<string>(QUIET_SETTINGS_TABS)
 
     expect(items.filter((item) => !item.back).every((item) => tabs.has(item.key))).toBe(true)
   })

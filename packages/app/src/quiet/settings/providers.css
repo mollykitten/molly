@@ -1,0 +1,79 @@
+/* Settings, Providers. Built from the pieces Safety and Models already draw (rows, tables, the small buttons of a cell, the
+ * input); this file adds the provider name, a connection with its notes, and the key form that opens under a row. */
+
+.q-root .qs-page[data-page="providers"] {
+  gap: 34px;
+}
+
+.q-root .qs-provider-name {
+  color: var(--text);
+}
+
+.q-root .qs-provider-hint {
+  display: block;
+  margin-top: 2px;
+  font-size: 12.5px;
+}
+
+.q-root .qs-provider-way {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+}
+
+.q-root .qs-providers-filter {
+  width: 200px;
+}
+
+/* the form under a row: a key is typed, never shown */
+
+.q-root .qs-key-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 460px;
+  margin: 4px 0 8px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+
+.q-root .qs-key-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.q-root .qs-key-label {
+  font-size: 13px;
+  color: var(--text);
+}
+
+.q-root .qs-key-help {
+  font-size: 12.5px;
+}
+
+.q-root .qs-key-form .qs-input {
+  width: 100%;
+  font-family: inherit;
+  font-size: 13px;
+}
+
+.q-root .qs-key-form .qs-key-input {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12.5px;
+}
+
+.q-root .qs-key-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.q-root .qs-cell-edit button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}

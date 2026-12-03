@@ -11,10 +11,10 @@ export const modelsNav: QuietNav = {
   items: [
     { key: "appearance", label: "Appearance", active: false },
     { key: "models", label: "Models", active: true },
+    { key: "providers", label: "Providers", active: false },
     { key: "safety", label: "Safety", active: false },
     { key: "bench", label: "Developer", active: false },
     { key: "bench", label: "Bench", active: false, indent: true },
-    { key: "providers", label: "More settings", active: false },
     { key: "back", label: "Back to the app", active: false, back: true },
   ],
 }

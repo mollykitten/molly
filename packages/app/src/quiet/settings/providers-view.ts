@@ -1,0 +1,190 @@
+import type { ConnectionInfo, IntegrationInfo } from "@opencode/client/promise"
+import { offeredProvider, popularProviders } from "@/providers/catalog/order"
+import { claudeAgentBadgeKey, claudeAgentDetails, CLAUDE_AGENT_ID } from "@/providers/claude-agent-details"
+
+// What Settings, Providers shows, read from the server's integrations. Presentational: no solid, no server calls, so the
+// page and its tests run on plain objects.
+
+type Account = Extract<ConnectionInfo, { type: "credential" }>
+
+type Env = Extract<ConnectionInfo, { type: "env" }>
+
+type KeyMethod = Extract<IntegrationInfo["methods"][number], { type: "key" }>
+
+type ExternalMethod = Extract<IntegrationInfo["methods"][number], { type: "external" }>
+
+/** A field of a key method's form that the page can ask for: free text. */
+export type KeyField = {
+  readonly key: string
+  readonly title: string
+  readonly description?: string
+  readonly placeholder?: string
+  readonly required: boolean
+  readonly default?: string
+}
+
+/** How a provider connects on this page: a typed key (with the text fields its form asks), or one press (Claude Agent). */
+export type ConnectKind =
+  | { readonly type: "key"; readonly fields: readonly KeyField[] }
+  | { readonly type: "external"; readonly methodID: string }
+
+export type AccountLine = {
+  readonly id: string
+  readonly label: string
+  /** How it was connected: a key typed here, a browser sign-in, or a login kept outside Molly. */
+  readonly method: Account["method"]
+  readonly inUse: boolean
+  /** The server's own words about a credential that no longer works. */
+  readonly problem?: string
+}
+
+export type ConnectedLine = {
+  readonly id: string
+  readonly name: string
+  readonly accounts: readonly AccountLine[]
+  /** Environment variables the server found keys in; they cannot be removed from here. */
+  readonly env: readonly string[]
+  /** The Claude Agent integration states who pays, and only when the server knows. */
+  readonly billing: "dialog.provider.claudeAgent.subscription" | "dialog.provider.claudeAgent.apiKey" | undefined
+  readonly problem: string | undefined
+  readonly models: number | undefined
+}
+
+export type AvailableLine = {
+  readonly id: string
+  readonly name: string
+  /** One of the providers most people connect; the page lists these first and the rest on request. */
+  readonly popular: boolean
+  readonly connect: ConnectKind
+}
+
+export type ProvidersView = {
+  readonly connected: readonly ConnectedLine[]
+  readonly available: readonly AvailableLine[]
+  /** Providers that need a browser sign-in or a form this page does not draw; they are named in a note. */
+  readonly unsupported: number
+}
+
+const rank = (id: string) => {
+  const at = popularProviders.indexOf(id)
+
+  return at === -1 ? popularProviders.length : at
+}
+
+const byRank = (a: { id: string; name: string }, b: { id: string; name: string }) =>
+  rank(a.id) - rank(b.id) || a.name.localeCompare(b.name)
+
+/** The text fields a key method asks for, or `undefined` when it asks for anything this page cannot draw. */
+export function keyFields(method: KeyMethod): readonly KeyField[] | undefined {
+  const fields: KeyField[] = []
+
+  for (const field of method.form ?? []) {
+    // Hidden fields take their default; `when` conditions need the earlier answers, which this page has no steps for.
+    if (field.type !== "external" && field.hidden) continue
+
+    if (field.type !== "string" || field.options || field.when?.length) return undefined
+
+    fields.push({
+      key: field.key,
+      title: field.title ?? field.key,
+      description: field.description,
+      placeholder: field.placeholder,
+      required: field.required ?? false,
+      default: field.default,
+    })
+  }
+
+  return fields
+}
+
+/** How a provider connects here, or `undefined` when it needs something this page does not offer. */
+export function connectKind(integration: IntegrationInfo): ConnectKind | undefined {
+  const key = integration.methods.find((method): method is KeyMethod => method.type === "key")
+  const fields = key && keyFields(key)
+
+  if (fields) return { type: "key", fields }
+
+  // Claude Agent signs in through the `claude` command the user already ran; connecting only records that choice.
+  const external = integration.methods.find((method): method is ExternalMethod => method.type === "external")
+
+  if (integration.id === CLAUDE_AGENT_ID && external && !external.form?.length)
+    return { type: "external", methodID: external.id }
+
+  return undefined
+}
+
+export function providersView(input: {
+  integrations: readonly IntegrationInfo[]
+  /** How many models each provider offers, by provider id. */
+  models: ReadonlyMap<string, number>
+}): ProvidersView {
+  // A hidden provider (Zen, Go, Console) that was connected earlier stays in the connected list, to be disconnected.
+  const connected = input.integrations
+    .filter((integration) => integration.connections.length > 0)
+    .map((integration): ConnectedLine => {
+      const accounts = integration.connections.filter((item): item is Account => item.type === "credential")
+      const env = integration.connections.filter((item): item is Env => item.type === "env")
+      const claude = integration.id === CLAUDE_AGENT_ID ? claudeAgentDetails(integration.metadata) : undefined
+      const billing = claude && claudeAgentBadgeKey(claude)
+
+      return {
+        id: integration.id,
+        name: integration.name,
+        accounts: accounts.map((account, index) => ({
+          id: account.id,
+          label: account.label,
+          method: account.method,
+          // The server lists the active account first.
+          inUse: index === 0,
+          problem: account.status?.message,
+        })),
+        env: env.map((item) => item.name),
+        billing,
+        problem: integration.connections.find((item) => item.status)?.status?.message,
+        models: input.models.get(integration.id),
+      }
+    })
+    .toSorted(byRank)
+
+  const rest = input.integrations.filter(
+    (integration) => integration.connections.length === 0 && offeredProvider(integration.id),
+  )
+
+  const available: AvailableLine[] = []
+  let unsupported = 0
+
+  for (const integration of rest) {
+    const connect = connectKind(integration)
+
+    if (!connect) {
+      // A provider with no way to connect at all (nothing but a variable the user sets) is not worth a note.
+      if (integration.methods.some((method) => method.type !== "env")) unsupported += 1
+
+      continue
+    }
+
+    available.push({ id: integration.id, name: integration.name, popular: popularProviders.includes(integration.id), connect })
+  }
+
+  return { connected, available: available.toSorted(byRank), unsupported }
+}
+
+/** The key's form is ready to send once the key and every required field are filled. */
+export function keyReady(fields: readonly KeyField[], key: string, answer: Readonly<Record<string, string>>) {
+  if (key.trim() === "") return false
+
+  return fields.every((field) => !field.required || (answer[field.key] ?? field.default ?? "").trim() !== "")
+}
+
+/** The answers to send: every field that has a value (typed, else its default), trimmed. */
+export function keyAnswer(fields: readonly KeyField[], answer: Readonly<Record<string, string>>) {
+  const result: Record<string, string> = {}
+
+  for (const field of fields) {
+    const value = (answer[field.key] ?? field.default ?? "").trim()
+
+    if (value !== "") result[field.key] = value
+  }
+
+  return result
+}

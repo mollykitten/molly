@@ -25,7 +25,7 @@ import { createStore } from "solid-js/store"
 import { PluginSlot } from "@/runtime/plugin/render"
 import { containsDirectory, getFilename, sameDirectory } from "@opencode/util/path"
 import { useServer } from "@/runtime/server/current"
-import { ServerConnection, useServers } from "@/runtime/server/registry"
+import { useServers } from "@/runtime/server/registry"
 import { ServerLabel } from "@/servers/registry/label"
 import { fileManagerApp } from "@/home/projects/file-manager"
 import { useProjectBrowser } from "@/home/projects/browse"
@@ -35,7 +35,6 @@ import { errorMessage } from "@/shell/layout/helpers"
 import { useLayout, type LocalProject } from "@/shell/state/layout"
 import { useProjectNavigation } from "@/shell/project-navigation"
 import { tabKey, useTabs } from "@/shell/tabs/tabs"
-import { useSettingsSurface } from "@/settings/surface"
 import { pathKey } from "@/workspaces/path-key"
 import { isProjectDirectory, workspaceDirectories } from "@/workspaces/paths"
 import { sessionHref } from "@/shell/routes/session"
@@ -121,7 +120,6 @@ export function SessionLocation(props: {
   const language = useLanguage()
   const platform = usePlatform()
   const layout = useLayout()
-  const settingsSurface = useSettingsSurface()
   const projectNavigation = useProjectNavigation()
   const browse = useProjectBrowser()
   const navigate = useNavigate()
@@ -217,13 +215,6 @@ export function SessionLocation(props: {
     server.ctx.projects.touch(current.worktree)
     layout.home.setSelection({ server: server.key, directory: current.worktree })
     navigate("/")
-  }
-
-  const openProjectSettings = () => {
-    const current = project()
-
-    if (!current) return
-    settingsSurface.openProject({ server: ServerConnection.key(server.conn), project: current.worktree })
   }
 
   const workspace = () => (
@@ -459,11 +450,6 @@ export function SessionLocation(props: {
                 </Menu.Sub>
               )}
             </Show>
-            <Menu.Separator />
-            <Menu.Item disabled={!project()} onSelect={openProjectSettings}>
-              <Icon name="settings-gear" class="text-v2-icon-icon-muted" />
-              {language.t("project.settings.title")}
-            </Menu.Item>
           </Menu.Content>
         </Menu.Portal>
       </Menu>

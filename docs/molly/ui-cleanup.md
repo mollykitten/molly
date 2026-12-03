@@ -23,6 +23,32 @@ fork boundary is respected: `packages/app`, `ui`, `desktop`, `gui-plugins` and `
 | `quiet/quiet.css` | scoped to `html[data-theme="quiet"]` | `html:root`, which has the same specificity, so nothing moves under Quiet |
 | `quiet/icon-style.ts` | restyled the icon sprite while `data-theme="quiet"` and put the originals back otherwise | always the Quiet stroke, no restore path |
 
+## Settings is Quiet only
+
+Settings has six pages, all Quiet's own: Appearance, Models, **Providers**, Safety, Developer (Bench) and **About**. "More
+settings" and the route to upstream's settings shell (`UpstreamSettingsScreen`, its tab strip, search, `navigation.tsx`) are
+deleted, with every page and machine only they used. A link that names a page Settings no longer has (`/settings?tab=…`, a
+plugin page, a project's settings) opens Appearance. The pop-out settings window is off (`canPopOut` is false): it drew
+upstream's shell.
+
+| Page | What it does | What it does not |
+| --- | --- | --- |
+| Providers (`quiet/settings/providers*.ts*`) | lists the connected providers and their accounts (key, environment variable, Claude Agent with who pays), disconnects an account, connects a provider with an API key (plus the plain text fields its form asks for), connects Claude Agent with one press (the `claude-login` method; it still needs `claude auth login` first) | OpenCode Zen, Go and Console providers are never listed. Providers that sign in through a browser or a device code, and key forms with choices or conditions, are counted in a note and not offered |
+| About (`quiet/settings/about-page.tsx`, `settings/about/*`) | Molly's name, the version, "based on OpenCode" and the license notices | kept on purpose: the MIT and other license texts are owed to their authors |
+
+Every way into a page that is gone was removed with it, so no control leads nowhere: the "Server settings" button of the
+server notice, "Project settings" in the session header menu and "Edit" in the home project menu, "More settings…" in the
+Sessions list's Customize menu, the command "Open settings in a new window", and a failed server reconnect no longer opens
+Servers (the notice says what is wrong and offers a retry). The command palette lists the six Settings pages by name
+instead of searching the rows of the old pages. A saved route or old link to a removed page (`/settings?tab=general`)
+opens Appearance and corrects the address.
+
+Gone with the upstream pages, and not rebuilt (this includes renaming, removing and pairing servers and editing or removing projects from the UI;
+removing a server or project is possible only by editing the config files for 0.2): Preferences (language, interface mode, the Inbox layout, reduce motion for
+non-Quiet routes), Notifications, Shortcuts, Extensions (MCP servers, plugins, skills, LSP), Projects and per-project
+settings (name, icon, startup script), Worktrees, Servers and Pairing, Browser, Experimental, the title model and the
+per-model visibility list, and the search over all of it. Stored values for them stay in the settings store.
+
 ## Delete
 
 | Upstream screen or component | Quiet replacement | Why it goes |
@@ -42,7 +68,7 @@ fork boundary is respected: `packages/app`, `ui`, `desktop`, `gui-plugins` and `
 | Upstream piece | Why it stays |
 | --- | --- |
 | `home/*` (`HomeView`, `ProjectLanding`, project onboarding) | no route reaches them any more (the first-run screen is `quiet/firstrun/`); `HomeCommandPalette` and the project browser are still used. See "Still upstream" |
-| Upstream settings chrome and tabs: `settings/shell.tsx` (`UpstreamSettingsScreen`, `RootSettings`), `navigation.tsx`, search, `general`, `notifications`, `keybinds`, `providers`, `models`, `extensions`, `workspaces`, `servers`, `experimental`, `about` | no Quiet page yet; "More settings" and the pop-out window render them. `models` is the next screen (Settings → Models) |
+| `settings/surface.tsx`, `route.ts`, `model.tsx` (the settings store), `settings/providers/{accounts,account-actions}.ts`, `settings/servers/*` data modules, `runtime/plugin/extension-plugins.tsx` | the settings *store* and the routes are used by the whole app, the connect dialog (`providers/connect/`) shares the account code, and `extension-plugins.tsx` is the list the plugin-host component test renders. None of them draws a settings screen any more |
 | `shell/titlebar/*` and the vertical tabs sidebar, `Titlebar` itself | the hidden `Titlebar` owns the tab state and tab commands; the routes without a Quiet screen (other Settings tabs, `connect`, `components`) show it |
 | Experimental Inbox layout: `shell/titlebar/inbox.tsx` (+ its Lab pages), `tabLayout: "inbox"` in `settings/model.tsx` and General → Interface | it is a stored setting wired through the settings schema, navigation seeds and the titlebar; removing it is a settings migration, not a screen swap. It only draws on non-Quiet routes. Candidate for the Settings rewrite. `inbox-model.ts` and its machines stay in any case: Quiet navigation and the board read sessions through `createSessionInbox` |
 | `servers/connect/*`, `Wordmark` and `Splash` (`@opencode/ui`) | the connect screen and error screens still use them |
@@ -196,12 +222,12 @@ are marked `molly:` and live next to `core/src/plugin/molly/brand.ts`.
 | A1 | **kept, renamed** | The models catalog fetch stays. Its `User-Agent` is now `molly/<version>` (`App.useragent`, which every outgoing request shares). `models.opencode.ai` still sees the IP and the server's version, and the 5-minute poll. `OPENCODE_DISABLE_MODELS_FETCH=1` still turns it off; Molly does not set it, because the bundled snapshot is 10 MB stale. |
 | A2 | **removed** | What's New no longer fetches `opencode.ai/changelog.json`. It reads `gui-plugins/src/updater/release-notes.json`, bundled at build time, in the same changelog format. The file is `[]` now, so the panel has nothing to show and does not open: it is effectively off until a release adds entries to the file by hand (no build step writes it). (`whats-new-notes.ts` holds the reading, `whats-new.tsx` only the dialog.) |
 | A3 | **off** | `session-ui/src/components/markdown.tsx`: `remoteFavicons = false`. External links keep the local globe mark and no request goes to Google. Opt-in in Settings was not built: nothing asks for it yet. |
-| A4 | **changed** | `core/src/plugin/molly/brand.ts` decides the headers. No `x-opencode-project`, ever. The session **headers** (`x-opencode-session-id`, `-parent-session-id`, `x-session-affinity`, `X-Session-Id`, `x-parent-session-id`, `x-opencode-session`, `x-opencode-client`) only go to Zen and Go (`opencode`, `opencode-go`); Fireworks gets `x-session-affinity` (it routes its prompt cache by it); the Claude Code provider reads `x-opencode-session-id` in-process; every other provider's request headers are only `User-Agent`. **Not changed:** the cache affinity the AI layer derives from the session id still travels where a provider's protocol uses it: as `prompt_cache_key` in the body (OpenAI and compatible APIs), `x-grok-conv-id` (xAI), `x-session-affinity` (Vercel's gateway). That is the caching the brief keeps; it carries the session's (or its root's) id, never the project. The allowlist is built from the commit titles that added the headers (#20744, #31511: "proxy cache routing affinity"), not from each provider's docs: Fireworks is the one known to read a header; any other provider that does would lose cache routing, not function. OpenRouter, Kilo, ZenMux, NVIDIA and LLMGateway get `HTTP-Referer: https://kitten.software/molly` and `X-Title: Molly`; NVIDIA's `X-BILLING-INVOKE-ORIGIN` is `Molly`, Cerebras's `X-Cerebras-3rd-Party-Integration` and LLMGateway's `X-Source` are `molly`. A call that belongs to no session (`generate`) sends its `x-opencode-session` only to the gateway. |
+| A4 | **changed** | `core/src/plugin/molly/brand.ts` decides the headers. No `x-opencode-project`, ever. The session **headers** (`x-opencode-session-id`, `-parent-session-id`, `x-session-affinity`, `X-Session-Id`, `x-parent-session-id`, `x-opencode-session`, `x-opencode-client`) only go to Zen and Go (`opencode`, `opencode-go`); Fireworks gets `x-session-affinity` (it routes its prompt cache by it); the Claude Code provider reads `x-opencode-session-id` in-process; every other provider's request headers are only `User-Agent`. **Not changed:** the cache affinity the AI layer derives from the session id still travels where a provider's protocol uses it: as `prompt_cache_key` in the body (OpenAI and compatible APIs), `x-grok-conv-id` (xAI), `x-session-affinity` (Vercel's gateway). That is the caching the brief keeps; it carries the session's (or its root's) id, never the project. The allowlist is built from the commit titles that added the headers (#20744, #31511: "proxy cache routing affinity"), not from each provider's docs: Fireworks is the one known to read a header; any other provider that does would lose cache routing, not function. OpenRouter, Kilo, ZenMux, NVIDIA and LLMGateway get `HTTP-Referer: https://kitten.software/molly` and `X-Title: Molly`; NVIDIA's `X-BILLING-INVOKE-ORIGIN` is `Molly`, Cerebras's `X-Cerebras-3rd-Party-Integration` and LLMGateway's `X-Source` are `molly`. A call that belongs to no session (`generate`) sends its `x-opencode-session` only to the gateway. **Trace headers:** Effect's HTTP client adds `traceparent` and `b3` to a request made inside a span. While `OPENCODE_BRAND=molly` they are off for every model request (`effect/app-node-platform.ts`, `withoutTracePropagation`, the outermost layer of `requestExecutor`, so the client-certificate path is covered too) and for the shared `httpClient` node (`util/src/effect/app-node-platform.ts`: the models catalog, usage limits, provider model lists, well-known files, the push relay), per request. The spans stay, only the headers go. `core/test/effect/trace-propagation.test.ts` builds the real `requestExecutor` and `httpClient` nodes and reads the headers at the fetch. |
 | A5 | unchanged | Only the avatar of a clone of `anomalyco/opencode` itself requests `opencode.ai/favicon.svg`. No other project triggers it, so it was left. |
 | B1 | **off** | `OPENCODE_DISABLE_FREE_MODELS=1`: no free Zen models, no public key, no auto-enabled `opencode` provider. A user can still connect Zen with their own API key, and the row says "OpenCode Zen" (`provider.connect.opencode.name`, the integration name, the key field's label). |
 | B2, B3, B4 | **off** | Under `OPENCODE_BRAND` the `opencode` integration has no "OpenCode account" (device sign-in) method, only the API key. A saved Zen API key used to make the same Console requests as a sign-in (config, instructions and skills, polled every 5 minutes; artifact publishing follows the config), so `load()` returns early under `OPENCODE_BRAND`: the key only authenticates model calls. Nothing else starts the Console flow, so no device login, access token, workspace config, instructions or skills, no budgets and no artifact publishing to `opencode.ai/console`. The code path stays (`plugin/provider/opencode.ts`), gated by `MollyBrand.active()`. The dialog follows the server's method list, so it shows the key step only. |
 | B5 | removed earlier | |
-| B6 | **partly** | The Appearance link is gone: that page was deleted earlier. The extension links (`console-extensions.ts`, `extensions.tsx`, `project-extensions.tsx`) show only for a Console workspace, which cannot be connected now. Left: "Open Console" on the Zen key screen (the user chose Zen and needs a key from there), and the Go and free-limit panels (`free-limit-panel.tsx`, `go-limit-tray.tsx`, `usage-exceeded-dialogs.tsx`), reachable only after a Zen limit error. All are links, opened on a click. |
+| B6 | **partly** | The Appearance link is gone: that page was deleted earlier. The extension links (`console-extensions.ts`, `extensions.tsx`, `project-extensions.tsx`) went with the settings pages they sat on. Left: "Open Console" on the Zen key screen (the user chose Zen and needs a key from there), and the Go and free-limit panels (`free-limit-panel.tsx`, `go-limit-tray.tsx`, `usage-exceeded-dialogs.tsx`), reachable only after a Zen limit error. All are links, opened on a click. |
 | B7 | **removed** | `app/src/tips/model.ts` has no tips: both upstream tips (Chrome Web Store, `anoma.ly`, with `utm_source=opencode-desktop`) are gone, and so is the probe for the Hex app. None of the two was about Molly. The `tips.browse.*` and `tips.hex.*` strings stay in the dictionaries, unused. |
 | B9 | off | Unchanged: `OPENCODE_DISABLE_AUTOUPDATE=1` in Molly's processes. |
 | B10, B11 | **hidden** | The SSH and WSL built-ins have no window entry and no main entry (`gui-plugins/src/molly-gates.ts`, `remoteInstalls = false`; their ids stay reserved). Both download and run upstream's `opencode` CLI on the other machine: Molly's version equals upstream's, so what ran there would not be a Molly build, and the WSL path pipes `curl … \| bash` with no signature check. Back on when Molly can build and ship its own remote CLI. |
@@ -255,16 +281,15 @@ when nothing in the repository refers to it any more (neither as a literal nor u
 - **Stored themes.** A theme chosen before the cleanup (any id but `quiet`) no longer exists, and the provider now starts on Quiet instead of the embedded `oc-2`. The `quiet-fidelity/real.mjs` check for that case was written and not run (it needs a debug-channel app).
 - **`quiet-fidelity/real.mjs`** was edited and not run: it needs a debug-channel app. The Lab harness (`compare`, `behavior`) was run.
 
-## Still upstream: Settings and the pop-out window
+## Still upstream: Settings
 
-The crash, first-run, server and narrow-window screens are done (see "Still upstream (and what became of it)"). What is
-left is Settings, which the Settings and themes sessions own; nothing here was deleted.
+Settings has no upstream screen left (see "Settings is Quiet only"). What remains of its code is data: the store, the
+routes, and the account helpers the connect dialog uses.
 
-| Upstream screen | How it is reached | Notes |
+| Upstream piece | How it is reached | Notes |
 | --- | --- | --- |
-| Remaining Settings tabs: Preferences (`general`), notifications, keybinds, providers, models, extensions, workspaces, servers, experimental, about, and the per-project pages | the sidebar item "More settings" and every Settings link that is not Appearance, Safety or Bench | upstream chrome (`settings/shell.tsx`, `navigation.tsx`, search) around them. Models is the next screen |
-| Appearance rows with no Quiet equivalent: UI, code and terminal fonts, zoom, reduce motion | the pop-out settings window (`platform.settingsWindow`); the main window's Appearance is Quiet's | the theme and colour-scheme rows were removed with the other themes: Quiet's Appearance has the scheme |
-| Experimental Inbox sidebar and the Interface setting (General) | General → Interface, non-Quiet routes only | a stored setting (`tabLayout`), kept until the Settings rewrite |
+| Experimental Inbox sidebar: `tabLayout: "inbox"` in `settings/model.tsx` | no page sets it now (Preferences is gone), so only a stored value reaches it | a stored setting kept in the schema |
+| The connect dialog (`providers/connect/`) | the composer's "connect a model" paths and the model picker | a dialog, not a screen; it still lists Zen, "Recommended" and the Go plan as upstream wrote it. Providers (Settings) is the way in that never shows them |
 
 ## Not removed, for a decision
 

@@ -6,6 +6,7 @@ import { Socket } from "effect/socket"
 import { makeGlobalNode } from "@opencode/util/effect/app-node"
 import { httpClient } from "@opencode/util/effect/app-node-platform"
 import { ClientTls } from "#client-tls"
+import { MollyBrand } from "../plugin/molly/brand.js"
 import { WebSocketConstructor } from "./websocket-constructor.js"
 
 // Bun's fetch ends a request after five quiet minutes, before provider routes' own header and chunk timeouts.
@@ -16,6 +17,19 @@ const withoutBunTimeout = Layer.effect(
     return HttpClient.transformResponse(
       client,
       Effect.provideService(FetchHttpClient.RequestInit, { timeout: false } as BunFetchRequestInit),
+    )
+  }),
+)
+
+// molly: Effect's HTTP client adds `traceparent` and `b3` to every request made inside a span. A provider is a third
+// party, so under Molly they stay off its requests (the privacy defaults promise `User-Agent` and nothing else). The
+// spans themselves stay, so local tracing still works. Upstream keeps the headers.
+export const withoutTracePropagation = Layer.effect(
+  HttpClient.HttpClient,
+  Effect.gen(function* () {
+    const client = yield* HttpClient.HttpClient
+    return HttpClient.transformResponse(client, (effect) =>
+      MollyBrand.active() ? Effect.provideService(effect, HttpClient.TracerPropagationEnabled, false) : effect,
     )
   }),
 )
@@ -57,7 +71,12 @@ const withClientCertificate = Layer.effect(
 
 export const requestExecutor = makeGlobalNode({
   service: RequestExecutor.Service,
-  layer: RequestExecutor.layer.pipe(Layer.provide(withoutBunTimeout), Layer.provide(withClientCertificate)),
+  layer: RequestExecutor.layer.pipe(
+    // molly: first, so it is the outermost wrapper and also covers the certificate client's own request.
+    Layer.provide(withoutTracePropagation),
+    Layer.provide(withoutBunTimeout),
+    Layer.provide(withClientCertificate),
+  ),
   deps: [httpClient],
 })
 

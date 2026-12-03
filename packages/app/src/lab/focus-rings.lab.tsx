@@ -3,7 +3,6 @@ import "@/new-session/location/dialog.css"
 import "@/session/composer/composer-lane.css"
 import "@/session/composer/queue-panel.css"
 import "@/settings/settings.css"
-import "@/settings/workspaces/project.css"
 import "@/shell/palette-menu.css"
 import "@/shell/search-list.css"
 import "@/shell/titlebar/titlebar.css"
@@ -18,7 +17,6 @@ import { Icon } from "@opencode/ui/icon"
 import { IconButton } from "@opencode/ui/icon-button"
 import { InlineInput } from "@opencode/ui/inline-input"
 import { LineComment, LineCommentOverflowIcon } from "@opencode/ui/line-comment"
-import { ProjectAvatar } from "@opencode/ui/project-avatar"
 import { RadioGroup, RadioItem } from "@opencode/ui/radio"
 import { SegmentedControl, SegmentedControlItem } from "@opencode/ui/segmented-control"
 import { Select } from "@opencode/ui/select"
@@ -158,19 +156,6 @@ const groups: Group[] = [
         ),
       },
       {
-        name: "Project colour swatch",
-        source: "app/src/settings/workspaces/project.css",
-        note: "Was a blue box-shadow ring shared with selection. Focus is now the default outline and selection a neutral ring.",
-        render: () => (
-          <button
-            type="button"
-            class="project-settings-color"
-            aria-label="Blue"
-            style={{ width: "24px", height: "24px", background: "var(--v2-blue-500)" }}
-          />
-        ),
-      },
-      {
         name: "Sources chip",
         source: "session-ui/src/sources/sources.css",
         note: "Was 1px at a 1px offset.",
@@ -282,15 +267,6 @@ const groups: Group[] = [
           <button type="button" class="settings-back">
             Back to app
           </button>
-        ),
-      },
-      {
-        name: "Project settings server link",
-        source: "app/src/settings/workspaces/project.css",
-        render: () => (
-          <a href="#focus-rings" class="project-settings-server-link">
-            Server link
-          </a>
         ),
       },
       {
@@ -432,24 +408,6 @@ const groups: Group[] = [
                 <Accordion.Content>Content</Accordion.Content>
               </Accordion.Item>
             </Accordion>
-          </div>
-        ),
-      },
-      {
-        name: "Settings project row",
-        source: "app/src/settings/settings.css, settings/workspaces/project-row.tsx",
-        note: "Was a 1px inset box-shadow on the row's inner button, inside the row's highlight. Now the ring is on the whole row, with its radius.",
-        render: () => (
-          <div style={{ width: "260px" }}>
-            <div role="listitem" data-component="settings-project-card" class="settings-project-card">
-              <button
-                type="button"
-                class="flex h-full min-w-0 flex-1 items-center gap-2 rounded-[4px] bg-transparent text-start focus-visible:outline-none"
-              >
-                <ProjectAvatar fallback="O" variant="blue" class="!size-5" />
-                <span class="text-[13px] font-[530]">opencode</span>
-              </button>
-            </div>
           </div>
         ),
       },

@@ -16,7 +16,7 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useServerSDK } from "@/runtime/server/client"
 import { useIntegrations } from "@/providers/catalog/integrations"
-import { popularProviders } from "@/providers/catalog/order"
+import { offeredProvider, popularProviders } from "@/providers/catalog/order"
 import { ProviderModelIcon } from "@/providers/models/provider-group"
 import type { ModelSelection } from "@/providers/models/selection"
 import { decode64 } from "@/runtime/persistence/base64"
@@ -310,6 +310,9 @@ function ProviderPicker(props: { directory?: string; onSelect: (provider: string
       .list()
       .filter((row) => row.metadata?.source !== "mcp")
       .filter((row) => row.id !== "opencode-go" || row.connections.some((item) => item.type === "credential"))
+      // molly: OpenCode's own service (Zen), its plan and the Console are not offered, as on Settings → Providers; one that is
+      // connected stays listed so it can be disconnected.
+      .filter((row) => row.connections.length > 0 || offeredProvider(row.id))
       .filter((row) => !query || `${row.id} ${row.name}`.toLowerCase().includes(query))
   })
 

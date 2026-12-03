@@ -40,7 +40,8 @@ export function mount(input: {
 
   if (!root) throw new Error("Missing fixture root")
   const history = createMemoryHistory()
-  history.set({ value: input.path ?? "/settings", replace: true, scroll: false })
+  // molly: Settings is the Quiet screen now, so the page starts on the app's own start route.
+  history.set({ value: input.path ?? "/", replace: true, scroll: false })
   const endpoint = { url: input.wsl ?? input.server }
   const ready = () => ({ kind: "ready" as const, url: endpoint.url, password: null })
   const held = Promise.withResolvers<void>()
