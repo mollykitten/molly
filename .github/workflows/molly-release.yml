@@ -1,0 +1,244 @@
+name: molly-release
+run-name: "molly release ${{ inputs.version || github.ref_name }}"
+
+# Builds Molly for macOS (arm64) and, when the signing secrets exist, signs and notarizes it; otherwise the DMG is built
+# unsigned and says so in the job summary and the release notes. Setup and the signing details: docs/molly/release.md.
+#
+# This workflow publishes nothing to upstream's channels: no npm, no R2, no Homebrew, no update feed. Its only output
+# is an artifact and, on request, a DRAFT release of this repository. The build and signing logic lives in
+# script/molly-release.sh, the same script you run on your own Mac when Actions minutes run out.
+#
+# Triggers: a tag `molly-v<version>` (a draft release with the DMG), or a manual run (a version and whether to draft
+# a release are inputs). A manual run needs this file on the default branch; a tag run uses the file at the tag.
+#
+# Secrets (all five, or none; none builds unsigned, some fails loudly):
+#   MOLLY_MAC_CERT_P12_BASE64, MOLLY_MAC_CERT_PASSWORD   Developer ID Application certificate and its .p12 password
+#   MOLLY_ASC_KEY_P8_BASE64, MOLLY_ASC_KEY_ID, MOLLY_ASC_ISSUER_ID   App Store Connect API key, for notarytool
+# Secrets reach only the steps that need them; the build steps run without any. This workflow runs on tags and on manual
+# runs, which only people with write access can start, never on pull requests.
+#
+# Runner: macos-26 (arm64, GitHub-hosted: the app icon is an Icon Composer package that needs the macOS 26 toolchain).
+# To use your own Mac or another machine, set the repository variable MOLLY_RUNNER to a JSON list of labels, for
+# example ["self-hosted","macOS","ARM64"], or pass `runner` in a manual run.
+
+on:
+  push:
+    tags: ["molly-v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to build, e.g. 0.1.0 (default: 0.0.0-ci.<run number>)"
+        required: false
+        type: string
+      draft_release:
+        description: "Also create a draft GitHub release with the DMG"
+        required: false
+        type: boolean
+        default: false
+      runner:
+        description: 'Runner labels as JSON, e.g. ["self-hosted","macOS","ARM64"] (default: the MOLLY_RUNNER variable, else macos-26)'
+        required: false
+        type: string
+
+concurrency:
+  group: molly-release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    runs-on: ${{ fromJSON(inputs.runner || vars.MOLLY_RUNNER || '"macos-26"') }}
+    timeout-minutes: 75
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      state: ${{ steps.result.outputs.state }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      - name: Version
+        id: version
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          if [ "$REF_TYPE" = tag ]; then
+            version="${REF_NAME#molly-v}"
+          else
+            version="${INPUT_VERSION:-0.0.0-ci.$RUN_NUMBER}"
+          fi
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+.][0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::'$version' is not a version like 0.1.0 or 0.2.0-rc.1 (a tag must be molly-v<version>)"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      # `secrets` cannot be used in `if:`, so this step turns them into one fact: sign or not.
+      - name: Signing secrets
+        id: signing
+        env:
+          MOLLY_MAC_CERT_P12_BASE64: ${{ secrets.MOLLY_MAC_CERT_P12_BASE64 }}
+          MOLLY_MAC_CERT_PASSWORD: ${{ secrets.MOLLY_MAC_CERT_PASSWORD }}
+          MOLLY_ASC_KEY_P8_BASE64: ${{ secrets.MOLLY_ASC_KEY_P8_BASE64 }}
+          MOLLY_ASC_KEY_ID: ${{ secrets.MOLLY_ASC_KEY_ID }}
+          MOLLY_ASC_ISSUER_ID: ${{ secrets.MOLLY_ASC_ISSUER_ID }}
+        run: |
+          present=() missing=()
+          for name in MOLLY_MAC_CERT_P12_BASE64 MOLLY_MAC_CERT_PASSWORD MOLLY_ASC_KEY_P8_BASE64 MOLLY_ASC_KEY_ID MOLLY_ASC_ISSUER_ID; do
+            if [ -n "${!name:-}" ]; then present+=("$name"); else missing+=("$name"); fi
+          done
+          if [ "${#missing[@]}" = 0 ]; then
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          elif [ "${#present[@]}" = 0 ]; then
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=No signing secrets::Building an unsigned DMG."
+          else
+            echo "::error::Signing secrets are half set. Missing: ${missing[*]}. Set all five (docs/molly/release.md) or remove the rest."
+            exit 1
+          fi
+
+      - name: Set up Bun
+        uses: ./.github/actions/setup-bun
+        with:
+          install-flags: --os=darwin --cpu=arm64
+
+      # A temporary keychain in RUNNER_TEMP that holds only this certificate. The step after the build deletes it and
+      # puts the user's keychain search list back, which matters when the runner is somebody's own Mac.
+      - name: Import signing certificate
+        if: steps.signing.outputs.signed == 'true'
+        env:
+          MOLLY_MAC_CERT_P12_BASE64: ${{ secrets.MOLLY_MAC_CERT_P12_BASE64 }}
+          MOLLY_MAC_CERT_PASSWORD: ${{ secrets.MOLLY_MAC_CERT_PASSWORD }}
+        run: |
+          umask 077
+          keychain="$RUNNER_TEMP/molly-signing.keychain-db"
+          p12="$RUNNER_TEMP/molly-signing.p12"
+          trap 'rm -f "$p12"' EXIT
+          security list-keychains -d user | sed 's/^ *"//; s/"$//' > "$RUNNER_TEMP/molly-keychains.txt"
+          password="$(openssl rand -base64 32)"
+          printf '%s' "$MOLLY_MAC_CERT_P12_BASE64" | base64 --decode > "$p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$p12" -k "$keychain" -P "$MOLLY_MAC_CERT_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" > /dev/null
+          { echo "$keychain"; cat "$RUNNER_TEMP/molly-keychains.txt"; } | tr '\n' '\0' | xargs -0 security list-keychains -d user -s
+          if ! security find-identity -v -p codesigning "$keychain" | grep -q 'Developer ID Application:'; then
+            echo "::error::The certificate has no valid 'Developer ID Application' identity. Export the .p12 of that certificate type (docs/molly/release.md)."
+            exit 1
+          fi
+          echo "MOLLY_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+
+      # No secrets in this step: it runs the repository's build code.
+      - name: Build
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: script/molly-release.sh build --version "$VERSION" --skip-install
+
+      - name: Package
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          SIGNED: ${{ steps.signing.outputs.signed }}
+          MOLLY_ASC_KEY_P8_BASE64: ${{ secrets.MOLLY_ASC_KEY_P8_BASE64 }}
+          MOLLY_ASC_KEY_ID: ${{ secrets.MOLLY_ASC_KEY_ID }}
+          MOLLY_ASC_ISSUER_ID: ${{ secrets.MOLLY_ASC_ISSUER_ID }}
+        run: |
+          flag=--unsigned
+          [ "$SIGNED" = true ] && flag=
+          script/molly-release.sh package --version "$VERSION" --out "$RUNNER_TEMP/molly-out" --launch-check $flag
+
+      - name: Remove signing keychain
+        if: always() && steps.signing.outputs.signed == 'true'
+        run: |
+          keychain="$RUNNER_TEMP/molly-signing.keychain-db"
+          if [ -s "$RUNNER_TEMP/molly-keychains.txt" ]; then
+            tr '\n' '\0' < "$RUNNER_TEMP/molly-keychains.txt" | xargs -0 security list-keychains -d user -s
+          fi
+          security delete-keychain "$keychain" 2> /dev/null || true
+          rm -f "$RUNNER_TEMP/molly-keychains.txt" "$RUNNER_TEMP/molly-signing.p12"
+
+      - name: Result
+        id: result
+        run: echo "state=$(cat "$RUNNER_TEMP/molly-out/state")" >> "$GITHUB_OUTPUT"
+
+      - name: Upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: molly-dmg-${{ steps.version.outputs.version }}
+          path: |
+            ${{ runner.temp }}/molly-out/*.dmg
+            ${{ runner.temp }}/molly-out/*.dmg.sha256
+            ${{ runner.temp }}/molly-out/summary.md
+          if-no-files-found: error
+          retention-days: 14
+
+  # A draft only: nothing is published until you publish it yourself on GitHub.
+  release:
+    needs: build
+    if: ${{ github.event_name == 'push' || inputs.draft_release }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.build.outputs.version }}
+      STATE: ${{ needs.build.outputs.state }}
+    steps:
+      - name: Check out the notes template
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          sparse-checkout: docs/molly
+          sparse-checkout-cone-mode: true
+
+      - name: Download
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: molly-dmg-${{ needs.build.outputs.version }}
+          path: dmg
+
+      - name: Draft release
+        run: |
+          cd dmg
+          sha256sum -c ./*.dmg.sha256
+          dmg="$(basename ./*.dmg)"
+          sha="$(cut -d ' ' -f 1 "$dmg.sha256")"
+          cd ..
+
+          if [ "$STATE" = signed ]; then
+            signing="This build is signed with a Developer ID certificate and notarized by Apple, so it opens without a warning."
+          else
+            signing="**This build is unsigned.** It is not signed with a Developer ID and not notarized, so macOS warns the first time you open it. Drag Molly to Applications, then right-click it and choose Open, or run \`xattr -dr com.apple.quarantine /Applications/Molly.app\`. Check the download against the SHA-256 below."
+          fi
+          notes="$(cat docs/molly/release-notes-template.md)"
+          notes="${notes//'{{version}}'/$VERSION}"
+          notes="${notes//'{{signing}}'/$signing}"
+          notes="${notes//'{{dmg}}'/$dmg}"
+          notes="${notes//'{{sha256}}'/$sha}"
+          printf '%s\n' "$notes" > notes.md
+
+          tag="molly-v$VERSION"
+          flags=()
+          [[ "$VERSION" == *-* ]] && flags+=(--prerelease)
+          if gh release view "$tag" > /dev/null 2>&1; then
+            [ "$(gh release view "$tag" --json isDraft --jq .isDraft)" = true ] || { echo "::error::$tag is already published; not touching it"; exit 1; }
+            gh release upload "$tag" "dmg/$dmg" "dmg/$dmg.sha256" --clobber
+            gh release edit "$tag" --notes-file notes.md --title "Molly $VERSION"
+          else
+            gh release create "$tag" "dmg/$dmg" "dmg/$dmg.sha256" --draft --title "Molly $VERSION" --notes-file notes.md --target "$GITHUB_SHA" ${flags[@]+"${flags[@]}"}
+          fi
+          {
+            echo "### Draft release"
+            echo
+            echo "[$tag]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases) is a draft with \`$dmg\`. Review it and publish it on GitHub."
+          } >> "$GITHUB_STEP_SUMMARY"
