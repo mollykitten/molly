@@ -60,7 +60,7 @@ fork boundary is respected: `packages/app`, `ui`, `desktop`, `gui-plugins` and `
 What a user of a shared DMG could still reach that upstream drew, found with `rg` over the routes, the error boundaries
 and the empty states. Every row below now has a Quiet version, a Lab page in both themes (`quiet/notice.lab.tsx`) and a
 check in the fidelity set (`quiet-fidelity/notices.mjs`: no sideways scroll at 1440 and at 420 wide, a title, a body and
-a primary action, nothing past the window). Native Electron dialogs (the crash-recovery message box in
+a primary action, nothing past the window, and no text drawn over other text). Native Electron dialogs (the crash-recovery message box in
 `desktop/src/main/windows/recovery.ts`, the background-service notice, the open-folder dialog) are the OS's own and stay.
 
 | # | Screen or state | Where it was | Now |

@@ -265,12 +265,13 @@
   flex-shrink: 0;
   width: 100%;
   max-width: 560px;
-  min-height: 462px;
+  /* Centered in the window when it has room; a short window scrolls from the top. */
+  margin-block: auto;
   flex-direction: column;
   align-items: center;
   justify-content: flex-start;
   gap: 24px;
-  padding-block: 80px calc(80px + var(--settings-bottom-inset, 0px));
+  padding-block: 48px calc(48px + var(--settings-bottom-inset, 0px));
   color: var(--v2-text-text-muted);
   font-size: 13px;
   font-weight: 440;
@@ -281,6 +282,19 @@
 
 .settings-about-content p {
   margin: 0;
+}
+
+.settings-about-mark {
+  width: 100px;
+  height: 120px;
+  flex-shrink: 0;
+  overflow: hidden;
+  opacity: 0.9;
+}
+
+.settings-about-mark pre {
+  transform: scale(0.4);
+  transform-origin: 0 0;
 }
 
 .settings-about-title {

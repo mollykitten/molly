@@ -9,6 +9,7 @@ import { homeNav } from "./fixture/mockup"
 import { Bare, Frame } from "./fixture/frame"
 import { LocationProvider } from "@/workspaces/location"
 import { useLanguage } from "@/runtime/i18n/language"
+import { PlatformProvider, usePlatform } from "@/runtime/platform/platform"
 import { SettingsAbout } from "@/settings/about/about"
 import "@/settings/settings.css"
 
@@ -227,8 +228,12 @@ export const NoModel = {
   render: () => (
     <DialogLabRuntime>
       <LocationProvider directory={LAB_DIRECTORY}>
-        <Frame screen="home" topbar={{ type: "label", text: "molly" }} nav={homeNav}>
-          <HomeLab noModel />
+        <Frame
+          screen="home"
+          topbar={{ type: "label", text: "molly" }}
+          nav={{ type: "home", projects: [{ key: "website", name: "website", count: 0 }], recent: [] }}
+        >
+          <HomeLab noModel directory="/Users/alex/work/website" status={["Molly 0.4.0", "0 models"]} />
         </Frame>
       </LocationProvider>
     </DialogLabRuntime>
@@ -248,14 +253,27 @@ export const NarrowHome = {
   ),
 }
 
-// Settings → About: Molly's name, the version, and the one line that credits OpenCode and opens its license.
+// Settings → About: Molly's name, the version, and the one line that credits OpenCode and opens its license. The packaged
+// app passes its own version (`OPENCODE_VERSION`, else the package's); "development" is only for a build with none.
+function AboutWithVersion() {
+  const platform = usePlatform()
+
+  return (
+    <PlatformProvider value={{ ...platform, version: "0.4.0" }}>
+      <QuietNoticeScreen>
+        <div class="settings-about" style={{ display: "flex", "flex-direction": "column", flex: "1", "min-height": "0", "overflow-y": "auto" }}>
+          <SettingsAbout active />
+        </div>
+      </QuietNoticeScreen>
+    </PlatformProvider>
+  )
+}
+
 export const About = {
   render: () => (
     <DialogLabRuntime>
       <Bare>
-        <div class="settings-about" style={{ display: "flex", "flex-direction": "column", flex: "1", "min-height": "0", "overflow-y": "auto" }}>
-          <SettingsAbout active />
-        </div>
+        <AboutWithVersion />
       </Bare>
     </DialogLabRuntime>
   ),

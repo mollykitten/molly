@@ -132,6 +132,54 @@ try {
               }
             }
 
+            // Text drawn over other text: the lines of every visible text node, clipped to what scrolling containers and the
+            // window show, must not cross the lines of another node. (The background layer and the cat are pictures.)
+            if (layout || notice || connect || card || about) {
+              const lines = []
+              const sheetOpen = !!document.querySelector("[data-nav-open], [data-aside-open]")
+              const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+              for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+                const owner = node.parentElement
+                if (!owner || !node.textContent.trim()) continue
+                if (owner.closest("pre[data-component='quiet-mascot'], .q-notice-mark, script, style, [aria-hidden='true']")) continue
+                // Behind an open sheet the page is covered (and inert).
+                if (sheetOpen && owner.closest(".q-main")) continue
+                const style = getComputedStyle(owner)
+                if (style.visibility === "hidden" || style.display === "none") continue
+                const range = document.createRange()
+                range.selectNodeContents(node)
+                for (const rect of range.getClientRects()) {
+                  let { left, right, top, bottom } = rect
+                  for (let anc = owner; anc && anc !== document.body; anc = anc.parentElement) {
+                    const cs = getComputedStyle(anc)
+                    if (cs.overflowX === "visible" && cs.overflowY === "visible") continue
+                    const box = anc.getBoundingClientRect()
+                    left = Math.max(left, box.left)
+                    right = Math.min(right, box.right)
+                    top = Math.max(top, box.top)
+                    bottom = Math.min(bottom, box.bottom)
+                  }
+                  left = Math.max(left, 0)
+                  right = Math.min(right, innerWidth)
+                  top = Math.max(top, 0)
+                  bottom = Math.min(bottom, innerHeight)
+                  if (right - left > 2 && bottom - top > 2) lines.push({ node, owner, left, right, top, bottom, text: node.textContent.trim().slice(0, 24) })
+                }
+              }
+              const crossed = []
+              for (let i = 0; i < lines.length; i++)
+                for (let j = i + 1; j < lines.length; j++) {
+                  const a = lines[i]
+                  const b = lines[j]
+                  if (a.node === b.node) continue
+                  const w = Math.min(a.right, b.right) - Math.max(a.left, b.left)
+                  const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)
+                  // Lines of text are taller than their glyphs, so a few pixels of touching is not an overlap.
+                  if (w > 4 && h > 6) crossed.push(`"${a.text}" over "${b.text}"`)
+                }
+              if (crossed.length) problems.push(`text overlaps: ${crossed.slice(0, 3).join("; ")}`)
+            }
+
             if (about) {
               const page = document.querySelector(".settings-about-content")
               const text = page?.textContent ?? ""

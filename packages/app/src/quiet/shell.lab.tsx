@@ -40,7 +40,12 @@ const projects = LAB_PROJECTS.map((project) => ({
   worktrees: project.sandboxes.map((directory) => ({ directory, strategy: "git" })),
 }))
 
-function useLabComposer(placeholder: string, agent = "build", items: ComposerPersistedState["context"]["items"] = []) {
+function useLabComposer(
+  placeholder: string,
+  agent = "build",
+  items: ComposerPersistedState["context"]["items"] = [],
+  noModel = false,
+) {
   const local = useLocal()
   const [state, setState] = createStore<{ agent: string }>({ agent })
   const draft = createStore<ComposerPersistedState>({ prompt: [], cursor: 0, context: { items: [...items] } })
@@ -66,13 +71,16 @@ function useLabComposer(placeholder: string, agent = "build", items: ComposerPer
     },
   })
 
-  return { ...editor, model: { selection: local.model, paid: true, loading: false } }
+  // Nothing connected: no model is selected, so the picker asks for one.
+  const selection = noModel ? { ...local.model, current: () => undefined, standard: () => undefined, key: () => undefined } : local.model
+
+  return { ...editor, model: { selection, paid: true, loading: false } }
 }
 
-export function HomeLab(props: { noModel?: boolean }) {
+export function HomeLab(props: { noModel?: boolean; directory?: string; status?: readonly string[] }) {
   const language = useLanguage()
   const pickDirectory = useDirectoryPicker()
-  const [directory, setDirectory] = createSignal(LAB_DIRECTORY)
+  const [directory, setDirectory] = createSignal(props.directory ?? LAB_DIRECTORY)
   const [state, setState] = createStore<{ worktree?: string }>({ worktree: "main" })
 
   const project = createPromptProjectController({
@@ -92,7 +100,7 @@ export function HomeLab(props: { noModel?: boolean }) {
     setSelectedBranch: () => {},
   })
 
-  const composer = useLabComposer(language.t("quiet.home.placeholder"))
+  const composer = useLabComposer(language.t("quiet.home.placeholder"), "build", [], props.noModel)
 
   return (
     <QuietNewSession
@@ -110,8 +118,8 @@ export function HomeLab(props: { noModel?: boolean }) {
           )}
         </Show>
       )}
-      quickActions={homeQuickActions}
-      status={homeStatus}
+      quickActions={props.noModel ? [] : homeQuickActions}
+      status={props.status ?? homeStatus}
       connectModel={() => {}}
       noModel={props.noModel}
     />
