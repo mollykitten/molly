@@ -1,6 +1,7 @@
 import { homedir } from "node:os"
 import { join } from "node:path"
 import type { DiscoverOptions, Endpoint, Info } from "./service.js"
+import { withoutEnvFingerprint } from "./service-env.js"
 import { defaultEnsureTiming } from "./service-timing.js"
 import { matchesVersion } from "./service-version.js"
 
@@ -84,12 +85,15 @@ export async function probeResult(info: Info, timeout = defaultEnsureTiming.requ
   const serverInfo = decodeInfo(result.body)
   if (serverInfo === undefined) return { service: undefined, timedOut: false }
   if (serverInfo.pid !== info.pid) return { service: undefined, timedOut: false }
-  if (info.version !== undefined && serverInfo.version !== info.version) return { service: undefined, timedOut: false }
+  // molly: a packaged service registers `<version>+<env fingerprint>` while /api/info reports the bare version. The
+  // registration is what `ensure` compares against the version it requires, so it is what the answer must carry.
+  if (info.version !== undefined && serverInfo.version !== withoutEnvFingerprint(info.version))
+    return { service: undefined, timedOut: false }
   return {
     service: {
       info,
       endpoint,
-      version: serverInfo.version,
+      version: info.version ?? serverInfo.version,
       state: response.ok ? "ready" : response.status === 500 ? "failed" : "waiting",
       compatible: true,
     } satisfies LocalService,

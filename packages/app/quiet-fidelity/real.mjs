@@ -4,6 +4,7 @@
 //   2. a stored theme id that no longer exists (an old upstream theme) starts the app on Quiet.
 //
 //   CDP=http://127.0.0.1:19333 node real.mjs      (start the app as quiet-fidelity/README.md says)
+//   A packaged app has no dev server: APP_URL=oc://renderer/index.html
 import { readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -23,7 +24,7 @@ const reload = async (theme, scheme) => {
     },
     [theme, scheme],
   )
-  await page.goto("http://localhost:5173/index.html")
+  await page.goto(process.env.APP_URL ?? "http://localhost:5173/index.html")
   await page.waitForTimeout(6000)
 
   // The window restores its last route; start from a screen with the new-session button.
