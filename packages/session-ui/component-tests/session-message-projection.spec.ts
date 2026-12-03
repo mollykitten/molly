@@ -342,7 +342,9 @@ test("marks pending metadata without badging delivered, starting, or queued prom
     const colors = await timeline.evaluate((element, pending) => {
       const probe = document.createElement("span")
       probe.style.color = `var(--v2-text-text-${pending ? "muted" : "base"})`
-      probe.style.backgroundColor = `var(--v2-background-bg-layer-${pending ? "01" : "02"})`
+      // molly: Quiet draws every prompt as a bubble on the panel colour (app/src/quiet/quiet.css), delivered or not; the
+      // text colour is what still tells a waiting prompt apart.
+      probe.style.backgroundColor = "var(--v2-background-bg-layer-01)"
       element.append(probe)
       const result = { color: getComputedStyle(probe).color, background: getComputedStyle(probe).backgroundColor }
       probe.remove()
