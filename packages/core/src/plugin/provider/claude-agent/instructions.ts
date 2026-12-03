@@ -3,6 +3,7 @@ export * as ClaudeInstructions from "./instructions.js"
 import type { SystemPart } from "@opencode/ai/effect"
 import type { Context } from "@opencode/plugin/effect/plugin"
 import { Effect, Option, Schema } from "effect"
+import { MollyPromptPlugin } from "../../molly/prompt.js"
 import { ClaudeSystemPrompt } from "./language-model/system-prompt.js"
 import { ClaudeProvider } from "./provider.js"
 
@@ -28,6 +29,11 @@ export const register = Effect.fn("ClaudeInstructions.register")(function* (ctx:
             const agent = yield* ctx.agent.get({ agentID: event.agent }).pipe(Effect.orDie)
             // Read the role from the resolved agent, not by guessing which prompt text is a built-in.
             event.options[ClaudeSystemPrompt.AGENT_OPTION] = agent.data.system ?? ""
+            // molly: its overlay for Claude Code (undefined when molly's prompts are off). Part 0 is dropped below, and
+            // molly's base.md is written there, so it is not what reaches Claude.
+            const overlay = MollyPromptPlugin.claudeAgentOverlay()
+            if (overlay) event.options[ClaudeSystemPrompt.OVERLAY_OPTION] = overlay
+            else delete event.options[ClaudeSystemPrompt.OVERLAY_OPTION]
             event.options[ClaudeSystemPrompt.INSTRUCTIONS_OPTION] = instructions(event.system)
           }),
         { providerID: ClaudeProvider.ID },

@@ -27,7 +27,7 @@ import { Effect } from "effect"
 import { testEffect } from "../../lib/effect"
 import { PluginTestLayer } from "../fixture"
 
-const { base: BASE, compaction: COMPACTION, tools: TOOLS } = MollyPromptPlugin.texts
+const { base: BASE, compaction: COMPACTION, tools: TOOLS, claudeAgent: CLAUDE_AGENT } = MollyPromptPlugin.texts
 
 const it = testEffect(PluginTestLayer)
 const stock = SessionSystemPrompt.make([])
@@ -146,6 +146,16 @@ describe("MollyPromptPlugin", () => {
 describe("molly prompt texts", () => {
   test("base.md carries its tool guidance itself, so no placeholder is left to render", () => {
     expect(BASE).not.toContain("${")
+  })
+
+  test("claude-agent.md is a short overlay, not a second agent prompt", () => {
+    // It sits on top of Claude Code's own prompt, so it must not rename the identity or restate tool rules.
+    expect(CLAUDE_AGENT.length).toBeLessThan(BASE.length / 4)
+    expect(CLAUDE_AGENT).not.toContain("${")
+    expect(CLAUDE_AGENT).not.toMatch(/you are molly/i)
+    expect(CLAUDE_AGENT).not.toContain("# Using tools")
+    expect(MollyPromptPlugin.claudeAgentOverlay({})).toBe(CLAUDE_AGENT.trimEnd())
+    expect(MollyPromptPlugin.claudeAgentOverlay({ MOLLY_PROMPT: "0" })).toBeUndefined()
   })
 
   test("tools.md sections parse, with a header before the first one ignored", () => {

@@ -5,6 +5,8 @@ import type { LanguageModelV3Prompt } from "@ai-sdk/provider"
 
 export const AGENT_OPTION = "claudeCodeAgent"
 export const INSTRUCTIONS_OPTION = "claudeCodeInstructions"
+// molly: its short overlay (plugin/molly/prompts/claude-agent.md), added after Claude Code's own prompt.
+export const OVERLAY_OPTION = "claudeCodeOverlay"
 
 const primary = {
   type: "preset",
@@ -15,8 +17,11 @@ const primary = {
     "<runtime_info>You are running in OpenCode through the Claude Code harness. Mention this only when asked.</runtime_info>",
 } satisfies Options["systemPrompt"]
 
-export function make(role?: string, instructions?: string) {
+export function make(role?: string, instructions?: string, overlay?: string) {
   const blocks = [primary.append]
+  // Claude Code's own prompt stays: this is ordinary Claude Code usage, tuned for its tools. molly's overlay is short and
+  // only adds what does not clash with it, so it does not rename the identity or restate tool rules.
+  if (overlay) blocks.push(overlay)
   if (role) blocks.push("# Agent role (from OpenCode)\n" + role)
   if (instructions) blocks.push(instructions)
   return { ...primary, append: blocks.join("\n\n") }

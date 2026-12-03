@@ -4,7 +4,10 @@ import type { Context } from "@opencode/plugin/effect/plugin"
 import { Effect, Stream, SubscriptionRef } from "effect"
 import type { IntegrationConnection } from "../../../integration/connection.js"
 import { ProviderRefresh } from "../refresh.js"
+import { ClaudeBilling } from "./claude/billing.js"
+import type { ClaudeIO } from "./claude/io.js"
 import { ClaudeProbe } from "./claude/probe.js"
+import { ClaudeQueryOptions } from "./claude/query-options.js"
 import type { ClaudeStatus } from "./claude/status.js"
 import { ClaudeProvider } from "./provider.js"
 
@@ -12,13 +15,57 @@ export const METHOD_ID = "claude-login"
 
 // The login method only records that the user chose Claude Code. The login itself belongs to `claude`, and the plugin
 // never sees a token (specs/v2/claude-agent-provider.md, "Login").
+// molly: what the UI says about this integration. `billing` is who pays ("subscription" or "api"; absent until known),
+// `configDir` is the one Claude account folder molly uses (absent for the default login), and `ignoredConfigDirs` counts
+// the further folders of a `configDir` list that molly does not use.
+export interface Details {
+  readonly billing?: ClaudeBilling.Billing
+  readonly configDir?: string
+  readonly ignoredConfigDirs?: number
+}
+
+export function details(input: {
+  readonly settings: Readonly<Record<string, unknown>> | undefined
+  readonly headers?: Readonly<Record<string, string>>
+  readonly body?: Readonly<Record<string, unknown>>
+  readonly env: Readonly<Record<string, string | undefined>>
+  readonly state?: ClaudeStatus.State
+}): Details {
+  const connection = ClaudeQueryOptions.connectionEnv({
+    settings: input.settings,
+    headers: input.headers,
+    body: input.body,
+  })
+  const billing = ClaudeBilling.of({
+    connection,
+    env: input.env,
+    account: input.state?.type === "ready" ? input.state.probe.account : undefined,
+  })
+  const [dir] = ClaudeQueryOptions.accountDirs(input.settings?.configDir)
+  const ignored = ClaudeQueryOptions.ignoredDirs(input.settings?.configDir).length
+  return {
+    ...(billing ? { billing } : {}),
+    ...(dir ? { configDir: dir } : {}),
+    ...(ignored > 0 ? { ignoredConfigDirs: ignored } : {}),
+  }
+}
+
 export const register = Effect.fn("ClaudeIntegration.register")(function* (
   ctx: Context,
   status: ClaudeStatus.Interface,
+  io: ClaudeIO.Interface,
 ) {
+  const read = Effect.fn("ClaudeIntegration.details")(function* (state?: ClaudeStatus.State) {
+    const provider = yield* ctx.provider.get({ providerID: ClaudeProvider.ID }).pipe(Effect.option)
+    const data = provider._tag === "Some" ? provider.value.data : undefined
+    return details({ settings: data?.settings, headers: data?.headers, body: data?.body, env: io.env(), state })
+  })
+  const current = { details: yield* read() }
+
   yield* ctx.integration.transform((editor) => {
     editor.update(ClaudeProvider.ID, (integration) => {
       integration.name = "Claude Agent"
+      integration.metadata = { ...integration.metadata, ...current.details }
     })
     editor.method.update({
       integrationID: ClaudeProvider.ID,
@@ -30,6 +77,11 @@ export const register = Effect.fn("ClaudeIntegration.register")(function* (
     Stream.runForEach((state) =>
       Effect.gen(function* () {
         if (state.type === "checking") return
+        const next = yield* read(state)
+        if (JSON.stringify(next) !== JSON.stringify(current.details)) {
+          current.details = next
+          yield* ctx.integration.reload()
+        }
         const connection = yield* ctx.integration.connection.active(ClaudeProvider.ID)
         if (!connection) return
         yield* ctx.integration.connection.status({

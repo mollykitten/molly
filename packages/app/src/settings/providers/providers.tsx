@@ -30,6 +30,12 @@ import {
   type SettingsProvidersEffect,
   type SettingsProvidersEvent,
 } from "./machine"
+import {
+  CLAUDE_AGENT_ID,
+  claudeAgentBadgeKey,
+  claudeAgentDetails,
+  claudeAgentOneAccount,
+} from "@/providers/claude-agent-details"
 import "@/settings/settings.css"
 
 type ProviderSource = "env" | "api" | "account" | "config" | "custom"
@@ -296,6 +302,18 @@ export const SettingsProviders: Component<{
     return currentSource !== "env" && currentSource !== "config"
   }
 
+  // molly: the Claude Agent row says who pays only when the server knows, and names the one account folder it uses.
+  const claudeDetails = (item: ProviderItem) =>
+    item.id === CLAUDE_AGENT_ID ? claudeAgentDetails(integration(item)?.metadata) : undefined
+  const claudeBadge = (item: ProviderItem) => {
+    const details = claudeDetails(item)
+    return details ? claudeAgentBadgeKey(details) : undefined
+  }
+  const claudeOneAccount = (item: ProviderItem) => {
+    const details = claudeDetails(item)
+    return details ? claudeAgentOneAccount(details) : undefined
+  }
+
   const canManageAccounts = (item: ProviderItem) => providerAccounts(integration(item)).length > 0
 
   const note = (id: string) => PROVIDER_NOTES.find((item) => item.match(id))?.key
@@ -511,7 +529,15 @@ export const SettingsProviders: Component<{
                             <div class="settings-provider-main">
                               <span class="settings-provider-name truncate">{item.name}</span>
                               <Badge>{type(item)}</Badge>
+                              <Show when={claudeBadge(item)}>{(key) => <Badge>{language.t(key())}</Badge>}</Show>
                             </div>
+                            <Show when={claudeOneAccount(item)}>
+                              {(dir) => (
+                                <p class="settings-provider-description">
+                                  {language.t("dialog.provider.claudeAgent.oneAccount", { dir: dir() })}
+                                </p>
+                              )}
+                            </Show>
                           </div>
                           <Show
                             when={canManageAccounts(item)}
