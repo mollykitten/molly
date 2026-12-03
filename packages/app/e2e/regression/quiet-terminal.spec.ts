@@ -125,12 +125,14 @@ test("searches the output: counts the hits, steps through them and closes on Esc
 
 test("sends output to the chat only when the reader asks, and then only into the composer", async ({ page }) => {
   const prompts: unknown[] = []
+
   const workspace = await openSession(page, {
     name: "QuietTerminal",
     persistentPty: {},
     onPrompt: (prompt) => prompts.push(prompt),
     seed: { panes: { ses_quietterminal: { review: true } } },
   })
+
   const { persistentPty } = workspace
 
   await side(page).getByRole("button", { name: "Add tab", exact: true }).click()

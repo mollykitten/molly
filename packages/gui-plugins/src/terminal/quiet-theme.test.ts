@@ -3,6 +3,7 @@ import { normalizeHex, QUIET_TOKEN_PROPERTIES, quietTerminalTheme, readQuietToke
 
 // The shell's tokens as tokens.css gives them.
 const dark: QuietTokens = { panel: "#1a1816", text: "#eee9e2", text2: "#ddd7cd", muted: "#a8a196", ok: "#9fe3c1", del: "#e8a598", warn: "#f2c38b" }
+
 const light: QuietTokens = { panel: "#ffffff", text: "#1e1c19", text2: "#37332c", muted: "#6e675d", ok: "#247c50", del: "#a63f2d", warn: "#9a5c0c" }
 
 describe("quietTerminalTheme", () => {
@@ -22,6 +23,7 @@ describe("quietTerminalTheme", () => {
       const ansi = Object.entries(theme).filter(([key]) => !["background", "foreground", "cursor", "cursorAccent", "selectionBackground"].includes(key))
 
       expect(ansi).toHaveLength(16)
+
       for (const [, value] of ansi) expect(value).toMatch(/^#[0-9a-f]{6}$/i)
     }
   })
@@ -61,17 +63,29 @@ describe("normalizeHex", () => {
 })
 
 describe("readQuietTokens", () => {
+  type Root = { id: "q-root" }
+
   const style = (values: Record<string, string>) => () => ({ getPropertyValue: (name: string) => ` ${values[name] ?? ""} ` })
 
   test("reads the token set from the shell's root and trims it", () => {
-    const root = { closest: (selector: string) => (selector === ".q-root" ? root : null) } as unknown as Element
-    const values = Object.fromEntries(Object.entries(QUIET_TOKEN_PROPERTIES).map(([key, name]) => [name, dark[key as keyof QuietTokens]]))
+    const root: Root = { id: "q-root" }
+    const element = { closest: (selector: string) => (selector === ".q-root" ? root : null) }
 
-    expect(readQuietTokens(root, style(values))).toEqual(dark)
+    const values = {
+      [QUIET_TOKEN_PROPERTIES.panel]: dark.panel,
+      [QUIET_TOKEN_PROPERTIES.text]: dark.text,
+      [QUIET_TOKEN_PROPERTIES.text2]: dark.text2,
+      [QUIET_TOKEN_PROPERTIES.muted]: dark.muted,
+      [QUIET_TOKEN_PROPERTIES.ok]: dark.ok,
+      [QUIET_TOKEN_PROPERTIES.del]: dark.del,
+      [QUIET_TOKEN_PROPERTIES.warn]: dark.warn,
+    }
+
+    expect(readQuietTokens(element, style(values))).toEqual(dark)
   })
 
   test("is undefined outside the shell", () => {
-    const outside = { closest: () => null } as unknown as Element
+    const outside = { closest: (): Root | null => null }
 
     expect(readQuietTokens(outside, style({}))).toBeUndefined()
   })

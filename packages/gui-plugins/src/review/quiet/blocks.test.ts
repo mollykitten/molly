@@ -68,6 +68,7 @@ describe("revertBlock", () => {
   test("reverting every block in turn gives back the old file", () => {
     const diff = diffOf(before, after)
     // Reverting the later block first keeps the earlier block's indexes valid.
+
     const text = changeBlocks(diff)
       .toReversed()
       .reduce((contents, block) => {

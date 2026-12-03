@@ -394,7 +394,7 @@ test("a failed file search offers a retry instead of no results", async ({ page 
   await expect(failure).toHaveCount(0)
 })
 
-test("Review from a new tab keeps the file browser and preview open", async ({ page }) => {
+test("Changes from a new tab keeps the file browser and preview open", async ({ page }) => {
   const directory = "C:/OpenCode/ReviewNewTabFile"
   await openSession(page, {
     name: "ReviewNewTabFile",
@@ -413,10 +413,10 @@ test("Review from a new tab keeps the file browser and preview open", async ({ p
   // The empty panel's own New tab stays beside the one the file browser replaced, so the added one is the last.
   await panel.getByRole("button", { name: "Add tab", exact: true }).click()
   await expect(tab("New tab").last()).toHaveAttribute("aria-selected", "true")
-  await panel.getByRole("button", { name: /^Review/ }).click()
-  await expect(tab("Review")).toHaveAttribute("aria-selected", "true")
+  await panel.getByRole("button", { name: /^Changes/ }).click()
+  await expect(tab("Changes")).toHaveAttribute("aria-selected", "true")
   await expect(tab("Open file")).toHaveAttribute("aria-selected", "false")
-  await tab("Review").hover()
+  await tab("Changes").hover()
   await panel
     .locator('div[data-value="review:changes"]')
     .getByRole("button", { name: "Close tab", exact: true })
@@ -425,10 +425,10 @@ test("Review from a new tab keeps the file browser and preview open", async ({ p
   await panel.getByRole("treeitem", { name: "README.md" }).click()
   await expect(tab("README.md")).toHaveAttribute("aria-selected", "true")
 
-  // Choosing Review also leaves a single-click file preview open beside it.
+  // Choosing Changes also leaves a single-click file preview open beside it.
   await panel.getByRole("button", { name: "Add tab", exact: true }).click()
   await expect(tab("New tab").last()).toHaveAttribute("aria-selected", "true")
-  await panel.getByRole("button", { name: /^Review/ }).click()
+  await panel.getByRole("button", { name: /^Changes/ }).click()
   await expect(panel.locator("#session-side-panel-review-tab")).toHaveAttribute("aria-selected", "true")
   await expect(tab("README.md")).toHaveCount(1)
 })

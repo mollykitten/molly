@@ -23,19 +23,14 @@ import type { TerminalProps } from "./props"
 import { disposeIfDisposable, getHoveredLinkText, setOptionIfSupported } from "./runtime-adapters"
 import { isFindShortcut } from "./find"
 import { TerminalFind } from "./find-bar"
-import { quietTerminalTheme, readQuietTokens, type QuietTokens } from "./quiet-theme"
+import { quietTerminalTheme, readQuietTokens, type QuietTerminalTheme, type QuietTokens } from "./quiet-theme"
 import { terminalLinkLabel } from "./hover-label"
 import { consumeTerminalMetaKey, terminalKeyInput, terminalLinkTarget } from "./terminal-key-event"
 import { TerminalQuote } from "./quote"
 
-type TerminalColors = {
-  background: string
-  foreground: string
-  cursor: string
-  selectionBackground: string
-  /** The ANSI palette and the cursor's text, when the theme sets them. */
-  [color: string]: string
-}
+/** The screen's colors, and the ANSI palette and the cursor's text when the theme sets them. */
+type TerminalColors = Pick<QuietTerminalTheme, "background" | "foreground" | "cursor" | "selectionBackground"> &
+  Partial<QuietTerminalTheme>
 
 const DEFAULT_TERMINAL_COLORS = {
   light: {

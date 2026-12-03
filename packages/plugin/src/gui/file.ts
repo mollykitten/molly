@@ -77,15 +77,22 @@ export interface OpenInAppProps {
   readonly session: MountedSession
 }
 
-/** What `OpenInApp.File` draws its children from. */
+/** What `OpenInApp.File` gives the control it draws. */
+export interface OpenInAppFileAction {
+  /** Whether the file can be opened: false on the web and for a remote server. */
+  readonly canOpen: boolean
+  /** The name of the app `open` uses, such as "Zed" or the file manager's. */
+  readonly label: string
+  /** Opens the file in the app the user picked last; the file manager shows the file in its folder instead. */
+  open(): void
+}
+
+/** What `OpenInApp.File` opens and how it draws the control. */
 export interface OpenInAppFileProps extends OpenInAppProps {
   /** The file, relative to the workspace. */
   readonly path: string
-  /**
-   * Draws the control. `open` opens the file in the app the user picked last (the file manager's "reveal" when that
-   * is the file manager); it does nothing while `canOpen` is false, on the web or for a remote server.
-   */
-  readonly children: (action: { readonly canOpen: boolean; readonly label: string; readonly open: () => void }) => JSX.Element
+  /** Draws the control, from what opening the file takes. */
+  readonly children: (action: OpenInAppFileAction) => JSX.Element
 }
 
 /** The desktop "Open in" button, for a panel header such as the review's. */

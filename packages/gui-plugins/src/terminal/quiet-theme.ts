@@ -86,6 +86,8 @@ export function quietTerminalTheme(tokens: QuietTokens, mode: "dark" | "light"):
     foreground: tokens.text2,
     cursor: tokens.text,
     cursorAccent: tokens.panel,
+    // SAFETY: `normalizeHex` above made every token a six-digit hex color.
+    // oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- see SAFETY above
     selectionBackground: withAlpha(tokens.text as HexColor, dark ? 0.24 : 0.18),
     black: dark ? "#2e2a26" : "#4a453d",
     red: tokens.del,
@@ -107,7 +109,10 @@ export function quietTerminalTheme(tokens: QuietTokens, mode: "dark" | "light"):
 }
 
 /** Reads the token set from an element under the shell's root; undefined outside it or while a token is missing. */
-export function readQuietTokens(element: Element, style: (element: Element) => { getPropertyValue(name: string): string }) {
+export function readQuietTokens<Root>(
+  element: { closest(selector: string): Root | null },
+  style: (root: Root) => { getPropertyValue(name: string): string },
+) {
   const root = element.closest(".q-root")
 
   if (!root) return undefined
@@ -115,7 +120,7 @@ export function readQuietTokens(element: Element, style: (element: Element) => {
   const computed = style(root)
   const read = (name: string) => computed.getPropertyValue(name).trim()
 
-  return Object.fromEntries(
-    Object.entries(QUIET_TOKEN_PROPERTIES).map(([key, name]) => [key, read(name)]),
-  ) as QuietTokens
+  // SAFETY: the keys are those of `QUIET_TOKEN_PROPERTIES`, which is checked to have exactly the keys of `QuietTokens`.
+  // oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- see SAFETY above
+  return Object.fromEntries(Object.entries(QUIET_TOKEN_PROPERTIES).map(([key, name]) => [key, read(name)])) as QuietTokens
 }

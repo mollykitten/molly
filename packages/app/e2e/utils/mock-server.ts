@@ -97,7 +97,7 @@ export interface MockServerConfig {
   // `directory` is the requested `location[directory]`, such as an untracked folder the review opened.
   /** `context` is the patch's lines of context, sent when the review asks for a large file's full patch. */
   vcsDiff?: unknown[] | ((input: { mode?: string; directory: string; context?: string }) => unknown[])
-  /** The diffs of a session's turns (`GET /api/session/:id/diff`); `scope` is `turn` or `session`. Empty by default. */
+  /** The diffs of a session's turns (`GET /api/session/:id/diff`); `scope` is `turn` or `session`. Defaults to `vcsDiff`. */
   sessionDiff?: unknown[] | ((input: { sessionID: string; scope?: string; context?: string }) => unknown[])
   /** Records a file restore (`POST /api/session/:id/restore`); throwing answers 400. Without a handler it answers 204. */
   onRestore?: (input: { sessionID: string; scope?: string; files: string[] }) => void
@@ -1544,7 +1544,15 @@ function mockHandlers(
                   scope: ctx.query.scope,
                   context: ctx.query.context,
                 })
-              : (config.sessionDiff ?? []),
+              : // Without session diffs of its own the mock's project has one set of changes, whichever way they are read.
+                (config.sessionDiff ??
+                (Predicate.isFunction(config.vcsDiff)
+                  ? config.vcsDiff({
+                      mode: "working",
+                      directory: requestDirectory(config, ctx.request),
+                      context: ctx.query.context,
+                    })
+                  : (config.vcsDiff ?? []))),
           })),
         sessionRestore: (ctx) => {
           const request = decodeRestore(ctx.payload)

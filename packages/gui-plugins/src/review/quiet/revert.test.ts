@@ -3,12 +3,14 @@ import type { FileDiffInfo } from "@opencode/client/promise"
 import { createRevert, RevertError, type RevertClient, type RevertMode } from "./revert"
 
 const before = "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\nten\n"
+
 const after = "one\nTWO\nthree\nfour\nfive\nsix\nseven\neight\nNINE\nten\n"
 
 /** A full-file patch as the server's snapshots and `git diff` give it: one hunk spanning the file (equal line counts here). */
 function fullPatch(old: string, next: string) {
   const oldLines = old.split("\n").slice(0, -1)
   const nextLines = next.split("\n").slice(0, -1)
+
   const body = oldLines.flatMap((line, index) =>
     line === nextLines[index] ? [` ${line}`] : [`-${line}`, `+${nextLines[index]}`],
   )
@@ -46,6 +48,7 @@ function fake(file: string | null = after) {
     file: {
       read: async (request) => {
         const text = files.get(request.path)
+
         if (text === undefined) throw new Error("not found")
 
         return new TextEncoder().encode(text)
@@ -56,6 +59,8 @@ function fake(file: string | null = after) {
         write: async (request) => {
           log.push(`write ${request.path}`)
           files.set(request.path, new TextDecoder().decode(request.payload))
+
+          return {}
         },
       },
     },
