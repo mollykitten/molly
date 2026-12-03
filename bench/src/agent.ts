@@ -45,6 +45,31 @@ export function redact(text: string, secrets: Record<string, string>): string {
   return out
 }
 
+/** Where the agent's profile plugin writes one JSON line per request (`MOLLY_PROFILE_LOG`). */
+export const profileLogPath = (root: string) => join(root, "profile.log")
+
+/**
+ * Which profile a run's requests used, from the profile log: the most frequent profile id; `null` when every line says
+ * none applied; `undefined` when there is no log or no line, which means the build has no profiles to log.
+ */
+export function readProfileLog(text: string | undefined): string | null | undefined {
+  if (!text) return undefined
+  const counts = new Map<string | null, number>()
+  for (const line of text.split("\n")) {
+    if (!line.trim()) continue
+    try {
+      const profile = (JSON.parse(line) as { profile?: unknown }).profile
+      const key = typeof profile === "string" ? profile : null
+      counts.set(key, (counts.get(key) ?? 0) + 1)
+    } catch {
+      continue
+    }
+  }
+  if (counts.size === 0) return undefined
+  const named = [...counts].filter(([key]) => key !== null).sort((a, b) => b[1] - a[1])
+  return named.length > 0 ? named[0]![0] : null
+}
+
 const PROMPT_FILES = ["base.md", "tools.md", "compaction.md"]
 const CONFIG_DIR_EXPR = 'join(homedir(), ".config/opencode")'
 
@@ -130,7 +155,14 @@ export function buildIsolation(
     OPENCODE_CONFIG_DIR: configDir,
     OPENCODE_DISABLE_AUTOUPDATE: "1",
   }
-  if (!config.promptSet) env.MOLLY_PROMPT = "0"
+  if (!config.promptSet && !config.builtinPrompt) env.MOLLY_PROMPT = "0"
+  // molly's own data and settings (profiles, judge, memory) come from here, never from the user's real ~/.molly: a
+  // personal override there would otherwise change one arm of an A/B and nothing in the results would say so.
+  const mollyHome = join(root, "molly-home")
+  mkdirSync(mollyHome, { recursive: true })
+  env.MOLLY_HOME = mollyHome
+  env.MOLLY_PROFILE_LOG = profileLogPath(root)
+  if (config.profiles === "off") env.MOLLY_PROFILES = "0"
   return { root, configDir, env, secrets }
 }
 
