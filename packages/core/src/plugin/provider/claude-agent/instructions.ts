@@ -3,6 +3,7 @@ export * as ClaudeInstructions from "./instructions.js"
 import type { SystemPart } from "@opencode/ai/effect"
 import type { Context } from "@opencode/plugin/effect/plugin"
 import { Effect, Option, Schema } from "effect"
+import { MollyPromptPlugin } from "../../molly/prompt.js"
 import { ClaudeSystemPrompt } from "./language-model/system-prompt.js"
 import { ClaudeProvider } from "./provider.js"
 
@@ -28,6 +29,14 @@ export const register = Effect.fn("ClaudeInstructions.register")(function* (ctx:
             const agent = yield* ctx.agent.get({ agentID: event.agent }).pipe(Effect.orDie)
             // Read the role from the resolved agent, not by guessing which prompt text is a built-in.
             event.options[ClaudeSystemPrompt.AGENT_OPTION] = agent.data.system ?? ""
+            // molly: part 0 is dropped below, so its base prompt would be lost. Ask for it directly (undefined when
+            // molly's prompts are off or this agent brings its own `system`, which is sent as the role above).
+            const base = MollyPromptPlugin.baseFor({
+              hasSystem: agent.data.system !== undefined,
+              tools: Object.keys(event.tools),
+            })
+            if (base) event.options[ClaudeSystemPrompt.BASE_OPTION] = base
+            else delete event.options[ClaudeSystemPrompt.BASE_OPTION]
             event.options[ClaudeSystemPrompt.INSTRUCTIONS_OPTION] = instructions(event.system)
           }),
         { providerID: ClaudeProvider.ID },

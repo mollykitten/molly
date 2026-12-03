@@ -23,7 +23,8 @@ export const register = Effect.fn("ClaudeAISDK.register")(function* (ctx: Contex
           headers: evt.options.headers,
           body: evt.options.body,
         })
-        const configDirs = ClaudeQueryOptions.configDirs(evt.options.configDir)
+        // molly uses one Claude account only, so ClaudeAccounts never has a second folder to rotate to.
+        const configDirs = ClaudeQueryOptions.accountDirs(evt.options.configDir)
         const dependencies: ClaudeAgentLanguageModel.Dependencies = {
           run: (request, signal) => run(accounts.run(request, configDirs), { signal }),
         }

@@ -65,6 +65,18 @@ export function mergeDescription(original: unknown, replacement: string): string
   return tail ? `${replacement}\n\n${original.slice(tail.index)}` : replacement
 }
 
+/**
+ * The base prompt for an agent as the model should see it, or undefined when molly's prompts are off or the agent has a
+ * `system` of its own (which then keeps it). The plugin below writes the same text into the first system part. A provider
+ * that replaces that part with its own prompt (Claude Agent: Claude Code's) asks for it here instead, so it does not depend
+ * on hook order and gives the same text for a chat and for its compaction and generate branches (they share the prompt
+ * cache, so their system prompts must match).
+ */
+export function baseFor(input: { readonly hasSystem: boolean; readonly tools: ReadonlyArray<string> }) {
+  if (!enabled(process.env) || input.hasSystem) return undefined
+  return SessionSystemPrompt.render(BASE.trimEnd(), [...input.tools])
+}
+
 export const toolSections = parseToolSections(TOOLS)
 
 export function applyToolDescriptions(tools: SessionHooks["context"]["tools"]) {
