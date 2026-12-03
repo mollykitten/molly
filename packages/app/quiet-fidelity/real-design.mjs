@@ -33,7 +33,7 @@ const viewer = () => page.frames().find((frame) => frame.url().includes("/c/"))
 const until = async (check, what, ms = 20000) => {
   const end = Date.now() + ms
   while (Date.now() < end) {
-    const value = await check().catch(() => undefined)
+    const value = await Promise.resolve().then(check).catch(() => undefined)
     if (value) return value
     await page.waitForTimeout(250)
   }
@@ -59,7 +59,7 @@ async function start(scheme) {
   await resize()
   await page.waitForTimeout(5000)
   // The app restores the open session after a reload; from the start screen, open the session the script made.
-  if (!(await page.getByRole("button", { name: "Choose agent" }).count())) {
+  if (!(await page.getByRole("button", { name: "Kanban" }).count())) {
     await page.getByText(/Untitled|Landing hero/).first().click({ timeout: 15000 })
     await page.waitForTimeout(2500)
   }

@@ -7,7 +7,7 @@ type Translate = (key: string, params?: Record<string, string | number>) => stri
 
 const isString = Schema.is(Schema.String)
 
-const NUMBER_EDITORS = new Set(["number", "int", "float", "range"])
+const isNumberEditor = (editor: string) => editor === "number" || editor === "int" || editor === "float" || editor === "range"
 
 /** One viewer control as a control of the panel; the viewer checks every value it is sent again. */
 export function controlOf(control: StageControl, key: string, post: (command: StageCommand) => void): QuietDesignControl {
@@ -24,7 +24,7 @@ export function controlOf(control: StageControl, key: string, post: (command: St
       return { type: "swatches", id, label, value: String(control.value), options, onChange: set }
   }
 
-  if (NUMBER_EDITORS.has(control.editor)) {
+  if (isNumberEditor(control.editor)) {
     const value = Number(control.value)
     const min = control.min ?? 0
     const max = control.max ?? 100
