@@ -28,6 +28,7 @@ import { McpTool } from "../tool/mcp.js"
 import { ReferenceInstructions } from "../reference/instructions.js"
 import { SkillInstructions } from "../skill/instructions.js"
 import { Tool } from "../tool.js"
+import { ProfileConfig } from "@opencode/plugin-team/profiles"
 import { modelTools } from "../tool/model-policy.js"
 import { WebSearch } from "../websearch.js"
 import { SessionCwd } from "./cwd.js"
@@ -181,6 +182,9 @@ const layer = Layer.effect(
       const fallbackRef = session.model ?? agent.info.model
       const policyModel = selected?.info ?? (fallbackRef && Model.Info.default(fallbackRef.providerID, fallbackRef.id))
       const mode = { full: fullCodeMode && Tool.codeModeAvailable(policy), agents: codeModeAgents }
+      // molly: the model's profile may pick the edit format or hide tools; the hook alone cannot, because Code Mode
+      // tools are not in the tool table a `context` hook sees.
+      const profile = policyModel && ProfileConfig.resolve(location.directory, policyModel)
       const tools = yield* registry.snapshot(policy, {
         mode,
         services,
@@ -191,7 +195,12 @@ const layer = Layer.effect(
         ).pipe(Context.add(Location.Service, location)),
         agents: Context.make(CodeModeAgents.Service, agentRunner),
         // An agent that can't run `execute` (such as explore) keeps every tool direct, so give it the flag-off policy.
-        tools: modelTools({ model: policyModel, websearch: hasWebSearch, fullCodeMode: mode.full }),
+        tools: modelTools({
+          model: policyModel,
+          websearch: hasWebSearch,
+          fullCodeMode: mode.full,
+          profile: profile ? { editFormat: profile.editFormat, hide: profile.hideTools } : undefined,
+        }),
       })
       const cwd = yield* sessionCwd.current(session.id)
       const loaded = yield* Effect.all(
