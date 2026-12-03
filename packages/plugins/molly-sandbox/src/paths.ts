@@ -31,9 +31,12 @@ export function canonical(input: string): string {
   }
 }
 
-/** The data directory: `MOLLY_HOME`, default `~/.molly`. */
+/**
+ * The data directory: `MOLLY_HOME` (trimmed, a leading `~` expanded), default `~/.molly`. The one rule for the whole
+ * of molly: `packages/core` resolves its own files through this function too.
+ */
 export function mollyHome(env: Record<string, string | undefined> = process.env, home = os.homedir()): string {
-  const value = env.MOLLY_HOME
+  const value = env.MOLLY_HOME?.trim()
   return path.resolve(value ? expandHome(value, home) : path.join(home, ".molly"))
 }
 

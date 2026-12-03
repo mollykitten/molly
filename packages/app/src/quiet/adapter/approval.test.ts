@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import type { PermissionRequest } from "@opencode/client/promise"
-import { permissionSubject, quietApproval } from "./approval"
+import { permissionSubject, quietApproval, waitingAction } from "./approval"
 
 const t = (key: string, params?: Record<string, string | number>) =>
   params ? `${key}:${Object.values(params).join(",")}` : key
@@ -89,5 +89,78 @@ describe("the Always label", () => {
     })
 
     expect(model.secondary?.label).toBe(`ui.approval.action.always:${"x".repeat(39)}…`)
+  })
+
+  test("a spend cap stops by default; raising it is the outlined answer and a Stop is a plain rejection", () => {
+    const calls: string[] = []
+
+    const model = quietApproval({
+      request: request({
+        action: "molly.routing.cap",
+        resources: ["session"],
+        metadata: { routing: { type: "cap", scope: "session", text: "$2.03 of $2" } },
+      }),
+      t,
+      decide: (response) => calls.push(response),
+    })
+
+    expect(model.title).toBe("ui.approval.kind.spendCap")
+    expect(model.command).toBe("$2.03 of $2 this session")
+    expect(model.risky).toBe(true)
+    expect(model.primary.label).toBe("ui.approval.action.raiseOnce")
+    expect(model.deny?.label).toBe("ui.approval.action.stop")
+    model.primary.onSelect?.()
+    model.deny?.onSelect?.()
+    expect(calls).toEqual(["once", "reject"])
+  })
+
+  test("the escalation card names both models and switches only on the primary answer", () => {
+    const calls: string[] = []
+
+    const model = quietApproval({
+      request: request({
+        action: "molly.routing.escalate",
+        resources: ["anthropic/opus"],
+        metadata: { routing: { type: "escalate", model: "anthropic/opus", from: "openrouter/flash", why: "Checks failed twice." } },
+      }),
+      t,
+      decide: (response) => calls.push(response),
+    })
+
+    expect(model.title).toBe("ui.approval.kind.escalate:anthropic/opus")
+    expect(model.command).toBe("openrouter/flash  →  anthropic/opus")
+    expect(model.hint).toBe("Checks failed twice.")
+    model.primary.onSelect?.()
+    model.deny?.onSelect?.()
+    expect(calls).toEqual(["once", "reject"])
+  })
+})
+
+describe("waitingAction (the board's Waiting card)", () => {
+  test("is the inline card's primary answer, given through the same decide", () => {
+    const board: string[] = []
+    const inline: string[] = []
+
+    const action = waitingAction({ request: request(), t, decide: (response) => board.push(response) })
+    const card = quietApproval({ request: request(), t, decide: (response) => inline.push(response) })
+
+    expect(action?.label).toBe(card.primary.label)
+
+    action?.onSelect()
+    card.primary.onSelect?.()
+    expect(board).toEqual(["once"])
+    expect(board).toEqual(inline)
+  })
+
+  test.each([
+    ["leaving the sandbox", { action: "sandbox.escape" }, "ui.approval.action.runOutside"],
+    ["a risky action", { message: "[molly-sandbox] writes outside the worktree" }, "ui.permission.allowOnce"],
+  ])("%s keeps its variant's label and answers once", (_, patch, label) => {
+    const calls: string[] = []
+    const action = waitingAction({ request: request(patch), t, decide: (response) => calls.push(response) })
+
+    expect(action?.label).toBe(label)
+    action?.onSelect()
+    expect(calls).toEqual(["once"])
   })
 })

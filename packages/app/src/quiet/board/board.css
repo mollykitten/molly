@@ -1,0 +1,278 @@
+/* Screen 08 of the mockups (QuietKanban.dc.html), every number from its markup. The artboard sets Geist; the app keeps the
+ * Quiet type system (Inter, JetBrains Mono), and the box geometry is the same in both. */
+
+.q-root[data-screen="board"] .q-main {
+  padding: 0;
+  overflow-y: auto;
+}
+
+.qb-intro {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px 24px;
+  padding: 20px 28px 18px;
+  flex: none;
+}
+
+.qb-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.qb-heading h1 {
+  margin: 0;
+  font-weight: 600;
+  font-size: 30px;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+
+.qb-summary {
+  color: var(--muted);
+}
+
+.qb-strong {
+  color: var(--text);
+}
+
+.qb-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 18px;
+}
+
+.qb-projects {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+
+.q-root a.qb-project {
+  padding: 8px 0;
+  border-bottom: 1px solid transparent;
+  color: var(--muted);
+  text-decoration: none;
+  font-size: 13.5px;
+}
+
+.q-root a.qb-project[aria-current="page"] {
+  border-bottom-color: var(--text);
+  color: var(--text);
+}
+
+.qb-new {
+  min-height: 38px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--inv);
+  color: var(--inv-t);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.qb-columns {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(232px, 1fr));
+  gap: 24px;
+  padding: 4px 28px 32px;
+  align-items: start;
+  flex: none;
+}
+
+.qb-column {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 520px;
+}
+
+.qb-column-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line-2);
+}
+
+.qb-column-head h2 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+.qb-column-head h2[data-emphasis="strong"] {
+  color: var(--text);
+}
+
+.qb-column-head h2[data-emphasis="muted"] {
+  color: var(--muted);
+}
+
+.qb-count {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.qb-add {
+  display: flex;
+  flex-direction: column;
+}
+
+.qb-add input {
+  min-height: 38px;
+  padding: 0 2px;
+  border: 0;
+  border-bottom: 1px dashed var(--dash);
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13.5px;
+  outline: none;
+}
+
+.qb-add input::placeholder {
+  color: var(--ph);
+}
+
+.q-root .qb-add input:focus-visible {
+  outline: none;
+  border-bottom-color: var(--muted);
+}
+
+.qb-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--card);
+  border: 1px solid var(--card-line);
+}
+
+.qb-card--wait {
+  background: var(--card-wait);
+  border-color: var(--card-wait-line);
+}
+
+.qb-card--dim {
+  opacity: 0.55;
+}
+
+.qb-card h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: -0.005em;
+}
+
+.q-root a.qb-title-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.q-root a.qb-title-link:hover {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.qb-where {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.qb-ask {
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+.qb-state-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.qb-state {
+  color: var(--muted);
+  flex: none;
+  white-space: nowrap;
+}
+
+.qb-state[data-tone="busy"] {
+  color: var(--text-2);
+}
+
+.qb-state[data-tone="accent"] {
+  color: var(--q-accent, var(--ok));
+}
+
+.qb-state[data-tone="warn"] {
+  color: var(--warn);
+}
+
+.qb-state[data-tone="del"] {
+  color: var(--del);
+}
+
+.qb-meta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.qb-actions {
+  display: flex;
+  gap: 6px;
+  padding-top: 4px;
+}
+
+.qb-primary,
+.qb-text {
+  min-height: 34px;
+  border: 0;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.qb-primary {
+  padding: 0 12px;
+  background: var(--inv);
+  color: var(--inv-t);
+  font-weight: 500;
+}
+
+.qb-text {
+  padding: 0 10px;
+  background: transparent;
+  color: var(--muted);
+}
+
+.qb-empty {
+  padding: 8px 2px;
+  font-size: 13px;
+  color: var(--muted);
+}

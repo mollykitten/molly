@@ -105,3 +105,54 @@ export const CalendarIcon = (props: Props) =>
       <path d="M4 10h16M9 3v4M15 3v4" />
     </>,
   )
+
+/** The state circle that runs: a full ring at 30% with an arc on top. */
+export const CircleRunIcon = (props: Props) =>
+  svg(
+    props,
+    1.8,
+    <>
+      <circle cx="12" cy="12" r="9" opacity="0.3" />
+      <path d="M12 3a9 9 0 019 9" />
+    </>,
+  )
+
+export const CircleCrossIcon = (props: Props) =>
+  svg(
+    props,
+    1.8,
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9 9l6 6M15 9l-6 6" />
+    </>,
+  )
+
+export const CirclePauseIcon = (props: Props) =>
+  svg(
+    props,
+    1.8,
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M10 9v6M14 9v6" />
+    </>,
+  )
+
+export const WarningIcon = (props: Props) =>
+  svg(
+    props,
+    1.8,
+    <>
+      <path d="M12 4l9 16H3z" />
+      <path d="M12 10v4M12 17.4v.2" />
+    </>,
+  )
+
+export const GearIcon = (props: Props) =>
+  svg(
+    props,
+    1.7,
+    <>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-2 2 2 2 0 01-2-2v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 01-2-2 2 2 0 012-2h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 012-2 2 2 0 012 2v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 012 2 2 2 0 01-2 2h-.09a1.65 1.65 0 00-1.51 1z" />
+    </>,
+  )

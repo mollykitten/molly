@@ -71,7 +71,7 @@ At most 12 commands, run in order, one at a time.
 
 ### Approving a profile
 
-A profile is code that came with the repository, so it is untrusted until the user approves it. `/judge trust` stores the SHA-256 of the current `.molly/verify.json`, keyed by the project's real path, in `$MOLLY_HOME/judge/trust.json`. Any change to the file, by anyone, makes it unapproved again. Until then the judge returns `needs_user`, listing the commands it would run, and the worker is told to ask the user to read them and run `/judge trust`. Only that command, typed by the user, writes the store. `/judge status` shows whether the current file is approved.
+A profile is code that came with the repository, so it is untrusted until the user approves it. `/judge trust` stores the SHA-256 of the current `.molly/verify.json`, keyed by the project's real path, in `$MOLLY_HOME/judge/trust.json`. Any change to the file, by anyone, makes it unapproved again. Until then the judge returns `needs_user`, listing the commands it would run, and the worker is told to ask the user to read them and run `/judge trust`. The store has two writers, and both end in the same function: that command, typed by the user, and the Trust button in the settings window (the `trustProfile` RPC). The button must send the hash of the profile it showed, and the server checks it against the file as it is now; if the file changed, nothing is written. `/judge status` shows whether the current file is approved.
 
 The store is a plain file in `MOLLY_HOME`. A worker with permission to write outside the project could edit it, so keep `external_directory` writes on "ask".
 
@@ -97,7 +97,7 @@ It never writes the file. Review the proposal, adjust it and save it yourself. A
 | `always` | Every session, including the interactive one you talk to. |
 | `off` | None. |
 
-A session can override this: `/judge on` and `/judge off`. `/judge reset` removes the override and the round count, and accepts the current `.molly/judge.json` as the new baseline. It does not approve a verify profile; only `/judge trust` does. `/judge status` shows the mode, models, profile (and whether it is approved) and the last verdict.
+A session can override this: `/judge on` and `/judge off`. `/judge reset` removes the override and the round count, and accepts the current `.molly/judge.json` as the new baseline. It does not approve a verify profile; only `/judge trust` and the settings window's Trust button do. `/judge status` shows the mode, models, profile (and whether it is approved) and the last verdict.
 
 There is no separate "sessions plugin" in molly yet, so "executor" is defined by the parent link and the agent's edit rights. When that flow exists it only needs to start child sessions to be covered.
 

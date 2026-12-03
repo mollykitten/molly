@@ -24,9 +24,11 @@ import { RequestExecutor } from "@opencode/ai/route"
 import { makeLocationNode } from "@opencode/util/effect/app-node"
 import { aiClient, requestExecutor } from "./effect/app-node-platform.js"
 import { Integration } from "./integration.js"
+import { ModelGate } from "./model-gate.js"
 import { ModelResolver } from "./model-resolver.js"
 import { Model } from "./model.js"
 import { ModelRetry } from "./model-retry.js"
+import { SessionUsage } from "./session/usage.js"
 
 export interface TextInput {
   readonly prompt: string
@@ -114,6 +116,7 @@ export type Error =
   | InvalidRequestError
   | ProviderRequestError
   | UnavailableError
+  | ModelGate.RefusedError
 
 export interface Interface {
   readonly text: (input: TextInput) => Effect.Effect<string, Error>
@@ -141,6 +144,8 @@ export const layer = Layer.effect(
     const resolver = yield* ModelResolver.Service
     const models = yield* Model.Service
     const executor = yield* RequestExecutor.Service
+    // Optional so a bare Generate layer (tests, embedding) works; the molly graph always provides it.
+    const gate = yield* ModelGate.optional
 
     const runText = Effect.fn("Generate.text")(function* (input: TextInput) {
       const resolved = yield* resolver
@@ -149,6 +154,8 @@ export const layer = Layer.effect(
       if (!resolved && input.model) return yield* missing(input.model, "chat")
       if (!resolved)
         return yield* new UnavailableError({ message: "No model specified and no supported model is available" })
+      // molly: a call that belongs to no session still counts against the spend caps.
+      yield* gate.check({ kind: "text", model: resolved.ref })
       const response = yield* llm
         .generate(
           ai.request({
@@ -162,6 +169,12 @@ export const layer = Layer.effect(
           ModelRetry.retryOneShot,
           Effect.mapError((error) => providerError(resolved.ref, error)),
         )
+      const usage = SessionUsage.record(response.usage, resolved.cost)
+      yield* gate.report({
+        model: resolved.ref,
+        cost: usage.cost,
+        tokens: { input: usage.tokens.input + usage.tokens.cache.read + usage.tokens.cache.write, output: usage.tokens.output + usage.tokens.reasoning },
+      })
       return Message.text(response.message)
     })
 
@@ -386,5 +399,5 @@ function providerError(ref: Model.Ref, error: AIError) {
 export const node = makeLocationNode({
   service: Service,
   layer,
-  deps: [ModelResolver.node, Model.node, aiClient, requestExecutor],
+  deps: [ModelResolver.node, Model.node, ModelGate.node, aiClient, requestExecutor],
 })

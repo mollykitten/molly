@@ -342,7 +342,10 @@ export function createLiveServer(options = {}) {
     } finally {
       for (const c of batch) inFlight.delete(key(c));
     }
-    if (result?.delivered === false) return { delivered: false, reason: result.reason ?? 'not delivered' };
+    if (result?.delivered === false) {
+      // queued: the host put them in the user's own message; they count as sent when that message goes out
+      return { delivered: false, ...(result.queued === true ? { queued: true } : {}), reason: result.reason ?? 'not delivered' };
+    }
     const unconfirmed = result?.unconfirmed === true;
     markSent(entry.root, batch, { unconfirmed });
     commentsChanged(entry);
@@ -457,7 +460,8 @@ export function createLiveServer(options = {}) {
       return send(res, 200, MIME.html, typeof html === 'string' && html ? html : stubViewerHtml(bases), {
         'referrer-policy': 'no-referrer',
         ...(embeddable ? {} : { 'x-frame-options': 'DENY' }),
-        'content-security-policy': embeddable ? 'frame-ancestors *' : "frame-ancestors 'none'",
+        'content-security-policy': // `*` covers http(s) pages only; the packaged app's window is `oc://renderer`, which needs its own entry
+        embeddable ? 'frame-ancestors * oc:' : "frame-ancestors 'none'",
       });
     }
     throw new HttpError(404, 'not found');

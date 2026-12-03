@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { formatCost, formatTokens } from "./format"
+import { capLine, formatCost, formatTokens } from "./format"
 
 describe("formatCost", () => {
   test("keeps small runs visible and rounds larger ones", () => {
@@ -19,5 +19,13 @@ describe("formatTokens", () => {
     expect(formatTokens(64_000)).toBe("64k")
     expect(formatTokens(250_000)).toBe("250k")
     expect(formatTokens(1_300_000)).toBe("1.3M")
+  })
+})
+
+describe("capLine", () => {
+  test("reads like the header: spent of limit, whole dollars when the limit is", () => {
+    expect(capLine({ spent: 0.41, limit: 2 })).toBe("$0.41 of $2")
+    expect(capLine({ spent: 12.34, limit: 100 })).toBe("$12.3 of $100")
+    expect(capLine({ spent: 0.04, limit: 0 }, true)).toBe("$0.04")
   })
 })

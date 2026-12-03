@@ -315,6 +315,7 @@
 
 .q-session-composer {
   position: relative;
+  container-type: inline-size;
 }
 
 .q-root .q-session-composer [data-component="composer"] {
@@ -406,4 +407,135 @@
   line-height: 20px;
   color: var(--muted);
   pointer-events: none;
+}
+
+/* Attachments of the composer (a Design comment, a file): one 30px chip each, as in screen 11, above the text. */
+
+.q-root .q-session-composer [data-slot="composer-content"] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.q-root .q-session-composer [data-component="composer-attachments"] {
+  align-self: flex-start;
+  max-width: 100%;
+}
+
+.q-root .q-session-composer [data-slot="composer-attachments-scroll"] {
+  padding: 0;
+  gap: 8px;
+}
+
+.q-root .q-session-composer [data-slot="composer-attachments-fade-left"],
+.q-root .q-session-composer [data-slot="composer-attachments-fade-right"] {
+  display: none;
+}
+
+.q-root .q-session-composer [data-slot="composer-attachments-scroll"] > .group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 6px 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-2);
+}
+
+.q-root .q-session-composer [data-slot="composer-attachments-scroll"] > .group [data-component="tooltip-v2-trigger"] {
+  display: inline-flex;
+  width: auto;
+}
+
+.q-root .q-session-composer [data-component="attachment-card"] {
+  display: inline-flex;
+  min-height: 0;
+  width: auto;
+  min-width: 0;
+  max-width: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+}
+
+.q-root .q-session-composer [data-slot="attachment-card-title"] {
+  display: none;
+}
+
+.q-root .q-session-composer [data-slot="attachment-card-subtitle"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: inherit;
+  font-size: 12.5px;
+}
+
+.q-root .q-session-composer [data-slot="attachment-card-subtitle"] svg {
+  width: 14px;
+  height: 14px;
+}
+
+.q-root .q-session-composer [data-slot="composer-attachments-scroll"] > .group > button[aria-label] {
+  position: static;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: transparent;
+  outline: 0;
+  opacity: 1;
+  color: var(--muted);
+}
+
+.q-root .q-session-composer [data-slot="composer-attachments-scroll"] > .group > button[aria-label] svg {
+  width: 14px;
+  height: 14px;
+  color: inherit;
+}
+
+/* Screen 11: the conversation column is narrower (24px edges), and tool rows sit together with a 2px gap. */
+.q-main[data-split] .q-page {
+  padding: 16px 24px 24px;
+}
+
+.q-main[data-split] .q-column {
+  gap: 18px;
+}
+
+.q-main[data-split] .q-row--result {
+  padding: 3px 0;
+  line-height: 1.5;
+}
+
+.q-main[data-split] .q-row--result .q-row-label {
+  flex-basis: 56px;
+}
+
+.q-main[data-split] .q-row--result + .q-row--result {
+  margin-top: -16px;
+}
+
+/* A narrow column (the conversation beside the Design panel is about 350px) wraps the composer's row as the mockup's does:
+ * the model controls and the counter on the first line, the send button alone on the second. */
+@container (max-width: 380px) {
+  .q-root .q-session-composer div:has(> [data-slot="composer-controls"]) {
+    height: auto;
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+
+  .q-root .q-session-composer [data-slot="composer-actions"] {
+    flex: 0 0 100%;
+    display: flex;
+    justify-content: flex-start;
+  }
+
+  .q-counter {
+    bottom: 63px;
+    right: 15px;
+  }
 }

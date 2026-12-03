@@ -12,7 +12,10 @@
     "./contract": "./src/contract.ts",
     "./roles": "./src/roles.ts",
     "./state": "./src/state.ts",
-    "./profiles": "./src/profiles.ts"
+    "./profiles": "./src/profiles.ts",
+    "./routing": "./src/routing/index.ts",
+    "./routing/rpc": "./src/routing/rpc.ts",
+    "./routing/spend": "./src/routing/spend.ts"
   },
   "scripts": {
     "typecheck": "bun check --no-script -p tsconfig.json",

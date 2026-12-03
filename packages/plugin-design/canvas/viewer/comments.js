@@ -207,7 +207,9 @@
       if (!ids.length) return Promise.resolve();
       return store.sendComments(ids).then(
         function (res) {
-          if (res && res.delivered === false) {
+          if (res && res.queued) {
+            api.toast('Added to your message in the chat. Send it there.');
+          } else if (res && res.delivered === false) {
             api.toast(
               'Not delivered' + (res.reason ? ': ' + KC.truncate(res.reason, 160) : '') +
                 '. The comments stayed open, the agent will read them via design_comments.',

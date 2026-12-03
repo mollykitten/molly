@@ -56,9 +56,82 @@ const open = async (id, theme = "dark") => {
 }
 
 {
+  const page = await open("quiet-settings--safety-interactive")
+  const mode = page.locator('[role="group"][aria-label="Sandbox mode"] button')
+  const pressed = async (group) => (await group.evaluateAll((nodes) => nodes.find((n) => n.getAttribute("aria-pressed") === "true")?.textContent))
+
+  expect((await pressed(mode)) === "Ask", "16: the sandbox starts in Ask")
+  await mode.filter({ hasText: "On" }).click()
+  expect((await pressed(mode)) === "On", "16: choosing On sets the mode")
+  await mode.filter({ hasText: "Off" }).click()
+  expect((await page.locator('[role="alertdialog"]').count()) === 1, "16: Off asks first")
+  expect((await pressed(mode)) === "On", "16: the mode is unchanged while the question is open")
+  await page.locator('[role="alertdialog"] button', { hasText: "Cancel" }).click()
+  expect((await page.locator('[role="alertdialog"]').count()) === 0, "16: Cancel closes the question")
+  await mode.filter({ hasText: "Off" }).click()
+  await page.locator('[role="alertdialog"] button', { hasText: "Turn off" }).click()
+  expect((await pressed(mode)) === "Off", "16: confirming turns the sandbox off")
+
+  const network = page.locator("#sf-net, [data-quiet='networkSwitch']").first()
+  await network.click()
+  expect((await network.getAttribute("aria-checked")) === "false", "16: the network switch flips")
+
+  await page.locator('button[aria-label^="Change the sandbox mode for"]').first().click()
+  await page.locator(".qs-cell-edit button", { hasText: /^Ask$/ }).click()
+  expect((await page.locator("tbody tr").first().innerText()).includes("Ask"), "16: a class's mode changes from the table")
+
+  const rows = () => page.locator('[data-quiet="decisionsTable"] tbody tr').count()
+  expect((await rows()) === 6, "16: six decisions with the All filter")
+  await page.locator(".qs-filters a", { hasText: "Denied" }).click()
+  expect((await rows()) === 2, "16: Denied keeps two")
+  await page.locator(".qs-filters a", { hasText: "Escapes" }).click()
+  expect((await rows()) === 1, "16: Escapes keeps one")
+  expect((await page.locator(".qs-trust").count()) === 0, "16: a trusted profile has no Trust row")
+}
+
+{
+  // A window shorter than the page: the column scrolls and no block is squeezed into the next one.
+  const page = await open("quiet-settings--safety")
+  await page.setViewportSize({ width: 1440, height: 800 })
+  await page.waitForTimeout(300)
+  const squeezed = await page.evaluate(() =>
+    [...document.querySelectorAll('[data-quiet="main"] .qs-page > *')].filter((el) => el.scrollHeight - el.clientHeight > 1).length,
+  )
+  expect(squeezed === 0, `16: no block is squeezed in an 800px window (${squeezed} are)`)
+}
+
+{
+  const page = await open("quiet-settings--safety-untrusted")
+  expect((await page.locator(".qs-trust").count()) === 1, "16: an unapproved profile shows the Trust row")
+  await page.locator(".qs-trust button").click()
+  expect((await page.locator(".qs-trust").count()) === 0, "16: Trust removes the row")
+}
+
+// Settings is at the foot of every sidebar: home, session and the focus rail.
+for (const [id, key, label] of [
+  ["quiet-shell--home", "navSettings", "home"],
+  ["quiet-shell--session", "navSettings", "session"],
+  ["quiet-shell--inspector", "railSettings", "07 rail"],
+]) {
+  const page = await open(id)
+  const box = await page.evaluate((k) => {
+    const el = document.querySelector(`[data-quiet="${k}"]`)
+    const nav = el?.closest("nav")
+    if (!el || !nav) return undefined
+    const a = el.getBoundingClientRect()
+    const b = nav.getBoundingClientRect()
+
+    return { gap: Math.round(b.bottom - a.bottom), label: el.textContent?.trim() || el.getAttribute("aria-label") }
+  }, key)
+  expect(!!box && box.gap <= 20, `${label}: Settings sits at the foot of the sidebar (${box?.gap}px above its edge)`)
+  expect(box?.label === "Settings", `${label}: it reads Settings`)
+}
+
+{
   const page = await open("quiet-memory--memory")
   const rail = await page.locator('nav[aria-label="Navigation"] button').evaluateAll((buttons) => buttons.map((b) => b.getAttribute("aria-label")))
-  expect(rail.join("|") === "New session|Sessions|Memory|Inbox|Automations", `10: the rail has the mockup's five buttons (${rail.join("|")})`)
+  expect(rail.slice(0, 5).join("|") === "New session|Sessions|Memory|Inbox|Automations", `10: the rail has the mockup's five buttons (${rail.join("|")})`)
+  expect(rail[5] === "Settings" && rail.length === 6, "10: Settings is the last button of the rail, below the mockup's five")
   expect((await page.locator('nav button[aria-current="page"]').getAttribute("aria-label")) === "Memory", "10: Memory is the current page in the rail")
   expect((await page.locator('[role="group"] button[aria-pressed="true"]').innerText()) === "Skills", "10: the Skills tab is pressed")
   expect((await page.locator("article").count()) === 2, "10: two waiting cards")

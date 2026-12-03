@@ -66,6 +66,30 @@ export function quietApproval(input: {
     }
   }
 
+  if (card.type === "escalate") {
+    return {
+      title: t("ui.approval.kind.escalate", { model: card.model }),
+      meta: card.source,
+      command: `${card.from}  →  ${card.model}`,
+      hint: card.reason,
+      primary: { label: t("ui.approval.action.switch"), onSelect: () => input.decide("once") },
+      deny: { label: t("ui.approval.action.keep", { model: card.from }), onSelect: () => input.decide("reject") },
+    }
+  }
+
+  // A spend cap stops by default: raising it is the user's call every time, so Stop is the filled answer.
+  if (card.type === "spend-cap") {
+    return {
+      title: t("ui.approval.kind.spendCap"),
+      meta: card.source,
+      command: card.text,
+      hint: card.reason,
+      primary: { label: t("ui.approval.action.raiseOnce"), onSelect: () => input.decide("once") },
+      deny: { label: t("ui.approval.action.stop"), onSelect: () => input.decide("reject") },
+      risky: true,
+    }
+  }
+
   if (card.type === "risky") {
     return {
       title: t("ui.approval.kind.risky"),
@@ -89,4 +113,14 @@ export function quietApproval(input: {
     secondary: always,
     deny,
   }
+}
+
+/**
+ * The primary action of a waiting card on the board: the inline card's own primary answer (its label, its variant), given
+ * through the same `decide`. A card that has no primary answer to give has no action on the board either.
+ */
+export function waitingAction(input: Parameters<typeof quietApproval>[0]) {
+  const primary = quietApproval(input).primary
+
+  return primary.onSelect ? { label: primary.label, onSelect: primary.onSelect } : undefined
 }

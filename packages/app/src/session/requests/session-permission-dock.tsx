@@ -46,7 +46,7 @@ export function SessionPermissionDock(props: {
   const decide = (decision: ApprovalDecision) => {
     if (decision === "always") return props.onDecide("always")
 
-    if (decision === "once" || decision === "run-outside") return props.onDecide("once")
+    if (decision === "once" || decision === "run-outside" || decision === "switch" || decision === "raise-once") return props.onDecide("once")
 
     props.onDecide("reject")
   }

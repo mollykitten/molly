@@ -4,6 +4,8 @@ export default {
   "usage.tokens": "Tokens",
   "usage.usage": "Context",
   "usage.cost": "Cost",
+  "usage.scope.day": "today",
+  "usage.scope.month": "this month",
   "usage.view": "View context usage",
   "usage.toggle": "Toggle session context",
   "rawMessages.title": "Raw messages",

@@ -9,9 +9,18 @@
 
 .q-root[data-screen="session"],
 .q-root[data-screen="focus"],
+.q-root[data-screen="settings"][data-page="safety"],
+.q-root[data-screen="settings"][data-page="bench"],
+.q-root[data-screen="automations"],
 .q-root[data-screen="memory"] {
   font-size: 15px;
   line-height: 1.6;
+}
+
+/* 08 sets 14px / 1.5 on its root; it is a page of its own with no navigation. */
+.q-root[data-screen="board"] {
+  font-size: 14px;
+  line-height: 1.5;
 }
 
 .q-root {
@@ -25,7 +34,8 @@
   --q-nav-w: 238px;
 }
 
-.q-root[data-screen="focus"] {
+.q-root[data-screen="focus"],
+.q-root[data-screen="automations"] {
   --q-nav-w: 60px;
 }
 
@@ -77,6 +87,13 @@
   gap: 16px;
 }
 
+/* Screens 15 and 16: a wrapping bar with a 12px gap and a title that runs to the edge. */
+.q-root[data-screen="settings"][data-page="safety"] .q-topbar,
+.q-root[data-screen="settings"][data-page="bench"] .q-topbar {
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
 .q-window {
   display: flex;
   gap: 8px;
@@ -106,6 +123,21 @@
 .q-topbar-end {
   width: 52px;
   flex: none;
+}
+
+/* 14: the title bar's own button, the one filled action of the page. */
+.q-topbar-action {
+  flex: none;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--inv);
+  color: var(--inv-t);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
 }
 
 .q-topbar-status {
@@ -192,6 +224,12 @@
   overflow-y: auto;
 }
 
+/* Screen 11: the conversation keeps a column of its own and the Design panel takes the rest (flex 1 1 400px, max 540px). */
+.q-main[data-split] {
+  flex: 1 1 400px;
+  max-width: 540px;
+}
+
 /* The page inside owns its padding and layout (.q-home, .q-page); only settings leaves them to the block it holds. */
 .q-root[data-screen="home"] .q-main,
 .q-root[data-screen="session"] .q-main,
@@ -202,9 +240,21 @@
 
 .q-root[data-screen="home"] .q-main > *,
 .q-root[data-screen="session"] .q-main > *,
-.q-root[data-screen="focus"] .q-main > * {
+.q-root[data-screen="focus"] .q-main > *,
+.q-root[data-screen="home"] .q-main > .q-host > *,
+.q-root[data-screen="session"] .q-main > .q-host > *,
+.q-root[data-screen="focus"] .q-main > .q-host > * {
   flex: 1 1 0;
   min-height: 0;
+}
+
+/* The page under the board: transparent to layout while the page shows, gone while the board does. */
+.q-host {
+  display: contents;
+}
+
+.q-host[hidden] {
+  display: none;
 }
 
 .q-home {
@@ -238,6 +288,17 @@
 .q-root[data-screen="settings"] .q-main {
   display: block;
   padding: 20px 32px 40px;
+}
+
+/* Safety and Bench draw their own column (`.qs-page`, settings.css) inside `main`: the route wraps the page in a box of
+ * its own, so the column cannot be `main` itself. `main` keeps the artboards' width limit and no padding. */
+.q-root[data-screen="settings"][data-page="safety"] .q-main,
+.q-root[data-screen="settings"][data-page="bench"] .q-main {
+  padding: 0;
+}
+
+.q-root[data-screen="settings"][data-page="safety"] .q-main {
+  max-width: 980px;
 }
 
 /* navigation */
@@ -350,6 +411,21 @@
   min-height: 38px;
 }
 
+.q-root[data-page="safety"] .q-nav-row--setting,
+.q-root[data-page="bench"] .q-nav-row--setting {
+  min-height: 36px;
+}
+
+.q-root a.q-nav-row--indent {
+  padding-left: 28px;
+}
+
+/* The way out of settings: set apart at the foot of the list, quieter than the pages. */
+.q-root a.q-nav-row--back {
+  margin-top: auto;
+  color: var(--muted);
+}
+
 .q-root a.q-nav-row--active {
   background: var(--sel);
   color: var(--text);
@@ -382,6 +458,33 @@
   color: var(--muted);
   cursor: pointer;
   flex: none;
+}
+
+/* Settings at the foot of the sidebar and of the rail. */
+.q-nav-settings {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  min-height: 36px;
+  margin-top: auto;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.q-nav-settings:hover {
+  background: var(--sel);
+  color: var(--text);
+}
+
+.q-rail-button--settings {
+  margin-top: auto;
 }
 
 .q-rail-button--on {

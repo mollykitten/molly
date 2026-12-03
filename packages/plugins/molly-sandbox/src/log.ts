@@ -18,6 +18,11 @@ export function decisionsFile(home: string): string {
   return path.join(home, "sandbox", "decisions.jsonl")
 }
 
+/** Where the log goes when it passes `MAX_BYTES`: one older file, replaced at the next rotation. */
+export function rotatedFile(file: string): string {
+  return `${file}.1`
+}
+
 const MAX_BYTES = 5 * 1024 * 1024
 const MAX_FIELD = 500
 
@@ -58,7 +63,7 @@ export function record(home: string, decision: Decision, now: () => Date = () =>
       // not created yet
     }
     try {
-      if (statSync(file).size > MAX_BYTES) renameSync(file, `${file}.1`)
+      if (statSync(file).size > MAX_BYTES) renameSync(file, rotatedFile(file))
     } catch {
       // no file yet
     }

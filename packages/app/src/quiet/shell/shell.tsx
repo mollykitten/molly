@@ -5,6 +5,7 @@ import {
   ChatIcon,
   CircleCheckIcon,
   CircleIcon,
+  GearIcon,
   InboxIcon,
   InspectorIcon,
   MemoryIcon,
@@ -17,6 +18,7 @@ import {
   type QuietNavActions,
   type QuietRailKey,
   type QuietScreen,
+  type QuietSettingsPage,
   type QuietTopbarModel,
 } from "./model"
 import "./tokens.css"
@@ -39,6 +41,8 @@ export function QuietShell(props: {
   /** The resolved color scheme. */
   theme: "dark" | "light"
   screen: QuietScreen
+  /** Which settings page the screen shows, when it is the settings screen. */
+  page?: QuietSettingsPage
   topbar: QuietTopbarModel
   nav: QuietNav
   actions?: QuietNavActions
@@ -46,6 +50,8 @@ export function QuietShell(props: {
   background?: JSX.Element
   /** The inspector, to the right of the page. */
   aside?: JSX.Element
+  /** The page keeps a conversation-sized column (400px, 540px at most) and the aside takes the rest: screen 11. */
+  split?: boolean
   /** Draws the three window dots the mockups show where macOS puts its own traffic lights (fixtures only). */
   emulateWindow?: boolean
   /** Lets the empty top bar move the window. */
@@ -53,12 +59,12 @@ export function QuietShell(props: {
   children: JSX.Element
 }) {
   return (
-    <div class="q-root" data-th={props.theme} data-screen={props.screen} data-component="quiet-shell" data-quiet="root">
+    <div class="q-root" data-th={props.theme} data-screen={props.screen} data-page={props.page} data-component="quiet-shell" data-quiet="root">
       {props.background}
       <QuietTopbar model={props.topbar} screen={props.screen} emulateWindow={props.emulateWindow} draggable={props.draggable} />
       <div class="q-body">
         <QuietNavigation nav={props.nav} actions={props.actions ?? noNavActions} screen={props.screen} />
-        <main class="q-main" data-quiet="main">
+        <main class="q-main" data-quiet="main" data-split={props.split ? "" : undefined}>
           {props.children}
         </main>
         {props.aside}
@@ -110,8 +116,28 @@ function QuietTopbar(props: {
             <>
               <div class="q-topbar-title" data-quiet="headerTitle">
                 {model().text}
+                <Show when={model().suffix}>
+                  {(suffix) => <span class="q-muted"> · {suffix()}</span>}
+                </Show>
               </div>
-              <span aria-hidden="true" class="q-topbar-end" />
+              <Show when={!model().suffix}>
+                <Show when={model().action} fallback={<span aria-hidden="true" class="q-topbar-end" />}>
+                  {(action) => (
+                    <button type="button" class="q-topbar-action" data-quiet="newAutomation" onClick={() => action().onSelect()}>
+                      {action().label}
+                    </button>
+                  )}
+                </Show>
+              </Show>
+            </>
+          )}
+        </Match>
+        <Match when={narrow(props.model, "board")}>
+          {(model) => (
+            <>
+              <span class="q-grow" />
+              <ModeSegment mode={model().mode} onMode={model().onMode} />
+              <span class="q-grow" />
             </>
           )}
         </Match>
@@ -163,24 +189,7 @@ function QuietTopbar(props: {
                     {m().status}
                   </Show>
                 </div>
-                <div role="group" aria-label={language.t("quiet.mode.label")} class="q-segment" data-quiet="segment">
-                  <button
-                    type="button"
-                    aria-pressed={m().mode === "chat"}
-                    onClick={() => m().onMode?.("chat")}
-                  >
-                    {language.t("quiet.mode.chat")}
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={m().mode === "kanban"}
-                    aria-disabled={m().onMode ? undefined : true}
-                    title={m().onMode ? undefined : language.t("quiet.mode.kanbanSoon")}
-                    onClick={() => m().onMode?.("kanban")}
-                  >
-                    {language.t("quiet.mode.kanban")}
-                  </button>
-                </div>
+                <ModeSegment mode={m().mode} onMode={m().onMode} />
                 <button
                   type="button"
                   class="q-icon-button"
@@ -197,6 +206,27 @@ function QuietTopbar(props: {
         </Match>
       </Switch>
     </header>
+  )
+}
+
+function ModeSegment(props: { mode: "chat" | "kanban"; onMode?: (mode: "chat" | "kanban") => void }) {
+  const language = useLanguage()
+
+  return (
+    <div role="group" aria-label={language.t("quiet.mode.label")} class="q-segment" data-quiet="segment">
+      <button type="button" aria-pressed={props.mode === "chat"} onClick={() => props.onMode?.("chat")}>
+        {language.t("quiet.mode.chat")}
+      </button>
+      <button
+        type="button"
+        aria-pressed={props.mode === "kanban"}
+        aria-disabled={props.onMode ? undefined : true}
+        title={props.onMode ? undefined : language.t("quiet.mode.kanbanSoon")}
+        onClick={() => props.onMode?.("kanban")}
+      >
+        {language.t("quiet.mode.kanban")}
+      </button>
+    </div>
   )
 }
 
@@ -245,6 +275,7 @@ function QuietNavigation(props: { nav: QuietNav; actions: QuietNavActions; scree
                   )}
                 </For>
               </div>
+              <SettingsButton onClick={() => props.actions.settings("appearance")} />
             </nav>
           )
         }}
@@ -278,9 +309,11 @@ function QuietNavigation(props: { nav: QuietNav; actions: QuietNavActions; scree
                 </div>
               )}
             </For>
+            <SettingsButton onClick={() => props.actions.settings("appearance")} />
           </nav>
         )}
       </Match>
+      <Match when={narrow(props.nav, "none")}>{null}</Match>
       <Match when={narrow(props.nav, "rail")}>
         {(rail) => {
           const button = (key: QuietRailKey, label: string, icon: JSX.Element) => (
@@ -310,6 +343,15 @@ function QuietNavigation(props: { nav: QuietNav; actions: QuietNavActions; scree
                 {button("inbox", language.t("quiet.rail.inbox"), <InboxIcon size={18} />)}
                 {button("automations", language.t("quiet.rail.automations"), <CalendarIcon size={18} />)}
               </Show>
+              <button
+                type="button"
+                class="q-rail-button q-rail-button--settings"
+                aria-label={language.t("quiet.nav.settings")}
+                data-quiet="railSettings"
+                onClick={() => props.actions.settings("appearance")}
+              >
+                <GearIcon size={18} />
+              </button>
             </nav>
           )
         }}
@@ -322,7 +364,11 @@ function QuietNavigation(props: { nav: QuietNav; actions: QuietNavActions; scree
                 <a
                   href="#"
                   class="q-nav-row q-nav-row--setting"
-                  classList={{ "q-nav-row--active": item.active }}
+                  classList={{
+                    "q-nav-row--active": item.active,
+                    "q-nav-row--indent": item.indent,
+                    "q-nav-row--back": item.back,
+                  }}
                   aria-current={item.active ? "page" : undefined}
                   data-quiet={item.active ? "navActive" : undefined}
                   onClick={(event) => {
@@ -338,6 +384,18 @@ function QuietNavigation(props: { nav: QuietNav; actions: QuietNavActions; scree
         )}
       </Match>
     </Switch>
+  )
+}
+
+/** The way into Settings, at the foot of the sidebar: the artboards do not draw it, so it takes the nav rows' own look. */
+function SettingsButton(props: { onClick: () => void }) {
+  const language = useLanguage()
+
+  return (
+    <button type="button" class="q-nav-settings" data-quiet="navSettings" onClick={() => props.onClick()}>
+      <GearIcon size={16} />
+      {language.t("quiet.nav.settings")}
+    </button>
   )
 }
 

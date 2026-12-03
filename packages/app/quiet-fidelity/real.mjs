@@ -25,6 +25,12 @@ const reload = async (theme, scheme) => {
   )
   await page.goto("http://localhost:5173/index.html")
   await page.waitForTimeout(6000)
+
+  // The window restores its last route; start from a screen with the new-session button.
+  if (!(await page.getByRole("button", { name: "New session" }).count())) {
+    await page.keyboard.press("Escape")
+    await page.waitForTimeout(1500)
+  }
 }
 
 const failures = []
@@ -67,6 +73,73 @@ for (const scheme of ["dark", "light"]) {
     expect(delta <= 4, `${scheme}: ${key} size within 4px of the artboard (${size.map((axis) => `${axis} ${real[axis].toFixed(1)} vs ${reference[key][axis].toFixed(1)}`).join(", ")})`)
   }
 }
+
+// 1b. Settings under Quiet: molly's screen with its own navigation, Safety and Bench on the server's data, a way out.
+//     SEEDED=1 when the app runs on a MOLLY_HOME seeded with `docs/molly/release.md`-style fixtures (six decisions, bench runs).
+await reload("quiet", "dark")
+await page.keyboard.press("Meta+,")
+await page.waitForTimeout(2000)
+console.log("-- real app, Settings under Quiet")
+expect(
+  await page.evaluate(() => document.querySelector('[data-quiet="root"]')?.dataset.screen === "settings" && !document.querySelector(".settings-screen")),
+  "settings: the Quiet shell, not upstream's settings screen",
+)
+expect(
+  (await page.evaluate(() => [...document.querySelectorAll(".q-nav--settings a")].map((a) => a.textContent).join("|"))) ===
+    "Appearance|Models|Safety|Developer|Bench|More settings|Back to the app",
+  "settings: the navigation is the artboards' items, More settings and the way back",
+)
+expect(await page.evaluate(() => !!document.querySelector('[data-quiet="previewSection"]')), "settings: Appearance shows its live preview")
+
+const openPage = async (name) => {
+  await page.locator(".q-nav--settings a", { hasText: new RegExp(`^${name}$`) }).click()
+  await page.waitForTimeout(3500)
+}
+
+await openPage("Safety")
+const safety = await page.evaluate(() => {
+  const column = document.querySelector(".qs-page")
+
+  return {
+    page: document.querySelector('[data-quiet="root"]')?.dataset.page,
+    title: document.querySelector('[data-quiet="headerTitle"]')?.textContent,
+    blocks: column ? [...column.children].map((el) => el.scrollHeight - el.clientHeight) : [],
+    gaps: column ? [...column.children].slice(1).map((el, index) => Math.round(el.getBoundingClientRect().top - column.children[index].getBoundingClientRect().bottom)) : [],
+    classes: document.querySelectorAll('[data-quiet="agentTable"] tbody tr').length,
+    decisions: document.querySelectorAll('[data-quiet="decisionsTable"] tbody tr').length,
+    verify: document.querySelectorAll('[data-quiet="verifyTable"] tbody tr').length,
+    mode: [...document.querySelectorAll('[aria-label="Sandbox mode"] button')].find((b) => b.getAttribute("aria-pressed") === "true")?.textContent,
+  }
+})
+expect(safety.page === "safety" && safety.title?.replace(/\s+/g, " ").trim() === "Settings · Safety", "safety: the page and its top bar")
+expect(safety.blocks.every((overflow) => overflow <= 1) && safety.gaps.every((gap) => gap === 36), `safety: blocks are not squeezed, gaps ${safety.gaps.join(",")}`)
+expect(safety.classes === 3, "safety: one row per agent class from the server")
+expect(["Ask", "On", "Off"].includes(safety.mode), `safety: the sandbox mode comes from the server (${safety.mode})`)
+if (process.env.SEEDED) expect(safety.decisions === 6, `safety: the seeded decisions (${safety.decisions})`)
+
+await openPage("Bench")
+const bench = await page.evaluate(() => ({
+  page: document.querySelector('[data-quiet="root"]')?.dataset.page,
+  runs: document.querySelectorAll('[data-quiet="runsTable"] tbody tr').length,
+  compare: document.querySelectorAll('[data-quiet="compareTable"] tbody tr').length,
+}))
+expect(bench.page === "bench", "bench: the page")
+if (process.env.SEEDED) expect(bench.runs === 4 && bench.compare > 1, `bench: the seeded runs and a comparison (${bench.runs} runs, ${bench.compare} rows)`)
+
+await page.keyboard.press("Escape")
+await page.waitForTimeout(1500)
+expect(await page.evaluate(() => document.querySelector('[data-quiet="root"]')?.dataset.screen !== "settings"), "settings: Escape leaves them")
+
+// The three pages do not depend on the theme: another one opens the same screen.
+await reload("oc-2", "dark")
+await page.keyboard.press("Meta+,")
+await page.waitForTimeout(2000)
+expect(
+  await page.evaluate(() => document.querySelector('[data-quiet="root"]')?.dataset.screen === "settings" && !document.querySelector(".settings-screen")),
+  "oc-2: Settings is molly's screen too",
+)
+await page.keyboard.press("Escape")
+await page.waitForTimeout(1000)
 
 // 2. Another theme keeps upstream's shell.
 await reload("oc-2", "dark")
