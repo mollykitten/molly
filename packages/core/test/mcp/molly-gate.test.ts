@@ -81,6 +81,7 @@ describe("project MCP gate", () => {
       ExtensionsStore.writeMcp({
         servers: { page: (ExtensionsStore.fromInput({ type: "stdio", command: "echo", args: ["hi"], env: {} }) as { config: never }).config },
         off: ["mine"],
+        kept: {},
       })
       const place = yield* (yield* world).open({ gate: true, servers: { mine: local("./mine.sh", { disabled: false }) } })
       expect(yield* names(place)).toEqual(["mine", "page"])

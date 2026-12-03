@@ -1,7 +1,7 @@
 export * as ExtensionsStore from "./extensions-store.js"
 
 import { createHash } from "node:crypto"
-import { readFileSync, realpathSync } from "node:fs"
+import { readFileSync, realpathSync, renameSync } from "node:fs"
 import path from "node:path"
 import { writeFileAtomic } from "@opencode/plugin-molly-sandbox/user-config"
 import type { Document, Entry } from "@opencode/schema/config"
@@ -36,25 +36,72 @@ const read = (file: string) => {
 
 // --- the user's servers -------------------------------------------------------------------------------------------
 
-const ServersFile = Schema.Struct({
-  servers: Schema.optionalKey(Schema.Record(Schema.String, Mcp.ServerConfig)),
-  off: Schema.optionalKey(Schema.Array(Schema.String)),
-})
-const decodeServers = Schema.decodeUnknownOption(Schema.fromJsonString(ServersFile))
+const decodeServer = Schema.decodeUnknownOption(Mcp.ServerConfig)
+
+export type StoreProblem = { readonly message: string; readonly damaged: boolean }
 
 export type McpStore = {
   readonly servers: Readonly<Record<string, Mcp.ServerConfig>>
   readonly off: readonly string[]
+  /** Entries of the file that are not a server this version reads. They are written back as they were, never dropped. */
+  readonly kept: Readonly<Record<string, unknown>>
+  readonly problems: readonly StoreProblem[]
 }
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+
+/** The file as JSON, or why it is not: a missing file is an empty one, a file that does not parse is damaged. */
+function readJson(file: string): { readonly value: Record<string, unknown> } | { readonly problem: string } {
+  const text = read(file)
+  if (text === undefined) return { value: {} }
+  try {
+    const parsed: unknown = JSON.parse(text)
+    return isRecord(parsed) ? { value: parsed } : { problem: `${path.basename(file)} is not a JSON object.` }
+  } catch (error) {
+    return { problem: `${path.basename(file)} is not valid JSON (${error instanceof Error ? error.message : "unreadable"}).` }
+  }
+}
+
+/**
+ * Reads the user's servers entry by entry. A file that does not parse at all is `damaged` and gives nothing; an entry that
+ * is not a server is kept as it is (and reported), so a later write puts it back instead of dropping it.
+ */
 export function readMcp(): McpStore {
-  const text = read(serversFile())
-  const parsed = text === undefined ? undefined : Option.getOrUndefined(decodeServers(text))
-  return { servers: parsed?.servers ?? {}, off: parsed?.off ?? [] }
+  const json = readJson(serversFile())
+  if ("problem" in json) return { servers: {}, off: [], kept: {}, problems: [{ message: json.problem, damaged: true }] }
+
+  const servers: Record<string, Mcp.ServerConfig> = {}
+  const kept: Record<string, unknown> = {}
+  const problems: StoreProblem[] = []
+  for (const [name, raw] of Object.entries(isRecord(json.value.servers) ? json.value.servers : {})) {
+    const decoded = decodeServer(raw)
+    if (Option.isSome(decoded)) servers[name] = decoded.value
+    else {
+      kept[name] = raw
+      problems.push({ message: `servers.json: "${name}" is not a server this version can read. It is kept as it is.`, damaged: false })
+    }
+  }
+  const off = Array.isArray(json.value.off) ? json.value.off.filter((item): item is string => typeof item === "string") : []
+
+  return { servers, off, kept, problems }
 }
 
-export function writeMcp(store: McpStore): void {
-  const servers = Object.fromEntries(Object.entries(store.servers).map(([name, config]) => [name, plain(config)]))
+export class DamagedStore extends Error {
+  constructor(file: string, message: string) {
+    super(`${path.basename(file)} is damaged and was left as it is: ${message}`)
+  }
+}
+
+export function writeMcp(store: Pick<McpStore, "servers" | "off" | "kept">): void {
+  const current = readMcp()
+  const damage = current.problems.find((problem) => problem.damaged)
+  if (damage) throw new DamagedStore(serversFile(), damage.message)
+
+  const servers = {
+    ...store.kept,
+    ...Object.fromEntries(Object.entries(store.servers).map(([name, config]) => [name, plain(config)])),
+  }
   writeFileAtomic(serversFile(), JSON.stringify({ servers, off: [...store.off].sort() }, null, 2) + "\n")
 }
 
@@ -71,25 +118,41 @@ export function writeTrust(projects: JudgeTrust.Projects): void {
 
 // --- plugins and skills switched off ------------------------------------------------------------------------------
 
-const DisabledFile = Schema.Struct({
-  plugins: Schema.optionalKey(Schema.Array(Schema.String)),
-  skills: Schema.optionalKey(Schema.Array(Schema.String)),
-})
-const decodeDisabled = Schema.decodeUnknownOption(Schema.fromJsonString(DisabledFile))
-
-export type Disabled = { readonly plugins: readonly string[]; readonly skills: readonly string[] }
-
-export function readDisabled(): Disabled {
-  const text = read(disabledFile())
-  const parsed = text === undefined ? undefined : Option.getOrUndefined(decodeDisabled(text))
-  return { plugins: parsed?.plugins ?? [], skills: parsed?.skills ?? [] }
+export type Disabled = {
+  readonly plugins: readonly string[]
+  readonly skills: readonly string[]
+  readonly problems: readonly StoreProblem[]
 }
 
-export function writeDisabled(disabled: Disabled): void {
+const strings = (value: unknown) => (Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [])
+
+export function readDisabled(): Disabled {
+  const json = readJson(disabledFile())
+  if ("problem" in json) return { plugins: [], skills: [], problems: [{ message: json.problem, damaged: true }] }
+
+  return { plugins: strings(json.value.plugins), skills: strings(json.value.skills), problems: [] }
+}
+
+export function writeDisabled(disabled: Pick<Disabled, "plugins" | "skills">): void {
+  const damage = readDisabled().problems.find((problem) => problem.damaged)
+  if (damage) throw new DamagedStore(disabledFile(), damage.message)
+
   writeFileAtomic(
     disabledFile(),
     JSON.stringify({ plugins: [...disabled.plugins].sort(), skills: [...disabled.skills].sort() }, null, 2) + "\n",
   )
+}
+
+/** Moves a damaged file aside, so it can be written again and is not lost. Returns where it went. */
+export function moveAside(file: "servers" | "disabled", now: number = Date.now()): string | undefined {
+  const source = file === "servers" ? serversFile() : disabledFile()
+  const target = `${source}.broken-${now}`
+  try {
+    renameSync(source, target)
+    return target
+  } catch {
+    return undefined
+  }
 }
 
 // --- which config documents are the project's ---------------------------------------------------------------------
@@ -168,9 +231,52 @@ export function redactUrl(value: string): string {
   }
 }
 
+const SECRET_NAME = /(token|key|password|passwd|secret|auth|credential)/i
+
+/**
+ * A command line as the page prints it: the value of an argument that names a secret (`--token abc`, `--api-key=abc`) and
+ * of a leading `NAME=value` whose name does, are hidden. The place for a secret is an environment variable or a header,
+ * where the page never shows it; this only keeps one typed into an argument by mistake out of the list.
+ */
+export function maskCommand(words: readonly string[]): string {
+  const hidden = "\u2022\u2022\u2022"
+  const out: string[] = []
+  let next = false
+  for (const [index, word] of words.entries()) {
+    if (next) {
+      out.push(hidden)
+      next = false
+      continue
+    }
+    const flag = /^(-{1,2}[^=\s]+)=(.*)$/.exec(word)
+    if (flag && SECRET_NAME.test(flag[1]!)) {
+      out.push(`${flag[1]}=${hidden}`)
+      continue
+    }
+    if (/^-{1,2}[^=\s]+$/.test(word) && SECRET_NAME.test(word)) {
+      out.push(word)
+      next = true
+      continue
+    }
+    const assignment = index === 0 || /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[index - 1] ?? "") ? /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/.exec(word) : null
+    if (assignment && SECRET_NAME.test(assignment[1]!)) {
+      out.push(`${assignment[1]}=${hidden}`)
+      continue
+    }
+    out.push(word)
+  }
+
+  return out.join(" ")
+}
+
 /** The command line, or the redacted URL, as the page prints it. */
 export function target(config: Mcp.ServerConfig): string {
-  return config.type === "local" ? config.command.join(" ") : redactUrl(config.url)
+  return config.type === "local" ? maskCommand(config.command) : redactUrl(config.url)
+}
+
+/** A message from the server or the system with every URL in it redacted: a failed connection often prints the address it tried. */
+export function redactText(text: string): string {
+  return text.replace(/\bhttps?:\/\/[^\s"'<>)\]]*[^\s"'<>)\].,;:!?]/gi, (url) => redactUrl(url))
 }
 
 export const NAME = /^[A-Za-z0-9_-]{1,64}$/

@@ -37,15 +37,18 @@ export const McpRow = Schema.Struct({
   state: McpState,
   /** Why it failed or needs a sign-in. Never carries a header or environment value. */
   error: Schema.optionalKey(Schema.String),
-  transport: Schema.Literals(["stdio", "http"]),
-  /** The command line, or the URL with its credentials and query removed. */
+  /** `unknown` for a server added while running, whose definition the page does not have. */
+  transport: Schema.Literals(["stdio", "http", "unknown"]),
+  /** The command line (values after `--token`, `--key`, `--password`, `--secret` and `NAME=value` hidden), or the URL with its credentials and query removed. */
   target: Schema.String,
   headerNames: Schema.Array(Schema.String),
   envNames: Schema.Array(Schema.String),
   scope: McpScope,
   /** The file the definition is in, home as `~`; `runtime` has none. */
   source: Schema.optionalKey(Schema.String),
+  /** The first tools the server lists, and how many it lists in all. */
   tools: Schema.Array(McpTool),
+  toolTotal: Schema.Number,
   title: Schema.optionalKey(Schema.String),
   /** The user set it off in Settings (kept across restarts). */
   switchedOff: Schema.Boolean,
@@ -59,6 +62,20 @@ export const ApprovalState = Schema.Literals(["none", "unapproved", "changed", "
 })
 export type ApprovalState = typeof ApprovalState.Type
 
+/** What a project's server would run, for the card that asks for the approval. Names of headers and variables, never values. */
+export const ApprovalServer = Schema.Struct({
+  name: Schema.String,
+  transport: Schema.Literals(["stdio", "http"]),
+  target: Schema.String,
+  headerNames: Schema.Array(Schema.String),
+  envNames: Schema.Array(Schema.String),
+  /** The project config file that defines it, home as `~`. */
+  file: Schema.optionalKey(Schema.String),
+  /** The file where a server of the same name that this one would replace is defined (yours, or another config file). */
+  replaces: Schema.optionalKey(Schema.String),
+}).annotate({ identifier: "MollyExtensions.ApprovalServer" })
+export type ApprovalServer = typeof ApprovalServer.Type
+
 export const Approval = Schema.Struct({
   /** `none` when the project defines no MCP server. */
   state: ApprovalState,
@@ -66,6 +83,8 @@ export const Approval = Schema.Struct({
   hash: Schema.optionalKey(Schema.String),
   /** The project's config files that define servers, home as `~`. */
   files: Schema.Array(Schema.String),
+  /** Every server the project defines, as it would run once approved. */
+  servers: Schema.Array(ApprovalServer),
 }).annotate({ identifier: "MollyExtensions.Approval" })
 export type Approval = typeof Approval.Type
 
@@ -103,6 +122,15 @@ export const SkillRow = Schema.Struct({
 }).annotate({ identifier: "MollyExtensions.SkillRow" })
 export type SkillRow = typeof SkillRow.Type
 
+/** A file of the user's own that could not be read whole. The page shows it; nothing writes over it until the user starts over. */
+export const Problem = Schema.Struct({
+  file: Schema.Literals(["servers", "disabled"]),
+  message: Schema.String,
+  /** The whole file is unreadable, so writes to it are refused until it is moved aside (`repairStore`). */
+  damaged: Schema.Boolean,
+}).annotate({ identifier: "MollyExtensions.Problem" })
+export type Problem = typeof Problem.Type
+
 export const Overview = Schema.Struct({
   /** The project the call is for. */
   directory: Schema.String,
@@ -113,6 +141,7 @@ export const Overview = Schema.Struct({
   /** Plugin ids that cannot be switched off. */
   pluginsLocked: Schema.Array(Schema.String),
   skills: Schema.Array(SkillRow),
+  problems: Schema.Array(Problem),
   /** The absolute `$MOLLY_HOME` on the server, so a local window can open files the page names. */
   home: Schema.String,
 }).annotate({ identifier: "MollyExtensions.Overview" })
@@ -184,6 +213,15 @@ export const Definition = Rpc.define({
     /** Switches a plugin on or off. It applies when the server starts next. */
     pluginSetEnabled: {
       input: Schema.toStandardSchemaV1(Schema.Struct({ id: Schema.String, enabled: Schema.Boolean })),
+      output: Schema.toStandardSchemaV1(Overview),
+      errors: invalid,
+    },
+    /**
+     * Moves a damaged file of the user's own (`servers.json`, `disabled.json`) aside as `<name>.broken-<time>`, so the page
+     * can write again. Only when the user asks for it: nothing else replaces a file it could not read.
+     */
+    repairStore: {
+      input: Schema.toStandardSchemaV1(Schema.Struct({ file: Schema.Literals(["servers", "disabled"]) })),
       output: Schema.toStandardSchemaV1(Overview),
       errors: invalid,
     },

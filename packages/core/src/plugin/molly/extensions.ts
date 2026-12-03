@@ -65,9 +65,23 @@ export const Plugin = define({
     const isProject = (document: Document) => ExtensionsStore.isProjectDocument(document.path, gateContext.directory, gateContext.globalConfig)
     const approvalKey = () => ExtensionsStore.approvalKey(gateContext.canonical)
 
+    // The scan below reads every skill folder. The page asks for the overview often (while a server connects, when the window
+    // gets focus), so its result is kept until the skill registry or the config changes, and for at most half a minute.
+    const SCAN_TTL = 30_000
+    let scanned: { readonly at: number; readonly skills: readonly Skill.Info[] } | undefined
+    const forgetScan = () => {
+      scanned = undefined
+    }
+    yield* ctx.event.subscribe({ types: ["config.updated"] }).pipe(
+      Stream.runForEach(() => Effect.sync(forgetScan)),
+      Effect.ignore,
+      Effect.forkScoped({ startImmediately: true }),
+    )
+
     // Skills switched off are not in the registry. The ones taken out are kept, so the page can list them to switch back on.
     const taken = new Map<string, Skill.Info>()
     yield* skills.transform((editor) => {
+      forgetScan()
       taken.clear()
       for (const id of ExtensionsStore.readDisabled().skills) {
         const skill = editor.get(id)
@@ -116,8 +130,8 @@ export const Plugin = define({
         rows.push({
           name,
           state,
-          ...(status && "error" in status ? { error: status.error } : {}),
-          transport: defined?.type === "remote" ? "http" : "stdio",
+          ...(status && "error" in status ? { error: ExtensionsStore.redactText(status.error) } : {}),
+          transport: defined === undefined ? "unknown" : defined.type === "remote" ? "http" : "stdio",
           target: defined ? ExtensionsStore.target(defined) : "",
           headerNames: defined?.type === "remote" ? Object.keys(defined.headers ?? {}) : [],
           envNames: defined?.type === "local" ? Object.keys(defined.environment ?? {}) : [],
@@ -127,6 +141,7 @@ export const Plugin = define({
             name: tool.name,
             ...(tool.description ? { description: tool.description.split("\n")[0]?.slice(0, 200) } : {}),
           })),
+          toolTotal: listed.length,
           ...(server?.title ? { title: server.title } : {}),
           switchedOff: off.has(name),
           editable: inStore !== undefined,
@@ -149,6 +164,7 @@ export const Plugin = define({
 
     /** Skill files as the discovery plugins find them, in the order they register, so a later one wins. */
     const candidates = Effect.fn("MollyExtensions.candidates")(function* (entries: readonly Entry[]) {
+      if (scanned && Date.now() - scanned.at < SCAN_TTL) return scanned.skills
       const roots = config.compatibility ? yield* config.compatibility() : { claude: [], agents: [] }
       const directories = [...roots.claude, ...roots.agents].map((root) => path.join(root, "skills")) as string[]
       for (const entry of entries) {
@@ -171,6 +187,8 @@ export const Plugin = define({
           if (parsed._tag === "Parsed") found.push(parsed.skill)
         }
       }
+      scanned = { at: Date.now(), skills: found }
+
       return found
     })
 
@@ -217,16 +235,47 @@ export const Plugin = define({
       const files = [
         ...new Set([...current.project.values()].flatMap((defined) => (defined.file ? [tilde(defined.file)] : []))),
       ]
+      const store = ExtensionsStore.readMcp()
+      const own = ExtensionsStore.definedBy(entries, (document) => !isProject(document))
+      const servers = [...current.project].map(([name, defined]): MollyExtensions.ApprovalServer => {
+        const replaced = store.servers[name] ? ExtensionsStore.serversFile() : own.get(name)?.file
+
+        return {
+          name,
+          transport: defined.config.type === "remote" ? "http" : "stdio",
+          target: ExtensionsStore.target(defined.config),
+          headerNames: defined.config.type === "remote" ? Object.keys(defined.config.headers ?? {}) : [],
+          envNames: defined.config.type === "local" ? Object.keys(defined.config.environment ?? {}) : [],
+          ...(defined.file ? { file: tilde(defined.file) } : {}),
+          ...(replaced ? { replaces: tilde(replaced) } : {}),
+        }
+      })
+      const problems = [
+        ...store.problems.map((problem) => ({ file: "servers" as const, ...problem })),
+        ...disabled.problems.map((problem) => ({ file: "disabled" as const, ...problem })),
+      ]
+
       return {
         directory,
         mcp: yield* mcpRows(entries),
-        approval: { state: current.state, ...(current.hash ? { hash: current.hash } : {}), files },
+        approval: { state: current.state, ...(current.hash ? { hash: current.hash } : {}), files, servers },
         pluginsOff: [...disabled.plugins],
         pluginsLocked: [...guarded],
         skills: yield* skillRows(entries),
+        problems,
         home: MollyHome.dir(),
       }
     })
+
+    /** A write to one of the user's files. A damaged one is refused with its own words, never written over. */
+    const persist = <E>(call: { readonly error: (type: "invalid", message: string, data: { readonly reason: string }) => E }, run: () => void) =>
+      Effect.try({ try: run, catch: (error) => error }).pipe(
+        Effect.catch((error) =>
+          error instanceof ExtensionsStore.DamagedStore
+            ? Effect.fail(call.error("invalid", error.message, { reason: "damaged" }))
+            : Effect.die(error),
+        ),
+      )
 
     const known = Effect.fn("MollyExtensions.knownServer")(function* (name: string) {
       const rows = yield* mcpRows(yield* config.entries())
@@ -247,18 +296,18 @@ export const Plugin = define({
             const store = ExtensionsStore.readMcp()
             const entries = yield* config.entries()
             // A name the user's config files already define is theirs to edit by hand; the page does not shadow it.
+            if (!(trimmed in store.servers) && gate(entries).project.has(trimmed) && gate(entries).state !== "trusted")
+              return yield* Effect.fail(
+                call.error("invalid", `The project defines a server called "${trimmed}" that waits for your approval. Pick another name.`, { reason: "exists" }),
+              )
             if (!(trimmed in store.servers) && ExtensionsStore.definedBy(entries, () => true).has(trimmed))
               return yield* Effect.fail(
                 call.error("invalid", `"${trimmed}" is defined in a config file. Pick another name, or edit that file.`, { reason: "exists" }),
               )
-            yield* Effect.try({
-              try: () =>
-                ExtensionsStore.writeMcp({
+            yield* persist(call, () => ExtensionsStore.writeMcp({ kept: store.kept,
                   servers: { ...store.servers, [trimmed]: made.config },
                   off: store.off.filter((item) => item !== trimmed),
-                }),
-              catch: (error) => error,
-            }).pipe(Effect.orDie)
+                }))
             yield* mcp.reload()
           }).pipe(Semaphore.withPermit(writing), Effect.andThen(overview)),
 
@@ -268,10 +317,7 @@ export const Plugin = define({
             if (!(name in store.servers))
               return yield* Effect.fail(call.error("invalid", `"${name}" is not one of your servers.`, { reason: "unknown" }))
             const { [name]: _removed, ...rest } = store.servers
-            yield* Effect.try({
-              try: () => ExtensionsStore.writeMcp({ servers: rest, off: store.off.filter((item) => item !== name) }),
-              catch: (error) => error,
-            }).pipe(Effect.orDie)
+            yield* persist(call, () => ExtensionsStore.writeMcp({ kept: store.kept, servers: rest, off: store.off.filter((item) => item !== name) }))
             yield* mcp.reload()
           }).pipe(Semaphore.withPermit(writing), Effect.andThen(overview)),
 
@@ -283,10 +329,7 @@ export const Plugin = define({
             const off = new Set(store.off)
             if (enabled) off.delete(name)
             else off.add(name)
-            yield* Effect.try({
-              try: () => ExtensionsStore.writeMcp({ servers: store.servers, off: [...off] }),
-              catch: (error) => error,
-            }).pipe(Effect.orDie)
+            yield* persist(call, () => ExtensionsStore.writeMcp({ kept: store.kept, servers: store.servers, off: [...off] }))
             yield* mcp.reload()
             // A server switched off at runtime stays off until connected; switching it on connects it now.
             if (enabled && row.state !== "waiting") yield* mcp.connect(name).pipe(Effect.ignore)
@@ -328,10 +371,16 @@ export const Plugin = define({
             const plugins = new Set(disabled.plugins)
             if (enabled) plugins.delete(id)
             else plugins.add(id)
-            yield* Effect.try({
-              try: () => ExtensionsStore.writeDisabled({ plugins: [...plugins], skills: disabled.skills }),
-              catch: (error) => error,
-            }).pipe(Effect.orDie)
+            yield* persist(call, () => ExtensionsStore.writeDisabled({ plugins: [...plugins], skills: disabled.skills }))
+          }).pipe(Semaphore.withPermit(writing), Effect.andThen(overview)),
+
+        repairStore: ({ file }, call) =>
+          Effect.gen(function* () {
+            const damaged = (file === "servers" ? ExtensionsStore.readMcp().problems : ExtensionsStore.readDisabled().problems).some((problem) => problem.damaged)
+            if (!damaged) return yield* Effect.fail(call.error("invalid", "That file is not damaged.", { reason: "intact" }))
+            if (!ExtensionsStore.moveAside(file)) return yield* Effect.fail(call.error("invalid", "The file could not be moved aside.", { reason: "move" }))
+            yield* mcp.reload()
+            yield* skills.reload()
           }).pipe(Semaphore.withPermit(writing), Effect.andThen(overview)),
 
         skillSetEnabled: ({ id, enabled }, call) =>
@@ -343,10 +392,7 @@ export const Plugin = define({
             const list = new Set(disabled.skills)
             if (enabled) list.delete(id)
             else list.add(id)
-            yield* Effect.try({
-              try: () => ExtensionsStore.writeDisabled({ plugins: disabled.plugins, skills: [...list] }),
-              catch: (error) => error,
-            }).pipe(Effect.orDie)
+            yield* persist(call, () => ExtensionsStore.writeDisabled({ plugins: disabled.plugins, skills: [...list] }))
             yield* skills.reload()
           }).pipe(Semaphore.withPermit(writing), Effect.andThen(overview)),
       })

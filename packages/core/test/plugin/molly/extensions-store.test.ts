@@ -1,4 +1,7 @@
-import { describe, expect, test } from "bun:test"
+import { afterAll, beforeAll, describe, expect, test } from "bun:test"
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
 import { Mcp } from "@opencode/schema/mcp"
 import { ExtensionsStore } from "@opencode/core/plugin/molly/extensions-store"
 
@@ -200,5 +203,86 @@ describe("reachesMcpApi", () => {
     ]
 
     allowed.forEach((command) => expect([command, ExtensionsStore.reachesMcpApi(command)]).toEqual([command, false]))
+  })
+})
+
+describe("secrets in what the page shows", () => {
+  test("the value of an argument that names a secret is hidden, in either spelling", () => {
+    expect(ExtensionsStore.maskCommand(["node", "server.js", "--token", "abc123", "--port", "80"])).toBe("node server.js --token \u2022\u2022\u2022 --port 80")
+    expect(ExtensionsStore.maskCommand(["srv", "--api-key=abc123", "--user=me"])).toBe("srv --api-key=\u2022\u2022\u2022 --user=me")
+    expect(ExtensionsStore.maskCommand(["srv", "--password", "p", "-x"])).toBe("srv --password \u2022\u2022\u2022 -x")
+    expect(ExtensionsStore.maskCommand(["API_TOKEN=abc123", "npx", "pkg"])).toBe("API_TOKEN=\u2022\u2022\u2022 npx pkg")
+  })
+
+  test("plain arguments stay readable", () => {
+    expect(ExtensionsStore.maskCommand(["npx", "-y", "@scope/server-filesystem", "."])).toBe("npx -y @scope/server-filesystem .")
+    expect(ExtensionsStore.maskCommand(["python", "-m", "tokenizer"])).toBe("python -m tokenizer")
+  })
+
+  test("every URL in an error message is redacted", () => {
+    expect(ExtensionsStore.redactText("connect ECONNREFUSED https://u:pw@mcp.example.com/sse?token=abc, tried http://x.test/a?k=1#f")).toBe(
+      "connect ECONNREFUSED https://mcp.example.com/sse, tried http://x.test/a",
+    )
+    expect(ExtensionsStore.redactText("spawn node ENOENT")).toBe("spawn node ENOENT")
+  })
+})
+
+describe("the user's files are not written over when they cannot be read", () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "molly-store-"))
+  const previous = process.env.MOLLY_HOME
+  beforeAll(() => {
+    process.env.MOLLY_HOME = home
+  })
+  afterAll(() => {
+    if (previous === undefined) delete process.env.MOLLY_HOME
+    else process.env.MOLLY_HOME = previous
+    fs.rmSync(home, { recursive: true, force: true })
+  })
+  const mcpDir = path.join(home, "mcp")
+  const extensionsDir = path.join(home, "extensions")
+
+  test("an entry that is not a server is reported and written back as it was", () => {
+    fs.mkdirSync(mcpDir, { recursive: true })
+    fs.writeFileSync(
+      path.join(mcpDir, "servers.json"),
+      JSON.stringify({ servers: { good: { type: "local", command: ["a"] }, odd: { type: "carrier-pigeon" } }, off: ["good", 3] }),
+    )
+    const store = ExtensionsStore.readMcp()
+
+    expect(Object.keys(store.servers)).toEqual(["good"])
+    expect(store.kept).toEqual({ odd: { type: "carrier-pigeon" } })
+    expect(store.off).toEqual(["good"])
+    expect(store.problems).toHaveLength(1)
+    expect(store.problems[0]?.damaged).toBe(false)
+
+    ExtensionsStore.writeMcp({ servers: store.servers, off: store.off, kept: store.kept })
+    expect(JSON.parse(fs.readFileSync(path.join(mcpDir, "servers.json"), "utf8")).servers.odd).toEqual({ type: "carrier-pigeon" })
+  })
+
+  test("a file that does not parse is damaged, refuses a write and stays on disk until it is moved aside", () => {
+    const file = path.join(mcpDir, "servers.json")
+    fs.writeFileSync(file, '{ "servers": { "good": ')
+    const store = ExtensionsStore.readMcp()
+
+    expect(store.problems[0]?.damaged).toBe(true)
+    expect(() => ExtensionsStore.writeMcp({ servers: {}, off: [], kept: {} })).toThrow(ExtensionsStore.DamagedStore)
+    expect(fs.readFileSync(file, "utf8")).toBe('{ "servers": { "good": ')
+
+    const moved = ExtensionsStore.moveAside("servers", 123)
+    expect(moved).toBe(`${file}.broken-123`)
+    expect(fs.existsSync(file)).toBe(false)
+    expect(fs.readFileSync(`${file}.broken-123`, "utf8")).toBe('{ "servers": { "good": ')
+    expect(ExtensionsStore.readMcp().problems).toEqual([])
+    expect(() => ExtensionsStore.writeMcp({ servers: {}, off: [], kept: {} })).not.toThrow()
+  })
+
+  test("the same for the switches: a damaged disabled.json is not replaced by an empty one", () => {
+    fs.mkdirSync(extensionsDir, { recursive: true })
+    const file = path.join(extensionsDir, "disabled.json")
+    fs.writeFileSync(file, "not json")
+
+    expect(ExtensionsStore.readDisabled().problems[0]?.damaged).toBe(true)
+    expect(() => ExtensionsStore.writeDisabled({ plugins: [], skills: ["x"] })).toThrow(ExtensionsStore.DamagedStore)
+    expect(fs.readFileSync(file, "utf8")).toBe("not json")
   })
 })
