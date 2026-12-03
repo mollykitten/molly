@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs"
 import path from "node:path"
 import { app } from "electron"
 import type { Endpoint } from "@opencode/client/service"
+import { envFingerprint } from "@opencode/client/service-env"
+import { mollyServiceEnv } from "../../shared/molly-identity"
 import { CHANNEL } from "../constants"
 
 // The main thread idles between showing the first window and evaluating the main bundle, waiting
@@ -13,9 +15,12 @@ let probe: Promise<Endpoint | undefined> | undefined
 
 export function startSidecarProbe() {
   if (!app.isPackaged) return
-  const version = CHANNEL === "beta" ? undefined : bundledVersion()
+  const bundled = CHANNEL === "beta" ? undefined : bundledVersion()
 
-  if (version === "") return
+  if (bundled === "") return
+  // molly: a service must also run with the privacy settings this app will give it (`mollyServiceEnv`, applied only
+  // after this probe), or it is not compatible and `ensure` replaces it.
+  const version = bundled === undefined ? undefined : bundled + envFingerprint(mollyServiceEnv())
   probe = import("@opencode/client/service").then(({ Service }) => Service.discover({ version })).catch(() => undefined)
 }
 

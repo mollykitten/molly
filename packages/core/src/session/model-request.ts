@@ -330,7 +330,9 @@ export const layer = Layer.effect(
             session,
             affinity,
             clientName: app.name,
-            useragent: App.useragent(app),
+            useragent: MollyBrand.keepsUpstreamIdentity(model.ref.providerID)
+              ? App.upstreamUseragent(app)
+              : App.useragent(app),
           }),
         },
         // TODO: Persist cache lineage so nested forks reuse the root session's cache key.

@@ -136,7 +136,7 @@ What the packaged Molly sends, by default. Row ids are those of "Outbound to ups
 - **Not sent:** no Google favicon requests for links in messages (A3); no changelog request after an update, Molly's notes ship inside the app (A2); no tips with tracking links (B7); no phone push relay (B13); no update check, Molly updates by being installed again (B9). No telemetry, analytics or crash upload.
 - **Hidden for now:** adding an SSH machine and WSL setup, because they would install the upstream CLI on the other machine (B10, B11); "Pair device" and remote access, which used a third-party tunnel and an app Molly does not have (B21).
 - **What you start yourself still reaches the outside:** web fetch and search tools, MCP servers, `npm` plugins and formatters your config names (B14–B20). ChatGPT, xAI and Google AI plan sign-ins still identify themselves as OpenCode, because those providers check it.
-- After updating from a build without this section, quit Molly and stop its background service once, so the server restarts with the new settings.
+- GitHub Copilot keeps the upstream client identity (its sign-in depends on it). A background service left running by an older build is replaced on the first start, so the new settings always apply.
 
 ## Release flags
 

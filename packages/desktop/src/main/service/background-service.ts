@@ -12,6 +12,7 @@ import { applyMollyServiceEnv } from "../molly-isolation"
 import { getRendererWindows } from "../windows"
 import { BackgroundServiceMachine } from "./background-service-machine"
 import { cleanStages } from "./cli-stages"
+import { envFingerprint } from "@opencode/client/service-env"
 import { keptStages, serviceVersion, shouldRetryEnsure } from "./cli-version"
 import { DesktopCli } from "./desktop-cli"
 import { getKeepServiceRunning } from "./keep-running"
@@ -99,7 +100,7 @@ const ensure = Effect.fn("BackgroundService.ensure")(function* (mode: Background
     run().catch((error) => {
       if (!shouldRetryEnsure(setup.version, error instanceof Error ? error.message : String(error))) throw error
 
-      return run(setup.cli.version)
+      return run(setup.cli.version + envFingerprint(process.env))
     }),
   )
 
@@ -138,11 +139,14 @@ const prepare = Effect.fn("BackgroundService.prepare")(function* (mode: Backgrou
   const reuse = !app.isPackaged && process.env.OPENCODE_DESKTOP_REUSE_SERVER === "1"
   const isolated = !app.isPackaged && !reuse && process.env.OPENCODE_DESKTOP_ISOLATED_SERVER === "1"
   const cli = yield* desktopCli.resolve
-  const version = reuse ? undefined : serviceVersion({ channel: CHANNEL, isolated, mode, version: cli.version })
 
   if (isolated) process.env.XDG_STATE_HOME = app.getPath("userData")
   // After the login-shell environment was merged: the server must not see the shell's XDG directories.
   applyMollyServiceEnv()
+  // After the environment is applied: its privacy settings are part of the version the service must register.
+  const version = reuse
+    ? undefined
+    : serviceVersion({ channel: CHANNEL, isolated, mode, version: cli.version, env: process.env })
   const client = yield* Effect.promise(() => import("@opencode/client/service"))
 
   const file = serviceFile(path, reuse)

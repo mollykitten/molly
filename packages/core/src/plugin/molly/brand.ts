@@ -23,6 +23,12 @@ const inProcess: ReadonlySet<string> = new Set(["claude-agent"])
 /** Fireworks routes by `x-session-affinity` to reuse its prompt cache. Providers that need a header for caching stay here. */
 const cacheHeader: ReadonlySet<string> = new Set(["fireworks-ai", "fireworks"])
 
+/** Providers whose sign-in or chat depends on the client identity upstream sends, so they keep upstream's User-Agent. */
+const upstreamIdentity: ReadonlySet<string> = new Set(["github-copilot"])
+
+/** Whether this provider keeps upstream's `User-Agent` even under Molly. */
+export const keepsUpstreamIdentity = (providerID: string) => active() && upstreamIdentity.has(providerID)
+
 export interface RequestInput {
   readonly providerID: string
   readonly session: { readonly id: string; readonly parentID?: string; readonly projectID: string }

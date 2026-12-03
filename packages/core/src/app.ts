@@ -23,6 +23,11 @@ export function make(input: Partial<Info> = {}): Info {
 export function useragent(app: Info) {
   // molly: `molly/<version>` for the packaged app's server, so providers and models.opencode.ai see Molly, not OpenCode.
   if (MollyBrand.active()) return `molly/${app.version}`
+  return upstreamUseragent(app)
+}
+
+/** molly: what upstream sends. GitHub Copilot's sign-in and chat depend on it, so Copilot keeps it under Molly too. */
+export function upstreamUseragent(app: Info) {
   return `opencode/${app.channel}/${app.version}/${app.name}`
 }
 
