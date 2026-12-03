@@ -47,6 +47,63 @@ const rendered = typeof window !== "undefined" ? DOMPurify(window) : DOMPurify
 // Sanitized renderer output by its source HTML, most recently used last.
 const renderedFragments = new Map<string, Node>()
 
+/**
+ * What a message's images and media become. `inline` (the default) keeps them: a remote `<img>` is browser-owned and
+ * loads from its address. `link` is for an app that must not contact a message's hosts just by showing it: an image, a
+ * video or an audio becomes a link to the same address, and `source`, `track` and `picture` go (the image in a
+ * `picture` stays as its link). The sanitizer does it on the parsed HTML, so no way of writing a message, markdown or
+ * HTML, gets around it, and nothing loads: the sanitizer works on a document that has no browsing context. Set it before
+ * the first message renders; blocks sanitized earlier keep what they were given.
+ */
+export type MarkdownMedia = "inline" | "link"
+
+let mediaMode: MarkdownMedia = "inline"
+
+export function setMarkdownMedia(mode: MarkdownMedia) {
+  mediaMode = mode
+}
+
+const MEDIA_TAGS = /^(?:img|picture|source|video|audio|track)$/
+
+/** The web address an image or media element points at, or nothing for a scheme that is not one (`data:`, `blob:`, `javascript:`). */
+function webAddress(src: string) {
+  const value = src.trim()
+
+  if (!/^(?:https?:)?\/\//i.test(value)) return
+
+  try {
+    return new URL(value, "https://invalid.invalid").href
+  } catch {
+    return
+  }
+}
+
+function linkMedia(node: Node) {
+  if (mediaMode !== "link" || !(node instanceof Element) || !MEDIA_TAGS.test(node.localName)) return
+  const tag = node.localName
+
+  if (tag === "picture") return node.replaceWith(...Array.from(node.childNodes))
+
+  if (tag === "source" || tag === "track") return node.remove()
+  const src = node.getAttribute("src") ?? ""
+
+  // A local path stays inert until the host reads it; it is not a browser address.
+  if (tag === "img" && localImagePath(src)) return
+  const alt = tag === "img" ? (node.getAttribute("alt") ?? "").trim() : ""
+  const href = webAddress(src)
+  const document = node.ownerDocument
+
+  // Inside a link already, or with no web address, there is only the label to show.
+  if (!href || node.closest("a")) return node.replaceWith(document.createTextNode(alt || (href ?? "")))
+  const link = document.createElement("a")
+
+  link.setAttribute("href", href)
+  link.setAttribute("target", "_blank")
+  link.setAttribute("rel", "noopener noreferrer")
+  link.textContent = alt || href
+  node.replaceWith(link)
+}
+
 if (typeof window !== "undefined" && purifier.isSupported) {
   const appLinks = new WeakMap<HTMLAnchorElement, string>()
   const files = new WeakMap<HTMLAnchorElement, string>()
@@ -116,12 +173,20 @@ if (typeof window !== "undefined" && purifier.isSupported) {
   purifier.addHook("uponSanitizeElement", (node) => {
     // `a`, `use`, `image` and `foreignObject` inside SVG would link, reference or embed; drop them with their contents.
     if (node instanceof SVGElement && node.localName !== "svg" && node.localName !== "path") node.remove()
+    linkMedia(node)
   })
   purifier.addHook("uponSanitizeAttribute", (node, attr) => {
     // Never import identifiers from the app's styling, focus, shortcut, form or plugin protocols. This allowlist
     // is for document content only. DOMPurify still validates every value and namespaces id and name.
     const tag = node.localName
     const name = attr.attrName
+
+    // The backstop of `linkMedia`: no media element that is still here keeps an address to load.
+    if (mediaMode === "link" && /^(?:src|srcset|poster)$/.test(name) && MEDIA_TAGS.test(tag)) {
+      attr.keepAttr = false
+
+      return
+    }
 
     if (node instanceof SVGElement && paint.includes(name)) {
       attr.keepAttr = svgPaint(name, attr.attrValue)

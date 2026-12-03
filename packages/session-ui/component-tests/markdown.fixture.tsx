@@ -13,6 +13,7 @@ export {
   getReadyMarkdown,
   renderCachedMarkdown,
   sanitizeMarkdown,
+  setMarkdownMedia,
   touchCachedMarkdown,
 } from "../src/components/markdown-cache"
 

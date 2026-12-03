@@ -1,5 +1,5 @@
 import { Predicate } from "effect"
-import { createEffect, createMemo, on, onCleanup, Show, type Accessor, type JSX } from "solid-js"
+import { createMemo, onCleanup, Show, type Accessor, type JSX } from "solid-js"
 import { createStore } from "solid-js/store"
 import type { MountedSession, SessionScreen } from "@opencode/plugin/gui"
 import { displayName } from "@opencode/ui/project-avatar"
@@ -114,29 +114,19 @@ export function QuietSessionPanel(props: {
     onInspector: props.toggleSide,
   }))
 
-  // Follow the conversation while the reader is at its end.
-  let scroller: HTMLDivElement | undefined
-
-  const nearEnd = () => !scroller || scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 120
-
-  createEffect(
-    on(turns, () => {
-      if (!nearEnd()) return
-      requestAnimationFrame(() => scroller?.scrollTo({ top: scroller.scrollHeight }))
-    }),
-  )
-
-  // A reply's markdown renders after the turns change, and grows as it does (a code block, a table), so the end moves
-  // later than the effect above looks. While the reader is at the end, the end stays in view as the column grows; once
-  // they scroll up, it does not pull them back. Set up when the scroller exists: the body mounts once the session is ready.
+  // Follow the conversation while the reader is at its end. A reply's markdown renders after the turns change and grows as
+  // it does (a code block, a table), so this watches the column's size, which every change to the conversation moves, and
+  // not the turns. While the reader is at the end the end stays in view; once they scroll up, nothing pulls them back. The
+  // flag is the reader's position before the column grew: measured after, a tall block would look like scrolling up.
+  // Set up when the scroller exists: the body mounts once the session is ready.
   const follow = (element: HTMLDivElement) => {
-    scroller = element
-
-    const column = element.firstElementChild
+    const column = element.querySelector("[data-quiet='column']")
 
     if (!column || typeof ResizeObserver === "undefined") return
     let following = true
-    const track = () => (following = nearEnd())
+
+    const atEnd = () => element.scrollHeight - element.scrollTop - element.clientHeight < 120
+    const track = () => (following = atEnd())
     const observer = new ResizeObserver(() => following && element.scrollTo({ top: element.scrollHeight }))
 
     element.addEventListener("scroll", track, { passive: true })

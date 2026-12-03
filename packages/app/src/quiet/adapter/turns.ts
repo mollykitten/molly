@@ -432,6 +432,8 @@ function assistantBlocks(
 
       index++
 
+      // Only the last part of the message can still grow: a part that something follows (a reasoning part or a tool call
+      // starts after it) is complete, so it is drawn settled and its renderer is not kept live.
       if (part.text.trim()) blocks.push({ type: "markdown", id, text: part.text, streaming: live && index === content.length })
     } else {
       const tools: Tool[] = []
@@ -483,13 +485,14 @@ export function userText(message: { readonly text: string; readonly metadata?: u
 export function buildQuietTurns(input: QuietTurnsInput): QuietTurn[] {
   const turns: QuietTurn[] = []
 
-  const lastAssistant = input.messages.findLast((message) => message.type === "assistant")
+  // The message being written is the last one. A user or shell message after an assistant message means that one is done.
+  const writing = input.working ? input.messages.at(-1) : undefined
 
   for (const message of input.messages) {
     if (message.type === "user") {
       if (message.text.trim()) turns.push({ type: "user", id: message.id, text: userText(message) })
     } else if (message.type === "assistant") {
-      const blocks = assistantBlocks(message, input, input.working && message === lastAssistant)
+      const blocks = assistantBlocks(message, input, message === writing)
 
       if (blocks.length) turns.push({ type: "assistant", id: message.id, blocks })
     } else if (message.type === "shell") {

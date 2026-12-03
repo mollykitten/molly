@@ -417,6 +417,24 @@ describe("replies that use markdown", () => {
     expect(streaming([open, user("u2", "go on"), assistant("a2", [text("Next")])], true)).toEqual([false, false, true])
   })
 
+  test("a text part that reasoning or a tool call follows is complete, so it does not stream", () => {
+    const streaming = (messages: Part[]) =>
+      blocksOf(build(messages, { working: true })).flatMap((block) => (block.type === "markdown" ? [block.streaming] : []))
+
+    expect(streaming([assistant("a1", [text("Thinking it over."), reasoning("hmm")])])).toEqual([false])
+    expect(streaming([assistant("a1", [text("First."), reasoning("hmm"), text("Then, cut off")])])).toEqual([false, true])
+  })
+
+  test("an assistant message with a user or shell message after it is done, even while the session works", () => {
+    const streaming = (messages: Part[]) =>
+      build(messages, { working: true })
+        .flatMap((turn) => (turn.type === "assistant" ? turn.blocks : []))
+        .flatMap((block) => (block.type === "markdown" ? [block.streaming] : []))
+
+    expect(streaming([assistant("a1", [text("Done.")]), user("u2", "and now?")])).toEqual([false])
+    expect(streaming([assistant("a1", [text("Done.")]), { id: "s1", type: "shell", command: "ls", time: { created: 2 } }])).toEqual([false])
+  })
+
   test("a text part that is only blank adds no block", () => {
     expect(blocksOf(build([assistant("a1", [text("  \n"), tool("t1", "read", { path: "a" })])])).map((b) => b.type)).toEqual(["actions"])
   })
