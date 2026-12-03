@@ -117,6 +117,7 @@ import { PlanPlugin } from "./plan.js"
 import { GoalPlugin } from "./goal.js"
 import { MollyPromptPlugin } from "./molly/prompt.js"
 import { FlagsLogPlugin } from "./molly/flags-log.js"
+import { BoardPlugin } from "./molly/board.js"
 import { JudgePlugin } from "./molly/judge.js"
 import { MollySettingsPlugin } from "./molly/settings.js"
 import { ModelsDevPlugin } from "./models-dev.js"
@@ -226,6 +227,8 @@ const pre = [
   JudgePlugin.Plugin,
   // molly: the Safety and Developer settings pages read and write the user's own molly files through this RPC.
   MollySettingsPlugin.Plugin,
+  // molly: the kanban's ideas and the automation inbox, behind the `molly.board` RPC.
+  BoardPlugin.Plugin,
   FlagsLogPlugin.Plugin,
   SkillPlugin.Plugin,
   VcsHgPlugin.Plugin,

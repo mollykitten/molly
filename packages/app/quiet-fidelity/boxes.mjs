@@ -193,5 +193,62 @@ export const screens = {
   },
 }
 
+// 08: the columns come from `sc-for`, so the keys are generated. Cards per column in the artboard: 3, 3, 2, 1, 2.
+const boardCards = [3, 3, 2, 1, 2]
+const boardBoxes = {
+  topbar: ".qt > header",
+  segment: 'header [role="group"]',
+  intro: ".qt > section",
+  projects: 'nav[aria-label="Projects"]',
+  newTask: ".qt > section button",
+  columns: ".qt > div",
+  quickAdd: ".qt > div > section:nth-child(1) > div:nth-child(2)",
+}
+boardCards.forEach((cards, column) => {
+  const col = `.qt > div > section:nth-child(${column + 1})`
+  boardBoxes[`col${column}`] = col
+  boardBoxes[`col${column}Head`] = `${col} > div:nth-child(1)`
+  for (let row = 0; row < cards; row++) boardBoxes[`card${column}${row}`] = `${col} > article:nth-of-type(${row + 1})`
+})
+// The two waiting cards carry the primary action of the approval card.
+boardBoxes.card20Actions = ".qt > div > section:nth-child(3) > article:nth-of-type(1) > div:last-child"
+boardBoxes.card21Actions = ".qt > div > section:nth-child(3) > article:nth-of-type(2) > div:last-child"
+
+screens.board = {
+  file: "QuietKanban.dc.html",
+  title: "08 kanban",
+  // The artboard sets Geist; the app uses the Quiet type system, so the artboard is rendered with Inter and JetBrains Mono.
+  boxes: boardBoxes,
+}
+
+const automationBoxes = {
+  topbar: ".qt > header",
+  headerTitle: "header > div:nth-child(2)",
+  newAutomation: "header > button",
+  rail: "nav",
+  railNew: "nav > button:nth-child(1)",
+  railAutomations: 'nav button[aria-label="Automations"]',
+  main: "main",
+  heading: "main > div:nth-child(1)",
+  list: "main > section:nth-child(2)",
+  runs: "main > section:nth-child(3)",
+  runColumns: "main > section:nth-child(3) > div:nth-child(2)",
+  inbox: "aside",
+  inboxHead: "aside > div:nth-child(1)",
+  inboxFoot: "aside > div:last-child",
+}
+for (let row = 0; row < 5; row++) automationBoxes[`row${row}`] = `main > section:nth-child(2) > div:nth-child(${row + 1})`
+for (let col = 0; col < 3; col++) {
+  automationBoxes[`runCol${col}`] = `main > section:nth-child(3) > div:nth-child(2) > section:nth-child(${col + 1})`
+  automationBoxes[`runCard${col}0`] = `main > section:nth-child(3) > div:nth-child(2) > section:nth-child(${col + 1}) > article`
+}
+for (let item = 0; item < 3; item++) automationBoxes[`item${item}`] = `aside > div:nth-child(${item + 2})`
+
+screens.automations = {
+  file: "QuietAutomations.dc.html",
+  title: "14 automations and inbox",
+  boxes: automationBoxes,
+}
+
 export const themes = ["dark", "light"]
 export const viewport = { width: 1440, height: 900 }

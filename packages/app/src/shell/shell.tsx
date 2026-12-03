@@ -152,9 +152,10 @@ function MainShell(props: ParentProps) {
   // molly: the Quiet shell takes the screens the mockups design; every other route keeps upstream's chrome. Memory is
   // molly's own screen and has no other chrome, so it takes the Quiet shell under any theme.
   const quiet = () => {
-    if (layout.route().type === "memory") return true
-
     const route = layout.route().type
+
+    // Memory and the automations screen are molly's own: they take the Quiet shell under any theme and at any width.
+    if (route === "memory" || route === "automations") return true
 
     // Settings: the pages molly draws (Appearance, Safety, Bench) sit in its shell whatever the theme; the other tabs
     // keep upstream's chrome around them.

@@ -11,9 +11,16 @@
 .q-root[data-screen="focus"],
 .q-root[data-screen="settings"][data-page="safety"],
 .q-root[data-screen="settings"][data-page="bench"],
+.q-root[data-screen="automations"],
 .q-root[data-screen="memory"] {
   font-size: 15px;
   line-height: 1.6;
+}
+
+/* 08 sets 14px / 1.5 on its root; it is a page of its own with no navigation. */
+.q-root[data-screen="board"] {
+  font-size: 14px;
+  line-height: 1.5;
 }
 
 .q-root {
@@ -27,7 +34,8 @@
   --q-nav-w: 238px;
 }
 
-.q-root[data-screen="focus"] {
+.q-root[data-screen="focus"],
+.q-root[data-screen="automations"] {
   --q-nav-w: 60px;
 }
 
@@ -115,6 +123,21 @@
 .q-topbar-end {
   width: 52px;
   flex: none;
+}
+
+/* 14: the title bar's own button, the one filled action of the page. */
+.q-topbar-action {
+  flex: none;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--inv);
+  color: var(--inv-t);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
 }
 
 .q-topbar-status {
@@ -211,9 +234,21 @@
 
 .q-root[data-screen="home"] .q-main > *,
 .q-root[data-screen="session"] .q-main > *,
-.q-root[data-screen="focus"] .q-main > * {
+.q-root[data-screen="focus"] .q-main > *,
+.q-root[data-screen="home"] .q-main > .q-host > *,
+.q-root[data-screen="session"] .q-main > .q-host > *,
+.q-root[data-screen="focus"] .q-main > .q-host > * {
   flex: 1 1 0;
   min-height: 0;
+}
+
+/* The page under the board: transparent to layout while the page shows, gone while the board does. */
+.q-host {
+  display: contents;
+}
+
+.q-host[hidden] {
+  display: none;
 }
 
 .q-home {

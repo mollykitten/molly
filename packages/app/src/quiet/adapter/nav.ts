@@ -171,8 +171,8 @@ export function createQuietNav() {
         if (waitingEntry) openSession(waitingEntry.key)
       }
 
-      // Sessions leaves the Memory screen for the newest session, or a new one. On the session screens it stays as it was.
-      if (key === "sessions" && layout.route().type === "memory") {
+      // Sessions leaves the Memory and automations screens for the newest session, or a new one. On the session screens it stays as it was.
+      if (key === "sessions" && (layout.route().type === "memory" || layout.route().type === "automations")) {
         const latest = entries()[0]
 
         if (latest) openSession(latest.key)
@@ -182,5 +182,5 @@ export function createQuietNav() {
     settings,
   })
 
-  return { home, groups, actions, newDraft }
+  return { home, groups, actions, newDraft, inbox }
 }

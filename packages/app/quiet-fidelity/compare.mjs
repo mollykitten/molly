@@ -25,6 +25,8 @@ const states = {
   appearance: "quiet-appearance--appearance",
   safety: "quiet-settings--safety",
   bench: "quiet-settings--bench",
+  board: "quiet-shell--kanban",
+  automations: "quiet-shell--automations",
   memory: "quiet-memory--memory",
 }
 

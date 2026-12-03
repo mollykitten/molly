@@ -3,7 +3,7 @@ import type { JSX } from "solid-js"
 // View models of the Quiet shell. The components take these and nothing else, so the same markup runs on real data
 // (adapters in `adapter/`) and on the fixtures that seed the mockups' sample content (`fixture/`).
 
-export type QuietScreen = "home" | "session" | "focus" | "settings" | "memory"
+export type QuietScreen = "home" | "session" | "focus" | "settings" | "memory" | "board" | "automations"
 
 /** The settings page on screen. The artboards differ in type size, padding and the top bar's gap, so the shell needs it. */
 export type QuietSettingsPage = "appearance" | "safety" | "bench"
@@ -11,6 +11,8 @@ export type QuietSettingsPage = "appearance" | "safety" | "bench"
 export type QuietMark = "active" | "waiting" | "none"
 
 export type QuietSessionRow = { key: string; title: string; mark: QuietMark }
+
+export type QuietRailKey = "new" | "sessions" | "memory" | "inbox" | "automations"
 
 export type QuietNav =
   | {
@@ -21,10 +23,12 @@ export type QuietNav =
   | { type: "groups"; groups: readonly { key: string; name: string; sessions: readonly QuietSessionRow[] }[] }
   | {
       type: "rail"
-      active?: "new" | "sessions" | "memory"
+      active?: QuietRailKey
       /** The five-button rail of the Memory screen: it adds Inbox and Automations. */
       full?: boolean
     }
+  /** No navigation at all: the board fills the window under the top bar. */
+  | { type: "none" }
   | {
       type: "settings"
       items: readonly {
@@ -38,7 +42,6 @@ export type QuietNav =
       }[]
     }
 
-export type QuietRailKey = "new" | "sessions" | "memory" | "inbox" | "automations"
 
 export type QuietNavActions = {
   newSession: () => void
@@ -65,7 +68,10 @@ export type QuietTopbarModel =
       text: string
       /** A muted tail after the title ("Settings · Safety"). With it the bar has no spacer at its end, as in screens 15 and 16. */
       suffix?: string
+      action?: { label: string; onSelect: () => void }
     }
+  /** The board (08): the Chat/Kanban segment alone, centered. */
+  | { type: "board"; mode: "chat" | "kanban"; onMode?: (mode: "chat" | "kanban") => void }
   /** A page of its own: the title, a muted suffix after it, and a note on the right ("Memory · Molly", "Last review 11:58"). */
   | { type: "page"; title: string; suffix: string; note?: string }
   | {

@@ -10,14 +10,17 @@ export type QuietLayout = {
   topbar: Accessor<QuietTopbarModel | undefined>
   /** What the page puts to the right of its column (the Memory screen's history). */
   aside: Accessor<JSX.Element | undefined>
-  /** The settings page, and the settings navigation, while the settings screen is up. */
-  page: Accessor<QuietSettingsPage | undefined>
-  nav: Accessor<QuietNav | undefined>
   setScreen: (screen: QuietScreen | undefined) => void
   setTopbar: (model: QuietTopbarModel | undefined) => void
   setAside: (aside: JSX.Element | undefined) => void
+  /** The settings page, and the settings navigation, while the settings screen is up. */
+  page: Accessor<QuietSettingsPage | undefined>
+  nav: Accessor<QuietNav | undefined>
   setPage: (page: QuietSettingsPage | undefined) => void
   setNav: (nav: QuietNav | undefined) => void
+  /** The Kanban board takes the window in place of the page; the page stays mounted underneath. */
+  board: Accessor<boolean>
+  setBoard: (open: boolean) => void
 }
 
 export const QuietLayoutContext = createContext<QuietLayout>()
@@ -26,7 +29,7 @@ export function createQuietLayout(): QuietLayout {
   const [screen, setScreen] = createSignal<QuietScreen>()
   const [topbar, setTopbar] = createSignal<QuietTopbarModel>()
   const [aside, setAside] = createSignal<JSX.Element>()
-
+  const [board, setBoard] = createSignal(false)
   const [page, setPage] = createSignal<QuietSettingsPage>()
   const [nav, setNav] = createSignal<QuietNav>()
 
@@ -34,11 +37,13 @@ export function createQuietLayout(): QuietLayout {
     screen,
     topbar,
     aside,
-    page,
-    nav,
     setScreen,
     setTopbar: (model) => setTopbar(() => model),
     setAside: (next) => setAside(() => next),
+    board,
+    setBoard,
+    page,
+    nav,
     setPage,
     setNav: (next) => setNav(() => next),
   }
