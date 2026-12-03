@@ -269,6 +269,11 @@ function createServerController(
     coordinator: notificationCoordinator,
     muted: (id) => sessionPreferences.muted(connKey, id),
     hidden: () => servers.isHidden(connKey),
+    current: () => {
+      const route = currentRoute()
+
+      return route.type === "session" && route.server === connKey ? route.sessionId : undefined
+    },
     preferencesLoaded: sessionPreferences.ready.promise,
   })
 

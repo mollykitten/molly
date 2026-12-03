@@ -26,7 +26,7 @@ export function createWebPlatform(version: string) {
       window.open(url.href, "_blank", "noopener,noreferrer")
     },
     restart: async () => window.location.reload(),
-    async notify(title, description, onClick) {
+    async notify(title, description, onClick, options) {
       if (!("Notification" in window)) return
 
       const permission =
@@ -36,7 +36,7 @@ export function createWebPlatform(version: string) {
 
       if (permission !== "granted") return
 
-      if (document.visibilityState === "visible" && document.hasFocus()) return
+      if (document.visibilityState === "visible" && document.hasFocus() && !options?.whenFocused) return
 
       const notification = new Notification(title, {
         body: description ?? "",

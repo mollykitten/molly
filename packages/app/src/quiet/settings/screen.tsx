@@ -7,6 +7,7 @@ import { useQuietScreen, useQuietSettings, useQuietTopbar } from "../shell/layou
 import { QuietBench } from "./bench"
 import { createBenchData, createSafetyData } from "./data"
 import { QuietInterfaceSection } from "./interface"
+import { QuietNotificationsSection } from "./notifications"
 import { AboutPage } from "./about-page"
 import { ModelsPage } from "./models-page"
 import { ExtensionsPage } from "./extensions-page"
@@ -69,6 +70,7 @@ export function QuietSettingsScreen() {
       <Match when={page() === "appearance"}>
         <PluginSettingsSections page="appearance" />
         <QuietInterfaceSection />
+        <QuietNotificationsSection />
       </Match>
       <Match when={page() === "models"}>
         <ModelsPage />

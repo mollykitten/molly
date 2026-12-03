@@ -36,6 +36,7 @@ export function createDesktopPlatform(api: ElectronAPI, windowState: DesktopWind
     ...createDesktopNotify(api, os),
     onSystemResume: (callback) => api.onSystemResumed(callback),
     requestAttention: () => api.requestAttention(),
+    setTaskbarBadge: (count, description) => api.setTaskbarBadge(count, description),
     fetch: (input, init) => {
       if (input instanceof Request) return fetch(input)
 

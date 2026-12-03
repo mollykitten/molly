@@ -12,6 +12,7 @@ import { playSoundById } from "@/shell/notifications/sound"
 import type { createNotificationCoordinator } from "@/shell/notifications/coordinator"
 import { ServerConnection } from "@/runtime/server/registry"
 import { sessionIDHasOpenTab, useTabs } from "@/shell/tabs/tabs"
+import { notificationContent, shouldNotify, type NotificationKind } from "@/shell/notifications/policy"
 import { useServer } from "@/runtime/server/current"
 import {
   INITIAL_LEGACY_MIGRATION_STATE,
@@ -29,12 +30,14 @@ import {
 
 type NotificationTabs = Pick<ReturnType<typeof useTabs>, "addSessionTab" | "rememberSessionRoute" | "select">
 
-const requestTitles = {
-  permission: "notification.permission.title",
-  question: "notification.question.title",
-  "mcp-elicitation": "notification.elicitation.title",
-  "websearch.provider": "notification.permission.title",
-} as const
+// What a request asks of the person, for the notification's title. A sandbox escape, a routing escalation and a spend cap
+// are permission requests too (see `approvalRequest`), so they arrive as `permission.asked` and ask for approval.
+const requestKinds = {
+  permission: "approval",
+  question: "question",
+  "mcp-elicitation": "question",
+  "websearch.provider": "approval",
+} as const satisfies Record<string, NotificationKind>
 
 export function openNotificationSession(tabs: NotificationTabs, server: ServerConnection.Key, sessionID: string) {
   const tab = tabs.addSessionTab({ server, sessionId: sessionID })
@@ -55,21 +58,6 @@ function hasRunningChild(data: Data, sessionID: string) {
         data.session.get(child)?.parentID === sessionID &&
         data.session.status(child) === "running",
     )
-}
-
-// What a request asks, for the notification's second line: the permission's action and what it acts on, or the
-// form's title. The server's own words, not app copy.
-function requestDetail(data: Data, kind: keyof typeof requestTitles, sessionID: string, requestID: string) {
-  if (kind !== "permission") return data.session.form.list(sessionID)?.find((form) => form.id === requestID)?.title
-
-  const request = data.session.permission.list(sessionID)?.find((item) => item.id === requestID)
-
-  if (!request) return
-
-  // A request record without resources still says what it asks: its action.
-  const resources = request.resources ?? []
-
-  return resources.length ? `${request.action}: ${resources.join(", ")}` : request.action
 }
 
 // The list Desktop kept before unread state moved to the server. Until its viewed state reaches the server, unread
@@ -97,6 +85,8 @@ export function createServerNotificationState(input: {
   muted: (sessionID: string) => boolean
   /** The server is hidden, so it plays no sounds and shows no notifications. */
   hidden?: () => boolean
+  /** The session this window shows, if any. A notification about it stays silent while the window has focus. */
+  current?: () => string | undefined
   preferencesLoaded?: Promise<unknown>
 }) {
   const platform = usePlatform()
@@ -342,6 +332,67 @@ export function createServerNotificationState(input: {
       .catch(() => undefined)
   }
 
+  // A window with focus and the session on screen: the person is already reading it.
+  const focusedOn = (sessionID: string) => {
+    const shown = input.current?.()
+
+    return {
+      windowFocused: typeof document !== "undefined" && document.hasFocus() && !document.hidden,
+      sessionVisible: !!shown && input.data.session.root(shown) === input.data.session.root(sessionID),
+    }
+  }
+
+  const decide = (sessionID: string, enabled: boolean) => {
+    const view = focusedOn(sessionID)
+
+    return {
+      show: shouldNotify({ enabled, muted: input.muted(sessionID), hidden: serverHidden(), ...view }),
+      // A focused window that shows another session still alerts: it skips the "someone is looking" checks.
+      ignoreFocus: view.windowFocused,
+    }
+  }
+
+  // The session's name, not a child's: a subagent's own title says what it was asked, which is nobody's business here.
+  const nameOf = (sessionID: string) => input.data.session.get(input.data.session.root(sessionID))?.title
+
+  const alert = (
+    kind: NotificationKind,
+    sessionID: string,
+    key: string,
+    options: { tag: string; target: string; sound: { enabled: boolean; id: () => string }; enabled: boolean },
+    still: () => boolean = () => true,
+    onShow?: () => void,
+  ) => {
+    const sound = decide(sessionID, options.sound.enabled)
+
+    if (sound.show) {
+      void input.coordinator.sound(key, () => {
+        if (still()) return playSoundById(options.sound.id())
+      })
+    }
+
+    const notice = decide(sessionID, options.enabled)
+
+    if (!notice.show) return
+
+    void input.coordinator.system(
+      key,
+      () => {
+        if (!still()) return
+        onShow?.()
+        const content = notificationContent(kind, nameOf(sessionID), language.t)
+
+        return platform.notify(
+          content.title,
+          content.description,
+          () => openNotificationSession(tabs, input.key, options.target),
+          { tag: options.tag, whenFocused: notice.ignoreFocus },
+        )
+      },
+      { ignoreFocus: notice.ignoreFocus },
+    )
+  }
+
   const handleSessionIdle = (sessionID: string, eventID: string) => {
     if (serverHidden()) return
 
@@ -355,22 +406,12 @@ export function createServerNotificationState(input: {
 
       if (session.parentID) return
 
-      const hasOpenTab = sessionIDHasOpenTab(tabs.store, input.key, sessionID)
-
-      if (hasOpenTab && settings.sounds.agentEnabled()) {
-        void input.coordinator.sound(`${input.key}\0${eventID}`, () => playSoundById(settings.sounds.agent()))
-      }
-
-      if (hasOpenTab && settings.notifications.agent()) {
-        void input.coordinator.system(`${input.key}\0${eventID}`, () =>
-          platform.notify(
-            language.t("notification.session.responseReady.title"),
-            session.title ?? sessionID,
-            () => openNotificationSession(tabs, input.key, sessionID),
-            { tag: sessionTag(sessionID) },
-          ),
-        )
-      }
+      alert("finished", sessionID, `${input.key}\0${eventID}`, {
+        tag: sessionTag(sessionID),
+        target: sessionID,
+        sound: { enabled: settings.sounds.agentEnabled(), id: settings.sounds.agent },
+        enabled: settings.notifications.agent(),
+      })
     })
   }
 
@@ -382,39 +423,26 @@ export function createServerNotificationState(input: {
 
       if (session?.parentID) return
 
-      const hasOpenTab = sessionIDHasOpenTab(tabs.store, input.key, sessionID)
-
-      if (hasOpenTab && settings.sounds.errorsEnabled()) {
-        void input.coordinator.sound(`${input.key}\0${eventID}`, () => playSoundById(settings.sounds.errors()))
-      }
-
-      const description = session?.title ?? language.t("notification.session.error.fallbackDescription")
-
-      if (hasOpenTab && settings.notifications.errors()) {
-        void input.coordinator.system(`${input.key}\0${eventID}`, () =>
-          platform.notify(
-            language.t("notification.session.error.title"),
-            description,
-            () => openNotificationSession(tabs, input.key, sessionID),
-            { tag: sessionTag(sessionID) },
-          ),
-        )
-      }
+      alert("failed", sessionID, `${input.key}\0${eventID}`, {
+        tag: sessionTag(sessionID),
+        target: sessionID,
+        sound: { enabled: settings.sounds.errorsEnabled(), id: settings.sounds.errors },
+        enabled: settings.notifications.errors(),
+      })
     })
   }
 
-  const handleRequest = async (kind: keyof typeof requestTitles, sessionID: string, requestID: string) => {
+  const handleRequest = async (kind: keyof typeof requestKinds, sessionID: string, requestID: string) => {
     if (serverHidden()) return
 
     const session = await lookup(sessionID)
 
     if (!session || disposed.value || serverHidden()) return
 
+    // A request from a child session opens its tab when it has one, and the root's otherwise.
     const target = sessionIDHasOpenTab(tabs.store, input.key, sessionID)
       ? sessionID
       : input.data.session.root(sessionID)
-
-    if (!sessionIDHasOpenTab(tabs.store, input.key, target)) return
 
     const category = kind === "question" || kind === "mcp-elicitation" ? "questions" : "permissions"
 
@@ -430,31 +458,25 @@ export function createServerNotificationState(input: {
 
     if (!pending()) return
 
-    const key = `${input.key}\0${kind}:${requestID}`
-
-    if (settings.sounds[`${category}Enabled`]()) {
-      void input.coordinator.sound(key, () => {
-        if (pending()) return playSoundById(settings.sounds[category]())
-      })
-    }
-
-    if (!settings.notifications[category]()) return
-
-    void input.coordinator.system(key, () => {
-      if (!pending()) return
-      setShown((list) => [
-        ...list.filter((request) => request.id !== requestID),
-        { id: requestID, pending: () => !!pending() },
-      ])
-      void platform.requestAttention?.().catch(() => undefined)
-
-      return platform.notify(
-        language.t(requestTitles[kind]),
-        session.title ?? sessionID,
-        () => openNotificationSession(tabs, input.key, target),
-        { tag: requestTag(requestID), detail: requestDetail(input.data, kind, sessionID, requestID) },
-      )
-    })
+    alert(
+      requestKinds[kind],
+      sessionID,
+      `${input.key}\0${kind}:${requestID}`,
+      {
+        tag: requestTag(requestID),
+        target,
+        sound: { enabled: settings.sounds[`${category}Enabled`](), id: settings.sounds[category] },
+        enabled: settings.notifications[category](),
+      },
+      () => !!pending(),
+      () => {
+        setShown((list) => [
+          ...list.filter((request) => request.id !== requestID),
+          { id: requestID, pending: () => !!pending() },
+        ])
+        void platform.requestAttention?.().catch(() => undefined)
+      },
+    )
   }
 
   const unsub = input.sdk.event.listen((event) => {

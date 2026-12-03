@@ -1,4 +1,5 @@
-import { nativeImage, screen, type BrowserWindow, type NativeImage } from "electron"
+import { app, nativeImage, screen, type BrowserWindow, type NativeImage } from "electron"
+import { createDockBadge } from "./dock-badge"
 import { renderTaskbarBadgeBitmap } from "./taskbar-badge-icon"
 
 export type TaskbarBadgeWindow = Pick<BrowserWindow, "isDestroyed" | "getBounds" | "setOverlayIcon">
@@ -10,8 +11,25 @@ const shown = new WeakMap<TaskbarBadgeWindow, Badge>()
 
 const icons = new Map<string, NativeImage>()
 
-/** Shows `count` over the window's taskbar button (1 to 9, then "9+"), drawn for its display's scale; 0 clears it. */
+// macOS: one badge on the app's Dock icon, the sum of what the windows report.
+const dock = createDockBadge<TaskbarBadgeWindow>((text) => app.dock?.setBadge(text))
+
+/** A window that closes takes its share of the Dock badge back. */
+export function clearTaskbarBadge(win: TaskbarBadgeWindow) {
+  if (process.platform === "darwin") dock.clear(win)
+}
+
+/**
+ * Shows `count` over the window's taskbar button on Windows (1 to 9, then "9+"), drawn for its display's scale; 0
+ * clears it. On macOS the Dock icon shows the sum over all windows instead.
+ */
 export function setTaskbarBadge(win: TaskbarBadgeWindow | null | undefined, count: number, description: string) {
+  if (process.platform === "darwin") {
+    if (win && !win.isDestroyed()) dock.set(win, count)
+
+    return
+  }
+
   if (process.platform !== "win32" || !win || win.isDestroyed()) return
   const last = shown.get(win)
 
