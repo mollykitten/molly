@@ -1,5 +1,5 @@
 import { Predicate } from "effect"
-import { createEffect, createMemo, on, Show, type Accessor, type JSX } from "solid-js"
+import { createEffect, createMemo, on, onCleanup, Show, type Accessor, type JSX } from "solid-js"
 import { createStore } from "solid-js/store"
 import type { MountedSession, SessionScreen } from "@opencode/plugin/gui"
 import { displayName } from "@opencode/ui/project-avatar"
@@ -126,9 +126,30 @@ export function QuietSessionPanel(props: {
     }),
   )
 
+  // A reply's markdown renders after the turns change, and grows as it does (a code block, a table), so the end moves
+  // later than the effect above looks. While the reader is at the end, the end stays in view as the column grows; once
+  // they scroll up, it does not pull them back. Set up when the scroller exists: the body mounts once the session is ready.
+  const follow = (element: HTMLDivElement) => {
+    scroller = element
+
+    const column = element.firstElementChild
+
+    if (!column || typeof ResizeObserver === "undefined") return
+    let following = true
+    const track = () => (following = nearEnd())
+    const observer = new ResizeObserver(() => following && element.scrollTo({ top: element.scrollHeight }))
+
+    element.addEventListener("scroll", track, { passive: true })
+    observer.observe(column)
+    onCleanup(() => {
+      element.removeEventListener("scroll", track)
+      observer.disconnect()
+    })
+  }
+
   return (
     <Show when={props.ready()}>
-      <QuietSessionBody turns={turns()} composer={props.composer} scrollRef={(element) => (scroller = element)} />
+      <QuietSessionBody turns={turns()} composer={props.composer} scrollRef={follow} />
     </Show>
   )
 }

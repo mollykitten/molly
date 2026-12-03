@@ -24,6 +24,7 @@ import { LocationProvider } from "@/workspaces/location"
 import { homeNav, homeQuickActions, homeStatus, sessionNav } from "./fixture/mockup"
 import { DesignStage, designModel, designProject, designTitle, designTurns } from "./fixture/design"
 import { focusTurns, inspector, sessionProject, sessionTitle, workingTurns } from "./fixture/session"
+import { markdownStream, markdownStreamTurns, markdownTurns } from "./fixture/markdown"
 import { QuietSessionBody } from "./session/body"
 import { QuietBoard } from "./board/board"
 import { QuietAutomations, QuietInbox } from "./automations/screen"
@@ -126,13 +127,13 @@ export function HomeLab(props: { noModel?: boolean; directory?: string; status?:
   )
 }
 
-function SessionLab(props: { focus: boolean }) {
+function SessionLab(props: { focus: boolean; turns?: typeof workingTurns }) {
   const language = useLanguage()
   const composer = useLabComposer(language.t("quiet.session.placeholder"))
 
   return (
     <QuietSessionBody
-      turns={props.focus ? focusTurns : workingTurns}
+      turns={props.turns ?? (props.focus ? focusTurns : workingTurns)}
       composer={<Composer model={composer} />}
       counter={props.focus ? undefined : "64k of 200k · $0.41"}
     />
@@ -192,6 +193,68 @@ export const Session = {
           nav={sessionNav}
         >
           <SessionLab focus={false} />
+        </Frame>
+      </LocationProvider>
+    </DialogLabRuntime>
+  ),
+}
+
+export const RepliesMarkdown = {
+  render: () => (
+    <DialogLabRuntime>
+      <LocationProvider directory={LAB_DIRECTORY}>
+        <Frame
+          screen="session"
+          topbar={{
+            type: "session",
+            title: sessionTitle,
+            project: sessionProject,
+            sandbox: true,
+            checks: "passed",
+            mode: "chat",
+            inspector: false,
+          }}
+          nav={sessionNav}
+        >
+          <SessionLab focus={false} turns={markdownTurns} />
+        </Frame>
+      </LocationProvider>
+    </DialogLabRuntime>
+  ),
+}
+
+// The reply of RepliesMarkdown as it streams. The page reads `window.__quietStream`: set it to a step and the text grows
+// to that chunk, the way deltas arrive (the fidelity suite steps through it, cut in a fence and in a link).
+function StreamLab() {
+  const language = useLanguage()
+  const composer = useLabComposer(language.t("quiet.session.placeholder"))
+  const [step, setStep] = createSignal(0)
+  const turns = createMemo(() => markdownStreamTurns(step()))
+
+  // SAFETY: a Lab-only hook on the window, read by the fidelity suite.
+  Object.assign(window, { __quietStream: setStep, __quietStreamLength: markdownStream.length })
+
+  return <QuietSessionBody turns={turns()} composer={<Composer model={composer} />} />
+}
+
+export const RepliesStreaming = {
+  render: () => (
+    <DialogLabRuntime>
+      <LocationProvider directory={LAB_DIRECTORY}>
+        <Frame
+          screen="session"
+          topbar={{
+            type: "session",
+            title: sessionTitle,
+            project: sessionProject,
+            sandbox: true,
+            checks: "pending",
+            mode: "chat",
+            inspector: false,
+          }}
+          nav={sessionNav}
+        >
+          <StreamLab />
         </Frame>
       </LocationProvider>
     </DialogLabRuntime>
