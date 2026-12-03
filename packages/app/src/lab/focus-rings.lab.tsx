@@ -2,7 +2,6 @@ import "@/composer/editor/editor.css"
 import "@/new-session/location/dialog.css"
 import "@/session/composer/composer-lane.css"
 import "@/session/composer/queue-panel.css"
-import "@/session/timeline/search-bar.css"
 import "@/settings/settings.css"
 import "@/settings/workspaces/project.css"
 import "@/shell/palette-menu.css"
@@ -533,15 +532,6 @@ const groups: Group[] = [
         name: "Select",
         source: "ui/src/forms/select/select.css",
         render: () => <Select appearance="base" placeholder="Select" options={["Apple", "Banana"]} current="Apple" />,
-      },
-      {
-        name: "Timeline search bar input",
-        source: "app/src/session/timeline/search-bar.css (inset 0 0 0 1px box-shadow)",
-        render: () => (
-          <div data-component="timeline-search-bar">
-            <TextInput placeholder="Find in session" />
-          </div>
-        ),
       },
     ],
   },

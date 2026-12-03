@@ -348,40 +348,6 @@ const surfaces: Surface[] = [
           </ScrollView>
         ),
       },
-      {
-        name: "Read more: the folded prompt uses an old accent ring",
-        failure: "Inconsistent",
-        target: "button",
-        keys: "Tab to Read more on a folded prompt.",
-        sizing: "The text disclosure has room for the default outset ring.",
-        source: "session-ui/src/components/message-part.css",
-        fix: "Replace the old 1px accent outline with the shared 2px ring.",
-        render: () => (
-          <div data-component="user-message">
-            <button type="button" data-slot="user-message-fold-toggle" aria-expanded="false">
-              Read more <Icon name="chevron-down" />
-            </button>
-          </div>
-        ),
-      },
-      {
-        name: "Timeline Find close: an old thin outline shows at rest in forced colours",
-        failure: "Inconsistent",
-        target: "button",
-        keys: "Open Find in a session and Tab to its close button.",
-        sizing: "The icon sits inside the compact Find field.",
-        source: "app/src/session/timeline/search-bar.tsx",
-        fix: "Draw no outline at rest and use the shared inset ring on keyboard focus.",
-        render: () => (
-          <button
-            type="button"
-            aria-label="Close Find"
-            class="grid size-5 place-items-center rounded-[4px] focus-visible:-outline-offset-2"
-          >
-            <Icon name="close" />
-          </button>
-        ),
-      },
       ...[
         { name: "Execute call", slot: "execute-tool-call", source: "components/message-part.css" },
         { name: "More search results", slot: "exa-tool-more", source: "components/message-part.css" },
@@ -1385,52 +1351,6 @@ const surfaces: Surface[] = [
             >
               Today
             </button>
-          </div>
-        ),
-      },
-      {
-        name: "Recent view options: the ring loses its top edge",
-        failure: "Clipped",
-        target: '[data-slot="recent-view-trigger"]',
-        keys: "With nothing pinned, Tab to the options button beside the Recent heading.",
-        sizing: "A 20px button centred in a 24px heading at the top of the scroller.",
-        source: "app/src/shell/titlebar/recent-view-menu.tsx",
-        fix: "The trigger draws the shared ring inset (-2px), inside the scroller's edge.",
-        render: () => (
-          <div class="flex h-6 w-[240px] items-center justify-between overflow-y-auto ps-2 pe-1 text-13-medium">
-            Recent
-            <IconButton
-              variant="ghost-muted"
-              size="small"
-              data-slot="recent-view-trigger"
-              class="focus-visible:-outline-offset-2"
-              aria-label="View options"
-              icon={<Icon name="sliders" />}
-            />
-          </div>
-        ),
-      },
-      {
-        name: "Find previous and next: a 1px ring on an outline that is always there",
-        failure: "Inconsistent",
-        target: "button",
-        keys: "Press ⌘F in a session, then Tab from the field to the arrows.",
-        sizing: "20px buttons inside the compact Find field.",
-        source: "app/src/session/timeline/search-bar.tsx",
-        fix: "No outline at rest; the shared ring inset (-2px) with a 4px radius on keyboard focus, as the close button beside them does.",
-        render: () => (
-          <div class="flex items-center gap-0.5">
-            <For each={["Previous match", "Next match"]}>
-              {(label, index) => (
-                <button
-                  type="button"
-                  aria-label={label}
-                  class="flex size-5 items-center justify-center rounded-[4px] text-v2-icon-icon-muted hover:bg-v2-overlay-simple-overlay-hover focus-visible:-outline-offset-2"
-                >
-                  <Icon name="chevron-down" classList={{ "rotate-180": index() === 0 }} />
-                </button>
-              )}
-            </For>
           </div>
         ),
       },
