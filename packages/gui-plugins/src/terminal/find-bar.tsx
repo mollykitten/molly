@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, on, onMount } from "solid-js"
+import { createMemo, createSignal, onMount } from "solid-js"
 import { usePlugin } from "@opencode/plugin/gui"
 import { bufferLines, findMatches, matchFrom, revealMatch, stepMatch, type FindMatch, type FindTerm } from "./find"
 
@@ -39,9 +39,6 @@ export function TerminalFind(props: {
   }
 
   onMount(() => input.focus())
-
-  // A new search starts clean: an old selection is not a hit.
-  createEffect(on(query, (value) => value === "" && setIndex(-1), { defer: true }))
 
   const status = createMemo(() => {
     if (query() === "") return ""

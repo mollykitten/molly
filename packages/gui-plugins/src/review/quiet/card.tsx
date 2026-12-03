@@ -1,4 +1,5 @@
-import { createEffect, createSignal, For, on, onCleanup, Show, type JSX } from "solid-js"
+import { createSignal, For, onCleanup, Show, type JSX } from "solid-js"
+import { createKeyed } from "@opencode/plugin/gui"
 import { ChevronIcon, RevertIcon } from "./changes"
 import type { QuietChangeFile } from "./map"
 import { statusLetter } from "./map"
@@ -61,40 +62,43 @@ export function QuietChangeCard(props: {
   const [listing, setListing] = createSignal(false)
   const [blockAsking, setBlockAsking] = createSignal<number>()
 
-  let card: HTMLElement | undefined
+  const [card, setCard] = createSignal<HTMLElement>()
 
   const blocks = () => (near() ? props.blocks() : [])
 
   const revertOffer = () => (near() ? props.revert?.() : undefined)
 
   // Drawing waits for the card to come within a screen of the visible stack, so a long list of changes opens at once.
-  createEffect(() => {
-    const root = props.scroller()
+  // The observer starts once both the card and the stack exist.
+  createKeyed(
+    () => {
+      const root = props.scroller()
+      const element = card()
 
-    if (!card || !root || near()) return
+      return near() || !root || !element ? undefined : { root, element }
+    },
+    ({ root, element }) => {
+      if (typeof IntersectionObserver === "undefined") return setNear(true)
 
-    if (typeof IntersectionObserver === "undefined") return setNear(true)
+      const observer = new IntersectionObserver(
+        (entries) => {
+          if (!entries.some((entry) => entry.isIntersecting)) return
+          setNear(true)
+          observer.disconnect()
+        },
+        { root, rootMargin: "900px 0px" },
+      )
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (!entries.some((entry) => entry.isIntersecting)) return
-        setNear(true)
-        observer.disconnect()
-      },
-      { root, rootMargin: "900px 0px" },
-    )
-
-    observer.observe(card)
-    onCleanup(() => observer.disconnect())
-  })
+      observer.observe(element)
+      onCleanup(() => observer.disconnect())
+    },
+    { equals: (previous, next) => previous.root === next.root && previous.element === next.element },
+  )
 
   // A new diff for the same card (the file changed again) closes any question about the old one.
-  createEffect(
-    on(
-      () => props.file.additions + props.file.deletions,
-      () => (setAsking(false), setBlockAsking(undefined)),
-      { defer: true },
-    ),
+  createKeyed(
+    () => props.file.additions + props.file.deletions + 1,
+    () => (setAsking(false), setBlockAsking(undefined)),
   )
 
   const run = async (action: Action, done: () => void) => {
@@ -120,7 +124,7 @@ export function QuietChangeCard(props: {
   return (
     <article
       class="qc-card"
-      ref={(element) => (card = element)}
+      ref={setCard}
       data-quiet="changesCard"
       data-path={props.file.path}
       data-folded={folded() ? "" : undefined}

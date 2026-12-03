@@ -77,10 +77,12 @@ test("the header of a file sticks to the top while its diff scrolls under it", a
 
   await stack.evaluate((element) => element.scrollTo({ top: 400 }))
   await expect(head).toBeInViewport()
+
   const [top, stackTop] = await Promise.all([
     head.evaluate((element) => element.getBoundingClientRect().top),
     stack.evaluate((element) => element.getBoundingClientRect().top),
   ])
+
   expect(Math.abs(top - stackTop)).toBeLessThan(2)
 })
 

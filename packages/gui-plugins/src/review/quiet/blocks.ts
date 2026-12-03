@@ -46,10 +46,10 @@ export function changeBlocks(diff: BlockSource): readonly ChangeBlock[] {
  * The line a block's controls hang under: its last line on the new side, or on the old side when the block only
  * deletes. `lineNumber` counts from 1, as the viewer's annotations do.
  */
-export function blockAnchor(block: ChangeBlock): { side: "additions" | "deletions"; lineNumber: number } {
-  if (block.additions > 0) return { side: "additions", lineNumber: block.additionLineIndex + block.additions }
+export function blockAnchor(block: ChangeBlock) {
+  if (block.additions > 0) return { side: "additions", lineNumber: block.additionLineIndex + block.additions } as const
 
-  return { side: "deletions", lineNumber: block.deletionLineIndex + block.deletions }
+  return { side: "deletions", lineNumber: block.deletionLineIndex + block.deletions } as const
 }
 
 /** The new file with one block taken back: its added lines out, its deleted lines in. */

@@ -31,10 +31,10 @@ export const scopeLabelKey = (mode: ChangeMode) => SCOPE_LABELS[mode]
 const SCOPE_ORDER: readonly ChangeMode[] = ["session", "turn", "git", "branch"]
 
 export function quietScopes(options: readonly ChangeMode[], label: (key: (typeof SCOPE_LABELS)[ChangeMode]) => string) {
-  return SCOPE_ORDER.filter((mode) => options.includes(mode)).map((mode): QuietScope => ({ key: mode, label: label(SCOPE_LABELS[mode]) }))
+  return SCOPE_ORDER.flatMap((mode): QuietScope[] => (options.includes(mode) ? [{ key: mode, label: label(SCOPE_LABELS[mode]) }] : []))
 }
 
-export function splitPath(path: string): { name: string; dir: string } {
+export function splitPath(path: string) {
   const folder = path.endsWith("/")
   const trimmed = folder ? path.slice(0, -1) : path
   const cut = trimmed.lastIndexOf("/")
@@ -71,4 +71,6 @@ export const isLargeChange = (file: Pick<QuietChangeFile, "additions" | "deletio
   file.additions + file.deletions > LARGE_DIFF_LINES
 
 /** The status letter of the header, as git and the old tree gave it. */
-export const statusLetter = (status: QuietChangeFile["status"]) => (status === "added" ? "A" : status === "deleted" ? "D" : "M")
+const STATUS_LETTERS = { added: "A", deleted: "D", modified: "M" } as const satisfies Record<QuietChangeFile["status"], string>
+
+export const statusLetter = (status: QuietChangeFile["status"]) => STATUS_LETTERS[status]

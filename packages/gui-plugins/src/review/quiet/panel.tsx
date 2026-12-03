@@ -85,6 +85,7 @@ export default function QuietChangesPanel(props: {
     return ctx.t(`quiet.revert.ask.${mode}`)
   }
 
+  // oxlint-disable-next-line anti-slop/no-unknown-parameters -- the argument of a catch clause
   const failureText = (error: unknown) => {
     const failure = error instanceof RevertError ? error.failure : "failed"
 

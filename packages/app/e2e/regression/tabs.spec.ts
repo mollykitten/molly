@@ -189,7 +189,7 @@ async function emptySidePanel(page: Page, beforeLastClose?: () => Promise<void>)
   })
 
   const panel = page.locator("#review-panel")
-  const reviewTab = panel.getByRole("tab", { name: "Review", exact: true })
+  const reviewTab = panel.getByRole("tab", { name: "Changes", exact: true })
   const fileTab = panel.getByRole("tab", { name: "README.md", exact: true })
 
   await openFileLauncher(panel)

@@ -1,4 +1,5 @@
-import { createEffect, createSignal, For, on, onCleanup, Show, type JSX } from "solid-js"
+import { createSignal, For, onCleanup, Show, type JSX } from "solid-js"
+import { createKeyed } from "@opencode/plugin/gui"
 import type { ChangeMode } from "../model"
 import type { QuietChangeFile, QuietChangeTotals, QuietScope } from "./map"
 import { statusLetter } from "./map"
@@ -129,23 +130,18 @@ export function QuietChanges(props: QuietChangesProps) {
 
   // A file asked for from outside (a comment's link, the stored selection) scrolls into view; one the reader scrolled
   // to does not scroll again.
-  createEffect(
-    on(
-      () => props.active,
-      (active) => {
-        if (!active || active === reading()) return
-        setReading(active)
-        queueMicrotask(() => scrollTo(active))
-      },
-      { defer: true },
-    ),
+  createKeyed(
+    () => props.active,
+    (active) => {
+      if (active === reading()) return
+      setReading(active)
+      queueMicrotask(() => scrollTo(active))
+    },
   )
 
   // The list follows the scroll: the card whose header was last at or above the stack's top.
-  createEffect(() => {
-    const element = stack()
-
-    if (!element || typeof IntersectionObserver === "undefined") return
+  createKeyed(stack, (element) => {
+    if (typeof IntersectionObserver === "undefined") return
 
     const seen = new Map<Element, number>()
 
@@ -157,6 +153,7 @@ export function QuietChanges(props: QuietChangesProps) {
           .filter(([, offset]) => Number.isFinite(offset))
           .toSorted((a, b) => Math.abs(a[1]) - Math.abs(b[1]))[0]
 
+        // SAFETY: only the stack's cards are observed, and every card is an element with its path in `data-path`.
         const path = top && (top[0] as HTMLElement).dataset.path
 
         if (path) setReading(path)

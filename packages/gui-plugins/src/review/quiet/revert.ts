@@ -5,14 +5,14 @@ import { changeBlocks, newContents, oldContents, revertBlock } from "./blocks"
 /** The parts of the server client a revert uses, so a revert can be tested against a stand-in. */
 export type RevertClient = {
   session: {
-    restore(input: { sessionID: string; scope?: "turn" | "session"; files: readonly string[] }): Promise<unknown>
+    restore(input: { sessionID: string; scope?: "turn" | "session"; files: readonly string[] }): Promise<void>
   }
   file: {
     read(input: { path: string; location: { directory: string } }): Promise<Uint8Array>
   }
   experimental: {
     file: {
-      write(input: { path: string; location: { directory: string }; payload: Uint8Array }): Promise<unknown>
+      write(input: { path: string; location: { directory: string }; payload: Uint8Array }): Promise<object>
     }
   }
 }
@@ -41,12 +41,16 @@ export class RevertError extends Error {
   }
 }
 
-const isBusy = (error: unknown) =>
-  error instanceof Error && (error.name === "SessionBusyError" || /busy/i.test(error.message))
+// A caught value is whatever was thrown: the busy session arrives as an Error named by the server's tag.
+// oxlint-disable-next-line anti-slop/no-unknown-parameters -- the argument of a catch clause
+const isBusy = (error: unknown) => error instanceof Error && (error.name === "SessionBusyError" || /busy/i.test(error.message))
 
-const asFailure = (error: unknown) => (error instanceof RevertError ? error : new RevertError(isBusy(error) ? "busy" : "failed", { cause: error }))
+// oxlint-disable-next-line anti-slop/no-unknown-parameters -- the argument of a catch clause
+const asFailure = (error: unknown) =>
+  error instanceof RevertError ? error : new RevertError(isBusy(error) ? "busy" : "failed", { cause: error })
 
 const decoder = new TextDecoder()
+
 const encoder = new TextEncoder()
 
 /**
