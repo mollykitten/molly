@@ -34,3 +34,8 @@ export function state(projects: Projects, directory: string, hash: string): Stat
 export function approve(projects: Projects, directory: string, hash: string): Projects {
   return { ...projects, [directory]: hash }
 }
+
+/** Drops a project's approval, for when its file is deleted. */
+export function forget(projects: Projects, directory: string): Projects {
+  return Object.fromEntries(Object.entries(projects).filter(([key]) => key !== directory))
+}

@@ -12,6 +12,11 @@ export function dir(env: Record<string, string | undefined> = process.env): stri
   return set ? path.resolve(set) : path.join(os.homedir(), ".molly")
 }
 
+/** Linked repos: the user's groups and the approvals of project link files live here. */
+export function links(env: Record<string, string | undefined> = process.env): string {
+  return path.join(dir(env), "links")
+}
+
 /** The judge's settings and the profiles the user has approved live here. */
 export function judge(env: Record<string, string | undefined> = process.env): string {
   return path.join(dir(env), "judge")
