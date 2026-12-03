@@ -63,6 +63,7 @@ test("New session opens a draft in the project", async ({ page }) => {
 test("sending from a draft creates the session and posts the prompt to it", async ({ page }) => {
   const created: unknown[] = []
   const prompts: { sessionID: string; text: unknown }[] = []
+
   const draft = await openDraft(page, {
     name: NAME,
     provider: provider(model),

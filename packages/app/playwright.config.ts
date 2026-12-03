@@ -58,7 +58,7 @@ export default defineConfig({
     baseURL,
     trace: "on-first-retry",
     // PLAYWRIGHT_CHANNEL=chrome runs the machine's Chrome instead of the downloaded Chromium.
-    ...(process.env.PLAYWRIGHT_CHANNEL ? { channel: process.env.PLAYWRIGHT_CHANNEL } : {}),
+    channel: process.env.PLAYWRIGHT_CHANNEL || undefined,
     screenshot: "only-on-failure",
     // CI retries failures, so the retry records the video; local runs have no retries.
     video: process.env.CI ? "on-first-retry" : "retain-on-failure",
