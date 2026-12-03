@@ -41,6 +41,7 @@ const Query = Schema.Struct({
   mode: Schema.optional(Schema.String),
   context: Schema.optional(Schema.String),
   scope: Schema.optional(Schema.String),
+  until: Schema.optional(Schema.String),
 })
 
 const SessionParams = { sessionID: Schema.String }

@@ -156,3 +156,18 @@ test("sends output to the chat only when the reader asks, and then only into the
   // Still nothing is sent: the reader reads the quote, adds to it and sends it.
   expect(prompts).toEqual([])
 })
+
+test("closing a terminal's tab ends it on the server", async ({ page }) => {
+  const { persistentPty } = await openTerminal(page)
+  await page.getByRole("button", { name: /^Terminal/ }).click()
+  await expect.poll(() => persistentPty.sockets.length).toBe(1)
+  const id = persistentPty.created[0]!.id
+  const tab = side(page).getByRole("tab", { name: "Terminal 1", exact: true })
+  await expect(tab).toBeVisible()
+
+  await tab.hover()
+  await side(page).locator(`div[data-value$="${id}"]`).getByRole("button", { name: "Close tab", exact: true }).click()
+
+  await expect.poll(() => persistentPty.removed).toContain(id)
+  await expect(tab).toHaveCount(0)
+})

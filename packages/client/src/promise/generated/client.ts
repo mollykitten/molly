@@ -934,7 +934,13 @@ export function make(options: ClientOptions) {
           {
             method: "GET",
             path: `/api/session/${encodeURIComponent(input.sessionID)}/diff`,
-            query: { from: input["from"], to: input["to"], scope: input["scope"], context: input["context"] },
+            query: {
+              from: input["from"],
+              to: input["to"],
+              scope: input["scope"],
+              until: input["until"],
+              context: input["context"],
+            },
             successStatus: 200,
             declaredStatuses: [400, 401, 404, 500],
             empty: false,

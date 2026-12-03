@@ -31,6 +31,15 @@ type RangeInput = {
   readonly scope?: "turn" | "session"
 }
 
+type TurnInput = RangeInput & {
+  readonly context?: number
+  /**
+   * Where the range ends. By default at its last recorded snapshot. `"working"` ends it at the working copy, for the
+   * files the range changed: what is still different from before the range, so a file put back no longer shows.
+   */
+  readonly until?: "working"
+}
+
 /** The snapshots a range of turns spans and the Location whose repository holds them. */
 type Range = {
   readonly location: ReturnType<typeof decodeLocation>
@@ -91,7 +100,7 @@ const range = Effect.fn("SessionDiff.range")(function* (
   const anchor =
     input.scope === "session" ? yield* edge(asc) : input.from ? yield* resolve("from", input.from) : yield* edge(desc)
   if (!anchor) return undefined
-  const last = input.scope === "session" ? yield* edge(desc) : input.to ? yield* resolve("to", input.to) : anchor
+  const last = input.scope === "session" ? ((yield* edge(desc)) ?? anchor) : input.to ? yield* resolve("to", input.to) : anchor
   if (last.seq < anchor.seq)
     return yield* new TurnRangeError({ sessionID, field: "to", message: `Message ${last.id} precedes ${anchor.id}` })
   // Without any marker, history predates idle markers and a prompt's turn ends at the next prompt.
@@ -166,7 +175,7 @@ const range = Effect.fn("SessionDiff.range")(function* (
 export const turn = Effect.fn("SessionDiff.turn")(function* (
   db: Database.Interface["db"],
   locations: Context.Service.Shape<typeof LocationServiceMap.Service>,
-  input: RangeInput & { readonly context?: number },
+  input: TurnInput,
 ) {
   const found = yield* range(db, input)
   if (!found) return []
@@ -174,6 +183,17 @@ export const turn = Effect.fn("SessionDiff.turn")(function* (
     const snapshot = yield* Snapshot.Service
     const to = found.running ? ((yield* snapshot.capture()) ?? found.recorded) : found.recorded
     if (!to) return []
+    if (input.until === "working" && !found.running) {
+      const paths = yield* snapshot.files({ from: found.from, to: Snapshot.ID.make(to) })
+      const now = yield* snapshot.capture()
+      if (!now || paths.length === 0) return []
+      return yield* snapshot.diff({
+        from: found.from,
+        to: now,
+        context: input.context ?? PATCH_CONTEXT_LINES,
+        paths,
+      })
+    }
     return yield* snapshot.diff({
       from: found.from,
       to: Snapshot.ID.make(to),

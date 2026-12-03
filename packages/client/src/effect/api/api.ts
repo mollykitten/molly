@@ -297,6 +297,7 @@ export type SessionDiffInput = {
   readonly from?: SessionMessage.ID | undefined
   readonly to?: SessionMessage.ID | undefined
   readonly scope?: "turn" | "session" | undefined
+  readonly until?: "working" | undefined
   readonly context?: number | undefined
 }
 export type SessionDiffOutput = ReadonlyArray<FileDiff.Info>

@@ -260,6 +260,12 @@ describe("Session.diff", () => {
 
           const listed = () => sessions.diff({ sessionID: created.id, context: 0 }).pipe(Effect.map((files) => files.map((item) => item.file)))
           expect(yield* listed()).toEqual(["added.txt", "edited.txt", "removed.txt"])
+          const working = () =>
+            sessions
+              .diff({ sessionID: created.id, scope: "session", until: "working", context: 0 })
+              .pipe(Effect.map((files) => files.map((item) => item.file)))
+          // Ending at the working copy, the same files differ from before the turn.
+          expect(yield* working()).toEqual(["added.txt", "edited.txt", "removed.txt"])
 
           // The whole session is one turn here; a scope takes no range.
           expect((yield* sessions.diff({ sessionID: created.id, scope: "session", context: 0 })).map((item) => item.file)).toEqual([
@@ -279,8 +285,16 @@ describe("Session.diff", () => {
           expect(yield* Effect.promise(() => Bun.file(file("removed.txt")).text())).toBe("removed\n")
           expect(yield* Effect.promise(() => Bun.file(file("kept.txt")).text())).toBe("kept\n")
 
+          // The recorded diff is a record of the turn and does not change; the working copy no longer differs from before it.
+          expect(yield* listed()).toEqual(["added.txt", "edited.txt", "removed.txt"])
+          expect(yield* working()).toEqual([])
+
           // Paths outside the list stay as they are, and an empty list touches nothing.
           yield* Effect.promise(() => Bun.write(file("edited.txt"), "edited again\n"))
+          // A file changed again after the restore shows again, with what it holds now.
+          const again = yield* sessions.diff({ sessionID: created.id, scope: "session", until: "working" })
+          expect(again.map((item) => item.file)).toEqual(["edited.txt"])
+          expect(again[0]?.patch).toContain("+edited again")
           yield* sessions.restore({ sessionID: created.id, files: [] })
           expect(yield* Effect.promise(() => Bun.file(file("edited.txt")).text())).toBe("edited again\n")
 
