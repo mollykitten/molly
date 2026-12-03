@@ -60,6 +60,91 @@ Dictionaries: `packages/app/src/runtime/i18n/*.ts`, `packages/ui/src/i18n/*.ts` 
 dictionaries under `packages/gui-plugins/src/*/i18n/`. A key was removed from every locale file of its dictionary
 when nothing in the repository refers to it any more (neither as a literal nor under a template prefix).
 
+## Not removed, for a decision
+
+- **`session-ui` timeline renderer.** After this cleanup nothing in `app`, `desktop` or `gui-plugins` reaches these
+  files; only `session-ui`'s own Lab pages and tests do. `session-ui` is outside the stated fork boundary, so they stay
+  until you say they may go (their Lab pages, CSS and tests go with them):
+
+<details><summary>36 files</summary>
+
+- `components/message-nav.tsx`
+- `components/message-part.tsx`
+- `components/tool-count-label.tsx`
+- `components/tool-count-summary.tsx`
+- `components/tool-status-title-machine.ts`
+- `components/tool-status-title.tsx`
+- `message/relative-time.ts`
+- `timeline-next/codemode.ts`
+- `timeline-next/compaction.tsx`
+- `timeline-next/errors.ts`
+- `timeline-next/event-row.tsx`
+- `timeline-next/events.ts`
+- `timeline-next/index.ts`
+- `timeline-next/nested-rail.ts`
+- `timeline-next/projection.ts`
+- `timeline-next/row.tsx`
+- `timeline-next/rules.ts`
+- `timeline-next/separator.tsx`
+- `timeline-next/spacing.ts`
+- `timeline-next/status-line.tsx`
+- `timeline-next/status.ts`
+- `timeline-next/tools/activity-label.ts`
+- `timeline-next/tools/assistant-content.tsx`
+- `timeline-next/tools/codemode-tools.tsx`
+- `timeline-next/tools/context-group.tsx`
+- `timeline-next/tools/error-card.tsx`
+- `timeline-next/tools/explore.tsx`
+- `timeline-next/tools/file-group.tsx`
+- `timeline-next/tools/patch.tsx`
+- `timeline-next/tools/script.tsx`
+- `timeline-next/tools/shell.tsx`
+- `timeline-next/tools/thought.tsx`
+- `timeline-next/tools/tool-display.tsx`
+- `timeline/group-label-fixtures.ts`
+- `timeline/placement-fixtures.ts`
+- `timeline/placement-reactivity.ts`
+
+</details>
+
+- **Playwright e2e and perf specs that read the old session DOM** and were not run here (no baseline, and the default
+  theme has been Quiet since #10, so they were already off the shipped UI): `e2e/stability/*`,
+  `e2e/regression/{session-timeline-*,timeline-history,session-summary,session-queue,session-panel-scrollbar,
+  subagent-child-navigation,mobile-timeline-scroll,mobile-plugins,mobile-plugin-drawers,mobile-model-pickers,
+  patch-sticky-header,shell-panel-spacing}.spec.ts`, `e2e/utils/{timeline,waits,workspace}.ts`,
+  `component-tests/{timeline-detail,focus-ring}.spec.ts`, `perf/{navigation,tabs,send}.bench.ts`. Only the specs and
+  benches whose selectors are gone from the code were deleted (`session-header`, `timeline-stream`, `timeline-geometry`,
+  `timeline-cache`, `mobile-session`, `mobile-session-options`, `perf/timeline`, `perf/stream`).
+- **The experimental Inbox layout and the theme list** (see "Kept").
+
 ## Result
 
-Filled in at the end of the work (lines removed per package, checks run).
+Lines removed against `origin/molly-base` (`git diff --numstat`, 225 files, +119 / -25,996):
+
+| package | removed | added | files | of which i18n | of which tests, Lab pages and specs |
+| --- | --- | --- | --- | --- | --- |
+| `packages/app` | 24,601 | 33 | 148 | 915 | 12,362 |
+| `packages/gui-plugins` | 482 | 21 | 9 | 5 | 17 |
+| `packages/session-ui` (two Lab pages that rendered the deleted timeline) | 844 | 0 | 2 | 0 | 844 |
+| `packages/ui` | 67 | 0 | 64 | 63 | 0 |
+| `packages/desktop`, `packages/theme` | 0 | 0 | 0 | 0 | 0 |
+
+`bun.lock` loses two lines (`@tanstack/solid-virtual` from `app`, `@solid-primitives/media` from `gui-plugins`).
+
+Checks, before the cleanup and after it (bun 1.4.4):
+
+| check | before | after |
+| --- | --- | --- |
+| typecheck app, ui, desktop, gui-plugins | clean | clean |
+| `app` `test:unit` | 3200 pass | 3084 pass (the 116 removed tests belonged to deleted code) |
+| `app` `test:browser` | not run | 361 pass |
+| `ui` tests | 697 pass | 697 pass |
+| `desktop` tests | 606 pass | 606 pass |
+| `gui-plugins` tests | 2185 pass, 1 fail (`browser/electron-crash.test.ts`, `killed` vs `crashed`) | the same 1 fail, 2185 pass |
+| `quiet-fidelity` `compare` (1440 wide, both themes, 456 boxes, run in the Lab) | all within 4px, worst 2.0px | identical delta table, worst 2.0px |
+| `quiet-fidelity` `behavior` | 58 ok | 58 ok |
+
+The comparison run skipped the image step of `compare.mjs` (the mockup PNGs need the canvas runtime that is not
+committed); the boxes it measures do not depend on it. `bun run lint:changed` reports problems only in files this
+branch did not touch (`providers/claude-agent-details.ts`, `providers/connect/dialog.tsx`,
+`settings/providers/providers.tsx`, `memory/quiet/controller.ts`).
