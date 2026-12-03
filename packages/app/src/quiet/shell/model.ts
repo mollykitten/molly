@@ -10,7 +10,27 @@ export type QuietSettingsPage = "appearance" | "models" | "providers" | "extensi
 
 export type QuietMark = "active" | "waiting" | "none"
 
-export type QuietSessionRow = { key: string; title: string; mark: QuietMark }
+/** The state of a sub-session, as its sidebar dot draws it. */
+export type QuietChildStatus = "working" | "idle" | "waiting" | "failed"
+
+/** A sub-session nested under the session that started it. */
+export type QuietChildRow = {
+  key: string
+  title: string
+  status: QuietChildStatus
+  /** It is the session on screen. */
+  active?: boolean
+  pr?: { number: number; url: string }
+}
+
+export type QuietSessionRow = {
+  key: string
+  title: string
+  mark: QuietMark
+  /** The sub-sessions it started; a row without any is drawn as it always was. */
+  children?: readonly QuietChildRow[]
+  collapsed?: boolean
+}
 
 export type QuietRailKey = "new" | "sessions" | "memory" | "inbox" | "automations"
 
@@ -49,6 +69,10 @@ export type QuietNavActions = {
   openProject: (key: string) => void
   rail: (key: QuietRailKey) => void
   settings: (key: string) => void
+  /** Folds or unfolds the sub-sessions under a session row. */
+  toggleChildren?: (key: string) => void
+  /** Opens a link (a pull request) outside the app. */
+  openExternal?: (url: string) => void
 }
 
 export const noNavActions: QuietNavActions = {

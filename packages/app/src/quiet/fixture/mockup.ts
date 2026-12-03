@@ -44,6 +44,50 @@ export const sessionNav: QuietNav = {
   ],
 }
 
+/** The session screen's sidebar with sub-sessions: one parent open with all four states, one folded with a child that waits. */
+export const subsessionsNav: QuietNav = {
+  type: "groups",
+  groups: [
+    {
+      key: "sota-client",
+      name: "sota-client",
+      sessions: [
+        { key: "s1", title: "Tunnel on network switch", mark: "active" },
+        {
+          key: "s6",
+          title: "Release 2.4",
+          mark: "none",
+          children: [
+            { key: "s6a", title: "Changelog and version bump", status: "working" },
+            { key: "s6b", title: "Fix tray icon on Windows", status: "idle", pr: { number: 42, url: "https://example.com/pull/42" } },
+            { key: "s6c", title: "Review MR !212", status: "waiting" },
+            { key: "s6d", title: "Windows installer signing and notarization checks", status: "failed" },
+          ],
+        },
+        { key: "s3", title: "Windows tray icons", mark: "none" },
+      ],
+    },
+    {
+      key: "kittencore",
+      name: "kittencore",
+      sessions: [
+        {
+          key: "s4",
+          title: "sing-box 1.13 migration",
+          mark: "waiting",
+          collapsed: true,
+          children: [
+            { key: "s4a", title: "Reconnect on config reload", status: "working" },
+            { key: "s4b", title: "Probe timeouts", status: "waiting", pr: { number: 118, url: "https://example.com/pull/118" } },
+            { key: "s4c", title: "Fallback outbounds", status: "idle" },
+          ],
+        },
+      ],
+    },
+    { key: "lumea-app", name: "lumea-app", sessions: [{ key: "s5", title: "Tickets from the shift", mark: "none" }] },
+  ],
+}
+
 export const settingsNav: QuietNav = {
   type: "settings",
   items: [
