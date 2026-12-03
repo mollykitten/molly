@@ -4,7 +4,9 @@ import { watchAway } from "./idle"
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-const state = { focused: true, disposers: [] as Array<() => void> }
+type State = { focused: boolean; disposers: Array<() => void> }
+
+const state: State = { focused: true, disposers: [] }
 
 const start = (delay = 20) => {
   const calls: string[] = []

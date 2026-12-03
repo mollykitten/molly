@@ -130,13 +130,13 @@ await page.keyboard.press("Escape")
 await page.waitForTimeout(1500)
 expect(await page.evaluate(() => document.querySelector('[data-quiet="root"]')?.dataset.screen !== "settings"), "settings: Escape leaves them")
 
-// Another theme keeps upstream's settings, with no Quiet shell.
+// The three pages do not depend on the theme: another one opens the same screen.
 await reload("oc-2", "dark")
 await page.keyboard.press("Meta+,")
 await page.waitForTimeout(2000)
 expect(
-  await page.evaluate(() => !document.querySelector('[data-quiet="root"]') && !!document.querySelector(".settings-screen")),
-  "oc-2: Settings is upstream's screen",
+  await page.evaluate(() => document.querySelector('[data-quiet="root"]')?.dataset.screen === "settings" && !document.querySelector(".settings-screen")),
+  "oc-2: Settings is molly's screen too",
 )
 await page.keyboard.press("Escape")
 await page.waitForTimeout(1000)

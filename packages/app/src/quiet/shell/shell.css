@@ -409,6 +409,33 @@
   flex: none;
 }
 
+/* Settings at the foot of the sidebar and of the rail. */
+.q-nav-settings {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  min-height: 36px;
+  margin-top: auto;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.q-nav-settings:hover {
+  background: var(--sel);
+  color: var(--text);
+}
+
+.q-rail-button--settings {
+  margin-top: auto;
+}
+
 .q-rail-button--on {
   background: var(--nav-btn);
   color: var(--text);

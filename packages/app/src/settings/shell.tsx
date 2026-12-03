@@ -35,7 +35,6 @@ import { useSettingsSurface } from "./surface"
 import { settingsViewRedirect } from "./route"
 import { pageIcons, pageLabels } from "./pages"
 import { PluginSettingsPages } from "@/runtime/plugin/settings-page-view"
-import { useQuietActive } from "@/quiet/active"
 import { QuietSettingsScreen } from "@/quiet/settings/screen"
 import { quietSettingsPage } from "@/quiet/settings/pages"
 import "@/settings/settings.css"
@@ -76,22 +75,25 @@ const nestedProjectTabs = [
   { value: "extensions", icon: pageIcons.extensions, label: "settings.tab.extensions" },
 ] as const
 
-// molly: the Quiet theme draws the pages of screens 09, 16 and 15 itself, inside its own shell; everything else is upstream's.
+// molly: Appearance, Safety and Bench are molly's own screens (09, 16, 15), drawn inside its shell whatever the theme.
+// Every other tab is still upstream's page, and so is the pop-out settings window, which has its own shell.
 export function SettingsScreen() {
-  const quiet = useQuietActive()
+  const platform = usePlatform()
   const surface = useSettingsSurface()
   const location = useLocation()
 
-  // Plain `/settings` is Preferences upstream; under Quiet it opens Appearance, the first page molly draws.
+  // Plain `/settings` is Preferences upstream; here it opens Appearance, the first page molly draws.
   createEffect(() => {
     const view = surface.view()
 
-    if (quiet() && view.type === "root" && view.tab === "general" && !view.server && !new URLSearchParams(location.search).has("tab"))
+    if (platform.settingsWindow) return
+
+    if (view.type === "root" && view.tab === "general" && !view.server && !new URLSearchParams(location.search).has("tab"))
       surface.replace({ type: "root", tab: "appearance" })
   })
 
   return (
-    <Show when={quiet() && quietSettingsPage(surface.view())} fallback={<UpstreamSettingsScreen />}>
+    <Show when={!platform.settingsWindow && quietSettingsPage(surface.view())} fallback={<UpstreamSettingsScreen />}>
       <QuietSettingsScreen />
     </Show>
   )
@@ -220,7 +222,7 @@ function RootSettings() {
 
     if (view.tab === "experimental" && !experimentalSettingsAvailable) surface.open("general")
 
-    // molly: Safety and Bench exist only in the Quiet settings screen; anywhere else they open the first page.
+    // molly: Safety and Bench are molly's own screens; the pop-out window, which keeps upstream's, opens the first page instead.
     if (view.tab === "safety" || view.tab === "bench") surface.open("general")
   })
 

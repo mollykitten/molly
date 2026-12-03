@@ -107,6 +107,26 @@ const open = async (id, theme = "dark") => {
   expect((await page.locator(".qs-trust").count()) === 0, "16: Trust removes the row")
 }
 
+// Settings is at the foot of every sidebar: home, session and the focus rail.
+for (const [id, key, label] of [
+  ["quiet-shell--home", "navSettings", "home"],
+  ["quiet-shell--session", "navSettings", "session"],
+  ["quiet-shell--inspector", "railSettings", "07 rail"],
+]) {
+  const page = await open(id)
+  const box = await page.evaluate((k) => {
+    const el = document.querySelector(`[data-quiet="${k}"]`)
+    const nav = el?.closest("nav")
+    if (!el || !nav) return undefined
+    const a = el.getBoundingClientRect()
+    const b = nav.getBoundingClientRect()
+
+    return { gap: Math.round(b.bottom - a.bottom), label: el.textContent?.trim() || el.getAttribute("aria-label") }
+  }, key)
+  expect(!!box && box.gap <= 20, `${label}: Settings sits at the foot of the sidebar (${box?.gap}px above its edge)`)
+  expect(box?.label === "Settings", `${label}: it reads Settings`)
+}
+
 await browser.close()
 process.exitCode = failures.length ? 1 : 0
 console.log(failures.length ? `${failures.length} checks failed` : "all behavior checks passed")

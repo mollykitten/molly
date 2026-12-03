@@ -151,11 +151,13 @@ function MainShell(props: ParentProps) {
 
   // molly: the Quiet shell takes the screens the mockups design; every other route keeps upstream's chrome.
   const quiet = () => {
-    if (!quietTheme()) return false
     const route = layout.route().type
 
-    // Settings: only the pages molly draws (Appearance, Safety, Bench); the others keep upstream's chrome around them.
+    // Settings: the pages molly draws (Appearance, Safety, Bench) sit in its shell whatever the theme; the other tabs
+    // keep upstream's chrome around them.
     if (route === "settings") return !!quietSettingsPage(settings.view())
+
+    if (!quietTheme()) return false
 
     return route === "home" || route === "draft" || route === "session"
   }

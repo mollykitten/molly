@@ -723,6 +723,7 @@ export const dict = {
   "new-session.status.models.other": "{{count}} models ready",
   "quiet.nav.label": "Projects and sessions",
   "quiet.nav.newSession": "New session",
+  "quiet.nav.settings": "Settings",
   "quiet.nav.projects": "Projects",
   "quiet.nav.recent": "Recent",
   "quiet.rail.label": "Navigation",

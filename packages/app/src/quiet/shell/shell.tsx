@@ -4,6 +4,7 @@ import {
   ChatIcon,
   CircleCheckIcon,
   CircleIcon,
+  GearIcon,
   InspectorIcon,
   MemoryIcon,
   PlusIcon,
@@ -233,6 +234,7 @@ function QuietNavigation(props: { nav: QuietNav; actions: QuietNavActions; scree
                   )}
                 </For>
               </div>
+              <SettingsButton onClick={() => props.actions.settings("appearance")} />
             </nav>
           )
         }}
@@ -266,6 +268,7 @@ function QuietNavigation(props: { nav: QuietNav; actions: QuietNavActions; scree
                 </div>
               )}
             </For>
+            <SettingsButton onClick={() => props.actions.settings("appearance")} />
           </nav>
         )}
       </Match>
@@ -289,6 +292,15 @@ function QuietNavigation(props: { nav: QuietNav; actions: QuietNavActions; scree
               {button("new", language.t("quiet.rail.newSession"), <PlusIcon size={17} />)}
               {button("sessions", language.t("quiet.rail.sessions"), <ChatIcon size={18} />)}
               {button("memory", language.t("quiet.rail.memory"), <MemoryIcon size={18} />)}
+              <button
+                type="button"
+                class="q-rail-button q-rail-button--settings"
+                aria-label={language.t("quiet.nav.settings")}
+                data-quiet="railSettings"
+                onClick={() => props.actions.settings("appearance")}
+              >
+                <GearIcon size={18} />
+              </button>
             </nav>
           )
         }}
@@ -321,6 +333,18 @@ function QuietNavigation(props: { nav: QuietNav; actions: QuietNavActions; scree
         )}
       </Match>
     </Switch>
+  )
+}
+
+/** The way into Settings, at the foot of the sidebar: the artboards do not draw it, so it takes the nav rows' own look. */
+function SettingsButton(props: { onClick: () => void }) {
+  const language = useLanguage()
+
+  return (
+    <button type="button" class="q-nav-settings" data-quiet="navSettings" onClick={() => props.onClick()}>
+      <GearIcon size={16} />
+      {language.t("quiet.nav.settings")}
+    </button>
   )
 }
 
