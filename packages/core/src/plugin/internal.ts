@@ -124,6 +124,7 @@ import { BoardPlugin } from "./molly/board.js"
 import { JudgePlugin } from "./molly/judge.js"
 import { MollyModelsPlugin } from "./molly/models-settings.js"
 import { MollySettingsPlugin } from "./molly/settings.js"
+import { MollyExtensionsPlugin } from "./molly/extensions.js"
 import { RoutingPlugin } from "./molly/routing.js"
 import { ModelsDevPlugin } from "./models-dev.js"
 import { McpCodeModeDefaultsPlugin } from "./mcp-codemode-defaults.js"
@@ -321,6 +322,8 @@ const post = [
   DynamicProviderPlugin,
   ConfigObservers.websearch,
   ConfigPolicyPlugin.Plugin,
+  // molly: after config, skills and MCP: the gate that keeps a project's MCP servers off until approved, and the page's switches.
+  MollyExtensionsPlugin.Plugin,
   // molly: last, so nothing that registers before it (repository plugins and config included) can wrap the shell again
   // or loosen a permission after the sandbox and the classifier had their say. See `guarded`.
   SandboxPlugin,

@@ -1,0 +1,198 @@
+export * as MollyExtensions from "./molly-extensions.js"
+
+import { Schema } from "effect"
+import { Rpc } from "./rpc.js"
+
+/**
+ * The RPC behind molly's Settings > Extensions page (MCP servers, plugins and skills). The server side lives in
+ * `packages/core/src/plugin/molly/extensions.ts`.
+ *
+ * It never returns a secret. A server's header and environment values are written by the page and read only by the
+ * server that starts it; the answer carries their names. Editing a secret means typing it again. The user's own servers
+ * and the on/off switches are kept in `$MOLLY_HOME/mcp` and `$MOLLY_HOME/extensions`, files an agent may not write.
+ *
+ * A project's MCP servers (`opencode.json` in the repository) never start by themselves. They wait until the user
+ * approves the exact set the page showed (`approveProject` sends its hash back, like `trustProfile`); any edit to the
+ * file asks again.
+ */
+
+/** Where a server's definition comes from: the user's config files, the project's, molly's own store, or a live add. */
+export const McpScope = Schema.Literals(["global", "project", "molly", "runtime"]).annotate({
+  identifier: "MollyExtensions.McpScope",
+})
+export type McpScope = typeof McpScope.Type
+
+export const McpState = Schema.Literals(["connected", "pending", "disabled", "failed", "needs_auth", "waiting"]).annotate({
+  identifier: "MollyExtensions.McpState",
+})
+export type McpState = typeof McpState.Type
+
+export const McpTool = Schema.Struct({ name: Schema.String, description: Schema.optionalKey(Schema.String) }).annotate({
+  identifier: "MollyExtensions.McpTool",
+})
+
+export const McpRow = Schema.Struct({
+  name: Schema.String,
+  /** `waiting` is a project server the user has not approved: it is not running and nothing connects it. */
+  state: McpState,
+  /** Why it failed or needs a sign-in. Never carries a header or environment value. */
+  error: Schema.optionalKey(Schema.String),
+  transport: Schema.Literals(["stdio", "http"]),
+  /** The command line, or the URL with its credentials and query removed. */
+  target: Schema.String,
+  headerNames: Schema.Array(Schema.String),
+  envNames: Schema.Array(Schema.String),
+  scope: McpScope,
+  /** The file the definition is in, home as `~`; `runtime` has none. */
+  source: Schema.optionalKey(Schema.String),
+  tools: Schema.Array(McpTool),
+  title: Schema.optionalKey(Schema.String),
+  /** The user set it off in Settings (kept across restarts). */
+  switchedOff: Schema.Boolean,
+  /** Only the user's own servers (the molly store) can be edited and removed here; a config file is edited by hand. */
+  editable: Schema.Boolean,
+}).annotate({ identifier: "MollyExtensions.McpRow" })
+export type McpRow = typeof McpRow.Type
+
+export const ApprovalState = Schema.Literals(["none", "unapproved", "changed", "trusted"]).annotate({
+  identifier: "MollyExtensions.ApprovalState",
+})
+export type ApprovalState = typeof ApprovalState.Type
+
+export const Approval = Schema.Struct({
+  /** `none` when the project defines no MCP server. */
+  state: ApprovalState,
+  /** SHA-256 of the project's server definitions as read. `approveProject` must send it back. */
+  hash: Schema.optionalKey(Schema.String),
+  /** The project's config files that define servers, home as `~`. */
+  files: Schema.Array(Schema.String),
+}).annotate({ identifier: "MollyExtensions.Approval" })
+export type Approval = typeof Approval.Type
+
+export const PluginRow = Schema.Struct({
+  id: Schema.String,
+  source: Schema.Literals(["builtin", "package", "local", "sdk"]),
+  /** The package name or the path, when the plugin has one. */
+  target: Schema.optionalKey(Schema.String),
+  state: Schema.Literals(["active", "failed", "off"]),
+  error: Schema.optionalKey(Schema.String),
+  /** Built-in plugins that enforce safety (the sandbox, policy) cannot be switched off. */
+  locked: Schema.Boolean,
+}).annotate({ identifier: "MollyExtensions.PluginRow" })
+export type PluginRow = typeof PluginRow.Type
+
+export const SkillScope = Schema.Literals(["global", "project", "builtin", "remote"]).annotate({
+  identifier: "MollyExtensions.SkillScope",
+})
+export type SkillScope = typeof SkillScope.Type
+
+export const SkillRow = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  description: Schema.optionalKey(Schema.String),
+  scope: SkillScope,
+  /** `SKILL.md`, home as `~`; a built-in or remote skill has a `skill://` address instead. */
+  path: Schema.String,
+  /** The file the editor opens; absent for a skill that is not a file on this machine. */
+  file: Schema.optionalKey(Schema.String),
+  enabled: Schema.Boolean,
+  /** False when another skill with the same id is loaded instead of this one. */
+  wins: Schema.Boolean,
+  /** The path of the skill that wins over this one. */
+  shadowedBy: Schema.optionalKey(Schema.String),
+}).annotate({ identifier: "MollyExtensions.SkillRow" })
+export type SkillRow = typeof SkillRow.Type
+
+export const Overview = Schema.Struct({
+  /** The project the call is for. */
+  directory: Schema.String,
+  mcp: Schema.Array(McpRow),
+  approval: Approval,
+  /** Plugins switched off in Settings; they stay off after a restart and are listed here because the server's own list omits them. */
+  pluginsOff: Schema.Array(Schema.String),
+  /** Plugin ids that cannot be switched off. */
+  pluginsLocked: Schema.Array(Schema.String),
+  skills: Schema.Array(SkillRow),
+  /** The absolute `$MOLLY_HOME` on the server, so a local window can open files the page names. */
+  home: Schema.String,
+}).annotate({ identifier: "MollyExtensions.Overview" })
+export type Overview = typeof Overview.Type
+
+/** A server the user adds: a command to run, or a URL. Header and environment values are written, never read back. */
+export const McpInput = Schema.Union([
+  Schema.Struct({
+    type: Schema.Literal("stdio"),
+    command: Schema.String,
+    args: Schema.Array(Schema.String),
+    env: Schema.Record(Schema.String, Schema.String),
+  }),
+  Schema.Struct({
+    type: Schema.Literal("http"),
+    url: Schema.String,
+    headers: Schema.Record(Schema.String, Schema.String),
+  }),
+]).annotate({ identifier: "MollyExtensions.McpInput" })
+export type McpInput = typeof McpInput.Type
+
+const Empty = Schema.Struct({})
+const invalid = { invalid: Schema.toStandardSchemaV1(Schema.Struct({ reason: Schema.String })) }
+
+export const Definition = Rpc.define({
+  id: "molly.extensions",
+  methods: {
+    /** Everything the page shows, for the project of the call's location. */
+    overview: {
+      input: Schema.toStandardSchemaV1(Empty),
+      output: Schema.toStandardSchemaV1(Overview),
+    },
+    /** Adds or replaces one of the user's own servers (`$MOLLY_HOME/mcp/servers.json`) and connects it. */
+    mcpSave: {
+      input: Schema.toStandardSchemaV1(Schema.Struct({ name: Schema.String, server: McpInput })),
+      output: Schema.toStandardSchemaV1(Overview),
+      errors: invalid,
+    },
+    /** Removes one of the user's own servers. A server from a config file is not removed here. */
+    mcpRemove: {
+      input: Schema.toStandardSchemaV1(Schema.Struct({ name: Schema.String })),
+      output: Schema.toStandardSchemaV1(Overview),
+      errors: invalid,
+    },
+    /** Switches a server on or off, kept across restarts, for any server by name. */
+    mcpSetEnabled: {
+      input: Schema.toStandardSchemaV1(Schema.Struct({ name: Schema.String, enabled: Schema.Boolean })),
+      output: Schema.toStandardSchemaV1(Overview),
+      errors: invalid,
+    },
+    /** Disconnects a server and connects it again. */
+    mcpRestart: {
+      input: Schema.toStandardSchemaV1(Schema.Struct({ name: Schema.String })),
+      output: Schema.toStandardSchemaV1(Overview),
+      errors: invalid,
+    },
+    /**
+     * Approves the project's MCP servers as the page showed them. `stale` when the files changed since: nothing is
+     * written then. The only way to approve; there is no command and no agent tool for it.
+     */
+    approveProject: {
+      input: Schema.toStandardSchemaV1(Schema.Struct({ hash: Schema.String })),
+      output: Schema.toStandardSchemaV1(Overview),
+      errors: {
+        stale: Schema.toStandardSchemaV1(Schema.Struct({})),
+        missing: Schema.toStandardSchemaV1(Schema.Struct({})),
+      },
+    },
+    /** Switches a plugin on or off. It applies when the server starts next. */
+    pluginSetEnabled: {
+      input: Schema.toStandardSchemaV1(Schema.Struct({ id: Schema.String, enabled: Schema.Boolean })),
+      output: Schema.toStandardSchemaV1(Overview),
+      errors: invalid,
+    },
+    /** Switches a skill on or off. It applies at once: an off skill is not listed to any agent. */
+    skillSetEnabled: {
+      input: Schema.toStandardSchemaV1(Schema.Struct({ id: Schema.String, enabled: Schema.Boolean })),
+      output: Schema.toStandardSchemaV1(Overview),
+      errors: invalid,
+    },
+  },
+  events: {},
+})
