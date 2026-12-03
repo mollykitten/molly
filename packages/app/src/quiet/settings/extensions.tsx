@@ -343,6 +343,7 @@ function sourceLabel(line: McpLine, t: ReturnType<typeof useLanguage>["t"]) {
 
 function targetLabel(line: McpLine, t: ReturnType<typeof useLanguage>["t"]) {
   if (line.transport === "stdio") return t("quiet.extensions.mcp.command")
+
   if (line.transport === "http") return t("quiet.extensions.mcp.address")
 
   return t("quiet.extensions.mcp.unknownTarget")

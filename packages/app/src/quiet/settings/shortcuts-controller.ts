@@ -163,7 +163,7 @@ const RESERVED: readonly { readonly keybind: string; readonly title: Parameters<
 export function reservedFor(chord: readonly string[], t: ReturnType<typeof useLanguage>["t"]) {
   if (chord.length !== 1) return []
 
-  return RESERVED.filter((item) => (!item.mac || IS_MAC) && signature(item.keybind) === chord[0]).map((item) => t(item.title))
+  return RESERVED.flatMap((item) => ((!item.mac || IS_MAC) && signature(item.keybind) === chord[0] ? [t(item.title)] : []))
 }
 
 // Two chords clash when one starts the other: the shorter one would run before the longer could finish.
