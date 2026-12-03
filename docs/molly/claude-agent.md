@@ -111,20 +111,25 @@ provider's own storage.
 Unit tests (packages/core): `bun run test test/plugin/provider/claude-agent test/plugin/molly/prompt.test.ts`.
 Typecheck: `bun typecheck` in `packages/core` and `packages/app`.
 
-Live run, 2026-12-03, from source on the maintainer's own signed-in `claude` (2.1.334), in private data directories.
-It ran on an earlier variant of this change that appended the whole `base.md` instead of the overlay; the overlay
-variant has had no live run yet.
+Live runs, 2026-12-03, from source on the maintainer's own signed-in `claude` (2.1.334), in private data directories,
+each approved in chat. The first ran on an earlier variant that appended the whole `base.md`; the second on the overlay
+variant described above.
 
 1. `opencode auth login claude-agent --method claude-login` only recorded the choice. No token was asked for or shown.
 2. With a server running, the provider listed 13 models from the real login (`claude-agent/haiku`, `sonnet`, `opus`,
    `fable` and dated ids).
-3. One prompt, "Reply with exactly the word OK and nothing else.", on `claude-agent/haiku` answered `OK`, with cost 0
-   (the subscription pays) and 2 input, 4 output tokens, 64,564 cache-write tokens.
+3. One prompt each, "Reply with exactly the word OK and nothing else.", on `claude-agent/haiku`. Both answered `OK`
+   with cost 0 (the subscription pays) and 2 input, 4 output tokens:
+
+   | Variant | Cache write | Cache read |
+   |---|---|---|
+   | whole `base.md` appended | 64,564 | 0 |
+   | `claude-agent.md` overlay | 50,432 | 5,749 |
 
 The cache write is the whole first request: Claude Code's own prompt, Molly's text, the instructions and the `opencode`
 MCP tool list. It is paid once per chat and then read from the cache, but it is large, so expect a short chat on the
-subscription to use more of the plan than the visible text suggests. With the overlay it is smaller than in that run by
-about 7k tokens (estimated from the file sizes, not measured).
+subscription to use more of the plan than the visible text suggests. The overlay saved roughly 8k tokens on the first
+request. The run does not show the model's behavior beyond answering; the overlay's effect on style is not measured.
 
 Not run: the packaged desktop app and a screenshot of the session view. A live run needs the user's approval each time,
 because it spends subscription usage.
