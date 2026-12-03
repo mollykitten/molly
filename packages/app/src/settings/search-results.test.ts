@@ -146,7 +146,7 @@ describe("settings search ranking", () => {
   })
 
   test("supports synonyms and fuzzy title matches while rejecting unrelated queries", () => {
-    expect(rankSettings("dark mode", index())[0].view.target).toBe("settings-color-scheme")
+    expect(rankSettings("interface typeface", index())[0].view.target).toBe("settings-ui-font")
     expect(rankSettings("termfont", index())[0].title).toBe("Terminal Font")
     expect(rankSettings("  ", index())).toEqual([])
     expect(rankSettings("zzzzzzzzz", index())).toEqual([])

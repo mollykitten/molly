@@ -243,13 +243,6 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
   },
   {
     tab: "appearance",
-    label: "settings.general.row.colorScheme.title",
-    target: "settings-color-scheme",
-    keywords: "dark mode light mode system",
-  },
-  { tab: "appearance", label: "settings.general.row.theme.title", target: "settings-theme" },
-  {
-    tab: "appearance",
     label: "settings.general.row.uiFont.title",
     target: "settings-ui-font",
     keywords: "interface typeface",
