@@ -147,24 +147,41 @@ To hand Molly to other people it goes out as a signed, notarized DMG, built by G
 
 Everything below needs your Apple ID and your hands. Nobody else should handle the certificate, its password or the API key, and none of it goes into chat, an issue, a commit or a command line (a secret typed as an argument stays in your shell history). `gh secret set NAME` without `--body` asks for the value and hides it, or reads it from stdin.
 
-1. **Enroll in the Apple Developer Program** at <https://developer.apple.com/programs/enroll/> (an individual account is enough; it costs a yearly fee and the Apple ID needs two-factor authentication). Notarization and Developer ID certificates are not available without it.
+1. **Apple Developer Program.** Your membership is what makes the rest possible (<https://developer.apple.com/programs/>); Developer ID certificates and notarization need it.
 2. **Create a "Developer ID Application" certificate.** In Xcode: Settings, Accounts, your team, Manage Certificates, `+`, Developer ID Application. (Without Xcode: <https://developer.apple.com/account/resources/certificates> with a certificate signing request from Keychain Access. Only the Account Holder can create this type.) The certificate and its private key now sit in your login keychain.
 3. **Export it as a .p12.** Keychain Access, My Certificates, right-click "Developer ID Application: ...", Export, format `.p12`, with a password you choose. Export the certificate together with its key, not the certificate alone.
 4. **Create an App Store Connect API key** for notarization: <https://appstoreconnect.apple.com/access/integrations/api>, Team Keys, `+`, access "Developer". Download `AuthKey_<KEYID>.p8` (Apple lets you download it once) and note the Key ID and the Issuer ID shown on that page.
-5. **Add the five secrets** to the repository, each typed by you in a terminal:
+5. **Create the protected environment `molly-release`, with yourself as the required reviewer.** The signing secrets live in it, so only a run that you approved can read them. In the browser: <https://github.com/mollykitten/molly/settings/environments>, New environment, name `molly-release`, tick Required reviewers and add yourself, and under Deployment branches and tags choose Selected branches and tags with the branches `molly-base` and `dev` and the tag pattern `molly-v*`. Or in a terminal (you run it; it needs no secrets):
 
 ```bash
-gh secret set MOLLY_MAC_CERT_P12_BASE64 --repo mollykitten/molly < <(base64 -i ~/path/to/molly-developer-id.p12)
-gh secret set MOLLY_MAC_CERT_PASSWORD --repo mollykitten/molly
-gh secret set MOLLY_ASC_KEY_P8_BASE64 --repo mollykitten/molly < <(base64 -i ~/path/to/AuthKey_KEYID.p8)
-gh secret set MOLLY_ASC_KEY_ID --repo mollykitten/molly
-gh secret set MOLLY_ASC_ISSUER_ID --repo mollykitten/molly
+gh api --method PUT repos/mollykitten/molly/environments/molly-release --input - <<EOF
+{"reviewers":[{"type":"User","id":$(gh api user --jq .id)}],"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}
+EOF
+gh api --method POST repos/mollykitten/molly/environments/molly-release/deployment-branches-policies -f name=molly-base -f type=branch
+gh api --method POST repos/mollykitten/molly/environments/molly-release/deployment-branches-policies -f name=dev -f type=branch
+gh api --method POST repos/mollykitten/molly/environments/molly-release/deployment-branches-policies -f name='molly-v*' -f type=tag
 ```
 
-6. Keep the `.p12` and the `.p8` in your password manager, and delete the loose files from Downloads. The `.p8` cannot be downloaded again; the certificate can be exported again from the keychain.
-7. **For the local script**, store the same API key in your keychain once: `xcrun notarytool store-credentials molly-notary --key ~/path/to/AuthKey_KEYID.p8 --key-id <KEYID> --issuer <ISSUER-ID>`. Then `export MOLLY_NOTARY_PROFILE=molly-notary` when you run the script.
+   Required reviewers on a private repository need a paid GitHub plan. If GitHub answers that with an error, create the environment without reviewers (still the place for the secrets, and the branch rules still apply); the workflow's own guard keeps manual runs on `dev` and `molly-base` either way.
+6. **Add the five secrets to that environment**, each typed by you in a terminal:
 
-With all five secrets the workflow signs and notarizes. With none it builds an **unsigned** DMG and says so (the file is named `Molly-<version>-arm64-unsigned.dmg`, the job summary and the release notes say "unsigned"). With only some of them it fails at the first step and names the missing ones, rather than quietly shipping something unsigned.
+```bash
+gh secret set MOLLY_MAC_CERT_P12_BASE64 --env molly-release --repo mollykitten/molly < <(base64 -i ~/path/to/molly-developer-id.p12)
+gh secret set MOLLY_MAC_CERT_PASSWORD --env molly-release --repo mollykitten/molly
+gh secret set MOLLY_ASC_KEY_P8_BASE64 --env molly-release --repo mollykitten/molly < <(base64 -i ~/path/to/AuthKey_KEYID.p8)
+gh secret set MOLLY_ASC_KEY_ID --env molly-release --repo mollykitten/molly
+gh secret set MOLLY_ASC_ISSUER_ID --env molly-release --repo mollykitten/molly
+```
+
+7. Keep the `.p12` and the `.p8` in your password manager, and delete the loose files from Downloads. The `.p8` cannot be downloaded again; the certificate can be exported again from the keychain.
+8. **For the local script**, store the same API key in your keychain once: `xcrun notarytool store-credentials molly-notary --key ~/path/to/AuthKey_KEYID.p8 --key-id <KEYID> --issuer <ISSUER-ID>`. Then `export MOLLY_NOTARY_PROFILE=molly-notary` when you run the script.
+
+How the workflow treats the secrets:
+
+- A **tag run must sign**. With none of the five secrets it fails at the first step, so a forgotten secret cannot ship an unsigned release.
+- A **manual run** with none builds an **unsigned** DMG and says so (the file is named `Molly-<version>-arm64-unsigned.dmg`, the job summary, a notice and the release notes say "unsigned"). That is the only way to get an unsigned DMG from Actions.
+- With only some of the five, any run fails and names the missing ones.
+- The job runs in `molly-release`, so with a required reviewer every run, signed or not, waits for your approval first.
 
 ### Cutting a release
 
@@ -174,19 +191,19 @@ git tag molly-v0.1.0 && git push origin molly-v0.1.0
 
 The tag starts the workflow, which builds, signs, notarizes, checks and drafts the release `molly-v0.1.0` with the DMG, its `.sha256` and the notes from the template. Look at the draft, then publish it on GitHub. Re-running a tag run replaces the files of that draft; a published release is never touched. A version with a dash (`0.2.0-rc.1`) is marked a pre-release.
 
-A manual run (Actions, molly-release, Run workflow) builds any version without a tag (default `0.0.0-ci.<run number>`) and uploads the DMG as a 14-day artifact; tick "draft release" to draft one too. GitHub only offers manual runs for a workflow file that exists on the default branch (`dev`); a tag run uses the file at the tag.
+A manual run (Actions, molly-release, Run workflow) builds any version without a tag (default `0.0.0-ci.<run number>`) and uploads the DMG as a 14-day artifact; tick "draft release" to draft one too. Manual runs are accepted only on `dev` or `molly-base`, and GitHub only offers them for a workflow file that exists on the default branch (`dev`); a tag run uses the file at the tag. On a re-run of a draft, files of the other kind (`-unsigned` or not) are removed, so a draft never holds both.
 
 ### What the build does, and what stops it
 
 1. `bun install` for darwin arm64, then the CLI (`OPENCODE_CHANNEL=latest`, `--single`) and the desktop build and pack, as in "Build" below. The pack output is the unsigned `.app`.
-2. **Signed path:** every nested Mach-O file and bundle is signed deepest first with the hardened runtime and a secure timestamp (`opencode-cli` with its own entitlements), then the app.
-3. The DMG is laid out by `dmgbuild` (pinned in `requirements.txt`, in a virtualenv) with the Molly icon as the volume icon and a background in the Quiet look. It writes the Finder layout itself, so it needs no Finder session.
-4. **Signed path:** the DMG is signed and submitted to `notarytool` (one submission covers the app inside), then stapled. If Apple does not answer `Accepted`, the script prints Apple's log and fails.
+2. **Signed path:** every nested Mach-O file and bundle is signed deepest first with the hardened runtime and a secure timestamp (`opencode-cli` with its own entitlements), then the app. The app is zipped, notarized on its own and stapled.
+3. The DMG is laid out by `dmgbuild` (pinned with hashes in `requirements.txt`, installed with `pip --require-hashes` into a virtualenv) with the Molly icon as the volume icon and a background in the Quiet look. It writes the Finder layout itself, so it needs no Finder session.
+4. **Signed path:** the DMG is signed, notarized in a second submission and stapled. If Apple does not answer `Accepted` for either one, the script prints Apple's log and fails.
 5. Gates, each one fails the job: `codesign --verify --deep --strict` of the app (signed path: with the hardened-runtime flag and a Developer ID authority), `stapler validate` and `spctl --assess` of the DMG and of the app inside it, and for both paths: the app in the mounted DMG has bundle id `ai.molly.desktop`, the requested version and no `app-update.yml`.
 6. A **launch check** starts the finished app in a throwaway home (`script/molly-smoke-launch.sh`) and waits for its bundled server to register. A hardened build that lacks an entitlement dies here, not on a stranger's Mac.
 7. The SHA-256 is computed last (stapling changes the file) and written next to the DMG. The job summary and a notice annotation say "signed" or "unsigned".
 
-The app itself is not stapled, only the DMG. An app dragged out of the DMG passes Gatekeeper by the notarization ticket Apple holds for it, which macOS looks up online the first time; offline, the very first launch of a copy can be refused.
+Both the app and the DMG carry their own ticket, so a copy of the app dragged out of the DMG opens offline too.
 
 ### Entitlements
 
@@ -216,9 +233,13 @@ What is **not** verified yet: the unsigned path ships the pack output as it is (
 
 ### Security notes
 
-- The workflow runs on tags and manual runs only, never on pull requests, and only people with write access can start either.
-- The build steps (`bun install`, `bun run build`, `bun run pack`) run repository code and get **no** secrets. The certificate and the API key are given only to the steps that import the certificate and sign and notarize. One job does both, unlike upstream's, which splits them; the price is that a compromised dependency could in theory tamper with the runner between the steps. For stronger isolation, put the signing secrets in an environment with required reviewers and add `environment:` to the job.
-- The certificate goes into a temporary keychain that holds only that identity, with a random password, and is deleted in a step that runs even when the build fails. The `.p12` and the API key file are deleted as soon as they have been used.
+- The workflow runs on tags and manual runs only, never on pull requests, and only people with write access can start either. Manual runs are limited to `dev` and `molly-base`; the environment's branch and tag rules repeat that where GitHub enforces it.
+- The secrets belong to the protected environment `molly-release`: a run reads them only after you approved it (when the plan allows required reviewers), and only from a branch or tag the environment accepts.
+- The build steps (`bun install`, `bun run build`, `bun run pack`) run repository code and get **no** secrets, and the certificate is imported **after** them, so none of that code runs while the Developer ID key sits in an unlocked keychain. The API key is passed only to the Package step. One job does everything, unlike upstream's, which splits build and signing; the price is that a compromised dependency could in theory tamper with the runner between the steps. A second job on a second macOS runner would close that, at twice the minutes and a 760 MB artifact transfer.
+- The script drops the three App Store Connect variables from its environment as soon as the notarytool arguments exist, so `dmgbuild` and the launched app never see them. The key file itself stays until the script exits, then is deleted.
+- `dmgbuild` and its two dependencies are installed with `--require-hashes` from `script/molly-release/requirements.txt`.
+- The certificate's password is never on a command line: `security import` can only take a password as an argument, so the `.p12` is first re-exported with `openssl` (which reads the real password from the environment) under a random one-time password, and only that one-time password appears in an argument. Because `/usr/bin/openssl` is LibreSSL, the file imports cleanly.
+- The certificate goes into a temporary keychain that holds only that identity, with a random password, and is deleted in a step that runs even when the build fails. The `.p12` and the API key file are deleted as soon as they have been used. A self-hosted runner also clears a keychain that a killed earlier run left in the search list, at the start of the job.
 - Releases are drafts. The workflow cannot publish one.
 - Upstream's other workflows (`release.yml` with its six-hourly schedule, the deploy and triage workflows) are still in `.github/workflows` and still active in this repository; they are not part of this setup.
 

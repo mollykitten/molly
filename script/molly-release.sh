@@ -189,7 +189,7 @@ make_dmg() {
     log "installing dmgbuild into $venv"
     rm -rf "$venv"
     python3 -m venv "$venv"
-    "$venv/bin/pip" install --quiet --disable-pip-version-check -r "$res/requirements.txt"
+    "$venv/bin/pip" install --quiet --disable-pip-version-check --require-hashes -r "$res/requirements.txt"
     echo "$stamp" > "$venv/.stamp"
   fi
 
@@ -214,7 +214,8 @@ with_mounted_dmg() {
   return "$status"
 }
 
-# Gate: the app in the DMG is Molly of the requested version. Signed builds also pass Gatekeeper.
+# Gate: the app in the DMG is Molly of the requested version. Signed builds also carry their own ticket and pass
+# Gatekeeper.
 check_app_in_dmg() {
   local app="$1" id ver
   [ -d "$app" ] || die "no Molly.app in $dmg"
@@ -225,7 +226,7 @@ check_app_in_dmg() {
   [ ! -e "$app/Contents/Resources/app-update.yml" ] || die "app-update.yml is in the app; Molly has no update feed"
   log "the app in the DMG is $id $ver"
   codesign --verify --deep --strict "$app" || die "the app's signature is broken after packing"
-  [ "$signed" = 0 ] || { verify_signed_app "$app"; spctl --assess --type execute --verbose=2 "$app"; }
+  [ "$signed" = 0 ] || { verify_signed_app "$app"; xcrun stapler validate "$app"; spctl --assess --type execute --verbose=2 "$app"; }
 }
 
 # Starts the app from a copy of the DMG's contents, as a user would, and waits for its server to register.
@@ -261,6 +262,9 @@ launch_app_check() {
 package() {
   [ -f "$tarball" ] || die "no $tarball; run the build stage first"
   [ "$signed" = 0 ] || signing_setup
+  # The notary arguments are built (the key file stays until the exit trap removes it). Nothing after this point,
+  # neither dmgbuild nor the launched app, gets the API key from the environment.
+  unset MOLLY_ASC_KEY_P8_BASE64 MOLLY_ASC_KEY_ID MOLLY_ASC_ISSUER_ID
 
   rm -rf "$work"
   mkdir -p "$work/app"
@@ -271,13 +275,17 @@ package() {
   if [ "$signed" = 1 ]; then
     sign_app "$app"
     verify_signed_app "$app"
+    # The app gets its own ticket first, so a copy dragged out of the DMG passes Gatekeeper offline too.
+    ditto -c -k --keepParent "$app" "$work/Molly-app.zip"
+    notarize "$work/Molly-app.zip"
+    xcrun stapler staple "$app"
+    xcrun stapler validate "$app"
   fi
 
   make_dmg "$app"
 
   if [ "$signed" = 1 ]; then
     codesign --force --timestamp --sign "$identity" ${keychain:+--keychain "$keychain"} "$dmg"
-    # One submission covers the app inside as well.
     notarize "$dmg"
     xcrun stapler staple "$dmg"
     xcrun stapler validate "$dmg"

@@ -9,9 +9,14 @@ run-name: "molly release ${{ inputs.version || github.ref_name }}"
 # script/molly-release.sh, the same script you run on your own Mac when Actions minutes run out.
 #
 # Triggers: a tag `molly-v<version>` (a draft release with the DMG), or a manual run (a version and whether to draft
-# a release are inputs). A manual run needs this file on the default branch; a tag run uses the file at the tag.
+# a release are inputs). A manual run needs this file on the default branch and is only accepted on the default branch
+# or molly-base; a tag run uses the file at the tag. A TAG RUN MUST SIGN: with no secrets it fails. An unsigned DMG
+# comes only from a manual run.
 #
-# Secrets (all five, or none; none builds unsigned, some fails loudly):
+# The job runs in the protected GitHub environment `molly-release`, which holds the secrets and, once you configured it,
+# waits for your approval (docs/molly/release.md).
+#
+# Secrets (all five, or none; none builds unsigned on a manual run and fails on a tag run, some fails loudly):
 #   MOLLY_MAC_CERT_P12_BASE64, MOLLY_MAC_CERT_PASSWORD   Developer ID Application certificate and its .p12 password
 #   MOLLY_ASC_KEY_P8_BASE64, MOLLY_ASC_KEY_ID, MOLLY_ASC_ISSUER_ID   App Store Connect API key, for notarytool
 # Secrets reach only the steps that need them; the build steps run without any. This workflow runs on tags and on manual
@@ -53,6 +58,9 @@ defaults:
 
 jobs:
   build:
+    # Tags, and manual runs on the default branch or molly-base. Any other branch never reaches the secrets.
+    if: ${{ github.ref_type == 'tag' || github.ref_name == 'molly-base' || github.ref_name == github.event.repository.default_branch }}
+    environment: molly-release
     runs-on: ${{ fromJSON(inputs.runner || vars.MOLLY_RUNNER || '"macos-26"') }}
     timeout-minutes: 75
     outputs:
@@ -61,6 +69,14 @@ jobs:
     steps:
       - name: Check out
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      # A killed run on a self-hosted runner can leave its keychain in the user's search list.
+      - name: Remove a stale signing keychain
+        if: runner.environment == 'self-hosted'
+        run: |
+          { security list-keychains -d user | sed 's/^ *"//; s/"$//' | grep -v 'molly-signing' || true; } | tr '\n' '\0' |
+            xargs -0 security list-keychains -d user -s
+          rm -f "$RUNNER_TEMP"/molly-signing*
 
       - name: Version
         id: version
@@ -90,6 +106,7 @@ jobs:
           MOLLY_ASC_KEY_P8_BASE64: ${{ secrets.MOLLY_ASC_KEY_P8_BASE64 }}
           MOLLY_ASC_KEY_ID: ${{ secrets.MOLLY_ASC_KEY_ID }}
           MOLLY_ASC_ISSUER_ID: ${{ secrets.MOLLY_ASC_ISSUER_ID }}
+          REQUIRE_SIGNED: ${{ github.ref_type == 'tag' }}
         run: |
           present=() missing=()
           for name in MOLLY_MAC_CERT_P12_BASE64 MOLLY_MAC_CERT_PASSWORD MOLLY_ASC_KEY_P8_BASE64 MOLLY_ASC_KEY_ID MOLLY_ASC_ISSUER_ID; do
@@ -97,6 +114,9 @@ jobs:
           done
           if [ "${#missing[@]}" = 0 ]; then
             echo "signed=true" >> "$GITHUB_OUTPUT"
+          elif [ "${#present[@]}" = 0 ] && [ "$REQUIRE_SIGNED" = true ]; then
+            echo "::error::A release tag must be signed, and none of the signing secrets are set in the molly-release environment (docs/molly/release.md). For an unsigned DMG, start a manual run."
+            exit 1
           elif [ "${#present[@]}" = 0 ]; then
             echo "signed=false" >> "$GITHUB_OUTPUT"
             echo "::notice title=No signing secrets::Building an unsigned DMG."
@@ -110,8 +130,22 @@ jobs:
         with:
           install-flags: --os=darwin --cpu=arm64
 
-      # A temporary keychain in RUNNER_TEMP that holds only this certificate. The step after the build deletes it and
-      # puts the user's keychain search list back, which matters when the runner is somebody's own Mac.
+      # No secrets in this step: it runs the repository's build code.
+      - name: Build
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: script/molly-release.sh build --version "$VERSION" --skip-install
+
+      # Placed after Build on purpose: no repository code (bun install, build, pack) runs while the Developer ID key is
+      # in an unlocked keychain. A temporary keychain in RUNNER_TEMP holds only this certificate. The step after Package
+      # deletes it and puts the user's keychain search list back, which matters when the runner is somebody's own Mac.
+      #
+      # `security import -P` takes the password on its command line, where any process on the machine can read it. So
+      # the .p12 is re-exported with openssl, which reads the real password from the environment, under a random
+      # one-time password that protects a file deleted seconds later; only that one-time password is ever on a command
+      # line. (/usr/bin/openssl is LibreSSL, whose PKCS#12 output macOS accepts; a Homebrew OpenSSL 3 file would not
+      # import.)
       - name: Import signing certificate
         if: steps.signing.outputs.signed == 'true'
         env:
@@ -121,14 +155,20 @@ jobs:
           umask 077
           keychain="$RUNNER_TEMP/molly-signing.keychain-db"
           p12="$RUNNER_TEMP/molly-signing.p12"
-          trap 'rm -f "$p12"' EXIT
+          inter="$RUNNER_TEMP/molly-signing-inter.pem"
+          clean="$RUNNER_TEMP/molly-signing-clean.p12"
+          trap 'rm -f "$p12" "$inter" "$clean"' EXIT
           security list-keychains -d user | sed 's/^ *"//; s/"$//' > "$RUNNER_TEMP/molly-keychains.txt"
           password="$(openssl rand -base64 32)"
+          one_time="$(openssl rand -base64 32)"
+          export ONE_TIME_PASSWORD="$one_time"
           printf '%s' "$MOLLY_MAC_CERT_P12_BASE64" | base64 --decode > "$p12"
+          /usr/bin/openssl pkcs12 -in "$p12" -passin env:MOLLY_MAC_CERT_PASSWORD -passout env:ONE_TIME_PASSWORD -out "$inter"
+          /usr/bin/openssl pkcs12 -export -in "$inter" -passin env:ONE_TIME_PASSWORD -passout env:ONE_TIME_PASSWORD -out "$clean"
           security create-keychain -p "$password" "$keychain"
           security set-keychain-settings -lut 21600 "$keychain"
           security unlock-keychain -p "$password" "$keychain"
-          security import "$p12" -k "$keychain" -P "$MOLLY_MAC_CERT_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
+          security import "$clean" -k "$keychain" -P "$one_time" -T /usr/bin/codesign -T /usr/bin/security
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" > /dev/null
           { echo "$keychain"; cat "$RUNNER_TEMP/molly-keychains.txt"; } | tr '\n' '\0' | xargs -0 security list-keychains -d user -s
           if ! security find-identity -v -p codesigning "$keychain" | grep -q 'Developer ID Application:'; then
@@ -136,13 +176,6 @@ jobs:
             exit 1
           fi
           echo "MOLLY_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
-
-      # No secrets in this step: it runs the repository's build code.
-      - name: Build
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-          NODE_OPTIONS: --max-old-space-size=4096
-        run: script/molly-release.sh build --version "$VERSION" --skip-install
 
       - name: Package
         env:
@@ -164,7 +197,7 @@ jobs:
             tr '\n' '\0' < "$RUNNER_TEMP/molly-keychains.txt" | xargs -0 security list-keychains -d user -s
           fi
           security delete-keychain "$keychain" 2> /dev/null || true
-          rm -f "$RUNNER_TEMP/molly-keychains.txt" "$RUNNER_TEMP/molly-signing.p12"
+          rm -f "$RUNNER_TEMP"/molly-signing* "$RUNNER_TEMP/molly-keychains.txt"
 
       - name: Result
         id: result
@@ -232,6 +265,12 @@ jobs:
           [[ "$VERSION" == *-* ]] && flags+=(--prerelease)
           if gh release view "$tag" > /dev/null 2>&1; then
             [ "$(gh release view "$tag" --json isDraft --jq .isDraft)" = true ] || { echo "::error::$tag is already published; not touching it"; exit 1; }
+            # A re-run may be signed where the first was not, or the other way round: the file name differs by the
+            # "-unsigned" suffix, and the old pair must not stay next to the new one.
+            gh release view "$tag" --json assets --jq '.assets[].name' |
+              { grep -E "^Molly-${VERSION//./\\.}-" || true; } |
+              { grep -v -x -e "$dmg" -e "$dmg.sha256" || true; } |
+              while IFS= read -r old; do gh release delete-asset "$tag" "$old" --yes; done
             gh release upload "$tag" "dmg/$dmg" "dmg/$dmg.sha256" --clobber
             gh release edit "$tag" --notes-file notes.md --title "Molly $VERSION"
           else
