@@ -5,7 +5,7 @@ Screens 08 (Kanban) and 14 (Automations and inbox) of the Quiet mockups, on real
 ## Opening them
 
 - **Board.** The Chat/Kanban segment of the session header switches the window to the board. The page stays mounted underneath, so Chat returns to it as it was. Opening a card's session, or any other navigation, leaves the board. The board has no navigation of its own (as in 08).
-- **Automations and inbox.** `/automations` renders the Quiet screen inside the Quiet shell; every other theme keeps upstream's screen. The rail of the focus screen (07) and of this screen has five buttons: new session, sessions, memory, inbox, automations. The mockup of 07 predates 14 and shows three; the fidelity fixture of 07 still passes three.
+- **Automations and inbox.** `/automations` is the Quiet screen in every theme and at every width: the shell mounts molly's own chrome for this route unconditionally, and there is no upstream fallback. The rail of the focus screen (07) and of this screen has five buttons: new session, sessions, memory, inbox, automations. The mockup of 07 predates 14 and shows three; the fidelity fixture of 07 still passes three.
 
 ## Columns
 
@@ -46,3 +46,12 @@ Rows come from the engine (`experimental.automation.list`), restyled. Only what 
 - Artboard 08 is set in Geist; the rest of the canvas and the Quiet rules use Inter and JetBrains Mono. The app keeps Inter. Measured: rendering 08 with Inter changes no card or column box (the heading's text width moves by 12px, which is why no key box depends on it).
 - The rail has no unread badge, as in 14; the count is in the inbox heading.
 - The fixtures that the fidelity suite measures hold the artboards' content, including the inbox that shows no waiting items; on real data waiting items come first.
+
+## Upstream UI these screens replace (for the cleanup branch)
+
+Nothing is deleted here. Safe to remove once this and the other Quiet branches have merged, in this order of confidence:
+
+- `packages/app/src/automations/view.tsx`, `automations.css`, `code-block.tsx`, and `UpstreamAutomationsScreen` in `automations/route.tsx` (no longer routed). Keep `model.ts` (the controller the Quiet screen and the board use), `source.ts` and `format.ts`.
+- The upstream chrome behind `/automations`: `Titlebar` and the vertical tabs sidebar are no longer shown on that route (the Quiet shell has been mounted for it unconditionally); `shell/shell.tsx` keeps the titlebar mounted out of sight for its tab state.
+- `packages/app/src/shell/titlebar/inbox.tsx`, `inbox-card.lab.tsx`, `inbox-list.lab.tsx`: the experimental Inbox sidebar. Its job (what waits for you, across sessions) is now the board's Waiting column and the inbox. **Keep** `inbox-model.ts` and its machines (`inbox-*-machine.ts`, `inbox-archive.ts`, `inbox-cutoff.ts`, `inbox-successor.ts`, `inbox-working.ts`): the Quiet navigation and the board read sessions through `createSessionInbox`.
+- The "Automations" utility entry of upstream's home sidebar (`home/projects/view.tsx`, `HomeAutomationsEntry`): its target route is the Quiet screen now, but upstream's home may be replaced by Quiet's, so check before removing.

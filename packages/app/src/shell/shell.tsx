@@ -150,10 +150,14 @@ function MainShell(props: ParentProps) {
 
   // molly: the Quiet shell takes the screens the mockups design; every other route keeps upstream's chrome.
   const quiet = () => {
-    if (!quietTheme()) return false
     const route = layout.route().type
 
-    return route === "home" || route === "draft" || route === "session" || route === "automations"
+    // The automations screen is molly's own in every theme and at every width; the other screens still follow the theme.
+    if (route === "automations") return true
+
+    if (!quietTheme()) return false
+
+    return route === "home" || route === "draft" || route === "session"
   }
 
   createTipToasts()
