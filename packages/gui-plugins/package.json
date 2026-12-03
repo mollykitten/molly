@@ -42,7 +42,6 @@
     "@opencode/util": "workspace:*",
     "@pierre/trees": "1.0.0-beta.6",
     "@solid-primitives/event-listener": "catalog:",
-    "@solid-primitives/media": "catalog:",
     "@solid-primitives/resize-observer": "catalog:",
     "@solid-primitives/scheduled": "1.5.3",
     "@tanstack/solid-query": "5.91.4",
