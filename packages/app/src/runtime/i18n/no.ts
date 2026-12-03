@@ -115,8 +115,6 @@ export const dict = {
   "workspace.delete.location": "Beliggenhet",
   "settings.workspaces.deleteAll.warning":
     "Arbeidsområder med usammenslåtte endringer, tilknyttede økter eller aktive plasseringer beholdes.",
-  "settings.about.writtenByNames": "Skrevet av {{names}}",
-  "settings.about.illustratedByNames": "Illustrert av {{names}}",
   "home.projects.all": "Alle prosjekter",
   "session.timeline.working": "Arbeider",
   "session.websearch.title": "Nettsøk fra tredjepart",
@@ -137,17 +135,6 @@ export const dict = {
   "settings.tab.about": "Om",
   "settings.about.version": "Versjon {{version}}",
   "settings.about.devVersion": "utvikling",
-  "settings.about.license": "Utgitt under MIT-lisensen",
-  "settings.about.otherContributor.one": "{{count}} annen",
-  "settings.about.otherContributor.other": "{{count}} andre",
-  "settings.about.firstPublished": "Først utgitt i Missouri, USA",
-  "settings.about.firstIllustrated": "Først illustrert i London, England",
-  "settings.about.website": "www.opencode.ai",
-  "settings.about.description": "OpenCode, kodeagenten med åpen kildekode",
-  "settings.about.trademark": "OpenCode er et registrert varemerke for Anomaly Innovations, Inc.",
-  "settings.about.typeset": "Satt med Inter og OpenMono",
-  "settings.about.tagline": "KI kan ikke bygge fantastisk programvare uten deg",
-  "settings.about.copyright": "© Anomaly Innovations, Inc.",
   "project.settings.title": "Rediger prosjekt",
   "settings.timeline.title": "Tidslinje",
   "settings.timeline.detail": "Tidslinjedetaljer",
@@ -469,18 +456,7 @@ export const dict = {
   "toast.session.export.failed.title": "Kunne ikke eksportere sesjon",
   "toast.session.export.failed.description": "Det oppstod en feil under eksport av sesjonen",
 
-  "error.page.title": "Noe gikk galt",
   "error.page.description": "Det oppstod en feil under lasting av applikasjonen.",
-  "error.page.details.label": "Feildetaljer",
-  "error.page.action.restart": "Start på nytt",
-  "error.page.action.report": "Rapporter feil",
-  "error.page.action.reported": "Feil rapportert",
-  "error.page.action.checking": "Sjekker…",
-  "error.page.action.checkUpdates": "Se etter oppdateringer",
-  "error.page.action.updateTo": "Oppdater til {{version}}",
-  "error.page.report.prefix": "Vennligst rapporter denne feilen til OpenCode-teamet",
-  "error.page.report.discord": "på Discord",
-  "error.page.version": "Versjon: {{version}}",
 
   "error.dev.rootNotFound":
     "Rotelement ikke funnet. Glemte du å legge det til i index.html? Eller kanskje id-attributtet er feilstavet?",
@@ -749,7 +725,6 @@ export const dict = {
   "session.child.backToParent": "Tilbake til hovedsesjonen.",
 
   "error.page.description.localServerStartup": "Det oppstod en feil under oppstart av den lokale serveren.",
-  "error.page.action.exportLogs": "Eksporter logger",
 
   "home.title": "Hjem",
   "home.projects": "Prosjekter",
@@ -771,8 +746,6 @@ export const dict = {
 
   "session.tab.unknown": "Ukjent sesjon",
   "session.error.notFound": "Denne sesjonen finnes ikke",
-  "session.error.notFound.description": "Denne fanen peker til en sesjon som ikke lenger finnes på denne serveren.",
-  "session.error.notFound.closeTab": "Lukk fane",
   "session.question.minimize": "Minimer spørsmål",
   "session.question.restore": "Gjenopprett spørsmål",
   "session.new.project.new": "Nytt prosjekt",
@@ -864,12 +837,7 @@ export const dict = {
   "toast.session.copyID.failed.description": "Det oppstod en feil under kopiering av sesjons-ID-en",
   "toast.project.copyID.failed.title": "Kunne ikke kopiere prosjekt-ID-en",
   "toast.project.copyID.failed.description": "Det oppstod en feil under kopiering av prosjekt-ID-en",
-  "error.page.title.status": "Serverforespørselen mislyktes",
-  "error.page.description.status": "Serveren returnerte et HTTP {{status}}-svar.",
-  "error.page.action.reload": "Last inn på nytt",
   "session.error.incompatible": "Denne serverversjonen støttes ikke",
-  "session.error.incompatible.description":
-    "{{server}} kjører OpenCode {{version}}, som ikke er kompatibel med denne appen. Oppgrader serveren til OpenCode V2 for å fortsette.",
   "command.session.location.cycle": "Bytt øktplassering",
   "dialog.provider.anthropic.note": "Direkte tilgang til Claude-modeller via API-nøkkel",
   "prompt.toast.uploading.percent": "{{percent}} %",
@@ -1159,12 +1127,7 @@ export const dict = {
   "session.reference.copyTitle": "Kopier økttittel",
   "session.reference.copyTitle.failed": "Kunne ikke kopiere økttittelen",
   "session.error.unreachable": "Kan ikke nå denne serveren",
-  "session.error.unreachable.description":
-    "{{server}} svarer ikke, så denne økten kan ikke lastes inn. Den åpnes automatisk når serveren kan nås igjen.",
   "session.error.signedOut": "Logget av denne serveren",
-  "session.error.signedOut.description":
-    "{{server}} godtar ikke lenger denne appens pålogging. Logg på igjen for å fortsette.",
-  "session.error.signedOut.signIn": "Logg på igjen",
   "session.freeLimit.title": "Gratisgrensen er nådd",
   "session.freeLimit.reset":
     "Gratisforbruket tilbakestilles {{time}}. Koble til en leverandør eller abonner på Go for å fortsette.",

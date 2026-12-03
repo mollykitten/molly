@@ -1,4 +1,5 @@
-import { For, Match, Show, Switch, type JSX } from "solid-js"
+import { createMediaQuery } from "@solid-primitives/media"
+import { createEffect, createSignal, For, Match, on, Show, Switch, type JSX } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import {
   CalendarIcon,
@@ -9,6 +10,7 @@ import {
   InboxIcon,
   InspectorIcon,
   MemoryIcon,
+  MenuIcon,
   PlusIcon,
   ShieldIcon,
 } from "./icons"
@@ -58,16 +60,95 @@ export function QuietShell(props: {
   draggable?: boolean
   children: JSX.Element
 }) {
+  const language = useLanguage()
+
+  // Below 768px the wide navigation and the aside are sheets over the page, opened from the top bar, so nothing in the
+  // window is wider than the window (the main window is at least 420px wide).
+  const compact = createMediaQuery("(max-width: 767px)")
+  const [navOpen, setNavOpen] = createSignal(false)
+  const [asideOpen, setAsideOpen] = createSignal(false)
+  const navSheet = () => compact() && (props.nav.type === "home" || props.nav.type === "groups" || props.nav.type === "settings")
+  // The session's inspector has its own toggle in its top bar; the other pages' aside gets one from the shell.
+  const asideSheet = () => compact() && !!props.aside && props.screen !== "session" && props.screen !== "focus"
+  const closeSheets = () => (setNavOpen(false), setAsideOpen(false))
+
+  let root: HTMLDivElement | undefined
+
+  createEffect(on(compact, (value) => value || closeSheets()))
+
+  // An opened sheet takes focus, so the keyboard starts inside it.
+  createEffect(
+    on(
+      () => [navOpen(), asideOpen()] as const,
+      ([nav, aside]) => {
+        if (!nav && !aside) return
+        queueMicrotask(() =>
+          root?.querySelector<HTMLElement>(nav ? "nav.q-nav a, nav.q-nav button" : ".q-aside-slot a, .q-aside-slot button")?.focus(),
+        )
+      },
+      { defer: true },
+    ),
+  )
+  createEffect(on(() => props.screen, closeSheets, { defer: true }))
+
+  // A choice in the navigation closes it, so the page it leads to is the one in sight.
+  const actions = (): QuietNavActions => {
+    const base = props.actions ?? noNavActions
+
+    return {
+      newSession: () => (setNavOpen(false), base.newSession()),
+      openSession: (key) => (setNavOpen(false), base.openSession(key)),
+      openProject: (key) => (setNavOpen(false), base.openProject(key)),
+      rail: (key) => base.rail(key),
+      settings: (key) => (setNavOpen(false), base.settings(key)),
+    }
+  }
+
   return (
-    <div class="q-root" data-th={props.theme} data-screen={props.screen} data-page={props.page} data-component="quiet-shell" data-quiet="root">
+    <div
+      class="q-root"
+      data-th={props.theme}
+      data-screen={props.screen}
+      data-page={props.page}
+      data-component="quiet-shell"
+      data-quiet="root"
+      data-narrow={compact() ? "" : undefined}
+      data-nav-open={navSheet() && navOpen() ? "" : undefined}
+      data-aside-open={asideSheet() && asideOpen() ? "" : undefined}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || event.defaultPrevented || !(navOpen() || asideOpen())) return
+        closeSheets()
+        // The sheet that held focus is about to be hidden: hand it back to the button that opened it.
+        queueMicrotask(() => root?.querySelector<HTMLElement>('[data-quiet="navToggle"], [data-quiet="asideToggle"]')?.focus())
+      }}
+      ref={root}
+    >
       {props.background}
-      <QuietTopbar model={props.topbar} screen={props.screen} emulateWindow={props.emulateWindow} draggable={props.draggable} />
+      <QuietTopbar
+        model={props.topbar}
+        screen={props.screen}
+        emulateWindow={props.emulateWindow}
+        draggable={props.draggable}
+        sheets={{
+          nav: navSheet() ? { open: navOpen(), toggle: () => (setAsideOpen(false), setNavOpen(!navOpen())) } : undefined,
+          aside: asideSheet() ? { open: asideOpen(), toggle: () => (setNavOpen(false), setAsideOpen(!asideOpen())) } : undefined,
+        }}
+      />
       <div class="q-body">
-        <QuietNavigation nav={props.nav} actions={props.actions ?? noNavActions} screen={props.screen} />
-        <main class="q-main" data-quiet="main" data-split={props.split ? "" : undefined}>
+        <QuietNavigation nav={props.nav} actions={actions()} screen={props.screen} />
+        <main
+          class="q-main"
+          data-quiet="main"
+          data-split={props.split ? "" : undefined}
+          // Behind an open sheet the page is not there to tab into.
+          inert={compact() && (navOpen() || asideOpen()) ? true : undefined}
+        >
           {props.children}
         </main>
-        {props.aside}
+        <Show when={props.aside}>{(aside) => <div class="q-aside-slot">{aside()}</div>}</Show>
+        <Show when={compact() && (navOpen() || asideOpen())}>
+          <button type="button" class="q-scrim" aria-label={language.t("quiet.sheet.close")} onClick={closeSheets} />
+        </Show>
       </div>
     </div>
   )
@@ -86,11 +167,15 @@ function WindowSpace(props: { emulate?: boolean }) {
   )
 }
 
+type Sheet = { open: boolean; toggle: () => void }
+
 function QuietTopbar(props: {
   model: QuietTopbarModel
   screen: QuietScreen
   emulateWindow?: boolean
   draggable?: boolean
+  /** The buttons that open the navigation and the aside as sheets, in a narrow window. */
+  sheets?: { nav?: Sheet; aside?: Sheet }
 }) {
   const language = useLanguage()
 
@@ -102,6 +187,20 @@ function QuietTopbar(props: {
       data-tauri-drag-region={props.draggable ? "" : undefined}
     >
       <WindowSpace emulate={props.emulateWindow} />
+      <Show when={props.sheets?.nav}>
+        {(sheet) => (
+          <button
+            type="button"
+            class="q-icon-button"
+            data-quiet="navToggle"
+            aria-label={language.t(sheet().open ? "quiet.nav.hide" : "quiet.nav.show")}
+            aria-expanded={sheet().open}
+            onClick={() => sheet().toggle()}
+          >
+            <MenuIcon size={18} />
+          </button>
+        )}
+      </Show>
       <Switch>
         <Match when={narrow(props.model, "label")}>
           {(model) => (
@@ -205,6 +304,20 @@ function QuietTopbar(props: {
           }}
         </Match>
       </Switch>
+      <Show when={props.sheets?.aside}>
+        {(sheet) => (
+          <button
+            type="button"
+            class="q-icon-button q-topbar-aside"
+            data-quiet="asideToggle"
+            aria-label={language.t(sheet().open ? "quiet.inspector.close" : "quiet.inspector.open")}
+            aria-expanded={sheet().open}
+            onClick={() => sheet().toggle()}
+          >
+            <InspectorIcon size={18} />
+          </button>
+        )}
+      </Show>
     </header>
   )
 }

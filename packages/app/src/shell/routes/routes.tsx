@@ -1,7 +1,9 @@
-import { Route, useParams } from "@solidjs/router"
+import { Route, useNavigate, useParams } from "@solidjs/router"
 import { createMemo, lazy, Show, Suspense, type ParentProps } from "solid-js"
 import { AutomationSourceProvider } from "@/automations/source"
 import { Home } from "@/home/route"
+import { useLanguage } from "@/runtime/i18n/language"
+import { QuietNotice } from "@/quiet/notice/notice"
 import { ServerProvider } from "@/runtime/server/current"
 import { useGlobal } from "@/runtime/server/runtime"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
@@ -89,7 +91,22 @@ export function AppRoutes() {
       />
       <Route path="/new-session" component={DraftRoute} />
       {Lab && <Route path="/components" component={Lab} />}
+      <Route path="*" component={RouteNotFound} />
     </Route>
+  )
+}
+
+function RouteNotFound() {
+  const language = useLanguage()
+  const navigate = useNavigate()
+
+  return (
+    <QuietNotice
+      state="not-found"
+      title={language.t("quiet.route.notFound.title")}
+      body={language.t("quiet.route.notFound.body")}
+      actions={[{ label: language.t("quiet.route.home"), kind: "primary", onSelect: () => navigate("/") }]}
+    />
   )
 }
 

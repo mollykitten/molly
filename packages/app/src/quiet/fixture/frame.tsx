@@ -36,3 +36,16 @@ export function Frame(props: {
     </div>
   )
 }
+
+/** A full-window host for the Lab with no shell: the Quiet theme on, the page filling a 100vh column (crash screens). */
+export function Bare(props: { children: JSX.Element }) {
+  const theme = useTheme()
+
+  createEffect(() => theme.themeId() !== "quiet" && theme.setTheme("quiet"))
+
+  return (
+    <div style={{ display: "flex", "flex-direction": "column", height: "100vh", width: "100vw", overflow: "hidden" }}>
+      <Show when={theme.themeId() === "quiet"}>{props.children}</Show>
+    </div>
+  )
+}

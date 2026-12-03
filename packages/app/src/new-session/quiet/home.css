@@ -166,3 +166,27 @@
   font-size: 10px;
   color: var(--muted);
 }
+
+/* Narrow windows: a long model name (or "Select model") is cut with an ellipsis instead of scrolling the controls row. */
+@media (max-width: 767px) {
+  .q-root .q-home-composer [data-slot="composer-controls"] > div {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .q-root .q-home-composer [data-slot="composer-controls"] > div > div:last-child {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  .q-root .q-home-composer [data-slot="composer-controls"] button {
+    max-width: 100%;
+  }
+
+  .q-root .q-home-composer [data-slot="composer-controls"] button > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}

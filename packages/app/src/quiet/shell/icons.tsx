@@ -19,6 +19,8 @@ const svg = (props: Props, fallbackWidth: number, children: JSX.Element, extra?:
   </svg>
 )
 
+export const MenuIcon = (props: Props) => svg(props, 1.8, <path d="M4 7h16M4 12h16M4 17h16" />)
+
 export const PlusIcon = (props: Props) => svg(props, 1.8, <path d="M12 5v14M5 12h14" />)
 
 export const AttachIcon = (props: Props) =>

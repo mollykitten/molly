@@ -111,7 +111,8 @@ export const currentRoute = (pathname: string, search: string): LayoutRoute => {
     }
   }
 
-  throw new Error("Unrecognised route!")
+  // An address molly has no screen for: the catch-all route shows a notice inside the home shell.
+  return { type: "home" }
 }
 
 export const useCurrentRoute = () => {

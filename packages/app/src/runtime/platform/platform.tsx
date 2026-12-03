@@ -167,6 +167,9 @@ type PlatformBase = {
   /** Export collected diagnostic logs (desktop only) */
   exportDebugLogs?(): Promise<string>
 
+  /** Clone a git repository into a new folder under `parent`; resolves with the new folder's absolute path (desktop only) */
+  cloneRepository?(input: { url: string; parent: string }): Promise<string>
+
   /** Force focus styles on interactive elements through desktop devtools (desktop only) */
   setForceFocus?(enabled: boolean): Promise<void>
 

@@ -93,9 +93,7 @@ export function TargetSessionRouteContent() {
           <ComposerFocusProvider sessionID={params.id}>
             <Switch>
               <Match when={view().type === "incompatible"}>
-                <SessionStatePanel>
-                  <ServerUnavailablePanel reason="incompatible" onClose={closeTab} />
-                </SessionStatePanel>
+                <ServerUnavailablePanel reason="incompatible" onClose={closeTab} />
               </Match>
               <Match when={preparing()} keyed>
                 {(value) => <PreparingSession sessionID={value.sessionID} pending={value.pending} />}
@@ -109,26 +107,18 @@ export function TargetSessionRouteContent() {
                 </LocationProvider>
               </Match>
               <Match when={view().type === "not-found"}>
-                <SessionStatePanel>
-                  <SessionNotFoundPanel sessionID={params.id} serverKey={server.key} />
-                </SessionStatePanel>
+                <SessionNotFoundPanel sessionID={params.id} serverKey={server.key} />
               </Match>
               <Match when={failure()} keyed>
                 {(value) => (
-                  <SessionStatePanel>
-                    <ErrorPage error={value.error} />
-                  </SessionStatePanel>
+                  <ErrorPage error={value.error} inline />
                 )}
               </Match>
               <Match when={view().type === "signed-out"}>
-                <SessionStatePanel>
-                  <ServerSignedOutPanel conn={server.conn} />
-                </SessionStatePanel>
+                <ServerSignedOutPanel conn={server.conn} />
               </Match>
               <Match when={view().type === "unreachable"}>
-                <SessionStatePanel>
-                  <ServerUnavailablePanel reason="unreachable" onClose={closeTab} />
-                </SessionStatePanel>
+                <ServerUnavailablePanel reason="unreachable" onClose={closeTab} />
               </Match>
               <Match when={view().type === "resolving"}>
                 <PendingSessionState sessionID={params.id} />
@@ -202,9 +192,7 @@ function SessionRouteErrorBoundary(props: ParentProps<{ sessionID?: string; serv
         createEffect(on([() => props.serverKey, () => props.sessionID], reset, { defer: true }))
 
         return (
-          <SessionStatePanel>
-            <SessionErrorFallback error={error} sessionID={props.sessionID} serverKey={props.serverKey} />
-          </SessionStatePanel>
+          <SessionErrorFallback error={error} sessionID={props.sessionID} serverKey={props.serverKey} />
         )
       }}
     >
@@ -291,7 +279,7 @@ function SessionDocumentTitle(props: { title: () => string | undefined }) {
   // Keyed: <Title> reads its text inside a meta effect, which would hit a stale Show accessor once the session is deleted.
   return (
     <Show when={props.title()} keyed>
-      {(value) => <Title>{`${value} · OpenCode`}</Title>}
+      {(value) => <Title>{`${value} · Molly`}</Title>}
     </Show>
   )
 }

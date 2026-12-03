@@ -126,8 +126,6 @@ export const dict = {
     "Esto eliminará permanentemente los espacios de trabajo {{count}} sin sesiones vinculadas.",
   "settings.workspaces.deleteAll.warning":
     "Se conservarán los espacios de trabajo con cambios sin fusionar, sesiones vinculadas o ubicaciones activas.",
-  "settings.about.writtenByNames": "Escrito por {{names}}",
-  "settings.about.illustratedByNames": "Ilustrado por {{names}}",
   "home.projects.all": "Todos los proyectos",
   "session.timeline.working": "Trabajando",
   "session.websearch.title": "Búsqueda web de terceros",
@@ -148,17 +146,6 @@ export const dict = {
   "settings.tab.about": "Acerca de",
   "settings.about.version": "Versión {{version}}",
   "settings.about.devVersion": "desarrollo",
-  "settings.about.license": "Publicado bajo la licencia MIT",
-  "settings.about.otherContributor.one": "{{count}} más",
-  "settings.about.otherContributor.other": "{{count}} más",
-  "settings.about.firstPublished": "Publicado por primera vez en Misuri, EE. UU.",
-  "settings.about.firstIllustrated": "Ilustrado por primera vez en Londres, Inglaterra",
-  "settings.about.website": "www.opencode.ai",
-  "settings.about.description": "OpenCode, el agente de programación de código abierto",
-  "settings.about.trademark": "OpenCode es una marca registrada de Anomaly Innovations, Inc.",
-  "settings.about.typeset": "Compuesto con Inter e OpenMono",
-  "settings.about.tagline": "La IA no puede crear software excelente sin ti",
-  "settings.about.copyright": "© Anomaly Innovations, Inc.",
   "project.settings.title": "Editar proyecto",
   "settings.timeline.title": "Cronología",
   "settings.timeline.detail": "Detalle de la cronología",
@@ -495,20 +482,8 @@ export const dict = {
   "toast.session.export.failed.title": "No se pudo exportar la sesión",
   "toast.session.export.failed.description": "Se produjo un error al exportar la sesión",
 
-  "error.page.title": "Algo salió mal",
   "error.page.description": "Ocurrió un error al cargar la aplicación.",
   "error.page.description.localServerStartup": "Ocurrió un error al iniciar el servidor local.",
-  "error.page.details.label": "Detalles del error",
-  "error.page.action.restart": "Reiniciar",
-  "error.page.action.report": "Informar del error",
-  "error.page.action.reported": "Error notificado",
-  "error.page.action.exportLogs": "Exportar registros",
-  "error.page.action.checking": "Comprobando…",
-  "error.page.action.checkUpdates": "Buscar actualizaciones",
-  "error.page.action.updateTo": "Actualizar a {{version}}",
-  "error.page.report.prefix": "Informa de este error al equipo de OpenCode",
-  "error.page.report.discord": "en Discord",
-  "error.page.version": "Versión: {{version}}",
 
   "error.dev.rootNotFound":
     "Elemento raíz no encontrado. ¿Olvidaste añadirlo a tu index.html? ¿O tal vez el atributo id está mal escrito?",
@@ -565,8 +540,6 @@ export const dict = {
   "session.tab.unknown": "Sesión desconocida",
   "session.panel.reviewAndFiles": "Revisión y archivos",
   "session.error.notFound": "No se encuentra esta sesión",
-  "session.error.notFound.description": "Esta pestaña apunta a una sesión que ya no existe en este servidor.",
-  "session.error.notFound.closeTab": "Cerrar pestaña",
 
   "session.files.selectToOpen": "Selecciona un archivo para abrir",
 
@@ -883,12 +856,7 @@ export const dict = {
   "toast.session.copyID.failed.description": "Ocurrió un error al copiar el ID de la sesión",
   "toast.project.copyID.failed.title": "No se pudo copiar el ID del proyecto",
   "toast.project.copyID.failed.description": "Ocurrió un error al copiar el ID del proyecto",
-  "error.page.title.status": "Error en la solicitud al servidor",
-  "error.page.description.status": "El servidor devolvió una respuesta HTTP {{status}}.",
-  "error.page.action.reload": "Volver a cargar",
   "session.error.incompatible": "Esta versión del servidor no es compatible",
-  "session.error.incompatible.description":
-    "{{server}} ejecuta OpenCode {{version}}, que no es compatible con esta aplicación. Actualiza el servidor a OpenCode V2 para continuar.",
   "session.background.runningCount.many": "{{count}} de elementos en curso en segundo plano",
   "command.session.location.cycle": "Cambiar la ubicación de la sesión",
   "dialog.provider.anthropic.note": "Acceso directo a los modelos Claude mediante una clave de API",
@@ -1189,12 +1157,7 @@ export const dict = {
   "session.reference.copyTitle": "Copiar título de la sesión",
   "session.reference.copyTitle.failed": "No se pudo copiar el título de la sesión",
   "session.error.unreachable": "No se puede acceder a este servidor",
-  "session.error.unreachable.description":
-    "{{server}} no responde, así que esta sesión no se puede cargar. Se abrirá automáticamente cuando el servidor vuelva a estar disponible.",
   "session.error.signedOut": "Sesión cerrada en este servidor",
-  "session.error.signedOut.description":
-    "{{server}} ya no acepta el inicio de sesión de esta aplicación. Vuelve a iniciar sesión para continuar.",
-  "session.error.signedOut.signIn": "Volver a iniciar sesión",
   "session.freeLimit.title": "Límite gratuito alcanzado",
   "session.freeLimit.reset":
     "El uso gratuito se restablece a las {{time}}. Conecta un proveedor o suscríbete a Go para continuar.",

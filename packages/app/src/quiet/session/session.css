@@ -539,3 +539,36 @@
     right: 15px;
   }
 }
+
+/* Narrow windows. The token and cost line leaves the footer row, where it ran over the model name: it sits under the
+ * card, at its right edge, in the room the page's bottom padding leaves. A long model name is cut with an ellipsis
+ * instead of scrolling the row. */
+@media (max-width: 767px) {
+  .q-root .q-counter {
+    top: 100%;
+    bottom: auto;
+    right: 8px;
+    margin-top: 2px;
+  }
+
+  .q-root .q-session-composer [data-slot="composer-controls"] > div {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .q-root .q-session-composer [data-slot="composer-controls"] > div > div:last-child {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  .q-root .q-session-composer [data-slot="composer-controls"] button {
+    max-width: 100%;
+  }
+
+  .q-root .q-session-composer [data-slot="composer-controls"] button > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}

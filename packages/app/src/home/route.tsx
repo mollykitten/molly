@@ -1,15 +1,10 @@
 import { ScrollView } from "@opencode/ui/scroll-view"
 import { createMediaQuery } from "@solid-primitives/media"
-import { useNavigate } from "@solidjs/router"
-import { createMemo, onMount, Show } from "solid-js"
-import { useLayout } from "@/shell/state/layout"
+import { createMemo, Show } from "solid-js"
 import { useSettings } from "@/settings/model"
-import { useProjectNavigation } from "@/shell/project-navigation"
 import { createProviderTip, ProviderTip } from "@/providers/connect/tip"
 import { ServerProvider } from "@/runtime/server/current"
 import { useServers } from "@/runtime/server/registry"
-import { ProjectLanding } from "./projects/landing"
-import { createHomeController } from "./model"
 import { createHomeProjectsController } from "./projects/controller"
 import { HomeUtilityNav } from "./projects/view"
 import { HomeProjects } from "./projects/region"
@@ -17,57 +12,18 @@ import { createHomeScrollController } from "./scroll"
 import { createHomeSessionSearchController } from "./sessions/search"
 import { createHomeSessionsController } from "./sessions/controller"
 import { QuietHomeRedirect } from "@/quiet/adapter/home-redirect"
+import { QuietFirstRun } from "@/quiet/firstrun/first-run"
 import { HomeSessions } from "./sessions/region"
 
 export function Home() {
   const settings = useSettings()
 
-  const projectNavigation = useProjectNavigation()
-
-  // molly: the app starts on a new session (QuietHomeRedirect). Upstream's home stays only as the first-start screen,
-  // while no project exists: it carries the project onboarding, which molly has not redrawn.
-  const upstream = () => (
-    <Show when={projectNavigation()} fallback={<HomeOverview />}>
-      <ProjectLanding />
-    </Show>
-  )
-
+  // molly: the app starts on a new session (QuietHomeRedirect); with no project yet (a first start) it shows
+  // molly's first-run screen.
   return (
     <Show when={settings.ready()}>
-      <QuietHomeRedirect fallback={upstream()} />
+      <QuietHomeRedirect fallback={<QuietFirstRun />} />
     </Show>
-  )
-}
-
-function HomeOverview() {
-  const layout = useLayout()
-  const settings = useSettings()
-  const home = createHomeController()
-  const navigate = useNavigate()
-
-  const projects = createHomeProjectsController(home, {
-    automations: { open: () => navigate("/automations") },
-  })
-
-  const sessions = createHomeSessionsController(home)
-  const search = createHomeSessionSearchController(home, sessions, settings.appearance.navigationPrototype)
-
-  onMount(() => {
-    // The navigation prototype has no search dialog, so Home's search field starts focused.
-    if (layout.home.searchFocus.take() || settings.appearance.navigationPrototype()) search.query.focus()
-  })
-
-  return (
-    <HomeView
-      projects={projects}
-      sessions={sessions}
-      search={search}
-      searchInline={settings.appearance.navigationPrototype()}
-      // The sidebar already lists sessions in side tabs and List, so Home drops its project column there and picks
-      // the project from the search field instead. Top tabs have no sidebar and keep Home's column.
-      projectScope={settings.appearance.navigationPrototype() && settings.appearance.tabLayout() === "vertical"}
-      providerTip
-    />
   )
 }
 

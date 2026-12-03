@@ -304,21 +304,9 @@ export const dict = {
 
   "toast.project.reloadFailed.title": "Не вдалося перезавантажити {{project}}",
 
-  "error.page.title": "Щось пішло не так",
   "error.page.description": "Під час завантаження програми сталася помилка.",
   "error.page.description.localServerStartup": "Під час запуску локального сервера сталася помилка.",
-  "error.page.details.label": "Деталі помилки",
-  "error.page.action.restart": "Перезапустити",
-  "error.page.action.report": "Повідомити про помилку",
-  "error.page.action.reported": "Про помилку повідомлено",
-  "error.page.action.exportLogs": "Експортувати журнали",
-  "error.page.action.checking": "Перевірка…",
-  "error.page.action.checkUpdates": "Перевірити оновлення",
-  "error.page.action.updateTo": "Оновити до {{version}}",
   "error.page.circular": "[Циклічне]",
-  "error.page.report.prefix": "Будь ласка, повідомте про цю помилку команді OpenCode",
-  "error.page.report.discord": "у Discord",
-  "error.page.version": "Версія: {{version}}",
 
   "error.dev.rootNotFound":
     "Кореневий елемент не знайдено. Ви забули додати його до index.html? Або, можливо, атрибут id було написано з помилкою?",
@@ -381,8 +369,6 @@ export const dict = {
   "session.tab.unknown": "Невідома сесія",
   "session.panel.reviewAndFiles": "Огляд і файли",
   "session.error.notFound": "Цю сесію не знайдено",
-  "session.error.notFound.description": "Ця вкладка посилається на сесію, якої більше немає на цьому сервері.",
-  "session.error.notFound.closeTab": "Закрити вкладку",
 
   "session.files.selectToOpen": "Виберіть файл для відкриття",
 
@@ -685,12 +671,7 @@ export const dict = {
   "toast.session.copyID.failed.description": "Під час копіювання ідентифікатора сесії сталася помилка",
   "toast.project.copyID.failed.title": "Не вдалося скопіювати ідентифікатор проєкту",
   "toast.project.copyID.failed.description": "Під час копіювання ідентифікатора проєкту сталася помилка",
-  "error.page.title.status": "Помилка запиту до сервера",
-  "error.page.description.status": "Сервер повернув HTTP-відповідь {{status}}.",
-  "error.page.action.reload": "Перезавантажити",
   "session.error.incompatible": "Ця версія сервера не підтримується",
-  "session.error.incompatible.description":
-    "На сервері {{server}} працює OpenCode {{version}}, несумісний із застосунком. Щоб продовжити, оновіть сервер до OpenCode V2.",
   "dialog.server.menu.hide": "Сховати зі списку проєктів",
   "dialog.server.menu.show": "Показати у списку проєктів",
   "session.queue.count.one": "{{count}} елемент у черзі",
@@ -735,17 +716,6 @@ export const dict = {
   "settings.tab.about": "Про OpenCode",
   "settings.about.version": "Версія {{version}}",
   "settings.about.devVersion": "Розробка",
-  "settings.about.license": "Поширюється за ліцензією MIT",
-  "settings.about.otherContributor.one": "{{count}} інший",
-  "settings.about.otherContributor.other": "{{count}} іншого",
-  "settings.about.firstPublished": "Уперше видано в Міссурі, США",
-  "settings.about.firstIllustrated": "Уперше проілюстровано в Лондоні, Англія",
-  "settings.about.website": "www.opencode.ai",
-  "settings.about.description": "OpenCode, агент кодування з відкритим кодом",
-  "settings.about.trademark": "OpenCode є зареєстрованою торговою маркою Anomaly Innovations, Inc.",
-  "settings.about.typeset": "Набрано шрифтами Inter та OpenMono",
-  "settings.about.tagline": "AI не може створити чудове програмне забезпечення без вас",
-  "settings.about.copyright": "© Anomaly Innovations, Inc.",
   "project.settings.title": "Редагувати проєкт",
   "settings.timeline.title": "Хронологія",
   "settings.timeline.detail": "Деталі часової шкали",
@@ -772,8 +742,6 @@ export const dict = {
   "settings.timeline.category.subagents": "Субагенти",
   "settings.timeline.category.notices": "Повідомлення",
   "settings.timeline.category.tools": "Інші інструменти",
-  "settings.about.writtenByNames": "Автори: {{names}}",
-  "settings.about.illustratedByNames": "Ілюстрації: {{names}}",
   "server.action.authenticate": "Автентифікуватися",
   "server.status.connecting": "Підключення через SSH…",
   "server.status.authentication": "Потрібна автентифікація",
@@ -1183,12 +1151,7 @@ export const dict = {
   "session.reference.copyTitle": "Копіювати назву сесії",
   "session.reference.copyTitle.failed": "Не вдалося скопіювати назву сесії",
   "session.error.unreachable": "Не вдається зв’язатися із сервером",
-  "session.error.unreachable.description":
-    "{{server}} не відповідає, тому цю сесію не можна завантажити. Вона відкриється автоматично, щойно сервер знову стане доступним.",
   "session.error.signedOut": "Ви вийшли з цього сервера",
-  "session.error.signedOut.description":
-    "{{server}} більше не приймає вхід цього застосунку. Увійдіть знову, щоб продовжити.",
-  "session.error.signedOut.signIn": "Увійти знову",
   "session.freeLimit.title": "Безкоштовний ліміт вичерпано",
   "session.freeLimit.reset":
     "Безкоштовне використання скинеться о {{time}}. Підключіть провайдера або оформіть підписку Go, щоб продовжити.",

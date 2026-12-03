@@ -1,6 +1,5 @@
 import { For, Show, createEffect, createMemo, createRenderEffect, createSignal, onCleanup, type Accessor, type JSX } from "solid-js"
 import { createStore } from "solid-js/store"
-import { createMediaQuery } from "@solid-primitives/media"
 import { createEventListener } from "@solid-primitives/event-listener"
 import { createResizeObserver } from "@solid-primitives/resize-observer"
 import { Tabs } from "@opencode/ui/tabs"
@@ -59,8 +58,8 @@ export function SideRegion(props: {
   const language = useLanguage()
   const { view, params } = useSessionLayout()
 
-  const isDesktop = createMediaQuery("(min-width: 768px)")
-  const tabsOpen = createMemo(() => isDesktop() && view().side.opened())
+  // molly: also in a narrow window, where the Quiet shell lays the side region over the conversation as a sheet.
+  const tabsOpen = createMemo(() => view().side.opened())
   const tabsVisible = createMemo(() => tabsOpen() || !!props.present)
   // Once shown, the contents stay mounted while the region is hidden, so reopening doesn't rebuild them mid-flight.
   const contentMounted = createMemo<boolean>((mounted) => mounted || tabsVisible(), false)
@@ -101,7 +100,7 @@ export function SideRegion(props: {
   })
 
   return (
-    <Show when={isDesktop() && !!params.id}>
+    <Show when={!!params.id}>
       <aside
         ref={setRoot}
         id="review-panel"

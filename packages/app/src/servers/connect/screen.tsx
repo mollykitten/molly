@@ -1,10 +1,8 @@
 import { lazy, Show, Suspense, type Component, type ComponentProps } from "solid-js"
-import { Button } from "@opencode/ui/button"
-import { TextInput } from "@opencode/ui/text-input"
-import { Wordmark } from "@opencode/ui/wordmark"
+import { QuietMascot } from "@/quiet/mascot/mascot"
+import { QuietNoticeScreen } from "@/quiet/notice/notice"
 import { useLanguage } from "@/runtime/i18n/language"
 import { createServerConnectController } from "./controller"
-import { ConnectMethodSwitch } from "./method"
 import "./screen.css"
 
 const PairingScanner = lazy(() => import("./scanner").then((module) => ({ default: module.PairingScanner })))
@@ -26,11 +24,14 @@ export function ConnectServerForm(props: {
 
   const view = form.view
 
+  const method = () => view().draft.method
+
   return (
+    <QuietNoticeScreen>
     <main data-component="connect-server" aria-labelledby="server-connect-title">
       <div class="server-connect-content">
-        <div class="server-connect-brand" role="img" aria-label="OpenCode">
-          <Wordmark />
+        <div class="server-connect-brand q-notice-mark" aria-hidden="true">
+          <QuietMascot still />
         </div>
         <header>
           <h1 id="server-connect-title">{language.t("server.connect.title")}</h1>
@@ -63,16 +64,15 @@ export function ConnectServerForm(props: {
               fallback={
                 <div class="server-connect-field">
                   <label for="server-connect-link">{language.t("server.connect.link")}</label>
-                  <TextInput
+                  <input
                     id="server-connect-link"
                     name="link"
                     dir="ltr"
                     type="text"
-                    inputMode="url"
+                    inputmode="url"
                     autocapitalize="off"
                     spellcheck={false}
                     required
-                    appearance="large"
                     placeholder={language.t("server.connect.link.placeholder")}
                     value={view().draft.link}
                     disabled={view().disabled}
@@ -86,17 +86,16 @@ export function ConnectServerForm(props: {
             >
               <div class="server-connect-field">
                 <label for="server-connect-url">{language.t("dialog.server.add.url")}</label>
-                <TextInput
+                <input
                   id="server-connect-url"
                   name="server"
                   dir="ltr"
                   type="text"
-                  inputMode="url"
+                  inputmode="url"
                   autocomplete="url"
                   autocapitalize="off"
                   spellcheck={false}
                   required
-                  appearance="large"
                   placeholder={language.t("dialog.server.add.placeholder")}
                   value={view().draft.url}
                   disabled={view().disabled}
@@ -108,12 +107,11 @@ export function ConnectServerForm(props: {
               </div>
               <div class="server-connect-field">
                 <label for="server-connect-password">{language.t("dialog.server.add.password")}</label>
-                <TextInput
+                <input
                   id="server-connect-password"
                   name="password"
                   type="password"
                   autocomplete="current-password"
-                  appearance="large"
                   value={view().draft.password}
                   disabled={view().disabled}
                   aria-describedby="server-connect-password-hint"
@@ -131,26 +129,33 @@ export function ConnectServerForm(props: {
                 {view().error}
               </p>
             </Show>
-            <Button type="submit" variant="contrast" size="large" disabled={!view().canSubmit}>
+            <button type="submit" class="server-connect-action" data-kind="primary" disabled={!view().canSubmit}>
               {language.t(view().busy ? "dialog.server.add.checking" : "server.connect.button")}
-            </Button>
+            </button>
           </form>
           <Show when={view().showScan}>
-            <Button
-              variant="neutral"
-              size="large"
+            <button
+              type="button"
+              class="server-connect-action"
               disabled={!view().canScan}
               onClick={() => form.dispatch({ type: "scan.started" })}
             >
               {language.t("server.connect.scan")}
-            </Button>
+            </button>
           </Show>
           <Show when={view().cameraHint}>{(hint) => <p>{hint()}</p>}</Show>
-          <ConnectMethodSwitch
-            method={view().draft.method}
-            disabled={view().disabled}
-            onChange={(method) => form.dispatch({ type: "method.changed", method })}
-          />
+          <div class="server-connect-method" data-component="server-connect-method">
+            <span>
+              {language.t(method() === "link" ? "server.connect.password.prompt" : "server.connect.link.prompt")}
+            </span>
+            <button
+              type="button"
+              disabled={view().disabled}
+              onClick={() => form.dispatch({ type: "method.changed", method: method() === "link" ? "password" : "link" })}
+            >
+              {language.t(method() === "link" ? "server.connect.password.use" : "server.connect.link.use")}
+            </button>
+          </div>
           <Show when={view().draft.method === "link"}>
             <footer>
               <p>{language.t("server.connect.pair.link")}</p>
@@ -160,5 +165,6 @@ export function ConnectServerForm(props: {
         </Show>
       </div>
     </main>
+    </QuietNoticeScreen>
   )
 }

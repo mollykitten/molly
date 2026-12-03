@@ -38,6 +38,24 @@ export const AppSetBackgroundColor = Rpc.make("AppSetBackgroundColor", {
 
 export const AppExportDebugLogs = Rpc.make("AppExportDebugLogs", { success: Schema.String })
 
+// Main fails with a code the renderer maps to its own copy; `message` is the English fallback. `folder` names the
+// existing folder for `exists`, and `detail` is git's own last line for `failed`.
+export const CloneFailure = Schema.Struct({
+  code: Schema.Literals(["invalid-url", "invalid-parent", "exists", "git-missing", "timeout", "failed"]),
+  message: Schema.String,
+  folder: Schema.optionalKey(Schema.String),
+  detail: Schema.optionalKey(Schema.String),
+})
+
+export type CloneFailure = typeof CloneFailure.Type
+
+// Clones `url` into a new folder under `parent` and answers with that folder's absolute path.
+export const AppCloneRepository = Rpc.make("AppCloneRepository", {
+  payload: { url: Schema.String, parent: Schema.String },
+  success: Schema.String,
+  error: CloneFailure,
+})
+
 export const AppSetForceFocus = Rpc.make("AppSetForceFocus", {
   payload: { enabled: Schema.Boolean },
 })
@@ -88,6 +106,7 @@ export const AppRpcs = RpcGroup.make(
   AppResolveAppPath,
   AppSetBackgroundColor,
   AppExportDebugLogs,
+  AppCloneRepository,
   AppSetForceFocus,
   AppGetSpellcheckEnabled,
   AppSetSpellcheckEnabled,

@@ -41,7 +41,7 @@ fork boundary is respected: `packages/app`, `ui`, `desktop`, `gui-plugins` and `
 
 | Upstream piece | Why it stays |
 | --- | --- |
-| `home/*` (`HomeOverview`, `ProjectLanding`, project onboarding) | `QuietHomeRedirect` shows it while no project exists (a first start). Quiet has no onboarding screen yet |
+| `home/*` (`HomeView`, `ProjectLanding`, project onboarding) | no route reaches them any more (the first-run screen is `quiet/firstrun/`); `HomeCommandPalette` and the project browser are still used. See "Still upstream" |
 | Upstream settings chrome and tabs: `settings/shell.tsx` (`UpstreamSettingsScreen`, `RootSettings`), `navigation.tsx`, search, `general`, `notifications`, `keybinds`, `providers`, `models`, `extensions`, `workspaces`, `servers`, `experimental`, `about` | no Quiet page yet; "More settings" and the pop-out window render them. `models` is the next screen (Settings → Models) |
 | `shell/titlebar/*` and the vertical tabs sidebar, `Titlebar` itself | the hidden `Titlebar` owns the tab state and tab commands; the routes without a Quiet screen (other Settings tabs, `connect`, `components`) show it |
 | Experimental Inbox layout: `shell/titlebar/inbox.tsx` (+ its Lab pages), `tabLayout: "inbox"` in `settings/model.tsx` and General → Interface | it is a stored setting wired through the settings schema, navigation seeds and the titlebar; removing it is a settings migration, not a screen swap. It only draws on non-Quiet routes. Candidate for the Settings rewrite. `inbox-model.ts` and its machines stay in any case: Quiet navigation and the board read sessions through `createSessionInbox` |
@@ -54,6 +54,161 @@ fork boundary is respected: `packages/app`, `ui`, `desktop`, `gui-plugins` and `
 | `session-ui` `message-part.css` | the remaining tool renderers (`session-ui/src/tools`) and the BTW panel still use 137 of its selectors, so only the components went, not the stylesheet |
 | `plugin` SDK `mobile` and slot types, `packages/plugin-team` | off limits |
 
+## Still upstream (and what became of it)
+
+What a user of a shared DMG could still reach that upstream drew, found with `rg` over the routes, the error boundaries
+and the empty states. Every row below now has a Quiet version, a Lab page in both themes (`quiet/notice.lab.tsx`) and a
+check in the fidelity set (`quiet-fidelity/notices.mjs`: no sideways scroll at 1440 and at 420 wide, a title, a body and
+a primary action, nothing past the window, and no text drawn over other text). Native Electron dialogs (the crash-recovery message box in
+`desktop/src/main/windows/recovery.ts`, the background-service notice, the open-folder dialog) are the OS's own and stay.
+
+| # | Screen or state | Where it was | Now |
+| --- | --- | --- | --- |
+| 1 | Renderer crash, startup failure, failed route | `app.tsx` `ErrorBoundary`, `session/route-error.tsx`, `new-session/route.tsx` → `shell/errors/error.tsx` `ErrorPage` (OpenCode logo, raw stack in a text field, Discord link, "Check for updates") | `ErrorPage` draws `QuietNotice`: one sentence, Restart (Reload on the web), **Copy details** (a report with tokens, keys, e-mail addresses and everything under the home folder but `~` removed, `quiet/notice/report.ts`), Export logs. The page no longer offers to report to Sentry or to update; the Report and Check for updates buttons are gone. Inside the shell it is `inline`; in place of the window it has its own Quiet background |
+| 2 | First run with no project | `home/route.tsx` → `HomeOverview` / `ProjectLanding` / `EmptyProjects` | `QuietFirstRun` (`quiet/firstrun/`): **Open a folder** (the project picker) and **Clone a repo** (a form, then `git clone` in the desktop main process: `platform.cloneRepository`, `desktop/src/main/files/clone.ts`). `QuietHomeRedirect` opens the new project's first draft as soon as one exists |
+| 3 | Server unreachable or incompatible, signed out, session not found | `session/server-unavailable-panel.tsx`, `session/route-error.tsx` in a raised upstream panel | `QuietNotice` with Retry, Open server settings, Close tab, Sign in |
+| 4 | Server connect screen | `servers/connect/screen.tsx` (OpenCode wordmark, upstream inputs and buttons) | kept as a feature and restyled in Quiet: the cat, Quiet fields and buttons, no OpenCode branding. The desktop app always has its local server, so only a web build reaches it |
+| 5 | No model connected | the client default was the first connected provider's first model, which is Zen's Big Pickle on a clean install; the provider tip | `providers/models/selection.tsx` skips the keyless OpenCode catalog when it picks a default (a stored OpenCode connection counts); the home shows a **Connect a model** card that opens Settings → Providers. Zen's free models stay selectable under an honest label ("OpenCode Zen · free, runs on opencode.ai"). With no selection the composer refuses to send (it needs an agent and a model), so the server's own default (`core/src/model.ts` `preferFree`, `big-pickle` first) is never asked from the UI; it is core and untouched |
+| 6 | Window narrower than 768px | Quiet shell with a 220–264px sidebar | below 768px the wide navigation is a sheet from the top bar's menu button and the aside is a sheet from its button; the session's inspector (it did not open below 768px) is a sheet over the conversation. Checked at 420px in the Lab and on a real session in the web build. The session's mode segment and status are hidden there |
+| 7 | Unknown route | `currentRoute` threw, so any bad address was a crash | `currentRoute` answers `home`, and a catch-all route shows "That page doesn't exist" with Go home |
+| 8 | Plugin slot that crashed | `runtime/plugin/render.tsx`, `host.tsx` | draws nothing and reports to the host: no screen needed |
+| 9 | Update and version screen | `ErrorPage` "Check for updates", `gui-plugins/src/updater/*`, the titlebar update ring | molly has no auto-updater: the crash page drops the button; the ring and the settings section only draw under the hidden titlebar or in the pop-out settings window |
+| 10 | Other Settings tabs, `/components` Lab | `settings/*`, `lab/*` | not here: Settings is the "Settings → Models" session's, `/components` is dev and beta builds only |
+| 11 | Startup splash | `desktop/src/renderer/startup/splash.tsx` | already molly's (mascot and wordmark) |
+
+Not covered, and why:
+
+- **Zen limit panels** (`session/composer/free-limit-panel.tsx`, `usage-exceeded-dialogs.tsx`) appear only after the user
+  picks one of Zen's free models and hits its limit. With the default no longer Zen's, a user reaches them only by
+  connecting OpenCode themselves.
+- **A draft or Home on an unreachable server** has no panel of its own (a session route does); the Home shows Reconnect
+  on the first-run screen only.
+- **The first-run screen is a fallback in the desktop app.** On a first launch the desktop main process creates
+  `~/Documents/Default Project` and opens a draft in it (`desktop/src/main/lifecycle/onboarding.ts`), so a new user lands
+  on the Quiet home; the first-run screen shows when no project is left (removed, or the default could not be made).
+  Clone needs the desktop app and the local server: with a remote server the folder picker lists the server's folders,
+  so the button is not offered.
+- **Narrow windows:** an inspector left open on a wide window opens as a sheet when the window narrows or starts narrow
+  (its open state is stored per tab). A deep link with a broken server key (`/server/<bad>/session/x`) still throws in
+  `requireServerKey` and lands on the crash page, not on "That page doesn't exist".
+- **Default model:** a Zen key given only through the environment or a config file counts as the user's own once it
+  gives paid models; a Zen catalog with only free models does not.
+- **Dead after this change, left for the dead-code follow-up:** `home/projects/landing.tsx`, `HomeView` (`home/route.tsx`,
+  used by its own Lab page), the machine's `report` and `updater` transitions in `shell/errors/machine.ts` (the page no
+  longer sends those events).
+
+## Upstream links and brand strings
+
+Found with `rg -i 'opencode|discord|anomalyco'` over the app, desktop, ui and gui-plugins sources and the English
+dictionaries. Code identifiers (`OpenCodeClient`, `OPENCODE_*`, the `opencode` command, `opencode.json`, themes'
+`$schema`) and the Zen, Go and Console provider names are left. Other locales' dictionaries still say OpenCode (the app is
+English-first; they were not touched).
+
+| What | Where | Now |
+| --- | --- | --- |
+| Help menu: OpenCode Documentation, Support Forum (Discord) | `shell/commands/desktop-menu.ts` | removed; Share Feedback and Report a Bug open `github.com/mollykitten/molly/issues/new` |
+| Home "Help" link (`opencode.ai/desktop-feedback`) | `home/projects/controller.tsx` | the same issues page |
+| Native dialogs and macOS permission texts ("OpenCode uses your microphone…", "OpenCode failed to load", the background notice, the menu label) | `runtime/i18n/desktop-native.ts` (the builder reads it for `Info.plist`) | "Molly" |
+| Window titles: settings window and session ("… · OpenCode") | `shell/shell.tsx`, `session/route.tsx` | "· Molly" |
+| Notification icon fetched from `opencode.ai/favicon-96x96-v3.png` | `desktop/src/renderer/platform/notifications.ts`, `runtime/platform/web.ts` | no icon argument: the OS shows the app's own icon, and nothing is fetched |
+| Agent-visible text "The OpenCode window is minimized" | `gui-plugins/src/browser/capture.ts` | "Molly" |
+| App-name strings in dialogs, tips and voice ("so OpenCode can use them", "Eligible requests in OpenCode", "OpenCode:" …) | `runtime/i18n/en.ts` | "Molly" |
+| Zen's free models (picker section, the "Free models provided by OpenCode" title) | `provider.connect.opencode.freeName`, `dialog.model.unpaid.freeModels.title` | "OpenCode Zen · free, runs on opencode.ai" |
+| Connect-server page: wordmark, `server.connect.*` copy | `servers/connect/screen.tsx` | Quiet page with the cat; the strings say Molly (the `opencode pair` command stays) |
+
+Also done, at the request of the release session (the Settings session confirmed it had left these keys alone):
+
+- **About** is "Molly by kitten.software", the version (still copyable) and one line, "Based on OpenCode (MIT license)",
+  which opens the third-party notices dialog; that dialog now starts with OpenCode's `LICENSE` verbatim
+  (`settings/about/notices/opencode-license.txt`, copyright line kept). The wordmark animation, the credits, the
+  trademark, tagline and copyright lines, the website link and the contributors fetch are gone, with their strings in
+  every locale and their CSS.
+- **Settings copy** that named OpenCode as the app (`settings.general.row.*`, the scrolling and keep-running rows,
+  `settings.workspaces.empty.description`, `project.settings.*`) says Molly. The Help and feedback links in Settings and
+  the titlebar open Molly's issue tracker; the "Add skills" links to opencode.ai docs are removed.
+
+Left, and who owns it:
+
+- **Appearance's "Learn more"** link (`settings/appearance/appearance.tsx:119`, `opencode.ai/docs/themes`) and the theme
+  list name `OpenCode` (`ui/src/theme/context.tsx`): the themes session's.
+- **Provider and service copy** that is about OpenCode the service, not the app: `provider.connect.console.*`,
+  `usage.*` (Go, Console), `dialog.provider.opencode*`, `command.provider.connect.description`; and the links
+  `opencode.ai/go` and `opencode.ai/console` in `session/usage-exceeded-dialogs.tsx`, `session/composer/free-limit-panel.tsx`,
+  `session/composer/go-limit-tray.tsx`, `providers/connect/dialog.tsx`.
+- **Packaging identity** (`desktop/package.json` author `OpenCode` / `hello@opencode.ai` / homepage `opencode.ai`,
+  `ai.opencode.desktop` app ids and `opencode-desktop-*` artifact names in `desktop/electron-builder.config.ts`): the
+  release session's.
+- **Tips** with `utm_source=opencode-desktop` links to a Chrome store page and `anoma.ly` (`app/src/tips/model.ts`): see
+  "Outbound to upstream".
+
+## Outbound to upstream
+
+What the desktop app or its local server sends to opencode.ai or other upstream services, or downloads from them. Found
+by a read-only audit of the working tree (app, desktop, ui, gui-plugins, plugin, core, server, cli); **flagged, not
+changed**, except the two rows marked "removed here". Paths are relative to `packages/`. The release session needs this
+before Molly is shared. What was not checked is at the end.
+
+### Automatically, with no action from the user
+
+| # | `file:line` | To | What goes | Off by |
+| --- | --- | --- | --- | --- |
+| A1 | `core/src/models-dev.ts:762,919,1052`, `cli/src/server-process.ts:117-121` | `https://models.opencode.ai/experimental/v2.0/api.json` (the default source; the 10 MB catalog in `core/src/models-dev/snapshot.txt` is read first) | GET with `User-Agent: opencode/<channel>/<version>/desktop`, `If-None-Match`; IP and version are visible. At start, then every 5 minutes | `OPENCODE_DISABLE_MODELS_FETCH=1`; Molly does not set it. `OPENCODE_MODELS_URL` / `OPENCODE_MODELS_PATH` move the source |
+| A2 | `gui-plugins/src/updater/whats-new.tsx:8,60`, `updater/renderer.tsx:132-200` | `https://opencode.ai/changelog.json`, and the images and videos it names (any host) | a plain GET, once after the app's version changes (not on the first run) | the `general.releaseNotes` setting; no flag |
+| A3 | `session-ui/src/components/markdown.tsx:658` | `https://www.google.com/s2/favicons?domain=<host>` (Google) | the host of every external link in a rendered message, and the IP | nothing |
+| A4 | `core/src/session/model-request.ts:325-335`, `core/src/plugin/provider/attribution.ts:6-60` | the chosen provider's host; for Zen and Go `https://opencode.ai/inference/<vendor>/…` | `x-opencode-session-id`, `-parent-session-id`, `-project` (a hash of the origin remote), `-client`, `x-session-affinity`, `User-Agent: opencode/…`; for OpenRouter, Kilo, ZenMux, NVIDIA, Cerebras and LLMGateway also `HTTP-Referer: https://opencode.ai/` and `X-Title: opencode` | by the choice of provider only |
+| A5 | `ui/src/data-display/project-avatar/project-avatar.tsx:71-83` | `https://opencode.ai/favicon.svg` | an image request, only for a clone of anomalyco/opencode itself | nothing; other projects do not trigger it |
+| — | `desktop/src/renderer/platform/notifications.ts`, `app/src/runtime/platform/web.ts` | `https://opencode.ai/favicon-96x96-v3.png` as the notification icon | an image request per notification | **removed here**: no icon argument |
+
+### On a user's action
+
+| # | `file:line` | To | What goes | When, and off by |
+| --- | --- | --- | --- | --- |
+| B1 | `core/src/plugin/provider/opencode.ts:481-486`, `core/src/model.ts:100,232,344-350` | Zen and Go: `https://opencode.ai/inference/…` | the whole prompt, context and attachments, plus A4's headers. Without a key the `opencode` provider switches itself on with `apiKey: "public"` and its free models lead the list (`PREFERRED_FREE`, `big-pickle` first) | when a message is sent with such a model. The client no longer selects it (see row 5 above), but the server still offers it. `OPENCODE_DISABLE_FREE_MODELS=1` removes the free models and the public key; Molly does not set it |
+| B2 | `core/src/plugin/provider/opencode.ts:117-150,255-290,393-440`, `core/src/console-access.ts:7` | `https://opencode.ai/console/auth/device/*`, `/api/v2/config`, `/instructions`, `/skills` | device login, the access token in `Authorization`, `x-org-id`; what comes back (config, instructions, skills of the workspace) is written to disk and reaches the agent's prompts | after "OpenCode Console" is connected in the providers dialog (`app/src/providers/connect/dialog.tsx:270,1044,1429`); then it polls. Do not connect it |
+| B3 | `core/src/usage-limits.ts:44,107` | `https://opencode.ai/console/api/policies/current-budgets`, Go usage | the Console bearer token, the workspace id | when the limits panel opens with Console connected |
+| B4 | `core/src/plugin/provider/opencode-artifacts.ts:185`, `opencode-watches.ts:691` | `opencode.ai/console/api/…` | artifact files and comments (this is the replacement for "share"); watches only behind the `console_watches` flag | when the agent publishes an artifact and Console allows it. There is no classic session share in `core/src` or `server/src` |
+| B5 | `app/src/settings/about/contributors.ts:16`, `about.tsx:52-54` | `https://api.github.com/repos/anomalyco/opencode/contributors` | IP and user agent | **removed here**: About no longer fetches it |
+| B6 | links, no data sent (the system browser opens): `app/src/settings/general/general.tsx:410`, `shell/titlebar/titlebar.tsx:961`, `settings/about/about.tsx`, `settings/appearance/appearance.tsx:119`, `settings/providers/extensions.tsx:387`, `settings/workspaces/project-extensions.tsx:512`, `settings/providers/console-extensions.ts:6`, `session/composer/free-limit-panel.tsx:13`, `session/composer/go-limit-tray.tsx:34`, `session/usage-exceeded-dialogs.tsx:19` | opencode.ai (`/docs`, `/console`, `/go`, `/desktop-feedback`), github.com/anomalyco/opencode | nothing | on a click. Replaced here: the Help menu, the Home help link, the Settings and titlebar feedback links, About, the "Add skills" links. Left: `appearance.tsx` (themes session) and the Go and Console links |
+| B7 | `app/src/tips/model.ts:71,84` | the Chrome Web Store, `https://anoma.ly/hex/?utm_source=opencode-desktop&utm_campaign=tip-hex` | utm marks in the URL | on a click on a tip; the tip itself shows on a timer |
+| B9 | `cli/src/commands/handlers/default.ts:76-95`, `cli/src/services/updater.ts:324,542-543,608-616` | `https://opencode.ai/update/api/<channel>/<artifact>/{npm,homebrew}`, `curl https://opencode.ai/v2/install` | the current version and channel. **Downloads and runs** a new CLI (a bash installer, `bun install --global --trust`) | every 10 minutes while the user keeps the TUI of an installed `opencode` open; not the desktop service. `OPENCODE_DISABLE_AUTOUPDATE=1`; Molly sets it only in its own processes (`desktop/src/shared/molly-identity.ts:59`) |
+| B10 | `gui-plugins/src/ssh/remote-cli.ts:79,91`, `ssh/bootstrap.ts:106-139` | `https://registry.npmjs.org/@opencode/cli-<target>`; the fallback uploads the tarball over ssh | version and platform. **Downloads and runs on the remote machine** the upstream CLI: Molly's version equals upstream's, so what runs there is not a Molly build | when an SSH machine is added; no flag |
+| B11 | `gui-plugins/src/wsl/remote-cli.ts:46`, `wsl/runtime.ts:51` | `curl … raw.githubusercontent.com/anomalyco/opencode/v2/install \| bash` inside WSL | **Downloads and runs**, no signature check. Windows only | when WSL is set up |
+| B12 | `core/src/mcp/oauth.ts:37,622` | `https://opencode.ai/oauth/opencode/client.json` as the OAuth `client_id` | the URL goes to the user's MCP server, which fetches the document itself | on an OAuth sign-in to an MCP server |
+| B13 | `core/src/push/list.ts:84`, `push/sender.ts:156-185` | `https://opencode-notify-relay.anomalyco.workers.dev`, `https://notify.dev.opencode.ai` | a sealed box with the session notification | only when a phone is paired and pushes are on; the defaults stay in the relay list even with `OPENCODE_EXPERIMENTAL_PUSH_RELAYS` |
+| B14 | `core/src/ripgrep/binary.ts:132-150` | `github.com/BurntSushi/ripgrep/releases` (not upstream) | an asset request; **downloads and runs** `rg`, SHA-256 pinned | on the first grep if `rg` is not in PATH |
+| B15 | `core/src/formatter/builtins.ts:85-113`, `util/src/npm.ts:483-527` | the npm registry | a package name; **downloads and runs** prettier, oxfmt or biome | when the project's `package.json` names one and a format runs (default on or off: not checked) |
+| B16 | `core/src/plugin/module.ts:108-113`, `plugin/supervisor.ts:203`, `provider.ts:221` | the npm registry | **downloads and runs** npm plugins and provider packages | only what the user writes in config (`plugin`, `provider.npm`) |
+| B17 | `core/src/skill/discovery.ts:78-170` | URLs in the config's `skills.urls` | GET of skill files (instructions, not code) | only if the user sets them |
+| B18 | `gui-plugins/src/browser/profile/install.ts:23-50`, `extensions.ts:249-255` | Google and Microsoft extension stores | the extension id and the Chromium version. **Downloads and runs** a browser extension in the pane's profile | when an extension is installed in the browser pane |
+| B19 | `gui-plugins/src/browser/github-pr.ts:139`, `address.ts:4,20` | `api.github.com/repos/<owner>/<repo>/pulls/<n>`, `google.com/search?q=` | the PR coordinates; the search typed in the address bar | when a GitHub PR opens in a tab; when a search is typed |
+| B20 | `core/src/tool/plugin/webfetch.ts:58`, `core/src/plugin/websearch/*.ts`, `core/src/plugin/skill/opencode.md`, `report.md` | the URL the agent chose; `mcp.exa.ai`, `mcp.firecrawl.dev`, `search.parallel.ai`, `api.tavily.com`, `agent.tinyfish.ai`; `opencode.ai/docs`; `gh issue … --repo anomalyco/opencode` | the search query, a user agent naming `+https://opencode.ai`. The built-in `opencode` and `report` skills tell the agent to read upstream's docs; `report` files an issue only after the user agrees | when the agent calls the tool; whether web search asks first: not checked |
+
+### Only in dev, beta, CI or the build
+
+| # | `file:line` | What | Note |
+| --- | --- | --- | --- |
+| C1 | `desktop/src/renderer/startup/sentry.ts:8-13` | Sentry events to the DSN in `VITE_SENTRY_DSN` | no DSN in the repo: it reports only if one is set at build time. Breadcrumbs are off; on `prod` the global handlers are off too |
+| C2 | `app/src/app.tsx:66,89-90` | `captureException` from the error boundary on `local`, `dev` and `beta` | the same DSN |
+| C3 | `app/vite.config.ts:9-24` | Sentry source-map upload | only with `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` |
+| C4 | `../.github/workflows/release.yml:365-367` (repo root) | `VITE_SENTRY_DSN: vars.WEB_SENTRY_DSN` into the desktop bundle | upstream's workflow: do not use it as it is |
+| C5 | `desktop/script/build.ts:28-30`, `script/utils.ts:12-20,86-92` | `bun install @opencode/cli-<os>-<cpu>@dev` or `@beta` from npm: **upstream's CLI is embedded instead of Molly's** | when `OPENCODE_CHANNEL` is unset (default `dev`) and `packages/cli/dist` is missing. A `prod` build without `cli/dist` fails. Always build with `OPENCODE_CHANNEL=prod` and a built `cli/dist` |
+| C6 | `gui-plugins/src/ssh/remote-cli.ts:129` | the beta CLI on the remote | only unpackaged dev |
+| C7 | `desktop/script/copy-metainfo.ts:37-43` | anomalyco and opencode.ai URLs in the Linux metainfo | strings in a file, Linux only |
+| C8 | `ai/script/recording-cost-report.ts:5` | `https://models.opencode.ai/api.json` | a developer script |
+
+### Checked and clean
+
+- **Electron auto-update**: `desktop/electron-builder.config.ts:207` sets `publish: null`, so no `app-update.yml` is written and `gui-plugins/src/updater/main.ts:34` never starts the updater; no `setFeedURL`. The web updater is for the PWA.
+- **Crash reporter**: `desktop/src/main/native/logging.ts:262` `crashReporter.start({ uploadToServer: false })`; the debug archive goes to Downloads and nowhere else.
+- **Telemetry**: no OpenTelemetry, PostHog, analytics or similar in core, server, cli, desktop, gui-plugins or plugin.
+- **Session share**: nothing in `core/src` or `server/src` sends a session to opencode.ai; `share` and `enterprise.url` are config fields with no reader (`core/src/config/normalize.ts:228-229`). Publishing is B4.
+- **Molly's own plugins** (`core/src/plugin/molly/*`, `plugin-team`, the pairing, team, memory, goal, review, inspector and design GUI plugins): no HTTP calls.
+- **Content-Security-Policy**: none found in `desktop/src/main/windows/` or `desktop/src/renderer/index.html`, so the renderer limits no network itself.
+
+### Not checked
+
+Whether formatting is on by default (B15) and whether web search asks first (B20); which model Molly's routing picks on a fresh install (B1, `core/src/plugin/molly/routing.ts`); Google Fonts in the design preview's CSP (`plugin-design/canvas/viewer/frames.js:49-50`); downloads the build itself makes (electron-builder); URLs in the other locales' dictionaries; the TUI (`packages/tui` fetches tree-sitter queries from `raw.githubusercontent.com`) and `cli-rs`, needed only by an installed CLI; `packages/data` (the opencode.ai/data site, not in the app).
+
 ## i18n
 
 Dictionaries: `packages/app/src/runtime/i18n/*.ts`, `packages/ui/src/i18n/*.ts` (about 60 locales each) and the per-plugin
@@ -62,23 +217,22 @@ when nothing in the repository refers to it any more (neither as a literal nor u
 
 ## Known limits
 
-- **Narrow windows.** The Quiet shell used to switch off below 768px. The main window's minimum width is 420
-  (`desktop/src/main/windows/index.ts`), so a window between 420 and 767px now gets the Quiet shell, whose sidebar is
-  220 to 264px wide. The inspector cannot open there (`sideVisible` still needs `isDesktop()`). Not drawn or checked.
+- **Narrow windows.** The main window's minimum width is 420 (`desktop/src/main/windows/index.ts`). Below 768px the
+  Quiet shell turns its wide navigation and its aside into sheets, and the session's inspector opens as a sheet. Checked
+  at 420px (see "Still upstream", row 6). The Kanban board, Design mode and the Memory history were not opened at that
+  width.
 - **Stored themes.** A theme chosen before the cleanup (any id but `quiet`) no longer exists, and the provider now starts on Quiet instead of the embedded `oc-2`. The `quiet-fidelity/real.mjs` check for that case was written and not run (it needs a debug-channel app).
 - **`quiet-fidelity/real.mjs`** was edited and not run: it needs a debug-channel app. The Lab harness (`compare`, `behavior`) was run.
 
-## Still upstream, needs a Molly screen
+## Still upstream: Settings and the pop-out window
 
-Nothing here was deleted. These are the upstream screens a user can still reach that have no Quiet replacement; they go
-into the next design step.
+The crash, first-run, server and narrow-window screens are done (see "Still upstream (and what became of it)"). What is
+left is Settings, which the Settings and themes sessions own; nothing here was deleted.
 
 | Upstream screen | How it is reached | Notes |
 | --- | --- | --- |
-| First-run screen without a project (`home/*`: `HomeOverview`, `ProjectLanding`, the project onboarding) | `/` while the server lists no project, after the 2.5 s wait of `QuietHomeRedirect` | shown inside the Quiet chrome; the only upstream UI on the default start path |
 | Remaining Settings tabs: Preferences (`general`), notifications, keybinds, providers, models, extensions, workspaces, servers, experimental, about, and the per-project pages | the sidebar item "More settings" and every Settings link that is not Appearance, Safety or Bench | upstream chrome (`settings/shell.tsx`, `navigation.tsx`, search) around them. Models is the next screen |
-| Narrow windows under 768px | the main window's minimum is 420 | they now get the Quiet shell (sidebar 220 to 264px), which was drawn for 1440; the inspector cannot open |
-| Server connect and the component gallery (`connect`, `components` routes) | server list, first connection, error screens | upstream chrome with `Titlebar` and the vertical tabs sidebar; uses `Splash` and `Wordmark` |
+| Appearance rows with no Quiet equivalent: UI, code and terminal fonts, zoom, reduce motion | the pop-out settings window (`platform.settingsWindow`); the main window's Appearance is Quiet's | the theme and colour-scheme rows were removed with the other themes: Quiet's Appearance has the scheme |
 | Experimental Inbox sidebar and the Interface setting (General) | General → Interface, non-Quiet routes only | a stored setting (`tabLayout`), kept until the Settings rewrite |
 
 ## Not removed, for a decision

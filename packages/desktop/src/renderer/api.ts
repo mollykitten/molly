@@ -1,3 +1,4 @@
+import { Predicate } from "effect"
 import type { ElectronAPI } from "./api-types"
 import { cancellable, invoke, listen, send } from "./ipc-client"
 
@@ -91,6 +92,10 @@ export const api: ElectronAPI = {
   runDesktopMenuAction: (action) => invoke("MenuRunAction", { action }),
   setBackgroundColor: (color) => invoke("AppSetBackgroundColor", { color }),
   exportDebugLogs: () => invoke("AppExportDebugLogs"),
+  cloneRepository: (input) =>
+    invoke("AppCloneRepository", input).catch((cause: unknown) => {
+      throw cloneError(cause)
+    }),
   setForceFocus: (enabled) => invoke("AppSetForceFocus", { enabled }),
   getSpellcheckEnabled: () => invoke("AppGetSpellcheckEnabled"),
   setSpellcheckEnabled: (enabled) => invoke("AppSetSpellcheckEnabled", { enabled }),
@@ -100,4 +105,12 @@ export const api: ElectronAPI = {
   setKeepServiceRunning: (enabled) => invoke("AppSetKeepServiceRunning", { enabled }),
   recordFatalRendererError: (error) => invoke("AppRecordFatalRendererError", { error }),
   setNativeTranslations: (bundle) => invoke("AppSetNativeTranslations", { value: bundle }),
+}
+
+// Main fails with a `CloneFailure`; the caller gets an Error carrying its `code`, `folder` and `detail` to map to its
+// own copy, with the English `message` as the fallback.
+function cloneError(cause: unknown) {
+  if (!Predicate.hasProperty(cause, "code") || !Predicate.hasProperty(cause, "message")) return cause
+
+  return Object.assign(new Error(String(cause.message)), cause)
 }

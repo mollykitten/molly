@@ -65,28 +65,18 @@ function ResolvedDraftContent(props: { draft: DraftTab }) {
     <Show
       when={!isServerIncompatible(server.health)}
       fallback={
-        <SessionRouteFrame padded>
-          <SessionPanelFrame raised>
-            <ServerUnavailablePanel
-              reason="incompatible"
-              onClose={() => {
-                const index = tabs.store.findIndex((tab) => tab.type === "draft" && tab.draftID === props.draft.draftID)
+        <ServerUnavailablePanel
+          reason="incompatible"
+          onClose={() => {
+            const index = tabs.store.findIndex((tab) => tab.type === "draft" && tab.draftID === props.draft.draftID)
 
-                if (index !== -1) tabs.closeTab(index)
-              }}
-            />
-          </SessionPanelFrame>
-        </SessionRouteFrame>
+            if (index !== -1) tabs.closeTab(index)
+          }}
+        />
       }
     >
       <ErrorBoundary
-        fallback={(error) => (
-          <SessionRouteFrame padded>
-            <SessionPanelFrame raised>
-              <ErrorPage error={error} />
-            </SessionPanelFrame>
-          </SessionRouteFrame>
-        )}
+        fallback={(error) => <ErrorPage error={error} inline />}
       >
         <ModelsProvider directory={props.draft.directory}>
           <LocationProvider directory={props.draft.directory}>
