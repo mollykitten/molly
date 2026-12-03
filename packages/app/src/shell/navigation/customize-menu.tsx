@@ -20,13 +20,12 @@ import {
 const ROW_DETAIL_CHOICES = ["compact", "detailed"] as const
 
 /**
- * The Sessions list's Customize menu: Group by, Row details and Filter, then More settings… and Reset view. Group by
+ * The Sessions list's Customize menu: Group by, Row details and Filter, then Reset view. Group by
  * and Row details are saved settings; filters belong to the list and are never saved.
  */
 export function NavigationCustomizeMenu(props: {
   filters: NavigationFilters
   onFilters: (next: NavigationFilters) => void
-  onMoreSettings: () => void
   projects: NavProject[]
   servers: NavServer[]
 }): JSX.Element {
@@ -193,9 +192,6 @@ export function NavigationCustomizeMenu(props: {
               </Menu.Portal>
             </Menu.Sub>
             <Menu.Separator />
-            <Menu.Item data-action="navigation-more-settings" onSelect={props.onMoreSettings}>
-              {language.t("navigation.customize.moreSettings")}
-            </Menu.Item>
             <Menu.Item data-action="navigation-reset-view" disabled={isDefault()} onSelect={reset}>
               {language.t("navigation.customize.resetView")}
             </Menu.Item>

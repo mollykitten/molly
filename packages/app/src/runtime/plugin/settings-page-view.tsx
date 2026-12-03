@@ -1,32 +1,6 @@
 import { For } from "solid-js"
-import { SettingsPanel } from "@/settings/navigation"
 import { useSettingsSurface } from "@/settings/surface"
 import { Contribution } from "./render"
-
-/** One settings panel per plugin page; the tab value is the SettingsPage id. */
-export function PluginSettingsPages() {
-  const surface = useSettingsSurface()
-
-  return (
-    <For each={surface.plugins.pages()}>
-      {(item) => (
-        <SettingsPanel value={item.value.id}>
-          <Contribution plugin={item.plugin}>
-            {() =>
-              item.value.render({
-                get target() {
-                  const view = surface.view()
-
-                  return view.tab === item.value.id ? view.target : undefined
-                },
-              })
-            }
-          </Contribution>
-        </SettingsPanel>
-      )}
-    </For>
-  )
-}
 
 /**
  * Plugin sections on a host settings page, in contribution order; with `section`, the plugin rows placed in
@@ -41,9 +15,7 @@ export function PluginSettingsSections(props: { page: "general" | "servers" | "a
         <Contribution plugin={item.plugin}>
           {() =>
             item.value.render({
-              get target() {
-                return surface.view().target
-              },
+              target: undefined,
             })
           }
         </Contribution>

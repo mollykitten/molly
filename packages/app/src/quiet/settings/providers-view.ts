@@ -1,12 +1,9 @@
 import type { ConnectionInfo, IntegrationInfo } from "@opencode/client/promise"
-import { popularProviders } from "@/providers/catalog/order"
+import { offeredProvider, popularProviders } from "@/providers/catalog/order"
 import { claudeAgentBadgeKey, claudeAgentDetails, CLAUDE_AGENT_ID } from "@/providers/claude-agent-details"
 
 // What Settings, Providers shows, read from the server's integrations. Presentational: no solid, no server calls, so the
 // page and its tests run on plain objects.
-
-/** OpenCode's own hosted service (Zen) and its paid plan (Go). Molly neither lists nor sells them. */
-const hidden = (id: string) => id === "opencode" || id === "opencode-go" || id.startsWith("console")
 
 type Account = Extract<ConnectionInfo, { type: "credential" }>
 
@@ -121,9 +118,8 @@ export function providersView(input: {
   /** How many models each provider offers, by provider id. */
   models: ReadonlyMap<string, number>
 }): ProvidersView {
-  const shown = input.integrations.filter((integration) => !hidden(integration.id))
-
-  const connected = shown
+  // A hidden provider (Zen, Go, Console) that was connected earlier stays in the connected list, to be disconnected.
+  const connected = input.integrations
     .filter((integration) => integration.connections.length > 0)
     .map((integration): ConnectedLine => {
       const accounts = integration.connections.filter((item): item is Account => item.type === "credential")
@@ -150,7 +146,10 @@ export function providersView(input: {
     })
     .toSorted(byRank)
 
-  const rest = shown.filter((integration) => integration.connections.length === 0)
+  const rest = input.integrations.filter(
+    (integration) => integration.connections.length === 0 && offeredProvider(integration.id),
+  )
+
   const available: AvailableLine[] = []
   let unsupported = 0
 

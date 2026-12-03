@@ -34,7 +34,7 @@ export function QuietSettingsScreen() {
 
   const dialog = useDialog()
 
-  const page = () => quietSettingsPage(surface.view()) ?? "appearance"
+  const page = () => quietSettingsPage(surface.view())
 
   // Escape leaves Settings, as it does upstream, wherever focus is (the screen has no focus root of its own).
   onMount(() => {

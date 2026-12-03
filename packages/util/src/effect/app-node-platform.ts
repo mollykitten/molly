@@ -23,6 +23,11 @@ export const fetchLayer = (fetch?: Fetch) =>
     }),
   )
 export const httpFetch = makeGlobalNode({ service: FetchHttpClient.Fetch, layer: fetchLayer(), deps: [] })
+// molly: Effect's HTTP client adds `traceparent` and `b3` to every request made inside a span. This client talks to
+// third-party hosts (model catalogs, provider model lists, the push relay, well-known files), so under the packaged Molly
+// app (`OPENCODE_BRAND=molly`, the variable `MollyBrand.active()` in core reads) they stay off. Read per request.
+const tracePropagation = () => globalThis.process?.env?.OPENCODE_BRAND !== "molly"
+
 // Provided per request, so a caller's context can't swap `httpFetch` for another fetch.
 export const httpClient = makeGlobalNode({
   service: HttpClient.HttpClient,
@@ -31,7 +36,11 @@ export const httpClient = makeGlobalNode({
     Effect.gen(function* () {
       const fetch = yield* FetchHttpClient.Fetch
       const client = yield* HttpClient.HttpClient.pipe(Effect.provide(FetchHttpClient.layer))
-      return HttpClient.transformResponse(client, Effect.provideService(FetchHttpClient.Fetch, fetch))
+      return HttpClient.transformResponse(client, (effect) =>
+        Effect.provideService(effect, FetchHttpClient.Fetch, fetch).pipe(
+          Effect.provideService(HttpClient.TracerPropagationEnabled, tracePropagation()),
+        ),
+      )
     }),
   ),
   deps: [httpFetch],

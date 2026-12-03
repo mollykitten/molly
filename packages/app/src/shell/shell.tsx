@@ -29,7 +29,6 @@ import {
 import { createPanelMotion, guardClosingFocus, panelOpacity, setPanelResizing } from "@/shell/panel-motion"
 import { createSidebarPeek } from "@/shell/sidebar-peek"
 import { windowDragEnabled } from "@/session/header/drag-area"
-import { quietSettingsPage } from "@/quiet/settings/pages"
 import { QuietMain } from "@/quiet/shell/main"
 import { useLayout } from "@/shell/state/layout"
 
@@ -147,12 +146,12 @@ function MainShell(props: ParentProps) {
   const mobile = createMediaQuery("(max-width: 767px)")
   const layout = useLayout()
 
-  // molly: the Quiet shell takes every screen molly draws. The routes without a molly screen (the other Settings tabs,
-  // server connect, the component gallery) keep upstream's chrome around them.
+  // molly: the Quiet shell takes every screen molly draws, and Settings is one of them. The routes without a molly screen
+  // (server connect, the component gallery) keep upstream's chrome around them.
   const quiet = () => {
     const route = layout.route().type
 
-    if (route === "settings") return !!quietSettingsPage(settings.view())
+    if (route === "settings") return true
 
     return route === "home" || route === "draft" || route === "session" || route === "memory" || route === "automations"
   }

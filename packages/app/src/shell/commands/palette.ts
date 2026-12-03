@@ -19,7 +19,7 @@ import { usePluginHost } from "@/runtime/plugin/host"
 import { usePluginAttachment } from "@/runtime/plugin/host-apis"
 import { looksLikeSessionID } from "@/session/search"
 import { createSettingsPaletteEntries } from "@/settings/palette"
-import type { SettingsSearchResult } from "@/settings/search-results"
+import type { SettingsRootTab } from "@/settings/route"
 import {
   INITIAL_PALETTE_HIGHLIGHT_STATE,
   transitionPaletteHighlight,
@@ -49,7 +49,7 @@ export type CommandPaletteEntry = {
   project?: LocalProject
   archived?: number
   updated?: number
-  setting?: SettingsSearchResult
+  setting?: { tab: SettingsRootTab }
 }
 
 const ENTRY_LIMIT = 5

@@ -5,9 +5,7 @@ import "@/shell/titlebar/tab-nav.css"
 import "@/shell/titlebar/titlebar.css"
 import "@/session/session-identity-header.css"
 import "@/settings/settings.css"
-import "@/settings/general/interface-mode.css"
 import "@/shell/titlebar/pinned-area.css"
-import "@/settings/workspaces/project.css"
 import "@/shell/palette-menu.css"
 import "@/shell/search-list.css"
 import "@opencode/session-ui/sources/panel"
@@ -816,16 +814,6 @@ const surfaces: Surface[] = [
   {
     name: "Settings",
     cases: [
-      {
-        name: "Interface layout: selection and focus use the same blue",
-        failure: "Inconsistent",
-        target: "input",
-        keys: "Tab onto the selected Interface layout card.",
-        sizing: "The card has a separate selected border and an outset focus ring.",
-        source: "app/src/settings/general/interface-mode.css",
-        fix: "Selection is a 2px neutral border, a check outside the corner and a faded sketch on the other cards. Blue is only the keyboard ring.",
-        render: () => <ModeCards group="interface" />,
-      },
       ...(["Work account", "Add account"] as const).map(
         (label): Case => ({
           name: `Connect: ${label} has only a background change`,
@@ -1012,45 +1000,6 @@ const surfaces: Surface[] = [
         ),
       },
       {
-        name: "Project colour: the selected swatch looks the same focused",
-        failure: "Invisible",
-        target: '[aria-label="Cyan"]',
-        keys: "Click the row title, press Tab three times.",
-        sizing: "Any width. Focus and selection share one ring.",
-        source: "app/src/settings/workspaces/project.css:328–332",
-        fix: "Focus is the default outline and selection a neutral ring in --v2-border-border-inverse, so the two read apart.",
-        render: () => (
-          <div style={{ width: "560px" }}>
-            <SettingsList>
-              <SettingsRow title="Colour" description="The project's avatar colour">
-                <div class="project-settings-colors">
-                  <For each={["orange", "yellow", "cyan"] as const}>
-                    {(color) => (
-                      <button
-                        type="button"
-                        aria-label={color[0].toUpperCase() + color.slice(1)}
-                        aria-pressed={color === "cyan"}
-                        class="project-settings-color"
-                        classList={{ "project-settings-color--selected": color === "cyan" }}
-                      >
-                        <ProjectAvatar
-                          fallback=""
-                          variant={color}
-                          class="!size-5 [&_[data-slot=project-avatar-surface]]:!rounded-[6px]"
-                        />
-                        <Show when={color === "cyan"}>
-                          <Icon name="check" size="small" class="project-settings-color-check" />
-                        </Show>
-                      </button>
-                    )}
-                  </For>
-                </div>
-              </SettingsRow>
-            </SettingsList>
-          </div>
-        ),
-      },
-      {
         name: "Navigation and sub-tabs: square ring on a rounded tab",
         failure: "Inconsistent",
         target: '[data-slot="tabs-v2-trigger"]',
@@ -1087,28 +1036,6 @@ const surfaces: Surface[] = [
               </Collapsible.Trigger>
               <Collapsible.Content>Content</Collapsible.Content>
             </Collapsible>
-          </div>
-        ),
-      },
-      {
-        name: "Projects: thin square ring inside the row's highlight",
-        failure: "Inconsistent",
-        target: ".settings-project-card > button",
-        keys: "Open Settings › Projects, press Tab to a project row.",
-        sizing: "Any width.",
-        source: "app/src/settings/settings.css, settings/workspaces/project-row.tsx",
-        fix: "The row's inner button drew a 1px inset box-shadow with square corners inside the row's highlight. The ring is now on the whole row (.settings-project-card:has(> button:first-child:focus-visible)), 2px, inset 2px, with its radius. The options button keeps its own ring.",
-        render: () => (
-          <div style={{ width: "360px" }}>
-            <div role="listitem" data-component="settings-project-card" class="settings-project-card">
-              <button
-                type="button"
-                class="flex h-full min-w-0 flex-1 items-center gap-2 rounded-[4px] bg-transparent text-start focus-visible:outline-none"
-              >
-                <ProjectAvatar fallback="O" variant="blue" class="!size-5" />
-                <span class="text-[13px] font-[530]">opencode</span>
-              </button>
-            </div>
           </div>
         ),
       },
@@ -1354,16 +1281,6 @@ const surfaces: Surface[] = [
         ),
       },
       {
-        name: "Navigation mode: the selected card looks focused",
-        failure: "Inconsistent",
-        target: "input",
-        keys: "In Settings › General with Consolidated on, look at the Tabs and List cards, then Tab onto one.",
-        sizing: "The selected card had a focus-blue border and a focus-blue inset shadow.",
-        source: "app/src/settings/general/interface-mode.css",
-        fix: "As with the layout cards: a 2px neutral border, a check outside the corner and a faded sketch on the other card. Blue is only the keyboard ring.",
-        render: () => <ModeCards group="navigation" />,
-      },
-      {
         name: "Home sessions: Shift+Tab hides the row under the sticky date header",
         failure: "Occluded",
         target: '[data-component="home-session-row"]',
@@ -1458,7 +1375,7 @@ const surfaces: Surface[] = [
         target: '[data-action="reset"]',
         keys: "Tab to Reset and press Enter. Focus moves to the next control.",
         sizing: "Settings › Shortcuts Reset, and any button disabled by its own action.",
-        source: "ui/src/context/focus-rescue.tsx, app/src/settings/keybinds/keybinds.tsx",
+        source: "ui/src/context/focus-rescue.tsx",
         fix: "A focused control that becomes disabled counts as gone. Focus moves to the next control in its scope.",
         render: () => <RemovalReset />,
       },
@@ -2517,31 +2434,5 @@ function RemovalRowMenu() {
         Restore rows
       </Button>
     </div>
-  )
-}
-
-// The selected style both card groups in Settings › General share: a 2px neutral border and a check at the corner.
-function ModeCards(props: { group: "interface" | "navigation" }) {
-  const name = createUniqueId()
-
-  const labels = props.group === "interface" ? ["Top tabs", "Side tabs", "Inbox"] : ["Tabs", "List"]
-
-  return (
-    <fieldset data-component={props.group === "interface" ? "interface-mode" : "navigation-mode"}>
-      <For each={labels}>
-        {(label, index) => (
-          <label data-slot={`${props.group}-mode-option`} data-checked={index() === 0 ? "" : undefined}>
-            <input type="radio" name={name} checked={index() === 0} />
-            <span data-slot={`${props.group}-mode-sketch`} aria-hidden="true" />
-            <span data-slot={`${props.group}-mode-name`}>{label}</span>
-            <Show when={index() === 0}>
-              <span data-slot="mode-option-check" aria-hidden="true">
-                <Icon name="check" size="small" />
-              </span>
-            </Show>
-          </label>
-        )}
-      </For>
-    </fieldset>
   )
 }

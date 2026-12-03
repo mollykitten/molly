@@ -1,49 +1,18 @@
 import { describe, expect, test } from "bun:test"
-import type { SettingsRootTab } from "@/settings/route"
+import { parseSettingsView } from "@/settings/route"
 import { QUIET_SETTINGS_TABS, quietSettingsNav, quietSettingsPage } from "./pages"
 
 describe("quietSettingsPage", () => {
-  test("names the pages molly draws", () => {
-    expect(quietSettingsPage({ type: "root", tab: "appearance" })).toBe("appearance")
-    expect(quietSettingsPage({ type: "root", tab: "safety" })).toBe("safety")
-    expect(quietSettingsPage({ type: "root", tab: "bench" })).toBe("bench")
-    expect(quietSettingsPage({ type: "root", tab: "models" })).toBe("models")
-    expect(quietSettingsPage({ type: "root", tab: "providers" })).toBe("providers")
-    expect(quietSettingsPage({ type: "root", tab: "about" })).toBe("about")
+  test("every page Settings has is a Quiet page", () => {
+    QUIET_SETTINGS_TABS.forEach((tab) => expect(quietSettingsPage({ type: "root", tab })).toBe(tab))
   })
 
-  // The settings screen redirects whatever this does not name, so Settings never shows a page that is not Quiet's.
-  test("names nothing for a tab Settings no longer has, a plugin page or a project view", () => {
+  // Settings never shows anything upstream drew: a link to a page that is gone ends on a Quiet page.
+  test("a link to a page that is gone ends on a Quiet page", () => {
     const gone = ["general", "notifications", "shortcuts", "projects", "workspaces", "extensions", "servers", "experimental"]
 
-    gone.forEach((tab) => expect(quietSettingsPage({ type: "root", tab })).toBeUndefined())
-    expect(quietSettingsPage({ type: "root", tab: "some-plugin-page" })).toBeUndefined()
-    expect(quietSettingsPage({ type: "project", tab: "appearance" })).toBeUndefined()
-  })
-
-  test("the pages are exactly the tabs in QUIET_SETTINGS_TABS", () => {
-    const every: Record<SettingsRootTab, true> = {
-      general: true,
-      appearance: true,
-      notifications: true,
-      shortcuts: true,
-      projects: true,
-      workspaces: true,
-      providers: true,
-      models: true,
-      extensions: true,
-      servers: true,
-      experimental: true,
-      about: true,
-      safety: true,
-      bench: true,
-    }
-
-    Object.keys(every).forEach((tab) =>
-      expect(quietSettingsPage({ type: "root", tab })).toBe(
-        QUIET_SETTINGS_TABS.find((quiet) => quiet === tab),
-      ),
-    )
+    gone.forEach((tab) => expect(QUIET_SETTINGS_TABS).toContain(quietSettingsPage(parseSettingsView(`?tab=${tab}`))))
+    expect(QUIET_SETTINGS_TABS).toContain(quietSettingsPage(parseSettingsView("?server=local&project=%2Fwork")))
   })
 })
 

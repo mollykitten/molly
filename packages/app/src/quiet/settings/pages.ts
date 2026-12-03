@@ -1,17 +1,15 @@
+import type { SettingsView } from "@/settings/route"
 import type { QuietNav, QuietSettingsPage } from "../shell/model"
 
 /**
- * The settings pages molly draws itself (the Quiet screens 09, 16 and 15, Models, Providers and About), by the tab that opens
- * them. Settings has no other pages: upstream's settings shell is gone, so a tab that names one (a saved link, a plugin
- * page, a project's settings) lands on Appearance.
+ * The settings pages molly draws itself (the Quiet screens 09, 16 and 15, Models, Providers and About). Settings has no
+ * other pages: upstream's settings shell is gone, and the route (`settings/route.ts`) maps a link to a page that no
+ * longer exists to Appearance.
  */
 export const QUIET_SETTINGS_TABS = ["appearance", "models", "providers", "safety", "bench", "about"] as const
 
-/** The page a view shows, or `undefined` for a view that names a page Settings does not have. */
-export function quietSettingsPage(view: { type: string; tab?: string }): QuietSettingsPage | undefined {
-  if (view.type !== "root") return undefined
-
-  return QUIET_SETTINGS_TABS.find((tab) => tab === view.tab)
+export function quietSettingsPage(view: SettingsView): QuietSettingsPage {
+  return view.tab
 }
 
 export function quietSettingsNav(page: QuietSettingsPage, label: (key: string) => string): QuietNav {

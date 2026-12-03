@@ -81,7 +81,6 @@ export function QuietProviders(props: ProvidersProps) {
             </table>
           </div>
         </Show>
-        <ErrorLine message={props.error && !opened() ? props.error.message : undefined} />
       </section>
 
       <section class="qs-section" data-quiet="availableSection">

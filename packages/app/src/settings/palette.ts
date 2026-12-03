@@ -1,44 +1,40 @@
-import { createMemo } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import type { CommandPaletteEntry } from "@/shell/commands/palette"
-import { createSettingsSearchCatalog } from "./search"
-import { rankSettings } from "./search-results"
+import type { SettingsRootTab } from "./route"
 import { useSettingsSurface } from "./surface"
 
-const LIMIT = 5
+// molly: Settings has these six pages and nothing else to search, so the palette lists the pages themselves.
+const pages = [
+  { tab: "appearance", title: "quiet.settings.nav.appearance" },
+  { tab: "models", title: "quiet.settings.nav.models" },
+  { tab: "providers", title: "quiet.settings.nav.providers" },
+  { tab: "safety", title: "quiet.settings.nav.safety" },
+  { tab: "bench", title: "quiet.settings.nav.bench" },
+  { tab: "about", title: "quiet.settings.nav.about" },
+] as const satisfies readonly { tab: SettingsRootTab; title: Parameters<ReturnType<typeof useLanguage>["t"]>[0] }[]
 
-/** Settings rows for the command palette; selecting one opens Settings at that row. */
+/** The Settings pages whose name contains the query, for the command palette; selecting one opens it. */
 export function createSettingsPaletteEntries() {
   const language = useLanguage()
   const surface = useSettingsSurface()
-  const catalog = createSettingsSearchCatalog()
-  // Servers and projects already have their own palette rows.
-  const settings = createMemo(() => catalog().filter((item) => !item.entity))
 
   return {
     items(query: string): CommandPaletteEntry[] {
       const value = query.trim().toLocaleLowerCase()
+
+      if (!value) return []
       const category = language.t("palette.group.settings")
 
-      // A title that starts with the query leads the group.
-      return rankSettings(value, settings())
-        .toSorted(
-          (a, b) =>
-            Number(b.title.toLocaleLowerCase().startsWith(value)) -
-            Number(a.title.toLocaleLowerCase().startsWith(value)),
-        )
-        .slice(0, LIMIT)
-        .map((item) => ({
-          id: `setting:${item.id}`,
-          type: "setting",
-          title: item.title,
-          description: item.page === item.title ? undefined : item.page,
-          category,
-          setting: item,
-        }))
+      return pages.flatMap((page) => {
+        const title = language.t(page.title)
+
+        if (!title.toLocaleLowerCase().includes(value)) return []
+
+        return [{ id: `setting:${page.tab}`, type: "setting" as const, title, category, setting: { tab: page.tab } }]
+      })
     },
     select(entry: CommandPaletteEntry) {
-      if (entry.setting) surface.search.reveal(entry.setting.view)
+      if (entry.setting) surface.open(entry.setting.tab)
     },
   }
 }

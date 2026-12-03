@@ -29,15 +29,17 @@ describe("providersView", () => {
     expect(view.connected).toEqual([])
   })
 
-  test("a hidden provider stays hidden when it is connected", () => {
+  test("one of them that was connected earlier stays in Connected, so it can be disconnected", () => {
     const view = providersView({
       integrations: [
         integration({ id: "opencode", connections: [{ type: "credential", id: "crd_1", label: "key", method: "key" }] }),
+        integration({ id: "opencode-go", connections: [{ type: "credential", id: "crd_2", label: "key", method: "key" }] }),
+        integration({ id: "console-acme", connections: [{ type: "env", name: "ACME_KEY" }] }),
       ],
       models,
     })
 
-    expect(view.connected).toEqual([])
+    expect(view.connected.map((line) => line.id).toSorted()).toEqual(["console-acme", "opencode", "opencode-go"])
     expect(view.available).toEqual([])
   })
 

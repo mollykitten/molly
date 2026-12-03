@@ -4,7 +4,6 @@ import { useServer } from "@/runtime/server/current"
 import { selectServerVersion } from "@/runtime/server/health-machine"
 import { type ServerConnection, useServers } from "@/runtime/server/registry"
 import { useGlobal } from "@/runtime/server/runtime"
-import { useSettingsSurface } from "@/settings/surface"
 import { QuietNotice, type QuietNoticeAction } from "@/quiet/notice/notice"
 
 /** The server cannot be used: it does not answer, or it speaks a version this Molly cannot. */
@@ -13,11 +12,9 @@ export function ServerUnavailablePanel(props: { reason: "incompatible" | "unreac
   const server = useServer()
   const servers = useServers()
   const global = useGlobal()
-  const settings = useSettingsSurface()
 
   const actions = (): QuietNoticeAction[] => [
     { label: language.t("quiet.server.retry"), kind: "primary", onSelect: () => void global.servers.retry() },
-    { label: language.t("quiet.server.settings"), onSelect: () => settings.openServers(server.key) },
     ...(props.onClose
       ? [{ label: language.t("quiet.server.closeTab"), kind: "text" as const, onSelect: () => props.onClose?.() }]
       : []),
