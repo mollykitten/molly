@@ -272,20 +272,11 @@ export const DESKTOP_MENU: DesktopMenu[] = [
     id: "help",
     labelKey: "desktop.menu.help",
     items: [
-      { type: "item", labelKey: "desktop.menu.documentation", href: "https://opencode.ai/docs" },
-      { type: "item", labelKey: "desktop.menu.supportForum", href: "https://discord.com/invite/opencode" },
+      // molly: no upstream documentation or Discord; feedback and bug reports go to molly's own tracker.
       { type: "item", labelKey: "desktop.menu.exportLogs", command: "logs.export" },
       { type: "separator" },
-      {
-        type: "item",
-        labelKey: "desktop.menu.shareFeedback",
-        href: "https://github.com/anomalyco/opencode/issues/new?template=feature_request.yml",
-      },
-      {
-        type: "item",
-        labelKey: "desktop.menu.reportBug",
-        href: "https://github.com/anomalyco/opencode/issues/new?template=bug_report.yml",
-      },
+      { type: "item", labelKey: "desktop.menu.shareFeedback", href: "https://github.com/mollykitten/molly/issues/new" },
+      { type: "item", labelKey: "desktop.menu.reportBug", href: "https://github.com/mollykitten/molly/issues/new" },
     ],
   },
 ]

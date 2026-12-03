@@ -34,6 +34,11 @@ const states = {
   "no-model": { id: "quiet-notices--no-model", card: '[data-quiet="noModel"]' },
   "narrow-home": { id: "quiet-notices--narrow-home", narrowOnly: true },
   "narrow-nav-open": { id: "quiet-notices--narrow-home", narrowOnly: true, openNav: true },
+  // The server connect page (web builds): the pairing link, the password, a refused link, a check in flight.
+  "connect-pairing": { id: "app-connect-to-server--pairing-link", connect: true },
+  "connect-password": { id: "app-connect-to-server--password", connect: true },
+  "connect-expired": { id: "app-connect-to-server--expired-link", connect: true },
+  "connect-checking": { id: "app-connect-to-server--checking", connect: true },
   // The screens with a mockup, at the narrow width only (the compare suite measures them wide).
   "narrow-session": { id: "quiet-shell--session", narrowOnly: true, layout: true },
   "narrow-inspector": { id: "quiet-shell--inspector", narrowOnly: true, layout: true },
@@ -89,7 +94,7 @@ try {
         }
 
         const found = await page.evaluate(
-          ({ notice, card, openNav, narrowOnly, segment, aside, openAside, layout }) => {
+          ({ notice, card, openNav, narrowOnly, segment, aside, openAside, layout, connect }) => {
             const problems = []
             const doc = document.documentElement
             const vw = innerWidth
@@ -122,6 +127,19 @@ try {
                 if (!root.querySelector('[data-quiet="noticeTitle"]')?.textContent?.trim()) problems.push("no title")
                 if (!root.querySelector('[data-quiet="noticeBody"]')?.textContent?.trim()) problems.push("no body")
                 if (!root.querySelector('button[data-kind="primary"]')) problems.push("no primary action")
+              }
+            }
+
+            if (connect) {
+              const page = document.querySelector('[data-component="connect-server"]')
+              if (!page) problems.push("no connect page")
+              else {
+                if (!page.querySelector("h1")?.textContent?.trim()) problems.push("no title")
+                if (!page.querySelector('button[data-kind="primary"]')) problems.push("no primary action")
+                if (!page.closest(".q-root")) problems.push("not on the Quiet background")
+                // The server's commands (`opencode pair`) are code, not branding.
+                if (/opencode/i.test((page.textContent ?? "").replace(/opencode (pair|service get password)/gi, "")))
+                  problems.push("the page names OpenCode")
               }
             }
 
@@ -173,6 +191,7 @@ try {
             aside: !!state.aside,
             openAside: !!state.openAside,
             layout: !!state.layout,
+            connect: !!state.connect,
           },
         )
 

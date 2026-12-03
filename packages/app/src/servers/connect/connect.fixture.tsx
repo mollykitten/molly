@@ -6,6 +6,7 @@ import { createServerConnectController, type ServerConnectControllerOptions } fr
 import { DialogServer } from "./dialog"
 import type { ServerCameraSupport, ServerConnectEvent, ServerConnectField, ServerConnectTarget } from "./machine"
 import { PairingScanner } from "./scanner"
+import { Bare } from "@/quiet/fixture/frame"
 import { ConnectServerForm } from "./screen"
 
 export const address = "https://build.example.test"
@@ -94,7 +95,7 @@ function ScreenLab(props: { preset: Preset & { url?: string } }) {
   }
 
   return (
-    <div class="flex h-dvh max-h-full min-h-0 w-full flex-col bg-v2-background-bg-base">
+    <Bare>
       <Show when={connected()} fallback={<Screen />}>
         {(url) => (
           <div class="m-auto flex flex-col items-center gap-3 p-4">
@@ -105,7 +106,7 @@ function ScreenLab(props: { preset: Preset & { url?: string } }) {
           </div>
         )}
       </Show>
-    </div>
+    </Bare>
   )
 }
 

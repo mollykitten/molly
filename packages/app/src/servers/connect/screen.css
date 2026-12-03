@@ -1,13 +1,14 @@
-[data-component="connect-server"] {
+/* The connect screen in Quiet: plain text and hairlines on the Quiet tokens, the cat in place of the upstream wordmark. */
+.q-root [data-component="connect-server"] {
   display: flex;
   flex: 1;
   min-height: 0;
   width: 100%;
   overflow: auto;
-  padding: max(48px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right))
-    max(32px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
-  background: var(--v2-background-bg-base);
-  color: var(--v2-text-text-base);
+  padding: 8px max(24px, env(safe-area-inset-right)) max(32px, env(safe-area-inset-bottom))
+    max(24px, env(safe-area-inset-left));
+  background: transparent;
+  color: var(--text);
 
   .server-connect-content {
     display: flex;
@@ -18,27 +19,27 @@
   }
 
   .server-connect-brand {
-    width: 160px;
     margin-inline: auto;
-    margin-block-end: 16px;
   }
 
   header {
     text-align: center;
-    margin-block-end: 16px;
-  }
-
-  h1 {
-    font-size: 20px;
-    line-height: 28px;
-    font-weight: 530;
     margin-block-end: 8px;
   }
 
+  h1 {
+    margin: 0 0 8px;
+    font-size: 22px;
+    line-height: 1.25;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+
   p {
-    font-size: 13px;
-    line-height: var(--line-height-base);
-    color: var(--v2-text-text-muted);
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.55;
+    color: var(--muted);
   }
 
   form {
@@ -54,39 +55,84 @@
   }
 
   label {
-    font-size: 13px;
-    line-height: var(--line-height-compact);
-    font-weight: 530;
+    font-size: 12px;
+    color: var(--muted);
   }
 
-  [data-component="text-input-v2"] {
+  input {
     width: 100%;
     height: 44px;
+    padding: 0 14px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--panel);
+    color: var(--text);
+    font-family: "JetBrains Mono", monospace;
+    font-size: 13px;
   }
 
-  [data-slot="text-input-v2-input"] {
-    font-size: 16px;
-    line-height: 24px;
+  input::placeholder {
+    color: var(--ph);
   }
 
-  button {
-    min-height: 44px;
+  input:disabled {
+    opacity: 0.6;
+  }
+
+  .server-connect-action {
     width: 100%;
+    min-height: 44px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--pill);
+    color: var(--text-2);
+    font-family: inherit;
+    font-size: 13px;
+    cursor: pointer;
+  }
+
+  .server-connect-action[data-kind="primary"] {
+    border-color: var(--inv);
+    background: var(--inv);
+    color: var(--inv-t);
+    font-weight: 500;
+  }
+
+  .server-connect-action:disabled {
+    opacity: 0.5;
+    cursor: default;
   }
 
   /* The method switch is a quiet inline link, not a full-width action. */
-  [data-component="server-connect-method"] button {
-    min-height: 28px;
-    width: auto;
+  .server-connect-method {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .server-connect-method button {
+    border: 0;
+    padding: 0;
+    background: none;
+    color: var(--link);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .server-connect-method button:hover {
+    color: var(--link-h);
   }
 
   .server-connect-hint {
     font-size: 12px;
-    line-height: var(--line-height-compact);
   }
 
   .server-connect-error {
-    color: var(--v2-state-fg-danger);
+    color: var(--del-t);
   }
 
   footer {
@@ -97,12 +143,13 @@
   code {
     display: inline-block;
     margin-block-start: 12px;
-    border: 1px solid var(--v2-border-border-base);
-    border-radius: 6px;
+    border: 1px solid var(--card-line);
+    border-radius: 12px;
     padding: 8px 16px;
+    font-family: "JetBrains Mono", monospace;
     font-size: 13px;
-    line-height: var(--line-height-base);
-    background: var(--v2-background-bg-layer-01);
+    background: var(--card);
+    color: var(--text-3);
     user-select: all;
   }
 }

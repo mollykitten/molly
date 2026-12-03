@@ -68,8 +68,8 @@ a primary action, nothing past the window). Native Electron dialogs (the crash-r
 | 1 | Renderer crash, startup failure, failed route | `app.tsx` `ErrorBoundary`, `session/route-error.tsx`, `new-session/route.tsx` → `shell/errors/error.tsx` `ErrorPage` (OpenCode logo, raw stack in a text field, Discord link, "Check for updates") | `ErrorPage` draws `QuietNotice`: one sentence, Restart (Reload on the web), **Copy details** (a report with tokens, keys, e-mail addresses and everything under the home folder but `~` removed, `quiet/notice/report.ts`), Export logs. The page no longer offers to report to Sentry or to update; the Report and Check for updates buttons are gone. Inside the shell it is `inline`; in place of the window it has its own Quiet background |
 | 2 | First run with no project | `home/route.tsx` → `HomeOverview` / `ProjectLanding` / `EmptyProjects` | `QuietFirstRun` (`quiet/firstrun/`): **Open a folder** (the project picker) and **Clone a repo** (a form, then `git clone` in the desktop main process: `platform.cloneRepository`, `desktop/src/main/files/clone.ts`). `QuietHomeRedirect` opens the new project's first draft as soon as one exists |
 | 3 | Server unreachable or incompatible, signed out, session not found | `session/server-unavailable-panel.tsx`, `session/route-error.tsx` in a raised upstream panel | `QuietNotice` with Retry, Open server settings, Close tab, Sign in |
-| 4 | Server connect screen | `servers/connect/screen.tsx` | not reachable in the desktop app (it always has its local server); a web build still shows upstream's page. Left as it is |
-| 5 | No model connected | the client default was the first connected provider's first model, which is Zen's Big Pickle on a clean install; the provider tip | `providers/models/selection.tsx` skips the keyless OpenCode catalog when it picks a default (a stored OpenCode connection counts); the home shows a **Connect a model** card that opens Settings → Providers. The server's own default (`core/src/model.ts` `preferFree`, `big-pickle` first) is core and untouched: the client no longer asks it |
+| 4 | Server connect screen | `servers/connect/screen.tsx` (OpenCode wordmark, upstream inputs and buttons) | kept as a feature and restyled in Quiet: the cat, Quiet fields and buttons, no OpenCode branding. The desktop app always has its local server, so only a web build reaches it |
+| 5 | No model connected | the client default was the first connected provider's first model, which is Zen's Big Pickle on a clean install; the provider tip | `providers/models/selection.tsx` skips the keyless OpenCode catalog when it picks a default (a stored OpenCode connection counts); the home shows a **Connect a model** card that opens Settings → Providers. Zen's free models stay selectable under an honest label ("OpenCode Zen · free, runs on opencode.ai"). With no selection the composer refuses to send (it needs an agent and a model), so the server's own default (`core/src/model.ts` `preferFree`, `big-pickle` first) is never asked from the UI; it is core and untouched |
 | 6 | Window narrower than 768px | Quiet shell with a 220–264px sidebar | below 768px the wide navigation is a sheet from the top bar's menu button and the aside is a sheet from its button; the session's inspector (it did not open below 768px) is a sheet over the conversation. Checked at 420px in the Lab and on a real session in the web build. The session's mode segment and status are hidden there |
 | 7 | Unknown route | `currentRoute` threw, so any bad address was a crash | `currentRoute` answers `home`, and a catch-all route shows "That page doesn't exist" with Go home |
 | 8 | Plugin slot that crashed | `runtime/plugin/render.tsx`, `host.tsx` | draws nothing and reports to the host: no screen needed |
@@ -97,6 +97,42 @@ Not covered, and why:
 - **Dead after this change, left for the dead-code follow-up:** `home/projects/landing.tsx`, `HomeView` (`home/route.tsx`,
   used by its own Lab page), the machine's `report` and `updater` transitions in `shell/errors/machine.ts` (the page no
   longer sends those events).
+
+## Upstream links and brand strings
+
+Found with `rg -i 'opencode|discord|anomalyco'` over the app, desktop, ui and gui-plugins sources and the English
+dictionaries. Code identifiers (`OpenCodeClient`, `OPENCODE_*`, the `opencode` command, `opencode.json`, themes'
+`$schema`) and the Zen, Go and Console provider names are left. Other locales' dictionaries still say OpenCode (the app is
+English-first; they were not touched).
+
+| What | Where | Now |
+| --- | --- | --- |
+| Help menu: OpenCode Documentation, Support Forum (Discord) | `shell/commands/desktop-menu.ts` | removed; Share Feedback and Report a Bug open `github.com/mollykitten/molly/issues/new` |
+| Home "Help" link (`opencode.ai/desktop-feedback`) | `home/projects/controller.tsx` | the same issues page |
+| Native dialogs and macOS permission texts ("OpenCode uses your microphone…", "OpenCode failed to load", the background notice, the menu label) | `runtime/i18n/desktop-native.ts` (the builder reads it for `Info.plist`) | "Molly" |
+| Window titles: settings window and session ("… · OpenCode") | `shell/shell.tsx`, `session/route.tsx` | "· Molly" |
+| Notification icon fetched from `opencode.ai/favicon-96x96-v3.png` | `desktop/src/renderer/platform/notifications.ts`, `runtime/platform/web.ts` | no icon argument: the OS shows the app's own icon, and nothing is fetched |
+| Agent-visible text "The OpenCode window is minimized" | `gui-plugins/src/browser/capture.ts` | "Molly" |
+| App-name strings in dialogs, tips and voice ("so OpenCode can use them", "Eligible requests in OpenCode", "OpenCode:" …) | `runtime/i18n/en.ts` | "Molly" |
+| Zen's free models (picker section, the "Free models provided by OpenCode" title) | `provider.connect.opencode.freeName`, `dialog.model.unpaid.freeModels.title` | "OpenCode Zen · free, runs on opencode.ai" |
+| Connect-server page: wordmark, `server.connect.*` copy | `servers/connect/screen.tsx` | Quiet page with the cat; the strings say Molly (the `opencode pair` command stays) |
+
+Left, and who owns it:
+
+- **Settings copy** (`settings.general.row.*`, `settings.about.*`, `project.settings.*`, `settings.workspaces.empty.*`, the
+  scrolling and keep-running rows) and `settings/about/about.tsx` (links to opencode.ai, anomalyco/opencode contributors,
+  an author's GitHub and X pages): the Settings session's, and the message went to it. `settings.about.trademark` and
+  `.copyright` may need to stay as attribution.
+- **Provider and service copy** that is about OpenCode the service, not the app: `provider.connect.console.*`,
+  `usage.*` (Go, Console), `dialog.provider.opencode*`, `command.provider.connect.description`; and the links
+  `opencode.ai/go` and `opencode.ai/console` in `session/usage-exceeded-dialogs.tsx`, `session/composer/free-limit-panel.tsx`,
+  `session/composer/go-limit-tray.tsx`, `providers/connect/dialog.tsx`.
+- **Packaging identity** (`desktop/package.json` author `OpenCode` / `hello@opencode.ai` / homepage `opencode.ai`,
+  `ai.opencode.desktop` app ids and `opencode-desktop-*` artifact names in `desktop/electron-builder.config.ts`): the
+  release session's.
+- **Theme list** name `OpenCode` (`ui/src/theme/context.tsx`): the themes session's.
+- **Tips** with `utm_source=opencode-desktop` links to a Chrome store page and `anoma.ly` (`app/src/tips/model.ts`): see
+  "Outbound to upstream".
 
 ## i18n
 
