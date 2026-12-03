@@ -79,6 +79,16 @@ export function pluginLines(
   return [...running, ...rest].sort((a, b) => a.id.localeCompare(b.id))
 }
 
+/**
+ * What the Plugins section lists at first: plugins that are not built in, and any built-in one that failed or was
+ * switched off (so it can be seen and switched back). The rest of the built-ins, over a hundred, wait behind a link.
+ */
+export function pluginGroups(lines: readonly PluginLine[]): { readonly shown: PluginLine[]; readonly builtin: PluginLine[] } {
+  const noteworthy = (line: PluginLine) => line.source !== "builtin" || line.state !== "active"
+
+  return { shown: lines.filter(noteworthy), builtin: lines.filter((line) => !noteworthy(line)) }
+}
+
 export type SkillGroup = { readonly scope: MollyExtensions.SkillScope; readonly skills: readonly MollyExtensions.SkillRow[] }
 
 const SCOPE_ORDER: readonly MollyExtensions.SkillScope[] = ["project", "global", "builtin", "remote"]

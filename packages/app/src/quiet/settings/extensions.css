@@ -148,3 +148,51 @@
 .q-root .qs-ext-secret {
   font-size: 12px;
 }
+
+/* Fixed columns, so every group of skills lines up with the others and a long path clips instead of pushing the switch. */
+
+.q-root .qs-ext-table {
+  table-layout: fixed;
+  width: 100%;
+}
+
+.q-root .qs-ext-table td,
+.q-root .qs-ext-table th {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.q-root .qs-ext-table[data-kind="mcp"] col:nth-child(1) { width: 17%; }
+.q-root .qs-ext-table[data-kind="mcp"] col:nth-child(2) { width: 17%; }
+.q-root .qs-ext-table[data-kind="mcp"] col:nth-child(3) { width: 8%; }
+.q-root .qs-ext-table[data-kind="mcp"] col:nth-child(4) { width: 30%; }
+.q-root .qs-ext-table[data-kind="mcp"] col:nth-child(5) { width: 28%; }
+
+.q-root .qs-ext-table[data-kind="mcp"] td:nth-child(3),
+.q-root .qs-ext-table[data-kind="mcp"] th:nth-child(3) {
+  padding-right: 28px;
+}
+
+.q-root .qs-ext-table[data-kind="plugins"] col:nth-child(1) { width: 28%; }
+.q-root .qs-ext-table[data-kind="plugins"] col:nth-child(2) { width: 26%; }
+.q-root .qs-ext-table[data-kind="plugins"] col:nth-child(3) { width: 30%; }
+.q-root .qs-ext-table[data-kind="plugins"] col:nth-child(4) { width: 16%; }
+
+.q-root .qs-ext-table[data-kind="skills"] col:nth-child(1) { width: 36%; }
+.q-root .qs-ext-table[data-kind="skills"] col:nth-child(2) { width: 30%; }
+.q-root .qs-ext-table[data-kind="skills"] col:nth-child(3) { width: 22%; }
+.q-root .qs-ext-table[data-kind="skills"] col:nth-child(4) { width: 12%; }
+
+.q-root .qs-ext-table td.qs-ext-details {
+  overflow: visible;
+}
+
+.q-root .qs-ext-state[title] {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.q-root .qs-table-wrap + .qs-table-wrap {
+  margin-top: 18px;
+}

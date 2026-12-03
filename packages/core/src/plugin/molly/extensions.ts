@@ -215,7 +215,7 @@ export const Plugin = define({
         mcp: yield* mcpRows(entries),
         approval: { state: current.state, ...(current.hash ? { hash: current.hash } : {}), files },
         pluginsOff: [...disabled.plugins],
-        pluginsLocked: [...guarded],
+        pluginsLocked: [...guarded, PLUGIN_ID],
         skills: yield* skillRows(entries),
         home: MollyHome.dir(),
       }
@@ -313,8 +313,8 @@ export const Plugin = define({
 
         pluginSetEnabled: ({ id, enabled }, call) =>
           Effect.gen(function* () {
-            if (guarded.has(id))
-              return yield* Effect.fail(call.error("invalid", "This plugin keeps safety rules in force and cannot be switched off.", { reason: "locked" }))
+            if (guarded.has(id) || id === PLUGIN_ID)
+              return yield* Effect.fail(call.error("invalid", "This plugin keeps safety rules in force, or is the one behind this page, and cannot be switched off.", { reason: "locked" }))
             if (!/^[A-Za-z0-9@._/:*-]{1,200}$/.test(id))
               return yield* Effect.fail(call.error("invalid", "That is not a plugin id.", { reason: "id" }))
             const disabled = ExtensionsStore.readDisabled()

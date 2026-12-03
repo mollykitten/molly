@@ -1,9 +1,10 @@
-import { createSignal, For, Show } from "solid-js"
+import { createSignal, For, Index, Show } from "solid-js"
 import type { MollyExtensions } from "@opencode/schema/molly-extensions"
 import { useLanguage } from "@/runtime/i18n/language"
 import { WarningIcon } from "../shell/icons"
 import {
   formReady,
+  pluginGroups,
   serverInput,
   skillGroups,
   type McpLine,
@@ -149,7 +150,14 @@ function McpSection(props: ExtensionsProps) {
 
       <Show when={props.mcp.length > 0} fallback={<div class="qs-empty">{t("quiet.extensions.mcp.empty")}</div>}>
         <div class="qs-table-wrap">
-          <table class="qs-table" data-quiet="mcpTable" data-min="640" data-fill="">
+          <table class="qs-table qs-ext-table" data-kind="mcp" data-quiet="mcpTable" data-min="640" data-fill="">
+            <colgroup>
+              <col />
+              <col />
+              <col />
+              <col />
+              <col />
+            </colgroup>
             <thead>
               <tr>
                 <Th>{t("quiet.extensions.mcp.server")}</Th>
@@ -456,7 +464,7 @@ function AddServer(props: {
 
       <div class="qs-key-field">
         <span class="qs-key-label">{form().type === "stdio" ? t("quiet.extensions.form.env") : t("quiet.extensions.form.headers")}</span>
-        <For each={rows()}>
+        <Index each={rows()}>
           {(row, index) => (
             <div class="qs-ext-pair">
               <input
@@ -464,8 +472,8 @@ function AddServer(props: {
                 aria-label={t("quiet.extensions.form.pairName")}
                 autocomplete="off"
                 spellcheck={false}
-                value={row.key}
-                onInput={(event) => setRows(rows().map((item, at) => (at === index() ? { ...item, key: event.currentTarget.value } : item)))}
+                value={row().key}
+                onInput={(event) => setRows(rows().map((item, at) => (at === index ? { ...item, key: event.currentTarget.value } : item)))}
               />
               <input
                 class="qs-input"
@@ -473,15 +481,15 @@ function AddServer(props: {
                 aria-label={t("quiet.extensions.form.pairValue")}
                 autocomplete="new-password"
                 spellcheck={false}
-                value={row.value}
-                onInput={(event) => setRows(rows().map((item, at) => (at === index() ? { ...item, value: event.currentTarget.value } : item)))}
+                value={row().value}
+                onInput={(event) => setRows(rows().map((item, at) => (at === index ? { ...item, value: event.currentTarget.value } : item)))}
               />
-              <button type="button" class="qs-cell-button" aria-label={t("quiet.extensions.form.pairRemove")} onClick={() => setRows(rows().filter((_, at) => at !== index()))}>
+              <button type="button" class="qs-cell-button" aria-label={t("quiet.extensions.form.pairRemove")} onClick={() => setRows(rows().filter((_, at) => at !== index))}>
                 ×
               </button>
             </div>
           )}
-        </For>
+        </Index>
         <div>
           <LinkButton onClick={() => setRows([...rows(), { key: "", value: "" }])}>
             {form().type === "stdio" ? t("quiet.extensions.form.addEnv") : t("quiet.extensions.form.addHeader")}
@@ -508,67 +516,97 @@ function AddServer(props: {
 
 function PluginsSection(props: ExtensionsProps) {
   const t = useLanguage().t
+  const [builtin, setBuiltin] = createSignal(false)
+  const groups = () => pluginGroups(props.plugins)
 
   return (
     <section class="qs-section" data-quiet="pluginsSection">
       <SectionHead title={t("quiet.extensions.plugins.title")} hint={t("quiet.extensions.plugins.description")} />
       <Show when={props.plugins.length > 0} fallback={<div class="qs-empty">{t("quiet.extensions.plugins.empty")}</div>}>
-        <div class="qs-table-wrap">
-          <table class="qs-table" data-quiet="pluginsTable" data-min="560" data-fill="">
-            <thead>
-              <tr>
-                <Th>{t("quiet.extensions.plugins.plugin")}</Th>
-                <Th>{t("quiet.extensions.source")}</Th>
-                <Th>{t("quiet.extensions.status")}</Th>
-                <Th end>
-                  <span class="qs-sr">{t("quiet.extensions.change")}</span>
-                </Th>
-              </tr>
-            </thead>
-            <tbody>
-              <For each={props.plugins}>
-                {(line) => (
-                  <tr data-quiet="pluginRow" data-plugin={line.id} data-state={line.state}>
-                    <td data-strong="">{line.id}</td>
-                    <td data-muted="">
-                      <Mono small>{line.target ?? t(`quiet.extensions.plugins.source.${line.source}`)}</Mono>
-                    </td>
-                    <td>
-                      <span class="qs-ext-state" data-tone={line.state === "active" ? "ok" : line.state === "failed" ? "del" : "muted"}>
-                        {t(`quiet.extensions.plugins.state.${line.state}`)}
-                      </span>
-                      <Show when={line.error}>
-                        <span class="qs-error qs-ext-inline" role="alert">
-                          {line.error}
-                        </span>
-                      </Show>
-                    </td>
-                    <td data-end="">
-                      <Show
-                        when={!line.locked}
-                        fallback={<span class="qs-muted">{t("quiet.extensions.plugins.locked")}</span>}
-                      >
-                        <Switch
-                          label={t("quiet.extensions.plugins.switch", { name: line.id })}
-                          checked={line.state !== "off"}
-                          disabled={props.busy !== undefined}
-                          quiet="pluginSwitch"
-                          onChange={(on) => props.actions.setPluginEnabled(line.id, on)}
-                        />
-                      </Show>
-                    </td>
-                  </tr>
-                )}
-              </For>
-            </tbody>
-          </table>
-        </div>
+        <Show
+          when={groups().shown.length > 0}
+          fallback={<div class="qs-empty">{t("quiet.extensions.plugins.onlyBuiltin")}</div>}
+        >
+          <PluginTable lines={groups().shown} {...props} />
+        </Show>
+        <Show when={groups().builtin.length > 0}>
+          <div class="qs-foot" data-quiet="builtinToggle">
+            <LinkButton onClick={() => setBuiltin(!builtin())}>
+              {builtin()
+                ? t("quiet.extensions.plugins.hideBuiltin")
+                : t("quiet.extensions.plugins.showBuiltin", { count: groups().builtin.length })}
+            </LinkButton>
+          </div>
+          <Show when={builtin()}>
+            <PluginTable lines={groups().builtin} {...props} />
+          </Show>
+        </Show>
         <div class="qs-foot">
           <span>{t("quiet.extensions.plugins.restart")}</span>
         </div>
         <ErrorLine message={props.error?.id.startsWith("plugin:") ? props.error.message : undefined} />
       </Show>
     </section>
+  )
+}
+
+function PluginTable(props: ExtensionsProps & { lines: readonly PluginLine[] }) {
+  const t = useLanguage().t
+
+  return (
+    <div class="qs-table-wrap">
+      <table class="qs-table qs-ext-table" data-kind="plugins" data-quiet="pluginsTable" data-min="560" data-fill="">
+        <colgroup>
+          <col />
+          <col />
+          <col />
+          <col />
+        </colgroup>
+        <thead>
+          <tr>
+            <Th>{t("quiet.extensions.plugins.plugin")}</Th>
+            <Th>{t("quiet.extensions.source")}</Th>
+            <Th>{t("quiet.extensions.status")}</Th>
+            <Th end>
+              <span class="qs-sr">{t("quiet.extensions.change")}</span>
+            </Th>
+          </tr>
+        </thead>
+        <tbody>
+          <For each={props.lines}>
+            {(line) => (
+              <tr data-quiet="pluginRow" data-plugin={line.id} data-state={line.state}>
+                <td data-strong="">{line.id}</td>
+                <td data-muted="">
+                  <Mono small>{line.target ?? t(`quiet.extensions.plugins.source.${line.source}`)}</Mono>
+                </td>
+                <td>
+                  <span class="qs-ext-state" data-tone={line.state === "active" ? "ok" : line.state === "failed" ? "del" : "muted"}>
+                    {t(`quiet.extensions.plugins.state.${line.state}`)}
+                  </span>
+                  <Show when={line.error}>
+                    <span class="qs-error qs-ext-inline" role="alert">
+                      {line.error}
+                    </span>
+                  </Show>
+                </td>
+                <td data-end="">
+                  <Show when={!line.locked} fallback={<span class="qs-muted">{t("quiet.extensions.plugins.locked")}</span>}>
+                    <Switch
+                      label={t("quiet.extensions.plugins.switch", { name: line.id })}
+                      checked={line.state !== "off"}
+                      disabled={props.busy !== undefined}
+                      quiet="pluginSwitch"
+                      onChange={(on) => props.actions.setPluginEnabled(line.id, on)}
+                    />
+                  </Show>
+                </td>
+              </tr>
+            )}
+          </For>
+        </tbody>
+      </table>
+    </div>
   )
 }
 
@@ -600,7 +638,13 @@ function SkillsSection(props: ExtensionsProps) {
           <For each={groups()}>
             {(group) => (
               <div class="qs-table-wrap" data-quiet="skillGroup" data-scope={group.scope}>
-                <table class="qs-table" data-min="640" data-fill="">
+                <table class="qs-table qs-ext-table" data-kind="skills" data-min="640" data-fill="">
+                  <colgroup>
+                    <col />
+                    <col />
+                    <col />
+                    <col />
+                  </colgroup>
                   <thead>
                     <tr>
                       <Th>{t(`quiet.extensions.skills.scope.${group.scope}`)}</Th>

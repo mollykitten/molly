@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import type { MollyExtensions } from "@opencode/schema/molly-extensions"
-import { formReady, mcpLines, pluginLines, serverInput, skillGroups, splitArgs, type ServerPlugin } from "./extensions-view"
+import { formReady, mcpLines, pluginGroups, pluginLines, serverInput, skillGroups, splitArgs, type PluginLine, type ServerPlugin } from "./extensions-view"
 
 const row = (fields: Partial<MollyExtensions.McpRow> & { name: string }): MollyExtensions.McpRow => ({
   state: "connected",
@@ -139,5 +139,29 @@ describe("the add form", () => {
     expect(formReady({ type: "stdio", name: "a", command: "x", args: "", env: [] })).toBe(true)
     expect(formReady({ type: "http", name: "a", url: "", headers: [] })).toBe(false)
     expect(formReady({ type: "http", name: "a", url: "https://a.test", headers: [] })).toBe(true)
+  })
+})
+
+describe("pluginGroups", () => {
+  const line = (id: string, source: PluginLine["source"], state: PluginLine["state"] = "active"): PluginLine => ({
+    id,
+    source,
+    target: undefined,
+    state,
+    error: undefined,
+    locked: false,
+  })
+
+  test("built-in plugins that run fine wait behind the link; anything else, or anything that needs a look, is shown", () => {
+    const groups = pluginGroups([
+      line("a", "builtin"),
+      line("b", "package"),
+      line("c", "builtin", "failed"),
+      line("d", "builtin", "off"),
+      line("e", "local"),
+    ])
+
+    expect(groups.shown.map((item) => item.id)).toEqual(["b", "c", "d", "e"])
+    expect(groups.builtin.map((item) => item.id)).toEqual(["a"])
   })
 })

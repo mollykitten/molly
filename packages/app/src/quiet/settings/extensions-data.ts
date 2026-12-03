@@ -1,4 +1,4 @@
-import { createMemo, createResource, createSignal, onCleanup } from "solid-js"
+import { createEffect, createMemo, createResource, createSignal, onCleanup } from "solid-js"
 import { isRpcError } from "@opencode/client/promise"
 import { MollyExtensions } from "@opencode/schema/molly-extensions"
 import { useMcpController } from "@/providers/connect/mcp"
@@ -48,6 +48,14 @@ export function createExtensionsData() {
     async (): Promise<readonly ServerPlugin[]> => (await sdk.api.plugin.list(undefined)).data as readonly ServerPlugin[],
   )
   onCleanup(sdk.event.on("plugin.updated", () => void reloadPlugins()))
+
+  // A server that was just added or restarted is still connecting when the call returns; look again until it settles.
+  createEffect(() => {
+    if (!settled(overview)?.mcp.some((server) => server.state === "pending")) return
+    const timer = setTimeout(() => void reload(), 1200)
+
+    onCleanup(() => clearTimeout(timer))
+  })
 
   // MCP servers connect and fail on their own time; look again when the window comes back to the foreground.
   const refresh = () => document.visibilityState === "visible" && void reload()

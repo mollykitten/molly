@@ -59,14 +59,6 @@ export function QuietShortcuts(props: ShortcutsProps) {
         </LinkButton>
       </div>
 
-      <Show when={props.notice}>
-        {(notice) => (
-          <div class="qs-warn qs-shortcuts-notice" role="alert" data-quiet="shortcutsNotice">
-            {notice().description}
-          </div>
-        )}
-      </Show>
-
       <For each={props.groups}>
         {(group) => (
           <Show when={(filtered().get(group) ?? []).length > 0}>
@@ -88,6 +80,7 @@ export function QuietShortcuts(props: ShortcutsProps) {
                           title={props.title(id)}
                           binding={props.keybind(id)}
                           recording={props.active === id}
+                          notice={props.active === id ? props.notice?.description : undefined}
                           prefix={props.prefix}
                           extendable={props.extendable(id)}
                           custom={props.custom(id)}
@@ -120,6 +113,8 @@ function ShortcutRow(props: {
   title: string
   binding: string
   recording: boolean
+  /** Why the last key pressed for this row was refused; shown under the row's name, where the eye already is. */
+  notice: string | undefined
   prefix: string
   extendable: boolean
   custom: boolean
@@ -132,7 +127,16 @@ function ShortcutRow(props: {
 
   return (
     <tr data-quiet="shortcutRow" data-keybind-row={props.id}>
-      <td data-strong="">{props.title}</td>
+      <td data-strong="">
+        {props.title}
+        <Show when={props.notice}>
+          {(notice) => (
+            <span class="qs-warn qs-shortcuts-notice" role="alert" data-quiet="shortcutsNotice">
+              {notice()}
+            </span>
+          )}
+        </Show>
+      </td>
       <td data-end="">
         <span class="qs-keys">
           <Show when={props.custom && !props.recording}>
