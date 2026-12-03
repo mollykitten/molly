@@ -1,7 +1,7 @@
 // Checks the REAL route tree in the running desktop app (Electron over CDP), not a fixture:
-//   1. with the Quiet theme the shell is molly's: no upstream sidebar or tabs, the key boxes exist, the sizes that do
-//      not depend on content (composer card, send button, mascot, sidebar width) match the artboard;
-//   2. with another theme the upstream shell is untouched (the negative check).
+//   1. the shell is molly's: no upstream sidebar or tabs, the key boxes exist, the sizes that do not depend on content
+//      (composer card, send button, mascot, sidebar width) match the artboard;
+//   2. it is the same under another theme: no theme chooses between Quiet and upstream.
 //
 //   CDP=http://127.0.0.1:19333 node real.mjs      (start the app as quiet-fidelity/README.md says)
 import { readFileSync } from "node:fs"
@@ -141,16 +141,16 @@ expect(
 await page.keyboard.press("Escape")
 await page.waitForTimeout(1000)
 
-// 2. Another theme keeps upstream's shell.
+// 2. Another theme: still the Quiet shell, never upstream's tab strip or start screen.
 await reload("oc-2", "dark")
-const upstream = await page.evaluate(() => ({
+const other = await page.evaluate(() => ({
   quiet: !!document.querySelector('[data-quiet="root"]'),
   tabs: !!document.querySelector('[data-slot="titlebar-tabs"]'),
   wordmark: !!document.querySelector('[data-component="new-session-wordmark"]'),
 }))
 console.log("-- real app, another theme (oc-2)")
-expect(!upstream.quiet, "oc-2: no Quiet shell")
-expect(upstream.tabs && upstream.wordmark, "oc-2: upstream's tab strip and wordmark are there")
+expect(other.quiet, "oc-2: the Quiet shell is on")
+expect(!other.tabs && !other.wordmark, "oc-2: no upstream tab strip or wordmark")
 
 await reload("quiet", "light")
 await browser.close()
