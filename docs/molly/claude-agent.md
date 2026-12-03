@@ -1,7 +1,8 @@
 # Claude Agent: Molly on your Claude subscription
 
 Molly can run its models through the `claude` program you installed yourself, signed in with your own Claude plan. The
-UI says it plainly: **Runs on your Claude subscription**.
+UI says it plainly, **Runs on your Claude subscription**, when that is true, and **Uses an API key, not your
+subscription** when a key, token or endpoint makes `claude` bill an API account (see "Where it shows up").
 
 This is not a Molly feature built from scratch. It is the `claude-agent` provider that upstream OpenCode ships
 (`packages/core/src/plugin/provider/claude-agent/`, upstream PR anomalyco/opencode#58782, design in
@@ -53,8 +54,13 @@ between accounts to get around a usage limit is not ordinary individual use of a
 - `ClaudeQueryOptions.accountDirs` keeps the first folder of `configDir` only (or the default login when none is set).
   Molly's call sites (`aisdk.ts`, `provider.ts`) use it; upstream's `configDirs` and `accounts.ts` are untouched, so
   merging upstream stays cheap.
-- With a list of folders configured, Molly uses the first and ignores the rest. A usage limit is shown as the limit error
-  it is. Wait for the reset or switch the model.
+- With a list of folders configured, Molly uses the first and ignores the rest. It logs a warning once per list, and
+  Settings → Providers shows "Molly uses one Claude account: <first folder>" on the Claude Agent row. A usage limit is
+  shown as the limit error it is. Wait for the reset or switch the model.
+- Every other place that picked a folder follows the same rule. Web search used to run on whichever folder was saved as
+  the last one that worked (`ClaudeAccounts.LAST`), which a rotating build could leave pointing at a second account; it
+  now always uses the first folder. The remaining `configDirs` call sites are upstream's own (`accounts.ts`, which
+  Molly always hands a single folder, and `connectionEnv`, which already takes the first).
 - Tests: `claude/single-account.test.ts` and "ClaudeAgentPlugin single account" in `plugin.test.ts`. The second one
   drives the real `aisdk` hook and fails if the rotation comes back.
 
@@ -77,22 +83,32 @@ Open points to look at again before anything is shared or sold:
 
 1. If Molly is ever distributed, this provider must stay "bring your own installed Claude Code", or be revisited against
    Anthropic's current terms. A reviewer should read those terms again at that point.
-2. Upstream sets `CLAUDE_CODE_ENTRYPOINT=opencode` (`claude/query-options.ts`) so the program does not report the SDK's
-   default label, which upstream says burns the 5-hour plan limit faster. It is an environment variable for the official
-   program, not a header Molly writes, but it does change how the program labels itself. Decide deliberately whether to
-   keep it.
+2. Upstream sets `CLAUDE_CODE_ENTRYPOINT=opencode` (`claude/query-options.ts`). Its comment says the SDK's default
+   label, `sdk-ts`, uses the 5-hour plan limit about 1.8 times faster, and that the override avoids that. So the
+   program reports a different entrypoint than the SDK's default, and that changes how its usage is counted against the
+   plan. It is an environment variable for the official program, not a header Molly writes. Molly has not changed it. The
+   decision whether to keep it is the maintainer's and is open.
 
 ## Where it shows up
 
-- **Settings → Providers**: a "Runs on your Claude subscription" badge on the Claude Agent row.
-- **Connect a provider**: the same label next to Claude Agent before it is connected; once chosen, the setup screen
-  says Molly drives the Claude Code you installed and never sees your login, shows `claude auth login` with a copy
-  button, and checks again on request. The sign-in problem the server finds ("not installed", "not logged in") is shown
-  on that screen as a card.
+- **Who pays, only when it is true.** The server works out the billing from the login check and the environment
+  (`claude/billing.ts`) and puts it in the integration's metadata. The UI shows "Runs on your Claude subscription" only
+  when Anthropic's own login is in use and nothing else is set. If `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` or
+  `ANTHROPIC_BASE_URL` is in the shell, or an `apiKey`, `authToken` or `baseURL` is in the provider or model settings, or
+  the login check reports a key source or a cloud or gateway backend, `claude` bills that API account instead, and the UI
+  says "Uses an API key, not your subscription". Before the first login check it says nothing about who pays, unless the
+  shell or settings already name a key.
+- **Settings → Providers**: that label as a badge on the connected Claude Agent row, plus the one-account note when a
+  list of folders was set.
+- **Connect a provider**: the same label next to Claude Agent in the list once known. The setup screen says Molly drives
+  the Claude Code you installed and never sees your login, adds the billing line and the one-account note when they apply,
+  shows `claude auth login` with a copy button, and checks again on request. The sign-in problem the server finds ("not
+  installed", "not logged in") is shown on that screen as a card.
 - **Model pickers**: Claude Agent models appear under the "Claude Agent" provider once it is connected.
 - **Kanban cards and team roles** have no executor picker in this build. A role's model comes from the model profiles
   and from `agents.<role>.model` in the Molly config; point a role at a `claude-agent/<model>` to run it on your
-  subscription. A card-level picker belongs with the model-profiles UI, not here.
+  subscription (or on the API account, if the label says so). A card-level picker belongs with the model-profiles UI,
+  not here.
 
 ## Turn it off
 
