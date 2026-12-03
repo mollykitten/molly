@@ -16,10 +16,8 @@ import { LocationServiceMap } from "@opencode/core/location-service-map"
 import { Model } from "@opencode/core/model"
 import { Permission } from "@opencode/core/permission"
 import type { Permission as PermissionSchema } from "@opencode/schema/permission"
-import { PermissionPolicy } from "@opencode/core/permission/policy"
 import { Plugin } from "@opencode/core/plugin"
 import { Provider } from "@opencode/core/provider"
-import { ShellParse } from "@opencode/core/shell/parse"
 import { Rpc } from "@opencode/core/rpc"
 import { AbsolutePath } from "@opencode/core/schema"
 import { Session } from "@opencode/core/session"
@@ -260,7 +258,7 @@ describe("sub-sessions", () => {
       expect(link.worktree).toBe(true)
       expect(link.branch).toMatch(/^molly\/worker-[a-z0-9]{1,4}$/)
       expect(link.directory).not.toBe(h.location.directory)
-      expect(worker.location.directory).toBe(link.directory)
+      expect(String(worker.location.directory)).toBe(link.directory)
       yield* h.sessions.wait(worker.id)
       // The child's events come from another location, and the parent's still acts on them.
       yield* eventually(() =>
@@ -351,7 +349,7 @@ describe("sub-sessions", () => {
       const started = yield* h.rpc.start({ proposalID: cards[0]!.id })
       expect(started.name).toBe("idea")
       const created = (yield* h.sessions.list({})).data.filter((item) => SubsessionLink.read(item))
-      expect(created.map((item) => item.id)).toEqual([started.sessionID])
+      expect(created.map((item) => String(item.id))).toEqual([started.sessionID])
       expect(SubsessionLink.read(created[0]!)?.initiation).toBe("own_initiative")
       // The card is gone once it was answered.
       expect(yield* h.rpc.proposals({ sessionID: h.brain.id })).toHaveLength(0)
