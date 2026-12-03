@@ -143,10 +143,12 @@ const prepare = Effect.fn("BackgroundService.prepare")(function* (mode: Backgrou
   if (isolated) process.env.XDG_STATE_HOME = app.getPath("userData")
   // After the login-shell environment was merged: the server must not see the shell's XDG directories.
   applyMollyServiceEnv()
+
   // After the environment is applied: its privacy settings are part of the version the service must register.
   const version = reuse
     ? undefined
     : serviceVersion({ channel: CHANNEL, isolated, mode, version: cli.version, env: process.env })
+
   const client = yield* Effect.promise(() => import("@opencode/client/service"))
 
   const file = serviceFile(path, reuse)
