@@ -627,6 +627,11 @@ export interface Composer {
    */
   model(): ComposerModel | undefined
   /**
+   * The id of the agent the next prompt is sent with: the user's choice in the agent picker, which is local until the
+   * prompt is sent. Undefined before the agent list loads and in a subagent's session, which has no composer. Reactive.
+   */
+  agent(): string | undefined
+  /**
    * Selects the model for the routed session's next prompts, as picking it in the model picker does: it becomes the
    * session's choice and the first recent model. Without `variant`, the model keeps the variant the picker would show
    * for it. Returns false, and changes nothing, while the model catalog loads, when no connected provider offers the

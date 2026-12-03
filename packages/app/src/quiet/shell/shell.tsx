@@ -50,6 +50,8 @@ export function QuietShell(props: {
   background?: JSX.Element
   /** The inspector, to the right of the page. */
   aside?: JSX.Element
+  /** The page keeps a conversation-sized column (400px, 540px at most) and the aside takes the rest: screen 11. */
+  split?: boolean
   /** Draws the three window dots the mockups show where macOS puts its own traffic lights (fixtures only). */
   emulateWindow?: boolean
   /** Lets the empty top bar move the window. */
@@ -62,7 +64,7 @@ export function QuietShell(props: {
       <QuietTopbar model={props.topbar} screen={props.screen} emulateWindow={props.emulateWindow} draggable={props.draggable} />
       <div class="q-body">
         <QuietNavigation nav={props.nav} actions={props.actions ?? noNavActions} screen={props.screen} />
-        <main class="q-main" data-quiet="main">
+        <main class="q-main" data-quiet="main" data-split={props.split ? "" : undefined}>
           {props.children}
         </main>
         {props.aside}

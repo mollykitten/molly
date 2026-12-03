@@ -2,8 +2,11 @@ import { Predicate } from "effect"
 import { createMemo, createSignal, Show } from "solid-js"
 import { createStore } from "solid-js/store"
 import type { SessionMessageInfo } from "@opencode/client/promise"
+import { QuietDesignPanel, quietDesignStyles } from "@opencode/gui-plugins/design/quiet"
 import { QuietInspector, quietInspectorStyles } from "@opencode/gui-plugins/inspector/quiet"
 import { Composer } from "@/composer/composer"
+import { commentContextItem } from "@/composer/comment-note"
+import { contextItemKey } from "@/composer/schema"
 import { createComposerEditor } from "@/composer/editor/interaction"
 import type { ComposerPersistedState } from "@/composer/types"
 import { DialogLabRuntime, LAB_DIRECTORY, LAB_PROJECTS, LAB_SERVER } from "@/lab/dialog-runtime"
@@ -19,6 +22,7 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { useDirectoryPicker } from "@/workspaces/selection/picker"
 import { LocationProvider } from "@/workspaces/location"
 import { homeNav, homeQuickActions, homeStatus, sessionNav } from "./fixture/mockup"
+import { DesignStage, designModel, designProject, designTitle, designTurns } from "./fixture/design"
 import { focusTurns, inspector, sessionProject, sessionTitle, workingTurns } from "./fixture/session"
 import { QuietSessionBody } from "./session/body"
 import { QuietBoard } from "./board/board"
@@ -36,10 +40,10 @@ const projects = LAB_PROJECTS.map((project) => ({
   worktrees: project.sandboxes.map((directory) => ({ directory, strategy: "git" })),
 }))
 
-function useLabComposer(placeholder: string) {
+function useLabComposer(placeholder: string, agent = "build", items: ComposerPersistedState["context"]["items"] = []) {
   const local = useLocal()
-  const [state, setState] = createStore<{ agent: string }>({ agent: "build" })
-  const draft = createStore<ComposerPersistedState>({ prompt: [], cursor: 0, context: { items: [] } })
+  const [state, setState] = createStore<{ agent: string }>({ agent })
+  const draft = createStore<ComposerPersistedState>({ prompt: [], cursor: 0, context: { items: [...items] } })
 
   const editor = createComposerEditor({
     store: draft,
@@ -125,6 +129,23 @@ function SessionLab(props: { focus: boolean }) {
   )
 }
 
+function DesignLab() {
+  const language = useLanguage()
+
+  const chip = commentContextItem({
+    type: "note",
+    origin: "design",
+    label: "Board: Hero, h1",
+    icon: "select-element",
+    subject: "an element of a Molly Design canvas",
+    comment: "",
+  })
+
+  const composer = useLabComposer(language.t("quiet.design.placeholder"), "design", [{ ...chip, key: contextItemKey(chip) }])
+
+  return <QuietSessionBody turns={designTurns} composer={<Composer model={composer} />} counter="64k of 200k · $0.41" />
+}
+
 export default {
   title: "Quiet/Shell",
   id: "quiet-shell",
@@ -191,6 +212,37 @@ export const Inspector = {
           }
         >
           <SessionLab focus />
+        </Frame>
+      </LocationProvider>
+    </DialogLabRuntime>
+  ),
+}
+
+export const Design = {
+  render: () => (
+    <DialogLabRuntime>
+      <LocationProvider directory={LAB_DIRECTORY}>
+        <Frame
+          screen="focus"
+          topbar={{
+            type: "session",
+            title: designTitle,
+            project: designProject,
+            sandbox: true,
+            checks: "none",
+            mode: "chat",
+            inspector: true,
+          }}
+          nav={{ type: "rail" }}
+          split
+          aside={
+            <>
+              <style>{quietDesignStyles}</style>
+              <QuietDesignPanel model={designModel} stage={<DesignStage />} padded card />
+            </>
+          }
+        >
+          <DesignLab />
         </Frame>
       </LocationProvider>
     </DialogLabRuntime>

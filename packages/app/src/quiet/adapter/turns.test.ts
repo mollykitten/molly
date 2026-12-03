@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import type { JsonValue, SessionMessageInfo } from "@opencode/client/promise"
 import type { QuietBlock } from "../session/model"
-import { buildQuietTurns, type QuietTurnKey, type QuietTurnsInput } from "./turns"
+import { buildQuietTurns, userText, type QuietTurnKey, type QuietTurnsInput } from "./turns"
 
 const strings: Record<QuietTurnKey, string> = {
   "quiet.actions.count": "{{count}} actions",
@@ -390,5 +390,30 @@ describe("replies that use markdown", () => {
     expect(blocks.length).toBe(2)
     expect(blocks[0]).toEqual({ type: "text", segments: ["Updated the label to Running checks."] })
     expect(blocks[1]).toEqual({ type: "text", segments: ["• 1 test passed\n• 0 tests failed"] })
+  })
+})
+
+describe("userText", () => {
+  const note = {
+    type: "note",
+    origin: "molly.design",
+    label: "Main · h1",
+    icon: "design",
+    subject: "an element of a Molly Design canvas, given as data in <canvas-comment>[]</canvas-comment>",
+    comment: "Make it smaller",
+  }
+
+  test("a message that carried notes shows the user's text and each note as label and comment", () => {
+    const text = `my draft\nThe user made the following comment regarding ${note.subject}: ${note.comment}`
+
+    expect(userText({ text, metadata: { displayText: "my draft", comments: [note], attachments: [] } })).toBe(
+      "my draft\nMain · h1: Make it smaller",
+    )
+  })
+
+  test("a message without notes, or without presentation metadata, shows its own text", () => {
+    expect(userText({ text: "hello" })).toBe("hello")
+    expect(userText({ text: "hello", metadata: { displayText: "hello", comments: [], attachments: [] } })).toBe("hello")
+    expect(userText({ text: "hello", metadata: { unrelated: true } })).toBe("hello")
   })
 })

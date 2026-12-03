@@ -102,7 +102,7 @@ import { WellKnown } from "../wellknown.js"
 import { WriteTool } from "../tool/plugin/write.js"
 import { AgentPlugin } from "./agent.js"
 import BrowserPlugin from "@opencode/plugin-browser"
-import DesignPlugin from "@opencode/plugin-design"
+import DesignPlugin, { agent as DesignAgentPlugin, agentGuard as DesignAgentGuardPlugin } from "@opencode/plugin-design"
 import TeamPlugin, { guard as TeamGuardPlugin } from "@opencode/plugin-team"
 import { BrowserTunnelHost } from "@opencode/plugin-browser/experimental/tunnel-host"
 import MollyLearnPlugin from "@opencode/plugin-molly-learn"
@@ -277,9 +277,13 @@ const post = [
   ConfigReferencePlugin.Plugin,
   // Before the config agent plugin, so `agents.<role>` in config overrides molly's built-in roles.
   TeamPlugin,
+  // The `design` agent, in the same place for the same reason.
+  DesignAgentPlugin,
   ConfigAgentPlugin.Plugin,
   // After it: re-applies the read-only roles' rules over whatever config appended.
   TeamGuardPlugin,
+  // And the `design` agent's: only the canvas folder is writable, whatever the global rules say.
+  DesignAgentGuardPlugin,
   // molly: after config too, so a user's own `system` for explore is seen and kept; see the plugin.
   MollyPromptPlugin.Explore,
   BrowserPlugin,

@@ -910,6 +910,7 @@ export const dict = {
   "quiet.home.send": "Send",
   "quiet.home.continue": "Continue: {{title}}",
   "quiet.session.placeholder": "Reply or ask a follow-up…",
+  "quiet.design.placeholder": "Reply or ask for a change…",
   "quiet.actions.count.other": "{{count}} actions",
   "quiet.actions.count.one": "{{count}} action",
   "quiet.actions.countTime.other": "{{count}} actions · {{seconds}} s",

@@ -2,6 +2,7 @@
 // No Solid, no i18n runtime: the caller passes `t` and the expanded/toggle state.
 import { Option, Schema } from "effect"
 import type { SessionMessageAssistantTool, SessionMessageInfo, SessionMessageShell } from "@opencode/client/promise"
+import { readPromptPresentation } from "@/composer/comment-note"
 import type { QuietActionRow, QuietBlock, QuietDiffLine, QuietTurn, Segment } from "../session/model"
 
 export type QuietTurnKey =
@@ -475,12 +476,29 @@ function shellStatus(message: SessionMessageShell) {
   return message.status
 }
 
+/**
+ * What the user bubble shows. A message that carried comment notes (a Design comment, a browser element) holds, for the
+ * model, a long sentence around the note's data; the bubble shows what the user saw in the composer: their own text, then
+ * each note as its chip label and comment.
+ */
+export function userText(message: { readonly text: string; readonly metadata?: unknown }): string {
+  // SAFETY: the reader decodes the metadata (a record the host stored with the prompt) and returns nothing for any other shape.
+  const presentation = readPromptPresentation(message.metadata as Parameters<typeof readPromptPresentation>[0])
+  const notes = presentation?.comments.flatMap((comment) => (comment.type === "note" ? [comment] : [])) ?? []
+
+  if (!presentation || notes.length === 0) return message.text
+
+  const lines = notes.map((note) => (note.comment.trim() ? `${note.label}: ${note.comment}` : note.label))
+
+  return [presentation.displayText.trim(), ...lines].filter(Boolean).join("\n")
+}
+
 export function buildQuietTurns(input: QuietTurnsInput): QuietTurn[] {
   const turns: QuietTurn[] = []
 
   for (const message of input.messages) {
     if (message.type === "user") {
-      if (message.text.trim()) turns.push({ type: "user", id: message.id, text: message.text })
+      if (message.text.trim()) turns.push({ type: "user", id: message.id, text: userText(message) })
     } else if (message.type === "assistant") {
       const blocks = assistantBlocks(message.content, input)
 
