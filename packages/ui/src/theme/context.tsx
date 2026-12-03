@@ -24,7 +24,6 @@ import {
   type ThemeMachineState,
   type ThemeTransition,
 } from "./machine"
-import { getBundledThemeSwatch, resolveThemeSwatch, type ThemeSwatchColors } from "./swatch"
 
 export type { ColorScheme } from "./machine"
 
@@ -72,58 +71,9 @@ function knownThemes() {
   return known
 }
 
-const names = new Map(
-  Object.entries({
-    "oc-2": "OpenCode",
-    alabaster: "Alabaster",
-    amoled: "AMOLED",
-    aura: "Aura",
-    ayu: "Ayu",
-    carbonfox: "Carbonfox",
-    catppuccin: "Catppuccin",
-    "catppuccin-frappe": "Catppuccin Frappe",
-    "catppuccin-macchiato": "Catppuccin Macchiato",
-    cobalt2: "Cobalt2",
-    cursor: "Cursor",
-    cyberdream: "Cyberdream",
-    dracula: "Dracula",
-    dune: "Dune",
-    eink: "E-Ink",
-    espresso: "Espresso",
-    everforest: "Everforest",
-    flexoki: "Flexoki",
-    github: "GitHub",
-    gruvbox: "Gruvbox",
-    kanagawa: "Kanagawa",
-    "lucent-orng": "Lucent Orng",
-    material: "Material",
-    matrix: "Matrix",
-    mercury: "Mercury",
-    modus: "Modus",
-    monokai: "Monokai",
-    nightowl: "Night Owl",
-    nord: "Nord",
-    "one-dark": "One Dark",
-    onedarkpro: "One Dark Pro",
-    orng: "Orng",
-    "osaka-jade": "Osaka Jade",
-    oxocarbon: "Oxocarbon",
-    palenight: "Palenight",
-    poimandres: "Poimandres",
-    quiet: "Quiet",
-    rosepine: "Rose Pine",
-    sakura: "Sakura",
-    shadesofpurple: "Shades of Purple",
-    solarized: "Solarized",
-    synthwave84: "Synthwave '84",
-    tokyonight: "Tokyonight",
-    vercel: "Vercel",
-    vesper: "Vesper",
-    vscode: "VS Code",
-    witchhazel: "Witch Hazel",
-    zenburn: "Zenburn",
-  }),
-)
+// Molly ships two bundled themes: Quiet, which every screen uses, and the embedded `oc-2`, which the machine paints until
+// Quiet has loaded and falls back to when a stored id is gone. Themes registered by plugins carry their own names.
+const names = new Map(Object.entries({ "oc-2": "OpenCode", quiet: "Quiet" }))
 
 // SAFETY: oc-2.json follows desktop-theme.schema.json; JSON modules only widen its colors to `string`, and
 // v2/resolve.test.ts resolves the same file as a DesktopTheme.
@@ -286,8 +236,11 @@ export const { use: useTheme, provider: ThemeProvider } = createSimpleContext({
     onThemeApplied?: (mode: "light" | "dark", scheme: ColorScheme) => void
   }) => {
     // An id no theme has yet stays selected until `settle`: a registered theme can arrive after startup.
+    // A theme chosen before the other bundled themes were removed no longer exists: only a bundled id other than the
+    // embedded default is honored, anything else starts on `defaultTheme`.
+    const stored = read(STORAGE_KEYS.THEME_ID)
     const initial = createThemeState({
-      themeId: read(STORAGE_KEYS.THEME_ID) || props.defaultTheme || DEFAULT_THEME_ID,
+      themeId: (stored && stored !== DEFAULT_THEME_ID && knownThemes().has(stored) ? stored : undefined) || props.defaultTheme || DEFAULT_THEME_ID,
       scheme: parseColorScheme(read(STORAGE_KEYS.COLOR_SCHEME)),
       systemMode: getSystemMode(),
       defaultTheme: oc2Theme,
@@ -414,16 +367,6 @@ export const { use: useTheme, provider: ThemeProvider } = createSimpleContext({
       colorScheme: createMemo(() => selectColorScheme(state())),
       /** The mode the window shows, a previewed scheme included. */
       mode: createMemo(() => selectMode(state())),
-      swatch: (id: string, targetMode?: ResolvedMode): ThemeSwatchColors | undefined => {
-        const m = targetMode ?? selectMode(state())
-        const bundled = getBundledThemeSwatch(id, m)
-
-        if (bundled) return bundled
-
-        const loaded = state().themes[id]
-
-        return loaded ? resolveThemeSwatch(loaded, m) : undefined
-      },
       // Bundled and registered themes in one list, alphabetical by name.
       ids: () =>
         [...themeIDs(), ...Object.keys(state().themes).filter((id) => !knownThemes().has(id))].toSorted((a, b) =>
