@@ -132,13 +132,13 @@ Branches: `molly-quiet` (PR #1), `molly-learn` (PR #2), `molly-design`, `molly-s
 | Quiet theme (dark, light, tokens) | All screens, `quiet.json` tokens | dark, light, system | Appearance: Theme segment | molly-quiet | matches (colors); layouts follow in the next steps |
 | Icons (round caps, stroke 1.8 on 24) | All screens | none | none | molly-quiet | matches |
 | Name "Molly" and the cat icon | Window title, Dock, About | none | none | molly-quiet | matches (not packaged) |
-| Live background (cats, whales, none) | Behind session and new session; settings on 09 | off, on, reduced motion (still frame) | Background segment, accent, field, density, creature brightness, Reset | molly-quiet (`ambient` plugin) | differs: settings rows are on the Preferences page, not on Appearance; no background on Home, Settings, Kanban |
+| Live background (cats, whales, none) | Behind session and new session; settings on 09 | off, on, reduced motion (still frame) | Background segment, accent, field, density, creature brightness, Reset | molly-quiet (`ambient` plugin) | matches: Settings, Appearance is molly's own screen under the Quiet theme (the `ambient` page, on the real store); no background on Kanban |
 | Home: mascot, "What are we doing today?", composer, chips, quick actions, status line | Screen 03 | idle, with recent sessions | Composer, project and model chips, "Continue: ..." | molly-quiet (plan) | design only (upstream wordmark still there) |
 | Session restyle: header, user bubble, tool rows, diff, composer | Screen 06 | all message states | as upstream | molly-quiet (plan) | design only for layout; colors match |
 | Chat / Kanban segment | Session header, `session.header` slot | chat, board | Segment | molly-quiet (plan, behind a flag) | design only |
 | Inspector panel and icon rail | Screen 07 | open, closed | Inspector button in the header | molly-quiet (plan) | design only (rail needs a shell change) |
 | Context meter "64k of 200k, cache 82%, $0.47" | Inspector footer and header counter | normal, near limit | none | upstream `context` plugin | differs: a tab and a header indicator exist; new meter is design only |
-| Appearance page | Screen 09 | n/a | as above | molly-quiet | differs (see live background) |
+| Appearance page | Screen 09 | n/a | as above | molly-quiet | matches, measured (`quiet-fidelity`, screen 09) |
 
 ### 2.2 Doing the work
 
@@ -146,10 +146,10 @@ Branches: `molly-quiet` (PR #1), `molly-learn` (PR #2), `molly-design`, `molly-s
 | --- | --- | --- | --- | --- | --- |
 | Permission prompt | Approval card "Run a command" (screen 12, in 06) | waiting, allowed once, always, denied | Allow once, Always for `<x>` (decided copy) | upstream (`session-permission-dock.tsx`) | differs: title "Permission required", buttons Allow once, Allow always, Deny; card styling is upstream's |
 | Agent question | Approval-card family: question card with answer chips and free text; also in "Waiting for you" | waiting, answered | Answer chips, free text | upstream | not checked |
-| Sandbox: on, off, ask | Header status, Settings, Safety page (screen 16), approval cards. Built in and guarded (planned core edit) | on, ask, off (warning), unsupported OS (warning) | Mode segment, network switch, keychain, writable and denied paths, per-agent mode | molly-sandbox | no UI yet |
+| Sandbox: on, off, ask | Header status, Settings, Safety page (screen 16), approval cards. Built in and guarded (planned core edit) | on, ask, off (warning), unsupported OS (warning) | Mode segment, network switch, keychain, writable and denied paths, per-agent mode | molly-sandbox | UI done (`quiet/settings/safety.tsx`, `molly.settings` RPC): mode per agent class, network, keychain, gray cases; the paths open the config file (editing them in the page is not done) |
 | Sandbox escape | Approval card "Leave the sandbox" | waiting, allowed once, denied | Run once outside, Deny | molly-sandbox | no UI yet |
 | Classifier verdicts | Risky-action card (ask); transcript row (deny) | ask, deny, allow (silent) | Deny, Allow once | molly-sandbox | no UI yet |
-| Decision log (`decisions.jsonl`) | Settings, Safety (16): "Recent decisions", a list with time, verdict, rule, command, agent | asked, denied, allowed, escape | filter by verdict, open the file | molly-sandbox | no UI yet |
+| Decision log (`decisions.jsonl`) | Settings, Safety (16): "Recent decisions", a list with time, verdict, rule, command, agent | asked, denied, allowed, escape | filter by verdict, open the file | molly-sandbox | UI done; the log is read from the tail of the file, newest first |
 | Steer and queue | Composer: queued messages above the field; sending while the agent works offers Steer or Queue | queued, delivered, steering | Steer now, Remove from queue, reorder | upstream (`queue-panel.tsx`) | not checked (restyle by CSS) |
 | Revert | Transcript: "Revert to here" on a user message; Inspector Changes: revert per file | available, reverted (row "Reverted 2 files", with Undo) | Revert, Undo | upstream (session commands) | not checked |
 | Comments in the diff | "Full diff" opens the review tab; comments attach to the composer as a chip "2 comments" | draft, attached, sent | Add comment, Send to agent | upstream (`review` plugin) | not checked |
@@ -165,8 +165,8 @@ Branches: `molly-quiet` (PR #1), `molly-learn` (PR #2), `molly-design`, `molly-s
 | Verdict rows | Transcript: "Checks sent the work back, round 1 of 3", "Checks passed" | not done, done | expand to see reasons | molly-judge | no UI yet |
 | Needs the user | Approval card "Confirm the work is done" (also in Waiting for you) | waiting, accepted, sent back | Accept as done, Send back, Open checks | molly-judge | no UI yet |
 | Verify results | Inspector section "Checks" | running, passed, failed, timed out, not run | Run again, open output | molly-judge | no UI yet |
-| Verify profile `.molly/verify.json` | Settings, Safety (16), "Checks" block: command list with required flag, time limit and last run; "Propose a profile" (`/judge init`) | valid, invalid (warning), changed during run (warning) | Edit commands, Propose a profile | molly-judge | no UI yet |
-| Judge settings | Settings, Safety (16): mode (executors, always, off), reviewer models, rounds | n/a | Mode segment, model list, rounds | molly-judge | no UI yet |
+| Verify profile `.molly/verify.json` | Settings, Safety (16), "Checks" block: command list with required flag, time limit and last run; "Propose a profile" (`/judge init`) | valid, invalid (warning), changed during run (warning) | Edit commands, Propose a profile | molly-judge | UI done for the list, trust state and the Trust action (the same `/judge trust` function, pinned to the hash shown); Add a command and Propose a profile are drawn and disabled; the last run of a command is not stored anywhere yet, so it shows "Not run" |
+| Judge settings | Settings, Safety (16): mode (executors, always, off), reviewer models, rounds | n/a | Mode segment, model list, rounds | molly-judge | UI done for the mode and rounds (written to `judge/settings.json`); the models open the file |
 
 ### 2.4 Team and sessions
 
@@ -202,7 +202,7 @@ Branches: `molly-quiet` (PR #1), `molly-learn` (PR #2), `molly-design`, `molly-s
 | Automations: definitions | Automations screen (`/automations`), restyled: name, trigger (at, every, cron, event), next run, last result | scheduled, running, paused, failed | Run now, Pause, Edit, Delete | upstream (`packages/app/src/automations`) | differs: exists with its own look; Quiet restyle is design only |
 | Automation runs on the board | Kanban cards with a calendar glyph | scheduled (Ideas), running, failed (Waiting), done | Open, Run again | upstream data, board not built | design only |
 | Inbox | Screen 14, right column; icon rail item with unread count. Local to the machine | unread, read, dismissed | Open, Dismiss, Dismiss all | none | design only |
-| Bench | Screen 15: Settings, Developer, Bench (decided) | running, finished, failed task, dry run | New run, pick A and B, Compare, Open transcript | molly-bench | no UI yet (CLI `bun bench/run.ts run`, `compare`) |
+| Bench | Screen 15: Settings, Developer, Bench (decided) | running, finished, failed task, dry run | New run, pick A and B, Compare, Open transcript | molly-bench | UI done for the runs list and the A-versus-B comparison, read from `$MOLLY_HOME/bench/runs`; New run and Dry run are drawn and disabled (CLI `bun bench/run.ts run`) |
 | Experimental flags | Settings, Developer: read-only list with the source of each default | on, off | none | molly-judge (`docs/molly/flags.md`) | no UI yet |
 
 ## 3. Rules
@@ -281,7 +281,7 @@ The ten open questions of the first draft were answered. Each answer is applied 
 
 ### Follow-ups these decisions leave
 
-- Core edit that makes `molly-sandbox` built in and guarded, plus a Settings, Safety implementation.
+- Core edit that makes `molly-sandbox` built in and guarded (the Settings, Safety implementation is done).
 - The Mixture of Agents branch: config file format, the migration from `~/.config/opencode/agents`, the Team section reading it.
 - Implementation of screens 10 to 16 in their branches; this map is the spec.
 

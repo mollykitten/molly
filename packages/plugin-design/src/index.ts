@@ -1,4 +1,5 @@
 import { Plugin } from "@opencode/plugin/effect"
+import { Agent } from "@opencode/schema/agent"
 import { Skill } from "@opencode/schema/skill"
 import { AbsolutePath } from "@opencode/schema/schema"
 import { Tool } from "@opencode/schema/tool"
@@ -8,6 +9,7 @@ import { createInstance } from "../canvas/plugin/instance.js"
 import { Design } from "./rpc.js"
 import { DesignSkill } from "./skill.js"
 import { DesignTools } from "./tools.js"
+import { DesignAgent } from "./agent.js"
 import { Docs } from "./docs.js"
 import { Assets } from "./assets.js"
 
@@ -38,6 +40,15 @@ export default Plugin.define({
       const directory = ctx.location.directory
       const rpc = yield* ctx.rpc
         .register(Design.Definition, {
+          comments: () => Effect.sync(() => ({ items: instance.threads().items })),
+          send: (input: { ids: readonly string[] }) =>
+            Effect.promise(async () => {
+              const notes = instance.notesFor(input.ids)
+              if (notes.length === 0) return { queued: 0 }
+              await emitNotes(notes)
+              return { queued: notes.length }
+            }).pipe(Effect.orDie),
+          remove: (input: { id: string }) => Effect.sync(() => ({ removed: instance.removeComment(input.id) })),
           state: () =>
             Effect.promise(async (): Promise<Design.State> => {
               const target = await instance.viewerTarget()
@@ -48,12 +59,36 @@ export default Plugin.define({
         })
         .pipe(Effect.orDie)
 
+      /** The session that started each canvas, so a comment's chip goes where the agent works. */
+      const sessions = new Map<string, string>()
+      /** Tells the window to put these notes in the composer. */
+      const emitNotes = (notes: readonly { id: string; label: string; subject: string; comment: string }[], root?: string) => {
+        const sessionID = root ? sessions.get(root) : undefined
+        return Effect.runPromise(
+          rpc.events
+            .emit("comments", {
+              directory,
+              ...(sessionID ? { sessionID } : {}),
+              notes: notes.map((note) => ({ commentID: note.id, label: note.label, subject: note.subject, comment: note.comment })),
+            })
+            .pipe(Effect.ignore),
+        )
+      }
       const instance = createInstance({
         directory,
         assets: Assets.all(),
         log: (text: string) => void Effect.runFork(Effect.logWarning(`[molly-design] ${text}`)),
+        // The viewer's "Send to agent" becomes note chips in the chat composer; the user sends them. The comments count as
+        // sent when a prompt carrying them goes out (see the `prompt` hook below), not when the chips are attached.
+        deliver: async (comments: unknown[], info: { canvasId: string; root: string; title: string }) => {
+          const notes = instance.notes(comments, info)
+          if (notes.length === 0) return { delivered: false, reason: "nothing the chat can take" }
+          await emitNotes(notes, info.root)
+          return { delivered: false, queued: true, reason: "added to the message in the chat" }
+        },
         // The panel opens and re-points itself when the agent starts a canvas.
-        onCanvas: (_root: string, info: { sessionID?: string }) => {
+        onCanvas: (root: string, info: { sessionID?: string }) => {
+          if (info.sessionID) sessions.set(root, info.sessionID)
           void Effect.runPromise(
             rpc.events
               .emit("opened", { directory, ...(info.sessionID ? { sessionID: info.sessionID } : {}) })
@@ -124,6 +159,11 @@ export default Plugin.define({
         }
       })
 
+      // A prompt that carries a comment's note block is the moment the comment counts as sent.
+      yield* ctx.session.hook("prompt", (event) =>
+        Effect.sync(() => void instance.markSentFromPrompt(event.prompt.text)).pipe(Effect.ignore),
+      )
+
       // After a write or edit that touched a canvas file, append the check result to the tool's output.
       yield* ctx.tool.hook("execute.after", (event) =>
         Effect.sync(() => {
@@ -144,6 +184,54 @@ export default Plugin.define({
             content: DesignSkill.content,
           }),
         )
+      })
+    }),
+})
+
+/**
+ * The `design` agent: a primary agent that works only on the canvas. Its instructions are added to the base prompt (an
+ * `instructions` text, not a `system` prompt), and it is registered before the config agent plugin so `agents.design` in
+ * config can still change it.
+ */
+export const agent = Plugin.define({
+  id: "molly.design.agent",
+  effect: (ctx) =>
+    Effect.gen(function* () {
+      yield* ctx.agent.transform((editor) => {
+        editor.update(DesignAgent.id, (item) => {
+          item.name = Agent.Name.make(DesignAgent.name)
+          item.description = DesignAgent.description
+          item.mode = "primary"
+          item.color = DesignAgent.color
+          item.instructions = DesignAgent.instructions
+          // The agent's rules replace the generic defaults of a new agent; a user's rules are appended after them by the
+          // config plugin (see `agentGuard`).
+          item.permissions.splice(0, item.permissions.length, ...DesignAgent.permissions)
+        })
+        // Receives only the global permissions the config plugin appends to every agent, so the guard can tell them from
+        // the agent's own rules. It is removed there and never reaches a session.
+        editor.update(DesignAgent.PROBE, (item) => {
+          item.mode = "subagent"
+          item.hidden = true
+          item.permissions.splice(0, item.permissions.length)
+        })
+      })
+    }),
+})
+
+/** After the config agent plugin: puts the agent's rules back after any global `allow`, so "only the canvas" stays true. */
+export const agentGuard = Plugin.define({
+  id: "molly.design.agent.guard",
+  effect: (ctx) =>
+    Effect.gen(function* () {
+      yield* ctx.agent.transform((editor) => {
+        const global = editor.get(DesignAgent.PROBE)?.permissions ?? []
+        const current = editor.get(DesignAgent.id)
+        if (current) {
+          const hardened = DesignAgent.harden({ role: DesignAgent.permissions, current: current.permissions, global })
+          editor.update(DesignAgent.id, (item) => item.permissions.splice(0, item.permissions.length, ...hardened.permissions))
+        }
+        editor.remove(DesignAgent.PROBE)
       })
     }),
 })

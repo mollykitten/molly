@@ -13,6 +13,9 @@ export type SettingsRootTab =
   | "servers"
   | "experimental"
   | "about"
+  // molly: pages only the Quiet settings screen draws (`quiet/settings/`).
+  | "safety"
+  | "bench"
 
 declare const pluginTab: unique symbol
 
@@ -58,6 +61,8 @@ const rootTabs: Record<SettingsRootTab, true> = {
   servers: true,
   experimental: true,
   about: true,
+  safety: true,
+  bench: true,
 }
 
 const projectTabs: Record<SettingsProjectTab, true> = {

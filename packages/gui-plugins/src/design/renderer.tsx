@@ -1,7 +1,8 @@
 import { createSignal, lazy, onCleanup, Suspense } from "solid-js"
 import { Design } from "@opencode/plugin-design/rpc"
-import { Command, createKeyed, MenuItem, Panel, type MountedSession, type PanelTab, type Plugin } from "@opencode/plugin/gui"
+import { Command, createKeyed, MenuItem, Panel, Style, type MountedSession, type PanelTab, type Plugin } from "@opencode/plugin/gui"
 import { onIdle } from "@opencode/plugin/gui/builtin"
+import { quietDesignStyles } from "./quiet"
 import type definition from "./index"
 
 const TAB = "main"
@@ -26,11 +27,14 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     },
   }
 
+  ctx.add(Style, quietDesignStyles)
+
   ctx.add(Panel, {
     id: TAB,
     region: "side",
     wide: true,
-    width: 640,
+    // Screen 11 at 1440px: the conversation keeps about 400px and the panel the rest.
+    width: 980,
     list: (input) => (input.open.includes(TAB) ? [tab] : []),
     render: (props) => (
       <Suspense>
@@ -42,6 +46,22 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
   const show = (session: MountedSession | undefined) => {
     if (session) ctx.layout.open(key, session, { tab: "select" })
   }
+
+  // Choosing the Design agent opens the tab, once per session in this run: a tab the user then closes stays closed.
+  const greeted = new Set<string>()
+  createKeyed(
+    () => {
+      const session = ctx.sessions.current()
+
+      return session && ctx.screen.current()?.composer.agent() === "design" ? session : undefined
+    },
+    (session) => {
+      if (greeted.has(session.key) || ctx.layout.narrow()) return
+
+      greeted.add(session.key)
+      show(session)
+    },
+  )
 
   // The agent started or took over a canvas in a session: show the tab there, and make an open tab follow it.
   createKeyed(
@@ -56,7 +76,39 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
         if (target && session?.key === target.key) ctx.layout.open(key, session, { tab: "select", background: true })
       })
 
-      onCleanup(stop)
+      // The user pressed "Send to agent" in the canvas: each comment becomes a chip in the composer of the session whose
+      // Design tab is open here, and goes out only when the user presses send, unless automatic sending is on.
+      const stopComments = server.client.rpc(Design.Definition).events.on("comments", (event) => {
+        const session = ctx.sessions.current()
+        const screen = ctx.screen.current()
+
+        if (!session || !screen || session.directory !== event.data.directory) return
+
+        if (ctx.layout.state(key, session) === "closed") return
+
+        for (const note of event.data.notes) {
+          const commentID = `design:${note.commentID}`
+          // One chip per comment: sending the same comment again replaces its chip.
+          screen.composer.detach(commentID)
+          screen.composer.attach({
+            type: "note",
+            origin: ctx.id,
+            commentID,
+            label: note.label,
+            subtitle: ctx.t("note.subtitle"),
+            icon: ctx.icons.design,
+            subject: note.subject,
+            comment: note.comment,
+          })
+
+          if (ctx.stores.comments.value?.autoSend) screen.composer.send(commentID)
+        }
+      })
+
+      onCleanup(() => {
+        stop()
+        stopComments()
+      })
     },
   )
 
@@ -68,6 +120,18 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
       group: ctx.t("command.category"),
       enabled: !!ctx.sessions.current() && !ctx.layout.narrow(),
       run: () => show(ctx.sessions.current()),
+    }),
+  )
+
+  ctx.add(
+    Command,
+    (): Command => ({
+      id: "auto-send",
+      title: ctx.stores.comments.value?.autoSend ? ctx.t("command.autosend.off") : ctx.t("command.autosend.on"),
+      description: ctx.t("command.autosend.description"),
+      group: ctx.t("command.category"),
+      keywords: "comments automatic",
+      run: () => ctx.stores.comments.update((draft) => void (draft.autoSend = !draft.autoSend)),
     }),
   )
 

@@ -301,6 +301,20 @@ export function markSent(root, delivered, { unconfirmed = false } = {}) {
   writeComments(root, comments);
 }
 
+/** Marks open comments as sent by id, once the prompt that carried them was sent. Returns how many changed. */
+export function markIdsSent(root, ids) {
+  const comments = readComments(root);
+  let changed = 0;
+  for (const comment of comments) {
+    if (!ids.includes(comment.id) || comment.status !== 'open') continue;
+    comment.status = 'sent';
+    delete comment.unconfirmed;
+    changed++;
+  }
+  if (changed) writeComments(root, comments);
+  return changed;
+}
+
 /** The agent's answer: a reply and status resolved. */
 export function resolveComment(root, id, reply) {
   return changeComment(root, id, (comment) => {

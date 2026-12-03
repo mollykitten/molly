@@ -12,8 +12,7 @@ import type { SessionMessage } from "@opencode/schema/session-message"
 import { AppProcess } from "@opencode/util/process"
 import { Cause, Duration, Effect, Option, Schema, Stream } from "effect"
 import { ChildProcess } from "effect/process"
-import { createHash } from "node:crypto"
-import { mkdir, mkdtemp, open, readdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises"
+import { mkdtemp, open, readdir, realpath, rm } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { Environment } from "../../environment/index.js"
@@ -22,6 +21,7 @@ import { Permission } from "../../permission.js"
 import { ShellPermissions } from "../../shell/permissions.js"
 import { ShellSelect } from "../../shell/select.js"
 import { JudgeConfig } from "./judge-config.js"
+import { JudgeProfile } from "./judge-profile.js"
 import { JudgeTrust } from "./judge-trust.js"
 import { MollyHome } from "./home.js"
 import { JudgeDigest, redact } from "./judge-digest.js"
@@ -41,12 +41,7 @@ const COMMAND_USAGE = "Usage: /judge on | off | status | init | trust | reset"
 const decodeLoop = Schema.decodeUnknownOption(Schema.Struct({ rounds: Schema.Number, parked: Schema.Boolean }))
 const decodeOverride = Schema.decodeUnknownOption(Schema.Literals(["on", "off"]))
 
-const sha = (text: string) => createHash("sha256").update(text).digest("hex")
-const read = (file: string) =>
-  Effect.tryPromise(() => readFile(file, "utf8")).pipe(Effect.option)
-
-/** The text a user would put in `.molly/verify.json`, kept next to the file name so it is easy to find. */
-const PROFILE_PATH = (directory: string) => path.join(directory, VerifyProfile.FILE)
+const read = JudgeProfile.read
 
 export const Plugin = define({
   id: PLUGIN_ID,
@@ -235,11 +230,7 @@ export const Plugin = define({
         .join("\n\n")
     })
 
-    const loadProfile = Effect.fn("JudgePlugin.profile")(function* (directory: string) {
-      const text = yield* read(PROFILE_PATH(directory))
-      if (Option.isNone(text)) return { _tag: "missing" as const, hash: "absent" }
-      return { _tag: "present" as const, hash: sha(text.value), parsed: VerifyProfile.parse(text.value) }
-    })
+    const loadProfile = JudgeProfile.load
 
     // The project's judge settings as they stood when the user last spoke. The file can switch the judge off or
     // loosen it, so a worker that rewrites it must not change this session's judge.
@@ -250,18 +241,7 @@ export const Plugin = define({
     const decodeSnapshot = Schema.decodeUnknownOption(Schema.Struct({ judge: Schema.NullOr(Schema.String) }))
 
     // Profiles the user approved, kept in molly's own data directory.
-    const trustFile = () => path.join(MollyHome.judge(), JudgeTrust.FILE)
-    const trustStore = Effect.fn("JudgePlugin.trust")(function* () {
-      return JudgeTrust.parse(Option.getOrUndefined(yield* read(trustFile())))
-    })
-    const approve = (directory: string, hash: string) =>
-      Effect.tryPromise(async () => {
-        const current = JudgeTrust.parse(await readFile(trustFile(), "utf8").catch(() => undefined))
-        await mkdir(path.dirname(trustFile()), { recursive: true })
-        const temporary = `${trustFile()}.${process.pid}.tmp`
-        await writeFile(temporary, JudgeTrust.render(JudgeTrust.approve(current, directory, hash)))
-        await rename(temporary, trustFile())
-      })
+    const trustStore = JudgeProfile.trustStore
 
     const proposeProfile = Effect.fn("JudgePlugin.propose")(function* (directory: string) {
       const names = new Set(yield* Effect.tryPromise(() => readdir(directory)).pipe(Effect.orElseSucceed(() => [] as string[])))
@@ -312,8 +292,7 @@ export const Plugin = define({
     const steer = (sessionID: Session.ID, text: string, metadata: Record<string, unknown>) =>
       ctx.session.synthetic({ sessionID, text, metadata: { source: "judge", ...metadata } })
 
-    // The key a project's approval is stored under: the real directory, so a symlink does not give two identities.
-    const projectKey = (directory: string) => Effect.tryPromise(() => realpath(directory)).pipe(Effect.orElseSucceed(() => directory))
+    const projectKey = JudgeProfile.projectKey
 
     const idle = Effect.fn("JudgePlugin.idle")(function* (
       sessionID: Session.ID,
@@ -498,14 +477,9 @@ export const Plugin = define({
               return yield* ctx.storage.remove(key.loop(input.sessionID))
             }
             if (control === "trust") {
-              const profile = yield* loadProfile(directory)
-              if (profile._tag === "missing") return yield* Effect.fail(new Error(`No ${VerifyProfile.FILE} in ${directory} to trust.`))
-              if (!profile.parsed.ok) return yield* Effect.fail(new Error(profile.parsed.error))
-              // Only this command, run by the user, writes the store; the hash pins the approval to this exact file.
-              yield* approve(yield* projectKey(directory), profile.hash).pipe(
-                Effect.mapError(() => new Error(`Could not write ${trustFile()}.`)),
-              )
-              return
+              // Only this command, run by the user, and the settings page write the store; the hash pins the approval to
+              // this exact file. Both go through the same function.
+              return yield* JudgeProfile.trust(directory).pipe(Effect.mapError((error) => new Error(error.message)))
             }
             if (control === "status") {
               const config = yield* settings(directory)

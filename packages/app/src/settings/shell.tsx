@@ -1,3 +1,4 @@
+import { useLocation } from "@solidjs/router"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { createEffect, createMemo, For, on, onCleanup, onMount, Show, Switch, Match, type Accessor } from "solid-js"
 import { createStore } from "solid-js/store"
@@ -34,6 +35,8 @@ import { useSettingsSurface } from "./surface"
 import { settingsViewRedirect } from "./route"
 import { pageIcons, pageLabels } from "./pages"
 import { PluginSettingsPages } from "@/runtime/plugin/settings-page-view"
+import { QuietSettingsScreen } from "@/quiet/settings/screen"
+import { quietSettingsPage } from "@/quiet/settings/pages"
 import "@/settings/settings.css"
 
 const rootClientTabs = [
@@ -72,7 +75,31 @@ const nestedProjectTabs = [
   { value: "extensions", icon: pageIcons.extensions, label: "settings.tab.extensions" },
 ] as const
 
+// molly: Appearance, Safety and Bench are molly's own screens (09, 16, 15), drawn inside its shell whatever the theme.
+// Every other tab is still upstream's page, and so is the pop-out settings window, which has its own shell.
 export function SettingsScreen() {
+  const platform = usePlatform()
+  const surface = useSettingsSurface()
+  const location = useLocation()
+
+  // Plain `/settings` is Preferences upstream; here it opens Appearance, the first page molly draws.
+  createEffect(() => {
+    const view = surface.view()
+
+    if (platform.settingsWindow) return
+
+    if (view.type === "root" && view.tab === "general" && !view.server && !new URLSearchParams(location.search).has("tab"))
+      surface.replace({ type: "root", tab: "appearance" })
+  })
+
+  return (
+    <Show when={!platform.settingsWindow && quietSettingsPage(surface.view())} fallback={<UpstreamSettingsScreen />}>
+      <QuietSettingsScreen />
+    </Show>
+  )
+}
+
+function UpstreamSettingsScreen() {
   const surface = useSettingsSurface()
   const dialog = useDialog()
   const servers = useSettingsServers()
@@ -194,6 +221,9 @@ function RootSettings() {
     if (view.type !== "root") return
 
     if (view.tab === "experimental" && !experimentalSettingsAvailable) surface.open("general")
+
+    // molly: Safety and Bench are molly's own screens; the pop-out window, which keeps upstream's, opens the first page instead.
+    if (view.tab === "safety" || view.tab === "bench") surface.open("general")
   })
 
   const selectServer = (server: ServerConnection.Any) => surface.selectServer(ServerConnection.key(server))

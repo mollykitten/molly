@@ -2692,6 +2692,115 @@
     disconnect: function () { if (connection) connection.close(); },
   };
 
-  if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', init);
-  else init();
+  // --- Molly host bridge ---------------------------------------------------------------
+  // Inside Molly's Design panel (`?host=molly`) the panel draws the header, the Tweaks and the comments itself and this page
+  // keeps only the stage. They talk by postMessage: this side sends what is on the stage, the panel sends commands. Each
+  // side checks who sent a message (`event.source`), and a command carries only a board name, a prop name and a plain value.
+  function startHostBridge(params) {
+    var root = doc.documentElement;
+    var applyHostTheme = function (mode) {
+      if (mode === 'dark' || mode === 'light') root.setAttribute('data-theme', mode);
+    };
+    root.setAttribute('data-host', 'molly');
+    applyHostTheme(params.get('theme'));
+    var plain = function (v) { return typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean'; };
+    var last = '';
+
+    function snapshot() {
+      var keys = state.data ? pageKeys() : [];
+      var selected = state.view === 'focused' ? state.focus : state.selection.boards[state.selection.boards.length - 1] || state.selected || null;
+      var inspected = inspectedBoard();
+      var controls = [];
+      if (inspected && inspected.props && !inspected.props.broken) {
+        controls = KC.editableProps(inspected.props.meta).slice(0, 40).map(function (name) {
+          var def = inspected.props.meta[name];
+          var out = { name: name, editor: def.editor, value: KC.propValue(inspected.tweaks, name, def) };
+          if (typeof def.label === 'string') out.label = KC.truncate(def.label, 60);
+          if (Array.isArray(def.options)) out.options = def.options.filter(plain).slice(0, 24);
+          ['min', 'max', 'step'].forEach(function (k) { if (typeof def[k] === 'number') out[k] = def[k]; });
+          if (typeof def.unit === 'string') out.unit = KC.truncate(def.unit, 8);
+          return out;
+        });
+      }
+      return {
+        boards: keys.map(function (k) { return { key: k, title: titleOf(k) }; }),
+        selected: selected && entryOf(selected) ? selected : null,
+        controls: controls,
+        interactive: !!(selected && entryOf(selected) && entryOf(selected).is_interactive),
+        playing: state.view === 'play',
+        commenting: !!state.commentMode,
+      };
+    }
+
+    function publish() {
+      var snap = snapshot();
+      var sig = JSON.stringify(snap);
+      if (sig === last) return;
+      last = sig;
+      try {
+        win.parent.postMessage({ source: 'molly-design', type: 'state', state: snap }, '*');
+      } catch (e) {
+        /* the panel is gone */
+      }
+    }
+
+    win.addEventListener('message', function (e) {
+      var d = e.data;
+      if (e.source !== win.parent || !KC.isObject(d) || d.source !== 'molly-design-host') return;
+      if (d.type === 'theme') applyHostTheme(d.mode);
+      else if (d.type === 'select' && typeof d.key === 'string' && entryOf(d.key)) {
+        if (state.view === 'focused') focusBoard(d.key);
+        else {
+          selectBoard(d.key);
+          fitSelection(0);
+        }
+      } else if (d.type === 'prop' && typeof d.key === 'string' && typeof d.name === 'string' && plain(d.value)) {
+        var rec = boards.get(d.key);
+        var def = rec && rec.props && rec.props.meta && KC.isObject(rec.props.meta[d.name]) ? rec.props.meta[d.name] : null;
+        if (def && KC.editableProps(rec.props.meta).indexOf(d.name) !== -1) setProp(d.key, d.name, KC.coerceProp(def.editor, d.value));
+      } else if (d.type === 'reset' && typeof d.key === 'string' && typeof d.name === 'string') resetProp(d.key, d.name);
+      else if (d.type === 'play') {
+        var key = snapshot().selected;
+        if (key && entryOf(key) && entryOf(key).is_interactive) playBoard(key);
+      } else if (d.type === 'exit-play') exitPlay();
+      else if (d.type === 'comment-mode') setCommentMode(d.on === true);
+      else if (d.type === 'fit') fitAll(0);
+      publish();
+    });
+
+    var begin = function () {
+      setSidebar(false);
+      win.setInterval(publish, 300);
+      publish();
+    };
+    if (state.data) begin();
+    else {
+      var wait = win.setInterval(function () {
+        if (!state.data) return;
+        win.clearInterval(wait);
+        begin();
+      }, 200);
+    }
+  }
+
+  function hostParams() {
+    try {
+      var params = new win.URLSearchParams(win.location.search);
+      return params.get('host') === 'molly' && win.parent && win.parent !== win ? params : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  var started = false;
+  function startAll() {
+    if (started) return;
+    started = true;
+    init();
+    var params = hostParams();
+    if (params) startHostBridge(params);
+  }
+
+  if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', startAll);
+  else startAll();
 })(typeof window !== 'undefined' ? window : globalThis);

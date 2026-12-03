@@ -259,6 +259,7 @@ export function createMountedSession(session: SessionModel) {
 
       return { providerID: item.provider.id, modelID: item.id, variant: local.model.variant.current() }
     },
+    agent: () => (session.data.isChild() ? undefined : local.agent.current()?.name),
     setModel(model) {
       const item = session.data.isChild()
         ? undefined

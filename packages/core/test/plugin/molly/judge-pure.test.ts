@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test"
+import os from "node:os"
+import path from "node:path"
 import { JudgeConfig } from "@opencode/core/plugin/molly/judge-config"
 import { JudgeDigest } from "@opencode/core/plugin/molly/judge-digest"
 import { JudgeTrust } from "@opencode/core/plugin/molly/judge-trust"
@@ -289,6 +291,10 @@ describe("molly home", () => {
     expect(MollyHome.judge({ MOLLY_HOME: "/data/molly" })).toBe("/data/molly/judge")
     expect(MollyHome.dir({})).toMatch(/\.molly$/)
     expect(MollyHome.dir({ MOLLY_HOME: "  " })).toMatch(/\.molly$/)
+    // The same rule as the sandbox plugin: trimmed, and a leading `~` is the home directory.
+    expect(MollyHome.dir({ MOLLY_HOME: "  /data/molly  " })).toBe("/data/molly")
+    expect(MollyHome.dir({ MOLLY_HOME: "~" })).toBe(os.homedir())
+    expect(MollyHome.dir({ MOLLY_HOME: " ~/molly-data " })).toBe(path.join(os.homedir(), "molly-data"))
     expect(MollyHome.dir({})).not.toContain("opencode")
   })
 })

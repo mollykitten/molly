@@ -49,3 +49,19 @@
   border-radius: 0;
   background: transparent;
 }
+
+/* Beside a wide side panel (Design) the conversation column is narrow: 24px edges, as in screen 11. */
+.q-root [data-slot="session-chat-panel"] {
+  container-type: inline-size;
+}
+
+@container (max-width: 440px) {
+  .q-page {
+    padding: 16px 24px 24px;
+  }
+}
+
+/* A long unbroken string in a message (a data block, a path) wraps inside the bubble instead of running out of it. */
+.q-bubble {
+  overflow-wrap: anywhere;
+}

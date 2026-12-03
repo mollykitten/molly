@@ -52,7 +52,17 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
         { id: "settings-ambient-levels", title: ctx.t("levels.title") },
       ]
     },
-    render: () => <AppearancePage ctx={ctx} />,
+    render: () => (
+      <AppearancePage
+        ctx={ctx}
+        intro={
+          <>
+            <h1>{ctx.t("appearance.title")}</h1>
+            <p>{ctx.t("appearance.description")}</p>
+          </>
+        }
+      />
+    ),
   })
 }
 

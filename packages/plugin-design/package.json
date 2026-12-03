@@ -8,7 +8,8 @@
   "private": true,
   "exports": {
     ".": "./src/index.ts",
-    "./rpc": "./src/rpc.ts"
+    "./rpc": "./src/rpc.ts",
+    "./agent": "./src/agent.ts"
   },
   "scripts": {
     "typecheck": "bun check --no-script -p tsconfig.json",
