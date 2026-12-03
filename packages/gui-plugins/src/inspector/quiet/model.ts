@@ -4,10 +4,28 @@
 export type Action = { label: string; onSelect?: () => void }
 
 /** One linked repo, as a row of the inspector and of the header popover. `note` is set when it cannot be used yet. */
-export type QuietRepo = { name: string; role?: string; branch?: string; path: string; note?: string }
+export type QuietRepo = {
+  name: string
+  role?: string
+  branch?: string
+  path: string
+  note?: string
+  /** Removes the link; absent where the host cannot run `/unlink`. */
+  unlink?: { label: string; description: string; onSelect: () => void }
+}
+
+/** What links and unlinks a repo, shared by the popover and the inspector's section. */
+export type QuietRepoControls = {
+  /** "Link a repo"; absent where no folder can be picked. */
+  link?: { label: string; onSelect: () => void }
+  /** A command is running: every button is disabled. */
+  busy?: boolean
+  /** The server's refusal, or why nothing was sent, as it should be read. Stays until the next try. */
+  error?: string
+}
 
 /** The header's "+2 repos" and the popover behind it. */
-export type QuietReposModel = {
+export type QuietReposModel = QuietRepoControls & {
   /** "+2 repos". */
   label: string
   title: string
@@ -67,9 +85,11 @@ export type QuietInspectorModel = {
     link: { label: string; onSelect?: () => void }
     members: readonly { name: string; role: string; state: "waiting" | "done" | "idle"; label: string }[]
   }
-  repos?: {
+  repos?: QuietRepoControls & {
     title: string
     items: readonly QuietRepo[]
+    /** "No linked repos", set when the list is empty. */
+    empty?: string
   }
   learned?: {
     /** "Learned" and the accent word "today". */

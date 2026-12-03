@@ -1,5 +1,5 @@
 import { createSignal, For, Show } from "solid-js"
-import type { QuietRepo, QuietReposModel } from "./model"
+import type { QuietRepo, QuietRepoControls, QuietReposModel } from "./model"
 
 // Linked repos in the Quiet shell. No mockup has them: the row follows the Team and Changes rows of screen 07 (name and
 // muted role on the left, a mono value on the right, a mono second line), and the header chip follows the muted status
@@ -14,8 +14,31 @@ const Warning = (props: { size: number }) => (
   </svg>
 )
 
+/** The buttons under a list of repos: "Link a repo", and the server's refusal when the last command failed. Nothing when neither applies. */
+export function QuietRepoControlsView(props: { controls: QuietRepoControls }) {
+  return (
+    <Show when={props.controls.link || props.controls.error}>
+      <div class="q-repo-controls" data-quiet="repos-controls">
+        <Show when={props.controls.error}>
+          <div class="q-repo-error" role="alert" data-quiet="repos-error">
+            <Warning size={14} />
+            <span>{props.controls.error}</span>
+          </div>
+        </Show>
+        <Show when={props.controls.link}>
+          {(link) => (
+            <button type="button" class="q-repo-link" data-quiet="repos-link" disabled={props.controls.busy} onClick={() => link().onSelect()}>
+              {link().label}
+            </button>
+          )}
+        </Show>
+      </div>
+    </Show>
+  )
+}
+
 /** One linked repo as a row: `client · role`, the branch on the right, the path under it. A repo that cannot be used says why. */
-export function QuietRepoRow(props: { repo: QuietRepo }) {
+export function QuietRepoRow(props: { repo: QuietRepo; busy?: boolean }) {
   return (
     <div class="q-repo" data-state={props.repo.note ? "warning" : "ok"}>
       <div class="q-repo-line">
@@ -26,9 +49,25 @@ export function QuietRepoRow(props: { repo: QuietRepo }) {
             <span class="q-muted">· {props.repo.role}</span>
           </Show>
         </span>
-        <Show when={props.repo.branch}>
-          <span class="q-mono q-muted q-repo-branch">{props.repo.branch}</span>
-        </Show>
+        <span class="q-repo-side">
+          <Show when={props.repo.branch}>
+            <span class="q-mono q-muted q-repo-branch">{props.repo.branch}</span>
+          </Show>
+          <Show when={props.repo.unlink}>
+            {(unlink) => (
+              <button
+                type="button"
+                class="q-repo-unlink"
+                data-quiet="repo-unlink"
+                aria-label={unlink().description}
+                disabled={props.busy}
+                onClick={() => unlink().onSelect()}
+              >
+                {unlink().label}
+              </button>
+            )}
+          </Show>
+        </span>
       </div>
       <div class="q-repo-path q-mono q-ellipsis" title={props.repo.path}>
         {props.repo.path}
@@ -55,6 +94,9 @@ export function QuietReposChip(props: { model: QuietReposModel }) {
       onFocusOut={(event) => {
         const next = event.relatedTarget
 
+        // Not a click elsewhere: the window lost focus to a system dialog, or a button was disabled under the focus.
+        if (!document.hasFocus() || (event.target instanceof HTMLButtonElement && event.target.disabled)) return
+
         if (!(next instanceof Node) || !event.currentTarget.contains(next)) setOpen(false)
       }}
       onKeyDown={(event) => {
@@ -77,7 +119,8 @@ export function QuietReposChip(props: { model: QuietReposModel }) {
       <Show when={open()}>
         <div class="q-repos-pop" role="dialog" tabindex="-1" aria-label={props.model.title} data-quiet="repos-popover">
           <h2>{props.model.title}</h2>
-          <For each={props.model.items}>{(repo) => <QuietRepoRow repo={repo} />}</For>
+          <For each={props.model.items}>{(repo) => <QuietRepoRow repo={repo} busy={props.model.busy} />}</For>
+          <QuietRepoControlsView controls={props.model} />
           <p class="q-repos-hint">{props.model.hint}</p>
         </div>
       </Show>

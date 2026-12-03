@@ -1,7 +1,9 @@
 import repos from "./repos.css?inline"
 import styles from "./view.css?inline"
 
-export { quietInspectorModel, quietReposModel, type QuietInspectorInput } from "./map"
+export { quietInspectorModel, quietReposModel, type QuietInspectorInput, type QuietLinksInput } from "./map"
+
+export { commandError, linkCommand, unlinkCommand, type LinkCommand } from "./links"
 
 export { quietLinkedSection } from "./linked"
 
@@ -15,6 +17,7 @@ export type {
   QuietLinkedRow,
   QuietLinkedStatus,
   QuietRepo,
+  QuietRepoControls,
   QuietReposModel,
 } from "./model"
 

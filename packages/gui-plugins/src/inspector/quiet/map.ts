@@ -1,13 +1,24 @@
 import type { ApprovalDecision, ApprovalRequest } from "@opencode/ui/approval-card"
 import type { ChangeRow, RepoRow, SessionChrome } from "../model"
 import type { Translate } from "../view"
-import type { QuietInspectorModel, QuietRepo, QuietReposModel } from "./model"
+import type { QuietInspectorModel, QuietRepo, QuietRepoControls, QuietReposModel } from "./model"
+
+/** What the Repos buttons need: the state of the command they run and the handlers behind them. Absent, the repos are read-only. */
+export type QuietLinksInput = {
+  busy: boolean
+  error?: string
+  /** Absent where no folder can be picked. */
+  onLink?: () => void
+  onUnlink: (repo: { name: string; path: string }) => void
+}
 
 /** The real data the old inspector already reads, and the handlers it calls. */
 export type QuietInspectorInput = {
   t: Translate
   chrome: SessionChrome
   changes: readonly ChangeRow[]
+  /** Makes the Repos section show up empty too, with its buttons. */
+  links?: QuietLinksInput
   onFullDiff?: () => void
   onTeamDetails?: () => void
   onDecide?: (request: ApprovalRequest, decision: ApprovalDecision) => void
@@ -28,12 +39,35 @@ function repoNote(t: Translate, repo: RepoRow): string | undefined {
   return repo.problem ?? t("repos.invalid")
 }
 
-function repoRow(t: Translate, repo: RepoRow): QuietRepo {
-  return { name: repo.name, role: repo.role, branch: repo.branch, path: repo.path, note: repoNote(t, repo) }
+function repoRow(t: Translate, repo: RepoRow, links?: QuietLinksInput): QuietRepo {
+  return {
+    name: repo.name,
+    role: repo.role,
+    branch: repo.branch,
+    path: repo.path,
+    note: repoNote(t, repo),
+    unlink: links && {
+      label: t("repos.unlink"),
+      description: t("repos.unlink.name", { name: repo.name }),
+      onSelect: () => links.onUnlink({ name: repo.name, path: repo.path }),
+    },
+  }
+}
+
+function repoControls(t: Translate, links?: QuietLinksInput): QuietRepoControls {
+  if (!links) return {}
+
+  const onLink = links.onLink
+
+  return {
+    link: onLink && { label: t("repos.link"), onSelect: onLink },
+    busy: links.busy,
+    error: links.error,
+  }
 }
 
 /** The header chip and its popover. Absent when nothing is linked, so a project without links shows no trace of them. */
-export function quietReposModel(input: { t: Translate; repos: readonly RepoRow[] | undefined }): QuietReposModel | undefined {
+export function quietReposModel(input: { t: Translate; repos: readonly RepoRow[] | undefined; links?: QuietLinksInput }): QuietReposModel | undefined {
   const repos = input.repos ?? []
 
   if (repos.length === 0) return undefined
@@ -43,7 +77,8 @@ export function quietReposModel(input: { t: Translate; repos: readonly RepoRow[]
     title: input.t("repos.popover"),
     hint: input.t("repos.hint"),
     attention: repos.some((repo) => repo.state !== "ok"),
-    items: repos.map((repo) => repoRow(input.t, repo)),
+    items: repos.map((repo) => repoRow(input.t, repo, input.links)),
+    ...repoControls(input.t, input.links),
   }
 }
 
@@ -118,8 +153,16 @@ export function quietInspectorModel(input: QuietInspectorInput): QuietInspectorM
     }
   }
 
-  if (chrome.repos?.length) {
-    model.repos = { title: t("repos.title"), items: chrome.repos.map((repo) => repoRow(t, repo)) }
+  // With the buttons wired the section stays when nothing is linked, since it is where a repo gets linked.
+  if (chrome.repos?.length || input.links) {
+    const repos = chrome.repos ?? []
+
+    model.repos = {
+      title: t("repos.title"),
+      items: repos.map((repo) => repoRow(t, repo, input.links)),
+      empty: repos.length === 0 ? t("repos.empty") : undefined,
+      ...repoControls(t, input.links),
+    }
   }
 
   if (chrome.learned?.length) {
