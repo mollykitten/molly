@@ -43,6 +43,11 @@ export const Role = Schema.Struct({
   readOnly: Schema.Boolean,
   /** The model the role runs on, as `providerID/modelID`; null while it inherits the session's model. */
   model: Schema.NullOr(Schema.String),
+  /**
+   * The name of the model profile that applies to the role's model (see docs/molly/model-profiles.md). Null when the
+   * model has none or profiles are off; absent unless the user turned `showProfile` on, so the panel stays quiet.
+   */
+  profile: Schema.optionalKey(Schema.NullOr(Schema.String)),
   /** Where the model comes from: the user's config, a built-in default, the parent session, or nowhere (the advisor with no model). */
   modelSource: Schema.Literals(["config", "default", "inherited", "none"]),
   /** False for the advisor while no model is available for it: a call is refused and the brain is told. */

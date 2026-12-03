@@ -6,6 +6,7 @@ import { DateTime, Effect, Predicate, Stream } from "effect"
 import { TeamGuard } from "./guard.js"
 import { TeamModels } from "./models.js"
 import { TeamRoles } from "./roles.js"
+import { ProfileConfig } from "./profile-config.js"
 import { Team } from "./rpc.js"
 import { TeamState } from "./state.js"
 
@@ -18,6 +19,21 @@ const timed = (session: Session.Info): TeamState.SessionLike => ({
     idle: session.time.idle === undefined ? undefined : DateTime.toEpochMillis(session.time.idle),
   },
 })
+
+/**
+ * A model's profile name for the panel, or undefined while the user has not turned `showProfile` on. The model is
+ * written `providerID/modelID`, as the Team data writes it.
+ */
+function profileNamer(directory: string): ((model: string) => string | null) | undefined {
+  if (!ProfileConfig.load(directory).showProfile) return undefined
+  return (model) => {
+    const slash = model.indexOf("/")
+    if (slash <= 0) return null
+    const resolved = ProfileConfig.resolve(directory, { providerID: model.slice(0, slash), id: model.slice(slash + 1) })
+    // The neutral default says nothing worth a line in the panel.
+    return resolved === undefined || resolved.id === "fallback" ? null : resolved.label
+  }
+}
 
 /** Children are read a page at a time; this bounds the pages so a runaway cursor cannot loop. */
 const PAGE_LIMIT = 100
@@ -215,6 +231,7 @@ export default Plugin.define({
           defaults,
           reports: texts,
           spawned,
+          profileFor: profileNamer(ctx.location.directory),
         })
       })
 

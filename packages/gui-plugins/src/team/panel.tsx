@@ -61,7 +61,12 @@ function Row(props: { ctx: Context; role: Team.Role }) {
         <State ctx={props.ctx} state={props.role.state} />
       </div>
       <div class="mt-0.5 flex min-w-0 items-baseline justify-between gap-3 text-v2-text-text-faint">
-        <span class="min-w-0 truncate">{modelLabel(props.ctx, props.role)}</span>
+        <span class="min-w-0 truncate">
+          {modelLabel(props.ctx, props.role)}
+          <Show when={props.role.profile}>
+            {(name) => ` · ${props.ctx.t("profile.name", { name: name() })}`}
+          </Show>
+        </span>
         <span class="shrink-0 tabular-nums">
           <Show when={props.role.runs > 0}>{`${props.ctx.plural("runs", props.role.runs)} · `}</Show>
           {formatCost(props.role.cost)}
