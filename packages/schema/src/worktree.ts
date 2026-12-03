@@ -11,7 +11,13 @@ export type StrategyID = typeof StrategyID.Type
 export const CreateInput = Schema.Struct({
   projectID: Project.ID,
   from: optional(AbsolutePath),
-  branch: optional(Schema.Trim.pipe(Schema.check(Schema.isNonEmpty()))),
+  branch: optional(Schema.Trim.pipe(Schema.check(Schema.isNonEmpty()))).annotate({
+    description: "The ref the worktree starts from. Defaults to the source checkout's HEAD.",
+  }),
+  newBranch: optional(Schema.Trim.pipe(Schema.check(Schema.isNonEmpty()))).annotate({
+    description:
+      "Creates this branch at the starting ref and checks it out in the worktree. Without it the worktree has a detached HEAD.",
+  }),
   directory: optional(AbsolutePath).annotate({
     description:
       "Parent directory for the new worktree. Uses the project's canonical configuration, then defaults to the server's data directory under worktree/<first six project ID characters>.",

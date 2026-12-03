@@ -338,6 +338,54 @@ describe("Worktree", () => {
     }),
   )
 
+  it.live("creates a new branch at the selected base and checks it out", () =>
+    Effect.gen(function* () {
+      const input = yield* setup()
+      const worktree = yield* fixtureWorktree()
+      const parent = abs(`${input.root.path}-new-branch-worktree`)
+      yield* Effect.addFinalizer(() => Effect.promise(() => fs.rm(parent, { recursive: true, force: true })))
+      yield* Effect.promise(async () => {
+        await $`git branch feature-base`.cwd(input.sourceDirectory).quiet()
+      })
+
+      const created = yield* worktree.create({
+        branch: "feature-base",
+        newBranch: "task/fix-the-thing",
+        directory: parent,
+        name: "fix-the-thing",
+      })
+
+      const current = (yield* Effect.promise(() =>
+        $`git symbolic-ref --short HEAD`.cwd(created.directory).quiet().text(),
+      )).trim()
+      const head = (yield* Effect.promise(() => $`git rev-parse HEAD`.cwd(created.directory).quiet().text())).trim()
+      const base = (yield* Effect.promise(() =>
+        $`git rev-parse feature-base`.cwd(input.sourceDirectory).quiet().text(),
+      )).trim()
+      expect(current).toBe("task/fix-the-thing")
+      expect(head).toBe(base)
+    }),
+  )
+
+  it.live("fails without leaving a worktree when the new branch already exists", () =>
+    Effect.gen(function* () {
+      const input = yield* setup()
+      const worktree = yield* fixtureWorktree()
+      const parent = abs(`${input.root.path}-existing-branch-worktree`)
+      yield* Effect.addFinalizer(() => Effect.promise(() => fs.rm(parent, { recursive: true, force: true })))
+      yield* Effect.promise(async () => {
+        await $`git branch taken`.cwd(input.sourceDirectory).quiet()
+      })
+
+      const error = yield* worktree
+        .create({ newBranch: "taken", directory: parent, name: "worktree" })
+        .pipe(Effect.flip)
+
+      expect(error).toBeInstanceOf(Git.WorktreeError)
+      expect(yield* Effect.promise(() => Bun.file(path.join(parent, "worktree")).exists())).toBe(false)
+    }),
+  )
+
   it.live("does not interpret a branch as a git option", () =>
     Effect.gen(function* () {
       const input = yield* setup()
