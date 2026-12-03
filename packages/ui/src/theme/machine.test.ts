@@ -5,6 +5,7 @@ import {
   selectMode,
   selectThemeId,
   selectThemesLoading,
+  startingThemeId,
   THEME_LOAD_TIMEOUT_MS,
   transitionTheme,
   type ColorScheme,
@@ -495,4 +496,14 @@ test("disposal cancels imports and ignores every later event", () => {
   expect(late.state).toBe(disposed.state)
   expect(late.effects).toEqual([])
   expect(run(start().state, { type: "disposed" }).effects).toEqual([])
+})
+
+test("a stored theme that is not bundled any more starts on the app's own default", () => {
+  const ids = new Set(["oc-2", "quiet"])
+
+  expect(startingThemeId("quiet", "quiet", ids)).toBe("quiet")
+  expect(startingThemeId("nord", "quiet", ids)).toBe("quiet")
+  expect(startingThemeId("oc-2", "quiet", ids)).toBe("quiet")
+  expect(startingThemeId(null, "quiet", ids)).toBe("quiet")
+  expect(startingThemeId("nord", undefined, ids)).toBe("oc-2")
 })
