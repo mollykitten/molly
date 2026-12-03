@@ -1,8 +1,9 @@
 export * as ModelsConfig from "./models-config.js"
 
-import { mkdirSync, renameSync, statSync, writeFileSync, readFileSync, rmSync } from "node:fs"
+import { chmodSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { applyEdits, modify, parse, type ParseError } from "jsonc-parser"
+import { Semaphore, type Effect } from "effect"
 
 /**
  * The file edits behind Settings → Models. Every edit is a patch of the file's own text (`jsonc-parser`), so comments,
@@ -246,16 +247,94 @@ export function readText(file: string): string | undefined {
   return readFileSync(file, "utf8")
 }
 
-/** Writes through a temporary file and a rename, so a reader never sees half a file. */
+/**
+ * Where a write to `file` really goes: the file after every symlink, so a settings file that is a link into a dotfiles
+ * repository is changed in place and the link survives. A link to nothing (or a file that is not there yet) leads to the
+ * place the link names, or to `file` itself.
+ */
+export function realTarget(file: string): string {
+  let current = path.resolve(file)
+
+  for (let hops = 0; hops < 40; hops++) {
+    try {
+      return realpathSync(current)
+    } catch {
+      let link: string
+      try {
+        link = readlinkSync(current)
+      } catch {
+        // Not a link, and not there: the nearest folder that exists decides where the file will be.
+        return path.join(realpathOr(path.dirname(current)), path.basename(current))
+      }
+
+      current = path.resolve(path.dirname(current), link)
+    }
+  }
+
+  return path.resolve(file)
+}
+
+function realpathOr(directory: string): string {
+  try {
+    return realpathSync(directory)
+  } catch {
+    const parent = path.dirname(directory)
+
+    return parent === directory ? directory : path.join(realpathOr(parent), path.basename(directory))
+  }
+}
+
+/**
+ * Writes through a temporary file and a rename, so a reader never sees half a file. A symlinked target is written
+ * through to the real file (the link stays a link), and an existing file keeps its mode.
+ */
 export function writeText(file: string, text: string): void {
-  mkdirSync(path.dirname(file), { recursive: true })
-  const temporary = `${file}.${process.pid}.tmp`
+  const target = realTarget(file)
+  let mode: number | undefined
+
+  try {
+    mode = lstatSync(target).mode & 0o7777
+  } catch {
+    // A new file takes the default mode.
+  }
+
+  mkdirSync(path.dirname(target), { recursive: true })
+  const temporary = `${target}.${process.pid}.tmp`
 
   try {
     writeFileSync(temporary, text)
-    renameSync(temporary, file)
+    // `writeFileSync`'s own `mode` is cut by the umask; the file keeps exactly the mode it had.
+    if (mode !== undefined) chmodSync(temporary, mode)
+    renameSync(temporary, target)
   } catch (error) {
     rmSync(temporary, { force: true })
     throw error
   }
 }
+
+// One lock per real file, for the whole process: the plugin runs once per project location, and every location writes
+// the same user files, so a lock per plugin instance would let two projects' clicks read the same text and each write over
+// the other. A link and the file it points to share a lock.
+const locks = new Map<string, Semaphore.Semaphore>()
+
+export function lockOf(file: string): Semaphore.Semaphore {
+  const key = realTarget(file)
+  const existing = locks.get(key)
+
+  if (existing) return existing
+
+  const created = Semaphore.makeUnsafe(1)
+
+  locks.set(key, created)
+
+  return created
+}
+
+/**
+ * `effect` run holding the lock of every file in `files`, taken in a fixed order so two writers cannot wait on each other.
+ * Data last, to sit in a `.pipe(...)`.
+ */
+export const withLocks =
+  (files: readonly string[]) =>
+  <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+    [...new Set(files.map(realTarget))].toSorted().reduceRight((inner, key) => lockOf(key).withPermit(inner), effect)

@@ -1,8 +1,9 @@
 import { afterAll, describe, expect, test } from "bun:test"
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { parse } from "jsonc-parser"
+import { Effect } from "effect"
 import { ModelsConfig as C } from "../../../src/plugin/molly/models-config"
 
 const tmp = mkdtempSync(path.join(os.tmpdir(), "molly-models-config-"))
@@ -216,5 +217,112 @@ describe("the files", () => {
     mkdirSync(path.join(dir, "folder"))
     symlinkSync(path.join(dir, "folder"), link)
     expect(() => C.readText(link)).toThrow(C.Invalid)
+  })
+})
+
+describe("writeText on a symlinked file", () => {
+  test("writes through to the real file, and the link stays a link", () => {
+    const dir = mkdtempSync(path.join(tmp, "link-"))
+    const real = path.join(dir, "dotfiles", "routing.json")
+    const link = path.join(dir, "home", "settings.json")
+
+    mkdirSync(path.dirname(real), { recursive: true })
+    mkdirSync(path.dirname(link), { recursive: true })
+    writeFileSync(real, "{}\n")
+    symlinkSync(real, link)
+
+    C.writeText(link, `{ "cheap": "a/b" }\n`)
+
+    expect(lstatSync(link).isSymbolicLink()).toBe(true)
+    expect(readlinkSync(link)).toBe(real)
+    expect(readFileSync(real, "utf8")).toBe(`{ "cheap": "a/b" }\n`)
+    expect(readdirSync(path.dirname(real))).toEqual(["routing.json"])
+    expect(readdirSync(path.dirname(link))).toEqual(["settings.json"])
+  })
+
+  test("follows a chain of links, and a link to a file that is not there yet", () => {
+    const dir = mkdtempSync(path.join(tmp, "chain-"))
+    const real = path.join(dir, "real", "slots.json")
+    const middle = path.join(dir, "middle.json")
+    const outer = path.join(dir, "outer.json")
+
+    mkdirSync(path.dirname(real), { recursive: true })
+    symlinkSync(real, middle)
+    symlinkSync(middle, outer)
+
+    C.writeText(outer, "{}\n")
+
+    expect(lstatSync(outer).isSymbolicLink() && lstatSync(middle).isSymbolicLink()).toBe(true)
+    expect(readFileSync(real, "utf8")).toBe("{}\n")
+    expect(C.realTarget(outer)).toBe(realpathOf(real))
+  })
+
+  test("a file keeps the mode it had, and a link's target keeps its own", () => {
+    const dir = mkdtempSync(path.join(tmp, "mode-"))
+    const real = path.join(dir, "real.json")
+    const link = path.join(dir, "link.json")
+
+    writeFileSync(real, "{}\n")
+    chmodSync(real, 0o600)
+    symlinkSync(real, link)
+    C.writeText(link, `{ "a": 1 }\n`)
+    expect(statSync(real).mode & 0o7777).toBe(0o600)
+
+    const plain = path.join(dir, "plain.json")
+
+    writeFileSync(plain, "{}\n")
+    chmodSync(plain, 0o640)
+    C.writeText(plain, `{ "a": 2 }\n`)
+    expect(statSync(plain).mode & 0o7777).toBe(0o640)
+  })
+})
+
+const realpathOf = (file: string) => path.join(C.realTarget(path.dirname(file)), path.basename(file))
+
+describe("one lock per real file for the whole process", () => {
+  test("a file, a link to it and another spelling of it share a lock; another file does not", () => {
+    const dir = mkdtempSync(path.join(tmp, "lock-"))
+    const file = path.join(dir, "settings.json")
+    const other = path.join(dir, "other.json")
+
+    writeFileSync(file, "{}")
+    symlinkSync(file, path.join(dir, "alias.json"))
+
+    expect(C.lockOf(path.join(dir, "alias.json"))).toBe(C.lockOf(file))
+    expect(C.lockOf(path.join(dir, "sub", "..", "settings.json"))).toBe(C.lockOf(file))
+    expect(C.lockOf(other)).not.toBe(C.lockOf(file))
+  })
+
+  test("two writers of one file do not interleave, and two files do not wait for each other", async () => {
+    const dir = mkdtempSync(path.join(tmp, "serial-"))
+    const a = path.join(dir, "a.json")
+    const b = path.join(dir, "b.json")
+    const log: string[] = []
+    const job = (name: string, files: string[]) =>
+      C.withLocks(files)(
+        Effect.gen(function* () {
+          log.push(`${name} start`)
+          yield* Effect.sleep("30 millis")
+          log.push(`${name} end`)
+        }),
+      )
+
+    await Effect.runPromise(Effect.all([job("one", [a]), job("two", [a]), job("three", [b])], { concurrency: "unbounded" }))
+
+    const at = (entry: string) => log.indexOf(entry)
+
+    // `one` and `two` never overlap: one of them finishes before the other starts.
+    expect(at("one end") < at("two start") || at("two end") < at("one start")).toBe(true)
+    // `three` holds another file: it started before the first of them finished.
+    expect(at("three start") < Math.min(at("one end"), at("two end"))).toBe(true)
+  })
+
+  test("writers that need the same two files in opposite orders do not deadlock", async () => {
+    const dir = mkdtempSync(path.join(tmp, "order-"))
+    const a = path.join(dir, "a.json")
+    const b = path.join(dir, "b.json")
+    const run = (files: string[]) => C.withLocks(files)(Effect.sleep("10 millis"))
+
+    await Effect.runPromise(Effect.all([run([a, b]), run([b, a]), run([a, b]), run([b, a])], { concurrency: "unbounded" }))
   })
 })

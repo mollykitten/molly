@@ -10,7 +10,7 @@ import { TeamRoles } from "@opencode/plugin-team/roles"
 import { Ledger, RoutingConfig as Config } from "@opencode/plugin-team/routing"
 import { TeamSlots } from "@opencode/plugin-team/slots"
 import { Global } from "@opencode/util/global"
-import { Effect, Semaphore } from "effect"
+import { Effect } from "effect"
 import { MollyHome } from "./home.js"
 import { ModelsConfig } from "./models-config.js"
 
@@ -47,8 +47,8 @@ export const Plugin = define({
     const directory: string = ctx.location.directory
     // The directory the config service writes `Config.update` to, so a role set here is the file it would read.
     const globalService = yield* Global.Service
-    // Two quick clicks must not read the same file and each write over the other.
-    const writing = Semaphore.makeUnsafe(1)
+    // Two quick clicks, or two projects' windows, must not read the same file and each write over the other: the lock
+    // is one per real file for the whole process (`ModelsConfig.withLocks`), not one per plugin instance.
     const ledger = new Ledger(path.join(MollyHome.routing(), "ledger.jsonl"))
 
     const globalConfig = () => ModelsConfig.configFile(globalService.config)
@@ -252,25 +252,29 @@ export const Plugin = define({
               edit(layer === "global" ? globalConfig() : projectConfig(), (text, label) => ModelsConfig.editRoleModel(text, role, value, label))
             })
             yield* settle(role, model === null ? null : model.trim())
-          }).pipe(Semaphore.withPermit(writing), Effect.andThen(view)),
+          }).pipe(ModelsConfig.withLocks([layer === "global" ? globalConfig() : projectConfig()]), Effect.andThen(view)),
 
         setSlot: ({ slot, model }, call) =>
           attempt(call, () => {
             edit(TeamSlots.file(), (text, label) => ModelsConfig.editSlot(text, slot, model, label))
-          }).pipe(Semaphore.withPermit(writing), Effect.andThen(view)),
+          }).pipe(ModelsConfig.withLocks([TeamSlots.file()]), Effect.andThen(view)),
 
         setRouting: ({ patch }, call) =>
           attempt(call, () => edit(routingFile(), (text, label) => ModelsConfig.editRouting(text, patch, label))).pipe(
-            Semaphore.withPermit(writing),
+            ModelsConfig.withLocks([routingFile()]),
             Effect.andThen(view),
           ),
 
+        // A project's cap is judged against the user's own file, so both files are held while it is written.
         setCap: ({ layer, scope, amount }, call) =>
           attempt(call, () => {
             const value = amount === null ? null : ModelsConfig.requireAmount(amount)
             if (layer === "project" && value !== null) ModelsConfig.requireProjectCap(value, layers().user.caps?.[scope])
             edit(layer === "global" ? routingFile() : projectRoutingFile(), (text, label) => ModelsConfig.editCap(text, scope, value, label))
-          }).pipe(Semaphore.withPermit(writing), Effect.andThen(view)),
+          }).pipe(
+            ModelsConfig.withLocks(layer === "global" ? [routingFile()] : [routingFile(), projectRoutingFile()]),
+            Effect.andThen(view),
+          ),
       })
       .pipe(
         // The page is a window onto files: a host that refuses the registration must not take the other plugins down.
