@@ -58,10 +58,11 @@ async function start(scheme) {
   await page.reload()
   await resize()
   await page.waitForTimeout(5000)
-  // The session the script made: the first one under its project in the list.
-  const session = page.locator('[data-quiet="sidebar"] a, nav a, nav [role="link"]').filter({ hasText: /Untitled|Landing hero/ }).first()
-  await session.click({ timeout: 15000 }).catch(() => page.getByText(/Untitled|Landing hero/).first().click())
-  await page.waitForTimeout(2500)
+  // The app restores the open session after a reload; from the start screen, open the session the script made.
+  if (!(await page.getByRole("button", { name: "Choose agent" }).count())) {
+    await page.getByText(/Untitled|Landing hero/).first().click({ timeout: 15000 })
+    await page.waitForTimeout(2500)
+  }
 }
 
 const rows = []
