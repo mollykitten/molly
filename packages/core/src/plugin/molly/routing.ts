@@ -1,0 +1,463 @@
+export * as RoutingPlugin from "./routing.js"
+
+import { define } from "@opencode/plugin/effect/plugin"
+import { Agent } from "@opencode/schema/agent"
+import { Model } from "@opencode/schema/model"
+import { Provider } from "@opencode/schema/provider"
+import { Session } from "@opencode/schema/session"
+import { Routing } from "@opencode/plugin-team/routing/rpc"
+import {
+  Ledger,
+  RoutingConfig as Config,
+  RoutingEscalation as Escalation,
+  RoutingRules as Rules,
+  RoutingSpend as Spend,
+} from "@opencode/plugin-team/routing"
+import { DateTime, Deferred, Effect, Option, Schema, Scope, Stream } from "effect"
+import { readFile } from "node:fs/promises"
+import path from "node:path"
+import { ModelGate } from "../../model-gate.js"
+import { MollyHome } from "./home.js"
+
+export const PLUGIN_ID = "molly.routing"
+/** The permission actions of the two cards. The Quiet approval card recognises them by these names. */
+export const ESCALATE_ACTION = "molly.routing.escalate"
+export const CAP_ACTION = "molly.routing.cap"
+
+const MAX_DECISIONS = 40
+const ref = (value: Config.Ref) => Model.Ref.make({ providerID: Provider.ID.make(value.providerID), id: Model.ID.make(value.id) })
+const text = (value: { readonly providerID: string; readonly id: string }) => `${value.providerID}/${value.id}`
+const isAutomation = (id: string) => id.startsWith("ses_aut_")
+const decodeDecisions = Schema.decodeUnknownOption(Schema.Array(Routing.Decision))
+
+type Decision = typeof Routing.Decision.Type
+type OfferState = "offered" | "accepted" | "declined"
+
+export const Plugin = define({
+  id: PLUGIN_ID,
+  effect: Effect.fn(function* (ctx) {
+    const gate = yield* ModelGate.Service
+    const scope = yield* Scope.Scope
+    const ledger = new Ledger(path.join(MollyHome.routing(), "ledger.jsonl"))
+
+    // ---- configuration -------------------------------------------------------------------------------------------
+    const read = (file: string) => Effect.tryPromise(() => readFile(file, "utf8")).pipe(Effect.option)
+    const layer = (file: string, warnings: string[]) =>
+      read(file).pipe(
+        Effect.map((content) =>
+          Option.match(content, {
+            onNone: () => ({}) as Config.Layer,
+            onSome: (value) => {
+              const parsed = Config.parse(value)
+              if (parsed.warning) warnings.push(`${file}: ${parsed.warning}`)
+              return parsed.value
+            },
+          }),
+        ),
+      )
+    const settings = Effect.fn("RoutingPlugin.settings")(function* (directory: string) {
+      const warnings: string[] = []
+      const global = yield* layer(path.join(MollyHome.routing(), Config.GLOBAL_FILE), warnings)
+      const project = yield* layer(path.join(directory, Config.PROJECT_FILE), warnings)
+      const env = Config.fromEnv(process.env)
+      // The environment is the user's, like the global file: its caps join the global ones, the lower of each wins.
+      const caps = { ...global.caps }
+      for (const scopeName of Config.SCOPES) {
+        const a = caps[scopeName]
+        const b = env.caps?.[scopeName]
+        if (b !== undefined) caps[scopeName] = a === undefined ? b : Math.min(a, b)
+      }
+      return { config: Config.merge({ ...global, caps }, project), warnings }
+    })
+
+    // ---- sessions and their roots ---------------------------------------------------------------------------------
+    const roots = new Map<string, string>()
+    const rootOf = Effect.fn("RoutingPlugin.root")(function* (sessionID: Session.ID) {
+      const cached = roots.get(sessionID)
+      if (cached) return cached
+      const chain: string[] = []
+      let current: Session.ID | undefined = sessionID
+      for (let hops = 0; current !== undefined && hops < 20; hops++) {
+        const known = roots.get(current)
+        if (known) {
+          for (const id of chain) roots.set(id, known)
+          return known
+        }
+        chain.push(current)
+        const info: Session.Info = yield* ctx.session.get({ sessionID: current })
+        current = info.parentID
+      }
+      const root = chain.at(-1) ?? sessionID
+      for (const id of chain) roots.set(id, root)
+      return root
+    })
+
+    // ---- decisions shown in the transcript and the Team section ------------------------------------------------
+    const decisionsKey = (root: string) => `decisions:${root}`
+    let notify: (sessionID: string) => Effect.Effect<void> = () => Effect.void
+
+    const decisionsOf = (root: string) =>
+      ctx.storage.get(decisionsKey(root)).pipe(Effect.map((value) => Option.getOrElse(decodeDecisions(value), () => [] as readonly Decision[])))
+
+    // The transcript row. `resume: false` records it without waking the session, and a failure to write it never
+    // changes what the request does.
+    const row = (sessionID: Session.ID, line: string, extra: Record<string, unknown>) =>
+      ctx.session
+        .synthetic({
+          sessionID,
+          text: `[molly routing] ${line}`,
+          description: line,
+          metadata: { source: "routing", ...extra },
+          resume: false,
+        })
+        .pipe(Effect.ignore, Effect.forkIn(scope), Effect.asVoid)
+
+    const record = Effect.fn("RoutingPlugin.record")(function* (
+      sessionID: Session.ID,
+      input: Omit<Decision, "at" | "sessionID">,
+      options: { readonly transcript?: boolean } = {},
+    ) {
+      const root = yield* rootOf(sessionID)
+      const next: Decision = { ...input, at: Date.now(), sessionID }
+      const list = [...(yield* decisionsOf(root)), next].slice(-MAX_DECISIONS)
+      yield* ctx.storage.set(decisionsKey(root), list as unknown as Schema.Json)
+      if (options.transcript !== false) yield* row(sessionID, next.text, { kind: next.kind, outcome: next.outcome })
+      yield* notify(root)
+    })
+
+    // ---- spend -----------------------------------------------------------------------------------------------------
+    const windowsFor = Effect.fn("RoutingPlugin.windows")(function* (root: string | undefined) {
+      ledger.refresh()
+      const now = Date.now()
+      const raisedOf = (scopeName: Config.Scope, key: string) =>
+        ctx.storage.get(`raised:${scopeName}:${key}`).pipe(Effect.map((value) => (typeof value === "number" ? value : 0)))
+      return {
+        spent: {
+          session: root === undefined ? 0 : ledger.totals.root(root),
+          day: ledger.totals.day(now),
+          month: ledger.totals.month(now),
+        },
+        raised: {
+          session: root === undefined ? 0 : yield* raisedOf("session", root),
+          day: yield* raisedOf("day", Spend.dayKey(now)),
+          month: yield* raisedOf("month", Spend.monthKey(now)),
+        },
+      } satisfies Spend.Windows
+    })
+    const windowKey = (scopeName: Config.Scope, root: string | undefined) =>
+      scopeName === "session" ? (root ?? "none") : scopeName === "day" ? Spend.dayKey(Date.now()) : Spend.monthKey(Date.now())
+
+    const raiseOnce = (scopeName: Config.Scope, root: string | undefined) =>
+      Effect.gen(function* () {
+        const key = `raised:${scopeName}:${windowKey(scopeName, root)}`
+        const current = yield* ctx.storage.get(key)
+        yield* ctx.storage.set(key, (typeof current === "number" ? current : 0) + 1)
+      })
+
+    // One card per window at a time: parallel subagents that hit the same cap share the answer.
+    const asking = new Map<string, Deferred.Deferred<boolean>>()
+    const warned = new Set<string>()
+
+    const capCard = Effect.fn("RoutingPlugin.capCard")(function* (
+      sessionID: Session.ID,
+      root: string,
+      state: Spend.ScopeState,
+    ) {
+      const key = `${state.scope}:${windowKey(state.scope, root)}`
+      const pending = asking.get(key)
+      if (pending) return yield* Deferred.await(pending)
+      const answer = yield* Deferred.make<boolean>()
+      asking.set(key, answer)
+      const granted = yield* ctx.permission
+        .assert({
+          sessionID,
+          action: CAP_ACTION,
+          resources: [state.scope],
+          metadata: {
+            routing: {
+              type: "cap",
+              scope: state.scope,
+              spent: state.spent,
+              limit: state.limit,
+              cap: state.cap,
+              text: Spend.headerText(state),
+            },
+          },
+        })
+        .pipe(
+          Effect.as(true),
+          Effect.catch(() => Effect.succeed(false)),
+        )
+      if (granted) yield* raiseOnce(state.scope, root)
+      yield* record(
+        sessionID,
+        {
+          kind: "cap",
+          model: null,
+          outcome: granted ? "raised" : "stopped",
+          text: granted
+            ? `Raised the ${state.scope} cap once: ${Spend.money(state.limit + state.cap)}`
+            : `Stopped at the ${state.scope} cap: ${Spend.headerText(state)}`,
+        },
+        { transcript: true },
+      )
+      yield* Deferred.succeed(answer, granted)
+      asking.delete(key)
+      return granted
+    })
+
+    yield* gate.guard((request) =>
+      Effect.gen(function* () {
+        const session = request.sessionID === undefined ? undefined : yield* ctx.session.get({ sessionID: request.sessionID })
+        const directory = session ? session.location.directory : ctx.location.directory
+        const { config } = yield* settings(directory)
+        if (Object.keys(config.caps).length === 0) return
+        const root = request.sessionID === undefined ? undefined : yield* rootOf(request.sessionID)
+        const evaluation = Spend.evaluate(config.caps, yield* windowsFor(root), config.warnAt)
+        const stopped = Spend.stoppedBy(evaluation)
+        if (!stopped) return
+        // Only the user's own main turn may ask. Titles, compactions, reviews, learn and automations stop silently:
+        // nobody is there to answer, and a card for background work would only interrupt.
+        const interactive =
+          request.kind === "primary" && request.sessionID !== undefined && root !== undefined && !isAutomation(request.sessionID)
+        if (interactive) {
+          if (yield* capCard(request.sessionID!, root!, stopped)) return
+          return yield* new ModelGate.RefusedError({
+            reason: `Spend cap reached (${Spend.headerText(stopped)}, ${stopped.scope}). Raise the cap in your molly routing settings, or continue tomorrow.`,
+          })
+        }
+        const key = `${stopped.scope}:${windowKey(stopped.scope, root)}`
+        if (!warned.has(key)) {
+          warned.add(key)
+          yield* Effect.logWarning("molly routing: background model calls stopped at the spend cap", {
+            scope: stopped.scope,
+            spent: stopped.spent,
+            limit: stopped.limit,
+            kind: request.kind,
+          })
+          if (request.sessionID !== undefined)
+            yield* record(
+              request.sessionID,
+              {
+                kind: "cap",
+                model: null,
+                outcome: "stopped",
+                text: `Background work stopped at the ${stopped.scope} cap: ${Spend.headerText(stopped)}`,
+              },
+              { transcript: false },
+            )
+        }
+        return yield* new ModelGate.RefusedError({
+          reason: `Spend cap reached (${Spend.headerText(stopped)}, ${stopped.scope}); background work is stopped.`,
+        })
+      }).pipe(
+        // A failure inside the guard must not stop work that has nothing to do with the cap.
+        Effect.catch((error) =>
+          error instanceof ModelGate.RefusedError
+            ? Effect.fail(error)
+            : Effect.logWarning("molly routing could not check the spend caps", { error }),
+        ),
+        Effect.catchDefect((defect) => Effect.logWarning("molly routing could not check the spend caps", { defect })),
+      ),
+    )
+
+    yield* gate.onUsage((usage) =>
+      Effect.sync(() => ledger.append({ kind: "background", cost: usage.cost, model: text(usage.model) })).pipe(Effect.ignore),
+    )
+
+    // Cumulative cost of each session, counted into the ledger as it grows. Subagents and automation runs are sessions,
+    // so they are counted the same way and roll up into their root.
+    yield* ctx.event.subscribe({ types: ["session.usage.updated"] }).pipe(
+      Stream.runForEach((event) =>
+        Effect.gen(function* () {
+          const session = yield* ctx.session.get({ sessionID: event.data.sessionID })
+          const root = yield* rootOf(session.id)
+          ledger.record({
+            session: session.id,
+            root,
+            cumulative: Number(event.data.cost),
+            created: DateTime.toEpochMillis(session.time.created),
+            ...(session.model ? { model: text(session.model) } : {}),
+          })
+          yield* notify(root)
+        }).pipe(Effect.ignore),
+      ),
+      Effect.forkScoped({ startImmediately: true }),
+    )
+
+    // ---- escalation ------------------------------------------------------------------------------------------------
+    const streaks = new Map<string, Escalation.Streak>()
+    const offers = new Map<string, OfferState>()
+    const streakOf = (id: string) => streaks.get(id) ?? Escalation.FRESH
+    const update = (id: string, next: (streak: Escalation.Streak) => Escalation.Streak) => {
+      streaks.set(id, next(streakOf(id)))
+    }
+
+    yield* ctx.session.hook("prompt", (event) =>
+      Effect.sync(() => {
+        streaks.delete(event.sessionID)
+        offers.delete(event.sessionID)
+      }),
+    )
+    yield* ctx.tool.hook("execute.after", (event) => Effect.sync(() => update(event.sessionID, (streak) => Escalation.onTool(streak, event.status === "completed"))))
+    // The judge's own message carries its round, which is its count of consecutive "not done" verdicts.
+    yield* ctx.event.subscribe({ types: ["session.synthetic"] }).pipe(
+      Stream.runForEach((event) =>
+        Effect.sync(() => {
+          const metadata = event.data.metadata as { source?: unknown; round?: unknown; parked?: unknown } | undefined
+          if (metadata?.source !== "judge" || metadata.parked === true || typeof metadata.round !== "number") return
+          const round = metadata.round
+          update(event.data.sessionID, (streak) => Escalation.onJudge(streak, round))
+        }),
+      ),
+      Effect.forkScoped({ startImmediately: true }),
+    )
+
+    const escalate = Effect.fn("RoutingPlugin.escalate")(function* (
+      sessionID: Session.ID,
+      step: Extract<Escalation.Step, { action: "ask" | "switch" }>,
+      current: Model.Ref,
+    ) {
+      const target = ref(step.model)
+      const why = Escalation.reason(step.why, step.count)
+      update(sessionID, Escalation.onOffered)
+      let accepted = step.action === "switch"
+      if (step.action === "ask") {
+        offers.set(sessionID, "offered")
+        yield* notify(yield* rootOf(sessionID))
+        accepted = yield* ctx.permission
+          .assert({
+            sessionID,
+            action: ESCALATE_ACTION,
+            resources: [text(step.model)],
+            metadata: { routing: { type: "escalate", model: text(step.model), from: text(current), why, count: step.count } },
+          })
+          .pipe(
+            Effect.as(true),
+            Effect.catch(() => Effect.succeed(false)),
+          )
+      }
+      offers.set(sessionID, accepted ? "accepted" : "declined")
+      if (accepted)
+        // The session's own model switch: persistent, visible in the picker and valid across providers.
+        yield* ctx.session.switchModel({ sessionID, model: target }).pipe(Effect.ignore)
+      yield* record(sessionID, {
+        kind: "escalation",
+        model: text(step.model),
+        outcome: accepted ? "accepted" : "declined",
+        text: accepted
+          ? `Escalated to ${text(step.model)}${step.action === "switch" ? " (automatic)" : ""}: ${why}`
+          : `Stayed on ${text(current)}: you declined ${text(step.model)}`,
+      })
+      return accepted ? target : undefined
+    })
+
+    // ---- routing by request kind -----------------------------------------------------------------------------------
+    const pending = new Map<string, Rules.Decision>()
+    const titleModelIsExplicit = ctx.agent
+      .get({ agentID: Agent.ID.make("title") })
+      .pipe(Effect.map((agent) => agent.data.model !== undefined), Effect.orElseSucceed(() => false))
+
+    yield* ctx.session.hook("experimental.model.resolve", (event) =>
+      Effect.gen(function* () {
+        const session = yield* ctx.session.get({ sessionID: event.sessionID })
+        const { config } = yield* settings(session.location.directory)
+        if (event.kind === "primary") {
+          const step = Escalation.decide(streakOf(event.sessionID), config, event.model)
+          if (step.action === "none") return
+          const target = yield* escalate(event.sessionID, step, event.model)
+          // Only the same provider can change this very request; any other takes effect from the next model call.
+          if (target && target.providerID === event.model.providerID) event.model = target
+          return
+        }
+        const decision = Rules.decide({
+          kind: event.kind,
+          current: event.model,
+          config,
+          explicit: event.kind === "title" ? yield* titleModelIsExplicit : false,
+        })
+        pending.set(`${event.sessionID}:${event.kind}`, decision)
+        if (decision.type === "routed") event.model = ref(decision.model)
+      }).pipe(Effect.ignore),
+    )
+
+    // The request hooks run once per real request, so a decision is recorded once, even for a title that resolves twice.
+    const settled = (kind: "title" | "compaction" | "generate") => (event: { readonly sessionID: Session.ID }) =>
+      Effect.gen(function* () {
+        const key = `${event.sessionID}:${kind}`
+        const decision = pending.get(key)
+        pending.delete(key)
+        if (!decision || decision.type === "none") return
+        const line = Rules.row(decision)
+        if (!line) return
+        yield* record(event.sessionID, {
+          kind,
+          model: text(decision.model),
+          outcome: decision.type === "routed" ? "applied" : "skipped",
+          text: line,
+        })
+      }).pipe(Effect.ignore)
+    yield* ctx.session.hook("title", settled("title"))
+    yield* ctx.session.hook("compaction", settled("compaction"))
+    yield* ctx.session.hook("generate", settled("generate"))
+
+    // The cards are always asked, whatever the user's allow rules say: a spend decision is never pre-approved.
+    yield* ctx.permission.hook("evaluate", (event) =>
+      Effect.sync(() => {
+        if (event.action !== ESCALATE_ACTION && event.action !== CAP_ACTION) return
+        event.effect = "ask"
+      }),
+    )
+
+    // ---- data for the header and the Team section -------------------------------------------------------------------
+    const state = Effect.fn("RoutingPlugin.state")(function* (sessionID: string) {
+      const id = sessionID as Session.ID
+      const session = yield* ctx.session.get({ sessionID: id })
+      const root = yield* rootOf(id)
+      const { config, warnings } = yield* settings(session.location.directory)
+      const evaluation = Spend.evaluate(config.caps, yield* windowsFor(root), config.warnAt)
+      const streak = streakOf(id)
+      const rules = Config.KINDS.map((kind) => {
+        const model = Rules.target(config, kind)
+        return {
+          kind,
+          model: model ? Config.refText(model) : null,
+          state: model === undefined ? ("unset" as const) : config.off.includes(kind) ? ("off" as const) : ("active" as const),
+        }
+      })
+      const configured =
+        Object.keys(config.caps).length > 0 || rules.some((rule) => rule.state !== "unset") || config.escalation.model !== undefined
+      return {
+        sessionID,
+        configured,
+        rules,
+        escalation: {
+          model: config.escalation.model ? Config.refText(config.escalation.model) : null,
+          judgeFailures: config.escalation.judgeFailures,
+          toolFailures: config.escalation.toolFailures,
+          auto: config.escalation.auto,
+          streak: { judge: streak.judge, tools: streak.tools },
+          state: offers.get(id) ?? ("idle" as const),
+        },
+        caps: evaluation.scopes.map((item) => ({ ...item })),
+        level: evaluation.level,
+        header: evaluation.shown
+          ? { scope: evaluation.shown.scope, text: Spend.headerText(evaluation.shown), level: evaluation.shown.level }
+          : null,
+        backgroundToday: ledger.totals.backgroundDay(Date.now()),
+        decisions: [...(yield* decisionsOf(root))],
+        warnings,
+      } satisfies Routing.State
+    })
+
+    const rpc = yield* ctx.rpc
+      .register(Routing.Definition, {
+        state: (input, call) =>
+          state(input.sessionID).pipe(
+            Effect.catch((error) => Effect.fail(call.error("notFound", String(error), {}))),
+          ),
+      })
+      .pipe(Effect.orDie)
+    notify = (sessionID) => rpc.events.emit("changed", { sessionID }).pipe(Effect.ignore)
+  }),
+})
