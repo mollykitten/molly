@@ -3,6 +3,20 @@
 
 export type Action = { label: string; onSelect?: () => void }
 
+/** One linked repo, as a row of the inspector and of the header popover. `note` is set when it cannot be used yet. */
+export type QuietRepo = { name: string; role?: string; branch?: string; path: string; note?: string }
+
+/** The header's "+2 repos" and the popover behind it. */
+export type QuietReposModel = {
+  /** "+2 repos". */
+  label: string
+  title: string
+  hint: string
+  /** Something is linked but cannot be used: the chip is drawn in the warning color. */
+  attention: boolean
+  items: readonly QuietRepo[]
+}
+
 export type QuietInspectorModel = {
   waiting?: {
     title: string
@@ -34,6 +48,10 @@ export type QuietInspectorModel = {
     title: string
     link: { label: string; onSelect?: () => void }
     members: readonly { name: string; role: string; state: "waiting" | "done" | "idle"; label: string }[]
+  }
+  repos?: {
+    title: string
+    items: readonly QuietRepo[]
   }
   learned?: {
     /** "Learned" and the accent word "today". */

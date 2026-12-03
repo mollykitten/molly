@@ -22,6 +22,16 @@ export type LearnedRow = {
   readonly undone: boolean
 }
 
+/** One linked repo of the session: what the project file says and what the disk says. */
+export type RepoRow = {
+  readonly name: string
+  readonly role?: string
+  readonly branch?: string
+  readonly path: string
+  readonly state: "ok" | "missing" | "invalid" | "unapproved"
+  readonly problem?: string
+}
+
 /**
  * The parts of a session the inspector and the header show beyond Changes: what waits for the user, the checks,
  * the plan, the team, what was learned and the context meter. Each one is absent when its backend does not exist or
@@ -35,6 +45,7 @@ export type SessionChrome = {
   readonly checkRows?: readonly { readonly name: string; readonly state: StateMarkName; readonly result: string }[]
   readonly plan?: readonly { readonly text: string; readonly done: boolean }[]
   readonly team?: readonly TeamRow[]
+  readonly repos?: readonly RepoRow[]
   readonly learned?: readonly LearnedRow[]
   readonly context?: { readonly used: string; readonly limit: string; readonly cache: number; readonly cost: string; readonly share: number }
 }

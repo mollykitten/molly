@@ -1,7 +1,7 @@
 import type { ApprovalDecision, ApprovalRequest } from "@opencode/ui/approval-card"
-import type { ChangeRow, SessionChrome } from "../model"
+import type { ChangeRow, RepoRow, SessionChrome } from "../model"
 import type { Translate } from "../view"
-import type { QuietInspectorModel } from "./model"
+import type { QuietInspectorModel, QuietRepo, QuietReposModel } from "./model"
 
 /** The real data the old inspector already reads, and the handlers it calls. */
 export type QuietInspectorInput = {
@@ -13,6 +13,36 @@ export type QuietInspectorInput = {
   onDecide?: (request: ApprovalRequest, decision: ApprovalDecision) => void
   /** Rolls back one ledger entry of the learner. */
   onUndo?: (entry: string) => void
+}
+
+/** Why a repo cannot be used yet, in a sentence; absent for a repo that works. */
+function repoNote(t: Translate, repo: RepoRow): string | undefined {
+  if (repo.state === "ok") return undefined
+
+  if (repo.state === "unapproved") return t("repos.unapproved")
+
+  if (repo.state === "missing") return t("repos.missing")
+
+  return repo.problem ?? t("repos.invalid")
+}
+
+function repoRow(t: Translate, repo: RepoRow): QuietRepo {
+  return { name: repo.name, role: repo.role, branch: repo.branch, path: repo.path, note: repoNote(t, repo) }
+}
+
+/** The header chip and its popover. Absent when nothing is linked, so a project without links shows no trace of them. */
+export function quietReposModel(input: { t: Translate; repos: readonly RepoRow[] | undefined }): QuietReposModel | undefined {
+  const repos = input.repos ?? []
+
+  if (repos.length === 0) return undefined
+
+  return {
+    label: input.t(repos.length === 1 ? "repos.chip.one" : "repos.chip.many", { count: repos.length }),
+    title: input.t("repos.popover"),
+    hint: input.t("repos.hint"),
+    attention: repos.some((repo) => repo.state !== "ok"),
+    items: repos.map((repo) => repoRow(input.t, repo)),
+  }
 }
 
 /** The Team marks the Quiet view draws; every other state of a role reads as "idle". */
@@ -84,6 +114,10 @@ export function quietInspectorModel(input: QuietInspectorInput): QuietInspectorM
         label: t(`team.${row.word}`),
       })),
     }
+  }
+
+  if (chrome.repos?.length) {
+    model.repos = { title: t("repos.title"), items: chrome.repos.map((repo) => repoRow(t, repo)) }
   }
 
   if (chrome.learned?.length) {

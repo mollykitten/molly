@@ -3,16 +3,17 @@ import { debounce } from "@solid-primitives/scheduled"
 import { Learn } from "@opencode/plugin-molly-learn/rpc"
 import { Sandbox } from "@opencode/plugin-molly-sandbox/rpc"
 import { Team } from "@opencode/plugin-team/rpc"
+import { Links } from "@opencode/schema/molly-links"
 import { Command, createKeyed, createLatest, Panel, Slot, Style, type MountedSession, type Plugin } from "@opencode/plugin/gui"
 import { Changes } from "@opencode/plugin/gui/review"
 import type { ApprovalDecision, ApprovalRequest } from "@opencode/ui/approval-card"
 import styles from "./inspector.css?inline"
 import { sampleChrome } from "./mock"
-import type { SessionChrome, TeamRow } from "./model"
+import type { RepoRow, SessionChrome, TeamRow } from "./model"
 import { judgeStatus } from "./judge"
 import { learnChrome } from "./learn"
 import { teamRows } from "./team"
-import { quietInspectorStyles } from "./quiet"
+import { QuietReposChip, quietInspectorStyles, quietReposModel } from "./quiet"
 import { quietShellActive } from "./quiet/active"
 import { quietInspectorModel } from "./quiet/map"
 import { QuietInspector } from "./quiet/view"
@@ -41,6 +42,11 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
   const refreshLearn = debounce(() => setLearnChanges((count) => count + 1), REFRESH_MS)
   onCleanup(() => refreshLearn.clear())
 
+  // Links are added and removed by `/link` and `/unlink`, or by hand in the project file; the repos re-read.
+  const [linkChanges, setLinkChanges] = createSignal(0)
+  const refreshLinks = debounce(() => setLinkChanges((count) => count + 1), REFRESH_MS)
+  onCleanup(() => refreshLinks.clear())
+
   createKeyed(
     () => ctx.sessions.current()?.server,
     (server) => {
@@ -50,9 +56,12 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
 
       const stopLearn = server.client.rpc(Learn.Definition).events.on("changed", () => refreshLearn())
 
+      const stopLinks = server.client.rpc(Links.Definition).events.on("changed", () => refreshLinks())
+
       onCleanup(() => {
         stopTeam()
         stopLearn()
+        stopLinks()
       })
     },
   )
@@ -94,6 +103,24 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     })
   }
 
+  /** The repos linked to a session, from the server's links plugin; empty while loading, when it fails, or when nothing is linked. */
+  const useRepos = (session: () => MountedSession) => {
+    const state = createLatest(
+      () => ({ server: session().server, directory: session().directory, sessionID: session().id, changes: linkChanges() }),
+      (key, signal) =>
+        key.server.client
+          .rpc(Links.Definition)
+          .state({ sessionID: key.sessionID }, { location: { directory: key.directory }, signal })
+          .then((value) => ({ sessionID: key.sessionID, value })),
+    )
+
+    return createMemo((): readonly RepoRow[] => {
+      const latest = state.latest
+
+      return latest && !state.error && latest.sessionID === session().id ? latest.value.repos : []
+    })
+  }
+
   ctx.add(Style, styles)
   ctx.add(Style, quietInspectorStyles)
 
@@ -108,12 +135,14 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
 
   // The sample state is for development builds; everything else comes from the real backends. What has no backend
   // yet (the judge, the sandbox, the plan, the context meter) stays absent and its section is left out.
-  const chrome = (team: readonly TeamRow[], learn?: ReturnType<typeof learnChrome>): SessionChrome => {
+  const chrome = (team: readonly TeamRow[], learn?: ReturnType<typeof learnChrome>, repos: readonly RepoRow[] = []): SessionChrome => {
     if (mock()) return sampleChrome
 
     const real: { -readonly [Key in keyof SessionChrome]: SessionChrome[Key] } = {}
 
     if (team.length > 0) real.team = team
+
+    if (repos.length > 0) real.repos = repos
 
     if (learn?.waiting.length) real.waiting = learn.waiting
 
@@ -126,6 +155,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
   const Live = (props: { session: MountedSession }) => {
     const team = useTeam(() => props.session)
     const learn = useLearn(() => props.session)
+    const repos = useRepos(() => props.session)
 
     // A refusal (a locked skill, a candidate that changed) leaves the card where it is; the server already says why.
     const decide = (request: ApprovalRequest, decision: ApprovalDecision) => {
@@ -163,7 +193,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
             t={ctx.t}
             demo={mock()}
             changes={changes()}
-            chrome={chrome(team(), learn())}
+            chrome={chrome(team(), learn(), repos())}
             onFullDiff={onFullDiff}
             onTeamDetails={onTeamDetails}
             onDecide={decide}
@@ -175,7 +205,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
           label={ctx.t("title")}
           model={quietInspectorModel({
             t: ctx.t,
-            chrome: chrome(team(), learn()),
+            chrome: chrome(team(), learn(), repos()),
             changes: changes(),
             onFullDiff,
             onTeamDetails,
@@ -239,6 +269,23 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     at: "session.header",
     order: 30,
     render: (input) => <Header session={input.session} />,
+  })
+
+  // "+2 repos" next to the other header marks, in the Quiet shell only; nothing at all while the project links nothing.
+  const ReposHeader = (props: { session: MountedSession }) => {
+    const quiet = quietShellActive()
+    const repos = useRepos(() => props.session)
+    const model = createMemo(() => quietReposModel({ t: ctx.t, repos: repos() }))
+
+    return (
+      <Show when={quiet() && model()}>{(value) => <QuietReposChip model={value()} />}</Show>
+    )
+  }
+
+  ctx.add(Slot, {
+    at: "session.header",
+    order: 40,
+    render: (input) => <ReposHeader session={input.session} />,
   })
 
   const panel: Panel = {
