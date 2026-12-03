@@ -1,6 +1,6 @@
 # Quiet fidelity
 
-Measures the app against the Quiet mockups ("Molly: UI directions" canvas, screens 03, 06, 07, 09, 10, 11) instead of by eye.
+Measures the app against the Quiet mockups ("Molly: UI directions" canvas, screens 03, 06, 07, 09, 10, 11, 15, 16) instead of by eye.
 
 ## What is here
 
@@ -10,16 +10,19 @@ Measures the app against the Quiet mockups ("Molly: UI directions" canvas, scree
 - `boxes.mjs`: the key boxes per screen. `mock` is the selector in the artboard; the app tags the same element with
   `data-quiet="<key>"`.
 - `capture-mockups.mjs`: renders every artboard in Chrome (reduced motion, seeded `Math.random`, both themes) and writes
-  `reference/<screen>.<theme>.json`. The window is 1440 wide; 06, 07, 09 and 10 are taller than 900 and scroll as
-  documents, so their window is as tall as the document (1080, 1105, 997, 1040). The app is measured in the same window.
+  `reference/<screen>.<theme>.json`. The window is 1440 wide; 06, 07, 09, 10 and 16 are taller than 900 and scroll as
+  documents, so their window is as tall as the document (1080, 1105, 997, 1040; 2093 for 16, whose content outgrows its
+  `min-height`; 15 is 960). The app is measured in the same window.
 - `compare.mjs`: the app side. Opens the Lab states of `src/quiet/shell.lab.tsx` and
   `src/quiet/memory.lab.tsx` and `gui-plugins/src/ambient/appearance.lab.tsx` (the real components on the mockups' sample content), measures every
   key box and fails when one is more than 4px off the artboard in x, y, width or height. Writes the delta table
   (`out/deltas.md`), side-by-side images and diff overlays (`out/compare/`).
-- `behavior.mjs`: behavior of the components in a real browser (summaries toggle, approval answers, inspector, the Memory
-  screen on a learner that lives in the page: `quiet-memory--live`).
+- `behavior.mjs`: behavior of the components in a real browser (summaries toggle, approval answers, inspector, the
+  Safety page's controls on a stateful fake, the Memory screen on a learner that lives in the page:
+  `quiet-memory--live`).
 - `real.mjs`: the real route tree in the running desktop app (Electron over CDP): the Quiet shell replaces upstream's
-  chrome, the sizes that do not depend on content match, and another theme keeps upstream's shell.
+  chrome, the sizes that do not depend on content match, another theme keeps upstream's shell, and Settings under Quiet
+  (navigation, Safety and Bench on the server's data, Escape). `SEEDED=1` when the app runs on a seeded `MOLLY_HOME`.
 - `real-design.mjs`: Design mode in the real app (a **beta-channel** build: a packaged `latest` build opens no debugging port),
   with the scripted model of `packages/plugin-design/script/demo-model.ts`: choosing the Design agent opens the panel, a
   comment on the canvas becomes a chip, sending it gets the agent's reply in the thread; screenshots in both schemes and the

@@ -9,6 +9,8 @@
 
 .q-root[data-screen="session"],
 .q-root[data-screen="focus"],
+.q-root[data-screen="settings"][data-page="safety"],
+.q-root[data-screen="settings"][data-page="bench"],
 .q-root[data-screen="automations"],
 .q-root[data-screen="memory"] {
   font-size: 15px;
@@ -83,6 +85,13 @@
 
 .q-root[data-screen="settings"] .q-topbar {
   gap: 16px;
+}
+
+/* Screens 15 and 16: a wrapping bar with a 12px gap and a title that runs to the edge. */
+.q-root[data-screen="settings"][data-page="safety"] .q-topbar,
+.q-root[data-screen="settings"][data-page="bench"] .q-topbar {
+  gap: 12px;
+  flex-wrap: wrap;
 }
 
 .q-window {
@@ -281,6 +290,17 @@
   padding: 20px 32px 40px;
 }
 
+/* Safety and Bench draw their own column (`.qs-page`, settings.css) inside `main`: the route wraps the page in a box of
+ * its own, so the column cannot be `main` itself. `main` keeps the artboards' width limit and no padding. */
+.q-root[data-screen="settings"][data-page="safety"] .q-main,
+.q-root[data-screen="settings"][data-page="bench"] .q-main {
+  padding: 0;
+}
+
+.q-root[data-screen="settings"][data-page="safety"] .q-main {
+  max-width: 980px;
+}
+
 /* navigation */
 
 .q-nav {
@@ -391,6 +411,21 @@
   min-height: 38px;
 }
 
+.q-root[data-page="safety"] .q-nav-row--setting,
+.q-root[data-page="bench"] .q-nav-row--setting {
+  min-height: 36px;
+}
+
+.q-root a.q-nav-row--indent {
+  padding-left: 28px;
+}
+
+/* The way out of settings: set apart at the foot of the list, quieter than the pages. */
+.q-root a.q-nav-row--back {
+  margin-top: auto;
+  color: var(--muted);
+}
+
 .q-root a.q-nav-row--active {
   background: var(--sel);
   color: var(--text);
@@ -423,6 +458,33 @@
   color: var(--muted);
   cursor: pointer;
   flex: none;
+}
+
+/* Settings at the foot of the sidebar and of the rail. */
+.q-nav-settings {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  min-height: 36px;
+  margin-top: auto;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.q-nav-settings:hover {
+  background: var(--sel);
+  color: var(--text);
+}
+
+.q-rail-button--settings {
+  margin-top: auto;
 }
 
 .q-rail-button--on {

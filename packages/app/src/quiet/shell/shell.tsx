@@ -5,6 +5,7 @@ import {
   ChatIcon,
   CircleCheckIcon,
   CircleIcon,
+  GearIcon,
   InboxIcon,
   InspectorIcon,
   MemoryIcon,
@@ -17,6 +18,7 @@ import {
   type QuietNavActions,
   type QuietRailKey,
   type QuietScreen,
+  type QuietSettingsPage,
   type QuietTopbarModel,
 } from "./model"
 import "./tokens.css"
@@ -39,6 +41,8 @@ export function QuietShell(props: {
   /** The resolved color scheme. */
   theme: "dark" | "light"
   screen: QuietScreen
+  /** Which settings page the screen shows, when it is the settings screen. */
+  page?: QuietSettingsPage
   topbar: QuietTopbarModel
   nav: QuietNav
   actions?: QuietNavActions
@@ -55,7 +59,7 @@ export function QuietShell(props: {
   children: JSX.Element
 }) {
   return (
-    <div class="q-root" data-th={props.theme} data-screen={props.screen} data-component="quiet-shell" data-quiet="root">
+    <div class="q-root" data-th={props.theme} data-screen={props.screen} data-page={props.page} data-component="quiet-shell" data-quiet="root">
       {props.background}
       <QuietTopbar model={props.topbar} screen={props.screen} emulateWindow={props.emulateWindow} draggable={props.draggable} />
       <div class="q-body">
@@ -112,13 +116,18 @@ function QuietTopbar(props: {
             <>
               <div class="q-topbar-title" data-quiet="headerTitle">
                 {model().text}
+                <Show when={model().suffix}>
+                  {(suffix) => <span class="q-muted"> · {suffix()}</span>}
+                </Show>
               </div>
-              <Show when={model().action} fallback={<span aria-hidden="true" class="q-topbar-end" />}>
-                {(action) => (
-                  <button type="button" class="q-topbar-action" data-quiet="newAutomation" onClick={() => action().onSelect()}>
-                    {action().label}
-                  </button>
-                )}
+              <Show when={!model().suffix}>
+                <Show when={model().action} fallback={<span aria-hidden="true" class="q-topbar-end" />}>
+                  {(action) => (
+                    <button type="button" class="q-topbar-action" data-quiet="newAutomation" onClick={() => action().onSelect()}>
+                      {action().label}
+                    </button>
+                  )}
+                </Show>
               </Show>
             </>
           )}
@@ -266,6 +275,7 @@ function QuietNavigation(props: { nav: QuietNav; actions: QuietNavActions; scree
                   )}
                 </For>
               </div>
+              <SettingsButton onClick={() => props.actions.settings("appearance")} />
             </nav>
           )
         }}
@@ -299,6 +309,7 @@ function QuietNavigation(props: { nav: QuietNav; actions: QuietNavActions; scree
                 </div>
               )}
             </For>
+            <SettingsButton onClick={() => props.actions.settings("appearance")} />
           </nav>
         )}
       </Match>
@@ -332,6 +343,15 @@ function QuietNavigation(props: { nav: QuietNav; actions: QuietNavActions; scree
                 {button("inbox", language.t("quiet.rail.inbox"), <InboxIcon size={18} />)}
                 {button("automations", language.t("quiet.rail.automations"), <CalendarIcon size={18} />)}
               </Show>
+              <button
+                type="button"
+                class="q-rail-button q-rail-button--settings"
+                aria-label={language.t("quiet.nav.settings")}
+                data-quiet="railSettings"
+                onClick={() => props.actions.settings("appearance")}
+              >
+                <GearIcon size={18} />
+              </button>
             </nav>
           )
         }}
@@ -344,7 +364,11 @@ function QuietNavigation(props: { nav: QuietNav; actions: QuietNavActions; scree
                 <a
                   href="#"
                   class="q-nav-row q-nav-row--setting"
-                  classList={{ "q-nav-row--active": item.active }}
+                  classList={{
+                    "q-nav-row--active": item.active,
+                    "q-nav-row--indent": item.indent,
+                    "q-nav-row--back": item.back,
+                  }}
                   aria-current={item.active ? "page" : undefined}
                   data-quiet={item.active ? "navActive" : undefined}
                   onClick={(event) => {
@@ -360,6 +384,18 @@ function QuietNavigation(props: { nav: QuietNav; actions: QuietNavActions; scree
         )}
       </Match>
     </Switch>
+  )
+}
+
+/** The way into Settings, at the foot of the sidebar: the artboards do not draw it, so it takes the nav rows' own look. */
+function SettingsButton(props: { onClick: () => void }) {
+  const language = useLanguage()
+
+  return (
+    <button type="button" class="q-nav-settings" data-quiet="navSettings" onClick={() => props.onClick()}>
+      <GearIcon size={16} />
+      {language.t("quiet.nav.settings")}
+    </button>
   )
 }
 
