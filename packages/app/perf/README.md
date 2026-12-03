@@ -7,8 +7,6 @@ build on the e2e mock server, so they need no backend.
 
 | File                     | Cases                                                                                                                                                                                                 | Workload                                                           |
 | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| `timeline.bench.ts`      | scroll history · type in composer · find in session · expand an edit · open a group of scripts · drag the review's edge                                                                               | A 120-turn session of markdown, code, tools and diffs.             |
-| `stream.bench.ts`        | stream a reply · into a tool-heavy history · with review open · with Find open · wait on a running session                                                                                            | 160 markdown deltas at 40 a second from a server that never waits. |
 | `tabs.bench.ts`          | switch tab (warm, review open, after a resize, 1,200 models) · away and back with review open · open an unvisited tab (± review)                                                                      | Two tabs of 200 long markdown exchanges each, loaded in full.      |
 | `navigation.bench.ts`    | Home → session · close the last tab · new session (Home, titlebar) · new session page in and out · child session · restore 8 tabs · activate a restored tab · command palette (session, Home, scroll) | The stress fixture, paginated, from a fresh document every run.    |
 | `home.bench.ts`          | load home · update a session in the background                                                                                                                                                        | 500, 5,000 and 10,000 root sessions across 12 folders.             |
@@ -52,7 +50,7 @@ checkout's copy, so its imports reach that build's code.
 
 ```sh
 # Did my change help? Compare dev with this worktree.
-strobe bench packages/app/perf/timeline.bench.ts --base origin/dev --head .
+strobe bench packages/app/perf/composer.bench.ts --base origin/dev --head .
 
 # Does the file still work after a change to the app? Each case once, pass or fail with a screenshot.
 strobe bench packages/app/perf/tabs.bench.ts --check
@@ -63,7 +61,7 @@ strobe bench packages/app/perf/home.bench.ts --base origin/dev --head . --params
 strobe bench packages/app/perf/review.bench.ts --base origin/dev --head . --params all
 
 # Is the method sound on this machine? The same build on both sides must come out "same".
-strobe bench packages/app/perf/timeline.bench.ts --aa --head .
+strobe bench packages/app/perf/composer.bench.ts --aa --head .
 
 # Two installed desktop channels, or the desktop's launch (packages/desktop/README.md).
 strobe bench packages/app/perf/desktop.bench.ts --base app:opencode --head app:opencode-beta
@@ -135,7 +133,7 @@ strobe record app:opencode --probes memory --for 60s  # the same over time, for 
 ## Which commit moved it?
 
 ```sh
-strobe bench packages/app/perf/timeline.bench.ts --filter "scroll*" --bisect <good>..<bad>
+strobe bench packages/app/perf/composer.bench.ts --filter "type*" --bisect <good>..<bad>
 ```
 
 `--bisect` walks the first-parent line, one full experiment per step.
