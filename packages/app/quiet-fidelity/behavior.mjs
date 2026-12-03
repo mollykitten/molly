@@ -12,6 +12,8 @@ const expect = (ok, message) => {
   if (!ok) failures.push(message)
 }
 
+const text2 = async (page, selector) => (await page.locator(selector).innerText()).replace(/\s+/g, " ")
+
 const open = async (id, theme = "dark") => {
   const page = await (await browser.newContext({ viewport: { width: 1440, height: 1080 }, reducedMotion: "reduce" })).newPage()
   await prepare(page, { theme })
@@ -206,12 +208,71 @@ for (const [id, key, label] of [
   await motion.nth(2).click()
   expect((await motion.nth(2).getAttribute("aria-pressed")) === "true" && (await motion.nth(0).getAttribute("aria-pressed")) === "false", "09: choosing Off presses Off only")
   const zoom = page.locator('[data-action="settings-zoom"]')
-  await zoom.selectOption("1.25")
-  expect((await zoom.inputValue()) === "1.25", "09: the zoom level is chosen from the list")
+  expect((await zoom.innerText()).includes("100%"), "09: the zoom button shows the current level")
+  await zoom.click()
+  expect((await page.locator('[role="listbox"][aria-label="Zoom"] li').count()) === 6, "09: the zoom list opens with its levels")
+  await page.keyboard.press("Escape")
+  expect((await page.locator('[role="listbox"]').count()) === 0 && (await page.locator('[data-quiet="root"]').count()) === 1, "09: Escape closes the zoom list only")
+  await zoom.click()
+  await page.locator('[role="listbox"][aria-label="Zoom"] li', { hasText: "125%" }).click()
+  expect((await zoom.innerText()).includes("125%"), "09: choosing a level changes the button")
   const field = page.locator('[data-action="settings-ui-font"]')
   await field.fill("Iosevka")
   expect((await field.inputValue()) === "Iosevka", "09: the UI font field keeps what is typed")
   expect((await page.locator('[data-action^="settings-"][data-action$="-font"]').count()) === 3, "09: three font fields (UI, code, terminal)")
+}
+
+// Settings, Models: the pickers, the cap cells and the keyboard, on a page that keeps its answers in memory.
+{
+  const page = await open("quiet-settings-models--models-interactive")
+  const role = (id) => page.locator(`tr[data-role="${id}"]`)
+  const cap = (scope) => page.locator(`tr[data-cap="${scope}"]`)
+  const text = async (locator) => (await locator.innerText()).replace(/\s+/g, " ")
+
+  expect((await page.locator('[data-quiet="rolesTable"] tbody tr').count()) === 7, "Models: seven roles")
+  expect((await text(role("molly"))).startsWith("brain"), "Models: the brain is listed as 'brain'")
+
+  await role("verifier").getByRole("button", { name: "Change the model of verifier" }).click()
+  expect((await page.evaluate(() => document.activeElement?.getAttribute("role"))) === "option", "Models: opening a list puts the keyboard inside it")
+  await page.getByRole("option", { name: "claude-agent/opus" }).click()
+  expect((await text(role("verifier"))).includes("claude-agent/opus Your config"), "Models: picking a model writes it to your config")
+
+  await role("verifier").getByRole("button", { name: "Change the model of verifier" }).click()
+  await page.keyboard.press("Escape")
+  expect((await page.getByRole("listbox").count()) === 0, "Models: Escape closes the list")
+  expect((await page.locator(".qs-page").count()) === 1, "Models: Escape in a list does not leave Settings")
+
+  await page.getByRole("button", { name: "This project" }).click()
+  await role("scout").getByRole("button", { name: "Change the model of scout" }).click()
+  await page.getByRole("option", { name: "openrouter/z-ai/glm-5.3" }).click()
+  expect((await text(role("scout"))).includes("openrouter/z-ai/glm-5.3 Project config"), "Models: with This project chosen the write goes to the project config")
+
+  await cap("day").getByRole("button", { name: "Change the project's cap for Today" }).click()
+  await page.locator(".qs-input").fill("25")
+  await page.keyboard.press("Enter")
+  expect((await page.locator(".qs-cap-edit .qs-warn").innerText()).includes("can only lower the cap"), "Models: a project cap above yours is refused on the page")
+  await page.locator(".qs-input").fill("5")
+  await page.keyboard.press("Enter")
+  expect((await text(cap("day"))).includes("$20 $5 $5"), "Models: a lower project cap is kept and is the one in force")
+  await cap("day").getByRole("button", { name: "Change the project's cap for Today" }).click()
+  await page.keyboard.press("Escape")
+  expect((await page.locator(".qs-input").count()) === 0 && (await page.locator(".qs-page").count()) === 1, "Models: Escape in a cap cell closes it and stays in Settings")
+
+  await page.getByRole("button", { name: "Change the standard slot" }).click()
+  const slot = await text(page.getByRole("listbox", { name: "Change the standard slot" }))
+  expect(slot.includes("claude-agent/sonnet Runs on your Claude subscription"), "Models: the Claude Agent model carries the billing note the server made")
+  await page.keyboard.press("Escape")
+
+  await page.getByRole("switch", { name: "Switch without asking" }).click()
+  expect((await page.getByRole("switch", { name: "Switch without asking" }).getAttribute("aria-checked")) === "true", "Models: the auto-switch changes")
+  expect((await page.locator('[data-quiet="trustCommand"]').innerText()).includes("/profiles trust 9f3c1a07b2d4e865"), "Models: an unapproved profile file shows the command to type")
+  expect((await page.getByRole("button", { name: /approve|trust/i }).count()) === 0, "Models: there is no button that approves it")
+}
+
+{
+  const page = await open("quiet-settings-models--models-api-key")
+  expect((await page.locator('[data-quiet="slotsSection"]').innerText()).includes("Runs on your Claude subscription") === false, "Models: no subscription claim when billing is an API key")
+  expect((await text2(page, 'tr[data-role="advisor"]')).includes("No model"), "Models: the advisor with no model says so")
 }
 
 await browser.close()

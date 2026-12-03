@@ -122,6 +122,7 @@ import { FlagsLogPlugin } from "./molly/flags-log.js"
 import { LinksPlugin } from "./molly/links.js"
 import { BoardPlugin } from "./molly/board.js"
 import { JudgePlugin } from "./molly/judge.js"
+import { MollyModelsPlugin } from "./molly/models-settings.js"
 import { MollySettingsPlugin } from "./molly/settings.js"
 import { RoutingPlugin } from "./molly/routing.js"
 import { ModelsDevPlugin } from "./models-dev.js"
@@ -236,6 +237,8 @@ const pre = [
   LinksPlugin.Plugin,
   // molly: the Safety and Developer settings pages read and write the user's own molly files through this RPC.
   MollySettingsPlugin.Plugin,
+  // molly: Settings → Models, one answer for which model does what, and the writes behind its pickers.
+  MollyModelsPlugin.Plugin,
   // molly: the kanban's ideas and the automation inbox, behind the `molly.board` RPC.
   BoardPlugin.Plugin,
   // molly: model routing by request kind, escalation the user accepts, and spend caps.

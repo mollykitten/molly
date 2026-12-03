@@ -6,11 +6,12 @@ describe("quietSettingsPage", () => {
     expect(quietSettingsPage({ type: "root", tab: "appearance" })).toBe("appearance")
     expect(quietSettingsPage({ type: "root", tab: "safety" })).toBe("safety")
     expect(quietSettingsPage({ type: "root", tab: "bench" })).toBe("bench")
+    expect(quietSettingsPage({ type: "root", tab: "models" })).toBe("models")
   })
 
   test("leaves every other tab and a project view to upstream", () => {
     expect(quietSettingsPage({ type: "root", tab: "general" })).toBeUndefined()
-    expect(quietSettingsPage({ type: "root", tab: "models" })).toBeUndefined()
+    expect(quietSettingsPage({ type: "root", tab: "providers" })).toBeUndefined()
     expect(quietSettingsPage({ type: "project", tab: "appearance" })).toBeUndefined()
   })
 })
@@ -21,6 +22,10 @@ describe("quietSettingsNav", () => {
 
   test("marks only the open page", () => {
     expect(items.filter((item) => item.active).map((item) => item.key)).toEqual(["safety"])
+
+    const models = quietSettingsNav("models", (key) => key)
+
+    expect((models.type === "settings" ? models.items : []).filter((item) => item.active).map((item) => item.key)).toEqual(["models"])
   })
 
   test("puts Bench under Developer and ends with the way back", () => {

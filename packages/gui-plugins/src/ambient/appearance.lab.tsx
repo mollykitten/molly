@@ -5,7 +5,9 @@ import { useTheme } from "@opencode/ui/theme/context"
 import { ui } from "@/runtime/plugin/ui"
 import { Frame } from "../../../app/src/quiet/fixture/frame"
 import { settingsNav } from "../../../app/src/quiet/fixture/mockup"
+import appCatalog from "../../../app/src/runtime/i18n/en"
 import { QuietInterface } from "../../../app/src/quiet/settings/interface"
+import { quietSettingsNav } from "../../../app/src/quiet/settings/pages"
 import { AppearancePage } from "./appearance"
 import { defaults } from "./defaults"
 import en from "./i18n/en"
@@ -109,9 +111,9 @@ function InterfaceLab() {
         onChange: setZoom,
       }}
       fonts={[
-        font("ui", "settings-ui-font", "UI Font", "Customise the font used throughout the interface", "Inter"),
-        font("code", "settings-code-font", "Code Font", "Customise the mono font used in messages and code", "JetBrains Mono"),
-        font("terminal", "settings-terminal-font", "Terminal Font", "Customise the font used in the terminal", "JetBrains Mono"),
+        font("ui", "settings-ui-font", "UI Font", "Customize the font used throughout the interface", "Inter"),
+        font("code", "settings-code-font", "Code Font", "Customize the font used in code blocks", "JetBrains Mono"),
+        font("terminal", "settings-terminal-font", "Terminal Font", "Customize the font used in the terminal", "JetBrains Mono"),
       ]}
     />
   )
@@ -131,10 +133,19 @@ export const Appearance = {
   ),
 }
 
-/** Screen 09 as the real window renders it: the Quiet block and, under it, fonts, zoom and reduced motion. */
+const appStrings: Readonly<Record<string, string>> = appCatalog
+
+/**
+ * Screen 09 as the real window renders it: the real navigation of the Quiet settings screen (the mockup's differs, and
+ * the fidelity state above keeps the mockup's), the Quiet block and, under it, fonts, zoom and reduced motion.
+ */
 export const AppearanceWithInterface = {
   render: () => (
-    <Frame screen="settings" topbar={{ type: "title", text: "Settings" }} nav={settingsNav}>
+    <Frame
+      screen="settings"
+      topbar={{ type: "title", text: "Settings" }}
+      nav={quietSettingsNav("appearance", (key) => appStrings[`quiet.settings.nav.${key}`] ?? key)}
+    >
       <AppearanceLab interface />
     </Frame>
   ),

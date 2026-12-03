@@ -1,10 +1,10 @@
 import type { QuietNav, QuietSettingsPage } from "../shell/model"
 
 /**
- * The settings pages molly draws itself (the Quiet screens 09, 16 and 15), by the tab that opens them. Every other tab
- * stays upstream's page in upstream's settings screen.
+ * The settings pages molly draws itself (the Quiet screens 09, 16 and 15, and Models), by the tab that opens them. Every
+ * other tab stays upstream's page in upstream's settings screen.
  */
-export const QUIET_SETTINGS_TABS = ["appearance", "safety", "bench"] as const
+export const QUIET_SETTINGS_TABS = ["appearance", "models", "safety", "bench"] as const
 
 export function quietSettingsPage(view: { type: string; tab?: string }): QuietSettingsPage | undefined {
   if (view.type !== "root") return undefined
@@ -30,7 +30,7 @@ export function quietSettingsNav(page: QuietSettingsPage, label: (key: string) =
     type: "settings",
     items: [
       item("appearance", { active: page === "appearance" }),
-      item("models"),
+      item("models", { active: page === "models" }),
       item("safety", { active: page === "safety" }),
       { ...item("bench"), key: "bench", label: label("developer"), active: false },
       item("bench", { active: page === "bench", indent: true }),

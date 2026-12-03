@@ -278,7 +278,7 @@ export const Plugin = define({
           const store = event.resources.map((resource) => LinksConfig.protectedStore(resource, base)).find((hit) => hit !== undefined)
           if (store) {
             event.effect = "deny"
-            event.message = `${store} holds what you have approved for molly. Only you change it, with the /link commands or by hand.`
+            event.message = `${store} is molly's own data: your approvals, settings and spend caps. Only you change it, from Settings, with the slash commands or by hand.`
             return
           }
         }

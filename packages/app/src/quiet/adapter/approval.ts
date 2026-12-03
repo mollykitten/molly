@@ -87,6 +87,7 @@ export function quietApproval(input: {
       primary: { label: t("ui.approval.action.raiseOnce"), onSelect: () => input.decide("once") },
       deny: { label: t("ui.approval.action.stop"), onSelect: () => input.decide("reject") },
       risky: true,
+      icon: "meter",
     }
   }
 

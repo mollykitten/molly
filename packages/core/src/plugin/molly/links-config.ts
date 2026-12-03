@@ -379,16 +379,21 @@ export function owner(repos: ReadonlyArray<Resolved>, resource: string): Resolve
 }
 
 /**
- * The directory of the user's approvals (linked-repo groups and trust, the judge's profiles and trust, the model profiles' trust) that a path
- * touches, by what it says or by where it really leads. Nothing an agent runs may write there: an approval it could
- * forge would approve itself.
+ * molly's own data directory (`$MOLLY_HOME`) when a path touches it, by what the path says or by where it really leads.
+ * Nothing an agent edits through the file tools may be written there: the user's approvals (linked-repo groups and trust,
+ * the judge's profiles and trust, the model profiles' trust), and every setting that decides what a request may cost or
+ * which model it goes to (routing and caps, slots, the sandbox config, what molly learned). An approval an agent could
+ * forge would approve itself, and a cap it could raise would stop being one.
+ *
+ * Nothing legitimate writes there through these tools: learn, the board, the judge and the settings pages write through
+ * their own plugins, and the bench keeps its working copies in a temporary directory.
  */
 export function protectedStore(target: string, base: string, env: Record<string, string | undefined> = process.env): string | undefined {
   const stripped = target.replace(/\/\*{1,2}$/, "")
   const lexical = path.resolve(expand(stripped, base))
   const actual = realish(lexical)
-  return [MollyHome.links(env), MollyHome.judge(env), MollyHome.profiles(env)]
-    .map((store) => ({ store, real: realish(store) }))
-    .find((item) => inside(item.store, lexical) || inside(item.real, lexical) || inside(item.real, actual))
-    ?.store
+  const home = MollyHome.dir(env)
+  const real = realish(home)
+
+  return inside(home, lexical) || inside(real, lexical) || inside(real, actual) ? home : undefined
 }

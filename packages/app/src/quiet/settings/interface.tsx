@@ -2,7 +2,7 @@ import { For, Show } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import { createAppearanceSettingsController } from "@/settings/general/controllers"
 import type { ReduceMotion } from "@/settings/model"
-import { Row, SectionHead, Segment } from "./parts"
+import { Dropdown, Row, SectionHead, Segment } from "./parts"
 import "./settings.css"
 
 // The rest of Appearance: what the window itself looks like, apart from the Quiet block above it (theme, background,
@@ -58,21 +58,13 @@ export function QuietInterface(props: QuietInterfaceProps) {
       <Show when={props.zoom}>
         {(zoom) => (
           <Row title={zoom().title} hint={zoom().hint}>
-            <select
-              class="qs-select"
-              data-action="settings-zoom"
-              aria-label={zoom().title}
-              value={String(zoom().value)}
-              onChange={(event) => zoom().onChange(Number(event.currentTarget.value))}
-            >
-              <For each={zoom().options}>
-                {(option) => (
-                  <option value={String(option.value)} selected={option.value === zoom().value}>
-                    {option.label}
-                  </option>
-                )}
-              </For>
-            </select>
+            <Dropdown
+              label={zoom().title}
+              action="settings-zoom"
+              items={zoom().options}
+              value={zoom().value}
+              onChange={zoom().onChange}
+            />
           </Row>
         )}
       </Show>
