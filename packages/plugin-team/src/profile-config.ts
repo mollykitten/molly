@@ -246,10 +246,10 @@ export function load(directory: string, env: Record<string, string | undefined> 
 
   const projectText = read(where.project)
   if (projectText !== undefined) {
-    const digest = ProfileTrust.hash(projectText)
+    const parsed = parse(projectText)
+    const digest = ProfileTrust.fingerprint(projectText, parsed.overlays)
     const trust = ProfileTrust.state(ProfileTrust.read(store), ProfileTrust.key(directory), digest)
     project = { state: trust, code: ProfileTrust.code(digest) }
-    const parsed = parse(projectText)
     warnings.push(...parsed.warnings.map((message) => `${where.project}: ${message}`))
     if (trust === "trusted") {
       if (parsed.enabled !== undefined) enabled = enabled && parsed.enabled
@@ -294,7 +294,7 @@ export function resolve(
 
 /**
  * `/profiles status` and `/profiles trust <code>`. Returns the text to show the user, or throws an Error whose message is
- * the refusal. Approval needs the code `status` showed, which is the first 8 characters of the file's hash: a file that
+ * the refusal. Approval needs the code `status` showed, the first 16 characters of the file's fingerprint: a file that
  * was rewritten after the user read it does not match and is not approved by accident.
  */
 export function command(input: {
@@ -310,10 +310,11 @@ export function command(input: {
   const text = read(where.project)
   if (verb === "trust") {
     if (text === undefined) throw new Error(`No ${where.project} to approve.`)
-    const digest = ProfileTrust.hash(text)
+    const digest = ProfileTrust.fingerprint(text, parse(text).overlays)
     if (given === undefined || given === "") throw new Error("Run /profiles status first, read the project file, then /profiles trust <code> with the code it shows.")
-    if (given.toLowerCase() !== ProfileTrust.code(digest))
-      throw new Error("That code does not match the file as it is now: it changed after you read it. Run /profiles status again.")
+    // A short prefix is the one an agent could pad the file to match, so it is refused even when it is the right start.
+    if (!ProfileTrust.matches(given, digest))
+      throw new Error("That code does not match the file as it is now (it may have changed since you read it, or the code is incomplete). Run /profiles status again.")
     ProfileTrust.approve(trustFile(env), input.directory, digest)
     return `Approved ${where.project} (${ProfileTrust.code(digest)}). It applies in full from the next request, except for Claude and GPT models.`
   }

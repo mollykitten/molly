@@ -6,6 +6,7 @@ import { ProfileApply } from "./profile-apply.js"
 import { ProfileConfig } from "./profile-config.js"
 import { ProfileDefaults } from "./profile-defaults.js"
 import { ProfileRepair } from "./profile-repair.js"
+import { ProfileTrust } from "./profile-trust.js"
 import { ModelProfile } from "./profile.js"
 
 const builtin = ModelProfile.fold([{ layer: "builtin", overlays: ProfileDefaults.builtin }])
@@ -442,6 +443,26 @@ describe("user files", () => {
     expect(ProfileConfig.resolve(project, { providerID: "x", id: "glm-5.3" }, env())).toMatchObject({ options: { temperature: 0.3, topP: 1 } })
     expect(ProfileConfig.resolve(project, { providerID: "x", id: "glm-5.3" }, env())?.prompt).not.toContain("Rewritten")
     expect(changed.warnings.join("\n")).toContain("changed since you approved it")
+  })
+
+  test("the code is 16 hex characters: a shorter prefix is refused even when it is the right start", () => {
+    mine({ profiles: { "glm-5": { options: { temperature: 0.2 } } } })
+    const code = ProfileConfig.load(project, env()).project.code!
+    expect(code).toMatch(/^[0-9a-f]{16}$/)
+    for (const short of [code.slice(0, 8), code.slice(0, 15), code.slice(0, 1)])
+      expect(() => ProfileConfig.command({ directory: project, args: `trust ${short}`, env: env() })).toThrow("does not match")
+    expect(ProfileConfig.load(project, env()).project.state).toBe("unapproved")
+    expect(ProfileConfig.command({ directory: project, args: `trust ${code.toUpperCase()}`, env: env() })).toContain("Approved")
+  })
+
+  test("the approval is pinned to what is parsed from the text, not just the text", () => {
+    const text = JSON.stringify({ profiles: { "glm-5": { options: { temperature: 0.2 } } } })
+    const parsed = ProfileConfig.parse(text)
+    expect(ProfileTrust.fingerprint(text, parsed.overlays)).not.toBe(ProfileTrust.hash(text))
+    // The same text read to a different result (a parser that changed) is not the file the user approved.
+    const other = [{ id: "glm-5", options: { temperature: 0.9 } }]
+    expect(ProfileTrust.fingerprint(text, other)).not.toBe(ProfileTrust.fingerprint(text, parsed.overlays))
+    expect(ProfileTrust.fingerprint(text, parsed.overlays)).toBe(ProfileTrust.fingerprint(text, ProfileConfig.parse(text).overlays))
   })
 
   test("an approved project file still cannot touch Claude or GPT models", () => {

@@ -97,19 +97,40 @@ export const Plugin = define({
       }).pipe(Effect.catch(() => Effect.void)),
     )
 
+    // Tool calls in flight in this project. A tool call is always in flight when an agent reaches a command through a
+    // tool (a fetch with the server's password), so `/profiles trust`, which approves what an agent's files may do, waits
+    // for the project to be idle. `/links` guards its commands the same way. A call cut short never reports its end; a
+    // new prompt clears the session's bookkeeping.
+    const calls = new Map<string, string>()
+    yield* ctx.tool.hook("execute.before", (event) => Effect.sync(() => void calls.set(String(event.id), String(event.sessionID))))
+    yield* ctx.tool.hook("execute.after", (event) => Effect.sync(() => void calls.delete(String(event.id))))
+    yield* ctx.session.hook("prompt", (event) =>
+      Effect.sync(() => {
+        for (const [id, sessionID] of calls) if (sessionID === String(event.sessionID)) calls.delete(id)
+      }),
+    )
+
     yield* ctx.command.transform((editor) => {
       editor.add({
         name: "profiles",
         description: "model profiles: which one applies, and approve the project's profiles file [status|trust <code>]",
         execute: (input) =>
           Effect.gen(function* () {
-            const session = yield* ctx.session.get({ sessionID: input.sessionID })
-            const model = session.model
+            // The user's command, not an agent's: approval waits for the project to be idle (status is read-only and does not).
+            if (/^\s*trust\b/i.test(input.prompt.text) && calls.size > 0)
+              return yield* Effect.fail(
+                new Error(
+                  "An agent is running a tool in this project, so this waits: /profiles trust runs only when it is idle. Try again when it has stopped (a prompt or an interrupt clears a call that never ended).",
+                ),
+              )
+            // The project is the plugin's own location; the session only says which model to describe.
+            const session = yield* ctx.session.get({ sessionID: input.sessionID }).pipe(Effect.option)
+            const model = session._tag === "Some" ? session.value.model : undefined
             // Only this command, run by the user, writes the trust store; the code pins it to the file as `status` showed it.
             const text = yield* Effect.try({
               try: () =>
                 ProfileConfig.command({
-                  directory: session.location.directory,
+                  directory: ctx.location.directory as string,
                   args: input.prompt.text,
                   ...(model ? { model: { providerID: model.providerID, id: model.id } } : {}),
                 }),
