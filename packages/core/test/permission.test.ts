@@ -648,6 +648,40 @@ describe("Permission", () => {
     }),
   )
 
+  it.effect("tells an evaluate hook the call that really asked and the rules that name a resource", () =>
+    Effect.gen(function* () {
+      yield* setup([
+        { action: "external_directory", resource: "*", effect: "ask" },
+        { action: "external_directory", resource: "/keep/*", effect: "ask" },
+        { action: "external_directory", resource: "/open/*", effect: "allow" },
+      ])
+      const hooks = yield* PluginHooks.Service
+      const service = yield* Permission.Service
+      const seen: Array<{ source: unknown; call: unknown; scoped: unknown }> = []
+      yield* hooks.register("permission", "evaluate", (event) =>
+        Effect.sync(() => void seen.push({ source: event.source, call: event.call, scoped: event.scoped })),
+      )
+      const source = { type: "tool" as const, messageID: "msg_test", id: "call_child" }
+      yield* service
+        .nested(Tool.CallID.make("call_child"), Tool.CallID.make("call_parent"))
+        .pipe(
+          Effect.andThen(
+            service.ask(assertion({ id: Permission.ID.create("per_call"), action: "external_directory", resources: ["/keep/x"], source })),
+          ),
+          Effect.scoped,
+        )
+      expect(seen).toHaveLength(1)
+      // The row it shows on is the parent's; `call` is its own.
+      expect(seen[0]?.source).toEqual({ ...source, id: "call_parent" })
+      expect(seen[0]?.call).toBe("call_child")
+      // Only rules that name a resource, the user's own `/keep/*` and `/open/*`, not the blanket `*`.
+      expect(seen[0]?.scoped).toEqual([
+        { action: "external_directory", resource: "/keep/*", effect: "ask" },
+        { action: "external_directory", resource: "/open/*", effect: "allow" },
+      ])
+    }),
+  )
+
   it.effect("shows a call nested two deep on the outermost call's row", () =>
     Effect.gen(function* () {
       yield* setup()

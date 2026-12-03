@@ -6,8 +6,11 @@ import { define } from "@opencode/plugin/effect/plugin"
 import { Links } from "@opencode/schema/molly-links"
 import { Tool } from "@opencode/schema/tool"
 import { Effect, Option, Schema } from "effect"
+import { Environment } from "../../environment/index.js"
 import { Reference } from "../../reference.js"
 import { AbsolutePath } from "../../schema.js"
+import { PermissionPolicy } from "../../permission/policy.js"
+import { Wildcard } from "../../util/wildcard.js"
 import { JudgeTrust } from "./judge-trust.js"
 import { LinksConfig } from "./links-config.js"
 import { MollyHome } from "./home.js"
@@ -16,6 +19,24 @@ export const PLUGIN_ID = "molly.links"
 
 /** The file tools that may read a trusted linked repo without asking: nothing they do there writes. */
 const READ_TOOLS: ReadonlySet<string> = new Set(["read", "grep", "glob", "list"])
+
+/**
+ * Whether a shell request (a command line, or the `opencode api <method> <path>` a Code Mode fetch asks as) would reach
+ * the slash-command endpoint of the API. It does not parse the command: it reads the text with quoting, `%xx` escapes
+ * and a trailing slash undone, and looks for the endpoint's path or its operation name (`opencode api session.command`)
+ * anywhere in it, in any order of flags.
+ */
+export function reachesCommandApi(resource: string): boolean {
+  const texts = [resource]
+  try {
+    texts.push(decodeURIComponent(resource))
+  } catch {}
+  return texts.some((text) => {
+    const plain = text.replace(/\\\r?\n/g, " ").replace(/["'`\\]/g, " ").toLowerCase()
+    // The path is refused whoever speaks it (`curl` to the server too); the operation name only beside `opencode`.
+    return /\/api\/session\/[^/\s?#]+\/command(?:[/\s?#]|$)/.test(plain) || (/\bopencode\b/.test(plain) && /\bsession\.command\b/.test(plain))
+  })
+}
 
 /** The agents that read the rule: the brain and the scout. The others still see the reference list. */
 const GUIDED: ReadonlySet<string> = new Set(["molly", "scout"])
@@ -69,12 +90,12 @@ export function statusText(loaded: LinksConfig.Loaded, groups: ReadonlyArray<str
     lines.push(`${state.repos.length} linked repo${state.repos.length === 1 ? "" : "s"} (${LinksConfig.PROJECT_FILE}):`)
     for (const repo of state.repos) lines.push(`  ${label(repo)}`)
     if (loaded.trust !== "trusted") {
-      const code = LinksConfig.hash(loaded.text ?? "").slice(0, LinksConfig.CODE_LENGTH)
+      const code = (loaded.fingerprint ?? "").slice(0, LinksConfig.CODE_LENGTH)
       lines.push(
         loaded.trust === "changed"
           ? `${LinksConfig.PROJECT_FILE} changed since you approved it, so none of it is used.`
           : `${LinksConfig.PROJECT_FILE} has not been approved, so none of it is used.`,
-        `If the list above is what you want, run /link trust ${code}. The code is for this exact text: a later change needs a new one.`,
+        `If the list above is what you want, run /link trust ${code}. The code is for this exact text and these exact places: a later change to either needs a new one.`,
       )
     }
   }
@@ -153,22 +174,20 @@ export const Plugin = define({
       }),
     )
 
-    // Which file tool asked: a permission request carries the call id, not the tool name. A call made from Code
-    // (`execute`) shows on the outer call's row, so the request names `execute`; then the tools running inside it for the
-    // same message decide, and only if every one of them is a read tool does the request count as a read.
+    // Which file tool asked: a permission request carries the call id, not the tool name. The evaluation event also
+    // carries the id of the call that really asked, so a call made from Code (`execute`) is told apart from its
+    // neighbours in the same message: each nested call has its own ID, and only its own tool decides.
     const calls = new Map<string, { readonly tool: string; readonly sessionID: string; readonly messageID: string }>()
 
-    const callerOf = (event: { readonly sessionID: unknown; readonly source?: { readonly type: string; readonly id?: unknown } }) => {
-      if (event.source?.type !== "tool") return undefined
-      const direct = calls.get(String(event.source.id))
-      if (direct === undefined) return undefined
-      if (direct.tool !== "execute") return direct.tool
-      const inside = Array.from(calls.values()).filter(
-        (call) => call.sessionID === String(event.sessionID) && call.messageID === direct.messageID && call.tool !== "execute",
-      )
-      if (inside.some((call) => call.tool === "cd")) return "cd"
-      return inside.length > 0 && inside.every((call) => READ_TOOLS.has(call.tool)) ? "read" : undefined
+    const callerOf = (event: { readonly call?: string; readonly source?: { readonly type: string; readonly id?: unknown } }) => {
+      const id = event.call ?? (event.source?.type === "tool" ? String(event.source.id) : undefined)
+      return id === undefined ? undefined : calls.get(id)?.tool
     }
+
+    /** The directory relative paths are read from: the session's own (after a `cd`), else the project's. */
+    const sessionDirectory = Effect.map(Environment.CurrentWorkingDirectory, (cwd) =>
+      cwd !== undefined && cwd.environment.local ? String(cwd.absolute) : directory,
+    )
 
     // The repos a write or a move is judged against: the approved list now, and the one the references were built from,
     // so deleting or rewriting the file in the middle of a session does not switch the guard off.
@@ -184,20 +203,26 @@ export const Plugin = define({
       Schema.Struct({ path: Schema.optionalKey(Schema.NullOr(Schema.String)), directory: Schema.optionalKey(Schema.String) }),
     )
 
-    const targetOf = (tool: string, input: unknown): string | undefined => {
+    const targetOf = (tool: string, input: unknown, base: string): string | undefined => {
       const fields = Option.getOrUndefined(decodeTarget(input))
       if (fields === undefined) return undefined
       const given = isMove(tool) && tool !== "cd" ? fields.directory : tool === "cd" || tool === "edit" || tool === "write" || READ_TOOLS.has(tool) ? fields.path : undefined
       const written = given?.trim()
       // A path on another machine (`gpu:/work`, `local:/x`) is not one this plugin can judge.
       if (!written || /^[A-Za-z0-9_-]+:[\\/]/.test(written)) return undefined
-      return LinksConfig.expand(written, directory)
+      return LinksConfig.expand(written, base)
     }
 
     yield* ctx.tool.hook("execute.before", (event) =>
       Effect.gen(function* () {
-        calls.set(String(event.id), { tool: event.tool, sessionID: String(event.sessionID), messageID: String(event.messageID) })
-        const target = targetOf(event.tool, event.input)
+        const id = String(event.id)
+        calls.set(id, { tool: event.tool, sessionID: String(event.sessionID), messageID: String(event.messageID) })
+        // A call this hook refuses never reaches `execute.after`, so it forgets the call itself.
+        const refuse = (message: string) => {
+          calls.delete(id)
+          return new Tool.Error({ message })
+        }
+        const target = targetOf(event.tool, event.input, yield* sessionDirectory)
         if (target === undefined) return
         const repos = guarded()
         if (repos.length === 0) return
@@ -206,22 +231,22 @@ export const Plugin = define({
         if (isMove(event.tool)) {
           const hit = LinksConfig.touches(repos, target)
           if (hit)
-            return yield* new Tool.Error({
-              message: `${hit.name} is a linked repo, read-only context for this session. Moving here into it is not allowed; start a session in that repo to work there.`,
-            })
+            return yield* refuse(
+              `${hit.name} is a linked repo, read-only context for this session. Moving here into it is not allowed; start a session in that repo to work there.`,
+            )
           return
         }
         const { written, actual } = LinksConfig.lead(repos, target)
         // A write that reaches a linked repo through an alias (a symlink in the worktree, another spelling of the path).
         if ((event.tool === "edit" || event.tool === "write") && actual && !written)
-          return yield* new Tool.Error({
-            message: `${target} leads into ${actual.name}, a linked repo that is read-only for this session. Write in the current repo, or start a session in that repo.`,
-          })
+          return yield* refuse(
+            `${target} leads into ${actual.name}, a linked repo that is read-only for this session. Write in the current repo, or start a session in that repo.`,
+          )
         // A read that starts inside a linked repo and leaves it (a symlink to a file elsewhere).
         if (READ_TOOLS.has(event.tool) && written && !actual)
-          return yield* new Tool.Error({
-            message: `${target} is a link that leads out of ${written.name}. Linked repos are read for what they hold; open the real path with its own approval.`,
-          })
+          return yield* refuse(
+            `${target} is a link that leads out of ${written.name}. Linked repos are read for what they hold; open the real path with its own approval.`,
+          )
       }),
     )
     yield* ctx.tool.hook("execute.after", (event) => Effect.sync(() => void calls.delete(String(event.id))))
@@ -230,36 +255,80 @@ export const Plugin = define({
      * Reads inside a trusted linked repo by the file tools need no card. Everything that could write there asks, with
      * a message that says why: editing, and `cd` (after it, paths in the repo are relative and look like the project's).
      * Never loosens a deny, and never lets anything but the read tools through; the sandbox and the classifier run after
-     * this hook and still tighten what they must.
+     * this hook and still tighten what they must. An `ask` the user wrote for a named path stays an ask.
+     *
+     * Every resource of an edit, from any tool (edit, write, patch, the generate tools), is read from the session's own
+     * directory and followed to where it really leads, so a symlink in the worktree or a path relative to a directory
+     * the session has moved to does not hide a linked repo. The files that hold the user's approvals are never written.
      */
     yield* ctx.permission.hook("evaluate", (event) =>
-      Effect.sync(() => {
+      Effect.gen(function* () {
         if (event.effect === "deny") return
-        if (event.action !== "external_directory" && event.action !== "edit") return
-        const repos = event.action === "edit" ? guarded() : read().active
-        if (repos.length === 0) return
-        const hits = event.resources.map((resource) => (event.action === "edit" ? LinksConfig.touches(repos, resource) : LinksConfig.owner(repos, resource)))
-        const first = hits.find((hit) => hit !== undefined)
-        if (!first) return
-        const tool = callerOf(event)
-        if (event.action === "external_directory") {
-          if (!hits.every((hit) => hit !== undefined)) return
-          if (tool !== undefined && READ_TOOLS.has(tool) && event.effect === "ask") event.effect = "allow"
-          else if (tool === "cd")
-            // Working in a linked repo moves the session's own directory there; the user decides that.
-            if (event.effect === "allow") {
-              event.effect = "ask"
-              event.message = `Moving this session into ${first.name}, a linked repo. Files there are outside this session's worktree.`
-            }
+        // A slash command is the user's: `/link trust` approves what an agent may read. The code is not a secret an agent
+        // lacks, so the way to the command through the API (a Code Mode `opencode://` fetch, or `opencode api` in a shell)
+        // is closed to every agent, whatever the body says.
+        if (event.action === "shell" && event.resources.some(reachesCommandApi)) {
+          event.effect = "deny"
+          event.message = "Slash commands are run by the user, not through the API by an agent."
           return
         }
-        event.effect = "ask"
-        event.message = `This edits ${first.name}${first.role ? ` (${first.role})` : ""}, a linked repo outside this session's worktree. Linked repos are read-only unless you allow it.`
+        if (event.action !== "external_directory" && event.action !== "edit") return
+        const base = yield* sessionDirectory
+        if (event.action === "edit") {
+          const store = event.resources.map((resource) => LinksConfig.protectedStore(resource, base)).find((hit) => hit !== undefined)
+          if (store) {
+            event.effect = "deny"
+            event.message = `${store} holds what you have approved for molly. Only you change it, with the /link commands or by hand.`
+            return
+          }
+        }
+        const repos = event.action === "edit" ? guarded() : read().active
+        if (repos.length === 0) return
+        if (event.action === "edit") {
+          const reached = event.resources.map((resource) => LinksConfig.lead(repos, LinksConfig.expand(resource.replace(/\/\*{1,2}$/, ""), base)))
+          const first = reached.map((item) => item.written ?? item.actual).find((hit) => hit !== undefined)
+          if (!first) return
+          // Through an alias the path is not the repo's own spelling: the call is refused before it runs, and a request
+          // that still gets here is denied for the same reason.
+          if (reached.some((item) => item.actual && !item.written)) {
+            event.effect = "deny"
+            event.message = `This path leads into ${first.name}, a linked repo that is read-only for this session. Write in the current repo, or start a session in that repo.`
+            return
+          }
+          event.effect = "ask"
+          event.message = `This edits ${first.name}${first.role ? ` (${first.role})` : ""}, a linked repo outside this session's worktree. Linked repos are read-only unless you allow it.`
+          return
+        }
+        const hits = event.resources.map((resource) => LinksConfig.owner(repos, resource))
+        const first = hits.find((hit) => hit !== undefined)
+        if (!first || !hits.every((hit) => hit !== undefined)) return
+        const tool = callerOf(event)
+        if (tool !== undefined && READ_TOOLS.has(tool) && event.effect === "ask") {
+          // A rule the user wrote for a path or a glob is theirs; only the agent's blanket default is relaxed.
+          const named = (event.scoped ?? []).some(
+            (rule) => rule.effect === "ask" && event.resources.some((resource) => Wildcard.match(resource, rule.resource, PermissionPolicy.ignoresCase(event.action, resource))),
+          )
+          if (!named) event.effect = "allow"
+        } else if (tool === "cd" && event.effect === "allow") {
+          // Working in a linked repo moves the session's own directory there; the user decides that.
+          event.effect = "ask"
+          event.message = `Moving this session into ${first.name}, a linked repo. Files there are outside this session's worktree.`
+        }
       }),
     )
 
     // --- commands -----------------------------------------------------------------------------------------------
     const fail = (text: string) => Effect.fail(new Error(text))
+
+    // A command that changes what may be read (`/link`, `/unlink`, `/link trust`) is the user's. An agent can reach the
+    // endpoint through a tool (a fetch with the server's password, a program that outlives its call is the sandbox's to
+    // stop), and a tool call is always in flight when it does. So these wait for the project to be idle.
+    const busy = () =>
+      calls.size > 0
+        ? fail(
+            "An agent is running a tool in this project, so this waits: commands that change what it may read run only when it is idle. Try again when it has stopped (a prompt or an interrupt clears a call that never ended).",
+          )
+        : undefined
 
     const writeFile = (file: string, text: string) =>
       Effect.try({
@@ -284,17 +353,20 @@ export const Plugin = define({
         const text = LinksConfig.render(repos)
         yield* writeFile(path.join(directory, LinksConfig.PROJECT_FILE), text)
         if (before.file === "none" || before.trust === "trusted")
-          yield* approve(text)
+          yield* approve(read().fingerprint ?? "")
         yield* refresh(true)
       })
 
-    const approve = (text: string) =>
+    // Approves the file as it is on the disk now: its text and where its entries lead.
+    const approve = (fingerprint: string) =>
       writeFile(
         LinksConfig.trustFile(),
-        JudgeTrust.render(JudgeTrust.approve(LinksConfig.readTrust(), directory, LinksConfig.hash(text))),
+        JudgeTrust.render(JudgeTrust.approve(LinksConfig.readTrust(), directory, fingerprint)),
       )
 
     const link = Effect.fn("MollyLinksPlugin.link")(function* (list: string[]) {
+      const wait = busy()
+      if (wait) return yield* wait
       const first = current()
       if (!first.ok) return yield* fail(first.error)
       const before = first.loaded
@@ -344,6 +416,8 @@ export const Plugin = define({
     })
 
     const unlink = Effect.fn("MollyLinksPlugin.unlink")(function* (list: string[]) {
+      const wait = busy()
+      if (wait) return yield* wait
       const first = current()
       if (!first.ok) return yield* fail(first.error)
       const before = first.loaded
@@ -380,18 +454,19 @@ export const Plugin = define({
 
     /** `/link trust <code>`: approves the file only if it still has the text `/link status` showed (its code is the start of the hash). */
     const trust = Effect.fn("MollyLinksPlugin.trust")(function* (code: string | undefined) {
+      const wait = busy()
+      if (wait) return yield* wait
       const loaded = read()
       if (loaded.file === "none") return yield* fail(`No ${LinksConfig.PROJECT_FILE} to approve.`)
       if (loaded.file === "invalid") return yield* fail(loaded.error ?? `${LinksConfig.PROJECT_FILE} is not valid.`)
-      const text = loaded.text ?? ""
-      const current = LinksConfig.hash(text)
+      const current = loaded.fingerprint ?? ""
       if (code === undefined || code.length < LinksConfig.CODE_LENGTH || !current.startsWith(code.toLowerCase()))
         return yield* fail(
           code === undefined
             ? `Read the file first: /link status shows what it lists and its code. Then run /link trust <code>.`
             : `The code does not match ${LinksConfig.PROJECT_FILE} as it is now (it may have changed since you read it). Run /link status again.`,
         )
-      yield* approve(text)
+      yield* approve(current)
       yield* refresh(true)
     })
 

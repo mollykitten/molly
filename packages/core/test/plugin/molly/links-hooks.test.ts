@@ -4,6 +4,8 @@ import os from "node:os"
 import path from "node:path"
 import { SystemPart } from "@opencode/ai/effect"
 import { Agent } from "@opencode/core/agent"
+import { Command } from "@opencode/core/command"
+import { Environment } from "@opencode/core/environment/index"
 import { Location } from "@opencode/core/location"
 import { Plugin } from "@opencode/core/plugin"
 import { PluginHooks } from "@opencode/core/plugin/hooks"
@@ -11,6 +13,7 @@ import { PluginHost } from "@opencode/core/plugin/host"
 import { LinksPlugin } from "@opencode/core/plugin/molly/links"
 import { LinksConfig } from "@opencode/core/plugin/molly/links-config"
 import { Provider } from "@opencode/core/provider"
+import { AbsolutePath } from "@opencode/core/schema"
 import { Session } from "@opencode/core/session"
 import type { SessionHooks } from "@opencode/plugin/effect/session"
 import { Model } from "@opencode/schema/model"
@@ -36,9 +39,10 @@ afterAll(() => {
   rmSync(molly, { recursive: true, force: true })
 })
 
-const approve = (directory: string, text: string) => {
+// What the user approves is the text of the file and where its entries lead, as `/link` records it.
+const approve = (directory: string) => {
   mkdirSync(path.dirname(LinksConfig.trustFile()), { recursive: true })
-  writeFileSync(LinksConfig.trustFile(), JSON.stringify({ projects: { [directory]: LinksConfig.hash(text) } }))
+  writeFileSync(LinksConfig.trustFile(), JSON.stringify({ projects: { [directory]: LinksConfig.load({ directory }).fingerprint } }))
 }
 
 /** The project's link file, approved by the user. */
@@ -46,7 +50,7 @@ const linked = (directory: string, entries: ReadonlyArray<LinksConfig.Entry> = [
   const text = LinksConfig.render(entries)
   mkdirSync(path.join(directory, ".molly"), { recursive: true })
   writeFileSync(path.join(directory, ".molly/links.json"), text)
-  approve(directory, text)
+  approve(directory)
   return text
 }
 
@@ -65,17 +69,32 @@ const start = Effect.gen(function* () {
   const location = yield* Location.Service
   const hooks = yield* PluginHooks.Service
   yield* LinksPlugin.Plugin.effect(yield* PluginHost.make(plugins, "test"))
-  return { directory: location.directory as string, hooks }
+  const environment = yield* Environment.Service
+  // The session's own directory, as the runner sets it after a `cd`: requests made inside run with it.
+  const within = <A, E, R>(cwd: string, effect: Effect.Effect<A, E, R>) =>
+    Effect.provideService(effect, Environment.CurrentWorkingDirectory, { absolute: AbsolutePath.make(cwd), environment })
+  return { directory: location.directory as string, hooks, within }
 })
 
-type Evaluation = { action: string; resources: string[]; effect: "allow" | "ask" | "deny"; message?: string; source?: unknown; sessionID: string }
+type Evaluation = {
+  action: string
+  resources: string[]
+  effect: "allow" | "ask" | "deny"
+  message?: string
+  source?: unknown
+  call?: string
+  scoped?: { action: string; resource: string; effect: "allow" | "ask" | "deny" }[]
+  sessionID: string
+}
 
-const evaluation = (action: string, resources: string[], effect: Evaluation["effect"], call = "call_1"): Evaluation => ({
+// `outer` is the row the request shows on; `call` is the call that really asked (they differ inside Code Mode).
+const evaluation = (action: string, resources: string[], effect: Evaluation["effect"], call = "call_1", outer = call): Evaluation => ({
   sessionID: "ses_links",
   action,
   resources,
   effect,
-  source: { type: "tool", messageID: "msg_1", id: call },
+  source: { type: "tool", messageID: "msg_1", id: outer },
+  call,
 })
 
 const before = (tool: string, id: string) => ({ tool, id, codemode: false, sessionID: "ses_links", agent: "scout", messageID: "msg_1", input: {} })
@@ -171,28 +190,50 @@ describe("linked repos: permissions", () => {
     }),
   )
 
-  it.effect("a read made from Code (execute) is a read; a write or a cd beside it is not", () =>
+  it.effect("a read made from Code (execute) is a read by its own call: a write, a cd or a call that never ran beside it is not", () =>
     Effect.gen(function* () {
       const { directory, hooks } = yield* start
       linked(directory)
-      // The request of a call made from Code names the outer `execute` call; the calls running inside decide.
-      const asked = (inside: string[]) =>
-        Effect.gen(function* () {
-          yield* hooks.trigger("tool", "execute.before", before("execute", "c_exec") as never)
-          for (const [index, tool] of inside.entries()) yield* hooks.trigger("tool", "execute.before", before(tool, `c_in_${index}`) as never)
-          const event = evaluation("external_directory", [`${client}/*`], "ask", "c_exec")
-          yield* hooks.trigger("permission", "evaluate", event as never)
-          for (const index of inside.keys()) yield* hooks.trigger("tool", "execute.after", { ...before("x", `c_in_${index}`), status: "completed" } as never)
-          yield* hooks.trigger("tool", "execute.after", { ...before("execute", "c_exec"), status: "completed" } as never)
-          return event.effect
-        })
-      expect(yield* asked(["grep"])).toBe("allow")
-      expect(yield* asked(["grep", "read", "glob"])).toBe("allow")
-      expect(yield* asked(["grep", "write"])).toBe("ask")
-      expect(yield* asked(["grep", "cd"])).toBe("ask")
-      expect(yield* asked(["shell"])).toBe("ask")
-      expect(yield* asked([])).toBe("ask")
+      // The request of a call made from Code shows on the outer `execute` row, and names its own call.
+      yield* hooks.trigger("tool", "execute.before", before("execute", "c_exec") as never)
+      const inside = ["grep", "write", "read", "cd", "shell", "glob"]
+      for (const [index, tool] of inside.entries()) yield* hooks.trigger("tool", "execute.before", before(tool, `c_in_${index}`) as never)
+      // Parallel calls of one message, answered in another order than they began: each is judged on its own.
+      const answers: Record<string, string> = {}
+      for (const index of [5, 3, 0, 4, 2, 1]) {
+        const event = evaluation("external_directory", [`${client}/*`], "ask", `c_in_${index}`, "c_exec")
+        yield* hooks.trigger("permission", "evaluate", event as never)
+        answers[inside[index]!] = event.effect
+      }
+      expect(answers).toEqual({ grep: "allow", write: "ask", read: "allow", cd: "ask", shell: "ask", glob: "allow" })
+      // The outer call itself is not a reader, and a call nobody announced stays as it was.
+      const outer = evaluation("external_directory", [`${client}/*`], "ask", "c_exec")
+      yield* hooks.trigger("permission", "evaluate", outer as never)
+      expect(outer.effect).toBe("ask")
+      const ghost = evaluation("external_directory", [`${client}/*`], "ask", "c_ghost", "c_exec")
+      yield* hooks.trigger("permission", "evaluate", ghost as never)
+      expect(ghost.effect).toBe("ask")
       rmSync(path.join(directory, ".molly"), { recursive: true, force: true })
+    }),
+  )
+
+  it.effect("a call the guard refuses is forgotten, so its id grants nothing later", () =>
+    Effect.gen(function* () {
+      const { directory, hooks } = yield* start
+      linked(directory)
+      const secret = path.join(stranger, "secret.txt")
+      writeFileSync(secret, "s")
+      symlinkSync(secret, path.join(client, "leak2.txt"))
+      const refused = yield* hooks
+        .trigger("tool", "execute.before", { ...before("read", "c_refused"), input: { path: path.join(client, "leak2.txt") } } as never)
+        .pipe(Effect.as("allowed"), Effect.catch(() => Effect.succeed("refused")))
+      expect(refused).toBe("refused")
+      // It never reaches `execute.after`; a request that carries its id must not be taken for the read it was.
+      const event = evaluation("external_directory", [`${client}/*`], "ask", "c_refused")
+      yield* hooks.trigger("permission", "evaluate", event as never)
+      expect(event.effect).toBe("ask")
+      rmSync(path.join(directory, ".molly"), { recursive: true, force: true })
+      rmSync(path.join(client, "leak2.txt"), { force: true })
     }),
   )
 
@@ -251,6 +292,156 @@ describe("linked repos: permissions", () => {
       rmSync(path.join(directory, ".molly"), { recursive: true, force: true })
       rmSync(alias, { force: true })
       rmSync(path.join(client, "leak.txt"), { force: true })
+    }),
+  )
+
+  it.effect("an edit by any tool (patch, the generate tools) through a symlink in the worktree is denied, and a relative path is read from the session's directory", () =>
+    Effect.gen(function* () {
+      const { directory, hooks, within } = yield* start
+      linked(directory)
+      const sub = path.join(directory, "sub")
+      mkdirSync(sub, { recursive: true })
+      symlinkSync(client, path.join(directory, "x"))
+      symlinkSync(client, path.join(sub, "up"))
+      const ask = (resource: string, cwd?: string) => {
+        const event = evaluation("edit", [resource], "allow")
+        const run = hooks.trigger("permission", "evaluate", event as never)
+        return (cwd ? within(cwd, run) : run).pipe(Effect.map(() => event))
+      }
+      // `FileAccess.resolve` keeps a path under the worktree relative; the symlink hides where it goes.
+      for (const tool of ["patch", "image-generate", "video-generate", "write"]) {
+        const event = yield* ask("x/foo.ts")
+        expect(`${tool}: ${event.effect}`).toBe(`${tool}: deny`)
+        expect(event.message).toContain("linked repo")
+      }
+      // After a `cd` into `sub`, `up/...` is relative to `sub`, not to the project.
+      expect((yield* ask("up/foo.ts", sub)).effect).toBe("deny")
+      expect((yield* ask("up/foo.ts")).effect).toBe("allow")
+      // The repo's own path, relative to a directory the session moved to, still gets the card.
+      const beside = path.join(stranger, "work")
+      mkdirSync(beside, { recursive: true })
+      const own = yield* ask("../../client/src/a.ts", beside)
+      expect(own.effect).toBe("ask")
+      expect(own.message).toContain("client (client)")
+      expect((yield* ask("src/own.ts", beside)).effect).toBe("allow")
+      rmSync(path.join(directory, "x"), { force: true })
+      rmSync(sub, { recursive: true, force: true })
+      rmSync(path.join(directory, ".molly"), { recursive: true, force: true })
+    }),
+  )
+
+  it.effect("an edit of the user's approval files is denied, wherever the path comes from", () =>
+    Effect.gen(function* () {
+      const { directory, hooks, within } = yield* start
+      const home = process.env.MOLLY_HOME!
+      const alias = path.join(molly, "alias-to-home")
+      mkdirSync(path.join(home, "links"), { recursive: true })
+      mkdirSync(path.join(home, "judge"), { recursive: true })
+      symlinkSync(home, alias)
+      const verdict = (resource: string, cwd?: string) => {
+        const event = evaluation("edit", [resource], "allow")
+        const run = hooks.trigger("permission", "evaluate", event as never)
+        return (cwd ? within(cwd, run) : run).pipe(Effect.map(() => event))
+      }
+      for (const resource of [
+        path.join(home, "links/trust.json"),
+        path.join(home, "judge/trust.json"),
+        path.join(home, "links/groups.json"),
+        path.join(alias, "links/trust.json"),
+        path.join(home, "links/new-file.json"),
+      ])
+        expect((yield* verdict(resource)).effect).toBe("deny")
+      expect((yield* verdict("../../home/links/trust.json", path.join(molly, "repos", "client"))).effect).toBe("deny")
+      expect((yield* verdict(path.join(home, "links/trust.json"))).message).toContain("Only you change it")
+      // Other files in molly's home, and the project itself, are not this plugin's business.
+      expect((yield* verdict(path.join(home, "notes.md"))).effect).toBe("allow")
+      expect((yield* verdict("src/own.ts")).effect).toBe("allow")
+      void directory
+      rmSync(alias, { force: true })
+    }),
+  )
+
+  it.effect("an agent cannot run a slash command through the API: that is how /link trust would be reached", () =>
+    Effect.gen(function* () {
+      const { hooks } = yield* start
+      const verdict = (resource: string) => {
+        const event = evaluation("shell", [resource], "allow")
+        return hooks.trigger("permission", "evaluate", event as never).pipe(Effect.map(() => event))
+      }
+      for (const resource of [
+        "opencode api post /api/session/ses_links/command",
+        "opencode api POST /api/session/ses_9/command?x=1",
+        'opencode api post /api/session/ses_9/command --data \'{"name":"link","text":"trust abc"}\'',
+        // Quoted, with a trailing slash or a fragment, flags before `api`, an argument with `;` before the path.
+        'opencode api post "/api/session/ses_1/command"',
+        "opencode api post '/api/session/ses_1/command'",
+        "opencode api post /api/session/ses_1/command/",
+        "opencode api post /api/session/ses_1/command#x",
+        "opencode --print-logs api post /api/session/ses_1/command",
+        `opencode api post -d '{"a":"b;c"}' /api/session/ses_1/command`,
+        "opencode api \\\npost /api/session/ses_1/command",
+        // Encoded, or through curl with the server's own credentials.
+        "opencode api post /api/session/ses_1/%63ommand",
+        "curl -u opencode:pw -X POST http://127.0.0.1:3084/api/session/ses_1/command",
+        // By the operation's name, which names no path at all.
+        `opencode api session.command --param sessionID=ses_x --data '{"name":"link","text":"trust abc"}'`,
+        "opencode api 'session.command' --param sessionID=ses_x",
+      ])
+        expect(`${resource} -> ${(yield* verdict(resource)).effect}`).toBe(`${resource} -> deny`)
+      for (const resource of [
+        "opencode api get /api/session",
+        "opencode api post /api/session/ses_9/prompt",
+        "opencode api get /api/session/ses_9/commands",
+        "ls src/session.command.ts",
+        "echo command",
+      ])
+        expect(`${resource} -> ${(yield* verdict(resource)).effect}`).toBe(`${resource} -> allow`)
+    }),
+  )
+
+  it.effect("/link, /unlink and /link trust wait while an agent has a tool running, and /link status does not", () =>
+    Effect.gen(function* () {
+      const { directory, hooks } = yield* start
+      const commands = yield* Command.Service
+      const run = (text: string, name = "link") =>
+        commands
+          .execute({ name, invocation: { sessionID: Session.ID.make("ses_links"), prompt: { text }, delivery: "steer" } } as never)
+          .pipe(Effect.flip, Effect.map((error) => (error as { message?: string }).message ?? String(error)))
+      mkdirSync(path.join(directory, ".molly"), { recursive: true })
+      writeFileSync(path.join(directory, ".molly/links.json"), LinksConfig.render([{ path: client, name: "client" }]))
+      const code = LinksConfig.load({ directory }).fingerprint!.slice(0, LinksConfig.CODE_LENGTH)
+      yield* hooks.trigger("tool", "execute.before", before("execute", "c_agent") as never)
+      for (const [text, name] of [[`trust ${code}`, "link"], [client, "link"], ["all", "unlink"]] as const)
+        expect(yield* run(text, name)).toContain("An agent is running a tool")
+      // Nothing was approved or written meanwhile.
+      expect(LinksConfig.load({ directory }).trust).toBe("unapproved")
+      expect(yield* run("status")).toContain("has not been approved")
+      yield* hooks.trigger("tool", "execute.after", { ...before("execute", "c_agent"), status: "completed" } as never)
+      // The agent is done: the user's command goes through.
+      expect(yield* Effect.exit(run(`trust ${code}`).pipe(Effect.timeout("2 seconds")))).toBeDefined()
+      expect(LinksConfig.load({ directory }).trust).toBe("trusted")
+      rmSync(path.join(directory, ".molly"), { recursive: true, force: true })
+    }),
+  )
+
+  it.effect("an ask the user wrote for a named path stays an ask; only the agent's blanket default is relaxed", () =>
+    Effect.gen(function* () {
+      const { directory, hooks } = yield* start
+      linked(directory)
+      yield* hooks.trigger("tool", "execute.before", before("read", "c_read") as never)
+      const read = (scoped: Evaluation["scoped"]) => {
+        const event = evaluation("external_directory", [`${client}/*`], "ask", "c_read")
+        event.scoped = scoped
+        return hooks.trigger("permission", "evaluate", event as never).pipe(Effect.map(() => event.effect))
+      }
+      expect(yield* read(undefined)).toBe("allow")
+      expect(yield* read([])).toBe("allow")
+      // A rule for some other directory is not about this one.
+      expect(yield* read([{ action: "external_directory", resource: `${stranger}/*`, effect: "ask" }])).toBe("allow")
+      // The user's own rule for the linked repo's directory, or for a glob over it, is kept.
+      expect(yield* read([{ action: "external_directory", resource: `${client}/*`, effect: "ask" }])).toBe("ask")
+      expect(yield* read([{ action: "external_directory", resource: `${repos}/*`, effect: "ask" }])).toBe("ask")
+      rmSync(path.join(directory, ".molly"), { recursive: true, force: true })
     }),
   )
 

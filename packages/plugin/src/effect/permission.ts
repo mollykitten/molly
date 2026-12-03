@@ -14,6 +14,16 @@ export interface PermissionEvaluation {
   readonly resources: ReadonlyArray<string>
   readonly metadata?: Record<string, unknown>
   readonly source?: Permission.Source
+  /**
+   * The call that asked, as it was made. A call nested in a program (Code Mode) shows on its outer call's row in
+   * `source`; this is the nested call's own ID.
+   */
+  readonly call?: string
+  /**
+   * The rules that name a resource (anything but a blanket `*`) and are still live for this action: what the user wrote
+   * for a path or a glob, as against the default posture of the agent.
+   */
+  readonly scoped?: ReadonlyArray<Permission.Rule>
   effect: Permission.Effect
   message?: string
 }

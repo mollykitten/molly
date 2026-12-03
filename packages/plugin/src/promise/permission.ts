@@ -12,6 +12,10 @@ export interface PermissionEvaluation {
   readonly resources: ReadonlyArray<string>
   readonly metadata?: Record<string, unknown>
   readonly source?: Permission.Source
+  /** The call that asked, as it was made: inside a program its own ID, where `source` shows the outer call's row. */
+  readonly call?: string
+  /** The live rules that name a resource, as against a blanket `*`: what the user wrote for a path or a glob. */
+  readonly scoped?: ReadonlyArray<Permission.Rule>
   effect: Permission.Effect
   message?: string
 }

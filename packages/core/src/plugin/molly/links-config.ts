@@ -17,12 +17,27 @@ export const GROUPS_FILE = "groups.json"
 export const TRUST_FILE = JudgeTrust.FILE
 
 export const MAX_REPOS = 8
-/** How many characters of the file's hash `/link trust` asks for. */
-export const CODE_LENGTH = 8
+/**
+ * How many characters of the approval fingerprint `/link trust` asks for. 64 bits would let an agent pad the file until
+ * its prefix matches a harmless version the user saw; 16 hex characters is 64 bits of work for it.
+ */
+export const CODE_LENGTH = 16
 const MAX_NAME = 40
 const MAX_ROLE = 40
 const MAX_REF = 80
 const RESERVED = new Set(["files"])
+
+// Everything below reaches the model's prompt, where the text of a file the project ships, or the name of a branch or a
+// directory a stranger chose, must stay plain: no newlines, no tags, no quotes. A branch may hold letters, digits and
+// `._/-` (ASCII); a role letters and digits of any script, a space and `._/-`; a path anything but a control character,
+// a quote, an angle bracket, a backtick or a backslash (names with accents, apostrophes and other scripts are normal).
+// A short sentence still fits in a role, but the file is the user's to approve and the role is shown to them first.
+const SAFE_REF = /^[A-Za-z0-9._/-]{1,80}$/
+const SAFE_ROLE = /^[\p{L}\p{N}._/ -]{1,40}$/u
+const SAFE_PATH = /^[^\p{C}"<>`\\]{1,300}$/u
+
+/** Whether a branch name may be shown to the model as it is. */
+export const safeBranch = (name: string) => SAFE_REF.test(name)
 
 /**
  * What the brain and scout read once a repo is linked. The list itself (names, paths, roles, branches) comes from the
@@ -70,12 +85,10 @@ function entry(raw: typeof RawRepo.Type, where: string): { readonly ok: true; re
   const role = raw.role?.trim()
   const ref = raw.ref?.trim()
   // Both reach the model's prompt, so they stay short and plain.
-  // eslint-disable-next-line no-control-regex
-  const control = /[\u0000-\u001f\u007f]/
-  if (role !== undefined && (role.length > MAX_ROLE || control.test(role)))
-    return { ok: false, error: `${where}: "role" must be plain text of at most ${MAX_ROLE} characters.` }
-  if (ref !== undefined && (ref.length > MAX_REF || control.test(ref)))
-    return { ok: false, error: `${where}: "ref" must be plain text of at most ${MAX_REF} characters.` }
+  if (role !== undefined && !SAFE_ROLE.test(role))
+    return { ok: false, error: `${where}: "role" must be at most ${MAX_ROLE} characters of letters, digits, space, ".", "_", "/" or "-".` }
+  if (ref !== undefined && !SAFE_REF.test(ref))
+    return { ok: false, error: `${where}: "ref" must be at most ${MAX_REF} characters of letters, digits, ".", "_", "/" or "-".` }
   return {
     ok: true,
     entry: { path: written, name, ...(role ? { role } : {}), ...(ref ? { ref } : {}) },
@@ -144,6 +157,10 @@ export function render(repos: ReadonlyArray<Entry>): string {
 
 export const hash = (text: string) => createHash("sha256").update(text).digest("hex")
 
+/** The text of the file and the real place of each entry, as one value: what an approval is pinned to. */
+export const fingerprintOf = (text: string, repos: ReadonlyArray<{ readonly path: string }>) =>
+  hash(`${text}\n--\n${repos.map((repo) => repo.path).join("\n")}`)
+
 /** `~/dev/api` for a path under the user's home, so a file shared between machines does not name one user. */
 export function tilde(absolute: string, home = os.homedir()): string {
   return absolute === home ? "~" : absolute.startsWith(home + path.sep) ? `~/${path.relative(home, absolute)}` : absolute
@@ -166,7 +183,8 @@ export function branchOf(directory: string): string | undefined {
     }
     const head = fs.readFileSync(path.join(git, "HEAD"), "utf8").trim()
     const named = /^ref:\s*refs\/heads\/(.+)$/.exec(head)?.[1]
-    if (named) return named
+    // The branch name goes into the prompt, and a name can be anything a stranger's clone says: only a plain one is shown.
+    if (named) return safeBranch(named) ? named : undefined
     return /^[0-9a-f]{7,}$/i.test(head) ? head.slice(0, 7) : undefined
   } catch {
     return undefined
@@ -187,7 +205,10 @@ export interface Resolved {
 }
 
 // macOS and Windows volumes are case-insensitive by default: `/Users/Me/Repo` and `/users/me/repo` are one directory.
-const fold = (value: string) => (process.platform === "darwin" || process.platform === "win32" ? value.toLowerCase() : value)
+// HFS+ and APFS keep a name in the form it was created with but find it in either Unicode form: `é` as one character
+// and as `e` plus an accent are one directory, so both sides are put in one form before they are compared.
+const fold = (value: string) =>
+  process.platform === "darwin" || process.platform === "win32" ? value.normalize("NFC").toLowerCase() : value
 
 const inside = (root: string, target: string) => {
   const base = fold(root)
@@ -241,6 +262,8 @@ export function resolve(item: Entry, input: { readonly directory: string; readon
     return { ...base, path: target, state: "invalid", problem: `${item.path} is this project or contains it.` }
   if (inside(project, target))
     return { ...base, path: target, state: "invalid", problem: `${item.path} is inside this project; it is already visible.` }
+  if (!SAFE_PATH.test(target))
+    return { ...base, path: target, state: "invalid", problem: `${item.path} leads to a directory whose name has characters that cannot be shown to the model safely.` }
   const branch = branchOf(target)
   return { ...base, path: target, ...(branch ? { branch } : {}), state: "ok" }
 }
@@ -250,6 +273,11 @@ export interface Loaded {
   readonly file: "none" | "ok" | "invalid"
   readonly error?: string
   readonly text?: string
+  /**
+   * What an approval is pinned to: the text of the file AND where each entry really leads. A relative entry or a symlink
+   * repointed after the user approved changes it, and the approval no longer holds.
+   */
+  readonly fingerprint?: string
   readonly trust: JudgeTrust.State
   readonly repos: ReadonlyArray<Resolved>
   /** Repos that may be used: the file is the user's own (approved) and the directory is fine. */
@@ -282,11 +310,15 @@ export function load(input: { readonly directory: string; readonly env?: Record<
   const env = input.env ?? process.env
   const text = readText(path.join(input.directory, PROJECT_FILE))
   if (text === undefined) return { file: "none", trust: "trusted", repos: [], active: [] }
-  const trust = JudgeTrust.state(readTrust(env), input.directory, hash(text))
   const parsed = parseProject(text)
-  if (!parsed.ok) return { file: "invalid", error: parsed.error, text, trust, repos: [], active: [] }
+  if (!parsed.ok) {
+    const fingerprint = fingerprintOf(text, [])
+    return { file: "invalid", error: parsed.error, text, fingerprint, trust: JudgeTrust.state(readTrust(env), input.directory, fingerprint), repos: [], active: [] }
+  }
   const repos = parsed.repos.map((item) => resolve(item, { directory: input.directory, home: input.home }))
-  return { file: "ok", text, trust, repos, active: trust === "trusted" ? repos.filter((repo) => repo.state === "ok") : [] }
+  const fingerprint = fingerprintOf(text, repos)
+  const trust = JudgeTrust.state(readTrust(env), input.directory, fingerprint)
+  return { file: "ok", text, fingerprint, trust, repos, active: trust === "trusted" ? repos.filter((repo) => repo.state === "ok") : [] }
 }
 
 /** What the window and `/link status` show: unapproved entries are visible, but marked. */
@@ -316,10 +348,11 @@ export function describe(repo: Resolved): string {
  * The linked repo a path touches by what it says OR by where it really leads: the check for writes and moves, where an
  * alias (a symlink, `/tmp` for `/private/tmp`, another letter case) must not slip through.
  */
-export function touches(repos: ReadonlyArray<Resolved>, target: string): Resolved | undefined {
+export function touches(repos: ReadonlyArray<Resolved>, target: string, base?: string): Resolved | undefined {
   const stripped = target.replace(/\/\*{1,2}$/, "")
-  if (!path.isAbsolute(stripped)) return undefined
-  const lexical = path.resolve(stripped)
+  // A relative resource is relative to the session's directory, which `base` is; without one it cannot be judged.
+  if (!path.isAbsolute(stripped) && base === undefined) return undefined
+  const lexical = path.resolve(base ?? "/", stripped)
   const actual = realish(lexical)
   return repos.find((repo) => inside(repo.path, lexical) || inside(repo.path, actual))
 }
@@ -343,4 +376,19 @@ export function owner(repos: ReadonlyArray<Resolved>, resource: string): Resolve
   // Both the written path and where it really leads must be inside: a symlink in a linked repo does not widen the grant.
   const actual = realish(lexical)
   return repos.find((repo) => inside(repo.path, lexical) && inside(repo.path, actual))
+}
+
+/**
+ * The directory of the user's approvals (linked-repo groups and trust, the judge's profiles and trust) that a path
+ * touches, by what it says or by where it really leads. Nothing an agent runs may write there: an approval it could
+ * forge would approve itself.
+ */
+export function protectedStore(target: string, base: string, env: Record<string, string | undefined> = process.env): string | undefined {
+  const stripped = target.replace(/\/\*{1,2}$/, "")
+  const lexical = path.resolve(expand(stripped, base))
+  const actual = realish(lexical)
+  return [MollyHome.links(env), MollyHome.judge(env)]
+    .map((store) => ({ store, real: realish(store) }))
+    .find((item) => inside(item.store, lexical) || inside(item.real, lexical) || inside(item.real, actual))
+    ?.store
 }
