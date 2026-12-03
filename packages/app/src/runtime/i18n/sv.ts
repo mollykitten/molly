@@ -714,7 +714,6 @@ export const dict = {
   "settings.tab.projects": "Projekt",
   "settings.tab.extensions": "Tillägg",
   "settings.preferences.description": "Anpassa inställningar och tema och standardbeteende",
-  "settings.appearance.description": "Anpassa tema och typsnitt",
   "settings.notifications.description": "Välj när du vill ta emot aviseringar och höra ljud",
   "settings.shortcuts.description": "Anpassa genvägar för vanliga åtgärder",
   "settings.servers.description": "Hantera serveranslutningar",

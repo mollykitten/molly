@@ -543,7 +543,6 @@ export const dict = {
   "settings.tab.projects": "프로젝트",
   "settings.tab.extensions": "확장",
   "settings.preferences.description": "환경 설정, 테마, 기본 동작을 사용자 지정",
-  "settings.appearance.description": "테마 및 글꼴을 사용자 지정",
   "settings.notifications.description": "알림을 받을 때와 소리 재생 여부를 선택",
   "settings.shortcuts.description": "자주 사용하는 작업의 단축키를 사용자 지정",
   "settings.servers.description": "서버 연결 관리",

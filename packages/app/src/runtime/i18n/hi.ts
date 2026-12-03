@@ -531,7 +531,6 @@ export const dict = {
   "settings.tab.projects": "प्रोजेक्ट",
   "settings.tab.extensions": "एक्सटेंशन",
   "settings.preferences.description": "प्राथमिकताएँ, थीम और डिफ़ॉल्ट व्यवहार कस्टमाइज़ करें",
-  "settings.appearance.description": "थीम और फ़ॉन्ट कस्टमाइज़ करें",
   "settings.notifications.description": "चुनें कि सूचनाएँ कब मिलें और ध्वनियाँ कब सुनाई दें",
   "settings.shortcuts.description": "सामान्य कार्रवाइयों के शॉर्टकट कस्टमाइज़ करें",
   "settings.servers.description": "सर्वर कनेक्शन प्रबंधित करें",

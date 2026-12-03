@@ -564,7 +564,6 @@ export const dict = {
   "settings.tab.projects": "Projectes",
   "settings.tab.extensions": "Extensions",
   "settings.preferences.description": "Personalitzeu les preferències, el tema i el comportament predeterminat",
-  "settings.appearance.description": "Personalitzeu el tema i els tipus de lletra",
   "settings.notifications.description": "Trieu quan voleu rebre notificacions i sentir sons",
   "settings.shortcuts.description": "Personalitzeu les dreceres per a les accions habituals",
   "settings.servers.description": "Gestioneu les connexions als servidors",

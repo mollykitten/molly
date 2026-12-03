@@ -355,7 +355,6 @@ export const dict = {
   "settings.tab.projects": "プロジェクト",
   "settings.tab.extensions": "拡張機能",
   "settings.preferences.description": "環境設定、テーマ、デフォルトの動作をカスタマイズします",
-  "settings.appearance.description": "テーマとフォントをカスタマイズします",
   "settings.notifications.description": "通知を受け取り、サウンドを鳴らすタイミングを選択します",
   "settings.shortcuts.description": "よく使う操作のショートカットをカスタマイズします",
   "settings.servers.description": "サーバー接続を管理します",

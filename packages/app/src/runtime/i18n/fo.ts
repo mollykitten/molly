@@ -557,7 +557,6 @@ export const dict = {
   "settings.tab.projects": "Verkætlanir",
   "settings.tab.extensions": "Víðkanir",
   "settings.preferences.description": "Tillaga sertokkar, tema og vanliga atferð",
-  "settings.appearance.description": "Tillaga tema og skriftsløg",
   "settings.notifications.description": "Vel nær tú vilt fáa fráboðanir og hoyra ljóð",
   "settings.shortcuts.description": "Tillaga snarvegir til vanligar gerðir",
   "settings.servers.description": "Umsit ambætarasambond",

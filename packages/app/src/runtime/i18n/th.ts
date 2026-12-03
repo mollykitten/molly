@@ -395,7 +395,6 @@ export const dict = {
   "settings.tab.projects": "โปรเจกต์",
   "settings.tab.extensions": "ส่วนขยาย",
   "settings.preferences.description": "ปรับแต่งค่ากำหนด ธีม และพฤติกรรมเริ่มต้น",
-  "settings.appearance.description": "ปรับแต่งธีมและแบบอักษร",
   "settings.notifications.description": "เลือกเวลาที่จะรับการแจ้งเตือนและเล่นเสียง",
   "settings.shortcuts.description": "ปรับแต่งทางลัดสำหรับการทำงานทั่วไป",
   "settings.servers.description": "จัดการการเชื่อมต่อเซิร์ฟเวอร์",

@@ -384,7 +384,6 @@ export const dict = {
   "settings.tab.extensions": "ສ່ວນຂະຫຍາຍ",
   "settings.tab.workspaces": "ພື້ນທີ່ເຮັດວຽກ",
   "settings.preferences.description": "ປັບແຕ່ງຄ່າກຳນົດ, ຫົວຂໍ້ ແລະພຶດຕິກຳເລີ່ມຕົ້ນ",
-  "settings.appearance.description": "ປັບແຕ່ງຫົວຂໍ້ ແລະຟອນ",
   "settings.notifications.description": "ເລືອກເວລາຮັບການແຈ້ງເຕືອນ ແລະຟັງສຽງ",
   "settings.shortcuts.description": "ປັບແຕ່ງທາງລັດສຳລັບການກະທຳທົ່ວໄປ",
   "settings.servers.description": "ຈັດການການເຊື່ອມຕໍ່ເຊີບເວີ",

@@ -720,3 +720,84 @@
     transition: none;
   }
 }
+
+/* Appearance, the rest of it (interface.tsx): fonts, zoom and reduced motion as rows of the Safety kind, under the Quiet
+ * block of the ambient plugin, left-aligned with it. */
+.q-root .qs-interface {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 640px;
+  padding: 8px 0 40px;
+  gap: 4px;
+  border-top: 1px solid var(--line-3);
+}
+
+.q-root .qs-interface .qs-row {
+  gap: 8px 16px;
+}
+
+.q-root .qs-input {
+  min-height: 34px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--seg);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+}
+
+.q-root .qs-input {
+  width: 260px;
+  min-width: 0;
+}
+
+.q-root .qs-input::placeholder {
+  color: var(--ph);
+}
+
+.q-root .qs-input:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+/* A dropdown of plain choices (parts.tsx `Dropdown`): the panel of the model picker, under its button. */
+.q-root .qs-dropdown .qs-pop {
+  position: absolute;
+  z-index: 3;
+  right: 0;
+  top: 100%;
+  box-sizing: border-box;
+  margin-top: 4px;
+  padding: 4px;
+  min-width: 120px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: var(--lift);
+}
+
+.q-root .qs-dropdown .qs-pop ul {
+  position: static;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  max-height: 264px;
+  overflow-y: auto;
+  list-style: none;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.q-root .qs-dropdown li {
+  white-space: nowrap;
+}
+
+.q-root .qs-dropdown li:focus-visible,
+.q-root .qs-dropdown > button:focus-visible {
+  outline: 2px solid var(--q-accent, var(--ok));
+  outline-offset: -2px;
+}

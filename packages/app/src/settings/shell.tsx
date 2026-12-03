@@ -11,7 +11,6 @@ import type { LocalProject } from "@/shell/state/layout"
 import { DialogServer } from "@/servers/connect/dialog"
 import { LocationProvider } from "@/workspaces/location"
 import { SettingsGeneral } from "./general/general"
-import { SettingsAppearance } from "./appearance/appearance"
 import { experimentalSettingsAvailable, SettingsExperimental } from "./experimental/experimental"
 import { SettingsKeybinds } from "./keybinds/keybinds"
 import { SettingsNotifications } from "./notifications/notifications"
@@ -41,7 +40,6 @@ import "@/settings/settings.css"
 
 const rootClientTabs = [
   { value: "general", icon: pageIcons.general, label: "settings.tab.preferences" },
-  { value: "appearance", icon: pageIcons.appearance, label: "settings.general.section.appearance" },
   { value: "notifications", icon: pageIcons.notifications, label: "settings.tab.notifications" },
   { value: "shortcuts", icon: pageIcons.shortcuts, label: "settings.tab.shortcuts" },
 ] as const
@@ -222,8 +220,9 @@ function RootSettings() {
 
     if (view.tab === "experimental" && !experimentalSettingsAvailable) surface.open("general")
 
-    // molly: Safety and Bench are molly's own screens; the pop-out window, which keeps upstream's, opens the first page instead.
-    if (view.tab === "safety" || view.tab === "bench") surface.open("general")
+    // molly: Appearance, Safety and Bench are molly's own screens, drawn inside its shell; the pop-out window has no such
+    // shell and opens the first page instead.
+    if (view.tab === "appearance" || view.tab === "safety" || view.tab === "bench") surface.open("general")
   })
 
   const selectServer = (server: ServerConnection.Any) => surface.selectServer(ServerConnection.key(server))
@@ -284,9 +283,6 @@ function RootSettings() {
     >
       <SettingsPanel value="general">
         <SettingsGeneral />
-      </SettingsPanel>
-      <SettingsPanel value="appearance">
-        <SettingsAppearance />
       </SettingsPanel>
       <SettingsPanel value="notifications">
         <SettingsNotifications />

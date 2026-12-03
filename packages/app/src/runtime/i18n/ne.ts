@@ -530,7 +530,6 @@ export const dict = {
   "settings.tab.projects": "परियोजनाहरू",
   "settings.tab.extensions": "विस्तारहरू",
   "settings.preferences.description": "प्राथमिकता, विषयवस्तु र पूर्वनिर्धारित व्यवहार अनुकूलित गर्नुहोस्",
-  "settings.appearance.description": "विषयवस्तु र फन्टहरू अनुकूलित गर्नुहोस्",
   "settings.notifications.description": "सूचना र ध्वनि कहिले प्राप्त गर्ने छान्नुहोस्",
   "settings.shortcuts.description": "सामान्य कार्यका सर्टकटहरू अनुकूलित गर्नुहोस्",
   "settings.servers.description": "सर्भर जडानहरू व्यवस्थापन गर्नुहोस्",

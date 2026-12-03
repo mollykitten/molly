@@ -529,7 +529,6 @@ export const dict = {
   "settings.tab.projects": "ව්‍යාපෘති",
   "settings.tab.extensions": "දිගු",
   "settings.preferences.description": "අභිප්‍රේත, තේමාව සහ පෙරනිමි හැසිරීම සකසන්න",
-  "settings.appearance.description": "තේමාව සහ අකුරු සකසන්න",
   "settings.notifications.description": "දැනුම්දීම් ලැබෙන සහ ශබ්ද ඇසෙන අවස්ථා තෝරන්න",
   "settings.shortcuts.description": "පොදු ක්‍රියා සඳහා කෙටිමං සකසන්න",
   "settings.servers.description": "සේවාදායක සම්බන්ධතා කළමනාකරණය කරන්න",

@@ -722,7 +722,6 @@ export const dict = {
   "settings.tab.projects": "Projecten",
   "settings.tab.extensions": "Extensies",
   "settings.preferences.description": "Pas voorkeuren, thema en standaardgedrag aan",
-  "settings.appearance.description": "Pas het thema en de lettertypen aan",
   "settings.notifications.description": "Kies wanneer u meldingen wilt ontvangen en geluiden wilt horen",
   "settings.shortcuts.description": "Pas snelkoppelingen aan voor veelvoorkomende acties",
   "settings.servers.description": "Beheer serververbindingen",

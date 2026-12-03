@@ -545,7 +545,6 @@ export const dict = {
   "settings.tab.projects": "المشاريع",
   "settings.tab.extensions": "الملحقات",
   "settings.preferences.description": "تخصيص التفضيلات والسمة والسلوك الافتراضي",
-  "settings.appearance.description": "تخصيص السمة والخطوط",
   "settings.notifications.description": "اختر متى تتلقى الإشعارات وتسمع الأصوات",
   "settings.shortcuts.description": "تخصيص اختصارات الإجراءات الشائعة",
   "settings.servers.description": "إدارة اتصالات الخوادم",

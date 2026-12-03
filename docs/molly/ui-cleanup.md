@@ -43,7 +43,6 @@ fork boundary is respected: `packages/app`, `ui`, `desktop`, `gui-plugins` and `
 | --- | --- |
 | `home/*` (`HomeView`, `ProjectLanding`, project onboarding) | no route reaches them any more (the first-run screen is `quiet/firstrun/`); `HomeCommandPalette` and the project browser are still used. See "Still upstream" |
 | Upstream settings chrome and tabs: `settings/shell.tsx` (`UpstreamSettingsScreen`, `RootSettings`), `navigation.tsx`, search, `general`, `notifications`, `keybinds`, `providers`, `models`, `extensions`, `workspaces`, `servers`, `experimental`, `about` | no Quiet page yet; "More settings" and the pop-out window render them. `models` is the next screen (Settings → Models) |
-| `settings/appearance/appearance.tsx` (fonts, zoom, reduce motion; the theme picker and colour-scheme rows are gone) | the pop-out settings window (`platform.settingsWindow`) still renders upstream's Appearance tab; the in-app Appearance is Quiet's |
 | `shell/titlebar/*` and the vertical tabs sidebar, `Titlebar` itself | the hidden `Titlebar` owns the tab state and tab commands; the routes without a Quiet screen (other Settings tabs, `connect`, `components`) show it |
 | Experimental Inbox layout: `shell/titlebar/inbox.tsx` (+ its Lab pages), `tabLayout: "inbox"` in `settings/model.tsx` and General → Interface | it is a stored setting wired through the settings schema, navigation seeds and the titlebar; removing it is a settings migration, not a screen swap. It only draws on non-Quiet routes. Candidate for the Settings rewrite. `inbox-model.ts` and its machines stay in any case: Quiet navigation and the board read sessions through `createSessionInbox` |
 | `servers/connect/*`, `Wordmark` and `Splash` (`@opencode/ui`) | the connect screen and error screens still use them |
@@ -304,3 +303,12 @@ timeline-renderer tests went, one test for the stored-theme rule came), `session
 2,185 with the same one known failure; `quiet-fidelity` compare in the Lab: delta table identical to the one before
 #23, worst 2.0px; `behavior` 58 ok. No packaged build: the Lab frame forces Quiet, and what changed outside it is the
 startup rule for a stale stored theme, which is unit-tested.
+
+## Appearance (follow-up branch)
+
+Fonts (UI, code, terminal), the zoom level and reduced motion moved into molly's Appearance
+(`quiet/settings/interface.tsx`, under the ambient plugin's Quiet block, as rows of the Safety kind), writing the same
+settings upstream's page wrote. Upstream's Appearance page (`settings/appearance/`) is gone, and so is its tab in the
+pop-out settings window, which now opens Preferences for `appearance` as it does for Safety and Bench. The embedded
+`oc-2` theme stays as the invisible fallback. The Lab state `quiet-appearance--appearance-with-interface` shows the
+whole page; the fidelity state `quiet-appearance--appearance` is unchanged.

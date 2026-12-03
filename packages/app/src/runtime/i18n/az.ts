@@ -531,7 +531,6 @@ export const dict = {
   "settings.tab.projects": "Layihələr",
   "settings.tab.extensions": "Genişləndirmələr",
   "settings.preferences.description": "Tərcihləri, mövzunu və standart davranışı fərdiləşdirin",
-  "settings.appearance.description": "Mövzunu və şriftləri fərdiləşdirin",
   "settings.notifications.description": "Bildirişlərin nə vaxt alınacağını və səslərin nə vaxt səslənəcəyini seçin",
   "settings.shortcuts.description": "Ümumi əməliyyatlar üçün qısayolları fərdiləşdirin",
   "settings.servers.description": "Server bağlantılarını idarə edin",

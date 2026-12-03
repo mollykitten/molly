@@ -583,7 +583,6 @@ export const dict = {
   "settings.tab.projects": "專案",
   "settings.tab.extensions": "擴充功能",
   "settings.preferences.description": "自訂偏好、主題和預設行為",
-  "settings.appearance.description": "自訂主題和字型",
   "settings.notifications.description": "選擇接收通知和播放音效的時機",
   "settings.shortcuts.description": "自訂常用動作的快捷鍵",
   "settings.servers.description": "管理伺服器連線",

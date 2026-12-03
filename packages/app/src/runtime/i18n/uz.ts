@@ -528,7 +528,6 @@ export const dict = {
   "settings.tab.projects": "Loyihalar",
   "settings.tab.extensions": "Kengaytmalar",
   "settings.preferences.description": "Afzalliklar, mavzu va standart xatti-harakatni moslang",
-  "settings.appearance.description": "Mavzu va shriftlarni moslang",
   "settings.notifications.description": "Bildirishnomalarni qachon olish va tovushlarni qachon eshitishni tanlang",
   "settings.shortcuts.description": "Umumiy amallar uchun tezkor tugmalarni moslang",
   "settings.servers.description": "Server ulanishlarini boshqaring",

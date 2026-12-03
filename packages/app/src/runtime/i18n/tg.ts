@@ -526,7 +526,6 @@ export const dict = {
   "settings.tab.projects": "Лоиҳаҳо",
   "settings.tab.extensions": "Васеъкуниҳо",
   "settings.preferences.description": "Тарҷеҳот, мавзӯъ ва рафтори пешфарзро танзим кунед",
-  "settings.appearance.description": "Мавзӯъ ва ҳуруфҳоро танзим кунед",
   "settings.notifications.description": "Интихоб кунед, ки кай огоҳӣ гиред ва садо шунавед",
   "settings.shortcuts.description": "Миёнбурҳоро барои амалҳои маъмул танзим кунед",
   "settings.servers.description": "Пайвастҳои серверро идора кунед",

@@ -533,7 +533,6 @@ export const dict = {
   "settings.tab.projects": "Projekti",
   "settings.tab.extensions": "Ekstenzije",
   "settings.preferences.description": "Prilagodite postavke i temu i zadano ponašanje",
-  "settings.appearance.description": "Prilagodite temu i fontove",
   "settings.notifications.description": "Odaberite kada želite primati obavijesti i čuti zvukove",
   "settings.shortcuts.description": "Prilagodite prečace za uobičajene radnje",
   "settings.servers.description": "Upravljanje vezama poslužitelja",

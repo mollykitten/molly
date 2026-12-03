@@ -529,7 +529,6 @@ export const dict = {
   "settings.tab.projects": "Төслүүд",
   "settings.tab.extensions": "Өргөтгөлүүд",
   "settings.preferences.description": "Тохируулга, загвар болон өгөгдмөл үйлдлийг өөрчлөх",
-  "settings.appearance.description": "Загвар болон фонтыг өөрчлөх",
   "settings.notifications.description": "Хэзээ мэдэгдэл авч, дуу сонсохоо сонгоно уу",
   "settings.shortcuts.description": "Түгээмэл үйлдлийн товчлолуудыг өөрчлөх",
   "settings.servers.description": "Серверийн холболтуудыг удирдах",

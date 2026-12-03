@@ -539,7 +539,6 @@ export const dict = {
   "settings.tab.projects": "پروجیکٹس",
   "settings.tab.extensions": "ایکسٹینشنز",
   "settings.preferences.description": "ترجیحات، تھیم اور ڈیفالٹ طرز عمل حسب ضرورت بنائیں",
-  "settings.appearance.description": "تھیم اور فونٹس حسب ضرورت بنائیں",
   "settings.notifications.description": "منتخب کریں کہ اطلاعات کب موصول ہوں اور آوازیں کب سنائی دیں",
   "settings.shortcuts.description": "عام کارروائیوں کے شارٹ کٹس حسب ضرورت بنائیں",
   "settings.servers.description": "سرور کنکشنز کا نظم کریں",

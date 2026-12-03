@@ -564,7 +564,6 @@ export const dict = {
   "settings.tab.projects": "Έργα",
   "settings.tab.extensions": "Επεκτάσεις",
   "settings.preferences.description": "Προσαρμογή προτιμήσεων, θέματος και προεπιλεγμένης συμπεριφοράς",
-  "settings.appearance.description": "Προσαρμογή θέματος και γραμματοσειρών",
   "settings.notifications.description": "Επιλέξτε πότε θα λαμβάνετε ειδοποιήσεις και θα ακούτε ήχους",
   "settings.shortcuts.description": "Προσαρμογή συντομεύσεων για συνηθισμένες ενέργειες",
   "settings.servers.description": "Διαχείριση συνδέσεων διακομιστή",

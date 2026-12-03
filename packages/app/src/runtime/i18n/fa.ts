@@ -534,7 +534,6 @@ export const dict = {
   "settings.tab.projects": "پروژه‌ها",
   "settings.tab.extensions": "افزونه‌ها",
   "settings.preferences.description": "سفارشی‌سازی ترجیحات، پوسته و رفتار پیش‌فرض",
-  "settings.appearance.description": "سفارشی‌سازی پوسته و قلم‌ها",
   "settings.notifications.description": "انتخاب زمان دریافت اعلان‌ها و پخش صداها",
   "settings.shortcuts.description": "سفارشی‌سازی میانبرهای کارهای رایج",
   "settings.servers.description": "مدیریت اتصال‌های سرور",

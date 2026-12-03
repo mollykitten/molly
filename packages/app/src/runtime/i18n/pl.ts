@@ -542,7 +542,6 @@ export const dict = {
   "settings.tab.projects": "Projekty",
   "settings.tab.extensions": "Rozszerzenia",
   "settings.preferences.description": "Dostosuj preferencje oraz motyw i domyślne zachowanie",
-  "settings.appearance.description": "Dostosuj motyw i czcionki",
   "settings.notifications.description": "Wybierz, kiedy chcesz otrzymywać powiadomienia i słyszeć dźwięki",
   "settings.shortcuts.description": "Dostosuj skróty do typowych działań",
   "settings.servers.description": "Zarządzaj połączeniami serwerów",

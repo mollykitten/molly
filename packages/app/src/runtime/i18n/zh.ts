@@ -590,7 +590,6 @@ export const dict = {
   "settings.tab.projects": "项目",
   "settings.tab.extensions": "扩展",
   "settings.preferences.description": "自定义偏好、主题和默认行为",
-  "settings.appearance.description": "自定义主题和字体",
   "settings.notifications.description": "选择接收通知和播放声音的时机",
   "settings.shortcuts.description": "自定义常用操作的快捷键",
   "settings.servers.description": "管理服务器连接",
