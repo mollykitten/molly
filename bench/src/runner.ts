@@ -55,6 +55,9 @@ export async function runTask(task: LoadedTask, config: RunConfig, opts: RunOpti
     } catch (error) {
       return failedResult(task, opts.runDir, "setup", String(error))
     }
+    // A task repository's own profiles file would apply to both arms of a profiles A/B and to nothing else; refuse it.
+    if (!config.dryRun && existsSync(join(work, ".molly", "profiles.json")))
+      return failedResult(task, opts.runDir, "setup", "the snapshot has .molly/profiles.json, which would change the agent's model profile; remove it from the task's base commit or exclude the task")
     const iso = config.dryRun ? undefined : buildIsolation(join(tmp, "iso"), config, opts.providerConfig ?? DEFAULT_PROVIDER_CONFIG, opts.pluginDir ?? DEFAULT_PLUGIN, denyPaths(task))
     if (iso && opts.secrets) Object.assign(iso.secrets, opts.secrets)
 

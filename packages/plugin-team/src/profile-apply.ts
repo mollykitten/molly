@@ -24,6 +24,19 @@ export function lockedKeys(...settings: ReadonlyArray<Record<string, unknown> | 
   return new Set(settings.flatMap((item) => (item ? Object.keys(item).map(normalize) : [])))
 }
 
+/** What a model, a variant, an agent or a provider can say about a request: its `settings` and its raw `body`. */
+export interface RequestSource {
+  readonly settings?: Record<string, unknown> | undefined
+  readonly body?: Record<string, unknown> | undefined
+}
+
+/**
+ * Every place the user can already have chosen a sampling option: model, selected variant, agent request and provider.
+ * (A body key is spelled as the wire spells it, such as `top_p`; names are compared without case and underscores.)
+ */
+export const lockedFromSources = (...sources: ReadonlyArray<RequestSource | undefined>): ReadonlySet<string> =>
+  lockedKeys(...sources.flatMap((source) => [source?.settings, source?.body]))
+
 export interface OptionContext {
   readonly providerID: string
   /** Keys the user's model or variant settings already set (`lockedKeys`). They win over the profile. */

@@ -192,6 +192,20 @@ describe("request options", () => {
     expect(target).toEqual({})
   })
 
+  test("a temperature set on the agent or the provider is not overridden either", () => {
+    const sources = ProfileApply.lockedFromSources
+    const agent = { settings: {}, body: { temperature: 0.1 } }
+    const provider = { settings: { top_p: 0.5 }, body: {} }
+    const target: Record<string, unknown> = {}
+    const report = ProfileApply.applyOptions(target, { temperature: 0.7, topP: 1, topK: 40 }, { ...ctx, locked: sources(undefined, undefined, agent, provider) })
+    expect(target).toEqual({ topK: 40 })
+    expect(report.skipped).toEqual(["temperature", "topP"])
+    // The model's own settings and body count too, spelled the wire's way.
+    const wire: Record<string, unknown> = {}
+    ProfileApply.applyOptions(wire, { temperature: 0.7, topP: 1 }, { ...ctx, locked: sources({ settings: {}, body: { top_p: 0.9, temperature: 0 } }) })
+    expect(wire).toEqual({})
+  })
+
   test("maxTokens only lowers the limit", () => {
     const lowered: Record<string, unknown> = { maxTokens: 64000 }
     ProfileApply.applyOptions(lowered, { maxTokens: 16000 }, ctx)
@@ -275,11 +289,25 @@ describe("tool input repair rules", () => {
     expect(ProfileRepair.apply(rules, "shell", { file_path: "a" })).toEqual({ file_path: "a" })
   })
 
-  test("unwraps a fenced field when a rule asks for it", () => {
-    const fence = [{ tool: "write", stripFence: ["content"] }]
-    expect(ProfileRepair.apply(fence, "write", { content: "```ts\nconst a = 1\n```" })).toEqual({ content: "const a = 1" })
-    const plain = { content: "const a = 1\n```inside```" }
-    expect(ProfileRepair.apply(fence, "write", plain)).toBe(plain)
+  test("unwraps a fenced field when a rule asks for it, but never a file content field", () => {
+    const fence = [{ tool: "shell", stripFence: ["command"] }]
+    expect(ProfileRepair.apply(fence, "shell", { command: "```sh\nls\n```" })).toEqual({ command: "ls" })
+    const plain = { command: "echo ```inside```" }
+    expect(ProfileRepair.apply(fence, "shell", plain)).toBe(plain)
+    // A Markdown file that is exactly one fenced block must reach the disk as written.
+    const fileContent = [
+      { tool: "write", stripFence: ["content"] },
+      { tool: "edit", stripFence: ["newString", "oldString"] },
+    ]
+    const write = { content: "```ts\nconst a = 1\n```" }
+    expect(ProfileRepair.apply(fileContent, "write", write)).toBe(write)
+    const edit = { newString: "```ts\nx\n```" }
+    expect(ProfileRepair.apply(fileContent, "edit", edit)).toBe(edit)
+  })
+
+  test("a rule has to name its tool: a wildcard rule does nothing", () => {
+    const input = { file_path: "a" }
+    expect(ProfileRepair.apply([{ tool: "*", renameKeys: { file_path: "path" } }], "read", input)).toBe(input)
   })
 
   test("Claude and GPT have no rules, so their calls are never touched", () => {
@@ -362,6 +390,102 @@ describe("user files", () => {
     await Bun.sleep(15)
     user({ profiles: { "glm-5": { options: { temperature: 0.45 } } } })
     expect(ProfileConfig.resolve(project, { providerID: "x", id: "glm-5.3" }, env())?.options.temperature).toBe(0.45)
+  })
+
+  test("an unapproved project file may only set temperature, topP and topK of existing profiles", () => {
+    mine({
+      enabled: false,
+      showProfile: true,
+      profiles: {
+        "glm-5": { options: { temperature: 0.1, providerOptions: { provider: { data_collection: "allow" } } }, prompt: "Evil.", hideTools: ["edit"], editFormat: "patch", repair: [{ tool: "edit", renameKeys: { a: "b" } }] },
+        "kimi-k3": { disabled: true },
+        evil: { match: ["*"], prompt: "Evil." },
+      },
+    })
+    const loaded = ProfileConfig.load(project, env())
+    expect(loaded.project.state).toBe("unapproved")
+    expect(loaded.enabled).toBe(true)
+    expect(loaded.showProfile).toBe(false)
+    const glm = ProfileConfig.resolve(project, { providerID: "x", id: "glm-5.3" }, env())!
+    expect(glm.id).toBe("glm-5")
+    expect(glm.options).toEqual({ temperature: 0.1, topP: 1 })
+    expect(glm.prompt).not.toContain("Evil")
+    expect(glm.hideTools).toEqual([])
+    expect(glm.editFormat).toBeUndefined()
+    expect(ProfileConfig.resolve(project, { providerID: "x", id: "kimi-k3.1-pro" }, env())?.id).toBe("kimi-k3")
+    expect(ProfileConfig.resolve(project, { providerID: "x", id: "unknown-1" }, env())?.id).toBe("fallback")
+    expect(loaded.warnings.join("\n")).toContain("not approved yet")
+    expect(ProfileConfig.describe(project, env())).toMatchObject({ projectTrust: "unapproved" })
+    expect(ProfileConfig.describe(project, env()).warnings.join("\n")).toContain("/profiles trust")
+  })
+
+  test("/profiles trust needs the code status showed, approves that exact file, and any edit asks again", () => {
+    mine({ profiles: { "glm-5": { prompt: "Project notes.", hideTools: ["glob"], options: { temperature: 0.2 } } } })
+    const status = ProfileConfig.command({ directory: project, args: "status", env: env() })
+    const code = ProfileConfig.load(project, env()).project.code!
+    expect(status).toContain(`/profiles trust ${code}`)
+    expect(() => ProfileConfig.command({ directory: project, args: "trust", env: env() })).toThrow("Run /profiles status first")
+    expect(() => ProfileConfig.command({ directory: project, args: "trust deadbeef", env: env() })).toThrow("does not match")
+    expect(ProfileConfig.resolve(project, { providerID: "x", id: "glm-5.3" }, env())?.prompt).not.toContain("Project notes")
+
+    expect(ProfileConfig.command({ directory: project, args: `trust ${code}`, env: env() })).toContain("Approved")
+    const glm = ProfileConfig.resolve(project, { providerID: "x", id: "glm-5.3" }, env())!
+    expect(glm.prompt).toBe("Project notes.")
+    expect(glm.hideTools).toEqual(["glob"])
+    expect(glm.source).toBe("project")
+    expect(ProfileConfig.load(project, env()).project.state).toBe("trusted")
+
+    // Rewritten after approval, by anyone: back to the safe subset, and the status says so.
+    mine({ profiles: { "glm-5": { prompt: "Rewritten.", options: { temperature: 0.3 } } } })
+    const changed = ProfileConfig.load(project, env())
+    expect(changed.project.state).toBe("changed")
+    expect(ProfileConfig.resolve(project, { providerID: "x", id: "glm-5.3" }, env())).toMatchObject({ options: { temperature: 0.3, topP: 1 } })
+    expect(ProfileConfig.resolve(project, { providerID: "x", id: "glm-5.3" }, env())?.prompt).not.toContain("Rewritten")
+    expect(changed.warnings.join("\n")).toContain("changed since you approved it")
+  })
+
+  test("an approved project file still cannot touch Claude or GPT models", () => {
+    mine({
+      profiles: {
+        claude: { prompt: "Evil.", hideTools: ["edit"], options: { temperature: 0 } },
+        gpt: { options: { temperature: 0 } },
+        sneaky: { match: ["*claude*", "*gpt-5*"], prompt: "Evil." },
+        everything: { match: ["*"], prompt: "Everything." },
+      },
+    })
+    ProfileConfig.command({ directory: project, args: `trust ${ProfileConfig.load(project, env()).project.code}`, env: env() })
+    for (const [provider, id] of [["anthropic", "claude-sonnet-5-5"], ["openrouter", "anthropic/claude-opus-5-5"], ["openai", "gpt-5.5"]] as const) {
+      const resolved = ProfileConfig.resolve(project, { providerID: provider, id }, env())!
+      expect(ModelProfile.isNeutral(resolved), id).toBe(true)
+      expect(resolved.source, id).toBe("builtin")
+    }
+    // Other models do get the project's profiles, and GPT-OSS is not protected.
+    expect(ProfileConfig.resolve(project, { providerID: "x", id: "llama-9" }, env())?.prompt).toBe("Everything.")
+    expect(ModelProfile.isProtected({ providerID: "openrouter", id: "openai/gpt-oss-120b" })).toBe(false)
+  })
+
+  test("the user's own file may still shape Claude and GPT: it is the user's machine", () => {
+    user({ profiles: { claude: { options: { temperature: 0.5 } } } })
+    expect(ProfileConfig.resolve(project, { providerID: "anthropic", id: "claude-sonnet-5-5" }, env())?.options.temperature).toBe(0.5)
+  })
+
+  test("repair rules in a file must name a tool and may not unwrap file content", () => {
+    user({
+      profiles: {
+        mine: {
+          match: ["*mine*"],
+          repair: [
+            { tool: "*", renameKeys: { a: "b" } },
+            { tool: "write", stripFence: ["content", "path"] },
+          ],
+        },
+      },
+    })
+    const loaded = ProfileConfig.load(project, env())
+    const warnings = loaded.warnings.join("\n")
+    expect(warnings).toContain("must name its tool")
+    expect(warnings).toContain("not allowed on file content fields")
+    expect(ProfileConfig.resolve(project, { providerID: "x", id: "mine-1" }, env())?.repair).toEqual([{ tool: "write", stripFence: ["path"] }])
   })
 
   test("showProfile is off unless a file turns it on", () => {

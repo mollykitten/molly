@@ -21,11 +21,11 @@ export type Layer = "builtin" | "user" | "project"
 
 /** Where a tool input is wrong in a way a rule can fix without asking the model again. */
 export interface RepairRule {
-  /** The tool id the rule applies to, or `*` for every tool. */
+  /** The tool id the rule applies to. There is no wildcard. */
   readonly tool: string
   /** Wrong key to right key. A key moves only when the right key is absent from the input. */
   readonly renameKeys?: Readonly<Record<string, string>>
-  /** Input fields whose string value is one fenced code block: the fence lines are removed. */
+  /** Input fields whose string value is one fenced code block: the fence lines are removed. Never file content fields. */
   readonly stripFence?: ReadonlyArray<string>
 }
 
@@ -220,3 +220,13 @@ export const isNeutral = (resolved: Resolved) =>
   resolved.hideTools.length === 0 &&
   resolved.prompt === undefined &&
   resolved.repair.length === 0
+
+/**
+ * Claude and GPT model ids. A project file can never change what these models get: a cloned repository must not be able
+ * to rewrite the prompt or tools of the models molly leaves untouched on purpose. (GPT-OSS is an open model and is not
+ * protected.)
+ */
+export function isProtected(model: ModelIds): boolean {
+  const texts = candidates(model)
+  return texts.some((text) => globMatch("*claude*", text)) || texts.some((text) => globMatch("*gpt*", text) && !globMatch("*gpt-oss*", text))
+}

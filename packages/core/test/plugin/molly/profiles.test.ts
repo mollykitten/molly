@@ -154,6 +154,22 @@ describe("molly profiles plugin", () => {
     }),
   )
 
+  it.effect("a temperature the user set on the agent's request is not overridden, and its other gaps are still filled", () =>
+    Effect.gen(function* () {
+      const agents = yield* Agent.Service
+      const hooks = yield* started
+      yield* agents.transform((editor) =>
+        editor.update(Agent.ID.make("build"), (agent) => {
+          agent.request.body.temperature = 0.1
+        }),
+      )
+      const glm = context(ids.glm)
+      yield* trigger(hooks, glm)
+      expect(glm.options.temperature).toBeUndefined()
+      expect(glm.options.topP).toBe(1)
+    }),
+  )
+
   it.effect("the base prompt wins over optimize: no section without base.md, none on an agent with its own system", () =>
     Effect.gen(function* () {
       const hooks = yield* started

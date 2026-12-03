@@ -5,6 +5,12 @@ import type { ModelProfile } from "./profile.js"
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 
+/**
+ * Input fields that hold file content or a patch. A fenced block there may be exactly what the model meant to write
+ * (a Markdown file that is one code block), so no rule may unwrap it.
+ */
+export const FILE_CONTENT_FIELDS: ReadonlySet<string> = new Set(["content", "oldString", "newString", "patchText", "text"])
+
 const FENCE = /^\s*```[^\n`]*\n([\s\S]*?)\n?```\s*$/
 
 /** The text inside one fenced block when that is all the value holds; otherwise the value itself. */
@@ -28,11 +34,13 @@ export function apply(rules: ReadonlyArray<ModelProfile.RepairRule>, tool: strin
     if (drop !== undefined) delete next[drop]
   }
   for (const rule of rules) {
-    if (rule.tool !== "*" && rule.tool !== tool) continue
+    // A rule names its tool; there is no wildcard, so a rule can never touch a tool nobody wrote it for.
+    if (rule.tool !== tool) continue
     for (const [wrong, right] of Object.entries(rule.renameKeys ?? {})) {
       if (Object.hasOwn(next, wrong) && !Object.hasOwn(next, right)) set(right, next[wrong], wrong)
     }
     for (const field of rule.stripFence ?? []) {
+      if (FILE_CONTENT_FIELDS.has(field)) continue
       const value = next[field]
       if (typeof value !== "string") continue
       const plain = unfence(value)

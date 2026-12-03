@@ -60,10 +60,18 @@ export const Plugin = define({
         const base = { session: event.sessionID, agent: event.agent, model: `${event.model.providerID}/${event.model.id}` }
         if (!resolved) return log({ ...base, profile: null })
 
+        // Whatever the user already chose for this model, variant, agent or provider outranks the profile.
         const variant = model.variants.find((item) => item.id === event.model.variant)
+        const agent = yield* ctx.agent.get({ agentID: event.agent }).pipe(Effect.map((result) => result.data), Effect.option)
+        const provider = yield* ctx.provider.get({ providerID: model.providerID }).pipe(Effect.map((result) => result.data), Effect.option)
         const options = ProfileApply.applyOptions(event.options, resolved.options, {
           providerID: event.model.providerID,
-          locked: ProfileApply.lockedKeys(model.settings, variant?.settings),
+          locked: ProfileApply.lockedFromSources(
+            model,
+            variant,
+            agent._tag === "Some" ? agent.value.request : undefined,
+            provider._tag === "Some" ? provider.value : undefined,
+          ),
           noSampling: model.capabilities.temperature === false,
         })
 
@@ -88,6 +96,29 @@ export const Plugin = define({
         yield* Effect.logDebug(`molly profile ${resolved.id} for ${base.model}`)
       }).pipe(Effect.catch(() => Effect.void)),
     )
+
+    yield* ctx.command.transform((editor) => {
+      editor.add({
+        name: "profiles",
+        description: "model profiles: which one applies, and approve the project's profiles file [status|trust <code>]",
+        execute: (input) =>
+          Effect.gen(function* () {
+            const session = yield* ctx.session.get({ sessionID: input.sessionID })
+            const model = session.model
+            // Only this command, run by the user, writes the trust store; the code pins it to the file as `status` showed it.
+            const text = yield* Effect.try({
+              try: () =>
+                ProfileConfig.command({
+                  directory: session.location.directory,
+                  args: input.prompt.text,
+                  ...(model ? { model: { providerID: model.providerID, id: model.id } } : {}),
+                }),
+              catch: (error) => (error instanceof Error ? error : new Error(String(error))),
+            })
+            return yield* Effect.fail(new Error(text))
+          }).pipe(Effect.asVoid),
+      })
+    })
 
     yield* ctx.rpc
       .register(ProfilesRpc.Definition, {

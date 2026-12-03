@@ -60,8 +60,12 @@ export const List = Schema.Struct({
   enabled: Schema.Boolean,
   /** Whether the Team panel names a model's profile. */
   showProfile: Schema.Boolean,
-  /** Problems found in the user's files; each names the file and the field. */
+  /** Problems found in the user's files; each names the file and the field. An unapproved project file is one of them. */
   warnings: Schema.Array(Schema.String),
+  /** The project's `.molly/profiles.json`: absent, approved, never approved, or changed since it was approved. */
+  projectTrust: Schema.Literals(["absent", "trusted", "unapproved", "changed"]),
+  /** What `/profiles trust` must be given to approve the file as it is now. */
+  projectCode: Schema.optionalKey(Schema.String),
   files: Schema.Struct({ user: Schema.String, project: Schema.String }),
   profiles: Schema.Array(Info),
 }).annotate({ identifier: "Profiles.List" })
