@@ -87,7 +87,8 @@ describe("Claude Agent web search", () => {
     }),
   )
 
-  it.live("searches on the account folder chats used last", () =>
+  // molly uses one account: a folder a rotating build saved as the last one that worked must not move the search.
+  it.live("searches on the first account folder, whichever one was saved as last used", () =>
     Effect.gen(function* () {
       const a = path.resolve("/accounts/a")
       const b = path.resolve("/accounts/b")
@@ -99,7 +100,7 @@ describe("Claude Agent web search", () => {
       yield* eventually(offered, (offered) => offered)
       yield* query
       const search = claude.runs.find((run) => run.args.includes("--tools=WebSearch"))
-      expect(search?.env.CLAUDE_CONFIG_DIR).toBe(b)
+      expect(search?.env.CLAUDE_CONFIG_DIR).toBe(a)
       claude.check()
     }),
   )

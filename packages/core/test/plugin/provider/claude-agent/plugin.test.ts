@@ -21,7 +21,9 @@ import { Money } from "@opencode/schema/money"
 import { Plugin } from "@opencode/core/plugin"
 import { PluginHooks } from "@opencode/core/plugin/hooks"
 import { PluginHost } from "@opencode/core/plugin/host"
+import { MollyPromptPlugin } from "@opencode/core/plugin/molly/prompt"
 import { ID, make } from "@opencode/core/plugin/provider/claude-agent/index"
+import { limitTurn } from "./lib/limit-turn"
 import { Provider } from "@opencode/core/provider"
 import { Session } from "@opencode/core/session"
 import { SessionInbox } from "@opencode/core/session/inbox"
@@ -298,6 +300,122 @@ describe("ClaudeAgentPlugin models", () => {
   )
 })
 
+const claudeMetadata = Effect.gen(function* () {
+  const integrations = yield* Integration.Service
+  return (yield* integrations.get(integrationID))?.metadata
+})
+
+// The UI only says "runs on your Claude subscription" when nothing sends the chats to an API account, and says so when
+// something does. The integration's metadata carries that, plus the one account folder molly uses.
+describe("ClaudeAgentPlugin billing and account note", () => {
+  const login: AccountInfo = { apiProvider: "firstParty", tokenSource: "claude.ai", subscriptionType: "max" }
+
+  it.live("reports the subscription once Claude Code is signed in with its own login", () =>
+    Effect.gen(function* () {
+      const onConnect = FakeClaude.expectStartup({ account: login })
+      const claude = FakeClaude.make([onConnect])
+      yield* addPlugin(FakeIO.make({ claude }))
+      yield* connect
+      const metadata = yield* eventually(claudeMetadata, (metadata) => metadata?.billing !== undefined)
+      expect(metadata).toEqual({ billing: "subscription" })
+      claude.check()
+    }),
+  )
+
+  it.live("reports an API account when the shell has a key, before and after the login check", () =>
+    Effect.gen(function* () {
+      const onConnect = FakeClaude.expectStartup({ account: login })
+      const claude = FakeClaude.make([onConnect])
+      yield* addPlugin(FakeIO.make({ claude, env: { ANTHROPIC_API_KEY: "sk-test" } }))
+      expect((yield* claudeMetadata)?.billing).toBe("api")
+      yield* connect
+      yield* Effect.promise(() => claude.reached(onConnect))
+      yield* eventually(claudeModels, (models) => models.length > 0)
+      expect((yield* claudeMetadata)?.billing).toBe("api")
+      claude.check()
+    }),
+  )
+
+  it.live("reports an API account when the provider settings carry a key, a token or a base URL", () =>
+    Effect.gen(function* () {
+      for (const settings of [{ apiKey: "k" }, { authToken: "t" }, { baseURL: "https://gateway.example" }]) {
+        const onConnect = FakeClaude.expectStartup({ account: login })
+        const claude = FakeClaude.make([onConnect])
+        yield* addPlugin(FakeIO.make({ claude }))
+        const providers = yield* Provider.Service
+        yield* providers.transform((editor) => {
+          editor.update(ClaudeProvider.ID, (provider) => {
+            provider.settings = settings
+          })
+        })
+        yield* connect
+        yield* Effect.promise(() => claude.reached(onConnect))
+        const metadata = yield* eventually(claudeMetadata, (metadata) => metadata?.billing !== undefined)
+        expect(metadata?.billing, JSON.stringify(settings)).toBe("api")
+        return
+      }
+    }),
+  )
+
+  it.live("names the one account folder and counts the ignored ones", () =>
+    Effect.gen(function* () {
+      const a = path.resolve("/accounts/a")
+      const b = path.resolve("/accounts/b")
+      const c = path.resolve("/accounts/c")
+      const onConnect = FakeClaude.expectStartup({ account: login })
+      const claude = FakeClaude.make([onConnect])
+      yield* addPlugin(FakeIO.make({ claude }))
+      const providers = yield* Provider.Service
+      yield* providers.transform((editor) => {
+        editor.update(ClaudeProvider.ID, (provider) => {
+          provider.settings = { configDir: [a, b, c] }
+        })
+      })
+      yield* connect
+      const metadata = yield* eventually(claudeMetadata, (metadata) => metadata?.billing !== undefined)
+      expect(metadata).toEqual({ billing: "subscription", configDir: a, ignoredConfigDirs: 2 })
+      claude.check()
+    }),
+  )
+})
+
+describe("ClaudeAgentPlugin single account", () => {
+  // molly never rotates a refused chat to another Claude account: the real aisdk hook cuts a configDir list to one folder.
+  it.live("a usage limit is shown as the error it is, with a list of config folders set", () =>
+    Effect.gen(function* () {
+      yield* connect
+      const first = path.resolve("/accounts/a")
+      const second = path.resolve("/accounts/b")
+      const claude = FakeClaude.make([FakeClaude.expectStartup(), limitTurn(), FakeClaude.expectInterrupt()], {
+        probes: true,
+      })
+      const registry = yield* addPlugin(FakeIO.make({ claude }))
+      const aisdk = yield* AISDK.Service
+      const sdk = yield* aisdk.runSDK({
+        model: Model.Info.make({
+          ...Model.Info.default(ClaudeProvider.ID, haiku.id),
+          modelID: haiku.id,
+          package: Provider.aisdk(ClaudeProvider.PACKAGE),
+        }),
+        package: ClaudeProvider.PACKAGE,
+        options: { configDir: [first, second] },
+      })
+      const model: LanguageModelV3 = sdk.sdk.languageModel("haiku")
+      const result = yield* Effect.promise(() =>
+        model.doStream({
+          prompt: TestSessions.prompt("Remember the marker COPPER-OTTER. Reply only with that marker."),
+          headers: { [RequestKind.SESSION_HEADER]: "session-a", [RequestKind.HEADER]: "primary" },
+        }),
+      )
+      const parts = yield* Effect.promise(() => TestSessions.collect(result.stream))
+      expect(parts.at(-1)?.type).toBe("error")
+      expect(claude.runs.map((run) => run.env.CLAUDE_CONFIG_DIR)).toEqual([first])
+      yield* registry.close()
+      claude.check()
+    }),
+  )
+})
+
 describe("ClaudeAgentPlugin deleted sessions", () => {
   it.live("deleting a session stops its process and removes what was saved for it", () =>
     Effect.gen(function* () {
@@ -529,6 +647,35 @@ describe("ClaudeAgentPlugin session hooks", () => {
         expect(reviewer.options[ClaudeSystemPrompt.AGENT_OPTION]).toBe("You review code.")
         const build = yield* hooks.trigger("session", kind, hookEvent(session.id, "build"))
         expect(build.options[ClaudeSystemPrompt.AGENT_OPTION]).toBe("")
+      }
+    }),
+  )
+
+  // molly's base.md is a whole agent prompt written into OpenCode's first system part, which this provider drops for Claude
+  // Code's own prompt. molly gives the provider its short overlay instead, on chats and on their branches alike (they share
+  // a prompt cache), and the overlay does not depend on which agent runs.
+  it.live("passes molly's overlay to Claude on every kind of request, unless molly's prompts are off", () =>
+    Effect.gen(function* () {
+      yield* addPlugin(FakeIO.make({ claude: FakeClaude.make([]) }))
+      yield* addAgents
+      const hooks = yield* PluginHooks.Service
+      const session = yield* newSession
+      const before = process.env.MOLLY_PROMPT
+      try {
+        delete process.env.MOLLY_PROMPT
+        for (const kind of ["context", "generate", "compaction"] as const) {
+          for (const agent of ["build", "reviewer"]) {
+            const event = yield* hooks.trigger("session", kind, hookEvent(session.id, agent))
+            expect(event.options[ClaudeSystemPrompt.OVERLAY_OPTION]).toBe(MollyPromptPlugin.texts.claudeAgent.trimEnd())
+          }
+        }
+        // MOLLY_PROMPT=0 gives the stock behavior back.
+        process.env.MOLLY_PROMPT = "0"
+        const off = yield* hooks.trigger("session", "context", hookEvent(session.id, "build"))
+        expect(off.options[ClaudeSystemPrompt.OVERLAY_OPTION]).toBeUndefined()
+      } finally {
+        if (before === undefined) delete process.env.MOLLY_PROMPT
+        else process.env.MOLLY_PROMPT = before
       }
     }),
   )

@@ -3,7 +3,7 @@ import { createMemo, createSignal, Show } from "solid-js"
 import { createStore } from "solid-js/store"
 import type { SessionMessageInfo } from "@opencode/client/promise"
 import { QuietDesignPanel, quietDesignStyles } from "@opencode/gui-plugins/design/quiet"
-import { QuietInspector, quietInspectorStyles } from "@opencode/gui-plugins/inspector/quiet"
+import { QuietInspector, QuietReposChip, quietInspectorStyles, type QuietRepo } from "@opencode/gui-plugins/inspector/quiet"
 import { Composer } from "@/composer/composer"
 import { commentContextItem } from "@/composer/comment-note"
 import { contextItemKey } from "@/composer/schema"
@@ -208,6 +208,58 @@ export const Inspector = {
             <>
               <style>{quietInspectorStyles}</style>
               <QuietInspector model={inspector} label="Session inspector" />
+            </>
+          }
+        >
+          <SessionLab focus />
+        </Frame>
+      </LocationProvider>
+    </DialogLabRuntime>
+  ),
+}
+
+// Linked repos have no mockup, so the fidelity suite does not measure this state: the Inspector fixture plus a header
+// chip with its popover and a Repos section, one repo needing attention.
+const linkedRepos: readonly QuietRepo[] = [
+  { name: "sota-client", role: "client", branch: "main", path: "/Users/me/dev/sota-client" },
+  { name: "kittencore", role: "core", branch: "dev", path: "/Users/me/dev/kittencore" },
+  { name: "lumea-app", role: "crm", path: "/Users/me/dev/lumea-app", note: "Folder not found" },
+]
+
+export const LinkedRepos = {
+  render: () => (
+    <DialogLabRuntime>
+      <LocationProvider directory={LAB_DIRECTORY}>
+        <Frame
+          screen="focus"
+          topbar={{
+            type: "session",
+            title: sessionTitle,
+            project: sessionProject,
+            sandbox: true,
+            checks: "passed",
+            mode: "chat",
+            inspector: true,
+            status: (
+              <QuietReposChip
+                model={{
+                  label: "+3 repos",
+                  title: "Linked repos",
+                  hint: "Agents read and search these. Edits ask you first. Manage with /link and /unlink.",
+                  attention: true,
+                  items: linkedRepos,
+                }}
+              />
+            ),
+          }}
+          nav={{ type: "rail" }}
+          aside={
+            <>
+              <style>{quietInspectorStyles}</style>
+              <QuietInspector
+                model={{ ...inspector, repos: { title: "Repos", items: linkedRepos } }}
+                label="Session inspector"
+              />
             </>
           }
         >

@@ -3,6 +3,7 @@ import { createEffect, createMemo, createSignal, on, onCleanup, untrack } from "
 import { consoleCatalogLoaded, consoleProviderGroup } from "@/providers/catalog/console"
 import { createConsoleCatalogSettler } from "@/providers/catalog/console-settle"
 import { useIntegrations } from "@/providers/catalog/integrations"
+import { claudeAgentDetails } from "@/providers/claude-agent-details"
 import { useProviders } from "@/providers/catalog/providers"
 import type { ModelSelection } from "@/providers/models/selection"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -602,6 +603,10 @@ export function createProviderDialogController(options: {
     return state.status === "provider" && state.step.kind === "claude" ? state.step.phase.status : undefined
   })
 
+  // molly: who pays and which account folder, as the server reports them.
+  const claudeDetails = () =>
+    claudeAgentDetails(integrations.list().find((item) => item.id === CLAUDE_AGENT_INTEGRATION)?.metadata)
+
   const claudeProblem = () =>
     provider() === CLAUDE_AGENT_INTEGRATION ? serverAccounts(CLAUDE_AGENT_INTEGRATION)[0]?.status : undefined
 
@@ -652,6 +657,7 @@ export function createProviderDialogController(options: {
     connectionGroups,
     managedProviders,
     claudeProblem,
+    claudeDetails,
     // Sorted by name so rows stay put when the server moves the active account first.
     accounts: () => {
       const id = provider()

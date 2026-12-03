@@ -72,6 +72,19 @@ export function configDirs(value: unknown) {
   return dirs
 }
 
+// molly: one Claude account, never a pool. Upstream can rotate a refused chat across several `configDir` folders
+// (ClaudeAccounts), but moving between accounts to get around a usage limit is not ordinary individual use of a
+// subscription. molly runs on the first folder only (or the default login when none is set) and shows a refused request
+// as the limit error it is. `configDirs` above stays as upstream wrote it; every molly call site uses this instead.
+export function accountDirs(value: unknown) {
+  return configDirs(value).slice(0, 1)
+}
+
+/** The folders of a `configDir` list that molly does not use, for a warning and a note in Settings. */
+export function ignoredDirs(value: unknown) {
+  return configDirs(value).slice(1)
+}
+
 // Claude Code keeps its state in ~/.claude.json only while CLAUDE_CONFIG_DIR is unset. Naming the default folder moves
 // that to ~/.claude/.claude.json, which can hold an older model list, so the default folder is used by not naming it.
 export function withoutDefaultFolder(connection: Readonly<Record<string, string>>, io: ClaudeIO.Interface) {

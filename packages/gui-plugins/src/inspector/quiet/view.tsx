@@ -1,5 +1,6 @@
 import { For, Show, type Component, type JSX } from "solid-js"
 import type { QuietInspectorModel } from "./model"
+import { QuietRepoRow } from "./repos"
 
 // The stroke icons of the mockups (24 grid). Local copies: this view lives in a plugin and cannot import the app's.
 const Svg = (props: { size: number; width?: number; children: JSX.Element }) => (
@@ -199,6 +200,18 @@ export function QuietInspector(props: { model: QuietInspectorModel; label: strin
                 </div>
               )}
             </For>
+          </section>
+        )}
+      </Show>
+
+      <Show when={m().repos}>
+        {(repos) => (
+          <section class="q-section" data-quiet="repos">
+            <div class="q-section-head">
+              <h2>{repos().title}</h2>
+              <span class="q-mono q-muted">{repos().items.length}</span>
+            </div>
+            <For each={repos().items}>{(repo) => <QuietRepoRow repo={repo} />}</For>
           </section>
         )}
       </Show>

@@ -43,6 +43,29 @@ const call = (id: string, command: string, over: Record<string, unknown> = {}) =
 })
 
 describe("evaluate", () => {
+  test("nothing may write the approvals of linked repos and of the judge, by a file tool or by a command", async () => {
+    const { engine, home } = setup()
+    const molly = path.join(home, ".molly")
+    mkdirSync(path.join(molly, "links"), { recursive: true })
+    mkdirSync(path.join(molly, "judge"), { recursive: true })
+    for (const file of ["links/trust.json", "links/groups.json", "judge/trust.json", "links/new.json"]) {
+      const edit = evaluation({ action: "edit", resources: [path.join(molly, file)] })
+      await engine.evaluate(edit)
+      expect(`${file}: ${edit.effect}`).toBe(`${file}: deny`)
+      // Not for being outside the worktree: all of MOLLY_HOME is the harness's own, refused as credentials.
+      expect(edit.message).toContain("holds credentials")
+    }
+    engine.toolBefore(call("c9", `echo '{}' > ${path.join(molly, "links/trust.json")}`))
+    const shell = evaluation({ action: "shell", resources: [`echo '{}' > ${path.join(molly, "links/trust.json")}`], source: { type: "tool", id: "c9", messageID: "m" } })
+    await engine.evaluate(shell)
+    expect(shell.effect).toBe("deny")
+    engine.toolBefore(call("c10", `echo '{}' > ${path.join(molly, "links/groups.json")}`))
+    const groups = evaluation({ action: "shell", resources: [`echo '{}' > ${path.join(molly, "links/groups.json")}`], source: { type: "tool", id: "c10", messageID: "m" } })
+    await engine.evaluate(groups)
+    expect(groups.effect).toBe("deny")
+    expect(groups.message).toContain("holds credentials")
+  })
+
   test("denies rm -rf outside the worktree and logs the reason", async () => {
     const { engine, decisions } = setup()
     engine.toolBefore(call("c1", "rm -rf /Users/someone"))

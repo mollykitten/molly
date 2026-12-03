@@ -216,6 +216,8 @@ const layer = Layer.effect(
         resources: input.resources,
         metadata: input.metadata,
         source: row(input.source),
+        call: input.source?.type === "tool" ? input.source.id : undefined,
+        scoped: PermissionPolicy.scopedRules(effective, input.action),
         effect,
       })
       const unattended = yield* Unattended
