@@ -748,6 +748,7 @@ export const dict = {
   "quiet.models.from.global": "Your config",
   "quiet.models.from.project": "Project config",
   "quiet.models.from.default": "Default",
+  "quiet.models.from.elsewhere": "Another config source",
   "quiet.models.from.inherited": "Inherited",
   "quiet.models.from.none": "None",
   "quiet.models.from.agentFile": "An agent file overrides it",

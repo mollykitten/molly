@@ -145,7 +145,6 @@ export const Plugin = define({
         scope === "day" ? ledger.totals.day(now) : scope === "month" ? ledger.totals.month(now) : null
 
       const profiles = ProfileConfig.describe(directory)
-      warnings.push(...profiles.warnings.filter((warning) => !warning.includes("not approved")))
 
       return {
         directory,

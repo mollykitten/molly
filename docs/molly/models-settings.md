@@ -17,6 +17,7 @@ The billing words are the server's. "Runs on your Claude subscription" appears n
 ## Rules the page keeps
 
 - **A project can only lower a cap.** The page refuses a project cap above yours before it asks, and the server refuses it again (`invalid`). "Yours" is the user's routing file lowered by `MOLLY_CAP_SESSION|DAY|MONTH`, so the environment counts as the user's. Raising your own cap later never touches the project's file; the cap in force stays the lower of the two.
+- **This writes a project file.** `routing-and-spend.md` first said the settings side would never write `.molly/routing.json`; the task for this page asks for a project's caps to be editable, so it writes `caps` there and nothing else, and only at or below the user's cap. That doc is amended to say so.
 - **The project cannot widen anything else.** A repository cannot choose slot models (the slot file is the user's only), cannot set `auto`, `allow` or `warnAt`. The page writes only `caps` into a project's routing file.
 - **No approval button.** A project's profile file that is not approved (or changed since) shows its state and the command to type, `/profiles trust <code>`, in a box. The contract has no method that writes a trust store, and a test checks that.
 - **Files are edited as text.** Roles and routing are patched with `jsonc-parser`, so comments, formatting and every other key survive; clearing removes the key and the containers it leaves empty. A file that does not parse, is not a regular file, or is over 64 KB is refused whole, and the message says nothing was written. Writes go through a temporary file and a rename, behind a semaphore.
@@ -25,6 +26,13 @@ The billing words are the server's. "Runs on your Claude subscription" appears n
 ## New behavior in the Team plugin
 
 Slots had no storage: `TeamModels.defaults` was a constant. `$MOLLY_HOME/team/slots.json` (`{ "fast": "claude-agent/haiku" }`, read by `TeamSlots` on every spawn and every Team read) now sits before the defaults. It is used only while that model is available, like a default, so a provider that went away costs a role nothing, and the advisor stays unavailable rather than inheriting when neither the choice nor a default is connected. `agents.<role>.model` still wins over a slot. See `team.md`.
+
+## Known limits
+
+- The session cap shows no current usage: a session is counted while it runs, and the page is not tied to one (day and month show the ledger).
+- The cheap model's line does not say whether a per-kind route (`routes.*`), a kind switched off, or the same-provider rule changes where a title goes; it shows the cheap model only. See `routing-and-spend.md`.
+- A role whose model comes from an agent file or another config source reads "Another config source".
+- The profile list is a projection built into `molly.models` from the same `ProfileConfig.describe` the `molly.profiles` RPC uses, so the app needs no dependency on `plugin-team`.
 
 ## Not on this page
 

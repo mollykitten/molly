@@ -36,7 +36,7 @@ try {
     await prepare(page, { theme })
     await page.goto(`${base}/?id=${story}&globals=theme:${theme}`)
     await page.waitForSelector("[data-quiet='root']", { timeout: 20_000 })
-    await page.waitForSelector(".qs-page", { timeout: 20_000 })
+    await page.waitForSelector(process.env.WAIT ?? ".qs-page", { timeout: 20_000 })
     await page.evaluate(() => document.fonts.ready)
 
     const height = await page.evaluate(() => {

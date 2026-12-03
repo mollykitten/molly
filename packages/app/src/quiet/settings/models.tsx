@@ -438,8 +438,12 @@ function RoleRow(props: {
   const from = () => {
     const item = line()
 
-    if (item.source === "config")
+    if (item.source === "config") {
+      // A model no config file of the two names comes from an agent file or another config source.
+      if (item.layer === null) return t("quiet.models.from.elsewhere")
+
       return t(item.layer === "project" ? "quiet.models.from.project" : "quiet.models.from.global")
+    }
 
     return t(`quiet.models.from.${item.source}`)
   }

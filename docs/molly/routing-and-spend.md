@@ -112,7 +112,7 @@ Transcript rows are messages the model can read. An escalation row is written at
 
 ## Data for the settings screen (`molly.routing` RPC)
 
-`state({ sessionID })` returns what the settings branch can bind to without reading files itself: `configured`, `rules[]` (kind, model, `active`/`off`/`unset`), `escalation` (model, counts, `auto`, the session's streak and the latest offer's state), `caps[]` (scope, cap, limit, spent, ratio, level), `header`, `backgroundToday`, `decisions[]` and `warnings[]`. `changed({ sessionID })` is published when any of it changes. Writing the config is the settings branch's job: it should write `$MOLLY_HOME/routing/settings.json` and never `.molly/routing.json`.
+`state({ sessionID })` returns what the settings branch can bind to without reading files itself: `configured`, `rules[]` (kind, model, `active`/`off`/`unset`), `escalation` (model, counts, `auto`, the session's streak and the latest offer's state), `caps[]` (scope, cap, limit, spent, ratio, level), `header`, `backgroundToday`, `decisions[]` and `warnings[]`. `changed({ sessionID })` is published when any of it changes. Writing the config is the settings branch's job. Settings → Models (`models-settings.md`) writes `$MOLLY_HOME/routing/settings.json`, and one thing in `<project>/.molly/routing.json`: a project's own `caps`, which it may only set at or below the user's cap (the server refuses a higher amount). It never writes any other key of a project's routing file.
 
 ## Checked in the packaged app
 
