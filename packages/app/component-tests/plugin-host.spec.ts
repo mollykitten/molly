@@ -1742,7 +1742,6 @@ test(
 
       await until(() => host.status("acme") === "active")
       const names = host.options().map((option: { name: string }) => option.name)
-      const index = names.indexOf("Midnight")
       host.select("acme:midnight")
       await until(() => root.dataset.theme === "acme:midnight")
 
@@ -1760,12 +1759,12 @@ test(
       const restored = host.selected()
       host.unmount()
 
-      return { neighbors: names.slice(index - 1, index + 2), withdrawn, restored }
+      return { names, withdrawn, restored }
     }, fixture)
 
     expect(result).toEqual({
-      // Alphabetical among the app's themes, not appended after them.
-      neighbors: ["Mercury", "Midnight", "Modus"],
+      // Alphabetical among the app's themes (molly bundles OpenCode and Quiet), not appended after them.
+      names: ["Midnight", "OpenCode", "Quiet"],
       withdrawn: { listed: false, selected: "oc-2", stored: "acme:midnight" },
       restored: "acme:midnight",
     })
@@ -1888,7 +1887,11 @@ test("a theme preview survives a system light/dark flip and a plugin theme arriv
   })
 })
 
-test("a selected plugin theme that never returns shows the default theme once plugins settle", async ({ page }) => {
+// FIXME(molly): `startingThemeId` (ui/src/theme/machine.ts) starts on a stored theme only while it is a bundled one, so a
+// stored plugin theme is already replaced by the default before the plugin list arrives, and the cached colors this test
+// expects to stay on screen are dropped. Quiet's Settings also has no theme picker to choose a plugin theme with. Restore
+// the test if plugin themes come back, delete it if they never do.
+test.fixme("a selected plugin theme that never returns shows the default theme once plugins settle", async ({ page }) => {
   const result = await page.evaluate(async (fixture) => {
     const { mountThemes, until } = await import(fixture)
     const root = document.documentElement

@@ -26,16 +26,15 @@ const command = built
 
 const workers = Number(process.env.PLAYWRIGHT_WORKERS ?? (process.env.CI ? 5 : 0)) || undefined
 
-const touchScroll = /mobile-timeline-scroll\.spec\.ts/
-
 export default defineConfig({
   testDir: "./e2e",
   // Each has its own config and script: test:service-worker and test:stability.
   testIgnore: ["service-worker/**", "stability/**"],
   outputDir: "./e2e/test-results",
-  timeout: 60_000,
+  // CI keeps these defaults. A hurried local run can shorten them (PLAYWRIGHT_TIMEOUT, PLAYWRIGHT_EXPECT_TIMEOUT).
+  timeout: Number(process.env.PLAYWRIGHT_TIMEOUT) || 60_000,
   expect: {
-    timeout: 10_000,
+    timeout: Number(process.env.PLAYWRIGHT_EXPECT_TIMEOUT) || 10_000,
   },
   fullyParallel: process.env.PLAYWRIGHT_FULLY_PARALLEL === "1",
   forbidOnly: !!process.env.CI,
@@ -58,28 +57,18 @@ export default defineConfig({
   use: {
     baseURL,
     trace: "on-first-retry",
+    // PLAYWRIGHT_CHANNEL=chrome runs the machine's Chrome instead of the downloaded Chromium.
+    channel: process.env.PLAYWRIGHT_CHANNEL || undefined,
     screenshot: "only-on-failure",
     // CI retries failures, so the retry records the video; local runs have no retries.
     video: process.env.CI ? "on-first-retry" : "retain-on-failure",
     // The PWA worker precaches the whole build in every test; e2e/service-worker covers it.
     serviceWorkers: "block",
   },
-  // The touch-scroll project exists only for scheduling: in the chromium project, mobile-timeline-scroll
-  // is one long serial group that ends up running alone on a single worker. Projects queue in
-  // declaration order, so this one runs the file's tests after every chromium group, spread across all
-  // workers. `--project chromium`, UI mode and the VS Code extension's default first-project selection
-  // therefore skip the file.
   projects: [
     {
       name: "chromium",
       use: { ...devices["Desktop Chrome"] },
-      grepInvert: touchScroll,
-    },
-    {
-      name: "chromium-touch-scroll",
-      use: { ...devices["Desktop Chrome"] },
-      grep: touchScroll,
-      fullyParallel: true,
     },
   ],
 })

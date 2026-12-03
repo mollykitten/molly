@@ -19,7 +19,8 @@ html:root {
     border-radius: 14px;
     border: 1px solid var(--v2-quiet-line, var(--v2-border-border-base));
     background: var(--v2-quiet-soft, var(--v2-background-bg-layer-01));
-    overflow: hidden;
+    /* `clip`, not `hidden`: a card that scrolls its content would stop the file headers inside it from sticking. */
+    overflow: clip;
   }
 
   /* The composer of a working session: radius 18, panel fill, hairline border, no shadow. */

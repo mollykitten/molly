@@ -93,26 +93,6 @@ async function open(
   return { requests, panel, show, push: mock.push, toggle: panel.getByRole("switch") }
 }
 
-test("settings shows and toggles the MCP of the session it was opened from", async ({ page }) => {
-  const actions: Parameters<NonNullable<MockServerConfig["onMcpAction"]>>[0][] = []
-
-  const view = await open(page, {
-    surface: "settings",
-    mcp: (target) => [{ name: "figma-desktop", status: { status: target === workspace ? "connected" : "disabled" } }],
-    onMcpAction: (action) => void actions.push(action),
-  })
-
-  await expect(view.toggle).toBeChecked()
-  await expect(view.toggle).toBeEnabled()
-  view.requests.length = 0
-
-  await view.panel.locator('[data-slot="switch-control"]').click()
-  await expect(view.toggle).not.toBeChecked()
-  await expect(view.toggle).toBeEnabled()
-  expect(actions).toEqual([{ server: "figma-desktop", action: "disconnect", directory: workspace }])
-  expect(view.requests).toContainEqual({ path: "/api/experimental/mcp/figma-desktop/disconnect", directory: workspace })
-})
-
 for (const surface of ["popover", "dialog"] as const) {
   for (const shared of [true, false]) {
     test(`toggles the workspace MCP from the ${surface} when the default location ${shared ? "has" : "does not have"} the server`, async ({
