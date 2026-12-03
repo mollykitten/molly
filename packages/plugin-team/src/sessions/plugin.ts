@@ -223,7 +223,7 @@ export default Plugin.define({
         let branch: string | undefined
         if (input.spec.worktree) {
           const made = yield* SubsessionWorktree.create(
-            { create: (value) => ctx.worktree.create(value as never) as never },
+            { create: (value) => ctx.worktree.create(value as never) as never, git: SubsessionWorktree.runGit },
             { projectID: parent.projectID, from: parent.location.directory, name },
           ).pipe(Effect.mapError((error) => failure(`Could not create a worktree: ${String(error)}`)))
           directory = made.directory
@@ -365,7 +365,7 @@ export default Plugin.define({
                 if (mode === "own_initiative") {
                   const proposal = yield* propose(parent.id, spec)
                   return {
-                    output: { sessionID: undefined, status: "proposed" },
+                    output: { status: "proposed" },
                     content: `Proposed the session "${proposal.name || proposal.title}" to the user as a card. Nothing has started: it starts only if they click. Carry on with your own work, and do not wait for it.`,
                   }
                 }
@@ -373,7 +373,7 @@ export default Plugin.define({
                   const accepted = yield* offer(parent.id, spec)
                   if (!accepted)
                     return {
-                      output: { sessionID: undefined, status: "declined" },
+                      output: { status: "declined" },
                       content: "The user chose to do this here instead of in a new session. Carry on with the work in this session.",
                     }
                 }
@@ -499,8 +499,9 @@ export default Plugin.define({
         const own = SubsessionLink.read(session)
         if (!own) return
         const parent = yield* ctx.session.get({ sessionID: own.parentID as Session.ID })
-        // Every window's server sees every session's events; the one that runs the parent's folder answers for it.
-        if (parent.location.directory !== ctx.location.directory) return
+        // A session's events are seen by the instance of its own folder (a worktree is a folder of its own): that one
+        // answers for it, and where the bus is shared, the others leave it alone.
+        if (session.location.directory !== ctx.location.directory) return
         const messages = yield* ctx.session.context({ sessionID: session.id })
         const pr = SubsessionNotes.pullRequestIn(messages as never)
         let current = own
