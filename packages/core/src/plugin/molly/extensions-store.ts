@@ -275,26 +275,47 @@ export function gatedDocuments(entries: readonly Entry[], context: GateContext):
   )
 }
 
-// --- the RPC is the user's ----------------------------------------------------------------------------------------
+// --- the page's writes are the user's ----------------------------------------------------------------------------
 
 /**
- * Whether a shell request (or the `opencode://` fetch of a Code Mode script, asked as one) would call this page's RPC:
- * its path, or `opencode api rpc.call` with its id. Read with quoting, `%xx` escapes and a trailing slash undone, in any
- * order of flags. The page's writes (add a server, approve a project, switch things off) are the user's, so the way to
- * them through the API is closed to every agent.
+ * A shell request (or the `opencode://` fetch of a Code Mode script, asked as one) as plain text to look in: with `%xx`
+ * escapes undone, and with quotes, backslashes and line continuations taken out, so a name split across quotes
+ * (`'molly.ext''ensions'`) is read as the name. Lower case.
  */
-export function reachesRpc(resource: string): boolean {
+function spellings(resource: string): string[] {
   const texts = [resource]
   try {
     texts.push(decodeURIComponent(resource))
   } catch {}
 
-  return texts.some((text) => {
-    const plain = text.replace(/\\\r?\n/g, " ").replace(/["'`\\]/g, " ").toLowerCase()
+  return texts.map((text) => text.replace(/\\\r?\n/g, "").replace(/["'`\\]/g, "").toLowerCase())
+}
 
-    return (
+/**
+ * Whether a request would call this page's RPC: its path, or `opencode api rpc.call` with its id. Adding an MCP server
+ * through it starts any command at once and keeps it across restarts, and approving a project's servers is what lets a
+ * repository run its own, so the way to it through the API is closed to every agent.
+ *
+ * This is the first line only: it reads the text of the command, so a name put together by the shell (a variable, a
+ * `$(…)`, an encoded string) gets past it. The structural fix is an agent that cannot reach the server's API at all.
+ */
+export function reachesRpc(resource: string): boolean {
+  return spellings(resource).some(
+    (plain) =>
       /\/api\/rpc\/molly\.extensions(?:[/\s?#]|$)/.test(plain) ||
-      (/\bopencode\b/.test(plain) && /\brpc\.call\b/.test(plain) && /molly\.extensions/.test(plain))
-    )
-  })
+      (/\bopencode\b/.test(plain) && /\brpc\.call\b/.test(plain) && /molly\.extensions/.test(plain)),
+  )
+}
+
+/**
+ * Whether a request would change the MCP servers of the running server through the API (`PUT` or `DELETE
+ * /api/experimental/mcp/<name>`, `…/connect`, `…/disconnect`, or `opencode api mcp.add|remove|connect|disconnect`). Adding
+ * one starts any command without anyone approving it. The same first line as `reachesRpc`, with the same limit.
+ */
+export function reachesMcpApi(resource: string): boolean {
+  return spellings(resource).some(
+    (plain) =>
+      /\/api\/experimental\/mcp(?:[/\s?#]|$)/.test(plain) ||
+      (/\bopencode\b/.test(plain) && /\b(?:experimental\.)?mcp\.(?:add|remove|connect|disconnect)\b/.test(plain)),
+  )
 }

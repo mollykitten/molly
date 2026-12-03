@@ -56,7 +56,14 @@ export const Plugin = define({
     const writing = Semaphore.makeUnsafe(1)
 
     const projectRoot = location.project.directory as string
-    const { gate, isProject, approvalKey } = yield* registerMcp(ctx.event.subscribe({ types: ["config.updated"] }))
+    const gateContext: ExtensionsStore.GateContext = {
+      directory: location.directory,
+      globalConfig: global.config,
+      canonical: location.project.canonical,
+    }
+    const gate = (entries: readonly Entry[]) => ExtensionsStore.projectGate(entries, gateContext)
+    const isProject = (document: Document) => ExtensionsStore.isProjectDocument(document.path, gateContext.directory, gateContext.globalConfig)
+    const approvalKey = () => ExtensionsStore.approvalKey(gateContext.canonical)
 
     // Skills switched off are not in the registry. The ones taken out are kept, so the page can list them to switch back on.
     const taken = new Map<string, Skill.Info>()
@@ -361,16 +368,6 @@ export const registerMcp = Effect.fn("MollyExtensions.registerMcp")(function* (
 ) {
   const config = yield* Config.Service
   const mcp = yield* Mcp.Service
-  const location = yield* Location.Service
-  const global = yield* Global.Service
-  const context: ExtensionsStore.GateContext = {
-    directory: location.directory,
-    globalConfig: global.config,
-    canonical: location.project.canonical,
-  }
-  const isProject = (document: Document) => ExtensionsStore.isProjectDocument(document.path, context.directory, context.globalConfig)
-  const approvalKey = () => ExtensionsStore.approvalKey(context.canonical)
-
   // The same way the MCP config plugin keeps its entries: refreshed on every config update, then the set is rebuilt. A
   // transform runs synchronously, so it cannot read them itself. Only the timeout defaults come from here.
   const loaded = { entries: [] as Entry[] }
@@ -388,8 +385,6 @@ export const registerMcp = Effect.fn("MollyExtensions.registerMcp")(function* (
   )
   loaded.entries = yield* config.entries()
 
-  const gate = (entries: readonly Entry[]) => ExtensionsStore.projectGate(entries, context)
-
   yield* mcp.transform((editor) => {
     const timeout = ExtensionsStore.timeoutDefaults(loaded.entries)
     const merged = (config: McpSchema.ServerConfig) => ({ ...config, timeout: { ...timeout, ...config.timeout } })
@@ -401,6 +396,18 @@ export const registerMcp = Effect.fn("MollyExtensions.registerMcp")(function* (
     // The switch on the page, for any server.
     for (const name of store.off) editor.update(name, (server) => void (server.disabled = true))
   })
+})
 
-  return { gate, isProject, approvalKey }
+export const MCP_PLUGIN_ID = "molly.mcp"
+
+/**
+ * `registerMcp` as a plugin of its own. It is registered right after the MCP config plugin and before the codemode defaults
+ * and the policy plugin, so a server added on the page is governed by them like a configured one (a name the policy denies
+ * stays denied, and the codemode defaults apply).
+ */
+export const McpPlugin = define({
+  id: MCP_PLUGIN_ID,
+  effect: Effect.fn(function* (ctx) {
+    yield* registerMcp(ctx.event.subscribe({ types: ["config.updated"] }))
+  }),
 })

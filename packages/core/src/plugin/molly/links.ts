@@ -275,7 +275,7 @@ export const Plugin = define({
         }
         // Settings > Extensions is the user's too: adding an MCP server starts any command at once and keeps it across
         // restarts, and approving a project's servers is what lets a repository run its own.
-        if (event.action === "shell" && event.resources.some(ExtensionsStore.reachesRpc)) {
+        if (event.action === "shell" && event.resources.some((resource) => ExtensionsStore.reachesRpc(resource) || ExtensionsStore.reachesMcpApi(resource))) {
           event.effect = "deny"
           event.message = "Extensions (MCP servers, plugins, skills) are changed by the user, from Settings, not through the API by an agent."
           return

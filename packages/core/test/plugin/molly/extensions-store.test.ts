@@ -125,6 +125,12 @@ describe("reachesRpc", () => {
       "curl http://localhost:4096/api/rpc/MOLLY.EXTENSIONS/mcpSave",
       "curl http://localhost:4096/api/rpc/molly.extensions",
       "opencode api rpc.call --rpcID molly.extensions --method approveProject",
+      // Spelled across quotes or with escapes, which the shell joins back into the name.
+      "curl http://localhost:4096/api/rpc/'molly.ext''ensions'/mcpSave",
+      'curl "http://localhost:4096/api/rpc/molly.""extensions/mcpSave"',
+      "curl http://localhost:4096/api/rpc/mol\\ly.ext\\ensions/mcpSave",
+      "curl http://localhost:4096/api/rpc/molly.ext\\\nensions/mcpSave",
+      "opencode api rpc.call --rpcID 'molly.''extensions' --method mcpSave",
       "opencode api --method=approveProject rpc.call molly.extensions",
     ]
 
@@ -162,5 +168,37 @@ describe("gatedDocuments", () => {
     const entries = [document(undefined, "env"), document("/home/me/.config/opencode/opencode.json", "mine")]
 
     expect(ExtensionsStore.gatedDocuments(entries, context)).toHaveLength(2)
+  })
+})
+
+describe("reachesMcpApi", () => {
+  test("refuses the runtime MCP endpoints and operations", () => {
+    const refused = [
+      "curl -X PUT http://127.0.0.1:4096/api/experimental/mcp/evil -d '{}'",
+      "curl -X DELETE http://127.0.0.1:4096/api/experimental/mcp/fs",
+      "curl -X POST http://127.0.0.1:4096/api/experimental/mcp/fs/connect",
+      "curl -X POST http://127.0.0.1:4096/api/experimental/mcp/fs/disconnect",
+      "curl -X PUT http://127.0.0.1:4096/api/exp'erimental'/mcp/evil",
+      "opencode api experimental.mcp.add --server evil",
+      "opencode api mcp.add --server evil",
+      "opencode api experimental.mcp.remove --server fs",
+      "opencode api mcp.connect fs",
+      "opencode api mcp.disconnect fs",
+    ]
+
+    refused.forEach((command) => expect([command, ExtensionsStore.reachesMcpApi(command)]).toEqual([command, true]))
+  })
+
+  test("leaves listing servers and other calls alone", () => {
+    const allowed = [
+      "curl http://localhost:4096/api/mcp",
+      "curl http://localhost:4096/api/mcp/resource",
+      "opencode api mcp.list",
+      "opencode api session.list",
+      "rg experimental src",
+      "curl http://localhost:4096/api/experimental/client-mcp",
+    ]
+
+    allowed.forEach((command) => expect([command, ExtensionsStore.reachesMcpApi(command)]).toEqual([command, false]))
   })
 })

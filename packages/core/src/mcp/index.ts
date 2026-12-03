@@ -51,6 +51,7 @@ import type { McpError } from "./errors.js"
 import { McpPool } from "./pool.js"
 import { McpResilience } from "./resilience.js"
 import { McpTarget } from "./target.js"
+import { MollyBrand } from "../plugin/molly/brand.js"
 
 export const ServerName = Schema.String.pipe(Schema.brand("MCP.ServerName"))
 export type ServerName = typeof ServerName.Type
@@ -1339,6 +1340,10 @@ export const layer = (options?: Options) =>
             )
         }),
         add: Effect.fn("MCP.add")(function* (server, config) {
+          // molly: a runtime add seeds the set ahead of every transform, so it would start any command without the project
+          // gate (`ConfigMcpPlugin`) or the user ever seeing it. Servers are added by the user in Settings > Extensions.
+          if (MollyBrand.active())
+            return yield* Effect.die(new Error("Adding an MCP server is done by the user, in Settings > Extensions."))
           const name = ServerName.make(server)
           overrides.set(name, config)
           yield* state.reload()

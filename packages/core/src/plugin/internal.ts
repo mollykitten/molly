@@ -222,6 +222,9 @@ const pre = [
   ToolInputRepairPlugin.Plugin,
   ConfigObservers.worktree,
   ConfigMcpPlugin.Plugin,
+  // molly: the servers added on the Extensions page, right after the config ones: the codemode defaults and the policy plugin
+  // that follow govern them too.
+  MollyExtensionsPlugin.McpPlugin,
   McpCodeModeDefaultsPlugin.Plugin,
   WellKnownPlugin.Plugin,
   VcsGitPlugin.Plugin,
@@ -336,9 +339,23 @@ export const guarded: ReadonlySet<string> = new Set([
   OpencodePlugin.id,
   ConfigPolicyPlugin.Plugin.id,
   SandboxPlugin.id,
-  // molly: the page that approves a project's MCP servers and holds the user's switches; a repository cannot remove it.
+  // molly: the plugins that hold a gate a repository's config must not be able to lift: the page that approves a project's
+  // MCP servers and its servers, the links plugin (it closes the slash-command and RPC ways in for agents and keeps
+  // `$MOLLY_HOME` out of an agent's writes), the independent review of finished work, the model profile approvals, the
+  // Safety and Models settings, and the spend caps.
   MollyExtensionsPlugin.Plugin.id,
+  MollyExtensionsPlugin.McpPlugin.id,
+  LinksPlugin.Plugin.id,
+  JudgePlugin.Plugin.id,
+  MollyProfilesPlugin.Plugin.id,
+  MollyProfilesPlugin.Repair.id,
+  MollySettingsPlugin.Plugin.id,
+  MollyModelsPlugin.Plugin.id,
+  RoutingPlugin.Plugin.id,
 ])
+
+/** The built-in plugins in the order they register: `pre`, then `post`. A transform runs in this order. */
+export const order: readonly string[] = [...pre, ...post].map((plugin) => plugin.id)
 
 export const list = Effect.fn("PluginInternal.list")(function* () {
   // Capture only services; activation supplies the child Scope and batching context.

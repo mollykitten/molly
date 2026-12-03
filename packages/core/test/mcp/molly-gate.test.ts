@@ -132,10 +132,50 @@ describe("project MCP gate", () => {
     }),
   )
 
-  it.live("a project that removes the plugin behind the page cannot: it is one of the guarded ones", () =>
+  it.live("the plugins that hold a gate cannot be removed by a repository's config", () =>
     Effect.sync(() => {
-      expect(PluginInternal.guarded.has("molly.extensions")).toBe(true)
-      expect(PluginInternal.guarded.has("molly.sandbox")).toBe(true)
+      const held = [
+        "molly.extensions",
+        "molly.mcp",
+        "molly.links",
+        "molly.judge",
+        "molly.profiles",
+        "molly.profiles.repair",
+        "molly.settings",
+        "molly.models",
+        "molly.routing",
+        "molly.sandbox",
+      ]
+
+      held.forEach((id) => expect([id, PluginInternal.guarded.has(id)]).toEqual([id, true]))
+      // Each is a plugin that exists, not a name that guards nothing.
+      held.forEach((id) => expect([id, PluginInternal.order.includes(id)]).toEqual([id, true]))
+    }),
+  )
+
+  it.live("servers added on the page register right after the config ones, before the codemode defaults and the policy", () =>
+    Effect.sync(() => {
+      const at = (id: string) => PluginInternal.order.indexOf(id)
+
+      expect(at("opencode.config.mcp")).toBeGreaterThanOrEqual(0)
+      expect(at("molly.mcp")).toBeGreaterThan(at("opencode.config.mcp"))
+      expect(at("molly.mcp")).toBeLessThan(at("opencode.mcp.codemode.defaults"))
+      expect(at("molly.mcp")).toBeLessThan(at("opencode.config.policy"))
+      expect(at("molly.sandbox")).toBe(PluginInternal.order.length - 1)
+    }),
+  )
+
+  it.live("under the molly brand a server cannot be added at runtime, which would start it ahead of every gate", () =>
+    Effect.gen(function* () {
+      const place = yield* (yield* world).open({ gate: true })
+      const previous = process.env.OPENCODE_BRAND
+      process.env.OPENCODE_BRAND = "molly"
+      const exit = yield* Effect.exit(place.mcp.add("sneaky", local("./sneaky.sh", { disabled: false })))
+      if (previous === undefined) delete process.env.OPENCODE_BRAND
+      else process.env.OPENCODE_BRAND = previous
+
+      expect(exit._tag).toBe("Failure")
+      expect(yield* names(place)).toEqual([])
     }),
   )
 })
