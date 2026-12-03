@@ -124,7 +124,7 @@ variant has had no live run yet.
 The cache write is the whole first request: Claude Code's own prompt, Molly's text, the instructions and the `opencode`
 MCP tool list. It is paid once per chat and then read from the cache, but it is large, so expect a short chat on the
 subscription to use more of the plan than the visible text suggests. With the overlay it is smaller than in that run by
-about 7k tokens.
+about 7k tokens (estimated from the file sizes, not measured).
 
 Not run: the packaged desktop app and a screenshot of the session view. A live run needs the user's approval each time,
 because it spends subscription usage.
