@@ -234,7 +234,7 @@ export const dict = {
   "provider.connect.breadcrumb.root": "Connect",
   "provider.connect.breadcrumb.label": "Connect steps",
   "provider.connect.methods.description": "Choose how to connect {{provider}}.",
-  "provider.connect.opencode.name": "OpenCode",
+  "provider.connect.opencode.name": "OpenCode Zen",
   "provider.connect.opencode.freeName": "OpenCode Zen · free, runs on opencode.ai",
   "provider.connect.console.retry": "Try again",
   "provider.connect.console.start.title": "Connect OpenCode",
@@ -244,7 +244,7 @@ export const dict = {
   "provider.connect.console.start.apiKey": "Use an API key instead",
   "provider.connect.console.serviceKeyDescription":
     "Paste an API key from OpenCode Console. Works with Go and pay-as-you-go.",
-  "provider.connect.console.key.label": "OpenCode API key",
+  "provider.connect.console.key.label": "OpenCode Zen API key",
   "provider.connect.console.key.console": "Open Console",
   "provider.connect.console.key.signIn": "Sign in instead",
   "provider.connect.console.instructions": "Confirm this code in your browser.",

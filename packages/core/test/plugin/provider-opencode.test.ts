@@ -164,6 +164,18 @@ describe("OpencodePlugin", () => {
     }),
   )
 
+  it.effect("molly offers Zen with an API key only: no Console sign-in, and the name says Zen", () =>
+    withEnv({ OPENCODE_BRAND: "molly" }, () =>
+      Effect.gen(function* () {
+        yield* addPlugin()
+        const integrations = yield* Integration.Service
+        const integration = yield* integrations.get(Integration.ID.make("opencode"))
+        expect(integration?.name).toBe("OpenCode Zen")
+        expect(integration?.methods).toEqual([{ type: "key", label: "API key (service account)" }])
+      }),
+    ),
+  )
+
   it.live("uses a canonical custom server throughout device authorization", () =>
     Effect.acquireUseRelease(
       Effect.sync(() => {
@@ -2312,6 +2324,35 @@ describe("OpencodePlugin", () => {
       }),
     ),
   )
+
+  // A Zen API key saved from the dialog must not turn into a Console connection under Molly: no config, instructions
+  // or skills from opencode.ai, which would reach the agent's prompts. The run without the brand is the control.
+  for (const brand of [undefined, "molly"])
+    it.effect(
+      `a saved API key makes ${brand === "molly" ? "no" : "the usual"} Console requests, OPENCODE_BRAND=${brand}`,
+      () =>
+        withEnv({ OPENCODE_API_KEY: undefined, OPENCODE_BRAND: brand }, () =>
+          Effect.gen(function* () {
+            const requests: string[] = []
+            const recording = HttpClient.make((request) => {
+              requests.push(new URL(request.url).pathname)
+              return Effect.succeed(HttpClientResponse.fromWeb(request, new Response(null, { status: 404 })))
+            })
+            const credentials = yield* Credential.Service
+            const catalog = yield* Provider.Service
+            yield* catalog.transform((catalog) => {
+              catalog.update(Provider.ID.opencode, () => {})
+            })
+            yield* credentials.create({
+              integrationID: Integration.ID.make("opencode"),
+              value: Credential.Key.make({ type: "key", key: "secret" }),
+            })
+            yield* addPlugin().pipe(Effect.provideService(HttpClient.HttpClient, recording))
+            expect(requests.some((path) => path.endsWith("/api/v2/config"))).toBe(brand !== "molly")
+            if (brand === "molly") expect(requests).toEqual([])
+          }),
+        ),
+    )
 
   it.effect("uses configured provider env vars as credentials", () =>
     withEnv({ OPENCODE_API_KEY: undefined, CUSTOM_OPENCODE_API_KEY: "secret" }, () =>

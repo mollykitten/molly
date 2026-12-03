@@ -100,6 +100,8 @@ test("the packaged server gets its own directory name and leaves the user's XDG 
 
   expect(env.OPENCODE_DIR_NAME).toBe("molly")
   expect(env.OPENCODE_DISABLE_AUTOUPDATE).toBe("1")
+  expect(env.OPENCODE_DISABLE_FREE_MODELS).toBe("1")
+  expect(env.OPENCODE_BRAND).toBe("molly")
   expect(Object.keys(env).filter((key) => key.startsWith("XDG_"))).toEqual([])
 })
 

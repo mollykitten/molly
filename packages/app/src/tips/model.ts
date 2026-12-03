@@ -1,11 +1,9 @@
-import { createMediaQuery } from "@solid-primitives/media"
 import { showToast, toaster } from "@opencode/ui/toast"
 import { Schema } from "effect"
 import { createEffect, createMemo, createSignal, onCleanup } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import { Persistence } from "@/runtime/persistence/schema"
 import { Persist, persisted } from "@/runtime/persistence/storage"
-import { usePlatform } from "@/runtime/platform/platform"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { useGlobal } from "@/runtime/server/runtime"
 import { FIRST_TIP_DELAY_MS, selectTip, TIP_INTERVAL_MS, type Tip } from "./queue"
@@ -24,8 +22,6 @@ export function createTipToasts() {
   const global = useGlobal()
   const servers = useServers()
   const language = useLanguage()
-  const platform = usePlatform()
-  const touch = createMediaQuery("(hover: none)")
 
   const server = createMemo(() => {
     const conn = servers.visible.find(servers.current) ?? servers.visible[0]
@@ -35,14 +31,8 @@ export function createTipToasts() {
 
   const location = () => server()?.data.location
   const [awake, setAwake] = createSignal(false)
-  const [hexInstalled, setHexInstalled] = createSignal<boolean>()
 
-  const startup = setTimeout(() => {
-    setAwake(true)
-
-    if (!platform.checkAppExists) return setHexInstalled(false)
-    void platform.checkAppExists("hex").then(setHexInstalled, () => setHexInstalled(false))
-  }, STARTUP_DELAY)
+  const startup = setTimeout(() => setAwake(true), STARTUP_DELAY)
 
   onCleanup(() => clearTimeout(startup))
   createEffect(() => {
@@ -56,35 +46,9 @@ export function createTipToasts() {
       .catch(() => undefined)
   })
 
-  const tips: Tip[] = [
-    {
-      id: "browse",
-      title: "tips.browse.title",
-      description: "tips.browse.description",
-      when: () =>
-        !location()
-          ?.mcp.server.list()
-          ?.some((item) => item.name === "browse"),
-      action: {
-        label: "tips.browse.install",
-        run: () => platform.openExternal(
-            "https://chromewebstore.google.com/detail/mfnicocicmmlkpjnaffgihfjhdgjkdjg?utm_source=opencode-desktop&utm_campaign=tip-browse",
-          ),
-      },
-    },
-    {
-      id: "hex",
-      title: "tips.hex.title",
-      description: "tips.hex.description",
-      when: () => !touch() && hexInstalled() === false,
-      action: {
-        label: "tips.hex.install",
-        // anoma.ly/hex 404s with a query string; the trailing slash is required.
-        run: () =>
-          platform.openExternal("https://anoma.ly/hex/?utm_source=opencode-desktop&utm_campaign=tip-hex"),
-      },
-    },
-  ]
+  // molly: no tips for now. Upstream's two linked to the Chrome Web Store and anoma.ly with `utm_source=opencode-desktop`
+  // marks; neither is about Molly. A tip about a Molly feature goes here, with an `action` only if it stays local.
+  const tips: Tip[] = []
 
   const [history, setHistory, , loaded] = persisted({ ...Persist.global("tips.queue"), sync: true }, History, {
     current: "",

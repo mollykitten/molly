@@ -9,6 +9,7 @@ import { Push } from "@opencode/schema/push"
 import { Session } from "@opencode/schema/session"
 import { SessionEvent } from "@opencode/schema/session-event"
 import { LayerNode } from "@opencode/util/effect/layer-node"
+import { withEnv } from "./fixture/env"
 import { testEffect } from "./lib/effect"
 import { waitUntil } from "./lib/eventually"
 
@@ -124,6 +125,33 @@ describe("PushList", () => {
       expect(Exit.isFailure(past)).toBe(true)
       expect((yield* list.info()).devices).toEqual([])
     }),
+  )
+
+  it.effect("molly allows no upstream relay, so no phone can register by default", () =>
+    withEnv({ OPENCODE_BRAND: "molly" }, () =>
+      Effect.gen(function* () {
+        const list = yield* PushList.Service
+        for (const relay of PushList.relays) {
+          const exit = yield* list
+            .register(id, { ...input(phoneKey()), callbackURL: `${relay}/v2/notify/x` })
+            .pipe(Effect.exit)
+          expect(Exit.isFailure(exit)).toBe(true)
+        }
+        expect(yield* list.hasDevices()).toBe(false)
+      }),
+    ),
+  )
+
+  added.effect("molly still accepts a relay its owner added", () =>
+    withEnv({ OPENCODE_BRAND: "molly" }, () =>
+      Effect.gen(function* () {
+        const list = yield* PushList.Service
+        yield* list.register(id, { ...input(phoneKey()), callbackURL: "https://relay.example.com/v2/notify/x" })
+        expect(yield* list.hasDevices()).toBe(true)
+        const upstream = yield* list.register(id, input(phoneKey())).pipe(Effect.exit)
+        expect(Exit.isFailure(upstream)).toBe(true)
+      }),
+    ),
   )
 
   added.effect("accepts https callback URLs on relays the server's owner added", () =>

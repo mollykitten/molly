@@ -1,6 +1,7 @@
 export * as ServiceRegistration from "./service-registration"
 
 import { Service, type Info } from "@opencode/client/effect/service"
+import { envFingerprint } from "@opencode/client/service-env"
 import path from "node:path"
 import { Effect, FileSystem, Schedule, Schema } from "effect"
 import { HttpServer } from "effect/http"
@@ -23,7 +24,8 @@ export const register = Effect.fnUntraced(function* (options: {
   yield* fs.makeDirectory(path.dirname(options.file), { recursive: true })
   const info = {
     id: options.id,
-    version: OPENCODE_VERSION,
+    // molly: the privacy settings this process runs with, so the app can tell a stale service from a current one.
+    version: OPENCODE_VERSION + envFingerprint(process.env),
     url: HttpServer.formatAddress(options.address),
     pid: process.pid,
     password: options.password,

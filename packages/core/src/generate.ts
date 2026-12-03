@@ -28,6 +28,7 @@ import { ModelGate } from "./model-gate.js"
 import { ModelResolver } from "./model-resolver.js"
 import { Model } from "./model.js"
 import { ModelRetry } from "./model-retry.js"
+import { MollyBrand } from "./plugin/molly/brand.js"
 import { SessionUsage } from "./session/usage.js"
 
 export interface TextInput {
@@ -162,7 +163,8 @@ export const layer = Layer.effect(
             model: resolved.model,
             prompt: input.prompt,
             // Gateways require session attribution even for a stateless call; no Session is stored.
-            http: { headers: { "x-opencode-session": SessionID.create() } },
+            // molly: only OpenCode's own gateway wants it.
+            http: { headers: MollyBrand.generateHeaders(resolved.ref.providerID, SessionID.create()) },
           }),
         )
         .pipe(

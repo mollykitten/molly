@@ -114,7 +114,7 @@ const oauth = (app: App.Info) =>
                   headers: {
                     Accept: "application/json",
                     Authorization: `Bearer ${access}`,
-                    "User-Agent": App.useragent(app),
+                    "User-Agent": App.upstreamUseragent(app),
                     "X-GitHub-Api-Version": userApiVersion,
                   },
                 }).pipe(
@@ -212,7 +212,7 @@ export const GithubCopilotPlugin = define({
                           HttpClientRequest.setHeaders({
                             Accept: "application/json",
                             Authorization: `Bearer ${current.refresh}`,
-                            "User-Agent": App.useragent(ctx.app),
+                            "User-Agent": App.upstreamUseragent(ctx.app),
                             "X-GitHub-Api-Version": userApiVersion,
                           }),
                         ),
@@ -239,7 +239,7 @@ export const GithubCopilotPlugin = define({
                   ? CopilotModels.load(http, url, {
                       ...headers,
                       Authorization: `Bearer ${current.refresh}`,
-                      "User-Agent": App.useragent(ctx.app),
+                      "User-Agent": App.upstreamUseragent(ctx.app),
                       "X-GitHub-Api-Version": apiVersion,
                     })
                   : Effect.fail(new Error("GitHub Copilot connection has no OAuth credential")),
@@ -336,7 +336,7 @@ export const GithubCopilotPlugin = define({
             HttpClientRequest.setHeaders({
               ...headers,
               Authorization: `Bearer ${loaded.token}`,
-              "User-Agent": App.useragent(ctx.app),
+              "User-Agent": App.upstreamUseragent(ctx.app),
               "X-GitHub-Api-Version": apiVersion,
             }),
             HttpClientRequest.bodyJsonUnsafe({
@@ -486,7 +486,7 @@ function headers(app: App.Info) {
   return {
     Accept: "application/json",
     "Content-Type": "application/json",
-    "User-Agent": App.useragent(app),
+    "User-Agent": App.upstreamUseragent(app),
   }
 }
 
@@ -539,7 +539,7 @@ export function utilityTitle(
         headers: {
           Authorization: `Bearer ${input.token}`,
           "Content-Type": "application/json",
-          "User-Agent": App.useragent(input.app),
+          "User-Agent": App.upstreamUseragent(input.app),
           "X-GitHub-Api-Version": apiVersion,
           "Openai-Intent": "conversation-edits",
           "X-Interaction-Type": "agent-session-name-generation",
@@ -573,7 +573,7 @@ function applyHeaders(headers: Headers, token: string | undefined, app: App.Info
     headers.delete("x-api-key")
     headers.set("Authorization", `Bearer ${token}`)
   }
-  headers.set("User-Agent", App.useragent(app))
+  headers.set("User-Agent", App.upstreamUseragent(app))
   headers.set("Openai-Intent", "conversation-edits")
   headers.set("X-GitHub-Api-Version", apiVersion)
   // The step may already have declared itself agent-initiated (subagent, title, compaction);

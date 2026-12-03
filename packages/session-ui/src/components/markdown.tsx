@@ -631,6 +631,10 @@ function wrapTables(root: HTMLDivElement) {
 
 const publicFaviconHost = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/
 
+// molly: external links keep their local globe mark and never ask a favicon service. The request told Google the host of
+// every link in every rendered message, plus the user's IP. Flip this to bring the remote favicons back.
+const remoteFavicons = false
+
 const privateFaviconSuffix = /\.(?:alt|example|internal|invalid|local|localhost|onion|test|ts\.net)$/
 
 function markExternalLinkFavicons(root: HTMLDivElement) {
@@ -649,6 +653,7 @@ function markExternalLinkFavicons(root: HTMLDivElement) {
 
     if (host === "github.com") favicon.dataset.github = ""
     else if (
+      remoteFavicons &&
       publicFaviconHost.test(host) &&
       !privateFaviconSuffix.test(host) &&
       host !== "home.arpa" &&

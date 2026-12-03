@@ -7,6 +7,7 @@ import { SessionEvent } from "@opencode/schema/session-event"
 import { makeGlobalNode } from "@opencode/util/effect/app-node"
 import { Bus } from "../bus.js"
 import { KV } from "../kv.js"
+import { MollyBrand } from "../plugin/molly/brand.js"
 import { PushCrypto } from "./crypto.js"
 
 export interface Stored extends Schema.Schema.Type<typeof Stored> {}
@@ -127,7 +128,9 @@ const make = (options?: Options) =>
     const bus = yield* Bus.Service
     const lock = Semaphore.makeUnsafe(1)
     // Compared as origins, so an entry written with a trailing slash still matches.
-    const allowed = [...relays, ...(options?.relays ?? []).flatMap((relay) => URL.parse(relay)?.origin ?? [])]
+    const extra = (options?.relays ?? []).flatMap((relay) => URL.parse(relay)?.origin ?? [])
+    // molly: the default relays belong to upstream, so Molly allows only relays its owner added. Read per call, like the brand.
+    const allowed = () => [...(MollyBrand.active() ? [] : relays), ...extra]
 
     const changed = bus.publish(Push.Event.Updated, {}, { global: true }).pipe(Effect.asVoid)
 
@@ -180,7 +183,7 @@ const make = (options?: Options) =>
 
     const register = Effect.fn("PushList.register")(function* (id: Push.DeviceID, input: Push.Register) {
       const now = yield* Clock.currentTimeMillis
-      if (!validURL(input.callbackURL, allowed))
+      if (!validURL(input.callbackURL, allowed()))
         return yield* new InvalidError({ reason: "callbackURL must be a /v2/notify/ URL on a notification relay" })
       if (input.expiresAt <= now) return yield* new InvalidError({ reason: "expiresAt must be in the future" })
 

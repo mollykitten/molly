@@ -114,7 +114,7 @@ The "load error" that the UI session saw (a plugin loaded by path from a compile
 
 ## First run
 
-A fresh Molly has no providers, no credentials and no user config: it does not read anything from OpenCode (that import is a later step). The start screen offers the hosted free models (`Big Pickle`, marked Free) and the line "Connect to 75+ providers".
+A fresh Molly has no providers, no credentials and no user config: it does not read anything from OpenCode (that import is a later step). It has no free hosted models either (see "Privacy"): the start screen offers "Connect to 75+ providers", and nothing is sent anywhere until you connect one.
 
 To add **OpenRouter**:
 
@@ -125,6 +125,18 @@ To add **OpenRouter**:
 Prefer this to `OPENROUTER_API_KEY` in the environment: a key in the server's environment is readable by sandboxed commands (see the first note of sandbox.md), and the app logs a warning for it.
 
 Where things live afterwards: user config `~/.config/molly/opencode.json` (same format as OpenCode's), sandbox settings and decisions `~/.molly/sandbox/`, data `~/.local/share/molly`.
+
+## Privacy
+
+What the packaged Molly sends, by default. Row ids are those of "Outbound to upstream" in [ui-cleanup.md](ui-cleanup.md). Use this text, shortened, for the release notes.
+
+- **Your prompts and files** go only to the model provider you connect with your own key or your installed Claude Code, and nowhere else. Molly has no free hosted models and no account of its own; OpenCode Zen is available only with your own API key (B1). The OpenCode Console sign-in is switched off (B2, B3, B4).
+- **What a provider sees about Molly:** `User-Agent: molly/<version>`; for OpenRouter and the other providers that ask for attribution, `HTTP-Referer: https://kitten.software/molly` and `X-Title: Molly`. No project identifier (the hash of your repository's origin remote is never sent). Session identifiers go in headers only to OpenCode Zen and Fireworks (its prompt cache); providers with prompt caching by request field still get the session's cache key in the body, as before (A4).
+- **Model catalog:** Molly asks `models.opencode.ai` for the list of models and prices at start and every five minutes. It sees your IP address, the version, and that the request comes from Molly (A1). The list is bundled too, so it keeps working without the request.
+- **Not sent:** no Google favicon requests for links in messages (A3); no changelog request after an update, Molly's notes ship inside the app (A2); no tips with tracking links (B7); no phone push relay (B13); no update check, Molly updates by being installed again (B9). No telemetry, analytics or crash upload.
+- **Hidden for now:** adding an SSH machine and WSL setup, because they would install the upstream CLI on the other machine (B10, B11); "Pair device" and remote access, which used a third-party tunnel and an app Molly does not have (B21).
+- **What you start yourself still reaches the outside:** web fetch and search tools, MCP servers, `npm` plugins and formatters your config names (B14–B20). ChatGPT, xAI and Google AI plan sign-ins still identify themselves as OpenCode, because those providers check it.
+- GitHub Copilot keeps the upstream client identity (its sign-in depends on it). A background service left running by an older build is replaced on the first start, so the new settings always apply.
 
 ## Release flags
 

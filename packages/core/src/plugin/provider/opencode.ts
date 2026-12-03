@@ -31,6 +31,7 @@ import { SkillDiscovery } from "../../skill/discovery.js"
 import { WebSearch } from "../../websearch.js"
 import { OpencodeArtifacts } from "./opencode-artifacts.js"
 import { OpencodeWatches } from "./opencode-watches.js"
+import { MollyBrand } from "../molly/brand.js"
 import { ProviderRefresh } from "./refresh.js"
 
 const clientID = "opencode-cli"
@@ -231,6 +232,9 @@ export const OpencodePlugin = define<
         reported = undefined
         return { remote: undefined, connection, organization: undefined }
       }
+      // molly: a Zen API key is not a Console workspace. Without this the key would fetch the Console's config,
+      // instructions and skills (they reach the agent's prompts) and open its artifact publishing, polling every 5 minutes.
+      if (MollyBrand.active()) return { remote: undefined, connection, organization: undefined }
       const status = (status: IntegrationConnection.Status | undefined) => {
         reported = status
         return ctx.integration.connection.status({ integrationID: "opencode", connection, status })
@@ -464,9 +468,12 @@ export const OpencodePlugin = define<
 
     yield* ctx.integration.transform((editor) => {
       editor.update("opencode", (integration) => {
-        integration.name = "OpenCode"
+        // molly: with no sign-in this is Zen with the user's own key, and says so.
+        integration.name = MollyBrand.active() ? "OpenCode Zen" : "OpenCode"
       })
-      editor.method.update(oauth(http))
+      // molly: no Console device sign-in. It sends the user's access token, workspace and org to opencode.ai, polls
+      // it, and writes its config, instructions and skills into the agent's prompts. The API key method below stays.
+      if (!MollyBrand.active()) editor.method.update(oauth(http))
       editor.method.update({ integrationID: "opencode", method: { type: "key", label: "API key (service account)" } })
     })
 

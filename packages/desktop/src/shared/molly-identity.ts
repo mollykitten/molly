@@ -57,6 +57,11 @@ export function mollyServiceEnv() {
     OPENCODE_DIR_NAME: MOLLY_IDENTITY.directoryName,
     // The bundled CLI would check upstream's release feed. Molly updates by being rebuilt.
     OPENCODE_DISABLE_AUTOUPDATE: "1",
+    // No free models and no public key: without this the server switches the `opencode` provider on with
+    // `apiKey: "public"` and sends prompts to opencode.ai's Zen. A user can still connect Zen with their own key.
+    OPENCODE_DISABLE_FREE_MODELS: "1",
+    // Tells the server to identify itself to model providers as Molly (user agent, referer, session headers).
+    OPENCODE_BRAND: "molly",
   } as const
 }
 
