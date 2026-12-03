@@ -110,7 +110,9 @@ bun run test      # verified: 99 pass, 0 fail
 bun typecheck     # verified: no type errors
 ```
 
-Other packages follow the same pattern (`packages/core`, `packages/server` have their own `test` and `typecheck`; not run yet). Full lint plus typecheck from the root is `bun run check`, and GUI package changes also need `bun run lint:changed`.
+Other packages follow the same pattern (`packages/core`, `packages/server` have their own `test` and `typecheck`).
+
+In `packages/core` always use `bun run test` (it runs `script/test.ts`), never a bare `bun test`. The script gives the tests an isolated home and sets `MOLLY_FLAG_DEFAULTS=0` and `MOLLY_JUDGE=off`, because upstream's tests assume release flag defaults and no judge calls. A bare `bun test` fails 30 tests (28 in `session-runner`, one each in `plugin/internal-flag` and `plugin/team`) that pass under the script. With `bun 1.4.4`: `bun run test` in `packages/core` is 8598 pass, 0 fail; `packages/gui-plugins` (`bun run test`) has one known failure on macOS 27 that also fails on upstream: `src/browser/electron-crash.test.ts` expects Electron's `render-process-gone` reason `crashed` for `forcefullyCrashRenderer()` and gets `killed`. Full lint plus typecheck from the root is `bun run check`, and GUI package changes also need `bun run lint:changed`.
 
 ### Pre-push hook
 

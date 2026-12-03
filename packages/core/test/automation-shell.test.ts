@@ -47,7 +47,9 @@ it.live("approves the fixed command once and records a failed exit without wakin
       Bun.write(path.join(directory, "opencode.json"), JSON.stringify({ permission: { shell: "ask" } })),
     )
     const sessions = yield* Session.Service
-    const session = yield* sessions.create({ location: { directory } })
+    // molly's default agent is `molly`, not `build` (docs/molly/release.md, "Default agent"). The invocation below names
+    // upstream's default, so run the session as that agent: an automation is only accepted from its session's own agent.
+    const session = yield* sessions.create({ location: { directory }, agent: Agent.defaultID })
     const instances = yield* Instance.Service
     const automations = yield* Automation.Service
     const invocation = Permission.invocation({
@@ -275,7 +277,8 @@ it.live("rejects a shell action that changes to a denied external directory", ()
       ),
     )
     const sessions = yield* Session.Service
-    const session = yield* sessions.create({ location: { directory } })
+    // See the first test: the invocation names `build`, so the session has to run it (molly's default is `molly`).
+    const session = yield* sessions.create({ location: { directory }, agent: Agent.defaultID })
     const automations = yield* Automation.Service
     const error = yield* automations
       .create(
