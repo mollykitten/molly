@@ -38,6 +38,7 @@ import { FileWrite } from "../file-write.js"
 import { Flag } from "../flag.js"
 import { Formatter } from "../formatter.js"
 import { Generate } from "../generate.js"
+import { ModelGate } from "../model-gate.js"
 import { Form } from "../form.js"
 import { FileSystem } from "../filesystem.js"
 import { LocationWatcherPolicy } from "../filesystem/location-watcher-policy.js"
@@ -121,6 +122,7 @@ import { LinksPlugin } from "./molly/links.js"
 import { BoardPlugin } from "./molly/board.js"
 import { JudgePlugin } from "./molly/judge.js"
 import { MollySettingsPlugin } from "./molly/settings.js"
+import { RoutingPlugin } from "./molly/routing.js"
 import { ModelsDevPlugin } from "./models-dev.js"
 import { McpCodeModeDefaultsPlugin } from "./mcp-codemode-defaults.js"
 import { ProviderPlugins } from "./provider.js"
@@ -159,6 +161,7 @@ const nodes = [
   Flag.node,
   Formatter.node,
   Generate.node,
+  ModelGate.node,
   LocationWatcherPolicy.node,
   FileSystem.node,
   FSUtil.node,
@@ -232,6 +235,8 @@ const pre = [
   MollySettingsPlugin.Plugin,
   // molly: the kanban's ideas and the automation inbox, behind the `molly.board` RPC.
   BoardPlugin.Plugin,
+  // molly: model routing by request kind, escalation the user accepts, and spend caps.
+  RoutingPlugin.Plugin,
   FlagsLogPlugin.Plugin,
   SkillPlugin.Plugin,
   VcsHgPlugin.Plugin,

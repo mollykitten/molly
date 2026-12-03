@@ -26,6 +26,31 @@ describe("approvalRequest", () => {
     })
   })
 
+  test("the routing actions are the escalation and spend-cap cards, built from their metadata", () => {
+    expect(
+      approvalRequest(
+        {
+          action: "molly.routing.escalate",
+          resources: ["anthropic/opus"],
+          metadata: { routing: { type: "escalate", model: "anthropic/opus", from: "openrouter/flash", why: "The checks sent this work back 2 times in a row." } },
+        },
+        fallback,
+      ),
+    ).toEqual({
+      type: "escalate",
+      model: "anthropic/opus",
+      from: "openrouter/flash",
+      reason: "The checks sent this work back 2 times in a row.",
+      source: "routing",
+    })
+    expect(
+      approvalRequest(
+        { action: "molly.routing.cap", resources: ["session"], metadata: { routing: { type: "cap", scope: "session", text: "$2.03 of $2" } } },
+        fallback,
+      ),
+    ).toMatchObject({ type: "spend-cap", scope: "session", text: "$2.03 of $2 this session", source: "routing · session" })
+  })
+
   test("anything else is a plain permission", () => {
     expect(approvalRequest({ action: "edit", resources: ["a.ts"] }, fallback)).toEqual({
       type: "permission",

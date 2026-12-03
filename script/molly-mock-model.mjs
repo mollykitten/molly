@@ -1,0 +1,49 @@
+#!/usr/bin/env node
+// A scripted model for checking molly in a real app without spending money. It speaks the OpenAI chat-completions
+// protocol on 127.0.0.1 and answers every request with a short fixed text and a fixed token count, so a turn costs
+// exactly what the model's price in the config says.
+//
+//   node script/molly-mock-model.mjs [port] [prompt-tokens]
+//
+// Point a provider at it in the config of the fake home:
+//   { "providers": { "mock": { "package": "@opencode/ai/providers/openai/chat",
+//       "settings": { "baseURL": "http://127.0.0.1:4011/v1", "apiKey": "x" }, "models": { "auto": { "cost": { ... } } } } } }
+//
+// A title request (the prompt asks for "only the title") is answered with a handful of tokens, so titles do not move the
+// numbers a cap test counts. Every request is logged to stdout as one line: the model and the first words of the prompt.
+import http from "node:http"
+
+const port = Number(process.argv[2] ?? 4011)
+const promptTokens = Number(process.argv[3] ?? 1000)
+
+const chunk = (model, delta, extra = {}) =>
+  `data: ${JSON.stringify({ id: "mock", object: "chat.completion.chunk", created: 0, model, choices: [{ index: 0, delta, finish_reason: null }], ...extra })}\n\n`
+
+http
+  .createServer((request, response) => {
+    if (request.method !== "POST" || !request.url?.endsWith("/chat/completions")) {
+      response.writeHead(404).end()
+      return
+    }
+    const body = []
+    request.on("data", (part) => body.push(part))
+    request.on("end", () => {
+      const payload = JSON.parse(Buffer.concat(body).toString("utf8") || "{}")
+      const text = JSON.stringify(payload.messages?.at(-1) ?? "")
+      const title = text.includes("Reply with only the title")
+      console.log(`${new Date().toISOString()} ${payload.model} ${title ? "[title]" : ""} ${text.slice(0, 90)}`)
+      const reply = title ? "Cap check" : "Done. (scripted reply)"
+      const tokens = title ? 10 : promptTokens
+      response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" })
+      response.write(chunk(payload.model, { role: "assistant", content: "" }))
+      response.write(chunk(payload.model, { content: reply }))
+      response.write(
+        `data: ${JSON.stringify({ id: "mock", object: "chat.completion.chunk", created: 0, model: payload.model, choices: [{ index: 0, delta: {}, finish_reason: "stop" }] })}\n\n`,
+      )
+      response.write(
+        `data: ${JSON.stringify({ id: "mock", object: "chat.completion.chunk", created: 0, model: payload.model, choices: [], usage: { prompt_tokens: tokens, completion_tokens: 1, total_tokens: tokens + 1 } })}\n\n`,
+      )
+      response.end("data: [DONE]\n\n")
+    })
+  })
+  .listen(port, "127.0.0.1", () => console.log(`mock model on http://127.0.0.1:${port}/v1 (${promptTokens} prompt tokens per turn)`))

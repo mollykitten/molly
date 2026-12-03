@@ -66,6 +66,30 @@ export function quietApproval(input: {
     }
   }
 
+  if (card.type === "escalate") {
+    return {
+      title: t("ui.approval.kind.escalate", { model: card.model }),
+      meta: card.source,
+      command: `${card.from}  →  ${card.model}`,
+      hint: card.reason,
+      primary: { label: t("ui.approval.action.switch"), onSelect: () => input.decide("once") },
+      deny: { label: t("ui.approval.action.keep", { model: card.from }), onSelect: () => input.decide("reject") },
+    }
+  }
+
+  // A spend cap stops by default: raising it is the user's call every time, so Stop is the filled answer.
+  if (card.type === "spend-cap") {
+    return {
+      title: t("ui.approval.kind.spendCap"),
+      meta: card.source,
+      command: card.text,
+      hint: card.reason,
+      primary: { label: t("ui.approval.action.raiseOnce"), onSelect: () => input.decide("once") },
+      deny: { label: t("ui.approval.action.stop"), onSelect: () => input.decide("reject") },
+      risky: true,
+    }
+  }
+
   if (card.type === "risky") {
     return {
       title: t("ui.approval.kind.risky"),

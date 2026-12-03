@@ -17,6 +17,11 @@ export function links(env: Record<string, string | undefined> = process.env): st
   return path.join(dir(env), "links")
 }
 
+/** The routing rules, spend ledger and caps live here. */
+export function routing(env: Record<string, string | undefined> = process.env): string {
+  return path.join(dir(env), "routing")
+}
+
 /** The judge's settings and the profiles the user has approved live here. */
 export function judge(env: Record<string, string | undefined> = process.env): string {
   return path.join(dir(env), "judge")
