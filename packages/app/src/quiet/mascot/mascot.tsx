@@ -3,8 +3,11 @@ import { observeReducedMotion, prefersReducedMotion } from "@opencode/ui/motion"
 import { flicker, mascotGlyphs, mascotText } from "./mask"
 import "./mascot.css"
 
-/** Molly, the sitting cat: a silhouette of characters that flicker. Still under reduced motion. */
-export function QuietMascot(props: { accent?: string }) {
+/**
+ * Molly, the sitting cat: a silhouette of characters that flicker. Still under reduced motion, and `still` keeps her
+ * calm for screens that carry bad news.
+ */
+export function QuietMascot(props: { accent?: string; still?: boolean }) {
   const glyphs = mascotGlyphs()
   const [text, setText] = createSignal(mascotText(glyphs))
 
@@ -15,7 +18,7 @@ export function QuietMascot(props: { accent?: string }) {
       clearInterval(timer)
       timer = undefined
 
-      if (prefersReducedMotion()) return
+      if (props.still || prefersReducedMotion()) return
 
       timer = setInterval(() => {
         if (document.hidden) return

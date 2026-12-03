@@ -1,27 +1,15 @@
-import { TextField } from "@opencode/ui/text-field"
-import type { captureException } from "@sentry/solid"
-import { Logo } from "@opencode/ui/logo"
-import { Button } from "@opencode/ui/button"
-import { Component, createEffect, createSignal, on, onCleanup, onMount, Show, untrack } from "solid-js"
+import { Component, createEffect, createSignal, on, onCleanup, Show, untrack } from "solid-js"
 import { Predicate } from "effect"
-import { Updater } from "@opencode/plugin/gui/updater"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useLanguage } from "@/runtime/i18n/language"
-import { createIpcClients } from "@/runtime/plugin/ipc"
-import { Icon } from "@opencode/ui/icon"
+import { writeClipboard } from "@/quiet/notice/clipboard"
+import { QuietNotice, QuietNoticeScreen } from "@/quiet/notice/notice"
+import { crashReport } from "@/quiet/notice/report"
 import { errorDescriptionKey, errorStatus } from "./description"
 import {
   INITIAL_ERROR_PAGE_STATE,
-  isUpdaterBusy,
   selectActionError,
-  selectCanReport,
-  selectCheckingUpdates,
-  selectCheckUpdatesDisabled,
   selectExportDisabled,
-  selectInstallUpdateDisabled,
-  selectReportDisabled,
-  selectReported,
-  selectUpdateVersion,
   transitionErrorPage,
   type ErrorPageEffect,
   type ErrorPageEvent,
@@ -265,23 +253,24 @@ function formatError(cause: unknown, t: Translator): string {
 
 interface ErrorPageProps {
   error: unknown
+  /** Inside the Quiet shell's page rather than in place of the whole window. */
+  inline?: boolean
 }
 
+/**
+ * The crash screen: one sentence on what happened, Restart, and a report the user can copy (tokens, keys and the
+ * home folder removed, see `quiet/notice/report.ts`). The crash is recorded in the main-process log either way.
+ */
 export const ErrorPage: Component<ErrorPageProps> = (props) => {
   const platform = usePlatform()
   const language = useLanguage()
   const formattedError = () => formatError(props.error, language.t)
   const status = () => errorStatus(props.error)
   const [pageState, setPageState] = createSignal(INITIAL_ERROR_PAGE_STATE)
-  let capture: typeof captureException | undefined
+  const [copied, setCopied] = createSignal<"idle" | "copied" | "failed">("idle")
   // The crash record in flight, which Export Logs waits for instead of recording the crash twice.
   let recording: Promise<boolean> | undefined
   const timers = new Set<ReturnType<typeof setTimeout>>()
-
-  // A crash can take the plugin root down with the app, so the page reaches the updater's
-  // main-process Ipc over the bridge itself.
-  const ipcs = createIpcClients(platform.plugins)
-  const updater = () => ipcs.typed(Updater)
 
   const dispatch = (event: ErrorPageEvent) => {
     const previous = untrack(pageState)
@@ -292,8 +281,6 @@ export const ErrorPage: Component<ErrorPageProps> = (props) => {
   }
 
   function run(effect: ErrorPageEffect) {
-    if (effect.type === "sentry.capture") return capture?.(props.error)
-
     if (effect.type === "fatal.record") {
       const attempt = effect.attempt
       void record(attempt)
@@ -302,38 +289,19 @@ export const ErrorPage: Component<ErrorPageProps> = (props) => {
       return
     }
 
-    const attempt = effect.attempt
+    // Molly has no updater and sends no reports to a service, so the page never asks for these.
+    if (effect.type !== "logs.export") return
 
-    // Each action resolves to its error message, or undefined when it succeeded.
-    const settle = (work: Promise<string | undefined>) =>
-      void work.then(
-        (error) =>
-          dispatch(
-            error === undefined ? { type: "action.succeeded", attempt } : { type: "action.failed", attempt, error },
-          ),
+    const attempt = effect.attempt
+    const recorded = effect.recordFirst ? (recording ?? record(effect.fatalAttempt)) : Promise.resolve(true)
+
+    // A crash that cannot be recorded still leaves the logs to export; the native save dialog has no time limit.
+    void within(recorded, effect.recordTimeoutMs)
+      .then(() => platform.exportDebugLogs?.())
+      .then(
+        () => dispatch({ type: "action.succeeded", attempt }),
         (cause) => dispatch({ type: "action.failed", attempt, error: formatError(cause, language.t) }),
       )
-
-    if (effect.type === "logs.export") {
-      const recorded = effect.recordFirst ? (recording ?? record(effect.fatalAttempt)) : Promise.resolve(true)
-
-      // A crash that cannot be recorded still leaves the logs to export; the native save dialog has no time limit.
-      return settle(
-        within(recorded, effect.recordTimeoutMs)
-          .then(() => platform.exportDebugLogs?.())
-          .then(() => undefined),
-      )
-    }
-
-    later(effect.timeoutMs, () =>
-      dispatch({ type: "action.timed-out", attempt, error: language.t("common.requestFailed") }),
-    )
-
-    if (effect.type === "updater.install") return settle(Promise.try(() => updater()?.install()).then(() => undefined))
-
-    settle(
-      Promise.try(() => updater()?.check()).then((state) => (state?.status === "error" ? state.message : undefined)),
-    )
   }
 
   function record(attempt: number) {
@@ -382,134 +350,77 @@ export const ErrorPage: Component<ErrorPageProps> = (props) => {
     ),
   )
 
-  onMount(() => {
-    void import("@sentry/solid")
-      .then(({ captureException, isEnabled }) => {
-        const enabled = isEnabled()
-
-        if (enabled) capture = captureException
-        dispatch({ type: "sentry.loaded", enabled })
-      })
-      .catch(() => undefined)
-  })
-
   onCleanup(() => {
-    ipcs.dispose()
     timers.forEach(clearTimeout)
     dispatch({ type: "disposed" })
   })
 
+  const report = () =>
+    crashReport({
+      error: formattedError(),
+      version: platform.version,
+      platform: platform.platform,
+      os: platform.os,
+      address: location.href,
+      status: status(),
+    })
+
+  const copy = async () => {
+    const written = await writeClipboard(report())
+
+    setCopied(written ? "copied" : "failed")
+    later(2000, () => setCopied("idle"))
+  }
+
+  const startup = () => errorDescriptionKey(props.error) === "error.page.description.localServerStartup"
+
+  const title = () => language.t(startup() ? "quiet.error.startup.title" : "quiet.error.title")
+
+  const body = () => {
+    if (startup()) return language.t("quiet.error.startup.body")
+    const code = status()
+
+    return code ? language.t("quiet.error.status.body", { status: code }) : language.t("quiet.error.body")
+  }
+
+  const copyLabels = { idle: "quiet.error.copy", copied: "quiet.error.copied", failed: "quiet.error.copyFailed" } as const
+
+  const copyLabel = () => language.t(copyLabels[copied()])
+
+  const notice = () => (
+      <QuietNotice
+        state="crash"
+        title={title()}
+        body={body()}
+        actions={[
+          {
+            label: language.t(platform.platform === "web" ? "quiet.error.reload" : "quiet.error.restart"),
+            kind: "primary",
+            onSelect: () => void platform.restart(),
+          },
+          { label: copyLabel(), onSelect: () => void copy() },
+          ...(platform.platform === "desktop" && platform.exportDebugLogs
+            ? [
+                {
+                  label: language.t("quiet.error.exportLogs"),
+                  kind: "text" as const,
+                  disabled: selectExportDisabled(pageState()),
+                  onSelect: () => dispatch({ type: "export.clicked", available: !!platform.exportDebugLogs }),
+                },
+              ]
+            : []),
+        ]}
+        footnote={
+          selectActionError(pageState()) ??
+          (platform.version ? language.t("quiet.error.version", { version: platform.version }) : undefined)
+        }
+        details={{ label: language.t("quiet.error.details"), note: language.t("quiet.error.redacted"), text: report() }}
+      />
+  )
+
   return (
-    <div
-      class="relative flex-1 h-full w-full min-h-0 min-w-0 overflow-y-auto flex flex-col items-center justify-start sm:justify-center p-4 sm:p-8 font-sans"
-      data-tauri-drag-region
-    >
-      <div class="w-full max-w-3xl flex flex-col items-center justify-center gap-6 sm:gap-8 my-auto">
-        <Logo class="w-48 sm:w-58.5 opacity-12 shrink-0" />
-        <div class="flex flex-col items-center gap-2 text-center">
-          <h1 class="text-lg font-medium text-text-strong">
-            {language.t(status() ? "error.page.title.status" : "error.page.title")}
-          </h1>
-          <p class="text-sm text-text-weak">
-            {status()
-              ? language.t("error.page.description.status", { status: status()! })
-              : language.t(errorDescriptionKey(props.error))}
-          </p>
-        </div>
-        <TextField
-          value={formattedError()}
-          readOnly
-          copyable
-          multiline
-          class="max-h-96 w-full font-mono text-xs no-scrollbar"
-          label={language.t("error.page.details.label")}
-          hideLabel
-        />
-        <div class="flex flex-row items-center justify-center gap-3 flex-wrap max-w-64">
-          <Button size="large" onClick={platform.restart}>
-            {language.t(platform.platform === "web" ? "error.page.action.reload" : "error.page.action.restart")}
-          </Button>
-          <Show when={platform.platform === "desktop" && platform.exportDebugLogs}>
-            <Button
-              size="large"
-              variant="ghost"
-              disabled={selectExportDisabled(pageState())}
-              onClick={() => dispatch({ type: "export.clicked", available: !!platform.exportDebugLogs })}
-            >
-              {language.t("error.page.action.exportLogs")}
-            </Button>
-          </Show>
-          <Show when={selectCanReport(pageState())}>
-            <Button
-              size="large"
-              disabled={selectReportDisabled(pageState())}
-              onClick={() => dispatch({ type: "report.clicked" })}
-            >
-              {language.t(selectReported(pageState()) ? "error.page.action.reported" : "error.page.action.report")}
-            </Button>
-          </Show>
-          <Show when={updater()}>
-            <Show
-              when={selectUpdateVersion(updater()?.state())}
-              fallback={
-                <Button
-                  size="large"
-                  variant="ghost"
-                  onClick={() =>
-                    dispatch({
-                      type: "check.clicked",
-                      available: !!updater(),
-                      busy: isUpdaterBusy(updater()?.state()),
-                    })
-                  }
-                  disabled={selectCheckUpdatesDisabled(pageState(), updater()?.state())}
-                >
-                  {selectCheckingUpdates(pageState(), updater()?.state())
-                    ? language.t("error.page.action.checking")
-                    : language.t("error.page.action.checkUpdates")}
-                </Button>
-              }
-            >
-              {(version) => (
-                <Button
-                  size="large"
-                  disabled={selectInstallUpdateDisabled(pageState(), updater()?.state())}
-                  onClick={() =>
-                    dispatch({
-                      type: "install.clicked",
-                      available: !!updater(),
-                      busy: updater()?.state()?.status === "installing",
-                    })
-                  }
-                >
-                  {language.t("error.page.action.updateTo", { version: version() })}
-                </Button>
-              )}
-            </Show>
-          </Show>
-        </div>
-        <Show when={selectActionError(pageState())}>
-          {(message) => <p class="text-xs text-text-danger-base text-center max-w-2xl">{message()}</p>}
-        </Show>
-        <div class="flex flex-col items-center gap-2 text-xs text-center">
-          <div class="flex flex-wrap items-center justify-center gap-1">
-            {language.t("error.page.report.prefix")}
-            <button
-              type="button"
-              class="flex items-center text-text-interactive-base gap-1"
-              onClick={() => platform.openExternal("https://opencode.ai/desktop-feedback")}
-            >
-              <div>{language.t("error.page.report.discord")}</div>
-              <Icon name="discord" class="text-text-interactive-base" />
-            </button>
-          </div>
-          <Show when={platform.version}>
-            {(version) => (
-              <p class="text-xs text-text-weak">{language.t("error.page.version", { version: version() })}</p>
-            )}
-          </Show>
-        </div>
-      </div>
-    </div>
+    <Show when={props.inline} fallback={<QuietNoticeScreen>{notice()}</QuietNoticeScreen>}>
+      {notice()}
+    </Show>
   )
 }

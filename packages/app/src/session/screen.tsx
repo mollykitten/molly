@@ -105,7 +105,8 @@ function SessionScreenContent(props: {
 
   const messagesReady = timeline.ready
 
-  const sideVisible = createMemo(() => isDesktop() && screen.side.open())
+  // molly: the inspector also opens in a narrow window, where the Quiet shell lays it over the conversation as a sheet.
+  const sideVisible = createMemo(() => screen.side.open())
 
   // The chat keeps its open width as the far end of a close's travel.
   const chatOpenWidth = createMemo<string>((previous) => (sideVisible() ? screen.panel.width() : previous), "100%")
@@ -137,7 +138,8 @@ function SessionScreenContent(props: {
       // Dims the contents as they leave and fades them in as they arrive.
       if (sideContent) sideContent.style.opacity = panelOpacity(closed)
 
-      if (!chat) return
+      // A narrow window gives the chat the whole width: the side panel is a sheet over it.
+      if (!chat || !isDesktop()) return
       const open = chatOpenWidth()
 
       if (closed === 1) {
@@ -151,6 +153,18 @@ function SessionScreenContent(props: {
     element: () => sidePresence,
     distance: screen.side.width,
   })
+
+  // Crossing the 768px line leaves the width the other layout painted: full in a narrow window, the open width beside
+  // a settled side panel.
+  createEffect(
+    on(
+      isDesktop,
+      (desktop) => {
+        if (chat) chat.style.width = desktop && sideVisible() ? chatOpenWidth() : "100%"
+      },
+      { defer: true },
+    ),
+  )
 
   // The pinned header toggle tabs in the chat's order, so a settled open panel shows its own copy in its strip.
   const toggleInPanel = createMemo(() => sideVisible() && sideMotion.openAtRest())
@@ -263,6 +277,7 @@ function SessionScreenContent(props: {
             <div
               ref={sidePresence}
               data-slot="session-side-panel-presence"
+              data-open={sideMotion.present() ? "" : undefined}
               class={`z-0 min-w-0 h-full overflow-visible ${
                 !sideMotion.present()
                   ? // Out of the row, so a closed panel takes no space or gap.

@@ -65,3 +65,22 @@
 .q-bubble {
   overflow-wrap: anywhere;
 }
+
+/* Narrow windows: the side panel is a sheet over the conversation. The Quiet top bar's inspector button opens and closes
+ * it; the pane row (`data-pane-row`, positioned) is what it covers. */
+@media (max-width: 767px) {
+  .q-root [data-slot="session-side-panel-presence"][data-open] {
+    position: absolute;
+    inset: 0;
+    z-index: 30;
+    width: auto;
+    height: auto;
+    padding: 0;
+    background: var(--bg);
+  }
+
+  .q-root [data-slot="session-side-panel-presence"][data-open] #review-panel {
+    border-radius: 0;
+    border-inline: 0;
+  }
+}

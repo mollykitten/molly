@@ -297,21 +297,9 @@ export const dict = {
   "toast.project.reloadFailed.title": "Gagal memuat ulang {{project}}",
   "toast.migration.failed.title": "Migrasi data gagal",
 
-  "error.page.title": "Terjadi kesalahan",
   "error.page.description": "Terjadi kesalahan saat memuat aplikasi.",
   "error.page.description.localServerStartup": "Terjadi kesalahan saat memulai server lokal.",
-  "error.page.details.label": "Detail Kesalahan",
-  "error.page.action.restart": "Mulai Ulang",
-  "error.page.action.report": "Laporkan Kesalahan",
-  "error.page.action.reported": "Kesalahan Dilaporkan",
-  "error.page.action.exportLogs": "Ekspor Log",
-  "error.page.action.checking": "Memeriksa…",
-  "error.page.action.checkUpdates": "Periksa pembaruan",
-  "error.page.action.updateTo": "Perbarui ke {{version}}",
   "error.page.circular": "[Sirkular]",
-  "error.page.report.prefix": "Harap laporkan kesalahan ini ke tim OpenCode",
-  "error.page.report.discord": "di Discord",
-  "error.page.version": "Versi: {{version}}",
 
   "error.dev.rootNotFound":
     "Elemen root tidak ditemukan. Apakah Anda lupa menambahkannya ke index.html? Atau mungkin atribut id salah eja?",
@@ -373,8 +361,6 @@ export const dict = {
   "session.tab.unknown": "Sesi Tidak Dikenal",
   "session.panel.reviewAndFiles": "Tinjauan dan berkas",
   "session.error.notFound": "Sesi ini tidak dapat ditemukan",
-  "session.error.notFound.description": "Tab ini mengarah ke sesi yang sudah tidak ada di server ini.",
-  "session.error.notFound.closeTab": "Tutup Tab",
   "command.session.background": "Pindahkan ke latar belakang",
 
   "session.files.selectToOpen": "Pilih berkas untuk dibuka",
@@ -681,12 +667,7 @@ export const dict = {
   "toast.session.copyID.failed.description": "Terjadi kesalahan saat menyalin ID sesi",
   "toast.project.copyID.failed.title": "Gagal menyalin ID proyek",
   "toast.project.copyID.failed.description": "Terjadi kesalahan saat menyalin ID proyek",
-  "error.page.title.status": "Permintaan server gagal",
-  "error.page.description.status": "Server mengembalikan respons HTTP {{status}}.",
-  "error.page.action.reload": "Muat ulang",
   "session.error.incompatible": "Versi server ini tidak didukung",
-  "session.error.incompatible.description":
-    "{{server}} menjalankan OpenCode {{version}}, yang tidak kompatibel dengan aplikasi ini. Tingkatkan server ke OpenCode V2 untuk melanjutkan.",
   "dialog.server.menu.hide": "Sembunyikan dari daftar proyek",
   "dialog.server.menu.show": "Tampilkan dalam daftar proyek",
   "session.queue.count.one": "{{count}} dalam antrean",
@@ -1171,12 +1152,7 @@ export const dict = {
   "session.reference.copyTitle": "Salin Judul Sesi",
   "session.reference.copyTitle.failed": "Gagal menyalin judul sesi",
   "session.error.unreachable": "Tidak dapat menjangkau server ini",
-  "session.error.unreachable.description":
-    "{{server}} tidak merespons, sehingga sesi ini tidak dapat dimuat. Sesi akan terbuka otomatis setelah server dapat dijangkau lagi.",
   "session.error.signedOut": "Telah keluar dari server ini",
-  "session.error.signedOut.description":
-    "{{server}} tidak lagi menerima login aplikasi ini. Masuk lagi untuk melanjutkan.",
-  "session.error.signedOut.signIn": "Masuk lagi",
   "session.freeLimit.title": "Batas gratis tercapai",
   "session.freeLimit.reset":
     "Penggunaan gratis diatur ulang pada {{time}}. Hubungkan penyedia atau berlangganan Go untuk melanjutkan.",

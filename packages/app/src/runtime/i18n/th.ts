@@ -293,20 +293,8 @@ export const dict = {
 
   "toast.migration.failed.title": "การย้ายข้อมูลล้มเหลว",
 
-  "error.page.title": "เกิดข้อผิดพลาด",
   "error.page.description": "เกิดข้อผิดพลาดระหว่างการโหลดแอปพลิเคชัน",
   "error.page.description.localServerStartup": "เกิดข้อผิดพลาดขณะเริ่มเซิร์ฟเวอร์ในเครื่อง",
-  "error.page.details.label": "รายละเอียดข้อผิดพลาด",
-  "error.page.action.restart": "รีสตาร์ท",
-  "error.page.action.report": "รายงานข้อผิดพลาด",
-  "error.page.action.reported": "รายงานข้อผิดพลาดแล้ว",
-  "error.page.action.exportLogs": "ส่งออกบันทึก",
-  "error.page.action.checking": "กำลังตรวจสอบ…",
-  "error.page.action.checkUpdates": "ตรวจสอบการอัปเดต",
-  "error.page.action.updateTo": "อัปเดตเป็น {{version}}",
-  "error.page.report.prefix": "โปรดรายงานข้อผิดพลาดนี้ให้ทีม OpenCode",
-  "error.page.report.discord": "บน Discord",
-  "error.page.version": "เวอร์ชัน: {{version}}",
 
   "error.dev.rootNotFound": "ไม่พบองค์ประกอบรูท คุณลืมเพิ่มใน index.html หรือบางทีแอตทริบิวต์ id อาจสะกดผิด?",
 
@@ -359,8 +347,6 @@ export const dict = {
   "session.tab.unknown": "เซสชันที่ไม่รู้จัก",
   "session.panel.reviewAndFiles": "ตรวจสอบและไฟล์",
   "session.error.notFound": "ไม่พบเซสชันนี้",
-  "session.error.notFound.description": "แท็บนี้อ้างถึงเซสชันที่ไม่มีอยู่บนเซิร์ฟเวอร์นี้แล้ว",
-  "session.error.notFound.closeTab": "ปิดแท็บ",
   "command.session.background": "ย้ายไปทำงานเบื้องหลัง",
 
   "session.files.selectToOpen": "เลือกไฟล์เพื่อเปิด",
@@ -673,12 +659,7 @@ export const dict = {
   "toast.session.copyID.failed.description": "เกิดข้อผิดพลาดขณะคัดลอก ID เซสชัน",
   "toast.project.copyID.failed.title": "คัดลอก ID โปรเจกต์ไม่สำเร็จ",
   "toast.project.copyID.failed.description": "เกิดข้อผิดพลาดขณะคัดลอก ID โปรเจกต์",
-  "error.page.title.status": "คำขอไปยังเซิร์ฟเวอร์ล้มเหลว",
-  "error.page.description.status": "เซิร์ฟเวอร์ตอบกลับด้วย HTTP {{status}}",
-  "error.page.action.reload": "โหลดใหม่",
   "session.error.incompatible": "ไม่รองรับเซิร์ฟเวอร์เวอร์ชันนี้",
-  "session.error.incompatible.description":
-    "{{server}} กำลังใช้งาน OpenCode {{version}} ซึ่งไม่เข้ากันกับแอปนี้ โปรดอัปเกรดเซิร์ฟเวอร์เป็น OpenCode V2 เพื่อดำเนินการต่อ",
   "dialog.server.menu.hide": "ซ่อนจากรายการโปรเจกต์",
   "dialog.server.menu.show": "แสดงในรายการโปรเจกต์",
   "session.queue.count.one": "อยู่ในคิว {{count}} รายการ",
@@ -1141,12 +1122,7 @@ export const dict = {
   "session.reference.copyTitle": "คัดลอกชื่อเซสชัน",
   "session.reference.copyTitle.failed": "คัดลอกชื่อเซสชันไม่สำเร็จ",
   "session.error.unreachable": "เข้าถึงเซิร์ฟเวอร์นี้ไม่ได้",
-  "session.error.unreachable.description":
-    "{{server}} ไม่ตอบสนอง จึงโหลดเซสชันนี้ไม่ได้ เซสชันจะเปิดโดยอัตโนมัติเมื่อเข้าถึงเซิร์ฟเวอร์ได้อีกครั้ง",
   "session.error.signedOut": "ออกจากระบบเซิร์ฟเวอร์นี้แล้ว",
-  "session.error.signedOut.description":
-    "{{server}} ไม่ยอมรับการลงชื่อเข้าใช้ของแอปนี้อีกต่อไป ลงชื่อเข้าใช้อีกครั้งเพื่อดำเนินการต่อ",
-  "session.error.signedOut.signIn": "ลงชื่อเข้าใช้อีกครั้ง",
   "session.freeLimit.title": "ถึงขีดจำกัดฟรีแล้ว",
   "session.freeLimit.reset": "การใช้งานฟรีจะรีเซ็ตเวลา {{time}} เชื่อมต่อผู้ให้บริการหรือสมัคร Go เพื่อดำเนินการต่อ",
   "session.freeLimit.noReset": "เชื่อมต่อผู้ให้บริการหรือสมัคร Go เพื่อดำเนินการต่อ",

@@ -110,5 +110,12 @@ export function useProjectStart() {
     return false
   }
 
-  return { target, start }
+  // A folder the user picked elsewhere on the first-run screen (a finished clone) becomes a project.
+  const add = (directory: string) => {
+    const connection = target().connection
+
+    if (connection) void global.serverCtx(ServerConnection.key(connection))?.projects.add(directory)
+  }
+
+  return { target, start, add }
 }

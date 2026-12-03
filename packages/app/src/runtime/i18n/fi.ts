@@ -388,21 +388,9 @@ export const dict = {
   "toast.session.export.failed.description": "Istuntoa vietäessä tapahtui virhe",
 
   "toast.project.reloadFailed.title": "Projektin {{project}} lataaminen uudelleen epäonnistui",
-  "error.page.title": "Jotain meni pieleen",
   "error.page.description": "Sovellusta ladattaessa tapahtui virhe.",
   "error.page.description.localServerStartup": "Paikallista palvelinta käynnistettäessä tapahtui virhe.",
-  "error.page.details.label": "Virheen tiedot",
-  "error.page.action.restart": "Käynnistä uudelleen",
-  "error.page.action.report": "Ilmoita virheestä",
-  "error.page.action.reported": "Virhe raportoitu",
-  "error.page.action.exportLogs": "Vie lokit",
-  "error.page.action.checking": "Tarkistetaan…",
-  "error.page.action.checkUpdates": "Tarkista päivitykset",
-  "error.page.action.updateTo": "Päivitä versioon {{version}}",
   "error.page.circular": "[Kehäviittaus]",
-  "error.page.report.prefix": "Ilmoita tästä virheestä OpenCode-tiimille",
-  "error.page.report.discord": "Discordissa",
-  "error.page.version": "Versio: {{version}}",
   "error.dev.rootNotFound":
     "Juurielementtiä ei löydy. Unohditko lisätä sen index.html-tiedostoosi? Tai ehkä id-attribuutti on kirjoitettu väärin?",
   "error.serverSync.connectFailed":
@@ -458,8 +446,6 @@ export const dict = {
   "session.tab.unknown": "Tuntematon istunto",
   "session.panel.reviewAndFiles": "Tarkistus ja tiedostot",
   "session.error.notFound": "Tätä istuntoa ei löydy",
-  "session.error.notFound.description": "Tämä välilehti osoittaa istuntoon, jota ei enää ole tällä palvelimella.",
-  "session.error.notFound.closeTab": "Sulje välilehti",
   "session.files.selectToOpen": "Valitse avattava tiedosto",
   "session.messages.loading": "Ladataan viestejä…",
   "session.question.progress": "{{current}}/{{total}} kysymystä",
@@ -809,12 +795,7 @@ export const dict = {
   "toast.session.copyID.failed.description": "Istunnon tunnusta kopioitaessa tapahtui virhe",
   "toast.project.copyID.failed.title": "Projektin tunnuksen kopiointi epäonnistui",
   "toast.project.copyID.failed.description": "Projektin tunnusta kopioitaessa tapahtui virhe",
-  "error.page.title.status": "Palvelinpyyntö epäonnistui",
-  "error.page.description.status": "Palvelin palautti HTTP {{status}} -vastauksen.",
-  "error.page.action.reload": "Lataa uudelleen",
   "session.error.incompatible": "Tätä palvelinversiota ei tueta",
-  "session.error.incompatible.description":
-    "Palvelimessa {{server}} on käytössä OpenCode {{version}}, joka ei ole yhteensopiva tämän sovelluksen kanssa. Jatka päivittämällä palvelin OpenCode V2:een.",
   "command.session.location.cycle": "Vaihda istunnon sijaintia",
   "dialog.provider.anthropic.note": "Suora pääsy Claude-malleihin API-avaimella",
   "prompt.toast.uploading.percent": "{{percent}} %",
@@ -1105,12 +1086,7 @@ export const dict = {
   "session.reference.copyTitle": "Kopioi istunnon otsikko",
   "session.reference.copyTitle.failed": "Istunnon otsikon kopiointi epäonnistui",
   "session.error.unreachable": "Tähän palvelimeen ei saada yhteyttä",
-  "session.error.unreachable.description":
-    "{{server}} ei vastaa, joten tätä istuntoa ei voida ladata. Se avautuu automaattisesti, kun palvelin on taas tavoitettavissa.",
   "session.error.signedOut": "Kirjauduttu ulos tältä palvelimelta",
-  "session.error.signedOut.description":
-    "{{server}} ei enää hyväksy tämän sovelluksen kirjautumista. Jatka kirjautumalla uudelleen.",
-  "session.error.signedOut.signIn": "Kirjaudu uudelleen",
   "session.freeLimit.title": "Ilmaisen käytön raja saavutettu",
   "session.freeLimit.reset":
     "Ilmainen käyttö nollautuu {{time}}. Jatka yhdistämällä palveluntarjoaja tai tilaamalla Go.",

@@ -412,20 +412,8 @@ export const dict = {
   "toast.session.export.failed.title": "Kunne ikke eksportere session",
   "toast.session.export.failed.description": "Der opstod en fejl under eksport af sessionen",
 
-  "error.page.title": "Noget gik galt",
   "error.page.description": "Der opstod en fejl under indlæsning af applikationen.",
   "error.page.description.localServerStartup": "Der opstod en fejl under start af den lokale server.",
-  "error.page.details.label": "Fejldetaljer",
-  "error.page.action.restart": "Genstart",
-  "error.page.action.report": "Rapportér fejl",
-  "error.page.action.reported": "Fejl rapporteret",
-  "error.page.action.exportLogs": "Eksportér logfiler",
-  "error.page.action.checking": "Tjekker…",
-  "error.page.action.checkUpdates": "Tjek for opdateringer",
-  "error.page.action.updateTo": "Opdater til {{version}}",
-  "error.page.report.prefix": "Rapporter venligst denne fejl til OpenCode-teamet",
-  "error.page.report.discord": "på Discord",
-  "error.page.version": "Version: {{version}}",
 
   "error.dev.rootNotFound":
     "Rodelement ikke fundet. Har du glemt at tilføje det til din index.html? Eller måske er id-attributten stavet forkert?",
@@ -481,8 +469,6 @@ export const dict = {
   "session.tab.unknown": "Ukendt session",
   "session.panel.reviewAndFiles": "Gennemgang og filer",
   "session.error.notFound": "Denne session kan ikke findes",
-  "session.error.notFound.description": "Denne fane henviser til en session, der ikke længere findes på denne server.",
-  "session.error.notFound.closeTab": "Luk fane",
   "session.files.selectToOpen": "Vælg en fil at åbne",
   "session.messages.loading": "Indlæser beskeder…",
 
@@ -867,12 +853,7 @@ export const dict = {
   "toast.session.copyID.failed.description": "Der opstod en fejl under kopiering af sessions-id'et",
   "toast.project.copyID.failed.title": "Projekt-id'et kunne ikke kopieres",
   "toast.project.copyID.failed.description": "Der opstod en fejl under kopiering af projekt-id'et",
-  "error.page.title.status": "Serveranmodningen mislykkedes",
-  "error.page.description.status": "Serveren returnerede et HTTP {{status}}-svar.",
-  "error.page.action.reload": "Genindlæs",
   "session.error.incompatible": "Denne serverversion understøttes ikke",
-  "session.error.incompatible.description":
-    "{{server}} kører OpenCode {{version}}, som ikke er kompatibel med denne app. Opgrader serveren til OpenCode V2 for at fortsætte.",
   "command.session.location.cycle": "Skift mellem sessionsplaceringer",
   "dialog.provider.anthropic.note": "Direkte adgang til Claude-modeller via API-nøgle",
   "prompt.toast.uploading.percent": "{{percent}}%",
@@ -1160,12 +1141,7 @@ export const dict = {
   "session.reference.copyTitle": "Kopier sessionstitel",
   "session.reference.copyTitle.failed": "Kunne ikke kopiere sessionstitel",
   "session.error.unreachable": "Kan ikke nå denne server",
-  "session.error.unreachable.description":
-    "{{server}} svarer ikke, så denne session kan ikke indlæses. Den åbnes automatisk, når serveren kan nås igen.",
   "session.error.signedOut": "Logget ud af denne server",
-  "session.error.signedOut.description":
-    "{{server}} accepterer ikke længere denne apps login. Log ind igen for at fortsætte.",
-  "session.error.signedOut.signIn": "Log ind igen",
   "session.freeLimit.title": "Gratisgrænsen er nået",
   "session.freeLimit.reset":
     "Gratis forbrug nulstilles kl. {{time}}. Forbind en udbyder, eller abonnér på Go for at fortsætte.",

@@ -69,7 +69,7 @@ function useLabComposer(placeholder: string, agent = "build", items: ComposerPer
   return { ...editor, model: { selection: local.model, paid: true, loading: false } }
 }
 
-function HomeLab() {
+export function HomeLab(props: { noModel?: boolean }) {
   const language = useLanguage()
   const pickDirectory = useDirectoryPicker()
   const [directory, setDirectory] = createSignal(LAB_DIRECTORY)
@@ -112,6 +112,8 @@ function HomeLab() {
       )}
       quickActions={homeQuickActions}
       status={homeStatus}
+      connectModel={() => {}}
+      noModel={props.noModel}
     />
   )
 }

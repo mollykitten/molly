@@ -474,20 +474,8 @@ export const dict = {
   "toast.session.export.failed.title": "Échec de l’exportation de la session",
   "toast.session.export.failed.description": "Une erreur s’est produite lors de l’exportation de la session",
 
-  "error.page.title": "Un problème est survenu",
   "error.page.description": "Une erreur s'est produite lors du chargement de l'application.",
   "error.page.description.localServerStartup": "Une erreur s'est produite lors du démarrage du serveur local.",
-  "error.page.details.label": "Détails de l'erreur",
-  "error.page.action.restart": "Redémarrer",
-  "error.page.action.report": "Signaler l'erreur",
-  "error.page.action.reported": "Erreur signalée",
-  "error.page.action.exportLogs": "Exporter les journaux",
-  "error.page.action.checking": "Vérification…",
-  "error.page.action.checkUpdates": "Vérifier les mises à jour",
-  "error.page.action.updateTo": "Mettre à jour vers {{version}}",
-  "error.page.report.prefix": "Veuillez signaler cette erreur à l'équipe OpenCode",
-  "error.page.report.discord": "sur Discord",
-  "error.page.version": "Version : {{version}}",
   "error.dev.rootNotFound":
     "Élément racine introuvable. Avez-vous oublié de l'ajouter à votre index.html ? Ou peut-être que l'attribut id est mal orthographié ?",
   "error.serverSync.connectFailed":
@@ -539,8 +527,6 @@ export const dict = {
   "session.tab.unknown": "Session inconnue",
   "session.panel.reviewAndFiles": "Revue et fichiers",
   "session.error.notFound": "Cette session est introuvable",
-  "session.error.notFound.description": "Cet onglet pointe vers une session qui n'existe plus sur ce serveur.",
-  "session.error.notFound.closeTab": "Fermer l'onglet",
   "session.files.selectToOpen": "Sélectionnez un fichier à ouvrir",
   "session.messages.loading": "Chargement des messages…",
   "session.question.minimize": "Réduire la question",
@@ -846,12 +832,7 @@ export const dict = {
   "toast.session.copyID.failed.description": "Une erreur s'est produite lors de la copie de l'ID de la session",
   "toast.project.copyID.failed.title": "Échec de la copie de l'ID du projet",
   "toast.project.copyID.failed.description": "Une erreur s'est produite lors de la copie de l'ID du projet",
-  "error.page.title.status": "Échec de la requête au serveur",
-  "error.page.description.status": "Le serveur a renvoyé une réponse HTTP {{status}}.",
-  "error.page.action.reload": "Recharger",
   "session.error.incompatible": "Cette version du serveur n'est pas prise en charge",
-  "session.error.incompatible.description":
-    "{{server}} exécute OpenCode {{version}}, qui n'est pas compatible avec cette application. Mettez le serveur à niveau vers OpenCode V2 pour continuer.",
   "session.background.runningCount.many": "{{count}} de tâches en cours d'exécution en arrière-plan",
   "command.session.location.cycle": "Changer l’emplacement de la session",
   "dialog.provider.anthropic.note": "Accès direct aux modèles Claude avec une clé API",
@@ -1156,12 +1137,7 @@ export const dict = {
   "session.reference.copyTitle": "Copier le titre de la session",
   "session.reference.copyTitle.failed": "Échec de la copie du titre de la session",
   "session.error.unreachable": "Impossible de joindre ce serveur",
-  "session.error.unreachable.description":
-    "{{server}} ne répond pas, cette session ne peut donc pas être chargée. Elle s’ouvrira automatiquement dès que le serveur sera de nouveau accessible.",
   "session.error.signedOut": "Déconnecté de ce serveur",
-  "session.error.signedOut.description":
-    "{{server}} n’accepte plus la connexion de cette application. Reconnectez-vous pour continuer.",
-  "session.error.signedOut.signIn": "Se reconnecter",
   "session.freeLimit.title": "Limite gratuite atteinte",
   "session.freeLimit.reset":
     "L’utilisation gratuite se réinitialise à {{time}}. Connectez un fournisseur ou abonnez-vous à Go pour continuer.",

@@ -41,7 +41,7 @@ fork boundary is respected: `packages/app`, `ui`, `desktop`, `gui-plugins` and `
 
 | Upstream piece | Why it stays |
 | --- | --- |
-| `home/*` (`HomeOverview`, `ProjectLanding`, project onboarding) | `QuietHomeRedirect` shows it while no project exists (a first start). Quiet has no onboarding screen yet |
+| `home/*` (`HomeView`, `ProjectLanding`, project onboarding) | no route reaches them any more (the first-run screen is `quiet/firstrun/`); `HomeCommandPalette` and the project browser are still used. See "Still upstream" |
 | Upstream settings chrome and tabs: `settings/shell.tsx` (`UpstreamSettingsScreen`, `RootSettings`), `navigation.tsx`, search, `general`, `notifications`, `keybinds`, `providers`, `models`, `extensions`, `workspaces`, `servers`, `experimental`, `about` | no Quiet page yet; "More settings" and the pop-out window render them. `models` is the next screen (Settings → Models) |
 | `settings/appearance/*` (`SettingsAppearance`, theme picker) | the pop-out settings window (`platform.settingsWindow`) still renders upstream's Appearance tab; the in-app Appearance is Quiet's |
 | `shell/titlebar/*` and the vertical tabs sidebar, `Titlebar` itself | the hidden `Titlebar` owns the tab state and tab commands; the routes without a Quiet screen (other Settings tabs, `connect`, `components`) show it |
@@ -55,6 +55,39 @@ fork boundary is respected: `packages/app`, `ui`, `desktop`, `gui-plugins` and `
 | `session-ui/*` timeline renderer (`timeline-next/**`, `components/message-part*`, tool renderers) | outside the stated fork boundary (`session-ui` is not in the list of molly's own UI packages). Nothing in app, desktop or gui-plugins reaches it after this cleanup except its Lab pages; the list is at the end of this file as a ready follow-up |
 | `plugin` SDK `mobile` and slot types, `packages/plugin-team` | off limits |
 
+## Still upstream (and what became of it)
+
+What a user of a shared DMG could still reach that upstream drew, found with `rg` over the routes, the error boundaries
+and the empty states. Every row below now has a Quiet version, a Lab page in both themes (`quiet/notice.lab.tsx`) and a
+check in the fidelity set (`quiet-fidelity/notices.mjs`: no sideways scroll at 1440 and at 420 wide, a title, a body and
+a primary action, nothing past the window). Native Electron dialogs (the crash-recovery message box in
+`desktop/src/main/windows/recovery.ts`, the background-service notice, the open-folder dialog) are the OS's own and stay.
+
+| # | Screen or state | Where it was | Now |
+| --- | --- | --- | --- |
+| 1 | Renderer crash, startup failure, failed route | `app.tsx` `ErrorBoundary`, `session/route-error.tsx`, `new-session/route.tsx` → `shell/errors/error.tsx` `ErrorPage` (OpenCode logo, raw stack in a text field, Discord link, "Check for updates") | `ErrorPage` draws `QuietNotice`: one sentence, Restart (Reload on the web), **Copy details** (a report with tokens, keys, e-mail addresses and everything under the home folder but `~` removed, `quiet/notice/report.ts`), Export logs. The page no longer offers to report to Sentry or to update; the Report and Check for updates buttons are gone. Inside the shell it is `inline`; in place of the window it has its own Quiet background |
+| 2 | First run with no project | `home/route.tsx` → `HomeOverview` / `ProjectLanding` / `EmptyProjects` | `QuietFirstRun` (`quiet/firstrun/`): **Open a folder** (the project picker) and **Clone a repo** (a form, then `git clone` in the desktop main process: `platform.cloneRepository`, `desktop/src/main/files/clone.ts`). `QuietHomeRedirect` opens the new project's first draft as soon as one exists |
+| 3 | Server unreachable or incompatible, signed out, session not found | `session/server-unavailable-panel.tsx`, `session/route-error.tsx` in a raised upstream panel | `QuietNotice` with Retry, Open server settings, Close tab, Sign in |
+| 4 | Server connect screen | `servers/connect/screen.tsx` | not reachable in the desktop app (it always has its local server); a web build still shows upstream's page. Left as it is |
+| 5 | No model connected | the client default was the first connected provider's first model, which is Zen's Big Pickle on a clean install; the provider tip | `providers/models/selection.tsx` skips the keyless OpenCode catalog when it picks a default (a stored OpenCode connection counts); the home shows a **Connect a model** card that opens Settings → Providers. The server's own default (`core/src/model.ts` `preferFree`, `big-pickle` first) is core and untouched: the client no longer asks it |
+| 6 | Window narrower than 768px | Quiet shell with a 220–264px sidebar | below 768px the wide navigation is a sheet from the top bar's menu button and the aside is a sheet from its button; the session's inspector (it did not open below 768px) is a sheet over the conversation. Checked at 420px in the Lab and on a real session in the web build. The session's mode segment and status are hidden there |
+| 7 | Unknown route | `currentRoute` threw, so any bad address was a crash | `currentRoute` answers `home`, and a catch-all route shows "That page doesn't exist" with Go home |
+| 8 | Plugin slot that crashed | `runtime/plugin/render.tsx`, `host.tsx` | draws nothing and reports to the host: no screen needed |
+| 9 | Update and version screen | `ErrorPage` "Check for updates", `gui-plugins/src/updater/*`, the titlebar update ring | molly has no auto-updater: the crash page drops the button; the ring and the settings section only draw under the hidden titlebar or in the pop-out settings window |
+| 10 | Other Settings tabs, `/components` Lab | `settings/*`, `lab/*` | not here: Settings is the "Settings → Models" session's, `/components` is dev and beta builds only |
+| 11 | Startup splash | `desktop/src/renderer/startup/splash.tsx` | already molly's (mascot and wordmark) |
+
+Not covered, and why:
+
+- **Zen limit panels** (`session/composer/free-limit-panel.tsx`, `usage-exceeded-dialogs.tsx`) appear only after the user
+  picks one of Zen's free models and hits its limit. With the default no longer Zen's, a user reaches them only by
+  connecting OpenCode themselves.
+- **A draft or Home on an unreachable server** has no panel of its own (a session route does); the Home shows Reconnect
+  on the first-run screen only.
+- **Dead after this change, left for the dead-code follow-up:** `home/projects/landing.tsx`, `HomeView` (`home/route.tsx`,
+  used by its own Lab page), the machine's `report` and `updater` transitions in `shell/errors/machine.ts` (the page no
+  longer sends those events).
+
 ## i18n
 
 Dictionaries: `packages/app/src/runtime/i18n/*.ts`, `packages/ui/src/i18n/*.ts` (about 60 locales each) and the per-plugin
@@ -63,9 +96,10 @@ when nothing in the repository refers to it any more (neither as a literal nor u
 
 ## Known limits
 
-- **Narrow windows.** The Quiet shell used to switch off below 768px. The main window's minimum width is 420
-  (`desktop/src/main/windows/index.ts`), so a window between 420 and 767px now gets the Quiet shell, whose sidebar is
-  220 to 264px wide. The inspector cannot open there (`sideVisible` still needs `isDesktop()`). Not drawn or checked.
+- **Narrow windows.** The main window's minimum width is 420 (`desktop/src/main/windows/index.ts`). Below 768px the
+  Quiet shell turns its wide navigation and its aside into sheets, and the session's inspector opens as a sheet. Checked
+  at 420px (see "Still upstream", row 6). The Kanban board, Design mode and the Memory history were not opened at that
+  width.
 - **Other themes.** The Quiet screens carry their own palette (`.q-root`), but the shared parts inside them (the
   composer, dialogs, menus) read the active theme's tokens, and 48 themes are still selectable from the upstream
   Appearance tab (pop-out window, "More settings"). Under another theme the Quiet screens render, but no one has

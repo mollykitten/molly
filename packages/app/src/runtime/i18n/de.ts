@@ -403,20 +403,8 @@ export const dict = {
   "toast.session.export.failed.title": "Sitzung konnte nicht exportiert werden",
   "toast.session.export.failed.description": "Beim Exportieren der Sitzung ist ein Fehler aufgetreten",
 
-  "error.page.title": "Etwas ist schiefgelaufen",
   "error.page.description": "Beim Laden der Anwendung ist ein Fehler aufgetreten.",
   "error.page.description.localServerStartup": "Beim Starten des lokalen Servers ist ein Fehler aufgetreten.",
-  "error.page.details.label": "Fehlerdetails",
-  "error.page.action.restart": "Neustart",
-  "error.page.action.report": "Fehler melden",
-  "error.page.action.reported": "Fehler gemeldet",
-  "error.page.action.exportLogs": "Protokolle exportieren",
-  "error.page.action.checking": "Prüfen…",
-  "error.page.action.checkUpdates": "Nach Updates suchen",
-  "error.page.action.updateTo": "Auf {{version}} aktualisieren",
-  "error.page.report.prefix": "Bitte melden Sie diesen Fehler dem OpenCode-Team",
-  "error.page.report.discord": "auf Discord",
-  "error.page.version": "Version: {{version}}",
   "error.dev.rootNotFound":
     "Wurzelelement nicht gefunden. Haben Sie vergessen, es in Ihre index.html aufzunehmen? Oder wurde das ID-Attribut falsch geschrieben?",
   "error.serverSync.connectFailed": "Verbindung zum Server fehlgeschlagen. Läuft ein Server unter `{{url}}`?",
@@ -467,9 +455,6 @@ export const dict = {
   "session.tab.unknown": "Unbekannte Sitzung",
   "session.panel.reviewAndFiles": "Überprüfung und Dateien",
   "session.error.notFound": "Diese Sitzung wurde nicht gefunden",
-  "session.error.notFound.description":
-    "Dieser Tab verweist auf eine Sitzung, die auf diesem Server nicht mehr existiert.",
-  "session.error.notFound.closeTab": "Tab schließen",
   "session.files.selectToOpen": "Datei zum Öffnen auswählen",
   "session.messages.loading": "Nachrichten werden geladen…",
   "session.question.minimize": "Frage minimieren",
@@ -834,12 +819,7 @@ export const dict = {
   "toast.session.copyID.failed.description": "Beim Kopieren der Sitzungs-ID ist ein Fehler aufgetreten",
   "toast.project.copyID.failed.title": "Projekt-ID konnte nicht kopiert werden",
   "toast.project.copyID.failed.description": "Beim Kopieren der Projekt-ID ist ein Fehler aufgetreten",
-  "error.page.title.status": "Serveranfrage fehlgeschlagen",
-  "error.page.description.status": "Der Server hat eine HTTP-Antwort mit dem Status {{status}} zurückgegeben.",
-  "error.page.action.reload": "Neu laden",
   "session.error.incompatible": "Diese Serverversion wird nicht unterstützt",
-  "session.error.incompatible.description":
-    "Auf {{server}} wird OpenCode {{version}} ausgeführt, das mit dieser App nicht kompatibel ist. Aktualisieren Sie den Server auf OpenCode V2, um fortzufahren.",
   "command.session.location.cycle": "Sitzungsort wechseln",
   "dialog.provider.anthropic.note": "Direkter Zugriff auf Claude-Modelle per API-Schlüssel",
   "prompt.toast.uploading.percent": "{{percent}}%",
@@ -1140,12 +1120,7 @@ export const dict = {
   "session.reference.copyTitle": "Sitzungstitel kopieren",
   "session.reference.copyTitle.failed": "Sitzungstitel konnte nicht kopiert werden",
   "session.error.unreachable": "Server nicht erreichbar",
-  "session.error.unreachable.description":
-    "{{server}} antwortet nicht, daher kann diese Sitzung nicht geladen werden. Sie wird automatisch geöffnet, sobald der Server wieder erreichbar ist.",
   "session.error.signedOut": "Von diesem Server abgemeldet",
-  "session.error.signedOut.description":
-    "{{server}} akzeptiert die Anmeldung dieser App nicht mehr. Melden Sie sich erneut an, um fortzufahren.",
-  "session.error.signedOut.signIn": "Erneut anmelden",
   "session.freeLimit.title": "Limit für kostenlose Nutzung erreicht",
   "session.freeLimit.reset":
     "Die kostenlose Nutzung wird um {{time}} zurückgesetzt. Verbinden Sie einen Anbieter oder abonnieren Sie Go, um fortzufahren.",

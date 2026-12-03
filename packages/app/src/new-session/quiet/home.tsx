@@ -12,6 +12,8 @@ export type QuietQuickAction = { key: string; label: string; onSelect?: () => vo
  * composer and a fixture one sit in the same card.
  */
 export function QuietHome(props: {
+  /** A card between the question and the composer (nothing connected). */
+  notice?: JSX.Element
   composer: JSX.Element
   quickActions: readonly QuietQuickAction[]
   status: readonly string[]
@@ -34,6 +36,7 @@ export function QuietHome(props: {
         {split()[1]}
         <span>{split()[2]}</span>
       </h1>
+      {props.notice}
       <div class="q-home-composer" data-quiet="composer" ref={card}>
         {props.composer}
       </div>

@@ -84,6 +84,8 @@ export type ElectronAPI = {
   runDesktopMenuAction(action: DesktopMenuAction): Promise<void>
   setBackgroundColor(color: string): Promise<void>
   exportDebugLogs(): Promise<string>
+  /** Rejects with an Error carrying the failure's `code`, `folder` and `detail`; see `CloneFailure`. */
+  cloneRepository(input: { url: string; parent: string }): Promise<string>
   setForceFocus(enabled: boolean): Promise<void>
   getSpellcheckEnabled(): Promise<boolean>
   setSpellcheckEnabled(enabled: boolean): Promise<void>

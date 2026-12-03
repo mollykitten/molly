@@ -283,20 +283,8 @@ export const dict = {
   "toast.session.export.failed.title": "Не удалось экспортировать сессию",
   "toast.session.export.failed.description": "Произошла ошибка при экспорте сессии",
 
-  "error.page.title": "Что-то пошло не так",
   "error.page.description": "Произошла ошибка при загрузке приложения.",
   "error.page.description.localServerStartup": "Произошла ошибка при запуске локального сервера.",
-  "error.page.details.label": "Детали ошибки",
-  "error.page.action.restart": "Перезапустить",
-  "error.page.action.report": "Сообщить об ошибке",
-  "error.page.action.reported": "Об ошибке сообщено",
-  "error.page.action.exportLogs": "Экспортировать журналы",
-  "error.page.action.checking": "Проверка…",
-  "error.page.action.checkUpdates": "Проверить обновления",
-  "error.page.action.updateTo": "Обновить до {{version}}",
-  "error.page.report.prefix": "Пожалуйста, сообщите об этой ошибке команде OpenCode",
-  "error.page.report.discord": "в Discord",
-  "error.page.version": "Версия: {{version}}",
 
   "error.dev.rootNotFound":
     "Корневой элемент не найден. Вы забыли добавить его в index.html? Или, может быть, атрибут id был написан неправильно?",
@@ -354,8 +342,6 @@ export const dict = {
   "session.tab.unknown": "Неизвестная сессия",
   "session.panel.reviewAndFiles": "Обзор и файлы",
   "session.error.notFound": "Эта сессия не найдена",
-  "session.error.notFound.description": "Эта вкладка указывает на сессию, которой больше нет на этом сервере.",
-  "session.error.notFound.closeTab": "Закрыть вкладку",
   "session.files.selectToOpen": "Выберите файл, чтобы открыть",
   "session.messages.loading": "Загрузка сообщений…",
 
@@ -683,12 +669,7 @@ export const dict = {
   "toast.session.copyID.failed.description": "При копировании идентификатора сеанса произошла ошибка",
   "toast.project.copyID.failed.title": "Не удалось скопировать идентификатор проекта",
   "toast.project.copyID.failed.description": "При копировании идентификатора проекта произошла ошибка",
-  "error.page.title.status": "Ошибка запроса к серверу",
-  "error.page.description.status": "Сервер вернул HTTP-ответ {{status}}.",
-  "error.page.action.reload": "Перезагрузить",
   "session.error.incompatible": "Эта версия сервера не поддерживается",
-  "session.error.incompatible.description":
-    "На сервере {{server}} работает OpenCode {{version}}, несовместимый с приложением. Чтобы продолжить, обновите сервер до OpenCode V2.",
   "session.background.runningCount.few": "{{count}} задачи выполняются в фоновом режиме",
   "session.background.runningCount.many": "{{count}} задач выполняются в фоновом режиме",
   "dialog.server.menu.hide": "Скрыть из списка проектов",
@@ -1201,12 +1182,7 @@ export const dict = {
   "session.reference.copyTitle": "Копировать название сессии",
   "session.reference.copyTitle.failed": "Не удалось скопировать название сессии",
   "session.error.unreachable": "Сервер недоступен",
-  "session.error.unreachable.description":
-    "{{server}} не отвечает, поэтому сессию не удаётся загрузить. Она откроется автоматически, как только сервер снова станет доступен.",
   "session.error.signedOut": "Выполнен выход с этого сервера",
-  "session.error.signedOut.description":
-    "{{server}} больше не принимает вход этого приложения. Войдите снова, чтобы продолжить.",
-  "session.error.signedOut.signIn": "Войти снова",
   "session.freeLimit.title": "Достигнут бесплатный лимит",
   "session.freeLimit.reset":
     "Бесплатный лимит сбросится в {{time}}. Чтобы продолжить, подключите провайдера или оформите подписку Go.",

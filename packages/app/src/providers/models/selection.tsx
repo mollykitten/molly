@@ -391,8 +391,14 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
       }
     }
 
+    // molly: a clean install has the keyless OpenCode catalog (Zen's free models) "connected", and its first model used
+    // to become the default. Molly picks a default only among providers the user connected; Zen counts once they
+    // connected it themselves (a stored connection), and the user can still choose any of its models by hand.
     const defaultModel = () => {
+      const zen = providers.anyConnection() === true
+
       for (const provider of providers.connected()) {
+        if (provider.id === "opencode" && !zen) continue
         const first = Object.values(provider.models)[0]
 
         if (!first) continue

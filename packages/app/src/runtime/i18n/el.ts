@@ -255,21 +255,9 @@ export const dict = {
   "toast.session.export.failed.title": "Αποτυχία εξαγωγής συνεδρίας",
   "toast.session.export.failed.description": "Παρουσιάστηκε σφάλμα κατά την εξαγωγή της συνεδρίας",
   "toast.project.reloadFailed.title": "Αποτυχία επαναφόρτωσης του {{project}}",
-  "error.page.title": "Κάτι πήγε στραβά",
   "error.page.description": "Παρουσιάστηκε σφάλμα κατά τη φόρτωση της εφαρμογής.",
   "error.page.description.localServerStartup": "Παρουσιάστηκε σφάλμα κατά την εκκίνηση του τοπικού διακομιστή.",
-  "error.page.details.label": "Λεπτομέρειες σφάλματος",
-  "error.page.action.restart": "Επανεκκίνηση",
-  "error.page.action.report": "Αναφορά σφάλματος",
-  "error.page.action.reported": "Αναφέρθηκε σφάλμα",
-  "error.page.action.exportLogs": "Εξαγωγή αρχείων καταγραφής",
-  "error.page.action.checking": "Έλεγχος…",
-  "error.page.action.checkUpdates": "Έλεγχος για ενημερώσεις",
-  "error.page.action.updateTo": "Ενημέρωση σε {{version}}",
   "error.page.circular": "[Circular]",
-  "error.page.report.prefix": "Αναφέρετε αυτό το σφάλμα στην ομάδα OpenCode",
-  "error.page.report.discord": "στο Discord",
-  "error.page.version": "Έκδοση: {{version}}",
   "error.dev.rootNotFound":
     "Το στοιχείο ρίζας δεν βρέθηκε. Ξεχάσατε να το προσθέσετε στο index.html; Ή μήπως το χαρακτηριστικό id γράφτηκε λάθος;",
   "error.serverSync.connectFailed":
@@ -327,9 +315,6 @@ export const dict = {
   "session.tab.unknown": "Άγνωστη συνεδρία",
   "session.panel.reviewAndFiles": "Επισκόπηση και αρχεία",
   "session.error.notFound": "Δεν μπορεί να βρεθεί αυτή η συνεδρία",
-  "session.error.notFound.description":
-    "Αυτή η καρτέλα δείχνει μια περίοδο λειτουργίας που δεν υπάρχει πλέον σε αυτόν τον διακομιστή.",
-  "session.error.notFound.closeTab": "Κλείσιμο καρτέλας",
   "session.files.selectToOpen": "Επιλέξτε ένα αρχείο για άνοιγμα",
   "session.messages.loading": "Φόρτωση μηνυμάτων…",
   "session.question.progress": "{{current}} από {{total}} ερωτήσεις",
@@ -621,12 +606,7 @@ export const dict = {
   "toast.session.copyID.failed.description": "Παρουσιάστηκε σφάλμα κατά την αντιγραφή του ID συνεδρίας",
   "toast.project.copyID.failed.title": "Αποτυχία αντιγραφής του ID έργου",
   "toast.project.copyID.failed.description": "Παρουσιάστηκε σφάλμα κατά την αντιγραφή του ID έργου",
-  "error.page.title.status": "Το αίτημα προς τον διακομιστή απέτυχε",
-  "error.page.description.status": "Ο διακομιστής επέστρεψε απόκριση HTTP {{status}}.",
-  "error.page.action.reload": "Επαναφόρτωση",
   "session.error.incompatible": "Αυτή η έκδοση διακομιστή δεν υποστηρίζεται",
-  "session.error.incompatible.description":
-    "Ο διακομιστής {{server}} εκτελεί το OpenCode {{version}}, το οποίο δεν είναι συμβατό με αυτήν την εφαρμογή. Αναβαθμίστε τον διακομιστή σε OpenCode V2 για να συνεχίσετε.",
   "dialog.server.menu.hide": "Απόκρυψη από τη λίστα έργων",
   "dialog.server.menu.show": "Εμφάνιση στη λίστα έργων",
   "session.queue.count.one": "{{count}} στην ουρά",
@@ -1135,12 +1115,7 @@ export const dict = {
   "session.reference.copyTitle": "Αντιγραφή τίτλου συνεδρίας",
   "session.reference.copyTitle.failed": "Αποτυχία αντιγραφής του τίτλου συνεδρίας",
   "session.error.unreachable": "Δεν είναι δυνατή η πρόσβαση σε αυτόν τον διακομιστή",
-  "session.error.unreachable.description":
-    "Το {{server}} δεν αποκρίνεται, οπότε αυτή η συνεδρία δεν μπορεί να φορτωθεί. Θα ανοίξει αυτόματα μόλις ο διακομιστής γίνει ξανά προσβάσιμος.",
   "session.error.signedOut": "Αποσυνδεθήκατε από αυτόν τον διακομιστή",
-  "session.error.signedOut.description":
-    "Το {{server}} δεν δέχεται πλέον τη σύνδεση αυτής της εφαρμογής. Συνδεθείτε ξανά για να συνεχίσετε.",
-  "session.error.signedOut.signIn": "Σύνδεση ξανά",
   "session.freeLimit.title": "Συμπληρώθηκε το δωρεάν όριο",
   "session.freeLimit.reset":
     "Η δωρεάν χρήση επαναφέρεται στις {{time}}. Συνδέστε έναν πάροχο ή εγγραφείτε στο Go για να συνεχίσετε.",

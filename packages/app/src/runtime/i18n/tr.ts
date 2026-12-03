@@ -296,20 +296,8 @@ export const dict = {
   "toast.session.export.failed.title": "Oturum dışa aktarılamadı",
   "toast.session.export.failed.description": "Oturum dışa aktarılırken bir hata oluştu",
 
-  "error.page.title": "Bir şeyler yanlış gitti",
   "error.page.description": "Uygulama yüklenirken bir hata oluştu.",
   "error.page.description.localServerStartup": "Yerel sunucu başlatılırken bir hata oluştu.",
-  "error.page.details.label": "Hata Detayları",
-  "error.page.action.restart": "Yeniden Başlat",
-  "error.page.action.report": "Hatayı Bildir",
-  "error.page.action.reported": "Hata Bildirildi",
-  "error.page.action.exportLogs": "Günlükleri Dışa Aktar",
-  "error.page.action.checking": "Kontrol ediliyor…",
-  "error.page.action.checkUpdates": "Güncellemeleri kontrol et",
-  "error.page.action.updateTo": "{{version}} sürümüne güncelle",
-  "error.page.report.prefix": "Lütfen bu hatayı OpenCode ekibine",
-  "error.page.report.discord": "Discord üzerinden bildirin",
-  "error.page.version": "Sürüm: {{version}}",
 
   "error.dev.rootNotFound":
     "Kök eleman bulunamadı. index.html dosyanıza eklemeyi unuttunuz mu? Ya da id özelliği yanlış mı yazıldı?",
@@ -366,8 +354,6 @@ export const dict = {
   "session.tab.unknown": "Bilinmeyen Oturum",
   "session.panel.reviewAndFiles": "İnceleme ve dosyalar",
   "session.error.notFound": "Bu oturum bulunamıyor",
-  "session.error.notFound.description": "Bu sekme, artık bu sunucuda bulunmayan bir oturuma yönlendiriyor.",
-  "session.error.notFound.closeTab": "Sekmeyi kapat",
 
   "session.files.selectToOpen": "Açmak için bir dosya seçin",
 
@@ -630,12 +616,7 @@ export const dict = {
   "toast.session.copyID.failed.description": "Oturum kimliği kopyalanırken bir hata oluştu",
   "toast.project.copyID.failed.title": "Proje kimliği kopyalanamadı",
   "toast.project.copyID.failed.description": "Proje kimliği kopyalanırken bir hata oluştu",
-  "error.page.title.status": "Sunucu isteği başarısız oldu",
-  "error.page.description.status": "Sunucu bir HTTP {{status}} yanıtı döndürdü.",
-  "error.page.action.reload": "Yeniden yükle",
   "session.error.incompatible": "Bu sunucu sürümü desteklenmiyor",
-  "session.error.incompatible.description":
-    "{{server}}, bu uygulamayla uyumlu olmayan OpenCode {{version}} sürümünü çalıştırıyor. Devam etmek için sunucuyu OpenCode V2'ye yükseltin.",
 
   "command.session.background": "Arka plana taşı",
 
@@ -1181,12 +1162,7 @@ export const dict = {
   "session.reference.copyTitle": "Oturum Başlığını Kopyala",
   "session.reference.copyTitle.failed": "Oturum başlığı kopyalanamadı",
   "session.error.unreachable": "Bu sunucuya ulaşılamıyor",
-  "session.error.unreachable.description":
-    "{{server}} yanıt vermediği için bu oturum yüklenemiyor. Sunucuya yeniden ulaşılabildiğinde otomatik olarak açılacak.",
   "session.error.signedOut": "Bu sunucudaki oturum kapandı",
-  "session.error.signedOut.description":
-    "{{server}} artık bu uygulamanın oturum açma bilgisini kabul etmiyor. Devam etmek için yeniden oturum açın.",
-  "session.error.signedOut.signIn": "Yeniden oturum aç",
   "session.freeLimit.title": "Ücretsiz kullanım sınırına ulaşıldı",
   "session.freeLimit.reset":
     "Ücretsiz kullanım {{time}} itibarıyla sıfırlanır. Devam etmek için bir sağlayıcı bağlayın veya Go'ya abone olun.",

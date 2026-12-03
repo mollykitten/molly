@@ -284,20 +284,8 @@ export const dict = {
   "toast.session.export.failed.title": "Izvoz sesije nije uspio",
   "toast.session.export.failed.description": "Došlo je do greške prilikom izvoza sesije",
 
-  "error.page.title": "Nešto je pošlo po zlu",
   "error.page.description": "Došlo je do greške prilikom učitavanja aplikacije.",
   "error.page.description.localServerStartup": "Došlo je do greške pri pokretanju lokalnog servera.",
-  "error.page.details.label": "Detalji greške",
-  "error.page.action.restart": "Ponovo pokreni",
-  "error.page.action.report": "Prijavi grešku",
-  "error.page.action.reported": "Greška prijavljena",
-  "error.page.action.exportLogs": "Izvezi logove",
-  "error.page.action.checking": "Provjera…",
-  "error.page.action.checkUpdates": "Provjeri ažuriranja",
-  "error.page.action.updateTo": "Ažuriraj na {{version}}",
-  "error.page.report.prefix": "Molimo prijavi ovu grešku OpenCode timu",
-  "error.page.report.discord": "na Discordu",
-  "error.page.version": "Verzija: {{version}}",
 
   "error.dev.rootNotFound":
     "Korijenski element nije pronađen. Da li si zaboravio da ga dodaš u index.html? Ili je možda id atribut pogrešno napisan?",
@@ -353,8 +341,6 @@ export const dict = {
   "session.tab.unknown": "Nepoznata sesija",
   "session.panel.reviewAndFiles": "Pregled i datoteke",
   "session.error.notFound": "Ova sesija nije pronađena",
-  "session.error.notFound.description": "Ova kartica upućuje na sesiju koja više ne postoji na ovom serveru.",
-  "session.error.notFound.closeTab": "Zatvori karticu",
 
   "session.files.selectToOpen": "Odaberi datoteku za otvaranje",
 
@@ -677,12 +663,7 @@ export const dict = {
   "toast.session.copyID.failed.description": "Došlo je do greške pri kopiranju ID-a sesije",
   "toast.project.copyID.failed.title": "Kopiranje ID-a projekta nije uspjelo",
   "toast.project.copyID.failed.description": "Došlo je do greške pri kopiranju ID-a projekta",
-  "error.page.title.status": "Zahtjev serveru nije uspio",
-  "error.page.description.status": "Server je vratio HTTP odgovor {{status}}.",
-  "error.page.action.reload": "Ponovo učitaj",
   "session.error.incompatible": "Ova verzija servera nije podržana",
-  "session.error.incompatible.description":
-    "{{server}} koristi OpenCode {{version}}, koji nije kompatibilan s ovom aplikacijom. Nadogradite server na OpenCode V2 da biste nastavili.",
   "session.background.runningCount.few": "{{count}} stavke se izvršavaju u pozadini",
   "dialog.server.menu.hide": "Sakrij sa spiska projekata",
   "dialog.server.menu.show": "Prikaži na spisku projekata",
@@ -1181,12 +1162,7 @@ export const dict = {
   "session.reference.copyTitle": "Kopiraj naslov sesije",
   "session.reference.copyTitle.failed": "Kopiranje naslova sesije nije uspjelo",
   "session.error.unreachable": "Nije moguće pristupiti ovom serveru",
-  "session.error.unreachable.description":
-    "{{server}} ne odgovara, pa se ova sesija ne može učitati. Otvorit će se automatski kada server ponovo bude dostupan.",
   "session.error.signedOut": "Odjavljeni ste s ovog servera",
-  "session.error.signedOut.description":
-    "{{server}} više ne prihvata prijavu ove aplikacije. Ponovo se prijavite da nastavite.",
-  "session.error.signedOut.signIn": "Ponovo se prijavi",
   "session.freeLimit.title": "Dostignut besplatni limit",
   "session.freeLimit.reset":
     "Besplatna potrošnja se resetuje u {{time}}. Povežite provajdera ili se pretplatite na Go da nastavite.",

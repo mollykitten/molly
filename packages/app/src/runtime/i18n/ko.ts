@@ -189,18 +189,7 @@ export const dict = {
   "toast.session.export.failed.title": "세션 내보내기 실패",
   "toast.session.export.failed.description": "세션을 내보내는 동안 오류가 발생했습니다",
 
-  "error.page.title": "문제가 발생했습니다",
   "error.page.description": "애플리케이션을 로드하는 동안 오류가 발생했습니다.",
-  "error.page.details.label": "오류 세부 정보",
-  "error.page.action.restart": "다시 시작",
-  "error.page.action.report": "오류 신고",
-  "error.page.action.reported": "오류가 신고됨",
-  "error.page.action.checking": "확인 중…",
-  "error.page.action.checkUpdates": "업데이트 확인",
-  "error.page.action.updateTo": "{{version}} 버전으로 업데이트",
-  "error.page.report.prefix": "이 오류를 OpenCode 팀에 제보해 주세요: ",
-  "error.page.report.discord": "Discord",
-  "error.page.version": "버전: {{version}}",
   "error.dev.rootNotFound":
     "루트 요소를 찾을 수 없습니다. index.html에 추가하는 것을 잊으셨나요? 또는 id 속성의 철자가 틀렸을 수 있습니다.",
   "error.serverSync.connectFailed": "서버에 연결할 수 없습니다. `{{url}}`에서 서버가 실행 중인가요?",
@@ -443,7 +432,6 @@ export const dict = {
   "session.child.backToParent": "메인 세션으로 돌아가기.",
 
   "error.page.description.localServerStartup": "로컬 서버를 시작하는 동안 오류가 발생했습니다.",
-  "error.page.action.exportLogs": "로그 내보내기",
 
   "home.title": "홈",
   "home.projects": "프로젝트",
@@ -464,8 +452,6 @@ export const dict = {
 
   "session.tab.unknown": "알 수 없는 세션",
   "session.error.notFound": "이 세션을 찾을 수 없습니다",
-  "session.error.notFound.description": "이 탭은 이 서버에 더 이상 존재하지 않는 세션을 가리킵니다.",
-  "session.error.notFound.closeTab": "탭 닫기",
   "session.question.minimize": "질문 최소화",
   "session.question.restore": "질문 복원",
   "session.new.project.new": "새 프로젝트",
@@ -626,12 +612,7 @@ export const dict = {
   "toast.session.copyID.failed.description": "세션 ID를 복사하는 중 오류가 발생했습니다",
   "toast.project.copyID.failed.title": "프로젝트 ID 복사 실패",
   "toast.project.copyID.failed.description": "프로젝트 ID를 복사하는 중 오류가 발생했습니다",
-  "error.page.title.status": "서버 요청 실패",
-  "error.page.description.status": "서버가 HTTP {{status}} 응답을 반환했습니다.",
-  "error.page.action.reload": "다시 로드",
   "session.error.incompatible": "이 서버 버전은 지원되지 않습니다",
-  "session.error.incompatible.description":
-    "{{server}}에서 실행 중인 OpenCode {{version}}은(는) 이 앱과 호환되지 않습니다. 계속하려면 서버를 OpenCode V2로 업그레이드하세요.",
   "dialog.server.menu.hide": "프로젝트 목록에서 숨기기",
   "dialog.server.menu.show": "프로젝트 목록에 표시",
   "session.queue.count.one": "{{count}}개 대기 중",
@@ -1105,12 +1086,7 @@ export const dict = {
   "session.reference.copyTitle": "세션 제목 복사",
   "session.reference.copyTitle.failed": "세션 제목을 복사하지 못했습니다",
   "session.error.unreachable": "이 서버에 연결할 수 없습니다",
-  "session.error.unreachable.description":
-    "{{server}}이(가) 응답하지 않아 이 세션을 불러올 수 없습니다. 서버에 다시 연결되면 자동으로 열립니다.",
   "session.error.signedOut": "이 서버에서 로그아웃됨",
-  "session.error.signedOut.description":
-    "{{server}}이(가) 더 이상 이 앱의 로그인을 허용하지 않습니다. 계속하려면 다시 로그인하세요.",
-  "session.error.signedOut.signIn": "다시 로그인",
   "session.freeLimit.title": "무료 한도에 도달했습니다",
   "session.freeLimit.reset": "무료 사용량은 {{time}}에 초기화됩니다. 계속하려면 공급자를 연결하거나 Go를 구독하세요.",
   "session.freeLimit.noReset": "계속하려면 공급자를 연결하거나 Go를 구독하세요.",

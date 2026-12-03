@@ -3,6 +3,7 @@ import { parseDesktopNativeBundle } from "@opencode/app/i18n/desktop-native"
 import { Effect } from "effect"
 import { AppRpcs } from "../../shared/ipc-rpc"
 import { checkAppExists, resolveAppPath } from "../files/apps"
+import { cloneFailure, cloneRepository } from "../files/clone"
 import { setForceFocus } from "../native/debug"
 import { DesktopLogging, scoped } from "../native/logging"
 import { getSmoothScrollingEnabled, setSmoothScrollingEnabled } from "../native/smooth-scrolling"
@@ -50,6 +51,7 @@ export const appHandlers = AppRpcs.toLayer(
       AppGetKeepServiceRunning: () => Effect.sync(getKeepServiceRunning),
       AppSetKeepServiceRunning: ({ enabled }) => Effect.sync(() => setKeepServiceRunning(enabled)),
       AppExportDebugLogs: () => logging.exportDebug,
+      AppCloneRepository: (input) => Effect.tryPromise({ try: () => cloneRepository(input), catch: cloneFailure }),
       AppSetForceFocus: ({ enabled }, context) => promise(() => setForceFocus(sender(handoff, context), enabled)),
       AppRecordFatalRendererError: ({ error }) =>
         scoped("renderer", Effect.logError("fatal renderer error", { ...error })),

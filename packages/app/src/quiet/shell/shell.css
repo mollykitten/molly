@@ -263,7 +263,8 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  /* `safe`: a page taller than the window starts at its top instead of cutting it off. */
+  justify-content: safe center;
   gap: 28px;
   padding: 40px 32px 32px;
   overflow-y: auto;
@@ -530,5 +531,144 @@
 @media (prefers-reduced-motion: reduce) {
   .q-root[data-screen="memory"] .q-rail-button {
     transition: none;
+  }
+}
+
+/* Narrow windows (the main window is at least 420px wide). Below 768px the wide navigation and the aside are sheets over
+ * the page: closed they take no room, open they slide over it, with a scrim that closes them. The 60px rail stays. */
+.q-aside-slot {
+  display: contents;
+}
+
+.q-scrim {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .q-root .q-window {
+    width: 40px;
+  }
+
+  .q-root .q-topbar {
+    gap: 8px;
+    padding: 0 8px 0 12px;
+    min-width: 0;
+  }
+
+  .q-root .q-topbar-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .q-root .q-topbar-status,
+  .q-root .q-topbar-note,
+  .q-root .q-topbar .q-segment {
+    display: none;
+  }
+
+  .q-root .q-topbar-end {
+    width: 0;
+  }
+
+  .q-root .q-nav:not(.q-nav--rail) {
+    position: absolute;
+    z-index: 30;
+    inset: 0 auto 0 0;
+    flex: none;
+    width: min(288px, 86%);
+    background: var(--bg);
+    border-inline-end: 1px solid var(--line);
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition:
+      transform 200ms cubic-bezier(0.23, 1, 0.32, 1),
+      visibility 0s linear 200ms;
+  }
+
+  .q-root[data-nav-open] .q-nav:not(.q-nav--rail) {
+    transform: none;
+    visibility: visible;
+    transition:
+      transform 200ms cubic-bezier(0.23, 1, 0.32, 1),
+      visibility 0s;
+  }
+
+  .q-root .q-aside-slot {
+    display: block;
+    position: absolute;
+    z-index: 30;
+    inset: 0 0 0 auto;
+    width: min(360px, 92%);
+    overflow-y: auto;
+    background: var(--bg);
+    border-inline-start: 1px solid var(--line);
+    transform: translateX(100%);
+    visibility: hidden;
+    transition:
+      transform 200ms cubic-bezier(0.23, 1, 0.32, 1),
+      visibility 0s linear 200ms;
+  }
+
+  .q-root[data-aside-open] .q-aside-slot {
+    transform: none;
+    visibility: visible;
+    transition:
+      transform 200ms cubic-bezier(0.23, 1, 0.32, 1),
+      visibility 0s;
+  }
+
+  .q-root .q-aside-slot > * {
+    width: 100%;
+    max-width: none;
+  }
+
+  .q-root .q-scrim {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    border: 0;
+    padding: 0;
+    background: rgba(0, 0, 0, 0.35);
+    animation: q-scrim-in 200ms ease-out both;
+  }
+
+  .q-root[data-th="light"] .q-scrim {
+    background: rgba(30, 28, 25, 0.2);
+  }
+
+  /* The pages that set their own side padding keep 16px at the window's edge. */
+  .q-root .q-page,
+  .q-root[data-screen="settings"] .q-main {
+    padding-inline: 16px;
+  }
+
+  .q-root .q-home {
+    padding: 24px 16px 24px;
+  }
+
+  .q-root h1.q-hero {
+    font-size: 30px;
+  }
+}
+
+@keyframes q-scrim-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .q-root .q-nav:not(.q-nav--rail),
+  .q-root .q-aside-slot {
+    transition: none;
+  }
+
+  .q-root .q-scrim {
+    animation: none;
   }
 }

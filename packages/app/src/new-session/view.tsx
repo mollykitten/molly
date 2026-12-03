@@ -32,6 +32,7 @@ import {
 } from "./workspace/checkout-machine"
 import { BaseBranchPicker } from "./workspace/selector"
 import { QuietNewSession } from "./quiet/screen"
+import { useSettingsSurface } from "@/settings/surface"
 
 export const WorkspaceOnboardingSchema = Persistence.struct({
   used: Schema.Boolean,
@@ -46,9 +47,12 @@ type NewSessionViewProps = {
 
 // molly: the start screen is molly's own (new-session/quiet).
 export function NewSessionView(props: NewSessionViewProps) {
+  const settings = useSettingsSurface()
+
   return (
     <QuietNewSession
       composer={props.composer}
+      connectModel={() => settings.open("providers")}
       location={() => (
         <Show when={props.project.selected()}>
           {(project) => (

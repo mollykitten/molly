@@ -26,7 +26,10 @@ export function createSessionScreenLayout(
 ) {
   const size = createSizing()
   const view = session.layout.view
-  const tabsOpen = createMemo(() => session.isDesktop() && view().side.opened() && !!session.identity.params.id)
+  // molly: the side panel also opens in a narrow window, where the Quiet shell lays it over the conversation as a sheet.
+  const tabsOpen = createMemo(() => view().side.opened() && !!session.identity.params.id)
+  // Only a wide window splits the row between the conversation and the panel, and lets a drag size them.
+  const splitRow = createMemo(() => tabsOpen() && session.isDesktop())
 
   const sized = createMemo(() => {
     const entry = input.panel()
@@ -80,7 +83,7 @@ export function createSessionScreenLayout(
   })
 
   const panelWidth = createMemo(() => {
-    if (!tabsOpen()) return "100%"
+    if (!splitRow()) return "100%"
     const current = sized()
 
     if (current) return sidePanelWidthCss(current.width)
@@ -104,7 +107,7 @@ export function createSessionScreenLayout(
   const sideWidth = createMemo<number | undefined>((previous) => {
     const width = available()
 
-    if (tabsOpen() && width !== undefined) return Math.max(0, width - resizedWidth())
+    if (tabsOpen() && width !== undefined) return session.isDesktop() ? Math.max(0, width - resizedWidth()) : width
 
     return previous
   })
@@ -122,7 +125,7 @@ export function createSessionScreenLayout(
       ref: (element: HTMLDivElement) => {
         row = element
       },
-      resizable: tabsOpen,
+      resizable: splitRow,
       resizedWidth,
       width: panelWidth,
       /** A drag to this chat panel width: the shown panel keeps the side width it leaves, else the conversation does. */
