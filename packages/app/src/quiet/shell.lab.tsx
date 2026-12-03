@@ -21,6 +21,10 @@ import { LocationProvider } from "@/workspaces/location"
 import { homeNav, homeQuickActions, homeStatus, sessionNav } from "./fixture/mockup"
 import { focusTurns, inspector, sessionProject, sessionTitle, workingTurns } from "./fixture/session"
 import { QuietSessionBody } from "./session/body"
+import { QuietBoard } from "./board/board"
+import { QuietAutomations, QuietInbox } from "./automations/screen"
+import { board } from "./fixture/board"
+import { automations, automationsNav, inbox } from "./fixture/automations"
 import { Frame } from "./fixture/frame"
 
 // The Quiet shell on the mockups' sample content: no server, the real components. The fidelity suite measures these
@@ -317,5 +321,26 @@ export const RealPermission = {
         </Frame>
       </LocationProvider>
     </DialogLabRuntime>
+  ),
+}
+
+export const Kanban = {
+  render: () => (
+    <Frame screen="board" topbar={{ type: "board", mode: "kanban" }} nav={{ type: "none" }}>
+      <QuietBoard model={board} />
+    </Frame>
+  ),
+}
+
+export const Automations = {
+  render: () => (
+    <Frame
+      screen="automations"
+      topbar={{ type: "title", text: "Automations", action: { label: "New automation", onSelect() {} } }}
+      nav={automationsNav}
+      aside={<QuietInbox model={inbox} />}
+    >
+      <QuietAutomations model={automations} />
+    </Frame>
   ),
 }

@@ -118,6 +118,7 @@ import { GoalPlugin } from "./goal.js"
 import { MollyPromptPlugin } from "./molly/prompt.js"
 import { FlagsLogPlugin } from "./molly/flags-log.js"
 import { LinksPlugin } from "./molly/links.js"
+import { BoardPlugin } from "./molly/board.js"
 import { JudgePlugin } from "./molly/judge.js"
 import { ModelsDevPlugin } from "./models-dev.js"
 import { McpCodeModeDefaultsPlugin } from "./mcp-codemode-defaults.js"
@@ -226,6 +227,8 @@ const pre = [
   JudgePlugin.Plugin,
   // molly: linked repos as references, read access for the file tools, edits ask. Before the sandbox, which runs last.
   LinksPlugin.Plugin,
+  // molly: the kanban's ideas and the automation inbox, behind the `molly.board` RPC.
+  BoardPlugin.Plugin,
   FlagsLogPlugin.Plugin,
   SkillPlugin.Plugin,
   VcsHgPlugin.Plugin,

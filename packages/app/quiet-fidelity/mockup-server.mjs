@@ -17,8 +17,19 @@ const runtime = join(here, ".cache", "support.js")
 const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8" }
 
 // `p.theme ?? 'dark'` and `this.props.theme ?? 'dark'` are the tweak defaults; `window.__QT` overrides them.
+// Artboard 08 sets Geist and Geist Mono; the app has the Quiet type system only (Inter, JetBrains Mono). The box geometry
+// is the same in both (measured: no card or column moves), so the artboard is rendered with the app's fonts.
+const swapFonts = (html) =>
+  html
+    .replace(
+      "family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500",
+      "family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500",
+    )
+    .replaceAll("'Geist Mono'", "'JetBrains Mono'")
+    .replaceAll("'Geist'", "'Inter'")
+
 export function patch(html) {
-  return html
+  return swapFonts(html)
     .replaceAll("this.props.theme ?? 'dark'", "(window.__QT ?? this.props.theme ?? 'dark')")
     .replaceAll("p.theme ?? 'dark'", "(window.__QT ?? p.theme ?? 'dark')")
 }
