@@ -769,6 +769,8 @@ export const dict = {
   "quiet.settings.nav.developer": "Developer",
   "quiet.settings.nav.bench": "Bench",
   "quiet.settings.nav.providers": "Providers",
+  "quiet.settings.nav.extensions": "Extensions",
+  "quiet.settings.nav.shortcuts": "Shortcuts",
   "quiet.settings.nav.about": "About",
   "quiet.settings.nav.back": "Back to the app",
   "quiet.settings.unavailable": "Settings could not be read: {{reason}}",
@@ -2177,6 +2179,17 @@ export const dict = {
   "usage.footer.details": "View details",
   "usage.signedOut.title": "Not signed in to OpenCode Console",
   "usage.signedOut.body": "Connect OpenCode Console to see your workspace's budgets and Go usage.",
+  // molly: Settings > Extensions and Shortcuts (quiet/settings)
+  "quiet.shortcuts.title": "Shortcuts",
+  "quiet.shortcuts.description": "Press a key field to record a new shortcut. Escape stops, Backspace removes it.",
+  "quiet.shortcuts.search": "Search shortcuts",
+  "quiet.shortcuts.action": "Action",
+  "quiet.shortcuts.keys": "Shortcut",
+  "quiet.shortcuts.reset": "Reset",
+  "quiet.shortcuts.resetAll": "Reset all to defaults",
+  "quiet.shortcuts.change": "Change the shortcut of {{action}}",
+  "quiet.shortcuts.none": "No shortcut matches “{{query}}”.",
+
   "usage.error": "Usage limits couldn't be loaded.",
   "usage.retry": "Try again",
 }

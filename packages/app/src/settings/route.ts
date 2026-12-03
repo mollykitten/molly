@@ -1,5 +1,5 @@
 // molly: Settings has six pages, all drawn by `quiet/settings/`. This is their route: `/settings?tab=<page>`.
-export type SettingsRootTab = "appearance" | "models" | "providers" | "safety" | "bench" | "about"
+export type SettingsRootTab = "appearance" | "models" | "providers" | "extensions" | "shortcuts" | "safety" | "bench" | "about"
 
 /** What Settings shows: one of its pages. */
 export type SettingsView = { type: "root"; tab: SettingsRootTab }
@@ -8,6 +8,8 @@ const rootTabs: Record<SettingsRootTab, true> = {
   appearance: true,
   models: true,
   providers: true,
+  extensions: true,
+  shortcuts: true,
   safety: true,
   bench: true,
   about: true,
