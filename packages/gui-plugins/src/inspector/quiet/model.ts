@@ -17,6 +17,24 @@ export type QuietReposModel = {
   items: readonly QuietRepo[]
 }
 
+/** Where a linked session stands, in the six words the sub-sessions plugin uses. */
+export type QuietLinkedStatus = "starting" | "working" | "idle" | "waiting" | "failed" | "stopped"
+
+/** One session linked to this one: a sub-session it started, or the session that started it. */
+export type QuietLinkedRow = {
+  sessionID: string
+  name: string
+  title: string
+  status: QuietLinkedStatus
+  /** The status in words: "Working". */
+  label: string
+  branch?: string
+  /** "PR #412". */
+  pr?: string
+  /** Opens the session. */
+  onOpen?: () => void
+}
+
 export type QuietInspectorModel = {
   waiting?: {
     title: string
@@ -57,6 +75,17 @@ export type QuietInspectorModel = {
     /** "Learned" and the accent word "today". */
     title: readonly [string, string]
     items: readonly { name: string; summary: string; primary?: Action; secondary?: Action }[]
+  }
+  /**
+   * The sessions linked to this one. A session that started others lists them (`items`, or `empty` once they are gone); a
+   * session that another started shows who (`parent`). Absent for every session with no links, so an ordinary session
+   * shows no trace of it.
+   */
+  linked?: {
+    title: string
+    parent?: { label: string; row: QuietLinkedRow }
+    items: readonly QuietLinkedRow[]
+    empty?: string
   }
   meter?: { percent: number; left: string; right: string }
 }

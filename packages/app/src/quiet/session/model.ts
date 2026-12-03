@@ -21,8 +21,29 @@ export type QuietApprovalModel = {
   deny?: { label: string; onSelect?: () => void }
   /** A risky action makes Deny the filled default (the unified approval card's rule). */
   risky?: boolean
-  /** The icon before the title. The terminal prompt is for a command; a spend cap says so with a meter. */
-  icon?: "terminal" | "meter"
+  /** The icon before the title. The terminal prompt is for a command; a spend cap says so with a meter; an offer of a session of its own with a chat bubble. */
+  icon?: "terminal" | "meter" | "session"
+}
+
+/**
+ * A session the brain suggested on its own, as a card under the last message: nothing has started. "Start it" begins the
+ * session, "Not now" drops the card. `brief` is the first line of the brief, the whole of it is `briefFull` (the tooltip).
+ */
+export type QuietProposalModel = {
+  id: string
+  title: string
+  name: string
+  brief: string
+  briefFull: string
+  /** Mono text at the right of the header: the model the session would use, when the brain named one. */
+  meta?: string
+  /** "Own worktree and branch · Copy of this conversation". */
+  params: string
+  state: "idle" | "starting" | "failed"
+  /** Set in the `failed` state: what went wrong, in a sentence. */
+  error?: string
+  start: { label: string; onSelect?: () => void }
+  dismiss: { label: string; onSelect?: () => void }
 }
 
 export type QuietBlock =
@@ -46,6 +67,9 @@ export type QuietBlock =
   | { type: "diff"; file: string; lines: readonly QuietDiffLine[] }
   | { type: "shell"; command: string; status?: string; output?: string }
   | { type: "approval"; model: QuietApprovalModel }
+  | { type: "proposal"; model: QuietProposalModel }
+  /** A note another session left in this one, e.g. "worker: finished a turn", with a way to open that session. */
+  | { type: "note"; id: string; label: string; text: string; open?: { label: string; onSelect?: () => void } }
   | { type: "waiting"; label: string }
 
 export type QuietTurn =

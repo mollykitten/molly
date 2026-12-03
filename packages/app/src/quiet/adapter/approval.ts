@@ -7,6 +7,28 @@ const decodeToolInput = Schema.decodeUnknownOption(Schema.Record(Schema.String, 
 
 const isString = Schema.is(Schema.String)
 
+/** The action the sub-sessions plugin raises to offer a session of its own (`packages/plugin-team/src/sessions`). */
+export const SUBSESSION_OFFER = "molly.subsession.offer"
+
+const decodeOffer = Schema.decodeUnknownOption(
+  Schema.Struct({
+    subsession: Schema.Struct({
+      type: Schema.Literal("offer"),
+      title: Schema.String,
+      worktree: Schema.optionalKey(Schema.Boolean),
+      context: Schema.optionalKey(Schema.Literals(["fresh", "fork"])),
+      model: Schema.optionalKey(Schema.NullOr(Schema.String)),
+    }),
+  }),
+)
+
+/** What the offer says about the session it would start, or nothing when the request is not a readable offer. */
+export function subsessionOffer(request: Pick<PermissionRequest, "action" | "metadata">) {
+  if (request.action !== SUBSESSION_OFFER) return undefined
+
+  return Option.getOrUndefined(Option.map(decodeOffer(request.metadata), (value) => value.subsession))
+}
+
 type Translate = (key: string, params?: Record<string, string | number>) => string
 
 // The scope names what "always" covers, and it can be a whole message; a button shows its start.
@@ -20,6 +42,10 @@ const shorten = (scope: string) => {
 
 /** What the user approves: a shell command as itself, anything else as its arguments, then the resources. */
 export function permissionSubject(request: Pick<PermissionRequest, "action" | "resources" | "metadata">) {
+  const offer = subsessionOffer(request)
+
+  if (offer) return offer.title
+
   const input = Option.match(decodeToolInput(request.metadata?.input), {
     onNone: () => ({}),
     onSome: (value) => value,
@@ -45,6 +71,27 @@ export function quietApproval(input: {
 }): QuietApprovalModel {
   const { request, t } = input
   const subject = permissionSubject(request)
+  const offer = subsessionOffer(request)
+
+  // The brain offers a session of its own. The answer is "New session" (once) or "Do it here" (reject, a normal answer and
+  // not a refusal); the server never approves an offer ahead of time, so there is no "always".
+  if (offer) {
+    return {
+      title: t("quiet.subsessions.offer.title"),
+      meta: offer.model ?? undefined,
+      command: offer.title,
+      hint: [
+        t(offer.worktree === false ? "quiet.subsessions.offer.shared" : "quiet.subsessions.offer.worktree"),
+        offer.context === "fork" ? t("quiet.subsessions.offer.fork") : undefined,
+      ]
+        .filter(Boolean)
+        .join(" "),
+      primary: { label: t("quiet.subsessions.offer.start"), onSelect: () => input.decide("once") },
+      deny: { label: t("quiet.subsessions.offer.here"), onSelect: () => input.decide("reject") },
+      icon: "session",
+    }
+  }
+
   const scope = request.resources[0] ?? request.action
 
   const card = approvalRequest(request, { subject, scope, message: request.message })

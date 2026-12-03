@@ -1,6 +1,12 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator"
-import { afterAll, beforeAll, expect, test } from "bun:test"
-import { markSessionLinks, sessionReferenceClipboardText, setupSessionLinks } from "./markdown-session-links"
+import { afterAll, beforeAll, describe, expect, test } from "bun:test"
+import {
+  isSessionHref,
+  markSessionLinks,
+  parseSessionHref,
+  sessionReferenceClipboardText,
+  setupSessionLinks,
+} from "./markdown-session-links"
 
 const first = "ses_0123456789abcdefghijklmnop"
 
@@ -127,4 +133,83 @@ test("copied text writes each selected reference as its source instead of its ti
   plain.selectNodeContents(root.querySelectorAll("p")[1]!)
   expect(sessionReferenceClipboardText(root, [plain])).toBeUndefined()
   root.remove()
+})
+
+describe("session: links", () => {
+  const href = `session:${first}`
+
+  test("reads a session from a well formed address, and nothing from another scheme or a malformed id", () => {
+    expect(parseSessionHref(href)).toBe(first)
+    expect(parseSessionHref(`  SESSION:${first}  `)).toBe(first)
+    expect(parseSessionHref(`session:${first}extra`)).toBeUndefined()
+    expect(parseSessionHref(`session:${first}/x`)).toBeUndefined()
+    expect(parseSessionHref("session:ses_short")).toBeUndefined()
+    expect(parseSessionHref(`session:SES_${first.slice(4)}`)).toBeUndefined()
+    expect(parseSessionHref(`https://example.com/session:${first}`)).toBeUndefined()
+    expect(parseSessionHref(first)).toBeUndefined()
+    expect(parseSessionHref(undefined)).toBeUndefined()
+  })
+
+  test("the scheme is recognized even when the id is broken, so the link never goes anywhere else", () => {
+    expect(isSessionHref("session:ses_short")).toBe(true)
+    expect(isSessionHref(" Session:x")).toBe(true)
+    expect(isSessionHref("https://example.com")).toBe(false)
+    expect(isSessionHref("mysession:x")).toBe(false)
+  })
+
+  // What the sanitizer leaves of `[worker](session:ses_...)`: no href, the address in `data-app-link`.
+  const rendered = (address: string, label = "worker") => {
+    const root = document.createElement("div")
+    root.innerHTML = `<p>Started <a data-app-link="${address}" role="link" tabindex="0">${label}</a> for it.</p>`
+
+    return root
+  }
+
+  test("a link to a listed session is a button that opens it, with the author's words", () => {
+    const root = rendered(href)
+    const opened: string[] = []
+    const dispose = setupSessionLinks(root, () => (id) => opened.push(id))
+    markSessionLinks(root, title)
+
+    const button = root.querySelector<HTMLButtonElement>("button[data-session-id]")
+    expect(button?.textContent).toBe("worker")
+    expect(button?.title).toBe("Auth middleware")
+    expect(root.querySelector("a")).toBeNull()
+    expect(root.textContent).toBe("Started worker for it.")
+    button?.click()
+    expect(opened).toEqual([first])
+    dispose()
+  })
+
+  test("an unlisted session is plain text that turns into a button once it is listed, and back when it goes", () => {
+    const root = rendered(`session:ses_uuuuuuuuuuuuuuuuuuuuuuuuuu`)
+    const known = new Set<string>()
+    const lookup = (id: string) => (known.has(id) ? "Later" : undefined)
+
+    markSessionLinks(root, lookup)
+    expect(root.querySelector("a, button")).toBeNull()
+    expect(root.textContent).toBe("Started worker for it.")
+
+    known.add("ses_uuuuuuuuuuuuuuuuuuuuuuuuuu")
+    markSessionLinks(root, lookup)
+    expect(root.querySelector("button")?.dataset.sessionId).toBe("ses_uuuuuuuuuuuuuuuuuuuuuuuuuu")
+
+    known.clear()
+    markSessionLinks(root, lookup)
+    expect(root.querySelector("button")).toBeNull()
+    expect(root.textContent).toBe("Started worker for it.")
+  })
+
+  test("a broken id is text, not a link, and no anchor with the scheme is left", () => {
+    const root = rendered("session:ses_broken")
+    markSessionLinks(root, title)
+    expect(root.querySelector("a, button, [data-app-link]")).toBeNull()
+    expect(root.textContent).toBe("Started worker for it.")
+  })
+
+  test("another app address keeps its link", () => {
+    const root = rendered("vscode://file/x")
+    markSessionLinks(root, title)
+    expect(root.querySelector("a[data-app-link='vscode://file/x']")).not.toBeNull()
+  })
 })

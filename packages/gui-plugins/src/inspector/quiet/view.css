@@ -202,6 +202,135 @@
   color: var(--ok);
 }
 
+/* Linked sessions: a row per session, like a Team row with its branch and pull request under it. */
+.q-inspector .q-linked {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.q-inspector .q-linked:disabled {
+  cursor: default;
+}
+
+.q-inspector .q-linked-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.q-inspector .q-linked-name {
+  display: block;
+}
+
+.q-inspector .q-linked-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--todo);
+}
+
+.q-inspector .q-linked-dot[data-status="working"],
+.q-inspector .q-linked-dot[data-status="starting"] {
+  background: var(--q-accent, var(--ok));
+}
+
+.q-inspector .q-linked-dot[data-status="waiting"] {
+  background: var(--warn);
+}
+
+.q-inspector .q-linked-dot[data-status="failed"] {
+  background: var(--del);
+}
+
+.q-inspector .q-linked-status {
+  flex: none;
+  color: var(--muted);
+}
+
+.q-inspector .q-linked-status[data-status="working"],
+.q-inspector .q-linked-status[data-status="starting"] {
+  color: var(--q-accent, var(--ok));
+}
+
+.q-inspector .q-linked-status[data-status="waiting"] {
+  color: var(--warn);
+}
+
+.q-inspector .q-linked-status[data-status="failed"] {
+  color: var(--del);
+}
+
+.q-inspector .q-linked-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding-left: 16px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.q-inspector .q-linked-pr {
+  flex: none;
+}
+
+.q-inspector .q-linked:hover .q-linked-name,
+.q-inspector .q-linked:focus-visible .q-linked-name {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset: 3px;
+}
+
+.q-inspector .q-linked:focus-visible,
+.q-inspector .q-linked-parent-open:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+.q-inspector .q-linked-parent {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.q-inspector .q-linked-parent-open {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--link);
+  font: inherit;
+  text-align: end;
+  cursor: pointer;
+}
+
+.q-inspector .q-linked-parent-open:hover:not(:disabled) {
+  color: var(--link-h);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.q-inspector .q-linked-parent-open:disabled {
+  color: inherit;
+  cursor: default;
+}
+
 .q-inspector .q-learned {
   gap: 12px;
   padding: 16px;

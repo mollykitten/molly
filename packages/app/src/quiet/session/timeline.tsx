@@ -1,9 +1,10 @@
 import { Predicate } from "effect"
 import { For, Index, Match, Show, Switch } from "solid-js"
-import { CircleDotIcon, ChevronDownIcon, ChevronRightIcon, MeterIcon, TerminalIcon } from "../shell/icons"
-import type { QuietApprovalModel, QuietBlock, QuietDiffLine, QuietTurn, Segment } from "./model"
+import { ChatIcon, CircleDotIcon, ChevronDownIcon, ChevronRightIcon, MeterIcon, TerminalIcon } from "../shell/icons"
+import type { QuietApprovalModel, QuietBlock, QuietDiffLine, QuietProposalModel, QuietTurn, Segment } from "./model"
 import { QuietMarkdown } from "./markdown"
 import "./session.css"
+import "./subsessions.css"
 
 const DIFF_MARK = { add: "+ ", del: "− ", ctx: "  " } satisfies Record<QuietDiffLine["kind"], string>
 
@@ -112,6 +113,27 @@ export function QuietBlockView(props: { block: QuietBlock }) {
         )}
       </Match>
       <Match when={narrow(props.block, "approval")}>{(block) => <QuietApproval model={block().model} />}</Match>
+      <Match when={narrow(props.block, "proposal")}>{(block) => <QuietProposal model={block().model} />}</Match>
+      <Match when={narrow(props.block, "note")}>
+        {(note) => (
+          <div class="q-note" data-quiet="sessionNote">
+            <span class="q-note-icon">
+              <ChatIcon size={14} />
+            </span>
+            <span class="q-note-text">
+              <span class="q-note-label">{note().label}</span>
+              {note().text}
+            </span>
+            <Show when={note().open}>
+              {(open) => (
+                <button type="button" class="q-note-open" onClick={() => open().onSelect?.()}>
+                  {open().label}
+                </button>
+              )}
+            </Show>
+          </div>
+        )}
+      </Match>
       <Match when={narrow(props.block, "waiting")}>
         {(block) => (
           <div class="q-waiting" data-quiet="replyWait">
@@ -165,9 +187,14 @@ export function QuietApproval(props: { model: QuietApprovalModel }) {
     <article class="q-approval" data-quiet="approval" data-risky={m().risky ? "" : undefined}>
       <div class="q-approval-head">
         <span class="q-approval-title">
-          <Show when={m().icon === "meter"} fallback={<TerminalIcon size={16} />}>
-            <MeterIcon size={16} />
-          </Show>
+          <Switch fallback={<TerminalIcon size={16} />}>
+            <Match when={m().icon === "meter"}>
+              <MeterIcon size={16} />
+            </Match>
+            <Match when={m().icon === "session"}>
+              <ChatIcon size={16} />
+            </Match>
+          </Switch>
           {m().title}
         </span>
         <Show when={m().meta}>
@@ -198,6 +225,53 @@ export function QuietApproval(props: { model: QuietApprovalModel }) {
             </button>
           )}
         </Show>
+      </div>
+    </article>
+  )
+}
+
+/**
+ * A session the brain suggested: its name, the first line of its brief (all of it on hover), how it would run, and the two
+ * answers. Same skeleton as the approval card, which it sits next to. While "Start it" runs, both answers wait.
+ */
+export function QuietProposal(props: { model: QuietProposalModel }) {
+  const m = () => props.model
+  const busy = () => m().state === "starting"
+
+  return (
+    <article class="q-approval q-proposal" data-quiet="proposal" data-state={m().state} aria-busy={busy()}>
+      <div class="q-approval-head">
+        <span class="q-approval-title">
+          <ChatIcon size={16} />
+          {m().title}
+        </span>
+        <Show when={m().meta}>
+          <span class="q-approval-meta">{m().meta}</span>
+        </Show>
+      </div>
+      <div class="q-proposal-body">
+        <div class="q-proposal-name">{m().name}</div>
+        <Show when={m().brief}>
+          <div class="q-proposal-brief" title={m().briefFull}>
+            {m().brief}
+          </div>
+        </Show>
+        <Show when={m().params}>
+          <div class="q-approval-hint">{m().params}</div>
+        </Show>
+      </div>
+      <Show when={m().error}>
+        <div class="q-proposal-error" role="alert">
+          {m().error}
+        </div>
+      </Show>
+      <div class="q-approval-actions" data-quiet="proposalActions">
+        <button type="button" class="q-btn q-btn--primary" disabled={busy()} onClick={() => m().start.onSelect?.()}>
+          {m().start.label}
+        </button>
+        <button type="button" class="q-btn q-btn--ghost" disabled={busy()} onClick={() => m().dismiss.onSelect?.()}>
+          {m().dismiss.label}
+        </button>
       </div>
     </article>
   )

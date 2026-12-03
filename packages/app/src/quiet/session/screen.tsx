@@ -6,8 +6,11 @@ import { displayName } from "@opencode/ui/project-avatar"
 import { PluginSlot } from "@/runtime/plugin/render"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useServer } from "@/runtime/server/current"
+import { useTabs } from "@/shell/tabs/tabs"
 import type { SessionModel } from "@/session/model"
 import { quietApproval } from "../adapter/approval"
+import { createSubsessionProposals } from "../adapter/proposals"
+import { quietProposal } from "../adapter/proposals-map"
 import { buildQuietTurns, type QuietTurnKey } from "../adapter/turns"
 import { useQuietLayout, useQuietScreen, useQuietTopbar } from "../shell/layout"
 import { QuietSessionBody } from "./body"
@@ -39,6 +42,7 @@ export function QuietSessionPanel(props: {
 }) {
   const language = useLanguage()
   const server = useServer()
+  const tabs = useTabs()
   const quiet = useQuietLayout()
   const session = props.session
 
@@ -65,11 +69,27 @@ export function QuietSessionPanel(props: {
     return info ? server.ctx.projects.forSession(info) : undefined
   })
 
+  // The sessions the brain suggested on its own wait under the last message until the user answers them.
+  const proposals = createSubsessionProposals({
+    sessionID: session.identity.sessionID,
+    directory: session.workspace.directory,
+    refreshOn: session.data.working,
+    fallbackError: () => language.t("common.requestFailed"),
+  })
+
+  const proposalBlocks = createMemo<readonly QuietBlock[]>(() =>
+    proposals.cards().map((card) => ({
+      type: "proposal",
+      model: quietProposal({ card, t: translate, start: proposals.start, dismiss: proposals.dismiss }),
+    })),
+  )
+
   const tail = createMemo<readonly QuietBlock[]>(() => {
     const request = props.requests.permissionRequest()
 
     if (request) {
       return [
+        ...proposalBlocks(),
         {
           type: "approval",
           model: quietApproval({
@@ -83,10 +103,17 @@ export function QuietSessionPanel(props: {
 
     const last = session.history.messages().at(-1)
 
-    if (!session.data.working() && last?.type === "assistant") return [{ type: "waiting", label: language.t("quiet.reply.waiting") }]
+    if (!session.data.working() && last?.type === "assistant")
+      return [...proposalBlocks(), { type: "waiting", label: language.t("quiet.reply.waiting") }]
 
-    return []
+    return proposalBlocks()
   })
+
+  // A note names a session of this server; one this window does not know has nothing to open.
+  const openSession = (sessionID: string) =>
+    session.shared.data.session.get(sessionID)
+      ? () => tabs.select(tabs.addSessionTab({ server: server.key, sessionId: sessionID }))
+      : undefined
 
   const turns = createMemo(() =>
     buildQuietTurns({
@@ -95,6 +122,11 @@ export function QuietSessionPanel(props: {
       onToggle: (id) => setState("open", id, (open) => !open),
       tail: tail(),
       working: session.data.working(),
+      sessions: {
+        label: language.t("quiet.subsessions.fromSession"),
+        openLabel: language.t("quiet.subsessions.open"),
+        open: openSession,
+      },
       t,
     }),
   )

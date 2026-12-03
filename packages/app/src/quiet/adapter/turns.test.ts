@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import type { JsonValue, SessionMessageInfo } from "@opencode/client/promise"
 import type { QuietBlock } from "../session/model"
-import { buildQuietTurns, userText, type QuietTurnKey, type QuietTurnsInput } from "./turns"
+import { buildQuietTurns, sessionNote, userText, type QuietTurnKey, type QuietTurnsInput } from "./turns"
 
 const strings: Record<QuietTurnKey, string> = {
   "quiet.actions.count": "{{count}} actions",
@@ -470,5 +470,55 @@ describe("userText", () => {
     expect(userText({ text: "hello" })).toBe("hello")
     expect(userText({ text: "hello", metadata: { displayText: "hello", comments: [], attachments: [] } })).toBe("hello")
     expect(userText({ text: "hello", metadata: { unrelated: true } })).toBe("hello")
+  })
+})
+
+describe("notes from other sessions", () => {
+  const id = "ses_abcdefghijklmnopqrstuvwxyz"
+
+  const note = (extra: Part = {}) => ({
+    id: "n1",
+    type: "synthetic",
+    text: `<session-report name="worker" sessionID="${id}" outcome="succeeded">done</session-report>`,
+    description: "worker: finished a turn",
+    metadata: { source: "molly.session", kind: "report" },
+    time: { created: 1 },
+    ...extra,
+  })
+
+  const opened: string[] = []
+
+  const sessions: QuietTurnsInput["sessions"] = {
+    label: "From another session",
+    openLabel: "Open",
+    open: (sessionID) => (sessionID === id ? () => void opened.push(sessionID) : undefined),
+  }
+
+  test("a report is a quiet line with the description and an Open that opens the session it names", () => {
+    const [block] = blocksOf(build([note()], { sessions }))
+
+    expect(block).toMatchObject({ type: "note", label: "From another session", text: "worker: finished a turn" })
+
+    if (block?.type !== "note") throw new Error("not a note")
+    block.open?.onSelect?.()
+    expect(block.open?.label).toBe("Open")
+    expect(opened).toEqual([id])
+  })
+
+  test("a session this window cannot open has the line and no button", () => {
+    const [block] = blocksOf(build([note({ text: 'sessionID="ses_zzzzzzzzzzzzzzzzzzzzzzzzzz"' })], { sessions }))
+
+    expect(block).toMatchObject({ type: "note", open: undefined })
+  })
+
+  test("another synthetic message, one with no description, and a window with no sessions stay out of the conversation", () => {
+    expect(build([note({ metadata: { source: "other" } })], { sessions })).toEqual([])
+    expect(build([note({ description: "  " })], { sessions })).toEqual([])
+    expect(build([note()])).toEqual([])
+  })
+
+  test("only a complete session id is read from the text", () => {
+    expect(sessionNote({ text: `sessionID="${id}"`, description: "x", metadata: { source: "molly.session" } })?.sessionID).toBe(id)
+    expect(sessionNote({ text: 'sessionID="ses_short"', description: "x", metadata: { source: "molly.session" } })?.sessionID).toBeUndefined()
   })
 })

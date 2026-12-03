@@ -13,6 +13,8 @@ export type QuietInspectorInput = {
   onDecide?: (request: ApprovalRequest, decision: ApprovalDecision) => void
   /** Rolls back one ledger entry of the learner. */
   onUndo?: (entry: string) => void
+  /** The Linked sessions section, from `quietLinkedSection`; absent for a session with no links. */
+  linked?: QuietInspectorModel["linked"]
 }
 
 /** Why a repo cannot be used yet, in a sentence; absent for a repo that works. */
@@ -131,6 +133,8 @@ export function quietInspectorModel(input: QuietInspectorInput): QuietInspectorM
       })),
     }
   }
+
+  if (input.linked) model.linked = input.linked
 
   if (chrome.context) {
     model.meter = {

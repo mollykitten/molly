@@ -683,14 +683,16 @@ export default Plugin.define({
             Effect.gen(function* () {
               const record = SubsessionProposals.decode(yield* ctx.storage.get(SubsessionProposals.recordKey(input.proposalID)))
               if (!record) return yield* Effect.fail(call.error("failed", "That proposal is gone.", { message: "That proposal is gone." }))
-              // The click is the user's own: it starts the session, and the card goes.
-              yield* ctx.storage.remove(SubsessionProposals.recordKey(record.id))
-              yield* ctx.storage.remove(SubsessionProposals.indexKey(record.parentID, record.id))
+              // The click is the user's own: it starts the session. The card goes only once the session exists, so a start
+              // that fails can be tried again.
               const started = yield* begin({ parentID: record.parentID, spec: record.spec, initiation: "own_initiative" }).pipe(
                 Effect.catch((error) =>
                   Effect.fail(call.error("failed", error.message, { message: error.message })),
                 ),
               )
+              yield* ctx.storage.remove(SubsessionProposals.recordKey(record.id))
+              yield* ctx.storage.remove(SubsessionProposals.indexKey(record.parentID, record.id))
+              yield* emit(record.parentID)
               return { sessionID: started.sessionID, name: started.name }
             }),
           dismiss: (input) =>
