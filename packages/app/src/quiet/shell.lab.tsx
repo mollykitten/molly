@@ -23,6 +23,7 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { useDirectoryPicker } from "@/workspaces/selection/picker"
 import { LocationProvider } from "@/workspaces/location"
 import { homeNav, homeQuickActions, homeStatus, sessionNav, subsessionsNav } from "./fixture/mockup"
+import type { QuietNav } from "./shell/model"
 import { DesignStage, designModel, designProject, designTitle, designTurns } from "./fixture/design"
 import { focusTurns, inspector, sessionProject, sessionTitle, workingTurns } from "./fixture/session"
 import { installMarkdownMedia } from "@/runtime/markdown-media"
@@ -181,6 +182,56 @@ export const Home = {
       <LocationProvider directory={LAB_DIRECTORY}>
         <Frame screen="home" topbar={{ type: "label", text: "molly" }} nav={homeNav}>
           <HomeLab />
+        </Frame>
+      </LocationProvider>
+    </DialogLabRuntime>
+  ),
+}
+
+// Where a session runs has no mockup (the fidelity suite does not measure these states): the start screen with the place
+// chip, and a session in a worktree, with its branch in the top bar and its folder in the sidebar.
+export const HomeWorktrees = {
+  render: () => (
+    <DialogLabRuntime>
+      <LocationProvider directory={LAB_DIRECTORY}>
+        <Frame screen="home" topbar={{ type: "label", text: "molly" }} nav={homeNav}>
+          <HomeLab worktrees />
+        </Frame>
+      </LocationProvider>
+    </DialogLabRuntime>
+  ),
+}
+
+const worktreeNav: QuietNav =
+  sessionNav.type === "groups"
+    ? {
+        ...sessionNav,
+        groups: sessionNav.groups.map((group, groupIndex) => ({
+          ...group,
+          sessions: group.sessions.map((row, index) => (groupIndex === 0 && index < 2 ? { ...row, place: index === 0 ? "fix-vpn" : "ssl-pinning" } : row)),
+        })),
+      }
+    : sessionNav
+
+export const SessionWorktree = {
+  render: () => (
+    <DialogLabRuntime>
+      <LocationProvider directory={LAB_DIRECTORY}>
+        <Frame
+          screen="session"
+          topbar={{
+            type: "session",
+            title: sessionTitle,
+            project: sessionProject,
+            place: { name: "fix-vpn", branch: "fix/vpn-timeout" },
+            sandbox: true,
+            checks: "pending",
+            mode: "chat",
+            inspector: false,
+          }}
+          nav={worktreeNav}
+        >
+          <SessionLab focus={false} />
         </Frame>
       </LocationProvider>
     </DialogLabRuntime>
@@ -368,6 +419,58 @@ export const LinkedRepos = {
               <style>{quietInspectorStyles}</style>
               <QuietInspector
                 model={{ ...inspector, repos: { title: "Repos", items: linkedRepos } }}
+                label="Session inspector"
+              />
+            </>
+          }
+        >
+          <SessionLab focus />
+        </Frame>
+      </LocationProvider>
+    </DialogLabRuntime>
+  ),
+}
+
+// The same state with the Link and Unlink controls the real app has on the desktop, and a refusal as the server words it.
+const withUnlink: readonly QuietRepo[] = linkedRepos.map((repo) => ({
+  ...repo,
+  unlink: { label: "Unlink", description: `Unlink ${repo.name}`, onSelect() {} },
+}))
+
+export const LinkedReposControls = {
+  render: () => (
+    <DialogLabRuntime>
+      <LocationProvider directory={LAB_DIRECTORY}>
+        <Frame
+          screen="focus"
+          topbar={{
+            type: "session",
+            title: sessionTitle,
+            project: sessionProject,
+            sandbox: true,
+            checks: "passed",
+            mode: "chat",
+            inspector: true,
+            status: (
+              <QuietReposChip
+                model={{
+                  label: "+3 repos",
+                  title: "Linked repos",
+                  hint: "Agents read and search these. Edits ask you first. Manage with /link and /unlink.",
+                  attention: true,
+                  items: withUnlink,
+                  link: { label: "Link a repo", onSelect() {} },
+                  error: 'Linked kittencore, but .molly/links.json also held entries you have not approved, so nothing in it is used yet. Check them with /link status, then run /link trust.',
+                }}
+              />
+            ),
+          }}
+          nav={{ type: "rail" }}
+          aside={
+            <>
+              <style>{quietInspectorStyles}</style>
+              <QuietInspector
+                model={{ ...inspector, repos: { title: "Repos", items: withUnlink, link: { label: "Link a repo", onSelect() {} } } }}
                 label="Session inspector"
               />
             </>

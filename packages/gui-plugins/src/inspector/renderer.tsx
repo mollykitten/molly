@@ -180,14 +180,13 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     const [busy, setBusy] = createSignal(false)
     const [error, setError] = createSignal<string>()
 
-    const send = async (command: LinkCommand) => {
+    // `target` is the session the click was made in: the folder dialog stays open while the window moves on.
+    const send = async (command: LinkCommand, target = session()) => {
       if (!command.ok) {
         setError(ctx.t(command.error === "quote" ? "repos.error.quote" : "repos.error.failed"))
 
         return
       }
-
-      const target = session()
 
       try {
         await target.server.client.session.command({ sessionID: target.id, name: command.name, text: command.text })
@@ -219,6 +218,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     }
 
     const pick = async () => {
+      const target = session()
       const desktop = ctx.desktop
 
       if (!desktop) return
@@ -230,7 +230,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
       // Cancelling the dialog is an empty answer, not an error.
       const folder = picked?.[0]
 
-      if (folder !== undefined) await send(linkCommand(folder))
+      if (folder !== undefined) await send(linkCommand(folder), target)
     }
 
     return {

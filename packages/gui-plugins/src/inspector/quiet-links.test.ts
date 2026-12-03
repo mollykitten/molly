@@ -22,23 +22,22 @@ describe("linkCommand", () => {
 })
 
 describe("unlinkCommand", () => {
-  test("a repo is removed by its name, in quotes", () => {
-    expect(unlinkCommand({ name: "client", path: "/dev/sota-client" })).toEqual({ ok: true, name: "unlink", text: '"client"' })
-    expect(unlinkCommand({ name: "api.v2_x-1", path: "/dev/api" })).toEqual({ ok: true, name: "unlink", text: '"api.v2_x-1"' })
-  })
-
-  test("a repo named all is removed by its path, since the word all removes every link", () => {
+  test("names the folder, not the repo, so a stale row cannot remove more than itself", () => {
+    expect(unlinkCommand({ name: "client", path: "/dev/sota-client" })).toEqual({ ok: true, name: "unlink", text: '"/dev/sota-client"' })
+    expect(unlinkCommand({ name: "web", path: "/dev/my web" })).toEqual({ ok: true, name: "unlink", text: '"/dev/my web"' })
     expect(unlinkCommand({ name: "all", path: "/dev/all" })).toEqual({ ok: true, name: "unlink", text: '"/dev/all"' })
     expect(unlinkCommand({ name: "ALL", path: "/dev/ALL" })).toEqual({ ok: true, name: "unlink", text: '"/dev/ALL"' })
   })
 
-  test("a name the plugin would read as something else falls back to the path", () => {
-    expect(unlinkCommand({ name: "my repo", path: "/dev/my repo" })).toEqual({ ok: true, name: "unlink", text: '"/dev/my repo"' })
+  test("a path with a quote falls back to a plain name, never to `all`", () => {
+    expect(unlinkCommand({ name: "client", path: '/dev/"c"' })).toEqual({ ok: true, name: "unlink", text: '"client"' })
+    expect(unlinkCommand({ name: "all", path: '/dev/"all"' })).toEqual({ ok: false, error: "quote" })
+    expect(unlinkCommand({ name: "my repo", path: '/dev/"x"' })).toEqual({ ok: false, error: "quote" })
   })
 
-  test("a path with a double quote cannot stand in for the name", () => {
-    expect(unlinkCommand({ name: "all", path: '/dev/"all"' })).toEqual({ ok: false, error: "quote" })
+  test("a row without a path and without a plain name cannot be removed from here", () => {
     expect(unlinkCommand({ name: "all", path: "" })).toEqual({ ok: false, error: "empty" })
+    expect(unlinkCommand({ name: "client", path: "" })).toEqual({ ok: true, name: "unlink", text: '"client"' })
   })
 })
 

@@ -23,17 +23,20 @@ export function linkCommand(path: string): LinkCommand {
 }
 
 /**
- * `/unlink "<name>"` for a linked repo. The word `all` removes every link, so a repo that is named that way (a folder
- * called `all`) is removed by its path instead, which the plugin reads as a path whatever the name says.
+ * `/unlink "<path>"` for a linked repo. By its path, not its name: a name that a group of the user's shares, or `all`, would
+ * remove more than this row if the list on screen were stale, and a path only ever names the one folder. Only a path that
+ * cannot be written (it holds a quote) falls back to a plain name that is neither `all` nor empty.
  */
 export function unlinkCommand(repo: { readonly name: string; readonly path: string }): LinkCommand {
+  if (repo.path.trim() !== "") {
+    const text = quoted(repo.path)
+
+    if (text !== undefined) return { ok: true, name: "unlink", text }
+  }
+
   if (PLAIN_NAME.test(repo.name) && repo.name.toLowerCase() !== "all") return { ok: true, name: "unlink", text: `"${repo.name}"` }
 
-  if (repo.path.trim() === "") return { ok: false, error: "empty" }
-
-  const text = quoted(repo.path)
-
-  return text === undefined ? { ok: false, error: "quote" } : { ok: true, name: "unlink", text }
+  return { ok: false, error: repo.path.trim() === "" ? "empty" : "quote" }
 }
 
 /**

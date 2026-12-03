@@ -100,9 +100,12 @@ export function QuietMain(props: { children: JSX.Element }) {
 
   // The Dock icon shows how many sessions wait on the person; 0 takes the badge off. Windows keeps upstream's taskbar
   // overlay (`DesktopEffects`), which counts the same sessions its own way, so only macOS is driven from here.
+  // A memo, so the Dock is told only when the number changes, not on every update of a session.
+  const waiting = createMemo(() => waitingCount(nav.inbox.entries()))
+
   createEffect(() => {
     if (platform.platform !== "desktop" || platform.os !== "macos" || !platform.setTaskbarBadge) return
-    const count = waitingCount(nav.inbox.entries())
+    const count = waiting()
     void platform
       .setTaskbarBadge(count, count > 0 ? language.plural("notification.taskbar.badge", count) : "")
       .catch(() => undefined)
