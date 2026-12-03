@@ -372,7 +372,6 @@ export const dict = {
   "session.files.selectToOpen": "Açmak için bir dosya seçin",
 
   "session.messages.loading": "Mesajlar yükleniyor…",
-  "session.messages.jumpToLatest": "En sona atla",
 
   "session.question.minimize": "Soruyu küçült",
   "session.question.restore": "Soruyu geri yükle",
@@ -637,7 +636,6 @@ export const dict = {
   "session.error.incompatible": "Bu sunucu sürümü desteklenmiyor",
   "session.error.incompatible.description":
     "{{server}}, bu uygulamayla uyumlu olmayan OpenCode {{version}} sürümünü çalıştırıyor. Devam etmek için sunucuyu OpenCode V2'ye yükseltin.",
-  "session.background.moveInline": "Çalışan işi arka plana taşımak için {{keybind}} tuşuna basın",
 
   "command.session.background": "Arka plana taşı",
 
@@ -721,8 +719,6 @@ export const dict = {
   "session.new.workspace.existingLabel": "Çalışma ağacı",
   "desktop.onboarding.defaultProject": "Varsayılan Proje",
   "home.projects.all": "Tüm projeler",
-  "session.view.select": "Oturum görünümü",
-  "session.background.moveRunning": "Arka plana taşı",
   "session.timeline.working": "Çalışma",
   "session.websearch.title": "Üçüncü taraf web araması",
   "session.websearch.description": "Temsilcilerin web'de arama yapmak için kullanacağı arama sağlayıcısını seçin",
@@ -960,7 +956,6 @@ export const dict = {
   "command.prompt.mode.toggle": "Kabuk modunu aç/kapat",
   "command.permissions.autoaccept.project": "Bu projede izinleri otomatik kabul et",
   "command.session.rename": "Oturumu yeniden adlandır",
-  "command.session.delete": "Oturumu sil",
   "palette.group.recentSessions": "Son oturumlar",
   "palette.group.settings": "Ayarlar",
   "palette.session.location": "{{project}} · {{server}}",
@@ -1177,7 +1172,6 @@ export const dict = {
   "tips.hex.description":
     "Hex, bir tuşa basılı tutup istemlerinizi sesli söylemenizi sağlar. Bilgisayarınızda çalışır ve her uygulamada kullanılabilir.",
   "tips.hex.install": "Hex'i yükle",
-  "session.tab.more": "Daha fazla...",
   "session.tab.recentHint": "Son kapatılanlar için {{key}} tuşunu basılı tutun",
   "session.tab.showMore": "Daha fazla göster",
   "session.tab.new": "Yeni sekme",
@@ -1211,10 +1205,6 @@ export const dict = {
   "session.todo.moreInProgress": "+{{count}}",
   "session.todo.label.one": "{{count}} yapılacak işten {{done}} tanesi tamamlandı",
   "session.todo.label.other": "{{count}} yapılacak işten {{done}} tanesi tamamlandı",
-  "session.timeline.status.waitingApproval": "Onay bekleniyor",
-  "session.timeline.status.waitingAnswer": "Yanıtınız bekleniyor",
-  "session.timeline.status.waitingShell": "Kabuk bekleniyor",
-  "session.timeline.status.working": "Çalışıyor",
   "session.running.stop.subagent": "Alt ajanı durdur",
   "session.running.stop.shell": "Kabuk komutunu sonlandır",
   "session.running.stop.script": "Betiği iptal et",
@@ -1243,10 +1233,7 @@ export const dict = {
   "session.new.timedOut": "Sunucunun yanıt vermesi çok uzun sürdü. Yeniden denemek için tekrar gönderin.",
   "session.new.workspace.fromBranch": "{{branch}} dalından",
   "session.new.workspace.branch.search.placeholder": "Dal ara",
-  "session.quote.actions": "Seçimi alıntıla",
-  "session.quote.add": "Alıntıla",
   "session.quote.addWithComment": "Alıntıla ve yorum ekle",
-  "session.quote.addWithoutComment": "Yorumsuz alıntıla",
   "session.quote.optionalCommentPlaceholder": "İsteğe bağlı bir yorum ekleyin...",
   "session.quote.done": "Bitti",
   "session.quote.addComment": "Yorum ekle",
@@ -1255,7 +1242,6 @@ export const dict = {
   "session.quote.steer": "Alıntıyla yönlendir",
   "session.quote.sendFailed": "Gönderilemedi. Yorumunuz hâlâ burada. Tekrar deneyin.",
   "session.quote.commentPlaceholder": "Bu alıntı hakkında yorum ekleyin",
-  "session.quote.tooLong": "Seçim çok uzun",
   "session.location.copyPath": "Yolu kopyala",
   "session.location.copyBranch": "Dal adını kopyala",
   "session.location.noBranch": "Dal yok",
