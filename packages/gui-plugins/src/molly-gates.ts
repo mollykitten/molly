@@ -7,3 +7,10 @@
  * would not be a Molly build.
  */
 export const remoteInstalls = false
+
+/**
+ * "Pair device" and remote access. It points a phone at "the OpenCode app" (Molly has no phone app, and push has no
+ * relay), and turning it on opens the service to the internet through a third-party tunnel (OpenTunnel). It also holds
+ * the "Keep screen active" switch, which goes with it.
+ */
+export const remoteAccess = false

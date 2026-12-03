@@ -232,6 +232,9 @@ export const OpencodePlugin = define<
         reported = undefined
         return { remote: undefined, connection, organization: undefined }
       }
+      // molly: a Zen API key is not a Console workspace. Without this the key would fetch the Console's config,
+      // instructions and skills (they reach the agent's prompts) and open its artifact publishing, polling every 5 minutes.
+      if (MollyBrand.active()) return { remote: undefined, connection, organization: undefined }
       const status = (status: IntegrationConnection.Status | undefined) => {
         reported = status
         return ctx.integration.connection.status({ integrationID: "opencode", connection, status })

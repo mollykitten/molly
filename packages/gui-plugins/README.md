@@ -826,10 +826,12 @@ export const builtins = compose({
   review,
   details,
   browser: { ...browser, mainEntry: () => import("./browser/main") },
-  pairing: { ...pairing, mainEntry: () => import("./pairing/main") },
+  // molly: not loaded, so nothing turns remote access on. See `molly-gates.ts`.
+  pairing: remoteAccess ? { ...pairing, mainEntry: () => import("./pairing/main") } : pairing,
   updater: { ...updater, mainEntry: () => import("./updater/main") },
-  ssh: { ...ssh, mainEntry: () => import("./ssh/main") },
-  wsl: { ...wsl, mainEntry: () => import("./wsl/main") },
+  // molly: not loaded, so nothing installs the CLI over SSH or in WSL. See `molly-gates.ts`.
+  ssh: remoteInstalls ? { ...ssh, mainEntry: () => import("./ssh/main") } : ssh,
+  wsl: remoteInstalls ? { ...wsl, mainEntry: () => import("./wsl/main") } : wsl,
   "microsoft-office": microsoftOffice,
   sources,
   goal,
@@ -853,10 +855,12 @@ export const builtins = compose({
   review: { ...review, windowEntry: eager(reviewRenderer) },
   details: { ...details, windowEntry: eager(detailsRenderer) },
   browser: { ...browser, windowEntry: eager(browserRenderer) },
-  pairing: { ...pairing, windowEntry: eager(pairingRenderer) },
+  // molly: no window entry, so no "Pair device" and no remote access. See `molly-gates.ts`.
+  pairing: remoteAccess ? { ...pairing, windowEntry: eager(pairingRenderer) } : pairing,
   updater: { ...updater, windowEntry: eager(updaterRenderer) },
-  ssh: { ...ssh, windowEntry: eager(sshRenderer) },
-  wsl: { ...wsl, windowEntry: eager(wslRenderer) },
+  // molly: no window entry, so no "Add SSH machine" and no WSL setup. See `molly-gates.ts`.
+  ssh: remoteInstalls ? { ...ssh, windowEntry: eager(sshRenderer) } : ssh,
+  wsl: remoteInstalls ? { ...wsl, windowEntry: eager(wslRenderer) } : wsl,
   "microsoft-office": { ...microsoftOffice, windowEntry: eager(microsoftOfficeRenderer) },
   sources: { ...sources, windowEntry: eager(sourcesRenderer) },
   goal: { ...goal, windowEntry: eager(goalRenderer) },

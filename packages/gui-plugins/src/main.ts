@@ -16,7 +16,7 @@ import sources from "./sources"
 import goal from "./goal"
 import design from "./design"
 import team from "./team"
-import { remoteInstalls } from "./molly-gates"
+import { remoteAccess, remoteInstalls } from "./molly-gates"
 
 /** Built-in plugins with their main entries, by id. Lists every built-in so their ids stay reserved. */
 export const builtins = compose({
@@ -28,7 +28,8 @@ export const builtins = compose({
   review,
   details,
   browser: { ...browser, mainEntry: () => import("./browser/main") },
-  pairing: { ...pairing, mainEntry: () => import("./pairing/main") },
+  // molly: not loaded, so nothing turns remote access on. See `molly-gates.ts`.
+  pairing: remoteAccess ? { ...pairing, mainEntry: () => import("./pairing/main") } : pairing,
   updater: { ...updater, mainEntry: () => import("./updater/main") },
   // molly: not loaded, so nothing installs the CLI over SSH or in WSL. See `molly-gates.ts`.
   ssh: remoteInstalls ? { ...ssh, mainEntry: () => import("./ssh/main") } : ssh,
