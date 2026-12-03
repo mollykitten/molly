@@ -499,8 +499,9 @@ describe("LocationServiceMap", () => {
           expect(blockedState.providers.some((provider) => provider.id === allowedID)).toBe(false)
           // Code Mode and media generation depend on the bundled catalog (usable image and video models), not the location.
           const media = ["generate_image", "generate_video"]
-          // molly: the Design plugin's tools are in every location too.
-          const builtIn = (name: string) => name !== "execute" && !media.includes(name) && !name.startsWith("design_")
+          // molly: the Design plugin's tools and the sandbox's `sandbox_escape` are in every location too.
+          const builtIn = (name: string) =>
+            name !== "execute" && !media.includes(name) && !name.startsWith("design_") && name !== "sandbox_escape"
           const blockedTools = blockedState.tools.map((tool) => tool.name)
           expect(blockedTools.filter(builtIn).sort()).toEqual([
             "edit",
