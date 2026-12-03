@@ -204,4 +204,91 @@ describe("Session.diff", () => {
     // Real Location/plugin startup and Git snapshots can exceed five seconds under CI load.
     { timeout: 30_000 },
   )
+  it.live(
+    "restores files of a range as they were before it and refuses while the session runs",
+    () =>
+      Effect.gen(function* () {
+        const tmp = yield* tmpdirScoped()
+        const directory = path.join(tmp.path, "project")
+        const file = (name: string) => path.join(directory, name)
+        yield* Effect.promise(async () => {
+          await fs.mkdir(directory)
+          await Bun.write(file("kept.txt"), "kept\n")
+          await Bun.write(file("edited.txt"), "edited\n")
+          await Bun.write(file("removed.txt"), "removed\n")
+          await $`git init -q`.cwd(directory).quiet()
+          await $`git -c core.fsmonitor=false add .`.cwd(directory).quiet()
+        })
+        const sessions = yield* Session.Service
+        const database = yield* Database.Service
+        const bus = yield* Bus.Service
+        const created = yield* sessions.create({ location: { directory: AbsolutePath.make(directory) } })
+
+        yield* Effect.gen(function* () {
+          const plugins = yield* Plugin.Service
+          yield* plugins.awaitActivation
+          const snapshot = yield* Snapshot.Service
+          const before = yield* snapshot.capture()
+          if (!before) throw new Error("Start snapshot missing")
+          const admitted = yield* sessions.prompt({ sessionID: created.id, text: "Change things", resume: false })
+          yield* SessionInbox.promote(database.db, bus, created.id, "steer")
+          const assistantMessageID = SessionMessage.ID.create()
+          yield* bus.publish(SessionEvent.Step.Started, {
+            sessionID: created.id,
+            assistantMessageID,
+            agent: Agent.defaultID,
+            model: { id: Model.ID.make("test-model"), providerID: Provider.ID.make("test-provider") },
+            snapshot: before,
+            started: 0,
+          })
+          yield* Effect.promise(async () => {
+            await Bun.write(file("edited.txt"), "edited twice\n")
+            await Bun.write(file("added.txt"), "added\n")
+            await fs.rm(file("removed.txt"))
+          })
+          const after = yield* snapshot.capture()
+          yield* bus.publish(SessionEvent.Step.Ended, {
+            sessionID: created.id,
+            assistantMessageID,
+            finish: "stop",
+            cost: Money.USD.zero,
+            tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+            snapshot: after,
+            files: after ? yield* snapshot.files({ from: before, to: after }) : undefined,
+          })
+          yield* bus.publish(SessionEvent.Execution.Succeeded, { sessionID: created.id })
+
+          const listed = () => sessions.diff({ sessionID: created.id, context: 0 }).pipe(Effect.map((files) => files.map((item) => item.file)))
+          expect(yield* listed()).toEqual(["added.txt", "edited.txt", "removed.txt"])
+
+          // The whole session is one turn here; a scope takes no range.
+          expect((yield* sessions.diff({ sessionID: created.id, scope: "session", context: 0 })).map((item) => item.file)).toEqual([
+            "added.txt",
+            "edited.txt",
+            "removed.txt",
+          ])
+          expect(yield* sessions.diff({ sessionID: created.id, scope: "session", from: admitted.id }).pipe(Effect.flip)).toMatchObject({
+            _tag: "Session.TurnRangeError",
+            field: "from",
+          })
+
+          // Each file goes back to its state before the turn: edited, created (removed again) and deleted (back).
+          yield* sessions.restore({ sessionID: created.id, from: admitted.id, files: ["edited.txt", "added.txt", "removed.txt"] })
+          expect(yield* Effect.promise(() => Bun.file(file("edited.txt")).text())).toBe("edited\n")
+          expect(yield* Effect.promise(() => Bun.file(file("added.txt")).exists())).toBe(false)
+          expect(yield* Effect.promise(() => Bun.file(file("removed.txt")).text())).toBe("removed\n")
+          expect(yield* Effect.promise(() => Bun.file(file("kept.txt")).text())).toBe("kept\n")
+
+          // Paths outside the list stay as they are, and an empty list touches nothing.
+          yield* Effect.promise(() => Bun.write(file("edited.txt"), "edited again\n"))
+          yield* sessions.restore({ sessionID: created.id, files: [] })
+          expect(yield* Effect.promise(() => Bun.file(file("edited.txt")).text())).toBe("edited again\n")
+
+          expect(
+            yield* sessions.restore({ sessionID: created.id, from: SessionMessage.ID.create(), files: ["edited.txt"] }).pipe(Effect.flip),
+          ).toMatchObject({ _tag: "Session.MessageNotFoundError" })
+        }).pipe(Effect.provide(LocationServiceMap.Service.get(created.location)))
+      }),
+    { timeout: 30_000 },
+  )
 })

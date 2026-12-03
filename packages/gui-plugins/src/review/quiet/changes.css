@@ -1,0 +1,472 @@
+/* The Changes tab of the side panel, in the Quiet look. Colors are the shell's tokens (`.q-root`), so both themes follow. */
+
+.qc {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.qc .qc-grow {
+  flex: 1 1 auto;
+}
+
+.qc .qc-muted {
+  color: var(--muted);
+}
+
+.qc .qc-add,
+.qc .qc-del {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.qc .qc-add {
+  color: var(--ok);
+}
+
+.qc .qc-del {
+  color: var(--del);
+}
+
+.qc button {
+  font: inherit;
+  cursor: pointer;
+}
+
+.qc button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+/* Header ------------------------------------------------------------------------------------------------------- */
+
+.qc-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--line-3);
+}
+
+.qc-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: normal;
+}
+
+.qc-summary {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.qc-seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--seg);
+}
+
+.qc-seg button {
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12.5px;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease-out,
+    color 120ms ease-out,
+    transform 100ms ease-out;
+}
+
+.qc-seg button:active {
+  transform: scale(0.97);
+}
+
+.qc-seg button[aria-pressed="true"] {
+  background: var(--seg-on);
+  color: var(--text);
+}
+
+.qc-seg--icons button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  padding: 0;
+}
+
+.qc .qc-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  transition:
+    background-color 120ms ease-out,
+    color 120ms ease-out,
+    transform 100ms ease-out;
+}
+
+.qc .qc-icon:active {
+  transform: scale(0.95);
+}
+
+.qc .qc-icon[aria-pressed="true"],
+.qc .qc-icon[aria-expanded="true"] {
+  background: var(--seg);
+  color: var(--text);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .qc .qc-icon:hover:not(:disabled) {
+    background: var(--sel);
+    color: var(--text);
+  }
+}
+
+/* Body: the list of files and the stack of diffs ------------------------------------------------------------- */
+
+.qc-body {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: 224px minmax(0, 1fr);
+  min-height: 0;
+}
+
+.qc-files {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-height: 0;
+  padding: 8px;
+  overflow-y: auto;
+  border-right: 1px solid var(--line-3);
+}
+
+.qc-file {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-2);
+  text-align: start;
+  transition: background-color 120ms ease-out;
+}
+
+.qc-file[aria-current="true"] {
+  background: var(--sel);
+  color: var(--text);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .qc-file:hover {
+    background: var(--sel);
+  }
+}
+
+.qc-file-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qc-file-dir {
+  margin-inline-start: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.qc-file-counts {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.qc-letter {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  background: var(--seg);
+  color: var(--muted);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.qc-letter[data-status="added"] {
+  color: var(--ok);
+}
+
+.qc-letter[data-status="deleted"] {
+  color: var(--del);
+}
+
+.qc-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  min-width: 0;
+  padding: 0 14px 28px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  /* A file the list jumps to lands under the stack's top edge, not behind its header. */
+  scroll-padding-top: 0;
+}
+
+.qc-stack > :first-child {
+  margin-top: 14px;
+}
+
+/* A card: its header sticks to the top of the stack while the diff scrolls under it. No `overflow` on the card, which
+   would make it the header's scroll container and stop the sticking. */
+.qc-card {
+  flex: 0 0 auto;
+  min-width: 0;
+  border: 1px solid var(--card-line);
+  border-radius: 12px;
+  background: var(--card);
+}
+
+.qc-card-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px 10px 4px 6px;
+  border-bottom: 1px solid var(--card-line);
+  border-radius: 11px 11px 0 0;
+  background: var(--card);
+}
+
+.qc-card[data-folded] .qc-card-head {
+  border-bottom-color: transparent;
+  border-radius: 11px;
+}
+
+.qc-fold svg {
+  transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.qc-card[data-folded] .qc-fold svg {
+  transform: rotate(-90deg);
+}
+
+.qc-card-path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qc-card-dir {
+  color: var(--muted);
+}
+
+.qc-card-name {
+  font-weight: 500;
+}
+
+.qc-card-counts {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.qc-card-body {
+  min-width: 0;
+  border-radius: 0 0 11px 11px;
+  overflow: clip;
+  /* The diff viewer reads its colors from the page: these are the shell's tokens, in both themes. */
+  --opencode-diffs-bg: var(--card);
+  --opencode-diffs-fg: var(--text-2);
+  --opencode-diffs-addition-number-fg: var(--ok);
+  --diffs-bg-addition-override: var(--add-bg);
+  --diffs-bg-deletion-override: var(--del-bg);
+  --diffs-fg-number-override: var(--ph);
+  --diffs-fg-number-addition-override: var(--ok);
+  --diffs-fg-number-deletion-override: var(--del);
+  --font-family-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-size-small: 12.5px;
+  --v2-green-600: var(--ok);
+  --v2-red-600: var(--del);
+  --v2-text-text-faint: var(--ph);
+}
+
+.qc-card-note {
+  margin: 0;
+  padding: 14px 16px;
+  color: var(--muted);
+}
+
+/* Actions ------------------------------------------------------------------------------------------------------ */
+
+.qc .qc-btn {
+  min-height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  transition:
+    background-color 120ms ease-out,
+    transform 100ms ease-out;
+}
+
+.qc .qc-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .qc .qc-btn:hover:not(:disabled) {
+    background: var(--sel);
+  }
+}
+
+.qc .qc-btn--danger {
+  border-color: var(--del);
+  color: var(--del);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .qc .qc-btn--danger:hover:not(:disabled) {
+    background: var(--del-bg);
+  }
+}
+
+.qc .qc-link {
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--link);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .qc .qc-link:hover:not(:disabled) {
+    color: var(--link-h);
+    text-decoration: underline;
+  }
+}
+
+.qc-confirm,
+.qc-block-ask {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.qc-confirm {
+  padding: 8px 10px 8px 14px;
+  border-bottom: 1px solid var(--card-line);
+  background: var(--soft);
+}
+
+.qc-blocks {
+  margin: 0;
+  padding: 2px 10px 2px 14px;
+  list-style: none;
+  border-bottom: 1px solid var(--card-line);
+  background: var(--soft);
+}
+
+.qc-block {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+}
+
+.qc-block + .qc-block {
+  border-top: 1px solid var(--line-3);
+}
+
+.qc-block-ask {
+  flex: 1 1 auto;
+  padding: 4px 0;
+}
+
+.qc-block-label {
+  color: var(--text-2);
+}
+
+/* Empty, loading and failure ----------------------------------------------------------------------------------- */
+
+.qc-notice {
+  flex: 1 1 auto;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  text-align: center;
+}
+
+.qc-notice p {
+  margin: 0;
+}
+
+.qc-notice-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-width: 320px;
+}
+
+/* A narrow panel stacks the list over the diffs. */
+@container (max-width: 640px) {
+  .qc-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .qc-files {
+    max-height: 132px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line-3);
+  }
+
+  .qc-summary {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qc *,
+  .qc *::before,
+  .qc *::after {
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -13,7 +13,13 @@ export type ReviewDiffTarget =
       readonly branch: string
       readonly defaultBranch: string
     }
-  | { readonly kind: "turn"; readonly serverID: string; readonly sessionID: string }
+  | {
+      readonly kind: "turn"
+      readonly serverID: string
+      readonly sessionID: string
+      /** The newest turn, or every turn of the session. */
+      readonly scope: "turn" | "session"
+    }
 
 /** Diffs loaded once for a target, with the version that tells their detail requests apart. */
 export type ReviewDiffRows = { readonly rows: readonly FileDiffInfo[]; readonly version: number }
@@ -180,7 +186,8 @@ export function reviewDiffReady(state: ReviewDiffState) {
 }
 
 export function sameReviewDiffTarget(a: ReviewDiffTarget, b: ReviewDiffTarget) {
-  if (a.kind === "turn") return b.kind === "turn" && a.serverID === b.serverID && a.sessionID === b.sessionID
+  if (a.kind === "turn")
+    return b.kind === "turn" && a.serverID === b.serverID && a.sessionID === b.sessionID && a.scope === b.scope
 
   if (b.kind === "turn") return false
 

@@ -47,6 +47,7 @@ import {
   OpenInApp,
   type FileListProps,
   type FileTreeProps,
+  type OpenInAppFileProps,
   type OpenInAppProps,
 } from "@opencode/plugin/gui/file"
 import type File from "./index"
@@ -623,6 +624,8 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
 
   const OpenInAppButton = lazy(() => import("./open-in-app"))
 
+  const OpenInAppFile = lazy(() => import("./open-in-app").then((module) => ({ default: module.OpenInAppFile })))
+
   const OpenInAppMenuItem = lazy(() =>
     import("./open-in-app").then((module) => ({ default: module.OpenInAppMenuItem })),
   )
@@ -647,6 +650,17 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
   }
 
   ctx.provide(OpenInApp, {
+    File: bindPlugin((props: OpenInAppFileProps) => (
+      <Show when={desktop}>
+        <FileProvider>
+          <Suspense>
+            <OpenInAppFile session={props.session} screen={props.screen} path={props.path}>
+              {props.children}
+            </OpenInAppFile>
+          </Suspense>
+        </FileProvider>
+      </Show>
+    )),
     Button: bindPlugin((props: OpenInAppProps) => (
       <Show when={desktop}>
         <FileProvider>

@@ -14,6 +14,7 @@ const turnA: ReviewDetailTarget = {
   kind: "turn",
   serverID: "local",
   sessionID: "ses_a",
+  scope: "turn",
   file: "src/big.ts",
   additions: 900,
   deletions: 10,
@@ -21,6 +22,8 @@ const turnA: ReviewDetailTarget = {
 }
 
 const turnB: ReviewDetailTarget = { ...turnA, sessionID: "ses_b" }
+
+const wholeSession: ReviewDetailTarget = { ...turnA, scope: "session" }
 
 const nested: ReviewDetailTarget = {
   kind: "vcs",
@@ -85,6 +88,16 @@ describe("transitionReviewDetail", () => {
 
     expect(late.state).toBe(switched.state)
     expect(reviewDetailView(late.state, turnB)).toEqual({ status: "loading" })
+  })
+
+  test("the whole session asks for its own patch, not the last turn's", () => {
+    const first = play(INITIAL_REVIEW_DETAIL_STATE, needed(turnA))
+    const switched = transitionReviewDetail(first.state, needed(wholeSession))
+
+    expect(switched.effects).toEqual([
+      { type: "abort", attempt: 1 },
+      { type: "fetch", target: wholeSession, stage: "bounded", attempt: 2, delayMs: 0 },
+    ])
   })
 
   // A failed load used to leave the preview blank, with no reason and no way to load again.

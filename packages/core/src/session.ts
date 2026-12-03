@@ -175,10 +175,30 @@ export interface Interface {
     readonly sessionID: SessionSchema.ID
     readonly from?: SessionMessage.ID
     readonly to?: SessionMessage.ID
+    readonly scope?: "turn" | "session"
     readonly context?: number
   }) => Effect.Effect<
     readonly FileDiff.Info[],
     NotFoundError | MessageNotFoundError | TurnRangeError | Snapshot.Error | FileSystem.DirectoryNotFoundError
+  >
+  /**
+   * Put files a range of turns changed back as they were when the range began; `from` and `to` pick the range as in
+   * {@link Interface.diff}. Fails with {@link BusyError} while the session runs.
+   */
+  readonly restore: (input: {
+    readonly sessionID: SessionSchema.ID
+    readonly from?: SessionMessage.ID
+    readonly to?: SessionMessage.ID
+    readonly scope?: "turn" | "session"
+    readonly files: readonly string[]
+  }) => Effect.Effect<
+    void,
+    | NotFoundError
+    | MessageNotFoundError
+    | TurnRangeError
+    | BusyError
+    | Snapshot.Error
+    | FileSystem.DirectoryNotFoundError
   >
   /**
    * Durable admitted session work not yet visible in projected history,
@@ -491,7 +511,21 @@ const layer = Layer.effect(
           active,
           from: input.from,
           to: input.to,
+          scope: input.scope,
           context: input.context,
+        })
+      }),
+      restore: Effect.fn("Session.restore")(function* (input) {
+        const session = yield* result.get(input.sessionID)
+        const active = yield* execution.isActive(input.sessionID)
+        if (active) return yield* new BusyError({ sessionID: input.sessionID })
+        return yield* SessionDiff.restore(db, locations, {
+          session,
+          active,
+          from: input.from,
+          to: input.to,
+          scope: input.scope,
+          files: input.files,
         })
       }),
       inbox: (sessionID) => sessions.forSession(sessionID).inbox(),
