@@ -27,6 +27,7 @@ export default {
   "verdict.done": "done",
   "verdict.partial": "partial",
   "verdict.stop": "needs an answer",
+  "profile.name": "{{name}} profile",
   "readonly": "Read only",
   "routing.label": "Routing",
   "routing.kind.title": "Titles",

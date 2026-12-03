@@ -7,7 +7,7 @@ import { runAll, runTask, validateTaskRun } from "../src/runner"
 import { blobHash } from "../src/snapshot"
 import type { LoadedTask, RunConfig } from "../src/types"
 import { pool, runCmd } from "../src/util"
-import { cleanup, fakeBin, makeRepo, makeTask, tmp, write } from "./helpers"
+import { cleanup, fakeBin, git, makeRepo, makeTask, tmp, write } from "./helpers"
 
 const ev = (o: unknown) => JSON.stringify(o)
 const stepFinish = ev({ type: "step_finish", part: { cost: 0, tokens: { input: 10, output: 5, reasoning: 0, cache: { read: 0, write: 0 } } } })
@@ -47,6 +47,21 @@ describe("runTask", () => {
     expect(r.agentExitCode).toBe(0)
     expect(readFileSync(r.transcript, "utf8")).toContain("step_finish")
     expect(readFileSync(r.checkLog, "utf8")).toContain("exit 0")
+  })
+
+  test("a snapshot that carries its own .molly/profiles.json is refused before the agent runs", async () => {
+    const r = makeRepo()
+    write(r.repo, ".molly/profiles.json", '{"profiles":{"glm-5":{"options":{"temperature":0}}}}')
+    git(r.repo, "add", "-A")
+    git(r.repo, "commit", "-q", "-m", "profiles")
+    const base = git(r.repo, "rev-parse", "HEAD")
+    const marker = join(tmp("bench-marker-"), "ran")
+    const bin = fakeBin(`touch '${marker}'`)
+    const result = await runTask(makeTask({ repo: r.repo, base, check: { type: "command", run: "true" } }), config(bin), { runDir: tmp("bench-run-"), providerConfig })
+    expect(result.pass).toBe(false)
+    expect(result.failure).toBe("setup")
+    expect(result.error).toContain(".molly/profiles.json")
+    expect(existsSync(marker)).toBe(false)
   })
 
   test("an agent that does nothing fails the check", async () => {

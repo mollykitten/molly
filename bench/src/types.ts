@@ -68,6 +68,11 @@ export type TaskResult = {
   checkLog: string
   /** True when the isolated config actually loaded the molly-prompt plugin (log file written). */
   promptLoaded?: boolean
+  /**
+   * The model profile the agent's requests resolved to, read from the profile log: the id, `null` when profiles were
+   * off (the log says none applied), `undefined` when there is no log at all (a build without profiles).
+   */
+  profile?: string | null
   error?: string
 }
 
@@ -79,6 +84,13 @@ export type RunConfig = {
   promptSet?: string
   /** Directory with skills copied into the isolated config. Absent means skills off. */
   skills?: string
+  /**
+   * Whether molly's per-model profiles apply: `on`, `off`, or absent for the build's own default (on). The only
+   * difference between two arms of a profiles A/B must be this flag.
+   */
+  profiles?: "on" | "off"
+  /** Keep molly's built-in prompt on without `--prompt-set` (which loads the user's external plugin instead). */
+  builtinPrompt?: boolean
   bin: string
   /** Skip the agent: snapshot, setup and check only. Measures the floor of an agent that does nothing. */
   dryRun?: boolean

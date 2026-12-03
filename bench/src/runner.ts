@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { spawnSync } from "node:child_process"
 import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
-import { agentCommand, buildIsolation, DEFAULT_PLUGIN, DEFAULT_PROVIDER_CONFIG, emptyTokens, parseEvents, addTokens, redact } from "./agent"
+import { agentCommand, buildIsolation, DEFAULT_PLUGIN, DEFAULT_PROVIDER_CONFIG, emptyTokens, parseEvents, addTokens, profileLogPath, readProfileLog, redact } from "./agent"
 import { Budget, budgetFeed } from "./budget"
 import { runCheck, checkCommand } from "./check"
 import { createSnapshot } from "./snapshot"
@@ -14,6 +14,8 @@ export type RunOptions = {
   budget?: Budget
   providerConfig?: string
   pluginDir?: string
+  /** Extra secrets for the agent's environment, by variable name (for example an API key read from a file). Never stored. */
+  secrets?: Record<string, string>
   log?: (line: string) => void
 }
 
@@ -53,7 +55,11 @@ export async function runTask(task: LoadedTask, config: RunConfig, opts: RunOpti
     } catch (error) {
       return failedResult(task, opts.runDir, "setup", String(error))
     }
+    // A task repository's own profiles file would apply to both arms of a profiles A/B and to nothing else; refuse it.
+    if (!config.dryRun && existsSync(join(work, ".molly", "profiles.json")))
+      return failedResult(task, opts.runDir, "setup", "the snapshot has .molly/profiles.json, which would change the agent's model profile; remove it from the task's base commit or exclude the task")
     const iso = config.dryRun ? undefined : buildIsolation(join(tmp, "iso"), config, opts.providerConfig ?? DEFAULT_PROVIDER_CONFIG, opts.pluginDir ?? DEFAULT_PLUGIN, denyPaths(task))
+    if (iso && opts.secrets) Object.assign(iso.secrets, opts.secrets)
 
     log(`[${task.id}] ${config.dryRun ? "dry run, no agent" : `agent (${config.model})`}`)
     const started = Date.now()
@@ -85,6 +91,9 @@ export async function runTask(task: LoadedTask, config: RunConfig, opts: RunOpti
       ? existsSync(promptLog) && readFileSync(promptLog, "utf8").includes("molly-prompt loaded")
       : undefined
 
+    const profileLog = iso ? profileLogPath(iso.root) : undefined
+    const profile = profileLog && existsSync(profileLog) ? readProfileLog(readFileSync(profileLog, "utf8")) : undefined
+
     const base: TaskResult = {
       id: task.id,
       pass: false,
@@ -98,6 +107,7 @@ export async function runTask(task: LoadedTask, config: RunConfig, opts: RunOpti
       transcript,
       checkLog,
       promptLoaded,
+      ...(config.profiles !== undefined || profile !== undefined ? { profile } : {}),
     }
     if ("aborted" in agent && agent.aborted && opts.budget?.exceeded) {
       writeFileSync(checkLog, `agent stopped: run budget reached (${opts.budget.reason}); check skipped\n`, { mode: 0o600 })

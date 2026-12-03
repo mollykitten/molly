@@ -149,6 +149,23 @@ describe("TeamState.build", () => {
   })
 })
 
+describe("TeamState.build profile names", () => {
+  test("a role carries its model's profile only when the caller asks for names", () => {
+    const quiet = TeamState.build(input([]))
+    expect(quiet.roles.every((item) => !("profile" in item))).toBe(true)
+    const named = TeamState.build(
+      input([], {
+        defaults: new Map([["scout", "p/small"]]),
+        profileFor: (model) => (model === "p/big" ? "Kimi K3" : null),
+      }),
+    )
+    expect(role(named, "molly").profile).toBe("Kimi K3")
+    expect(role(named, "scout").profile).toBeNull()
+    // No model yet, so there is nothing to name.
+    expect(role(named, "verifier").profile).toBeNull()
+  })
+})
+
 describe("TeamState.lastReport", () => {
   test("takes the text of the last assistant message that has any", () => {
     expect(

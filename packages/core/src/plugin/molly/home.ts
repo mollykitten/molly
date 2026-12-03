@@ -31,3 +31,8 @@ export function judge(env: Record<string, string | undefined> = process.env): st
 export function board(env: Record<string, string | undefined> = process.env): string {
   return path.join(dir(env), "board")
 }
+
+/** The model profiles the user has approved for projects (`profiles/trust.json`). Agents may never write here. */
+export function profiles(env: Record<string, string | undefined> = process.env): string {
+  return path.join(dir(env), "profiles")
+}

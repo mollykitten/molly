@@ -379,7 +379,7 @@ export function owner(repos: ReadonlyArray<Resolved>, resource: string): Resolve
 }
 
 /**
- * The directory of the user's approvals (linked-repo groups and trust, the judge's profiles and trust) that a path
+ * The directory of the user's approvals (linked-repo groups and trust, the judge's profiles and trust, the model profiles' trust) that a path
  * touches, by what it says or by where it really leads. Nothing an agent runs may write there: an approval it could
  * forge would approve itself.
  */
@@ -387,7 +387,7 @@ export function protectedStore(target: string, base: string, env: Record<string,
   const stripped = target.replace(/\/\*{1,2}$/, "")
   const lexical = path.resolve(expand(stripped, base))
   const actual = realish(lexical)
-  return [MollyHome.links(env), MollyHome.judge(env)]
+  return [MollyHome.links(env), MollyHome.judge(env), MollyHome.profiles(env)]
     .map((store) => ({ store, real: realish(store) }))
     .find((item) => inside(item.store, lexical) || inside(item.real, lexical) || inside(item.real, actual))
     ?.store

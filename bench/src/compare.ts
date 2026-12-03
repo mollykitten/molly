@@ -120,10 +120,9 @@ export function renderCompare(a: RunSummary, b: RunSummary, md = false): string 
     kilo(sum(B, (t) => workTokens(t.tokens))),
     "",
   ])
-  const head = [
-    `A: ${a.config.label} (${a.config.model}${a.config.promptSet ? ", molly prompt" : ", stock prompt"}${a.config.skills ? ", skills" : ""})`,
-    `B: ${b.config.label} (${b.config.model}${b.config.promptSet ? ", molly prompt" : ", stock prompt"}${b.config.skills ? ", skills" : ""})`,
-  ]
+  const arm = (c: RunConfig) =>
+    `${c.model}${c.promptSet ? ", molly prompt" : c.builtinPrompt ? ", built-in molly prompt" : ", stock prompt"}${c.skills ? ", skills" : ""}${c.profiles ? `, profiles ${c.profiles}` : ""}`
+  const head = [`A: ${a.config.label} (${arm(a.config)})`, `B: ${b.config.label} (${arm(b.config)})`]
   const cache = (m: Map<string, TaskResult>) => sum(m, (t) => t.tokens.cacheRead)
   const costA = sum(A, (t) => t.cost)
   const costB = sum(B, (t) => t.cost)
@@ -136,7 +135,25 @@ export function renderCompare(a: RunSummary, b: RunSummary, md = false): string 
     infra(A) || infra(B)
       ? [`warning: ${infra(A)} task(s) in A and ${infra(B)} in B ended in infrastructure errors (provider, setup); the totals count them as failures.`]
       : []
-  const warn = [...warn0, ...incomplete, ...stopped]
+  const warn = [...warn0, ...incomplete, ...stopped, ...profileWarnings([a, b])]
   const cacheLine = `work tokens = input + output + reasoning + cache writes; cache reads: A ${kilo(cache(A))}, B ${kilo(cache(B))}`
   return [...head, "", table(rows, md), "", cacheLine, ...tail, ...warn].join("\n")
+}
+
+/**
+ * An arm that says profiles are on must show a profile in its logs, and an arm that says off must show none. A mismatch
+ * means the two arms did not differ the way their labels say, so the comparison cannot be read.
+ */
+export function profileWarnings(runs: RunSummary[]): string[] {
+  return runs.flatMap((run, index) => {
+    const expected = run.config.profiles
+    if (!expected) return []
+    // Tasks that never reached the agent (setup, budget) have no log to judge.
+    const ran = run.tasks.filter((task) => task.failure !== "setup" && task.failure !== "budget" && task.failure !== "internal")
+    const wrong = expected === "on" ? ran.filter((task) => typeof task.profile !== "string") : ran.filter((task) => typeof task.profile === "string")
+    if (wrong.length === 0) return []
+    return [
+      `warning: run ${"AB"[index]} is labelled profiles ${expected}, but ${wrong.length} of its ${ran.length} task(s) log ${expected === "on" ? "no profile" : "a profile"}; do not trust this comparison`,
+    ]
+  })
 }

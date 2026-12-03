@@ -45,6 +45,11 @@ export interface Input {
   readonly reports: ReadonlyMap<string, string>
   /** The agent each child was spawned as, by session id. A child later switched to another agent keeps its first role. */
   readonly spawned?: ReadonlyMap<string, string>
+  /**
+   * The profile name for a model (`providerID/modelID`), or null. When set, every role carries `profile`; when absent
+   * the field is left out, so the panel shows nothing.
+   */
+  readonly profileFor?: (model: string) => string | null
 }
 
 export const emptyTokens: Team.Tokens = { input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0, total: 0 }
@@ -158,6 +163,7 @@ export function build(input: Input): Team.State {
       kind: isBrain ? "brain" : role.id === "advisor" ? "advisor" : "role",
       readOnly: role.readOnly,
       model,
+      ...(input.profileFor ? { profile: model === null ? null : input.profileFor(model) } : {}),
       modelSource,
       available: modelSource !== "none",
       state,

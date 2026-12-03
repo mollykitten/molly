@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 import { parseArgs } from "node:util"
 import { resolve } from "node:path"
+import { parseAbConfig, planAb, readEnvFiles } from "./src/ab"
 import { loadSummary, renderCompare, resolveRun } from "./src/compare"
 import { resolveBin, runAll, validateTaskRun } from "./src/runner"
 import { loadAllTasks, selectTasks } from "./src/tasks"
@@ -8,7 +9,7 @@ import type { RunConfig } from "./src/types"
 import { blobHash, q } from "./src/snapshot"
 import { TASKS_DIR } from "./src/tasks"
 import { expandHome, installSignalHandlers, parsePositive, pool, runCmd } from "./src/util"
-import { existsSync, mkdirSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
 const USAGE = `molly bench
@@ -17,10 +18,12 @@ const USAGE = `molly bench
   bun bench/run.ts validate [--tasks <ids|prefix*|all>]
   bun bench/run.ts run --model <provider/model> [--tasks <ids|prefix*|all>] [--limit N]
                        [--label name] [--agent name] [--prompt-set dir] [--skills dir]
+                       [--profiles on|off] [--builtin-prompt]
                        [--parallel N] [--timeout seconds] [--bin path]
                        [--max-cost usd] [--max-tokens N]
                        [--provider-config path] [--plugin dir]
   bun bench/run.ts run --dry-run [--tasks ...]   # no model: snapshot + check only (floor of a do-nothing agent)
+  bun bench/run.ts ab --config <file> [--plan] [--model <provider/model>]   # profiles off against on, see bench/configs
   bun bench/run.ts compare <runA> <runB> [--md]
   bun bench/run.ts scaffold --id <id> --repo <path> --fix <commit> --category <c> --lang <go|dart|ts>
                             --run "<check command>" [--cwd dir] [--overlay "path1,path2"] [--base <commit>]
@@ -28,9 +31,16 @@ const USAGE = `molly bench
 
 A run is a path, a timestamp directory under ~/.molly/bench/runs, "latest", or a label.
 Without --prompt-set the stock prompt is used; with it, the molly-prompt plugin and that prompt set load.
+--builtin-prompt keeps molly's built-in prompt on without --prompt-set. --profiles on|off switches molly's per-model
+profiles for the run (absent: the build's default, which is on).
 `
 
 const repoRoot = resolve(import.meta.dir, "..")
+
+function profilesFlag(value: string): "on" | "off" {
+  if (value !== "on" && value !== "off") throw new Error("--profiles must be on or off")
+  return value
+}
 
 async function main() {
   installSignalHandlers()
@@ -47,6 +57,10 @@ async function main() {
       label: { type: "string" },
       "prompt-set": { type: "string" },
       skills: { type: "string" },
+      profiles: { type: "string" },
+      "builtin-prompt": { type: "boolean", default: false },
+      config: { type: "string" },
+      plan: { type: "boolean", default: false },
       parallel: { type: "string", default: "2" },
       timeout: { type: "string", default: "900" },
       "max-cost": { type: "string" },
@@ -100,6 +114,8 @@ async function main() {
         agent: values.agent,
         promptSet: values["prompt-set"],
         skills: values.skills,
+        ...(values.profiles ? { profiles: profilesFlag(values.profiles) } : {}),
+        ...(values["builtin-prompt"] ? { builtinPrompt: true } : {}),
         bin,
         parallel: parsePositive("parallel", values.parallel!, { integer: true }),
         timeoutSec: parsePositive("timeout", values.timeout!),
@@ -112,6 +128,31 @@ async function main() {
         log: (line) => console.error(line),
       })
       console.log(`\n${summary.totals.passed}/${summary.totals.tasks} passed, results in ${dir}`)
+      return
+    }
+    case "ab": {
+      if (!values.config) throw new Error("--config is required, for example bench/configs/profiles-ab.json")
+      const ab = parseAbConfig(readFileSync(resolve(values.config), "utf8"))
+      const runs = planAb(ab, values.model ? [values.model] : ab.models)
+      const tasks = selectTasks(loadAllTasks(), ab.tasks.join(","))
+      if (!tasks.length) throw new Error("no tasks selected")
+      console.log(`${runs.length} runs of ${tasks.length} tasks${ab.maxCostTotal === undefined ? "" : `, spend limit $${ab.maxCostTotal} in total`}:`)
+      for (const run of runs) console.log(`  ${run.config.label}  ${run.model}  profiles ${run.arm.profiles}${run.config.maxCost === undefined ? "" : `  cap $${run.config.maxCost}`}`)
+      if (values.plan) return console.log("\n--plan: nothing was run")
+      const bin = values.bin ? resolve(values.bin) : await resolveBin(repoRoot)
+      if (!bin) throw new Error("no opencode binary found: build it (packages/cli, `bun run build --single --skip-install`) or pass --bin")
+      // Keys come from files, go into the agents' environment only, and are redacted from stored transcripts.
+      const secrets = readEnvFiles(ab.envFromFile)
+      const dirs = new Map<string, string>()
+      for (const run of runs) {
+        const { dir, summary } = await runAll(tasks, { ...run.config, bin }, { providerConfig: values["provider-config"], pluginDir: values.plugin, secrets, log: (line) => console.error(line) })
+        dirs.set(run.config.label, dir)
+        console.log(`${run.config.label}: ${summary.totals.passed}/${summary.totals.tasks} passed, results in ${dir}`)
+      }
+      for (const model of new Set(runs.map((run) => run.model))) {
+        const [a, b] = runs.filter((run) => run.model === model)
+        console.log(`\n${model}\n${renderCompare(loadSummary(dirs.get(a!.config.label)!), loadSummary(dirs.get(b!.config.label)!), true)}`)
+      }
       return
     }
     case "compare": {

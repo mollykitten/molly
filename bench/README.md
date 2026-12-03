@@ -51,6 +51,8 @@ bun bench/run.ts run --model lutheos/deepseek-v4.1-flash --tasks kc-multi-sni-ta
 | `--agent` | opencode agent to run (default agent when omitted) |
 | `--prompt-set <dir>` | Directory with `base.md` and optionally `tools.md`, `compaction.md`. Turns the molly prompt on. Without it the stock prompt is used. |
 | `--skills <dir>` | Directory of skills copied into the isolated config. Without it skills are off. |
+| `--builtin-prompt` | Keep molly's built-in prompt on without `--prompt-set` (which loads the user's external plugin instead). Needed for anything that rides on `base.md`, such as a model profile's prompt section. |
+| `--profiles on\|off` | Switch molly's per-model profiles for the run (`MOLLY_PROFILES=0` for off). Absent: the build's default, which is on. See `docs/molly/model-profiles.md`. |
 | `--tasks` | `all`, comma separated ids, or `prefix*` |
 | `--limit N` | First N of the selected tasks |
 | `--parallel N` | Tasks in flight at once (default 2) |
@@ -75,6 +77,10 @@ If a run dies before it finishes, `compare` still reads it: the summary written 
 
 A run is cheap to repeat but not free: it spends model tokens, and the Flutter and Go checks use CPU. Use `--tasks`/`--limit` for a quick look and the full set before you believe a difference.
 
+## Profiles A/B
+
+`bun bench/run.ts ab --config bench/configs/profiles-ab.json` runs the same models and the same eight tasks with profiles off and then on, and prints one compare table per model. `--plan` prints the runs and the spend limit and runs nothing; `--model` runs one model. The config names the key file (`envFromFile`) instead of holding a key, and `maxCostTotal` is split evenly between the runs. Each task result records the `profile` its requests resolved to, and `compare` warns when an arm did not do what its label says. Details and what makes the comparison fair: `docs/molly/model-profiles.md`.
+
 ## Compare
 
 ```bash
@@ -93,10 +99,11 @@ Each task gets its own throwaway tree:
 
 - `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME` and `OPENCODE_CONFIG_DIR` point into a temporary directory. Sessions, logs and caches never mix with the installed OpenCode, and nothing under `~/.config/opencode` is written.
 - `OPENCODE_TEST_HOME` points at an empty private directory. opencode reads `~/.claude/CLAUDE.md`, `~/.claude/skills` and `~/.agents/skills` through that setting, so the user's global rules and skills do not leak into a run. Skills are on only when `--skills <dir>` is given.
-- Only the `provider` block of the user's `~/.config/opencode/opencode.json` is copied into the isolated config. **The API key is never written to disk by the bench**: the copy holds `{env:MOLLY_BENCH_SECRET_...}` placeholders and the values go only into the agent's process environment. If the agent prints a key, it is redacted from the stored transcript. The user's instructions, plugins, agents and permission rules are left out, so every run starts from the same blank state.
+- Only the `provider` block of the user's `~/.config/opencode/opencode.json` is copied into the isolated config. **The API key is never written to disk by the bench**: the copy holds `{env:MOLLY_BENCH_SECRET_...}` placeholders and the values go only into the agent's process environment. If the agent prints a key, it is redacted from the stored transcript (values shorter than 8 characters are not redacted, which is fine for API keys). The user's instructions, plugins, agents and permission rules are left out, so every run starts from the same blank state.
 - Temporary directories (snapshots of private repositories, isolated configs) are removed when a task ends, and on Ctrl+C, SIGTERM, SIGHUP and fatal errors; the agents' process groups are killed at the same time.
 - The agent and the checks get a **whitelisted environment** (`PATH`, `HOME`, the Go, Dart and Flutter variables, and so on), not the shell's whole environment, so exported tokens never reach the model or its transcript. Let extra names through with `MOLLY_BENCH_PASS_ENV=NAME1,NAME2`.
 - With `--prompt-set`, the molly-prompt plugin is copied into the isolated config with its hardcoded `~/.config/opencode` lookup pointed at the isolated directory, and the prompt set is copied next to it. `promptLoaded` in the results confirms the plugin really loaded. Without it, `MOLLY_PROMPT=0` is set and no plugin is installed.
+- `MOLLY_HOME` points into the run's own directory, so molly's own settings (model profiles, judge, memory) never come from the real `~/.molly`. `MOLLY_PROFILE_LOG` points there too: it is how a result records which model profile applied.
 - `HOME` itself is **not** moved: Go, Dart and Flutter caches are shared, which is what lets the checks run offline.
 
 What this does **not** do. `--auto` approves every permission request that is not explicitly denied. The isolated config denies `external_directory` and any read, edit or shell command that mentions the original repository, so the agent should not wander out of the snapshot or look the real fix up with `git log` in the original repository. That is a guard rail enforced by opencode's permission system, not a sandbox: a shell command can still do things the rules do not recognise. Run the bench on a machine and an account where that is acceptable, and treat a suspiciously fast pass with a `git` call into the original repository in its transcript as a leaked task.

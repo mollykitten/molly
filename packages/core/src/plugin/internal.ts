@@ -117,6 +117,7 @@ import { HomeMemoryPlugin } from "./home-memory.js"
 import { PlanPlugin } from "./plan.js"
 import { GoalPlugin } from "./goal.js"
 import { MollyPromptPlugin } from "./molly/prompt.js"
+import { MollyProfilesPlugin } from "./molly/profiles.js"
 import { FlagsLogPlugin } from "./molly/flags-log.js"
 import { LinksPlugin } from "./molly/links.js"
 import { BoardPlugin } from "./molly/board.js"
@@ -214,6 +215,8 @@ export type Requirements = LayerNode.Output<typeof requirements>
 export type InternalPlugin = Plugin<Requirements | Scope.Scope>
 
 const pre = [
+  // molly: before upstream's input repair, which would drop a misnamed key a profile rule can still rename.
+  MollyProfilesPlugin.Repair,
   ToolInputRepairPlugin.Plugin,
   ConfigObservers.worktree,
   ConfigMcpPlugin.Plugin,
@@ -247,6 +250,8 @@ const pre = [
   ...OptimizePlugin.Plugins,
   // molly: after the model optimizers, so its base prompt replaces whatever they put in the first system part.
   MollyPromptPlugin.Plugin,
+  // molly: after the base prompt, so a profile's section is added after base.md and never replaced by it.
+  MollyProfilesPlugin.Plugin,
   VerbosityPlugin.Plugin,
   IdentityPlugin.Plugin,
   EditTool.Plugin,
