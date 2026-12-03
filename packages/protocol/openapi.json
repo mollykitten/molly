@@ -3289,6 +3289,20 @@
             "description": "`session` diffs every turn, from the first user message to the newest, and takes no `from` or `to`. Defaults to `turn`."
           },
           {
+            "name": "until",
+            "in": "query",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": ["working"]
+                }
+              ]
+            },
+            "required": false,
+            "description": "`working` ends the range at the working copy instead of its last recorded snapshot, for the files the range changed: what is still different now, so a file put back to how it was no longer shows."
+          },
+          {
             "name": "context",
             "in": "query",
             "schema": {

@@ -176,6 +176,7 @@ export interface Interface {
     readonly from?: SessionMessage.ID
     readonly to?: SessionMessage.ID
     readonly scope?: "turn" | "session"
+    readonly until?: "working"
     readonly context?: number
   }) => Effect.Effect<
     readonly FileDiff.Info[],
@@ -512,6 +513,7 @@ const layer = Layer.effect(
           from: input.from,
           to: input.to,
           scope: input.scope,
+          until: input.until,
           context: input.context,
         })
       }),

@@ -99,6 +99,8 @@ it.live("serves turn diffs by user message with range validation", () =>
 
     // The whole session is read with `scope`, which takes no range.
     expect(yield* diff("?scope=session")).toEqual({ status: 200, body: { data: [] } })
+    expect(yield* diff("?scope=session&until=working")).toEqual({ status: 200, body: { data: [] } })
+    expect((yield* diff("?until=sometime")).status).toBe(400)
     expect(yield* diff(`?scope=session&from=${ids.user}`)).toMatchObject({
       status: 400,
       body: { _tag: "InvalidRequestError", field: "from" },

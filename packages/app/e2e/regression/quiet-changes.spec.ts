@@ -194,3 +194,23 @@ test("says so when the agent has changed nothing", async ({ page }) => {
 
   await expect(changes(page)).toContainText("The agent has not changed any files in this session.")
 })
+
+test("a comment on a line goes to the composer, and nothing is sent until the reader sends", async ({ page }) => {
+  const prompts: unknown[] = []
+  await openChanges(page, { onPrompt: (prompt) => prompts.push(prompt) })
+  await openTab(page)
+
+  const card = changes(page).locator('[data-quiet="changesCard"][data-path="README.md"]')
+  const line = card.locator("[data-line]").nth(2)
+  await line.hover()
+  await card.getByRole("button", { name: "Comment", exact: true }).click()
+
+  const editor = card.getByRole("textbox")
+  await editor.fill("Name the agents here")
+  await editor.press("Enter")
+
+  // The comment waits in the composer as a chip that names the file and line, and shows in the diff under its line.
+  await expect(page.getByText("README.md:2", { exact: true })).toHaveCount(1)
+  await expect(card.getByText("Name the agents here")).toBeVisible()
+  expect(prompts).toEqual([])
+})

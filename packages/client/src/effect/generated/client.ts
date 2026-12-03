@@ -688,7 +688,13 @@ const EndpointSessionDiff = (raw: RawClient["server.session"]) => (input: Sessio
   preserveEffect<SessionDiffOutput>()(
     raw["session.diff"]({
       params: { sessionID: input["sessionID"] },
-      query: { from: input["from"], to: input["to"], scope: input["scope"], context: input["context"] },
+      query: {
+        from: input["from"],
+        to: input["to"],
+        scope: input["scope"],
+        until: input["until"],
+        context: input["context"],
+      },
     }).pipe(
       Effect.mapError(mapClientError),
       Effect.map((value) => value.data),

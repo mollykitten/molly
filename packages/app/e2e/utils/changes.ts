@@ -60,6 +60,7 @@ export async function openChanges(
     /** Throwing answers the restore with an error, as a busy session does. */
     failRestore?: Error
     onWrite?: (input: { path: string; body: string }) => void
+    onPrompt?: (prompt: unknown) => void
     name?: string
   } = {},
 ) {
@@ -98,6 +99,7 @@ export async function openChanges(
 
       if (change) change.after = write.body
     },
+    onPrompt: input.onPrompt,
     seed: { panes: { [sessionID]: { review: true } } },
   })
 

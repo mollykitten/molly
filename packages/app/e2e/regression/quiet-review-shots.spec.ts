@@ -73,14 +73,14 @@ for (const theme of themes) {
     persistentPty.output(
       id,
       [
-        `${esc}38;2;159;227;193mmolly${esc}0m ${esc}2m~/project${esc}0m $ echo hello`,
+        `${esc}32mmolly${esc}0m ${esc}2m~/project${esc}0m $ echo hello`,
         "hello",
-        `${esc}38;2;159;227;193mmolly${esc}0m ${esc}2m~/project${esc}0m $ git status --short`,
+        `${esc}32mmolly${esc}0m ${esc}2m~/project${esc}0m $ git status --short`,
         ` ${esc}31mM${esc}0m src/server.ts`,
         ` ${esc}32mA${esc}0m docs/review.md`,
-        `${esc}38;2;159;227;193mmolly${esc}0m ${esc}2m~/project${esc}0m $ bun test`,
+        `${esc}32mmolly${esc}0m ${esc}2m~/project${esc}0m $ bun test`,
         `${esc}32m 12 pass${esc}0m  ${esc}31m1 fail${esc}0m  ${esc}33m2 skipped${esc}0m  ${esc}34mhttps://molly.test/report${esc}0m`,
-        `${esc}38;2;159;227;193mmolly${esc}0m ${esc}2m~/project${esc}0m $ `,
+        `${esc}32mmolly${esc}0m ${esc}2m~/project${esc}0m $ `,
       ].join("\r\n"),
     )
     await expect.poll(() => terminalText(page, screen)).toContain("2 skipped")

@@ -333,7 +333,7 @@ export function createReviewModel(input: {
     request: (target, signal) => {
       const client = view().server.client
 
-      if (target.kind === "turn") return client.session.diff({ sessionID: target.sessionID, scope: target.scope }, { signal })
+      if (target.kind === "turn") return client.session.diff({ sessionID: target.sessionID, scope: target.scope, until: "working" }, { signal })
 
       return client.vcs
         .diff(
@@ -764,7 +764,7 @@ export function createReviewModel(input: {
 
       const rows =
         target.kind === "turn"
-          ? server.client.session.diff({ sessionID: target.sessionID, scope: target.scope, context: 3 }, { signal: both })
+          ? server.client.session.diff({ sessionID: target.sessionID, scope: target.scope, until: "working", context: 3 }, { signal: both })
           : server.client.vcs
               .diff(
                 {

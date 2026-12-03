@@ -65,7 +65,9 @@ test("a card's header stays at the top of the stack while its diff scrolls under
   await stack.evaluate((element, card) => {
     const target = element.querySelectorAll<HTMLElement>('[data-quiet="changesCard"]')[card]!
 
-    element.scrollTo({ top: target.offsetTop - element.offsetTop + 120 })
+    const delta = target.getBoundingClientRect().top - element.getBoundingClientRect().top
+
+    element.scrollTo({ top: element.scrollTop + delta + 120 })
   }, 1)
 
   const [top, edge] = await Promise.all([

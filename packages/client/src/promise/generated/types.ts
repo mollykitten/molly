@@ -3884,6 +3884,7 @@ export type SessionDiffInput = {
   readonly from?: string | undefined
   readonly to?: string | undefined
   readonly scope?: "turn" | "session" | undefined
+  readonly until?: "working" | undefined
   readonly context?: number | undefined
 }
 

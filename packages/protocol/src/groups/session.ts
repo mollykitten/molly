@@ -599,6 +599,10 @@ export const makeSessionGroup = <I extends HttpApiMiddleware.AnyId, S, FormI ext
             description:
               "`session` diffs every turn, from the first user message to the newest, and takes no `from` or `to`. Defaults to `turn`.",
           }),
+          until: Schema.optional(Schema.Literal("working")).annotate({
+            description:
+              "`working` ends the range at the working copy instead of its last recorded snapshot, for the files the range changed: what is still different now, so a file put back to how it was no longer shows.",
+          }),
           context: Schema.NumberFromString.pipe(Schema.decodeTo(NonNegativeInt), Schema.optional).annotate({
             description: "Unchanged lines around each hunk. Omit for full-file patches.",
           }),
