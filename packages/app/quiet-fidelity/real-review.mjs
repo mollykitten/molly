@@ -81,6 +81,7 @@ await changes.getByRole("button", { name: "Working tree", exact: true }).click()
 const card = changes.locator('[data-quiet="changesCard"][data-path="a.txt"]')
 await card.waitFor({ timeout: 15000 })
 // The viewer draws into a shadow root; its rows are what the card counts.
+await card.locator("[data-line]").nth(9).waitFor({ timeout: 15000 }).catch(() => {})
 expect((await card.locator("[data-line]").count()) >= 10 && (await card.getByText("edited").count()) > 0, "the working tree's diff of the edited file is drawn")
 expect((await card.innerText()).includes("2 changes") || (await card.locator('[data-quiet="changesBlocks"]').innerText()).includes("2 changes"), "the file has two separate changes")
 await shot("changes")
