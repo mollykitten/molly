@@ -61,8 +61,8 @@ function BodyTypography() {
   return null
 }
 
-// Prod crashes reach Sentry only when someone clicks Report; other channels send them as they happen.
-// Builds that set no channel, such as the web app's, count as prod.
+// Crashes reach Sentry as they happen on the local, dev and beta channels; on prod the crash page has no Report button,
+// so they do not. Builds that set no channel, such as the web app's, count as prod.
 const CAPTURES_CRASHES = ["local", "dev", "beta"].includes(import.meta.env.VITE_OPENCODE_CHANNEL ?? "")
 
 export function AppBaseProviders(

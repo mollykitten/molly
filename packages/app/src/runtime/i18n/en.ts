@@ -630,7 +630,7 @@ export const dict = {
   "quiet.error.copyFailed": "Couldn't copy",
   "quiet.error.exportLogs": "Export logs",
   "quiet.error.details": "Details",
-  "quiet.error.redacted": "Tokens, keys and your home folder are removed from this report.",
+  "quiet.error.redacted": "Tokens, keys and your home folder are removed. Read it before you share it.",
   "quiet.error.version": "Molly {{version}}",
 
   "quiet.server.unreachable.title": "Molly can't reach the server",
@@ -672,6 +672,7 @@ export const dict = {
   "quiet.clone.error.exists": "A folder named \"{{folder}}\" already exists in {{parent}}.",
   "quiet.clone.error.gitMissing": "Git isn't installed.",
   "quiet.clone.error.failed": "Git couldn't clone it: {{detail}}",
+  "quiet.clone.error.timeout": "The clone took too long and was stopped.",
   "quiet.clone.error.unknown": "The clone didn't finish.",
   "quiet.clone.unavailable": "Cloning needs the Molly desktop app. Open a folder instead.",
 

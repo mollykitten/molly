@@ -1,9 +1,11 @@
 import { Predicate } from "effect"
-import { createSignal, onMount, Show } from "solid-js"
+import { createSignal, onCleanup, onMount, Show } from "solid-js"
 import { uuid } from "@opencode/util/uuid"
 import { useProjectStart } from "@/home/projects/start"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
+import { useServers } from "@/runtime/server/registry"
+import { directoryPickerKind } from "@/workspaces/selection/policy"
 import { useDirectoryPicker } from "@/workspaces/selection/picker"
 import { QuietNotice, type QuietNoticeAction } from "../notice/notice"
 import {
@@ -102,7 +104,11 @@ export function QuietFirstRunView(props: { model: FirstRunModel }) {
               </button>
             </div>
             <Show when={error()}>
-              {(message) => <div class="q-notice-error">{message()}</div>}
+              {(message) => (
+                <div class="q-notice-error" role="alert">
+                  {message()}
+                </div>
+              )}
             </Show>
           </form>
         </QuietNotice>
@@ -150,11 +156,14 @@ function formActions(model: FirstRunModel, t: ReturnType<typeof useLanguage>["t"
 /** The first-run screen on real data. */
 export function QuietFirstRun() {
   const platform = usePlatform()
+  const servers = useServers()
   const start = useProjectStart()
   const pick = useDirectoryPicker()
   const language = useLanguage()
   const [state, setState] = createSignal(INITIAL_FIRST_RUN)
   let attempts = 0
+
+  onCleanup(() => dispatch({ type: "disposed" }))
 
   const dispatch = (event: FirstRunEvent) => {
     const next = transitionFirstRun(state(), event)
@@ -191,6 +200,8 @@ export function QuietFirstRun() {
 
     if (code === "git-missing") return language.t("quiet.clone.error.gitMissing")
 
+    if (code === "timeout") return language.t("quiet.clone.error.timeout")
+
     if (code === "failed" && detail) return language.t("quiet.clone.error.failed", { detail })
 
     return language.t("quiet.clone.error.unknown")
@@ -213,7 +224,16 @@ export function QuietFirstRun() {
         get door() {
           return door()
         },
-        canClone: !!platform.cloneRepository,
+        // The clone runs on this computer, so its folder has to be chosen on this computer: the local server only.
+        get canClone() {
+          const conn = start.target().connection
+
+          return (
+            !!platform.cloneRepository &&
+            !!conn &&
+            directoryPickerKind(platform.platform, conn, servers.ownUrl()) === "native"
+          )
+        },
         open: () => void start.start(uuid()),
         openClone: () => dispatch({ type: "clone.opened" }),
         closeClone: () => dispatch({ type: "form.closed" }),

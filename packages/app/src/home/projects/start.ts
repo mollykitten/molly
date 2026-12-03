@@ -114,7 +114,7 @@ export function useProjectStart() {
   const add = (directory: string) => {
     const connection = target().connection
 
-    if (connection) void global.serverCtx(ServerConnection.key(connection))?.projects.add(directory)
+    if (connection) void global.serverCtx(ServerConnection.key(connection))?.projects.add(directory).catch(() => undefined)
   }
 
   return { target, start, add }

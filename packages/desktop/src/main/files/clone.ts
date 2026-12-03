@@ -30,7 +30,7 @@ export class CloneRepositoryError extends Error {
  * option.
  */
 export function parseCloneUrl(input: string) {
-  if (input.startsWith("-") || /[\s\p{Cc}\\]/u.test(input)) return undefined
+  if (input.startsWith("-") || /[\s\p{Cc}\\]/u.test(input) || hasUnsafeUserinfo(input)) return undefined
 
   const name = folderName(urlPath(input) ?? SCP_URL.exec(input)?.[1])
 
@@ -75,11 +75,21 @@ export async function cloneRepository(input: { url: string; parent: string }) {
   const failure = await runGit(["clone", "--progress", "--", input.url, destination])
 
   if (failure) {
-    await rm(destination, { recursive: true, force: true })
+    // A grandchild of git may still be writing for a moment; a folder that cannot be removed must not hide why the
+    // clone failed.
+    await rm(destination, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }).catch(() => undefined)
     throw failure
   }
 
   return destination
+}
+
+// A password in the address would be written, in the clear, to the clone's `.git/config`, and a user name that starts
+// with `-` could read as an option: git's own check for that depends on its version.
+function hasUnsafeUserinfo(input: string) {
+  const userinfo = /^[a-z][a-z0-9+.-]*:\/\/([^/?#@]*)@/i.exec(input)?.[1]
+
+  return userinfo !== undefined && (userinfo.startsWith("-") || userinfo.includes(":"))
 }
 
 function urlPath(input: string) {
@@ -106,6 +116,19 @@ async function isDirectory(target: string) {
   )
 }
 
+function stop(child: ReturnType<typeof spawn>) {
+  if (child.pid === undefined) return
+
+  if (process.platform === "win32") return void spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true })
+
+  // The group may already be gone when the timer fires.
+  try {
+    process.kill(-child.pid, "SIGKILL")
+  } catch {
+    child.kill("SIGKILL")
+  }
+}
+
 function failed(detail: string) {
   return new CloneRepositoryError("failed", `Git couldn't clone it: ${redactUserinfo(detail)}`, {
     detail: redactUserinfo(detail),
@@ -119,6 +142,8 @@ function runGit(args: string[]) {
     const child = spawn("git", args, {
       stdio: ["ignore", "ignore", "pipe"],
       windowsHide: true,
+      // Its own process group, so a timeout ends git's helpers (git-remote-https, ssh) with it.
+      detached: process.platform !== "win32",
       env: {
         ...process.env,
         GIT_TERMINAL_PROMPT: "0",
@@ -133,7 +158,10 @@ function runGit(args: string[]) {
 
     const timer = setTimeout(() => {
       timedOut = true
-      child.kill("SIGKILL")
+      stop(child)
+      // `close` waits for the helpers to let go of stderr; the timeout does not.
+      child.stderr.destroy()
+      resolve(new CloneRepositoryError("timeout", "The clone timed out."))
     }, CLONE_TIMEOUT_MS)
 
     // `--progress` fills stderr with progress lines, so keep only the end, where git prints its error.
@@ -152,7 +180,7 @@ function runGit(args: string[]) {
     child.once("close", (code) => {
       clearTimeout(timer)
 
-      if (timedOut) return resolve(failed("timed out after 10 minutes."))
+      if (timedOut) return
 
       if (code === 0) return resolve(undefined)
 
@@ -162,7 +190,7 @@ function runGit(args: string[]) {
         .filter(Boolean)
         .at(-1)
 
-      resolve(failed((lastLine ?? `git exited with code ${code}`).slice(0, 300)))
+      resolve(failed(redactUserinfo(lastLine ?? `git exited with code ${code}`).slice(0, 300)))
     })
   })
 }

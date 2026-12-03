@@ -561,9 +561,10 @@
     white-space: nowrap;
   }
 
+  /* The session bar keeps its title and inspector button; the board's segment is its only control, so it stays. */
   .q-root .q-topbar-status,
   .q-root .q-topbar-note,
-  .q-root .q-topbar .q-segment {
+  .q-root .q-topbar[data-kind="session"] .q-segment {
     display: none;
   }
 

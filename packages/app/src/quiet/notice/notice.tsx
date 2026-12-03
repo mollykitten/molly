@@ -39,7 +39,6 @@ export function QuietNotice(props: {
   return (
     <section
       class="q-notice"
-      role={props.tone === "info" ? undefined : "alert"}
       data-large={props.large ? "" : undefined}
       data-quiet="notice"
       data-state={props.state}
@@ -49,7 +48,7 @@ export function QuietNotice(props: {
           <QuietMascot still />
         </div>
       </Show>
-      <div class="q-notice-text">
+      <div class="q-notice-text" role={props.tone === "info" ? undefined : "alert"}>
         <h1 data-quiet="noticeTitle">{props.title}</h1>
         <p data-quiet="noticeBody">{props.body}</p>
       </div>

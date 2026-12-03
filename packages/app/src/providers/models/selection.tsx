@@ -395,17 +395,32 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
     // to become the default. Molly picks a default only among providers the user connected; Zen counts once they
     // connected it themselves (a stored connection), and the user can still choose any of its models by hand.
     const defaultModel = () => {
-      const zen = providers.anyConnection() === true
-
-      for (const provider of providers.connected()) {
-        if (provider.id === "opencode" && !zen) continue
+      const firstOf = (provider: { id: string; models: Record<string, { id: string }> }) => {
         const first = Object.values(provider.models)[0]
 
-        if (!first) continue
+        if (!first) return
         const model = { providerID: provider.id, modelID: first.id }
 
-        if (validModel(model)) return model
+        return validModel(model) ? model : undefined
       }
+
+      const connected = providers.connected()
+
+      // The user's own providers first, in the order the catalog lists them, whatever it lists OpenCode's before.
+      for (const provider of connected) {
+        if (provider.id === "opencode") continue
+        const model = firstOf(provider)
+
+        if (model) return model
+      }
+
+      // Zen's catalog is a default only when nothing else is there and the user connected it themselves: a stored
+      // connection, or models that cost something (its keyless catalog has none).
+      if (providers.anyConnection() !== true && !providers.paid().some(([id]) => id === "opencode")) return
+
+      const zen = connected.find((provider) => provider.id === "opencode")
+
+      return zen && firstOf(zen)
     }
 
     const fallback = createMemo(() => firstModel(configuredModel, recentModel, defaultModel))

@@ -84,6 +84,16 @@ Not covered, and why:
   connecting OpenCode themselves.
 - **A draft or Home on an unreachable server** has no panel of its own (a session route does); the Home shows Reconnect
   on the first-run screen only.
+- **The first-run screen is a fallback in the desktop app.** On a first launch the desktop main process creates
+  `~/Documents/Default Project` and opens a draft in it (`desktop/src/main/lifecycle/onboarding.ts`), so a new user lands
+  on the Quiet home; the first-run screen shows when no project is left (removed, or the default could not be made).
+  Clone needs the desktop app and the local server: with a remote server the folder picker lists the server's folders,
+  so the button is not offered.
+- **Narrow windows:** an inspector left open on a wide window opens as a sheet when the window narrows or starts narrow
+  (its open state is stored per tab). A deep link with a broken server key (`/server/<bad>/session/x`) still throws in
+  `requireServerKey` and lands on the crash page, not on "That page doesn't exist".
+- **Default model:** a Zen key given only through the environment or a config file counts as the user's own once it
+  gives paid models; a Zen catalog with only free models does not.
 - **Dead after this change, left for the dead-code follow-up:** `home/projects/landing.tsx`, `HomeView` (`home/route.tsx`,
   used by its own Lab page), the machine's `report` and `updater` transitions in `shell/errors/machine.ts` (the page no
   longer sends those events).

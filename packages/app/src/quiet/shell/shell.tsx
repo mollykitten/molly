@@ -72,7 +72,23 @@ export function QuietShell(props: {
   const asideSheet = () => compact() && !!props.aside && props.screen !== "session" && props.screen !== "focus"
   const closeSheets = () => (setNavOpen(false), setAsideOpen(false))
 
+  let root: HTMLDivElement | undefined
+
   createEffect(on(compact, (value) => value || closeSheets()))
+
+  // An opened sheet takes focus, so the keyboard starts inside it.
+  createEffect(
+    on(
+      () => [navOpen(), asideOpen()] as const,
+      ([nav, aside]) => {
+        if (!nav && !aside) return
+        queueMicrotask(() =>
+          root?.querySelector<HTMLElement>(nav ? "nav.q-nav a, nav.q-nav button" : ".q-aside-slot a, .q-aside-slot button")?.focus(),
+        )
+      },
+      { defer: true },
+    ),
+  )
   createEffect(on(() => props.screen, closeSheets, { defer: true }))
 
   // A choice in the navigation closes it, so the page it leads to is the one in sight.
@@ -99,7 +115,13 @@ export function QuietShell(props: {
       data-narrow={compact() ? "" : undefined}
       data-nav-open={navSheet() && navOpen() ? "" : undefined}
       data-aside-open={asideSheet() && asideOpen() ? "" : undefined}
-      onKeyDown={(event) => event.key === "Escape" && (navOpen() || asideOpen()) && closeSheets()}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || event.defaultPrevented || !(navOpen() || asideOpen())) return
+        closeSheets()
+        // The sheet that held focus is about to be hidden: hand it back to the button that opened it.
+        queueMicrotask(() => root?.querySelector<HTMLElement>('[data-quiet="navToggle"], [data-quiet="asideToggle"]')?.focus())
+      }}
+      ref={root}
     >
       {props.background}
       <QuietTopbar
@@ -114,7 +136,13 @@ export function QuietShell(props: {
       />
       <div class="q-body">
         <QuietNavigation nav={props.nav} actions={actions()} screen={props.screen} />
-        <main class="q-main" data-quiet="main" data-split={props.split ? "" : undefined}>
+        <main
+          class="q-main"
+          data-quiet="main"
+          data-split={props.split ? "" : undefined}
+          // Behind an open sheet the page is not there to tab into.
+          inert={compact() && (navOpen() || asideOpen()) ? true : undefined}
+        >
           {props.children}
         </main>
         <Show when={props.aside}>{(aside) => <div class="q-aside-slot">{aside()}</div>}</Show>

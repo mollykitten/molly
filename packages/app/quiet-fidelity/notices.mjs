@@ -34,6 +34,16 @@ const states = {
   "no-model": { id: "quiet-notices--no-model", card: '[data-quiet="noModel"]' },
   "narrow-home": { id: "quiet-notices--narrow-home", narrowOnly: true },
   "narrow-nav-open": { id: "quiet-notices--narrow-home", narrowOnly: true, openNav: true },
+  // The screens with a mockup, at the narrow width only (the compare suite measures them wide).
+  "narrow-session": { id: "quiet-shell--session", narrowOnly: true, layout: true },
+  "narrow-inspector": { id: "quiet-shell--inspector", narrowOnly: true, layout: true },
+  "narrow-board": { id: "quiet-shell--kanban", narrowOnly: true, layout: true, segment: true },
+  "narrow-automations": { id: "quiet-shell--automations", narrowOnly: true, layout: true },
+  "narrow-memory": { id: "quiet-memory--memory", narrowOnly: true, layout: true, aside: true },
+  "narrow-memory-history": { id: "quiet-memory--memory", narrowOnly: true, layout: true, aside: true, openAside: true },
+  "narrow-appearance": { id: "quiet-appearance--appearance", narrowOnly: true, layout: true },
+  "narrow-safety": { id: "quiet-settings--safety", narrowOnly: true, layout: true },
+  "narrow-bench": { id: "quiet-settings--bench", narrowOnly: true, layout: true },
 }
 
 const sizes = [
@@ -68,13 +78,18 @@ try {
         await page.evaluate(() => document.fonts.ready)
         await page.waitForTimeout(600)
 
+        if (state.openAside) {
+          await page.click('[data-quiet="asideToggle"]')
+          await page.waitForTimeout(400)
+        }
+
         if (state.openNav) {
           await page.click('[data-quiet="navToggle"]')
           await page.waitForTimeout(400)
         }
 
         const found = await page.evaluate(
-          ({ notice, card, openNav, narrowOnly }) => {
+          ({ notice, card, openNav, narrowOnly, segment, aside, openAside, layout }) => {
             const problems = []
             const doc = document.documentElement
             const vw = innerWidth
@@ -82,10 +97,19 @@ try {
             if (doc.scrollWidth > vw) problems.push(`page scrolls sideways (${doc.scrollWidth} > ${vw})`)
 
             // Anything visible whose box leaves the window sideways. Sheets that are closed are `visibility: hidden`.
+            // A box inside a scroll container that fits the window is the container's business, not the window's.
+            const clipped = (el) => {
+              for (let node = el.parentElement; node && node !== document.body; node = node.parentElement) {
+                const overflowX = getComputedStyle(node).overflowX
+                if (overflowX !== "visible" && node.getBoundingClientRect().right <= vw + 1) return true
+              }
+              return false
+            }
             const wide = [...document.querySelectorAll("body *")].filter((el) => {
               const style = getComputedStyle(el)
               if (style.visibility === "hidden" || style.display === "none" || style.position === "fixed") return false
               if (el.closest("pre, [data-component='quiet-mascot'], .q-notice-mark")) return false
+              if (clipped(el)) return false
               const r = el.getBoundingClientRect()
               return r.width > 0 && (r.right > vw + 1 || r.left < -1)
             })
@@ -107,7 +131,25 @@ try {
               else if (!el.querySelector("button")) problems.push("no action on the card")
             }
 
-            if (narrowOnly) {
+            if (segment) {
+              const seg = document.querySelector(".q-segment")
+              if (!seg || getComputedStyle(seg).display === "none") problems.push("the board's Chat/Kanban segment is hidden")
+            }
+
+            if (aside) {
+              const toggle = document.querySelector('[data-quiet="asideToggle"]')
+              if (!toggle) problems.push("no aside toggle at this width")
+              const slot = document.querySelector(".q-aside-slot")
+              const open = !!slot && getComputedStyle(slot).visibility === "visible"
+              if (openAside && !open) problems.push("the aside did not open")
+              if (!openAside && open) problems.push("the aside is open at rest")
+              if (openAside && slot) {
+                const r = slot.getBoundingClientRect()
+                if (r.left < -1 || r.right > vw + 1) problems.push("the open aside does not fit")
+              }
+            }
+
+            if (narrowOnly && !segment && !aside && !layout) {
               const toggle = document.querySelector('[data-quiet="navToggle"]')
               if (!toggle) problems.push("no navigation toggle at this width")
               const nav = document.querySelector("nav.q-nav:not(.q-nav--rail)")
@@ -122,7 +164,16 @@ try {
 
             return problems
           },
-          { notice: !!state.notice, card: state.card, openNav: !!state.openNav, narrowOnly: !!state.narrowOnly },
+          {
+            notice: !!state.notice,
+            card: state.card,
+            openNav: !!state.openNav,
+            narrowOnly: !!state.narrowOnly,
+            segment: !!state.segment,
+            aside: !!state.aside,
+            openAside: !!state.openAside,
+            layout: !!state.layout,
+          },
         )
 
         if (errors.length) found.push(`${errors.length} page errors: ${errors[0]}`)

@@ -29,8 +29,11 @@ export function QuietNewSession(props: {
   const sdk = useWorkspaceLocation()
   const providers = useProviders(() => sdk().directory)
 
+  // The keyless OpenCode catalog is not something the user connected: with nothing else, no model is ready.
+  const connected = () => providers.anyConnection() !== false || providers.paid().length > 0
+
   const models = () =>
-    providers.connected().reduce((total, provider) => total + Object.keys(provider.models).length, 0)
+    connected() ? providers.connected().reduce((total, provider) => total + Object.keys(provider.models).length, 0) : 0
 
   const status = () => [
     ...(platform.version ? [language.t("new-session.status.version", { version: platform.version })] : []),
@@ -45,7 +48,7 @@ export function QuietNewSession(props: {
       />
       <QuietHome
         notice={
-          <Show when={props.connectModel && (props.noModel ?? providers.anyConnection() === false)}>
+          <Show when={props.connectModel && (props.noModel ?? (providers.anyConnection() === false && providers.paid().length === 0))}>
             <QuietNoModel onConnect={() => props.connectModel?.()} />
           </Show>
         }
