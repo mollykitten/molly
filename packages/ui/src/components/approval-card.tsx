@@ -97,6 +97,10 @@ export type ApprovalRequest =
     }
   | { type: "judge"; checks: readonly ApprovalCheck[]; reason: string }
   | { type: "brain"; question: string; context: string; source: string; answers: readonly [string, string] }
+  /** The next main turn offers a stronger model after the work failed again and again. Nothing switches until the user says so. */
+  | { type: "escalate"; model: string; from: string; reason: string; source: string }
+  /** A spend cap is reached. Stop is the default: spending more is the user's decision, every time. */
+  | { type: "spend-cap"; scope: string; text: string; reason: string; source: string }
 
 /** The decision ids a card reports through `onDecide`. */
 export type ApprovalDecision =
@@ -113,6 +117,10 @@ export type ApprovalDecision =
   | "answer-1"
   | "answer-2"
   | "open-advice"
+  | "switch"
+  | "keep"
+  | "raise-once"
+  | "stop"
 
 function isType<Type extends ApprovalRequest["type"]>(
   request: ApprovalRequest,
@@ -312,6 +320,43 @@ export function ApprovalRequestCard(props: {
               <div>{item().question}</div>
               <div data-slot="approval-note">{item().context}</div>
             </div>
+          </ApprovalCard>
+        )}
+      </Match>
+      <Match when={pick("escalate")}>
+        {(item) => (
+          <ApprovalCard
+            icon="brain"
+            title={i18n.t("ui.approval.kind.escalate", { model: item().model })}
+            source={item().source}
+            reason={item().reason}
+            disabled={props.disabled}
+            actions={[
+              { id: "switch", label: i18n.t("ui.approval.action.switch"), emphasis: "accent" },
+              { id: "keep", label: i18n.t("ui.approval.action.keep", { model: item().from }), emphasis: "text" },
+            ]}
+            onAction={decide}
+          >
+            {code(`${item().from}  →  ${item().model}`)}
+          </ApprovalCard>
+        )}
+      </Match>
+      <Match when={pick("spend-cap")}>
+        {(item) => (
+          <ApprovalCard
+            icon="warning"
+            title={i18n.t("ui.approval.kind.spendCap")}
+            source={item().source}
+            reason={item().reason}
+            reasonTone="warn"
+            disabled={props.disabled}
+            actions={[
+              { id: "stop", label: i18n.t("ui.approval.action.stop"), emphasis: "inverse" },
+              { id: "raise-once", label: i18n.t("ui.approval.action.raiseOnce"), emphasis: "outline" },
+            ]}
+            onAction={decide}
+          >
+            {code(item().text)}
           </ApprovalCard>
         )}
       </Match>
