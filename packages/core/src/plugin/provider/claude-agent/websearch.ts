@@ -2,7 +2,6 @@ export * as ClaudeWebSearchProvider from "./websearch.js"
 
 import type { Context } from "@opencode/plugin/effect/plugin"
 import { Effect, Option, Stream } from "effect"
-import { ClaudeAccounts } from "./claude/accounts.js"
 import type { ClaudeIO } from "./claude/io.js"
 import { ClaudeQueryOptions } from "./claude/query-options.js"
 import { ClaudeWebSearch } from "./claude/websearch.js"
@@ -42,16 +41,12 @@ const search = Effect.fn("ClaudeWebSearchProvider.search")(function* (
     headers: provider?.data.headers,
     body: provider?.data.body,
   })
-  // Chats move to the next account folder when a plan limit refuses them, and the search follows them there
-  const last = yield* ctx.storage.get(ClaudeAccounts.LAST)
-  const dir = ClaudeQueryOptions.configDirs(provider?.data.settings?.configDir).find((dir) => dir === last)
   return yield* ClaudeWebSearch.search({
     executable,
     io,
-    connection: ClaudeQueryOptions.withoutDefaultFolder(
-      dir ? { ...connection, CLAUDE_CONFIG_DIR: dir } : connection,
-      io,
-    ),
+    // molly uses one Claude account, so `connection` already names its folder (the first `configDir`) and searches
+    // never follow a chat to a second one, even if a rotating build left one saved under `ClaudeAccounts.LAST`.
+    connection: ClaudeQueryOptions.withoutDefaultFolder(connection, io),
     query,
   })
 })

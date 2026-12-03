@@ -80,6 +80,11 @@ export function accountDirs(value: unknown) {
   return configDirs(value).slice(0, 1)
 }
 
+/** The folders of a `configDir` list that molly does not use, for a warning and a note in Settings. */
+export function ignoredDirs(value: unknown) {
+  return configDirs(value).slice(1)
+}
+
 // Claude Code keeps its state in ~/.claude.json only while CLAUDE_CONFIG_DIR is unset. Naming the default folder moves
 // that to ~/.claude/.claude.json, which can hold an older model list, so the default folder is used by not naming it.
 export function withoutDefaultFolder(connection: Readonly<Record<string, string>>, io: ClaudeIO.Interface) {

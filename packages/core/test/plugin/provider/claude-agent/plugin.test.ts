@@ -300,6 +300,85 @@ describe("ClaudeAgentPlugin models", () => {
   )
 })
 
+const claudeMetadata = Effect.gen(function* () {
+  const integrations = yield* Integration.Service
+  return (yield* integrations.get(integrationID))?.metadata
+})
+
+// The UI only says "runs on your Claude subscription" when nothing sends the chats to an API account, and says so when
+// something does. The integration's metadata carries that, plus the one account folder molly uses.
+describe("ClaudeAgentPlugin billing and account note", () => {
+  const login: AccountInfo = { apiProvider: "firstParty", tokenSource: "claude.ai", subscriptionType: "max" }
+
+  it.live("reports the subscription once Claude Code is signed in with its own login", () =>
+    Effect.gen(function* () {
+      const onConnect = FakeClaude.expectStartup({ account: login })
+      const claude = FakeClaude.make([onConnect])
+      yield* addPlugin(FakeIO.make({ claude }))
+      yield* connect
+      const metadata = yield* eventually(claudeMetadata, (metadata) => metadata?.billing !== undefined)
+      expect(metadata).toEqual({ billing: "subscription" })
+      claude.check()
+    }),
+  )
+
+  it.live("reports an API account when the shell has a key, before and after the login check", () =>
+    Effect.gen(function* () {
+      const onConnect = FakeClaude.expectStartup({ account: login })
+      const claude = FakeClaude.make([onConnect])
+      yield* addPlugin(FakeIO.make({ claude, env: { ANTHROPIC_API_KEY: "sk-test" } }))
+      expect((yield* claudeMetadata)?.billing).toBe("api")
+      yield* connect
+      yield* Effect.promise(() => claude.reached(onConnect))
+      yield* eventually(claudeModels, (models) => models.length > 0)
+      expect((yield* claudeMetadata)?.billing).toBe("api")
+      claude.check()
+    }),
+  )
+
+  it.live("reports an API account when the provider settings carry a key, a token or a base URL", () =>
+    Effect.gen(function* () {
+      for (const settings of [{ apiKey: "k" }, { authToken: "t" }, { baseURL: "https://gateway.example" }]) {
+        const onConnect = FakeClaude.expectStartup({ account: login })
+        const claude = FakeClaude.make([onConnect])
+        yield* addPlugin(FakeIO.make({ claude }))
+        const providers = yield* Provider.Service
+        yield* providers.transform((editor) => {
+          editor.update(ClaudeProvider.ID, (provider) => {
+            provider.settings = settings
+          })
+        })
+        yield* connect
+        yield* Effect.promise(() => claude.reached(onConnect))
+        const metadata = yield* eventually(claudeMetadata, (metadata) => metadata?.billing !== undefined)
+        expect(metadata?.billing, JSON.stringify(settings)).toBe("api")
+        return
+      }
+    }),
+  )
+
+  it.live("names the one account folder and counts the ignored ones", () =>
+    Effect.gen(function* () {
+      const a = path.resolve("/accounts/a")
+      const b = path.resolve("/accounts/b")
+      const c = path.resolve("/accounts/c")
+      const onConnect = FakeClaude.expectStartup({ account: login })
+      const claude = FakeClaude.make([onConnect])
+      yield* addPlugin(FakeIO.make({ claude }))
+      const providers = yield* Provider.Service
+      yield* providers.transform((editor) => {
+        editor.update(ClaudeProvider.ID, (provider) => {
+          provider.settings = { configDir: [a, b, c] }
+        })
+      })
+      yield* connect
+      const metadata = yield* eventually(claudeMetadata, (metadata) => metadata?.billing !== undefined)
+      expect(metadata).toEqual({ billing: "subscription", configDir: a, ignoredConfigDirs: 2 })
+      claude.check()
+    }),
+  )
+})
+
 describe("ClaudeAgentPlugin single account", () => {
   // molly never rotates a refused chat to another Claude account: the real aisdk hook cuts a configDir list to one folder.
   it.live("a usage limit is shown as the error it is, with a list of config folders set", () =>
