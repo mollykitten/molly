@@ -5,7 +5,7 @@ import path from "node:path"
 import { define } from "@opencode/plugin/effect/plugin"
 import { Links } from "@opencode/schema/molly-links"
 import { Tool } from "@opencode/schema/tool"
-import { Effect } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { Reference } from "../../reference.js"
 import { AbsolutePath } from "../../schema.js"
 import { JudgeTrust } from "./judge-trust.js"
@@ -180,14 +180,17 @@ export const Plugin = define({
     const isMove = (tool: string) => tool === "cd" || tool.endsWith("session_move") || tool.endsWith("session.move")
 
     /** What a file tool call points at, in the words of its input; relative paths are read from the project directory. */
+    const decodeTarget = Schema.decodeUnknownOption(
+      Schema.Struct({ path: Schema.optionalKey(Schema.NullOr(Schema.String)), directory: Schema.optionalKey(Schema.String) }),
+    )
+
     const targetOf = (tool: string, input: unknown): string | undefined => {
-      if (typeof input !== "object" || input === null) return undefined
-      const value = (key: string) => {
-        const found: unknown = Reflect.get(input, key)
-        return typeof found === "string" && found.trim() !== "" ? found.trim() : undefined
-      }
-      const written = tool === "cd" ? value("path") : isMove(tool) ? value("directory") : tool === "edit" || tool === "write" || READ_TOOLS.has(tool) ? value("path") : undefined
-      if (written === undefined || /^[A-Za-z0-9_-]+:[^\\/]/.test(written) || /^[A-Za-z0-9_-]+:\//.test(written)) return undefined
+      const fields = Option.getOrUndefined(decodeTarget(input))
+      if (fields === undefined) return undefined
+      const given = isMove(tool) && tool !== "cd" ? fields.directory : tool === "cd" || tool === "edit" || tool === "write" || READ_TOOLS.has(tool) ? fields.path : undefined
+      const written = given?.trim()
+      // A path on another machine (`gpu:/work`, `local:/x`) is not one this plugin can judge.
+      if (!written || /^[A-Za-z0-9_-]+:[\\/]/.test(written)) return undefined
       return LinksConfig.expand(written, directory)
     }
 
