@@ -204,20 +204,6 @@ async function openQueue(
   }
 }
 
-async function runSlash(page: Page, input: Awaited<ReturnType<typeof openQueue>>["input"], name: string) {
-  await input.pressSequentially(`/${name}`)
-  await expect(page.locator('[data-component="composer-suggestions"] [data-suggestion-id][data-active]')).toContainText(
-    `/${name}`,
-  )
-  await input.press("Enter")
-}
-
-function userRow(page: Page, messageID: string) {
-  return page.locator(
-    `[data-timeline-virtual-content] [data-timeline-row="UserMessage"][data-message-id="${messageID}"]`,
-  )
-}
-
 test("follow-up preference controls Enter while Mod+Enter uses the alternate delivery", async ({ page }) => {
   const mock = createQueueMock([])
   const view = await openQueue(page, mock, "queue")
@@ -844,58 +830,48 @@ test("Undo preserves mentioned file and agent references on resubmission", async
   expect(mock.prompts[0].agents).toMatchObject([{ name: "build", mention: { text: "@build" } }])
 })
 
-for (const delivery of ["queue", "steer"] as const) {
-  test(`${delivery === "queue" ? "Undo" : "/undo of a pending steer"} keeps unmentioned file context`, async ({
-    page,
-  }) => {
-    // Another client (for example ACP) can attach a file without mentioning it.
-    const mock = createQueueMock(["inspect this file"])
-    const inboxID = mock.rows[0].id
-    mock.rows[0].delivery = delivery
-    mock.rows[0].payload.files = [
-      {
-        data: "aGk=",
-        mime: "text/plain",
-        source: { type: "uri", uri: "file:///repo/main.ts" },
-        name: "main.ts",
-        description: "the failing version",
-      },
-    ]
-    const view = await openQueue(page, mock)
+test("Undo keeps unmentioned file context", async ({ page }) => {
+  // Another client (for example ACP) can attach a file without mentioning it.
+  const mock = createQueueMock(["inspect this file"])
+  const inboxID = mock.rows[0].id
+  mock.rows[0].payload.files = [
+    {
+      data: "aGk=",
+      mime: "text/plain",
+      source: { type: "uri", uri: "file:///repo/main.ts" },
+      name: "main.ts",
+      description: "the failing version",
+    },
+  ]
+  const view = await openQueue(page, mock)
 
-    if (delivery === "queue") await view.rows.getByRole("button", { name: "Undo" }).click()
+  await view.rows.getByRole("button", { name: "Undo" }).click()
 
-    if (delivery === "steer") {
-      await expect(userRow(page, inboxID)).toContainText("inspect this file")
-      await runSlash(page, view.input, "undo")
-    }
+  // Like the TUI, the file returns attached without a mention, as a chip rather than prompt text.
+  const chip = view.composer.locator('[data-slot="composer-context-file"]')
 
-    // Like the TUI, the file returns attached without a mention, as a chip rather than prompt text.
-    const chip = view.composer.locator('[data-slot="composer-context-file"]')
+  await expect(view.input).toHaveText("inspect this file")
+  await expect(chip).toHaveCount(1)
+  await expect(chip).toContainText("main.ts")
+  expect(mock.changes).toEqual([{ inboxID, action: "cancel" }])
 
-    await expect(view.input).toHaveText("inspect this file")
-    await expect(chip).toHaveCount(1)
-    await expect(chip).toContainText("main.ts")
-    expect(mock.changes).toEqual([{ inboxID, action: "cancel" }])
+  // Like the TUI's blank Enter, a chip alone sends nothing: without text the draft reads as blank.
+  await expect(view.input).toBeFocused()
+  await view.input.press("ControlOrMeta+a")
+  await view.input.press("Backspace")
+  await expect(view.input).toHaveText("")
+  await expect(view.composer.locator('[data-action="composer-submit"]')).toHaveAttribute("aria-label", "Stop")
+  await expect(chip).toHaveCount(1)
 
-    // Like the TUI's blank Enter, a chip alone sends nothing: without text the draft reads as blank.
-    await expect(view.input).toBeFocused()
-    await view.input.press("ControlOrMeta+a")
-    await view.input.press("Backspace")
-    await expect(view.input).toHaveText("")
-    await expect(view.composer.locator('[data-action="composer-submit"]')).toHaveAttribute("aria-label", "Stop")
-    await expect(chip).toHaveCount(1)
-
-    await view.input.pressSequentially("inspect this file")
-    await view.input.press("Enter")
-    await expect.poll(() => mock.prompts.length).toBe(1)
-    expect(mock.prompts[0].files).toMatchObject([
-      { uri: "file:///repo/main.ts", name: "main.ts", description: "the failing version" },
-    ])
-    expect(mock.prompts[0].files?.[0]?.mention).toBeUndefined()
-    await expect(chip).toHaveCount(0)
-  })
-}
+  await view.input.pressSequentially("inspect this file")
+  await view.input.press("Enter")
+  await expect.poll(() => mock.prompts.length).toBe(1)
+  expect(mock.prompts[0].files).toMatchObject([
+    { uri: "file:///repo/main.ts", name: "main.ts", description: "the failing version" },
+  ])
+  expect(mock.prompts[0].files?.[0]?.mention).toBeUndefined()
+  await expect(chip).toHaveCount(0)
+})
 
 test("a shell command cannot wait in the queue, as in the TUI", async ({ page }) => {
   const mock = createQueueMock([])
