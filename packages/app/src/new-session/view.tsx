@@ -10,47 +10,28 @@ import {
   getProjectAvatarGenerated,
   getProjectAvatarSource,
   getProjectAvatarVariant,
-  ProjectAvatar,
+  ProjectAvatar
 } from "@opencode/ui/project-avatar"
 import { Schema } from "effect"
-import { Composer } from "@/composer/composer"
-import { ComposerDropzone } from "@/composer/dropzone"
 import type { ComposerModel } from "@/composer/model"
 import {
   PromptProjectAddButton,
   type PromptProject,
-  type PromptProjectController,
+  type PromptProjectController
 } from "@/new-session/project/selector"
 import type { useNewSessionLocationDialog } from "@/new-session/location/dialog"
 import { useLanguage } from "@/runtime/i18n/language"
-import { useWorkspaceLocation } from "@/workspaces/location"
-import { createProviderTip, ProviderTip } from "@/providers/connect/tip"
-import { NEW_SESSION_CONTENT_WIDTH } from "@/new-session/layout"
-import { Persist, persisted } from "@/runtime/persistence/storage"
 import { Persistence } from "@/runtime/persistence/schema"
-import { useSettings } from "@/settings/model"
 import type { NewSessionWorkspaceController } from "./workspace/controller"
 import {
   CHECKOUT_PLACEHOLDER_DELAY_MS,
   INITIAL_CHECKOUT_LABEL_STATE,
   selectCheckoutSkeleton,
   transitionCheckoutLabel,
-  type CheckoutLabelEvent,
+  type CheckoutLabelEvent
 } from "./workspace/checkout-machine"
 import { BaseBranchPicker } from "./workspace/selector"
-import { NewSessionBrickBreaker } from "./brick-breaker"
-import { PluginSlot } from "@/runtime/plugin/render"
-import { useQuietActive } from "@/quiet/active"
 import { QuietNewSession } from "./quiet/screen"
-import { NewSessionPinBoard } from "./pin-board"
-import { NewSessionWordmark } from "./wordmark"
-import {
-  createWordmarkState,
-  selectBrickBreaker,
-  selectPinBoard,
-  transitionWordmark,
-  type WordmarkEvent,
-} from "./wordmark-machine"
 
 export const WorkspaceOnboardingSchema = Persistence.struct({
   used: Schema.Boolean,
@@ -63,151 +44,36 @@ type NewSessionViewProps = {
   location: ReturnType<typeof useNewSessionLocationDialog>
 }
 
-// molly: with the Quiet shell on, the start screen is molly's own (new-session/quiet); other themes keep upstream's.
+// molly: the start screen is molly's own (new-session/quiet).
 export function NewSessionView(props: NewSessionViewProps) {
-  const quiet = useQuietActive()
-
   return (
-    <Show when={quiet()} fallback={<UpstreamNewSessionView {...props} />}>
-      <QuietNewSession
-        composer={props.composer}
-        location={() => (
-          <Show when={props.project.selected()}>
-            {(project) => (
-              <NewSessionLocation
-                project={project()}
-                workspace={props.workspace}
-                onDone={props.composer.restoreFocus}
-                onboarding={false}
-                onProjects={() => props.location({ project: undefined })}
-                onWorktree={
-                  project().id && project().vcs === "git"
-                    ? () => props.location({ project: project() })
-                    : undefined
-                }
-              />
-            )}
-          </Show>
-        )}
-        addProject={
-          <Show when={props.project.empty()}>
-            <PromptProjectAddButton controller={props.project} />
-          </Show>
-        }
-      />
-    </Show>
-  )
-}
-
-function UpstreamNewSessionView(props: NewSessionViewProps) {
-  const [onboarding, setOnboarding, , onboardingReady] = persisted(
-    Persist.global("workspace-onboarding"),
-    WorkspaceOnboardingSchema,
-    { used: false },
-  )
-
-  const settings = useSettings()
-
-  const [wordmark, setWordmark] = createSignal(createWordmarkState(false))
-  const [logo, setLogo] = createSignal<HTMLDivElement>()
-
-  const dispatchWordmark = (event: WordmarkEvent) =>
-    untrack(() => {
-      const next = transitionWordmark(wordmark(), event)
-      setWordmark(next.state)
-
-      if (next.effects.some((effect) => effect.type === "focus.composer")) props.composer.restoreFocus()
-    })
-
-  const location = (project?: PromptProject) =>
-    props.location({
-      project,
-      onWorkspace: (value) => {
-        if (value !== "main") setOnboarding("used", true)
-      },
-    })
-
-  let panel!: HTMLDivElement
-
-  return (
-    <div class="@container relative flex flex-col min-h-0 h-full flex-1">
-      <div
-        ref={panel}
-        data-component="new-session"
-        data-focus-scope
-        class="relative isolate flex-1 min-h-0 overflow-hidden rounded-[10px] bg-v2-background-bg-base shadow-[var(--v2-elevation-raised)]"
-      >
-        <PluginSlot at="stage.background" input={{}} />
-        <ComposerDropzone
-          active={props.composer.state.drag === "active"}
-          input={props.composer.model.selection.current()?.capabilities.input}
-        />
-        <div class="absolute inset-x-0 top-[25.375%] flex justify-center px-6">
-          <div class={NEW_SESSION_CONTENT_WIDTH}>
-            <NewSessionWordmark
-              ref={setLogo}
-              state={wordmark}
-              onEvent={dispatchWordmark}
-              play
-              sound={settings.sounds.interfaceEnabled}
-            />
-            <div class="mt-8 flex flex-col gap-3">
-              <div data-slot="new-session-composer" class="flex flex-col gap-1">
-                <div class="relative z-10">
-                  <Composer model={props.composer} />
-                </div>
-                <Show when={props.project.selected()}>
-                  {(project) => (
-                    <NewSessionLocation
-                      project={project()}
-                      workspace={props.workspace}
-                      onDone={props.composer.restoreFocus}
-                      onboarding={onboardingReady() && !onboarding.used && props.workspace.bar.visible()}
-                      onProjects={() => location()}
-                      onWorktree={project().id && project().vcs === "git" ? () => location(project()) : undefined}
-                    />
-                  )}
-                </Show>
-              </div>
-              <Show when={props.project.empty()}>
-                <PromptProjectAddButton controller={props.project} />
-              </Show>
-            </div>
-          </div>
-        </div>
-        <Show when={selectPinBoard(wordmark(), logo())}>
-          {(board) => (
-            <NewSessionPinBoard
-              logo={board().logo}
-              sound={settings.sounds.interfaceEnabled}
-              entrance={board().entrance}
-              closing={board().closing}
-              ref={(handle) => dispatchWordmark({ type: "board.mounted", board: handle })}
+    <QuietNewSession
+      composer={props.composer}
+      location={() => (
+        <Show when={props.project.selected()}>
+          {(project) => (
+            <NewSessionLocation
+              project={project()}
+              workspace={props.workspace}
+              onDone={props.composer.restoreFocus}
+              onboarding={false}
+              onProjects={() => props.location({ project: undefined })}
+              onWorktree={
+                project().id && project().vcs === "git"
+                  ? () => props.location({ project: project() })
+                  : undefined
+              }
             />
           )}
         </Show>
-        <Show when={selectBrickBreaker(wordmark())}>
-          {(game) => (
-            <NewSessionBrickBreaker
-              panel={panel}
-              board={game().board}
-              ball={game().ball}
-              sound={settings.sounds.interfaceEnabled}
-              onDone={() => dispatchWordmark({ type: "game.done" })}
-            />
-          )}
+      )}
+      addProject={
+        <Show when={props.project.empty()}>
+          <PromptProjectAddButton controller={props.project} />
         </Show>
-        <NewSessionTips selection={props.composer.model.selection} onDone={props.composer.restoreFocus} />
-      </div>
-    </div>
+      }
+    />
   )
-}
-
-function NewSessionTips(props: { selection: ComposerModel["model"]["selection"]; onDone: () => void }) {
-  const sdk = useWorkspaceLocation()
-  const tip = createProviderTip(() => sdk().directory)
-
-  return <ProviderTip tip={tip} selection={props.selection} onDone={props.onDone} />
 }
 
 // Keeps as many leading segments as fit, then "…/", then the last two segments. The cut always lands on a slash.

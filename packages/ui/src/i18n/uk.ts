@@ -214,7 +214,6 @@ export const dict = {
   "ui.common.showMore": "Показати більше",
 
   "ui.permission.deny": "Заборонити",
-  "ui.permission.allowAlways": "Дозволяти завжди",
   "ui.permission.allowOnce": "Дозволити один раз",
 
   "ui.message.expand": "Розгорнути повідомлення",

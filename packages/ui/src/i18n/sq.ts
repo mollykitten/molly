@@ -169,7 +169,6 @@ export const dict = {
   "ui.common.submit": "Paraqisni",
   "ui.common.showMore": "Trego më shumë",
   "ui.permission.deny": "Moho",
-  "ui.permission.allowAlways": "Lejo gjithmonë",
   "ui.permission.allowOnce": "Lejo një herë",
   "ui.message.expand": "Zgjero mesazhin",
   "ui.message.collapse": "Palos mesazhin",

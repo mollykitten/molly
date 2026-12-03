@@ -171,7 +171,6 @@ export const dict = {
   "ui.common.submit": "Hantar",
   "ui.common.showMore": "Lihat lagi",
   "ui.permission.deny": "Tolak",
-  "ui.permission.allowAlways": "Benarkan sentiasa",
   "ui.permission.allowOnce": "Benarkan sekali",
   "ui.message.expand": "Kembangkan mesej",
   "ui.message.collapse": "Runtuhkan mesej",

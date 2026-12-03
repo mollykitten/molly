@@ -166,7 +166,6 @@ export const dict = {
   "ui.common.submit": "Iberiň",
   "ui.common.showMore": "Has köp görkez",
   "ui.permission.deny": "Inkär et",
-  "ui.permission.allowAlways": "Elmydama rugsat beriň",
   "ui.permission.allowOnce": "Bir gezek rugsat beriň",
   "ui.message.expand": "Habary giňeltmek",
   "ui.message.collapse": "Collykmak habary",

@@ -195,7 +195,6 @@ export const dict = {
   "ui.common.submit": "Predloži",
   "ui.common.showMore": "Pokaži več",
   "ui.permission.deny": "Zavrni",
-  "ui.permission.allowAlways": "Dovoli vedno",
   "ui.permission.allowOnce": "Dovolite enkrat",
   "ui.message.expand": "Razširi sporočilo",
   "ui.message.collapse": "Strni sporočilo",

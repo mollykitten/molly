@@ -174,7 +174,6 @@ export const dict = {
   "ui.common.submit": "Iesniegt",
   "ui.common.showMore": "Rādīt vairāk",
   "ui.permission.deny": "Liegt",
-  "ui.permission.allowAlways": "Atļaut vienmēr",
   "ui.permission.allowOnce": "Atļaut vienreiz",
   "ui.message.expand": "Izvērst ziņu",
   "ui.message.collapse": "Sakļaut ziņu",

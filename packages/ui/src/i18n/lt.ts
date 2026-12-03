@@ -179,7 +179,6 @@ export const dict = {
   "ui.common.submit": "Pateikti",
   "ui.common.showMore": "Rodyti daugiau",
   "ui.permission.deny": "Atmesti",
-  "ui.permission.allowAlways": "Leiskite visada",
   "ui.permission.allowOnce": "Leisti vieną kartą",
   "ui.message.expand": "Išskleisti pranešimą",
   "ui.message.collapse": "Sutraukti pranešimą",

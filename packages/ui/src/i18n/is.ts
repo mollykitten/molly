@@ -169,7 +169,6 @@ export const dict = {
   "ui.common.submit": "Sendu inn",
   "ui.common.showMore": "Sýna meira",
   "ui.permission.deny": "Neita",
-  "ui.permission.allowAlways": "Leyfðu alltaf",
   "ui.permission.allowOnce": "Leyfðu einu sinni",
   "ui.message.expand": "Stækkaðu skilaboðin",
   "ui.message.collapse": "Draga saman skilaboð",

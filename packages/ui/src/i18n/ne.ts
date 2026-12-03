@@ -168,7 +168,6 @@ export const dict = {
   "ui.common.submit": "पेश गर्नुहोस्",
   "ui.common.showMore": "थप देखाउनुहोस्",
   "ui.permission.deny": "अस्वीकार गर्नुहोस्",
-  "ui.permission.allowAlways": "सधैं अनुमति दिनुहोस्",
   "ui.permission.allowOnce": "एक पटक अनुमति दिनुहोस्",
   "ui.message.expand": "सन्देश विस्तार गर्नुहोस्",
   "ui.message.collapse": "सन्देश संक्षिप्त गर्नुहोस्",

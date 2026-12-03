@@ -171,7 +171,6 @@ export const dict = {
   "ui.common.submit": "Gửi",
   "ui.common.showMore": "Hiển thị thêm",
   "ui.permission.deny": "Từ chối",
-  "ui.permission.allowAlways": "Cho phép luôn",
   "ui.permission.allowOnce": "Cho phép một lần",
   "ui.message.expand": "Mở rộng tin nhắn",
   "ui.message.collapse": "Thu gọn tin nhắn",

@@ -16,7 +16,6 @@ import { HomeProjects } from "./projects/region"
 import { createHomeScrollController } from "./scroll"
 import { createHomeSessionSearchController } from "./sessions/search"
 import { createHomeSessionsController } from "./sessions/controller"
-import { useQuietActive } from "@/quiet/active"
 import { QuietHomeRedirect } from "@/quiet/adapter/home-redirect"
 import { HomeSessions } from "./sessions/region"
 
@@ -25,9 +24,8 @@ export function Home() {
 
   const projectNavigation = useProjectNavigation()
 
-  // molly: the Quiet shell starts on a new session instead of upstream's home page.
-  const quiet = useQuietActive()
-
+  // molly: the app starts on a new session (QuietHomeRedirect). Upstream's home stays only as the first-start screen,
+  // while no project exists: it carries the project onboarding, which molly has not redrawn.
   const upstream = () => (
     <Show when={projectNavigation()} fallback={<HomeOverview />}>
       <ProjectLanding />
@@ -36,9 +34,7 @@ export function Home() {
 
   return (
     <Show when={settings.ready()}>
-      <Show when={quiet()} fallback={upstream()}>
-        <QuietHomeRedirect fallback={upstream()} />
-      </Show>
+      <QuietHomeRedirect fallback={upstream()} />
     </Show>
   )
 }

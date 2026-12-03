@@ -166,7 +166,6 @@ export const dict = {
   "ui.common.submit": "Ներկայացնել",
   "ui.common.showMore": "Ցույց տալ ավելին",
   "ui.permission.deny": "Մերժել",
-  "ui.permission.allowAlways": "Թույլատրել միշտ",
   "ui.permission.allowOnce": "Թույլատրել մեկ անգամ",
   "ui.message.expand": "Ընդարձակել հաղորդագրություն",
   "ui.message.collapse": "Ծալել հաղորդագրություն",

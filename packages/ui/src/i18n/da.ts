@@ -189,7 +189,6 @@ export const dict = {
   "ui.common.showMore": "Vis mere",
 
   "ui.permission.deny": "Afvis",
-  "ui.permission.allowAlways": "Tillad altid",
   "ui.permission.allowOnce": "Tillad én gang",
 
   "ui.message.expand": "Udvid besked",

@@ -190,7 +190,6 @@ export const dict: Record<Keys, string> = {
   "ui.common.file": "Fil",
 
   "ui.permission.deny": "Avslå",
-  "ui.permission.allowAlways": "Tillat alltid",
   "ui.permission.allowOnce": "Tillat én gang",
 
   "ui.message.expand": "Utvid melding",

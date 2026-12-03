@@ -168,7 +168,6 @@ export const dict = {
   "ui.common.submit": "Yuborish",
   "ui.common.showMore": "Ko'proq ko'rsatish",
   "ui.permission.deny": "Rad etish",
-  "ui.permission.allowAlways": "Har doim ruxsat bering",
   "ui.permission.allowOnce": "Bir marta ruxsat bering",
   "ui.message.expand": "Xabarni kengaytirish",
   "ui.message.collapse": "Xabarni yigʻish",

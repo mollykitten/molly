@@ -29,7 +29,6 @@ import {
 import { createPanelMotion, guardClosingFocus, panelOpacity, setPanelResizing } from "@/shell/panel-motion"
 import { createSidebarPeek } from "@/shell/sidebar-peek"
 import { windowDragEnabled } from "@/session/header/drag-area"
-import { useQuietActive } from "@/quiet/active"
 import { quietSettingsPage } from "@/quiet/settings/pages"
 import { QuietMain } from "@/quiet/shell/main"
 import { useLayout } from "@/shell/state/layout"
@@ -146,24 +145,16 @@ function MainShell(props: ParentProps) {
   const servers = useServers()
   const tabs = useTabs()
   const mobile = createMediaQuery("(max-width: 767px)")
-  const quietTheme = useQuietActive()
   const layout = useLayout()
 
-  // molly: the Quiet shell takes the screens the mockups design; every other route keeps upstream's chrome. Memory is
-  // molly's own screen and has no other chrome, so it takes the Quiet shell under any theme.
+  // molly: the Quiet shell takes every screen molly draws. The routes without a molly screen (the other Settings tabs,
+  // server connect, the component gallery) keep upstream's chrome around them.
   const quiet = () => {
     const route = layout.route().type
 
-    // Memory and the automations screen are molly's own: they take the Quiet shell under any theme and at any width.
-    if (route === "memory" || route === "automations") return true
-
-    // Settings: the pages molly draws (Appearance, Safety, Bench) sit in its shell whatever the theme; the other tabs
-    // keep upstream's chrome around them.
     if (route === "settings") return !!quietSettingsPage(settings.view())
 
-    if (!quietTheme()) return false
-
-    return route === "home" || route === "draft" || route === "session"
+    return route === "home" || route === "draft" || route === "session" || route === "memory" || route === "automations"
   }
 
   createTipToasts()

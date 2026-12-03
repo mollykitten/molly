@@ -3,7 +3,6 @@ import { Design } from "@opencode/plugin-design/rpc"
 import { createKeyed, createLatest, usePlugin, type MountedSession } from "@opencode/plugin/gui"
 import { Button } from "@opencode/ui/button"
 import { command, parseState, type StageCommand, type StageState } from "./bridge"
-import { quietShellActive } from "../inspector/quiet/active"
 import { designModel } from "./map"
 import { QuietDesignPanel } from "./quiet"
 import type definition from "./index"
@@ -13,7 +12,6 @@ const POLL = 1500
 /** The viewer of the canvas the agent draws on, framed from the server plugin's loopback page. */
 export default function DesignView(props: { session: MountedSession; version: Accessor<number> }) {
   const ctx = usePlugin<typeof definition>()
-  const quiet = quietShellActive()
   const [retries, setRetries] = createSignal(0)
 
   // Asks the server where the viewer is: again for another session, after the agent started a canvas, or on retry.
@@ -44,21 +42,7 @@ export default function DesignView(props: { session: MountedSession; version: Ac
           </div>
         }
       >
-        {(current) => (
-          <Show
-            when={quiet()}
-            fallback={
-              <>
-                <Show when={current().demo}>
-                  <p class="shrink-0 px-3 py-2 text-[12px] font-[440] text-v2-text-text-muted">{ctx.t("demo.notice")}</p>
-                </Show>
-                <Frame url={current().viewerUrl} title={ctx.t("viewer.title")} />
-              </>
-            }
-          >
-            <QuietBody session={props.session} url={current().viewerUrl} demo={current().demo} />
-          </Show>
-        )}
+        {(current) => <QuietBody session={props.session} url={current().viewerUrl} demo={current().demo} />}
       </Show>
     </div>
   )
