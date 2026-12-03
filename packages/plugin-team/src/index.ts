@@ -6,6 +6,7 @@ import { DateTime, Effect, Predicate, Stream } from "effect"
 import { TeamGuard } from "./guard.js"
 import { TeamModels } from "./models.js"
 import { TeamRoles } from "./roles.js"
+import { TeamSlots } from "./slots.js"
 import { ProfileConfig } from "./profile-config.js"
 import { Team } from "./rpc.js"
 import { TeamState } from "./state.js"
@@ -121,6 +122,7 @@ export default Plugin.define({
             explicit: (typeof input.model === "string" && input.model !== "") || continuing,
             configured: agent._tag === "Some" && agent.value.data.model !== undefined,
             available: yield* available(),
+            choice: role.slot === undefined ? undefined : TeamSlots.load().value[role.slot],
           }
           if (TeamModels.unavailable(facts)) {
             if (!advisorWarned) {
@@ -184,8 +186,9 @@ export default Plugin.define({
         const agents = (yield* ctx.agent.list()).data
         const models = yield* available()
         const defaults = new Map<string, string>()
+        const choices = TeamSlots.load().value
         for (const role of TeamRoles.all) {
-          const picked = TeamModels.pick(role.slot, models)
+          const picked = TeamModels.pick(role.slot, models, role.slot === undefined ? undefined : choices[role.slot])
           if (picked !== undefined) defaults.set(role.id, picked)
         }
         const texts = new Map<string, string>()

@@ -38,6 +38,8 @@ A role asks for a slot, not for a model. Defaults, in order of preference (`pack
 | `standard` | `anthropic/claude-sonnet-5-5` |
 | `advisor` | `openrouter/moonshotai/kimi-k3.1-pro` (OpenRouter's catalog id, checked against its public `/api/v1/models`), then `moonshotai/kimi-k3.1-pro`, then `lutheos/kimi-k3.1-pro-abliterated` |
 
+The user can put a model of their own before these, per slot, in `$MOLLY_HOME/team/slots.json` (`{ "fast": "claude-agent/haiku" }`; Settings → Models writes it, see `models-settings.md`). It is the user's file only and is used under the same rule as a default: only while that model is available. `agents.<role>.model` in config wins over both.
+
 A default is used only when that model is available in the project. Otherwise the role runs on the model of the session that started it, so a fresh install without those providers still works. The choice is made when the brain spawns the role (a `tool.execute.before` hook on `subagent`), and never overrides a model named in the call or set in config. A follow-up to an existing child of the same role keeps that child's model; a follow-up that switches the child to another role gives it that role's default.
 
 The advisor is the exception: it never falls back to the brain's model, because a second opinion from the same model is no second opinion. With no model in `agents.advisor.model` and none of the defaults connected, a call to the advisor is refused with an error the brain reads ("The advisor is unavailable ... decide yourself"), one warning is logged, and the Team section shows "Unavailable: no model" for it.

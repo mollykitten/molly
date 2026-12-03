@@ -18,10 +18,14 @@ export const defaults: Readonly<Record<Slot, readonly string[]>> = {
   advisor: ["openrouter/moonshotai/kimi-k3.1-pro", "moonshotai/kimi-k3.1-pro", "lutheos/kimi-k3.1-pro-abliterated"],
 }
 
-/** The first default of the slot that is available, or undefined when none is, so the role inherits the parent's model. */
-export function pick(slot: Slot | undefined, available: ReadonlySet<string>): string | undefined {
+/**
+ * The user's choice for the slot when it is available, else the first default that is, or undefined when none is, so the
+ * role inherits the parent's model. The choice is `$MOLLY_HOME/team/slots.json` (see `slots.ts`); it never makes a model
+ * that is not connected the answer.
+ */
+export function pick(slot: Slot | undefined, available: ReadonlySet<string>, choice?: string): string | undefined {
   if (slot === undefined) return undefined
-  return defaults[slot].find((ref) => available.has(ref))
+  return [...(choice ? [choice] : []), ...defaults[slot]].find((ref) => available.has(ref))
 }
 
 /** What `subagent` should receive as `model` for a spawn, or undefined to leave the choice to the agent and the parent. */
@@ -32,9 +36,11 @@ export function spawnModel(input: {
   /** The role has a model from config or from an agent file: that already decides. */
   readonly configured: boolean
   readonly available: ReadonlySet<string>
+  /** The user's choice for the slot. */
+  readonly choice?: string
 }): string | undefined {
   if (input.explicit || input.configured) return undefined
-  return pick(input.slot, input.available)
+  return pick(input.slot, input.available, input.choice)
 }
 
 /** True when a spawn of this slot would run with no model at all of its own, and falling back is not acceptable. */
@@ -43,7 +49,12 @@ export const unavailable = (input: {
   readonly explicit: boolean
   readonly configured: boolean
   readonly available: ReadonlySet<string>
-}) => input.slot === "advisor" && !input.explicit && !input.configured && pick(input.slot, input.available) === undefined
+  readonly choice?: string
+}) =>
+  input.slot === "advisor" &&
+  !input.explicit &&
+  !input.configured &&
+  pick(input.slot, input.available, input.choice) === undefined
 
 /** `providerID/modelID` for a model, as the `subagent` tool and the slots write it. */
 export const ref = (model: { readonly providerID: string; readonly id: string }) => `${model.providerID}/${model.id}`

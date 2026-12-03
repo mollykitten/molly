@@ -1,0 +1,44 @@
+# Settings → Models
+
+One screen for "which model does what". It is a Quiet settings page (`packages/app/src/quiet/settings/models*.ts*`) over one RPC, `molly.models` (contract `packages/schema/src/molly-models.ts`, server `packages/core/src/plugin/molly/models-settings.ts`). There is no artboard for it. The layout follows `ux-map.md` and the Safety page's own pieces: plain text and hairlines, no chips, no glow.
+
+## What is on it
+
+| Section | Shows | Changes | Written to |
+|---|---|---|---|
+| Roles | brain, scout, researcher, implementer, verifier, code-reviewer, advisor: the model in use, where it comes from (your config, project config, default, inherited, none), and "an agent file overrides it" when the config names one model and the role runs another | a picker per role, for "Your config" or "This project" (a segment above the table) | `agents.<role>.model` in the config the loader reads last in `Global.config` (`~/.config/molly/opencode.jsonc`) or the project root (`opencode.jsonc`, or `opencode.json` if that is the one that exists) |
+| Slots | `fast`, `standard`, `advisor`: which roles use it, the default, the choice | a picker; for `fast` and `standard` it offers `claude-agent/haiku` and `claude-agent/sonnet` first while the Claude Agent provider is connected and signed in | `$MOLLY_HOME/team/slots.json`, the user's only |
+| Routing | the cheap model (titles, summaries, aux calls), the stronger model and its rule (judge failures, failed tool calls), switching without asking | two pickers and a switch, all in the user's file | `$MOLLY_HOME/routing/settings.json`, patched in place |
+| Spend caps | session, day and month: yours, the project's, the one in force, spent today and this month | a cell each, yours and the project's | yours in the routing file above; the project's in `<project>/.molly/routing.json` |
+| Profiles | the profile list from `molly.profiles` (name, patterns, source, what it sets, guesses marked), and the state of the project's `.molly/profiles.json` | nothing | nothing |
+
+The billing words are the server's. "Runs on your Claude subscription" appears next to a Claude Agent model only when `claude/billing.ts` said `subscription` (from the integration's `metadata.billing`), and "Uses an API key, not your subscription" when it said `api`. While it has not said anything the page claims nothing. Claude Agent models are not offered while the integration has no connection, or its connection has a problem (signed out).
+
+## Rules the page keeps
+
+- **A project can only lower a cap.** The page refuses a project cap above yours before it asks, and the server refuses it again (`invalid`). "Yours" is the user's routing file lowered by `MOLLY_CAP_SESSION|DAY|MONTH`, so the environment counts as the user's. Raising your own cap later never touches the project's file; the cap in force stays the lower of the two.
+- **The project cannot widen anything else.** A repository cannot choose slot models (the slot file is the user's only), cannot set `auto`, `allow` or `warnAt`. The page writes only `caps` into a project's routing file.
+- **No approval button.** A project's profile file that is not approved (or changed since) shows its state and the command to type, `/profiles trust <code>`, in a box. The contract has no method that writes a trust store, and a test checks that.
+- **Files are edited as text.** Roles and routing are patched with `jsonc-parser`, so comments, formatting and every other key survive; clearing removes the key and the containers it leaves empty. A file that does not parse, is not a regular file, or is over 64 KB is refused whole, and the message says nothing was written. Writes go through a temporary file and a rename, behind a semaphore.
+- **The answer after a write is the truth.** A role write waits (up to about a second) until the agents list shows the new model, because the config reloads on a file watcher; the view then shows the effective model, so a global write shadowed by a project file or an agent file reads as that, not as success.
+
+## New behavior in the Team plugin
+
+Slots had no storage: `TeamModels.defaults` was a constant. `$MOLLY_HOME/team/slots.json` (`{ "fast": "claude-agent/haiku" }`, read by `TeamSlots` on every spawn and every Team read) now sits before the defaults. It is used only while that model is available, like a default, so a provider that went away costs a role nothing, and the advisor stays unavailable rather than inheriting when neither the choice nor a default is connected. `agents.<role>.model` still wins over a slot. See `team.md`.
+
+## Not on this page
+
+- The upstream Models tab (which models show in the pickers, the title model) is no longer reachable from the Quiet settings screen: Quiet owns the `models` tab. It stays in the pop-out settings window. The title model is `agents.title.model` and can still be set in config; a `title` route in the routing file is not editable here (it takes the cheap model unless `routes.title` is set).
+- Raising a cap once stays on its card in the session.
+- Russian strings: English keys only (`quiet.models.*`).
+
+## Testing it
+
+- `packages/app/src/quiet/settings/models-view.test.ts`: the view models (roles, slots, billing note, caps, cap input, profiles, trust command).
+- `packages/core/test/plugin/molly/models-config.test.ts`: the file edits. `models-rpc.test.ts`: the real plugin host, global against project, a project never widening a cap, files left as they were.
+- `packages/plugin-team/src/slots.test.ts`: the slot file and the choice in `TeamModels`.
+- The Lab page `quiet-settings-models` (`src/quiet/settings-models.lab.tsx`), with `data-quiet` keys on every block, is checked for behavior by `quiet-fidelity/behavior.mjs` and pictured by `quiet-fidelity/shots.mjs`:
+
+```bash
+LAB_URL=http://127.0.0.1:6417 node quiet-fidelity/shots.mjs quiet-settings-models--models
+```

@@ -1,6 +1,6 @@
 import { Predicate } from "effect"
 import { For, Match, Show, Switch } from "solid-js"
-import { CircleDotIcon, ChevronDownIcon, ChevronRightIcon, TerminalIcon } from "../shell/icons"
+import { CircleDotIcon, ChevronDownIcon, ChevronRightIcon, MeterIcon, TerminalIcon } from "../shell/icons"
 import type { QuietApprovalModel, QuietBlock, QuietDiffLine, QuietTurn, Segment } from "./model"
 import "./session.css"
 
@@ -160,7 +160,9 @@ export function QuietApproval(props: { model: QuietApprovalModel }) {
     <article class="q-approval" data-quiet="approval" data-risky={m().risky ? "" : undefined}>
       <div class="q-approval-head">
         <span class="q-approval-title">
-          <TerminalIcon size={16} />
+          <Show when={m().icon === "meter"} fallback={<TerminalIcon size={16} />}>
+            <MeterIcon size={16} />
+          </Show>
           {m().title}
         </span>
         <Show when={m().meta}>
