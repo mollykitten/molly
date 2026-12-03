@@ -21,6 +21,22 @@ const EMPTY: typeof Metadata.Type = {}
 /** The prefix the sandbox plugin puts on the reason of every request its classifier raised. */
 export const SANDBOX_PREFIX = "[molly-sandbox]"
 
+/** The actions of molly's routing cards: offer a stronger model, and a spend cap that was reached. */
+export const ROUTING_ESCALATE = "molly.routing.escalate"
+
+export const ROUTING_CAP = "molly.routing.cap"
+
+const Routing = Schema.Struct({
+  type: Schema.String,
+  model: Schema.optionalKey(Schema.String),
+  from: Schema.optionalKey(Schema.String),
+  why: Schema.optionalKey(Schema.String),
+  scope: Schema.optionalKey(Schema.String),
+  text: Schema.optionalKey(Schema.String),
+})
+
+const decodeRouting = Schema.decodeUnknownOption(Schema.Struct({ routing: Routing }))
+
 /** The action of the sandbox plugin's `sandbox_escape` tool. */
 export const SANDBOX_ESCAPE = "sandbox.escape"
 
@@ -41,6 +57,30 @@ export function approvalRequest(
       command: request.resources[0] ?? fallback.subject,
       agentReason: isString(metadata.reason) ? metadata.reason : "",
       source: request.action,
+    }
+  }
+
+  if (request.action === ROUTING_ESCALATE || request.action === ROUTING_CAP) {
+    const routing = Option.getOrUndefined(Option.map(decodeRouting(request.metadata), (value) => value.routing))
+
+    if (request.action === ROUTING_ESCALATE) {
+      return {
+        type: "escalate",
+        model: routing?.model ?? request.resources[0] ?? fallback.subject,
+        from: routing?.from ?? "",
+        reason: routing?.why ?? fallback.message ?? "",
+        source: "routing",
+      }
+    }
+
+    const scope = routing?.scope ?? request.resources[0] ?? "session"
+
+    return {
+      type: "spend-cap",
+      scope,
+      text: routing?.text ? `${routing.text} this ${scope}` : fallback.subject,
+      reason: `New model calls in this ${scope} stop until you raise the cap. Background work stays stopped.`,
+      source: `routing · ${scope}`,
     }
   }
 

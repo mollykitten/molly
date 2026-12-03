@@ -61,6 +61,26 @@ const requests: readonly { label: string; request: ApprovalRequest }[] = [
     },
   },
   {
+    label: "routing · escalate",
+    request: {
+      type: "escalate",
+      model: "anthropic/claude-opus-5-5",
+      from: "openrouter/google/gemini-flash",
+      reason: "The checks sent this work back 2 times in a row. It costs more per turn.",
+      source: "routing",
+    },
+  },
+  {
+    label: "routing · spend cap",
+    request: {
+      type: "spend-cap",
+      scope: "session",
+      text: "$2.03 of $2 this session",
+      reason: "New model calls in this session stop until you raise the cap. Background work stays stopped.",
+      source: "routing · session",
+    },
+  },
+  {
     label: "brain · cannot decide",
     request: {
       type: "brain",

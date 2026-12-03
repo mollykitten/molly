@@ -18,6 +18,7 @@ import { Formatter } from "./formatter.js"
 import { FileSystem } from "./filesystem.js"
 import { FileSystemSearch } from "./filesystem/search.js"
 import { Generate } from "./generate.js"
+import { ModelGate } from "./model-gate.js"
 import { Voice } from "./voice.js"
 import { UsageLimits } from "./usage-limits.js"
 import { Form } from "./form.js"
@@ -82,6 +83,7 @@ const nodes = [
   AISDK.node,
   Plugin.node,
   PluginHooks.node,
+  ModelGate.node,
   InstancePlugins.node,
   PluginSupervisor.node,
   WorktreeStrategies.node,

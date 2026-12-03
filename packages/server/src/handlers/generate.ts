@@ -108,6 +108,8 @@ function generateError(error: Generate.Error) {
         ...(error.status === undefined ? {} : { status: error.status }),
         ...(error.retryAfterMs === undefined ? {} : { retryAfterMs: error.retryAfterMs }),
       })
+    case "ModelGate.RefusedError":
+      return new ServiceUnavailableError({ message: error.message, service: "spend-cap" })
     case "Generate.UnavailableError":
       return new ServiceUnavailableError({
         message: error.message,

@@ -3,6 +3,7 @@ import { Team } from "@opencode/plugin-team/rpc"
 import { createLatest, usePlugin, type MountedSession } from "@opencode/plugin/gui"
 import { Button } from "@opencode/ui/button"
 import { formatCost, formatTokens } from "./format"
+import RoutingView from "./routing"
 import type definition from "./index"
 
 type Context = ReturnType<typeof usePlugin<typeof definition>>
@@ -171,6 +172,7 @@ export default function TeamView(props: { session: MountedSession; changes: Acce
                   </Section>
                 )}
               </Show>
+              <RoutingView session={props.session} changes={props.changes} />
               <Show when={nobody()}>
                 <p class="px-4 pt-4 text-v2-text-text-faint">{ctx.t("empty.hint")}</p>
               </Show>

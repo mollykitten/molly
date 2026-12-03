@@ -1,6 +1,7 @@
 import { createSignal, lazy, onCleanup, Suspense } from "solid-js"
 import { debounce } from "@solid-primitives/scheduled"
 import { Team } from "@opencode/plugin-team/rpc"
+import { Routing } from "@opencode/plugin-team/routing/rpc"
 import { Command, createKeyed, MenuItem, Panel, type MountedSession, type PanelTab, type Plugin } from "@opencode/plugin/gui"
 import { onIdle } from "@opencode/plugin/gui/builtin"
 import type definition from "./index"
@@ -59,7 +60,13 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
         if (event.data.sessionID === ctx.sessions.current()?.id) refresh()
       })
 
+      // Routing decisions and spend change the same section, so they ask it to read again too.
+      const stopRouting = server.client.rpc(Routing.Definition).events.on("changed", (event) => {
+        if (event.data.sessionID === ctx.sessions.current()?.id) refresh()
+      })
+
       onCleanup(stop)
+      onCleanup(stopRouting)
     },
   )
 

@@ -5,7 +5,8 @@ import { Menu } from "@opencode/ui/menu"
 import { Tooltip } from "@opencode/ui/tooltip"
 import { useI18n } from "@opencode/ui/context/i18n"
 import { lastAssistantWithUsage } from "@opencode/client/solid"
-import { usePlugin, type MountedSession } from "@opencode/plugin/gui"
+import { Routing } from "@opencode/plugin-team/routing/rpc"
+import { createLatest, usePlugin, type MountedSession } from "@opencode/plugin/gui"
 import { catalogModel, syncCatalog } from "./catalog"
 
 export function SessionContextUsage(props: {
@@ -73,10 +74,32 @@ export function SessionContextUsage(props: {
   // A root session's cost includes its subagent sessions, as in the TUI.
   const spent = createMemo(() => (props.session.id ? props.session.server.data.session.cost(props.session.id) : 0))
 
-  const cost = createMemo(() => usd().format(spent()))
+  // A spend cap from molly's routing plugin turns the cost into "$0.41 of $2". The server counts what the session and its
+  // subagents spent (and, for a day or month cap, everything else too), so this asks again whenever the cost moves.
+  const routing = createLatest(
+    () => (props.session.id && props.active !== false ? { session: props.session, spent: spent() } : undefined),
+    (key, signal) =>
+      key.session.server.client
+        .rpc(Routing.Definition)
+        .state({ sessionID: key.session.id! }, { location: { directory: key.session.directory }, signal })
+        .catch(() => undefined),
+  )
+
+  const capped = createMemo(() => routing.latest?.header ?? undefined)
+
+  const cost = createMemo(() => {
+    const header = capped()
+
+    if (!header) return usd().format(spent())
+
+    return header.scope === "session" ? header.text : `${header.text} ${ctx.t(`usage.scope.${header.scope}`)}`
+  })
 
   const showCost = createMemo(() => {
+    if (capped()) return true
+
     if (spent() > 0) return true
+
     const ref = info()?.model ?? messages().findLast((item) => item.type === "assistant")?.model
 
     if (ref?.providerID === "opencode-go") return false
@@ -184,7 +207,9 @@ export function SessionContextUsage(props: {
                     <span aria-hidden="true" class="flex w-1.5 shrink-0 items-center justify-center">
                       ·
                     </span>
-                    <span>{cost()}</span>
+                    <span data-slot="spend" data-level={capped()?.level} style={capped()?.level === "ok" || !capped() ? undefined : { color: "var(--v2-quiet-warn, var(--v2-state-fg-warning))" }}>
+                      {cost()}
+                    </span>
                   </Show>
                 </span>
               </Button>

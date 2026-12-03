@@ -90,6 +90,50 @@ describe("the Always label", () => {
 
     expect(model.secondary?.label).toBe(`ui.approval.action.always:${"x".repeat(39)}…`)
   })
+
+  test("a spend cap stops by default; raising it is the outlined answer and a Stop is a plain rejection", () => {
+    const calls: string[] = []
+
+    const model = quietApproval({
+      request: request({
+        action: "molly.routing.cap",
+        resources: ["session"],
+        metadata: { routing: { type: "cap", scope: "session", text: "$2.03 of $2" } },
+      }),
+      t,
+      decide: (response) => calls.push(response),
+    })
+
+    expect(model.title).toBe("ui.approval.kind.spendCap")
+    expect(model.command).toBe("$2.03 of $2 this session")
+    expect(model.risky).toBe(true)
+    expect(model.primary.label).toBe("ui.approval.action.raiseOnce")
+    expect(model.deny?.label).toBe("ui.approval.action.stop")
+    model.primary.onSelect?.()
+    model.deny?.onSelect?.()
+    expect(calls).toEqual(["once", "reject"])
+  })
+
+  test("the escalation card names both models and switches only on the primary answer", () => {
+    const calls: string[] = []
+
+    const model = quietApproval({
+      request: request({
+        action: "molly.routing.escalate",
+        resources: ["anthropic/opus"],
+        metadata: { routing: { type: "escalate", model: "anthropic/opus", from: "openrouter/flash", why: "Checks failed twice." } },
+      }),
+      t,
+      decide: (response) => calls.push(response),
+    })
+
+    expect(model.title).toBe("ui.approval.kind.escalate:anthropic/opus")
+    expect(model.command).toBe("openrouter/flash  →  anthropic/opus")
+    expect(model.hint).toBe("Checks failed twice.")
+    model.primary.onSelect?.()
+    model.deny?.onSelect?.()
+    expect(calls).toEqual(["once", "reject"])
+  })
 })
 
 describe("waitingAction (the board's Waiting card)", () => {
