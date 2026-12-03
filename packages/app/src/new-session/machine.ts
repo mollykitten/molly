@@ -15,7 +15,14 @@ export const NEW_SESSION_CREATE_TIMEOUT_MS = 30_000
 export type NewSessionWorkspace =
   // The main checkout or a worktree that already exists.
   | { readonly type: "existing"; readonly directory: string }
-  | { readonly type: "new"; readonly projectDirectory: string; readonly branch?: string }
+  | {
+      readonly type: "new"
+      readonly projectDirectory: string
+      /** The ref the worktree starts from; the project's current branch when absent. */
+      readonly branch?: string
+      /** The branch the worktree starts and checks out. `auto` names are numbered when the branch already exists. */
+      readonly newBranch?: { readonly name: string; readonly auto: boolean }
+    }
 
 // While an attempt is active its draft is shown as a pending session tab. `created` marks a directory that is a
 // worktree this attempt created, which a rollback keeps as the draft's workspace.
@@ -81,6 +88,7 @@ export type NewSessionStartEffect =
       readonly attempt: number
       readonly projectDirectory: string
       readonly branch?: string
+      readonly newBranch?: { readonly name: string; readonly auto: boolean }
       readonly timeoutMs: number
     }
   | {
@@ -226,6 +234,7 @@ function start(
           attempt,
           projectDirectory: event.workspace.projectDirectory,
           branch: event.workspace.branch,
+          newBranch: event.workspace.newBranch,
           timeoutMs: NEW_SESSION_WORKTREE_TIMEOUT_MS,
         },
       ],

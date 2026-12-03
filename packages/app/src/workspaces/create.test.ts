@@ -117,4 +117,64 @@ describe("worktree creation", () => {
       }
     })
   })
+
+  test("starts a named branch, numbered when the task's name is taken, and names the directory after it", async () => {
+    const project = { id: "proj_a", directory: "/repo", canonical: "/repo" }
+    const requests: Request[] = []
+
+    const api = OpenCode.make({
+      baseUrl: "http://localhost:3000",
+      fetch: Object.assign(
+        async (input: RequestInfo | URL, init?: RequestInit) => {
+          const request = new Request(input, init)
+          requests.push(request)
+
+          if (request.method === "POST") return Response.json({ directory: "/created" })
+
+          if (new URL(request.url).pathname === "/api/vcs/branch") return Response.json({ data: ["fix-vpn", "fix-vpn-2", "origin/fix-vpn"] })
+
+          return Response.json({ directory: new URL(request.url).searchParams.get("location[directory]"), project })
+        },
+        { preconnect() {} },
+      ),
+    })
+
+    await createRoot(async (dispose) => {
+      const data = createData({
+        api: () => api,
+        directory: "/repo",
+        event: { on: () => () => {}, listen: () => () => {} },
+      })
+
+      try {
+        await createWorktree({
+          api,
+          data,
+          directory: "/repo",
+          project,
+          branch: "dev",
+          newBranch: { name: "fix-vpn", auto: true },
+        })
+        expect(await requests.find((request) => request.method === "POST")?.json()).toEqual({
+          projectID: "proj_a",
+          from: "/repo",
+          branch: "dev",
+          newBranch: "fix-vpn-3",
+          name: "fix-vpn-3",
+        })
+
+        requests.length = 0
+        await createWorktree({ api, data, directory: "/repo", project, newBranch: { name: "feat/typed", auto: false } })
+        expect(requests.some((request) => new URL(request.url).pathname === "/api/vcs/branch")).toBe(false)
+        expect(await requests.find((request) => request.method === "POST")?.json()).toEqual({
+          projectID: "proj_a",
+          from: "/repo",
+          newBranch: "feat/typed",
+          name: "feat-typed",
+        })
+      } finally {
+        dispose()
+      }
+    })
+  })
 })

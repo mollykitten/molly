@@ -138,9 +138,26 @@ test("a new worktree creates the Session in the created directory", () => {
       attempt: 1,
       projectDirectory: "/repo",
       branch: "dev",
+      newBranch: undefined,
       timeoutMs: NEW_SESSION_WORKTREE_TIMEOUT_MS,
     },
     { type: "session.create", attempt: 1, sessionID, directory: "/wt", timeoutMs: NEW_SESSION_CREATE_TIMEOUT_MS },
+  ])
+})
+
+test("a new worktree carries the branch it starts", () => {
+  const named: NewSessionWorkspace = { ...fresh, newBranch: { name: "fix-vpn", auto: true } }
+  const result = replay([start(named)])
+
+  expect(result.effects).toEqual([
+    {
+      type: "worktree.create",
+      attempt: 1,
+      projectDirectory: "/repo",
+      branch: "dev",
+      newBranch: { name: "fix-vpn", auto: true },
+      timeoutMs: NEW_SESSION_WORKTREE_TIMEOUT_MS,
+    },
   ])
 })
 

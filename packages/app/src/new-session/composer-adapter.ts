@@ -13,6 +13,7 @@ import { useServerSDK } from "@/runtime/server/client"
 import { useTabs } from "@/shell/tabs/tabs"
 import { createWorktree } from "@/workspaces/create"
 import { showToast } from "@/shell/notifications/toast"
+import { newBranchOf } from "./workspace/plan"
 import type { DraftMcpControls } from "./mcp"
 import {
   createNewSessionStartState,
@@ -80,6 +81,8 @@ export function createNewSessionComposerAdapter(props: {
   worktree: () => string
   root: () => string
   branch: () => string | undefined
+  /** The name the user typed for the new worktree's branch; without one it comes from the task. */
+  newBranch?: () => string | undefined
   submitted: () => void
   mcp: DraftMcpControls
   start: NewSessionStartStore
@@ -115,7 +118,7 @@ export function createNewSessionComposerAdapter(props: {
           sessionID,
           workspace:
             worktree === "create"
-              ? { type: "new", projectDirectory, branch: props.branch() }
+              ? { type: "new", projectDirectory, branch: props.branch(), newBranch: newBranchOf(props.newBranch?.(), message.text) }
               : { type: "existing", directory },
           mcp: props.mcp.capture(),
           toggling: worktree !== "create" && props.mcp.toggling(directory),
@@ -171,6 +174,7 @@ export function createNewSessionComposerAdapter(props: {
                   directory: effect.projectDirectory,
                   project: data.location.info({ directory: effect.projectDirectory })?.project,
                   branch: effect.branch,
+                  newBranch: effect.newBranch,
                 }).then(
                   (directory) => ({ type: "worktree.created", attempt, directory }) as const,
                   (error) => ({ type: "worktree.failed", attempt, message: errorMessage(language, error) }) as const,

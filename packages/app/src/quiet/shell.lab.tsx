@@ -16,7 +16,8 @@ import { quietApproval } from "./adapter/approval"
 import { buildQuietTurns, type QuietTurnKey } from "./adapter/turns"
 import { createPromptProjectController } from "@/new-session/project/selector"
 import { createNewSessionWorkspaceController } from "@/new-session/workspace/controller"
-import { NewSessionLocation } from "@/new-session/view"
+import { QuietLocation } from "./location/place"
+import { quietLocationModel } from "./location/adapter"
 import { useLocal } from "@/providers/models/selection"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useDirectoryPicker } from "@/workspaces/selection/picker"
@@ -83,11 +84,12 @@ function useLabComposer(
   return { ...editor, model: { selection, paid: true, loading: false } }
 }
 
-export function HomeLab(props: { noModel?: boolean; directory?: string; status?: readonly string[] }) {
+export function HomeLab(props: { noModel?: boolean; directory?: string; status?: readonly string[]; worktrees?: boolean }) {
   const language = useLanguage()
   const pickDirectory = useDirectoryPicker()
   const [directory, setDirectory] = createSignal(props.directory ?? LAB_DIRECTORY)
   const [state, setState] = createStore<{ worktree?: string }>({ worktree: "main" })
+  const [newBranch, setNewBranch] = createSignal("")
 
   const project = createPromptProjectController({
     controls: () => ({
@@ -114,12 +116,17 @@ export function HomeLab(props: { noModel?: boolean; directory?: string; status?:
       location={() => (
         <Show when={project.selected()}>
           {(selected) => (
-            <NewSessionLocation
-              project={selected()}
-              workspace={workspace}
-              onDone={composer.restoreFocus}
-              onboarding={false}
-              onProjects={() => {}}
+            <QuietLocation
+              model={quietLocationModel({
+                project: selected(),
+                workspace,
+                newBranch: newBranch,
+                setNewBranch,
+                t: (key, params) => language.t(key as Parameters<typeof language.t>[0], params),
+                onProjects: () => {},
+                worktrees: () => props.worktrees ?? false,
+                onDone: composer.restoreFocus,
+              })}
             />
           )}
         </Show>

@@ -1,0 +1,288 @@
+/* Where the session runs: the project chip, the place chip and its popover. The chips are the composer toolbar's own
+ * (36px, 1px line, 10px radius); the popover follows the header's repos popover (panel-2, line-3, 18px radius). */
+
+.q-root .q-loc {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.q-root .q-loc-place {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+}
+
+.q-root .q-loc-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  min-width: 0;
+  max-width: 260px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.q-root .q-loc-chip:hover,
+.q-root .q-loc-chip[aria-expanded="true"] {
+  background: var(--sel);
+}
+
+.q-root .q-loc-chip:focus-visible,
+.q-root .q-loc-option:focus-visible,
+.q-root .q-loc-row:focus-visible,
+.q-root .q-loc-base:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.q-root .q-loc-chip svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.q-root .q-loc-caret {
+  flex: none;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.q-root .q-loc-pop {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  z-index: 30;
+  width: 340px;
+  max-height: min(60vh, 440px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px;
+  border-radius: 18px;
+  background: var(--panel-2);
+  border: 1px solid var(--line-3);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text);
+}
+
+.q-root .q-loc-pop h2 {
+  margin: 0;
+  font-family: "Inter", sans-serif;
+  font-weight: 600;
+  font-size: 15px;
+  letter-spacing: -0.01em;
+}
+
+.q-root .q-loc-options {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.q-root .q-loc-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 14px;
+  text-align: start;
+  cursor: pointer;
+}
+
+.q-root .q-loc-option:hover:not(:disabled) {
+  background: var(--sel);
+}
+
+.q-root .q-loc-option:disabled {
+  color: var(--ph);
+  cursor: default;
+}
+
+.q-root .q-loc-hint {
+  margin-inline-start: auto;
+  font-size: 12px;
+}
+
+.q-root .q-loc-dot {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1.5px solid var(--todo);
+  box-sizing: border-box;
+}
+
+.q-root .q-loc-option[aria-checked="true"] .q-loc-dot {
+  border-color: var(--ok);
+  background: radial-gradient(circle, var(--ok) 0 3px, transparent 3.5px);
+}
+
+.q-root .q-loc-sub {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 2px 0 6px 32px;
+}
+
+.q-root .q-loc-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.q-root .q-loc-field input,
+.q-root .q-loc-filter {
+  min-width: 0;
+  flex: 1;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+}
+
+.q-root .q-loc-field input::placeholder,
+.q-root .q-loc-filter::placeholder {
+  color: var(--ph);
+}
+
+.q-root .q-loc-field input:focus-visible,
+.q-root .q-loc-filter:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.q-root .q-loc-field input[aria-invalid="true"] {
+  border-color: var(--warn);
+}
+
+.q-root .q-loc-problem {
+  margin: -2px 0 0;
+  font-size: 12.5px;
+  color: var(--warn);
+}
+
+.q-root .q-loc-base {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  justify-content: space-between;
+  min-width: 0;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.q-root .q-loc-base:hover {
+  background: var(--sel);
+}
+
+.q-root .q-loc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--line-3);
+  border-radius: 12px;
+  background: var(--bg);
+}
+
+.q-root .q-loc-items {
+  display: flex;
+  flex-direction: column;
+  max-height: 160px;
+  overflow-y: auto;
+}
+
+.q-root .q-loc-row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: start;
+  cursor: pointer;
+}
+
+.q-root .q-loc-row:hover {
+  background: var(--sel);
+}
+
+.q-root .q-loc-row[aria-checked="true"],
+.q-root .q-loc-row[aria-selected="true"] {
+  color: var(--ok);
+}
+
+.q-root .q-loc-note {
+  margin: 0;
+  padding: 4px 8px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .q-root .q-loc-chip {
+    transition: background-color 120ms ease;
+  }
+}
+
+/* The worktree of a session: after the project in the top bar, at the end of its row in the sidebar. */
+.q-root .q-topbar-place {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.q-root .q-topbar-place svg {
+  flex: none;
+}
+
+.q-root .q-nav-place {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 96px;
+  margin-inline-start: auto;
+  padding-inline-start: 8px;
+  font-size: 11px;
+}
+
+.q-root .q-nav-place svg {
+  flex: none;
+}

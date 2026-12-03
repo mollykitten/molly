@@ -1,4 +1,5 @@
 import { Key } from "@solid-primitives/keyed"
+import "../location/location.css"
 import { createMediaQuery } from "@solid-primitives/media"
 import { createEffect, createSignal, For, Match, on, Show, Switch, type JSX } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -268,6 +269,13 @@ function QuietTopbar(props: {
               <>
                 <div class="q-topbar-title" data-quiet="headerTitle">
                   {m().title} <span class="q-muted">· {m().project}</span>
+                  <Show when={m().place}>
+                    {(place) => (
+                      <span class="q-muted q-topbar-place" data-quiet="headerPlace" title={language.t("quiet.session.worktree", { name: place().name })}>
+                        · <BranchIcon size={12} /> <span class="q-mono">{place().branch ?? place().name}</span>
+                      </span>
+                    )}
+                  </Show>
                 </div>
                 <div class="q-topbar-status" data-quiet="headerStatus">
                   <Show
@@ -501,6 +509,22 @@ function QuietNavigation(props: { nav: QuietNav; actions: QuietNavActions; scree
   )
 }
 
+/** The worktree a session runs in, in its sidebar row: its folder name beside a branch mark. */
+function PlaceMark(props: { place: string | undefined }) {
+  const language = useLanguage()
+
+  return (
+    <Show when={props.place}>
+      {(place) => (
+        <span class="q-nav-place q-muted q-mono" data-quiet="sessionPlace" title={language.t("quiet.session.worktree", { name: place() })}>
+          <BranchIcon size={11} />
+          <span class="q-ellipsis">{place()}</span>
+        </span>
+      )}
+    </Show>
+  )
+}
+
 function SessionRow(props: { session: QuietSessionRow; actions: QuietNavActions; parent?: boolean }) {
   return (
     <a
@@ -516,6 +540,7 @@ function SessionRow(props: { session: QuietSessionRow; actions: QuietNavActions;
     >
       <span class="q-dot" data-mark={props.session.mark} aria-hidden="true" />
       <span class="q-ellipsis">{props.session.title}</span>
+      <PlaceMark place={props.session.place} />
     </a>
   )
 }
@@ -582,6 +607,7 @@ function SessionBranch(props: { session: QuietSessionRow; rows: NonNullable<Quie
                 >
                   <span class="q-sub-dot" data-status={row().status} role="img" aria-label={language.t(`quiet.subsessions.status.${row().status}`)} />
                   <span class="q-ellipsis">{row().title}</span>
+                  <PlaceMark place={row().place} />
                 </a>
                 <Show when={row().pr}>
                   {(pr) => (
