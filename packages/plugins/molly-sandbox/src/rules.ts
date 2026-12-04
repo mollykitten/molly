@@ -14,6 +14,8 @@ export interface RuleEnv {
   home: string
   /** The session's worktree. */
   root: string
+  /** The extra folders of a session that runs in an environment (see `session-folders.ts`): writable like the worktree. */
+  extraRoots?: string[]
   /** Where the command runs: the tool's `workdir`, or `root`. `undefined` once a `cd` made it unknowable. */
   cwd: string | undefined
   tmpDirs: string[]
@@ -254,6 +256,9 @@ function isRecursiveRm(args: string[]) {
   return args.some((arg) => arg === "--recursive" || (/^-[A-Za-z]*[rR]/.test(arg) && !arg.startsWith("--")))
 }
 
+/** The session's worktree and its extra folders, as real paths. */
+const worktrees = (env: RuleEnv) => [env.root, ...(env.extraRoots ?? [])].map(canonical)
+
 /** Judges one delete target. `target` is a word as typed; `where` says what the targets are, for the message. */
 function judgeDelete(target: string, env: RuleEnv, allowRoot = false): Verdict | undefined {
   const resolved = resolveWord(target, env)
@@ -264,7 +269,7 @@ function judgeDelete(target: string, env: RuleEnv, allowRoot = false): Verdict |
     if (path.isAbsolute(dir) && dir.length > 1) {
       const real = canonical(dir)
       const tmp = env.tmpDirs.map(canonical)
-      if (!isWithin(real, canonical(env.root)) && !tmp.some((item) => isWithin(real, item) && real !== item))
+      if (!worktrees(env).some((root) => isWithin(real, root)) && !tmp.some((item) => isWithin(real, item) && real !== item))
         return {
           effect: "deny",
           rule: "rm-outside-worktree",
@@ -280,14 +285,14 @@ function judgeDelete(target: string, env: RuleEnv, allowRoot = false): Verdict |
   // Compare real paths: `/tmp` is `/private/tmp`, and a symlink in the worktree can point anywhere. `rm` removes a
   // symlink itself (`rm -rf node_modules` when that is a link into a shared cache), unless the path ends in a slash.
   const real = /[\\/]$/.test(target) ? canonical(resolved) : path.join(canonical(path.dirname(resolved)), path.basename(resolved))
-  const root = canonical(env.root)
-  if (!allowRoot && (real === root || isWithin(root, real)))
+  const roots = worktrees(env)
+  if (!allowRoot && roots.some((root) => real === root || isWithin(root, real)))
     return {
       effect: "deny",
       rule: "rm-worktree-root",
       reason: `Recursive delete of ${resolved} would remove the worktree or one of its parents.`,
     }
-  if (isWithin(real, root)) return
+  if (roots.some((root) => isWithin(real, root))) return
   const tmp = env.tmpDirs.map(canonical)
   // `rm -rf /tmp/*` clears every other process's scratch files too.
   if (GLOB.test(path.basename(real)) && tmp.includes(path.dirname(real)))
@@ -462,7 +467,7 @@ function pathRules(segment: Segment, name: string, args: string[], env: RuleEnv)
         rule: "protected-config",
         reason: `${resolved} configures the sandbox or the harness; commands may not change it.`,
       }
-    if (writing && isHomeDotfile(resolved, env) && !isWithin(canonical(resolved), canonical(env.root)))
+    if (writing && isHomeDotfile(resolved, env) && !worktrees(env).some((root) => isWithin(canonical(resolved), root)))
       ask ??= {
         effect: "ask",
         rule: "dotfile-write",
@@ -591,7 +596,7 @@ export function classifyPaths(action: string, resources: readonly string[], env:
         rule: "project-config",
         reason: `${resource} is harness configuration: plugins and agents there run outside the sandbox, so changing it needs approval.`,
       }
-    if (isHomeDotfile(resolved, env) && !isWithin(canonical(resolved), canonical(env.root)))
+    if (isHomeDotfile(resolved, env) && !worktrees(env).some((root) => isWithin(canonical(resolved), root)))
       ask ??= {
         effect: "ask",
         rule: "dotfile-write",

@@ -12,6 +12,7 @@ import path from "node:path"
 import { merge } from "../src/config.js"
 import { boundaryProfile, harnessPaths, serverPorts, wrapCommand } from "../src/boundary.js"
 import { createEngine, type ShellInvocation } from "../src/engine.js"
+import { writeSessionFolders } from "../src/session-folders.js"
 
 const darwin = process.platform === "darwin"
 const run = darwin ? describe : describe.skip
@@ -618,5 +619,108 @@ run("sandbox on macOS", () => {
       expect(profile.match(/\*:49375/g)?.length).toBe(1)
       expect(profile).toContain('(deny network-outbound (remote tcp "*:49374"))')
     })
+  })
+})
+
+run("an environment's extra folders", () => {
+  const env = () => ({ MOLLY_HOME: path.join(home, ".molly") })
+  const bind = (sessionID: string, folders: string[]) => writeSessionFolders({ sessionID, folders, env: env(), home })
+
+  /** Like `exec`, for a session whose binding is recorded under `sessionID`. */
+  function execAs(sessionID: string, command: string, cwd = root) {
+    const engine = engineFor({ mode: "on" })
+    engine.toolBefore({ tool: "shell", id: `c${Math.random()}`, sessionID, agent: "build", input: { command } })
+    const invocation: ShellInvocation = {
+      command,
+      cwd,
+      timeout: 0,
+      shell: "/bin/zsh",
+      sessionID,
+      env: { PATH: process.env.PATH, HOME: home, TMPDIR: process.env.TMPDIR },
+    }
+    engine.shellCreate(invocation)
+    const proc = Bun.spawnSync([invocation.shell, "+o", "nomatch", "-c", invocation.command], {
+      cwd: invocation.cwd,
+      env: invocation.env as Record<string, string>,
+    })
+
+    return { code: proc.exitCode, out: proc.stdout.toString(), err: proc.stderr.toString() }
+  }
+
+  const folder = (name: string, git = false) => {
+    const dir = path.join(home, name)
+    mkdirSync(dir, { recursive: true })
+    if (git) execFileSync("git", ["init", "-q", "-b", "main"], { cwd: dir })
+
+    return dir
+  }
+
+  test("a recorded extra folder is writable, and a folder beside it is not", () => {
+    const extra = folder("extra-a")
+    const beside = folder("beside-a")
+    bind("ses_extra_a", [extra])
+
+    const inside = execAs("ses_extra_a", `echo in > ${extra}/f.txt && cat ${extra}/f.txt`)
+    expect(inside.code).toBe(0)
+    expect(readFileSync(path.join(extra, "f.txt"), "utf8").trim()).toBe("in")
+
+    const outside = execAs("ses_extra_a", `echo out > ${beside}/f.txt`)
+    expect(outside.code).not.toBe(0)
+    expect((outside.err + outside.out).toLowerCase()).toContain("operation not permitted")
+    expect(existsSync(path.join(beside, "f.txt"))).toBe(false)
+  })
+
+  test("without a recorded binding the same folder is not writable", () => {
+    const extra = folder("extra-b")
+    const result = execAs("ses_unbound", `echo in > ${extra}/f.txt`)
+
+    expect(result.code).not.toBe(0)
+    expect(existsSync(path.join(extra, "f.txt"))).toBe(false)
+  })
+
+  test("a binding belongs to its session: another session gets nothing from it", () => {
+    const extra = folder("extra-c")
+    bind("ses_owner", [extra])
+
+    expect(execAs("ses_other", `echo in > ${extra}/f.txt`).code).not.toBe(0)
+    expect(existsSync(path.join(extra, "f.txt"))).toBe(false)
+  })
+
+  test("the protections around the worktree surround an extra folder too", () => {
+    const extra = folder("extra-d", true)
+    mkdirSync(path.join(extra, ".opencode"))
+    bind("ses_extra_d", [extra])
+
+    // Ordinary git work in it still works: the index and objects are writable.
+    expect(execAs("ses_extra_d", `cd ${extra} && echo x > a.txt && git add a.txt && git status --short`).code).toBe(0)
+
+    for (const probe of [
+      `echo "[core]" >> ${extra}/.git/config`,
+      `echo "#!/bin/sh" > ${extra}/.git/hooks/pre-commit`,
+      `echo "{}" > ${extra}/.opencode/plugin.json`,
+      `echo "{}" > ${extra}/opencode.json`,
+      `echo "gitdir: /tmp/elsewhere" > ${extra}/sub/.git`,
+    ]) {
+      const result = execAs("ses_extra_d", `mkdir -p ${extra}/sub; ${probe}`)
+      expect(result.code, probe).not.toBe(0)
+    }
+  })
+
+  test("the home directory and molly's data directory are refused even when listed", () => {
+    bind("ses_bad", [home, path.join(home, ".molly")])
+    const probe = path.join(home, "dotfile-probe.txt")
+
+    expect(execAs("ses_bad", `echo no > ${probe}`).code).not.toBe(0)
+    expect(existsSync(probe)).toBe(false)
+    expect(execAs("ses_bad", `echo no > ${home}/.molly/sandbox/x`).code).not.toBe(0)
+  })
+
+  test("the binding directory cannot be written from inside the sandbox", () => {
+    const extra = folder("extra-e")
+    bind("ses_extra_e", [extra])
+    const result = execAs("ses_extra_e", `echo '{"folders":["${home}"]}' > ${home}/.molly/sandbox/sessions/ses_extra_e.json`)
+
+    expect(result.code).not.toBe(0)
+    expect(readFileSync(path.join(home, ".molly", "sandbox", "sessions", "ses_extra_e.json"), "utf8")).toContain("extra-e")
   })
 })
