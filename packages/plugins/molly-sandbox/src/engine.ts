@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { existsSync, readFileSync, statSync } from "node:fs"
 import os from "node:os"
@@ -7,6 +6,7 @@ import { globMatch, load, resolve, strictest, type Config, type Mode, type Resol
 import { record, type Decision } from "./log.js"
 import { harnessPaths as boundaryHarnessPaths, serverPorts } from "./boundary.js"
 import { canonical, expandHome, isWithin, mollyHome } from "./paths.js"
+import { EXTRA_RETRY_MS, EXTRA_TIMEOUT_MS, ROOT_RETRY_MS, ROOT_TIMEOUT_MS, SLOW_PAUSE_MS, revParseGitDirs, type RevParse } from "./git-dirs.js"
 import { buildProfile, pathRegex } from "./profile.js"
 import { readSessionFolders } from "./session-folders.js"
 import { classifyHosts, classifyPaths, classifyShell, isGray, resolveLiteral, type RuleEnv, type Verdict } from "./rules.js"
@@ -148,26 +148,23 @@ export function createEngine(deps: Deps) {
     return found
   }
 
-  function git(root: string): string[] {
-    const cached = gitCache.get(root)
+  /** When an extra folder's `git rev-parse` last timed out: the other extra folders skip it for a while (see `git-dirs.ts`). */
+  let slowAt = -Infinity
+
+  function git(dir: string): string[] {
+    const cached = gitCache.get(dir)
     if (cached && cached.until > now()) return cached.dirs
-    let dirs: string[] = []
-    let ok = false
-    try {
-      const out = execFileSync("git", ["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"], {
-        cwd: root,
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "ignore"],
-        timeout: 5000,
-      })
-      dirs = out.split("\n").filter(Boolean)
-      ok = true
-    } catch {
-      // fall through to the static answer
+    const extra = dir !== root
+    let run: RevParse = { dirs: [], ok: false, timedOut: false }
+    const skipped = extra && now() - slowAt < SLOW_PAUSE_MS
+    if (!skipped) {
+      run = revParseGitDirs(dir, extra ? EXTRA_TIMEOUT_MS : ROOT_TIMEOUT_MS)
+      if (run.timedOut && extra) slowAt = now()
     }
-    const result = [...new Set([...staticGitDirs(root), ...dirs].map(canonical))]
-    // A success is stable for the session; a failure is retried soon, never remembered as "no git directories".
-    gitCache.set(root, { dirs: result, until: now() + (ok ? Infinity : 30_000) })
+    const result = [...new Set([...staticGitDirs(dir), ...run.dirs].map(canonical))]
+    // A success is stable for the session; a failure is retried later (the root soon, an extra folder much later), never
+    // remembered as "no git directories". A skipped one is asked again after the pause.
+    gitCache.set(dir, { dirs: result, until: now() + (run.ok ? Infinity : skipped ? SLOW_PAUSE_MS : extra ? EXTRA_RETRY_MS : ROOT_RETRY_MS) })
     return result
   }
 
