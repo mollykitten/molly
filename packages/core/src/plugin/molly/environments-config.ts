@@ -8,6 +8,7 @@ import { expandHome, isWithin } from "@opencode/plugin-molly-sandbox/paths"
 import { protectedPlace } from "@opencode/plugin-molly-sandbox/session-folders"
 import { MollyEnvironments } from "@opencode/schema/molly-environments"
 import { Effect } from "effect"
+import { EnvironmentsBind } from "./environments-bind.js"
 import { MollyHome } from "./home.js"
 import { ModelsConfig } from "./models-config.js"
 
@@ -250,6 +251,8 @@ export interface Probe {
   hasGit(folder: string): boolean
   /** The folder after symlinks, or the folder itself when it is not there. */
   real(folder: string): string
+  /** The shared git directory of the repository the folder belongs to (a checkout and its worktrees share one), if any. */
+  repository?(folder: string): string | undefined
 }
 
 export const diskProbe: Probe = {
@@ -261,6 +264,7 @@ export const diskProbe: Probe = {
     }
   },
   hasGit: (folder) => existsSync(path.join(folder, ".git")),
+  repository: (folder) => EnvironmentsBind.commonDir(folder),
   real: (folder) => {
     try {
       return realpathSync(folder)
@@ -410,6 +414,22 @@ export function validate(input: Input, file: File, context: Context, options: Op
   const settings = cleanSettings(input.settings)
   if (!settings.ok) return settings
   if (settings.value.worktree && !probe.hasGit(cwd)) return fail(`"${cwd}" is not a git repository, so it cannot run in a worktree.`)
+
+  // Every folder that runs in a worktree gets the same new branch, so two of them in one repository (a checkout and a linked
+  // worktree of it, say) could never both be made: that start would fail every time, so the environment is refused here.
+  const inTrees = [
+    ...(settings.value.worktree ? [cwd] : []),
+    ...additional.filter((folder) => folderSettings[folder]?.worktree === true),
+  ]
+  const seen = new Map<string, string>()
+  for (const folder of inTrees) {
+    const repository = probe.repository?.(folder)
+    if (repository === undefined) continue
+    const other = seen.get(repository)
+    if (other !== undefined)
+      return fail(`"${other}" and "${folder}" belong to the same repository, so they cannot both run in a worktree (both would need the same branch). Turn the worktree off for one of them.`)
+    seen.set(repository, folder)
+  }
 
   return ok({
     id: previous?.id ?? (options.makeId ?? randomUUID)(),

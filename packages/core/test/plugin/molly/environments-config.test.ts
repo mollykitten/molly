@@ -288,6 +288,30 @@ describe("validate: folders", () => {
   })
 })
 
+describe("validate: two folders of one repository", () => {
+  const sameRepository = (shared: string[]): Config.Context => ({
+    ...context,
+    probe: { ...Config.diskProbe, repository: (folder) => (shared.includes(folder) ? "/repo/.git" : `${folder}/.git`) },
+  })
+
+  test("two folders that run in a worktree and share a repository are refused, the way they could never start", () => {
+    const both = { ...withTarget(api, { additionalFolders: [web], folderSettings: { [web]: { worktree: true } } }), settings: { worktree: true } }
+
+    const message = refused(Config.validate(both, Config.empty, sameRepository([api, web])))
+    expect(message).toMatch(/same repository/)
+    expect(message).toContain(api)
+    expect(message).toContain(web)
+  })
+
+  test("one of them without a worktree, or two repositories, is fine", () => {
+    const one = { ...withTarget(api, { additionalFolders: [web], folderSettings: { [web]: { worktree: true } } }), settings: { worktree: false } }
+    expect(Config.validate(one, Config.empty, sameRepository([api, web])).ok).toBe(true)
+
+    const two = { ...withTarget(api, { additionalFolders: [web], folderSettings: { [web]: { worktree: true } } }), settings: { worktree: true } }
+    expect(Config.validate(two, Config.empty, sameRepository([])).ok).toBe(true)
+  })
+})
+
 describe("validate: per-folder settings and worktrees", () => {
   test("folder settings are for the folders of the set only, and ~ keys are normalized", () => {
     const saved = accepted(

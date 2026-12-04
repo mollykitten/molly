@@ -3,7 +3,7 @@ import type { Data } from "@opencode/client/solid"
 import { MollyEnvironments } from "@opencode/schema/molly-environments"
 import type { EnvironmentStart } from "@/new-session/machine"
 import { createWorktree } from "@/workspaces/create"
-import { planStart, startEnvironment, undoStart, type Started, type StartDeps } from "./start"
+import { BRANCH_LIMIT, planStart, startEnvironment, undoStart, type Started, type StartDeps } from "./start"
 
 type Api = Pick<OpenCodeClient, "location" | "vcs" | "worktree" | "rpc">
 
@@ -23,7 +23,7 @@ export function startDeps(input: { api: Api; data: Pick<Data, "location">; envir
 
   return {
     branches: (path, search) =>
-      api.vcs.branch.list({ location: { directory: path }, search, limit: 50 }).then((response) => response.data),
+      api.vcs.branch.list({ location: { directory: path }, search, limit: BRANCH_LIMIT }).then((response) => response.data),
 
     create: async ({ path, base, branch }) => {
       const project = (await api.location.get({ location: { directory: path } })).project

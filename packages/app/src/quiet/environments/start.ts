@@ -1,4 +1,4 @@
-import { branchFromTask, directoryName, environmentBranch, uniqueName, type MollyEnvironments } from "@opencode/schema/molly-environments"
+import { branchFromTask, checkBranchName, directoryName, environmentBranch, uniqueName, type MollyEnvironments } from "@opencode/schema/molly-environments"
 
 // Starting a session in an environment: which folders get a worktree, what the branch is called (the same name in every
 // repository), the worktrees made one after another (and taken back when one fails), and the extra folders recorded for
@@ -42,6 +42,9 @@ export function planStart(environment: Pick<MollyEnvironments.Environment, "targ
 export function branchFor(prefix: string, slug: string, taken: Iterable<string>): string {
   return uniqueName(environmentBranch(prefix, slug), taken)
 }
+
+/** How many branches the lookup for a free name asks for. A repository that answers with that many may have more than were seen. */
+export const BRANCH_LIMIT = 50
 
 export type StartDeps = {
   /** The branches a repository has that start with `search` (any when empty), for choosing a free name. */
@@ -118,8 +121,17 @@ export async function startEnvironment(input: {
     const taken = new Set<string>()
     const wanted = environmentBranch(prefix, plan.slug)
 
-    for (const folder of trees)
-      for (const name of await deps.branches(folder.path, wanted).catch(() => [] as readonly string[])) taken.add(name)
+    // A name typed in the popover or made from the task: refused here, before anything is made, not by git half way through.
+    const checked = checkBranchName(wanted)
+    if (!checked.ok) throw new StartError(`"${wanted}" is not a branch name git accepts (${checked.reason}). Choose another in the place popover.`)
+
+    for (const folder of trees) {
+      const found = await deps.branches(folder.path, wanted).catch(() => [] as readonly string[])
+      // The lookup is capped: with that many answers there may be more, and a free-looking number could be taken.
+      if (found.length >= BRANCH_LIMIT)
+        throw new StartError(`${folder.path} has ${BRANCH_LIMIT} or more branches starting with "${wanted}". Choose another branch name in the place popover, or delete the old ones.`)
+      for (const name of found) taken.add(name)
+    }
 
     branch = branchFor(prefix, plan.slug, taken)
   }

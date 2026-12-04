@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { branchFor, planStart, startEnvironment, StartError, undoStart, type StartDeps } from "./start"
+import { BRANCH_LIMIT, branchFor, planStart, startEnvironment, StartError, undoStart, type StartDeps } from "./start"
 
 const environment = (extra: Partial<{ worktree: boolean; branch: string }> = {}) => ({
   target: {
@@ -172,5 +172,38 @@ describe("undoStart", () => {
 
     expect(await undoStart({ started, deps })).toEqual([])
     expect(calls).toEqual(["bind "])
+  })
+})
+
+describe("the branch name and the branch lookup", () => {
+  const withBranches = (branches: (path: string) => readonly string[]) => {
+    const { calls, deps } = fake()
+    return { calls, deps: { ...deps, branches: async (path: string) => branches(path) } }
+  }
+
+  test("a typed name git would refuse stops the start before anything is made", async () => {
+    for (const typed of ["two words", "a..b", "ends.lock", "x//y", "bad~name", "ends/"]) {
+      const { calls, deps } = withBranches(() => [])
+      const run = startEnvironment({ plan: planStart(environment(), "Fix", typed), prefix: "molly", deps })
+
+      await expect(run, typed).rejects.toBeInstanceOf(StartError)
+      expect(calls.filter((line) => line.startsWith("create")), typed).toEqual([])
+    }
+  })
+
+  test("a repository with as many matching branches as the lookup returns is not guessed at", async () => {
+    const full = Array.from({ length: BRANCH_LIMIT }, (_, index) => `molly/fix-${index}`)
+    const { calls, deps } = withBranches((path) => (path.endsWith("sota-client") ? full : []))
+
+    await expect(startEnvironment({ plan: planStart(environment(), "Fix"), prefix: "molly", deps })).rejects.toThrow(new RegExp(`${BRANCH_LIMIT} or more branches`))
+    expect(calls.filter((line) => line.startsWith("create"))).toEqual([])
+  })
+
+  test("one fewer than the limit is an ordinary lookup", async () => {
+    const some = Array.from({ length: BRANCH_LIMIT - 1 }, (_, index) => `molly/fix-${index}`)
+    const { deps } = withBranches(() => some)
+
+    const started = await startEnvironment({ plan: planStart(environment(), "Fix"), prefix: "molly", deps })
+    expect(started.branch).toBe("molly/fix")
   })
 })
