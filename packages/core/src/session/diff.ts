@@ -15,7 +15,7 @@ import { SessionMessageTable } from "./sql.js"
 
 export class TurnRangeError extends Schema.TaggedError<TurnRangeError>()("Session.TurnRangeError", {
   sessionID: SessionSchema.ID,
-  field: Schema.Literals(["from", "to"]),
+  field: Schema.Literals(["from", "to", "files"]),
   message: Schema.String,
 }) {}
 
@@ -207,16 +207,30 @@ export const turn = Effect.fn("SessionDiff.turn")(function* (
  * first recorded snapshot, and a path that did not exist then is removed. Takes the same range as `turn`, so the files
  * of a diff it returned restore to its "before" side. Paths are relative to the Location's root; the caller keeps the
  * Session idle while this runs.
+ *
+ * Only files the range changed can be restored: a path the range did not touch (a link out of the project, `.git`, a
+ * file nobody changed) is refused as an invalid request instead of being removed because it is "absent before".
  */
 export const restore = Effect.fn("SessionDiff.restore")(function* (
   db: Database.Interface["db"],
   locations: Context.Service.Shape<typeof LocationServiceMap.Service>,
   input: RangeInput & { readonly files: readonly string[] },
 ) {
+  if (input.files.length === 0) return
   const found = yield* range(db, input)
-  if (!found || input.files.length === 0) return
+  const refuse = (files: readonly string[]) =>
+    new TurnRangeError({
+      sessionID: input.session.id,
+      field: "files",
+      message: `Not changed by this range: ${files.join(", ")}`,
+    })
+  if (!found?.recorded) return yield* refuse(input.files)
+  const recorded = found.recorded
   yield* Effect.gen(function* () {
     const snapshot = yield* Snapshot.Service
+    const changed = new Set(yield* snapshot.files({ from: found.from, to: Snapshot.ID.make(recorded) }))
+    const outside = input.files.filter((file) => !changed.has(RelativePath.make(file)))
+    if (outside.length > 0) return yield* refuse(outside)
     yield* snapshot.restore({ files: new Map(input.files.map((file) => [RelativePath.make(file), found.from])) })
   }).pipe(Effect.provide(locations.get(found.location)))
 })

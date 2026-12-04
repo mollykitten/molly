@@ -1,7 +1,8 @@
 // Reviews and a terminal in the REAL desktop app (Electron over CDP), on the real server, no model needed:
 //   1. a git project and a session of it; a file of the project is edited on disk;
 //   2. the Changes tab shows the edit under "Working tree", and reverting the file puts it back on disk;
-//   3. a terminal opened from the panel runs a command in the session's folder (it writes a file there).
+//   3. a terminal opened from the panel runs a command in the session's folder (it writes a file there), and its
+//      environment holds no server password or address.
 //
 //   CDP=http://127.0.0.1:19333 node quiet-fidelity/real-review.mjs      (start the app as README.md says)
 //   SHOTS=<dir> also writes screenshots of each step there. A packaged app has no dev server: APP_URL=oc://renderer/index.html
@@ -115,6 +116,12 @@ await page.keyboard.type("echo molly-terminal > from-terminal.txt && echo molly-
 await page.keyboard.press("Enter")
 await page.waitForTimeout(2500)
 expect(existsSync(join(work, "from-terminal.txt")) && readFileSync(join(work, "from-terminal.txt"), "utf8").trim() === "molly-terminal", "a command typed in the terminal ran in the session's folder")
+// The terminal gets the server's environment, never the server's own password or address.
+await page.keyboard.type("env | cut -d= -f1 | sort > env-names.txt")
+await page.keyboard.press("Enter")
+await page.waitForTimeout(2000)
+const names = existsSync(join(work, "env-names.txt")) ? readFileSync(join(work, "env-names.txt"), "utf8").split("\n").filter(Boolean) : []
+expect(names.length > 5 && !names.some((name) => /^OPENCODE_(SERVER_)?PASSWORD$|^OPENCODE_SERVER|^OPENCODE_(HOST|PORT|URL)$|^MOLLY_.*(PASSWORD|TOKEN|URL|PORT)/.test(name)), "the terminal's environment has no server password or address")
 await shot("terminal")
 
 // Leave nothing behind: the session and the project folder.

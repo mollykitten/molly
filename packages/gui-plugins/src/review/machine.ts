@@ -19,6 +19,8 @@ export type ReviewDiffTarget =
       readonly sessionID: string
       /** The newest turn, or every turn of the session. */
       readonly scope: "turn" | "session"
+      /** The user message whose turn the last-turn scope reads, so a diff and its reverts name one turn even when a newer prompt arrives. */
+      readonly from?: string
     }
 
 /** Diffs loaded once for a target, with the version that tells their detail requests apart. */
@@ -187,7 +189,7 @@ export function reviewDiffReady(state: ReviewDiffState) {
 
 export function sameReviewDiffTarget(a: ReviewDiffTarget, b: ReviewDiffTarget) {
   if (a.kind === "turn")
-    return b.kind === "turn" && a.serverID === b.serverID && a.sessionID === b.sessionID && a.scope === b.scope
+    return b.kind === "turn" && a.serverID === b.serverID && a.sessionID === b.sessionID && a.scope === b.scope && a.from === b.from
 
   if (b.kind === "turn") return false
 

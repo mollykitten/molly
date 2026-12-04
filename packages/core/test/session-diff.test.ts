@@ -11,7 +11,7 @@ import { LocationServiceMap } from "@opencode/core/location-service-map"
 import { Model } from "@opencode/core/model"
 import { Plugin } from "@opencode/core/plugin"
 import { Provider } from "@opencode/core/provider"
-import { AbsolutePath } from "@opencode/core/schema"
+import { AbsolutePath, RelativePath } from "@opencode/core/schema"
 import { Session } from "@opencode/core/session"
 import { SessionDiff } from "@opencode/core/session/diff"
 import { SessionEvent } from "@opencode/core/session/event"
@@ -301,6 +301,41 @@ describe("Session.diff", () => {
           expect(
             yield* sessions.restore({ sessionID: created.id, from: SessionMessage.ID.create(), files: ["edited.txt"] }).pipe(Effect.flip),
           ).toMatchObject({ _tag: "Session.MessageNotFoundError" })
+
+          // Only files the range changed can be restored. Anything else is an invalid request and nothing is touched: a
+          // file nobody changed, Git's own files, an empty path, and a path through a link that leads out of the project.
+          const outside = path.join(tmp.path, "outside")
+          yield* Effect.promise(async () => {
+            await fs.mkdir(outside)
+            await Bun.write(path.join(outside, "victim.txt"), "victim\n")
+            await fs.symlink(outside, file("link"))
+          })
+          const refused = (files: string[]) =>
+            sessions.restore({ sessionID: created.id, scope: "session", files }).pipe(
+              Effect.flip,
+              Effect.map((error) => [error._tag, "field" in error ? error.field : undefined]),
+            )
+
+          expect(yield* refused(["kept.txt"])).toEqual(["Session.TurnRangeError", "files"])
+          expect(yield* refused([".git/HEAD"])).toEqual(["Session.TurnRangeError", "files"])
+          expect(yield* refused([""])).toEqual(["Session.TurnRangeError", "files"])
+          expect(yield* refused(["link/victim.txt"])).toEqual(["Session.TurnRangeError", "files"])
+          // A list with one good path and one bad path restores neither.
+          expect(yield* refused(["edited.txt", "kept.txt"])).toEqual(["Session.TurnRangeError", "files"])
+          expect(yield* Effect.promise(() => Bun.file(path.join(outside, "victim.txt")).text())).toBe("victim\n")
+          expect(yield* Effect.promise(() => Bun.file(path.join(directory, ".git", "HEAD")).exists())).toBe(true)
+          expect(yield* Effect.promise(() => Bun.file(file("edited.txt")).text())).toBe("edited again\n")
+
+          // The snapshot itself holds the same line for any caller: a path absent from its tree is removed, so it
+          // must be clean and must not be reached through a link.
+          const restoring = (name: string) =>
+            snapshot.restore({ files: new Map([[RelativePath.make(name), before]]) }).pipe(Effect.flip)
+          expect(yield* restoring("link/victim.txt")).toMatchObject({ _tag: "Snapshot.Error" })
+          expect(yield* restoring(".git/HEAD")).toMatchObject({ _tag: "Snapshot.Error" })
+          expect(yield* restoring("sub/../.git/HEAD")).toMatchObject({ _tag: "Snapshot.Error" })
+          expect(yield* restoring("../outside/victim.txt")).toMatchObject({ _tag: "Snapshot.Error" })
+          expect(yield* Effect.promise(() => Bun.file(path.join(outside, "victim.txt")).text())).toBe("victim\n")
+          expect(yield* Effect.promise(() => Bun.file(path.join(directory, ".git", "HEAD")).exists())).toBe(true)
         }).pipe(Effect.provide(LocationServiceMap.Service.get(created.location)))
       }),
     { timeout: 30_000 },

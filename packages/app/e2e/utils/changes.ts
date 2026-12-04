@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test"
 import { provider } from "./app"
+import type { MockServerConfig } from "./mock-server"
 import { assistantMessage, textPart, userMessage, userText } from "./timeline"
 import { openSession } from "./workspace"
 
@@ -56,11 +57,11 @@ export async function openChanges(
   page: Page,
   input: {
     changes?: MockChange[]
-    onRestore?: (input: { scope?: string; files: string[] }) => void
+    onRestore?: (input: { from?: string; scope?: string; files: string[] }) => void
     /** Throwing answers the restore with an error, as a busy session does. */
     failRestore?: Error
     onWrite?: (input: { path: string; body: string }) => void
-    onPrompt?: (prompt: unknown) => void
+    onPrompt?: NonNullable<MockServerConfig["onPrompt"]>
     name?: string
   } = {},
 ) {
@@ -69,7 +70,7 @@ export async function openChanges(
   const reply = assistantMessage([textPart("prt_changes_reply", "Done.")], { id: "msg_changes_reply", parentID: ask.id })
   const files = (input.changes ?? CHANGES).map((change) => ({ ...change }))
   const requests: string[] = []
-  const restores: { scope?: string; files: string[] }[] = []
+  const restores: { from?: string; scope?: string; files: string[] }[] = []
   const current = () => files.filter((change) => change.before !== change.after).map(diffOf)
 
   const workspace = await openSession(page, {

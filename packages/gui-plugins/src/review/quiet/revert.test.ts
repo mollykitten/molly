@@ -36,17 +36,21 @@ const diffOf = (status: FileDiffInfo["status"] = "modified"): FileDiffInfo => ({
 function fake(file: string | null = after) {
   const log: string[] = []
   const files = new Map<string, string>(file === null ? [] : [["a.txt", file]])
+  const raw = new Map<string, Uint8Array>()
   let fail: Error | undefined
 
   const client: RevertClient = {
     session: {
       restore: async (request) => {
         if (fail) throw fail
-        log.push(`restore ${request.sessionID} ${request.scope} ${request.files.join(",")}`)
+        log.push(`restore ${request.sessionID} ${request.scope} ${request.from ?? "-"} ${request.files.join(",")}`)
       },
     },
     file: {
       read: async (request) => {
+        const bytes = raw.get(request.path)
+
+        if (bytes) return bytes
         const text = files.get(request.path)
 
         if (text === undefined) throw new Error("not found")
@@ -66,16 +70,25 @@ function fake(file: string | null = after) {
     },
   }
 
+  class State {
+  busy = false
+  turn: string | undefined = "msg_turn"
+}
+
+const state = new State()
+
   const revert = (mode: RevertMode) =>
     createRevert({
       client: () => client,
       sessionID: () => "ses_1",
+      turn: () => state.turn,
+      busy: () => state.busy,
       directory: () => "/work",
       mode: () => mode,
       refresh: () => log.push("refresh"),
     })
 
-  return { files, log, revert, fail: (error: Error) => (fail = error) }
+  return { files, raw, log, revert, state, fail: (error: Error) => (fail = error) }
 }
 
 describe("file revert", () => {
@@ -85,7 +98,13 @@ describe("file revert", () => {
     await world.revert("session").file(diffOf())
     await world.revert("turn").file(diffOf("added"))
 
-    expect(world.log).toEqual(["restore ses_1 session a.txt", "refresh", "restore ses_1 turn a.txt", "refresh"])
+    // The last turn names the prompt its diff was read for; the whole session names no turn.
+    expect(world.log).toEqual([
+      "restore ses_1 session - a.txt",
+      "refresh",
+      "restore ses_1 turn msg_turn a.txt",
+      "refresh",
+    ])
   })
 
   test("a busy session is reported as busy and nothing refreshes", async () => {
@@ -144,5 +163,43 @@ describe("block revert", () => {
 
     expect(fake().revert("git").canBlocks(partial)).toBe(false)
     expect(fake().revert("git").canBlocks(diffOf())).toBe(true)
+  })
+})
+
+describe("while the agent works", () => {
+  test("a file of the git view is not written back and a change is not read", async () => {
+    const world = fake()
+    world.state.busy = true
+
+    expect((await world.revert("git").file(diffOf()).catch((cause) => cause)).failure).toBe("busy")
+    expect((await world.revert("git").block(diffOf(), 0).catch((cause) => cause)).failure).toBe("busy")
+    expect(world.log).toEqual([])
+    expect(world.files.get("a.txt")).toBe(after)
+  })
+
+  test("a change is not written when the agent started while the file was read", async () => {
+    const world = fake()
+    const revert = world.revert("git")
+    const read = world.files.get.bind(world.files)
+    world.files.get = (key) => {
+      // The agent starts as the file is read.
+      world.state.busy = true
+
+      return read(key)
+    }
+
+    expect((await revert.block(diffOf(), 0).catch((cause) => cause)).failure).toBe("busy")
+    expect(world.log).toEqual([])
+  })
+})
+
+describe("a file that is not text", () => {
+  test("is refused for a change instead of being rewritten with replacement characters", async () => {
+    const world = fake()
+    // Bytes that are not UTF-8: a round trip through text would turn them into replacement characters.
+    world.raw.set("a.txt", new Uint8Array([0xff, 0xfe, 0x41]))
+
+    expect((await world.revert("git").block(diffOf(), 0).catch((cause) => cause)).failure).toBe("unsupported")
+    expect(world.log).toEqual([])
   })
 })

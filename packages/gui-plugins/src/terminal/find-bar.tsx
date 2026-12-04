@@ -1,4 +1,5 @@
-import { createMemo, createSignal, onMount } from "solid-js"
+import { createMemo, createSignal, onCleanup, onMount } from "solid-js"
+import { debounce } from "@solid-primitives/scheduled"
 import { usePlugin } from "@opencode/plugin/gui"
 import { bufferLines, findMatches, matchFrom, revealMatch, stepMatch, type FindMatch, type FindTerm } from "./find"
 
@@ -18,8 +19,12 @@ export function TerminalFind(props: {
   const [matches, setMatches] = createSignal<readonly FindMatch[]>([])
   let input!: HTMLInputElement
 
+  // Reading ten thousand rows of scrollback on every key is slow: past a couple of thousand rows the search waits for a
+  // pause in typing. A short screen answers as the reader types.
+  const LARGE_BUFFER_ROWS = 2_000
+  const PAUSE_MS = 150
+
   const search = (next: string) => {
-    setQuery(next)
     const found = findMatches(bufferLines(props.term), next)
     setMatches(found)
     const first = found.length === 0 ? -1 : matchFrom(found, props.term.buffer.active.length - props.term.rows)
@@ -28,7 +33,21 @@ export function TerminalFind(props: {
     if (first >= 0) revealMatch(props.term, found[first]!)
   }
 
+  const searchLater = debounce(search, PAUSE_MS)
+  onCleanup(() => searchLater.clear())
+
+  const type = (next: string) => {
+    setQuery(next)
+
+    if (props.term.buffer.active.length > LARGE_BUFFER_ROWS) return searchLater(next)
+    searchLater.clear()
+    search(next)
+  }
+
   const step = (direction: 1 | -1) => {
+    // A search still waiting for a pause is settled first, so Enter steps through the hits of what is in the field.
+    searchLater.clear()
+
     // Printing since the last search moved the hits: search again before stepping.
     const found = findMatches(bufferLines(props.term), query())
     setMatches(found)
@@ -72,7 +91,7 @@ export function TerminalFind(props: {
         placeholder={plugin.t("find.placeholder")}
         aria-label={plugin.t("find.label")}
         value={query()}
-        onInput={(event) => search(event.currentTarget.value)}
+        onInput={(event) => type(event.currentTarget.value)}
         onKeyDown={(event) => {
           if (event.key !== "Enter") return
           event.preventDefault()
