@@ -4,6 +4,7 @@ import { stat } from "node:fs/promises"
 import path from "node:path"
 import { Context, Effect, FiberSet, Layer, Schema, Stream } from "effect"
 import { makeGlobalNode } from "@opencode/util/effect/app-node"
+import { scrubBoundaryEnv } from "@opencode/plugin-molly-sandbox/boundary"
 import {
   Added,
   Handoff,
@@ -33,6 +34,9 @@ import {
   type WireResponse,
 } from "./daemon.js"
 import { resolveBinary } from "#persistent-pty-binary"
+
+/** molly: whatever a caller passes, a process of the daemon never gets the server's credential or address. */
+const cleanEnv = (env: Readonly<Record<string, string>>) => scrubBoundaryEnv(env) as Record<string, string>
 
 export { Handoff } from "@opencode/schema/persistent-pty"
 export { available } from "#persistent-pty-binary"
@@ -251,7 +255,7 @@ const makeLayer = (options: Options = {}) =>
             cwd,
             title: input.title,
             group_id: sessionID,
-            env: input.env,
+            env: cleanEnv(input.env),
             cols: input.cols ?? 80,
             rows: input.rows ?? 24,
           },
@@ -442,7 +446,7 @@ const makeLayer = (options: Options = {}) =>
               program: input.program,
               args: input.args,
               cwd: input.cwd,
-              env: input.env,
+              env: cleanEnv(input.env),
               group_id: input.groupID,
               output_path: input.outputPath,
               metadata: input.metadata,

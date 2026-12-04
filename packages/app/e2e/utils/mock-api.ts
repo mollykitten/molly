@@ -40,6 +40,8 @@ const Query = Schema.Struct({
   type: Schema.optional(Schema.String),
   mode: Schema.optional(Schema.String),
   context: Schema.optional(Schema.String),
+  scope: Schema.optional(Schema.String),
+  until: Schema.optional(Schema.String),
 })
 
 const SessionParams = { sessionID: Schema.String }
@@ -564,6 +566,21 @@ const Group = HttpApiGroup.make("mock")
     HttpApiEndpoint.post("sessionWait", "/api/experimental/session/:sessionID/wait", {
       params: SessionParams,
       success: NoContent,
+    }),
+  )
+  .add(
+    HttpApiEndpoint.get("sessionDiff", "/api/session/:sessionID/diff", {
+      params: SessionParams,
+      query: Query,
+      success: Json,
+    }),
+  )
+  .add(
+    HttpApiEndpoint.post("sessionRestore", "/api/session/:sessionID/restore", {
+      params: SessionParams,
+      payload: JsonPayload,
+      success: NoContent,
+      error: MockBadRequest.pipe(HttpApiSchema.status(400)),
     }),
   )
   .add(

@@ -79,8 +79,9 @@ import {
   type ReviewDiffView,
 } from "./machine"
 import type { ReviewDetailStage, ReviewDetailTarget } from "./detail-machine"
+import { createRevert } from "./quiet/revert"
 
-export type ChangeMode = "git" | "branch" | "turn"
+export type ChangeMode = "git" | "branch" | "turn" | "session"
 
 type FileSelection = { startLine: number; endLine: number; startChar: number; endChar: number }
 
@@ -198,7 +199,7 @@ export function createReviewModel(input: {
     }
 
     // Turn snapshots are captured only for Git sessions.
-    if (project?.vcs === "git" && view().id) list.push("turn")
+    if (project?.vcs === "git" && view().id) list.push("session", "turn")
 
     return list
   })
@@ -206,7 +207,8 @@ export function createReviewModel(input: {
   // The session's chosen mode while it is offered. One it no longer offers, such as Branch back on the default branch,
   // shows as the first mode offered; the stored choice stays, so it returns once its mode is offered again.
   const mode = createMemo<ChangeMode>(() => {
-    const chosen = stored()?.mode ?? "git"
+    // molly: what the agent did in this session is what a review is for, so that is the first view.
+    const chosen = stored()?.mode ?? "session"
 
     // Until the server and the project answer, what the session offers is unknown.
     if (!view().server.connected || !view().project) return chosen
@@ -221,6 +223,12 @@ export function createReviewModel(input: {
 
     return demand.tree + demand.files + demand.panel > 0
   })
+
+  // The user message that opened the session's newest turn, as the loaded messages have it.
+  const latestPrompt = () =>
+    view()
+      .server.data.session.message.list(view().id)
+      .findLast((message) => message.type === "user")?.id
 
   const turnKey = () => [ctx.id, view().server.id, "session-turn", view().id] as const
 
@@ -239,8 +247,8 @@ export function createReviewModel(input: {
       const serverID = view().server.id
 
       const target: ReviewDiffTarget =
-        value === "turn"
-          ? { kind: "turn", serverID, sessionID: view().id }
+        value === "turn" || value === "session"
+          ? { kind: "turn", serverID, sessionID: view().id, scope: value, from: value === "turn" ? latestPrompt() : undefined }
           : {
               kind: "vcs",
               serverID,
@@ -326,12 +334,15 @@ export function createReviewModel(input: {
   const changes = createDiffSlice({
     key: (target) =>
       target.kind === "turn"
-        ? [ctx.id, target.serverID, "session-turn", target.sessionID]
+        ? [ctx.id, target.serverID, "session-turn", target.sessionID, target.scope, target.from]
         : [ctx.id, target.serverID, "session-vcs", target.directory, target.branch, target.defaultBranch, target.mode],
     request: (target, signal) => {
       const client = view().server.client
 
-      if (target.kind === "turn") return client.session.diff({ sessionID: target.sessionID }, { signal })
+      if (target.kind === "turn") return client.session.diff(
+          { sessionID: target.sessionID, scope: target.scope, from: target.from, until: "working" },
+          { signal },
+        )
 
       return client.vcs
         .diff(
@@ -706,7 +717,7 @@ export function createReviewModel(input: {
   // Each request reads only its target, fixed when the file was previewed, so a session switch cannot answer it.
   const detailKey = (target: ReviewDetailTarget, stage: ReviewDetailStage) =>
     target.kind === "turn"
-      ? [ctx.id, target.serverID, "session-turn", target.sessionID, "bounded", target.version]
+      ? [ctx.id, target.serverID, "session-turn", target.sessionID, target.scope, target.from, "bounded", target.version]
       : [
           ctx.id,
           target.serverID,
@@ -736,7 +747,8 @@ export function createReviewModel(input: {
         version,
       }
 
-      if (value === "turn") return { kind: "turn", sessionID: session.id, ...file }
+      if (value === "turn" || value === "session")
+        return { kind: "turn", sessionID: session.id, scope: value, from: value === "turn" ? latestPrompt() : undefined, ...file }
       const root = reviewRootDirectory(session.project?.worktree ?? directory())
 
       return {
@@ -762,7 +774,10 @@ export function createReviewModel(input: {
 
       const rows =
         target.kind === "turn"
-          ? server.client.session.diff({ sessionID: target.sessionID, context: 3 }, { signal: both })
+          ? server.client.session.diff(
+              { sessionID: target.sessionID, scope: target.scope, from: target.from, until: "working", context: 3 },
+              { signal: both },
+            )
           : server.client.vcs
               .diff(
                 {
@@ -1000,10 +1015,31 @@ export function createReviewModel(input: {
     void queryClient.invalidateQueries({ queryKey: turnKey() })
   })
 
+  // molly: taking a file or one change of the review back. The git and branch views refresh on file events by themselves;
+  // the session and turn views read snapshots, which no file event changes, so they refresh by hand.
+  const revert = createRevert({
+    client: () => view().server.client,
+    sessionID: () => view().id,
+    // The turn the last-turn diff on screen was read for, not whichever is newest when the revert arrives.
+    turn: () => {
+      const context = diffContext()
+
+      return context.kind === "ready" && context.target.kind === "turn" ? context.target.from : undefined
+    },
+    busy: () => view().server.data.session.status(view().id) === "running",
+    directory,
+    mode,
+    refresh: () => {
+      dispatchDiff({ type: "refresh", source: mode() === "session" || mode() === "turn" ? "turn" : "vcs" })
+      details.dispatch({ type: "refresh", source: "vcs" })
+    },
+  })
+
   return {
     screen,
     view,
     activeFile,
+    revert,
     // The mode picker waits for the stored mode.
     canReview: () => !!view().project && !!stored(),
     comments: {

@@ -27,6 +27,11 @@ Measures the app against the Quiet mockups ("Molly: UI directions" canvas, scree
   with the scripted model of `packages/plugin-design/script/demo-model.ts`: choosing the Design agent opens the panel, a
   comment on the canvas becomes a chip, sending it gets the agent's reply in the thread; screenshots in both schemes and the
   sizes that do not depend on content against screen 11.
+- `real-review.mjs`: the Changes tab and the terminal in the running desktop app, on the real server and without a model: a git
+  project and a session of it, an edit on disk, the working tree's diff in the tab, reverting one change and then the file
+  (checked on disk), and a command typed in a real terminal that writes a file into the session's folder. `SHOTS=<dir>`
+  also writes screenshots. The mock-server specs `e2e/regression/quiet-changes.spec.ts` and `quiet-terminal.spec.ts` cover
+  the same screens with the agent's own diffs (`session.diff`) and `quiet-review-shots.spec.ts` takes the screenshots in both themes.
 - `shots.mjs`: full-page pictures of one Lab state in both themes (`node quiet-fidelity/shots.mjs quiet-settings-models--models`). No artboard exists for Settings, Models, so it is checked by `behavior.mjs` and by eye, not measured; its blocks carry `data-quiet` keys for when a mockup exists.
 - `images.mjs`, `dump.mjs`, `prepare.mjs`: image helpers, an element-tree dump for tuning CSS, deterministic pages.
 

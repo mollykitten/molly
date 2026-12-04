@@ -96,5 +96,45 @@ it.live("serves turn diffs by user message with range validation", () =>
       body: { _tag: "MessageNotFoundError" },
     })
     expect((yield* request(`/api/session/${Session.ID.create()}/diff`)).status).toBe(404)
+
+    // The whole session is read with `scope`, which takes no range.
+    expect(yield* diff("?scope=session")).toEqual({ status: 200, body: { data: [] } })
+    expect(yield* diff("?scope=session&until=working")).toEqual({ status: 200, body: { data: [] } })
+    expect((yield* diff("?until=sometime")).status).toBe(400)
+    expect(yield* diff(`?scope=session&from=${ids.user}`)).toMatchObject({
+      status: 400,
+      body: { _tag: "InvalidRequestError", field: "from" },
+    })
+
+    // Restoring files takes the same range, answers 204, and refuses what the diff refuses.
+    const restore = (body: unknown, id: string = sessionID) =>
+      Effect.promise(async () => {
+        const response = await handler(
+          new Request(`http://opencode.local/api/session/${id}/restore`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(body),
+          }),
+        )
+
+        return { status: response.status, body: response.status === 204 ? undefined : ((await response.json()) as unknown) }
+      })
+
+    expect(yield* restore({ scope: "session", files: [] })).toEqual({ status: 204, body: undefined })
+    // A file the range did not change is refused, so a path cannot be removed just because it is absent from a snapshot.
+    expect(yield* restore({ scope: "session", files: ["a.txt"] })).toMatchObject({
+      status: 400,
+      body: { _tag: "InvalidRequestError", field: "files" },
+    })
+    expect(yield* restore({ scope: "session", from: ids.user, files: ["a.txt"] })).toMatchObject({
+      status: 400,
+      body: { _tag: "InvalidRequestError", field: "from" },
+    })
+    expect(yield* restore({ from: SessionMessage.ID.create(), files: ["a.txt"] })).toMatchObject({
+      status: 404,
+      body: { _tag: "MessageNotFoundError" },
+    })
+    expect((yield* restore({ files: ["a.txt"] }, Session.ID.create())).status).toBe(404)
+    expect((yield* restore({ files: "a.txt" })).status).toBe(400)
   }),
 )

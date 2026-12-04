@@ -16,6 +16,8 @@ export type ReviewDetailTarget =
       readonly kind: "turn"
       readonly serverID: string
       readonly sessionID: string
+      readonly scope: "turn" | "session"
+      readonly from?: string
       readonly file: string
       readonly additions: number
       readonly deletions: number
@@ -176,7 +178,7 @@ export function sameReviewDetailTarget(a: ReviewDetailTarget, b: ReviewDetailTar
   )
     return false
 
-  if (a.kind === "turn") return b.kind === "turn" && a.sessionID === b.sessionID
+  if (a.kind === "turn") return b.kind === "turn" && a.sessionID === b.sessionID && a.scope === b.scope && a.from === b.from
 
   return (
     b.kind === "vcs" &&

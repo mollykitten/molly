@@ -11,7 +11,7 @@ const PanelState = Schema.Struct({ expandMode: Schema.Literals(["expand", "colla
 const MobileDiff = Schema.Struct({ wrap: Schema.Boolean })
 
 const SessionState = Schema.Struct({
-  mode: Schema.optional(Schema.Literals(["git", "branch", "turn"])),
+  mode: Schema.optional(Schema.Literals(["git", "branch", "turn", "session"])),
   file: Schema.optional(Schema.String),
   open: Schema.Array(Schema.String),
 })
@@ -20,7 +20,7 @@ export default Plugin.define({
   stores: {
     diff: BuiltinStore.global(
       DiffState,
-      { diffStyle: "split" },
+      { diffStyle: "unified" },
       {
         key: "layout",
         pick: (value: { review?: { diffStyle?: unknown } } | null) => {

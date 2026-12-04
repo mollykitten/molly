@@ -1,5 +1,5 @@
 import { describe, expect } from "bun:test"
-import { Cause, Deferred, Effect, Exit, Fiber, Layer } from "effect"
+import { Cause, Deferred, Effect, Exit, Fiber, Layer, Option } from "effect"
 import { SessionInbox } from "@opencode/core/session/inbox"
 import { SessionRunCoordinator } from "@opencode/core/session/run-coordinator"
 import { testEffect } from "./lib/effect"
@@ -708,4 +708,97 @@ describe("SessionRunCoordinator", () => {
       expect(runs).toBe(limit)
     }),
   )
+
+  describe("exclusive", () => {
+    it.effect("holds a key idle: a wake meanwhile starts after the hold, and the key reads as busy", () =>
+      Effect.gen(function* () {
+        const inside = yield* Deferred.make<void>()
+        const gate = yield* Deferred.make<void>()
+        const drained = yield* Deferred.make<void>()
+        const log: string[] = []
+        const coordinator = yield* SessionRunCoordinator.make<string, never>({
+          drain: () => Effect.sync(() => log.push("drain")).pipe(Effect.andThen(Deferred.succeed(drained, undefined))),
+        })
+
+        const held = yield* coordinator
+          .exclusive(
+            "session",
+            Effect.gen(function* () {
+              log.push("hold")
+              yield* Deferred.succeed(inside, undefined)
+              yield* Deferred.await(gate)
+              log.push("release")
+
+              return "done"
+            }),
+          )
+          .pipe(Effect.forkChild)
+        yield* Deferred.await(inside)
+
+        expect(yield* coordinator.isActive("session")).toBe(true)
+        yield* coordinator.wake("session")
+        yield* Effect.yieldNow
+        expect(log).toEqual(["hold"])
+
+        yield* Deferred.succeed(gate, undefined)
+        expect(Option.getOrUndefined(yield* Fiber.join(held))).toBe("done")
+        yield* Deferred.await(drained)
+
+        expect(log).toEqual(["hold", "release", "drain"])
+      }),
+    )
+
+    it.effect("refuses while an execution runs or another hold is on, and runs again after", () =>
+      Effect.gen(function* () {
+        const started = yield* Deferred.make<void>()
+        const gate = yield* Deferred.make<void>()
+        const coordinator = yield* SessionRunCoordinator.make<string, never>({
+          drain: () => Deferred.succeed(started, undefined).pipe(Effect.andThen(Deferred.await(gate))),
+        })
+
+        yield* coordinator.wake("session")
+        yield* Deferred.await(started)
+        expect(Option.isNone(yield* coordinator.exclusive("session", Effect.succeed(1)))).toBe(true)
+        yield* Deferred.succeed(gate, undefined)
+        yield* coordinator.awaitIdle("session")
+
+        const inner = yield* coordinator.exclusive(
+          "session",
+          coordinator.exclusive("session", Effect.succeed(2)),
+        )
+        expect(Option.getOrUndefined(inner)).toEqual(Option.none())
+        expect(Option.getOrUndefined(yield* coordinator.exclusive("session", Effect.succeed(3)))).toBe(3)
+        // Another key is never held back.
+        expect(Option.getOrUndefined(yield* coordinator.exclusive("other", Effect.succeed(4)))).toBe(4)
+      }),
+    )
+
+    it.effect("releases on failure and on interruption, and makes run wait for the hold", () =>
+      Effect.gen(function* () {
+        const runs: string[] = []
+        const coordinator = yield* SessionRunCoordinator.make<string, never>({
+          drain: () => Effect.sync(() => runs.push("drain")),
+        })
+
+        expect(Exit.isFailure(yield* coordinator.exclusive("session", Effect.fail("boom")).pipe(Effect.exit))).toBe(true)
+        expect(yield* coordinator.isActive("session")).toBe(false)
+
+        const inside = yield* Deferred.make<void>()
+        const gate = yield* Deferred.make<void>()
+        const held = yield* coordinator
+          .exclusive("session", Deferred.succeed(inside, undefined).pipe(Effect.andThen(Deferred.await(gate))))
+          .pipe(Effect.forkChild)
+        yield* Deferred.await(inside)
+
+        const resumed = yield* coordinator.run("session").pipe(Effect.forkChild)
+        yield* Effect.yieldNow
+        expect(runs).toEqual([])
+
+        yield* Fiber.interrupt(held)
+        yield* Fiber.join(resumed)
+
+        expect(runs).toEqual(["drain"])
+      }),
+    )
+  })
 })

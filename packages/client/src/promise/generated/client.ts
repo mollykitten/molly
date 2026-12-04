@@ -57,6 +57,8 @@ import type {
   SessionContextOutput,
   SessionDiffInput,
   SessionDiffOutput,
+  SessionRestoreInput,
+  SessionRestoreOutput,
   SessionInboxListInput,
   SessionInboxListOutput,
   SessionInboxCancelInput,
@@ -932,13 +934,31 @@ export function make(options: ClientOptions) {
           {
             method: "GET",
             path: `/api/session/${encodeURIComponent(input.sessionID)}/diff`,
-            query: { from: input["from"], to: input["to"], context: input["context"] },
+            query: {
+              from: input["from"],
+              to: input["to"],
+              scope: input["scope"],
+              until: input["until"],
+              context: input["context"],
+            },
             successStatus: 200,
             declaredStatuses: [400, 401, 404, 500],
             empty: false,
           },
           requestOptions,
         ).then((value) => value.data),
+      restore: (input: SessionRestoreInput, requestOptions?: RequestOptions) =>
+        request<SessionRestoreOutput>(
+          {
+            method: "POST",
+            path: `/api/session/${encodeURIComponent(input.sessionID)}/restore`,
+            body: { from: input["from"], to: input["to"], scope: input["scope"], files: input["files"] },
+            successStatus: 204,
+            declaredStatuses: [400, 401, 404, 409, 500],
+            empty: true,
+          },
+          requestOptions,
+        ),
       inbox: {
         list: (input: SessionInboxListInput, requestOptions?: RequestOptions) =>
           request<{ readonly data: SessionInboxListOutput }>(

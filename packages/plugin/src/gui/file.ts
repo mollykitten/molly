@@ -77,6 +77,24 @@ export interface OpenInAppProps {
   readonly session: MountedSession
 }
 
+/** What `OpenInApp.File` gives the control it draws. */
+export interface OpenInAppFileAction {
+  /** Whether the file can be opened: false on the web and for a remote server. */
+  readonly canOpen: boolean
+  /** The name of the app `open` uses, such as "Zed" or the file manager's. */
+  readonly label: string
+  /** Opens the file in the app the user picked last; the file manager shows the file in its folder instead. */
+  open(): void
+}
+
+/** What `OpenInApp.File` opens and how it draws the control. */
+export interface OpenInAppFileProps extends OpenInAppProps {
+  /** The file, relative to the workspace. */
+  readonly path: string
+  /** Draws the control, from what opening the file takes. */
+  readonly children: (action: OpenInAppFileAction) => JSX.Element
+}
+
 /** The desktop "Open in" button, for a panel header such as the review's. */
 export interface OpenInApp {
   /**
@@ -86,6 +104,14 @@ export interface OpenInApp {
    * @returns The button.
    */
   Button(props: OpenInAppProps): JSX.Element
+  /**
+   * Opens one file of the workspace in the user's editor, drawn by the caller, for a panel that shows files such as
+   * the review's changes.
+   *
+   * @param props - The file and how to draw the control.
+   * @returns What the caller drew.
+   */
+  File(props: OpenInAppFileProps): JSX.Element
 }
 
 /** The file plugin provides this. */

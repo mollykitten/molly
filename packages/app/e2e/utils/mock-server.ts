@@ -97,6 +97,10 @@ export interface MockServerConfig {
   // `directory` is the requested `location[directory]`, such as an untracked folder the review opened.
   /** `context` is the patch's lines of context, sent when the review asks for a large file's full patch. */
   vcsDiff?: unknown[] | ((input: { mode?: string; directory: string; context?: string }) => unknown[])
+  /** The diffs of a session's turns (`GET /api/session/:id/diff`); `scope` is `turn` or `session`. Defaults to `vcsDiff`. */
+  sessionDiff?: unknown[] | ((input: { sessionID: string; scope?: string; context?: string }) => unknown[])
+  /** Records a file restore (`POST /api/session/:id/restore`); throwing answers 400. Without a handler it answers 204. */
+  onRestore?: (input: { sessionID: string; from?: string; scope?: string; files: string[] }) => void
   beforeMessagesResponse?: (input: { sessionID: string; before?: string }) => Promise<void>
   beforeAgentsResponse?: () => Promise<void>
   onMessages?: (input: { sessionID: string; before?: string; phase: "start" | "end" }) => void
@@ -1532,6 +1536,40 @@ function mockHandlers(
             Effect.as({ data: { messageID } }),
           )
         },
+        sessionDiff: (ctx) =>
+          Effect.sync(() => ({
+            data: Predicate.isFunction(config.sessionDiff)
+              ? config.sessionDiff({
+                  sessionID: ctx.params.sessionID,
+                  scope: ctx.query.scope,
+                  context: ctx.query.context,
+                })
+              : // Without session diffs of its own the mock's project has one set of changes, whichever way they are read.
+                (config.sessionDiff ??
+                (Predicate.isFunction(config.vcsDiff)
+                  ? config.vcsDiff({
+                      mode: "working",
+                      directory: requestDirectory(config, ctx.request),
+                      context: ctx.query.context,
+                    })
+                  : (config.vcsDiff ?? []))),
+          })),
+        sessionRestore: (ctx) => {
+          const request = decodeRestore(ctx.payload)
+
+          if (Option.isNone(request)) return Effect.fail(new MockBadRequest({ message: "Invalid restore request" }))
+
+          return Effect.try({
+            try: () =>
+              config.onRestore?.({
+                sessionID: ctx.params.sessionID,
+                from: request.value.from,
+                scope: request.value.scope,
+                files: [...request.value.files],
+              }),
+            catch: (cause) => new MockBadRequest({ message: cause instanceof Error ? cause.message : String(cause) }),
+          }).pipe(Effect.andThen(noContent))
+        },
         sessionRevertClear: () => noContent,
         sessionRevertCommit: () => noContent,
         messageGet: (ctx) =>
@@ -1730,6 +1768,14 @@ const decodeSessionCreate = Schema.decodeUnknownOption(
 
 const decodeSessionUpdate = Schema.decodeUnknownOption(
   Schema.Struct({ title: Schema.optionalKey(Schema.String), archived: Schema.optionalKey(Schema.Boolean) }),
+)
+
+const decodeRestore = Schema.decodeUnknownOption(
+  Schema.Struct({
+    from: Schema.optionalKey(Schema.String),
+    scope: Schema.optionalKey(Schema.String),
+    files: Schema.Array(Schema.String),
+  }),
 )
 
 const decodeRevertStage = Schema.decodeUnknownOption(Schema.Struct({ messageID: Schema.String }))

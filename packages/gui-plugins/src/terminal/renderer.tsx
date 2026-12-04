@@ -19,6 +19,7 @@ import { tabHidden, tabTargetable } from "./machine"
 import { terminalTabLabel } from "./title"
 import { TerminalTabLabel } from "./label"
 import quoteStyles from "./quote.css?inline"
+import findStyles from "./find.css?inline"
 import { onIdle, BuiltinCommand, BuiltinSlot } from "@opencode/plugin/gui/builtin"
 
 const setup: Plugin.Setup<typeof Terminal> = (ctx) => {
@@ -29,6 +30,7 @@ const setup: Plugin.Setup<typeof Terminal> = (ctx) => {
 
   onCleanup(model.dispose)
   ctx.add(Style, quoteStyles)
+  ctx.add(Style, findStyles)
   // The host withdraws the listener with the plugin.
   ctx.workspaces.on("remove", model.remove)
 

@@ -3883,10 +3883,22 @@ export type SessionDiffInput = {
   readonly sessionID: string
   readonly from?: string | undefined
   readonly to?: string | undefined
+  readonly scope?: "turn" | "session" | undefined
+  readonly until?: "working" | undefined
   readonly context?: number | undefined
 }
 
 export type SessionDiffOutput = { data: Array<FileDiffInfo> }["data"]
+
+export type SessionRestoreInput = {
+  readonly sessionID: string
+  readonly from?: string | undefined
+  readonly to?: string | undefined
+  readonly scope?: "turn" | "session" | undefined
+  readonly files: ReadonlyArray<string>
+}
+
+export type SessionRestoreOutput = void
 
 export type SessionInboxListInput = { readonly sessionID: string }
 

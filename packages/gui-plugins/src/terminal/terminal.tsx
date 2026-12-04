@@ -21,16 +21,16 @@ import {
 } from "./pane-machine"
 import type { TerminalProps } from "./props"
 import { disposeIfDisposable, getHoveredLinkText, setOptionIfSupported } from "./runtime-adapters"
+import { isFindShortcut } from "./find"
+import { TerminalFind } from "./find-bar"
+import { quietTerminalTheme, readQuietTokens, type QuietTerminalTheme, type QuietTokens } from "./quiet-theme"
 import { terminalLinkLabel } from "./hover-label"
 import { consumeTerminalMetaKey, terminalKeyInput, terminalLinkTarget } from "./terminal-key-event"
 import { TerminalQuote } from "./quote"
 
-type TerminalColors = {
-  background: string
-  foreground: string
-  cursor: string
-  selectionBackground: string
-}
+/** The screen's colors, and the ANSI palette and the cursor's text when the theme sets them. */
+type TerminalColors = Pick<QuietTerminalTheme, "background" | "foreground" | "cursor" | "selectionBackground"> &
+  Partial<QuietTerminalTheme>
 
 const DEFAULT_TERMINAL_COLORS = {
   light: {
@@ -168,6 +168,11 @@ export const Terminal = (props: TerminalProps) => {
   const handles: PaneHandles = { cleanups: [] }
   const [paneState, setPaneState] = createSignal<PaneState<Term>>(initialPaneState)
   const [written, setWritten] = createSignal(0)
+  const [findOpen, setFindOpen] = createSignal(false)
+  // molly: under the Quiet shell the terminal takes the shell's own tokens, which `data-th` on its root switches between
+  // themes; outside it (the upstream themes) the theme context decides.
+  const [quiet, setQuiet] = createSignal<{ tokens: QuietTokens; mode: "dark" | "light" }>()
+  const mac = /(Mac|iPhone|iPad)/.test(navigator.platform)
 
   const dispatch = createPaneDispatch<Loaded, Term>({
     read: () => untrack(paneState),
@@ -220,6 +225,11 @@ export const Terminal = (props: TerminalProps) => {
   }
 
   const getTerminalColors = (): TerminalColors => {
+    const shell = quiet()
+    const quietColors = shell && quietTerminalTheme(shell.tokens, shell.mode)
+
+    if (quietColors) return quietColors
+
     const mode = theme.mode() === "dark" ? "dark" : "light"
     const fallback = DEFAULT_TERMINAL_COLORS[mode]
     const currentTheme = theme.themes()[theme.themeId()]
@@ -250,7 +260,7 @@ export const Terminal = (props: TerminalProps) => {
 
   // The terminal follows the theme and font; it is created with the current ones, so changes before then wait.
   createKeyed(
-    () => ({ colors: terminalColors(), mode: theme.mode() === "dark" ? "dark" : "light" }),
+    () => ({ colors: terminalColors(), mode: quiet()?.mode ?? (theme.mode() === "dark" ? "dark" : "light") }),
     (current) => {
       const term = paneTerm(untrack(paneState))
 
@@ -463,10 +473,16 @@ export const Terminal = (props: TerminalProps) => {
     })
 
     handles.cleanups.push(() => t.dispose())
-    setOptionIfSupported(t, "colorScheme", theme.mode() === "dark" ? "dark" : "light")
+    setOptionIfSupported(t, "colorScheme", quiet()?.mode ?? (theme.mode() === "dark" ? "dark" : "light"))
 
     t.attachCustomKeyEventHandler((event) => {
       const key = event.key.toLowerCase()
+
+      if (isFindShortcut(event, mac)) {
+        setFindOpen(true)
+
+        return true
+      }
 
       const input = terminalKeyInput(event)
 
@@ -621,7 +637,26 @@ export const Terminal = (props: TerminalProps) => {
     socket.addEventListener("close", () => connection.close(), { signal })
   }
 
-  onMount(() => dispatch({ type: "mounted" }))
+  onMount(() => {
+    const read = () => {
+      const tokens = readQuietTokens(container, (element) => getComputedStyle(element))
+      const root = container.closest(".q-root")
+
+      setQuiet(tokens ? { tokens, mode: root?.getAttribute("data-th") === "light" ? "light" : "dark" } : undefined)
+    }
+
+    read()
+    const root = container.closest(".q-root")
+
+    if (root) {
+      const observer = new MutationObserver(read)
+
+      observer.observe(root, { attributes: true, attributeFilter: ["data-th"] })
+      onCleanup(() => observer.disconnect())
+    }
+
+    dispatch({ type: "mounted" })
+  })
   onCleanup(() => {
     connection.dispose()
     dispatch({ type: "disposed" })
@@ -657,10 +692,30 @@ export const Terminal = (props: TerminalProps) => {
           </div>
         )}
       </Show>
+      <Show when={findOpen() && opened()}>
+        {(term) => (
+          <TerminalFind
+            term={term()}
+            onClose={() => {
+              setFindOpen(false)
+              term().clearSelection()
+              term().focus()
+            }}
+          />
+        )}
+      </Show>
       <Show when={props.quote}>
         {(target) => (
           <Show when={opened()}>
-            {(term) => <TerminalQuote term={term()} container={container} target={target()} written={written()} />}
+            {(term) => (
+              <TerminalQuote
+                term={term()}
+                container={container}
+                // Selecting the hits of a search is not a request to quote them.
+                target={{ ...target(), available: () => target().available() && !findOpen() }}
+                written={written()}
+              />
+            )}
           </Show>
         )}
       </Show>

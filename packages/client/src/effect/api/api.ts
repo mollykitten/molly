@@ -296,10 +296,22 @@ export type SessionDiffInput = {
   readonly sessionID: Session.ID
   readonly from?: SessionMessage.ID | undefined
   readonly to?: SessionMessage.ID | undefined
+  readonly scope?: "turn" | "session" | undefined
+  readonly until?: "working" | undefined
   readonly context?: number | undefined
 }
 export type SessionDiffOutput = ReadonlyArray<FileDiff.Info>
 export type SessionDiffOperation<E = never> = (input: SessionDiffInput) => Effect.Effect<SessionDiffOutput, E>
+
+export type SessionRestoreInput = {
+  readonly sessionID: Session.ID
+  readonly from?: SessionMessage.ID | undefined
+  readonly to?: SessionMessage.ID | undefined
+  readonly scope?: "turn" | "session" | undefined
+  readonly files: ReadonlyArray<string>
+}
+export type SessionRestoreOutput = void
+export type SessionRestoreOperation<E = never> = (input: SessionRestoreInput) => Effect.Effect<SessionRestoreOutput, E>
 
 export type SessionInboxListInput = { readonly sessionID: Session.ID }
 export type SessionInboxListOutput = ReadonlyArray<SessionInbox.Info>
@@ -434,6 +446,7 @@ export interface SessionApi<E = never> {
   }
   readonly context: SessionContextOperation<E>
   readonly diff: SessionDiffOperation<E>
+  readonly restore: SessionRestoreOperation<E>
   readonly inbox: {
     readonly list: SessionInboxListOperation<E>
     readonly cancel: SessionInboxCancelOperation<E>

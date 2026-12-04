@@ -15,6 +15,7 @@ import {
   type SessionScreen,
 } from "@opencode/plugin/gui"
 import type { OpenApp } from "./apps"
+import { resolveOpenInAppPath } from "./path"
 import { useShared } from "./context"
 
 const MAC_OPEN_APPS = [
@@ -177,6 +178,41 @@ export function OpenInAppMenuItem(props: { session: MountedSession }) {
         {ctx.t("open.ariaLabel", { app: state.current().label })}
       </Menu.Item>
     </Show>
+  )
+}
+
+/**
+ * One file of the workspace in the user's editor: the caller draws the control and gets what it needs to open the file
+ * in the app picked last. The file manager shows the file in its folder instead of opening it.
+ */
+export function OpenInAppFile(props: {
+  session: MountedSession
+  screen: SessionScreen
+  path: string
+  children: (action: { canOpen: boolean; label: string; open: () => void }) => JSX.Element
+}) {
+  const state = useOpenInApp({
+    get session() {
+      return props.session
+    },
+    path: () => resolveOpenInAppPath(props.screen.file.root, props.path),
+  })
+
+  return (
+    <>
+      {props.children({
+        get canOpen() {
+          return state.canOpen()
+        },
+        get label() {
+          return state.current().label
+        },
+        open: () => {
+          if (state.opening()) return
+          state.openPath(state.current().id, undefined, state.current().id === "finder")
+        },
+      })}
+    </>
   )
 }
 

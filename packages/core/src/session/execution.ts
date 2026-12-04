@@ -1,6 +1,7 @@
 export * as SessionExecution from "./execution.js"
 
-import { Cause, Context, Effect, Exit, Layer } from "effect"
+import { Cause, Context, Effect, Exit, Layer, Option } from "effect"
+import { BusyError } from "./error.js"
 import { Bus } from "../bus.js"
 import { CodeModeJob } from "../codemode/job.js"
 import { Database } from "../database/database.js"
@@ -40,6 +41,15 @@ export interface Interface {
   ) => Effect.Effect<boolean>
   /** Resolves once this process owns no active execution for the Session. Returns immediately when idle and never starts work. */
   readonly awaitIdle: (sessionID: SessionSchema.ID) => Effect.Effect<void>
+  /**
+   * Runs `effect` while the Session is idle and keeps it idle until it ends: a wake that arrives meanwhile starts its
+   * execution afterwards. Fails with {@link BusyError} when the Session is running or held. Unset in layers that never run
+   * an agent, where the caller's own idle check is all there is.
+   */
+  readonly exclusive?: <A, E, R>(
+    sessionID: SessionSchema.ID,
+    effect: Effect.Effect<A, E, R>,
+  ) => Effect.Effect<A, E | BusyError, R>
 }
 
 /** Routes execution from a Session ID to its selected instance's runner. */
@@ -207,6 +217,15 @@ export const layer = Layer.effect(
       resume: coordinator.run,
       wake: coordinator.wake,
       awaitIdle: coordinator.awaitIdle,
+      exclusive: (sessionID, effect) =>
+        coordinator.exclusive(sessionID, effect).pipe(
+          Effect.flatMap(
+            Option.match({
+              onNone: () => Effect.fail(new BusyError({ sessionID })),
+              onSome: (value) => Effect.succeed(value),
+            }),
+          ),
+        ),
     })
   }),
 )

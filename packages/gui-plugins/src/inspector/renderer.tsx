@@ -4,7 +4,17 @@ import { Learn } from "@opencode/plugin-molly-learn/rpc"
 import { Sandbox } from "@opencode/plugin-molly-sandbox/rpc"
 import { Team } from "@opencode/plugin-team/rpc"
 import { Links } from "@opencode/schema/molly-links"
-import { Command, createKeyed, createLatest, Panel, Slot, Style, type MountedSession, type Plugin } from "@opencode/plugin/gui"
+import {
+  Command,
+  createKeyed,
+  createLatest,
+  Panel,
+  Slot,
+  Style,
+  type MountedSession,
+  type Plugin,
+  type SessionScreen,
+} from "@opencode/plugin/gui"
 import { Changes } from "@opencode/plugin/gui/review"
 import type { ApprovalDecision, ApprovalRequest } from "@opencode/ui/approval-card"
 import styles from "./inspector.css?inline"
@@ -151,7 +161,11 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
   }
 
   // A component of its own, so the reads below have a stable owner for as long as the panel shows the session.
-  const Live = (props: { session: MountedSession }) => {
+  const Live = (props: { session: MountedSession; screen: SessionScreen }) => {
+    // The Changes section lists what the review loaded. The review loads only for a view that asks, and a side region
+    // restored open asks of nobody, so the inspector asks for as long as it is shown.
+    createKeyed(review, (changes) => onCleanup(changes.watch(props.screen, "tree")))
+
     const team = useTeam(() => props.session)
     const learn = useLearn(() => props.session)
     const repos = useRepos(() => props.session)
@@ -282,7 +296,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
         closable: false,
       },
     ],
-    render: (props) => <Live session={props.session} />,
+    render: (props) => <Live session={props.session} screen={props.screen} />,
   }
 
   ctx.add(Panel, () => {

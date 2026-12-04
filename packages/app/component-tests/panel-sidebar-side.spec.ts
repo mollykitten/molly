@@ -24,10 +24,8 @@ const pick = async (page: Page, side: "Left" | "Right", checked: "Left" | "Right
   await expect(page.getByRole("menuitemradio")).toHaveCount(0)
 }
 
-for (const { name, id } of [
-  { name: "Review", id: "plugins-review--changes-and-comments" },
-  { name: "Open file", id: "plugins-files--source" },
-]) {
+// The Changes tab is molly's own view (a list of files beside stacked diffs), so only the file browser keeps the tree.
+for (const { name, id } of [{ name: "Open file", id: "plugins-files--source" }]) {
   test(`${name}: the Sidebar position submenu moves the file tree right and back`, async ({ mount, page }) => {
     const component = await mount(id)
     const panel = component.locator('[data-component="session-review-v2"]')
@@ -74,7 +72,7 @@ const pickWithKeyboard = async (page: Page, side: "Left" | "Right") => {
 }
 
 test("Shift+F10 on the toggle opens the position menu and returns focus", async ({ mount, page }) => {
-  const component = await mount("plugins-review--changes-and-comments")
+  const component = await mount("plugins-files--source")
   const panel = component.locator('[data-component="session-review-v2"]')
   const toggle = panel.getByRole("button", { name: "Toggle file tree" })
 
@@ -88,16 +86,4 @@ test("Shift+F10 on the toggle opens the position menu and returns focus", async 
   await pickWithKeyboard(page, "Right")
   await expect(panel).toHaveAttribute("data-sidebar-side", "end")
   await expect(toggle).toBeFocused()
-})
-
-test("the file tree filter keeps the system context menu", async ({ mount, page }) => {
-  const component = await mount("plugins-review--changes-and-comments")
-  const filter = component.getByRole("searchbox", { name: "Filter files" })
-
-  await filter.click({ button: "right" })
-  await expect(page.getByRole("menuitem", { name: "Sidebar position" })).toHaveCount(0)
-
-  await filter.focus()
-  await page.keyboard.press("Shift+F10")
-  await expect(page.getByRole("menuitem", { name: "Sidebar position" })).toHaveCount(0)
 })

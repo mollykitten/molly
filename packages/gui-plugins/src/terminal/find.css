@@ -1,0 +1,81 @@
+/* The terminal's search bar, in the Quiet look; the shell's tokens come from `.q-root`, with the plain colors as a fallback. */
+
+[data-component="terminal-find"] {
+  position: absolute;
+  top: 10px;
+  right: 14px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 4px 4px 10px;
+  border: 1px solid var(--line, #3a3630);
+  border-radius: 12px;
+  background: var(--panel, #1e1c19);
+  color: var(--text, #eee9e2);
+  font-size: 13px;
+  line-height: 1.4;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+
+[data-component="terminal-find"] .tf-input {
+  width: 160px;
+  min-width: 0;
+  height: 28px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  outline: none;
+}
+
+[data-component="terminal-find"] .tf-input::placeholder {
+  color: var(--ph, #958e83);
+}
+
+[data-component="terminal-find"] .tf-status {
+  min-width: 52px;
+  padding: 0 4px;
+  color: var(--muted, #a8a196);
+  font-size: 12px;
+  text-align: end;
+  white-space: nowrap;
+}
+
+[data-component="terminal-find"] .tf-button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted, #a8a196);
+  cursor: pointer;
+  transition:
+    background-color 120ms ease-out,
+    transform 100ms ease-out;
+}
+
+[data-component="terminal-find"] .tf-button:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+[data-component="terminal-find"] .tf-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-component="terminal-find"] .tf-button:hover:not(:disabled) {
+    background: var(--sel, #22201c);
+    color: var(--text, #eee9e2);
+  }
+}
+
+[data-component="terminal-find"] .tf-button:focus-visible,
+[data-component="terminal-find"] .tf-input:focus-visible {
+  outline: 2px solid var(--text, #eee9e2);
+  outline-offset: 1px;
+}
