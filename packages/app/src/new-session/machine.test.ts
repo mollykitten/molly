@@ -136,6 +136,7 @@ test("a new worktree creates the Session in the created directory", () => {
     {
       type: "worktree.create",
       attempt: 1,
+      sessionID,
       projectDirectory: "/repo",
       branch: "dev",
       newBranch: undefined,
@@ -153,6 +154,7 @@ test("a new worktree carries the branch it starts", () => {
     {
       type: "worktree.create",
       attempt: 1,
+      sessionID,
       projectDirectory: "/repo",
       branch: "dev",
       newBranch: { name: "fix-vpn", auto: true },
@@ -357,5 +359,28 @@ test("the view names worktree creation, shows MCP preparation only during those 
     { status: "session.new.starting", preparingMcp: false, directory: "/repo" },
     { status: "session.new.starting", preparingMcp: false, directory: "/wt" },
     { status: "session.new.starting", preparingMcp: false, directory: undefined },
+  ])
+})
+
+test("an environment goes through the worktree phase and carries what the server call needs", () => {
+  const environment = {
+    environmentID: "env-1",
+    target: { cwd: "/dev/sota", additionalFolders: ["/dev/core"], folderSettings: {} },
+    settings: { worktree: false },
+    prefix: "molly",
+    task: "Fix it",
+  }
+  const result = replay([start({ type: "environment", environment }), { type: "worktree.created", attempt: 1, directory: "/dev/sota" }])
+
+  expect(result.effects).toEqual([
+    {
+      type: "worktree.create",
+      attempt: 1,
+      sessionID,
+      projectDirectory: "/dev/sota",
+      environment,
+      timeoutMs: NEW_SESSION_WORKTREE_TIMEOUT_MS,
+    },
+    { type: "session.create", attempt: 1, sessionID, directory: "/dev/sota", timeoutMs: NEW_SESSION_CREATE_TIMEOUT_MS },
   ])
 })

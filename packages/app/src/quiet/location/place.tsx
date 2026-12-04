@@ -1,6 +1,6 @@
 import { createEffect, createSignal, For, on, onCleanup, Show } from "solid-js"
 import { Portal } from "solid-js/web"
-import type { QuietLocationModel, QuietPlaceModel } from "./model"
+import type { QuietEnvironmentsModel, QuietLocationModel, QuietPlaceModel } from "./model"
 import { BranchIcon } from "./icons"
 import "./location.css"
 
@@ -93,7 +93,10 @@ function QuietPlace(props: { place: QuietPlaceModel }) {
         aria-haspopup="dialog"
         aria-expanded={open()}
         aria-label={props.place.copy.trigger}
-        onClick={() => (open() ? close(false) : setOpen(true))}
+        onClick={() => {
+          if (!open()) props.place.environments?.onOpen?.()
+          open() ? close(false) : setOpen(true)
+        }}
       >
         <BranchIcon size={13} />
         <span class="q-ellipsis">{props.place.label}</span>
@@ -115,6 +118,10 @@ function QuietPlace(props: { place: QuietPlaceModel }) {
             onKeyDown={keydown}
             onFocusOut={focusout}
           >
+            <Show when={props.place.environments}>
+              {(environments) => <Environments place={props.place} environments={environments()} close={() => close()} />}
+            </Show>
+            <Show when={props.place.mode !== "environment" && props.place.runIn}>
             <h2>{props.place.copy.title}</h2>
             <div role="radiogroup" aria-label={props.place.copy.title} class="q-loc-options">
               <Option
@@ -171,10 +178,151 @@ function QuietPlace(props: { place: QuietPlaceModel }) {
                 </div>
               </Show>
             </div>
+            </Show>
           </div>
         </Portal>
       </Show>
     </div>
+  )
+}
+
+/** The saved environments, what the chosen one brings, and what to do with the current setup. */
+function Environments(props: { place: QuietPlaceModel; environments: QuietEnvironmentsModel; close: () => void }) {
+  const [naming, setNaming] = createSignal(false)
+  const [name, setName] = createSignal("")
+
+  const save = () => {
+    if (props.environments.save.busy || name().trim() === "") return
+    props.environments.save.onSave(name())
+  }
+
+  return (
+    <section class="q-loc-env" data-quiet="env-section">
+      <h2>{props.environments.title}</h2>
+      <div role="radiogroup" aria-label={props.environments.title} class="q-loc-options">
+        <For each={props.environments.rows}>
+          {(row) => (
+            <button
+              type="button"
+              class="q-loc-option"
+              role="radio"
+              aria-checked={row.selected}
+              data-quiet="env-row"
+              data-env={row.id}
+              onClick={() => {
+                props.environments.onSelect(row.id)
+                // Local goes on to its own choices below; a saved environment is the whole choice.
+                if (row.id !== "local") props.close()
+              }}
+            >
+              <span class="q-loc-dot" aria-hidden="true" />
+              <span class="q-ellipsis">{row.name}</span>
+              <span class="q-muted q-ellipsis q-loc-hint">{row.hint}</span>
+            </button>
+          )}
+        </For>
+      </div>
+      <Show when={props.environments.summary}>
+        <p class="q-loc-note q-mono" data-quiet="env-summary">
+          {props.environments.summary}
+        </p>
+      </Show>
+      <Show when={props.environments.hasWorktree}>
+        <div class="q-loc-sub">
+          <BranchField place={props.place} onDone={props.close} />
+        </div>
+      </Show>
+      <Show
+        when={naming()}
+        fallback={
+          <div class="q-loc-links">
+            <button
+              type="button"
+              class="q-loc-link"
+              data-quiet="env-save"
+              onClick={() => {
+                setName(props.environments.save.suggested)
+                setNaming(true)
+              }}
+            >
+              {props.environments.save.label}
+            </button>
+            <button type="button" class="q-loc-link" data-quiet="env-manage" onClick={() => props.environments.manage.onSelect()}>
+              {props.environments.manage.label}
+            </button>
+          </div>
+        }
+      >
+        <div class="q-loc-sub" data-quiet="env-save-form">
+          <label class="q-loc-field">
+            <span>{props.environments.save.namePlaceholder}</span>
+            <input
+              data-quiet="env-name"
+              type="text"
+              spellcheck={false}
+              autocomplete="off"
+              value={name()}
+              ref={(input) => queueMicrotask(() => input.select())}
+              aria-invalid={props.environments.save.error ? "true" : undefined}
+              onInput={(event) => setName(event.currentTarget.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault()
+                  save()
+                }
+              }}
+            />
+          </label>
+          <Show when={props.environments.save.error}>
+            <p class="q-loc-problem" role="alert" data-quiet="env-save-error">
+              {props.environments.save.error}
+            </p>
+          </Show>
+          <div class="q-loc-links">
+            <button type="button" class="q-loc-link" data-quiet="env-save-confirm" disabled={props.environments.save.busy || name().trim() === ""} onClick={save}>
+              {props.environments.save.confirm}
+            </button>
+            <button type="button" class="q-loc-link" disabled={props.environments.save.busy} onClick={() => setNaming(false)}>
+              {props.environments.save.cancel}
+            </button>
+          </div>
+        </div>
+      </Show>
+    </section>
+  )
+}
+
+/** The branch name typed for a worktree; empty means it comes from the task. */
+function BranchField(props: { place: QuietPlaceModel; onDone: () => void }) {
+  return (
+    <>
+      <label class="q-loc-field">
+        <span>{props.place.copy.branchLabel}</span>
+        <input
+          class="q-mono"
+          data-quiet="place-branch"
+          type="text"
+          spellcheck={false}
+          autocomplete="off"
+          autocapitalize="off"
+          placeholder={props.place.copy.branchPlaceholder}
+          value={props.place.newBranch}
+          aria-invalid={props.place.copy.problem ? "true" : undefined}
+          onInput={(event) => props.place.onNewBranch(event.currentTarget.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !props.place.copy.problem) {
+              event.preventDefault()
+              props.onDone()
+            }
+          }}
+        />
+      </label>
+      <Show when={props.place.copy.problem}>
+        <p class="q-loc-problem" role="alert">
+          {props.place.copy.problem}
+        </p>
+      </Show>
+    </>
   )
 }
 

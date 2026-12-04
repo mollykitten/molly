@@ -2363,6 +2363,18 @@ export const dict = {
   "quiet.worktree.kept.detached": "{{name}} is not on a branch (a detached HEAD). Removing it could lose commits.",
   "quiet.worktree.kept.branch": "{{name}} is no longer on the branch {{branch}} it was made on.",
   "quiet.worktree.kept.unchecked": "{{name}} could not be checked, so it is left alone.",
+  // environments picker (molly)
+  "quiet.env.title": "Environment",
+  "quiet.env.local": "Local",
+  "quiet.env.hint.worktree": "Worktree",
+  "quiet.env.hint.local": "Local",
+  "quiet.env.folders.one": "+{{count}} folder",
+  "quiet.env.folders.many": "+{{count}} folders",
+  "quiet.env.save": "Save current as environment\u2026",
+  "quiet.env.save.name": "Name",
+  "quiet.env.save.confirm": "Save",
+  "quiet.env.save.cancel": "Cancel",
+  "quiet.env.manage": "Manage environments\u2026",
   // notifications (molly)
   "notification.molly.finished.title": "Session finished",
   "notification.molly.approval.title": "Needs your approval",

@@ -20,6 +20,8 @@ type NewSessionViewProps = {
   /** The branch name typed for a new worktree; empty means "from the task". */
   newBranch: () => string
   setNewBranch: (name: string) => void
+  /** The saved environments (the picker); absent in a lab without a server. `manage` is added here. */
+  environment?: Omit<NonNullable<Parameters<typeof quietLocationModel>[0]["environment"]>, "manage">
   project: PromptProjectController
   workspace: NewSessionWorkspaceController
   location: ReturnType<typeof useNewSessionLocationDialog>
@@ -46,6 +48,11 @@ export function NewSessionView(props: NewSessionViewProps) {
                 t: (key, params) => language.t(key as Parameters<typeof language.t>[0], params),
                 onProjects: () => props.location({ project: undefined }),
                 worktrees: () => !!project().id && project().vcs === "git",
+                environment: props.environment && {
+                  ...props.environment,
+                  // SAFETY: "environments" is the key of the page the Environments settings add.
+                  manage: () => settings.open("environments" as Parameters<typeof settings.open>[0]),
+                },
                 onDone: props.composer.restoreFocus,
               })}
             />

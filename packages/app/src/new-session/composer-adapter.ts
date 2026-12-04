@@ -1,3 +1,5 @@
+import { MollyEnvironments } from "@opencode/schema/molly-environments"
+import { startInEnvironment } from "@/quiet/environments/deps"
 import { Predicate } from "effect"
 import { base64Encode } from "@opencode/util/encode"
 import { Session } from "@opencode/schema/session"
@@ -84,6 +86,8 @@ export function createNewSessionComposerAdapter(props: {
   branch: () => string | undefined
   /** The name the user typed for the new worktree's branch; without one it comes from the task. */
   newBranch?: () => string | undefined
+  /** The saved environment the draft starts in, when one is chosen; absent means Local (the choices above). */
+  environment?: () => { environment: MollyEnvironments.Environment; prefix: string } | undefined
   submitted: () => void
   mcp: DraftMcpControls
   start: NewSessionStartStore
@@ -111,18 +115,30 @@ export function createNewSessionComposerAdapter(props: {
       const worktree = props.worktree()
       const directory = worktree === "main" ? projectDirectory : worktree
       const sessionID = Session.ID.create()
+      const chosen = props.environment?.()
       const settled = Promise.withResolvers<Started>()
 
       const accepted = props.start.start(
         {
           type: "start",
           sessionID,
-          workspace:
-            worktree === "create"
+          workspace: chosen
+            ? {
+                type: "environment",
+                environment: {
+                  environmentID: chosen.environment.id,
+                  target: chosen.environment.target,
+                  settings: chosen.environment.settings,
+                  prefix: chosen.prefix,
+                  typed: props.newBranch?.(),
+                  task: message.text,
+                },
+              }
+            : worktree === "create"
               ? { type: "new", projectDirectory, branch: props.branch(), newBranch: newBranchOf(props.newBranch?.(), message.text) }
               : { type: "existing", directory },
           mcp: props.mcp.capture(),
-          toggling: worktree !== "create" && props.mcp.toggling(directory),
+          toggling: !chosen && worktree !== "create" && props.mcp.toggling(directory),
         },
         (attempt) => {
           const pending = tabs.prepareSession(
@@ -168,6 +184,24 @@ export function createNewSessionComposerAdapter(props: {
             // worktree it creates after the attempt ended stays, and shows up in the worktree list.
             if (effect.type === "worktree.create") {
               if (ended.signal.aborted) return
+
+              if (effect.environment) {
+                const started = effect.environment
+                props.start.dispatch(
+                  await startInEnvironment({ api: serverSDK.api, data, sessionID: effect.sessionID, start: started }).then(
+                    (done) => {
+                      // Not in the way of the start: the order of the picker follows what was used last.
+                      void serverSDK.api.rpc(MollyEnvironments.Definition).touch({ id: started.environmentID }).catch(() => undefined)
+
+                      return { type: "worktree.created", attempt, directory: done.directory } as const
+                    },
+                    (error) => ({ type: "worktree.failed", attempt, message: errorMessage(language, error) }) as const,
+                  ),
+                )
+
+                return
+              }
+
               props.start.dispatch(
                 await createWorktreeOn({
                   api: serverSDK.api,

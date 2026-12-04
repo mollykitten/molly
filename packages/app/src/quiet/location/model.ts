@@ -2,7 +2,7 @@
 // popover. The component takes this and nothing else; `adapter.ts` builds it from the new-session workspace
 // controller and `fixture.ts` seeds the Lab.
 
-export type QuietPlaceMode = "folder" | "new" | "existing"
+export type QuietPlaceMode = "folder" | "new" | "existing" | "environment"
 
 export type QuietPlaceCopy = {
   /** "Run in" */
@@ -29,6 +29,33 @@ export type QuietPlaceCopy = {
   trigger: string
 }
 
+/** The environment picker inside the place popover: saved environments, and what to do with the current setup. */
+export type QuietEnvironmentsModel = {
+  /** "Environment" */
+  title: string
+  /** Local first, then the saved ones, the last one used first. */
+  rows: readonly { id: string; name: string; hint: string; selected: boolean }[]
+  onSelect: (id: string) => void
+  /** What the chosen environment brings, in a line ("sota-client, kittencore, sing-box"); absent for Local. */
+  summary?: string
+  /** The chosen environment makes worktrees, so the branch name can be typed. */
+  hasWorktree: boolean
+  save: {
+    label: string
+    namePlaceholder: string
+    /** Offered as the name when the field opens. */
+    suggested: string
+    confirm: string
+    cancel: string
+    busy: boolean
+    error?: string
+    onSave: (name: string) => void
+  }
+  manage: { label: string; onSelect: () => void }
+  /** The popover opened: the host reads the list again. */
+  onOpen?: () => void
+}
+
 export type QuietPlaceModel = {
   /** What the trigger shows: "Current folder", "New worktree", or the worktree's name. */
   label: string
@@ -43,6 +70,10 @@ export type QuietPlaceModel = {
   /** The base of a new worktree; absent means the current branch. */
   base?: string
   existing: readonly { id: string; name: string; selected: boolean }[]
+  /** Whether the "Run in" choices apply: a git project. Without it only the environments are offered. */
+  runIn: boolean
+  /** Absent where there is nothing to pick from (no server answer yet). */
+  environments?: QuietEnvironmentsModel
   onFolder: () => void
   onNew: () => void
   onExisting: (id: string) => void
