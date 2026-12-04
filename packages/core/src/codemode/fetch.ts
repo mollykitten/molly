@@ -6,6 +6,7 @@ import { Effect, Option } from "effect"
 import { Location } from "../location.js"
 import { Permission } from "../permission.js"
 import { CodeModeApi } from "./api.js"
+import { CodeModeApiPolicy } from "./api-policy.js"
 import { CodeModeBun } from "./bun.js"
 import { CodeModeExecution } from "./execution.js"
 
@@ -106,9 +107,14 @@ const fetchOpencode = (url: string, init: Init) =>
   Effect.gen(function* () {
     const execution = yield* CodeModeExecution.Service
     const permission = yield* Permission.Service
-    const path = yield* CodeModeApi.path(url, execution.sessionID)
+    const requested = yield* CodeModeApi.path(url, execution.sessionID)
     const api = Option.getOrElse(yield* Effect.serviceOption(CodeModeApi.Service), () => CodeModeApi.unavailable)
     const method = (init.method ?? "GET").toUpperCase()
+    // molly: an explicit list, checked before any permission request so that an auto-allow cannot answer for it. What
+    // is checked is the normalized path, and that is the path that is sent. See codemode/api-policy.ts.
+    const verdict = CodeModeApiPolicy.authorize({ method, target: requested, sessionID: execution.sessionID })
+    if (!verdict.allowed) return yield* Effect.fail(new Error(verdict.reason))
+    const path = verdict.path
     const source = { type: "tool" as const, messageID: execution.messageID, id: execution.id }
     // The call is checked as the `opencode api` command that would make it, so shell rules for that command cover it
     // too, and saving approval saves what the shell tool saves for it.
@@ -127,7 +133,9 @@ const fetchOpencode = (url: string, init: Init) =>
           Effect.fail(new Error(`The user rejected fetching ${url}: ${error.feedback}`)),
         ),
       )
-    const headers = new Headers(init.headers)
+    // molly: only the headers the policy names; a script does not steer the router with the rest.
+    const headers = new Headers()
+    for (const [name, value] of new Headers(init.headers)) if (CodeModeApiPolicy.ALLOWED_HEADERS.has(name.toLowerCase())) headers.set(name, value)
     // Without a directory the server would answer for its own default Location, not the session's.
     const location = yield* Effect.serviceOption(Location.Service)
     if (Option.isSome(location) && !headers.has("x-opencode-directory") && !path.includes("location[directory]="))
