@@ -103,12 +103,15 @@ export function inside(resources: readonly string[], folders: readonly string[])
 }
 
 /**
- * Whether a shell request (a command line, or the `opencode api <method> <path>` a Code Mode fetch asks as) would reach the
- * RPC of this plugin: `save`, `import`, `bind` and the rest change which folders a session may write to, so they are the
- * user's (the window's) and never an agent's. Like `reachesCommandApi` in the links plugin, it reads the text with quoting,
- * `%xx` escapes and a trailing slash undone and looks for the endpoint's path (any host, any flags), or the operation name
- * `rpc.call` next to the plugin's id beside the `opencode` command. It cannot see through a program that builds the path at run
- * time; what stops that is the sandbox's own boundary around the server.
+ * Whether a shell request (a command line, or the `opencode api <method> <path>` a Code Mode fetch asks as) looks like it
+ * would reach the RPC of this plugin. **This is a text heuristic, not a boundary**: it reads the text with quoting, `%xx`
+ * escapes and a trailing slash undone and looks for the endpoint's path (any host, any flags), or the operation name
+ * `rpc.call` next to the plugin's id beside the `opencode` command, and it cannot see through a program that builds the path
+ * at run time. It only turns a plain attempt into a refusal with a reason. What actually keeps an agent from changing the
+ * folders it may write to is, in this plugin, that `bind` gives folders only to a session that does not exist yet and a
+ * binding is written once, and that no closed place (system folders, `~/Library`, `~/.ssh`, ...) can be listed at all; and,
+ * for the server's API as a whole, the boundary of the API-boundary work (a secret the agent cannot read, no route to the
+ * port), which this branch's merge waits for.
  */
 export function reachesApi(resource: string): boolean {
   const texts = [resource]

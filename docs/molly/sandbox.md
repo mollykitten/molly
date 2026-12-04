@@ -81,9 +81,15 @@ records them in `$MOLLY_HOME/sandbox/sessions/<sessionID>.json` (`session-folder
 session of each command and adds the folders, and the git directories of their repositories, to the writable set, with the
 same denials as around the worktree (git `config` and `hooks`, `.opencode`, `opencode.json`, any nested `.git`) and the
 same delete rules. A folder is dropped when it is not an absolute path to an existing directory, is the filesystem root, the
-home directory or a parent of it, or is, contains or sits inside `$MOLLY_HOME`. The file is never read from session
-metadata, and `$MOLLY_HOME/sandbox` is write-protected from inside, so a command cannot widen its own reach. A session with no
-file has exactly the reach it had before.
+home directory or a parent of it, is, contains or sits inside `$MOLLY_HOME` or the server's own data, sits in a system folder
+(`/System`, `/usr`, `/Library`, `/Applications`, `/Volumes`, `/opt`, `/private` apart from its temporary folders, ...) or in a
+home-directory place that holds settings, credentials or launch agents (`~/Library`, `~/.ssh`, `~/.config`, `~/.local`, ...);
+the one thing allowed inside those is a worktree the server made (`protectedPlace` in `session-folders.ts`, the list is in
+`environments.md`). The file is never read from session metadata, is written once for a session that does not exist yet, is
+removed when the session is archived or deleted, and `$MOLLY_HOME/sandbox` is write-protected from inside, so a command cannot
+widen its own reach. A session with no file has exactly the reach it had before. The engine's `git rev-parse` for each extra
+folder is bounded (`git-dirs.ts`: a short time-out, a long memory of failures, no waiting for the others after one hangs); the
+call is still synchronous, since the profile is built in a synchronous hook.
 
 ## Modes
 

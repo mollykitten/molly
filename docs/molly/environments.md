@@ -61,8 +61,30 @@ API boundary work.
 
 The binding is `$MOLLY_HOME/sandbox/sessions/<sessionID>.json`, written by the server, in a directory the sandbox
 write-protects from inside. It is never read from the session's metadata, which the session API can change.
-`bind` accepts a folder only if it is one of the environment's own or a worktree of the same repository as one of them
-(git's `--git-common-dir` decides), so a session cannot be bound to a place the user did not list.
+
+- `bind` accepts a folder only if it is one of the environment's own or a worktree of the same repository as one of them
+  (git's `--git-common-dir` decides), so a session cannot be bound to a place the user did not list.
+- `bind` gives folders **only to a session that does not exist yet**: the window binds before it creates the session, and
+  the server asks the session store; a session that exists is refused, and so is any lookup that fails for another reason
+  than "no such session". A binding is written **once**: a file that exists (even an empty one) is never added to. An empty
+  list takes the binding away, the one thing a later call may do (an undo of a start; a retry of the same start can then
+  bind again). The id of the session being created is the only token: until the API boundary is closed, one that the
+  agent could fetch from the same API would be no secret either.
+- Archiving or deleting a session removes its binding (the server watches `session.archived` and `session.deleted`). A session
+  that is un-archived comes back without its extra folders and cannot be bound again; editing or deleting an environment does
+  not touch the sessions already running in it, which keep their folders until they are archived. The editor says so.
+
+**Places that are never an extra folder** (`protectedPlace` in the sandbox package, asked by the sandbox when it reads a
+binding and by the environments file when it validates one, so the two cannot differ): `/System`, `/usr`, `/bin`, `/sbin`,
+`/etc`, `/Library`, `/Applications`, `/Volumes`, `/opt` and `/private` (except the temporary folders `/private/tmp` and
+`/private/var/folders`, where `os.tmpdir()` lives); in the home directory `Library`, `.config`, `.local`, `.ssh`, `.gnupg`,
+`.aws`, `.docker`, `.kube`, `.azure`, `.claude`, `.zsh`, `.oh-my-zsh`, `.Trash`; `$MOLLY_HOME`; the server's own data, config,
+state and cache folders wherever XDG points them (under `opencode` and under `OPENCODE_DIR_NAME`). All of them are judged by
+real path and with everything inside them, ignoring letter case. One thing is let through inside the closed ones: a
+worktree the server made itself, `<data>/worktree/<project>/<name>` (which sits under `~/.local` by default). Shell startup
+files (`~/.zshrc`, ...) are files in the home directory, which is refused as a whole, so no folder can reach them. A folder
+on an external disk (`/Volumes/...`) cannot be an extra folder; the main folder is the session's own workspace and is not
+held to this list.
 
 ## Seeing and cleaning up
 
@@ -79,7 +101,8 @@ binding.
 Settings → Environments → Import from Claude reads (only when the button is pressed, only these two files)
 `~/Library/Application Support/Claude/ccd-session-presets.json` and `~/Library/Application Support/Claude-Home/ccd-session-presets.json`
 and lists the presets with checkboxes. `modelId` becomes `claude-agent/<modelId>` when that model is in the catalog, else
-empty; `effort` becomes `variant`. Nothing else of Claude's is read.
+empty; `effort` becomes `variant`. Nothing else of Claude's is read. Nothing is ticked when the list opens and each row shows
+its folders, because an imported environment's folders become writable for the agent.
 
 ## Not done
 
