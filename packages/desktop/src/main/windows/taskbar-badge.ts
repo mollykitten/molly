@@ -11,7 +11,7 @@ const shown = new WeakMap<TaskbarBadgeWindow, Badge>()
 
 const icons = new Map<string, NativeImage>()
 
-// macOS: one badge on the app's Dock icon, the sum of what the windows report.
+// macOS: one badge on the app's Dock icon, the largest of what the windows report (every window counts the same waiting sessions, so adding them up would double the number).
 const dock = createDockBadge<TaskbarBadgeWindow>((text) => app.dock?.setBadge(text))
 
 /** A window that closes takes its share of the Dock badge back. */
@@ -21,7 +21,7 @@ export function clearTaskbarBadge(win: TaskbarBadgeWindow) {
 
 /**
  * Shows `count` over the window's taskbar button on Windows (1 to 9, then "9+"), drawn for its display's scale; 0
- * clears it. On macOS the Dock icon shows the sum over all windows instead.
+ * clears it. On macOS the Dock icon shows the largest count over all windows instead.
  */
 export function setTaskbarBadge(win: TaskbarBadgeWindow | null | undefined, count: number, description: string) {
   if (process.platform === "darwin") {

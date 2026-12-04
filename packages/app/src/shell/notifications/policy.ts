@@ -33,13 +33,19 @@ const TITLES = {
 } as const satisfies Record<NotificationKind, string>
 
 /**
- * What a notification says: the status as the title and the session's name as the body, nothing else. Prompts, replies,
- * commands and paths never reach the notification center, and a session without a name gets a neutral line, not its id.
+ * What a notification says: the status as the title and the session's name as the body, nothing else. The name is a title
+ * the server made and it can echo the first prompt, so it can be switched off (`showNames`): the body is then a neutral
+ * line. Prompt text, replies, commands and paths never reach the notification center, and a session without a name gets a
+ * neutral line, not its id.
  */
 export function notificationContent(
   kind: NotificationKind,
   sessionTitle: string | undefined,
-  t: (key: (typeof TITLES)[NotificationKind] | "notification.molly.untitled") => string,
+  t: (key: (typeof TITLES)[NotificationKind] | "notification.molly.untitled" | "notification.molly.hidden") => string,
+  showNames = true,
 ) {
-  return { title: t(TITLES[kind]), description: sessionTitle?.trim() || t("notification.molly.untitled") }
+  return {
+    title: t(TITLES[kind]),
+    description: showNames ? sessionTitle?.trim() || t("notification.molly.untitled") : t("notification.molly.hidden"),
+  }
 }

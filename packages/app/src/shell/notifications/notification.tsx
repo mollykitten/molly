@@ -380,7 +380,7 @@ export function createServerNotificationState(input: {
       () => {
         if (!still()) return
         onShow?.()
-        const content = notificationContent(kind, nameOf(sessionID), language.t)
+        const content = notificationContent(kind, nameOf(sessionID), language.t, settings.notifications.showNames() !== false)
 
         return platform.notify(
           content.title,

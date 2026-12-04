@@ -1,4 +1,4 @@
-import { QuietWorktreeCleanup, removeWorktree, worktreeToOffer } from "@/quiet/location/cleanup"
+import { offerWorktrees } from "@/quiet/location/cleanup"
 import { createEffect, createMemo, createSignal, createUniqueId, on, onCleanup, type JSX } from "solid-js"
 import { createEventListener } from "@solid-primitives/event-listener"
 import { useCommand, type CommandOption } from "@/shell/commands/command"
@@ -391,16 +391,7 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
     notifySessionTabsRemoved({ server: server.key, directory: info.location.directory, sessionIDs: [info.id] })
 
     // molly: a session that ran in its own worktree offers to remove it; the tree is never removed unasked.
-    const leftover = await worktreeToOffer(serverSDK.api, info)
-
-    if (leftover)
-      dialog.show(() => (
-        <QuietWorktreeCleanup
-          name={leftover.name}
-          remove={(force) => removeWorktree(serverSDK.api, leftover, force)}
-          close={() => dialog.close()}
-        />
-      ))
+    await offerWorktrees(serverSDK.api, info, dialog)
   }
 
   const copyProjectID = async () => {

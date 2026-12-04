@@ -73,6 +73,15 @@ export function QuietNotificationsSection() {
           onChange: settings.notifications.setErrors,
         },
         {
+          quiet: "notifyNames",
+          title: t("quiet.settings.notifications.names.title"),
+          hint: t("quiet.settings.notifications.names.hint"),
+          get checked() {
+            return settings.notifications.showNames() !== false
+          },
+          onChange: settings.notifications.setShowNames,
+        },
+        {
           // One switch for the four per-kind sounds upstream kept apart; each keeps its own sound.
           quiet: "notifySound",
           title: t("quiet.settings.notifications.sound.title"),

@@ -230,6 +230,8 @@ const notificationsSchema = Persistence.struct({
   permissions: Schema.Boolean,
   questions: Schema.Boolean,
   errors: Schema.Boolean,
+  /** Whether a notification names the session. Absent in settings saved before it existed: then it does. */
+  showNames: Schema.optional(Schema.Boolean),
 })
 
 const soundsSchema = Persistence.struct({
@@ -374,7 +376,7 @@ export const defaultSettings: Settings = {
   keybinds: {},
   permissions: { autoApprove: false, autoApproveProjects: {} },
   workspaces: { defaultDestination: "last-used", lastUsed: {} },
-  notifications: { agent: true, permissions: true, questions: true, errors: true },
+  notifications: { agent: true, permissions: true, questions: true, errors: true, showNames: true },
   sounds: {
     agentEnabled: false,
     agent: "staplebops-01",
@@ -762,6 +764,10 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
         errors: withFallback(() => store.notifications?.errors, defaultSettings.notifications.errors),
         setErrors(value: boolean) {
           setStore("notifications", "errors", value)
+        },
+        showNames: withFallback(() => store.notifications?.showNames, defaultSettings.notifications.showNames),
+        setShowNames(value: boolean) {
+          setStore("notifications", "showNames", value)
         },
       },
       sounds: {

@@ -47,7 +47,7 @@ const api = async (method, path, body) => {
 git(repo, "init", "-q", "-b", "main")
 git(repo, "config", "user.email", "smoke@example.com")
 git(repo, "config", "user.name", "Smoke")
-execFileSync("sh", ["-c", "echo hello > README.md"], { cwd: repo })
+execFileSync("sh", ["-c", "echo hello > README.md; echo .env > .gitignore"], { cwd: repo })
 git(repo, "add", ".")
 git(repo, "commit", "-q", "-m", "first")
 
@@ -73,7 +73,14 @@ expect(listed.some((item) => item.directory === tree && item.strategy), "the ser
 const make = async (title, directory) =>
   (await api("POST", "/api/session", { title, location: { directory } })).data ?? (await Promise.reject(new Error("no session")))
 const inMain = await make(MAIN, repo)
-const inTree = await make(TREE, tree)
+// The session records the worktree it made, as the app does when it starts one: only recorded worktrees are offered.
+const inTree = (
+  await api("POST", "/api/session", {
+    title: TREE,
+    location: { directory: tree },
+    metadata: { "molly.worktrees": [{ directory: tree, branch: "fix/vpn-timeout" }] },
+  })
+).data
 expect(inMain.location.directory === repo && inTree.location.directory === tree, "sessions are created where they were asked to run")
 
 // 4. The UI.
@@ -146,7 +153,24 @@ for (const scheme of ["dark", "light"]) {
   await page.keyboard.press("Escape")
 }
 
-// 5. Archiving offers the worktree, once per session; keeping removes nothing.
+// 5. A file git ignores (a .env) keeps the worktree: removing it would delete the file without a word.
+writeFileSync(join(tree, ".env"), "SECRET=1\n")
+await reload("dark")
+await openSession(TREE)
+await page.getByRole("textbox", { name: "Prompt" }).click()
+await page.keyboard.press("Meta+Shift+s")
+await page.locator('[data-quiet="worktree-kept"]').waitFor({ timeout: 20000 })
+const kept = await page.locator('[data-quiet="worktree-kept"]').innerText()
+expect(kept.includes(".env"), `a worktree holding a .env stays and the dialog names it (${kept.replace(/\s+/g, " ").trim()})`)
+expect((await page.locator('[data-quiet="worktree-remove"]').count()) === 0, "and offers no Remove button")
+await shot("archive-kept-ignored", "dark")
+await page.locator('[data-quiet="worktree-keep"]').click()
+await page.waitForTimeout(800)
+expect(existsSync(join(tree, ".env")), "the ignored file is still there")
+unlinkSync(join(tree, ".env"))
+await api("PATCH", `/api/session/${inTree.id}`, { archived: false })
+
+// Archiving offers the worktree, once per session; keeping removes nothing.
 await reload("dark")
 await openSession(TREE)
 await page.getByRole("textbox", { name: "Prompt" }).click()
@@ -174,10 +198,28 @@ await page.getByRole("textbox", { name: "Prompt" }).click()
 await page.keyboard.press("Meta+Shift+s")
 await page.locator('[data-quiet="worktree-remove"]').waitFor({ timeout: 20000 })
 await page.locator('[data-quiet="worktree-remove"]').click()
+// The moment the button turns into "discard", watch it: it must not be live yet, and the focus must already be on Keep.
+const moment = await page.evaluate(
+  () =>
+    new Promise((resolve) => {
+      const start = performance.now()
+      const tick = () => {
+        const button = document.querySelector('[data-quiet="worktree-remove"]')
+        if (button && /discard/i.test(button.textContent ?? ""))
+          return resolve({ disabled: button.disabled, onKeep: document.activeElement?.getAttribute("data-quiet") === "worktree-keep" })
+        if (performance.now() - start > 10000) return resolve(null)
+        requestAnimationFrame(tick)
+      }
+      tick()
+    }),
+)
+expect(moment?.disabled === true, "the red button is not live in the moment it starts to mean discard")
+expect(moment?.onKeep === true || (await page.evaluate(() => document.activeElement?.getAttribute("data-quiet") === "worktree-keep")), "focus moves to Keep, so Enter cannot reach the new meaning of the red button")
 await page.waitForTimeout(3000)
 expect(existsSync(tree) && existsSync(join(tree, "unsaved.txt")), "a worktree with uncommitted work is not removed by the first, unforced attempt")
 const dirtyLabel = await page.locator('[data-quiet="worktree-remove"]').innerText()
 expect(/discard/i.test(dirtyLabel), `the dialog asks again in other words (${dirtyLabel.trim()})`)
+expect(await page.locator('[data-quiet="worktree-remove"]').isEnabled(), "then it is")
 await shot("archive-dirty", "dark")
 await page.locator('[data-quiet="worktree-keep"]').click()
 await page.waitForTimeout(800)

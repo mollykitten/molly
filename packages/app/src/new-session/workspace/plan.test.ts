@@ -5,10 +5,14 @@ import {
   directoryLabel,
   directoryName,
   newBranchOf,
+  createdWorktrees,
+  insideDirectory,
   removableWorktree,
   sessionPlace,
   removalOutcome,
   uniqueName,
+  worktreeVerdict,
+  WORKTREES_KEY,
 } from "./plan"
 
 describe("branchFromTask", () => {
@@ -151,14 +155,76 @@ describe("removalOutcome", () => {
     expect(removalOutcome({ data: { message: "nope", forceRequired: true } })).toEqual({ type: "dirty", message: "nope" })
   })
 
-  test("git's own refusal means uncommitted work too", () => {
+  test("only forceRequired means uncommitted work: the wording of a message is not read", () => {
     const message = "fatal: '/x' contains modified or untracked files, use --force to delete it"
 
-    expect(removalOutcome(new Error(message))).toEqual({ type: "dirty", message })
+    expect(removalOutcome(new Error(message))).toEqual({ type: "failed", message })
   })
 
   test("anything else is a plain failure", () => {
     expect(removalOutcome(new Error("disk on fire"))).toEqual({ type: "failed", message: "disk on fire" })
     expect(removalOutcome({ data: { message: "bad" } })).toEqual({ type: "failed", message: "bad" })
+  })
+})
+
+describe("createdWorktrees", () => {
+  test("the worktrees a session recorded, with their branch", () => {
+    expect(createdWorktrees({ [WORKTREES_KEY]: [{ directory: "/wt/a", branch: "molly/a" }, { directory: "/wt/b" }] })).toEqual([
+      { directory: "/wt/a", branch: "molly/a" },
+      { directory: "/wt/b" },
+    ])
+  })
+
+  test("nothing for a session that recorded none, and nothing from a malformed record", () => {
+    expect(createdWorktrees(undefined)).toEqual([])
+    expect(createdWorktrees({})).toEqual([])
+    expect(createdWorktrees({ [WORKTREES_KEY]: "/wt/a" })).toEqual([])
+    expect(createdWorktrees({ [WORKTREES_KEY]: [null, 3, { directory: "" }, { directory: 4 }, { branch: "x" }] })).toEqual([])
+  })
+})
+
+describe("insideDirectory", () => {
+  test("the folder itself and what is inside it, not a lookalike or a parent", () => {
+    expect(insideDirectory("/wt/a", "/wt/a")).toBe(true)
+    expect(insideDirectory("/wt/a/", "/wt/a")).toBe(true)
+    expect(insideDirectory("/wt/a/packages/app", "/wt/a")).toBe(true)
+    expect(insideDirectory("/wt/a-old", "/wt/a")).toBe(false)
+    expect(insideDirectory("/wt", "/wt/a")).toBe(false)
+    expect(insideDirectory("C:\\wt\\a\\sub", "C:\\wt\\a")).toBe(true)
+  })
+
+  test("a live session in a folder inside the worktree keeps it from being offered", () => {
+    const worktrees = [{ directory: "/dev/app" }, { directory: "/wt/a", strategy: "git" }]
+
+    expect(removableWorktree({ directory: "/wt/a", root: "/dev/app", worktrees, others: ["/wt/a/packages/app"] })).toBe(false)
+    expect(removableWorktree({ directory: "/wt/a", root: "/dev/app", worktrees, others: ["/wt/a-old"] })).toBe(true)
+  })
+})
+
+describe("worktreeVerdict", () => {
+  const clean = { branch: "molly/a", ignored: [], ignoredCount: 0, unmerged: 0 }
+
+  test("a worktree on its own branch holding nothing git ignores and no lone commit may be removed", () => {
+    expect(worktreeVerdict(clean, "molly/a")).toEqual({ removable: true })
+    expect(worktreeVerdict(clean, undefined)).toEqual({ removable: true })
+  })
+
+  test("ignored files are why not, and the first few are named", () => {
+    expect(worktreeVerdict({ ...clean, ignored: [".env", "node_modules/a.js", "x.db", "y.db"], ignoredCount: 4 }, "molly/a")).toEqual({
+      removable: false,
+      reasons: [{ type: "ignored", names: [".env", "node_modules/a.js", "x.db"], count: 4 }],
+    })
+  })
+
+  test("a detached HEAD, or another branch than the one it was made on, is why not", () => {
+    expect(worktreeVerdict({ ...clean, branch: undefined }, "molly/a")).toEqual({ removable: false, reasons: [{ type: "branch", expected: "molly/a", actual: undefined }] })
+    expect(worktreeVerdict({ ...clean, branch: "other" }, "molly/a")).toEqual({ removable: false, reasons: [{ type: "branch", expected: "molly/a", actual: "other" }] })
+  })
+
+  test("a commit no branch has is why not, and every reason is given", () => {
+    expect(worktreeVerdict({ branch: undefined, ignored: [".env"], ignoredCount: 1, unmerged: 2 }, "molly/a")).toEqual({
+      removable: false,
+      reasons: [{ type: "branch", expected: "molly/a", actual: undefined }, { type: "ignored", names: [".env"], count: 1 }, { type: "unmerged", count: 2 }],
+    })
   })
 })

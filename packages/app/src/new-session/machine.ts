@@ -12,6 +12,9 @@ export const NEW_SESSION_MCP_TIMEOUT_MS = 2 * 60_000
 // Creating a Session is one small request. The prompt is sent only after it, so a create that lands later is empty.
 export const NEW_SESSION_CREATE_TIMEOUT_MS = 30_000
 
+/** A worktree this start made: where, and the branch it was made on. The session records them as the ones it may offer to remove. */
+export type CreatedWorktree = { readonly directory: string; readonly branch?: string }
+
 export type NewSessionWorkspace =
   // The main checkout or a worktree that already exists.
   | { readonly type: "existing"; readonly directory: string }
@@ -41,6 +44,7 @@ export type NewSessionStartState =
       readonly sessionID: Session.ID
       readonly directory: string
       readonly created: boolean
+      readonly worktrees?: readonly CreatedWorktree[]
       readonly mcp: McpStates
     }
   | {
@@ -49,6 +53,7 @@ export type NewSessionStartState =
       readonly sessionID: Session.ID
       readonly directory: string
       readonly created: boolean
+      readonly worktrees?: readonly CreatedWorktree[]
       readonly mcp: McpStates
     }
   // Keeps the directory for the pending tab, which stays mounted until the promotion settles.
@@ -66,7 +71,13 @@ export type NewSessionStartEvent =
       // An MCP toggle for the existing directory is still in flight.
       readonly toggling: boolean
     }
-  | { readonly type: "worktree.created"; readonly attempt: number; readonly directory: string }
+  | {
+      readonly type: "worktree.created"
+      readonly attempt: number
+      readonly directory: string
+      /** Every worktree the start made (an environment makes several); absent where nothing records them. */
+      readonly worktrees?: readonly CreatedWorktree[]
+    }
   | { readonly type: "worktree.failed"; readonly attempt: number; readonly message: string }
   // Without a message, the MCP controller already reported the failed toggle.
   | { readonly type: "mcp.prepared"; readonly attempt: number }
@@ -103,6 +114,7 @@ export type NewSessionStartEffect =
       readonly attempt: number
       readonly sessionID: Session.ID
       readonly directory: string
+      readonly worktrees?: readonly CreatedWorktree[]
       readonly timeoutMs: number
     }
   | {
@@ -163,7 +175,14 @@ export function transitionNewSessionStart(
 
   if (state.type === "worktree" && event.type === "worktree.created") {
     return prepare(
-      { attempt: state.attempt, sessionID: state.sessionID, directory: event.directory, created: true, mcp: state.mcp },
+      {
+        attempt: state.attempt,
+        sessionID: state.sessionID,
+        directory: event.directory,
+        created: true,
+        ...(event.worktrees ? { worktrees: event.worktrees } : {}),
+        mcp: state.mcp,
+      },
       false,
     )
   }
@@ -271,6 +290,7 @@ function create(target: Target): NewSessionStartTransition {
       attempt: target.attempt,
       sessionID: target.sessionID,
       directory: target.directory,
+      ...(target.worktrees ? { worktrees: target.worktrees } : {}),
       timeoutMs: NEW_SESSION_CREATE_TIMEOUT_MS,
     },
   ])

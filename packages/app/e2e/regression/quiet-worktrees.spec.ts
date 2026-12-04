@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test"
+import { expect, test, type Page } from "@playwright/test"
 import { expectSessionTitle } from "../utils/waits"
 import { sessionHref } from "../utils/app"
 import { mockWorkspace, newSessionPlace, newSessionWorktree, openDraft, openWorktreeDraft } from "../utils/workspace"
@@ -113,20 +113,33 @@ test("an existing worktree is listed by its folder and chosen from the popover",
 
 const wt = `${root}/wt/fix-vpn`
 
-const inWorktree = {
+// What `molly.worktrees.inspect` says about a clean worktree on its own branch.
+const cleanInspection = { branch: "fix/vpn", ignored: [], ignoredCount: 0, changed: [], changedCount: 0, unmerged: 0 }
+
+const recorded = { "molly.worktrees": [{ directory: wt, branch: "fix/vpn" }] }
+
+const inWorktree = (inspection: object = cleanInspection, metadata: object | undefined = recorded) => ({
   name: "Worktrees",
   directory: root,
   project: { sandboxes: [wt] },
   worktrees: [{ directory: root }, { directory: wt, strategy: "git" }],
   vcs: (directory: string) => ({ current: directory === wt ? "fix/vpn" : "main", default: "main" }),
+  rpc: ({ rpcID }: { rpcID: string }) => (rpcID === "molly.worktrees" ? inspection : undefined),
   sessions: [
-    { id: "ses_wt", title: "Fix the tunnel", directory: wt },
+    { id: "ses_wt", title: "Fix the tunnel", directory: wt, ...(metadata ? { metadata } : {}) },
     { id: "ses_main", title: "Main checkout work", directory: root },
   ],
+})
+
+const archive = async (page: Page, id: string, title: string) => {
+  await page.goto(sessionHref(id))
+  await expectSessionTitle(page, title)
+  await page.getByRole("textbox", { name: "Prompt", exact: true }).click()
+  await page.keyboard.press("ControlOrMeta+Shift+s")
 }
 
 test("a session in a worktree shows it in the top bar and the sidebar, one in the checkout does not", async ({ page }) => {
-  await mockWorkspace(page, inWorktree)
+  await mockWorkspace(page, inWorktree())
   await page.goto(sessionHref("ses_wt"))
   await expectSessionTitle(page, "Fix the tunnel")
 
@@ -135,14 +148,10 @@ test("a session in a worktree shows it in the top bar and the sidebar, one in th
   await expect(page.locator('[data-quiet="sessionPlace"]')).toHaveText("fix-vpn")
 })
 
-test("archiving a session offers to remove its worktree, and keeping it removes nothing", async ({ page }) => {
+test("archiving a session offers to remove the worktree it made, and keeping it removes nothing", async ({ page }) => {
   const removed: unknown[] = []
-  await mockWorkspace(page, { ...inWorktree, onWorktreeRemove: (input) => void removed.push(input) })
-  await page.goto(sessionHref("ses_wt"))
-  await expectSessionTitle(page, "Fix the tunnel")
-
-  await page.getByRole("textbox", { name: "Prompt", exact: true }).click()
-  await page.keyboard.press("ControlOrMeta+Shift+s")
+  await mockWorkspace(page, { ...inWorktree(), onWorktreeRemove: (input) => void removed.push(input) })
+  await archive(page, "ses_wt", "Fix the tunnel")
 
   await expect(page.getByText("Remove this session's worktree?")).toBeVisible()
   await page.locator('[data-quiet="worktree-keep"]').click()
@@ -152,26 +161,51 @@ test("archiving a session offers to remove its worktree, and keeping it removes 
 
 test("removing the worktree asks the server without force", async ({ page }) => {
   const removed: unknown[] = []
-  await mockWorkspace(page, { ...inWorktree, onWorktreeRemove: (input) => void removed.push(input) })
-  await page.goto(sessionHref("ses_wt"))
-  await expectSessionTitle(page, "Fix the tunnel")
-
-  await page.getByRole("textbox", { name: "Prompt", exact: true }).click()
-  await page.keyboard.press("ControlOrMeta+Shift+s")
+  await mockWorkspace(page, { ...inWorktree(), onWorktreeRemove: (input) => void removed.push(input) })
+  await archive(page, "ses_wt", "Fix the tunnel")
   await page.locator('[data-quiet="worktree-remove"]').click()
 
   await expect.poll(() => removed.length).toBe(1)
   expect(removed[0]).toMatchObject({ directory: wt, force: false })
 })
 
-test("a session in the main checkout is archived without an offer", async ({ page }) => {
-  await mockWorkspace(page, inWorktree)
-  await page.goto(sessionHref("ses_main"))
-  await expectSessionTitle(page, "Main checkout work")
+test("a worktree holding files git ignores stays, and the dialog says which", async ({ page }) => {
+  const removed: unknown[] = []
+  const found = { ...cleanInspection, ignored: [".env", "node_modules/a.js"], ignoredCount: 2 }
+  await mockWorkspace(page, { ...inWorktree(found), onWorktreeRemove: (input) => void removed.push(input) })
+  await archive(page, "ses_wt", "Fix the tunnel")
 
+  await expect(page.getByText("This session's worktree stays")).toBeVisible()
+  await expect(page.locator('[data-quiet="worktree-kept"]')).toContainText(".env, node_modules/a.js")
+  await expect(page.locator('[data-quiet="worktree-remove"]')).toHaveCount(0)
+  await page.locator('[data-quiet="worktree-keep"]').click()
+  expect(removed).toEqual([])
+})
+
+test("a worktree on a detached HEAD with a commit no branch has stays", async ({ page }) => {
+  const found = { ...cleanInspection, branch: undefined, unmerged: 1 }
+  await mockWorkspace(page, inWorktree(found))
+  await archive(page, "ses_wt", "Fix the tunnel")
+
+  await expect(page.getByText("This session's worktree stays")).toBeVisible()
+  await expect(page.locator('[data-quiet="worktree-kept"]')).toContainText("detached HEAD")
+  await expect(page.locator('[data-quiet="worktree-kept"]')).toContainText("1 commit")
+})
+
+test("a worktree the session did not make is never offered, even when the server lists it", async ({ page }) => {
+  await mockWorkspace(page, inWorktree(cleanInspection, undefined))
   const archived = page.waitForRequest((request) => request.method() === "PATCH")
-  await page.getByRole("textbox", { name: "Prompt", exact: true }).click()
-  await page.keyboard.press("ControlOrMeta+Shift+s")
+  await archive(page, "ses_wt", "Fix the tunnel")
+  await archived
+
+  await expect(page.locator('[data-quiet="worktree-remove"]')).toHaveCount(0)
+  await expect(page.getByText("This session's worktree stays")).toHaveCount(0)
+})
+
+test("a session in the main checkout is archived without an offer", async ({ page }) => {
+  await mockWorkspace(page, inWorktree())
+  const archived = page.waitForRequest((request) => request.method() === "PATCH")
+  await archive(page, "ses_main", "Main checkout work")
   await archived
 
   await expect(page.locator('[data-quiet="worktree-remove"]')).toHaveCount(0)

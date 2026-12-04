@@ -159,6 +159,8 @@ export interface MockServerConfig {
   createdSessionTitle?: string
   // Slash commands served by `/api/command`.
   commands?: unknown[] | ((directory: string) => unknown[])
+  // Answers `POST /api/rpc/:rpcID/:method` (a plugin's RPC) with the returned value. Without it only the goal's `get` is served.
+  rpc?: (call: { rpcID: string; method: string; input: unknown }) => unknown | Promise<unknown>
   // Records POST /api/session/:id/command (204). Without it, commands answer 501 MockUnsupported.
   onCommand?: (input: { sessionID: string; body: unknown }) => void
   fileList?: (path: string) => unknown[] | Promise<unknown[]>
@@ -1310,7 +1312,11 @@ function mockHandlers(
 
           return ctx.params.rpcID === "opencode.goal" && ctx.params.method === "get"
             ? Effect.succeed({ output: null })
-            : Effect.fail(
+            : config.rpc
+              ? Effect.promise(async () => ({
+                  output: await config.rpc?.({ rpcID: ctx.params.rpcID, method: ctx.params.method, input: (ctx.payload as { input?: unknown }).input }),
+                }))
+              : Effect.fail(
                 new MockUnsupported({
                   message: `The mock server has no ${ctx.params.rpcID}.${ctx.params.method} RPC`,
                 }),

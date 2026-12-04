@@ -39,6 +39,7 @@ import { usePlatform } from "@/runtime/platform/platform"
 import { sessionLabel, sessionTitle } from "@/session/title"
 import { showToast } from "@/shell/notifications/toast"
 import { archiveHomeSession } from "./archive"
+import { offerWorktrees } from "@/quiet/location/cleanup"
 import { homeSessionsQuery, lookupHomeSession, projectSessionDirectories, projectSessionsQuery } from "./queries"
 import {
   HOME_SESSIONS_STALE_MS,
@@ -417,7 +418,11 @@ export function createHomeSessionsController(home: HomeController) {
         void request
           .finally(() => void queryClient.invalidateQueries({ queryKey: ["home-sessions", target.conn], exact: true }))
           .then(
-            () => dispatch({ type: "delete.succeeded", attempt: effect.attempt, target: effect.target }),
+            () => {
+              dispatch({ type: "delete.succeeded", attempt: effect.attempt, target: effect.target })
+              // The session is gone from the live list: what it made may be offered for removal.
+              void offerWorktrees(target.ctx.sdk.api, props.session, dialog)
+            },
             (cause: unknown) => dispatch({ type: "delete.failed", attempt: effect.attempt, cause }),
           )
 
@@ -562,6 +567,7 @@ export function createHomeSessionsController(home: HomeController) {
           // TODO: Restore archiving when the V2 client exposes a session archive API.
           archive: async (_sessionID) => Promise.reject(new Error("Session archiving is unavailable")),
           remove() {},
+          archived: () => void offerWorktrees(ctx.sdk.api, session, dialog),
           onError: (cause) =>
             showToast({
               title: language.t("common.requestFailed"),

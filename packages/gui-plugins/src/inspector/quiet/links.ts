@@ -11,6 +11,9 @@ export type LinkCommand =
 /** The repo names the plugin accepts (a plain word); anything else is read as a path. */
 const PLAIN_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 
+/** Words `/unlink` and `/link` read as something other than a repo's name: `all` removes every link, the others are verbs. */
+const RESERVED: ReadonlySet<string> = new Set(["all", "status", "trust", "list"])
+
 const quoted = (value: string): string | undefined => (value.includes('"') ? undefined : `"${value}"`)
 
 /** `/link "<path>"` for a folder the user picked. */
@@ -34,7 +37,7 @@ export function unlinkCommand(repo: { readonly name: string; readonly path: stri
     if (text !== undefined) return { ok: true, name: "unlink", text }
   }
 
-  if (PLAIN_NAME.test(repo.name) && repo.name.toLowerCase() !== "all") return { ok: true, name: "unlink", text: `"${repo.name}"` }
+  if (PLAIN_NAME.test(repo.name) && !RESERVED.has(repo.name.toLowerCase())) return { ok: true, name: "unlink", text: `"${repo.name}"` }
 
   return { ok: false, error: repo.path.trim() === "" ? "empty" : "quote" }
 }

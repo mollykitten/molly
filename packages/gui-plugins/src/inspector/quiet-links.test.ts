@@ -35,6 +35,11 @@ describe("unlinkCommand", () => {
     expect(unlinkCommand({ name: "my repo", path: '/dev/"x"' })).toEqual({ ok: false, error: "quote" })
   })
 
+  test("a name that is a verb of the command (status, trust, list) is never sent as a name, like all", () => {
+    for (const name of ["status", "Trust", "LIST"])
+      expect(unlinkCommand({ name, path: '/dev/"x"' }), name).toEqual({ ok: false, error: "quote" })
+  })
+
   test("a row without a path and without a plain name cannot be removed from here", () => {
     expect(unlinkCommand({ name: "all", path: "" })).toEqual({ ok: false, error: "empty" })
     expect(unlinkCommand({ name: "client", path: "" })).toEqual({ ok: true, name: "unlink", text: '"client"' })

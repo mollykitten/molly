@@ -100,12 +100,38 @@ export function sessionPlace(input: { directory: string; root: string | undefine
   return directoryLabel(input.directory)
 }
 
-export type WorktreeKind = "root" | "worktree"
+/** The key of the session metadata that lists the worktrees the session was started in. */
+export const WORKTREES_KEY = "molly.worktrees"
+
+export type CreatedWorktree = { readonly directory: string; readonly branch?: string }
+
+/** The worktrees a session recorded when it was started (`metadata[WORKTREES_KEY]`); nothing for a session that did not make any. */
+export function createdWorktrees(metadata: unknown): CreatedWorktree[] {
+  const listed = typeof metadata === "object" && metadata !== null ? (metadata as Record<string, unknown>)[WORKTREES_KEY] : undefined
+
+  if (!Array.isArray(listed)) return []
+
+  return listed.flatMap((item): CreatedWorktree[] => {
+    if (typeof item !== "object" || item === null) return []
+    const { directory, branch } = item as { directory?: unknown; branch?: unknown }
+
+    return typeof directory === "string" && directory !== "" ? [{ directory, ...(typeof branch === "string" && branch !== "" ? { branch } : {}) }] : []
+  })
+}
+
+/** Whether `directory` is `parent` or inside it. */
+export function insideDirectory(directory: string, parent: string): boolean {
+  const normal = (value: string) => value.replace(/[\\/]+$/, "").replaceAll("\\", "/")
+  const child = normal(directory)
+  const root = normal(parent)
+
+  return child === root || child.startsWith(`${root}/`)
+}
 
 /**
  * Whether `directory` is a worktree molly may offer to remove: one the server manages (it has a strategy, which is what
- * `worktree.remove` needs), not the project's own checkout, and not the directory of another session that is still
- * live. Sessions of other projects never share a directory with it.
+ * `worktree.remove` needs), not the project's own checkout, and not used by another session that is still live (one in the
+ * folder or in a folder inside it). Sessions of other projects never share a directory with it.
  */
 export function removableWorktree(input: {
   directory: string
@@ -121,7 +147,47 @@ export function removableWorktree(input: {
 
   if (!managed) return false
 
-  return !input.others.some((directory) => sameDirectory(directory, input.directory))
+  return !input.others.some((directory) => insideDirectory(directory, input.directory))
+}
+
+/** What a linked worktree holds, from `molly.worktrees.inspect`. */
+export type Inspection = {
+  readonly branch?: string
+  readonly ignored: readonly string[]
+  readonly ignoredCount: number
+  readonly unmerged: number
+}
+
+export type Verdict =
+  | { readonly removable: true }
+  | {
+      readonly removable: false
+      /** Why, as parts the dialog words: the first few ignored files, and the count of commits only this worktree has. */
+      readonly reasons: readonly (
+        | { readonly type: "branch"; readonly expected?: string; readonly actual?: string }
+        | { readonly type: "ignored"; readonly names: readonly string[]; readonly count: number }
+        | { readonly type: "unmerged"; readonly count: number }
+      )[]
+    }
+
+/**
+ * Whether removing a worktree loses nothing git does not already refuse to remove. `git worktree remove` deletes the files
+ * git ignores (`.env`, `node_modules`, local databases) without a word and leaves commits only a detached HEAD points at to
+ * the garbage collector, so it is offered only when HEAD is the branch the worktree was made on, nothing in it is ignored
+ * and no commit exists only there. Modified and untracked files are not a reason: git refuses those, and the dialog asks
+ * about them on its own.
+ */
+export function worktreeVerdict(found: Inspection, expectedBranch: string | undefined): Verdict {
+  const reasons: Exclude<Verdict, { removable: true }>["reasons"][number][] = []
+
+  if (found.branch === undefined || (expectedBranch !== undefined && found.branch !== expectedBranch))
+    reasons.push({ type: "branch", expected: expectedBranch, actual: found.branch })
+
+  if (found.ignoredCount > 0) reasons.push({ type: "ignored", names: found.ignored.slice(0, 3), count: found.ignoredCount })
+
+  if (found.unmerged > 0) reasons.push({ type: "unmerged", count: found.unmerged })
+
+  return reasons.length === 0 ? { removable: true } : { removable: false, reasons }
 }
 
 /** What the confirmation says about a worktree's uncommitted work, from the removal's first, non-forced attempt. */
@@ -143,8 +209,5 @@ export function removalOutcome(error: unknown): RemovalOutcome {
 
   const forced = typeof data === "object" && data !== null && (data as { forceRequired?: unknown }).forceRequired === true
 
-  // `git worktree remove` without --force refuses a tree with changes or untracked files and says so.
-  const dirty = forced || /contains modified or untracked files|use --force to delete it|is dirty/i.test(message)
-
-  return dirty ? { type: "dirty", message } : { type: "failed", message }
+  return forced ? { type: "dirty", message } : { type: "failed", message }
 }

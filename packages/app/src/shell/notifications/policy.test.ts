@@ -38,6 +38,7 @@ describe("notificationContent", () => {
       "notification.molly.question.title": "Needs your answer",
       "notification.molly.failed.title": "Session failed",
       "notification.molly.untitled": "Untitled session",
+      "notification.molly.hidden": "A session",
     })[key] ?? key
 
   test("says the status and the session's name, and nothing else", () => {
@@ -48,6 +49,13 @@ describe("notificationContent", () => {
     expect(Object.keys(notificationContent("approval", "Fix the tunnel", t)).sort()).toEqual(["description", "title"])
     expect(notificationContent("question", "Fix the tunnel", t).title).toBe("Needs your answer")
     expect(notificationContent("failed", "Fix the tunnel", t).title).toBe("Session failed")
+  })
+
+  test("with names switched off the body is a neutral line, whatever the title says", () => {
+    expect(notificationContent("finished", "Add my API key sk-123 to the config", t, false)).toEqual({
+      title: "Session finished",
+      description: "A session",
+    })
   })
 
   test("a session without a name gets a neutral line, not an id", () => {
