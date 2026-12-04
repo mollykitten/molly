@@ -125,7 +125,7 @@
   position: fixed;
   z-index: 60;
   width: 380px;
-  max-height: min(70vh, 560px);
+  max-height: min(78vh, 660px);
   overflow-y: auto;
   display: flex;
   flex-direction: column;
