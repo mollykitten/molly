@@ -33,8 +33,12 @@ const project = { id: Project.ID.global, directory, canonical: directory }
 const emptyInstructions = () => Effect.succeed(Instructions.empty)
 
 /** What a real server's CodeModeApi returns; the sandbox must never reach it. */
+const reached: string[] = []
 const api = Layer.succeed(CodeModeApi.Service, {
-  fetch: () => Effect.succeed(new Response("api-ok")),
+  fetch: (request) => {
+    reached.push(`${request.method} ${new URL(request.url).pathname}`)
+    return Effect.succeed(new Response("api-ok"))
+  },
 })
 
 const makeLayer = (sandbox: boolean) =>
@@ -108,6 +112,40 @@ describe("SessionContext Code Mode API", () => {
   local.effect("reaches the server's API through opencode:// fetch on the local environment", () =>
     Effect.gen(function* () {
       expect(yield* run(localRef, 'return await (await fetch("opencode:///api/info")).text()')).toBe("api-ok")
+    }),
+  )
+
+  // molly: even with the flag on, a script reaches only the routes of codemode/api-policy.ts, and the router is never
+  // asked about the others.
+  local.effect("refuses the trust gates, MCP, terminals, restore and other sessions' changes before the API is asked", () =>
+    Effect.gen(function* () {
+      reached.length = 0
+      const routes = [
+        ["POST", "/api/rpc/molly.extensions/list"],
+        ["POST", "/api/rpc/molly.settings/set"],
+        ["POST", "/api/rpc/molly.links/trust"],
+        ["POST", "/api/session/current/command"],
+        ["PUT", "/api/experimental/mcp/x"],
+        ["POST", "/api/pty"],
+        ["POST", "/api/experimental/session/current/terminal"],
+        ["GET", "/api/experimental/persistent-pty/p1/snapshot"],
+        ["POST", "/api/session/current/restore"],
+        ["POST", "/api/session/ses_other/prompt"],
+        ["GET", "/api/session/x/%2e%2e/%2e%2e/rpc/molly.extensions/list"],
+      ]
+      const code = `const out = []
+        for (const [method, path] of ${JSON.stringify(routes)}) {
+          try { await fetch("opencode://" + path, { method }); out.push("REACHED " + method + " " + path) }
+          catch (error) { out.push("refused") }
+        }
+        return out.join("|")`
+      const result = yield* run(localRef, code)
+      expect(result).toBe(routes.map(() => "refused").join("|"))
+      expect(reached).toEqual([])
+      // And the routes it may use still work.
+      expect(yield* run(localRef, 'return await (await fetch("opencode:///api/session/current/diff")).text()')).toBe("api-ok")
+      expect(reached).toHaveLength(1)
+      expect(reached[0]).toMatch(/^GET \/api\/session\/ses_[^/]+\/diff$/)
     }),
   )
 

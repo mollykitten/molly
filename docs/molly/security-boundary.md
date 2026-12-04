@@ -35,9 +35,14 @@ Layer 1 does not help a process that can read the secret, or one that finds it s
 - **MCP servers** are not shell commands and used to run with no profile at all. On macOS they now start through `/usr/bin/sandbox-exec -p <profile>` with a minimal profile: everything allowed, except reading the harness's own state and connecting to the server's port. The user's `denyRead` list is not applied, because an MCP server may need its own tokens. `MOLLY_MCP_SANDBOX=0` in the **server's** environment turns the wrapper off for a server that cannot run under `sandbox-exec`; the credential stays out of its environment either way.
 - A Unix socket is not involved: the server listens on TCP only.
 
-## Code Mode: `opencode://` is off
+## Code Mode: `opencode://` is off, and a list when it is on
 
-Code Mode's `fetch("opencode:///api/...")` does not go over the network. It calls the router in the server's process and adds the server's own credential there. Neither layer can close that door, so the `opencode_api` flag is **off in every build** now (`packages/core/src/flag/resolve.ts`). Only `OPENCODE_FLAGS=opencode_api` in the server's own environment turns it on: not config (a project can carry it), not `all`, not `all_flags`, not the local and dev default. Code Mode can still run shell commands, and those go through the sandbox like any other.
+Code Mode's `fetch("opencode:///api/...")` does not go over the network. It calls the router in the server's process and adds the server's own credential there. Neither layer can close that door, so there are two things instead.
+
+1. The `opencode_api` flag is **off in every build** now (`packages/core/src/flag/resolve.ts`). Only `OPENCODE_FLAGS=opencode_api` in the server's own environment turns it on: not config (a project can carry it), not `all`, not `all_flags`, not the local and dev default.
+2. When it is on, a script reaches only the routes in **`packages/core/src/codemode/api-policy.ts`**: an explicit list, checked on the normalized path before any permission request (so an auto-allow cannot answer for it), closed by default, and what is checked is what is sent. Reads of sessions, models, providers, agents, projects, worktrees and VCS state; starting a session; and `prompt`, `interrupt`, `compact`, `fork` on the **calling** session only. Out: every RPC route (`molly.extensions`, `molly.settings`, `molly.links`, ...), the slash-command API, MCP management, terminals, PTYs and `persistent-pty`, `restore`, permission and form replies, automations, worktree and VCS changes, config, credentials, integrations, and any change to another session. Spellings that could be read two ways (`..`, `%2e`, `//`, `%2f`, `%25`, `\`, `;`) are refused outright. Only `accept`, `content-type` and `x-opencode-directory` headers pass. This is the one list: a session that needs to close or open a route for Code Mode changes `RULES` there and does not add another mechanism. Documented-but-refused routes (`POST /api/session/{id}/command`, automations, worktree writes, replies, `synthetic`, `model` and `agent`) are still in the generated opencode skill (`packages/core/script/generate-api-skill.ts`); the skill is shown only when the flag is on, and trimming it to this list is a follow-up. Handing work to **other** sessions through `prompt` is no longer possible from Code Mode; `agent()` is the way.
+
+Code Mode can still run shell commands, and those go through the sandbox like any other.
 
 ## What is closed, what is not
 
@@ -47,7 +52,7 @@ Code Mode's `fetch("opencode:///api/...")` does not go over the network. It call
 | `opencode api …` from the sandbox | `service*.json` unreadable, port refused | closed (fails with a refused connection) |
 | File tools reading the registration or the config | `credential-file` deny | closed |
 | MCP servers (stdio) on macOS | `sandbox-exec` profile, clean env | closed |
-| Code Mode `opencode://` fetch | flag off by default | closed unless the user turns the flag on |
+| Code Mode `opencode://` fetch | flag off by default; when on, the route list in `codemode/api-policy.ts` | closed unless the user turns the flag on, and then limited to the list |
 | Env of shell, terminal, MCP, and every other child of the server | the server deletes the variables; explicit scrub at the three agent-facing paths | closed |
 | Shell command with `mode: "off"` in `$MOLLY_HOME/sandbox/config.json` | nothing at the profile level | **open**: the user chose to run unsandboxed |
 | One approved `sandbox_escape` command | nothing, for that command | **open** for one command, and the secret it reads is valid until the service restarts |
@@ -72,7 +77,7 @@ Code Mode's `fetch("opencode:///api/...")` does not go over the network. It call
 | Constant-time comparison | `packages/server/src/auth.ts` |
 | Env scrub, port rule, MCP profile, harness paths | `packages/plugins/molly-sandbox/src/boundary.ts`, `profile.ts` |
 | Shell, terminal, MCP spawn sites | `packages/core/src/shell.ts`, `pty.ts`, `mcp/stdio.ts` |
-| `opencode_api` flag | `packages/core/src/flag/resolve.ts` |
-| Tests | `packages/plugins/molly-sandbox/test/boundary.test.ts`, `sandbox.integration.test.ts`; `packages/core/test/api-boundary.test.ts`, `mcp/api-boundary.test.ts`, `flag.test.ts`; `packages/cli/test/service.test.ts`; `packages/server/test/auth.test.ts` |
+| `opencode_api` flag, Code Mode route list | `packages/core/src/flag/resolve.ts`, `packages/core/src/codemode/api-policy.ts`, `codemode/fetch.ts` |
+| Tests | `packages/plugins/molly-sandbox/test/boundary.test.ts`, `sandbox.integration.test.ts`; `packages/core/test/api-boundary.test.ts`, `mcp/api-boundary.test.ts`, `codemode/api-policy.test.ts`, `session-context-api.test.ts`, `flag.test.ts`; `packages/cli/test/service.test.ts`; `packages/server/test/auth.test.ts` |
 
 A new place that spawns a process an agent can steer must clear the credential from its environment and, on macOS, start under `wrapCommand`. A new terminal opened by the desktop app for the user (PR #38) goes through `Pty` in core and gets the scrub; if it spawns a pty by itself in the desktop's main process, it has to scrub the same names.
