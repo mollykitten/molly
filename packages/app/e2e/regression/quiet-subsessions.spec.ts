@@ -93,6 +93,32 @@ test("sub-sessions nest under their parent with a status dot and a pull request,
   await expect(page).toHaveURL(sessionHref("ses_child_b", SERVER))
 })
 
+test("a sub-session in a worktree shows the worktree beside its title, as a session of its own does; one in the checkout shows none", async ({ page }) => {
+  const worktree = `${DIRECTORY}/wt/changelog`
+  await mockWorkspace(page, {
+    name: NAME,
+    provider: provider(model),
+    directory: DIRECTORY,
+    project: { sandboxes: [worktree] },
+    worktrees: [{ directory: DIRECTORY }, { directory: worktree, strategy: "git" }],
+    sessions: [
+      { id: parentID, title: "Release 2.4", directory: DIRECTORY, time: { created: 1700000000000, updated: 1700000000000 } },
+      { ...child("ses_child_a", "changelog", "Changelog and version"), directory: worktree },
+      { ...child("ses_child_b", "tray", "Fix tray icon"), directory: DIRECTORY },
+    ],
+    pageMessages: () => ({ items: [] }),
+    sessionStatus: () => ({ ses_child_a: { type: "idle" }, ses_child_b: { type: "idle" } }),
+    seed: { tabs: [parentID] },
+  })
+  await page.goto(sessionHref(parentID))
+
+  const list = page.getByRole("group", { name: "Sub-sessions of Release 2.4" })
+  await expect(list).toBeVisible()
+  await expect(list.locator('[data-quiet="sessionPlace"]')).toHaveCount(1)
+  await expect(list.getByRole("link", { name: /Changelog and version/ }).locator('[data-quiet="sessionPlace"]')).toHaveText("changelog")
+  await expect(list.getByRole("link", { name: /Fix tray icon/ }).locator('[data-quiet="sessionPlace"]')).toHaveCount(0)
+})
+
 test("a long list of sub-sessions shows its first rows, keeps a waiting one in view, and opens on Show more", async ({ page }) => {
   const kids = Array.from({ length: 11 }, (_, index) =>
     child(`ses_many_${index}`, `job-${index}`, `Job ${index}`, {}, 1700000100000 + index * 1000),
