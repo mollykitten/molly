@@ -98,6 +98,9 @@ export function readJson(file: string, max: number): Json {
 
 // --- frontmatter -----------------------------------------------------------------------------------------------------
 
+/** The YAML header of an agent or a skill. */
+export const MAX_HEADER = 64 * 1024
+
 export interface Markdown {
   readonly data: Readonly<Record<string, unknown>>
   readonly body: string
@@ -111,6 +114,10 @@ export function parseMarkdown(text: string): Markdown | undefined {
   const plain = text.replace(/^﻿/, "")
   if (!plain.startsWith("---")) return { data: {}, body: plain }
   if (!/^---[ \t]*\r?\n/.test(plain)) return undefined
+  // A YAML header of a file from outside is small and plain: no anchors or aliases (a nest of them grows without a bound
+  // when it is read), and nothing near the size of the file limit.
+  const header = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---/.exec(plain)?.[1] ?? ""
+  if (header.length > MAX_HEADER || /(?::|-|\[|,|\{)[ \t]*[&*][A-Za-z0-9_-]+(?=[ \t]|$|,|\]|\})/m.test(header)) return undefined
   try {
     const parsed = matter(plain, {})
     return { data: isRecord(parsed.data) ? parsed.data : {}, body: parsed.content }
@@ -119,12 +126,26 @@ export function parseMarkdown(text: string): Markdown | undefined {
   }
 }
 
+/** A comma list, where a comma inside parentheses belongs to the entry: `Read, Bash(git log *, git diff *)` is two entries. */
+function splitList(value: string): string[] {
+  const out: string[] = []
+  let depth = 0
+  let current = ""
+  for (const char of value) {
+    if (char === "(") depth++
+    else if (char === ")") depth = Math.max(0, depth - 1)
+    if (char === "," && depth === 0) {
+      out.push(current)
+      current = ""
+    } else current += char
+  }
+  out.push(current)
+  return out.map((part) => part.trim()).filter((part) => part !== "")
+}
+
 const words = (value: unknown): string[] | undefined => {
   if (typeof value === "string") {
-    const parts = value
-      .split(",")
-      .map((part) => part.trim())
-      .filter((part) => part !== "")
+    const parts = splitList(value)
     return parts.length > 0 ? parts : undefined
   }
   if (Array.isArray(value)) {
@@ -281,6 +302,11 @@ export function readSkillFolder(dir: string): { readonly files: SkillFile[]; rea
     }
     for (const name of entries) {
       if (SKIP_DIRS.has(name)) continue
+      // A dotfile (`.env`, `.npmrc`) is not part of a skill, and is the likeliest place for a secret in the folder.
+      if (name.startsWith(".")) {
+        left.push(`${prefix ? `${prefix}/` : ""}${name} (a hidden file)`)
+        continue
+      }
       const rel = prefix ? `${prefix}/${name}` : name
       const full = path.join(current, name)
       let info
@@ -569,10 +595,13 @@ export function convertServer(raw: unknown, origin: McpOrigin, source: string, n
 
 const NAME_OK = /^[A-Za-z0-9_-]{1,64}$/
 
+/** Names that are properties of every object: never a server's name. */
+const PROTOTYPE_NAMES = new Set(["__proto__", "constructor", "prototype", "toString", "valueOf", "hasOwnProperty"])
+
 function serversOf(table: unknown, origin: McpOrigin, source: string, project: string | undefined, into: { servers: McpServer[]; blocked: McpBlocked[] }) {
   if (!isRecord(table)) return
   for (const [name, raw] of Object.entries(table)) {
-    if (!NAME_OK.test(name)) {
+    if (!NAME_OK.test(name) || PROTOTYPE_NAMES.has(name)) {
       into.blocked.push({ name: name.slice(0, 64), origin, source, ...(project ? { project } : {}), reason: "Its name has characters Molly does not accept (letters, digits, - and _ only)." })
       continue
     }

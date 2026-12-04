@@ -311,6 +311,8 @@ const post = [
   ConfigAgentPlugin.Plugin,
   // After it: re-applies the read-only roles' rules over whatever config appended.
   TeamGuardPlugin,
+  // molly: the tool limits of an imported agent, last, so a global allow cannot lift them.
+  MollyClaudeImportPlugin.Guard,
   // molly: sub-sessions (`session_start` and the rest) and the permission rules that keep linked sessions apart.
   SubsessionsPlugin,
   // And the `design` agent's: only the canvas folder is writable, whatever the global rules say.
@@ -358,6 +360,7 @@ export const guarded: ReadonlySet<string> = new Set([
   MollyExtensionsPlugin.McpPlugin.id,
   // molly: the import from Claude Code writes the user's own agents, skills and servers: it is the user's doing, in the window.
   MollyClaudeImportPlugin.Plugin.id,
+  MollyClaudeImportPlugin.Guard.id,
   LinksPlugin.Plugin.id,
   JudgePlugin.Plugin.id,
   MollyProfilesPlugin.Plugin.id,

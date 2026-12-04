@@ -3,6 +3,7 @@ export * as ClaudeStore from "./claude-import-store.js"
 import { chmodSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
+import { createHmac, randomBytes } from "node:crypto"
 import { applyEdits, modify, parse } from "jsonc-parser"
 import { writeFileAtomic } from "@opencode/plugin-molly-sandbox/user-config"
 import type { MollyClaudeImport } from "@opencode/schema/molly-claude-import"
@@ -108,10 +109,12 @@ const ACTIONS: Readonly<Record<string, readonly string[]>> = {
   Bash: ["shell"],
   WebFetch: ["webfetch"],
   WebSearch: ["websearch"],
+  Task: ["subagent"],
+  Agent: ["subagent"],
 }
 
 /** The tools Molly has a rule for. Read, Grep, Glob and the like are not restricted by a list that omits them. */
-const LIMITED = ["edit", "patch", "write", "shell", "webfetch", "websearch"] as const
+const LIMITED = ["edit", "patch", "write", "shell", "webfetch", "websearch", "subagent"] as const
 
 /**
  * The permission rules for a Claude agent's `tools` list (an allow-list) and `disallowedTools`. A tool the list leaves out
@@ -147,14 +150,22 @@ export function rulesFor(tools: readonly string[] | undefined, disallowed: reado
       }
       if (!allowed.has(action)) rules.push({ action, resource: "*", effect: "deny" })
     }
-    if (rules.length > 0) notes.push("Its tool list is applied as permission rules (what it leaves out is denied).")
+    if (rules.length > 0) notes.push("Its tool list is applied as permission rules (what it leaves out is denied: edits, writes, shell, web, other agents).")
   }
+  let patterns = 0
   for (const entry of disallowed ?? []) {
     const match = TOOL.exec(entry.trim())
     const name = match?.[1]
-    if (!name || match?.[2]) continue
+    if (!name) continue
+    if (match?.[2]) {
+      // `Bash(rm *)`: a denied pattern. A shell resource is the command text, so the pattern carries over as it is.
+      if (name === "Bash") rules.push({ action: "shell", resource: match[2].replace(/:\*$/, " *"), effect: "deny" })
+      else patterns++
+      continue
+    }
     for (const action of ACTIONS[name] ?? []) rules.push({ action, resource: "*", effect: "deny" })
   }
+  if (patterns > 0) notes.push(`${patterns} denied tool pattern${patterns === 1 ? "" : "s"} could not be carried over.`)
   return { rules, notes }
 }
 
@@ -228,6 +239,14 @@ export function readStoredSkills(): Map<string, string> {
 
 export const serverText = (config: unknown) => ExtensionsStore.canonical(config)
 
+/**
+ * The hash an MCP item shows the window. The definition holds secrets, and a plain hash of text with a short secret in it is
+ * something to guess against offline, so it is keyed with a value that exists only in this process (a scan the window shows
+ * and the `apply` it sends meet in the same process, or the item is skipped as changed and the screen scans again).
+ */
+const SALT = randomBytes(16)
+const keyed = (text: string) => createHmac("sha256", SALT).update(text).digest("hex").slice(0, 16)
+
 // --- previews --------------------------------------------------------------------------------------------------------
 
 export function previewOf(text: string): string {
@@ -243,7 +262,7 @@ export function previewServer(server: ClaudeSources.McpServer): { readonly previ
   if (config.type === "local") {
     const names = Object.keys(config.environment ?? {})
     return {
-      preview: [ExtensionsStore.maskCommand(config.command), ...(names.length > 0 ? [`env: ${names.join(", ")} (values hidden)`] : [])].join("\n"),
+      preview: [maskImportCommand(config.command).text, ...(names.length > 0 ? [`env: ${names.join(", ")} (values hidden)`] : [])].join("\n"),
       secrets: names,
     }
   }
@@ -324,7 +343,10 @@ export function plan(candidates: Candidates, existing: Existing, models: ClaudeM
     const id = agent.name
     const valid = ClaudeSources.AGENT_NAME.test(id)
     const rendered = renderAgent(agent, id, mapping)
+    // What is compared with Molly's copy is the file it would write; what the window sends back is the Claude file, so a model
+    // that was connected in between does not make the item "changed after the list was shown".
     const hash = ClaudeSources.hash("agent", rendered)
+    const sourceHash = ClaudeSources.hash("agent-source", id, agent.raw)
     const stored = existing.agents.get(id)
     const found = conflictOf({
       key,
@@ -345,7 +367,7 @@ export function plan(candidates: Candidates, existing: Existing, models: ClaudeM
         kind: "agent",
         name: id,
         source: agent.source,
-        hash,
+        hash: sourceHash,
         preview: previewOf(`${agent.description}\n\n${agent.body.trim()}`),
         size: Buffer.byteLength(rendered),
         notes,
@@ -407,11 +429,12 @@ export function plan(candidates: Candidates, existing: Existing, models: ClaudeM
     })
     const project = server.project
     const exists = project ? isDirectory(project) : true
+    const folderProblem = project ? projectFolderProblem(project) : undefined
     const blocked = isProject
-      ? !exists
-        ? "The project's folder is not there."
+      ? folderProblem !== undefined
+        ? folderProblem
         : hasSecrets(server)
-          ? "It carries a secret (an environment value, a header or a URL with credentials), and a project's file is part of the repository."
+          ? "It carries a secret, or something that looks like one (an environment value, a header, credentials or a key in the command or the URL), and a project's file is part of the repository."
           : undefined
       : undefined
     out.push({
@@ -420,7 +443,7 @@ export function plan(candidates: Candidates, existing: Existing, models: ClaudeM
         kind: "mcp",
         name: server.name,
         source: server.source,
-        hash,
+        hash: keyed(serverText(server.config)),
         preview: view.preview,
         size: Buffer.byteLength(serverText(server.config)),
         notes: [
@@ -457,7 +480,34 @@ export function plan(candidates: Candidates, existing: Existing, models: ClaudeM
     })
   }
 
-  return out
+  return markCollisions(out)
+}
+
+/**
+ * Two items that would land on the same agent id, skill id or global server name (the same server in Claude Code and Claude
+ * Desktop, a skill of the user's and of a plugin) cannot both be imported as new: the second would silently take the
+ * first one's place. The later one is shown as a conflict with the first, so it needs "replace" or "keep both".
+ */
+function markCollisions(planned: Planned[]): Planned[] {
+  const first = new Map<string, Planned["item"]>()
+  return planned.map((entry) => {
+    const { item } = entry
+    if (item.blocked !== undefined || item.project) return entry
+    const target = `${item.kind}:${item.kind === "skill" ? (item.key.split(":").at(-1) ?? item.key) : item.name}`
+    const earlier = first.get(target)
+    if (!earlier) {
+      first.set(target, item)
+      return entry
+    }
+    return {
+      ...entry,
+      item: {
+        ...item,
+        conflict: item.conflict === "none" ? "exists" : item.conflict,
+        notes: [...item.notes, `Has the same name as ${earlier.source}: importing both needs "replace" or "keep both".`],
+      },
+    }
+  })
 }
 
 function isDirectory(directory: string) {
@@ -468,16 +518,80 @@ function isDirectory(directory: string) {
   }
 }
 
-const SECRETISH = /^[a-z][a-z0-9+.-]*:\/\/[^/?#]*@|[?#]/i
+const HIDDEN = "\u2022\u2022\u2022"
+const SECRET_FLAG = /(token|key|password|passwd|secret|auth|credential)/i
+/** A flag whose next word is a value that may be a secret: an environment value or a header. */
+const VALUE_FLAGS = /^(?:-e|--env|--env-var|-H|--header|--headers|--header-env)$/i
+const CREDENTIAL = /:\/\/[^/\s@]+@|\b(?:Bearer|Basic|Token)\s+\S|^(?:ghp|gho|ghs|github_pat|sk|pk|xox[abpr]|AKIA|AIza)[-_A-Za-z0-9]{8,}/i
+/** A long word of letters and digits that is not a path or a plain word: it looks like a key. */
+const KEYLIKE = /^(?=.*\d)(?=.*[A-Za-z])[A-Za-z0-9_\-+/=.]{24,}$/
+
+/** Whether a word of a command line could be a secret, whatever flag it follows. */
+function secretWord(word: string): boolean {
+  if (CREDENTIAL.test(word)) return true
+  const assignment = /^(?:--?[A-Za-z][\w-]*)?([A-Za-z_][\w.-]*)=(.*)$/.exec(word)
+  if (assignment && assignment[2] !== "") return true
+  return KEYLIKE.test(word) && !word.includes("/node_modules/")
+}
+
+/**
+ * A command line as the import screen shows it: the program, and every argument that could be a secret hidden: the value of
+ * `NAME=value` in any position, the word after `-e`, `--env`, `-H` or `--header`, a credential in a URL, `Bearer …`, a word that
+ * looks like a key. What is not hidden is a plain word or a path. `hidden` counts what was.
+ */
+export function maskImportCommand(words: readonly string[]): { readonly text: string; readonly hidden: number } {
+  const out: string[] = []
+  let hidden = 0
+  let after = false
+  for (const [index, word] of words.entries()) {
+    if (after) {
+      out.push(HIDDEN)
+      hidden++
+      after = false
+      continue
+    }
+    const named = /^((?:--?[A-Za-z][\w-]*)?[A-Za-z_][\w.-]*)=(.*)$/.exec(word)
+    if (named && named[2] !== "") {
+      out.push(`${named[1]}=${HIDDEN}`)
+      hidden++
+      continue
+    }
+    if (index === 0) {
+      out.push(word)
+      continue
+    }
+    if (VALUE_FLAGS.test(word) || (/^-{1,2}[^=\s]+$/.test(word) && SECRET_FLAG.test(word))) {
+      out.push(word)
+      after = true
+      continue
+    }
+    if (secretWord(word)) {
+      out.push(HIDDEN)
+      hidden++
+      continue
+    }
+    out.push(word)
+  }
+  return { text: out.join(" "), hidden }
+}
+
+/** A path segment of a URL that looks like a key (`/s/9f8a…`). */
+const KEYLIKE_SEGMENT = /^(?=.*\d)(?=.*[A-Za-z])[A-Za-z0-9_-]{20,}$/
 
 /** Whether a server definition holds a value that must not be written into a repository file. */
 export function hasSecrets(server: ClaudeSources.McpServer): boolean {
   const config = server.config
   if (config.type === "local") {
     if (Object.keys(config.environment ?? {}).length > 0) return true
-    return ExtensionsStore.maskedCommand(config.command).hidden > 0
+    return config.command.slice(1).some((word) => word.includes("=") || word.includes("://") || secretWord(word)) || maskImportCommand(config.command).hidden > 0
   }
-  return Object.keys(config.headers ?? {}).length > 0 || config.oauth?.client_secret !== undefined || SECRETISH.test(config.url)
+  if (Object.keys(config.headers ?? {}).length > 0 || config.oauth?.client_secret !== undefined) return true
+  if (/^[a-z][a-z0-9+.-]*:\/\/[^/?#]*@|[?#]/i.test(config.url)) return true
+  try {
+    return new URL(config.url).pathname.split("/").some((segment) => KEYLIKE_SEGMENT.test(segment))
+  } catch {
+    return true
+  }
 }
 
 // --- writes ----------------------------------------------------------------------------------------------------------
@@ -581,28 +695,41 @@ export function readProjectServer(directory: string, name: string): string | und
   if ("refused" in found) return undefined
   try {
     const parsed: unknown = parse(found.text, [], { allowTrailingComma: true })
-    const table = typeof parsed === "object" && parsed !== null ? (parsed as Record<string, unknown>).mcp : undefined
-    const server = typeof table === "object" && table !== null ? (table as Record<string, unknown>)[name] : undefined
+    const mcp = typeof parsed === "object" && parsed !== null ? (parsed as Record<string, unknown>).mcp : undefined
+    const pick = (table: unknown) =>
+      typeof table === "object" && table !== null && Object.hasOwn(table, name) ? (table as Record<string, unknown>)[name] : undefined
+    // `mcp.servers.<name>` is the form Molly writes; `mcp.<name>` is the older one it still reads.
+    const server = pick((mcp as Record<string, unknown> | undefined)?.servers) ?? pick(mcp)
     return server === undefined ? undefined : serverText(server)
   } catch {
     return undefined
   }
 }
 
-/** Whether a project's folder is one the import may write a file in: a real folder, not Molly's own data, not the home folder itself. */
+/** The real path of something that may not exist yet: the path itself then. */
+const real = (target: string) => {
+  try {
+    return realpathSync(target)
+  } catch {
+    return target
+  }
+}
+
+/** Whether a project's folder is one the import may write a file in: a real folder, not Molly's own data, not the home folder or above it. */
 export function projectFolderProblem(directory: string): string | undefined {
   if (!path.isAbsolute(directory)) return "The project's folder is not an absolute path."
-  let real: string
+  let folder: string
   try {
     if (!lstatSync(directory).isDirectory()) return "The project's folder is not there."
-    real = realpathSync(directory)
+    folder = realpathSync(directory)
   } catch {
     return "The project's folder is not there."
   }
-  const data = MollyHome.dir()
+  const data = real(MollyHome.dir())
+  const home = real(os.homedir())
   const within = (inner: string, outer: string) => inner === outer || inner.startsWith(outer + path.sep)
-  if (within(real, data) || within(data, real)) return "The project's folder is Molly's own data folder."
-  if (real === realpathSync(os.homedir())) return "The project's folder is the home folder."
+  if (within(folder, data) || within(data, folder)) return "The project's folder is Molly's own data folder."
+  if (within(home, folder)) return "The project's folder is the home folder, or a folder that holds it."
   return undefined
 }
 
@@ -612,7 +739,7 @@ export function writeProjectServer(directory: string, name: string, config: Clau
   if (problem) throw new Error(problem)
   const found = projectFile(directory)
   if ("refused" in found) throw new Error(found.refused)
-  const edits = modify(found.text, ["mcp", name], JSON.parse(JSON.stringify(config)) as unknown, { formattingOptions: { tabSize: 2, insertSpaces: true } })
+  const edits = modify(found.text, ["mcp", "servers", name], JSON.parse(JSON.stringify(config)) as unknown, { formattingOptions: { tabSize: 2, insertSpaces: true } })
   writeFileAtomicShared(found.file, applyEdits(found.text, edits))
   return found.file
 }
@@ -632,5 +759,137 @@ function writeFileAtomicShared(file: string, text: string): void {
   } catch (error) {
     rmSync(temporary, { force: true })
     throw error
+  }
+}
+
+// --- applying a choice -------------------------------------------------------------------------------------------------
+
+/** `<name>-claude`, then `-claude-2`, … the first that is free. */
+function freeName(name: string, taken: (candidate: string) => boolean): string {
+  for (let n = 1; n < 1000; n++) {
+    const candidate = n === 1 ? `${name}-claude` : `${name}-claude-${n}`
+    if (!taken(candidate)) return candidate
+  }
+  return `${name}-claude-${Date.now()}`
+}
+
+export type Applied =
+  | { readonly done: MollyClaudeImport.Report["imported"][number]; readonly touched?: "agents" | "skills" | "servers" }
+  | { readonly left: MollyClaudeImport.Report["skipped"][number] }
+
+/**
+ * One ticked item: checks it against the fresh plan (it is still there, not blocked, the hash is the one the screen showed,
+ * a conflict has a decision), writes it, and notes it in `record` (the caller saves the record once). It never throws: a
+ * write that fails is "It could not be written." (a failed write names a path, and the message of one that failed on a
+ * file that holds a secret should never go anywhere).
+ */
+export function applyChoice(planned: ReadonlyMap<string, Planned>, choice: MollyClaudeImport.Choice, record: Record<string, Recorded>, now: number): Applied {
+  const entry = planned.get(choice.key)
+  const left = (reason: string): Applied => ({
+    left: { key: choice.key, kind: entry?.item.kind ?? "instructions", name: entry?.item.name ?? choice.key, reason },
+  })
+  if (!entry) return left("It is not in Claude's files any more.")
+  const item = entry.item
+  if (item.blocked) return left(item.blocked)
+  if (item.hash !== choice.hash) return left("It changed in Claude's files after the list was shown. Scan again.")
+  if (item.conflict === "same") {
+    record[item.key] = { kind: item.kind, name: item.name, hash: item.hash, importedAt: record[item.key]?.importedAt ?? now, into: record[item.key]?.into ?? "already in Molly" }
+    return left("Molly already has an identical copy.")
+  }
+  const exists = item.conflict === "exists" || item.conflict === "builtin" || item.conflict === "changed"
+  if (exists && choice.action === "import") return left("Molly already has one with that name. Choose replace or keep both.")
+  const action: MollyClaudeImport.Action = exists ? choice.action : "import"
+
+  try {
+    const write = entry.write
+    let into = ""
+    let touched: "agents" | "skills" | "servers" | undefined
+    const notes: string[] = [...item.notes.filter((note) => !note.startsWith("Goes into"))]
+    if (write.kind === "instructions") {
+      writeInstructions(write.text, action === "keep-both" ? "append" : "write")
+      into = "global instructions"
+    } else if (write.kind === "agent") {
+      const taken = new Set(readStoredAgents().map((agent) => agent.id))
+      const id = action === "keep-both" ? freeName(write.id, (name) => taken.has(name)) : write.id
+      writeAgentFile(id, renderAgent(write.agent, id, write.mapping))
+      into = `agent ${id}`
+      touched = "agents"
+    } else if (write.kind === "skill") {
+      const taken = readStoredSkills()
+      const id = action === "keep-both" ? freeName(write.skill.id, (name) => taken.has(name)) : write.skill.id
+      writeSkillFolder(id, write.skill.files)
+      into = `skill ${id}`
+      touched = "skills"
+    } else if (write.server.project) {
+      const project = write.server.project
+      const name = action === "keep-both" ? freeName(write.server.name, (candidate) => readProjectServer(project, candidate) !== undefined) : write.server.name
+      writeProjectServer(project, name, write.server.config)
+      into = `the config of ${ClaudeSources.label(project)}`
+      notes.push("Molly asks you to approve it the first time that project opens.")
+    } else {
+      const store = ExtensionsStore.readMcp()
+      const name = action === "keep-both" ? freeName(write.server.name, (candidate) => Object.hasOwn(store.servers, candidate)) : write.server.name
+      ExtensionsStore.writeMcp({
+        kept: store.kept,
+        servers: { ...store.servers, [name]: write.server.config as never },
+        off: store.off.filter((entryName) => entryName !== name),
+      })
+      into = `server ${name}`
+      touched = "servers"
+    }
+    // A copy kept beside the original is a new thing: the original's key keeps meaning the original (it stays "exists", or
+    // "changed", and is not mistaken for this copy).
+    if (action !== "keep-both") record[item.key] = { kind: item.kind, name: item.name, hash: item.hash, importedAt: now, into }
+    return { done: { key: item.key, kind: item.kind, name: item.name, action, into, notes }, ...(touched ? { touched } : {}) }
+  } catch {
+    return left("It could not be written.")
+  }
+}
+
+// --- reading both sides --------------------------------------------------------------------------------------------------
+
+export const ALL_KINDS = ["instructions", "agent", "skill", "mcp"] as const satisfies readonly MollyClaudeImport.Kind[]
+
+/** The asked sources of the Claude setup, read now; a source that is not asked for is not opened. */
+export function readCandidates(
+  only: ReadonlySet<MollyClaudeImport.Kind>,
+  home: string,
+): { readonly found: Candidates; readonly problems: MollyClaudeImport.Problem[] } {
+  const problems: MollyClaudeImport.Problem[] = []
+  const instructions = only.has("instructions") ? ClaudeSources.readInstructions(home) : undefined
+  const agents = only.has("agent") ? ClaudeSources.readAgents(home) : undefined
+  const skills = only.has("skill") ? ClaudeSources.readSkills(home) : undefined
+  const servers = only.has("mcp") ? ClaudeSources.readMcp(home) : undefined
+  for (const source of [instructions, agents, skills, servers]) if (source) problems.push(...source.problems)
+  return {
+    found: {
+      ...(instructions?.item ? { instructions: instructions.item } : {}),
+      agents: agents?.items ?? [],
+      skills: skills?.items ?? [],
+      ...(servers ? { mcp: servers } : {}),
+    },
+    problems,
+  }
+}
+
+/**
+ * What Molly has now, from its own folder, plus what the running registries add: the ids of every agent and skill that are
+ * there and the names of every server that is defined (the ones not in `$MOLLY_HOME` are "built in" or the user's config).
+ */
+export function readExisting(live: { readonly agents: readonly string[]; readonly skills: readonly string[]; readonly servers: readonly string[] }): Existing {
+  const stored = new Map(readStoredAgents().map((agent) => [agent.id, agent.text] as const))
+  const storedSkills = readStoredSkills()
+  const store = ExtensionsStore.readMcp()
+  const file = ClaudeSources.readRegular(MollyHome.instructions(), ClaudeSources.MAX_TEXT * 4)
+  return {
+    ...(file.kind === "text" ? { instructions: file.text } : {}),
+    agents: stored,
+    otherAgents: new Set(live.agents.filter((id) => !stored.has(id))),
+    skills: storedSkills,
+    otherSkills: new Set(live.skills.filter((id) => !storedSkills.has(id))),
+    servers: new Map(Object.entries(store.servers).map(([name, server]) => [name, serverText(JSON.parse(JSON.stringify(server)))] as const)),
+    otherServers: new Set(live.servers.filter((name) => !Object.hasOwn(store.servers, name))),
+    projectServer: readProjectServer,
+    record: readRecord(),
   }
 }

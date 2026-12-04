@@ -84,6 +84,23 @@ describe("agents", () => {
     expect(found.problems.find((problem) => problem.source.endsWith("broken.md"))?.message).toBe("Its header is not valid.")
   })
 
+  test("a comma inside a tool's parentheses is part of that tool", () => {
+    const h = home({ ".claude/agents/a.md": agentFile("name: a\ndescription: A.\ntools: Read, Bash(git log *, git diff *), Grep") })
+    expect(ClaudeSources.readAgents(h).items[0]?.tools).toEqual(["Read", "Bash(git log *, git diff *)", "Grep"])
+  })
+
+  test("a header with anchors or aliases, or one over the size limit, is not read; emphasis in a description is fine", () => {
+    const bomb = "a: &a [x, x, x, x]\nb: &b [*a, *a, *a, *a]\nc: &c [*b, *b, *b, *b]\nname: bomb\ndescription: x"
+    const h = home({
+      ".claude/agents/bomb.md": agentFile(bomb),
+      ".claude/agents/huge.md": agentFile(`name: huge\ndescription: ${"x".repeat(ClaudeSources.MAX_HEADER)}`),
+      ".claude/agents/fine.md": agentFile("name: fine\ndescription: Use *this* for **speed**, see - items"),
+    })
+    const found = ClaudeSources.readAgents(h)
+    expect(found.items.map((agent) => agent.name)).toEqual(["fine"])
+    expect(found.problems.map((problem) => problem.message)).toEqual(["Its header is not valid.", "Its header is not valid."])
+  })
+
   test("a linked agent file is not followed", () => {
     const h = home({ "outside.md": agentFile("name: x\ndescription: y") })
     mkdirSync(path.join(h, ".claude", "agents"), { recursive: true })
@@ -114,6 +131,14 @@ describe("skills", () => {
     const skill = found.items[0]!
     expect(skill).toMatchObject({ id: "deploy", name: "deploy", description: "Ship it.", origin: "user", source: "~/.claude/skills/deploy" })
     expect(skill.files.map((file) => file.path)).toEqual(["SKILL.md", "reference.md", "scripts/run.sh"])
+  })
+
+  test("hidden files of a skill (.env, .npmrc) are left behind and said", () => {
+    const h = home({ ".claude/skills/a/SKILL.md": skillMd("a", "A."), ".claude/skills/a/.env": "TOKEN=hidden-secret", ".claude/skills/a/sub/.npmrc": "//registry:_authToken=x", ".claude/skills/a/sub/ok.md": "ok" })
+    const skill = ClaudeSources.readSkills(h).items[0]!
+    expect(skill.files.map((file) => file.path)).toEqual(["SKILL.md", "sub/ok.md"])
+    expect(skill.left).toEqual([".env (a hidden file)", "sub/.npmrc (a hidden file)"])
+    expect(JSON.stringify(skill.files)).not.toContain("hidden-secret")
   })
 
   test("links inside a skill are left behind and said; a linked skill folder is refused", () => {
@@ -215,6 +240,13 @@ describe("MCP servers", () => {
     expect(found.servers[0]?.config).toEqual({ type: "local", command: ["npx", "-y", "files-mcp", "--token", "ARG-SECRET"], environment: { API_KEY: "ENV-SECRET" } })
     expect(found.servers[1]?.config).toEqual({ type: "remote", url: "https://docs.example.com/mcp", headers: { Authorization: "Bearer HEADER-SECRET" } })
     expect(found.servers[2]?.notes[0]).toMatch(/SSE/)
+  })
+
+  test("names that are properties of every object are not servers", () => {
+    const h = home({ ".claude.json": '{"mcpServers": {"__proto__": {"command": "x"}, "constructor": {"command": "x"}, "ok": {"command": "y"}}}' })
+    const found = ClaudeSources.readClaudeCodeMcp(h)
+    expect(found.servers.map((server) => server.name)).toEqual(["ok"])
+    expect(found.blocked.map((entry) => entry.name).toSorted()).toEqual(["__proto__", "constructor"])
   })
 
   test("a damaged or oversized ~/.claude.json is a problem in fixed words that never quotes the file", () => {

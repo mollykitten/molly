@@ -302,7 +302,7 @@ describe("molly.claude-import over the real plugin host", () => {
       const report = yield* h.rpc.apply({ choices: [tick(plain)] })
       expect(report.imported[0]?.notes.join(" ")).toContain("approve it")
       expect(JSON.parse(readFileSync(path.join(home, "dev", "proj", "opencode.json"), "utf8"))).toEqual({
-        mcp: { plain: { type: "local", command: ["node", "srv.js"] } },
+        mcp: { servers: { plain: { type: "local", command: ["node", "srv.js"] } } },
       })
       expect(existsSync(path.join(mollyHome, "mcp", "servers.json"))).toBe(false)
       expect(find((yield* h.rpc.scan({ only: ["mcp"] })).items, plain.key).conflict).toBe("same")

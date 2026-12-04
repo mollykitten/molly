@@ -1,6 +1,10 @@
 import { SettingsAbout } from "@/settings/about/about"
 import { useLanguage } from "@/runtime/i18n/language"
+import { showToast } from "@/shell/notifications/toast"
+import { claudeImportClient, type ClaudeImportApi } from "../claude-import/client"
 import { openClaudeImport } from "../claude-import/open"
+import { requestOnboarding } from "../onboarding/open"
+import { messageOf, useSettingsRpc } from "./data"
 import { SectionHead } from "./parts"
 import "@/settings/settings.css"
 import "./settings.css"
@@ -13,6 +17,23 @@ import "../claude-import/claude-import.css"
  */
 export function AboutPage() {
   const t = useLanguage().t
+  const { ctx } = useSettingsRpc()
+
+  // The server forgets that the setup was done; the window then opens it (it also hears the server's own `changed`).
+  const runSetupAgain = async () => {
+    const entry = ctx()
+
+    if (!entry) return
+
+    try {
+      // SAFETY: the real `rpc` is generic over the definition and answers each with its own client; `ClaudeImportApi` spells the two definitions it is called with out as overloads, which TypeScript does not match against a generic.
+      // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- the generic-to-overloads gap is the whole reason for the cast
+      await claudeImportClient(entry.sdk.api as unknown as ClaudeImportApi).resetOnboarding()
+      requestOnboarding()
+    } catch (failure) {
+      showToast({ title: t("quiet.onboarding.about.failed"), description: messageOf(failure) })
+    }
+  }
 
   return (
     <div class="qs-page settings-about" data-page="about">
@@ -22,6 +43,9 @@ export function AboutPage() {
         <div class="qs-bench-buttons">
           <button type="button" data-quiet="importFromClaudeCode" onClick={openClaudeImport}>
             {t("quiet.claudeImport.setup.action")}
+          </button>
+          <button type="button" data-quiet="runSetupAgain" disabled={!ctx()} onClick={() => void runSetupAgain()}>
+            {t("quiet.onboarding.about.rerun")}
           </button>
         </div>
       </section>

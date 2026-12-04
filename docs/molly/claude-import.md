@@ -29,13 +29,20 @@ in any result.
 How a file is read: `lstat` first. A **symbolic link is not followed** (not for a file, not for a folder, not inside a skill),
 a file that is not regular or is over its limit is refused (1 MB for text, 4 MB for the small json files, 32 MB for
 `~/.claude.json`; a skill: 200 files, 1 MB each, 8 MB in all). A file that is not what it should be is one problem in **fixed
-words** ("It is not valid JSON."): an error message that quotes the file is never shown or logged. Agent headers must open with
-exactly `---` (gray-matter would run a language named after the dashes, such as `---js`).
+words** ("It is not valid JSON."): an error message that quotes the file is never shown or logged. Agent and skill headers must open with
+exactly `---` (gray-matter would run a language named after the dashes, such as `---js`), must be under 64 KB, and use no YAML
+anchors or aliases. The same `---js` hole existed in `ConfigMarkdown.parse`, which reads a repository's own agent, skill and
+command files; it is closed there too (the js engines refuse), with a test. Hidden files of a skill folder (`.env`, `.npmrc`)
+are left behind.
 
 `~/.claude.json` has to be parsed whole to reach two keys (JSON has no partial read). What leaves the function is those two
 tables turned into servers; every other key is dropped there and is never returned, stored or logged. The answer to the
 window carries no secret value: an MCP item only names its variables and headers ("2 secrets hidden: API_KEY, Authorization"),
-its command is shown with `--token`-style values hidden and its URL without credentials and query.
+its command is shown with every argument that could be a secret hidden (`NAME=value` anywhere, the word after `-e`, `--env`,
+`-H`, `--header` or a `--token`-style flag, credentials in a URL, `Bearer …`, key-like words) and its URL without credentials
+and query. The hash of an MCP item is keyed with a value that exists only in the server's process, so it is no oracle for
+guessing a short secret. A project's server whose command or URL holds anything of that kind is not written into the
+repository.
 
 ## Where it goes
 
@@ -45,7 +52,7 @@ its command is shown with `--token`-style values hidden and its URL without cred
 | an agent | `$MOLLY_HOME/agents/<id>.md`, Molly's own header (`mode: subagent`, the mapped `model`, what Claude said as `claude-*` keys), the body as it was |
 | a skill | `$MOLLY_HOME/skills/<id>/…`, file for file, written as a whole (no half skill is ever there) |
 | a global MCP server | `$MOLLY_HOME/mcp/servers.json`, the file the Extensions page keeps (0600, secrets included: the server needs them to start it) |
-| a project's MCP server | `<project>/opencode.json[c]` under `mcp.<name>`, comments and other keys untouched; goes through the approval of #36 the first time the project opens. A server that carries a secret (environment value, header, URL credentials, `--token` argument) is **not** written into a repository: it is listed as blocked, with the reason |
+| a project's MCP server | `<project>/opencode.json[c]` under `mcp.servers.<name>`, comments and other keys untouched; goes through the approval of #36 the first time the project opens. A server that carries a secret or something that looks like one (an environment value, a header, credentials or a key in the command or the URL), a folder that is Molly's data or the home folder (or holds it), or one that is not there is **not** written: it is listed as blocked, with the reason |
 | what was imported | `$MOLLY_HOME/imports/claude.json`: key, hash, time, where it went |
 
 All of it is in `$MOLLY_HOME`, which agents cannot write. The agents and skills are loaded by `molly.claude-import` before the
@@ -55,7 +62,9 @@ An item is shown against what Molly has: `new`, `same` (identical copy, not tick
 has changed since: replace by default), `exists` (yours, not from an import) and `built in` (a Molly agent or skill, e.g. an
 agent called `scout` collides with the role). Importing over any of the last three needs "replace" or "keep both"; a plain
 "import" is refused. Nothing is ticked by default. `apply` is sent the hash the screen showed; an item that changed in the
-meantime is skipped.
+meantime is skipped. Two items that would land on one agent id, skill id or server name (the same server in Claude Code and
+Claude Desktop) are shown as a conflict with each other. A copy kept with "keep both" does not take the original's place in the
+record.
 
 ### Models of an agent
 
@@ -66,8 +75,11 @@ opus (and fable) → no model of its own, so it runs on the brain's. A value tha
 ### Tool limits of an agent
 
 `tools:` is an allow-list in Claude. Imported, what it leaves out is denied (`edit`, `patch`, `write`, `shell`, `webfetch`,
-`websearch`), `Bash(rg *)` keeps only that command pattern, `disallowedTools` denies. They are ordinary permission rules, not
-the hard layer the built-in read-only roles have: a wider rule the user adds later still applies after them.
+`websearch`, and `subagent` when `Task` is not listed, so a limited agent cannot hand work to a free one), `Bash(rg *)` keeps only
+that command pattern, `disallowedTools` denies (a denied `Bash(rm *)` carries over, other patterns are said not to). The
+rules are applied twice: with the agent, and again by `molly.claude-import.guard` after the config plugins and the team guard,
+so a global `allow` in the user's config cannot lift them (the last matching rule wins). The guard only repeats rules the Claude
+file produced: it can narrow an agent, never widen it. MCP tools are not limited by a tool list.
 
 ## Live reading is gone
 

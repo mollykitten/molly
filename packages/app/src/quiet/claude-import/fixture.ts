@@ -57,7 +57,7 @@ export const scout = item({
   conflict: "builtin",
   preview: "Find where things are in the repository and report file and line. Read only; draw no conclusions about design.",
   model: { claude: "haiku", mapped: "anthropic/claude-haiku-5-5", note: "Haiku is the Haiku of your Anthropic provider." },
-  notes: ["The tools list does not carry over: a Molly agent gets the tools of its role."],
+  notes: ["Its tool list is applied as permission rules (what it leaves out is denied)."],
 })
 
 export const releaseNotes = item({

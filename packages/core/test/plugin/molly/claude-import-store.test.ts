@@ -103,17 +103,28 @@ describe("tool limits", () => {
       { action: "shell", resource: "git log *", effect: "allow" },
       { action: "webfetch", resource: "*", effect: "deny" },
       { action: "websearch", resource: "*", effect: "deny" },
+      { action: "subagent", resource: "*", effect: "deny" },
     ])
   })
 
   test("a bare Bash leaves the shell alone, Edit and Write open their actions, no list means no rules", () => {
-    expect(ClaudeStore.rulesFor(["Bash", "Edit", "Write", "WebFetch", "WebSearch"], undefined).rules).toEqual([])
+    expect(ClaudeStore.rulesFor(["Bash", "Edit", "Write", "WebFetch", "WebSearch", "Task"], undefined).rules).toEqual([])
     expect(ClaudeStore.rulesFor(undefined, undefined).rules).toEqual([])
-    expect(ClaudeStore.rulesFor(["Edit"], undefined).rules.map((rule) => rule.action)).toEqual(["write", "shell", "webfetch", "websearch"])
+    expect(ClaudeStore.rulesFor(["Edit"], undefined).rules.map((rule) => rule.action)).toEqual(["write", "shell", "webfetch", "websearch", "subagent"])
   })
 
-  test("disallowed tools are denied, a pattern in them is not guessed at", () => {
-    expect(ClaudeStore.rulesFor(undefined, ["Write", "Bash(rm *)", "mcp__x__y"]).rules).toEqual([{ action: "write", resource: "*", effect: "deny" }])
+  test("disallowed tools are denied; a denied Bash pattern carries over, any other pattern is said not to", () => {
+    const { rules, notes } = ClaudeStore.rulesFor(undefined, ["Write", "Bash(rm:*)", "Read(.env)", "mcp__x__y"])
+    expect(rules).toEqual([
+      { action: "write", resource: "*", effect: "deny" },
+      { action: "shell", resource: "rm *", effect: "deny" },
+    ])
+    expect(notes).toEqual(["1 denied tool pattern could not be carried over."])
+  })
+
+  test("a list that leaves out the Task tool denies other agents, so a limited agent cannot hand work to a free one", () => {
+    expect(ClaudeStore.rulesFor(["Read"], undefined).rules).toContainEqual({ action: "subagent", resource: "*", effect: "deny" })
+    expect(ClaudeStore.rulesFor(["Read", "Task"], undefined).rules).not.toContainEqual({ action: "subagent", resource: "*", effect: "deny" })
   })
 })
 
@@ -203,8 +214,12 @@ describe("conflicts", () => {
 
   test("the hash changes when the source does, so a changed source cannot be imported under an old list", () => {
     const one = plan({ agents: [agent()], skills: [] })[0]!.item.hash
-    const two = plan({ agents: [agent({ body: "Different.\n" })], skills: [] })[0]!.item.hash
+    const two = plan({ agents: [agent({ raw: "a different file" })], skills: [] })[0]!.item.hash
     expect(one).not.toBe(two)
+    // a model that was not connected before and is now does not change what the screen sends back
+    const connected = ClaudeStore.plan({ agents: [agent()], skills: [] }, empty, { available: new Set(["claude-agent/haiku", "x/y"]), slots: {} })[0]!.item.hash
+    const before = ClaudeStore.plan({ agents: [agent()], skills: [] }, empty, { available: new Set(), slots: {} })[0]!.item.hash
+    expect(connected).toBe(before)
   })
 })
 
@@ -243,7 +258,7 @@ describe("project servers", () => {
     const dir = path.join(root, "app3")
     mkdirSync(dir, { recursive: true })
     ClaudeStore.writeProjectServer(dir, "a", { type: "remote", url: "https://x.example.com/mcp" })
-    expect(JSON.parse(readFileSync(path.join(dir, "opencode.json"), "utf8"))).toEqual({ mcp: { a: { type: "remote", url: "https://x.example.com/mcp" } } })
+    expect(JSON.parse(readFileSync(path.join(dir, "opencode.json"), "utf8"))).toEqual({ mcp: { servers: { a: { type: "remote", url: "https://x.example.com/mcp" } } } })
     expect(statSync(path.join(dir, "opencode.json")).mode & 0o777).toBe(0o644)
 
     const linked = path.join(root, "app4")
@@ -295,5 +310,72 @@ describe("what is written", () => {
     expect(ClaudeStore.readRecord()).toEqual({ "agent:scout.md": entry })
     writeFileSync(ClaudeStore.recordFile(), "{ not json")
     expect(ClaudeStore.readRecord()).toEqual({})
+  })
+})
+
+describe("secrets in a command line", () => {
+  const hidden = (...words: string[]) => ClaudeStore.maskImportCommand(words)
+
+  test("the three common ways a token rides in an argument are hidden", () => {
+    expect(hidden("docker", "run", "-i", "--rm", "-e", "GITHUB_PERSONAL_ACCESS_TOKEN=ghp_SECRETSECRET1234", "ghcr.io/github/github-mcp-server")).toEqual({
+      text: "docker run -i --rm -e \u2022\u2022\u2022 ghcr.io/github/github-mcp-server",
+      hidden: 1,
+    })
+    expect(hidden("npx", "@modelcontextprotocol/server-postgres", "postgresql://user:pw@host/db").text).toBe("npx @modelcontextprotocol/server-postgres \u2022\u2022\u2022")
+    expect(hidden("mcp-remote", "https://h/sse", "--header", "Authorization: Bearer abc").text).toBe("mcp-remote https://h/sse --header \u2022\u2022\u2022")
+  })
+
+  test("the value after a secret-looking flag, NAME=value anywhere, and a key-like word are hidden; plain words and paths stay", () => {
+    expect(hidden("srv", "--api-key", "abc123").text).toBe("srv --api-key \u2022\u2022\u2022")
+    expect(hidden("srv", "--token=abc").text).toBe("srv --token=\u2022\u2022\u2022")
+    expect(hidden("srv", "KEY=v").text).toBe("srv KEY=\u2022\u2022\u2022")
+    expect(hidden("srv", "ghp_abcdefghijklmnop1234").text).toBe("srv \u2022\u2022\u2022")
+    expect(hidden("node", "/Users/me/dev/server.js", "--port", "3000", "-y", "files-mcp")).toEqual({ text: "node /Users/me/dev/server.js --port 3000 -y files-mcp", hidden: 0 })
+  })
+
+  test("a project's server whose arguments could hold a secret is not written into the repository", () => {
+    const check = (...command: string[]) => ClaudeStore.hasSecrets(server({ origin: "project", project: "/p", config: { type: "local", command } }))
+    expect(check("docker", "run", "-e", "GITHUB_PERSONAL_ACCESS_TOKEN=ghp_X", "img")).toBe(true)
+    expect(check("npx", "pg-mcp", "postgresql://user:pw@host/db")).toBe(true)
+    expect(check("mcp-remote", "https://h/sse", "--header", "Authorization: Bearer abc")).toBe(true)
+    expect(check("npx", "-y", "files-mcp", "--root", "src")).toBe(false)
+    expect(ClaudeStore.hasSecrets(server({ config: { type: "remote", url: "https://host.example.com/s/9f8a7b6c5d4e3f2a1b0c9d8e" } }))).toBe(true)
+    expect(ClaudeStore.hasSecrets(server({ config: { type: "remote", url: "https://host.example.com/mcp" } }))).toBe(false)
+  })
+})
+
+describe("two items for one target", () => {
+  test("the same server in two files, or a skill of the user's and of a plugin, are not both new", () => {
+    const mcp = {
+      servers: [
+        server({ name: "github", origin: "claude-code", source: "~/.claude.json" }),
+        server({ name: "github", origin: "claude-desktop", source: "~/Library/Application Support/Claude/claude_desktop_config.json" }),
+      ],
+      blocked: [],
+      problems: [],
+    }
+    const [one, two] = plan({ agents: [], skills: [], mcp })
+    expect(one!.item.conflict).toBe("none")
+    expect(two!.item.conflict).toBe("exists")
+    expect(two!.item.notes.join(" ")).toContain("same name as ~/.claude.json")
+
+    const [a, b] = plan({ agents: [], skills: [skill(), skill({ origin: "plugin:p@m", source: "~/.claude/plugins/p/skills/deploy" })] })
+    expect([a!.item.conflict, b!.item.conflict]).toEqual(["none", "exists"])
+  })
+})
+
+describe("project folders", () => {
+  test("the home folder itself and the folders above it are not a project", () => {
+    expect(ClaudeStore.projectFolderProblem(os.homedir())).toMatch(/home folder|data folder/)
+    expect(ClaudeStore.projectFolderProblem(path.dirname(os.homedir()))).toMatch(/home folder|data folder|not there/)
+  })
+
+  test("a project that is the home folder is blocked in the plan, not at write time", () => {
+    const [entry] = plan({
+      agents: [],
+      skills: [],
+      mcp: { servers: [server({ name: "p", origin: "project", project: os.homedir(), config: { type: "local", command: ["node"] } })], blocked: [], problems: [] },
+    })
+    expect(entry!.item.blocked).toMatch(/home folder|data folder/)
   })
 })

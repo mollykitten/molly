@@ -104,59 +104,23 @@ export const Plugin = define({
     })
 
     const existing = Effect.fn("MollyClaudeImport.existing")(function* () {
-      const storedAgents = ClaudeStore.readStoredAgents()
-      const stored = new Map(storedAgents.map((agent) => [agent.id, agent.text] as const))
       const liveAgents = yield* ctx.agent.list().pipe(
         Effect.map((output) => output.data.map((agent) => String(agent.id))),
         Effect.orElseSucceed(() => [] as string[]),
       )
-      const storedSkills = ClaudeStore.readStoredSkills()
       const liveSkills = yield* skills.list().pipe(Effect.map((list) => list.map((skill) => String(skill.id))), Effect.orElseSucceed(() => [] as string[]))
-      const store = ExtensionsStore.readMcp()
       const entries = yield* config.entries().pipe(Effect.orElseSucceed(() => []))
       const defined = [...ExtensionsStore.definedBy(entries, () => true).keys()]
       const live = yield* mcp.servers().pipe(Effect.map((list) => list.map((server) => String(server.name))), Effect.orElseSucceed(() => [] as string[]))
-      let instructions: string | undefined
-      const file = ClaudeSources.readRegular(MollyHome.instructions(), ClaudeSources.MAX_TEXT * 4)
-      if (file.kind === "text") instructions = file.text
-
-      return {
-        ...(instructions === undefined ? {} : { instructions }),
-        agents: stored,
-        otherAgents: new Set(liveAgents.filter((id) => !stored.has(id))),
-        skills: storedSkills,
-        otherSkills: new Set(liveSkills.filter((id) => !storedSkills.has(id))),
-        servers: new Map(Object.entries(store.servers).map(([name, server]) => [name, ClaudeStore.serverText(JSON.parse(JSON.stringify(server)))] as const)),
-        otherServers: new Set([...defined, ...live].filter((name) => !(name in store.servers))),
-        projectServer: ClaudeStore.readProjectServer,
-        record: ClaudeStore.readRecord(),
-      } satisfies ClaudeStore.Existing
+      return ClaudeStore.readExisting({ agents: liveAgents, skills: liveSkills, servers: [...defined, ...live] })
     })
 
-    const candidates = (only: ReadonlySet<MollyClaudeImport.Kind>, home: string): { readonly found: ClaudeStore.Candidates; readonly problems: MollyClaudeImport.Problem[] } => {
-      const problems: MollyClaudeImport.Problem[] = []
-      const instructions = only.has("instructions") ? ClaudeSources.readInstructions(home) : undefined
-      const agents = only.has("agent") ? ClaudeSources.readAgents(home) : undefined
-      const found = only.has("skill") ? ClaudeSources.readSkills(home) : undefined
-      const servers = only.has("mcp") ? ClaudeSources.readMcp(home) : undefined
-      for (const source of [instructions, agents, found, servers]) if (source) problems.push(...source.problems)
-      return {
-        found: {
-          ...(instructions?.item ? { instructions: instructions.item } : {}),
-          agents: agents?.items ?? [],
-          skills: found?.items ?? [],
-          ...(servers ? { mcp: servers } : {}),
-        },
-        problems,
-      }
-    }
-
     const kinds = (only: ReadonlyArray<MollyClaudeImport.Kind> | undefined): ReadonlySet<MollyClaudeImport.Kind> =>
-      new Set(only ?? (["instructions", "agent", "skill", "mcp"] as const))
+      new Set(only ?? ClaudeStore.ALL_KINDS)
 
     const plan = Effect.fn("MollyClaudeImport.plan")(function* (only: ReadonlySet<MollyClaudeImport.Kind>) {
       const home = os.homedir()
-      const read = candidates(only, home)
+      const read = ClaudeStore.readCandidates(only, home)
       const planned = ClaudeStore.plan(read.found, yield* existing(), yield* models())
       return { planned, problems: read.problems }
     })
@@ -190,77 +154,11 @@ export const Plugin = define({
             const touched = { agents: false, skills: false, servers: false }
 
             for (const choice of choices) {
-              const entry = byKey.get(choice.key)
-              const leave = (reason: string, name = choice.key) => {
-                skipped.push({ key: choice.key, kind: entry?.item.kind ?? "instructions", name: entry?.item.name ?? name, reason })
-              }
-              if (!entry) {
-                leave("It is not in Claude's files any more.")
-                continue
-              }
-              const item = entry.item
-              if (item.blocked) {
-                leave(item.blocked)
-                continue
-              }
-              if (item.hash !== choice.hash) {
-                leave("It changed in Claude's files after the list was shown. Scan again.")
-                continue
-              }
-              if (item.conflict === "same") {
-                record[item.key] = { kind: item.kind, name: item.name, hash: item.hash, importedAt: record[item.key]?.importedAt ?? now, into: record[item.key]?.into ?? "already in Molly" }
-                leave("Molly already has an identical copy.")
-                continue
-              }
-              const exists = item.conflict === "exists" || item.conflict === "builtin" || item.conflict === "changed"
-              if (exists && choice.action === "import") {
-                leave("Molly already has one with that name. Choose replace or keep both.")
-                continue
-              }
-              const action: MollyClaudeImport.Action = exists ? choice.action : "import"
-
-              try {
-                const write = entry.write
-                let into = ""
-                const notes: string[] = [...item.notes.filter((note) => !note.startsWith("Goes into"))]
-                if (write.kind === "instructions") {
-                  ClaudeStore.writeInstructions(write.text, action === "keep-both" ? "append" : "write")
-                  into = "global instructions"
-                } else if (write.kind === "agent") {
-                  const id = action === "keep-both" ? yield* freeName(write.id, (name) => ClaudeStore.readStoredAgents().some((agent) => agent.id === name) || false) : write.id
-                  ClaudeStore.writeAgentFile(id, ClaudeStore.renderAgent(write.agent, id, write.mapping))
-                  into = `agent ${id}`
-                  touched.agents = true
-                } else if (write.kind === "skill") {
-                  const taken = ClaudeStore.readStoredSkills()
-                  const id = action === "keep-both" ? yield* freeName(write.skill.id, (name) => taken.has(name)) : write.skill.id
-                  ClaudeStore.writeSkillFolder(id, write.skill.files)
-                  into = `skill ${id}`
-                  touched.skills = true
-                } else if (write.server.project) {
-                  const name =
-                    action === "keep-both" ? yield* freeName(write.server.name, (candidate) => ClaudeStore.readProjectServer(write.server.project!, candidate) !== undefined) : write.server.name
-                  ClaudeStore.writeProjectServer(write.server.project, name, write.server.config)
-                  into = `the config of ${ClaudeSources.label(write.server.project)}`
-                  notes.push("Molly asks you to approve it the first time that project opens.")
-                } else {
-                  const store = ExtensionsStore.readMcp()
-                  const name = action === "keep-both" ? yield* freeName(write.server.name, (candidate) => candidate in store.servers) : write.server.name
-                  ExtensionsStore.writeMcp({
-                    kept: store.kept,
-                    servers: { ...store.servers, [name]: write.server.config as never },
-                    off: store.off.filter((entryName) => entryName !== name),
-                  })
-                  into = `server ${name}`
-                  touched.servers = true
-                }
-                record[item.key] = { kind: item.kind, name: item.name, hash: item.hash, importedAt: now, into }
-                imported.push({ key: item.key, kind: item.kind, name: item.name, action, into, notes })
-              } catch {
-                // The reason is fixed: a failed write names a path, and the message of one that failed on a file that holds a
-                // secret should never go anywhere.
-                leave("It could not be written.")
-              }
+              const result = ClaudeStore.applyChoice(byKey, choice, record, now)
+              if ("done" in result) {
+                imported.push(result.done)
+                if (result.touched) touched[result.touched] = true
+              } else skipped.push(result.left)
             }
 
             if (imported.length > 0) ClaudeStore.writeRecord(record)
@@ -321,13 +219,23 @@ export const Plugin = define({
   }),
 })
 
-/** `<name>-claude`, then `-claude-2`, … the first that is free. */
-function freeName(name: string, taken: (candidate: string) => boolean): Effect.Effect<string> {
-  return Effect.sync(() => {
-    for (let n = 1; n < 1000; n++) {
-      const candidate = n === 1 ? `${name}-claude` : `${name}-claude-${n}`
-      if (!taken(candidate)) return candidate
-    }
-    return `${name}-claude-${Date.now()}`
-  })
-}
+/**
+ * After the config agent plugin and the team guard: puts an imported agent's tool limits last, so a global `allow` in the
+ * user's config cannot lift what the Claude file denied (the last matching rule wins). It only repeats the rules the file
+ * produced, so it can only narrow what the agent may do, never widen it.
+ */
+export const Guard = define({
+  id: `${PLUGIN_ID}.guard`,
+  effect: Effect.fn(function* (ctx) {
+    yield* ctx.agent.transform((editor) => {
+      for (const stored of ClaudeStore.readStoredAgents()) {
+        const markdown = ClaudeSources.parseMarkdown(stored.text)
+        if (!markdown || !editor.get(Agent.ID.make(stored.id))) continue
+        const tools = typeof markdown.data["claude-tools"] === "string" ? markdown.data["claude-tools"].split(",").map((item) => item.trim()) : undefined
+        const disallowed = typeof markdown.data["claude-disallowed-tools"] === "string" ? markdown.data["claude-disallowed-tools"].split(",").map((item) => item.trim()) : undefined
+        const rules = ClaudeStore.rulesFor(tools, disallowed).rules
+        if (rules.length > 0) editor.update(Agent.ID.make(stored.id), (agent) => void agent.permissions.push(...rules))
+      }
+    })
+  }),
+})
