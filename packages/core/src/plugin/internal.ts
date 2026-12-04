@@ -125,6 +125,7 @@ import { JudgePlugin } from "./molly/judge.js"
 import { MollyModelsPlugin } from "./molly/models-settings.js"
 import { MollyWorktreesPlugin } from "./molly/worktrees.js"
 import { MollyEnvironmentsPlugin } from "./molly/environments.js"
+import { MollyGitPlugin } from "./molly/git.js"
 import { MollySettingsPlugin } from "./molly/settings.js"
 import { MollyExtensionsPlugin } from "./molly/extensions.js"
 import { RoutingPlugin } from "./molly/routing.js"
@@ -248,6 +249,7 @@ const pre = [
   MollyWorktreesPlugin.Plugin,
   // molly: environments (session presets in `$MOLLY_HOME/environments.json`) and the import from Claude Desktop.
   MollyEnvironmentsPlugin.Plugin,
+  MollyGitPlugin.Plugin,
   // molly: the kanban's ideas and the automation inbox, behind the `molly.board` RPC.
   BoardPlugin.Plugin,
   // molly: model routing by request kind, escalation the user accepts, and spend caps.

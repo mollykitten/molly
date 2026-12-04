@@ -1,0 +1,283 @@
+import { afterAll, describe, expect } from "bun:test"
+import { execFileSync } from "node:child_process"
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import { LanguageModel } from "@opencode/ai/effect"
+import type { AI } from "@opencode/ai/effect"
+import { OpenAIChat } from "@opencode/ai/protocols"
+import { TestLLM } from "@opencode/ai/testing"
+import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
+import { LayerNodePlatform } from "@opencode/core/effect/app-node-platform"
+import { Bus } from "@opencode/core/bus"
+import { Database } from "@opencode/core/database/database"
+import { Job } from "@opencode/core/job"
+import { KV } from "@opencode/core/kv"
+import { Location } from "@opencode/core/location"
+import { LocationServiceMap } from "@opencode/core/location-service-map"
+import { Plugin } from "@opencode/core/plugin"
+import { Rpc } from "@opencode/core/rpc"
+import { Tool } from "@opencode/core/tool"
+import { AbsolutePath } from "@opencode/core/schema"
+import { Agent } from "@opencode/core/agent"
+import { Model } from "@opencode/core/model"
+import { Provider } from "@opencode/core/provider"
+import { Session } from "@opencode/core/session"
+import { SessionExecution } from "@opencode/core/session/execution"
+import { SessionRunnerModel } from "@opencode/core/session/runner/model"
+import { SessionStore } from "@opencode/core/session/store"
+import { MollyGit } from "@opencode/schema/molly-git"
+import { LayerNode } from "@opencode/util/effect/layer-node"
+import { Global } from "@opencode/util/global"
+import { Context, Deferred, Effect, Layer, Stream } from "effect"
+import { tempGlobalLayer } from "../../fixture/global"
+import { offlineModels } from "../../fixture/models"
+import { tmpdirScoped } from "../../fixture/tmpdir"
+import { testEffect } from "../../lib/effect"
+
+process.env.MOLLY_FLAG_DEFAULTS ??= "0"
+// The plugin reads MOLLY_HOME and the home folder (`os.homedir()`) on every call. `bun run test` starts the run with an
+// isolated HOME (`OPENCODE_TEST_HOME`), and the home is used only when it is that one: the real ~/.molly and the real
+// Application Support of Claude are never read or written.
+const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), "molly-git-rpc-")))
+const home = os.homedir()
+if (!process.env.OPENCODE_TEST_HOME || home !== process.env.OPENCODE_TEST_HOME)
+  throw new Error(`os.homedir() is ${home}, not the isolated test home; run this through \`bun run test\``)
+const mollyHome = path.join(tmp, "molly-home")
+const previousHome = process.env.MOLLY_HOME
+process.env.MOLLY_HOME = mollyHome
+afterAll(() => {
+  if (previousHome === undefined) delete process.env.MOLLY_HOME
+  else process.env.MOLLY_HOME = previousHome
+  rmSync(path.join(home, "dev"), { recursive: true, force: true })
+  rmSync(path.join(home, "Library"), { recursive: true, force: true })
+  rmSync(tmp, { recursive: true, force: true })
+})
+
+const e2e = testEffect(Layer.empty)
+const nodes = LayerNode.group([Database.node, Bus.node, Job.node, Session.node, SessionExecution.node, LocationServiceMap.node, SessionStore.node, KV.node])
+
+const harness = Effect.fnUntraced(function* (files: Record<string, string> = {}) {
+  // Each test starts from an empty molly home and an empty user home.
+  rmSync(mollyHome, { recursive: true, force: true })
+  rmSync(path.join(home, "dev"), { recursive: true, force: true })
+  rmSync(path.join(home, "Library"), { recursive: true, force: true })
+  const dir = yield* tmpdirScoped()
+  for (const [name, text] of Object.entries(files)) {
+    mkdirSync(path.dirname(path.join(dir.path, name)), { recursive: true })
+    writeFileSync(path.join(dir.path, name), text)
+  }
+  // Folders an environment can use, inside the temporary user home.
+  for (const name of ["api", "plain"]) mkdirSync(path.join(home, "dev", name), { recursive: true })
+  mkdirSync(path.join(home, "dev", "api", ".git"))
+  const location = Location.Ref.make({ directory: AbsolutePath.make(dir.path) })
+  const scope = yield* Effect.scope
+  const global = yield* Layer.buildWithScope(tempGlobalLayer, scope)
+  const llmContext = yield* Layer.buildWithScope(TestLLM.testLayer({ fallback: TestLLM.text("fallback", "fallback") }), scope)
+  const context = yield* Layer.buildWithScope(
+    AppNodeBuilder.build(nodes, [
+      Database.node.replace(Database.configured({ path: ":memory:" })),
+      Global.node.replace(Layer.succeedContext(global)),
+      offlineModels,
+      LayerNodePlatform.aiClient.replace(Layer.succeedContext(llmContext as Context.Context<AI.Service>)),
+      SessionRunnerModel.node.replace(
+        Layer.succeed(
+          SessionRunnerModel.Service,
+          SessionRunnerModel.Service.of({
+            select: (session) => Effect.fail(new SessionRunnerModel.ModelNotSelectedError({ sessionID: session.id })),
+            resolve: () =>
+              Effect.succeed(
+                SessionRunnerModel.resolved(LanguageModel.make({ id: "x", provider: "test", route: OpenAIChat.route }), {
+                  capabilities: { tools: true, input: ["text"], output: ["text"] },
+                  cost: [],
+                  limit: { context: 200_000, output: 32_000 },
+                }),
+              ),
+          }),
+        ),
+      ),
+    ]),
+    scope,
+  )
+  const services = yield* Context.get(context, LocationServiceMap.Service).contextEffect(location)
+  yield* Plugin.awaitActivation.pipe(Effect.provideContext(services))
+  const rpc = Context.get(services, Rpc.Service).client(MollyGit.Definition)
+  const sessions = Context.get(context, Session.Service)
+  const model = Model.Ref.make({ id: Model.ID.make("x"), providerID: Provider.ID.make("test") })
+  /** A real session in the harness's database: what `bind` must refuse to give folders to. */
+  const session = () =>
+    sessions.create({ location: { directory: AbsolutePath.make(dir.path) }, title: "Existing", agent: Agent.ID.make("build"), model })
+  return { dir: dir.path, rpc, sessions, session, tools: Context.get(services, Tool.Service) }
+})
+
+
+
+
+// A fake `gh` in a PATH of its own: nothing here reaches a host. The fakes and fixtures are the app e2e's.
+const fixtures = path.resolve(import.meta.dir, "../../../../schema/test/fixtures/git")
+const bin = path.join(tmp, "bin")
+const state = path.join(tmp, "state")
+mkdirSync(bin, { recursive: true })
+for (const name of ["gh", "glab"]) {
+  copyFileSync(path.join(fixtures, "bin", name), path.join(bin, name))
+  chmodSync(path.join(bin, name), 0o755)
+}
+const savedPath = process.env.PATH
+const savedFake = process.env.FAKE_GH_DIR
+afterAll(() => {
+  process.env.PATH = savedPath
+  if (savedFake === undefined) delete process.env.FAKE_GH_DIR
+  else process.env.FAKE_GH_DIR = savedFake
+})
+
+const fixture = (name: string) => readFileSync(path.join(fixtures, name), "utf8")
+const put = (name: string, text: string) => writeFileSync(path.join(state, name), text)
+const view = (patch: Record<string, unknown>) => put("view.json", JSON.stringify({ ...JSON.parse(fixture("gh-view.json")), ...patch }))
+const calls = () =>
+  readFileSync(path.join(state, "calls.log"), "utf8")
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => line.split("\t").filter(Boolean))
+const reset = () => {
+  rmSync(state, { recursive: true, force: true })
+  mkdirSync(state, { recursive: true })
+  process.env.FAKE_GH_DIR = state
+  process.env.PATH = `${bin}${path.delimiter}${savedPath}`
+  put("view.json", fixture("gh-view.json"))
+  put("checks.json", fixture("gh-checks.pending.json"))
+  writeFileSync(path.join(state, "calls.log"), "")
+}
+
+const gitFile = () => path.join(mollyHome, "git", "prs.json")
+const LINK = "https://github.com/mollykitten/molly/pull/57"
+
+describe("molly.git over the real plugin host", () => {
+  e2e.live("bind ties a session to a pull request it has seen, and list reads the file without running anything", () =>
+    Effect.gen(function* () {
+      reset()
+      const h = yield* harness()
+      const session = yield* h.session()
+      expect(yield* h.rpc.list({})).toEqual({ bindings: [] })
+
+      const bound = yield* h.rpc.bind({ sessionID: session.id, target: LINK })
+      expect(bound).toMatchObject({ sessionID: session.id, autoFix: false, ref: { repo: "mollykitten/molly", number: 57 }, snapshot: { state: "draft", ci: { state: "pending" } } })
+      const before = calls().length
+      expect((yield* h.rpc.list({})).bindings).toHaveLength(1)
+      expect(calls().length).toBe(before)
+      expect(JSON.parse(readFileSync(gitFile(), "utf8"))).toMatchObject({ version: 1, bindings: { [session.id]: { autoFix: false } } })
+
+      yield* h.rpc.unbind({ sessionID: session.id })
+      expect((yield* h.rpc.list({})).bindings).toEqual([])
+    }),
+  )
+
+  e2e.live("bind is refused as invalid for a number with no remote, for a stranger's link text, and when gh is not signed in", () =>
+    Effect.gen(function* () {
+      reset()
+      const h = yield* harness()
+      const session = yield* h.session()
+      expect(yield* Effect.flip(h.rpc.bind({ sessionID: session.id, target: "57" }))).toMatchObject({ type: "invalid", data: { message: expect.stringContaining("remote") } })
+      expect(yield* Effect.flip(h.rpc.bind({ sessionID: session.id, target: "https://example.com/x" }))).toMatchObject({ type: "invalid" })
+      expect(yield* Effect.flip(h.rpc.bind({ sessionID: "../../etc/passwd", target: LINK }))).toMatchObject({ type: "invalid" })
+      expect(yield* Effect.flip(h.rpc.bind({ sessionID: "ses_nobody", target: LINK }))).toMatchObject({ type: "invalid", data: { message: expect.stringContaining("does not exist") } })
+      put("auth.fail", "")
+      expect(yield* Effect.flip(h.rpc.bind({ sessionID: session.id, target: LINK }))).toMatchObject({ type: "invalid", data: { message: expect.stringContaining("gh auth login") } })
+      expect((yield* h.rpc.list({})).bindings).toEqual([])
+    }),
+  )
+
+  e2e.live("refresh says a failing CI is news once, Auto-fix only when the person turned it on", () =>
+    Effect.gen(function* () {
+      reset()
+      const h = yield* harness()
+      const session = yield* h.session()
+      yield* h.rpc.bind({ sessionID: session.id, target: LINK })
+      expect(yield* h.rpc.refresh({ sessionID: session.id })).toMatchObject({ events: [] })
+
+      put("checks.json", fixture("gh-checks.failing.json"))
+      put("checks.exit", "1")
+      const failing = yield* h.rpc.refresh({ sessionID: session.id })
+      expect(failing.events).toEqual([{ kind: "ci-failed" }])
+      expect(failing.binding.snapshot?.ci).toMatchObject({ state: "failing", failed: 2 })
+      // A second window asking at once gets nothing to announce.
+      expect((yield* h.rpc.refresh({ sessionID: session.id })).events).toEqual([])
+
+      const on = yield* h.rpc.setAutoFix({ sessionID: session.id, enabled: true })
+      expect(on.autoFix).toBe(true)
+      view({ headRefOid: "ffffffffffffffffffffffffffffffffffffffff" })
+      expect((yield* h.rpc.refresh({ sessionID: session.id })).events).toEqual([{ kind: "ci-failed", autoFix: true }])
+    }),
+  )
+
+  e2e.live("a look that fails keeps the last snapshot, says why, and the next good look clears it", () =>
+    Effect.gen(function* () {
+      reset()
+      const h = yield* harness()
+      const session = yield* h.session()
+      yield* h.rpc.bind({ sessionID: session.id, target: LINK })
+      put("auth.fail", "")
+      const failed = yield* h.rpc.refresh({ sessionID: session.id })
+      expect(failed.binding).toMatchObject({ error: expect.stringContaining("gh auth login"), snapshot: { state: "draft" } })
+      rmSync(path.join(state, "auth.fail"))
+      const ok = yield* h.rpc.refresh({ sessionID: session.id })
+      expect(ok.binding.error).toBeUndefined()
+      expect(yield* Effect.flip(h.rpc.refresh({ sessionID: "ses_unbound" }))).toMatchObject({ type: "invalid" })
+    }),
+  )
+
+  e2e.live("merge only an open, mergeable pull request whose checks passed, pinned to the commit seen; never auto-merge", () =>
+    Effect.gen(function* () {
+      reset()
+      const h = yield* harness()
+      const session = yield* h.session()
+      yield* h.rpc.bind({ sessionID: session.id, target: LINK })
+      const refused = (message: string) =>
+        Effect.flip(h.rpc.merge({ sessionID: session.id, method: "squash" })).pipe(
+          Effect.tap((error) => Effect.sync(() => expect(error).toMatchObject({ type: "invalid", data: { message: expect.stringContaining(message) } }))),
+        )
+      yield* refused("draft")
+      view({ isDraft: false, mergeable: "CONFLICTING", mergeStateStatus: "DIRTY" })
+      yield* refused("conflicts")
+      view({ isDraft: false, mergeable: "MERGEABLE", mergeStateStatus: "BLOCKED" })
+      yield* refused("not ready")
+      view({ isDraft: false, mergeable: "MERGEABLE", mergeStateStatus: "CLEAN" })
+      put("checks.json", fixture("gh-checks.failing.json"))
+      yield* refused("checks")
+      expect(calls().some((line) => line.includes("merge"))).toBe(false)
+
+      put("checks.json", fixture("gh-checks.passing.json"))
+      const merged = yield* h.rpc.merge({ sessionID: session.id, method: "squash" })
+      expect(merged.sessionID).toBe(session.id)
+      const call = calls().find((line) => line[1] === "merge")!
+      expect(call).toEqual(["pr", "merge", "57", "--repo", "mollykitten/molly", "--squash", "--match-head-commit", "9f2c1a7e5b0d4c33a1f8e6d2b7a90c4e1d5f6a38"])
+      expect(call.some((arg) => arg.includes("auto") || arg.includes("admin"))).toBe(false)
+
+      put("merge.exit", "1")
+      expect(yield* Effect.flip(h.rpc.merge({ sessionID: session.id, method: "merge" }))).toMatchObject({ type: "invalid" })
+    }),
+  )
+
+  e2e.live("Auto-fix is refused for a finished pull request, and a binding goes with its session", () =>
+    Effect.gen(function* () {
+      reset()
+      const h = yield* harness()
+      const session = yield* h.session()
+      yield* h.rpc.bind({ sessionID: session.id, target: LINK })
+      view({ state: "MERGED", isDraft: false })
+      yield* h.rpc.refresh({ sessionID: session.id })
+      expect(yield* Effect.flip(h.rpc.setAutoFix({ sessionID: session.id, enabled: true }))).toMatchObject({ type: "invalid" })
+      expect((yield* h.rpc.setAutoFix({ sessionID: session.id, enabled: false })).autoFix).toBe(false)
+    }),
+  )
+
+  e2e.live("wrap_up is a registered tool that says the user, not the agent, merges", () =>
+    Effect.gen(function* () {
+      reset()
+      const h = yield* harness()
+      const tool = (yield* h.tools.list()).find((item) => item.id === "wrap_up")
+      expect(tool).toBeDefined()
+      expect(tool?.description).toContain("merge")
+      expect(tool?.description).toContain("you never merge")
+    }),
+  )
+})

@@ -406,6 +406,14 @@ function danger(name: string, args: string[], wrapped: string[]): Verdict | unde
     return { effect: "deny", rule: "keychain-access", reason: "Reading or changing the macOS keychain is not allowed." }
   if (name === "gh" && args[0] === "auth" && (args[1] === "token" || args[1] === "status" && args.includes("-t")))
     return { effect: "deny", rule: "credential-access", reason: "Printing a GitHub token is not allowed." }
+  // Merging a pull request puts the work on the base branch for everyone: the user's decision, in the app's Merge button
+  // or as an answer in the chat, whatever the allow rules say. Auto-merge and an administrator's merge are the same act.
+  if (
+    (name === "gh" && args[0] === "pr" && args[1] === "merge") ||
+    (name === "glab" && args[0] === "mr" && (args[1] === "merge" || args[1] === "accept")) ||
+    (name === "gh" && args[0] === "api" && args.some((arg) => /\/(pulls|merge_requests)\/[^/\s]+\/merge\b/.test(arg)))
+  )
+    return { effect: "ask", rule: "merge-pr", reason: "Merging a pull request is the user's decision and needs approval." }
   if (wrapped.includes("sudo") || wrapped.includes("doas"))
     return { effect: "ask", rule: "sudo", reason: "Commands run as root need approval." }
   if (name === "open" && args.some((arg) => arg === "-a" || arg === "-b" || arg === "-n" || /\.(app|command|terminal|workflow)\/?$/i.test(arg)))

@@ -1,0 +1,13 @@
+#!/bin/sh
+# A stand-in for `glab`, like the fake `gh`: $FAKE_GH_DIR/glab-view.json is what `glab mr view -F json` prints.
+dir="${FAKE_GH_DIR:?FAKE_GH_DIR is not set}"
+# One write per call, so two calls at once do not interleave their lines.
+tab="$(printf '\t')"
+line=""
+for arg in "$@"; do line="$line$arg$tab"; done
+printf '%s\n' "$line" >> "$dir/calls.log"
+case "$1 $2" in
+  "mr view") cat "$dir/glab-view.json" ;;
+  "mr merge") exit "$(cat "$dir/merge.exit" 2>/dev/null || echo 0)" ;;
+  *) echo "fake glab: unexpected call: $*" >&2; exit 2 ;;
+esac

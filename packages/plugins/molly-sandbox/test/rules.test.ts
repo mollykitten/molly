@@ -134,6 +134,15 @@ const cases: Array<[string, string, "ask" | "deny" | undefined, string?]> = [
   ["open a bundle", "open -g -j build/Evil.app", "ask", "launch-app"],
   ["osascript", "osascript -e 'tell application \"Finder\" to quit'", "ask", "launch-app"],
   ["open a url is fine", "open https://example.com", undefined],
+  // merging a pull request is the user's decision
+  ["gh pr merge", "gh pr merge 57 --repo mollykitten/molly --squash", "ask", "merge-pr"],
+  ["gh pr merge with auto-merge", "gh pr merge 57 --auto --repo o/r", "ask", "merge-pr"],
+  ["glab mr merge", "glab mr merge 9 --repo g/r --yes", "ask", "merge-pr"],
+  ["glab mr accept", "glab mr accept 9", "ask", "merge-pr"],
+  ["gh api merge endpoint", "gh api -X PUT repos/o/r/pulls/57/merge", "ask", "merge-pr"],
+  ["merge inside an if", "if true; then gh pr merge 1; fi", "ask", "merge-pr"],
+  ["reading and creating a pull request is fine", "gh pr view 57 --repo o/r --json state", undefined],
+  ["gh pr create is fine", "gh pr create --draft --repo o/r --title t --body b", undefined],
   // review round 2: compound commands, wrapper options, loops
   ["inside if/then", "if true; then sudo rm -rf /Users/x; fi", "deny", "rm-outside-worktree"],
   ["inside a for loop", `for d in */; do rm -rf /Users/x/"$d"; done`, "deny", "rm-outside-worktree"],

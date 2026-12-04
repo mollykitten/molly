@@ -1,0 +1,79 @@
+export * as GitStore from "./git-store.js"
+
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
+import path from "node:path"
+import { MollyGit } from "@opencode/schema/molly-git"
+import { Option, Schema } from "effect"
+
+/**
+ * Which pull request each session is tied to, kept in one file under `$MOLLY_HOME/git/` that only this plugin writes:
+ * the pull request, the person's Auto-fix choice, the last snapshot and what was already announced. Agents never write
+ * here (the file is in molly's home, and the plugin's RPC, the only way to change it, is out of an agent's reach). A file
+ * that is damaged is read as empty rather than refused, and the next write replaces it.
+ */
+
+export const MAX_BINDINGS = 500
+
+export const Entry = Schema.Struct({
+  ref: MollyGit.Ref,
+  autoFix: Schema.Boolean,
+  snapshot: Schema.optionalKey(MollyGit.Snapshot),
+  tracked: MollyGit.Tracked,
+  error: Schema.optionalKey(Schema.String),
+  /** When the entry was made, to drop the oldest first when the file is full. */
+  created: Schema.Finite,
+})
+export type Entry = typeof Entry.Type
+
+export const State = Schema.Struct({
+  version: Schema.Literal(1),
+  bindings: Schema.Record(Schema.String, Entry),
+})
+export type State = typeof State.Type
+
+export const empty: State = { version: 1, bindings: {} }
+
+const decode = Schema.decodeUnknownOption(State)
+
+export async function load(file: string): Promise<State> {
+  let raw: string
+  try {
+    raw = await readFile(file, "utf8")
+  } catch {
+    return empty
+  }
+  try {
+    return Option.getOrElse(decode(JSON.parse(raw)), () => empty)
+  } catch {
+    return empty
+  }
+}
+
+export async function save(file: string, state: State): Promise<void> {
+  const ids = Object.keys(state.bindings)
+  const kept =
+    ids.length <= MAX_BINDINGS
+      ? state
+      : { ...state, bindings: Object.fromEntries(Object.entries(state.bindings).sort((a, b) => b[1].created - a[1].created).slice(0, MAX_BINDINGS)) }
+  await mkdir(path.dirname(file), { recursive: true, mode: 0o700 })
+  const temporary = `${file}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`
+  try {
+    await writeFile(temporary, `${JSON.stringify(kept, null, 2)}\n`, { mode: 0o600 })
+    await rename(temporary, file)
+  } catch (error) {
+    await rm(temporary, { force: true }).catch(() => undefined)
+    throw error
+  }
+}
+
+export const binding = (sessionID: string, entry: Entry): MollyGit.Binding => ({
+  sessionID,
+  ref: entry.ref,
+  ...(entry.snapshot ? { snapshot: entry.snapshot } : {}),
+  autoFix: entry.autoFix,
+  ...(entry.error ? { error: entry.error } : {}),
+})
+
+/** Whether a snapshot says something the window would draw differently (the time of the look does not). */
+export const differs = (a: MollyGit.Snapshot | undefined, b: MollyGit.Snapshot | undefined): boolean =>
+  JSON.stringify(a && { ...a, fetchedAt: 0 }) !== JSON.stringify(b && { ...b, fetchedAt: 0 })
