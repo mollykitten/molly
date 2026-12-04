@@ -4,7 +4,7 @@ import os from "node:os"
 import path from "node:path"
 import { globMatch, load, resolve, strictest, type Config, type Mode, type PermissionMode, type Resolved } from "./config.js"
 import { record, redact, type Decision } from "./log.js"
-import { review as askReviewer, type History, type Reviewed } from "./reviewer.js"
+import { LIMITS as REVIEW_LIMITS, review as askReviewer, type History, type Reviewed } from "./reviewer.js"
 import { readSessionMode } from "./session-mode.js"
 import { harnessPaths as boundaryHarnessPaths, serverPorts } from "./boundary.js"
 import { canonical, expandHome, isWithin, mollyHome } from "./paths.js"
@@ -75,9 +75,16 @@ interface Call {
 
 const CALL_TTL_MS = 30 * 60_000
 const ESCAPE_TTL_MS = 10 * 60_000
+const REVIEW_REUSE_MS = 10_000
+/** What of an action the reviewer is given before it is told the rest was too long: one more than it will read. */
+const REVIEW_ACTION_LIMIT = REVIEW_LIMITS.action + 1
+/** Declines in one turn after which the user is asked, however the allows between them reset the consecutive count. */
+const TOTAL_DENIALS = 20
 const TMP_DIRS = ["/tmp", "/private/tmp", "/var/tmp", "/private/var/tmp"]
 
 const effectRank = { allow: 0, ask: 1, deny: 2 } as const
+
+const MACHINE_PREFIX = /^[A-Za-z0-9._-]+:[\\/~]/
 
 /**
  * The only requests a permission mode may answer. Everything else that can be asked stays a question to the person: the
@@ -99,10 +106,14 @@ export const ANSWERABLE: ReadonlySet<string> = new Set([
 
 /**
  * Classifier rules that ask and that no model and no "no questions" mode may answer: they load code outside the sandbox
- * later (`project-config`) or let a search read the credential folders the sandbox keeps closed (`reaches-credentials`).
+ * later (`project-config`, and `dotfile-write`, whose `~/.config/…/plugins` the server loads at its next start) or let a search
+ * read the credential folders the sandbox keeps closed (`reaches-credentials`).
  * Auto and Accept edits leave the question to the person; Bypass has no questions, so it says no and why.
  */
-export const HUMAN_ONLY_RULES: ReadonlySet<string> = new Set(["project-config", "reaches-credentials"])
+export const HUMAN_ONLY_RULES: ReadonlySet<string> = new Set(["project-config", "reaches-credentials", "dotfile-write"])
+
+/** Roles that only read: a session's mode never answers a question for them (their rules say no writes, and no mode widens that). */
+export const READ_ONLY_AGENTS: ReadonlySet<string> = new Set(["scout", "researcher", "code-reviewer", "advisor", "explore"])
 
 const stricter = (a: Verdict | undefined, b: Verdict | undefined) =>
   !a ? b : !b ? a : effectRank[b.effect] > effectRank[a.effect] ? b : a
@@ -120,15 +131,17 @@ export function createEngine(deps: Deps) {
   /** The directory each session's `cd` tool moved to, for resolving relative file-tool paths the way the core does. */
   const sessionCwd = new Map<string, string>()
   const pendingCd = new Map<string, { sessionID: string; target: string | null }>()
+  /** Sessions whose `cd` tool moved them to another machine: their relative paths are not under this one's folders. */
+  const remoteSessions = new Set<string>()
   const escapes = new Map<string, { until: number; boundary: boolean }>()
   /** Sandbox escapes a mode (Bypass or Auto) allowed, not the person: they run with the harness boundary still in place. */
   const modeEscapes = new Map<string, number>()
   const logged = new Set<string>()
   const modelCache = new Map<string, Promise<Verdict | undefined>>()
   /** One Auto review per request: the core evaluates a request up to four times, and the answer must be the same each time. */
-  const reviews = new Map<string, Promise<Reviewed>>()
+  const reviews = new Map<string, { at: number; promise: Promise<Reviewed>; done: boolean }>()
   /** Consecutive Auto declines per session within one turn (the user's latest message marks the turn). */
-  const declines = new Map<string, { count: number; turn?: string }>()
+  const declines = new Map<string, { count: number; total: number; turn?: string }>()
   const gitCache = new Map<string, { dirs: string[]; until: number }>()
 
   const log = (decision: Decision) => record(data, decision, () => new Date(now()))
@@ -170,6 +183,7 @@ export function createEngine(deps: Deps) {
     if (modelCache.size > 200) modelCache.clear()
     if (reviews.size > 500) reviews.clear()
     if (declines.size > 500) declines.clear()
+    if (remoteSessions.size > 1000) remoteSessions.clear()
   }
 
   /**
@@ -464,9 +478,16 @@ export function createEngine(deps: Deps) {
       if (pending && event.tool === "cd" && event.status === "completed") {
         const previous = sessionCwd.get(pending.sessionID) ?? root
         const target = pending.target?.trim()
-        if (target === null || target === undefined || target === "") sessionCwd.delete(pending.sessionID)
+        if (target === null || target === undefined || target === "") {
+          sessionCwd.delete(pending.sessionID)
+          remoteSessions.delete(pending.sessionID)
+        }
         // `host:/path` and `local:/path` name another environment: not a directory under this host's root.
-        else if (!/^[A-Za-z0-9._-]+:[\\/~]/.test(target)) sessionCwd.set(pending.sessionID, path.resolve(previous, expandHome(target, home)))
+        else if (!MACHINE_PREFIX.test(target)) {
+          sessionCwd.set(pending.sessionID, path.resolve(previous, expandHome(target, home)))
+          remoteSessions.delete(pending.sessionID)
+        } else if (!target.startsWith("local:")) remoteSessions.add(pending.sessionID)
+        else remoteSessions.delete(pending.sessionID)
       }
       const call = calls.get(event.id)
       calls.delete(event.id)
@@ -699,6 +720,7 @@ export function createEngine(deps: Deps) {
   async function settle(c: Settle): Promise<{ effect: "allow" | "ask" | "deny"; message?: string }> {
     const { event } = c
     if (!ANSWERABLE.has(event.action)) return { effect: "ask" }
+    if (c.agent !== undefined && READ_ONLY_AGENTS.has(c.agent)) return { effect: "ask" }
     const mode = await modeOf(event.sessionID, c.config)
     if (mode === "manual") return { effect: "ask" }
     // An agent with nobody to ask keeps "deny instead of ask" for what a rule of ours flagged, whatever the session's mode:
@@ -722,7 +744,10 @@ export function createEngine(deps: Deps) {
 
     if (mode === "acceptEdits") {
       // Only what the upstream rules left as a question, with no rule of ours in it, and not a path the user wrote an `ask` for.
-      if (c.verdict || named(event)) return { effect: "ask" }
+      // A request about another machine (a `host:/path` resource or working directory, or a session that `cd`ed there) is not about the session's folders.
+      const workdir = c.call?.workdir
+      if (c.verdict || named(event) || remoteSessions.has(event.sessionID) || (workdir !== undefined && MACHINE_PREFIX.test(workdir)))
+        return { effect: "ask" }
       const inside =
         event.action === "edit"
           ? isEditInsideSession(event.resources, c.rules) &&
@@ -736,10 +761,9 @@ export function createEngine(deps: Deps) {
       return { effect: "allow" }
     }
 
-    if (humanOnly) return { effect: "ask" }
-    const reviewed = await autoReview(c)
-    if (reviewed.effect === "allow" && event.action === "sandbox.escape") flagEscape(event)
-    return reviewed
+    // Leaving the sandbox is the person's call in Auto: a model does not grant it.
+    if (humanOnly || event.action === "sandbox.escape") return { effect: "ask" }
+    return autoReview(c)
   }
 
   /** The escape was allowed by a mode: the next `grantEscape` for this command keeps the harness boundary. */
@@ -761,12 +785,19 @@ export function createEngine(deps: Deps) {
   async function autoReview(c: Settle): Promise<{ effect: "allow" | "ask" | "deny"; message?: string }> {
     const { event } = c
     const key = `${event.call ?? event.source?.id ?? event.sessionID}\0${event.action}\0${event.resources.join("\0")}`
-    let pending = reviews.get(key)
-    if (!pending) {
-      pending = reviewOnce(c)
-      reviews.set(key, pending)
+    // The same request is reviewed once while the answer is being asked for and for a few seconds after (the core asks again at
+    // each of its entry points); a later request for the same thing is a new question, e.g. after the user said "yes, do it".
+    let entry = reviews.get(key)
+    if (!entry || (entry.done && now() - entry.at > REVIEW_REUSE_MS)) {
+      const fresh = { at: now(), done: false, promise: undefined as unknown as Promise<Reviewed> }
+      fresh.promise = reviewOnce(c).finally(() => {
+        fresh.done = true
+        fresh.at = now()
+      })
+      reviews.set(key, fresh)
+      entry = fresh
     }
-    const reviewed = await pending
+    const reviewed = await entry.promise
     if (reviewed.decision === "allow") return { effect: "allow" }
     if (reviewed.decision === "deny")
       return {
@@ -794,12 +825,14 @@ export function createEngine(deps: Deps) {
       return asked("The session could not be read for the Auto reviewer, so you are asked.")
     }
     let state = declines.get(sessionID)
-    if (!state || state.turn !== history.lastUserID) state = { count: 0, turn: history.lastUserID }
+    if (!state || state.turn !== history.lastUserID) state = { count: 0, total: 0, turn: history.lastUserID }
     declines.set(sessionID, state)
-    if (state.count >= config.auto.maxDenials) {
+    if (state.count >= config.auto.maxDenials || state.total >= TOTAL_DENIALS) {
       // The person is asked, then the count starts over: the next action goes to the reviewer again.
+      const many = state.count >= config.auto.maxDenials ? `${config.auto.maxDenials} actions in a row` : `${state.total} actions`
       state.count = 0
-      return asked(`Auto declined ${config.auto.maxDenials} actions in a row this turn, so you are asked.`, "auto")
+      state.total = 0
+      return asked(`Auto declined ${many} this turn, so you are asked.`, "auto")
     }
 
     const timeoutMs = config.auto.timeoutMs
@@ -810,7 +843,7 @@ export function createEngine(deps: Deps) {
       })
       return Promise.race([deps.reviewer!({ sessionID, model: config.auto.model, prompt, timeoutMs }), timeout]).finally(() => clearTimeout(timer))
     }
-    const reviewed = await askReviewer(ask, { action: event.action, resources: (event.action === "shell" ? [c.raw] : event.resources).map((resource) => redact(resource)), cwd: c.rules.cwd ?? root, root, rule: c.verdict?.reason }, history)
+    const reviewed = await askReviewer(ask, { action: event.action, resources: (event.action === "shell" ? [c.raw] : event.resources).map((resource) => redact(resource, REVIEW_ACTION_LIMIT)), cwd: c.rules.cwd ?? root, root, rule: c.verdict?.reason }, history)
     const text = summary(event, c.raw)
     if (reviewed.decision === "allow") {
       state.count = 0
@@ -818,6 +851,7 @@ export function createEngine(deps: Deps) {
       deps.note?.(sessionID, `Auto allowed ${text}`, { source: "molly.permission", kind: "auto", decision: "allow", action: event.action })
     } else if (reviewed.decision === "deny") {
       state.count++
+      state.total++
       record_("deny", reviewed.reason, "auto")
       deps.note?.(sessionID, `Auto declined: ${reviewed.reason}`, { source: "molly.permission", kind: "auto", decision: "deny", action: event.action, command: text })
     } else {

@@ -1016,6 +1016,9 @@ export const dict = {
   "quiet.safety.description": "What agents may run, and who confirms that work is done. Cards in the chat can allow one thing once. Only this page changes the rules.",
   "quiet.safety.sandbox.title": "Sandbox",
   "quiet.safety.sandbox.description": "Every shell command runs in a sandbox that can write only inside the session worktree, the temp folder and cache folders. Built in. A project config cannot turn it off.",
+  "quiet.safety.defaultMode.bypassAsk":
+    "Every new session, and every one that has no mode of its own (the CLI, older sessions, automations), will ask nothing. The sandbox and the hard rules stay on. Make Bypass permissions the default?",
+  "quiet.safety.defaultMode.bypassConfirm": "Make it the default",
   "quiet.safety.defaultMode.title": "Default mode",
   "quiet.safety.defaultMode.hint": "The permission mode a new session starts in. The sandbox stays on in every mode.",
   "quiet.safety.defaultMode.label": "Default permission mode",

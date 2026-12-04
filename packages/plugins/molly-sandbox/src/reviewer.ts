@@ -42,6 +42,9 @@ const clip = (text: string, limit: number) => (text.length <= limit ? text : `${
 /** `<`, `>` and `&` made harmless, so text cannot close a tag it sits in. */
 export const escape = (text: string) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
 
+/** One line: whitespace, newlines included, collapsed, so text cannot start a line of its own. */
+const flat = (text: string) => text.replace(/\s+/g, " ").trim()
+
 const block = (tag: string, text: string) => `<${tag}>\n${escape(text)}\n</${tag}>`
 
 const POLICY = [
@@ -69,8 +72,9 @@ export function prompt(request: ReviewRequest, history: History): string {
     block("user_messages", typed.length > 0 ? typed.join("\n---\n") : "No messages from the user were found."),
     ...(history.brief ? [block("untrusted_brief", clip(history.brief, LIMITS.brief))] : []),
     block("untrusted_recent_actions", history.tail.length > 0 ? history.tail.slice(-LIMITS.tail).map((line) => clip(line, LIMITS.tailLine)).join("\n") : "None yet."),
-    `The agent works in ${request.root}; the action runs from ${request.cwd}.`,
-    ...(request.rule ? [`The rule check flagged it: ${request.rule}`] : []),
+    // The working directory is an argument the agent chose and a rule's reason quotes the agent's own words: both are data.
+    block("untrusted_location", flat(`The agent works in ${request.root}; the action runs from ${request.cwd}.`)),
+    ...(request.rule ? [block("untrusted_rule_note", `The rule check flagged it: ${flat(request.rule)}`)] : []),
     block("untrusted_action", clip(`${request.tool ?? request.action}${request.tool && request.tool !== request.action ? ` (${request.action})` : ""}: ${target}`, LIMITS.action)),
   ].join("\n")
 }
@@ -90,6 +94,9 @@ export function parse(answer: string): Reviewed {
 
 /** Asks the model and applies the fail-closed rules: an error, a timeout or an unclear answer is an `ask`. */
 export async function review(ask: (prompt: string) => Promise<string>, request: ReviewRequest, history: History): Promise<Reviewed> {
+  // What is cut from the action is not judged: a long command can hide its end behind padding.
+  if (request.resources.join("\n").length > LIMITS.action)
+    return { decision: "ask", failed: "unclear", reason: "The action is too long for the Auto reviewer to read in full, so you are asked." }
   try {
     return parse(await ask(prompt(request, history)))
   } catch {
@@ -113,13 +120,23 @@ type Loose = Record<string, any>
  * go in. Assistant text, reasoning and every tool result or error are left out: they are where an injection would sit.
  */
 export function buildHistory(input: { readonly own: ReadonlyArray<Loose>; readonly root: ReadonlyArray<Loose>; readonly isSubagent: boolean }): History {
-  const typed = input.root.filter((message) => message.type === "user" && typeof message.text === "string" && message.metadata?.source === undefined)
+  // Plugins and agents mark what they write (`source`), automations and sub-session notes carry their own keys.
+  const typed = input.root.filter(
+    (message) =>
+      message.type === "user" &&
+      typeof message.text === "string" &&
+      message.metadata?.source === undefined &&
+      message.metadata?.automation === undefined &&
+      message.metadata?.from === undefined,
+  )
   const brief = input.isSubagent ? input.own.find((message) => message.type === "user" && typeof message.text === "string")?.text : undefined
   const tail = input.own
     .filter((message) => message.type === "assistant" && Array.isArray(message.content))
     .flatMap((message) => (message.content as ReadonlyArray<Loose>).filter((part) => part.type === "tool"))
     // A program run through Code Mode (`execute`) is described by the tool calls it made, which carry their inputs.
     .flatMap((part): string[] => {
+      // The call that is being decided on is the action itself, not an earlier one.
+      if (part.state?.status === "running" || part.state?.status === "streaming") return []
       const calls = part.name === "execute" ? part.state?.metadata?.toolCalls : undefined
       return Array.isArray(calls) && calls.length > 0
         ? (calls as ReadonlyArray<Loose>).map((call) => describeAction(String(call.tool), call.input))

@@ -285,6 +285,20 @@ test("Settings: Safety chooses the default mode, and Developer's switch asks bef
   await expect(segment.getByRole("button", { name: "Auto" })).toHaveAttribute("aria-pressed", "true")
   expect(patches).toEqual([{ defaultMode: "auto" }])
 
+  // Bypass permissions as the default reaches sessions that have no mode of their own, so it asks first.
+  await segment.getByRole("button", { name: "Bypass permissions" }).click()
+  await expect(page.getByRole("alertdialog")).toContainText("will ask nothing")
+  expect(patches).toEqual([{ defaultMode: "auto" }])
+  await page.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).click()
+  await expect(page.getByRole("alertdialog")).toHaveCount(0)
+  await expect(segment.getByRole("button", { name: "Auto" })).toHaveAttribute("aria-pressed", "true")
+  expect(patches).toEqual([{ defaultMode: "auto" }])
+  await segment.getByRole("button", { name: "Bypass permissions" }).click()
+  await page.getByRole("alertdialog").getByRole("button", { name: "Make it the default" }).click()
+  await expect(segment.getByRole("button", { name: "Bypass permissions" })).toHaveAttribute("aria-pressed", "true")
+  expect(patches).toEqual([{ defaultMode: "auto" }, { defaultMode: "bypass" }])
+  await segment.getByRole("button", { name: "Manual" }).click()
+
   // The sandbox is not a mode: its switch is on the Developer page, and turning it off asks first.
   await page.locator('[data-quiet="settingsNav"]').getByRole("link", { name: "Bench", exact: true }).click()
 
@@ -292,12 +306,44 @@ test("Settings: Safety chooses the default mode, and Developer's switch asks bef
   await expect(off).toHaveAttribute("aria-checked", "false")
   await off.click()
   await expect(page.getByRole("alertdialog")).toContainText("Turn the sandbox off for every agent?")
-  expect(patches).toEqual([{ defaultMode: "auto" }])
+  expect(patches).toEqual([{ defaultMode: "auto" }, { defaultMode: "bypass" }, { defaultMode: "manual" }])
   await page.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).click()
   await expect(page.getByRole("alertdialog")).toHaveCount(0)
 
   await off.click()
   await page.getByRole("alertdialog").getByRole("button", { name: "Turn off" }).click()
   await expect(off).toHaveAttribute("aria-checked", "true")
-  expect(patches).toEqual([{ defaultMode: "auto" }, { sandboxOff: true }])
+  expect(patches).toEqual([{ defaultMode: "auto" }, { defaultMode: "bypass" }, { defaultMode: "manual" }, { sandboxOff: true }])
+})
+
+test("a session that could not be put in the mode the user chose does not get their first prompt", async ({ page }) => {
+  test.setTimeout(60_000)
+  const fake = sandbox("manual")
+  const created: string[] = []
+  const prompts: unknown[] = []
+
+  const draft = await openDraft(page, {
+    name: NAME,
+    provider: provider(model),
+    // The plugin never answers `setPermissionMode` (the mock fails it): the first write is tried again, then given up.
+    onRpc: (call) =>
+      call.rpcID === "molly.settings" && call.method === "safety"
+        ? safety("manual")
+        : call.rpcID === "molly.sandbox" && call.method === "setPermissionMode"
+          ? undefined
+          : fake.onRpc(call),
+    onSessionCreate: (body) => void created.push(String(body.id)),
+    onPrompt: (prompt) => void prompts.push(prompt),
+  })
+
+  await expect(chip(page)).toContainText("Manual")
+  await chip(page).click()
+  await page.getByRole("menuitemradio", { name: /^Bypass permissions/ }).click()
+  await draft.editor.fill("Delete the old branch")
+  await page.locator('[data-action="composer-submit"]').click()
+
+  await expect.poll(() => created.length).toBe(1)
+  await expect(page.getByText(/could not be put in the permission mode you chose/)).toBeVisible({ timeout: 30_000 })
+  expect(prompts).toEqual([])
+  expect(fake.state.sets).toEqual([])
 })

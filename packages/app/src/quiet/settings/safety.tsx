@@ -48,6 +48,10 @@ export function QuietSafety(props: SafetyProps) {
       : t("quiet.safety.never.hint", { paths: parts.text })
   }
 
+  // Bypass permissions as the default reaches every session that has no mode of its own (the CLI, old sessions, automations),
+  // so choosing it asks first; the other modes are one click.
+  const [confirmBypass, setConfirmBypass] = createSignal(false)
+
   const hosts = () =>
     sandbox().prodHosts.length > 0
       ? t("quiet.safety.hosts.hint", { hosts: sandbox().prodHosts.join(", ") })
@@ -77,10 +81,37 @@ export function QuietSafety(props: SafetyProps) {
             items={modeItems()}
             value={sandbox().defaultMode}
             disabled={props.busy}
-            onChange={(mode) => props.actions.setDefaultMode(mode)}
+            onChange={(mode) => {
+              if (mode === "bypass" && sandbox().defaultMode !== "bypass") return setConfirmBypass(true)
+
+              setConfirmBypass(false)
+              props.actions.setDefaultMode(mode)
+            }}
             quiet="modeSegment"
           />
         </div>
+        <Show when={confirmBypass()}>
+          <div class="qs-confirm" role="alertdialog" aria-label={t("quiet.safety.defaultMode.bypassAsk")} data-quiet="bypassConfirm">
+            <Notice tone="warn" icon={<WarningIcon size={14} />}>
+              {t("quiet.safety.defaultMode.bypassAsk")}
+            </Notice>
+            <div>
+              <button
+                type="button"
+                data-danger=""
+                onClick={() => {
+                  setConfirmBypass(false)
+                  props.actions.setDefaultMode("bypass")
+                }}
+              >
+                {t("quiet.safety.defaultMode.bypassConfirm")}
+              </button>
+              <button type="button" onClick={() => setConfirmBypass(false)}>
+                {t("quiet.safety.class.cancel")}
+              </button>
+            </div>
+          </div>
+        </Show>
         <Row title={t("quiet.safety.network.title")} hint={t("quiet.safety.network.hint")}>
           <Switch
             label={t("quiet.safety.network.title")}

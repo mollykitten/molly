@@ -656,9 +656,20 @@ function realPath(target: string, followLast: boolean): string {
   return followLast || /[\\/]$/.test(target) ? canonical(target) : path.join(canonical(path.dirname(target)), path.basename(target))
 }
 
+/**
+ * Files whose change runs code outside the sandbox later: the inside of `.git` (not only its config and hooks), the hook
+ * directories and files tools run before a push or commit, `.envrc`, and the IDE's task files.
+ */
+const CODE_LOADING_NAME =
+  /(^|\/)\.git(\/|$)|(^|\/)(\.husky|\.githooks)(\/|$)|(^|\/)(\.pre-commit-config\.yaml|\.envrc)$|(^|\/)\.vscode\/(tasks|settings|launch)\.json$/
+
+/** A path that names another machine (`gpu:/work/app`): it is not under this one's folders, whatever it resolves to here. */
+const MACHINE_PREFIX = /^[A-Za-z0-9._-]+:[\\/~]/
+
 /** Strictly inside one of the session's folders (never a folder itself), and not a place the sandbox protects. */
 function plainFileInside(resolved: string, followLast: boolean, env: RuleEnv): boolean {
   const real = realPath(resolved, followLast)
+  if (CODE_LOADING_NAME.test(resolved) || CODE_LOADING_NAME.test(real)) return false
   const roots = worktrees(env)
   if (!roots.some((root) => real !== root && isWithin(real, root))) return false
   if (isCredential(resolved, env) || isCredential(real, env)) return false
@@ -671,9 +682,13 @@ function plainFileInside(resolved: string, followLast: boolean, env: RuleEnv): b
 /** An `edit`, `write` or `patch` request whose every path is a plain file inside the session's folders. */
 export function isEditInsideSession(resources: readonly string[], env: RuleEnv): boolean {
   if (resources.length === 0) return false
-  return resources.every((resource) => plainFileInside(resolveLiteral(resource, { home: env.home, cwd: env.cwd ?? env.root }), true, env))
+  return resources.every(
+    (resource) =>
+      !MACHINE_PREFIX.test(resource) && plainFileInside(resolveLiteral(resource, { home: env.home, cwd: env.cwd ?? env.root }), true, env),
+  )
 }
 
+const PLAIN_WORD = /^[A-Za-z0-9._\/@+,-]+$/
 const SIMPLE_FILE_COMMANDS = new Set(["mkdir", "touch", "mv", "cp", "rm"])
 const SIMPLE_FLAGS: Record<string, RegExp> = {
   mkdir: /^-p$/,
@@ -690,7 +705,8 @@ const MAX_SIMPLE_ARGS = 8
  * recursive delete: anything else is not "a simple file command" and goes the normal way.
  */
 export function isSimpleFileCommand(raw: string, env: RuleEnv): boolean {
-  if (raw.length === 0 || raw.length > 2000 || /[$`]|<\(|>\(/.test(raw)) return false
+  // Variables, substitutions, braces, backslashes (line continuations) and control characters other than a newline between commands.
+  if (raw.length === 0 || raw.length > 2000 || /[$`{}\\]|<\(|>\(|[\u0000-\u0009\u000b-\u001f\u007f]/.test(raw)) return false
   let cwd = env.cwd
   const parsed = segments(raw)
   if (parsed.length === 0) return false
@@ -701,7 +717,7 @@ export function isSimpleFileCommand(raw: string, env: RuleEnv): boolean {
     // written), not behind `VAR=value` (`DYLD_INSERT_LIBRARIES=… touch`), a keyword or a wrapper.
     if (wrapped.length > 0 || segment.words[0] !== name) return false
     if (name === "cd") {
-      const target = args.length === 1 && !args[0].startsWith("-") ? args[0] : undefined
+      const target = args.length === 1 && !args[0].startsWith("-") && PLAIN_WORD.test(args[0]) ? args[0] : undefined
       const resolved = target === undefined ? undefined : resolveWord(target, { home: env.home, cwd })
       const real = resolved === undefined ? undefined : canonical(resolved)
       if (real === undefined || !worktrees(env).some((root) => isWithin(real, root))) return false
@@ -714,7 +730,9 @@ export function isSimpleFileCommand(raw: string, env: RuleEnv): boolean {
     if (args.includes("--")) return false
     if (!flags.every((flag) => SIMPLE_FLAGS[name].test(flag))) return false
     if (targets.length === 0 || targets.length > MAX_SIMPLE_ARGS) return false
-    if (targets.some((target) => GLOB.test(target) || target === "~" || target.endsWith("/"))) return false
+    // The shell expands more than a tokenizer sees (`{a,b}`, `~user`, `\<newline>`, `=cmd`, `:` machine prefixes): a word that
+    // is not plain path characters is not a simple file command.
+    if (targets.some((target) => !PLAIN_WORD.test(target) || GLOB.test(target) || target.endsWith("/") || target.startsWith("~") || target.startsWith("="))) return false
     // A copy needs a source and a destination; a move too.
     if ((name === "mv" || name === "cp") && targets.length < 2) return false
     const resolved = targets.map((target) => resolveWord(target, { home: env.home, cwd }))
