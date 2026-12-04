@@ -36,3 +36,13 @@ export function board(env: Record<string, string | undefined> = process.env): st
 export function profiles(env: Record<string, string | undefined> = process.env): string {
   return path.join(dir(env), "profiles")
 }
+
+/** The user's own MCP servers and the approvals of a project's servers live here. Agents may never write here. */
+export function mcp(env: Record<string, string | undefined> = process.env): string {
+  return path.join(dir(env), "mcp")
+}
+
+/** The plugins and skills the user switched off in Settings live here. Agents may never write here. */
+export function extensions(env: Record<string, string | undefined> = process.env): string {
+  return path.join(dir(env), "extensions")
+}

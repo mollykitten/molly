@@ -58,6 +58,9 @@ export interface MockServerConfig {
   onCredentialUpdate?: (credentialID: string, body: { label?: string }) => void
   // Runs on POST /api/integration/:id/connect/key; returning `{ error }` rejects the key with a 400 and that message.
   onConnectKey?: (input: { integrationID: string; body: unknown }) => void | { error: string }
+  // Answers a plugin RPC (`POST /api/rpc/:rpcID/:method`) with its output; returning undefined leaves the call unsupported.
+  // oxlint-disable-next-line anti-slop/no-unknown-returns -- the output of any plugin RPC; the page that calls it decodes it
+  onRpc?: (call: { rpcID: string; method: string; input: unknown }) => unknown
   // Terminal shells the settings offer (`/api/config/shell`).
   shells?: unknown[]
   // Background shell commands (`GET /api/shell`).
@@ -1291,14 +1294,24 @@ function mockHandlers(
           })
         },
         // The goal plugin's pill reads each routed session's goal; no scenario sets one.
-        rpcCall: (ctx) =>
-          ctx.params.rpcID === "opencode.goal" && ctx.params.method === "get"
+        rpcCall: (ctx) => {
+          const answer = config.onRpc?.({
+            rpcID: ctx.params.rpcID,
+            method: ctx.params.method,
+            // SAFETY: the wire body of `rpc.call` is `{ input? }`; the mock hands the input on as it came.
+            input: (ctx.payload as { input?: unknown } | undefined)?.input,
+          })
+
+          if (answer !== undefined) return Effect.succeed({ output: answer })
+
+          return ctx.params.rpcID === "opencode.goal" && ctx.params.method === "get"
             ? Effect.succeed({ output: null })
             : Effect.fail(
                 new MockUnsupported({
                   message: `The mock server has no ${ctx.params.rpcID}.${ctx.params.method} RPC`,
                 }),
-              ),
+              )
+        },
         sessionActive: () => {
           const status = resolve(config.sessionStatus ?? {})
 

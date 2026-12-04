@@ -1,0 +1,225 @@
+/* Settings, Extensions. Built from the pieces Safety, Models and Providers already draw (rows, tables, the small buttons of a
+ * cell, the input, the switch); this file adds the project picker, the state text, the details row and the add form. Plain
+ * text and hairlines: no glow, no raised card except the form under the section it belongs to. */
+
+.q-root .qs-page[data-page="extensions"] {
+  gap: 34px;
+}
+
+.q-root .qs-ext-project {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.q-root .qs-ext-name {
+  color: var(--text);
+}
+
+.q-root .qs-ext-state[data-tone="ok"] {
+  color: var(--ok);
+}
+
+.q-root .qs-ext-state[data-tone="warn"] {
+  color: var(--warn);
+}
+
+.q-root .qs-ext-state[data-tone="del"] {
+  color: var(--del);
+}
+
+.q-root .qs-ext-state[data-tone="muted"] {
+  color: var(--muted);
+}
+
+.q-root .qs-ext-inline {
+  display: block;
+  padding-top: 2px;
+  white-space: normal;
+}
+
+.q-root .qs-ext-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 16px;
+}
+
+.q-root .qs-ext-actions .qs-cell-button {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.q-root .qs-ext-actions .qs-cell-button:hover {
+  color: var(--text);
+}
+
+.q-root .qs-ext-details {
+  padding: 4px 0 14px;
+  white-space: normal;
+}
+
+.q-root .qs-ext-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.q-root .qs-ext-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 220px;
+  margin: 4px 0 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.q-root .qs-ext-desc {
+  display: block;
+  margin-top: 2px;
+  max-width: 460px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.q-root .qs-ext-file {
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.q-root .qs-ext-file:hover {
+  color: var(--text);
+}
+
+.q-root .qs-ext-approval {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 560px;
+}
+
+.q-root .qs-ext-approval button {
+  padding: 5px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--seg);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.q-root .qs-ext-approval button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.q-root .qs-ext-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 520px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+
+.q-root .qs-ext-form .qs-input {
+  width: 100%;
+}
+
+.q-root .qs-ext-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.q-root .qs-ext-approval-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.q-root .qs-ext-approval-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+}
+
+.q-root .qs-ext-approval-name {
+  color: var(--text);
+}
+
+.q-root .qs-ext-problem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+}
+
+.q-root .qs-ext-secret {
+  font-size: 12px;
+}
+
+/* Fixed columns, so every group of skills lines up with the others and a long path clips instead of pushing the switch. */
+
+.q-root .qs-ext-table {
+  table-layout: fixed;
+  width: 100%;
+}
+
+.q-root .qs-ext-table td,
+.q-root .qs-ext-table th {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.q-root .qs-ext-table[data-kind="mcp"] col:nth-child(1) { width: 17%; }
+.q-root .qs-ext-table[data-kind="mcp"] col:nth-child(2) { width: 17%; }
+.q-root .qs-ext-table[data-kind="mcp"] col:nth-child(3) { width: 8%; }
+.q-root .qs-ext-table[data-kind="mcp"] col:nth-child(4) { width: 30%; }
+.q-root .qs-ext-table[data-kind="mcp"] col:nth-child(5) { width: 28%; }
+
+.q-root .qs-ext-table[data-kind="mcp"] td:nth-child(3),
+.q-root .qs-ext-table[data-kind="mcp"] th:nth-child(3) {
+  padding-right: 28px;
+}
+
+.q-root .qs-ext-table[data-kind="plugins"] col:nth-child(1) { width: 28%; }
+.q-root .qs-ext-table[data-kind="plugins"] col:nth-child(2) { width: 26%; }
+.q-root .qs-ext-table[data-kind="plugins"] col:nth-child(3) { width: 30%; }
+.q-root .qs-ext-table[data-kind="plugins"] col:nth-child(4) { width: 16%; }
+
+.q-root .qs-ext-table[data-kind="skills"] col:nth-child(1) { width: 36%; }
+.q-root .qs-ext-table[data-kind="skills"] col:nth-child(2) { width: 30%; }
+.q-root .qs-ext-table[data-kind="skills"] col:nth-child(3) { width: 22%; }
+.q-root .qs-ext-table[data-kind="skills"] col:nth-child(4) { width: 12%; }
+
+.q-root .qs-ext-table td.qs-ext-details {
+  overflow: visible;
+}
+
+.q-root .qs-ext-state[title] {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.q-root .qs-table-wrap + .qs-table-wrap {
+  margin-top: 18px;
+}

@@ -87,8 +87,8 @@ expect(
 )
 expect(
   (await page.evaluate(() => [...document.querySelectorAll(".q-nav--settings a")].map((a) => a.textContent).join("|"))) ===
-    "Appearance|Models|Providers|Safety|Developer|Bench|About|Back to the app",
-  "settings: the navigation is the artboards' items, Providers, About and the way back, no way into upstream's settings",
+    "Appearance|Models|Providers|Extensions|Shortcuts|Safety|Developer|Bench|About|Back to the app",
+  "settings: the navigation is the artboards' items, Providers, Extensions, Shortcuts, About and the way back, no way into upstream's settings",
 )
 expect(await page.evaluate(() => !!document.querySelector('[data-quiet="previewSection"]')), "settings: Appearance shows its live preview")
 
@@ -114,6 +114,91 @@ expect(providers.page === "providers" && providers.title?.replace(/\s+/g, " ").t
 expect(providers.sections.every(Boolean), "providers: the connected and connectable sections")
 expect(!providers.zen && !providers.upstream, "providers: no Zen, no Recommended, no upstream settings")
 expect(!providers.scrollsSideways, "providers: nothing reaches past the window")
+
+// Extensions on the server's `molly.extensions` RPC: a real stdio MCP server (a script that speaks the protocol) is added on
+// the page, connects, lists its tools, and is removed again. The script's path is the repository's own test fixture.
+await openPage("Extensions")
+const extensions = await page.evaluate(() => ({
+  page: document.querySelector('[data-quiet="root"]')?.dataset.page,
+  title: document.querySelector('[data-quiet="headerTitle"]')?.textContent,
+  sections: ["mcpSection", "pluginsSection", "skillsSection"].map((key) => !!document.querySelector(`[data-quiet="${key}"]`)),
+  plugins: document.querySelectorAll('[data-quiet="pluginRow"]').length,
+  upstream: !!document.querySelector(".settings-screen, .settings-tab-header"),
+  error: document.querySelector(".qs-empty[role='alert']")?.textContent ?? "",
+  scrollsSideways: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+}))
+expect(extensions.page === "extensions" && extensions.title?.replace(/\s+/g, " ").trim() === "Settings · Extensions", `extensions: the page and its top bar ${extensions.error}`)
+expect(extensions.sections.every(Boolean), "extensions: MCP, plugins and skills sections")
+// Built-in plugins that run fine sit behind a link (there are over a hundred); opening it lists them with their switches.
+await page.locator('[data-quiet="builtinToggle"]').getByRole("link", { name: /^Show \d+ built-in plugins$/ }).click()
+const builtinRows = await page.locator('[data-quiet="pluginRow"]').count()
+expect(builtinRows > 5, `extensions: the server's built-in plugins are listed behind their link (${builtinRows}, ${extensions.plugins} before it)`)
+const lockedRow = page.locator('[data-quiet="pluginRow"][data-plugin="molly.extensions"]')
+expect((await lockedRow.innerText()).includes("Always on"), "extensions: the plugin behind the page cannot be switched off")
+expect(!extensions.upstream && !extensions.scrollsSideways, "extensions: no upstream settings, nothing reaches past the window")
+
+const fakeMcp = join(here, "..", "e2e", "utils", "fake-mcp-server.mjs")
+const probe = "quiet-fidelity-probe"
+await page.locator('[data-quiet="mcpSection"]').getByText("Add server", { exact: true }).click()
+const form = page.locator('[data-quiet="mcpAddForm"]')
+await form.locator('[data-field="name"]').fill(probe)
+await form.locator('[data-field="command"]').fill("node")
+await form.locator('[data-field="args"]').fill(fakeMcp)
+await form.getByRole("button", { name: "Save", exact: true }).click()
+const probeRow = page.locator(`[data-quiet="mcpRow"][data-server="${probe}"]`)
+await probeRow.waitFor({ timeout: 10_000 })
+await page.waitForFunction(
+  (name) => document.querySelector(`[data-quiet="mcpRow"][data-server="${name}"]`)?.getAttribute("data-state") === "connected",
+  probe,
+  { timeout: 30_000 },
+).catch(() => undefined)
+expect((await probeRow.getAttribute("data-state")) === "connected", `extensions: the server added on the page connects (${await probeRow.getAttribute("data-state")})`)
+expect((await probeRow.locator("td").nth(2).innerText()).trim() === "2", "extensions: and lists the two tools the script has")
+if (process.env.MOLLY_HOME) {
+  const servers = JSON.parse(readFileSync(join(process.env.MOLLY_HOME, "mcp", "servers.json"), "utf8")).servers ?? {}
+  expect(!!servers[probe], "extensions: the server is in the user's own file, so it comes back after a restart")
+}
+
+// A skill switched off on the page stays off (the file the server reads on every rebuild of its skill registry).
+const skillSwitches = page.locator('[data-quiet="skillRow"][data-wins=""] [role="switch"]')
+if ((await skillSwitches.count()) > 0) {
+  const row = page.locator('[data-quiet="skillRow"][data-wins=""]').first()
+  const id = await row.getAttribute("data-skill")
+  await row.getByRole("switch").click()
+  await page.waitForFunction((skill) => document.querySelector(`[data-quiet="skillRow"][data-skill="${skill}"]`)?.getAttribute("data-enabled") === "no", id, { timeout: 10_000 }).catch(() => undefined)
+  expect((await page.locator(`[data-quiet="skillRow"][data-skill="${id}"]`).first().getAttribute("data-enabled")) === "no", `extensions: skill ${id} switched off`)
+  await page.locator(`[data-quiet="skillRow"][data-skill="${id}"]`).first().getByRole("switch").click()
+  await page.waitForFunction((skill) => document.querySelector(`[data-quiet="skillRow"][data-skill="${skill}"]`)?.getAttribute("data-enabled") === "", id, { timeout: 10_000 }).catch(() => undefined)
+  expect((await page.locator(`[data-quiet="skillRow"][data-skill="${id}"]`).first().getAttribute("data-enabled")) === "", `extensions: skill ${id} switched back on`)
+}
+
+await probeRow.getByRole("button", { name: "Remove", exact: true }).click()
+await probeRow.getByRole("button", { name: "Remove", exact: true }).click()
+await probeRow.waitFor({ state: "detached", timeout: 10_000 }).catch(() => undefined)
+expect((await probeRow.count()) === 0, "extensions: the server is removed")
+
+// Shortcuts: the registry's catalog, a key recorded for a command shows in the command palette, and Reset puts it back.
+await openPage("Shortcuts")
+const shortcuts = await page.evaluate(() => ({
+  page: document.querySelector('[data-quiet="root"]')?.dataset.page,
+  title: document.querySelector('[data-quiet="headerTitle"]')?.textContent,
+  rows: document.querySelectorAll('[data-quiet="shortcutRow"]').length,
+  upstream: !!document.querySelector(".settings-screen, .settings-tab-header"),
+  scrollsSideways: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+}))
+expect(shortcuts.page === "shortcuts" && shortcuts.title?.replace(/\s+/g, " ").trim() === "Settings · Shortcuts", "shortcuts: the page and its top bar")
+expect(shortcuts.rows > 10, `shortcuts: the commands of the app are listed (${shortcuts.rows})`)
+expect(!shortcuts.upstream && !shortcuts.scrollsSideways, "shortcuts: no upstream settings, nothing reaches past the window")
+
+const paletteKey = page.locator('[data-keybind-id="command.palette"]')
+const originalKeys = (await paletteKey.innerText()).trim()
+await paletteKey.click()
+await page.keyboard.press("Meta+Shift+Y")
+await page.waitForTimeout(400)
+expect((await paletteKey.innerText()).includes("Y") && (await paletteKey.innerText()).trim() !== originalKeys, "shortcuts: a recorded key replaces the command's own")
+await page.locator('[data-keybind-row="command.palette"]').getByRole("button", { name: "Reset", exact: true }).click()
+await page.waitForTimeout(400)
+expect((await paletteKey.innerText()).trim() === originalKeys, "shortcuts: Reset puts the built-in key back")
 
 await openPage("About")
 expect(

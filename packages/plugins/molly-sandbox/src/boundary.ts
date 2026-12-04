@@ -89,7 +89,13 @@ function stateDirs({ env, home }: Pick<PathEnv, "env" | "home">): string[] {
  * registration files of live servers of this user (another channel's service answers to the same trust gates).
  */
 export function serverPorts(input: Pick<PathEnv, "env" | "home">): number[] {
-  const ports = new Set<number>(publishedPorts())
+  const ports = new Set<number>([...publishedPorts(), ...registeredPorts(input)])
+  return [...ports].sort((a, b) => a - b)
+}
+
+/** The ports in the registration files of live servers. Reads the state directories; callers on a hot path cache it. */
+export function registeredPorts(input: Pick<PathEnv, "env" | "home">): number[] {
+  const ports = new Set<number>()
   for (const dir of stateDirs(input)) {
     let names: string[] = []
     try {
@@ -104,7 +110,7 @@ export function serverPorts(input: Pick<PathEnv, "env" | "home">): number[] {
       } catch {}
     }
   }
-  return [...ports].sort((a, b) => a - b)
+  return [...ports]
 }
 
 /**

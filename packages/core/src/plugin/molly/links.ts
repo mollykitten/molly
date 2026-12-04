@@ -11,6 +11,7 @@ import { Reference } from "../../reference.js"
 import { AbsolutePath } from "../../schema.js"
 import { PermissionPolicy } from "../../permission/policy.js"
 import { Wildcard } from "../../util/wildcard.js"
+import { ExtensionsStore } from "./extensions-store.js"
 import { JudgeTrust } from "./judge-trust.js"
 import { LinksConfig } from "./links-config.js"
 import { MollyHome } from "./home.js"
@@ -275,6 +276,13 @@ export const Plugin = define({
         if (event.action === "shell" && event.resources.some(reachesCommandApi)) {
           event.effect = "deny"
           event.message = "Slash commands are run by the user, not through the API by an agent."
+          return
+        }
+        // Settings > Extensions is the user's too: adding an MCP server starts any command at once and keeps it across
+        // restarts, and approving a project's servers is what lets a repository run its own.
+        if (event.action === "shell" && event.resources.some((resource) => ExtensionsStore.reachesRpc(resource) || ExtensionsStore.reachesMcpApi(resource))) {
+          event.effect = "deny"
+          event.message = "Extensions (MCP servers, plugins, skills) are changed by the user, from Settings, not through the API by an agent."
           return
         }
         if (event.action !== "external_directory" && event.action !== "edit") return

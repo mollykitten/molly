@@ -6,6 +6,7 @@ import { Effect, Option } from "effect"
 import { Location } from "../location.js"
 import { Permission } from "../permission.js"
 import { ServerPorts } from "../server-ports.js"
+import { canonical } from "@opencode/plugin-molly-sandbox/paths"
 import { CodeModeApi } from "./api.js"
 import { CodeModeApiPolicy } from "./api-policy.js"
 import { CodeModeBun } from "./bun.js"
@@ -31,7 +32,13 @@ const fetch = (input: string | URL, given: Init = {}) =>
   Effect.gen(function* () {
     // A BunFile reaches here as a plain copy, which `globalThis.fetch` would send as "[object Object]", as it would any
     // other object, such as a response or its stream.
-    const init: Init = { ...given, body: yield* CodeModeBun.body(given.body) }
+    // molly: only these three keys reach `globalThis.fetch`. Bun's fetch also takes `proxy` (a way round the closed ports),
+    // `unix` (any Unix socket, round the sandbox's `denySockets`), `tls`, `redirect` and `signal`; a script sets none.
+    const init: Init = {
+      ...(given.method === undefined ? {} : { method: given.method }),
+      ...(given.headers === undefined ? {} : { headers: given.headers }),
+      body: yield* CodeModeBun.body(given.body),
+    }
     if (
       typeof init.body === "object" &&
       init.body !== null &&
@@ -132,6 +139,7 @@ const fetchOpencode = (url: string, init: Init) =>
       sessionID: execution.sessionID,
       directory: Option.isSome(sessionLocation) ? sessionLocation.value.directory : undefined,
       requestDirectory: given === null ? undefined : safeDecode(given),
+      real: canonical,
       body: init.body,
     })
     if (!verdict.allowed) return yield* Effect.fail(new Error(verdict.reason))

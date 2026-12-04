@@ -45,9 +45,11 @@ opens Appearance and corrects the address.
 
 Gone with the upstream pages, and not rebuilt (this includes renaming, removing and pairing servers and editing or removing projects from the UI;
 removing a server or project is possible only by editing the config files for 0.2): Preferences (language, interface mode, the Inbox layout, reduce motion for
-non-Quiet routes), Notifications, Shortcuts, Extensions (MCP servers, plugins, skills, LSP), Projects and per-project
+non-Quiet routes), Notifications, LSP, Projects and per-project
 settings (name, icon, startup script), Worktrees, Servers and Pairing, Browser, Experimental, the title model and the
 per-model visibility list, and the search over all of it. Stored values for them stay in the settings store.
+
+Shortcuts, and Extensions (MCP servers, plugins, skills), came back as Quiet pages: see `docs/molly/extensions.md`.
 
 ## Delete
 

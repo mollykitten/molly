@@ -194,6 +194,38 @@ describe("SessionContext Code Mode API", () => {
     }),
   )
 
+  // molly: Bun's fetch takes `proxy` and `unix` in its init; a script must not be able to use either to reach what the
+  // port rule and the sandbox close.
+  local.effect("passes only method, headers and body to fetch: no proxy, no unix socket, no tls options", () =>
+    Effect.gen(function* () {
+      const served: string[] = []
+      const closed = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (request) => (served.push(`closed ${request.url}`), new Response("closed-server")) })
+      const open = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response("open-ok") })
+      const socket = `/tmp/oc-fetch-unix-${process.pid}-${Date.now()}.sock`
+      const unix = Bun.serve({ unix: socket, fetch: (request) => (served.push(`unix ${request.url}`), new Response("unix-server")) })
+      const key = Symbol.for("molly.boundary.serverPorts")
+      ;(globalThis as Record<symbol, unknown>)[key] = new Set([closed.port])
+      try {
+        const code = `const out = []
+          const attempt = async (url, init) => { try { out.push(await (await fetch(url, init)).text()) } catch (error) { out.push("refused") } }
+          await attempt("http://127.0.0.1:${open.port}/", { proxy: "http://127.0.0.1:${closed.port}" })
+          await attempt("http://127.0.0.1:${open.port}/", { tls: { rejectUnauthorized: false }, redirect: "follow", signal: undefined })
+          await attempt("http://localhost:1/x", { unix: ${JSON.stringify(socket)} })
+          return out.join("|")`
+        const result = yield* run(localRef, code)
+        // The request went where its URL says, not through the proxy, and the unix socket was not used.
+        expect(result.split("|").slice(0, 2)).toEqual(["open-ok", "open-ok"])
+        expect(result.split("|")[2]).toBe("refused")
+        expect(served).toEqual([])
+      } finally {
+        delete (globalThis as Record<symbol, unknown>)[key]
+        void closed.stop(true)
+        void open.stop(true)
+        void unix.stop(true)
+      }
+    }),
+  )
+
   sandbox.effect("makes CodeModeApi unavailable in a wrk_ workspace environment", () =>
     Effect.gen(function* () {
       expect(

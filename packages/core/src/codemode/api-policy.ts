@@ -8,7 +8,7 @@ export * as CodeModeApiPolicy from "./api-policy.js"
  * which an auto-allow rule answers. This is the guard that does not depend on anyone answering: an explicit list, checked
  * on the normalized path, closed by default. A route that is not here is refused, new routes included.
  *
- * Out on purpose: reading other sessions, the session list and blobs, creating a session, `generate`, the RPC routes (`molly.extensions`, `molly.settings`, `molly.links`, ...), the slash-command API,
+ * Out on purpose: reading other sessions, the session list and blobs, the project list, models and providers (their records carry `headers` and `body`), creating a session, `generate`, the RPC routes (`molly.extensions`, `molly.settings`, `molly.links`, ...), the slash-command API,
  * MCP management (`/api/experimental/mcp/*`, `/api/mcp*`), terminals and PTYs, `restore`, permission and form replies,
  * automations, worktree and VCS changes, configuration, credentials and integrations, and any change to a session other
  * than the calling one. This is also the one list for the other sessions that need such a rule: add a route here, do
@@ -29,19 +29,16 @@ interface Rule {
 }
 
 const RULES: readonly Rule[] = [
-  // What is available, and where the session is. The directory is pinned to the session's own (see `authorize`).
+  // What is available, and where the session is (its own location, not the list of the server's projects). The directory is
+  // pinned to the session's own (see `authorize`).
   { method: "GET", pattern: "/api/info" },
   { method: "GET", pattern: "/api/agent" },
   { method: "GET", pattern: "/api/agent/**" },
   { method: "GET", pattern: "/api/command" },
   { method: "GET", pattern: "/api/skill" },
-  { method: "GET", pattern: "/api/model" },
-  { method: "GET", pattern: "/api/model/**" },
-  { method: "GET", pattern: "/api/provider" },
-  { method: "GET", pattern: "/api/provider/**" },
+  // Only the default model: a model's own record, and a provider's, carry `headers` and `body` that may hold a credential.
+  { method: "GET", pattern: "/api/model/default" },
   { method: "GET", pattern: "/api/location" },
-  { method: "GET", pattern: "/api/project" },
-  { method: "GET", pattern: "/api/project/**" },
   { method: "GET", pattern: "/api/worktree" },
   { method: "GET", pattern: "/api/worktree/**" },
   { method: "GET", pattern: "/api/vcs" },
@@ -55,7 +52,8 @@ const RULES: readonly Rule[] = [
   { method: "GET", pattern: "/api/session/{self}/inbox" },
   { method: "GET", pattern: "/api/session/{self}/form" },
   { method: "GET", pattern: "/api/session/{self}/permission" },
-  // Acting on the calling session. Never another session, never a new one (`parentID`, a permission set), and no model
+  // Acting on the calling session. Never another session, no new session of its own making (`parentID`, a permission
+  // set; `fork` is allowed because it copies the calling session, with its permissions, and nothing else), and no model
   // call of its own (`generate`).
   { method: "POST", pattern: "/api/session/{self}/fork" },
   { method: "POST", pattern: "/api/session/{self}/prompt" },
@@ -132,23 +130,26 @@ function promptBodyProblem(body: unknown): string | undefined {
   if (files === undefined) return undefined
   if (!Array.isArray(files)) return "files must be a list"
   for (const file of files) {
-    const uri = typeof file === "object" && file !== null ? (file as { uri?: unknown }).uri : undefined
-    if (typeof uri !== "string" || !/^data:/i.test(uri)) return "a script may attach only data: URLs; the server will not read its files for it"
+    const entry = typeof file === "object" && file !== null ? (file as { uri?: unknown; source?: unknown }) : undefined
+    if (typeof entry?.uri !== "string" || !/^data:/i.test(entry.uri))
+      return "a script may attach only data: URLs; the server will not read its files for it"
+    // `source` says where a file came from, and may name a path; it is stored, and what reads it later is not this guard.
+    if (entry.source !== undefined) return "an attachment may not carry a source"
   }
   return undefined
 }
 
-/** `path` is inside `root` (or is it), compared as written after resolving `.` and `..`; a symlink is not followed. */
-function within(candidate: string, root: string) {
-  const resolve = (value: string) => value.replace(/\/+$/, "").split("/").reduce<string[]>((out, part) => {
-    if (part === "" || part === ".") return out
-    if (part === "..") out.pop()
-    else out.push(part)
-    return out
-  }, [])
-  const a = resolve(candidate)
-  const b = resolve(root)
-  return candidate.startsWith("/") && b.length <= a.length && b.every((part, index) => a[index] === part)
+/**
+ * `candidate` is inside `root` (or is it). Both are resolved through `real` first, so a symlink inside the project that
+ * points at another repository does not pass; a `..` in the candidate is refused outright, since the server may resolve it
+ * before or after a link in the path.
+ */
+function within(candidate: string, root: string, real: (path: string) => string) {
+  if (!candidate.startsWith("/") || candidate.split("/").includes("..")) return false
+  const parts = (value: string) => real(value).replace(/\/+$/, "").split("/").filter((part) => part !== "" && part !== ".")
+  const a = parts(candidate)
+  const b = parts(root)
+  return b.length <= a.length && b.every((part, index) => a[index] === part)
 }
 
 /**
@@ -165,6 +166,8 @@ export function authorize(input: {
   readonly sessionID: string
   readonly directory?: string
   readonly requestDirectory?: string
+  /** Resolves symlinks (`fs.realpath` of the longest existing prefix). Without it a path is judged as written. */
+  readonly real?: (path: string) => string
   readonly body?: unknown
 }): Verdict {
   const method = input.method.toUpperCase()
@@ -191,7 +194,7 @@ export function authorize(input: {
     if (input.directory === undefined) return refused("the session's folder is unknown, so another one cannot be named")
     if (queried.length > 1) return refused("the directory is named twice")
     for (const directory of named)
-      if (!within(directory, input.directory)) return refused("a request may name only the session's own folder")
+      if (!within(directory, input.directory, input.real ?? ((path) => path))) return refused("a request may name only the session's own folder")
   }
   if (method === "POST" && segments[3] === "prompt") {
     const problem = promptBodyProblem(input.body)

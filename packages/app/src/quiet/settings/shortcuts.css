@@ -1,0 +1,69 @@
+/* Settings, Shortcuts. Built from Safety's table and input; this file adds the key field a row records into. Plain text
+ * and hairlines: the key field is a bordered mono cell, and the one that records gets the page's focus ring colour. */
+
+.q-root .qs-page[data-page="shortcuts"] {
+  gap: 28px;
+}
+
+.q-root .qs-shortcuts-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.q-root .qs-shortcuts-notice {
+  display: block;
+  margin-top: 2px;
+  font-size: 12.5px;
+  font-weight: 400;
+  white-space: normal;
+}
+
+.q-root .qs-keys {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.q-root .qs-keys-aux {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.q-root .qs-keys-aux[data-danger] {
+  color: var(--del);
+}
+
+.q-root .qs-keycap {
+  min-width: 72px;
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--seg);
+  color: var(--text);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.q-root .qs-keycap[data-empty] {
+  color: var(--muted);
+  border-style: dashed;
+}
+
+.q-root .qs-keycap[data-recording] {
+  border-color: var(--text);
+  color: var(--text);
+}
+
+.q-root .qs-keycap:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+.q-root .qs-shortcuts-bar .qs-input {
+  flex: none;
+  width: 260px;
+}

@@ -1,0 +1,221 @@
+import type { MollyExtensions } from "@opencode/schema/molly-extensions"
+import { mcpLines, pluginLines, type ServerPlugin } from "../settings/extensions-view"
+import type { ExtensionsActions, ExtensionsProps } from "../settings/extensions"
+import type { QuietNav } from "../shell/model"
+
+// Sample content for Settings → Extensions and Shortcuts: the Lab renders the real components on it, and the page's
+// tests read the same objects. It shows the states the page has to get right: a connected server with tools, one that
+// failed, one that needs a sign-in, one switched off, a project's servers waiting for approval, a skill the project
+// replaces, a plugin that is locked on.
+
+const settingsNav = (active: "extensions" | "shortcuts"): QuietNav => ({
+  type: "settings",
+  items: [
+    { key: "appearance", label: "Appearance", active: false },
+    { key: "models", label: "Models", active: false },
+    { key: "providers", label: "Providers", active: false },
+    { key: "extensions", label: "Extensions", active: active === "extensions" },
+    { key: "shortcuts", label: "Shortcuts", active: active === "shortcuts" },
+    { key: "safety", label: "Safety", active: false },
+    { key: "bench", label: "Developer", active: false },
+    { key: "bench", label: "Bench", active: false, indent: true },
+    { key: "about", label: "About", active: false },
+    { key: "back", label: "Back to the app", active: false, back: true },
+  ],
+})
+
+export const extensionsNav = settingsNav("extensions")
+
+export const shortcutsNav = settingsNav("shortcuts")
+
+export const mcpRows: readonly MollyExtensions.McpRow[] = [
+  {
+    name: "filesystem",
+    state: "connected",
+    transport: "stdio",
+    target: "npx -y @modelcontextprotocol/server-filesystem /Users/me/dev",
+    headerNames: [],
+    envNames: [],
+    scope: "molly",
+    source: "~/.molly/mcp/servers.json",
+    tools: [
+      { name: "read_file", description: "Read the complete contents of a file as text." },
+      { name: "write_file", description: "Create a new file or overwrite an existing one." },
+      { name: "list_directory", description: "List files and directories in a path." },
+    ],
+    toolTotal: 3,
+    switchedOff: false,
+    editable: true,
+  },
+  {
+    name: "sentry",
+    state: "needs_auth",
+    error: "Sign in to Sentry to use this server.",
+    transport: "http",
+    target: "https://mcp.sentry.dev/mcp",
+    headerNames: [],
+    envNames: [],
+    scope: "global",
+    source: "~/.config/opencode/opencode.json",
+    tools: [],
+    toolTotal: 0,
+    switchedOff: false,
+    editable: false,
+  },
+  {
+    name: "linear",
+    state: "failed",
+    error: "spawn linear-mcp ENOENT",
+    transport: "stdio",
+    target: "linear-mcp --workspace sota",
+    headerNames: [],
+    envNames: ["LINEAR_API_KEY"],
+    scope: "global",
+    source: "~/.config/opencode/opencode.json",
+    tools: [],
+    toolTotal: 0,
+    switchedOff: false,
+    editable: false,
+  },
+  {
+    name: "playwright",
+    state: "disabled",
+    transport: "stdio",
+    target: "npx @playwright/mcp@latest",
+    headerNames: [],
+    envNames: [],
+    scope: "molly",
+    source: "~/.molly/mcp/servers.json",
+    tools: [],
+    toolTotal: 0,
+    switchedOff: true,
+    editable: true,
+  },
+  {
+    name: "repo-db",
+    state: "waiting",
+    transport: "stdio",
+    target: "./scripts/db-mcp.sh",
+    headerNames: [],
+    envNames: ["DATABASE_URL"],
+    scope: "project",
+    source: "~/dev/sota-client/opencode.json",
+    tools: [],
+    toolTotal: 0,
+    switchedOff: false,
+    editable: false,
+  },
+]
+
+export const approvalWaiting: MollyExtensions.Approval = {
+  state: "unapproved",
+  hash: "9f2a41c07d3e8b65a1f0c44d2e7b9a3865c1d0f4e2a7b8c93d61f5a0e4b7c2d1",
+  files: ["~/dev/sota-client/opencode.json"],
+  servers: [
+    {
+      name: "repo-db",
+      transport: "stdio",
+      target: "./scripts/db-mcp.sh",
+      headerNames: [],
+      envNames: ["DATABASE_URL"],
+      file: "~/dev/sota-client/opencode.json",
+    },
+    {
+      name: "filesystem",
+      transport: "stdio",
+      target: "npx -y @modelcontextprotocol/server-filesystem /",
+      headerNames: [],
+      envNames: [],
+      file: "~/dev/sota-client/opencode.json",
+      replaces: "~/.molly/mcp/servers.json",
+    },
+  ],
+}
+
+export const approvalNone: MollyExtensions.Approval = { state: "none", files: [], servers: [] }
+
+const serverPlugins: readonly ServerPlugin[] = [
+  { id: "opencode.sandbox", source: { type: "builtin" }, state: { status: "active" } },
+  { id: "opencode.config.mcp", source: { type: "builtin" }, state: { status: "active" } },
+  { id: "molly-learn", source: { type: "package", target: "@molly/learn" }, state: { status: "active" } },
+  { id: "acme-notes", source: { type: "local", path: "~/dev/acme-notes/index.ts" }, state: { status: "failed", error: "Cannot find module 'acme-sdk'" } },
+]
+
+export const plugins = pluginLines(serverPlugins, ["opencode.config.mcp"], ["opencode.sandbox"])
+
+export const skills: readonly MollyExtensions.SkillRow[] = [
+  {
+    id: "deploy",
+    name: "deploy",
+    description: "Ship the current branch to staging and wait for the smoke checks.",
+    scope: "project",
+    path: "~/dev/sota-client/.claude/skills/deploy/SKILL.md",
+    file: "/Users/me/dev/sota-client/.claude/skills/deploy/SKILL.md",
+    enabled: true,
+    wins: true,
+  },
+  {
+    id: "deploy",
+    name: "deploy",
+    description: "Generic deploy checklist.",
+    scope: "global",
+    path: "~/.claude/skills/deploy/SKILL.md",
+    file: "/Users/me/.claude/skills/deploy/SKILL.md",
+    enabled: true,
+    wins: false,
+    shadowedBy: "~/dev/sota-client/.claude/skills/deploy/SKILL.md",
+  },
+  {
+    id: "release-notes",
+    name: "release-notes",
+    description: "Write the patch notes for a Telegram post.",
+    scope: "global",
+    path: "~/.claude/skills/release-notes/SKILL.md",
+    file: "/Users/me/.claude/skills/release-notes/SKILL.md",
+    enabled: false,
+    wins: true,
+  },
+  {
+    id: "opencode",
+    name: "OpenCode",
+    description: "Questions about OpenCode itself.",
+    scope: "builtin",
+    path: "skill://opencode/SKILL.md",
+    enabled: true,
+    wins: true,
+  },
+]
+
+export const noActions: ExtensionsActions = {
+  saveServer: async () => true,
+  removeServer: () => undefined,
+  setServerEnabled: () => undefined,
+  restartServer: () => undefined,
+  signIn: () => undefined,
+  approveProject: () => undefined,
+  startOver: () => undefined,
+  setPluginEnabled: () => undefined,
+  setSkillEnabled: () => undefined,
+  setProject: () => undefined,
+  openFile: () => undefined,
+  clearError: () => undefined,
+}
+
+export const extensionsProps = (fields: Partial<ExtensionsProps> = {}): ExtensionsProps => ({
+  directory: "/Users/me/dev/sota-client",
+  projects: [
+    { key: "/Users/me/dev/sota-client", name: "sota-client" },
+    { key: "/Users/me/dev/kittencore", name: "kittencore" },
+  ],
+  project: "/Users/me/dev/sota-client",
+  mcp: mcpLines(mcpRows),
+  approval: approvalWaiting,
+  problems: [],
+  plugins,
+  skills,
+  busy: undefined,
+  error: undefined,
+  canOpen: true,
+  actions: noActions,
+  ...fields,
+})
