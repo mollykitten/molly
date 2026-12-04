@@ -231,6 +231,10 @@ function writesTo(segment: Segment, name: string, args: string[]): boolean {
 // Rules
 // ---------------------------------------------------------------------------------------------------------------
 
+// What a plain `git push <remote> <name>` is judged against: the named branches, and release/prod ones by their usual shapes
+// (`release/1.2`, `release-1.2`, `production`), not any name that starts with the same letters (`release-notes`, `product-search`).
+const PLAIN_PROTECTED = /^(?:refs\/heads\/)?(main|master|dev|develop|trunk|release(?:[/-]\d[\w.-]*)?|prod(?:uction)?)$/
+
 const PROTECTED_BRANCH = /^(?:refs\/heads\/)?(main|master|dev|develop|trunk|release[\w./-]*|prod[\w./-]*)$/
 
 const FETCHERS = "(?:curl|wget|fetch|http|https|xh|aria2c)"
@@ -357,7 +361,7 @@ function forcePush(name: string, args: string[]): Verdict | undefined {
   if (!hard && !lease && !plus && !deleting) {
     // A plain push that names a protected branch (`git push origin main`, `HEAD:main`) publishes to it: the user's decision.
     // A push that names none (`git push`) pushes the branch that is checked out, which this cannot see.
-    if (refs.slice(1).some((ref) => PROTECTED_BRANCH.test(ref.replace(/^[^:]*:/, ""))))
+    if (refs.slice(1).some((ref) => PLAIN_PROTECTED.test(ref.replace(/^[^:]*:/, ""))))
       return { effect: "ask", rule: "git-push-protected", reason: "Pushing to a protected branch (main, master, dev, release*, prod*) needs approval." }
 
     return
@@ -438,7 +442,7 @@ function mergesPullRequest(name: string, args: string[]): boolean {
 
   if (name === "gh" && words[0] === "pr" && words[1] === "merge") return true
 
-  if (name === "glab" && words[0] === "mr" && (words[1] === "merge" || words[1] === "accept")) return true
+  if (name === "glab" && (words[0] === "mr" || words[0] === "merge-request") && (words[1] === "merge" || words[1] === "accept")) return true
 
   if (words[0] !== "api") return false
 

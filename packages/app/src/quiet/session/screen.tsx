@@ -25,6 +25,9 @@ import type { QuietBlock } from "./model"
 
 const NO_FOLDERS: readonly string[] = []
 
+/** How many times a pull request the agent opened is tried to be tied: a refusal that is for good would otherwise repeat on every update. */
+const TRIES = 3
+
 type Requests = {
   permissionRequest: () => Parameters<typeof quietApproval>[0]["request"] | undefined
   permissionResponding: () => boolean
@@ -165,7 +168,7 @@ export function QuietSessionPanel(props: {
   // A pull request the agent opened with `gh pr create` / `glab mr create` becomes the session's, when it is in the repository
   // the session's folder pushes to: a link in a command that is not that (or a repository of somebody else) is not. Asked once
   // per link; the person can unlink it.
-  const tried = new Set<string>()
+  const tried = new Map<string, number>()
 
   createEffect(() => {
     const id = sessionID()
@@ -175,16 +178,18 @@ export function QuietSessionPanel(props: {
 
     // Never over a pull request the session has (the person's own link, or an earlier one), and only on a branch that is known:
     // the server also refuses a pull request from another branch.
-    if (!id || !found || !onBranch || !git.loaded() || git.binding(id) || tried.has(found.url)) return
-    tried.add(found.url)
+    const times = tried.get(found.url) ?? 0
+
+    if (!id || !found || !onBranch || !git.loaded() || git.binding(id) || times >= TRIES) return
+    tried.set(found.url, times + 1)
 
     void git
       .detect(id)
       .then((remote) => {
         if (remote && remote.hostname === found.hostname && remote.repo.toLowerCase() === found.repo.toLowerCase()) return git.bind(id, found.url, onBranch)
       })
-      // A look that failed (not signed in yet, the pull request not visible yet) may be tried again.
-      .catch(() => void tried.delete(found.url))
+      // A look that failed (not signed in yet, the pull request not visible yet) may be tried again, a few times.
+      .catch(() => undefined)
   })
 
   // The box of the agent's `wrap_up`. Its buttons are the person's: an app action runs the same thing the header's button

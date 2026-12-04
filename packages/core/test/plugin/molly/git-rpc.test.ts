@@ -324,6 +324,10 @@ describe("molly.git over the real plugin host", () => {
         data: { message: expect.stringContaining("another branch") },
       })
       expect((yield* h.rpc.list({})).bindings).toEqual([])
+      // From a fork whose branch has the same name: not this repository's branch.
+      view({ isCrossRepository: true })
+      expect(yield* Effect.flip(h.rpc.bind({ sessionID: session.id, target: LINK, branch: "dd-git" }))).toMatchObject({ type: "invalid" })
+      view({ isCrossRepository: false })
       yield* h.rpc.bind({ sessionID: session.id, target: LINK, branch: "dd-git" })
       expect((yield* h.rpc.list({})).bindings).toHaveLength(1)
       // The person's own tie is theirs: an automatic one does not replace it, and the Auto-fix choice stays.

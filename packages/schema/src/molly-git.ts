@@ -175,6 +175,8 @@ export const Snapshot = Schema.Struct({
     checks: Schema.Array(Check),
   }),
   merge: Schema.Literals(["mergeable", "conflicting", "blocked", "unknown"]),
+  /** The pull request comes from a fork: its branch name says nothing about this repository's branches. */
+  fork: Schema.optionalKey(Schema.Boolean),
   review: Schema.optionalKey(Schema.Literals(["approved", "changes_requested", "review_required"])),
   /** How many comments and reviews with a text the pull request has now; the newest few are in `remarks`. */
   comments: Schema.Finite,
@@ -222,6 +224,7 @@ export const GH_VIEW_FIELDS = [
   "comments",
   "reviews",
   "statusCheckRollup",
+  "isCrossRepository",
   "url",
 ] as const
 
@@ -358,6 +361,7 @@ export function parseGhView(json: unknown, ref: Ref, now: number, checks?: reado
     baseBranch: text(row.baseRefName, 200),
     ci: summarizeChecks(checks ?? rollupChecks(row.statusCheckRollup)),
     merge: ghMerge(row.mergeable, row.mergeStateStatus),
+    ...(row.isCrossRepository === true ? { fork: true } : {}),
     ...(review ? { review } : {}),
     comments: remarks.length,
     remarks: remarks.slice(-MAX_REMARKS),
@@ -537,7 +541,7 @@ export function actionPrompt(action: Exclude<Action, "merge">, ref?: Pick<Ref, "
     case "create_pr":
       return `Push this branch and open a draft pull request for it with \`gh pr create --draft\` (use \`glab mr create --draft\` when the origin remote is a GitLab host). Always pass --repo with the repository from \`git remote get-url origin\`, a short title and a body that says what changed and why. Do not merge. Reply with the link when it is open.${protectedBranch}`
     case "fix_ci":
-      return `CI is failing on the ${target}. Read which checks failed (\`${cli} ${checked?.host === "gitlab" ? "ci status" : "pr checks"} ${checked?.number ?? "<number>"}\` and the failed run's log), find the cause, fix it, commit and push to this branch.${where} Do not merge, and do not force-push.${protectedBranch}${untrusted}`
+      return `CI is failing on the ${target}. Read which checks failed (\`${checked?.host === "gitlab" ? "glab ci status" : `gh pr checks ${checked?.number ?? "<number>"}`}\` and the failed run's log), find the cause, fix it, commit and push to this branch.${where} Do not merge, and do not force-push.${protectedBranch}${untrusted}`
     case "address_comments":
       return `Go through the review comments on the ${target}. Read them (\`${cli} ${checked?.host === "gitlab" ? "mr view" : "pr view"} ${checked?.number ?? "<number>"} --comments\`), make the changes that are asked for and right, commit and push to this branch, and tell me which ones you did not take and why.${where} Do not merge, and do not force-push.${protectedBranch}${untrusted}`
     case "resolve_conflicts":

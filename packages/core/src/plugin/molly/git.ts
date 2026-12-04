@@ -200,6 +200,8 @@ export const Plugin = define({
             // The tools are asked about GitHub, GitLab, or the host of this folder's own remote, and nothing else: a link names a host,
             // and a call to a host somebody else chose could carry the login of the person's tools with it.
             if (!MollyGit.linkable(wanted.hostname, remote)) return yield* refuse(call, "Only a pull request on github.com, gitlab.com or this folder's own remote can be linked.")
+            // On the folder's own host the forge is the remote's, not whatever the link's path looks like.
+            if (!MollyGit.PUBLIC_HOSTS.includes(wanted.hostname) && remote && wanted.host !== remote.host) return yield* refuse(call, "That link is not of the kind of host this folder's remote is on.")
             // A tie the window makes on its own (the agent opened the pull request) never replaces one that is there.
             if (branch !== undefined && tie(yield* read(), sessionID)) return yield* refuse(call, "This session has a pull request already.")
             const ref: MollyGit.Ref = {
@@ -211,7 +213,7 @@ export const Plugin = define({
             const fetched = yield* Effect.promise(() => GitCli.fetch(ref, now))
             if (!fetched.ok) return yield* refuse(call, fetched.failure.message)
             // ... and from the branch the session is on, so a link printed by a command is not another branch's pull request.
-            if (branch !== undefined && fetched.snapshot.headBranch !== branch) return yield* refuse(call, "That pull request is from another branch.")
+            if (branch !== undefined && (fetched.snapshot.headBranch !== branch || fetched.snapshot.fork === true)) return yield* refuse(call, "That pull request is from another branch.")
             return yield* exclusive(
               Effect.gen(function* () {
                 const state = yield* read()

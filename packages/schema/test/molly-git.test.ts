@@ -113,6 +113,13 @@ describe("gh output", () => {
     expect(MollyGit.parseGhChecks([null, 4, { name: "" }, { name: "x", bucket: "weird" }])).toEqual([{ name: "x", state: "pending", link: "" }])
   })
 
+  test("a pull request from a fork says so", () => {
+    const row = fixture("gh-view.json") as Record<string, unknown>
+    expect(MollyGit.parseGhView({ ...row, isCrossRepository: true }, ref, 0)?.fork).toBe(true)
+    expect(MollyGit.parseGhView({ ...row, isCrossRepository: false }, ref, 0)?.fork).toBeUndefined()
+    expect(MollyGit.GH_VIEW_FIELDS).toContain("isCrossRepository")
+  })
+
   test("bidi marks that reorder text on screen are cut out too", () => {
     const row = fixture("gh-view.json") as Record<string, unknown>
     expect(MollyGit.parseGhView({ ...row, title: "a\u202Eb\u2066c\u200Fd" }, ref, 0)?.title).toBe("abcd")
