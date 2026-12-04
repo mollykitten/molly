@@ -1,0 +1,254 @@
+/* Settings, Environments. Built from Safety's own pieces (settings.css: rows, switch, links, confirm, input, header buttons);
+ * this file adds the list of environments, the folder blocks of the editor and the import list. Plain text and hairlines,
+ * no shadow and no glow. */
+
+/* The shell's rules for Models, repeated for this page (shell.css names its pages one by one): the 15px text, the wrapping
+ * bar, the column that draws its own padding, and the navigation rows' height. */
+.q-root[data-screen="settings"][data-page="environments"] {
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.q-root[data-screen="settings"][data-page="environments"] .q-topbar {
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.q-root[data-screen="settings"][data-page="environments"] .q-main {
+  padding: 0;
+  max-width: 980px;
+}
+
+.q-root[data-page="environments"] .q-nav-row--setting {
+  min-height: 36px;
+}
+
+.q-root .qs-page[data-page="environments"] {
+  gap: 30px;
+}
+
+.q-root .qs-page[data-page="environments"][data-view="editor"],
+.q-root .qs-page[data-page="environments"][data-view="import"] {
+  max-width: 760px;
+  outline: none;
+}
+
+/* the way back, above the title of the editor and the import */
+.q-root .qe-back {
+  align-self: flex-start;
+  margin-bottom: 4px;
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.q-root .qe-back:hover {
+  color: var(--text);
+}
+
+/* a link that is a button: it acts, it does not navigate */
+.q-root .qe-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.q-root .qe-link:disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+/* the list */
+
+.q-root .qe-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.q-root .qe-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line-2);
+}
+
+.q-root .qe-item:last-child {
+  border-bottom: 0;
+}
+
+.q-root .qe-item-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 24px;
+}
+
+.q-root .qe-item-text {
+  flex: 1 1 320px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.q-root .qe-item-text .qs-mono {
+  overflow-wrap: anywhere;
+}
+
+.q-root .qe-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--text);
+}
+
+.q-root .qe-badge {
+  padding: 1px 7px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.q-root .qe-actions {
+  flex: 0 0 auto;
+}
+
+.q-root .qe-damaged {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.q-root .qe-damaged .qs-mono {
+  overflow-wrap: anywhere;
+}
+
+/* the editor */
+
+.q-root .qe-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+.q-root .qe-pick .qs-mono {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.q-root .qe-path {
+  width: 320px;
+  max-width: 100%;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12.5px;
+}
+
+.q-root .qe-btn {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.q-root .qe-btn:disabled {
+  opacity: 0.5;
+}
+
+/* an extra folder: its path with Remove, then its own worktree rows, set in under a hairline */
+.q-root .qe-folder {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 0 4px 14px;
+  border-left: 1px solid var(--line-2);
+}
+
+.q-root .qe-folder-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 16px;
+  padding: 6px 0;
+}
+
+.q-root .qe-folder-head .qe-pick {
+  justify-content: flex-start;
+}
+
+.q-root .qe-message {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--del);
+  overflow-wrap: anywhere;
+}
+
+/* the import */
+
+.q-root .qe-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  cursor: pointer;
+}
+
+.q-root .qe-check input {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  accent-color: var(--q-accent, var(--ok));
+  cursor: pointer;
+}
+
+.q-root .qe-check input:disabled {
+  cursor: default;
+}
+
+.q-root .qe-item[data-disabled] {
+  opacity: 0.75;
+}
+
+.q-root .qe-item[data-disabled] .qe-check {
+  cursor: default;
+}
+
+.q-root .qe-check input:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+}
+
+.q-root .qe-skipped {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 10px;
+  font-size: 13px;
+}
+
+.q-root .qe-skipped-title {
+  color: var(--text-2);
+}
+
+.q-root .qe-result {
+  font-size: 14px;
+  color: var(--text);
+}
+
+.q-root .qs-section > .qs-bench-buttons {
+  padding-top: 12px;
+}

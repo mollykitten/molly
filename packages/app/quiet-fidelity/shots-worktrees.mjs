@@ -1,6 +1,6 @@
 // Screenshots of the states that have no mockup: where a session runs, the worktree in the top bar and the sidebar, the
-// Link and Unlink controls, and the Notifications settings. The Lab states of src/quiet/shell.lab.tsx and
-// settings.lab.tsx at 1440x900, both themes, written to OUT (default ~/dev/molly-smoke/dd-worktrees).
+// Link and Unlink controls, the Notifications settings and the Environments settings. The Lab states of
+// src/quiet/shell.lab.tsx, settings.lab.tsx and environments.lab.tsx at 1440x900, both themes, written to OUT (default ~/dev/molly-smoke/dd-worktrees).
 //
 //   LAB_URL=http://127.0.0.1:6417 node quiet-fidelity/shots-worktrees.mjs
 import { mkdirSync } from "node:fs"
@@ -45,6 +45,16 @@ for (const theme of ["dark", "light"]) {
 
   await open("quiet-settings--notifications")
   await shot("settings-notifications")
+
+  await open("quiet-settings-environments--environments-list")
+  await shot("environments-list")
+
+  await open("quiet-settings-environments--environments-editor")
+  await shot("environments-editor")
+
+  await open("quiet-settings-environments--environments-import")
+  await page.locator('[data-quiet="presetRow"]').first().waitFor()
+  await shot("environments-import")
 
   await page.close()
 }

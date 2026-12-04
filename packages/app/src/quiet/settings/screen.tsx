@@ -11,6 +11,7 @@ import { QuietNotificationsSection } from "./notifications"
 import { AboutPage } from "./about-page"
 import { ModelsPage } from "./models-page"
 import { ExtensionsPage } from "./extensions-page"
+import { EnvironmentsPage } from "../environments/environments-page"
 import { ProvidersPage } from "./providers-page"
 import { ShortcutsPage } from "./shortcuts-page"
 import { quietSettingsNav, quietSettingsPage } from "./pages"
@@ -21,6 +22,7 @@ import "./settings.css"
 const SUFFIX = {
   appearance: undefined,
   models: "quiet.settings.nav.models",
+  environments: "quiet.settings.nav.environments",
   providers: "quiet.settings.nav.providers",
   about: "quiet.settings.nav.about",
   safety: "quiet.settings.nav.safety",
@@ -74,6 +76,9 @@ export function QuietSettingsScreen() {
       </Match>
       <Match when={page() === "models"}>
         <ModelsPage />
+      </Match>
+      <Match when={page() === "environments"}>
+        <EnvironmentsPage />
       </Match>
       <Match when={page() === "providers"}>
         <ProvidersPage />
