@@ -1,0 +1,299 @@
+import { afterAll, beforeEach, describe, expect, test } from "bun:test"
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import { ClaudeModels } from "@opencode/core/plugin/molly/claude-import-models"
+import { ClaudeSources } from "@opencode/core/plugin/molly/claude-import-sources"
+import { ClaudeStore } from "@opencode/core/plugin/molly/claude-import-store"
+
+const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), "molly-claude-store-")))
+const previous = process.env.MOLLY_HOME
+const mollyHome = path.join(root, "molly-home")
+process.env.MOLLY_HOME = mollyHome
+afterAll(() => {
+  if (previous === undefined) delete process.env.MOLLY_HOME
+  else process.env.MOLLY_HOME = previous
+  rmSync(root, { recursive: true, force: true })
+})
+beforeEach(() => rmSync(mollyHome, { recursive: true, force: true }))
+
+const models: ClaudeModels.Context = { available: new Set(["claude-agent/haiku"]), slots: {} }
+const empty: ClaudeStore.Existing = {
+  agents: new Map(),
+  otherAgents: new Set(),
+  skills: new Map(),
+  otherSkills: new Set(),
+  servers: new Map(),
+  otherServers: new Set(),
+  record: {},
+}
+
+const agent = (over: Partial<ClaudeSources.Agent> = {}): ClaudeSources.Agent => ({
+  name: "scout",
+  description: "Finds code.",
+  tools: ["Read", "Grep"],
+  model: "haiku",
+  body: "You look things up.\n",
+  raw: "",
+  source: "~/.claude/agents/scout.md",
+  ignored: [],
+  ...over,
+})
+
+const skill = (over: Partial<ClaudeSources.Skill> = {}): ClaudeSources.Skill => ({
+  id: "deploy",
+  name: "deploy",
+  description: "Ship it.",
+  origin: "user",
+  source: "~/.claude/skills/deploy",
+  files: [{ path: "SKILL.md", bytes: Buffer.from("---\nname: deploy\ndescription: Ship it.\n---\nGo.\n") }],
+  left: [],
+  ...over,
+})
+
+const server = (over: Partial<ClaudeSources.McpServer> = {}): ClaudeSources.McpServer => ({
+  name: "files",
+  origin: "claude-code",
+  source: "~/.claude.json",
+  config: { type: "local", command: ["npx", "files-mcp", "--token", "ARG-SECRET"], environment: { API_KEY: "ENV-SECRET" } },
+  notes: [],
+  ...over,
+})
+
+const plan = (candidates: ClaudeStore.Candidates, existing: ClaudeStore.Existing = empty) => ClaudeStore.plan(candidates, existing, models)
+
+describe("agent file", () => {
+  test("the header is Molly's, the body is Claude's text untouched, the mapped model is in it", () => {
+    const text = ClaudeStore.renderAgent(agent(), "scout", ClaudeModels.map("haiku", models))
+    expect(text).toBe(
+      [
+        "---",
+        'name: "scout"',
+        'description: "Finds code."',
+        "mode: subagent",
+        'model: "claude-agent/haiku"',
+        'claude-model: "haiku"',
+        'claude-tools: "Read, Grep"',
+        'claude-source: "~/.claude/agents/scout.md"',
+        "---",
+        "You look things up.\n",
+      ].join("\n"),
+    )
+    // and it reads back as an ordinary header
+    const parsed = ClaudeSources.parseMarkdown(text)
+    expect(parsed?.data).toMatchObject({ name: "scout", mode: "subagent", model: "claude-agent/haiku" })
+    expect(parsed?.body).toBe("You look things up.\n")
+  })
+
+  test("a description with quotes, colons and newlines survives the header", () => {
+    const text = ClaudeStore.renderAgent(agent({ description: 'Says "hi": then\nleaves # alone' }), "scout", undefined)
+    expect(ClaudeSources.parseMarkdown(text)?.data.description).toBe('Says "hi": then\nleaves # alone')
+  })
+})
+
+describe("tool limits", () => {
+  test("a tool list denies what it leaves out, and Bash(pattern) keeps only that pattern", () => {
+    const { rules } = ClaudeStore.rulesFor(["Read", "Grep", "Bash(rg *)", "Bash(git log:*)"], undefined)
+    expect(rules).toEqual([
+      { action: "edit", resource: "*", effect: "deny" },
+      { action: "patch", resource: "*", effect: "deny" },
+      { action: "write", resource: "*", effect: "deny" },
+      { action: "shell", resource: "*", effect: "deny" },
+      { action: "shell", resource: "rg *", effect: "allow" },
+      { action: "shell", resource: "git log *", effect: "allow" },
+      { action: "webfetch", resource: "*", effect: "deny" },
+      { action: "websearch", resource: "*", effect: "deny" },
+    ])
+  })
+
+  test("a bare Bash leaves the shell alone, Edit and Write open their actions, no list means no rules", () => {
+    expect(ClaudeStore.rulesFor(["Bash", "Edit", "Write", "WebFetch", "WebSearch"], undefined).rules).toEqual([])
+    expect(ClaudeStore.rulesFor(undefined, undefined).rules).toEqual([])
+    expect(ClaudeStore.rulesFor(["Edit"], undefined).rules.map((rule) => rule.action)).toEqual(["write", "shell", "webfetch", "websearch"])
+  })
+
+  test("disallowed tools are denied, a pattern in them is not guessed at", () => {
+    expect(ClaudeStore.rulesFor(undefined, ["Write", "Bash(rm *)", "mcp__x__y"]).rules).toEqual([{ action: "write", resource: "*", effect: "deny" }])
+  })
+})
+
+describe("what an item shows", () => {
+  test("a server's preview hides secrets: values of variables, headers, arguments after --token, and a URL's credentials", () => {
+    const [local, remote] = plan({
+      agents: [],
+      skills: [],
+      mcp: {
+        servers: [
+          server(),
+          server({ name: "docs", config: { type: "remote", url: "https://user:PASS@docs.example.com/mcp?key=QUERY-SECRET", headers: { Authorization: "Bearer HEADER-SECRET" } } }),
+        ],
+        blocked: [],
+        problems: [],
+      },
+    })
+    expect(local!.item.secrets).toEqual(["API_KEY"])
+    expect(remote!.item.secrets).toEqual(["Authorization"])
+    const shown = JSON.stringify([local!.item, remote!.item])
+    for (const secret of ["ARG-SECRET", "ENV-SECRET", "PASS", "QUERY-SECRET", "HEADER-SECRET"]) expect(shown).not.toContain(secret)
+    expect(local!.item.preview).toContain("env: API_KEY (values hidden)")
+    expect(remote!.item.preview).toContain("headers: Authorization (values hidden)")
+    // the write keeps them whole, it is what gets copied
+    expect(JSON.stringify(local!.write)).toContain("ENV-SECRET")
+  })
+
+  test("an agent's model mapping and what is not carried over are told", () => {
+    const [entry] = plan({ agents: [agent({ ignored: ["hooks"] })], skills: [] })
+    expect(entry!.item.model).toMatchObject({ claude: "haiku", mapped: "claude-agent/haiku" })
+    expect(entry!.item.notes.join(" ")).toContain("Not carried over: hooks.")
+    expect(entry!.item.notes.join(" ")).toContain("permission rules")
+  })
+
+  test("a skill with scripts says they will not run, a name Molly cannot take is blocked", () => {
+    const [entry] = plan({
+      agents: [],
+      skills: [skill({ files: [...skill().files, { path: "scripts/run.sh", bytes: Buffer.from("echo") }] })],
+    })
+    expect(entry!.item.files).toBe(2)
+    expect(entry!.item.notes.join(" ")).toContain("scripts will not run")
+    const [bad] = plan({ agents: [agent({ name: "bad name!" })], skills: [] })
+    expect(bad!.item.blocked).toMatch(/characters/)
+  })
+
+  test("the preview is cut to a few lines", () => {
+    const long = Array.from({ length: 40 }, (_, line) => `line ${line}`).join("\n")
+    const preview = ClaudeStore.previewOf(long)
+    expect(preview.split("\n").length).toBeLessThanOrEqual(13)
+    expect(preview.endsWith("…")).toBe(true)
+  })
+})
+
+describe("conflicts", () => {
+  const rendered = ClaudeStore.renderAgent(agent(), "scout", ClaudeModels.map("haiku", models))
+
+  test("nothing there, a built-in of the same name, the user's own, an identical copy, a changed import", () => {
+    const base = plan({ agents: [agent()], skills: [] })[0]!.item
+    expect(base.conflict).toBe("none")
+    expect(plan({ agents: [agent()], skills: [] }, { ...empty, otherAgents: new Set(["scout"]) })[0]!.item.conflict).toBe("builtin")
+    expect(plan({ agents: [agent()], skills: [] }, { ...empty, agents: new Map([["scout", "my own scout"]]) })[0]!.item.conflict).toBe("exists")
+    expect(plan({ agents: [agent()], skills: [] }, { ...empty, agents: new Map([["scout", rendered]]) })[0]!.item.conflict).toBe("same")
+    const record = { "agent:scout.md": { kind: "agent" as const, name: "scout", hash: "old", importedAt: 1234, into: "agent scout" } }
+    const changed = plan({ agents: [agent()], skills: [] }, { ...empty, agents: new Map([["scout", "an older import"]]), record })[0]!.item
+    expect(changed).toMatchObject({ conflict: "changed", importedAt: 1234 })
+  })
+
+  test("the same text typed by hand is 'same', not a conflict, for instructions too", () => {
+    const text = "# Rules\n"
+    const candidates = { agents: [], skills: [], instructions: { text, source: "~/.claude/CLAUDE.md" } }
+    expect(plan(candidates)[0]!.item.conflict).toBe("none")
+    expect(plan(candidates, { ...empty, instructions: text })[0]!.item.conflict).toBe("same")
+    expect(plan(candidates, { ...empty, instructions: "mine" })[0]!.item.conflict).toBe("exists")
+  })
+
+  test("skills and servers compare by content", () => {
+    const stored = ClaudeStore.skillHash(skill().files)
+    expect(plan({ agents: [], skills: [skill()] }, { ...empty, skills: new Map([["deploy", stored]]) })[0]!.item.conflict).toBe("same")
+    expect(plan({ agents: [], skills: [skill()] }, { ...empty, skills: new Map([["deploy", "other"]]) })[0]!.item.conflict).toBe("exists")
+    expect(plan({ agents: [], skills: [skill()] }, { ...empty, otherSkills: new Set(["deploy"]) })[0]!.item.conflict).toBe("builtin")
+    const mcp = { servers: [server()], blocked: [], problems: [] }
+    const text = ClaudeStore.serverText(server().config)
+    expect(plan({ agents: [], skills: [], mcp }, { ...empty, servers: new Map([["files", text]]) })[0]!.item.conflict).toBe("same")
+    expect(plan({ agents: [], skills: [], mcp }, { ...empty, servers: new Map([["files", "{}"]]) })[0]!.item.conflict).toBe("exists")
+    expect(plan({ agents: [], skills: [], mcp }, { ...empty, otherServers: new Set(["files"]) })[0]!.item.conflict).toBe("builtin")
+  })
+
+  test("the hash changes when the source does, so a changed source cannot be imported under an old list", () => {
+    const one = plan({ agents: [agent()], skills: [] })[0]!.item.hash
+    const two = plan({ agents: [agent({ body: "Different.\n" })], skills: [] })[0]!.item.hash
+    expect(one).not.toBe(two)
+  })
+})
+
+describe("project servers", () => {
+  const project = path.join(root, "app")
+
+  test("secrets, a missing folder and a URL with credentials are blocked: a project's config is part of the repository", () => {
+    mkdirSync(project, { recursive: true })
+    const mcp = (config: ClaudeSources.McpServer["config"], directory = project) => ({
+      servers: [server({ name: "p", origin: "project", project: directory, config })],
+      blocked: [],
+      problems: [],
+    })
+    expect(plan({ agents: [], skills: [], mcp: mcp({ type: "local", command: ["node", "srv.js"] }) })[0]!.item.blocked).toBeUndefined()
+    expect(plan({ agents: [], skills: [], mcp: mcp({ type: "local", command: ["node"], environment: { K: "V" } }) })[0]!.item.blocked).toMatch(/secret/)
+    expect(plan({ agents: [], skills: [], mcp: mcp({ type: "remote", url: "https://x.example.com", headers: { A: "b" } }) })[0]!.item.blocked).toMatch(/secret/)
+    expect(plan({ agents: [], skills: [], mcp: mcp({ type: "remote", url: "https://x.example.com/mcp?token=abc" }) })[0]!.item.blocked).toMatch(/secret/)
+    expect(plan({ agents: [], skills: [], mcp: mcp({ type: "local", command: ["node", "--api-key", "abc"] }) })[0]!.item.blocked).toMatch(/secret/)
+    expect(plan({ agents: [], skills: [], mcp: mcp({ type: "local", command: ["node"] }, path.join(root, "nowhere")) })[0]!.item.blocked).toMatch(/not there/)
+  })
+
+  test("a server goes into the project's opencode.json, and the file's comments and other keys stay", () => {
+    const dir = path.join(root, "app2")
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(path.join(dir, "opencode.jsonc"), '{\n  // keep me\n  "theme": "dark",\n  "mcp": { "old": { "type": "local", "command": ["x"] } }\n}\n')
+    ClaudeStore.writeProjectServer(dir, "local", { type: "local", command: ["node", "srv.js"] })
+    const text = readFileSync(path.join(dir, "opencode.jsonc"), "utf8")
+    expect(text).toContain("// keep me")
+    expect(text).toContain('"theme": "dark"')
+    expect(text).toContain('"old"')
+    expect(ClaudeStore.readProjectServer(dir, "local")).toBe(ClaudeStore.serverText({ type: "local", command: ["node", "srv.js"] }))
+    expect(ClaudeStore.readProjectServer(dir, "missing")).toBeUndefined()
+  })
+
+  test("with no config file a new opencode.json is written; a linked config is refused; Molly's own folder is refused", () => {
+    const dir = path.join(root, "app3")
+    mkdirSync(dir, { recursive: true })
+    ClaudeStore.writeProjectServer(dir, "a", { type: "remote", url: "https://x.example.com/mcp" })
+    expect(JSON.parse(readFileSync(path.join(dir, "opencode.json"), "utf8"))).toEqual({ mcp: { a: { type: "remote", url: "https://x.example.com/mcp" } } })
+    expect(statSync(path.join(dir, "opencode.json")).mode & 0o777).toBe(0o644)
+
+    const linked = path.join(root, "app4")
+    mkdirSync(linked, { recursive: true })
+    writeFileSync(path.join(root, "real.json"), "{}")
+    require("node:fs").symlinkSync(path.join(root, "real.json"), path.join(linked, "opencode.json"))
+    expect(() => ClaudeStore.writeProjectServer(linked, "a", { type: "local", command: ["x"] })).toThrow(/symbolic link/)
+
+    mkdirSync(mollyHome, { recursive: true })
+    expect(() => ClaudeStore.writeProjectServer(mollyHome, "a", { type: "local", command: ["x"] })).toThrow(/own data folder/)
+    expect(() => ClaudeStore.writeProjectServer("relative/dir", "a", { type: "local", command: ["x"] })).toThrow(/absolute/)
+  })
+})
+
+describe("what is written", () => {
+  test("instructions: written, or appended after a rule line; private file", () => {
+    ClaudeStore.writeInstructions("# Claude rules\n", "write")
+    expect(readFileSync(path.join(mollyHome, "AGENTS.md"), "utf8")).toBe("# Claude rules\n")
+    ClaudeStore.writeInstructions("# More\n", "append")
+    expect(readFileSync(path.join(mollyHome, "AGENTS.md"), "utf8")).toBe("# Claude rules\n\n---\n\n# More\n")
+    expect(statSync(path.join(mollyHome, "AGENTS.md")).mode & 0o777).toBe(0o600)
+  })
+
+  test("agent file: private, and listed back", () => {
+    ClaudeStore.writeAgentFile("scout", "---\nname: scout\n---\nbody\n")
+    expect(statSync(path.join(mollyHome, "agents", "scout.md")).mode & 0o777).toBe(0o600)
+    expect(ClaudeStore.readStoredAgents().map((stored) => stored.id)).toEqual(["scout"])
+  })
+
+  test("skill folder: every file copied with its bytes, replaced as a whole, no half-written folder left", () => {
+    const binary = Buffer.from([0, 1, 2, 255, 254])
+    ClaudeStore.writeSkillFolder("deploy", [...skill().files, { path: "assets/logo.bin", bytes: binary }])
+    expect(readFileSync(path.join(mollyHome, "skills", "deploy", "assets", "logo.bin")).equals(binary)).toBe(true)
+    ClaudeStore.writeSkillFolder("deploy", skill().files)
+    expect(existsSync(path.join(mollyHome, "skills", "deploy", "assets"))).toBe(false)
+    expect(ClaudeStore.readStoredSkills().has("deploy")).toBe(true)
+    expect(ClaudeStore.readStoredSkills().get("deploy")).toBe(ClaudeStore.skillHash(skill().files))
+    // nothing but the skill is in the skills folder
+    expect(require("node:fs").readdirSync(path.join(mollyHome, "skills"))).toEqual(["deploy"])
+    expect(() => ClaudeStore.writeSkillFolder("x", [{ path: "../escape.txt", bytes: Buffer.from("x") }])).toThrow(/leaves/)
+    expect(existsSync(path.join(mollyHome, "skills", "escape.txt"))).toBe(false)
+    expect(lstatSync(path.join(mollyHome, "skills")).isDirectory()).toBe(true)
+  })
+
+  test("the record keeps what was imported and survives a restart; a damaged record is empty", () => {
+    expect(ClaudeStore.readRecord()).toEqual({})
+    const entry = { kind: "agent" as const, name: "scout", hash: "h", importedAt: 5, into: "agent scout" }
+    ClaudeStore.writeRecord({ "agent:scout.md": entry })
+    expect(ClaudeStore.readRecord()).toEqual({ "agent:scout.md": entry })
+    writeFileSync(ClaudeStore.recordFile(), "{ not json")
+    expect(ClaudeStore.readRecord()).toEqual({})
+  })
+})
