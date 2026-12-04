@@ -334,10 +334,11 @@ describe("molly.environments over the real plugin host", () => {
       expect(existsSync(file("ses_future"))).toBe(true)
       expect(yield* Effect.flip(h.rpc.bind({ environmentID: created.id, sessionID: "ses_future", folders: [real] }))).toMatchObject({ type: "invalid" })
 
-      // The empty list takes a binding away, for any session (an undo): it never widens anything.
+      // The empty list takes a binding away for a session that is not there yet (an undo of the start): it never widens anything.
       yield* h.rpc.bind({ environmentID: created.id, sessionID: "ses_future", folders: [] })
       expect(existsSync(file("ses_future"))).toBe(false)
-      expect(yield* h.rpc.bind({ environmentID: created.id, sessionID: existing.id, folders: [] })).toEqual({ folders: [] })
+      // ...and it is the same for the empty list: the folders of a session that exists are not changed from here at all.
+      expect(yield* Effect.flip(h.rpc.bind({ environmentID: created.id, sessionID: existing.id, folders: [] }))).toMatchObject({ type: "invalid" })
       // ...and the id of a start that was undone can be used for a fresh start.
       yield* h.rpc.bind({ environmentID: created.id, sessionID: "ses_future", folders: [real] })
       expect(existsSync(file("ses_future"))).toBe(true)

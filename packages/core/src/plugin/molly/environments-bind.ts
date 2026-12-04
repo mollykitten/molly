@@ -107,11 +107,9 @@ export function inside(resources: readonly string[], folders: readonly string[])
  * would reach the RPC of this plugin. **This is a text heuristic, not a boundary**: it reads the text with quoting, `%xx`
  * escapes and a trailing slash undone and looks for the endpoint's path (any host, any flags), or the operation name
  * `rpc.call` next to the plugin's id beside the `opencode` command, and it cannot see through a program that builds the path
- * at run time. It only turns a plain attempt into a refusal with a reason. What actually keeps an agent from changing the
- * folders it may write to is, in this plugin, that `bind` gives folders only to a session that does not exist yet and a
- * binding is written once, and that no closed place (system folders, `~/Library`, `~/.ssh`, ...) can be listed at all; and,
- * for the server's API as a whole, the boundary of the API-boundary work (a secret the agent cannot read, no route to the
- * port), which this branch's merge waits for.
+ * at run time. It only turns a plain attempt into a refusal with a reason. What keeps an agent from the
+ * server's API, and why this plugin's own rules (`bind` only for a session being created, a binding written once, closed
+ * places) are a second line behind it, is in `docs/molly/security-boundary.md`.
  */
 export function reachesApi(resource: string): boolean {
   const texts = [resource]

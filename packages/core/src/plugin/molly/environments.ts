@@ -165,21 +165,20 @@ export const Plugin = define({
             const checked = EnvironmentsBind.check(environment, folders)
             if (!checked.ok) return yield* refuse(call, checked.message)
 
-            // A binding is for a session that is being created right now: the window binds before it creates the session. A
-            // session that already exists is never given folders, whatever it asks; only the empty list (taking a binding
-            // away, an undo) is let through. Anything but a plain "no such session" is a refusal too.
+            // A binding is for a session that is being created right now: the window binds before it creates the session, and
+            // takes the binding away (the empty list) for the same session when that start is undone, which is before the
+            // session exists too. A session that already exists is refused, whatever the list; its binding goes with it when it is
+            // archived or deleted. Anything but a plain "no such session" is a refusal as well.
             if (!isSessionID(sessionID)) return yield* refuse(call, `"${sessionID}" is not a session id.`)
-            if (checked.folders.length > 0) {
-              const exists = yield* ctx.session.get({ sessionID: sessionID as never }).pipe(
-                Effect.as(true),
-                Effect.catch((error) =>
-                  (error as { readonly _tag?: string })._tag === "Session.NotFoundError"
-                    ? Effect.succeed(false)
-                    : refuse(call, "Could not tell whether that session already exists, so no folders were bound."),
-                ),
-              )
-              if (exists) return yield* refuse(call, "That session already exists; only a session that is being created can be bound to folders.")
-            }
+            const exists = yield* ctx.session.get({ sessionID: sessionID as never }).pipe(
+              Effect.as(true),
+              Effect.catch((error) =>
+                (error as { readonly _tag?: string })._tag === "Session.NotFoundError"
+                  ? Effect.succeed(false)
+                  : refuse(call, "Could not tell whether that session already exists, so its folders were not changed."),
+              ),
+            )
+            if (exists) return yield* refuse(call, "That session already exists; the folders of a session are set only while it is being created.")
 
             const written = yield* Effect.try({
               try: () => writeSessionFolders({ sessionID, folders: checked.folders }),

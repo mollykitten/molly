@@ -74,17 +74,22 @@ write-protects from inside. It is never read from the session's metadata, which 
   that is un-archived comes back without its extra folders and cannot be bound again; editing or deleting an environment does
   not touch the sessions already running in it, which keep their folders until they are archived. The editor says so.
 
-**Places that are never an extra folder** (`protectedPlace` in the sandbox package, asked by the sandbox when it reads a
-binding and by the environments file when it validates one, so the two cannot differ): `/System`, `/usr`, `/bin`, `/sbin`,
-`/etc`, `/Library`, `/Applications`, `/Volumes`, `/opt` and `/private` (except the temporary folders `/private/tmp` and
-`/private/var/folders`, where `os.tmpdir()` lives); in the home directory `Library`, `.config`, `.local`, `.ssh`, `.gnupg`,
-`.aws`, `.docker`, `.kube`, `.azure`, `.claude`, `.zsh`, `.oh-my-zsh`, `.Trash`; `$MOLLY_HOME`; the server's own data, config,
-state and cache folders wherever XDG points them (under `opencode` and under `OPENCODE_DIR_NAME`). All of them are judged by
-real path and with everything inside them, ignoring letter case. One thing is let through inside the closed ones: a
-worktree the server made itself, `<data>/worktree/<project>/<name>` (which sits under `~/.local` by default). Shell startup
-files (`~/.zshrc`, ...) are files in the home directory, which is refused as a whole, so no folder can reach them. A folder
-on an external disk (`/Volumes/...`) cannot be an extra folder; the main folder is the session's own workspace and is not
-held to this list.
+**Places that are never an extra folder.** The rule is closed by default, not a list of bad places (`protectedPlace` in the sandbox
+package, asked by the sandbox when it reads a binding and by the environments file when it validates one, so the two cannot differ).
+Inside the home directory a folder is refused when **any component of its path starts with a dot** (`~/.ssh`, `~/.config`,
+`~/.local`, `~/.opencode`, `~/.agents`, `~/.bun/bin`, `~/.cargo/bin`, `~/.nvm`, `~/.vscode`, `~/.claude`, ... and `~/dev/.hidden`),
+and inside `~/Library`, `~/Applications` and `~/bin`. Every folder in the server's `PATH`, what is inside it and each of its
+parents is refused. Outside the home directory: `/System`, `/usr`, `/bin`, `/sbin`, `/etc`, `/Library`, `/Applications`, `/Volumes`,
+`/opt`, `/Users/Shared`, `/cores`, `/dev`, and `/private` except its temporary folders (`/private/tmp`, `/private/var/folders`,
+where `os.tmpdir()` lives). `$MOLLY_HOME` and the server's own data, config, state and cache folders wherever XDG points them
+(under `opencode` and under `OPENCODE_DIR_NAME`) are refused too, with their parents. All of it is judged by real path and ignores
+letter case. The home directory itself and the filesystem root go without saying.
+
+The one thing let through is **a worktree the server made itself**: `<data>/worktree/<project>/<name>` (under `~/.local` by
+default), exactly two levels below the server's worktree folder and a linked worktree (its `.git` is a file), so neither a folder
+inside it, the folders above it, nor one somebody made by hand in there passes. A folder on an external disk (`/Volumes/...`)
+cannot be an extra folder; the main folder is the session's own workspace and is not held to this rule. Shell startup files
+(`~/.zshrc`, ...) are files in the home directory, which is refused as a whole.
 
 ## Seeing and cleaning up
 

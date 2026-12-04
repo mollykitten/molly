@@ -277,6 +277,24 @@ describe("validate: folders", () => {
     expect(refused(Config.validate(withTarget(api, { additionalFolders: ["/etc"] }), Config.empty, context))).toMatch(/cannot write there/)
   })
 
+  test("closed by default: any dot folder of the home folder, Applications, bin, a folder in PATH and its parents are refused as extra folders", () => {
+    const dirs = [".opencode", ".agents", ".bun/bin", ".cargo/bin", ".nvm", ".vscode", ".codex", ".password-store", ".brand-new-tool", "Applications", "bin", "dev/.hidden"]
+    for (const name of dirs) {
+      const folder = path.join(home, name)
+      mkdirSync(folder, { recursive: true })
+      expect(refused(Config.validate(withTarget(api, { additionalFolders: [folder] }), Config.empty, context)), name).toMatch(/cannot write there/)
+    }
+
+    const tools = path.join(dev, "tools", "bin")
+    mkdirSync(tools, { recursive: true })
+    const onPath: Config.Context = { ...context, env: { PATH: `${tools}:/usr/bin` } }
+    for (const folder of [tools, path.dirname(tools)])
+      expect(refused(Config.validate(withTarget(api, { additionalFolders: [folder] }), Config.empty, onPath)), folder).toMatch(/PATH/)
+    expect(Config.validate(withTarget(api, { additionalFolders: [tools] }), Config.empty, { ...context, env: { PATH: "/usr/bin" } }).ok).toBe(true)
+
+    for (const system of ["/Users/Shared", "/cores", "/dev"]) expect(refused(Config.validate(withTarget(api, { additionalFolders: [system] }), Config.empty, context)), system).toMatch(/cannot write there|not a folder/)
+  })
+
   test("the main folder is the session's own workspace: only the extra folders are held to the places rule", () => {
     const library = path.join(home, "Library", "Projects")
     mkdirSync(library, { recursive: true })

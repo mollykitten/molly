@@ -40,7 +40,13 @@ export function startDeps(input: { api: Api; data: Pick<Data, "location">; envir
       await api
         .rpc(MollyEnvironments.Definition)
         .bind({ environmentID: input.environmentID, sessionID: input.sessionID, folders: [...folders] }, { location: { directory: input.cwd } })
-        .catch((error: unknown) => Promise.reject(new Error(failure(error))))
+        .catch((error: unknown) => {
+          // Taking a binding away for a session that came to exist after all: it goes with the session when that is archived
+          // or deleted, and the server says so; that is not a failure of the undo.
+          if (folders.length === 0 && /already exists/.test(failure(error))) return
+
+          return Promise.reject(new Error(failure(error)))
+        })
     },
   }
 }

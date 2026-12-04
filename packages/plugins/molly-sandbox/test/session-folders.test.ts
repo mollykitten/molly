@@ -69,52 +69,79 @@ describe("checkFolder", () => {
 })
 
 describe("places that are never a session's folder", () => {
-  const input = () => ({ home, data, env })
+  // The user's PATH here has nothing of the test home's in it; the cases that need one set their own.
+  const noPath = { MOLLY_HOME: undefined as string | undefined }
+  const input = (extra: Record<string, string | undefined> = {}) => ({ home, data, env: { ...env, PATH: "/usr/bin:/bin", ...extra } })
   const inHome = (...parts: string[]) => {
     const dir = path.join(home, ...parts)
     mkdirSync(dir, { recursive: true })
     return dir
   }
+  void noPath
 
-  test.each(["/System/Library", "/usr/local", "/bin", "/sbin", "/etc", "/Library/LaunchDaemons", "/Applications", "/private/etc", "/Volumes", "/opt/homebrew"])(
+  test.each(["/System/Library", "/usr/local", "/bin", "/sbin", "/etc", "/Library/LaunchDaemons", "/Applications", "/private/etc", "/Volumes", "/opt/homebrew", "/Users/Shared", "/Users/Shared/project", "/cores", "/dev", "/dev/fd"])(
     "refuses the system folder %s, whether it exists here or not",
     (system) => {
-      expect(protectedPlace(system, input())).toBeDefined()
+      expect(protectedPlace(system, input()), system).toBeDefined()
     },
   )
 
   test.each([
-    "Library",
-    "Library/LaunchAgents",
-    "Library/Application Support/Claude",
-    ".config",
-    ".config/fish",
-    ".local",
-    ".local/bin",
-    ".ssh",
-    ".gnupg",
-    ".aws",
-    ".docker",
-    ".kube",
-    ".claude",
-  ])("refuses ~/%s and what is inside it", (name) => {
-    expect(checkFolder(inHome(name), input())).toMatch(/closed|inside|contains/)
-    expect(checkFolder(inHome(name, "nested", "deeper"), input())).toMatch(/closed|inside|contains/)
+    ".ssh", ".gnupg", ".aws", ".docker", ".kube", ".claude", ".config", ".local", ".local/bin", ".config/fish",
+    // Read from every ancestor of a project, or put in front of a command: code that runs outside the sandbox.
+    ".opencode", ".agents", ".bun/bin", ".cargo/bin", ".nvm", ".pyenv", ".vscode", ".cursor", ".codex", ".password-store",
+    // Anything else that starts with a dot, with nothing on the list.
+    ".something-new", ".a/b/c",
+  ])("refuses ~/%s and what is inside it: any dot folder is closed", (name) => {
+    expect(checkFolder(inHome(name), input()), name).toMatch(/hidden folder|harness|PATH/)
+    expect(checkFolder(inHome(name, "nested", "deeper"), input()), name).toMatch(/hidden folder|harness|PATH/)
   })
+
+  test("a dot folder anywhere in the path closes it, not only the first component", () => {
+    expect(checkFolder(inHome("dev", ".worktrees", "x"), input())).toMatch(/hidden folder/)
+    expect(checkFolder(inHome("dev", "project", ".hidden"), input())).toMatch(/hidden folder/)
+    expect(checkFolder(inHome("dev", "project"), input())).toBeUndefined()
+  })
+
+  test.each(["Library", "Library/LaunchAgents", "Library/Application Support/Claude", "Applications", "Applications/Tool.app", "bin", "bin/tools"])(
+    "refuses ~/%s and what is inside it",
+    (name) => {
+      expect(checkFolder(inHome(name), input()), name).toMatch(/where code runs/)
+    },
+  )
 
   test("the letter case of the place does not matter on the usual macOS volume", () => {
     expect(protectedPlace(path.join(home, "library", "launchagents"), input())).toBeDefined()
+    expect(protectedPlace(path.join(home, "APPLICATIONS"), input())).toBeDefined()
     expect(protectedPlace("/system/library", input())).toBeDefined()
+  })
+
+  test("every folder in the user's PATH, what is inside it and every parent of it are closed", () => {
+    const tools = inHome("dev", "tools", "bin")
+    const withPath = input({ PATH: `${tools}:/usr/bin` })
+
+    expect(checkFolder(tools, withPath)).toMatch(/PATH/)
+    expect(checkFolder(inHome("dev", "tools", "bin", "sub"), withPath)).toMatch(/PATH/)
+    expect(checkFolder(path.dirname(tools), withPath)).toMatch(/PATH/)
+    // A folder beside it is not on the path.
+    expect(checkFolder(inHome("dev", "other"), withPath)).toBeUndefined()
+    // The same folder with no PATH naming it is fine.
+    expect(checkFolder(tools, input())).toBeUndefined()
+    // A relative entry (the current directory) names nothing.
+    expect(checkFolder(inHome("dev", "other"), input({ PATH: `.:relative/bin:${tools}` }))).toBeUndefined()
   })
 
   test("a link into a closed place is closed", () => {
     const link = path.join(base, "to-agents")
     symlinkSync(inHome("Library", "LaunchAgents"), link)
     expect(checkFolder(link, input())).toBeDefined()
+
+    const dotLink = path.join(base, "to-dot")
+    symlinkSync(inHome(".opencode", "x"), dotLink)
+    expect(checkFolder(dotLink, input())).toBeDefined()
   })
 
   test("the temporary folders stay usable: the temp dir is under /private", () => {
-    expect(os.tmpdir().length).toBeGreaterThan(0)
     expect(checkFolder(folder("beside-home"), input())).toBeUndefined()
     expect(protectedPlace("/private/tmp/some-project", input())).toBeUndefined()
     expect(protectedPlace("/private/var/folders/zz/abc/T/project", input())).toBeUndefined()
@@ -122,8 +149,17 @@ describe("places that are never a session's folder", () => {
     expect(protectedPlace("/private/var/db/dslocal", input())).toBeDefined()
   })
 
+  /** A worktree as the server makes it: `<data>/worktree/<project>/<name>`, with the `.git` file git writes for a linked one. */
+  const serverWorktree = (root: string, project = "abc123", name = "molly-fix") => {
+    const dir = path.join(root, "worktree", project, name)
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(path.join(dir, ".git"), "gitdir: /elsewhere/.git/worktrees/x\n")
+
+    return dir
+  }
+
   test("the server's own folders are closed wherever XDG points, and a worktree it made is not", () => {
-    const xdg = { ...env, XDG_DATA_HOME: path.join(base, "xdg-data"), XDG_CONFIG_HOME: path.join(base, "xdg-config"), XDG_STATE_HOME: path.join(base, "xdg-state") }
+    const xdg = { ...env, PATH: "/usr/bin", XDG_DATA_HOME: path.join(base, "xdg-data"), XDG_CONFIG_HOME: path.join(base, "xdg-config"), XDG_STATE_HOME: path.join(base, "xdg-state") }
     const mkdir = (...parts: string[]) => {
       const dir = path.join(base, ...parts)
       mkdirSync(dir, { recursive: true })
@@ -135,33 +171,43 @@ describe("places that are never a session's folder", () => {
     expect(checkFolder(mkdir("xdg-config", "opencode"), options)).toMatch(/harness/)
     expect(checkFolder(mkdir("xdg-state", "opencode", "x"), options)).toMatch(/harness/)
     expect(checkFolder(mkdir("xdg-data", "opencode", "worktree"), options)).toMatch(/harness/)
-    expect(checkFolder(mkdir("xdg-data", "opencode", "worktree", "abc123", "molly-fix"), options)).toBeUndefined()
+    expect(checkFolder(serverWorktree(path.join(base, "xdg-data", "opencode")), options)).toBeUndefined()
   })
 
-  test("on the default layout the server's worktrees sit in ~/.local, which is closed, and are still usable", () => {
+  test("on the default layout the server's worktrees sit in ~/.local, a dot folder, and are the one thing let through", () => {
     // No XDG variables: `~/.local/share/opencode/worktree/<project>/<name>`, exactly where a start puts the worktree of an
-    // extra repository. The carve-out is for those and nothing else under `.local`.
-    const defaults = { MOLLY_HOME: data }
-    const tree = inHome(".local", "share", "opencode", "worktree", "abc123", "molly-fix")
-    const options = { home, data, env: defaults }
+    // extra repository.
+    const options = { home, data, env: { MOLLY_HOME: data, PATH: "/usr/bin" } }
+    const root = path.join(home, ".local", "share", "opencode")
+    const tree = serverWorktree(root)
 
     expect(checkFolder(tree, options)).toBeUndefined()
-    expect(checkFolder(inHome(".local", "share", "opencode", "worktree", "abc123", "molly-fix", "src"), options)).toBeUndefined()
-    expect(checkFolder(inHome(".local", "share", "opencode", "worktree"), options)).toBeDefined()
-    expect(checkFolder(inHome(".local", "share", "opencode"), options)).toBeDefined()
+    // Only the worktree itself: not a folder inside it, not the folders above it, not other things of the server's.
+    expect(checkFolder(path.join(tree, "src"), options)).toBeDefined()
+    expect(checkFolder(path.join(root, "worktree", "abc123"), options)).toBeDefined()
+    expect(checkFolder(path.join(root, "worktree"), options)).toBeDefined()
+    expect(checkFolder(root, options)).toBeDefined()
     expect(checkFolder(inHome(".local", "share", "opencode", "snapshot"), options)).toBeDefined()
     expect(checkFolder(inHome(".local", "bin"), options)).toBeDefined()
-    expect(checkFolder(inHome(".local", "share", "molly", "worktree", "abc123", "x"), { ...options, env: { ...defaults, OPENCODE_DIR_NAME: "molly" } })).toBeUndefined()
+    // Made by the server: a folder somebody put there by hand (no `.git` file, or a `.git` folder) is not.
+    expect(checkFolder(inHome(".local", "share", "opencode", "worktree", "abc123", "by-hand"), options)).toBeDefined()
+    const cloned = inHome(".local", "share", "opencode", "worktree", "abc123", "a-clone")
+    mkdirSync(path.join(cloned, ".git"))
+    expect(checkFolder(cloned, options)).toBeDefined()
+    // The server's name can be set (`OPENCODE_DIR_NAME`).
+    const molly = serverWorktree(path.join(home, ".local", "share", "molly"), "abc123", "x")
+    expect(checkFolder(molly, { ...options, env: { ...options.env, OPENCODE_DIR_NAME: "molly" } })).toBeUndefined()
+    expect(checkFolder(molly, options)).toBeDefined()
   })
 
   test("what read back from a binding file by hand is judged the same way", () => {
     const file = sessionFoldersFile(data, "ses_agents")!
     mkdirSync(path.dirname(file), { recursive: true })
-    writeFileSync(file, JSON.stringify({ version: 1, folders: [inHome("Library", "LaunchAgents"), inHome(".ssh"), folder("fine-too")] }))
+    writeFileSync(file, JSON.stringify({ version: 1, folders: [inHome("Library", "LaunchAgents"), inHome(".ssh"), inHome(".agents"), folder("fine-too")] }))
 
-    const read = readSessionFolders({ sessionID: "ses_agents", env, home })
+    const read = readSessionFolders({ sessionID: "ses_agents", env: { ...env, PATH: "/usr/bin" }, home })
     expect(read.folders).toEqual([folder("fine-too")])
-    expect(read.rejected).toHaveLength(2)
+    expect(read.rejected).toHaveLength(3)
   })
 })
 

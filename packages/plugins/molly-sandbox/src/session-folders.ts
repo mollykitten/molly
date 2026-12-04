@@ -25,8 +25,11 @@ export function sessionFoldersFile(data: string, sessionID: string): string | un
 
 export type Rejected = { readonly path: string; readonly reason: string }
 
-/** Places that are never a session's writable folder, or inside one: the system, and where a write plants something that runs later. */
-const SYSTEM_ROOTS = ["/System", "/usr", "/bin", "/sbin", "/etc", "/Library", "/Applications", "/private", "/Volumes", "/opt"]
+/**
+ * Places outside the home directory that are never a session's writable folder, nor inside one: the system, and where a write
+ * plants something that runs later (`/Users/Shared`, `/cores`, `/dev`, the mounted volumes, `/opt` with Homebrew).
+ */
+const SYSTEM_ROOTS = ["/System", "/usr", "/bin", "/sbin", "/etc", "/Library", "/Applications", "/private", "/Volumes", "/opt", "/Users/Shared", "/cores", "/dev"]
 
 /**
  * Inside `/private` the per-user and shared temporary folders stay usable (`os.tmpdir()` is `/private/var/folders/...` and
@@ -34,22 +37,8 @@ const SYSTEM_ROOTS = ["/System", "/usr", "/bin", "/sbin", "/etc", "/Library", "/
  */
 const SYSTEM_EXCEPTIONS: Readonly<Record<string, readonly string[]>> = { "/private": ["/private/tmp", "/private/var/folders"] }
 
-/** Folders of the home directory that hold credentials, settings, launch agents and the tools' own data. */
-const HOME_PLACES = [
-  "Library",
-  ".config",
-  ".local",
-  ".ssh",
-  ".gnupg",
-  ".aws",
-  ".docker",
-  ".kube",
-  ".azure",
-  ".claude",
-  ".zsh",
-  ".oh-my-zsh",
-  ".Trash",
-]
+/** Folders of the home directory, besides every dot folder, where something that runs outside the sandbox lives or is read from. */
+const HOME_PLACES = ["Library", "Applications", "bin"]
 
 const lower = (value: string) => value.toLowerCase()
 
@@ -80,12 +69,39 @@ function harnessFolders(home: string, env: Record<string, string | undefined>) {
   return { closed, managed }
 }
 
+/** The folders in the user's `PATH`, as real paths: what runs when a command is typed without a path. */
+function pathFolders(env: Record<string, string | undefined>): string[] {
+  return (env.PATH ?? "")
+    .split(path.delimiter)
+    .filter((entry) => entry !== "" && path.isAbsolute(entry))
+    .map(canonical)
+}
+
 /**
- * Whether `folder`, or the real place it is, may never be a session's writable folder: the system's roots, the places in the
- * home directory where a write plants something that runs later or steals a credential (`Library` with its launch agents,
- * `.ssh`, `.config`, `.local`, the cloud tools' folders), molly's own data and the server's, and Claude's. The places are
- * closed with everything inside them; a folder that holds one of molly's or the server's own data folders is closed too. The
- * one thing let through inside the closed ones is a worktree the server made itself. `undefined` means nothing here forbids it.
+ * A worktree the server made itself: `<data>/worktree/<project>/<name>`, exactly two levels under the server's worktree folder,
+ * and a linked worktree (its `.git` is the file git writes for one), so a folder somebody made by hand there does not pass for one.
+ */
+function madeByServer(real: string, roots: readonly string[]): boolean {
+  const owner = roots.find((root) => strictlyWithin(real, root))
+  if (!owner) return false
+  if (path.relative(owner, real).split(path.sep).length !== 2) return false
+
+  try {
+    return statSync(path.join(real, ".git")).isFile()
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Whether `folder`, or the real place it is, may never be a session's writable folder. Closed by default, not by a list of
+ * bad places: inside the home directory anything is refused whose path has a component that starts with a dot (`~/.ssh`,
+ * `~/.config`, `~/.bun/bin`, `~/.agents`, `~/.opencode`, `~/.vscode`, `~/.cargo`, ...), and `~/Library`, `~/Applications` and
+ * `~/bin`; so is every folder in the user's `PATH` and every parent of one, the system's roots (`/System`, `/usr`, `/Library`,
+ * `/Applications`, `/opt`, `/Volumes`, `/Users/Shared`, `/cores`, `/dev`, and `/private` except its temporary folders), molly's
+ * own data and the server's own folders wherever XDG points them. The filesystem root and the home directory (or a parent of
+ * it) go without saying. What is let through inside the closed places is one thing only: a worktree the server made itself.
+ * `undefined` means nothing here forbids the folder.
  *
  * `checkFolder` (the sandbox) and the environments file's validation (`environments-config.ts`) both ask this, so the two
  * cannot drift apart. A path is judged by its real path, so a symlink into a closed place is closed too.
@@ -111,16 +127,24 @@ export function protectedPlace(
     if (!allowed) return blocked(root, "is inside a system folder")
   }
 
-  const managed = harness.managed.some((root) => strictlyWithin(real, root))
-  if (managed) return undefined
+  // What runs when a command is typed without a path, and the folders above it, where a folder can be swapped for another.
+  for (const place of pathFolders(env)) {
+    if (within(real, place) || within(place, real)) return blocked(place, "is, contains or sits inside a folder in PATH")
+  }
+
+  if (madeByServer(real, harness.managed)) return undefined
 
   for (const place of harness.closed) {
     if (within(real, place) || within(place, real)) return blocked(place, "is, contains or sits inside the harness's own data")
   }
 
-  for (const name of HOME_PLACES) {
-    const place = path.join(home, name)
-    if (within(real, place)) return blocked(place, "is inside a place in the home directory that stays closed")
+  if (within(real, home)) {
+    const parts = path.relative(home, real).split(path.sep)
+    const dot = parts.find((part) => part.startsWith("."))
+    if (dot) return blocked(path.join(home, dot), "has a hidden folder in its path (dot folders of the home directory hold settings, credentials and tools)")
+
+    const place = HOME_PLACES.find((name) => lower(name) === lower(parts[0] ?? ""))
+    if (place) return blocked(path.join(home, place), "is inside a place in the home directory where code runs outside the sandbox")
   }
 
   return undefined
@@ -128,8 +152,7 @@ export function protectedPlace(
 
 /**
  * Whether `folder` may be a writable session folder: an absolute path to an existing directory that `protectedPlace` does
- * not forbid (the filesystem root, the home directory or a parent of it, system folders, the places in the home directory
- * that hold settings, credentials and launch agents, molly's own data directory or a parent of it).
+ * not forbid (see `protectedPlace`: closed by default inside the home directory, the user's PATH, system folders, molly's own data).
  */
 export function checkFolder(folder: string, input: { home: string; data: string; env?: Record<string, string | undefined> }): string | undefined {
   if (!path.isAbsolute(folder)) return "is not an absolute path"

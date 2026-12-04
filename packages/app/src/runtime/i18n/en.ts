@@ -960,7 +960,7 @@ export const dict = {
   "quiet.environments.branch.placeholder": "current branch",
   "quiet.environments.branch.label": "Branch of {{folder}}",
   "quiet.environments.extra.title": "More folders",
-  "quiet.environments.extra.hint": "A session can read and write in these folders too, so list only folders you would let the agent change. System folders and places that hold settings or credentials (Library, .ssh, .config, .local) are refused. Sessions that are already running keep the folders they started with until they are archived; a change here applies to new sessions. Linked repositories, by contrast, are read-only.",
+  "quiet.environments.extra.hint": "A session can read and write in these folders too, so list only folders you would let the agent change. System folders, folders in your PATH, Library, Applications, bin and every dot folder of your home folder (.ssh, .config, .local, .agents, ...) are refused. Sessions that are already running keep the folders they started with until they are archived, and a session that is un-archived comes back without them; a change here applies to new sessions. Linked repositories, by contrast, are read-only.",
   "quiet.environments.extra.add": "Add folder",
   "quiet.environments.extra.none": "No more folders.",
   "quiet.environments.extra.remove": "Remove",

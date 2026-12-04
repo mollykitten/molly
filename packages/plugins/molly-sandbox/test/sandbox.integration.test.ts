@@ -715,8 +715,8 @@ run("an environment's extra folders", () => {
     expect(execAs("ses_bad", `echo no > ${home}/.molly/sandbox/x`).code).not.toBe(0)
   })
 
-  test("a launch agent cannot be planted: ~/Library, ~/.ssh, ~/.config and ~/.local are refused when listed, and when a file is edited by hand", () => {
-    const places = ["Library/LaunchAgents", ".ssh", ".config/fish", ".local/bin"].map((name) => folder(name))
+  test("a launch agent cannot be planted: ~/Library, ~/Applications, ~/bin and every dot folder of the home directory are refused when listed, and when a file is edited by hand", () => {
+    const places = ["Library/LaunchAgents", ".ssh", ".config/fish", ".local/bin", ".opencode", ".agents", ".bun/bin", ".cargo/bin", "bin", "Applications"].map((name) => folder(name))
     const control = folder("extra-control")
 
     // The server refuses to record them...
