@@ -194,16 +194,32 @@ test("a session with extra folders shows +N in the top bar", async ({ page }) =>
   await expect(page.locator('[data-quiet="headerFolders"]')).toHaveAttribute("title", "Core, Box")
 })
 
-test("archiving offers every worktree of the session, not just the first", async ({ page }) => {
+// What `molly.worktrees.inspect` says about a clean worktree on the branch the start made.
+const clean = { branch: "molly/fix", ignored: [], ignoredCount: 0, changed: [], changedCount: 0, unmerged: 0 }
+
+test("archiving offers every worktree the start recorded, not just the first", async ({ page }) => {
   const removed: { directory?: string; force?: boolean }[] = []
   const fake = environments({ folders: ["C:/wt/core"] })
   await mockWorkspace(page, {
     name: "Envs",
     directory: root,
-    rpc: fake.rpc,
+    rpc: (call: { rpcID: string; method: string; input: unknown }) =>
+      call.rpcID === "molly.worktrees" ? clean : fake.rpc(call),
     project: { sandboxes: ["C:/wt/sota", "C:/wt/core"] },
     worktrees: [{ directory: root }, { directory: "C:/wt/sota", strategy: "git" }, { directory: "C:/wt/core", strategy: "git" }],
-    sessions: [{ id: "ses_trees", title: "In two worktrees", directory: "C:/wt/sota" }],
+    sessions: [
+      {
+        id: "ses_trees",
+        title: "In two worktrees",
+        directory: "C:/wt/sota",
+        metadata: {
+          "molly.worktrees": [
+            { directory: "C:/wt/sota", branch: "molly/fix" },
+            { directory: "C:/wt/core", branch: "molly/fix" },
+          ],
+        },
+      },
+    ],
     onWorktreeRemove: (input) => void removed.push(input),
   })
   await page.goto(sessionHref("ses_trees"))
