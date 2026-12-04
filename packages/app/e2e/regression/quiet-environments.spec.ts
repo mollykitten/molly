@@ -139,6 +139,48 @@ test("starting in an environment makes a worktree in each folder that asks for o
   await expect.poll(() => fake.calls.touch.length).toBe(1)
 })
 
+test("the chosen environment shows one line for its worktree, and skipping it starts in the folders themselves", async ({ page }) => {
+  const fake = environments()
+  const worktrees: unknown[] = []
+  const creates: { location?: { directory?: string } }[] = []
+
+  const draft = await openDraft(page, {
+    name: "Envs",
+    directory: root,
+    rpc: fake.rpc,
+    branches: () => [],
+    onWorktreeCreate: (input) => {
+      worktrees.push(input)
+
+      return answer(input)
+    },
+    onSessionCreate: (body) => void creates.push(body as (typeof creates)[number]),
+  })
+
+  await newSessionWorktree(page).click()
+  await newSessionPlace(page).locator('[data-env="env-1"]').click()
+  await newSessionWorktree(page).click()
+
+  // One line, not a second section: no "Run in" choices while an environment is chosen.
+  await expect(page.locator('[data-quiet="env-worktree"]')).toContainText("Worktree from dev")
+  await expect(newSessionPlace(page).getByRole("radio", { name: "New worktree" })).toHaveCount(0)
+
+  await page.locator('[data-quiet="env-worktree-toggle"]').click()
+  await expect(page.locator('[data-quiet="env-worktree"]')).toContainText("No worktree this time")
+  await expect(newSessionPlace(page).getByRole("textbox", { name: "Branch" })).toHaveCount(0)
+  await page.keyboard.press("Escape")
+
+  await draft.editor.fill("Fix the VPN timeout")
+  await submit(page).click()
+
+  await expect.poll(() => creates.length).toBe(1)
+  expect(worktrees).toEqual([])
+  expect(creates[0]).toMatchObject({ location: { directory: root } })
+  // The extra folder is still bound: skipping a worktree does not drop the folder.
+  await expect.poll(() => fake.calls.bind.length).toBe(1)
+  expect(fake.calls.bind[0]).toMatchObject({ environmentID: "env-1", folders: ["C:/OpenCode/Core"] })
+})
+
 test("a typed branch name is used for every worktree of the environment", async ({ page }) => {
   const fake = environments()
   const worktrees: { newBranch?: string }[] = []

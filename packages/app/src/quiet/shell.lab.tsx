@@ -93,6 +93,7 @@ export function HomeLab(props: { noModel?: boolean; directory?: string; status?:
   const [state, setState] = createStore<{ worktree?: string }>({ worktree: "main" })
   const [newBranch, setNewBranch] = createSignal("")
   const [environment, setEnvironment] = createSignal("local")
+  const [skipWorktrees, setSkipWorktrees] = createSignal(false)
 
   const project = createPromptProjectController({
     controls: () => ({
@@ -133,6 +134,8 @@ export function HomeLab(props: { noModel?: boolean; directory?: string; status?:
                       list: () => labEnvironments,
                       selected: environment,
                       select: setEnvironment,
+                      withoutWorktrees: skipWorktrees,
+                      setWithoutWorktrees: setSkipWorktrees,
                       reload() {},
                       save: async () => {},
                       manage() {},

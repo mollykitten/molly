@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import type { MollyEnvironments } from "@opencode/schema/molly-environments"
-import { chosen, fromDraft, hintOf, rows, suggestedName } from "./picker"
+import { chosen, fromDraft, hintOf, rows, suggestedName, withoutWorktrees, worktreeLine } from "./picker"
 
 const labels = { worktree: "Worktree", local: "Local", folders: (count: number) => `+${count} ${count === 1 ? "folder" : "folders"}` }
 
@@ -70,5 +70,34 @@ describe("suggestedName and fromDraft", () => {
       settings: { worktree: true, branch: "dev" },
     })
     expect(fromDraft({ name: "a", cwd: "/a", worktree: false }).settings).toEqual({ worktree: false })
+  })
+})
+
+describe("the worktree line and skipping it", () => {
+  const words = { from: (base: string) => `Worktree from ${base}`, current: "the current branch", extras: "Worktrees in the extra folders" }
+
+  const withTrees = (settings: MollyEnvironments.Settings, folderSettings: Record<string, MollyEnvironments.FolderSettings> = {}): MollyEnvironments.Environment => ({
+    ...environment("a", "a", { folders: ["/x"] }),
+    target: { kind: "local", cwd: "/dev/a", additionalFolders: ["/x"], folderSettings },
+    settings,
+  })
+
+  test("says where the main worktree starts from, or that only the extra folders get one", () => {
+    expect(worktreeLine(withTrees({ worktree: true, branch: "dev" }), words)).toBe("Worktree from dev")
+    expect(worktreeLine(withTrees({ worktree: true }), words)).toBe("Worktree from the current branch")
+    expect(worktreeLine(withTrees({ worktree: false }, { "/x": { worktree: true } }), words)).toBe("Worktrees in the extra folders")
+    expect(worktreeLine(withTrees({ worktree: false }), words)).toBeUndefined()
+  })
+
+  test("skipping keeps every folder and turns every worktree off, and leaves the original alone", () => {
+    const original = withTrees({ worktree: true, branch: "dev" }, { "/x": { worktree: true, branch: "main" } })
+    const skipped = withoutWorktrees(original)
+
+    expect(skipped.target.cwd).toBe("/dev/a")
+    expect(skipped.target.additionalFolders).toEqual(["/x"])
+    expect(skipped.settings).toEqual({ worktree: false, branch: "dev" })
+    expect(skipped.target.folderSettings).toEqual({ "/x": { worktree: false, branch: "main" } })
+    expect(original.settings.worktree).toBe(true)
+    expect(original.target.folderSettings["/x"]?.worktree).toBe(true)
   })
 })

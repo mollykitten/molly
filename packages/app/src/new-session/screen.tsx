@@ -7,8 +7,8 @@ import { createEffect, createMemo, createResource, createSignal, on, untrack } f
 import { MollyEnvironments } from "@opencode/schema/molly-environments"
 import { useServerSDK } from "@/runtime/server/client"
 import { useWorkspaceLocation } from "@/workspaces/location"
-import { chosen } from "@/quiet/environments/picker"
-import { choiceOf, choose } from "@/quiet/environments/choice"
+import { chosen, withoutWorktrees } from "@/quiet/environments/picker"
+import { choiceOf, choose, skipsWorktrees, skipWorktrees } from "@/quiet/environments/choice"
 import { createComposerModel } from "@/composer/model"
 import { useComposerCommands } from "@/composer/commands"
 import { createNewSessionComposerAdapter, createNewSessionStartStore } from "./composer-adapter"
@@ -54,7 +54,8 @@ export default function NewSessionPage(props: { draftId: string }) {
   )
   const environment = () => {
     const list = environments.latest
-    const current = chosen(list, choiceOf(props.draftId))
+    const picked = chosen(list, choiceOf(props.draftId))
+    const current = picked && skipsWorktrees(props.draftId) ? withoutWorktrees(picked) : picked
 
     return current && list ? { environment: current, prefix: list.branchPrefix } : undefined
   }
@@ -152,6 +153,8 @@ export default function NewSessionPage(props: { draftId: string }) {
             list: () => environments.latest,
             selected: () => choiceOf(props.draftId),
             select: (id) => choose(props.draftId, id),
+            withoutWorktrees: () => skipsWorktrees(props.draftId),
+            setWithoutWorktrees: (skip) => skipWorktrees(props.draftId, skip),
             reload: () => void reloadEnvironments(),
             save: async (input) => {
               const saved = await serverSDK.api

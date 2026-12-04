@@ -269,9 +269,11 @@ export function checkForm(form: EditorForm): Problem | undefined {
 /** A preset that would not import as it is says why in `problem`; the others can be ticked. */
 export const importable = (preset: Preset) => !preset.problem
 
-/** Everything that can be imported starts ticked. */
-export const initialSelection = (presets: readonly Preset[]): Set<string> =>
-  new Set(presets.flatMap((preset) => (importable(preset) ? [preset.key] : [])))
+/**
+ * Nothing starts ticked: an imported environment's folders become writable for the agent, so each import is a choice the
+ * person makes after looking at the folders in the row.
+ */
+export const initialSelection = (_presets: readonly Preset[]): Set<string> => new Set()
 
 export function toggled(selection: ReadonlySet<string>, preset: Preset): Set<string> {
   const next = new Set(selection)

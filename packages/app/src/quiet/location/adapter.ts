@@ -4,7 +4,7 @@ import type { NewSessionWorkspaceController } from "@/new-session/workspace/cont
 import { checkBranchName, directoryLabel, type BranchNameProblem } from "@/new-session/workspace/plan"
 import { createSignal } from "solid-js"
 import type { MollyEnvironments } from "@opencode/schema/molly-environments"
-import { chosen, fromDraft, rows, suggestedName } from "@/quiet/environments/picker"
+import { chosen, fromDraft, rows, suggestedName, worktreeLine } from "@/quiet/environments/picker"
 import { failure } from "@/quiet/environments/deps"
 import type { QuietEnvironmentsModel, QuietLocationModel, QuietPlaceMode, QuietPlaceModel } from "./model"
 
@@ -42,6 +42,9 @@ export function quietLocationModel(input: {
     /** The id of the chosen one, or `local`. */
     selected: () => string
     select: (id: string) => void
+    /** The worktrees of the chosen environment are skipped for this session only. */
+    withoutWorktrees: () => boolean
+    setWithoutWorktrees: (skip: boolean) => void
     reload: () => void
     /** Saves an environment and chooses it. Rejects with the server's own words. */
     save: (input: MollyEnvironments.EnvironmentInput) => Promise<void>
@@ -87,7 +90,30 @@ export function quietLocationModel(input: {
         get hasWorktree() {
           const current = active()
 
-          return !!current && (current.settings.worktree || Object.values(current.target.folderSettings).some((item) => item.worktree === true))
+          return (
+            !!current &&
+            !env.withoutWorktrees() &&
+            (current.settings.worktree || Object.values(current.target.folderSettings).some((item) => item.worktree === true))
+          )
+        },
+        get worktree() {
+          const current = active()
+          const line = current
+            ? worktreeLine(current, {
+                from: (base) => t("quiet.env.worktree.from", { base }),
+                current: t("quiet.env.worktree.current"),
+                extras: t("quiet.env.worktree.extras"),
+              })
+            : undefined
+          if (!line) return undefined
+          const skipped = env.withoutWorktrees()
+
+          return {
+            label: skipped ? t("quiet.env.worktree.skipped") : line,
+            skipped,
+            toggle: skipped ? t("quiet.env.worktree.use") : t("quiet.env.worktree.skip"),
+            onToggle: () => env.setWithoutWorktrees(!skipped),
+          }
         },
         save: {
           label: t("quiet.env.save"),

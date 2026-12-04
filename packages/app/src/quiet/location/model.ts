@@ -38,8 +38,10 @@ export type QuietEnvironmentsModel = {
   onSelect: (id: string) => void
   /** What the chosen environment brings, in a line ("sota-client, kittencore, sing-box"); absent for Local. */
   summary?: string
-  /** The chosen environment makes worktrees, so the branch name can be typed. */
+  /** The chosen environment makes worktrees (and the person has not skipped them), so the branch name can be typed. */
   hasWorktree: boolean
+  /** One line about the environment's worktree ("Worktree from dev") and the way to skip it for this session; absent when it has none. */
+  worktree?: { label: string; skipped: boolean; toggle: string; onToggle: () => void }
   save: {
     label: string
     namePlaceholder: string

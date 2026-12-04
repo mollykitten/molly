@@ -47,6 +47,30 @@ export function chosen(list: MollyEnvironments.List | undefined, selected: strin
   return selected === "local" ? undefined : list?.environments.find((environment) => environment.id === selected)
 }
 
+/** The environment as one draft starts it when the person skipped its worktrees: the same folders, none of them in a worktree. */
+export function withoutWorktrees(environment: MollyEnvironments.Environment): MollyEnvironments.Environment {
+  const folderSettings = Object.fromEntries(
+    Object.entries(environment.target.folderSettings).map(([folder, entry]) => [folder, { ...entry, worktree: false }]),
+  )
+
+  return {
+    ...environment,
+    target: { ...environment.target, folderSettings },
+    settings: { ...environment.settings, worktree: false },
+  }
+}
+
+/** What the worktree line says about the environment: where its main worktree starts from, or that only extra folders get one. */
+export function worktreeLine(
+  environment: Pick<MollyEnvironments.Environment, "target" | "settings">,
+  labels: { from: (base: string) => string; current: string; extras: string },
+): string | undefined {
+  if (environment.settings.worktree) return labels.from(environment.settings.branch || labels.current)
+  if (Object.values(environment.target.folderSettings).some((entry) => entry.worktree === true)) return labels.extras
+
+  return undefined
+}
+
 /** A name for an environment saved from the draft: the project's folder, numbered while a saved one has it. */
 export function suggestedName(cwd: string, list: MollyEnvironments.List | undefined): string {
   const taken = new Set((list?.environments ?? []).map((environment) => environment.name.toLowerCase()))

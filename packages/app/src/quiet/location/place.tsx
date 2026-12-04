@@ -227,6 +227,16 @@ function Environments(props: { place: QuietPlaceModel; environments: QuietEnviro
           {props.environments.summary}
         </p>
       </Show>
+      <Show when={props.environments.worktree}>
+        {(worktree) => (
+          <div class="q-loc-note" data-quiet="env-worktree" data-skipped={worktree().skipped ? "" : undefined}>
+            <span class="q-mono">{worktree().label}</span>{" "}
+            <button type="button" class="q-loc-link" data-quiet="env-worktree-toggle" onClick={() => worktree().onToggle()}>
+              {worktree().toggle}
+            </button>
+          </div>
+        )}
+      </Show>
       <Show when={props.environments.hasWorktree}>
         <div class="q-loc-sub">
           <BranchField place={props.place} onDone={props.close} />

@@ -696,6 +696,7 @@ function ImportPanel(props: { actions: EnvironmentsActions; onBack: () => void }
         <BackButton onClick={props.onBack} />
         <h1>{t("quiet.environments.import.title")}</h1>
         <div>{t("quiet.environments.import.hint")}</div>
+        <div data-quiet="importWritable">{t("quiet.environments.import.writable")}</div>
       </div>
 
       <SwitchBlock>
@@ -739,6 +740,16 @@ function ImportPanel(props: { actions: EnvironmentsActions; onBack: () => void }
                           <Mono small tone="muted">
                             {presetSummary(preset, summaryLabels(t))}
                           </Mono>
+                          <span class="qe-folders" data-quiet="presetFolders">
+                            <span class="qs-muted">{t("quiet.environments.import.folders")}</span>
+                            <For each={[preset.cwd, ...preset.additionalFolders]}>
+                              {(folder) => (
+                                <Mono small tone="muted">
+                                  {folder}
+                                </Mono>
+                              )}
+                            </For>
+                          </span>
                           <Show when={preset.problem}>
                             {(problem) => (
                               <span class="qs-warn" data-quiet="presetProblem">

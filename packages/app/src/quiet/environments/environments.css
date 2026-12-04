@@ -262,3 +262,14 @@
 .q-root [data-quiet="extraBranch"] {
   width: 180px;
 }
+
+.q-root .qe-folders {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-top: 4px;
+}
+
+.q-root .qe-folders .qs-mono {
+  overflow-wrap: anywhere;
+}

@@ -252,18 +252,20 @@ describe("checkForm", () => {
 describe("import selection", () => {
   const all = presets.presets
 
-  test("what can be imported starts ticked, what has a problem never is", () => {
+  test("nothing starts ticked, whatever could be imported: the folders become writable for the agent", () => {
     expect(all.map(importable)).toEqual([true, true, false])
-    expect([...initialSelection(all)]).toEqual(["claude:work", "claude:docs"])
+    expect([...initialSelection(all)]).toEqual([])
+    expect(selectedKeys(all, initialSelection(all))).toEqual([])
   })
 
   test("a click ticks and unticks, and one with a problem does nothing", () => {
-    const start = initialSelection(all)
+    const start = new Set(["claude:work", "claude:docs"])
     const off = toggled(start, all[0]!)
 
     expect([...off]).toEqual(["claude:docs"])
     expect([...toggled(off, all[0]!)].sort()).toEqual(["claude:docs", "claude:work"])
     expect([...toggled(start, all[2]!)]).toEqual([...start])
+    expect([...toggled(new Set(), all[0]!)]).toEqual(["claude:work"])
     expect(start.has("claude:work")).toBe(true)
   })
 
