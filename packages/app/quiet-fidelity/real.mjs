@@ -247,7 +247,7 @@ const models = await page.evaluate(() => ({
   error: document.querySelector(".qs-empty, .qs-error")?.textContent ?? "",
 }))
 expect(models.page === "models" && models.title?.replace(/\s+/g, " ").trim() === "Settings · Models", "models: the page and its top bar")
-expect(models.roles === 7 && models.caps === 3 && models.slots === 3, `models: roles, caps and slots from the server (${models.roles}, ${models.caps}, ${models.slots}) ${models.error}`)
+expect(models.roles === 7 && models.caps === 3 && models.slots === 4, `models: roles, caps and slots from the server (${models.roles}, ${models.caps}, ${models.slots}) ${models.error}`)
 
 // A write through the page reaches the user's routing file and comes back as the answer.
 await page.locator('tr[data-cap="day"]').getByRole("button", { name: "Change your cap for Today" }).click()
