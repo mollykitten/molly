@@ -4,6 +4,7 @@ import { Option, Schema } from "effect"
 import type { SessionMessageAssistantTool, SessionMessageInfo, SessionMessageShell } from "@opencode/client/promise"
 import { readPromptPresentation } from "@/composer/comment-note"
 import type { QuietActionRow, QuietBlock, QuietDiffLine, QuietTurn, Segment } from "../session/model"
+import { HIDDEN_TOOLS } from "../git/view"
 
 export type QuietTurnKey =
   | "quiet.actions.count"
@@ -447,10 +448,14 @@ function assistantBlocks(
       while (index < content.length) {
         const next = content[index]
 
-        if (next.type === "tool") tools.push(next)
-        else if (next.type !== "reasoning") break
+        // A tool that is shown some other way (`wrap_up` is the next-step box) is no row of the actions group.
+        if (next.type === "tool") {
+          if (!HIDDEN_TOOLS.has(next.name)) tools.push(next)
+        } else if (next.type !== "reasoning") break
         index++
       }
+
+      if (tools.length === 0) continue
 
       // The text right before the run, skipping reasoning, names what the actions were for.
       const before = content.slice(0, content.indexOf(tools[0])).findLast((item) => item.type !== "reasoning")

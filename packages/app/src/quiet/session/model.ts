@@ -46,6 +46,18 @@ export type QuietProposalModel = {
   dismiss: { label: string; onSelect?: () => void }
 }
 
+/**
+ * The next-step box the agent fills with `wrap_up`: a recap, and when the decision is the person's, one question with one or
+ * two buttons. An action button carries `action` (Commit, Create PR, Merge...); a reply sends its label back as the person's
+ * message.
+ */
+export type QuietWrapUpModel = {
+  label: string
+  recap: string
+  ask?: string
+  buttons: readonly { label: string; action?: string; onSelect?: () => void }[]
+}
+
 export type QuietBlock =
   /** A paragraph; `{ code }` segments are inline code. Fixtures only: a real reply is a `markdown` block. */
   | { type: "text"; segments: readonly (string | { code: string })[] }
@@ -70,6 +82,7 @@ export type QuietBlock =
   | { type: "proposal"; model: QuietProposalModel }
   /** A note another session left in this one, e.g. "worker: finished a turn", with a way to open that session. */
   | { type: "note"; id: string; label: string; text: string; open?: { label: string; onSelect?: () => void } }
+  | { type: "wrapup"; model: QuietWrapUpModel }
   | { type: "waiting"; label: string }
 
 export type QuietTurn =

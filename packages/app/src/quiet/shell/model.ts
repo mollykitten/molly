@@ -20,7 +20,7 @@ export type QuietChildRow = {
   status: QuietChildStatus
   /** It is the session on screen. */
   active?: boolean
-  pr?: { number: number; url: string }
+  pr?: { number: number; url: string; state?: string; tone?: "ok" | "warn" | "bad" | "muted" | "accent" }
   /** The worktree it runs in; absent in the project's own checkout. */
   place?: string
 }
@@ -31,6 +31,8 @@ export type QuietSessionRow = {
   mark: QuietMark
   /** `place` is the worktree a session runs in; absent in the project's own checkout. */
   place?: string
+  /** The pull request the session is tied to: its number and the tone of its state, CI and conflicts. */
+  pr?: { number: number; state: string; tone: "ok" | "warn" | "bad" | "muted" | "accent"; label: string }
   /** The sub-sessions it started; a row without any is drawn as it always was. */
   children?: readonly QuietChildRow[]
   collapsed?: boolean
@@ -108,6 +110,8 @@ export type QuietTopbarModel =
       project: string
       /** The worktree the session runs in, with its branch once known; absent in the project's own checkout. */
       place?: { name: string; branch?: string }
+      /** The branch and pull request of the session: a chip with a popover, built once by the session screen. Replaces `place`. */
+      git?: JSX.Element
       /** The extra folders of the session's environment: how many, and their names for the tooltip. */
       folders?: { count: number; names: string }
       sandbox: boolean

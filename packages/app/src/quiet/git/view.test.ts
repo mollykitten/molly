@@ -1,0 +1,196 @@
+import { describe, expect, test } from "bun:test"
+import type { MollyGit } from "@opencode/schema/molly-git"
+import { available, chipOf, createdPrIn, live, markTone, needsWork, prOf, wrapUpOf, type Key } from "./view"
+
+const ref: MollyGit.Ref = { host: "github", hostname: "github.com", repo: "o/r", number: 57, url: "https://github.com/o/r/pull/57" }
+
+const snapshot = (patch: Partial<MollyGit.Snapshot> = {}, ci: Partial<MollyGit.Snapshot["ci"]> = {}): MollyGit.Snapshot => ({
+  ref,
+  title: "A change",
+  state: "open",
+  headSha: "abc",
+  headBranch: "feature",
+  baseBranch: "molly-base",
+  ci: { state: "passing", failed: 0, pending: 0, passed: 2, checks: [], ...ci },
+  merge: "mergeable",
+  comments: 0,
+  remarks: [],
+  fetchedAt: 1,
+  ...patch,
+})
+
+const binding = (patch: Partial<MollyGit.Snapshot> = {}, ci: Partial<MollyGit.Snapshot["ci"]> = {}): MollyGit.Binding => ({
+  sessionID: "ses_1",
+  ref,
+  snapshot: snapshot(patch, ci),
+  autoFix: false,
+})
+
+const t = (key: Key, params?: Record<string, string | number>) => `${key}${params ? JSON.stringify(params) : ""}`
+
+describe("chip", () => {
+  test("an open pull request with passing CI says only that", () => {
+    const chip = chipOf(prOf(binding()), t)
+    expect(chip.label).toBe("#57")
+    expect(chip.state).toMatchObject({ kind: "open", tone: "ok" })
+    expect(chip.ci).toMatchObject({ kind: "passing", tone: "ok" })
+    expect(chip.merge).toBeUndefined()
+  })
+
+  test("failing CI carries the number of failed checks, conflicts say so, blocked is a warning", () => {
+    const failing = chipOf(prOf(binding({ merge: "conflicting" }, { state: "failing", failed: 2 })), t)
+    expect(failing.ci).toEqual({ kind: "failing", tone: "bad", text: 'quiet.git.ci.failing{"count":2}' })
+    expect(failing.merge).toMatchObject({ kind: "conflicting", tone: "bad" })
+    expect(chipOf(prOf(binding({ merge: "blocked" })), t).merge).toMatchObject({ tone: "warn" })
+    expect(chipOf(prOf(binding({}, { state: "pending", pending: 1 })), t).ci).toMatchObject({ kind: "pending", tone: "warn" })
+  })
+
+  test("a draft is muted, a merged or closed one drops CI and merge", () => {
+    expect(chipOf(prOf(binding({ state: "draft" })), t).state).toMatchObject({ kind: "draft", tone: "muted" })
+    for (const state of ["merged", "closed"] as const) {
+      const chip = chipOf(prOf(binding({ state, merge: "conflicting" }, { state: "failing", failed: 1 })), t)
+      expect(chip.ci).toBeUndefined()
+      expect(chip.merge).toBeUndefined()
+    }
+    expect(chipOf(prOf(binding({ state: "merged" })), t).state.tone).toBe("accent")
+  })
+
+  test("no checks at all shows no CI; a pull request not looked at yet is just its number", () => {
+    expect(chipOf(prOf(binding({}, { state: "none", passed: 0 })), t).ci).toBeUndefined()
+    const unseen = prOf({ sessionID: "ses_1", ref, autoFix: false })
+    expect(unseen).toMatchObject({ state: "unknown", number: 57, checks: [] })
+    expect(chipOf(unseen, t).ci).toBeUndefined()
+  })
+
+  test("a failed look keeps the last snapshot and carries the reason", () => {
+    expect(prOf({ ...binding(), error: "gh is not signed in." })).toMatchObject({ error: "gh is not signed in.", state: "open" })
+  })
+})
+
+describe("sidebar mark and work", () => {
+  test("the worst thing wins; a finished pull request shows its own state", () => {
+    expect(markTone(prOf(binding({}, { state: "failing", failed: 1 })))).toBe("bad")
+    expect(markTone(prOf(binding({ merge: "conflicting" })))).toBe("bad")
+    expect(markTone(prOf(binding({}, { state: "pending", pending: 1 })))).toBe("warn")
+    expect(markTone(prOf(binding()))).toBe("ok")
+    expect(markTone(prOf(binding({ state: "draft" })))).toBe("muted")
+    expect(markTone(prOf(binding({ state: "merged" })))).toBe("accent")
+  })
+
+  test("needs work: failing CI or conflicts on a live pull request", () => {
+    expect(needsWork(prOf(binding({}, { state: "failing", failed: 1 })))).toBe(true)
+    expect(needsWork(prOf(binding({ state: "merged", merge: "conflicting" })))).toBe(false)
+    expect(live(prOf(binding({ state: "closed" })))).toBe(false)
+  })
+})
+
+describe("which actions make sense", () => {
+  const names = (value: Parameters<typeof available>[0]) => [...available(value)].sort()
+
+  test("no pull request: commit and Create PR", () => {
+    expect(names(undefined)).toEqual(["commit", "create_pr"])
+    expect(names(prOf(binding({ state: "merged" })))).toEqual(["commit", "create_pr"])
+  })
+
+  test("a healthy open pull request offers Merge, and nothing to fix", () => {
+    expect(names(prOf(binding()))).toEqual(["commit", "merge"])
+  })
+
+  test("failing CI offers Fix CI and no Merge; comments and conflicts offer their own", () => {
+    expect(names(prOf(binding({ comments: 2 }, { state: "failing", failed: 1 })))).toEqual(["address_comments", "commit", "fix_ci"])
+    expect(names(prOf(binding({ merge: "conflicting" })))).toEqual(["commit", "resolve_conflicts"])
+    expect(names(prOf(binding({ review: "changes_requested" })))).toEqual(["address_comments", "commit", "merge"])
+  })
+
+  test("a draft or a pull request still running its checks cannot be merged", () => {
+    expect(available(prOf(binding({ state: "draft" }))).has("merge")).toBe(false)
+    expect(available(prOf(binding({}, { state: "pending", pending: 1 }))).has("merge")).toBe(false)
+    expect(available(prOf(binding({ merge: "blocked" }))).has("merge")).toBe(false)
+  })
+})
+
+describe("the next-step box", () => {
+  const call = (input: unknown, status = "completed") => ({ type: "tool", name: "wrap_up", id: "call_1", state: { status, input } })
+  const assistant = (...content: Record<string, unknown>[]) => ({ type: "assistant", id: "msg_1", content })
+  const all = new Set<MollyGit.Action>(["commit", "create_pr", "fix_ci", "address_comments", "resolve_conflicts", "merge"])
+
+  test("shows the agent's last call in the final message", () => {
+    const box = wrapUpOf(
+      [
+        { type: "user", id: "u" },
+        assistant(
+          { type: "text", text: "Done." },
+          call({ recap: "Added the chip.", ask: "Commit it?", actions: [{ action: "commit" }, { label: "Not now" }] }),
+        ),
+      ],
+      all,
+    )
+    expect(box).toEqual({
+      id: "call_1",
+      recap: "Added the chip.",
+      ask: "Commit it?",
+      buttons: [
+        { kind: "action", action: "commit" },
+        { kind: "reply", label: "Not now" },
+      ],
+    })
+  })
+
+  test("a call still running or failed, a user message after it, or no recap shows nothing", () => {
+    expect(wrapUpOf([assistant(call({ recap: "x" }, "running"))], all)).toBeUndefined()
+    expect(wrapUpOf([assistant(call({ recap: "x" }, "error"))], all)).toBeUndefined()
+    expect(wrapUpOf([assistant(call({ recap: "x" })), { type: "user", id: "u2" }], all)).toBeUndefined()
+    expect(wrapUpOf([assistant(call({ recap: "x" })), { type: "shell", id: "s" }], all)).toBeUndefined()
+    expect(wrapUpOf([assistant(call({ recap: "  " }))], all)).toBeUndefined()
+    expect(wrapUpOf([assistant({ type: "text", text: "no tool" })], all)).toBeUndefined()
+  })
+
+  test("an action that makes no sense now is dropped, and the question goes with the last button", () => {
+    const only = new Set<MollyGit.Action>(["commit"])
+    const box = wrapUpOf([assistant(call({ recap: "Green.", ask: "Merge?", actions: [{ action: "merge" }] }))], only)
+    expect(box).toEqual({ id: "call_1", recap: "Green.", buttons: [] })
+  })
+
+  test("an action outside the closed list never becomes a button", () => {
+    const box = wrapUpOf([assistant(call({ recap: "x", ask: "y?", actions: [{ action: "delete_branch" }, { action: "rm" }] }))], all)
+    expect(box?.buttons).toEqual([])
+  })
+
+  test("the last call wins when the agent called it twice", () => {
+    const box = wrapUpOf([assistant(call({ recap: "first" }), call({ recap: "second" }))], all)
+    expect(box?.recap).toBe("second")
+  })
+})
+
+describe("the pull request an agent opened", () => {
+  const shell = (command: string, output: string, status = "completed") => ({
+    type: "tool",
+    name: "shell",
+    state: { status, input: { command }, content: [{ type: "text", text: output }] },
+  })
+  const assistant = (...content: Record<string, unknown>[]) => ({ type: "assistant", id: "m", content })
+
+  test("takes the link gh pr create printed, GitHub or GitLab", () => {
+    expect(createdPrIn([{ type: "user" }, assistant(shell("gh pr create --draft --repo o/r", "https://github.com/o/r/pull/12\n"))])?.number).toBe(12)
+    expect(
+      createdPrIn([assistant(shell("glab mr create --draft", "!7 ... https://gitlab.example.com/g/s/r/-/merge_requests/7"))]),
+    ).toMatchObject({ host: "gitlab", number: 7 })
+  })
+
+  test("a link from any other command, a failed command or an earlier turn is not the session's own", () => {
+    expect(createdPrIn([assistant(shell("cat notes.md", "see https://github.com/o/r/pull/9"))])).toBeUndefined()
+    expect(createdPrIn([assistant(shell("gh pr create", "https://github.com/o/r/pull/9", "error"))])).toBeUndefined()
+    expect(
+      createdPrIn([assistant(shell("gh pr create", "https://github.com/o/r/pull/9")), { type: "user" }, assistant({ type: "text", text: "ok" })]),
+    ).toBeUndefined()
+    expect(createdPrIn([assistant(shell("gh pr view 3 && echo gh pr create", "https://github.com/o/r/pull/9"))])?.number).toBe(9)
+  })
+
+  test("the last link wins when there are two", () => {
+    expect(
+      createdPrIn([
+        assistant(shell("gh pr create", "https://github.com/o/r/pull/1"), shell("gh pr create", "https://github.com/o/r/pull/2")),
+      ])?.number,
+    ).toBe(2)
+  })
+})

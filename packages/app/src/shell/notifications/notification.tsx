@@ -479,6 +479,27 @@ export function createServerNotificationState(input: {
     )
   }
 
+  // A pull request the session is tied to has news (the server says it once, so a failure that is polled again is not
+  // announced again). A failing CI or a conflict is a failure, so it follows the failure switch and sound; new review
+  // comments follow the finished one. The key is the same in every window, so the coordinator shows it once.
+  const announceGit = (kind: "ci-failed" | "conflict" | "review-comments", sessionID: string, detail: string) => {
+    if (serverHidden()) return
+
+    void lookup(sessionID).then((session) => {
+      if (disposed.value || serverHidden() || input.muted(sessionID) || !session) return
+      const failing = kind !== "review-comments"
+
+      alert(kind, sessionID, `${input.key}\0git:${kind}:${sessionID}:${detail}`, {
+        tag: `${sessionTag(sessionID)}\0git`,
+        target: sessionID,
+        sound: failing
+          ? { enabled: settings.sounds.errorsEnabled(), id: settings.sounds.errors }
+          : { enabled: settings.sounds.agentEnabled(), id: settings.sounds.agent },
+        enabled: failing ? settings.notifications.errors() : settings.notifications.agent(),
+      })
+    })
+  }
+
   const unsub = input.sdk.event.listen((event) => {
     if (event.type === "session.deleted") {
       updateManual(event.data.sessionID, false)
@@ -519,6 +540,7 @@ export function createServerNotificationState(input: {
   })
 
   return {
+    git: { announce: announceGit },
     session: {
       ready: manualReady,
       /**

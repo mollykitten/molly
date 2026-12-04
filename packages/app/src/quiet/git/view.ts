@@ -1,0 +1,221 @@
+import { MollyGit } from "@opencode/schema/molly-git"
+
+// What the window draws for a session's pull request, from what the server holds (`MollyGit.Binding`): the chip, its
+// details, the sidebar mark, which actions make sense, and the next-step box from the agent's `wrap_up`. Pure: no Solid, no
+// i18n runtime (the caller passes `t`), so all of it is tested without a window.
+
+export type Tone = "ok" | "warn" | "bad" | "muted" | "accent"
+
+/** The pull request of a session as the views read it. Everything the server knows, without the session's id. */
+export type QuietPr = {
+  readonly number: number
+  readonly url: string
+  readonly host: MollyGit.Host
+  readonly state: MollyGit.PrState | "unknown"
+  readonly ci: MollyGit.CiState
+  readonly failed: number
+  readonly pending: number
+  readonly merge: MollyGit.Mergeability
+  readonly review?: MollyGit.ReviewDecision
+  readonly title: string
+  readonly head: string
+  readonly base: string
+  readonly checks: readonly MollyGit.Check[]
+  readonly remarks: readonly MollyGit.Remark[]
+  readonly comments: number
+  readonly autoFix: boolean
+  /** Why the last look failed, in a sentence. */
+  readonly error?: string
+}
+
+export function prOf(binding: MollyGit.Binding): QuietPr {
+  const snapshot = binding.snapshot
+
+  return {
+    number: binding.ref.number,
+    url: binding.ref.url,
+    host: binding.ref.host,
+    state: snapshot?.state ?? "unknown",
+    ci: snapshot?.ci.state ?? "none",
+    failed: snapshot?.ci.failed ?? 0,
+    pending: snapshot?.ci.pending ?? 0,
+    merge: snapshot?.merge ?? "unknown",
+    ...(snapshot?.review ? { review: snapshot.review } : {}),
+    title: snapshot?.title ?? "",
+    head: snapshot?.headBranch ?? "",
+    base: snapshot?.baseBranch ?? "",
+    checks: snapshot?.ci.checks ?? [],
+    remarks: snapshot?.remarks ?? [],
+    comments: snapshot?.comments ?? 0,
+    autoFix: binding.autoFix,
+    ...(binding.error ? { error: binding.error } : {}),
+  }
+}
+
+/** Whether it can still change: a draft or an open one. */
+export const live = (pr: QuietPr) => pr.state === "draft" || pr.state === "open"
+
+export type Key =
+  | "quiet.git.state.draft"
+  | "quiet.git.state.open"
+  | "quiet.git.state.merged"
+  | "quiet.git.state.closed"
+  | "quiet.git.state.unknown"
+  | "quiet.git.ci.passing"
+  | "quiet.git.ci.pending"
+  | "quiet.git.ci.failing"
+  | "quiet.git.ci.none"
+  | "quiet.git.merge.mergeable"
+  | "quiet.git.merge.conflicting"
+  | "quiet.git.merge.blocked"
+  | "quiet.git.merge.unknown"
+
+export type T = (key: Key, params?: Record<string, string | number>) => string
+
+export type Part = { readonly tone: Tone; readonly text: string }
+
+export type Chip = {
+  readonly label: string
+  /** The pull request's own state: draft, open, merged, closed. */
+  readonly state: Part & { readonly kind: QuietPr["state"] }
+  /** CI: shown only while the pull request can still change, and only when it has checks. */
+  readonly ci?: Part & { readonly kind: MollyGit.CiState }
+  /** Whether it merges: shown only for a live pull request when something is worth saying (conflicts, or blocked). */
+  readonly merge?: Part & { readonly kind: MollyGit.Mergeability }
+}
+
+const STATE_TONE: Record<QuietPr["state"], Tone> = { draft: "muted", open: "ok", merged: "accent", closed: "bad", unknown: "muted" }
+
+export function chipOf(pr: QuietPr, t: T): Chip {
+  const chip: Chip = {
+    label: `#${pr.number}`,
+    state: { kind: pr.state, tone: STATE_TONE[pr.state], text: t(`quiet.git.state.${pr.state}`) },
+  }
+  if (!live(pr)) return chip
+
+  const ci: Chip["ci"] | undefined =
+    pr.ci === "none"
+      ? undefined
+      : pr.ci === "failing"
+        ? { kind: "failing", tone: "bad", text: t("quiet.git.ci.failing", { count: pr.failed }) }
+        : pr.ci === "pending"
+          ? { kind: "pending", tone: "warn", text: t("quiet.git.ci.pending") }
+          : { kind: "passing", tone: "ok", text: t("quiet.git.ci.passing") }
+  const merge: Chip["merge"] | undefined =
+    pr.merge === "conflicting"
+      ? { kind: "conflicting", tone: "bad", text: t("quiet.git.merge.conflicting") }
+      : pr.merge === "blocked"
+        ? { kind: "blocked", tone: "warn", text: t("quiet.git.merge.blocked") }
+        : undefined
+
+  return { ...chip, ...(ci ? { ci } : {}), ...(merge ? { merge } : {}) }
+}
+
+/** What the sidebar mark tints by: the worst thing about the pull request, or its own state. */
+export function markTone(pr: QuietPr): Tone {
+  if (!live(pr)) return STATE_TONE[pr.state]
+  if (pr.ci === "failing" || pr.merge === "conflicting") return "bad"
+  if (pr.ci === "pending") return "warn"
+  return pr.state === "draft" ? "muted" : "ok"
+}
+
+/**
+ * The actions that make sense now. `commit` is always there: the agent looks at the tree and says whether there is
+ * anything to commit. A pull request is offered when there is none (or it is over), a fix when CI fails, comments when
+ * there are some, conflicts when there are, and Merge only for an open pull request that merges and whose checks passed.
+ */
+export function available(pr: QuietPr | undefined): ReadonlySet<MollyGit.Action> {
+  const actions = new Set<MollyGit.Action>(["commit"])
+  if (!pr || !live(pr)) {
+    actions.add("create_pr")
+    return actions
+  }
+  if (pr.ci === "failing") actions.add("fix_ci")
+  if (pr.comments > 0 || pr.review === "changes_requested") actions.add("address_comments")
+  if (pr.merge === "conflicting") actions.add("resolve_conflicts")
+  if (pr.state === "open" && pr.merge === "mergeable" && (pr.ci === "passing" || pr.ci === "none")) actions.add("merge")
+
+  return actions
+}
+
+/** Whether the pull request wants the agent: a failing CI, conflicts, or something to answer. The header's quiet dot. */
+export const needsWork = (pr: QuietPr) => live(pr) && (pr.ci === "failing" || pr.merge === "conflicting")
+
+// ---- the next-step box ------------------------------------------------------------------------------------------------
+
+export type WrapUpButtonModel =
+  | { readonly kind: "action"; readonly action: MollyGit.Action }
+  | { readonly kind: "reply"; readonly label: string }
+
+export type WrapUpModel = {
+  readonly id: string
+  readonly recap: string
+  readonly ask?: string
+  readonly buttons: readonly WrapUpButtonModel[]
+}
+
+type Part2 = { readonly type: string; readonly name?: string; readonly id?: string; readonly state?: { readonly status?: string; readonly input?: unknown } }
+type Message = { readonly type: string; readonly id?: string; readonly content?: readonly unknown[] }
+
+/**
+ * The box under the last message: the last `wrap_up` the agent called in its final message, when that message is the end
+ * of the conversation (a user message or a shell run after it means the box was answered or is stale). Only a call that
+ * completed counts. An action the pull request makes pointless (`available`) is left out.
+ */
+export function wrapUpOf(messages: readonly Message[], actions: ReadonlySet<MollyGit.Action>): WrapUpModel | undefined {
+  const last = messages.at(-1)
+  if (last?.type !== "assistant") return undefined
+  const call = ((last.content ?? []) as readonly Part2[]).findLast((part) => part.type === "tool" && part.name === "wrap_up" && part.state?.status === "completed")
+  if (!call) return undefined
+  const box = MollyGit.wrapUp(call.state?.input, actions)
+  if (!box) return undefined
+
+  return { id: call.id ?? last.id ?? "wrap_up", recap: box.recap, ...(box.ask ? { ask: box.ask } : {}), buttons: box.buttons }
+}
+
+/** Whether `wrap_up` is the only thing that turn did with tools: such a tool is the box, not an action row. */
+export const HIDDEN_TOOLS: ReadonlySet<string> = new Set(["wrap_up"])
+
+// ---- the pull request an agent just opened -----------------------------------------------------------------------------
+
+const SHELLS = new Set(["shell", "bash"])
+const CREATES = /\b(?:gh\s+pr\s+create|glab\s+mr\s+create)\b/
+
+type ToolPart = {
+  readonly type: string
+  readonly name?: string
+  readonly state?: {
+    readonly status?: string
+    readonly input?: unknown
+    readonly content?: readonly { readonly type: string; readonly text?: string }[]
+  }
+}
+
+/**
+ * The pull request the agent opened in its latest turn: the link a completed `gh pr create` (or `glab mr create`) printed.
+ * A link met anywhere else (a page it read, a comment, a log) is not the session's own, so only a command that creates one
+ * counts. Only the turn since the last user message is read. Whether the session should be tied to it is the caller's
+ * call (it must be a repository the session's folder pushes to).
+ */
+export function createdPrIn(messages: readonly Message[]): MollyGit.Ref | undefined {
+  let from = 0
+  for (let index = messages.length - 1; index >= 0; index--) {
+    if (messages[index]?.type === "user") {
+      from = index + 1
+      break
+    }
+  }
+  let found: MollyGit.Ref | undefined
+  for (const message of messages.slice(from)) {
+    if (message.type !== "assistant") continue
+    for (const part of (message.content ?? []) as readonly ToolPart[]) {
+      if (part.type !== "tool" || !part.name || !SHELLS.has(part.name) || part.state?.status !== "completed") continue
+      const command = (part.state.input as { readonly command?: unknown } | undefined)?.command
+      if (typeof command !== "string" || !CREATES.test(command)) continue
+      const output = (part.state.content ?? []).flatMap((item) => (item.type === "text" && item.text ? [item.text] : [])).join("\n")
+      found = MollyGit.findRef(output) ?? found
+    }
+  }
+
+  return found
+}

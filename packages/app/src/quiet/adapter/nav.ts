@@ -7,11 +7,13 @@ import { displayName } from "@opencode/ui/project-avatar"
 import { useGlobal } from "@/runtime/server/runtime"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { usePlatform } from "@/runtime/platform/platform"
+import { useLanguage } from "@/runtime/i18n/language"
 import { useLayout } from "@/shell/state/layout"
 import { useTabs } from "@/shell/tabs/tabs"
 import { createSessionInbox, type InboxEntry } from "@/shell/titlebar/inbox-model"
 import { sessionPlace } from "@/new-session/workspace/plan"
 import type { QuietChildRow, QuietNav, QuietNavActions, QuietSessionRow } from "../shell/model"
+import { markTone } from "../git/view"
 import { nest, statusOf } from "./subsessions"
 
 const RECENT = 5
@@ -111,6 +113,23 @@ export function createQuietNav() {
   const layout = useLayout()
 
   const platform = usePlatform()
+  const language = useLanguage()
+
+  /** The pull request a session is tied to, as its sidebar mark: the number, its state, and the tone of the worst thing about it. */
+  const prMark = (entry: InboxEntry) => {
+    const pr = entry.ctx.git.pr(entry.session.id)
+
+    if (!pr) return undefined
+    const state = language.t(`quiet.git.state.${pr.state}` as Parameters<typeof language.t>[0])
+
+    return {
+      number: pr.number,
+      state: pr.state,
+      tone: markTone(pr),
+      label: language.t("quiet.git.sidebar", { number: pr.number, state }),
+      url: pr.url,
+    }
+  }
 
   // Every entry is a root session; the sub-sessions are the ones whose marker names a parent. Home lists none of them
   // (they show under their parent), and a group nests those whose parent it holds.
@@ -205,7 +224,11 @@ export function createQuietNav() {
 
               if (isCurrent(child)) row.active = true
 
-              if (pr) row.pr = { number: pr.number, url: pr.url }
+              const tied = prMark(child)
+
+              // The state the server reads (`gh`) wins over the number a sub-session printed.
+              if (tied) row.pr = { number: tied.number, url: tied.url, state: tied.state, tone: tied.tone }
+              else if (pr) row.pr = { number: pr.number, url: pr.url }
 
               return row
             })
@@ -222,6 +245,10 @@ export function createQuietNav() {
             const place = placeOf(entry)
 
             if (place) row.place = place
+
+            const mark = prMark(entry)
+
+            if (mark) row.pr = { number: mark.number, state: mark.state, tone: mark.tone, label: mark.label }
 
             if (rows.length > 0) {
               row.children = rows

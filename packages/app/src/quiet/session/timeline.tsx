@@ -3,6 +3,7 @@ import { For, Index, Match, Show, Switch } from "solid-js"
 import { ChatIcon, CircleDotIcon, ChevronDownIcon, ChevronRightIcon, MeterIcon, TerminalIcon } from "../shell/icons"
 import type { QuietApprovalModel, QuietBlock, QuietDiffLine, QuietProposalModel, QuietTurn, Segment } from "./model"
 import { QuietMarkdown } from "./markdown"
+import { QuietWrapUp } from "../git/wrapup"
 import "./session.css"
 import "./subsessions.css"
 
@@ -114,6 +115,7 @@ export function QuietBlockView(props: { block: QuietBlock }) {
       </Match>
       <Match when={narrow(props.block, "approval")}>{(block) => <QuietApproval model={block().model} />}</Match>
       <Match when={narrow(props.block, "proposal")}>{(block) => <QuietProposal model={block().model} />}</Match>
+      <Match when={narrow(props.block, "wrapup")}>{(block) => <QuietWrapUp model={block().model} />}</Match>
       <Match when={narrow(props.block, "note")}>
         {(note) => (
           <div class="q-note" data-quiet="sessionNote">

@@ -1,5 +1,5 @@
 import { Predicate } from "effect"
-import { createEffect, createMemo, createResource, onCleanup, Show, type Accessor, type JSX } from "solid-js"
+import { createEffect, createMemo, createResource, createSignal, onCleanup, Show, type Accessor, type JSX } from "solid-js"
 import { createStore } from "solid-js/store"
 import type { MountedSession, SessionScreen } from "@opencode/plugin/gui"
 import { displayName } from "@opencode/ui/project-avatar"
@@ -15,6 +15,9 @@ import { quietApproval } from "../adapter/approval"
 import { createSubsessionProposals } from "../adapter/proposals"
 import { quietProposal } from "../adapter/proposals-map"
 import { buildQuietTurns, type QuietTurnKey } from "../adapter/turns"
+import { GitHeader } from "../git/chip"
+import { createdPrIn, wrapUpOf } from "../git/view"
+import { usePlatform } from "@/runtime/platform/platform"
 import { useQuietLayout, useQuietScreen, useQuietTopbar } from "../shell/layout"
 import { QuietSessionBody } from "./body"
 import "./real.css"
@@ -100,10 +103,17 @@ export function QuietSessionPanel(props: {
       : undefined
   })
 
+  // The branch is shown for every session (the header's git chip), so the session's own folder is read, and only that one.
   createEffect(() => {
     const current = worktree()
 
-    if (current?.name) void data.location.vcs.sync({ directory: current.directory }).catch(() => undefined)
+    if (current) void data.location.vcs.sync({ directory: current.directory }).catch(() => undefined)
+  })
+
+  const branch = createMemo(() => {
+    const current = worktree()
+
+    return current ? data.location.vcs.info({ directory: current.directory })?.branch.current : undefined
   })
 
   const place = createMemo(() => {
@@ -131,6 +141,73 @@ export function QuietSessionPanel(props: {
         .catch(() => [] as readonly string[]),
   )
 
+  // Git and pull requests: the header chip, the pull request an agent just opened, and the next-step box.
+  const git = server.ctx.git
+  const platform = usePlatform()
+  const sessionID = () => session.identity.sessionID()
+  const [mergeAsk, setMergeAsk] = createSignal(0)
+
+  const gitHeader = (
+    <GitHeader
+      sessionID={sessionID() ?? ""}
+      git={git}
+      branch={branch}
+      mergeRequest={mergeAsk}
+      openExternal={(url) => platform.openExternal(url)}
+    />
+  )
+
+  // A pull request the agent opened with `gh pr create` / `glab mr create` becomes the session's, when it is in the repository
+  // the session's folder pushes to: a link in a command that is not that (or a repository of somebody else) is not. Asked once
+  // per link; the person can unlink it.
+  const tried = new Set<string>()
+
+  createEffect(() => {
+    const id = sessionID()
+    const found = !session.data.working() ? createdPrIn(session.history.messages()) : undefined
+
+    if (!id || !found || !git.loaded() || tried.has(found.url) || git.binding(id)?.ref.url === found.url) return
+    tried.add(found.url)
+
+    void git
+      .detect(id)
+      .then((remote) => {
+        if (remote && remote.hostname === found.hostname && remote.repo.toLowerCase() === found.repo.toLowerCase()) return git.bind(id, found.url)
+      })
+      .catch(() => undefined)
+  })
+
+  // The box of the agent's `wrap_up`. Its buttons are the person's: an app action runs the same thing the header's button
+  // does (Merge only opens the confirmation), a reply goes back as their own message. An action that makes no sense for the
+  // pull request as it is now is not offered.
+  const wrapUp = createMemo<Extract<QuietBlock, { type: "wrapup" }> | undefined>(() => {
+    const id = sessionID()
+
+    if (!id || session.data.working()) return undefined
+    const box = wrapUpOf(session.history.messages(), git.available(id))
+
+    if (!box) return undefined
+
+    return {
+      type: "wrapup",
+      model: {
+        label: language.t("quiet.git.wrapup"),
+        recap: box.recap,
+        ask: box.ask,
+        buttons: box.buttons.map((button) =>
+          button.kind === "reply"
+            ? { label: button.label, onSelect: () => void git.reply(id, button.label).catch(() => undefined) }
+            : {
+                label: language.t(`quiet.git.action.${button.action}`),
+                action: button.action,
+                onSelect: () =>
+                  button.action === "merge" ? setMergeAsk((count) => count + 1) : void git.run(id, button.action as never).catch(() => undefined),
+              },
+        ),
+      },
+    }
+  })
+
   const tail = createMemo<readonly QuietBlock[]>(() => {
     const request = props.requests.permissionRequest()
 
@@ -150,8 +227,12 @@ export function QuietSessionPanel(props: {
 
     const last = session.history.messages().at(-1)
 
-    if (!session.data.working() && last?.type === "assistant")
-      return [...proposalBlocks(), { type: "waiting", label: language.t("quiet.reply.waiting") }]
+    if (!session.data.working() && last?.type === "assistant") {
+      const box = wrapUp()
+
+      // A turn that ends with a next-step box is the agent asking for the person's decision, so it does not also say it waits.
+      return [...proposalBlocks(), ...(box ? [box] : [{ type: "waiting" as const, label: language.t("quiet.reply.waiting") }])]
+    }
 
     return proposalBlocks()
   })
@@ -183,6 +264,7 @@ export function QuietSessionPanel(props: {
     title: session.data.info()?.title?.trim() || "",
     project: project() ? displayName(project()!) : "",
     place: place(),
+    git: gitHeader,
     folders: bound.latest?.length
       ? { count: bound.latest.length, names: bound.latest.map((path) => path.replace(/[\\/]+$/, "").split(/[\\/]/).at(-1)).join(", ") }
       : undefined,

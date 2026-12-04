@@ -32,6 +32,7 @@ import {
 import "./tokens.css"
 import "./shell.css"
 import "./subsessions.css"
+import "../git/git.css"
 
 /** The key each rail button is tagged with for the fidelity suite. */
 const RAIL_KEYS = { new: "railNew", sessions: undefined, memory: "railMemory", inbox: "railInbox", automations: "railAutomations" } as const
@@ -277,7 +278,8 @@ function QuietTopbar(props: {
                       </span>
                     )}
                   </Show>
-                  <Show when={m().place}>
+                  <Show when={m().git}>{m().git}</Show>
+                  <Show when={!m().git && m().place}>
                     {(place) => (
                       <span class="q-muted q-topbar-place" data-quiet="headerPlace" title={language.t("quiet.session.worktree", { name: place().name })}>
                         · <BranchIcon size={12} /> <span class="q-mono">{place().branch ?? place().name}</span>
@@ -549,6 +551,13 @@ function SessionRow(props: { session: QuietSessionRow; actions: QuietNavActions;
       <span class="q-dot" data-mark={props.session.mark} aria-hidden="true" />
       <span class="q-ellipsis">{props.session.title}</span>
       <PlaceMark place={props.session.place} />
+      <Show when={props.session.pr}>
+        {(pr) => (
+          <span class="q-nav-pr q-mono" data-quiet="sessionPr" data-tone={pr().tone} data-state={pr().state} title={pr().label} role="img" aria-label={pr().label}>
+            <span class="q-git-dot" data-tone={pr().tone} aria-hidden="true" />#{pr().number}
+          </span>
+        )}
+      </Show>
     </a>
   )
 }
@@ -625,6 +634,9 @@ function SessionBranch(props: { session: QuietSessionRow; rows: NonNullable<Quie
                       aria-label={language.t("quiet.subsessions.pr", { number: pr().number })}
                       onClick={() => props.actions.openExternal?.(pr().url)}
                     >
+                      <Show when={pr().tone}>
+                        <span class="q-git-dot" data-tone={pr().tone} aria-hidden="true" />
+                      </Show>
                       #{pr().number}
                     </button>
                   )}
