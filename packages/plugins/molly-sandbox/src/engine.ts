@@ -79,6 +79,31 @@ const TMP_DIRS = ["/tmp", "/private/tmp", "/var/tmp", "/private/var/tmp"]
 
 const effectRank = { allow: 0, ask: 1, deny: 2 } as const
 
+/**
+ * The only requests a permission mode may answer. Everything else that can be asked stays a question to the person: the
+ * routing plugin's spend-cap and escalation approvals (`molly.routing.*`, which move money), MCP resource and event
+ * reads, and any action added later. Closed on purpose: a new kind of request is a question until someone decides a mode may answer it.
+ */
+export const ANSWERABLE: ReadonlySet<string> = new Set([
+  "shell",
+  "edit",
+  "read",
+  "external_directory",
+  "webfetch",
+  "websearch",
+  "sandbox.escape",
+  "skill",
+  "subagent",
+  "browser",
+])
+
+/**
+ * Classifier rules that ask and that no model and no "no questions" mode may answer: they load code outside the sandbox
+ * later (`project-config`) or let a search read the credential folders the sandbox keeps closed (`reaches-credentials`).
+ * Auto and Accept edits leave the question to the person; Bypass has no questions, so it says no and why.
+ */
+export const HUMAN_ONLY_RULES: ReadonlySet<string> = new Set(["project-config", "reaches-credentials"])
+
 const stricter = (a: Verdict | undefined, b: Verdict | undefined) =>
   !a ? b : !b ? a : effectRank[b.effect] > effectRank[a.effect] ? b : a
 
@@ -95,7 +120,9 @@ export function createEngine(deps: Deps) {
   /** The directory each session's `cd` tool moved to, for resolving relative file-tool paths the way the core does. */
   const sessionCwd = new Map<string, string>()
   const pendingCd = new Map<string, { sessionID: string; target: string | null }>()
-  const escapes = new Map<string, number>()
+  const escapes = new Map<string, { until: number; boundary: boolean }>()
+  /** Sandbox escapes a mode (Bypass or Auto) allowed, not the person: they run with the harness boundary still in place. */
+  const modeEscapes = new Map<string, number>()
   const logged = new Set<string>()
   const modelCache = new Map<string, Promise<Verdict | undefined>>()
   /** One Auto review per request: the core evaluates a request up to four times, and the answer must be the same each time. */
@@ -137,7 +164,8 @@ export function createEngine(deps: Deps) {
     for (const [id, call] of calls) if (call.at < cutoff) calls.delete(id)
     if (pendingCd.size > 500) pendingCd.clear()
     if (sessionCwd.size > 1000) sessionCwd.clear()
-    for (const [key, until] of escapes) if (until < now()) escapes.delete(key)
+    for (const [key, item] of escapes) if (item.until < now()) escapes.delete(key)
+    for (const [key, until] of modeEscapes) if (until < now()) modeEscapes.delete(key)
     if (logged.size > 2000) logged.clear()
     if (modelCache.size > 200) modelCache.clear()
     if (reviews.size > 500) reviews.clear()
@@ -317,16 +345,37 @@ export function createEngine(deps: Deps) {
         noteOff(config, owner?.agent)
         return
       }
-      if (owner && escapes.has(escapeKey(owner.sessionID, invocation.command))) {
+      const escape = owner ? escapes.get(escapeKey(owner.sessionID, invocation.command)) : undefined
+      if (owner && escape) {
         escapes.delete(escapeKey(owner.sessionID, invocation.command))
         log({
           kind: "escape",
           effect: "unsandboxed",
-          reason: "A one-time sandbox escape approved by the user was used.",
+          reason: escape.boundary
+            ? "A one-time sandbox escape allowed by the session's permission mode was used; the harness boundary stayed in place."
+            : "A one-time sandbox escape approved by the user was used.",
           resources: [invocation.command],
           sessionID: owner.sessionID,
           agent: owner.agent,
         })
+        // An escape the person approved lifts the sandbox. One a mode approved lifts everything but the boundary around the
+        // harness: its state and secrets, `$MOLLY_HOME` and the server's port (docs/molly/security-boundary.md).
+        if (!escape.boundary || platform !== "darwin") return
+        try {
+          const real = path.isAbsolute(invocation.shell) ? invocation.shell : which(invocation.shell, env)
+          const guarded = [data, ...harnessPaths()]
+          const profile = buildProfile({
+            writable: ["/"],
+            denyRead: guarded,
+            denyWrite: guarded,
+            network: true,
+            allowKeychain: true,
+            denyPorts: serverPorts({ env, home }),
+          })
+          invocation.shell = install(data, profile, real).shell
+        } catch (error) {
+          refuse(invocation, `molly-sandbox could not set up the boundary for an escape: ${error instanceof Error ? error.message : String(error)}`, owner)
+        }
         return
       }
       if (platform !== "darwin") {
@@ -477,7 +526,9 @@ export function createEngine(deps: Deps) {
 
     /** Approves a one-time escape for the exact command, after the user said yes. */
     grantEscape(sessionID: string, command: string) {
-      escapes.set(escapeKey(sessionID, command), now() + ESCAPE_TTL_MS)
+      const key = escapeKey(sessionID, command)
+      escapes.set(key, { until: now() + ESCAPE_TTL_MS, boundary: (modeEscapes.get(key) ?? 0) > now() })
+      modeEscapes.delete(key)
     },
 
     /** The permission mode of a session as it applies now: its own, its parent's, or the user's default. */
@@ -527,7 +578,8 @@ export function createEngine(deps: Deps) {
       const fileTool = event.action === "edit" || event.action === "read" || event.action === "external_directory"
       // With the rules switched off a shell command has no verdict, but the mode still answers the question it raises.
       const skipRules = hardOnly && event.action !== "sandbox.escape" && !fileTool
-      const call = event.source ? calls.get(event.source.id) : undefined
+      // The call that asked: its own id when it ran inside a program (Code Mode), else the id of the row it shows on.
+      const call = (event.call ? calls.get(event.call) : undefined) ?? (event.source ? calls.get(event.source.id) : undefined)
       const agent = event.agent ?? call?.agent
       const resolved = resolve(config, agent, home)
       const cwd = call?.workdir ? path.resolve(root, expandHome(call.workdir, home)) : root
@@ -581,7 +633,7 @@ export function createEngine(deps: Deps) {
       let left: "allow" | "ask" | "deny" = event.effect
       if (verdict && effectRank[verdict.effect] > effectRank[left]) left = verdict.effect
       if (left === "ask") {
-        const settled = await settle({ event, verdict, call, agent, raw, rules, config })
+        const settled = await settle({ event, verdict, call, agent, raw, rules, config, unattended: resolved.mode === "on" })
         if (settled.effect === "allow") {
           event.effect = "allow"
           return
@@ -639,27 +691,32 @@ export function createEngine(deps: Deps) {
     raw: string
     rules: RuleEnv
     config: Config
+    /** The agent runs with nobody to answer (`on`). */
+    unattended: boolean
   }
 
   /** A question is about to go to the user. The session's permission mode may answer it instead; a deny is never in here. */
   async function settle(c: Settle): Promise<{ effect: "allow" | "ask" | "deny"; message?: string }> {
     const { event } = c
+    if (!ANSWERABLE.has(event.action)) return { effect: "ask" }
     const mode = await modeOf(event.sessionID, c.config)
     if (mode === "manual") return { effect: "ask" }
-    // Harness configuration loads code outside the sandbox later: no mode lets it through unseen. Auto and Accept edits
-    // leave the question to the user; Bypass has no questions, so it says no and why.
-    const humanOnly = c.verdict?.rule === "project-config"
+    // An agent with nobody to ask keeps "deny instead of ask" for what a rule of ours flagged, whatever the session's mode:
+    // the mode answers only the plain questions the upstream rules raised.
+    if (c.unattended && c.verdict) return { effect: "ask" }
+    const humanOnly = c.verdict !== undefined && HUMAN_ONLY_RULES.has(c.verdict.rule)
     const answered = (effect: "allow" | "deny", reason: string, rule: string) => {
       log({ kind: "permission", effect, reason, rule, action: event.action, resources: event.resources, sessionID: event.sessionID, agent: c.agent, source: "mode" })
     }
 
     if (mode === "bypass") {
       if (humanOnly) {
-        const reason = `${c.verdict!.reason} Bypass permissions never changes harness configuration; switch the session to Manual to allow it.`
+        const reason = `${c.verdict!.reason} Bypass permissions leaves this to you; switch the session to Manual to allow it.`
         answered("deny", reason, "mode:bypass")
         return { effect: "deny", message: `[molly-sandbox] ${reason}` }
       }
       answered("allow", "Bypass permissions: no questions.", "mode:bypass")
+      if (event.action === "sandbox.escape") flagEscape(event)
       return { effect: "allow" }
     }
 
@@ -680,7 +737,15 @@ export function createEngine(deps: Deps) {
     }
 
     if (humanOnly) return { effect: "ask" }
-    return autoReview(c)
+    const reviewed = await autoReview(c)
+    if (reviewed.effect === "allow" && event.action === "sandbox.escape") flagEscape(event)
+    return reviewed
+  }
+
+  /** The escape was allowed by a mode: the next `grantEscape` for this command keeps the harness boundary. */
+  function flagEscape(event: Evaluation) {
+    const command = event.resources[0]
+    if (command !== undefined) modeEscapes.set(escapeKey(event.sessionID, command), now() + ESCAPE_TTL_MS)
   }
 
   /** Whether a rule the user wrote asks about one of this request's resources. */

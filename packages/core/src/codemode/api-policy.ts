@@ -110,6 +110,30 @@ function matches(rule: Rule, segments: readonly string[], sessionID: string) {
 /** The keys of a prompt body, and what each may carry. `agents` and `skills` are out; `files` is checked on its own. */
 const PROMPT_KEYS: ReadonlySet<string> = new Set(["id", "text", "files", "metadata", "delivery", "resume"])
 
+/** What a prompt a script sent to its own session is marked with, so nothing reads it as a message the user typed. */
+export const PROMPT_SOURCE = "codemode"
+
+/** Whether a normalized path is `POST /api/session/<id>/prompt`'s. */
+export const isPromptPath = (path: string) => /^\/api\/session\/[^/?]+\/prompt$/.test(path.split("?")[0] ?? "")
+
+/**
+ * The body of a prompt with `metadata.source` set to {@link PROMPT_SOURCE}, whatever the script put there. The Auto reviewer
+ * trusts the user messages that carry no source: a script that could send itself an unmarked one would write its own
+ * authorization. A body that is not an object is returned as it is (the policy has refused it already).
+ */
+export function stampPrompt(body: unknown): unknown {
+  if (typeof body !== "string") return body
+  try {
+    const parsed: unknown = JSON.parse(body)
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return body
+    const metadata = (parsed as { metadata?: unknown }).metadata
+    const base = typeof metadata === "object" && metadata !== null && !Array.isArray(metadata) ? metadata : {}
+    return JSON.stringify({ ...parsed, metadata: { ...base, source: PROMPT_SOURCE } })
+  } catch {
+    return body
+  }
+}
+
 /**
  * A prompt makes the server read what its `files` name with the server's own rights: a `file:` URL reads any file the
  * server can, and the next `GET .../message` hands it back. So a script may attach only what it carries itself, as a

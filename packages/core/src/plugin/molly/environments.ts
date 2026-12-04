@@ -1,6 +1,7 @@
 export * as MollyEnvironmentsPlugin from "./environments.js"
 
 import { isSessionID, readSessionFolders, removeSessionFolders, writeSessionFolders } from "@opencode/plugin-molly-sandbox/session-folders"
+import { removeSessionMode } from "@opencode/plugin-molly-sandbox/session-mode"
 import { define } from "@opencode/plugin/effect/plugin"
 import { PermissionPolicy } from "../../permission/policy.js"
 import { Wildcard } from "../../util/wildcard.js"
@@ -103,7 +104,13 @@ export const Plugin = define({
     // A session that is archived or deleted keeps no folders: its binding file goes with it. (Un-archiving brings the session
     // back without them, and it cannot be bound again: a binding is for a session that is being created.)
     yield* ctx.event.subscribe({ types: ["session.archived", "session.deleted"] }).pipe(
-      Stream.runForEach((event) => Effect.sync(() => removeSessionFolders({ sessionID: String(event.data.sessionID) })).pipe(Effect.ignore)),
+      Stream.runForEach((event) =>
+        Effect.sync(() => {
+          removeSessionFolders({ sessionID: String(event.data.sessionID) })
+          // The permission mode of the session goes too (`molly.sandbox`'s file, under the same rule).
+          removeSessionMode({ sessionID: String(event.data.sessionID) })
+        }).pipe(Effect.ignore),
+      ),
       Effect.forkScoped,
     )
 

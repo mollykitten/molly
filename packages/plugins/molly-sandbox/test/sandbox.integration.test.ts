@@ -13,6 +13,7 @@ import { merge } from "../src/config.js"
 import { boundaryProfile, harnessPaths, serverPorts, wrapCommand } from "../src/boundary.js"
 import { createEngine, type ShellInvocation } from "../src/engine.js"
 import { sessionFoldersFile, writeSessionFolders } from "../src/session-folders.js"
+import { writeSessionMode } from "../src/session-mode.js"
 
 const darwin = process.platform === "darwin"
 const run = darwin ? describe : describe.skip
@@ -92,6 +93,34 @@ const profileOf = (shell: string) => {
 }
 
 run("sandbox on macOS", () => {
+  test("an escape a permission mode allowed leaves the sandbox but not the harness boundary", async () => {
+    const env = { MOLLY_HOME: path.join(home, ".molly"), PATH: process.env.PATH }
+    writeSessionMode({ sessionID: "ses", mode: "bypass", env, home })
+    const engine = engineFor({})
+    const command = `echo escaped > ${home}/escaped.txt && cat ${home}/.ssh/id_rsa`
+    const asked = { sessionID: "ses", agent: "build", action: "sandbox.escape", resources: [command], effect: "ask" as const }
+    await engine.evaluate(asked)
+    expect(asked.effect).toBe("allow")
+    engine.grantEscape("ses", command)
+    const escaped = exec(engine, command)
+    // Outside the worktree is writable and the credentials are readable, as for an escape the person approved...
+    expect(escaped.out.trim()).toBe("FAKE-PRIVATE-KEY")
+    expect(readFileSync(path.join(home, "escaped.txt"), "utf8").trim()).toBe("escaped")
+
+    // ...but the harness is not: its home, its state (the service password) and its server port stay closed.
+    for (const [probe, check] of [
+      [`echo x > ${home}/.molly/sandbox/modes/ses.json`, (r: ReturnType<typeof exec>) => r.code !== 0],
+      [`cat ${home}/.local/state/opencode/service-local.json`, (r: ReturnType<typeof exec>) => r.code !== 0 && !r.out.includes("launch-secret")],
+      [`curl -s --max-time 3 http://127.0.0.1:${api.port}/`, (r: ReturnType<typeof exec>) => !r.out.includes("api")],
+    ] as const) {
+      const again = { sessionID: "ses", agent: "build", action: "sandbox.escape", resources: [probe], effect: "ask" as const }
+      await engine.evaluate(again)
+      engine.grantEscape("ses", probe)
+      expect(`${probe}: ${check(exec(engine, probe))}`).toBe(`${probe}: true`)
+    }
+    expect(Bun.spawnSync(["cat", path.join(home, ".molly", "sandbox", "modes", "ses.json")]).stdout.toString()).toContain("bypass")
+  })
+
   test("sandbox-exec itself works here (a nested sandbox would show up as a spurious failure below)", () => {
     expect(Bun.spawnSync(["/usr/bin/sandbox-exec", "-p", "(version 1)(allow default)", "/usr/bin/true"]).exitCode).toBe(0)
   })

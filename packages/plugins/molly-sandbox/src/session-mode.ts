@@ -16,9 +16,14 @@ const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/
 export const sessionModeFile = (data: string, sessionID: string): string | undefined =>
   SESSION_ID.test(sessionID) ? path.join(data, "sandbox", "modes", `${sessionID}.json`) : undefined
 
-/** The next mode in the cycle Shift+Tab walks: manual, accept edits, auto, bypass, and round to manual. */
-export function nextMode(mode: PermissionMode): PermissionMode {
-  return PERMISSION_MODES[(PERMISSION_MODES.indexOf(mode) + 1) % PERMISSION_MODES.length]
+/**
+ * The next mode in the cycle Shift+Tab walks: manual, accept edits, auto, (bypass,) and round to manual. Bypass is in the
+ * cycle only when the person has chosen it from the menu in this window (`bypass: true`), as in Claude Code; from the menu
+ * it is always one click.
+ */
+export function nextMode(mode: PermissionMode, options: { bypass?: boolean } = {}): PermissionMode {
+  const cycle = PERMISSION_MODES.filter((item) => item !== "bypass" || options.bypass === true || mode === "bypass")
+  return cycle[(cycle.indexOf(mode) + 1) % cycle.length]
 }
 
 /** The mode written for a session, or `undefined` when nothing valid is there (the caller then follows the parent or the default). */

@@ -173,7 +173,7 @@ const fetchOpencode = (url: string, init: Init) =>
       new Request(new URL(path, "http://opencode.local").href, {
         method,
         headers,
-        body: method === "GET" || method === "HEAD" ? undefined : init.body,
+        body: method === "GET" || method === "HEAD" ? undefined : method === "POST" && CodeModeApiPolicy.isPromptPath(path) ? (CodeModeApiPolicy.stampPrompt(init.body) as typeof init.body) : init.body,
         signal: execution.signal,
       }),
     )

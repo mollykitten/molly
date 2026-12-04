@@ -697,7 +697,9 @@ export function isSimpleFileCommand(raw: string, env: RuleEnv): boolean {
   for (const segment of parsed) {
     if (segment.redirects.length > 0 || segment.words.length === 0) return false
     const { name, args, wrapped } = verb(segment.words)
-    if (wrapped.length > 0) return false
+    // The command is the first word as typed: not a path (`./rm`, `/tmp/x/mkdir`: a program the agent may have just
+    // written), not behind `VAR=value` (`DYLD_INSERT_LIBRARIES=… touch`), a keyword or a wrapper.
+    if (wrapped.length > 0 || segment.words[0] !== name) return false
     if (name === "cd") {
       const target = args.length === 1 && !args[0].startsWith("-") ? args[0] : undefined
       const resolved = target === undefined ? undefined : resolveWord(target, { home: env.home, cwd })
