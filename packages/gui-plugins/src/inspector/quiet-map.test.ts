@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import type { ApprovalDecision, ApprovalRequest } from "@opencode/ui/approval-card"
 import en from "./i18n/en"
 import type { LearnedRow, RepoRow, SessionChrome } from "./model"
-import { quietInspectorModel, quietReposModel, type QuietInspectorInput } from "./quiet/map"
+import { quietInspectorModel, quietReposModel, type QuietInspectorInput, type QuietLinksInput } from "./quiet/map"
 
 const t: QuietInspectorInput["t"] = (key, params) =>
   en[key].replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(params?.[name] ?? ""))
@@ -210,6 +210,65 @@ describe("linked repos", () => {
     expect(quietReposModel({ t, repos: [repo({})] })?.label).toBe("+1 repo")
     expect(quietReposModel({ t, repos: [repo({}), repo({ name: "core" }), repo({ name: "crm" })] })?.label).toBe("+3 repos")
     expect(quietReposModel({ t, repos: [repo({})] })?.hint).toContain("/link")
+  })
+
+  describe("link and unlink buttons", () => {
+    const links = (rest: Partial<QuietLinksInput> = {}): QuietLinksInput => ({ busy: false, onLink: () => {}, onUnlink: () => {}, ...rest })
+
+    test("without handlers the repos stay read-only", () => {
+      const model = quietInspectorModel(input({ repos: [repo({})] }))
+
+      expect(model.repos?.link).toBeUndefined()
+      expect(model.repos?.items[0]?.unlink).toBeUndefined()
+      expect(quietReposModel({ t, repos: [repo({})] })?.link).toBeUndefined()
+    })
+
+    test("the section stays with no repos, says so and offers to link one; the chip stays hidden", () => {
+      const model = quietInspectorModel(input({}, { links: links() }))
+
+      expect(model.repos?.items).toEqual([])
+      expect(model.repos?.empty).toBe("No linked repos")
+      expect(model.repos?.link?.label).toBe("Link a repo")
+      expect(quietReposModel({ t, repos: [], links: links() })).toBeUndefined()
+    })
+
+    test("a section with repos has no empty line", () => {
+      expect(quietInspectorModel(input({ repos: [repo({})] }, { links: links() })).repos?.empty).toBeUndefined()
+    })
+
+    test("Link a repo and Unlink call the handlers, Unlink with the repo's name and path", () => {
+      const calls: unknown[] = []
+      const handlers = links({ onLink: () => calls.push("link"), onUnlink: (target) => calls.push(target) })
+      const model = quietInspectorModel(input({ repos: [repo({ name: "core", path: "/dev/kittencore" })] }, { links: handlers }))
+
+      model.repos?.link?.onSelect()
+      model.repos?.items[0]?.unlink?.onSelect()
+
+      expect(calls).toEqual(["link", { name: "core", path: "/dev/kittencore" }])
+      expect(model.repos?.items[0]?.unlink?.label).toBe("Unlink")
+      expect(model.repos?.items[0]?.unlink?.description).toBe("Unlink core")
+    })
+
+    test("no folder picker leaves out the link button but keeps Unlink", () => {
+      const model = quietInspectorModel(input({ repos: [repo({})] }, { links: links({ onLink: undefined }) }))
+
+      expect(model.repos?.link).toBeUndefined()
+      expect(model.repos?.items[0]?.unlink).toBeDefined()
+    })
+
+    test("a running command and a refusal reach the section and the popover alike", () => {
+      const state = links({ busy: true, error: "not approved: run /link trust abc123" })
+
+      expect(quietInspectorModel(input({ repos: [repo({})] }, { links: state })).repos).toMatchObject({ busy: true, error: "not approved: run /link trust abc123" })
+      expect(quietReposModel({ t, repos: [repo({})], links: state })).toMatchObject({ busy: true, error: "not approved: run /link trust abc123" })
+    })
+
+    test("the popover gets the same buttons", () => {
+      const model = quietReposModel({ t, repos: [repo({})], links: links() })
+
+      expect(model?.link?.label).toBe("Link a repo")
+      expect(model?.items[0]?.unlink?.label).toBe("Unlink")
+    })
   })
 })
 

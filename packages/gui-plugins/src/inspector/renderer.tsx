@@ -24,7 +24,7 @@ import type { RepoRow, SessionChrome, TeamRow } from "./model"
 import { judgeStatus } from "./judge"
 import { learnChrome } from "./learn"
 import { teamRows } from "./team"
-import { QuietReposChip, quietInspectorStyles, quietLinkedSection, quietReposModel } from "./quiet"
+import { QuietReposChip, commandError, linkCommand, quietInspectorStyles, quietLinkedSection, quietReposModel, unlinkCommand, type LinkCommand, type QuietLinksInput } from "./quiet"
 import { quietInspectorModel } from "./quiet/map"
 import { QuietInspector } from "./quiet/view"
 import { HeaderStatus } from "./view"
@@ -171,6 +171,82 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     })
   }
 
+  /**
+   * The buttons of the Repos views. They run `/link` and `/unlink` through the session's command endpoint, as the composer
+   * does: the links plugin lets only the user reach that, and the approval (`/link trust`) stays a command the user types.
+   * The list updates on the plugin's `changed` event; a refusal is kept as the server worded it until the next try.
+   */
+  const useLinks = (session: () => MountedSession): QuietLinksInput => {
+    const [busy, setBusy] = createSignal(false)
+    const [error, setError] = createSignal<string>()
+
+    // `target` is the session the click was made in: the folder dialog stays open while the window moves on.
+    const send = async (command: LinkCommand, target = session()) => {
+      if (!command.ok) {
+        setError(ctx.t(command.error === "quote" ? "repos.error.quote" : "repos.error.failed"))
+
+        return
+      }
+
+      try {
+        await target.server.client.session.command({ sessionID: target.id, name: command.name, text: command.text })
+      } catch (cause) {
+        setError(commandError(cause) ?? ctx.t("repos.error.failed"))
+      }
+    }
+
+    // One command at a time; the flag also covers the folder dialog, so a second click cannot open a second one.
+    const run = async (work: () => Promise<void>) => {
+      if (busy()) return
+
+      // A disabled button drops focus, which would close the popover the buttons sit in: the focus goes back after.
+      const origin = document.activeElement instanceof HTMLElement ? document.activeElement : undefined
+
+      setError(undefined)
+      setBusy(true)
+
+      try {
+        await work()
+      } finally {
+        setBusy(false)
+
+        if (origin?.isConnected) origin.focus()
+
+        // The plugin reports a change by itself; reading again also covers a missed event and a refused command.
+        refreshLinks()
+      }
+    }
+
+    const pick = async () => {
+      const target = session()
+      const desktop = ctx.desktop
+
+      if (!desktop) return
+
+      const picked = await desktop.pick({ directory: true, title: ctx.t("repos.link.pick") }).catch((cause: unknown) => {
+        setError(commandError(cause) ?? ctx.t("repos.error.failed"))
+      })
+
+      // Cancelling the dialog is an empty answer, not an error.
+      const folder = picked?.[0]
+
+      if (folder !== undefined) await send(linkCommand(folder), target)
+    }
+
+    return {
+      get busy() {
+        return busy()
+      },
+      get error() {
+        return error()
+      },
+      get onLink() {
+        return ctx.desktop ? () => void run(pick) : undefined
+      },
+      onUnlink: (repo) => void run(() => send(unlinkCommand(repo))),
+    }
+  }
+
   ctx.add(Style, styles)
   ctx.add(Style, quietInspectorStyles)
 
@@ -211,6 +287,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     const learn = useLearn(() => props.session)
     const repos = useRepos(() => props.session)
     const linked = useLinked(() => props.session)
+    const links = useLinks(() => props.session)
 
     // A refusal (a locked skill, a candidate that changed) leaves the card where it is; the server already says why.
     const decide = (request: ApprovalRequest, decision: ApprovalDecision) => {
@@ -245,6 +322,8 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
         model={quietInspectorModel({
           t: ctx.t,
           chrome: chrome(team(), learn(), repos()),
+          // The sample state has no server behind it: its buttons would send real commands.
+          links: mock() ? undefined : links,
           changes: changes(),
           onFullDiff,
           onTeamDetails,
@@ -313,7 +392,8 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
   // "+2 repos" next to the other header marks; nothing at all while the project links nothing.
   const ReposHeader = (props: { session: MountedSession }) => {
     const repos = useRepos(() => props.session)
-    const model = createMemo(() => quietReposModel({ t: ctx.t, repos: repos() }))
+    const links = useLinks(() => props.session)
+    const model = createMemo(() => quietReposModel({ t: ctx.t, repos: repos(), links }))
 
     return <Show when={model()}>{(value) => <QuietReposChip model={value()} />}</Show>
   }

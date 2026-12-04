@@ -281,7 +281,9 @@ export function createNewSessionWorkspaceController(input: {
       },
       remember,
       set: select,
-      branch: (branch: string) => input.setSelectedBranch(branch),
+      branch: (branch: string | undefined) => input.setSelectedBranch(branch),
+      /** The base the user picked for a new worktree; absent while the project's current branch stands in. */
+      picked: input.selectedBranch,
       cycle: () => select(cycleNewSessionWorktree({ current: value(), existing: existing() })),
     },
     project: {

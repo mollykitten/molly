@@ -116,19 +116,38 @@ export function createNotificationCoordinator() {
     sound<T>(eventID: string, run: () => Promise<T> | void) {
       return once("sound", eventID, run)
     },
-    system<T>(eventID: string, run: () => Promise<T> | void) {
-      return once("system", eventID, async () => {
+    /**
+     * `ignoreFocus` is the caller's own verdict that this window should alert although it has focus (the session is not on
+     * screen in it). It skips the focus checks, which stand for "someone is looking": a focused window that shows the
+     * session still silences every other window through the focus lock. The event is claimed only when it is about to
+     * run, so a window that stays silent never uses it up for the one that alerts.
+     */
+    system<T>(eventID: string, run: () => Promise<T> | void, options?: { ignoreFocus?: boolean }) {
+      const key = `system:${eventID}`
+
+      const deliver = async () => {
+        if (!claim("system", key, claimed)) return
+        await run()
+      }
+
+      const attempt = async () => {
+        if (options?.ignoreFocus) return deliver()
+
         if (typeof document !== "undefined" && document.hasFocus()) return
 
-        if (!locks) return run()
+        if (!locks) return deliver()
         // Another alert holding the focus lock must not look like a focused app window.
         await locks.request(DELIVERY_LOCK, () =>
           locks.request(FOCUS_LOCK, { mode: "exclusive", ifAvailable: true }, async (lock) => {
             if (!lock) return
-            await run()
+            await deliver()
           }),
         )
-      })
+      }
+
+      if (!locks) return attempt()
+
+      return locks.request(`opencode:notification:${key}`, attempt)
     },
   }
 }

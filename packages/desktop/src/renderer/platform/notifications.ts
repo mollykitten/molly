@@ -34,7 +34,7 @@ export function createDesktopNotify(
     notify: async (title, description, onClick, options) => {
       const focused = await api.getWindowFocused().catch(() => document.hasFocus())
 
-      if (focused) return
+      if (focused && !options?.whenFocused) return
 
       // On Windows a tagged notification is a toast main posts, so a repeat replaces it and an answer takes it back.
       if (windows && options?.tag) {

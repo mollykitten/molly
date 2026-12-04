@@ -125,21 +125,6 @@
   color: var(--muted);
 }
 
-.q-root .q-home-composer .q-lead > div {
-  min-height: 0;
-  padding: 0;
-}
-
-.q-root .q-home-composer .q-lead > div > div:nth-child(2),
-.q-root .q-home-composer .q-lead [data-component="project-avatar-v2"],
-.q-root .q-home-composer .q-lead button svg {
-  display: none;
-}
-
-.q-root .q-home-composer .q-lead > div > div:first-child {
-  padding: 0;
-}
-
 .q-root .q-home-composer [data-action="composer-submit"] {
   width: 40px;
   height: 40px;
@@ -159,12 +144,6 @@
 
 .q-root h1.q-hero {
   font-optical-sizing: none;
-}
-
-.q-root .q-home-composer .q-lead button[data-action="prompt-project"]::after {
-  content: "▾";
-  font-size: 10px;
-  color: var(--muted);
 }
 
 /* Narrow windows: a long model name (or "Select model") is cut with an ellipsis instead of scrolling the controls row. */

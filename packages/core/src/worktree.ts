@@ -214,6 +214,9 @@ const layer = Layer.effect(
       const sourceDirectory = yield* source(input.projectID, input.from ?? row.worktree)
       yield* fs.makeDirectory(directory, { recursive: true }).pipe(Effect.orDie)
       const name = input.name ?? Slug.create()
+      // The name becomes a directory under `directory`: one plain segment, never a path that leaves it.
+      if (!name.trim() || name === "." || name === ".." || /[\\/\0]/.test(name) || name !== name.trim())
+        return yield* new Worktree.OperationError({ message: `"${name}" is not a valid worktree name: use one plain folder name.` })
       let suffix = 1
       let worktreeDirectory = AbsolutePath.make(path.join(directory, name))
       while (yield* fs.existsSafe(worktreeDirectory)) {
@@ -227,6 +230,7 @@ const layer = Layer.effect(
           directory: worktreeDirectory,
           sourceDirectory,
           branch: input.branch,
+          newBranch: input.newBranch,
         })
         .pipe(Effect.mapError((error) => operationError(selected.id, "create", error)))
       const result = { directory: yield* canonical(fs, created.directory) }

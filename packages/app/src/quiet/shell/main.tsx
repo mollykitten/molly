@@ -2,12 +2,14 @@ import { createEffect, createMemo, on, onCleanup, Show, Suspense, type JSX } fro
 import { useTheme } from "@opencode/ui/theme/context"
 import { PluginSlot } from "@/runtime/plugin/render"
 import { PluginServerCover } from "@/runtime/plugin/server-shell"
+import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
 import { windowDragEnabled } from "@/session/header/drag-area"
 import { useLayout } from "@/shell/state/layout"
 import { useSettingsSurface } from "@/settings/surface"
 import { createAutomationsController } from "@/automations/model"
 import { createInboxIngest } from "../adapter/automations"
+import { waitingCount } from "../adapter/badge"
 import { createQuietBoard } from "../adapter/board"
 import { createBoardStore } from "../adapter/board-store"
 import { createQuietNav } from "../adapter/nav"
@@ -27,6 +29,7 @@ const TOPBAR_HEIGHT = { home: 40, session: 48, focus: 48, settings: 48, memory: 
 export function QuietMain(props: { children: JSX.Element }) {
   const theme = useTheme()
   const platform = usePlatform()
+  const language = useLanguage()
   const layout = useLayout()
   const settings = useSettingsSurface()
   const page = createQuietLayout()
@@ -93,6 +96,24 @@ export function QuietMain(props: { children: JSX.Element }) {
     if (current === "settings" && page.nav()) return page.nav()!
 
     return nav.home()
+  })
+
+  // The Dock icon shows how many sessions wait on the person; 0 takes the badge off. Windows keeps upstream's taskbar
+  // overlay (`DesktopEffects`), which counts the same sessions its own way, so only macOS is driven from here.
+  // A memo, so the Dock is told only when the number changes, not on every update of a session.
+  const waiting = createMemo(() => waitingCount(nav.inbox.entries()))
+
+  createEffect(() => {
+    if (platform.platform !== "desktop" || platform.os !== "macos" || !platform.setTaskbarBadge) return
+    const count = waiting()
+    void platform
+      .setTaskbarBadge(count, count > 0 ? language.plural("notification.taskbar.badge", count) : "")
+      .catch(() => undefined)
+  })
+
+  onCleanup(() => {
+    if (platform.platform === "desktop" && platform.os === "macos")
+      void platform.setTaskbarBadge?.(0, "").catch(() => undefined)
   })
 
   // The window's traffic lights sit in the bar's left corner, centered on its height.

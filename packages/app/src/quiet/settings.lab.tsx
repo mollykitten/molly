@@ -4,6 +4,8 @@ import { Frame } from "./fixture/frame"
 import { QuietBench } from "./settings/bench"
 import { noSafetyActions } from "./settings/model"
 import { QuietSafety } from "./settings/safety"
+import { QuietNotifications } from "./settings/notifications"
+import { createSignal } from "solid-js"
 
 // Screens 16 (Safety) and 15 (Bench) on the artboards' sample content: no server, the real components. The fidelity
 // suite measures these states (quiet-fidelity/), and `?globals=theme:dark|light` picks the scheme.
@@ -70,4 +72,40 @@ export const SafetyUntrusted = {
       </Frame>
     )
   },
+}
+
+// The Notifications block of Appearance on its own, with switches that keep their state in the page. Not measured.
+function NotificationsLab() {
+  const [on, setOn] = createSignal({ finished: true, attention: true, failed: true, sound: false })
+
+  const row = (key: "finished" | "attention" | "failed" | "sound", quiet: string, title: string, hint: string) => ({
+    quiet,
+    title,
+    hint,
+    get checked() {
+      return on()[key]
+    },
+    onChange: (checked: boolean) => setOn((value) => ({ ...value, [key]: checked })),
+  })
+
+  return (
+    <QuietNotifications
+      title="Notifications"
+      hint="System notifications and the Dock badge, while you are away from a session."
+      rows={[
+        row("finished", "notifyFinished", "Notify when a session finishes", "A notification when a session ends its turn."),
+        row("attention", "notifyAttention", "Notify when a session needs approval or an answer", "Approvals, sandbox requests and questions. The Dock badge counts them."),
+        row("failed", "notifyFailed", "Notify when a session fails", "A notification when a session stops with an error."),
+        row("sound", "notifySound", "Play a sound", "A short sound with each notification. Off by default."),
+      ]}
+    />
+  )
+}
+
+export const Notifications = {
+  render: () => (
+    <Frame screen="settings" page="appearance" topbar={{ type: "title", text: "Settings", suffix: "Appearance" }} nav={safetyNav}>
+      <NotificationsLab />
+    </Frame>
+  ),
 }

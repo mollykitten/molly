@@ -1,11 +1,12 @@
 import { Predicate } from "effect"
-import { createMemo, onCleanup, Show, type Accessor, type JSX } from "solid-js"
+import { createEffect, createMemo, onCleanup, Show, type Accessor, type JSX } from "solid-js"
 import { createStore } from "solid-js/store"
 import type { MountedSession, SessionScreen } from "@opencode/plugin/gui"
 import { displayName } from "@opencode/ui/project-avatar"
 import { PluginSlot } from "@/runtime/plugin/render"
 import { useLanguage } from "@/runtime/i18n/language"
-import { useServer } from "@/runtime/server/current"
+import { useData, useServer } from "@/runtime/server/current"
+import { sessionPlace } from "@/new-session/workspace/plan"
 import { useTabs } from "@/shell/tabs/tabs"
 import type { SessionModel } from "@/session/model"
 import { quietApproval } from "../adapter/approval"
@@ -84,6 +85,33 @@ export function QuietSessionPanel(props: {
     })),
   )
 
+  // The worktree the session runs in, with the branch checked out there. Only this session's directory is read: the
+  // branch of every worktree would boot each one on the server.
+  const data = useData()
+
+  const worktree = createMemo(() => {
+    const info = session.data.info()
+    const root = project()?.worktree
+
+    return info
+      ? { directory: info.location.directory, name: sessionPlace({ directory: info.location.directory, root }) }
+      : undefined
+  })
+
+  createEffect(() => {
+    const current = worktree()
+
+    if (current?.name) void data.location.vcs.sync({ directory: current.directory }).catch(() => undefined)
+  })
+
+  const place = createMemo(() => {
+    const current = worktree()
+
+    if (!current?.name) return undefined
+
+    return { name: current.name, branch: data.location.vcs.info({ directory: current.directory })?.branch.current }
+  })
+
   const tail = createMemo<readonly QuietBlock[]>(() => {
     const request = props.requests.permissionRequest()
 
@@ -135,11 +163,17 @@ export function QuietSessionPanel(props: {
     type: "session",
     title: session.data.info()?.title?.trim() || "",
     project: project() ? displayName(project()!) : "",
+    place: place(),
     sandbox: false,
     checks: "none",
     mode: "chat",
     inspector: props.sideOpen(),
-    status: <PluginSlot at="session.header" input={{ session: props.view(), screen: props.screen, active: true, compact: false }} />,
+    status: (
+      <PluginSlot
+        at="session.header"
+        input={{ session: props.view(), screen: props.screen, active: true, compact: false }}
+      />
+    ),
     onMode: (mode) => mode === "kanban" && quiet?.setBoard(true),
     onInspector: props.toggleSide,
   }))

@@ -123,6 +123,7 @@ import { LinksPlugin } from "./molly/links.js"
 import { BoardPlugin } from "./molly/board.js"
 import { JudgePlugin } from "./molly/judge.js"
 import { MollyModelsPlugin } from "./molly/models-settings.js"
+import { MollyWorktreesPlugin } from "./molly/worktrees.js"
 import { MollySettingsPlugin } from "./molly/settings.js"
 import { MollyExtensionsPlugin } from "./molly/extensions.js"
 import { RoutingPlugin } from "./molly/routing.js"
@@ -243,6 +244,7 @@ const pre = [
   MollySettingsPlugin.Plugin,
   // molly: Settings → Models, one answer for which model does what, and the writes behind its pickers.
   MollyModelsPlugin.Plugin,
+  MollyWorktreesPlugin.Plugin,
   // molly: the kanban's ideas and the automation inbox, behind the `molly.board` RPC.
   BoardPlugin.Plugin,
   // molly: model routing by request kind, escalation the user accepts, and spend caps.

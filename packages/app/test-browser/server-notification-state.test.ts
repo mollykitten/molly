@@ -94,6 +94,7 @@ beforeAll(async () => {
       notifications: {
         agent: () => preferences.agent,
         errors: () => true,
+        showNames: () => true,
         permissions: () => preferences.permissions,
         questions: () => preferences.questions,
       },
@@ -126,10 +127,10 @@ beforeEach(() => {
 })
 
 const requests = [
-  { kind: "permission", category: "permissions", title: "notification.permission.title" },
-  { kind: "question", category: "questions", title: "notification.question.title" },
-  { kind: "mcp-elicitation", category: "questions", title: "notification.elicitation.title" },
-  { kind: "websearch.provider", category: "permissions", title: "notification.permission.title" },
+  { kind: "permission", category: "permissions", title: "notification.molly.approval.title" },
+  { kind: "question", category: "questions", title: "notification.molly.question.title" },
+  { kind: "mcp-elicitation", category: "questions", title: "notification.molly.question.title" },
+  { kind: "websearch.provider", category: "permissions", title: "notification.molly.approval.title" },
 ] as const
 
 test.each(
@@ -239,7 +240,8 @@ test.each(
     await Promise.all(deliveries.map((run) => run()))
 
     const suppressed =
-      ["resolved", "disposed", "no tab", "muted root"].includes(options.scenario) ||
+      // A session without a tab is still one the person is away from, so "no tab" alerts like any other.
+      ["resolved", "disposed", "muted root"].includes(options.scenario) ||
       (options.scenario === "auto approve" && options.kind === "permission")
 
     expect(alerts).toEqual(!suppressed && options.scenario !== "notifications disabled" ? [options.title] : [])
@@ -249,16 +251,18 @@ test.each(
         : [],
     )
     clicks.forEach((click) => click())
-    expect(selected).toEqual(alerts.length ? [options.scenario === "root tab" ? "root" : session.id] : [])
+    expect(selected).toEqual(
+      alerts.length ? [options.scenario === "root tab" || options.scenario === "no tab" ? "root" : session.id] : [],
+    )
   } finally {
     dispose()
   }
 })
 
 test.each([
-  ["session.execution.succeeded", "notification.session.responseReady.title"],
-  ["session.execution.failed", "notification.session.error.title"],
-] as const)("system alert for %s requires an open session tab", async (type, title) => {
+  ["session.execution.succeeded", "notification.molly.finished.title"],
+  ["session.execution.failed", "notification.molly.failed.title"],
+] as const)("system alert for %s does not need an open session tab", async (type, title) => {
   alerts.length = 0
   tabs.store = [{ type: "session", server, sessionId: "another-session" }]
   const listeners = new Array<(event: OpenCodeEvent) => void>()
@@ -282,7 +286,7 @@ test.each([
           },
         },
       },
-      data: { session: { get: () => session, family: () => [session.id], status: () => "idle" } },
+      data: { session: { get: () => session, root: (id: string) => id, family: () => [session.id], status: () => "idle" } },
       coordinator: { system: async (_id: string, fn: () => Promise<void>) => fn() },
     })
 
@@ -291,12 +295,12 @@ test.each([
 
   emit("event-1")
   await new Promise((resolve) => setTimeout(resolve, 0))
-  expect(alerts).toEqual([])
+  expect(alerts).toEqual([title])
 
   tabs.store = [{ type: "session", server, sessionId: session.id }]
   emit("event-2")
   await new Promise((resolve) => setTimeout(resolve, 0))
-  expect(alerts).toEqual([title])
+  expect(alerts).toEqual([title, title])
   dispose()
 })
 

@@ -3,7 +3,7 @@ import { useNewSessionLocationDialog } from "@/new-session/location/dialog"
 import { useTabs, type DraftTab } from "@/shell/tabs/tabs"
 import { useLayout } from "@/shell/state/layout"
 import { useSearchParams } from "@solidjs/router"
-import { createEffect, createMemo, createResource, on, untrack } from "solid-js"
+import { createEffect, createMemo, createResource, createSignal, on, untrack } from "solid-js"
 import { createComposerModel } from "@/composer/model"
 import { useComposerCommands } from "@/composer/commands"
 import { createNewSessionComposerAdapter, createNewSessionStartStore } from "./composer-adapter"
@@ -33,6 +33,8 @@ export default function NewSessionPage(props: { draftId: string }) {
     },
   })
 
+  const [newBranch, setNewBranch] = createSignal("")
+
   const start = tabs.state(tabs.draft(props.draftId), "new-session-start", createNewSessionStartStore)
 
   const mcp = createDraftMcpControls({
@@ -46,6 +48,7 @@ export default function NewSessionPage(props: { draftId: string }) {
     worktree: workspace.selection.value,
     root: workspace.project.root,
     branch: workspace.bar.branch,
+    newBranch,
     submitted: workspace.selection.remember,
     mcp,
     start,
@@ -113,7 +116,14 @@ export default function NewSessionPage(props: { draftId: string }) {
     <div class="relative size-full overflow-hidden flex flex-col">
       {suspendUntilPromptReady()}
       <div class="flex-1 min-h-0 flex flex-col gap-2 px-[var(--shell-inline-inset,8px)] pb-[var(--shell-bottom-inset,8px)] pt-[var(--shell-top-inset,8px)]">
-        <NewSessionView composer={model} project={project} workspace={workspace} location={location} />
+        <NewSessionView
+          composer={model}
+          project={project}
+          workspace={workspace}
+          location={location}
+          newBranch={newBranch}
+          setNewBranch={setNewBranch}
+        />
       </div>
     </div>
   )

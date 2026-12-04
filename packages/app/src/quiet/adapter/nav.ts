@@ -10,6 +10,7 @@ import { usePlatform } from "@/runtime/platform/platform"
 import { useLayout } from "@/shell/state/layout"
 import { useTabs } from "@/shell/tabs/tabs"
 import { createSessionInbox, type InboxEntry } from "@/shell/titlebar/inbox-model"
+import { sessionPlace } from "@/new-session/workspace/plan"
 import type { QuietChildRow, QuietNav, QuietNavActions, QuietSessionRow } from "../shell/model"
 import { nest, statusOf } from "./subsessions"
 
@@ -75,7 +76,9 @@ export function createNewDraft() {
   // every visit to it, and Back must not pile up empty drafts.
   const open = (found: { server: ServerConnection.Key; directory: string }, reuse = false) => {
     const existing = reuse
-      ? tabs.visible.find((tab) => tab.type === "draft" && tab.server === found.server && tab.directory === found.directory)
+      ? tabs.visible.find(
+          (tab) => tab.type === "draft" && tab.server === found.server && tab.directory === found.directory,
+        )
       : undefined
 
     if (existing) return tabs.select(existing)
@@ -133,6 +136,13 @@ export function createQuietNav() {
 
   const isCurrent = (entry: InboxEntry) => currentKey() === `${entry.server}\n${entry.session.id}`
 
+  /** The worktree a session runs in, by its folder; none in the project's own checkout. A sub-session has its own. */
+  const placeOf = (entry: InboxEntry) =>
+    sessionPlace({
+      directory: entry.session.location.directory,
+      root: global.serverCtx(entry.server)?.projects.forSession(entry.session)?.worktree,
+    })
+
   const projects = createMemo(() =>
     servers.visible.flatMap((conn) => {
       const server = ServerConnection.key(conn)
@@ -162,7 +172,11 @@ export function createQuietNav() {
 
       const group = byProject.get(key) ?? {
         key,
-        name: displayName(global.serverCtx(entry.server)?.projects.forSession(entry.session) ?? { worktree: entry.session.location.directory }),
+        name: displayName(
+          global.serverCtx(entry.server)?.projects.forSession(entry.session) ?? {
+            worktree: entry.session.location.directory,
+          },
+        ),
         sessions: [],
       }
 
@@ -185,6 +199,9 @@ export function createQuietNav() {
             const rows = children.map((child): QuietChildRow => {
               const row: QuietChildRow = { key: child.key, title: title(child), status: statusOf(child.status) }
               const pr = SubsessionLink.read(child.session)?.pr
+              const childPlace = placeOf(child)
+
+              if (childPlace) row.place = childPlace
 
               if (isCurrent(child)) row.active = true
 
@@ -201,6 +218,10 @@ export function createQuietNav() {
               title: title(entry),
               mark: isCurrent(entry) ? "active" : asking ? "waiting" : "none",
             }
+
+            const place = placeOf(entry)
+
+            if (place) row.place = place
 
             if (rows.length > 0) {
               row.children = rows

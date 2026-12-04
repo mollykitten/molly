@@ -9,12 +9,15 @@ export async function archiveHomeSession(input: {
   session: HomeSession
   archive: (sessionID: string) => Promise<unknown>
   remove: () => void
+  /** After the session is archived: the worktrees it leaves behind are offered for removal. */
+  archived?: () => void
   onError?: (error: unknown) => void
 }) {
   await input
     .archive(input.session.id)
     .then(() => {
       input.remove()
+      input.archived?.()
       notifySessionTabsRemoved({
         server: input.server,
         directory: input.session.location.directory,

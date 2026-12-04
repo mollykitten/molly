@@ -77,9 +77,86 @@
   gap: 8px;
 }
 
+.q-repo-side {
+  flex: none;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
 .q-repo-branch {
   flex: none;
   font-size: 12px;
+}
+
+.q-repo-unlink {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.q-repo-unlink:hover:not(:disabled) {
+  color: var(--text-2);
+}
+
+.q-repo-unlink:focus-visible,
+.q-repo-link:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.q-repo-unlink:disabled,
+.q-repo-link:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.q-repo-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.q-repo-link {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--line-3);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.q-repo-link:hover:not(:disabled) {
+  color: var(--text-2);
+}
+
+/* The server's own text, kept as written: a usage hint has line breaks. */
+.q-repo-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--warn);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.q-repo-error svg {
+  flex: none;
+  margin-top: 4px;
+}
+
+.q-repos-empty {
+  margin: 0;
 }
 
 .q-repo-path {

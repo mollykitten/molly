@@ -11,8 +11,10 @@ import { useLocal } from "@/providers/models/selection"
 import { useData, useServer } from "@/runtime/server/current"
 import { useServerSDK } from "@/runtime/server/client"
 import { useTabs } from "@/shell/tabs/tabs"
-import { createWorktree } from "@/workspaces/create"
+import { createWorktreeOn } from "@/workspaces/create"
+import { WORKTREES_KEY } from "@/new-session/workspace/plan"
 import { showToast } from "@/shell/notifications/toast"
+import { newBranchOf } from "./workspace/plan"
 import type { DraftMcpControls } from "./mcp"
 import {
   createNewSessionStartState,
@@ -80,6 +82,8 @@ export function createNewSessionComposerAdapter(props: {
   worktree: () => string
   root: () => string
   branch: () => string | undefined
+  /** The name the user typed for the new worktree's branch; without one it comes from the task. */
+  newBranch?: () => string | undefined
   submitted: () => void
   mcp: DraftMcpControls
   start: NewSessionStartStore
@@ -115,7 +119,7 @@ export function createNewSessionComposerAdapter(props: {
           sessionID,
           workspace:
             worktree === "create"
-              ? { type: "new", projectDirectory, branch: props.branch() }
+              ? { type: "new", projectDirectory, branch: props.branch(), newBranch: newBranchOf(props.newBranch?.(), message.text) }
               : { type: "existing", directory },
           mcp: props.mcp.capture(),
           toggling: worktree !== "create" && props.mcp.toggling(directory),
@@ -165,14 +169,16 @@ export function createNewSessionComposerAdapter(props: {
             if (effect.type === "worktree.create") {
               if (ended.signal.aborted) return
               props.start.dispatch(
-                await createWorktree({
+                await createWorktreeOn({
                   api: serverSDK.api,
                   data,
                   directory: effect.projectDirectory,
                   project: data.location.info({ directory: effect.projectDirectory })?.project,
                   branch: effect.branch,
+                  newBranch: effect.newBranch,
                 }).then(
-                  (directory) => ({ type: "worktree.created", attempt, directory }) as const,
+                  (made) =>
+                    ({ type: "worktree.created", attempt, directory: made.directory, worktrees: [made] }) as const,
                   (error) => ({ type: "worktree.failed", attempt, message: errorMessage(language, error) }) as const,
                 ),
               )
@@ -205,6 +211,8 @@ export function createNewSessionComposerAdapter(props: {
                       variant: selection.variant,
                     },
                     location: { directory: effect.directory },
+                    // The worktrees this start made: the only ones the session may later offer to remove.
+                    ...(effect.worktrees?.length ? { metadata: { [WORKTREES_KEY]: effect.worktrees.map((item) => ({ ...item })) } } : {}),
                   })
                   .request.then(
                     () => {

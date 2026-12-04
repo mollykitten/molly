@@ -56,13 +56,14 @@ type PlatformBase = {
 
   /**
    * Send a system notification. `options.tag` names it so a later one with the same tag replaces it and
-   * `dismissNotification` can take it back; `options.detail` is a second line saying what it is about.
+   * `dismissNotification` can take it back; `options.detail` is a second line saying what it is about. A notification
+   * is skipped while the window has focus, unless `options.whenFocused` says it is about something not on screen.
    */
   notify(
     title: string,
     description?: string,
     onClick?: () => void,
-    options?: { tag?: string; detail?: string },
+    options?: { tag?: string; detail?: string; whenFocused?: boolean },
   ): Promise<void>
 
   /** Take back the system notification sent with this tag, when it is still shown (desktop only) */
@@ -70,6 +71,9 @@ type PlatformBase = {
 
   /** Draw the user to a window in the background, as a flashing taskbar button on Windows (desktop only) */
   requestAttention?(): Promise<void>
+
+  /** Show how many sessions wait for the user on the app's Dock icon; 0 clears it (macOS desktop only) */
+  setTaskbarBadge?(count: number, description: string): Promise<void>
 
   /** Open a native attachment picker and read selected files sequentially (desktop only) */
   openAttachmentPickerDialog?<Value>(
