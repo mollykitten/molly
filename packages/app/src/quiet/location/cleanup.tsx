@@ -33,13 +33,16 @@ const PAGE = 100
 
 const MAX_PAGES = 50
 
-/** Every live session of the project that is not `ignore`, as its directory: all the pages, not the first few. */
+/**
+ * Every live session of the project that is not `ignore`, as its directory: all the pages, not the first few, and the
+ * sessions of a subagent too (a child session works in a folder of its own and counts as using it).
+ */
 async function liveDirectories(api: Pick<Api, "session">, projectID: string, ignore: string): Promise<string[]> {
   const found: string[] = []
   let cursor: string | undefined
 
   for (let page = 0; page < MAX_PAGES; page++) {
-    const result = await api.session.list({ project: projectID, archived: false, parentID: null, limit: PAGE, cursor })
+    const result = await api.session.list({ project: projectID, archived: false, limit: PAGE, cursor })
 
     for (const item of result.data) if (item.id !== ignore) found.push(item.location.directory)
 
@@ -119,10 +122,11 @@ export type RemovalProgress = {
 }
 
 /**
- * One pass over the worktrees that are left. Without `force` each is asked for plainly; with it, only the ones that were
- * refused for uncommitted work are forced, and the others are still asked plainly. Before a worktree is forced it is
- * looked at again: a file git ignores or a commit that appeared since the offer stops it. A refusal or a failure on one never
- * stops the rest, and nothing that was not asked about is forced.
+ * One pass over the worktrees that are left. Every one is looked at again **right before** it is removed, the plain first
+ * attempt included: a file git ignores (a `.env`, a cache) or a commit that appeared while the dialog was open, or a
+ * lookup that fails, stops that removal and puts the worktree in `kept` with the reason. Without `force` each is then asked
+ * for plainly; with it, only the ones that were refused for uncommitted work are forced, and the others are still asked
+ * plainly. A refusal or a failure on one never stops the rest, and nothing that was not asked about is forced.
  */
 export async function removeRemaining(
   api: Pick<Api, "worktree" | "rpc">,
@@ -135,21 +139,17 @@ export async function removeRemaining(
   let failure: string | undefined
 
   for (const target of progress.remaining) {
-    const forced = force && progress.dirty.includes(target)
+    const verdict = await inspect(api, target.directory).then(
+      (found) => worktreeVerdict(found, target.branch),
+      () => ({ removable: false, reasons: [{ type: "unchecked" }] }) as const,
+    )
 
-    if (forced) {
-      const verdict = await inspect(api, target.directory).then(
-        (found) => worktreeVerdict(found, target.branch),
-        () => ({ removable: false, reasons: [{ type: "unchecked" }] }) as const,
-      )
-
-      if (!verdict.removable) {
-        kept.push({ directory: target.directory, name: target.name, reasons: verdict.reasons })
-        continue
-      }
+    if (!verdict.removable) {
+      kept.push({ directory: target.directory, name: target.name, reasons: verdict.reasons })
+      continue
     }
 
-    const outcome = await removeWorktree(api, target, forced)
+    const outcome = await removeWorktree(api, target, force && progress.dirty.includes(target))
 
     if (outcome.type === "removed") continue
 

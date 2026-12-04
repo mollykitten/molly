@@ -155,7 +155,8 @@ export type Inspection = {
   readonly branch?: string
   readonly ignored: readonly string[]
   readonly ignoredCount: number
-  readonly unmerged: number
+  /** `null` when git could not count them. */
+  readonly unmerged: number | null
 }
 
 export type Verdict =
@@ -167,6 +168,8 @@ export type Verdict =
         | { readonly type: "branch"; readonly expected?: string; readonly actual?: string }
         | { readonly type: "ignored"; readonly names: readonly string[]; readonly count: number }
         | { readonly type: "unmerged"; readonly count: number }
+        /** The check itself failed (git could not count the commits, or the lookup failed): never removed on a guess. */
+        | { readonly type: "unchecked" }
       )[]
     }
 
@@ -185,7 +188,9 @@ export function worktreeVerdict(found: Inspection, expectedBranch: string | unde
 
   if (found.ignoredCount > 0) reasons.push({ type: "ignored", names: found.ignored.slice(0, 3), count: found.ignoredCount })
 
-  if (found.unmerged > 0) reasons.push({ type: "unmerged", count: found.unmerged })
+  // Not counted is not "none": a worktree whose commits could not be counted is never offered for removal.
+  if (found.unmerged === null) reasons.push({ type: "unchecked" })
+  else if (found.unmerged > 0) reasons.push({ type: "unmerged", count: found.unmerged })
 
   return reasons.length === 0 ? { removable: true } : { removable: false, reasons }
 }

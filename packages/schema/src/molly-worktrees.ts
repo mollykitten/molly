@@ -17,8 +17,11 @@ export const Inspection = Schema.Struct({
   /** Modified and untracked files, the first few (git refuses to remove those without force). */
   changed: Schema.Array(Schema.String),
   changedCount: Schema.Number,
-  /** Commits reachable from HEAD and from no branch and no remote branch. */
-  unmerged: Schema.Number,
+  /**
+   * Commits reachable from HEAD and from no branch and no remote branch. `null` when git could not count them: that is
+   * not "none", and a worktree it was not counted for is not offered for removal.
+   */
+  unmerged: Schema.NullOr(Schema.Number),
 }).annotate({ identifier: "MollyWorktrees.Inspection" })
 export type Inspection = typeof Inspection.Type
 

@@ -17,7 +17,8 @@ const session = (metadata: Record<string, unknown> | null = recorded) =>
 const clean = { branch: "molly/fix-vpn", ignored: [], ignoredCount: 0, changed: [], changedCount: 0, unmerged: 0 }
 
 type Fake = {
-  inspection?: unknown
+  /** What `inspect` answers, or a function of the directory it is asked about. */
+  inspection?: object | ((directory: string) => object)
   inspectFails?: boolean
   worktrees?: { directory: string; strategy?: string }[]
   /** Pages of live sessions (directories), the way the server pages them. */
@@ -26,7 +27,7 @@ type Fake = {
 }
 
 function api(options: Fake = {}) {
-  const calls = { remove: [] as { directory: string; force: boolean }[], inspect: 0, lists: 0 }
+  const calls = { remove: [] as { directory: string; force: boolean }[], inspect: 0, lists: 0, queries: [] as Record<string, unknown>[] }
   const pages = options.pages ?? [[]]
 
   return {
@@ -44,6 +45,7 @@ function api(options: Fake = {}) {
       session: {
         list: async (query: { cursor?: string }) => {
           calls.lists++
+          calls.queries.push(query)
           const index = Number(query.cursor ?? 0)
 
           return {
@@ -54,11 +56,12 @@ function api(options: Fake = {}) {
       },
       location: { get: async () => ({ project: { id: "prj_1" } }) },
       rpc: () => ({
-        inspect: async () => {
+        inspect: async (body: { directory: string }) => {
           calls.inspect++
           if (options.inspectFails) throw new Error("offline")
+          const answer = typeof options.inspection === "function" ? options.inspection(body.directory) : options.inspection
 
-          return options.inspection ?? clean
+          return answer ?? clean
         },
       }),
     } as never,
@@ -122,6 +125,20 @@ describe("worktreesToOffer", () => {
     expect(fake.calls.lists).toBe(3)
   })
 
+  test("a subagent's session in the worktree counts too: the list is not limited to root sessions", async () => {
+    const fake = api({ pages: [[WT]] })
+
+    expect((await worktreesToOffer(fake.api, session())).offers).toEqual([])
+    expect(fake.calls.queries.every((query) => !("parentID" in query))).toBe(true)
+  })
+
+  test("commits git could not count keep it, as unchecked", async () => {
+    const found = await worktreesToOffer(api({ inspection: { ...clean, unmerged: null } }).api, session())
+
+    expect(found.offers).toEqual([])
+    expect(found.kept).toEqual([{ directory: WT, name: "fix-vpn", reasons: [{ type: "unchecked" }] }])
+  })
+
   test("a lookup that fails keeps it, as unchecked: nothing is removed on a guess", async () => {
     const found = await worktreesToOffer(api({ inspectFails: true }).api, session())
 
@@ -155,20 +172,55 @@ describe("removeWorktree", () => {
 })
 
 describe("removeRemaining", () => {
-  test("everything is asked plainly first, and what is clean goes", async () => {
-    const fake = api({ remove: (directory) => (directory === "/wt/b" ? dirty : undefined) })
+  /** Each target is clean on the branch it was made on. */
+  const cleanOn = (directory: string) => ({ ...clean, branch: `molly/${directory.split("/").at(-1)}` })
+
+  test("everything is looked at, then asked plainly, and what is clean goes", async () => {
+    const fake = api({ inspection: cleanOn, remove: (directory) => (directory === "/wt/b" ? dirty : undefined) })
     const progress = await removeRemaining(fake.api, { remaining: targets, dirty: [] }, false)
 
+    expect(fake.calls.inspect).toBe(3)
     expect(fake.calls.remove.map((call) => [call.directory, call.force])).toEqual([["/wt/a", false], ["/wt/b", false], ["/wt/c", false]])
     expect(progress.remaining.map((item) => item.name)).toEqual(["b"])
     expect(progress.dirty.map((item) => item.name)).toEqual(["b"])
   })
 
+  test("a file git ignores that appeared while the dialog was open stops even the first, plain attempt", async () => {
+    const fake = api({ inspection: (directory) => (directory === "/wt/b" ? { ...cleanOn(directory), ignored: [".env"], ignoredCount: 1 } : cleanOn(directory)) })
+    const progress = await removeRemaining(fake.api, { remaining: targets, dirty: [] }, false)
+
+    expect(fake.calls.remove.map((call) => call.directory)).toEqual(["/wt/a", "/wt/c"])
+    expect(progress.kept).toEqual([{ directory: "/wt/b", name: "b", reasons: [{ type: "ignored", names: [".env"], count: 1 }] }])
+    expect(progress.remaining).toEqual([])
+  })
+
+  test("a commit that appeared, a changed branch and a lookup that fails each stop the removal", async () => {
+    const commit = api({ inspection: { ...cleanOn("/wt/a"), unmerged: 1 } })
+    expect((await removeRemaining(commit.api, { remaining: [targets[0]!], dirty: [] }, false)).kept[0]?.reasons).toEqual([{ type: "unmerged", count: 1 }])
+    expect(commit.calls.remove).toEqual([])
+
+    const moved = api({ inspection: { ...cleanOn("/wt/a"), branch: "other" } })
+    expect((await removeRemaining(moved.api, { remaining: [targets[0]!], dirty: [] }, false)).kept[0]?.reasons[0]?.type).toBe("branch")
+    expect(moved.calls.remove).toEqual([])
+
+    const offline = api({ inspectFails: true })
+    expect((await removeRemaining(offline.api, { remaining: [targets[0]!], dirty: [] }, false)).kept[0]?.reasons).toEqual([{ type: "unchecked" }])
+    expect(offline.calls.remove).toEqual([])
+  })
+
+  test("commits git could not count are not none: nothing is removed", async () => {
+    const fake = api({ inspection: { ...cleanOn("/wt/a"), unmerged: null } })
+    const progress = await removeRemaining(fake.api, { remaining: [targets[0]!], dirty: [] }, false)
+
+    expect(fake.calls.remove).toEqual([])
+    expect(progress.kept[0]?.reasons).toEqual([{ type: "unchecked" }])
+  })
+
   test("forcing reaches only the folders refused for uncommitted work, after looking at them again", async () => {
-    const fake = api({ inspection: { ...clean, branch: "molly/b" } })
+    const fake = api({ inspection: cleanOn })
     const progress = await removeRemaining(fake.api, { remaining: [targets[1]!, targets[2]!], dirty: [targets[1]!] }, true)
 
-    expect(fake.calls.inspect).toBe(1)
+    expect(fake.calls.inspect).toBe(2)
     expect(fake.calls.remove.map((call) => [call.directory, call.force])).toEqual([["/wt/b", true], ["/wt/c", false]])
     expect(progress.remaining).toEqual([])
   })
@@ -183,7 +235,7 @@ describe("removeRemaining", () => {
   })
 
   test("a failure on one does not stop the rest, and is reported", async () => {
-    const fake = api({ remove: (directory) => (directory === "/wt/a" ? new Error("disk on fire") : undefined) })
+    const fake = api({ inspection: cleanOn, remove: (directory) => (directory === "/wt/a" ? new Error("disk on fire") : undefined) })
     const progress = await removeRemaining(fake.api, { remaining: targets, dirty: [] }, false)
 
     expect(fake.calls.remove).toHaveLength(3)
