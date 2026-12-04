@@ -1,13 +1,17 @@
 import { useNavigate } from "@solidjs/router"
-import { createMemo } from "solid-js"
+import { Option, Schema } from "effect"
+import { createMemo, createSignal } from "solid-js"
+import { SubsessionLink } from "@opencode/plugin-team/sessions/link"
 import { uuid } from "@opencode/util/uuid"
 import { displayName } from "@opencode/ui/project-avatar"
 import { useGlobal } from "@/runtime/server/runtime"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
+import { usePlatform } from "@/runtime/platform/platform"
 import { useLayout } from "@/shell/state/layout"
 import { useTabs } from "@/shell/tabs/tabs"
 import { createSessionInbox, type InboxEntry } from "@/shell/titlebar/inbox-model"
-import type { QuietMark, QuietNav, QuietNavActions } from "../shell/model"
+import type { QuietChildRow, QuietNav, QuietNavActions, QuietSessionRow } from "../shell/model"
+import { nest, statusOf } from "./subsessions"
 
 const RECENT = 5
 
@@ -16,6 +20,28 @@ const GROUP_SESSIONS = 8
 const waiting = (entry: InboxEntry) => entry.status === "approval" || entry.status === "input"
 
 const title = (entry: InboxEntry) => entry.session.title?.trim() || "Untitled"
+
+const COLLAPSED_KEY = "quiet.subsessions.collapsed"
+
+// The parents whose sub-sessions are folded, kept across reloads. Storage can be missing or throw (private windows,
+// blocked site data), and then the choice only lasts until the window closes.
+const decodeCollapsed = Schema.decodeUnknownOption(Schema.Array(Schema.String))
+
+const loadCollapsed = () => {
+  try {
+    return new Set(Option.getOrElse(decodeCollapsed(JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? "[]")), () => []))
+  } catch {
+    return new Set<string>()
+  }
+}
+
+const saveCollapsed = (keys: ReadonlySet<string>) => {
+  try {
+    localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...keys]))
+  } catch {
+    // Not kept; the fold still works for this window.
+  }
+}
 
 /**
  * Opens a draft in the given project (`server\nworktree`), the last one used, or the first there is. `target` is the
@@ -81,7 +107,23 @@ export function createQuietNav() {
   const tabs = useTabs()
   const layout = useLayout()
 
+  const platform = usePlatform()
+
+  // Every entry is a root session; the sub-sessions are the ones whose marker names a parent. Home lists none of them
+  // (they show under their parent), and a group nests those whose parent it holds.
   const entries = () => inbox.entries()
+
+  const topLevel = createMemo(() => nest(entries()).roots)
+
+  const [collapsed, setCollapsed] = createSignal<ReadonlySet<string>>(loadCollapsed())
+
+  const toggleChildren = (key: string) => {
+    const next = new Set(collapsed())
+
+    if (!next.delete(key)) next.add(key)
+    setCollapsed(next)
+    saveCollapsed(next)
+  }
 
   const currentKey = createMemo(() => {
     const route = layout.route()
@@ -107,7 +149,7 @@ export function createQuietNav() {
   const home = createMemo<QuietNav>(() => ({
     type: "home",
     projects: projects(),
-    recent: entries()
+    recent: topLevel()
       .slice(0, RECENT)
       .map((entry) => ({ key: entry.key, title: title(entry) })),
   }))
@@ -130,15 +172,45 @@ export function createQuietNav() {
 
     return {
       type: "groups",
-      groups: [...byProject.values()].map((group) => ({
-        key: group.key,
-        name: group.name,
-        sessions: group.sessions.slice(0, GROUP_SESSIONS).map((entry) => ({
-          key: entry.key,
-          title: title(entry),
-          mark: (isCurrent(entry) ? "active" : waiting(entry) ? "waiting" : "none") satisfies QuietMark,
-        })),
-      })),
+      groups: [...byProject.values()].map((group) => {
+        const { roots, childrenOf } = nest(group.sessions)
+
+        return {
+          key: group.key,
+          name: group.name,
+          sessions: roots.slice(0, GROUP_SESSIONS).map((entry) => {
+            const children = childrenOf(entry.session.id)
+            const folded = children.length > 0 && collapsed().has(entry.key)
+
+            const rows = children.map((child): QuietChildRow => {
+              const row: QuietChildRow = { key: child.key, title: title(child), status: statusOf(child.status) }
+              const pr = SubsessionLink.read(child.session)?.pr
+
+              if (isCurrent(child)) row.active = true
+
+              if (pr) row.pr = { number: pr.number, url: pr.url }
+
+              return row
+            })
+
+            // A folded parent speaks for its children: a waiting one shows on the parent's own dot.
+            const asking = waiting(entry) || (folded && children.some(waiting))
+
+            const row: QuietSessionRow = {
+              key: entry.key,
+              title: title(entry),
+              mark: isCurrent(entry) ? "active" : asking ? "waiting" : "none",
+            }
+
+            if (rows.length > 0) {
+              row.children = rows
+              row.collapsed = folded
+            }
+
+            return row
+          }),
+        }
+      }),
     }
   })
 
@@ -180,6 +252,8 @@ export function createQuietNav() {
       }
     },
     settings,
+    toggleChildren,
+    openExternal: (url) => platform.openExternal(url),
   })
 
   return { home, groups, actions, newDraft, inbox }

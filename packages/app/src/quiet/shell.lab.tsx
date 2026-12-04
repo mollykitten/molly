@@ -21,7 +21,7 @@ import { useLocal } from "@/providers/models/selection"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useDirectoryPicker } from "@/workspaces/selection/picker"
 import { LocationProvider } from "@/workspaces/location"
-import { homeNav, homeQuickActions, homeStatus, sessionNav } from "./fixture/mockup"
+import { homeNav, homeQuickActions, homeStatus, sessionNav, subsessionsNav } from "./fixture/mockup"
 import { DesignStage, designModel, designProject, designTitle, designTurns } from "./fixture/design"
 import { focusTurns, inspector, sessionProject, sessionTitle, workingTurns } from "./fixture/session"
 import { installMarkdownMedia } from "@/runtime/markdown-media"
@@ -196,6 +196,31 @@ export const Session = {
             inspector: false,
           }}
           nav={sessionNav}
+        >
+          <SessionLab focus={false} />
+        </Frame>
+      </LocationProvider>
+    </DialogLabRuntime>
+  ),
+}
+
+// The session screen with sub-sessions nested in the sidebar. Photographed (quiet-fidelity/shots.mjs), not measured.
+export const Subsessions = {
+  render: () => (
+    <DialogLabRuntime>
+      <LocationProvider directory={LAB_DIRECTORY}>
+        <Frame
+          screen="session"
+          topbar={{
+            type: "session",
+            title: sessionTitle,
+            project: sessionProject,
+            sandbox: true,
+            checks: "pending",
+            mode: "chat",
+            inspector: false,
+          }}
+          nav={subsessionsNav}
         >
           <SessionLab focus={false} />
         </Frame>

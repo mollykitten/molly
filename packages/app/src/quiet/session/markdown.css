@@ -103,6 +103,32 @@
     text-decoration-color: currentColor;
   }
 
+  /* A link to a sub-session (`[name](session:ses_...)`) opens that session in the app: a button that reads as a link.
+     A session the app does not list is plain text. */
+  button[data-session-link] {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--link);
+    font: inherit;
+    text-align: start;
+    text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+
+  button[data-session-link]:hover {
+    color: var(--link-h);
+    text-decoration-color: currentColor;
+  }
+
+  button[data-session-link]:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+
   .markdown-link-favicon {
     display: none;
   }

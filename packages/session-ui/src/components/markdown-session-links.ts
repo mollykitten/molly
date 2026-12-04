@@ -2,7 +2,40 @@ import { parseSessionMention, sessionMentions, type SessionMention } from "@open
 
 export type SessionTitle = (id: string) => string | undefined
 
+// A complete generated id, as `@opencode/util/session-mention` reads one.
+const SESSION_HREF = /^session:(ses_[A-Za-z0-9]{26})$/i
+
+/** Whether a link's address is in the `session:` scheme, well formed or not: the app opens these itself, never a browser. */
+export function isSessionHref(href: string | undefined) {
+  return /^\s*session:/i.test(href ?? "")
+}
+
+/** The session a `[name](session:ses_...)` link names; nothing for a malformed id, an id with more after it, or another scheme. */
+export function parseSessionHref(href: string | undefined) {
+  const id = SESSION_HREF.exec((href ?? "").trim())?.[1]
+
+  // SAFETY: the pattern requires the session prefix and a complete generated suffix (its `i` flag only reaches the scheme).
+  return id && id.startsWith("ses_") ? (id as `ses_${string}`) : undefined
+}
+
 export function markSessionLinks(root: HTMLElement, title: SessionTitle) {
+  // `[name](session:ses_...)`: the sanitizer keeps no `href` on a scheme it does not know and leaves the address in
+  // `data-app-link`. The app turns it into a button that opens that session, or, for an id it does not know, plain text.
+  // The anchor goes in every case: nothing of the `session:` scheme is left for a browser or a link reviewer to take.
+  root.querySelectorAll<HTMLAnchorElement>("a[data-app-link]").forEach((anchor) => {
+    const href = anchor.dataset.appLink
+
+    if (isSessionHref(href)) anchor.replaceWith(sessionLink(parseSessionHref(href), anchor.textContent ?? "", title))
+  })
+
+  // A link kept as text follows the session list: it becomes a button when the session is listed, text when it is gone.
+  root.querySelectorAll<HTMLElement>("[data-session-link]").forEach((element) => {
+    const id = parseSessionHref(`session:${element.dataset.sessionLink}`)
+
+    if (!id || (element.tagName === "BUTTON") === (title(id) !== undefined)) return
+    element.replaceWith(sessionLink(id, element.textContent ?? "", title))
+  })
+
   // Already-rendered references retain their source so renames, discovery and deletion are reactive.
   root.querySelectorAll<HTMLElement>("[data-session-reference]").forEach((element) => {
     const source = element.dataset.sessionReference!
@@ -40,7 +73,7 @@ export function markSessionLinks(root: HTMLElement, title: SessionTitle) {
     // SAFETY: SHOW_TEXT restricts this walk to Text nodes.
     const node = walker.currentNode as Text
 
-    if (node.parentElement?.closest("a, button, code, pre, [data-session-reference]")) continue
+    if (node.parentElement?.closest("a, button, code, pre, [data-session-reference], [data-session-link]")) continue
 
     if (node.data.includes("ses_")) nodes.push(node)
   }
@@ -81,6 +114,30 @@ function sessionReference(mention: SessionMention, source: string, title: string
   button.dataset.sessionReference = source
   button.title = mention.id
   button.textContent = `@${title}`
+
+  return button
+}
+
+function sessionLink(id: `ses_${string}` | undefined, label: string, title: SessionTitle) {
+  const known = id === undefined ? undefined : title(id)
+
+  if (id === undefined) return document.createTextNode(label)
+
+  if (known === undefined) {
+    const text = document.createElement("span")
+    text.dataset.sessionLink = id
+    text.textContent = label
+
+    return text
+  }
+
+  const button = document.createElement("button")
+  button.type = "button"
+  button.className = "markdown-session-link"
+  button.dataset.sessionId = id
+  button.dataset.sessionLink = id
+  button.title = known
+  button.textContent = label.trim() || `@${known}`
 
   return button
 }

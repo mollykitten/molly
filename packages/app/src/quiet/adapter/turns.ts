@@ -20,6 +20,12 @@ export type QuietTurnsInput = {
   tail?: readonly QuietBlock[]
   /** Whether the session is running now. The "waiting for reply" block is the caller's job, so this adds nothing here. */
   working: boolean
+  /**
+   * The notes other sessions leave here: what their line says (`label`), the Open button (`openLabel`), and how to open a
+   * session they name (`open`: nothing for one this window cannot open, so its note has no button). Without it the notes
+   * are not part of the conversation.
+   */
+  sessions?: { label: string; openLabel: string; open: (sessionID: string) => (() => void) | undefined }
   t: (key: QuietTurnKey, params?: Record<string, string | number>) => string
 }
 
@@ -482,6 +488,27 @@ export function userText(message: { readonly text: string; readonly metadata?: u
   return [presentation.displayText.trim(), ...lines].filter(Boolean).join("\n")
 }
 
+/** What the sub-sessions plugin stamps on the notes it writes into a session (`SOURCE` in plugin-team/src/sessions/safety.ts). */
+const SESSION_NOTE_SOURCE = "molly.session"
+
+const NOTE_SESSION = /\bsessionID="(ses_[A-Za-z0-9]{26})"/
+
+/**
+ * The note another session left here (a sub-session finished a turn, a parent wrote to it), as a line for the
+ * conversation: the short description the plugin writes and the session it names. Any other synthetic message, and a note
+ * with no description, is not part of the conversation.
+ */
+export function sessionNote(message: { readonly text: string; readonly description?: string; readonly metadata?: unknown }) {
+  // SAFETY: a record the plugin stored with the message; any other shape reads as having no source.
+  const source = rec(message.metadata as Open)?.source
+
+  const text = message.description?.trim()
+
+  if (source !== SESSION_NOTE_SOURCE || !text) return undefined
+
+  return { text: clip(text.split("\n")[0], 160), sessionID: NOTE_SESSION.exec(message.text)?.[1] }
+}
+
 export function buildQuietTurns(input: QuietTurnsInput): QuietTurn[] {
   const turns: QuietTurn[] = []
 
@@ -495,6 +522,26 @@ export function buildQuietTurns(input: QuietTurnsInput): QuietTurn[] {
       const blocks = assistantBlocks(message, input, message === writing)
 
       if (blocks.length) turns.push({ type: "assistant", id: message.id, blocks })
+    } else if (message.type === "synthetic") {
+      const note = input.sessions ? sessionNote(message) : undefined
+
+      if (note && input.sessions) {
+        const open = note.sessionID ? input.sessions.open(note.sessionID) : undefined
+
+        turns.push({
+          type: "assistant",
+          id: message.id,
+          blocks: [
+            {
+              type: "note",
+              id: message.id,
+              label: input.sessions.label,
+              text: note.text,
+              open: open ? { label: input.sessions.openLabel, onSelect: open } : undefined,
+            },
+          ],
+        })
+      }
     } else if (message.type === "shell") {
       const output = message.output?.output.replace(ANSI, "").trim()
 

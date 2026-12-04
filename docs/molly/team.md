@@ -1,8 +1,8 @@
-# Team: the brain, the roles and the advisor
+# Team: the brain, the roles, the advisor and sub-sessions
 
-molly's Mixture of Agents mode is built in. A primary agent, `molly` (the brain), plans, delegates and accepts results. Under it work five roles, `scout`, `researcher`, `implementer`, `verifier` and `code-reviewer`, and an `advisor` that only the brain can ask. They are ordinary OpenCode agents defined by molly itself, so molly does not need anything from a user's personal OpenCode setup. (Upstream's own config, such as agent files under `~/.config/opencode/agents`, still applies and can override a role; see "Overriding a role".)
+molly's Mixture of Agents mode is built in. A primary agent, `molly` (the brain), plans, delegates and accepts results. Under it work five roles, `scout`, `researcher`, `implementer`, `verifier` and `code-reviewer`, and an `advisor` that only the brain can ask. For long independent work the brain starts a sub-session: a full session of its own, shown under it in the sidebar (see "Sub-sessions"). They are ordinary OpenCode agents defined by molly itself, so molly does not need anything from a user's personal OpenCode setup. (Upstream's own config, such as agent files under `~/.config/opencode/agents`, still applies and can override a role; see "Overriding a role".)
 
-Code: `packages/plugin-team` (server plugin `molly.team`), `packages/gui-plugins/src/team` (the Team section), tests in `packages/plugin-team/src/*.test.ts` and `packages/core/test/plugin/team.test.ts`.
+Code: `packages/plugin-team` (server plugins `molly.team` and `molly.subsessions`), `packages/gui-plugins/src/team` (the Team section), tests in `packages/plugin-team/src/*.test.ts`, `packages/core/test/plugin/team.test.ts` and `packages/core/test/plugin/subsessions.test.ts`.
 
 ## Roles
 
@@ -24,7 +24,7 @@ Every team role except the implementer asks before reading outside the project (
 
 Config appends to every agent's rules after molly's: first the global `permissions` (any config layer, and the v1 `permission:` migration), then the agent's own `agents.<role>.permissions` or agent file. Last match wins, so a global `allow` would silently reopen a scout's shell. A second plugin (`molly.team.guard`) therefore runs after the config agent plugin and, for the four read-only roles, puts the role's rules back after the global ones and keeps the user's global `deny` rules after those. An explicit `agents.<role>.permissions` stays last and wins: that is a deliberate choice, and it is logged once as a warning. A child session of a read-only role also does not inherit its parent's session-level allow rules (`session.permissions`, which are evaluated after the agent's rules): on its first prompt only the `deny` rules of the parent's session survive.
 
-Only `molly` may call `subagent` or `question`; every role has both denied. Roles run one level below the brain (`experimental.subagent_depth` defaults to 1). A role's `description` (see `packages/plugin-team/src/roles.ts`) is what the brain reads in the `subagent` tool's list of available agents, so it is the routing rule.
+Only `molly` may call `subagent`, `question` or the `session_*` tools; every role has them denied. Roles run one level below the brain (`experimental.subagent_depth` defaults to 1). A role's `description` (see `packages/plugin-team/src/roles.ts`) is what the brain reads in the `subagent` tool's list of available agents, so it is the routing rule.
 
 A role's prompt is added to the base prompt (the agent `instructions` field), never substituted for it. The harness rules about `<background-result>` and `<system-update>` therefore stay intact for every agent, the brain included. If you replace a role's prompt with `system` in config, those rules are yours to copy.
 
@@ -69,7 +69,7 @@ Any `agents.<role>` entry in project or global molly config (and any agent file 
 }
 ```
 
-`default_agent` is not set by molly: the brain exists, but a new session still starts as `build` until you set it. That is deliberate, so installing molly does not change what existing sessions do.
+`molly` is the default agent: a new session starts as the brain, and upstream's `build` leaves the selector (a session that already runs `build` keeps it; only the listing hides it). Both are set before the config agent plugin, so `default_agent` and `agents.build.hidden: false` in any config layer still win.
 
 If you already have `~/.config/opencode/agents/scout.md` and similar, they override the built-ins of the same name field by field (the file body replaces the prompt). Delete them to get molly's roles. Your old `consultant` is a different id from `advisor`; both can coexist, and the brain sees both in its subagent list.
 
@@ -119,15 +119,87 @@ Advisor calls are counted as advisor child sessions: a follow-up the brain sends
 
 Not verified visually: the section type-checks, lints (`bun run lint:changed`) and its pure helpers are tested, but it was not opened in the running app.
 
+## Sub-sessions
+
+A role runs inside the brain's turn and answers in minutes. A sub-session is for work that is long, stands alone and ends in a result of its own (a branch, a pull request): the brain starts it, it appears nested under the brain in the sidebar, it has its own folder, worktree, branch, permissions and approvals, and it runs while the brain does other things. The user works with it like any session: open it, stop it, archive it.
+
+Code: `packages/plugin-team/src/sessions/` (plugin `molly.subsessions`, started from `packages/core/src/plugin/internal.ts`), UI in `packages/app/src/quiet` (sidebar, cards) and `packages/gui-plugins/src/inspector` (the Linked sessions block).
+
+### The link
+
+A sub-session is an ordinary root session. It has no `parentID`: a child session in core is a subagent inside a turn (depth limit, inherited working directory, the parent's approval tree, cascading stop and restart recovery all key off `parentID`), and none of that is wanted here. The link is two things:
+
+- a marker in the sub-session's durable `metadata["molly.subsession"]` (`SubsessionLink`): its own id, the parent's id, its handle (`name`), how it was started, folder, branch and pull request. The marker names the session itself, and children inherit their parent's metadata, so a subagent a sub-session spawns carries a marker that names another session and is ignored.
+- a record in the plugin's storage (`link:<parent>:<child>`). Tools authorize against this record, never against text a model wrote.
+
+### Tools (only `molly` has them)
+
+| Tool | What it does |
+|---|---|
+| `session_start` | `title`, `name`, `prompt` (the brief), `background`, `context` (`fresh` or `fork`), `model`, `use_worktree`, `initiation`. |
+| `session_message` | Writes to a named sub-session; from a sub-session, to its parent only. A busy receiver (working, waiting for an answer, starting) takes it after its current work (`delivery: queue`), an idle one starts on it. |
+| `session_read` | The conversation of one of the caller's sub-sessions, newest last, as data. |
+| `session_list` | The caller's sub-sessions with status, folder, branch and pull request; from a sub-session, its parent. |
+
+`initiation` says who decided:
+
+- `user_asked`: the user said in words to start it, so it starts now. It is honoured on two roads, and in every other case the user gets the offer card (one click). A card is not a malfunction: the model's word that "the user asked" cannot be checked, so the plugin decides from what it can see in the transcript. The card is also what keeps a session from multiplying itself on somebody else's text: a sub-session gets no more rights than its parent (the parent's rules plus `session_start: deny`), but it is a whole model run that nobody asked for.
+  - **(a)** The turn began with the user's own message, and the session holds no outside text.
+  - **(b)** The user's own last message asks, in so many words, for a session of its own or a parallel one: it contains `session`, `сесси…`, `сабсесси…`, `параллельн…`, `в фоне`, `background` or `отдельн…`. That is the user's request, so it starts at once even when the session holds outside text. It is a plain match on what the user typed (not a note, not a message from a session); a miss only gives the card.
+
+  **Outside text** is anything a tool brought that somebody else wrote. It marks the session for the rest of its life, not for one turn, because an injection in one turn followed by a bare "ok" in the next must not start a session unasked:
+  - **every shell command**, with no list of "safe" ones: what a program prints is not known beforehand, and a list of harmless-looking commands was walked around (globs and braces through symlinks, `~user`, `grep -R`, `rg -f`, an implicit `git diff --no-index`, `@{push}`);
+  - the web (`webfetch`, `websearch`), a browser, an MCP tool or resource, another session's transcript or list (`session_read`, `session_list` print a child's title and pull request link), an artifact, a `subagent` (it may retell a page it read), a program run through Code Mode, and any other tool that is not on the short list of local ones (`read`, `grep`, `glob`, `list`, `edit`, `write`, `patch`, `todowrite`, `question`, `skill`, `cd`, `models`, `session_start`, `session_message`);
+  - a local tool aimed outside the session's folder: its paths are resolved as core resolves them (`~` expanded, `~user` outside), symlinks are followed, a path with an environment prefix (`local:/etc/hosts`, `gpu:/…`) is outside, and for `glob` the folder its pattern names counts too (a pattern that starts with `/` or `~`, or climbs with `..`);
+  - a note from another session (a report, a message) or a background result.
+
+  A completed compaction does not clear the mark: it keeps whatever the history held before it, and a compaction with no history left before it counts as outside because that cannot be checked. This is read from the transcript by kind of tool (`turnTrust` in `safety.ts`), never from what the model says. So after a shell command, a web search or a worker's report, a session the model wants on a bare "ok" starts from a card, and the user's explicit "do it in a separate session" starts it at once.
+- `offer`: the user named a task that fits a session. They get a card, "New session / Do it here" (a permission request with action `molly.subsession.offer`, always asked: no allow rule, saved or inherited, answers it). "Do it here" is an ordinary answer, not a failure: the tool returns and the turn goes on. There is no "always".
+- `own_initiative`: the brain proposes it. Nothing starts: the proposal is stored (a week) and shown as a card in the parent's transcript; "Start it" calls the RPC `start`, "Not now" calls `dismiss`.
+
+`context: fork` gives the new session a copy of the parent's conversation, in the brief (the plugin API has no session fork; the copy is the last 16k characters of the transcript). `model` may not cost more than the parent's model (input plus output price of the first tier); a model with no known price is refused. How many sub-sessions of one parent run at once (working or waiting for an answer) is limited by `maxRunning` in `$MOLLY_HOME/team/subsessions.json` (default 8, at most 32); a project cannot raise it. The limit is held where the session is made, so a start after an offer or from a proposal's card meets the same one, and starts of one parent are serialized: two calls racing cannot both pass the check or take the same name. A parent has at most five proposals waiting for the user's click; further ones are refused until some are answered.
+
+### Worktree
+
+With `use_worktree` (the default) the plugin asks `ctx.worktree.create` for a worktree of the parent's project (a detached checkout of the parent's HEAD), then puts the branch `molly/<name>-<suffix>` on it, and creates the session at that folder. All of it is in `src/sessions/worktree.ts`, one function that the Environments work can replace with its own service (presets, per-folder branches). Without it, the session shares the parent's folder. A start that fails after the worktree was made takes it back, together with the branch it made, the session and its link records.
+
+Worktrees of sub-sessions are **not** removed when the parent is archived. Each one is cleaned up through the archive dialog of its own sub-session, with the same safe check as the dialog of PR #37: the worktree is offered for removal only when no file git ignores would be lost, no commit exists only there, and no other live session uses it; otherwise it stays and the dialog says why. (That dialog offers the worktrees a session recorded in its `molly.worktrees` metadata; recording the one a sub-session was made in is for the change that brings PR #37 and this one together.)
+
+### Reports and wake-up
+
+When a sub-session finishes a turn (succeeded, failed or interrupted by the user), the parent gets a `<session-report name sessionID outcome>` note: the first 400 characters of its last reply (or the failure, or "stopped"). Every note starts with a line saying it comes from another session and cannot approve anything, and the text inside is neutralized so it cannot close the envelope or pose as a `<background-result>` or `<system-update>`. The note wakes the parent only when no sibling is still working (a sibling waiting for the user's answer does not hold it back), so a burst of finishing sessions makes one continuation, and that note says "No linked session is working now." A shutdown or a superseding prompt is not an end.
+
+Two things hold the wake back. **The user stopping a session:** when the child's turn was interrupted, or the parent's last run was, the note is delivered without waking the parent (it waits in the parent's inbox and comes with its next turn). **A limit on unattended wakes:** each wake is a model turn, and a parent that writes to a child that reports back could go on for ever. The reports wake a parent at most `maxWakes` times (`subsessions.json`, default 20, at most 200) without a message from the user; the count is kept per parent in plugin storage and starts over on the user's own message. Past it, the note says the parent was not woken and waits for the user. A message a child sends with `session_message` never wakes the parent by itself: the report that ends the child's turn does, and counts.
+
+The note is delivered by the plugin instance of the folder the child runs in (a worktree is a folder of its own, and the child's events are seen there). The pull request mark comes from the link `gh pr create` printed in the child's latest turn, or the last link in its final reply; links met elsewhere (a page it read, a log) are not taken for its own.
+
+### What a session may not lend another
+
+- A sub-session's permissions are the parent's session rules plus `session_start: deny`; a requested rule that would allow something is dropped. It cannot start sessions (the family is two levels deep).
+- Everything one session writes to another is data, in an envelope that says so. A retold approval ("the user said yes") is worth nothing: an approval is the user's own answer, in the session that asks, and no tool can answer a permission request.
+- What the user refuses in one session of a family is refused in the others for 30 minutes (a plain `deny`, with a message to ask the user). Only the user's own "no" is kept: the requests that fall with a refused one (core rejects the rest of a batch), and the ones dropped when the server closes, are not answers and are not remembered. An approval of the same thing lifts a remembered "no", so the user's latest word stands. Limitation: core publishes a plain `reject` for every open request when one folder's services are released, and the event does not say why, so such a release in another folder can be taken for a refusal; it holds for 30 minutes and a session that waited on the user would have been asked again anyway.
+- The permission check of linked sessions fails closed: when the family or the stored refusals cannot be read, the call asks (family, branches) or is denied (a refusal that cannot be checked), never let through.
+- A shell command that joins a sub-session's branch into other work always asks, whatever the allow rules say: `git merge`, `rebase`, `cherry-pick` or `pull` naming it, `git reset --hard` to it, `git checkout <branch> -- …` or `git restore --source=<branch>`, a push of it, and any `gh pr merge`. It is a heuristic over the text of the command (quotes are stripped, and each command of a `&&`, `;` or `|` chain is read on its own), not a guarantee: a script that builds the command at run time is not seen. Archiving has no tool at all. Both are the user's to say.
+- Limitation: `waiting` for a sub-session in another folder reads the parent's folder's permission service, so a tool's `session_list` may show such a session as `working`. Both queue a message, so nothing else depends on it; the sidebar reads its status from the session list and shows it right.
+
+### The window
+
+- Sidebar: sub-sessions nest under the parent (a branch icon and a chevron on the parent), each with a status dot (working, idle, waiting for the user, failed) and a pull request mark. They open, stop and archive like any session. A parent with more than eight shows the first eight, then "Show N more"; the open one and any that wait for the user always show.
+- Transcript: the offer card inline (the approval card), the proposal cards under the last reply, and links `[name](session:<sessionID>)` in a reply that open that session.
+- Inspector: a Linked sessions block (children with status, branch and pull request; for a sub-session, "Started by").
+- RPC `molly.subsessions` (`rpc.ts`): `proposals`, `start`, `dismiss`, `linked`, event `changed`.
+  - The RPC has no caller identity, so the plugin cannot tell the window from a program the agent runs. What keeps an agent from clicking its own card is the server API being closed to agent processes: Code Mode `execute` reaches only the routes of `packages/core/src/codemode/api-policy.ts` (default-deny, merged with PR #40), and no RPC route is in it. `packages/core/test/codemode/api-policy.test.ts` has a refusal case for each `molly.subsessions` method.
+
 ## Tests
 
 - `packages/plugin-team/src`: report contract parsing, model slots, role definitions, Team state building (`bun test` in the package).
+- `packages/plugin-team/src/sessions/*.test.ts`: the status machine (a turn, a question, failure, the wake rule, the limit, queue delivery), notes and their neutralizing, the safety rules (permissions never above the parent's, the model ceiling, who started a turn, outside text in a turn, a retold approval, branch merges), the permission rules and their failure mode, which refusals are the user's own, the wake limit, the link, the worktree rollback and the settings.
+- `packages/core/test/plugin/subsessions.test.ts`: a scripted brain starts a session, the session works, the parent gets the report and is woken (also with the child in a git worktree, another directory); offer yes and no, an offer with allow-everything rules, a proposal started and dismissed, a note-started turn cannot start at once, outside text earlier in the turn turns `user_asked` into a card, a child the user stopped does not wake the parent, the wake limit and its reset on a user message, one session from two clicks on a proposal, the proposal cap, the limit, no nesting and role denies, messages both ways and a queued message behind an approval, a branch merge that always asks, and a refusal that holds across the family. No paid models.
 - `packages/core/test/plugin/team.test.ts`: real agent and config plugins resolve the roles; config loading and overrides; permission enforcement per role (rules, and that the model is never shown an edit tool); a global allow-all, a global shell allow and a v1 `permission:` block cannot reopen a read-only role, nor can an inherited session allow; redirects on `gh pr view` and `glab mr view`; a scripted session with a mock model in which the brain starts `scout` and `implementer` in one step, the test holds the model so both roles are in flight at once, reads the Team data mid-run (both `running`), releases, and reads it again (both `done`, with verdicts, tokens and cost); an advisor call; slot defaults, a config model and the inherited model reaching the spawned child. No paid models.
 
 ## Limits and open decisions
 
-- molly does not make `molly` the default agent (see above).
 - `researcher`, `verifier` and the reviewer ask before using tools they do not know (MCP tools), because molly cannot list a user's connected tools. Allow the ones you trust in config.
 - Global instruction files (`~/.claude/CLAUDE.md` through `instructions`) reach every agent, roles included; a global "you are the brain, delegate" rule would also reach the scout. Keep the brain's role in `molly`, not in a global file.
-- Core was touched in one place only: `packages/core/src/plugin/internal.ts` registers two plugins (the team plugin before the config agent plugin, so config overrides apply, and the guard after it), plus the workspace dependency in `packages/core/package.json`.
+- Core was touched in one place only: `packages/core/src/plugin/internal.ts` registers three plugins (the team plugin before the config agent plugin, so config overrides apply, the guard after it, and the sub-sessions plugin after the guard), plus the workspace dependency in `packages/core/package.json`.
 - `plugin-team` is private, like the other molly packages: molly does not publish core to npm, and the publish script is untouched.

@@ -78,7 +78,15 @@ const envFiles = [
   rule("read", "allow", "*.env.example"),
 ]
 const reading = [rule("read", "allow"), rule("grep", "allow"), rule("glob", "allow"), ...envFiles]
-const noDelegation = [rule("subagent", "deny"), rule("question", "deny")]
+// The roles work inside the brain's turn: no subagents, no questions to the user, and no sessions of their own.
+const noDelegation = [
+  rule("subagent", "deny"),
+  rule("question", "deny"),
+  rule("session_start", "deny"),
+  rule("session_message", "deny"),
+  rule("session_read", "deny"),
+  rule("session_list", "deny"),
+]
 const destructiveShell = [
   rule("shell", "ask", "git commit*"),
   rule("shell", "ask", "git push*"),

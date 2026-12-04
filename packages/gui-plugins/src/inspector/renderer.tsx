@@ -3,6 +3,7 @@ import { debounce } from "@solid-primitives/scheduled"
 import { Learn } from "@opencode/plugin-molly-learn/rpc"
 import { Sandbox } from "@opencode/plugin-molly-sandbox/rpc"
 import { Team } from "@opencode/plugin-team/rpc"
+import { Subsessions } from "@opencode/plugin-team/sessions/rpc"
 import { Links } from "@opencode/schema/molly-links"
 import {
   Command,
@@ -23,7 +24,7 @@ import type { RepoRow, SessionChrome, TeamRow } from "./model"
 import { judgeStatus } from "./judge"
 import { learnChrome } from "./learn"
 import { teamRows } from "./team"
-import { QuietReposChip, quietInspectorStyles, quietReposModel } from "./quiet"
+import { QuietReposChip, quietInspectorStyles, quietLinkedSection, quietReposModel } from "./quiet"
 import { quietInspectorModel } from "./quiet/map"
 import { QuietInspector } from "./quiet/view"
 import { HeaderStatus } from "./view"
@@ -56,9 +57,19 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
   const refreshLinks = debounce(() => setLinkChanges((count) => count + 1), REFRESH_MS)
   onCleanup(() => refreshLinks.clear())
 
+  // The sub-sessions plugin reports when a session starts, answers or ends one; the Linked sessions section re-reads.
+  const [linkedChanges, setLinkedChanges] = createSignal(0)
+  const refreshLinked = debounce(() => setLinkedChanges((count) => count + 1), REFRESH_MS)
+  onCleanup(() => refreshLinked.clear())
+
+  // Sessions seen with sub-sessions in this window: one whose children are all gone says so, any other has no section.
+  const hadChildren = new Set<string>()
+
   createKeyed(
     () => ctx.sessions.current()?.server,
     (server) => {
+      const stopLinked = server.client.rpc(Subsessions.Definition).events.on("changed", () => refreshLinked())
+
       const stopTeam = server.client.rpc(Team.Definition).events.on("changed", (event) => {
         if (event.data.sessionID === ctx.sessions.current()?.id) refresh()
       })
@@ -68,6 +79,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
       const stopLinks = server.client.rpc(Links.Definition).events.on("changed", () => refreshLinks())
 
       onCleanup(() => {
+        stopLinked()
         stopTeam()
         stopLearn()
         stopLinks()
@@ -130,6 +142,35 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     })
   }
 
+  /** The sessions linked to a session, from the sub-sessions plugin; nothing while loading, when it fails, or when the plugin is off. */
+  const useLinked = (session: () => MountedSession) => {
+    const state = createLatest(
+      () => ({ server: session().server, directory: session().directory, sessionID: session().id, changes: linkedChanges() }),
+      (key, signal) =>
+        key.server.client
+          .rpc(Subsessions.Definition)
+          .linked({ sessionID: key.sessionID }, { location: { directory: key.directory }, signal })
+          .then((value) => ({ sessionID: key.sessionID, value })),
+    )
+
+    return createMemo(() => {
+      const latest = state.latest
+
+      if (!latest || state.error || latest.sessionID !== session().id) return undefined
+
+      const mark = `${session().server.id}\n${latest.sessionID}`
+
+      if (latest.value.children.length > 0) hadChildren.add(mark)
+
+      return quietLinkedSection({
+        t: ctx.t,
+        family: latest.value,
+        hadChildren: hadChildren.has(mark),
+        onOpen: (id) => ctx.tabs.open({ server: session().server.id, id }, { focus: true }),
+      })
+    })
+  }
+
   ctx.add(Style, styles)
   ctx.add(Style, quietInspectorStyles)
 
@@ -169,6 +210,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     const team = useTeam(() => props.session)
     const learn = useLearn(() => props.session)
     const repos = useRepos(() => props.session)
+    const linked = useLinked(() => props.session)
 
     // A refusal (a locked skill, a candidate that changed) leaves the card where it is; the server already says why.
     const decide = (request: ApprovalRequest, decision: ApprovalDecision) => {
@@ -208,6 +250,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
           onTeamDetails,
           onDecide: decide,
           onUndo: undo,
+          linked: mock() ? undefined : linked(),
         })}
       />
     )

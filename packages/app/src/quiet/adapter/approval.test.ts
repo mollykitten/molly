@@ -172,3 +172,75 @@ describe("waitingAction (the board's Waiting card)", () => {
     expect(calls).toEqual(["once"])
   })
 })
+
+describe("the offer of a session of its own", () => {
+  type Offer = Partial<{ worktree: boolean; context: "fresh" | "fork"; model: string | null }>
+
+  const offer = (subsession: Offer = {}) =>
+    request({
+      action: "molly.subsession.offer",
+      resources: ["fix-tunnel"],
+      metadata: {
+        subsession: {
+          type: "offer",
+          title: "Fix the tunnel race",
+          name: "fix-tunnel",
+          prompt: "Wait for the old core to close.",
+          worktree: true,
+          context: "fresh",
+          model: null,
+          ...subsession,
+        },
+      },
+    })
+
+  test("New session starts it, Do it here is a normal rejection, and there is no Always", () => {
+    const calls: string[] = []
+    const model = quietApproval({ request: offer(), t, decide: (response) => calls.push(response) })
+
+    expect(model.title).toBe("quiet.subsessions.offer.title")
+    expect(model.command).toBe("Fix the tunnel race")
+    expect(model.primary.label).toBe("quiet.subsessions.offer.start")
+    expect(model.deny?.label).toBe("quiet.subsessions.offer.here")
+    expect(model.secondary).toBeUndefined()
+    expect(model.risky).toBeUndefined()
+
+    model.primary.onSelect?.()
+    model.deny?.onSelect?.()
+    expect(calls).toEqual(["once", "reject"])
+  })
+
+  test("the hint says whether it gets a worktree, and adds the fork", () => {
+    const hint = (subsession: Offer) =>
+      quietApproval({ request: offer(subsession), t, decide() {} }).hint
+
+    expect(hint({ worktree: true })).toBe("quiet.subsessions.offer.worktree")
+    expect(hint({ worktree: false })).toBe("quiet.subsessions.offer.shared")
+    expect(hint({ worktree: false, context: "fork" })).toBe("quiet.subsessions.offer.shared quiet.subsessions.offer.fork")
+    expect(hint({ worktree: true, context: "fork" })).toBe("quiet.subsessions.offer.worktree quiet.subsessions.offer.fork")
+  })
+
+  test("the model the brain named shows at the right of the header", () => {
+    expect(quietApproval({ request: offer({ model: "anthropic/sonnet" }), t, decide() {} }).meta).toBe("anthropic/sonnet")
+    expect(quietApproval({ request: offer(), t, decide() {} }).meta).toBeUndefined()
+  })
+
+  test("the board's waiting card has New session as its primary action", () => {
+    const calls: string[] = []
+    const action = waitingAction({ request: offer(), t, decide: (response) => calls.push(response) })
+
+    expect(action?.label).toBe("quiet.subsessions.offer.start")
+    action?.onSelect()
+    expect(calls).toEqual(["once"])
+  })
+
+  test("the subject of the offer is its title, not its handle", () => {
+    expect(permissionSubject(offer())).toBe("Fix the tunnel race")
+  })
+
+  test("a request that cannot be read as an offer is an ordinary permission", () => {
+    const model = quietApproval({ request: request({ action: "molly.subsession.offer", metadata: { subsession: 1 } }), t, decide() {} })
+
+    expect(model.title).toBe("ui.approval.kind.permission")
+  })
+})

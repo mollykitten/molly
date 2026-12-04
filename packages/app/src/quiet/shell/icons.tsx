@@ -64,6 +64,20 @@ export const ChevronDownIcon = (props: Props) => svg(props, 2, <path d="M6 9l6 6
 
 export const ChevronRightIcon = (props: Props) => svg(props, 2, <path d="M9 6l6 6-6 6" />)
 
+/** Two commits and a branch off the first: the sign of the sub-sessions a session started. */
+export const BranchIcon = (props: Props) =>
+  svg(
+    props,
+    1.8,
+    <>
+      <circle cx="6" cy="5.5" r="2.5" />
+      <circle cx="6" cy="18.5" r="2.5" />
+      <circle cx="18" cy="9.5" r="2.5" />
+      <path d="M6 8v8" />
+      <path d="M18 12c0 3.8-2.8 5.6-7 5.9l-2.5.1" />
+    </>,
+  )
+
 export const InspectorIcon = (props: Props) =>
   svg(
     props,

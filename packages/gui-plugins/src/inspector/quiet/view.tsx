@@ -1,5 +1,5 @@
 import { For, Show, type Component, type JSX } from "solid-js"
-import type { QuietInspectorModel } from "./model"
+import type { QuietInspectorModel, QuietLinkedRow } from "./model"
 import { QuietRepoRow } from "./repos"
 
 // The stroke icons of the mockups (24 grid). Local copies: this view lives in a plugin and cannot import the app's.
@@ -58,6 +58,39 @@ const stateIcon = (state: keyof typeof STATE_ICON) => {
   const Icon = STATE_ICON[state]
 
   return <Icon size={14} />
+}
+
+/** A linked session: the state as a dot and in words, its name and title, and under them its branch and pull request. The whole row opens it. */
+function LinkedRow(props: { row: QuietLinkedRow }) {
+  const r = () => props.row
+
+  return (
+    <button type="button" class="q-linked" disabled={!r().onOpen} onClick={() => r().onOpen?.()}>
+      <span class="q-linked-line">
+        <span class="q-linked-name q-ellipsis">
+          <span class="q-linked-dot" data-status={r().status} aria-hidden="true" />
+          {r().name}
+          <Show when={r().title && r().title !== r().name}>
+            {" "}
+            <span class="q-muted">· {r().title}</span>
+          </Show>
+        </span>
+        <span class="q-linked-status" data-status={r().status}>
+          {r().label}
+        </span>
+      </span>
+      <Show when={r().branch || r().pr}>
+        <span class="q-linked-meta q-mono q-muted">
+          <Show when={r().branch}>
+            <span class="q-ellipsis">{r().branch}</span>
+          </Show>
+          <Show when={r().pr}>
+            <span class="q-linked-pr">{r().pr}</span>
+          </Show>
+        </span>
+      </Show>
+    </button>
+  )
 }
 
 const link = (action: { label: string; onSelect?: () => void }) => (
@@ -200,6 +233,38 @@ export function QuietInspector(props: { model: QuietInspectorModel; label: strin
                 </div>
               )}
             </For>
+          </section>
+        )}
+      </Show>
+
+      <Show when={m().linked}>
+        {(linked) => (
+          <section class="q-section" data-quiet="linked">
+            <div class="q-section-head">
+              <h2>{linked().title}</h2>
+              <Show when={linked().items.length > 0}>
+                <span class="q-mono q-muted">{linked().items.length}</span>
+              </Show>
+            </div>
+            <Show when={linked().parent}>
+              {(parent) => (
+                <div class="q-linked-parent">
+                  <span class="q-muted">{parent().label}</span>
+                  <button
+                    type="button"
+                    class="q-linked-parent-open q-ellipsis"
+                    disabled={!parent().row.onOpen}
+                    onClick={() => parent().row.onOpen?.()}
+                  >
+                    {parent().row.title}
+                  </button>
+                </div>
+              )}
+            </Show>
+            <For each={linked().items}>{(row) => <LinkedRow row={row} />}</For>
+            <Show when={linked().empty}>
+              <span class="q-muted">{linked().empty}</span>
+            </Show>
           </section>
         )}
       </Show>

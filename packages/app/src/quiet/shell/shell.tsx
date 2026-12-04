@@ -1,9 +1,13 @@
+import { Key } from "@solid-primitives/keyed"
 import { createMediaQuery } from "@solid-primitives/media"
 import { createEffect, createSignal, For, Match, on, Show, Switch, type JSX } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import {
+  BranchIcon,
   CalendarIcon,
   ChatIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
   CircleCheckIcon,
   CircleIcon,
   GearIcon,
@@ -20,11 +24,13 @@ import {
   type QuietNavActions,
   type QuietRailKey,
   type QuietScreen,
+  type QuietSessionRow,
   type QuietSettingsPage,
   type QuietTopbarModel,
 } from "./model"
 import "./tokens.css"
 import "./shell.css"
+import "./subsessions.css"
 
 /** The key each rail button is tagged with for the fidelity suite. */
 const RAIL_KEYS = { new: "railNew", sessions: undefined, memory: "railMemory", inbox: "railInbox", automations: "railAutomations" } as const
@@ -101,6 +107,8 @@ export function QuietShell(props: {
       openProject: (key) => (setNavOpen(false), base.openProject(key)),
       rail: (key) => base.rail(key),
       settings: (key) => (setNavOpen(false), base.settings(key)),
+      toggleChildren: base.toggleChildren,
+      openExternal: base.openExternal,
     }
   }
 
@@ -401,24 +409,17 @@ function QuietNavigation(props: { nav: QuietNav; actions: QuietNavActions; scree
               {(group) => (
                 <div class="q-nav-group">
                   <div class="q-nav-label">{group.name}</div>
-                  <For each={group.sessions}>
+                  {/* Keyed by session, so a fold or a status change updates a row instead of remounting it (and its focus). */}
+                  <Key each={group.sessions} by={(session) => session.key}>
                     {(session) => (
-                      <a
-                        href="#"
-                        class="q-nav-row q-nav-row--session"
-                        classList={{ "q-nav-row--active": session.mark === "active" }}
-                        aria-current={session.mark === "active" ? "page" : undefined}
-                        data-quiet={session.mark === "active" ? "activeSession" : undefined}
-                        onClick={(event) => {
-                          event.preventDefault()
-                          props.actions.openSession(session.key)
-                        }}
+                      <Show
+                        when={session().children?.length ? session().children : undefined}
+                        fallback={<SessionRow session={session()} actions={props.actions} />}
                       >
-                        <span class="q-dot" data-mark={session.mark} aria-hidden="true" />
-                        <span class="q-ellipsis">{session.title}</span>
-                      </a>
+                        {(rows) => <SessionBranch session={session()} rows={rows()} actions={props.actions} />}
+                      </Show>
                     )}
-                  </For>
+                  </Key>
                 </div>
               )}
             </For>
@@ -497,6 +498,114 @@ function QuietNavigation(props: { nav: QuietNav; actions: QuietNavActions; scree
         )}
       </Match>
     </Switch>
+  )
+}
+
+function SessionRow(props: { session: QuietSessionRow; actions: QuietNavActions; parent?: boolean }) {
+  return (
+    <a
+      href="#"
+      class="q-nav-row q-nav-row--session"
+      classList={{ "q-nav-row--active": props.session.mark === "active", "q-nav-row--parent": props.parent }}
+      aria-current={props.session.mark === "active" ? "page" : undefined}
+      data-quiet={props.session.mark === "active" ? "activeSession" : undefined}
+      onClick={(event) => {
+        event.preventDefault()
+        props.actions.openSession(props.session.key)
+      }}
+    >
+      <span class="q-dot" data-mark={props.session.mark} aria-hidden="true" />
+      <span class="q-ellipsis">{props.session.title}</span>
+    </a>
+  )
+}
+
+/** How many sub-sessions a parent shows before the rest go behind "Show N more". */
+const SUB_VISIBLE = 8
+
+/** A session with the sub-sessions it started nested under it, which its chevron folds. */
+function SessionBranch(props: { session: QuietSessionRow; rows: NonNullable<QuietSessionRow["children"]>; actions: QuietNavActions }) {
+  const language = useLanguage()
+  const folded = () => !!props.session.collapsed
+  // The parent's own dot is one slot and shows the open session first, so a folded row also tints its count.
+  const asking = () => props.rows.some((row) => row.status === "waiting")
+  // A long list shows its first rows; one that is open or waits for the user always shows, so nothing that needs them hides.
+  const [expanded, setExpanded] = createSignal(false)
+  const shown = () =>
+    expanded() || props.rows.length <= SUB_VISIBLE
+      ? props.rows
+      : props.rows.filter((row, index) => index < SUB_VISIBLE || row.active || row.status === "waiting")
+  const hidden = () => props.rows.length - shown().length
+
+  return (
+    <div class="q-sub">
+      <div class="q-sub-head">
+        <SessionRow session={props.session} actions={props.actions} parent />
+        <div class="q-sub-controls">
+          <span class="q-sub-branch" role="img" aria-label={language.t("quiet.subsessions.branch")}>
+            <BranchIcon size={14} />
+          </span>
+          <Show when={folded()}>
+            <span
+              class="q-sub-count"
+              role="img"
+              aria-label={language.plural("quiet.subsessions.count", props.rows.length)}
+              data-waiting={asking() ? "" : undefined}
+            >
+              {props.rows.length}
+            </span>
+          </Show>
+          <button
+            type="button"
+            class="q-sub-toggle"
+            aria-expanded={!folded()}
+            aria-label={language.t(folded() ? "quiet.subsessions.expand" : "quiet.subsessions.collapse")}
+            onClick={() => props.actions.toggleChildren?.(props.session.key)}
+          >
+            {folded() ? <ChevronRightIcon size={14} /> : <ChevronDownIcon size={14} />}
+          </button>
+        </div>
+      </div>
+      <Show when={!folded()}>
+        <div class="q-sub-list" role="group" aria-label={language.t("quiet.subsessions.list", { title: props.session.title })}>
+          <Key each={shown()} by={(row) => row.key}>
+            {(row) => (
+              <div class="q-sub-item" classList={{ "q-sub-item--active": row().active }}>
+                <a
+                  href="#"
+                  class="q-sub-row"
+                  aria-current={row().active ? "page" : undefined}
+                  onClick={(event) => {
+                    event.preventDefault()
+                    props.actions.openSession(row().key)
+                  }}
+                >
+                  <span class="q-sub-dot" data-status={row().status} role="img" aria-label={language.t(`quiet.subsessions.status.${row().status}`)} />
+                  <span class="q-ellipsis">{row().title}</span>
+                </a>
+                <Show when={row().pr}>
+                  {(pr) => (
+                    <button
+                      type="button"
+                      class="q-sub-pr"
+                      aria-label={language.t("quiet.subsessions.pr", { number: pr().number })}
+                      onClick={() => props.actions.openExternal?.(pr().url)}
+                    >
+                      #{pr().number}
+                    </button>
+                  )}
+                </Show>
+              </div>
+            )}
+          </Key>
+          <Show when={hidden() > 0 || (expanded() && props.rows.length > SUB_VISIBLE)}>
+            <button type="button" class="q-sub-more" onClick={() => setExpanded(!expanded())}>
+              {expanded() ? language.t("quiet.subsessions.less") : language.t("quiet.subsessions.more", { count: hidden() })}
+            </button>
+          </Show>
+        </div>
+      </Show>
+    </div>
   )
 }
 
