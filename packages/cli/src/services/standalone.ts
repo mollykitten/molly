@@ -19,13 +19,15 @@ function command(password: string, options: Options) {
   if (!executable) throw new Error("Failed to resolve standalone server command")
   return ChildProcess.make(executable, [...args, "--stdio", "--port", "0"], {
     cwd: startupDirectory,
-    // Explicit entry wins over anything inherited, so a user-exported
-    // OPENCODE_PASSWORD cannot shadow the child's lease credential.
-    env: { OPENCODE_PASSWORD: password },
+    // molly: the lease credential travels as the first line of the pipe, not in the environment: a process of the same
+    // user can read another process's environment (`KERN_PROCARGS2`), including from a sandbox, and the server's API is
+    // behind this secret. A user-exported OPENCODE_PASSWORD is removed so it cannot shadow it either.
+    env: { OPENCODE_PASSWORD: undefined, OPENCODE_SERVER_PASSWORD: undefined } as unknown as Record<string, string>,
     extendEnv: true,
     // The server treats EOF on this pipe as the end of its ownership lease.
-    // The OS closes it even when the TUI is killed before Effect finalizers run.
-    stdin: "pipe",
+    // The OS closes it even when the TUI is killed before Effect finalizers run. The stream never ends, so the pipe
+    // stays open after the credential line.
+    stdin: { stream: Stream.concat(Stream.succeed(new TextEncoder().encode(`${password}\n`)), Stream.never), endOnDone: true },
     stderr: process.env.OPENCODE_PRINT_LOGS === "1" ? "inherit" : "ignore",
     killSignal: "SIGTERM",
     forceKillAfter: "3 seconds",

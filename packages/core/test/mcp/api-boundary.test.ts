@@ -37,7 +37,7 @@ beforeAll(async () => {
   dev = await listen("127.0.0.1")
   const state = path.join(home, ".local", "state", "opencode")
   mkdirSync(state, { recursive: true })
-  writeFileSync(path.join(state, "service.json"), JSON.stringify({ url: `http://127.0.0.1:${api.port}`, password: SECRET }))
+  writeFileSync(path.join(state, "service.json"), JSON.stringify({ url: `http://127.0.0.1:${api.port}`, pid: process.pid, password: SECRET }))
   for (const name of ["XDG_STATE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "MOLLY_HOME", "OPENCODE_DIR_NAME", "OPENCODE_PASSWORD", "OPENCODE_SERVER_PASSWORD"])
     saved[name] = process.env[name]
   // The server process: its own credential is in its environment here, to show that no child inherits it.

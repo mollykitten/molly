@@ -11,8 +11,20 @@ import { denyPortLines, quote } from "./profile.js"
  * connecting to the server's port at all. Neither depends on the shell regexes in `extensions-store.ts` and `links.ts`.
  */
 
-/** Variables that carry the server's credential. They are never passed on to a child process. */
-export const BOUNDARY_ENV = ["OPENCODE_PASSWORD", "OPENCODE_SERVER_PASSWORD", "OPENCODE_SERVER_USERNAME"] as const
+/** Variables that carry the server's credential or address. They are never passed on to a child process. */
+export const BOUNDARY_ENV = [
+  "OPENCODE_PASSWORD",
+  "OPENCODE_SERVER_PASSWORD",
+  "OPENCODE_SERVER_USERNAME",
+  // The address of a server is as much a pointer to the API as the credential is the key to it. Nothing sets these in
+  // molly today; they are here so that a launcher or a future setting cannot hand one to an agent's process.
+  "OPENCODE_SERVER_URL",
+  "OPENCODE_SERVER_HOST",
+  "OPENCODE_SERVER_PORT",
+  "OPENCODE_URL",
+  "OPENCODE_HOST",
+  "OPENCODE_PORT",
+] as const
 
 /** `env` without the server's credential. The input is not changed. */
 export function scrubBoundaryEnv(env: Readonly<Record<string, string | undefined>>): Record<string, string | undefined> {
@@ -35,19 +47,25 @@ export function boundaryUnset(): Record<string, undefined> {
  */
 export const SERVER_PORTS_KEY: symbol = Symbol.for("molly.boundary.serverPorts")
 
-/** The ports molly's managed service binds by default: the release/dev channel, the `local` channel and the isolated app. */
-export const DEFAULT_SERVER_PORTS = [0xc0de, 0xc0df, 0x0c0c] as const
-
 export function publishedPorts(): number[] {
   const value = (globalThis as Record<symbol, unknown>)[SERVER_PORTS_KEY]
   return value instanceof Set ? [...value].filter((port): port is number => Number.isInteger(port)) : []
 }
 
+/** The port of a registration, only while the process that wrote it is alive: a stale file does not close a port. */
 const registrationPort = (text: string): number | undefined => {
   try {
-    const url = (JSON.parse(text) as { url?: unknown }).url
-    const port = typeof url === "string" ? Number(URL.parse(url)?.port) : NaN
-    return Number.isInteger(port) && port > 0 && port < 65536 ? port : undefined
+    const info = JSON.parse(text) as { url?: unknown; pid?: unknown }
+    const port = typeof info.url === "string" ? Number(URL.parse(info.url)?.port) : NaN
+    if (!Number.isInteger(port) || port <= 0 || port >= 65536) return undefined
+    if (typeof info.pid !== "number" || !Number.isInteger(info.pid) || info.pid <= 0) return undefined
+    try {
+      process.kill(info.pid, 0)
+    } catch (error) {
+      // EPERM: the process exists and belongs to someone else, which still counts as alive.
+      if ((error as NodeJS.ErrnoException).code !== "EPERM") return undefined
+    }
+    return port
   } catch {
     return undefined
   }
@@ -67,11 +85,11 @@ function stateDirs({ env, home }: Pick<PathEnv, "env" | "home">): string[] {
 }
 
 /**
- * Every port the sandbox must keep agent processes away from: the ones this server published, the ones in registration
- * files of any server of this user (another channel's service answers to the same trust gates), and the default ports.
+ * Every port the sandbox must keep agent processes away from: the ones this server published, and the ones in the
+ * registration files of live servers of this user (another channel's service answers to the same trust gates).
  */
 export function serverPorts(input: Pick<PathEnv, "env" | "home">): number[] {
-  const ports = new Set<number>([...DEFAULT_SERVER_PORTS, ...publishedPorts()])
+  const ports = new Set<number>(publishedPorts())
   for (const dir of stateDirs(input)) {
     let names: string[] = []
     try {
@@ -177,4 +195,13 @@ export function wrapCommand(
 ): Wrapped {
   if ((input.platform ?? process.platform) !== "darwin") return { command, args, wrapped: false }
   return { command: "/usr/bin/sandbox-exec", args: ["-p", boundaryProfile(input), command, ...args], wrapped: true }
+}
+
+/**
+ * Whether `port` is one the boundary closes. Used by code that runs in the server's own process, such as Code Mode's
+ * `fetch` and the `webfetch` tool, where a Seatbelt rule cannot apply: any host on that port is refused, the same as the
+ * profile does.
+ */
+export function isServerPort(port: number, input: Pick<PathEnv, "env" | "home">): boolean {
+  return serverPorts(input).includes(port)
 }

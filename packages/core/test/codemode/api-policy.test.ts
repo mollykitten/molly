@@ -3,7 +3,9 @@ import { CodeModeApiPolicy } from "@opencode/core/codemode/api-policy"
 
 const SELF = "ses_self"
 const OTHER = "ses_other"
-const check = (method: string, target: string) => CodeModeApiPolicy.authorize({ method, target, sessionID: SELF })
+const DIRECTORY = "/work/project"
+const check = (method: string, target: string, extra: { requestDirectory?: string; body?: unknown } = {}) =>
+  CodeModeApiPolicy.authorize({ method, target, sessionID: SELF, directory: DIRECTORY, ...extra })
 
 describe("Code Mode API policy", () => {
   test.each([
@@ -46,6 +48,20 @@ describe("Code Mode API policy", () => {
     ["GET", "/api/credential"],
     ["POST", "/api/integration/x/connect/command"],
     ["GET", "/api/debug/heap"],
+    // The session list, other sessions' content, blobs, a new session and `generate` are out.
+    ["GET", "/api/session"],
+    ["GET", "/api/session/active"],
+    ["GET", `/api/session/${OTHER}`],
+    ["GET", `/api/session/${OTHER}/message`],
+    ["GET", `/api/session/${OTHER}/message/msg_1`],
+    ["GET", `/api/session/${OTHER}/context`],
+    ["GET", `/api/session/${OTHER}/diff`],
+    ["GET", "/api/experimental/blob/blob_1"],
+    ["GET", "/api/form"],
+    ["GET", "/api/permission/request"],
+    ["POST", "/api/session"],
+    ["POST", "/api/experimental/generate/text"],
+    ["POST", `/api/experimental/session/${OTHER}/wait`],
     // Another session is never changed.
     ["POST", `/api/session/${OTHER}/prompt`],
     ["POST", `/api/session/${OTHER}/interrupt`],
@@ -90,11 +106,9 @@ describe("Code Mode API policy", () => {
   test("what the opencode skill documents as reads and calling-session actions is allowed", () => {
     const allowed: [string, string][] = [
       ["GET", "/api/info"],
-      ["get", "/api/session"],
-      ["GET", "/api/session?limit=5"],
-      ["GET", `/api/session/${OTHER}`],
-      ["GET", `/api/session/${OTHER}/message?limit=10`],
-      ["GET", `/api/session/${OTHER}/message/msg_1`],
+      ["GET", `/api/session/${SELF}`],
+      ["GET", `/api/session/${SELF}/message?limit=10`],
+      ["GET", `/api/session/${SELF}/message/msg_1`],
       ["GET", `/api/session/${SELF}/context`],
       ["GET", `/api/session/${SELF}/diff`],
       ["GET", "/api/model"],
@@ -104,25 +118,21 @@ describe("Code Mode API policy", () => {
       ["GET", "/api/vcs/status"],
       ["GET", "/api/location"],
       ["GET", "/api/project/proj_1"],
-      ["GET", "/api/experimental/blob/blob_1"],
-      ["POST", "/api/session"],
-      ["POST", `/api/session/${SELF}/prompt`],
+      ["POST", `/api/session/${SELF}/fork`],
       ["POST", `/api/session/${SELF}/interrupt`],
       ["POST", `/api/session/${SELF}/compact`],
-      ["POST", `/api/session/${SELF}/fork`],
-      ["POST", `/api/experimental/session/${OTHER}/wait`],
-      ["POST", "/api/experimental/generate/text"],
+      ["POST", `/api/experimental/session/${SELF}/wait`],
     ]
     for (const [method, target] of allowed) expect(check(method, target).allowed, `${method} ${target}`).toBe(true)
   })
 
   test("the path that is sent is the normalized one, with the query kept and a trailing slash dropped", () => {
-    expect(check("GET", "/api/session/")).toEqual({ allowed: true, path: "/api/session" })
-    expect(check("GET", "/api/session?limit=5&location[directory]=%2Ftmp%2Fp")).toMatchObject({
+    expect(check("GET", `/api/session/${SELF}/`)).toEqual({ allowed: true, path: `/api/session/${SELF}` })
+    expect(check("GET", `/api/session/${SELF}/message?limit=5&location[directory]=%2Fwork%2Fproject`)).toMatchObject({
       allowed: true,
-      path: "/api/session?limit=5&location[directory]=%2Ftmp%2Fp",
+      path: `/api/session/${SELF}/message?limit=5&location[directory]=%2Fwork%2Fproject`,
     })
-    expect(check("GET", `/api/session/${encodeURIComponent("ses~1")}`)).toMatchObject({ allowed: true })
+    expect(CodeModeApiPolicy.authorize({ method: "GET", target: `/api/session/${encodeURIComponent("ses~1")}`, sessionID: "ses~1" })).toMatchObject({ allowed: true })
   })
 
   test("a query cannot turn a refused route into an allowed one, and a fragment is dropped", () => {
@@ -133,5 +143,72 @@ describe("Code Mode API policy", () => {
 
   test("only the headers named in the policy may be set", () => {
     expect([...CodeModeApiPolicy.ALLOWED_HEADERS].sort()).toEqual(["accept", "content-type", "x-opencode-directory"])
+  })
+
+  describe("prompt", () => {
+    const prompt = (body: unknown) => check("POST", `/api/session/${SELF}/prompt`, { body: typeof body === "string" ? body : JSON.stringify(body) })
+
+    test("plain text and a data: attachment are allowed", () => {
+      expect(prompt({ text: "hi" }).allowed).toBe(true)
+      expect(prompt({ text: "hi", resume: false, metadata: { a: 1 }, delivery: "steer" }).allowed).toBe(true)
+      expect(prompt({ text: "see", files: [{ uri: "data:text/plain;base64,aGk=", name: "x.txt" }] }).allowed).toBe(true)
+    })
+
+    test.each([
+      ["a file: URL, which the server would read with its own rights", { text: "x", files: [{ uri: "file:///Users/u/.local/state/molly/service.json" }] }],
+      ["a directory listing", { text: "x", files: [{ uri: "file:///Users/u/.ssh" }] }],
+      ["a media: ref", { text: "x", files: [{ uri: "media:abc" }] }],
+      ["a data: URL among file: URLs", { text: "x", files: [{ uri: "data:text/plain,hi" }, { uri: "file:///etc/passwd" }] }],
+      ["a file without a URI", { text: "x", files: [{ name: "x" }] }],
+      ["a URI that only starts like data", { text: "x", files: [{ uri: " file:///etc/passwd" }] }],
+      ["files that are not a list", { text: "x", files: "file:///etc/passwd" }],
+      ["agents", { text: "x", agents: [{ name: "build" }] }],
+      ["skills", { text: "x", skills: [{ id: "any" }] }],
+      ["an unknown key", { text: "x", model: { providerID: "a", id: "b" } }],
+    ])("%s is refused", (_name, body) => {
+      expect(prompt(body).allowed).toBe(false)
+    })
+
+    test("a missing, non-JSON or non-object body is refused", () => {
+      expect(check("POST", `/api/session/${SELF}/prompt`).allowed).toBe(false)
+      expect(prompt("not json").allowed).toBe(false)
+      expect(prompt("[1]").allowed).toBe(false)
+      expect(prompt("null").allowed).toBe(false)
+      expect(check("POST", `/api/session/${SELF}/prompt`, { body: new Uint8Array([123, 125]) }).allowed).toBe(false)
+    })
+  })
+
+  describe("directory", () => {
+    test.each([
+      "/work/project",
+      "/work/project/",
+      "/work/project/packages/app",
+      "/work/project/./src",
+    ])("the session's own folder %s may be named", (directory) => {
+      expect(check("GET", `/api/vcs/diff?location[directory]=${encodeURIComponent(directory)}`).allowed).toBe(true)
+      expect(check("GET", "/api/vcs/diff", { requestDirectory: directory }).allowed).toBe(true)
+    })
+
+    test.each([
+      "/work/other",
+      "/work/project-evil",
+      "/work",
+      "/",
+      "/work/project/../other",
+      "/work/project/../../etc",
+      "relative/path",
+      "",
+    ])("another folder %s may not, in the query or in the header", (directory) => {
+      expect(check("GET", `/api/vcs/diff?location[directory]=${encodeURIComponent(directory)}`).allowed, `query ${directory}`).toBe(false)
+      expect(check("GET", "/api/vcs/diff", { requestDirectory: directory }).allowed, `header ${directory}`).toBe(false)
+    })
+
+    test("a second value, another location key, or a folder when the session's own is unknown are refused", () => {
+      expect(check("GET", "/api/vcs/diff?location[directory]=/work/project&location[directory]=/etc").allowed).toBe(false)
+      expect(check("GET", "/api/vcs/diff?location[workspaceID]=wrk_1").allowed).toBe(false)
+      expect(check("GET", "/api/vcs/diff?location=%7B%7D").allowed).toBe(false)
+      expect(CodeModeApiPolicy.authorize({ method: "GET", target: "/api/vcs/diff?location[directory]=/work/project", sessionID: SELF }).allowed).toBe(false)
+      expect(CodeModeApiPolicy.authorize({ method: "GET", target: "/api/vcs/diff", sessionID: SELF }).allowed).toBe(true)
+    })
   })
 })

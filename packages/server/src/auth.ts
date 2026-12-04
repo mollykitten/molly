@@ -13,6 +13,21 @@ export type Info = {
   readonly username: string
 }
 
+/**
+ * molly: query parameters that carry a credential (`auth_token` is the server's own, as a base64 `user:password`).
+ * Spans and error reports record the request URL, and a custom list replaces the library's defaults, so those are repeated.
+ */
+export const REDACTED_QUERY_NAMES: readonly string[] = [
+  "auth_token",
+  "X-Amz-Signature",
+  "X-Amz-Credential",
+  "X-Amz-Security-Token",
+  "AWSAccessKeyId",
+  "Signature",
+  "sig",
+  "X-Goog-Signature",
+]
+
 export const SESSION_TTL_SECONDS = 30 * 24 * 60 * 60
 
 export class Config extends Context.Service<Config, Info>()("@opencode/ServerAuthConfig") {

@@ -5,7 +5,9 @@
  * macOS only: it needs /usr/bin/sandbox-exec.
  */
 import { afterEach, describe, expect, test } from "bun:test"
-import { spawn, type ChildProcess } from "node:child_process"
+import { spawn, spawnSync, type ChildProcess } from "node:child_process"
+import { Effect } from "effect"
+import { Standalone } from "../src/services/standalone"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
@@ -151,4 +153,63 @@ run("API boundary on a real server", () => {
     const seen = parse(await shell(base, authorization, dirs.project, BOUNDARY(port, devPort)))
     expect(seen).toMatchObject({ api: "000", rpc: "000", mcp: "000", dev: "dev-ok", env: "0" })
   }, 180_000)
+})
+
+describe("the standalone server's lease credential", () => {
+  // `ps eww` shows the environment a process was started with where the system lets it, and says nothing where it does not.
+  const environmentOf = (pid: number) => spawnSync("ps", ["eww", "-p", String(pid)], { encoding: "utf8" }).stdout
+  const psShowsEnvironment = () => {
+    const probe = spawn("sleep", ["5"], { env: { ...process.env, ENV_VISIBILITY_PROBE: "visible" }, stdio: "ignore" })
+    try {
+      return environmentOf(probe.pid!).includes("ENV_VISIBILITY_PROBE")
+    } finally {
+      probe.kill()
+    }
+  }
+
+  test("goes in as the first line of the pipe: the server accepts it, and no environment holds it", async () => {
+    const { env } = isolated()
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const previous = { ...process.env }
+          Object.assign(process.env, { ...env, OPENCODE_PASSWORD: undefined, OPENCODE_SERVER_PASSWORD: undefined })
+          delete process.env.OPENCODE_PASSWORD
+          delete process.env.OPENCODE_SERVER_PASSWORD
+          try {
+            const endpoint = yield* Standalone.start({ command: [process.execPath, entry, "serve"] })
+            const base = endpoint.url
+            const password = endpoint.auth.password
+            const ok = yield* Effect.promise(() => fetch(`${base}/api/info`, { headers: { authorization: `Basic ${btoa(`opencode:${password}`)}` } }))
+            const wrong = yield* Effect.promise(() => fetch(`${base}/api/info`, { headers: { authorization: `Basic ${btoa("opencode:nope")}` } }))
+            const anonymous = yield* Effect.promise(() => fetch(`${base}/api/info`))
+            const visible = psShowsEnvironment() ? environmentOf(endpoint.pid) : undefined
+            return { ok: ok.status, wrong: wrong.status, anonymous: anonymous.status, leaked: visible === undefined ? undefined : visible.includes(password), password }
+          } finally {
+            for (const key of Object.keys(process.env)) if (!(key in previous)) delete process.env[key]
+            Object.assign(process.env, previous)
+          }
+        }),
+      ),
+    )
+    expect(result.ok).toBe(200)
+    expect(result.wrong).toBe(401)
+    expect(result.anonymous).toBe(401)
+    // Where the system shows environments, the child's does not hold the credential (undefined: it shows none).
+    if (result.leaked !== undefined) expect(result.leaked).toBe(false)
+  }, 120_000)
+
+  test("a launcher that still passes OPENCODE_PASSWORD keeps working", async () => {
+    const { env } = isolated()
+    const port = await freePort()
+    start(["serve", "--hostname", "127.0.0.1", "--port", String(port)], { ...env, OPENCODE_PASSWORD: "legacy-launcher" })
+    const base = `http://127.0.0.1:${port}`
+    // The server answers 503 while it starts; wait for it to say 200 with that password.
+    const status = await until(async () => {
+      const response = await fetch(`${base}/api/info`, { headers: { authorization: `Basic ${btoa("opencode:legacy-launcher")}` } }).catch(() => undefined)
+      return response?.status === 200 ? 200 : undefined
+    }, "the server")
+    expect(status).toBe(200)
+    expect((await fetch(`${base}/api/info`, { headers: { authorization: `Basic ${btoa("opencode:other")}` } })).status).toBe(401)
+  }, 60_000)
 })

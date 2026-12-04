@@ -565,7 +565,7 @@ test.each([
 
 // molly: the API boundary. Every launch has its own secret, a password saved by an earlier build is not used, and the
 // secret never reaches the environment of the service or the config file.
-test("a managed service creates a new secret on every launch and ignores a saved password", async () => {
+test("a managed service creates a new secret on every launch, ignores a saved password and removes it", async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "opencode-service-secret-"))
   const port = await availablePort()
   const env = { ...serviceEnv(root), OPENCODE_PASSWORD: "from-the-environment" }
@@ -598,7 +598,9 @@ test("a managed service creates a new secret on every launch and ignores a saved
       expect(mode).toBe(0o600)
     }
     expect(second.info.password).not.toBe(first.info.password)
-    expect((await Bun.file(config).json()).password).toBe("saved-by-an-old-build")
+    // The saved password is removed from the config as well: nothing uses it, and it was plaintext.
+    expect((await Bun.file(config).json()).password).toBeUndefined()
+    expect((await Bun.file(config).json()).port).toBe(port)
   } finally {
     await fs.rm(root, { recursive: true, force: true })
   }

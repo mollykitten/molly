@@ -83,22 +83,36 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
         yield* RetainedImage.retain(global.cache, "service")
       const { start } = yield* Effect.promise(() => import("@opencode/server/process"))
       const environmentPassword = yield* Env.password
+      // molly: a standalone server (the TUI's, `--stdio`) gets its lease credential as the first line of stdin, not in the
+      // environment. A launcher that still passes OPENCODE_PASSWORD keeps working. See docs/molly/security-boundary.md.
+      const leasePassword =
+        options.mode === "stdio" && !environmentPassword ? yield* readLeaseLine(5_000) : undefined
       // molly: the credential never stays in this process's environment, in any mode, so a shell, a terminal, an MCP
       // server or a plugin subprocess that inherits it gets nothing. See docs/molly/security-boundary.md.
       delete process.env.OPENCODE_PASSWORD
       delete process.env.OPENCODE_SERVER_PASSWORD
-      // molly: a managed service creates a new secret on every launch and keeps it only in memory and in the
-      // registration file (mode 0600). A password saved by an earlier build is ignored, and nothing is saved here.
-      if (options.mode === "service" && config.password)
-        yield* Effect.logWarning(
-          "ignoring the saved service password: the service creates a new secret on every launch and publishes it in its registration file",
-        )
+      // molly: a managed service creates a new secret on every launch and keeps it only in memory and in the registration
+      // file (mode 0600). A password saved by an earlier build is ignored and removed from the config, and so is one that
+      // the launcher exported: remote clients that relied on either must read the running one (`opencode service get
+      // password`) after each start. See docs/molly/security-boundary.md.
+      if (options.mode === "service") {
+        if (config.password && (yield* ServiceConfig.forgetPassword().pipe(Effect.orElseSucceed(() => false))))
+          yield* Effect.logWarning(
+            "removed the saved service password: the service creates a new secret on every launch and publishes it in its registration file",
+          )
+        if (environmentPassword)
+          yield* Effect.logWarning(
+            "ignoring OPENCODE_PASSWORD / OPENCODE_SERVER_PASSWORD: the service creates a new secret on every launch and publishes it in its registration file",
+          )
+      }
       const password =
         options.mode === "service"
           ? randomBytes(32).toString("base64url")
           : environmentPassword
             ? Redacted.value(environmentPassword)
-            : randomBytes(32).toString("base64url")
+            : leasePassword
+              ? leasePassword
+              : randomBytes(32).toString("base64url")
       if (!password) return yield* Effect.fail(new Error("Missing server password"))
       const instanceID = randomUUID()
       const transform = yield* WebUi.handler()
@@ -252,6 +266,36 @@ function addressInUse(error: unknown): boolean {
   if (typeof error !== "object" || error === null) return false
   if ("code" in error && error.code === "EADDRINUSE") return true
   return "cause" in error && addressInUse(error.cause)
+}
+
+/** The first line of stdin, or undefined when none comes within `ms` or the pipe ends first. The pipe stays open. */
+function readLeaseLine(ms: number) {
+  return Effect.callback<string | undefined>((resume) => {
+    let buffer = ""
+    const finish = (value: string | undefined) => {
+      clearTimeout(timer)
+      process.stdin.off("data", onData)
+      process.stdin.off("end", onEnd)
+      process.stdin.off("close", onEnd)
+      process.stdin.pause()
+      resume(Effect.succeed(value))
+    }
+    const onData = (chunk: Buffer | string) => {
+      buffer += chunk.toString()
+      const end = buffer.indexOf("\n")
+      if (end >= 0) finish(buffer.slice(0, end).replace(/\r$/, "") || undefined)
+    }
+    const onEnd = () => finish(undefined)
+    const timer = setTimeout(() => finish(undefined), ms)
+    process.stdin.on("data", onData)
+    process.stdin.once("end", onEnd)
+    process.stdin.once("close", onEnd)
+    process.stdin.resume()
+    return Effect.sync(() => {
+      clearTimeout(timer)
+      process.stdin.off("data", onData)
+    })
+  })
 }
 
 function waitForStdinClose() {

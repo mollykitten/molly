@@ -132,10 +132,17 @@ describe("SessionContext Code Mode API", () => {
         ["POST", "/api/session/current/restore"],
         ["POST", "/api/session/ses_other/prompt"],
         ["GET", "/api/session/x/%2e%2e/%2e%2e/rpc/molly.extensions/list"],
-      ]
+        // The server must not read its own files for a script, nor answer for another repository.
+        ["POST", "/api/session/current/prompt", { body: JSON.stringify({ text: "x", files: [{ uri: "file:///etc/hosts" }] }) }],
+        ["POST", "/api/session/current/prompt", { body: JSON.stringify({ text: "x", skills: [{ id: "any" }] }) }],
+        ["GET", "/api/vcs/diff?location[directory]=%2Fsome%2Fother%2Frepo"],
+        ["GET", "/api/vcs/diff", { headers: { "x-opencode-directory": encodeURIComponent("/some/other/repo") } }],
+        ["GET", "/api/session"],
+        ["POST", "/api/session"],
+      ] as const
       const code = `const out = []
-        for (const [method, path] of ${JSON.stringify(routes)}) {
-          try { await fetch("opencode://" + path, { method }); out.push("REACHED " + method + " " + path) }
+        for (const [method, path, init] of ${JSON.stringify(routes)}) {
+          try { await fetch("opencode://" + path, { method, ...(init ?? {}) }); out.push("REACHED " + method + " " + path) }
           catch (error) { out.push("refused") }
         }
         return out.join("|")`
@@ -146,6 +153,44 @@ describe("SessionContext Code Mode API", () => {
       expect(yield* run(localRef, 'return await (await fetch("opencode:///api/session/current/diff")).text()')).toBe("api-ok")
       expect(reached).toHaveLength(1)
       expect(reached[0]).toMatch(/^GET \/api\/session\/ses_[^/]+\/diff$/)
+      // A prompt with text and a data: attachment goes through.
+      reached.length = 0
+      expect(
+        yield* run(
+          localRef,
+          `return await (await fetch("opencode:///api/session/current/prompt", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "hi", files: [{ uri: "data:text/plain;base64,aGk=" }] }) })).text()`,
+        ),
+      ).toBe("api-ok")
+      expect(reached).toHaveLength(1)
+    }),
+  )
+
+  // molly: fetch runs in the server's process, outside the sandbox profile, so its port is closed here as well, and a
+  // redirect from a harmless host to it is closed too.
+  local.effect("refuses a request to the server's own port, directly or through a redirect", () =>
+    Effect.gen(function* () {
+      const served: string[] = []
+      const target = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (request) => (served.push(request.url), new Response("server-secret")) })
+      const key = Symbol.for("molly.boundary.serverPorts")
+      ;(globalThis as Record<symbol, unknown>)[key] = new Set([target.port])
+      const bounce = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => Response.redirect(`http://127.0.0.1:${target.port}/api/info`, 302) })
+      // Control: a server on a port nobody closed answers, so the refusals below are the rule and not the test setup.
+      const open = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response("open-ok") })
+      try {
+        expect(yield* run(localRef, `return await (await fetch("http://127.0.0.1:${open.port}/")).text()`)).toBe("open-ok")
+        const code = `const out = []
+          for (const url of ["http://127.0.0.1:${target.port}/api/info", "http://localhost:${target.port}/", "http://127.0.0.1:${bounce.port}/"]) {
+            try { out.push("REACHED " + await (await fetch(url)).text()) } catch (error) { out.push("refused") }
+          }
+          return out.join("|")`
+        expect(yield* run(localRef, code)).toBe("refused|refused|refused")
+        expect(served).toEqual([])
+      } finally {
+        delete (globalThis as Record<symbol, unknown>)[key]
+        void target.stop(true)
+        void bounce.stop(true)
+        void open.stop(true)
+      }
     }),
   )
 
