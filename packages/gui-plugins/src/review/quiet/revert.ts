@@ -124,10 +124,16 @@ export function createRevert(input: {
         const scope = server()
 
         if (scope) {
+          const from = scope === "turn" ? input.turn() : undefined
+
+          // The last turn is named by its prompt: without one the server would take whatever turn is last now, which may
+          // not be the one the view shows.
+          if (scope === "turn" && from === undefined) throw new RevertError("stale")
+
           await input.client().session.restore({
             sessionID: input.sessionID(),
             scope,
-            from: scope === "turn" ? input.turn() : undefined,
+            from,
             files: [diff.file],
           })
           done()

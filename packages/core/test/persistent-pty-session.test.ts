@@ -111,6 +111,34 @@ describe("PersistentPty rename", () => {
   )
 })
 
+describe("PersistentPty environment", () => {
+  it.live("never hands the server's credential or address to a terminal or a pipe process", () =>
+    Effect.gen(function* () {
+      const daemon = yield* fakeDaemon()
+      yield* Effect.gen(function* () {
+        const pty = yield* PersistentPty.Service
+        const directory = yield* tmpdirScoped()
+        const env = {
+          KEEP: "1",
+          OPENCODE_PASSWORD: "secret",
+          OPENCODE_SERVER_PASSWORD: "secret",
+          OPENCODE_SERVER_URL: "http://127.0.0.1:1",
+        }
+
+        yield* pty.create(Session.ID.make("ses_env"), { args: [], cwd: directory.path, title: "env", env })
+        expect(daemon.requests.at(-1)).toMatchObject({ op: "create_pty", env: { KEEP: "1" } })
+        expect(daemon.requests.at(-1)?.env).not.toHaveProperty("OPENCODE_PASSWORD")
+        expect(daemon.requests.at(-1)?.env).not.toHaveProperty("OPENCODE_SERVER_PASSWORD")
+        expect(daemon.requests.at(-1)?.env).not.toHaveProperty("OPENCODE_SERVER_URL")
+
+        yield* pty.createPipe({ ...pipeInput(directory.path), env })
+        expect(daemon.requests.at(-1)).toMatchObject({ op: "create_pipe", env: { KEEP: "1" } })
+        expect(daemon.requests.at(-1)?.env).not.toHaveProperty("OPENCODE_SERVER_PASSWORD")
+      }).pipe(Effect.provide(layer(daemon)))
+    }),
+  )
+})
+
 const pipeInput = (cwd: string) => ({
   program: process.execPath,
   args: ["--version"],
