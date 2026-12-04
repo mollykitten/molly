@@ -87,8 +87,8 @@ expect(
 )
 expect(
   (await page.evaluate(() => [...document.querySelectorAll(".q-nav--settings a")].map((a) => a.textContent).join("|"))) ===
-    "Appearance|Models|Providers|Extensions|Shortcuts|Safety|Developer|Bench|About|Back to the app",
-  "settings: the navigation is the artboards' items, Providers, Extensions, Shortcuts, About and the way back, no way into upstream's settings",
+    "Appearance|Models|Environments|Providers|Extensions|Shortcuts|Safety|Developer|Bench|About|Back to the app",
+  "settings: the navigation is the artboards' items, Environments, Providers, Extensions, Shortcuts, About and the way back, no way into upstream's settings",
 )
 expect(await page.evaluate(() => !!document.querySelector('[data-quiet="previewSection"]')), "settings: Appearance shows its live preview")
 
