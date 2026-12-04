@@ -33,7 +33,38 @@ it.live(
           }),
         )
       })
+      // molly: a project's own MCP servers wait for the user's approval (Settings > Extensions) and never start before it.
+      // This project is the user's, so the test approves its one server the way the page does: the hash it was shown.
+      const home = path.join(tmp.path, "molly-home")
+      const previous = process.env.MOLLY_HOME
+      process.env.MOLLY_HOME = home
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          if (previous === undefined) delete process.env.MOLLY_HOME
+          else process.env.MOLLY_HOME = previous
+        }),
+      )
       const server = yield* startServer(path.join(tmp.path, "config"))
+      const rpc = (method: string, input: object) =>
+        Effect.promise(async () => {
+          const url = new URL(`/api/rpc/molly.extensions/${method}`, server.base)
+          url.searchParams.set("location[directory]", current)
+          const response = await fetch(url, {
+            method: "POST",
+            headers: { ...server.headers, "content-type": "application/json" },
+            body: JSON.stringify({ input }),
+          })
+
+          return response.ok ? ((await response.json()) as { output: { approval: { hash?: string } } }) : undefined
+        })
+      // A Location's plugins are still starting for a moment: the RPC answers once they are up.
+      const shown = yield* rpc("overview", {}).pipe(
+        Effect.repeat({ until: (answer) => answer !== undefined, schedule: Schedule.spaced("50 millis") }),
+        Effect.timeout("10 seconds"),
+      )
+      const hash = shown?.output.approval.hash
+      expect(hash).toBeDefined()
+      yield* rpc("approveProject", { hash })
       const list = (directory: string) =>
         Effect.promise(async () => {
           const url = new URL("/api/fs/list", server.base)
