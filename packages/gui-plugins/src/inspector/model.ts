@@ -32,6 +32,14 @@ export type RepoRow = {
   readonly problem?: string
 }
 
+/** One folder a session works in: its own directory first, then the extra folders of its environment. */
+export type FolderRow = {
+  readonly name: string
+  readonly path: string
+  readonly branch?: string
+  readonly main: boolean
+}
+
 /**
  * The parts of a session the inspector and the header show beyond Changes: what waits for the user, the checks,
  * the plan, the team, what was learned and the context meter. Each one is absent when its backend does not exist or
@@ -46,6 +54,8 @@ export type SessionChrome = {
   readonly plan?: readonly { readonly text: string; readonly done: boolean }[]
   readonly team?: readonly TeamRow[]
   readonly repos?: readonly RepoRow[]
+  /** The folders of a session that runs in an environment with extra folders; absent for any other session. */
+  readonly folders?: readonly FolderRow[]
   readonly learned?: readonly LearnedRow[]
   readonly context?: { readonly used: string; readonly limit: string; readonly cache: number; readonly cost: string; readonly share: number }
 }

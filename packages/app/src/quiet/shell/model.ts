@@ -108,6 +108,8 @@ export type QuietTopbarModel =
       project: string
       /** The worktree the session runs in, with its branch once known; absent in the project's own checkout. */
       place?: { name: string; branch?: string }
+      /** The extra folders of the session's environment: how many, and their names for the tooltip. */
+      folders?: { count: number; names: string }
       sandbox: boolean
       checks: QuietChecks
       mode: "chat" | "kanban"

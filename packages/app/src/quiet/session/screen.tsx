@@ -1,11 +1,13 @@
 import { Predicate } from "effect"
-import { createEffect, createMemo, onCleanup, Show, type Accessor, type JSX } from "solid-js"
+import { createEffect, createMemo, createResource, onCleanup, Show, type Accessor, type JSX } from "solid-js"
 import { createStore } from "solid-js/store"
 import type { MountedSession, SessionScreen } from "@opencode/plugin/gui"
 import { displayName } from "@opencode/ui/project-avatar"
 import { PluginSlot } from "@/runtime/plugin/render"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useData, useServer } from "@/runtime/server/current"
+import { useServerSDK } from "@/runtime/server/client"
+import { MollyEnvironments } from "@opencode/schema/molly-environments"
 import { sessionPlace } from "@/new-session/workspace/plan"
 import { useTabs } from "@/shell/tabs/tabs"
 import type { SessionModel } from "@/session/model"
@@ -112,6 +114,23 @@ export function QuietSessionPanel(props: {
     return { name: current.name, branch: data.location.vcs.info({ directory: current.directory })?.branch.current }
   })
 
+  // The extra folders of a session that runs in an environment (the server records them for the sandbox).
+  const serverSDK = useServerSDK()
+
+  const [bound] = createResource(
+    () => {
+      const info = session.data.info()
+
+      return info ? { id: info.id, directory: info.location.directory } : undefined
+    },
+    (key) =>
+      serverSDK.api
+        .rpc(MollyEnvironments.Definition)
+        .folders({ sessionID: key.id }, { location: { directory: key.directory } })
+        .then((result) => result.folders)
+        .catch(() => [] as readonly string[]),
+  )
+
   const tail = createMemo<readonly QuietBlock[]>(() => {
     const request = props.requests.permissionRequest()
 
@@ -164,6 +183,9 @@ export function QuietSessionPanel(props: {
     title: session.data.info()?.title?.trim() || "",
     project: project() ? displayName(project()!) : "",
     place: place(),
+    folders: bound.latest?.length
+      ? { count: bound.latest.length, names: bound.latest.map((path) => path.replace(/[\\/]+$/, "").split(/[\\/]/).at(-1)).join(", ") }
+      : undefined,
     sandbox: false,
     checks: "none",
     mode: "chat",

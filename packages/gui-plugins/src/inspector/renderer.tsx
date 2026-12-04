@@ -5,6 +5,7 @@ import { Sandbox } from "@opencode/plugin-molly-sandbox/rpc"
 import { Team } from "@opencode/plugin-team/rpc"
 import { Subsessions } from "@opencode/plugin-team/sessions/rpc"
 import { Links } from "@opencode/schema/molly-links"
+import { MollyEnvironments } from "@opencode/schema/molly-environments"
 import {
   Command,
   createKeyed,
@@ -20,7 +21,7 @@ import { Changes } from "@opencode/plugin/gui/review"
 import type { ApprovalDecision, ApprovalRequest } from "@opencode/ui/approval-card"
 import styles from "./inspector.css?inline"
 import { sampleChrome } from "./mock"
-import type { RepoRow, SessionChrome, TeamRow } from "./model"
+import type { FolderRow, RepoRow, SessionChrome, TeamRow } from "./model"
 import { judgeStatus } from "./judge"
 import { learnChrome } from "./learn"
 import { teamRows } from "./team"
@@ -261,7 +262,44 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
 
   // The sample state is for development builds; everything else comes from the real backends. What has no backend
   // yet (the judge, the sandbox, the plan, the context meter) stays absent and its section is left out.
-  const chrome = (team: readonly TeamRow[], learn?: ReturnType<typeof learnChrome>, repos: readonly RepoRow[] = []): SessionChrome => {
+  /** The folders of a session that runs in an environment with extra folders, with the branch checked out in each. */
+  const useFolders = (session: () => MountedSession) => {
+    const state = createLatest(
+      () => ({ server: session().server, directory: session().directory, sessionID: session().id }),
+      async (key, signal) => {
+        const bound = await key.server.client
+          .rpc(MollyEnvironments.Definition)
+          .folders({ sessionID: key.sessionID }, { location: { directory: key.directory }, signal })
+          .then((value) => value.folders)
+          .catch(() => [] as readonly string[])
+
+        if (bound.length === 0) return { sessionID: key.sessionID, rows: [] as readonly FolderRow[] }
+
+        const row = async (path: string, main: boolean): Promise<FolderRow> => ({
+          path,
+          main,
+          name: path.replace(/[\\/]+$/, "").split(/[\\/]/).at(-1) || path,
+          branch: await key.server.client.vcs
+            .get({ location: { directory: path } }, { signal })
+            .then((value) => value.data.branch.current)
+            .catch(() => undefined),
+        })
+
+        return {
+          sessionID: key.sessionID,
+          rows: await Promise.all([row(key.directory, true), ...bound.map((path) => row(path, false))]),
+        }
+      },
+    )
+
+    return createMemo((): readonly FolderRow[] => {
+      const latest = state.latest
+
+      return latest && !state.error && latest.sessionID === session().id ? latest.rows : []
+    })
+  }
+
+  const chrome = (team: readonly TeamRow[], learn?: ReturnType<typeof learnChrome>, repos: readonly RepoRow[] = [], folders: readonly FolderRow[] = []): SessionChrome => {
     if (mock()) return sampleChrome
 
     const real: { -readonly [Key in keyof SessionChrome]: SessionChrome[Key] } = {}
@@ -269,6 +307,8 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     if (team.length > 0) real.team = team
 
     if (repos.length > 0) real.repos = repos
+
+    if (folders.length > 0) real.folders = folders
 
     if (learn?.waiting.length) real.waiting = learn.waiting
 
@@ -287,6 +327,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     const learn = useLearn(() => props.session)
     const repos = useRepos(() => props.session)
     const linked = useLinked(() => props.session)
+    const folders = useFolders(() => props.session)
     const links = useLinks(() => props.session)
 
     // A refusal (a locked skill, a candidate that changed) leaves the card where it is; the server already says why.
@@ -321,7 +362,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
         label={ctx.t("title")}
         model={quietInspectorModel({
           t: ctx.t,
-          chrome: chrome(team(), learn(), repos()),
+          chrome: chrome(team(), learn(), repos(), folders()),
           // The sample state has no server behind it: its buttons would send real commands.
           links: mock() ? undefined : links,
           changes: changes(),

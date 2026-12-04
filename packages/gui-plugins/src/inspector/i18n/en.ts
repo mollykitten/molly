@@ -17,6 +17,9 @@ export default {
   "team.ready": "Ready",
   "team.failed": "Failed",
   "team.unavailable": "No model",
+  // folders of an environment (molly)
+  "folders.title": "Folders",
+  "folders.main": "main",
   "repos.title": "Repos",
   "repos.chip.one": "+{{count}} repo",
   "repos.chip.many": "+{{count}} repos",
