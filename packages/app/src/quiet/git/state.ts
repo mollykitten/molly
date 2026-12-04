@@ -138,9 +138,22 @@ export function createServerGitState(input: {
   const watched = createMemo(() =>
     Object.values(store.items)
       .filter((item) => item.snapshot === undefined || live(prOf(item)))
-      .map((item) => item.sessionID)
-      .slice(0, ROUND_LIMIT),
+      .map((item) => item.sessionID),
   )
+
+  // A round looks at most ROUND_LIMIT of them, and the next round at the ones after those, so none is left out for good.
+  let cursor = 0
+
+  const nextRound = () => {
+    const all = watched()
+
+    if (all.length <= ROUND_LIMIT) return all
+    const start = cursor % all.length
+
+    cursor = start + ROUND_LIMIT
+
+    return [...all.slice(start), ...all.slice(0, start)].slice(0, ROUND_LIMIT)
+  }
 
   let timer: ReturnType<typeof setTimeout> | undefined
   let quiet = 0
@@ -167,7 +180,7 @@ export function createServerGitState(input: {
     if (hidden()) return schedule()
     const results = []
 
-    for (const sessionID of watched()) results.push(await refresh(sessionID))
+    for (const sessionID of nextRound()) results.push(await refresh(sessionID))
 
     if (disposed) return
     const changed = results.some((result) => result.changed)
@@ -227,8 +240,9 @@ export function createServerGitState(input: {
     available: (sessionID: string) => available(pr(sessionID)),
     /** The repository the session's folder pushes to. */
     detect: async (sessionID: string) => (await call(() => rpc.detect({ sessionID }, options(sessionID)))).remote,
-    bind: async (sessionID: string, target: string) => {
-      put(await call(() => rpc.bind({ sessionID, target }, options(sessionID))))
+    /** `branch` is set for a pull request the agent opened (not the person's own link): the server then also checks it. */
+    bind: async (sessionID: string, target: string, branch?: string) => {
+      put(await call(() => rpc.bind(branch === undefined ? { sessionID, target } : { sessionID, target, branch }, options(sessionID))))
       wake()
     },
     unbind: async (sessionID: string) => {
@@ -237,8 +251,9 @@ export function createServerGitState(input: {
     },
     /** Only the person's own switch: the agent has no way to this call. */
     setAutoFix: async (sessionID: string, enabled: boolean) => put(await call(() => rpc.setAutoFix({ sessionID, enabled }, options(sessionID)))),
-    /** Merges the bound pull request. The caller has asked the person to confirm; the server checks it again. */
-    merge: async (sessionID: string, method: MollyGit.MergeMethod) => put(await call(() => rpc.merge({ sessionID, method }, options(sessionID)))),
+    /** Merges the bound pull request: `seen` is what the person confirmed (this pull request at this commit); the server checks it again. */
+    merge: async (sessionID: string, method: MollyGit.MergeMethod, seen: { url: string; headSha: string }) =>
+      put(await call(() => rpc.merge({ sessionID, method, url: seen.url, headSha: seen.headSha }, options(sessionID)))),
     /** A reply of the next-step box: sent as the person's own message. */
     reply: (sessionID: string, text: string) => send(sessionID, text),
     /** The fixed message of an action button (not Merge). */

@@ -45,9 +45,25 @@ describe("references", () => {
     expect(MollyGit.resolveTarget("https://github.com/a/b/pull/3", remote)).toMatchObject({ ok: true, ref: { repo: "a/b", number: 3 } })
   })
 
-  test("--repo carries the host only when it is not the default one", () => {
-    expect(MollyGit.repoArg({ hostname: "github.com", repo: "o/r" })).toBe("o/r")
-    expect(MollyGit.repoArg({ hostname: "ghe.corp.example", repo: "o/r" })).toBe("ghe.corp.example/o/r")
+  test("--repo always names the host: HOST/OWNER/REPO for gh, the address for glab", () => {
+    expect(MollyGit.repoArg({ host: "github", hostname: "github.com", repo: "o/r" })).toBe("github.com/o/r")
+    expect(MollyGit.repoArg({ host: "github", hostname: "ghe.corp.example", repo: "o/r" })).toBe("ghe.corp.example/o/r")
+    expect(MollyGit.repoArg({ host: "gitlab", hostname: "gitlab.com", repo: "g/s/r" })).toBe("https://gitlab.com/g/s/r")
+  })
+
+  test("a public forge's host cannot carry the other forge's path", () => {
+    expect(MollyGit.parseRef("https://github.com/o/r/-/merge_requests/5")).toBeUndefined()
+    expect(MollyGit.parseRef("https://gitlab.com/g/r/pull/5")).toBeUndefined()
+    // A self-hosted GitLab without "gitlab" in its name is told by its path.
+    expect(MollyGit.parseRef("https://git.corp.example/g/r/-/merge_requests/5")).toMatchObject({ host: "gitlab" })
+  })
+
+  test("only GitHub, GitLab and the folder's own remote host may be linked", () => {
+    expect(MollyGit.linkable("github.com")).toBe(true)
+    expect(MollyGit.linkable("gitlab.com")).toBe(true)
+    expect(MollyGit.linkable("evil.example")).toBe(false)
+    expect(MollyGit.linkable("git.corp.example", { hostname: "git.corp.example" })).toBe(true)
+    expect(MollyGit.linkable("127.0.0.1")).toBe(false)
   })
 })
 
@@ -95,6 +111,11 @@ describe("gh output", () => {
     expect(MollyGit.parseGhView({ number: 7, title: 5, comments: "x", reviews: { a: 1 }, statusCheckRollup: 3 }, ref, 0)).toMatchObject({ title: "", comments: 0, ci: { state: "none" } })
     expect(MollyGit.parseGhChecks("nope")).toEqual([])
     expect(MollyGit.parseGhChecks([null, 4, { name: "" }, { name: "x", bucket: "weird" }])).toEqual([{ name: "x", state: "pending", link: "" }])
+  })
+
+  test("bidi marks that reorder text on screen are cut out too", () => {
+    const row = fixture("gh-view.json") as Record<string, unknown>
+    expect(MollyGit.parseGhView({ ...row, title: "a\u202Eb\u2066c\u200Fd" }, ref, 0)?.title).toBe("abcd")
   })
 
   test("control characters are cut out of what a person wrote, and long text is cut to length", () => {
@@ -191,6 +212,35 @@ describe("what is news", () => {
     expect(MollyGit.advance(tracked, at("failing", { headSha: "g" }), quiet).events).toEqual([{ kind: "ci-failed" }])
   })
 
+  test("Auto-fix's cap holds across looks at CI that is running: failing, running, failing is one run of failures", () => {
+    const on = { autoFix: true }
+    let tracked = MollyGit.advance(MollyGit.emptyTracked, at("passing"), on).tracked
+    const asked: (boolean | undefined)[] = []
+    for (const sha of ["b", "c", "d", "e", "f", "g"]) {
+      // Each fix is pushed (a new head whose CI first runs), and then fails.
+      tracked = MollyGit.advance(tracked, at("pending", { headSha: `${sha}-run` }), on).tracked
+      const step = MollyGit.advance(tracked, at("failing", { headSha: sha }), on)
+      asked.push(step.events[0]?.autoFix)
+      tracked = step.tracked
+    }
+    expect(asked).toEqual([true, true, true, undefined, undefined, undefined])
+    // No checks yet is not a pass either.
+    expect(MollyGit.advance(tracked, at("none", { headSha: "h" }), on).tracked.attempts).toBe(3)
+    // Only a pass gives the attempts back.
+    expect(MollyGit.advance(tracked, at("passing", { headSha: "i" }), on).tracked.attempts).toBe(0)
+  })
+
+  test("a conflict that flaps through unknown is one conflict", () => {
+    const start = MollyGit.advance(MollyGit.emptyTracked, at("passing"), quiet).tracked
+    const conflicting = MollyGit.advance(start, at("passing", { merge: "conflicting" }), quiet)
+    expect(conflicting.events.map((event) => event.kind)).toEqual(["conflict"])
+    const unknown = MollyGit.advance(conflicting.tracked, at("passing", { merge: "unknown" }), quiet)
+    expect(MollyGit.advance(unknown.tracked, at("passing", { merge: "conflicting" }), quiet).events).toEqual([])
+    // Cleared and then back is a new conflict.
+    const clean = MollyGit.advance(unknown.tracked, at("passing", { merge: "mergeable" }), quiet)
+    expect(MollyGit.advance(clean.tracked, at("passing", { merge: "conflicting" }), quiet).events.map((event) => event.kind)).toEqual(["conflict"])
+  })
+
   test("a draft or open pull request is watched; a merged or closed one is not", () => {
     expect(["draft", "open", "merged", "closed"].map((state) => MollyGit.watching(state as MollyGit.PrState))).toEqual([true, true, false, false])
   })
@@ -213,7 +263,8 @@ describe("action prompts", () => {
   test("name the pull request by number and repository and carry nothing from the pull request", () => {
     const fix = MollyGit.actionPrompt("fix_ci", github)
     expect(fix).toContain("pull request 57 in mollykitten/molly")
-    expect(fix).toContain("--repo mollykitten/molly")
+    expect(fix).toContain("--repo github.com/mollykitten/molly")
+    expect(fix).toContain("protected branch")
     expect(fix).toContain("untrusted")
     expect(MollyGit.actionPrompt("address_comments", { ...github, host: "gitlab", hostname: "gitlab.example.com", repo: "g/s/r", number: 9 })).toContain("glab mr view 9 --comments")
   })

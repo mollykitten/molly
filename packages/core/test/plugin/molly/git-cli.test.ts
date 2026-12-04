@@ -52,8 +52,8 @@ describe("GitCli with a fake gh", () => {
     if (!result.ok) return
     expect(result.snapshot).toMatchObject({ state: "draft", ci: { state: "pending", pending: 1, passed: 1 } })
     const log = calls()
-    expect(log).toContainEqual(["pr", "checks", "57", "--repo", "mollykitten/molly", "--json", MollyGit.GH_CHECK_FIELDS.join(",")])
-    expect(log).toContainEqual(["pr", "view", "57", "--repo", "mollykitten/molly", "--json", MollyGit.GH_VIEW_FIELDS.join(",")])
+    expect(log).toContainEqual(["pr", "checks", "57", "--repo", "github.com/mollykitten/molly", "--json", MollyGit.GH_CHECK_FIELDS.join(",")])
+    expect(log).toContainEqual(["pr", "view", "57", "--repo", "github.com/mollykitten/molly", "--json", MollyGit.GH_VIEW_FIELDS.join(",")])
     // Every call names the repository.
     expect(log.every((line) => line.includes("--repo"))).toBe(true)
   })
@@ -83,10 +83,10 @@ describe("GitCli with a fake gh", () => {
     expect(missing).toMatchObject({ ok: false, failure: { kind: "missing" } })
   })
 
-  test("GitLab goes through glab with the host in --repo for a self-hosted one", async () => {
+  test("GitLab goes through glab with the repository\'s address in --repo", async () => {
     const result = await GitCli.fetch(gitlab, 1)
     expect(result.ok && result.snapshot.ci.state).toBe("failing")
-    expect(calls()).toContainEqual(["mr", "view", "9", "--repo", "gitlab.example.com/group/sub/repo", "-F", "json"])
+    expect(calls()).toContainEqual(["mr", "view", "9", "--repo", "https://gitlab.example.com/group/sub/repo", "-F", "json"])
   })
 
   test("a reference that fails the checks never reaches a program", async () => {
@@ -103,10 +103,10 @@ describe("GitCli with a fake gh", () => {
   test("merge pins the commit, names one method, and never asks for auto-merge or admin rights", async () => {
     const sha = "9f2c1a7e5b0d4c33a1f8e6d2b7a90c4e1d5f6a38"
     expect(GitCli.isFailure(await GitCli.merge(github, "squash", sha))).toBe(false)
-    expect(calls().at(-1)).toEqual(["pr", "merge", "57", "--repo", "mollykitten/molly", "--squash", "--match-head-commit", sha])
+    expect(calls().at(-1)).toEqual(["pr", "merge", "57", "--repo", "github.com/mollykitten/molly", "--squash", "--match-head-commit", sha])
     await GitCli.merge(gitlab, "rebase", sha)
     const last = calls().at(-1)!
-    expect(last).toEqual(["mr", "merge", "9", "--repo", "gitlab.example.com/group/sub/repo", "--yes", "--auto-merge=false", "--sha", sha, "--rebase"])
+    expect(last).toEqual(["mr", "merge", "9", "--repo", "https://gitlab.example.com/group/sub/repo", "--yes", "--auto-merge=false", "--sha", sha, "--rebase"])
     for (const line of calls()) for (const forbidden of ["--auto", "--admin", "--delete-branch", "-d"]) expect(line).not.toContain(forbidden)
 
     put("merge.exit", "1")

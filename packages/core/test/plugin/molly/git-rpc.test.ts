@@ -1,5 +1,5 @@
 import { afterAll, describe, expect } from "bun:test"
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { LanguageModel } from "@opencode/ai/effect"
@@ -230,8 +230,11 @@ describe("molly.git over the real plugin host", () => {
       const h = yield* harness()
       const session = yield* h.session()
       yield* h.rpc.bind({ sessionID: session.id, target: LINK })
+      const HEAD = "9f2c1a7e5b0d4c33a1f8e6d2b7a90c4e1d5f6a38"
+      const merge = (method: "squash" | "merge" | "rebase" = "squash", seen: { url?: string; headSha?: string } = {}) =>
+        h.rpc.merge({ sessionID: session.id, method, url: seen.url ?? LINK, headSha: seen.headSha ?? HEAD })
       const refused = (message: string) =>
-        Effect.flip(h.rpc.merge({ sessionID: session.id, method: "squash" })).pipe(
+        Effect.flip(merge()).pipe(
           Effect.tap((error) => Effect.sync(() => expect(error).toMatchObject({ type: "invalid", data: { message: expect.stringContaining(message) } }))),
         )
       yield* refused("draft")
@@ -245,14 +248,14 @@ describe("molly.git over the real plugin host", () => {
       expect(calls().some((line) => line.includes("merge"))).toBe(false)
 
       put("checks.json", fixture("gh-checks.passing.json"))
-      const merged = yield* h.rpc.merge({ sessionID: session.id, method: "squash" })
+      const merged = yield* merge()
       expect(merged.sessionID).toBe(session.id)
       const call = calls().find((line) => line[1] === "merge")!
-      expect(call).toEqual(["pr", "merge", "57", "--repo", "mollykitten/molly", "--squash", "--match-head-commit", "9f2c1a7e5b0d4c33a1f8e6d2b7a90c4e1d5f6a38"])
+      expect(call).toEqual(["pr", "merge", "57", "--repo", "github.com/mollykitten/molly", "--squash", "--match-head-commit", HEAD])
       expect(call.some((arg) => arg.includes("auto") || arg.includes("admin"))).toBe(false)
 
       put("merge.exit", "1")
-      expect(yield* Effect.flip(h.rpc.merge({ sessionID: session.id, method: "merge" }))).toMatchObject({ type: "invalid" })
+      expect(yield* Effect.flip(merge("merge"))).toMatchObject({ type: "invalid", data: { message: expect.stringContaining("could not merge") } })
     }),
   )
 
@@ -266,6 +269,82 @@ describe("molly.git over the real plugin host", () => {
       yield* h.rpc.refresh({ sessionID: session.id })
       expect(yield* Effect.flip(h.rpc.setAutoFix({ sessionID: session.id, enabled: true }))).toMatchObject({ type: "invalid" })
       expect((yield* h.rpc.setAutoFix({ sessionID: session.id, enabled: false })).autoFix).toBe(false)
+    }),
+  )
+
+  e2e.live("a merge is only for what the person confirmed: the same pull request at the same commit", () =>
+    Effect.gen(function* () {
+      reset()
+      const h = yield* harness()
+      const session = yield* h.session()
+      yield* h.rpc.bind({ sessionID: session.id, target: LINK })
+      view({ isDraft: false, mergeable: "MERGEABLE", mergeStateStatus: "CLEAN" })
+      put("checks.json", fixture("gh-checks.passing.json"))
+      const HEAD = "9f2c1a7e5b0d4c33a1f8e6d2b7a90c4e1d5f6a38"
+      // Another pull request, or a commit pushed since the dialog opened: refused, and nothing is merged.
+      expect(yield* Effect.flip(h.rpc.merge({ sessionID: session.id, method: "squash", url: "https://github.com/mollykitten/molly/pull/9", headSha: HEAD }))).toMatchObject({
+        type: "invalid",
+        data: { message: expect.stringContaining("not the one you confirmed") },
+      })
+      expect(yield* Effect.flip(h.rpc.merge({ sessionID: session.id, method: "squash", url: LINK, headSha: "1".repeat(40) }))).toMatchObject({
+        type: "invalid",
+        data: { message: expect.stringContaining("new commit") },
+      })
+      expect(calls().some((line) => line[1] === "merge")).toBe(false)
+    }),
+  )
+
+  e2e.live("only github.com, gitlab.com and the folder's own remote can be linked; a number-like id is no session", () =>
+    Effect.gen(function* () {
+      reset()
+      const h = yield* harness()
+      const session = yield* h.session()
+      expect(yield* Effect.flip(h.rpc.bind({ sessionID: session.id, target: "https://ghe.evil.example/o/r/pull/1" }))).toMatchObject({
+        type: "invalid",
+        data: { message: expect.stringContaining("github.com, gitlab.com") },
+      })
+      // Nothing was asked of that host.
+      expect(calls()).toEqual([])
+      for (const id of ["constructor", "__proto__", "toString"]) {
+        expect(yield* Effect.flip(h.rpc.setAutoFix({ sessionID: id, enabled: true }))).toMatchObject({ type: "invalid" })
+        expect(yield* Effect.flip(h.rpc.merge({ sessionID: id, method: "squash", url: LINK, headSha: "a".repeat(40) }))).toMatchObject({ type: "invalid" })
+      }
+      expect(existsSync(gitFile())).toBe(false)
+    }),
+  )
+
+  e2e.live("a tie the window makes for a pull request the agent opened needs the session's branch and never replaces a tie", () =>
+    Effect.gen(function* () {
+      reset()
+      const h = yield* harness()
+      const session = yield* h.session()
+      // The fixture's pull request is from `dd-git`.
+      expect(yield* Effect.flip(h.rpc.bind({ sessionID: session.id, target: LINK, branch: "main" }))).toMatchObject({
+        type: "invalid",
+        data: { message: expect.stringContaining("another branch") },
+      })
+      expect((yield* h.rpc.list({})).bindings).toEqual([])
+      yield* h.rpc.bind({ sessionID: session.id, target: LINK, branch: "dd-git" })
+      expect((yield* h.rpc.list({})).bindings).toHaveLength(1)
+      // The person's own tie is theirs: an automatic one does not replace it, and the Auto-fix choice stays.
+      yield* h.rpc.setAutoFix({ sessionID: session.id, enabled: true })
+      expect(yield* Effect.flip(h.rpc.bind({ sessionID: session.id, target: "https://github.com/mollykitten/molly/pull/58", branch: "dd-git" }))).toMatchObject({
+        type: "invalid",
+        data: { message: expect.stringContaining("already") },
+      })
+      expect((yield* h.rpc.list({})).bindings[0]).toMatchObject({ ref: { number: 57 }, autoFix: true })
+    }),
+  )
+
+  e2e.live("a damaged file is moved aside, not overwritten", () =>
+    Effect.gen(function* () {
+      reset()
+      const h = yield* harness()
+      const session = yield* h.session()
+      yield* h.rpc.bind({ sessionID: session.id, target: LINK })
+      writeFileSync(gitFile(), "{ not json")
+      expect((yield* h.rpc.list({})).bindings).toEqual([])
+      expect(readdirSync(path.dirname(gitFile())).some((name) => name.startsWith("prs.json.damaged-"))).toBe(true)
     }),
   )
 

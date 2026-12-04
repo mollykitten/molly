@@ -60,7 +60,7 @@ const popover = (page: Page) => page.locator('[data-quiet="gitPopover"]')
 async function start(
   page: Page,
   git: ReturnType<typeof fakeGit>,
-  input: { messages?: ReturnType<typeof assistantMessage>[]; prompts?: { sessionID: string; body: unknown }[] } = {},
+  input: { messages?: ReturnType<typeof assistantMessage>[]; prompts?: { sessionID: string; body: unknown }[]; branch?: string } = {},
 ) {
   await stubNotifications(page)
 
@@ -71,6 +71,7 @@ async function start(
     pageMessages: () => ({ items: [ask, ...(input.messages ?? [assistantMessage([textPart("prt_git_reply", "Done.")], { id: "msg_git_reply", parentID: ask.id })])] }),
     sessionStatus: () => ({ [sessionID]: { type: "idle" } }),
     rpc: git.rpc,
+    vcs: { current: input.branch ?? "main", default: "main" },
     onPrompt: (prompt) => void input.prompts?.push(prompt),
   })
 }
@@ -121,7 +122,7 @@ test("a link ties the session to a pull request; the chip says state, CI and con
   await expect.poll(() => prompts.length).toBe(1)
   const text = promptText(prompts[0]!)
   expect(text).toContain("CI is failing on the pull request 57 in mollykitten/molly")
-  expect(text).toContain("--repo mollykitten/molly")
+  expect(text).toContain("--repo github.com/mollykitten/molly")
   expect(text).not.toContain("e2e")
   // Nothing was merged.
   expect(git.calls().some((call) => call[1] === "merge")).toBe(false)
@@ -190,7 +191,7 @@ test("Merge asks first, never merges on its own, and merges the commit that was 
   await confirm.locator('[data-quiet="gitMergeConfirmButton"]').click()
   await expect(trigger(page)).toContainText("Merged")
   const merged = git.calls().find((call) => call[1] === "merge")!
-  expect(merged).toEqual(["pr", "merge", "57", "--repo", "mollykitten/molly", "--rebase", "--match-head-commit", "9f2c1a7e5b0d4c33a1f8e6d2b7a90c4e1d5f6a38"])
+  expect(merged).toEqual(["pr", "merge", "57", "--repo", "github.com/mollykitten/molly", "--rebase", "--match-head-commit", "9f2c1a7e5b0d4c33a1f8e6d2b7a90c4e1d5f6a38"])
   expect(merged.some((argument) => argument.includes("auto") || argument.includes("admin"))).toBe(false)
   git.dispose()
 })
@@ -206,7 +207,8 @@ test("a pull request the agent opened with gh pr create becomes the session's ow
     { id: "msg_git_opened", parentID: ask.id },
   )
 
-  await start(page, git, { messages: [opened] })
+  // The fixture's pull request is from `dd-git`: the session is on that branch.
+  await start(page, git, { messages: [opened], branch: "dd-git" })
 
   await expect(trigger(page)).toContainText("#57")
   await expect(page.locator('[data-quiet="sessionPr"]')).toContainText("#57")

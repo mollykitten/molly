@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import type { MollyGit } from "@opencode/schema/molly-git"
-import { available, chipOf, createdPrIn, live, markTone, needsWork, prOf, wrapUpOf, type Key } from "./view"
+import { available, chipOf, commands, createdPrIn, live, markTone, needsWork, prOf, wrapUpOf, type Key } from "./view"
 
 const ref: MollyGit.Ref = { host: "github", hostname: "github.com", repo: "o/r", number: 57, url: "https://github.com/o/r/pull/57" }
 
@@ -189,7 +189,36 @@ describe("the pull request an agent opened", () => {
     expect(
       createdPrIn([assistant(shell("gh pr create", "https://github.com/o/r/pull/9")), { type: "user" }, assistant({ type: "text", text: "ok" })]),
     ).toBeUndefined()
-    expect(createdPrIn([assistant(shell("gh pr view 3 && echo gh pr create", "https://github.com/o/r/pull/9"))])?.number).toBe(9)
+    expect(createdPrIn([assistant(shell("gh pr view 3 && echo gh pr create", "https://github.com/o/r/pull/9"))])).toBeUndefined()
+  })
+
+  test("only a command that starts with gh pr create counts: words in another command, in quotes or in a search are not", () => {
+    const link = "https://github.com/o/r/pull/9"
+
+    for (const command of [
+      `echo "gh pr create"; echo ${link}`,
+      `echo "x; gh pr create"`,
+      `rg 'gh pr create' docs/`,
+      `grep -rn "glab mr create" .`,
+      `cat NOTES.md # gh pr create`,
+      `echo 'a && gh pr create'`,
+    ])
+      expect(createdPrIn([assistant(shell(command, link))])).toBeUndefined()
+
+    for (const command of [
+      "gh pr create --draft",
+      "git push -u origin x && gh pr create --draft --repo o/r",
+      "GH_PROMPT_DISABLED=1 gh pr create --title t",
+      "cd sub; glab mr create --draft",
+      "echo done\ngh pr create",
+    ])
+      expect(createdPrIn([assistant(shell(command, link))])?.number).toBe(9)
+  })
+
+  test("commands splits at separators outside quotes only", () => {
+    expect(commands('git push && gh pr create --body "a; b | c"')).toEqual(["git push", 'gh pr create --body "a; b | c"'])
+    expect(commands("a | b || c ; d")).toEqual(["a", "b", "c", "d"])
+    expect(commands('echo "unterminated; gh pr create')).toEqual(['echo "unterminated; gh pr create'])
   })
 
   test("the last link wins when there are two", () => {

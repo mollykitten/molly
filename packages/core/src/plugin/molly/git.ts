@@ -81,6 +81,9 @@ export const Plugin = define({
 
     const plain = (sessionID: string) => isSessionID(sessionID)
 
+    // The ties are a plain record keyed by session id: `constructor` and the like are not ids and not ties.
+    const tie = (state: GitStore.State, sessionID: string) => (plain(sessionID) && Object.hasOwn(state.bindings, sessionID) ? state.bindings[sessionID] : undefined)
+
     const read = () => Effect.promise(() => GitStore.load(file()))
     const write = (state: GitStore.State) => Effect.tryPromise(() => GitStore.save(file(), state)).pipe(Effect.orDie)
 
@@ -97,11 +100,11 @@ export const Plugin = define({
           Effect.gen(function* () {
             const state = yield* read()
             const id = String(event.data.sessionID)
-            if (!(id in state.bindings)) return
+            if (!tie(state, id)) return
             const { [id]: _removed, ...rest } = state.bindings
             yield* write({ ...state, bindings: rest })
           }),
-        ).pipe(Effect.ignore),
+        ).pipe(Effect.catchCause((cause) => Effect.logWarning("could not drop the pull request of a deleted session", { cause }))),
       ),
       Effect.forkScoped,
     )
@@ -138,15 +141,20 @@ export const Plugin = define({
     /** One look at a pull request and what follows from it, under the file's lock. */
     const look = Effect.fn("MollyGit.look")(function* (sessionID: string) {
       const before = yield* read()
-      const entry = before.bindings[sessionID]
+      const entry = tie(before, sessionID)
       if (!entry) return undefined
       const now = yield* Clock.currentTimeMillis
       const fetched = yield* Effect.promise(() => GitCli.fetch(entry.ref, now))
       return yield* exclusive(
         Effect.gen(function* () {
           const state = yield* read()
-          const current = state.bindings[sessionID]
+          const current = tie(state, sessionID)
           if (!current) return undefined
+          // The look is of the pull request this session was tied to when it began, and newer than the last one stored. A look
+          // that lands after the person tied another pull request, or after a newer look (two windows, the look after a merge),
+          // is dropped: it would put an old pull request or an old commit back and announce it again.
+          if (current.ref.url !== entry.ref.url || (fetched.ok && fetched.snapshot.fetchedAt < (current.snapshot?.fetchedAt ?? 0)))
+            return { entry: current, events: [] as readonly MollyGit.Event[], changed: false }
           if (!fetched.ok) {
             const next = { ...current, error: fetched.failure.message }
             const changed = current.error !== next.error
@@ -178,7 +186,7 @@ export const Plugin = define({
             return remote ? { remote } : {}
           }),
 
-        bind: ({ sessionID, target }, call) =>
+        bind: ({ sessionID, target, branch }, call) =>
           Effect.gen(function* () {
             if (!plain(sessionID)) return yield* refuse(call, `"${sessionID}" is not a session id.`)
             const directory = yield* directoryOf(sessionID)
@@ -187,6 +195,11 @@ export const Plugin = define({
             const resolved = MollyGit.resolveTarget(target, remote)
             if (!resolved.ok) return yield* refuse(call, resolved.message)
             const wanted = resolved.ref
+            // The tools are asked about GitHub, GitLab, or the host of this folder's own remote, and nothing else: a link names a host,
+            // and a call to a host somebody else chose could carry the login of the person's tools with it.
+            if (!MollyGit.linkable(wanted.hostname, remote)) return yield* refuse(call, "Only a pull request on github.com, gitlab.com or this folder's own remote can be linked.")
+            // A tie the window makes on its own (the agent opened the pull request) never replaces one that is there.
+            if (branch !== undefined && tie(yield* read(), sessionID)) return yield* refuse(call, "This session has a pull request already.")
             const ref: MollyGit.Ref = {
               ...wanted,
               url: wanted.url ?? `https://${wanted.hostname}/${wanted.repo}${wanted.host === "gitlab" ? "/-/merge_requests/" : "/pull/"}${wanted.number}`,
@@ -195,10 +208,13 @@ export const Plugin = define({
             // The tool is asked once, so a link that names nothing is refused here and not tied.
             const fetched = yield* Effect.promise(() => GitCli.fetch(ref, now))
             if (!fetched.ok) return yield* refuse(call, fetched.failure.message)
+            // ... and from the branch the session is on, so a link printed by a command is not another branch's pull request.
+            if (branch !== undefined && fetched.snapshot.headBranch !== branch) return yield* refuse(call, "That pull request is from another branch.")
             return yield* exclusive(
               Effect.gen(function* () {
                 const state = yield* read()
-                const previous = state.bindings[sessionID]
+                const previous = tie(state, sessionID)
+                if (branch !== undefined && previous) return yield* refuse(call, "This session has a pull request already.")
                 const same = previous && previous.ref.url === fetched.snapshot.ref.url
                 const { tracked } = MollyGit.advance(MollyGit.emptyTracked, fetched.snapshot, { autoFix: false })
                 const entry: GitStore.Entry = {
@@ -219,7 +235,7 @@ export const Plugin = define({
           exclusive(
             Effect.gen(function* () {
               const state = yield* read()
-              if (!(sessionID in state.bindings)) return {}
+              if (!tie(state, sessionID)) return {}
               const { [sessionID]: _removed, ...rest } = state.bindings
               yield* write({ ...state, bindings: rest })
               yield* publish
@@ -239,7 +255,7 @@ export const Plugin = define({
           exclusive(
             Effect.gen(function* () {
               const state = yield* read()
-              const entry = state.bindings[sessionID]
+              const entry = tie(state, sessionID)
               if (!entry) return yield* refuse(call, NO_PR)
               if (enabled && entry.snapshot && !MollyGit.watching(entry.snapshot.state))
                 return yield* refuse(call, "That pull request is finished, so there is nothing to fix.")
@@ -251,16 +267,19 @@ export const Plugin = define({
             }),
           ),
 
-        merge: ({ sessionID, method }, call) =>
+        merge: ({ sessionID, method, url, headSha }, call) =>
           Effect.gen(function* () {
             const state = yield* read()
-            const entry = state.bindings[sessionID]
+            const entry = tie(state, sessionID)
             if (!entry) return yield* refuse(call, NO_PR)
+            // What the person confirmed is this pull request at this commit; anything else is a different question.
+            if (entry.ref.url !== url) return yield* refuse(call, "This session's pull request is not the one you confirmed. Look again.")
             // A fresh look right before: the cached one may be minutes old, and what is merged is what is seen now.
             const now = yield* Clock.currentTimeMillis
             const fetched = yield* Effect.promise(() => GitCli.fetch(entry.ref, now))
             if (!fetched.ok) return yield* refuse(call, fetched.failure.message)
             const snapshot = fetched.snapshot
+            if (snapshot.headSha !== headSha) return yield* refuse(call, "The pull request has a new commit since you looked. Look again.")
             if (snapshot.state === "draft") return yield* refuse(call, "It is a draft. Mark it ready for review first.")
             if (snapshot.state !== "open") return yield* refuse(call, `It is already ${snapshot.state}.`)
             if (snapshot.merge === "conflicting") return yield* refuse(call, "It has conflicts with its base branch.")

@@ -19,6 +19,7 @@ export type QuietPr = {
   readonly merge: MollyGit.Mergeability
   readonly review: MollyGit.ReviewDecision | undefined
   readonly title: string
+  readonly headSha: string
   readonly head: string
   readonly base: string
   readonly checks: readonly MollyGit.Check[]
@@ -43,6 +44,7 @@ export function prOf(binding: MollyGit.Binding): QuietPr {
     merge: snapshot?.merge ?? "unknown",
     review: snapshot?.review,
     title: snapshot?.title ?? "",
+    headSha: snapshot?.headSha ?? "",
     head: snapshot?.headBranch ?? "",
     base: snapshot?.baseBranch ?? "",
     checks: snapshot?.ci.checks ?? [],
@@ -218,7 +220,55 @@ export const HIDDEN_TOOLS: ReadonlySet<string> = new Set(["wrap_up"])
 
 const SHELLS = new Set(["shell", "bash"])
 
-const CREATES = /\b(?:gh\s+pr\s+create|glab\s+mr\s+create)\b/
+// A command that creates a pull request is one that STARTS with it: `echo "gh pr create"` and `rg 'gh pr create' docs/` print
+// the words, and the links they print are not the session's.
+const CREATES = /^(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*(?:gh\s+pr\s+create|glab\s+mr\s+create)(?:\s|$)/
+
+/**
+ * The commands of a command line: split at `;`, `&&`, `||`, `|` and a newline that are not inside quotes. A separator
+ * inside quotes belongs to a word, so `echo "x; gh pr create"` is one command, `echo`.
+ */
+export function commands(line: string): readonly string[] {
+  const parts: string[] = []
+  let current = ""
+  let quote: string | undefined
+
+  for (let index = 0; index < line.length; index++) {
+    const char = line[index]!
+
+    if (char === "\\" && quote !== "'") {
+      current += char + (line[index + 1] ?? "")
+      index++
+      continue
+    }
+
+    if (quote) {
+      if (char === quote) quote = undefined
+      current += char
+      continue
+    }
+
+    if (char === '"' || char === "'") {
+      quote = char
+      current += char
+      continue
+    }
+
+    if (char === ";" || char === "\n" || char === "|" || (char === "&" && line[index + 1] === "&")) {
+      parts.push(current)
+      current = ""
+
+      if (char === "&" || (char === "|" && line[index + 1] === "|")) index++
+      continue
+    }
+
+    current += char
+  }
+
+  parts.push(current)
+
+  return parts.flatMap((part) => (part.trim() ? [part.trim()] : []))
+}
 
 const decodeCommand = Schema.decodeUnknownOption(Schema.Struct({ command: Schema.String }))
 
@@ -247,7 +297,7 @@ export function createdPrIn(messages: readonly Message[]): MollyGit.Ref | undefi
       if (part.type !== "tool" || !part.name || !SHELLS.has(part.name) || part.state?.status !== "completed") continue
       const command = Option.getOrUndefined(decodeCommand(part.state.input))
 
-      if (!command || !CREATES.test(command.command)) continue
+      if (!command || !commands(command.command).some((one) => CREATES.test(one))) continue
       const output = (part.state.content ?? []).flatMap((item) => (item.type === "text" && item.text ? [item.text] : [])).join("\n")
       found = MollyGit.findRef(output) ?? found
     }

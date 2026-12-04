@@ -26,6 +26,9 @@ const Call = Schema.Struct({
   target: Schema.optionalKey(Schema.String),
   enabled: Schema.optionalKey(Schema.Boolean),
   method: Schema.optionalKey(Schema.String),
+  branch: Schema.optionalKey(Schema.String),
+  url: Schema.optionalKey(Schema.String),
+  headSha: Schema.optionalKey(Schema.String),
 })
 
 const decodeCall = Schema.decodeUnknownOption(Call)
@@ -117,6 +120,9 @@ export function fakeGit() {
       if (!resolved.ok) return refuse(resolved.message)
       const ref: MollyGit.Ref = { ...resolved.ref, url: resolved.ref.url ?? `https://${resolved.ref.hostname}/${resolved.ref.repo}/pull/${resolved.ref.number}` }
       const snapshot = fetch(ref)
+
+      // The window's own tie (the agent opened the pull request) needs the session's branch and never replaces a tie.
+      if (body.branch !== undefined && (entries.has(id) || snapshot.headBranch !== body.branch)) return refuse("not tied")
       const entry: Entry = { ref: snapshot.ref, autoFix: false, snapshot, tracked: MollyGit.advance(MollyGit.emptyTracked, snapshot, { autoFix: false }).tracked }
       entries.set(id, entry)
 
@@ -151,6 +157,8 @@ export function fakeGit() {
 
     if (method === "merge") {
       const snapshot = fetch(entry.ref)
+
+      if (entry.ref.url !== body.url || snapshot.headSha !== body.headSha) return refuse("not what you confirmed")
 
       if (snapshot.state !== "open" || snapshot.merge !== "mergeable" || snapshot.ci.state === "failing" || snapshot.ci.state === "pending")
         return refuse("It is not ready to merge.")

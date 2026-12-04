@@ -59,7 +59,7 @@ export type Failure = { readonly kind: "missing" | "auth" | "notfound" | "timeou
 const tool = (host: MollyGit.Host) => (host === "gitlab" ? "glab" : "gh")
 
 /** What a failed run means, in a sentence. The program's own words are not repeated: they are text from outside. */
-export function failure(host: MollyGit.Host, result: Result): Failure {
+export function failure(host: MollyGit.Host, result: Result, verb: "read" | "merge" = "read"): Failure {
   const name = tool(host)
   if (result.code === "missing") return { kind: "missing", message: `\`${name}\` is not installed or not on the PATH.` }
   if (result.code === "timeout") return { kind: "timeout", message: `\`${name}\` did not answer in time.` }
@@ -68,7 +68,7 @@ export function failure(host: MollyGit.Host, result: Result): Failure {
     return { kind: "auth", message: `\`${name}\` is not signed in. Run \`${name} auth login\` in a terminal.` }
   if (/could not resolve to a (pull request|repository)|http 404|404 not found|no pull requests? found|not found/.test(text))
     return { kind: "notfound", message: "That pull request or repository was not found, or this account cannot see it." }
-  return { kind: "failed", message: `\`${name}\` could not read the pull request (exit ${result.code}).` }
+  return { kind: "failed", message: `\`${name}\` could not ${verb} the pull request (exit ${result.code}).` }
 }
 
 const json = (text: string): unknown => {
@@ -116,8 +116,8 @@ export async function remote(directory: string, runner: Runner = run): Promise<M
 }
 
 /**
- * Merges the pull request: one method, pinned to the commit the person saw (`--match-head-commit` / `--sha`), never with
- * auto-merge, never as an administrator, and the branch is left alone.
+ * Merges the pull request: one method, pinned to `sha` (`--match-head-commit` / `--sha`; the caller has checked it is the commit
+ * the person confirmed), never with auto-merge, never as an administrator, and the branch is left alone.
  */
 export async function merge(ref: MollyGit.Ref, method: MollyGit.MergeMethod, sha: string, runner: Runner = run, cwd?: string): Promise<Result | Failure> {
   if (!MollyGit.validRepo(ref.repo) || !MollyGit.validHostname(ref.hostname) || !MollyGit.validNumber(ref.number) || !/^[0-9a-f]{7,64}$/i.test(sha))
@@ -136,7 +136,7 @@ export async function merge(ref: MollyGit.Ref, method: MollyGit.MergeMethod, sha
           args: ["pr", "merge", number, "--repo", repo, `--${method}`, "--match-head-commit", sha],
           cwd,
         })
-  return result.code === 0 ? result : failure(ref.host, result)
+  return result.code === 0 ? result : failure(ref.host, result, "merge")
 }
 
 export const isFailure = (value: Result | Failure): value is Failure => "kind" in value

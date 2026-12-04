@@ -37,16 +37,26 @@ const decode = Schema.decodeUnknownOption(State)
 
 export async function load(file: string): Promise<State> {
   let raw: string
+
   try {
     raw = await readFile(file, "utf8")
-  } catch {
-    return empty
+  } catch (error) {
+    // No file is an empty list. A file that cannot be read now (too many files open, busy) is not: reading it as empty would
+    // let the next write replace the real one, so the call fails and the person's ties stay where they are.
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return empty
+    throw error
   }
+
   try {
-    return Option.getOrElse(decode(JSON.parse(raw)), () => empty)
-  } catch {
-    return empty
-  }
+    const decoded = decode(JSON.parse(raw))
+
+    if (Option.isSome(decoded)) return decoded.value
+  } catch {}
+
+  // Damaged: kept beside, not overwritten without a trace, and the list starts again from empty.
+  await rename(file, `${file}.damaged-${Date.now()}`).catch(() => undefined)
+
+  return empty
 }
 
 export async function save(file: string, state: State): Promise<void> {

@@ -58,6 +58,17 @@ export function GitHeader(props: {
   const [confirming, setConfirming] = createSignal(false)
   const [method, setMethod] = createSignal<MollyGit.MergeMethod>("squash")
   const [busy, setBusy] = createSignal<"merge" | "link" | undefined>()
+  // The pull request and commit the confirmation was opened on: what Merge sends, so a commit pushed meanwhile is refused.
+  const [seen, setSeen] = createSignal<{ url: string; headSha: string } | undefined>()
+
+  const confirm = () => {
+    const current = pr()
+
+    if (!current) return
+    setSeen({ url: current.url, headSha: current.headSha })
+    setConfirming(true)
+  }
+
   const [problem, setProblem] = createSignal<string | undefined>()
   const [target, setTarget] = createSignal("")
   const [rect, setRect] = createSignal({ left: 0, top: 0 })
@@ -113,7 +124,7 @@ export function GitHeader(props: {
         if (!pr()) return
         place()
         setOpen(true)
-        setConfirming(true)
+        confirm()
       },
       { defer: true },
     ),
@@ -128,11 +139,14 @@ export function GitHeader(props: {
   }
 
   const merge = async () => {
+    const confirmed = seen()
+
+    if (!confirmed) return
     setBusy("merge")
     setProblem(undefined)
 
     try {
-      await props.git.merge(props.sessionID, method())
+      await props.git.merge(props.sessionID, method(), confirmed)
       close()
     } catch (error) {
       setProblem(error instanceof Error ? error.message : String(error))
@@ -263,6 +277,7 @@ export function GitHeader(props: {
                     method={method()}
                     setMethod={setMethod}
                     confirming={confirming()}
+                    confirm={confirm}
                     setConfirming={setConfirming}
                     busy={busy() === "merge"}
                     onMerge={() => void merge()}
@@ -320,6 +335,7 @@ function Details(props: {
   setMethod: (method: MollyGit.MergeMethod) => void
   confirming: boolean
   setConfirming: (value: boolean) => void
+  confirm: () => void
   busy: boolean
   onMerge: () => void
   onAct: (action: Exclude<MollyGit.Action, "merge">) => void
@@ -372,7 +388,7 @@ function Details(props: {
                       class="q-btn q-git-btn"
                       classList={{ "q-btn--primary": action === "fix_ci" || action === "merge", "q-btn--outline": action !== "fix_ci" && action !== "merge" }}
                       data-quiet={`git-${action}`}
-                      onClick={() => (action === "merge" ? props.setConfirming(true) : props.onAct(action))}
+                      onClick={() => (action === "merge" ? props.confirm() : props.onAct(action))}
                     >
                       {props.label(action)}
                     </button>

@@ -106,10 +106,12 @@ export function QuietSessionPanel(props: {
   })
 
   // The branch is shown for every session (the header's git chip), so the session's own folder is read, and only that one.
-  createEffect(() => {
-    const current = worktree()
+  const directory = createMemo(() => worktree()?.directory)
 
-    if (current) void data.location.vcs.sync({ directory: current.directory }).catch(() => undefined)
+  createEffect(() => {
+    const current = directory()
+
+    if (current) void data.location.vcs.sync({ directory: current }).catch(() => undefined)
   })
 
   const branch = createMemo(() => {
@@ -169,15 +171,20 @@ export function QuietSessionPanel(props: {
     const id = sessionID()
     const found = !session.data.working() ? createdPrIn(session.history.messages()) : undefined
 
-    if (!id || !found || !git.loaded() || tried.has(found.url) || git.binding(id)?.ref.url === found.url) return
+    const onBranch = branch()
+
+    // Never over a pull request the session has (the person's own link, or an earlier one), and only on a branch that is known:
+    // the server also refuses a pull request from another branch.
+    if (!id || !found || !onBranch || !git.loaded() || git.binding(id) || tried.has(found.url)) return
     tried.add(found.url)
 
     void git
       .detect(id)
       .then((remote) => {
-        if (remote && remote.hostname === found.hostname && remote.repo.toLowerCase() === found.repo.toLowerCase()) return git.bind(id, found.url)
+        if (remote && remote.hostname === found.hostname && remote.repo.toLowerCase() === found.repo.toLowerCase()) return git.bind(id, found.url, onBranch)
       })
-      .catch(() => undefined)
+      // A look that failed (not signed in yet, the pull request not visible yet) may be tried again.
+      .catch(() => void tried.delete(found.url))
   })
 
   // The box of the agent's `wrap_up`. Its buttons are the person's: an app action runs the same thing the header's button
