@@ -159,6 +159,56 @@ export function checkBranchName(input: string): BranchNameCheck {
   return { ok: true, name }
 }
 
+const FILLER = new Set(["a", "an", "the", "please", "pls", "can", "could", "you", "i", "we", "to", "and", "of"])
+
+/**
+ * The branch a task gets by default: the first words of its first line, lowercase, joined by hyphens. Only letters and
+ * digits survive (accents folded, other scripts dropped), so the name is always a valid ref and a valid directory name.
+ * A task with no usable words gets `task`.
+ */
+export function branchFromTask(text: string): string {
+  const line = text.split("\n").find((item) => item.trim().length > 0) ?? ""
+
+  const words = line
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean)
+
+  const meaningful = words.filter((word) => !FILLER.has(word))
+  const chosen = (meaningful.length > 0 ? meaningful : words).slice(0, 6).join("-")
+
+  return chosen.slice(0, 40).replace(/-+$/, "") || "task"
+}
+
+/** The first of `name`, `name-2`, `name-3`, ... that none of `taken` has. */
+export function uniqueName(name: string, taken: Iterable<string>): string {
+  const used = new Set(taken)
+
+  if (!used.has(name)) return name
+
+  for (let suffix = 2; suffix < 1000; suffix++) {
+    const candidate = `${name}-${suffix}`
+
+    if (!used.has(candidate)) return candidate
+  }
+
+  return `${name}-${Date.now()}`
+}
+
+/** A worktree directory is named after its branch; a slash in the branch would nest it. */
+export function directoryName(branch: string): string {
+  return branch.replace(/[\\/]+/g, "-")
+}
+
+/** `<prefix>/<slug>`, or just the slug when the prefix is empty. */
+export function environmentBranch(prefix: string, slug: string): string {
+  const head = prefix.trim().replace(/\/+$/, "")
+
+  return head ? `${head}/${slug}` : slug
+}
+
 const Invalid = Schema.toStandardSchemaV1(Schema.Struct({ message: Schema.String }))
 const Empty = Schema.Struct({})
 
@@ -204,6 +254,23 @@ export const Definition = Rpc.define({
       input: Schema.toStandardSchemaV1(Schema.Struct({ keys: Schema.Array(Schema.String) })),
       output: Schema.toStandardSchemaV1(ImportResult),
       errors: { invalid: Invalid },
+    },
+    /**
+     * Records the extra folders a session may write besides its worktree (the sandbox reads this; `session-folders.ts` in
+     * the sandbox package). Each folder must be one of the environment's own folders or a worktree of the same repository
+     * as one of them, so a session can only be bound to places the user listed. Refused as `invalid` otherwise.
+     */
+    bind: {
+      input: Schema.toStandardSchemaV1(
+        Schema.Struct({ environmentID: Schema.String, sessionID: Schema.String, folders: Schema.Array(Schema.String) }),
+      ),
+      output: Schema.toStandardSchemaV1(Schema.Struct({ folders: Schema.Array(Schema.String) })),
+      errors: { invalid: Invalid },
+    },
+    /** The extra folders recorded for a session, as the sandbox will use them. Empty for a session in no environment. */
+    folders: {
+      input: Schema.toStandardSchemaV1(Schema.Struct({ sessionID: Schema.String })),
+      output: Schema.toStandardSchemaV1(Schema.Struct({ folders: Schema.Array(Schema.String) })),
     },
   },
   events: {

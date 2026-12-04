@@ -1,0 +1,111 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test"
+import { execFileSync } from "node:child_process"
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import { EnvironmentsBind } from "../../../src/plugin/molly/environments-bind"
+
+let base: string
+let main: string
+let extra: string
+let linked: string
+let stranger: string
+let strangerTree: string
+
+const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, stdio: "pipe" })
+
+const repo = (name: string) => {
+  const dir = path.join(base, name)
+  mkdirSync(dir, { recursive: true })
+  git(dir, "init", "-q", "-b", "main")
+  git(dir, "config", "user.email", "t@example.com")
+  git(dir, "config", "user.name", "T")
+  writeFileSync(path.join(dir, "a.txt"), "a")
+  git(dir, "add", ".")
+  git(dir, "commit", "-q", "-m", "first")
+
+  return realpathSync(dir)
+}
+
+const environment = () => ({
+  name: "sota",
+  target: { kind: "local" as const, cwd: main, additionalFolders: [extra], folderSettings: {} },
+})
+
+beforeAll(() => {
+  base = realpathSync(mkdtempSync(path.join(os.tmpdir(), "molly-environments-bind-")))
+  main = repo("main")
+  extra = repo("extra")
+  stranger = repo("stranger")
+  linked = path.join(base, "extra-wt")
+  git(extra, "worktree", "add", "-q", "-b", "molly/x", linked)
+  linked = realpathSync(linked)
+  strangerTree = path.join(base, "stranger-wt")
+  git(stranger, "worktree", "add", "-q", "-b", "molly/y", strangerTree)
+  strangerTree = realpathSync(strangerTree)
+})
+
+afterAll(() => {
+  // The directory was made by this run under a unique name; remove exactly it.
+  if (base?.includes("molly-environments-bind-")) rmSync(base, { recursive: true, force: true })
+})
+
+describe("EnvironmentsBind.check", () => {
+  test("accepts the environment's own folders and worktrees of their repositories", () => {
+    expect(EnvironmentsBind.check(environment(), [extra, linked])).toEqual({ ok: true, folders: [extra, linked] })
+    expect(EnvironmentsBind.check(environment(), [main])).toEqual({ ok: true, folders: [main] })
+  })
+
+  test("refuses a repository the environment does not list, and a worktree of one", () => {
+    expect(EnvironmentsBind.check(environment(), [stranger])).toMatchObject({ ok: false })
+    expect(EnvironmentsBind.check(environment(), [strangerTree])).toMatchObject({ ok: false })
+    expect(EnvironmentsBind.check(environment(), [extra, strangerTree])).toMatchObject({ ok: false })
+  })
+
+  test("refuses the home directory, the filesystem root, a relative path, a missing folder and a file", () => {
+    const file = path.join(base, "plain.txt")
+    writeFileSync(file, "x")
+
+    for (const bad of [os.homedir(), "/", "extra", path.join(base, "nope"), file])
+      expect(EnvironmentsBind.check(environment(), [bad]), bad).toMatchObject({ ok: false })
+  })
+
+  test("a folder that is no repository is refused unless the environment lists it", () => {
+    const plain = path.join(base, "plain-dir")
+    mkdirSync(plain)
+    expect(EnvironmentsBind.check(environment(), [plain])).toMatchObject({ ok: false })
+    expect(
+      EnvironmentsBind.check({ ...environment(), target: { ...environment().target, additionalFolders: [extra, realpathSync(plain)] } }, [plain]),
+    ).toEqual({ ok: true, folders: [realpathSync(plain)] })
+  })
+
+  test("duplicates collapse, and a long list is refused", () => {
+    expect(EnvironmentsBind.check(environment(), [extra, extra])).toEqual({ ok: true, folders: [extra] })
+    expect(EnvironmentsBind.check(environment(), Array.from({ length: 17 }, () => extra))).toMatchObject({ ok: false })
+  })
+
+  test("the repository check is git's, so a folder that only looks related is refused", () => {
+    const fake = path.join(base, "fake")
+    mkdirSync(path.join(fake, ".git"), { recursive: true })
+    expect(EnvironmentsBind.check(environment(), [fake])).toMatchObject({ ok: false })
+  })
+})
+
+describe("EnvironmentsBind.inside", () => {
+  test("a request is inside when every resource lies in a recorded folder", () => {
+    expect(EnvironmentsBind.inside([`${extra}/*`], [extra])).toBe(true)
+    expect(EnvironmentsBind.inside([`${extra}/src/deep`, extra], [extra])).toBe(true)
+    expect(EnvironmentsBind.inside([`${extra}/*`, `${stranger}/*`], [extra])).toBe(false)
+  })
+
+  test("a sibling, a parent and a lookalike prefix are outside", () => {
+    expect(EnvironmentsBind.inside([`${extra}-old/*`], [extra])).toBe(false)
+    expect(EnvironmentsBind.inside([`${base}/*`], [extra])).toBe(false)
+    expect(EnvironmentsBind.inside([`${extra}/../stranger`], [extra])).toBe(false)
+  })
+
+  test("nothing recorded, or nothing asked, is not inside", () => {
+    expect(EnvironmentsBind.inside([`${extra}/*`], [])).toBe(false)
+    expect(EnvironmentsBind.inside([], [extra])).toBe(false)
+  })
+})

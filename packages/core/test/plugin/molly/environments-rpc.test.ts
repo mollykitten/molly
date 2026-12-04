@@ -1,4 +1,5 @@
 import { afterAll, describe, expect } from "bun:test"
+import { execFileSync } from "node:child_process"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
@@ -275,4 +276,31 @@ describe("molly.environments over the real plugin host", () => {
       }),
     )
   })
+
+  e2e.live("bind records a session's extra folders where the sandbox reads them, and only folders the environment lists", () =>
+    Effect.gen(function* () {
+      const h = yield* harness()
+      const real = path.join(home, "dev", "real")
+      mkdirSync(real, { recursive: true })
+      execFileSync("git", ["init", "-q", "-b", "main"], { cwd: real })
+      const created = yield* h.rpc.save({
+        environment: { ...input("Two folders", api), target: { kind: "local", cwd: api, additionalFolders: [real], folderSettings: {} } },
+      })
+
+      const bound = yield* h.rpc.bind({ environmentID: created.id, sessionID: "ses_bound", folders: [real] })
+      expect(bound).toEqual({ folders: [realpathSync(real)] })
+      expect(yield* h.rpc.folders({ sessionID: "ses_bound" })).toEqual({ folders: [realpathSync(real)] })
+      expect(JSON.parse(readFileSync(path.join(mollyHome, "sandbox", "sessions", "ses_bound.json"), "utf8"))).toEqual({
+        version: 1,
+        folders: [realpathSync(real)],
+      })
+
+      expect(yield* h.rpc.folders({ sessionID: "ses_never" })).toEqual({ folders: [] })
+      expect(yield* Effect.flip(h.rpc.bind({ environmentID: created.id, sessionID: "ses_bad", folders: [plain] }))).toMatchObject({ type: "invalid" })
+      expect(yield* Effect.flip(h.rpc.bind({ environmentID: "nope", sessionID: "ses_bad", folders: [real] }))).toMatchObject({ type: "invalid" })
+      expect(yield* Effect.flip(h.rpc.bind({ environmentID: created.id, sessionID: "../escape", folders: [real] }))).toMatchObject({ type: "invalid" })
+      expect(existsSync(path.join(mollyHome, "sandbox", "sessions", "ses_bad.json"))).toBe(false)
+    }),
+  )
 })
+

@@ -1,9 +1,11 @@
 export * as MollyEnvironmentsPlugin from "./environments.js"
 
+import { readSessionFolders, writeSessionFolders } from "@opencode/plugin-molly-sandbox/session-folders"
 import { define } from "@opencode/plugin/effect/plugin"
 import { MollyEnvironments } from "@opencode/schema/molly-environments"
 import { Clock, Effect } from "effect"
 import { ClaudePresets } from "./environments-claude.js"
+import { EnvironmentsBind } from "./environments-bind.js"
 import { EnvironmentsConfig } from "./environments-config.js"
 import { MollyHome } from "./home.js"
 
@@ -14,7 +16,13 @@ export const PLUGIN_ID = "molly.environments"
  * `$MOLLY_HOME/environments.json`, and the window's way to list, save, remove and import them. The file is read again on
  * every call and written only through `EnvironmentsConfig.update`: under the file's lock, through a temporary file and a rename, and
  * never while the file is damaged. The Claude Desktop import reads Claude's own presets files only when `presets` or
- * `import` is called. Starting a session from an environment is not done here.
+ * `import` is called.
+ *
+ * A session started in an environment may write to the environment's extra folders. The window creates the worktrees
+ * (the same calls as a plain new worktree) and then asks `bind` to record the folders; `bind` only accepts folders the
+ * user listed or worktrees of their repositories, and records them where the sandbox reads them, never in the session's
+ * metadata. Reading those folders with the file tools needs no approval either (a hook below); what a tool may do there is
+ * what the agent's rules say for the worktree, and the sandbox still judges every request after this plugin.
  */
 export const Plugin = define({
   id: PLUGIN_ID,
@@ -46,6 +54,19 @@ export const Plugin = define({
       result.pipe(
         Effect.flatMap((outcome) => (outcome.ok ? publish.pipe(Effect.as(outcome.value)) : refuse(call, outcome.message))),
       )
+
+    const boundFolders = (sessionID: string) => readSessionFolders({ sessionID }).folders
+
+    // The folders of a session's environment are part of its workspace, so reaching them with grep, glob or list is not
+    // "outside the project". Only an `ask` is relaxed, never a `deny`, and only for a path inside a recorded folder.
+    yield* ctx.permission.hook("evaluate", (event) =>
+      Effect.sync(() => {
+        if (event.action !== "external_directory" || event.effect !== "ask") return
+        const folders = boundFolders(String(event.sessionID))
+        if (folders.length === 0) return
+        if (EnvironmentsBind.inside(event.resources, folders)) event.effect = "allow"
+      }).pipe(Effect.ignore),
+    )
 
     yield* ctx.rpc
       .register(MollyEnvironments.Definition, {
@@ -95,6 +116,25 @@ export const Plugin = define({
               return { ok: true, value: { file: next, value: EnvironmentsConfig.localOf(next) } }
             }),
           ),
+
+        bind: ({ environmentID, sessionID, folders }, call) =>
+          Effect.gen(function* () {
+            const loaded = EnvironmentsConfig.load(file())
+            if (!loaded.file.ok) return yield* refuse(call, loaded.file.message)
+            const environment = loaded.file.value.environments.find((item) => item.id === environmentID)
+            if (!environment) return yield* refuse(call, `There is no environment ${environmentID}.`)
+            const checked = EnvironmentsBind.check(environment, folders)
+            if (!checked.ok) return yield* refuse(call, checked.message)
+            const written = yield* Effect.try({
+              try: () => writeSessionFolders({ sessionID, folders: checked.folders }),
+              catch: (error) => (error instanceof Error ? error.message : String(error)),
+            }).pipe(Effect.catch((message) => refuse(call, message)))
+            if (written.rejected.length > 0)
+              return yield* refuse(call, written.rejected.map((item) => `${item.path} ${item.reason}.`).join(" "))
+            return { folders: checked.folders }
+          }),
+
+        folders: ({ sessionID }) => Effect.sync(() => ({ folders: boundFolders(sessionID) })),
 
         presets: () =>
           Effect.gen(function* () {
