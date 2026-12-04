@@ -43,7 +43,7 @@ describe("molly.environments definition", () => {
   test("declares the methods and the changed event", () => {
     expect(MollyEnvironments.Definition.id).toBe("molly.environments")
     expect(Object.keys(MollyEnvironments.Definition.methods).toSorted()).toEqual(
-      ["import", "list", "presets", "remove", "save", "setLocal", "touch"],
+      ["bind", "folders", "import", "list", "presets", "remove", "save", "setLocal", "touch"],
     )
     expect(Object.keys(MollyEnvironments.Definition.events)).toEqual(["changed"])
   })
