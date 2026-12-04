@@ -4,6 +4,20 @@ First run shows a short setup (`quiet/onboarding/`), and **Settings → Extensio
 About) opens the same import screen at any time. Everything it brings over is a **copy** in `$MOLLY_HOME`; nothing in Molly
 points at a file of Claude's afterwards, and Molly never reads `~/.claude` on its own.
 
+## The first-run setup
+
+`quiet/onboarding/`: a full-window overlay of six steps, each of which can be skipped, with progress ("Step 2 of 6") and a way
+back: welcome (the mascot, "Molly by kitten.software"), models (the Claude subscription: `claude auth login` in a terminal, then
+"Check again", which re-reads the server's answer and, when Claude Agent is not chosen yet, chooses it, as the Providers page does;
+Molly never reads Claude's credentials; below it the API keys of the Providers page), project folders (added without starting a
+session), the default permission mode (Manual, Accept edits, Plan, Auto, Bypass; Bypass asks twice), the theme (applied at once)
+and the import below. The state is one file on the server, `$MOLLY_HOME/onboarding.json` (RPC `molly.onboarding`), so it is the
+same answer for every window; finishing and skipping both count as done. A server that does not answer, or answers "done", shows
+nothing. **Settings → About → Run setup again** resets it and opens it at once.
+
+The permission-mode step is a stand-in until the permission modes land (`quiet/onboarding/modes.ts`, `applyDefaultMode` is a
+no-op with a TODO); it lists the same five modes and does not touch the composer or Settings → Safety.
+
 ## What is read from Claude's files, exactly
 
 Only when the import screen is open (the RPC `molly.claude-import.scan`, called by the window; `apply` re-reads the same

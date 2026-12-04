@@ -1,15 +1,16 @@
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import { ClaudeModels } from "@opencode/core/plugin/molly/claude-import-models"
-import { ClaudeStore } from "@opencode/core/plugin/molly/claude-import-store"
+import { ClaudeModels } from "../../../core/src/plugin/molly/claude-import-models.ts"
+import { ClaudeStore } from "../../../core/src/plugin/molly/claude-import-store.ts"
 import type { MollyClaudeImport } from "@opencode/schema/molly-claude-import"
-import { ExtensionsStore } from "@opencode/core/plugin/molly/extensions-store"
+import { ExtensionsStore } from "../../../core/src/plugin/molly/extensions-store.ts"
 import type { ExtensionsState } from "./extensions"
 
 // A stand-in for the server's `molly.onboarding` and `molly.claude-import` RPCs that runs the REAL core code (the readers,
 // the plan, the writes: `claude-import-store.ts`) on a made-up home and a temporary `$MOLLY_HOME`. So what a spec imports is
 // what the server would import from the same files; only the registries (live agents, skills and servers) are not there.
+// (The core files are imported by path: the app package does not depend on core, and this is test code.)
 // The real server end to end is `quiet-fidelity/real-onboarding.mjs`.
 
 /** The agents Molly ships; an import of the same name is a conflict. */
