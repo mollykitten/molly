@@ -6,6 +6,8 @@ import { TeamModels } from "@opencode/plugin-team/models"
 import { TeamSlots } from "@opencode/plugin-team/slots"
 import { Agent } from "../../agent.js"
 import { MollyClaudeImport } from "@opencode/schema/molly-claude-import"
+import { MollyOnboarding } from "@opencode/schema/molly-onboarding"
+import { writeFileAtomic } from "@opencode/plugin-molly-sandbox/user-config"
 import { Effect, Semaphore } from "effect"
 import { Config } from "../../config.js"
 import { Mcp } from "../../mcp/index.js"
@@ -276,6 +278,45 @@ export const Plugin = define({
             .pipe(Effect.catchCause((cause) => Effect.logWarning("failed to publish an import change", { cause })))
         }),
         Effect.catchCause((cause) => Effect.logWarning("the molly claude-import RPC is unavailable", { cause })),
+      )
+
+    // --- the first-run setup ---------------------------------------------------------------------------------------
+
+    const readOnboarding = (): MollyOnboarding.State => {
+      const read = ClaudeSources.readRegular(MollyHome.onboarding(), 64 * 1024)
+      if (read.kind !== "text") return { done: false }
+      try {
+        const parsed = JSON.parse(read.text) as { done?: unknown; at?: unknown }
+        return parsed.done === true ? { done: true, ...(typeof parsed.at === "number" ? { at: parsed.at } : {}) } : { done: false }
+      } catch {
+        return { done: false }
+      }
+    }
+    let publishOnboarding: Effect.Effect<void> = Effect.void
+    const setOnboarding = (done: boolean) =>
+      Effect.gen(function* () {
+        const state: MollyOnboarding.State = done ? { done: true, at: Date.now() } : { done: false }
+        yield* Effect.try({
+          try: () => writeFileAtomic(MollyHome.onboarding(), JSON.stringify({ version: 1, ...state }, null, 2) + "\n"),
+          catch: () => new Error("The setup state could not be saved."),
+        }).pipe(Effect.orDie)
+        yield* publishOnboarding
+        return state
+      })
+
+    yield* ctx.rpc
+      .register(MollyOnboarding.Definition, {
+        get: () => Effect.sync(readOnboarding),
+        finish: () => setOnboarding(true),
+        reset: () => setOnboarding(false),
+      })
+      .pipe(
+        Effect.map((rpc) => {
+          publishOnboarding = rpc.events
+            .emit("changed", {})
+            .pipe(Effect.catchCause((cause) => Effect.logWarning("failed to publish an onboarding change", { cause })))
+        }),
+        Effect.catchCause((cause) => Effect.logWarning("the molly onboarding RPC is unavailable", { cause })),
       )
   }),
 })

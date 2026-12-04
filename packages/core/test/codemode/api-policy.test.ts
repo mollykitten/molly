@@ -19,6 +19,7 @@ describe("Code Mode API policy", () => {
     ["POST", "/api/rpc/molly.claude-import/scan"],
     ["POST", "/api/rpc/molly.claude-import/apply"],
     ["GET", "/api/rpc/molly.claude-import/events"],
+    ["POST", "/api/rpc/molly.onboarding/reset"],
     ["POST", "/api/./rpc/molly.claude-import/apply"],
     ["POST", "/api/rpc%2Fmolly.claude-import/apply"],
     ["POST", "/api/rpc/molly.links/trust"],

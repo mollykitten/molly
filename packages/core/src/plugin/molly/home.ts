@@ -71,3 +71,8 @@ export function skills(env: Record<string, string | undefined> = process.env): s
 export function imports(env: Record<string, string | undefined> = process.env): string {
   return path.join(dir(env), "imports")
 }
+
+/** Whether the first-run setup was done (`onboarding.json`). */
+export function onboarding(env: Record<string, string | undefined> = process.env): string {
+  return path.join(dir(env), "onboarding.json")
+}

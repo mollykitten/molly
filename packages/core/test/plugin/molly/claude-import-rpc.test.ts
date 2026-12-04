@@ -1,5 +1,4 @@
 import { afterAll, describe, expect } from "bun:test"
-import { execFileSync } from "node:child_process"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
@@ -24,10 +23,11 @@ import { SessionExecution } from "@opencode/core/session/execution"
 import { SessionRunnerModel } from "@opencode/core/session/runner/model"
 import { SessionStore } from "@opencode/core/session/store"
 import { MollyClaudeImport } from "@opencode/schema/molly-claude-import"
+import { MollyOnboarding } from "@opencode/schema/molly-onboarding"
 import { Skill } from "@opencode/core/skill"
 import { LayerNode } from "@opencode/util/effect/layer-node"
 import { Global } from "@opencode/util/global"
-import { Context, Deferred, Effect, Layer, Stream } from "effect"
+import { Context, Effect, Layer } from "effect"
 import { tempGlobalLayer } from "../../fixture/global"
 import { offlineModels } from "../../fixture/models"
 import { tmpdirScoped } from "../../fixture/tmpdir"
@@ -104,7 +104,8 @@ const harness = Effect.fnUntraced(function* (files: Record<string, string> = {})
   const rpc = Context.get(services, Rpc.Service).client(MollyClaudeImport.Definition)
   const agents = Context.get(services, Agent.Service)
   const skills = Context.get(services, Skill.Service)
-  return { dir: dir.path, rpc, agents, skills }
+  const onboarding = Context.get(services, Rpc.Service).client(MollyOnboarding.Definition)
+  return { dir: dir.path, rpc, agents, skills, onboarding }
 })
 
 
@@ -319,6 +320,23 @@ describe("molly.claude-import over the real plugin host", () => {
       expect(readFileSync(path.join(mollyHome, "AGENTS.md"), "utf8")).toBe("# Mine\n\n---\n\n# My rules\nBe brief.\n")
       yield* h.rpc.apply({ choices: [tick(find((yield* h.rpc.scan({ only: ["instructions"] })).items, "instructions"), "replace")] })
       expect(readFileSync(path.join(mollyHome, "AGENTS.md"), "utf8")).toBe("# My rules\nBe brief.\n")
+    }),
+  )
+
+  e2e.live("the setup state is one file on the server: not done at first, done when finished, not done again after a reset", () =>
+    Effect.gen(function* () {
+      const h = yield* harness()
+      expect(yield* h.onboarding.get({})).toEqual({ done: false })
+      const finished = yield* h.onboarding.finish({})
+      expect(finished.done).toBe(true)
+      expect(finished.at).toBeGreaterThan(0)
+      expect(yield* h.onboarding.get({})).toEqual(finished)
+      expect(JSON.parse(readFileSync(path.join(mollyHome, "onboarding.json"), "utf8"))).toMatchObject({ version: 1, done: true })
+      expect(yield* h.onboarding.reset({})).toEqual({ done: false })
+      expect(yield* h.onboarding.get({})).toEqual({ done: false })
+      // a damaged file is "not done", never an error
+      writeFileSync(path.join(mollyHome, "onboarding.json"), "{ nope")
+      expect(yield* h.onboarding.get({})).toEqual({ done: false })
     }),
   )
 })
