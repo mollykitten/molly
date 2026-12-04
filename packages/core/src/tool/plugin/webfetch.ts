@@ -7,6 +7,7 @@ import { FetchHttpClient, HttpClient, HttpClientError, HttpClientRequest, HttpCl
 import { Parser } from "htmlparser2"
 import { Mime } from "../../mime.js"
 import { Permission } from "../../permission.js"
+import { ServerPorts } from "../../server-ports.js"
 import { convertHTMLToMarkdown, MAX_MARKDOWN_BYTES } from "../html-markdown.js"
 import { collectBoundedResponseBody } from "../http-body.js"
 
@@ -70,6 +71,8 @@ const assertHttpUrl = (url: URL) => {
   if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error("URL must use http:// or https://")
   // Rules match the URL, so `https://user@evil.com` would slip past a rule for `https://evil.com/*`.
   if (url.username || url.password) throw new Error("URL must not include credentials")
+  // molly: the tool runs in the server's process, outside the sandbox, so its own API is closed here, redirects included.
+  ServerPorts.assertNotServer(url)
 }
 
 export const MAX_REDIRECTS = 10

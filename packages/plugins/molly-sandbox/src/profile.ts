@@ -20,6 +20,11 @@ export interface ProfileInput {
   allowKeychain?: boolean
   /** Unix sockets commands may not connect to: the Docker daemon and ssh-agent hand out root or your keys. */
   denySockets?: readonly string[]
+  /**
+   * TCP ports commands may not connect to, on any host: the API boundary around molly's own server. Other loopback ports
+   * stay open, so a dev server of the project is still reachable.
+   */
+  denyPorts?: readonly number[]
 }
 
 /** Escapes a path for use inside an SBPL regex: every metacharacter becomes a one-character class. */
@@ -76,6 +81,7 @@ export function buildProfile(input: ProfileInput): string {
   if (!input.network) lines.push("(deny network*)")
   for (const socket of dedupeSockets(input.denySockets ?? []))
     lines.push(`(deny network-outbound (remote unix-socket (subpath ${quote(socket)})))`)
+  lines.push(...denyPortLines(input.denyPorts ?? []))
   // The keychain is reached through a Mach service, not through files, so the `~/Library/Keychains` read deny alone
   // doesn't stop `security find-generic-password`. TLS, git over https and codesign keep working without it.
   if (!input.allowKeychain)
@@ -94,3 +100,16 @@ function dedupeSockets(items: readonly string[]): string[] {
 function dedupe(items: readonly string[]): string[] {
   return [...new Set(items.map((item) => canonical(item)))]
 }
+
+/**
+ * The SBPL lines that stop connections to the server: any host on these ports, so a loopback name, `127.0.0.1`, `::1`
+ * and the machine's own LAN address are all covered (an isolated server binds `0.0.0.0`). Other loopback ports, such as
+ * a dev server of the project, are untouched.
+ */
+export function denyPortLines(ports: readonly number[]): string[] {
+  return [...new Set(ports)]
+    .filter((port) => Number.isInteger(port) && port > 0 && port < 65536)
+    .sort((a, b) => a - b)
+    .map((port) => `(deny network-outbound (remote tcp "*:${port}"))`)
+}
+

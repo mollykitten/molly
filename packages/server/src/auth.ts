@@ -1,7 +1,7 @@
 export * as ServerAuth from "./auth"
 
 import { Context, Layer, Option, Redacted } from "effect"
-import { createHmac, timingSafeEqual } from "node:crypto"
+import { createHash, createHmac, timingSafeEqual } from "node:crypto"
 
 export type DecodedCredentials = {
   readonly username: string
@@ -12,6 +12,21 @@ export type Info = {
   readonly password: Option.Option<string>
   readonly username: string
 }
+
+/**
+ * molly: query parameters that carry a credential (`auth_token` is the server's own, as a base64 `user:password`).
+ * Spans and error reports record the request URL, and a custom list replaces the library's defaults, so those are repeated.
+ */
+export const REDACTED_QUERY_NAMES: readonly string[] = [
+  "auth_token",
+  "X-Amz-Signature",
+  "X-Amz-Credential",
+  "X-Amz-Security-Token",
+  "AWSAccessKeyId",
+  "Signature",
+  "sig",
+  "X-Goog-Signature",
+]
 
 export const SESSION_TTL_SECONDS = 30 * 24 * 60 * 60
 
@@ -31,9 +46,19 @@ export function required(config: Info) {
 
 // Session tokens issued by pairing links are accepted anywhere the password is.
 export function authorized(credentials: DecodedCredentials, config: Info) {
-  if (Option.isNone(config.password) || credentials.username !== config.username) return false
+  if (Option.isNone(config.password)) return false
   const password = Redacted.value(credentials.password)
-  return password === config.password.value || verifySession(password, config)
+  // molly: constant-time. Both comparisons run whatever the username is, so timing says nothing about which part was wrong.
+  const user = sameSecret(credentials.username, config.username)
+  const direct = sameSecret(password, config.password.value)
+  return user && (direct || verifySession(password, config))
+}
+
+// Equal-length digests make `timingSafeEqual` usable for inputs of any length without leaking the length.
+function sameSecret(actual: string, expected: string) {
+  const left = createHash("sha256").update(actual).digest()
+  const right = createHash("sha256").update(expected).digest()
+  return timingSafeEqual(left, right)
 }
 
 // Sessions are signed with a key derived from the server password, so rotating the password revokes every session.

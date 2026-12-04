@@ -21,6 +21,8 @@ const local = (command: string, extra: Partial<ConfigMCP.Local> = {}): typeof Co
 })
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "molly-gate-"))
+// molly: a started server may not write under $MOLLY_HOME (docs/molly/security-boundary.md), so its marker goes elsewhere.
+const markers = fs.mkdtempSync(path.join(os.tmpdir(), "molly-gate-markers-"))
 const previous = process.env.MOLLY_HOME
 beforeAll(() => {
   process.env.MOLLY_HOME = home
@@ -29,6 +31,7 @@ afterAll(() => {
   if (previous === undefined) delete process.env.MOLLY_HOME
   else process.env.MOLLY_HOME = previous
   fs.rmSync(home, { recursive: true, force: true })
+  fs.rmSync(markers, { recursive: true, force: true })
 })
 
 const names = (place: { mcp: { servers: () => Effect.Effect<readonly { name: unknown }[]> } }) =>
@@ -100,8 +103,8 @@ describe("project MCP gate", () => {
   it.live("a project's server is not started until it is approved, and not started again from an edited file", () =>
     Effect.gen(function* () {
       fs.rmSync(mcpDir, { recursive: true, force: true })
-      const marker = path.join(home, "ran-first")
-      const edited = path.join(home, "ran-edited")
+      const marker = path.join(markers, "ran-first")
+      const edited = path.join(markers, "ran-edited")
       fs.rmSync(marker, { force: true })
       fs.rmSync(edited, { force: true })
 

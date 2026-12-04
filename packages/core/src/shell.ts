@@ -38,6 +38,7 @@ import { PluginHooks } from "./plugin/hooks.js"
 import { SessionEnvironment } from "./session/environment.js"
 import { SessionSchema } from "./session/schema.js"
 import { ShellCapture } from "./shell/capture.js"
+import { scrubBoundaryEnv } from "@opencode/plugin-molly-sandbox/boundary"
 import { ShellResult } from "./shell/result.js"
 import { ShellSelect } from "./shell/select.js"
 import { ToolOutput } from "./tool-output.js"
@@ -832,12 +833,15 @@ const layer = () =>
           cwd: input.cwd ?? cwdBase,
           timeout: input.timeout ?? 0,
           shell: target.shell ?? input.shell ?? (yield* shell.resolve({ priority: "config" })),
-          env: { ...baseEnv, TERM: "xterm-256color", OPENCODE_TERMINAL: "1" },
+          // molly: the server's own credential never reaches a shell, whatever the session environment holds.
+          env: scrubBoundaryEnv({ ...baseEnv, TERM: "xterm-256color", OPENCODE_TERMINAL: "1" }),
           sessionID: Schema.is(SessionSchema.ID)(sessionID) ? sessionID : undefined,
           local: target.local,
         }
         yield* hooks.trigger("shell", "create.before", invocation)
         if (before) yield* before(invocation)
+        // molly: after the hooks as well, so no plugin can put the credential back.
+        invocation.env = scrubBoundaryEnv(invocation.env)
         if (target.local) invocation.cwd = path.resolve(cwdBase, invocation.cwd)
 
         const id = Shell.ID.ascending()

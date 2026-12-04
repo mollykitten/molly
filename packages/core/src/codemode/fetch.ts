@@ -5,7 +5,10 @@ import { isRecord } from "@opencode/util/record"
 import { Effect, Option } from "effect"
 import { Location } from "../location.js"
 import { Permission } from "../permission.js"
+import { ServerPorts } from "../server-ports.js"
+import { canonical } from "@opencode/plugin-molly-sandbox/paths"
 import { CodeModeApi } from "./api.js"
+import { CodeModeApiPolicy } from "./api-policy.js"
 import { CodeModeBun } from "./bun.js"
 import { CodeModeExecution } from "./execution.js"
 
@@ -17,11 +20,25 @@ type Init = {
   readonly body?: string | Uint8Array<ArrayBuffer> | URLSearchParams | Blob
 }
 
+const safeDecode = (value: string) => {
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    return value
+  }
+}
+
 const fetch = (input: string | URL, given: Init = {}) =>
   Effect.gen(function* () {
     // A BunFile reaches here as a plain copy, which `globalThis.fetch` would send as "[object Object]", as it would any
     // other object, such as a response or its stream.
-    const init: Init = { ...given, body: yield* CodeModeBun.body(given.body) }
+    // molly: only these three keys reach `globalThis.fetch`. Bun's fetch also takes `proxy` (a way round the closed ports),
+    // `unix` (any Unix socket, round the sandbox's `denySockets`), `tls`, `redirect` and `signal`; a script sets none.
+    const init: Init = {
+      ...(given.method === undefined ? {} : { method: given.method }),
+      ...(given.headers === undefined ? {} : { headers: given.headers }),
+      body: yield* CodeModeBun.body(given.body),
+    }
     if (
       typeof init.body === "object" &&
       init.body !== null &&
@@ -42,6 +59,8 @@ const fetch = (input: string | URL, given: Init = {}) =>
     if (parsed?.username || parsed?.password)
       return yield* Effect.fail(new TypeError("fetch cannot be used with credentials in the URL."))
     if (parsed?.protocol === "opencode:") return yield* fetchOpencode(url, init)
+    // molly: this runs in the server's process, outside the sandbox. The server's own port is closed to it, on any host.
+    if (parsed) yield* Effect.try({ try: () => ServerPorts.assertNotServer(parsed), catch: (error) => error as Error })
     const execution = yield* CodeModeExecution.Service
     const permission = yield* Permission.Service
     const source = { type: "tool" as const, messageID: execution.messageID, id: execution.id }
@@ -92,6 +111,7 @@ const fetch = (input: string | URL, given: Init = {}) =>
       if (next.username || next.password)
         return yield* Effect.fail(new Error("fetch cannot follow a redirect with credentials in the URL."))
       next.hash = ""
+      yield* Effect.try({ try: () => ServerPorts.assertNotServer(next), catch: (error) => error as Error })
       yield* check(next.href)
       request = redirected(request, response.status, target, next)
       target = next.href
@@ -106,9 +126,24 @@ const fetchOpencode = (url: string, init: Init) =>
   Effect.gen(function* () {
     const execution = yield* CodeModeExecution.Service
     const permission = yield* Permission.Service
-    const path = yield* CodeModeApi.path(url, execution.sessionID)
+    const requested = yield* CodeModeApi.path(url, execution.sessionID)
     const api = Option.getOrElse(yield* Effect.serviceOption(CodeModeApi.Service), () => CodeModeApi.unavailable)
     const method = (init.method ?? "GET").toUpperCase()
+    // molly: an explicit list, checked before any permission request so that an auto-allow cannot answer for it. What
+    // is checked is the normalized path, and that is the path that is sent. See codemode/api-policy.ts.
+    const sessionLocation = yield* Effect.serviceOption(Location.Service)
+    const given = new Headers(init.headers).get("x-opencode-directory")
+    const verdict = CodeModeApiPolicy.authorize({
+      method,
+      target: requested,
+      sessionID: execution.sessionID,
+      directory: Option.isSome(sessionLocation) ? sessionLocation.value.directory : undefined,
+      requestDirectory: given === null ? undefined : safeDecode(given),
+      real: canonical,
+      body: init.body,
+    })
+    if (!verdict.allowed) return yield* Effect.fail(new Error(verdict.reason))
+    const path = verdict.path
     const source = { type: "tool" as const, messageID: execution.messageID, id: execution.id }
     // The call is checked as the `opencode api` command that would make it, so shell rules for that command cover it
     // too, and saving approval saves what the shell tool saves for it.
@@ -127,7 +162,9 @@ const fetchOpencode = (url: string, init: Init) =>
           Effect.fail(new Error(`The user rejected fetching ${url}: ${error.feedback}`)),
         ),
       )
-    const headers = new Headers(init.headers)
+    // molly: only the headers the policy names; a script does not steer the router with the rest.
+    const headers = new Headers()
+    for (const [name, value] of new Headers(init.headers)) if (CodeModeApiPolicy.ALLOWED_HEADERS.has(name.toLowerCase())) headers.set(name, value)
     // Without a directory the server would answer for its own default Location, not the session's.
     const location = yield* Effect.serviceOption(Location.Service)
     if (Option.isSome(location) && !headers.has("x-opencode-directory") && !path.includes("location[directory]="))

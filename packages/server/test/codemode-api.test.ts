@@ -67,12 +67,14 @@ it.live("sends Code Mode opencode:// requests to the server's own router with th
         {
           code: `const info = await (await fetch("opencode:///api/info")).json()
             const location = await (await fetch("opencode:///api/location")).json()
-            const child = await (await fetch("opencode:///api/session", {
+            const current = await (await fetch("opencode:///api/session/current")).json()
+            // molly: a script may not start a session of its own (codemode/api-policy.ts).
+            const child = await fetch("opencode:///api/session", {
               method: "POST",
               headers: { "content-type": "application/json" },
-              body: JSON.stringify({ title: "child", parentID: (await (await fetch("opencode:///api/session/current")).json()).data.id }),
-            })).json()
-            return [info.version, location.directory, child.data.title, child.data.parentID]`,
+              body: JSON.stringify({ title: "child", parentID: current.data.id }),
+            }).then(() => "created", (error) => "refused")
+            return [info.version, location.directory, current.data.id, child]`,
         },
         {
           sessionID: parent.id,
@@ -86,6 +88,6 @@ it.live("sends Code Mode opencode:// requests to the server's own router with th
     }).pipe(Effect.provide(locations.get(Location.Ref.make({ directory: AbsolutePath.make(directory) }))))
 
     expect(result.output.error, result.output.output).toBeUndefined()
-    expect(JSON.parse(result.output.output)).toEqual(["test-version", directory, "child", parent.id])
+    expect(JSON.parse(result.output.output)).toEqual(["test-version", directory, parent.id, "refused"])
   }),
 )

@@ -15,7 +15,7 @@ import { isMachineLinkUpgrade } from "@opencode/protocol/groups/machine"
 import { isPairingConnectURL } from "@opencode/protocol/groups/server"
 import { Global } from "@opencode/util/global"
 import { Cause, Context, Effect, Exit, Latch, Layer, Option, Ref, Scope } from "effect"
-import { HttpMiddleware, HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
+import { HttpMiddleware, HttpRouter, HttpServerRequest, HttpServerResponse, UrlParams } from "effect/http"
 import { NetAddress } from "effect/net"
 import { createServer } from "node:http"
 import { ServerAuth } from "./auth"
@@ -94,7 +94,12 @@ export const start = Effect.fn("ServerProcess.start")(function* <E, R>(
       ),
       errorResponseLogger,
     )
-    .pipe(Effect.provide(NodeHttpServer.layerHttpServices), withoutParentSpan)
+    .pipe(
+      // molly: a request URL in a span or an error report must not carry the server's `auth_token`.
+      Effect.provideService(UrlParams.CurrentRedactedNames, ServerAuth.REDACTED_QUERY_NAMES),
+      Effect.provide(NodeHttpServer.layerHttpServices),
+      withoutParentSpan,
+    )
   if (lifecycle)
     yield* lifecycle.onListen(bound.http.address, shutdown.open.pipe(Effect.asVoid)).pipe(
       Effect.flatMap((cleanup) =>

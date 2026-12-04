@@ -118,7 +118,8 @@ describe("SkillPlugin.Plugin", () => {
         }),
       ).pipe(
         Effect.provide(config()),
-        Effect.provide(Flag.testLayer([], { app: { channel: "local" } })),
+        // molly: `opencode_api` is on only when the server's own OPENCODE_FLAGS names it.
+        Effect.provide(Flag.testLayer([], { app: { channel: "local" }, overrides: "opencode_api" })),
         Effect.provide(localEnvironment),
       )
       const opencode = (yield* skill.list()).find((item) => item.id === "opencode")
