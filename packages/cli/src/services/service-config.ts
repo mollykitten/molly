@@ -203,6 +203,18 @@ export const password = Effect.fn("cli.service-config.password")(function* (valu
   return next
 })
 
+/**
+ * molly: drops a password an earlier build saved. The service ignores it now, and a plaintext secret that nothing uses
+ * should not stay on disk. Returns whether there was one.
+ */
+export const forgetPassword = Effect.fn("cli.service-config.forget-password")(function* () {
+  const existing = yield* read()
+  if (!existing.password) return false
+  const { password: _password, ...next } = existing
+  yield* write(next)
+  return true
+})
+
 export const acceptRemote = Effect.fn("cli.service-config.accept-remote")(function* () {
   yield* write({ ...(yield* read()), remoteAccepted: true })
 })

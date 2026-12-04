@@ -6,7 +6,7 @@ import {
   BOUNDARY_ENV,
   boundaryProfile,
   boundaryUnset,
-  DEFAULT_SERVER_PORTS,
+  isServerPort,
   harnessPaths,
   scrubBoundaryEnv,
   serverPorts,
@@ -35,18 +35,25 @@ describe("ports", () => {
     expect(SERVER_PORTS_KEY).toBe(Symbol.for("molly.boundary.serverPorts"))
   })
 
-  test("registration files of any channel and the default ports are closed", () => {
+  test("only the registration files of live servers close a port, whatever the channel", () => {
     const home = realpathSync(mkdtempSync(path.join(os.tmpdir(), "molly-boundary-")))
     try {
       const state = path.join(home, ".local", "state", "molly")
       mkdirSync(state, { recursive: true })
-      writeFileSync(path.join(state, "service.json"), JSON.stringify({ url: "http://127.0.0.1:41001" }))
-      writeFileSync(path.join(state, "service-local.json"), JSON.stringify({ url: "http://[::1]:41002" }))
+      // A pid that cannot belong to a live process: past the largest pid macOS and Linux hand out.
+      const dead = 2 ** 22 + 12345
+      writeFileSync(path.join(state, "service.json"), JSON.stringify({ url: "http://127.0.0.1:41001", pid: process.pid }))
+      writeFileSync(path.join(state, "service-local.json"), JSON.stringify({ url: "http://[::1]:41002", pid: process.pid }))
+      writeFileSync(path.join(state, "service-stale.json"), JSON.stringify({ url: "http://127.0.0.1:41004", pid: dead }))
+      writeFileSync(path.join(state, "service-nopid.json"), JSON.stringify({ url: "http://127.0.0.1:41005" }))
       writeFileSync(path.join(state, "service-broken.json"), "not json")
-      writeFileSync(path.join(state, "other.json"), JSON.stringify({ url: "http://127.0.0.1:41003" }))
-      const ports = serverPorts({ env: { OPENCODE_DIR_NAME: "molly" }, home })
-      expect(ports).toEqual(expect.arrayContaining([41001, 41002, ...DEFAULT_SERVER_PORTS]))
-      expect(ports).not.toContain(41003)
+      writeFileSync(path.join(state, "other.json"), JSON.stringify({ url: "http://127.0.0.1:41003", pid: process.pid }))
+      const input = { env: { OPENCODE_DIR_NAME: "molly" }, home }
+      const ports = serverPorts(input)
+      expect(ports).toEqual(expect.arrayContaining([41001, 41002]))
+      for (const open of [41003, 41004, 41005, 0xc0de, 0xc0df, 0x0c0c]) expect(ports, String(open)).not.toContain(open)
+      expect(isServerPort(41001, input)).toBe(true)
+      expect(isServerPort(41004, input)).toBe(false)
     } finally {
       rmSync(home, { recursive: true, force: true })
     }

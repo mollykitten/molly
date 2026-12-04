@@ -47,7 +47,7 @@ beforeAll(async () => {
   mkdirSync(path.join(home, ".local", "state", "opencode"), { recursive: true })
   writeFileSync(
     path.join(home, ".local", "state", "opencode", "service-local.json"),
-    JSON.stringify({ id: "x", version: "0", url: `http://127.0.0.1:${api.port}`, pid: 1, password: "launch-secret" }),
+    JSON.stringify({ id: "x", version: "0", url: `http://127.0.0.1:${api.port}`, pid: process.pid, password: "launch-secret" }),
   )
 })
 

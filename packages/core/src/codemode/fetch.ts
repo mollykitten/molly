@@ -5,6 +5,7 @@ import { isRecord } from "@opencode/util/record"
 import { Effect, Option } from "effect"
 import { Location } from "../location.js"
 import { Permission } from "../permission.js"
+import { ServerPorts } from "../server-ports.js"
 import { CodeModeApi } from "./api.js"
 import { CodeModeApiPolicy } from "./api-policy.js"
 import { CodeModeBun } from "./bun.js"
@@ -16,6 +17,14 @@ type Init = {
   readonly method?: string
   readonly headers?: Record<string, string> | Array<[string, string]>
   readonly body?: string | Uint8Array<ArrayBuffer> | URLSearchParams | Blob
+}
+
+const safeDecode = (value: string) => {
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    return value
+  }
 }
 
 const fetch = (input: string | URL, given: Init = {}) =>
@@ -43,6 +52,8 @@ const fetch = (input: string | URL, given: Init = {}) =>
     if (parsed?.username || parsed?.password)
       return yield* Effect.fail(new TypeError("fetch cannot be used with credentials in the URL."))
     if (parsed?.protocol === "opencode:") return yield* fetchOpencode(url, init)
+    // molly: this runs in the server's process, outside the sandbox. The server's own port is closed to it, on any host.
+    if (parsed) yield* Effect.try({ try: () => ServerPorts.assertNotServer(parsed), catch: (error) => error as Error })
     const execution = yield* CodeModeExecution.Service
     const permission = yield* Permission.Service
     const source = { type: "tool" as const, messageID: execution.messageID, id: execution.id }
@@ -93,6 +104,7 @@ const fetch = (input: string | URL, given: Init = {}) =>
       if (next.username || next.password)
         return yield* Effect.fail(new Error("fetch cannot follow a redirect with credentials in the URL."))
       next.hash = ""
+      yield* Effect.try({ try: () => ServerPorts.assertNotServer(next), catch: (error) => error as Error })
       yield* check(next.href)
       request = redirected(request, response.status, target, next)
       target = next.href
@@ -112,7 +124,16 @@ const fetchOpencode = (url: string, init: Init) =>
     const method = (init.method ?? "GET").toUpperCase()
     // molly: an explicit list, checked before any permission request so that an auto-allow cannot answer for it. What
     // is checked is the normalized path, and that is the path that is sent. See codemode/api-policy.ts.
-    const verdict = CodeModeApiPolicy.authorize({ method, target: requested, sessionID: execution.sessionID })
+    const sessionLocation = yield* Effect.serviceOption(Location.Service)
+    const given = new Headers(init.headers).get("x-opencode-directory")
+    const verdict = CodeModeApiPolicy.authorize({
+      method,
+      target: requested,
+      sessionID: execution.sessionID,
+      directory: Option.isSome(sessionLocation) ? sessionLocation.value.directory : undefined,
+      requestDirectory: given === null ? undefined : safeDecode(given),
+      body: init.body,
+    })
     if (!verdict.allowed) return yield* Effect.fail(new Error(verdict.reason))
     const path = verdict.path
     const source = { type: "tool" as const, messageID: execution.messageID, id: execution.id }

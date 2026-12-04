@@ -881,12 +881,13 @@ describe("Code Mode opencode:// fetch", () => {
       ).execute(
         {
           code: `const a = await (await fetch("opencode:///api/session/current/message?limit=1")).json()
-            const b = await (await fetch("opencode:///api/session", {
+            // molly: a folder may be named only if it is the session's own or inside it (codemode/api-policy.ts).
+            const b = await (await fetch("opencode:///api/session/current/interrupt", {
               method: "POST",
-              headers: { "x-opencode-directory": encodeURIComponent("/custom/dir") },
+              headers: { "x-opencode-directory": encodeURIComponent("/workspace/demo/custom") },
               body: JSON.stringify({ title: "demo" }),
             })).json()
-            const c = await (await fetch("opencode:///api/vcs/status?location[directory]=/query/dir")).json()
+            const c = await (await fetch("opencode:///api/vcs/status?location[directory]=/workspace/demo/query")).json()
             return [a.ok, b.ok, c.ok]`,
         },
         context,
@@ -903,13 +904,13 @@ describe("Code Mode opencode:// fetch", () => {
       },
       {
         method: "POST",
-        url: "http://opencode.local/api/session",
-        directory: encodeURIComponent("/custom/dir"),
+        url: `http://opencode.local/api/session/${context.sessionID}/interrupt`,
+        directory: encodeURIComponent("/workspace/demo/custom"),
         body: JSON.stringify({ title: "demo" }),
       },
       {
         method: "GET",
-        url: "http://opencode.local/api/vcs/status?location[directory]=/query/dir",
+        url: "http://opencode.local/api/vcs/status?location[directory]=/workspace/demo/query",
         directory: null,
         body: "",
       },

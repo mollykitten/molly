@@ -37,3 +37,10 @@ test("compares credentials of any length and shape without crashing or accepting
   expect(check("opencode", "secret\0")).toBe(false)
   expect(ServerAuth.authorized({ username: "opencode", password: Redacted.make("secret") }, { ...config, password: Option.none() })).toBe(false)
 })
+
+test("the server's own credential in a URL is redacted where URLs are recorded", async () => {
+  const { UrlParams } = await import("effect/http")
+  const redacted = UrlParams.redactUrl("http://127.0.0.1:1/api/pty/x?auth_token=c2VjcmV0&keep=1", ServerAuth.REDACTED_QUERY_NAMES)
+  expect(redacted).not.toContain("c2VjcmV0")
+  expect(redacted).toContain("keep=1")
+})
