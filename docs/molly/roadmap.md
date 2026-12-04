@@ -45,7 +45,7 @@ Update this file when a PR lands or a priority changes. A session that picks up 
 
 ### Setup and import
 
-- First-run setup (six steps, skippable, "Run setup again" in About) and the import of a Claude Code setup (CLAUDE.md, agents,
+- First-run setup (#46: six steps, skippable, "Run setup again" in About) and the import of a Claude Code setup (CLAUDE.md, agents,
   skills of the user and of enabled plugins, MCP servers, presets) as copies in `$MOLLY_HOME`. See `claude-import.md`.
   Molly no longer reads `~/.claude` live under its own brand.
 
