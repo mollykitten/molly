@@ -74,6 +74,17 @@ result so the model adapts instead of retrying blindly:
 > credential locations are unreadable). Don't retry it as is: change it to stay inside the worktree. If it really has to
 > go outside, call sandbox_escape with this exact command and the reason; the user decides.
 
+### Extra folders of an environment
+
+A session started in an environment (`environments.md`) may also write to that environment's extra folders. The server
+records them in `$MOLLY_HOME/sandbox/sessions/<sessionID>.json` (`session-folders.ts`); the engine reads the file for the
+session of each command and adds the folders, and the git directories of their repositories, to the writable set, with the
+same denials as around the worktree (git `config` and `hooks`, `.opencode`, `opencode.json`, any nested `.git`) and the
+same delete rules. A folder is dropped when it is not an absolute path to an existing directory, is the filesystem root, the
+home directory or a parent of it, or is, contains or sits inside `$MOLLY_HOME`. The file is never read from session
+metadata, and `$MOLLY_HOME/sandbox` is write-protected from inside, so a command cannot widen its own reach. A session with no
+file has exactly the reach it had before.
+
 ## Modes
 
 | mode | sandbox | classifier `ask` verdict | `sandbox_escape` |
