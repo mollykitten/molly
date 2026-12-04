@@ -50,9 +50,9 @@ Narrow windows keep upstream's list view.
 - **Not an agent tool.** The terminal is the user's. No built-in tool reads it, and its output reaches the model only
   through "Send selection to chat", which puts the selection into the composer for the reader to send. Two things hold
   that line:
-  - Code Mode's `fetch("opencode:///api/...")` refuses any route under a terminal or a pty (`terminal`, `persistent-pty`,
-    `pty` as a path segment, compared after decoding and case folding) and the `restore` of any session
-    (`CodeModeApi.path`, tested by calling it with the spellings that could slip through: `core/test/codemode-api-path.test.ts`).
+  - Code Mode's `fetch("opencode:///api/...")` must not reach a terminal, a pty or the `restore` of a session. That is
+    the route allowlist of the API-boundary work (`codemode/api-policy.ts`, PR #40), not something this page adds; until it
+    lands, Code Mode can name those routes.
   - `core/test/user-terminal-private.test.ts` fails when code that runs for the agent (core's tools, session and
     codemode, and the repository's own plugins) starts to call `persistentPty.read`.
 
