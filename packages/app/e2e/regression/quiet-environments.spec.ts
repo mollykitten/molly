@@ -1,0 +1,222 @@
+import { expect, test, type Page } from "@playwright/test"
+import { expectSessionTitle } from "../utils/waits"
+import { sessionHref } from "../utils/app"
+import { mockWorkspace, newSessionPlace, newSessionWorktree, openDraft } from "../utils/workspace"
+
+// Environments in molly's Quiet shell: the picker in the place popover (Local first, then the saved ones), starting a
+// session in one (a worktree in every folder that asks for one, the extra folders recorded for the sandbox), saving the
+// current setup as one, the extra folders in the top bar, and the offer to remove every worktree on archive. The harness
+// answers the API and the `molly.environments` RPC; the real git worktrees and the sandbox are covered by
+// `packages/core/test/worktree.test.ts`, `packages/plugins/molly-sandbox/test` and `quiet-fidelity/real-environments.mjs`.
+
+test.use({ serviceWorkers: "block", viewport: { width: 1440, height: 900 } })
+
+const root = "C:/OpenCode/Envs"
+
+const core = "C:/OpenCode/Core"
+
+const environment = {
+  id: "env-1",
+  name: "sota connect",
+  createdAt: 1,
+  lastUsedAt: 2,
+  target: {
+    kind: "local",
+    cwd: root,
+    additionalFolders: [core],
+    folderSettings: { [core]: { worktree: true, branch: "main" } },
+  },
+  settings: { worktree: true, branch: "dev" },
+}
+
+type Calls = { bind: unknown[]; save: unknown[]; touch: unknown[] }
+
+function environments(overrides: { folders?: string[] } = {}) {
+  const calls: Calls = { bind: [], save: [], touch: [] }
+
+  const rpc = ({ rpcID, method, input }: { rpcID: string; method: string; input: unknown }) => {
+    if (rpcID !== "molly.environments") return undefined
+
+    if (method === "list")
+      return {
+        environments: [environment],
+        local: { id: "local", name: "Local", settings: { worktree: false } },
+        branchPrefix: "molly",
+      }
+
+    if (method === "bind") {
+      calls.bind.push(input)
+
+      return { folders: (input as { folders: string[] }).folders }
+    }
+
+    if (method === "save") {
+      calls.save.push(input)
+
+      return { ...(input as { environment: object }).environment, id: "env-2", createdAt: 3, lastUsedAt: 3 }
+    }
+
+    if (method === "touch") {
+      calls.touch.push(input)
+
+      return {}
+    }
+
+    if (method === "folders") return { folders: overrides.folders ?? [] }
+
+    return undefined
+  }
+
+  return { calls, rpc }
+}
+
+const submit = (page: Page) => page.locator('[data-action="composer-submit"]')
+
+// Two repositories, two worktrees: the base the request starts from tells them apart.
+const answer = (input: unknown) => {
+  const body = input as { branch?: string }
+
+  return { status: 200, body: { directory: body.branch === "dev" ? "C:/wt/sota" : "C:/wt/core" } }
+}
+
+test("the picker lists Local first and the saved environments, and the chip names the one chosen", async ({ page }) => {
+  const fake = environments()
+  await openDraft(page, { name: "Envs", directory: root, rpc: fake.rpc })
+
+  await expect(newSessionWorktree(page)).toContainText("Current folder")
+  await newSessionWorktree(page).click()
+
+  const rows = newSessionPlace(page).locator('[data-quiet="env-row"]')
+  await expect(rows).toHaveCount(2)
+  await expect(rows.nth(0)).toContainText("Local")
+  await expect(rows.nth(0)).toHaveAttribute("aria-checked", "true")
+  await expect(rows.nth(1)).toContainText("sota connect")
+  await expect(rows.nth(1)).toContainText("Worktree · +1 folder")
+
+  await rows.nth(1).click()
+  await expect(newSessionPlace(page)).toHaveCount(0)
+  await expect(newSessionWorktree(page)).toContainText("sota connect")
+
+  // Choosing Local again leaves the environment and brings back the "Run in" choices.
+  await newSessionWorktree(page).click()
+  await newSessionPlace(page).locator('[data-env="local"]').click()
+  await expect(newSessionPlace(page).getByRole("radio", { name: "New worktree" })).toBeVisible()
+})
+
+test("starting in an environment makes a worktree in each folder that asks for one, with one branch, and binds the extra folder", async ({ page }) => {
+  const fake = environments()
+  const worktrees: { branch?: string; newBranch?: string; name?: string }[] = []
+  const creates: { location?: { directory?: string } }[] = []
+
+  const draft = await openDraft(page, {
+    name: "Envs",
+    directory: root,
+    rpc: fake.rpc,
+    branches: () => [],
+    onWorktreeCreate: (input) => {
+      worktrees.push(input as (typeof worktrees)[number])
+
+      return answer(input)
+    },
+    onSessionCreate: (body) => void creates.push(body as (typeof creates)[number]),
+  })
+
+  await newSessionWorktree(page).click()
+  await newSessionPlace(page).locator('[data-env="env-1"]').click()
+  await draft.editor.fill("Fix the VPN timeout")
+  await submit(page).click()
+
+  await expect.poll(() => worktrees.length).toBe(2)
+  expect(worktrees.map((item) => item.branch).toSorted()).toEqual(["dev", "main"])
+  expect(new Set(worktrees.map((item) => item.newBranch))).toEqual(new Set(["molly/fix-vpn-timeout"]))
+  expect(new Set(worktrees.map((item) => item.name))).toEqual(new Set(["molly-fix-vpn-timeout"]))
+
+  await expect.poll(() => fake.calls.bind.length).toBe(1)
+  expect(fake.calls.bind[0]).toMatchObject({ environmentID: "env-1", folders: ["C:/wt/core"] })
+
+  await expect.poll(() => creates.length).toBe(1)
+  expect(creates[0]).toMatchObject({ location: { directory: "C:/wt/sota" } })
+  await expect.poll(() => fake.calls.touch.length).toBe(1)
+})
+
+test("a typed branch name is used for every worktree of the environment", async ({ page }) => {
+  const fake = environments()
+  const worktrees: { newBranch?: string }[] = []
+
+  const draft = await openDraft(page, {
+    name: "Envs",
+    directory: root,
+    rpc: fake.rpc,
+    branches: () => [],
+    onWorktreeCreate: (input) => {
+      worktrees.push(input as (typeof worktrees)[number])
+
+      return answer(input)
+    },
+  })
+
+  await newSessionWorktree(page).click()
+  await newSessionPlace(page).locator('[data-env="env-1"]').click()
+  await newSessionWorktree(page).click()
+  await newSessionPlace(page).getByRole("textbox", { name: "Branch" }).fill("tunnel")
+  await page.keyboard.press("Escape")
+  await draft.editor.fill("Anything")
+  await submit(page).click()
+
+  await expect.poll(() => worktrees.length).toBe(2)
+  expect(new Set(worktrees.map((item) => item.newBranch))).toEqual(new Set(["molly/tunnel"]))
+})
+
+test("Save current as environment sends this folder and chooses the new environment", async ({ page }) => {
+  const fake = environments()
+  await openDraft(page, { name: "Envs", directory: root, rpc: fake.rpc })
+
+  await newSessionWorktree(page).click()
+  await newSessionPlace(page).locator('[data-quiet="env-save"]').click()
+  const name = newSessionPlace(page).locator('[data-quiet="env-name"]')
+  await expect(name).toHaveValue("Envs")
+  await name.fill("my setup")
+  await newSessionPlace(page).locator('[data-quiet="env-save-confirm"]').click()
+
+  await expect.poll(() => fake.calls.save.length).toBe(1)
+  expect(fake.calls.save[0]).toMatchObject({
+    environment: { name: "my setup", target: { kind: "local", additionalFolders: [] }, settings: { worktree: false } },
+  })
+})
+
+test("a session with extra folders shows +N in the top bar", async ({ page }) => {
+  const fake = environments({ folders: [core, "C:/OpenCode/Box"] })
+  await mockWorkspace(page, { name: "Envs", directory: root, rpc: fake.rpc, sessions: [{ id: "ses_env", title: "Two extra folders" }] })
+  await page.goto(sessionHref("ses_env"))
+  await expectSessionTitle(page, "Two extra folders")
+
+  await expect(page.locator('[data-quiet="headerFolders"]')).toHaveText(/\+2/)
+  await expect(page.locator('[data-quiet="headerFolders"]')).toHaveAttribute("title", "Core, Box")
+})
+
+test("archiving offers every worktree of the session, not just the first", async ({ page }) => {
+  const removed: { directory?: string; force?: boolean }[] = []
+  const fake = environments({ folders: ["C:/wt/core"] })
+  await mockWorkspace(page, {
+    name: "Envs",
+    directory: root,
+    rpc: fake.rpc,
+    project: { sandboxes: ["C:/wt/sota", "C:/wt/core"] },
+    worktrees: [{ directory: root }, { directory: "C:/wt/sota", strategy: "git" }, { directory: "C:/wt/core", strategy: "git" }],
+    sessions: [{ id: "ses_trees", title: "In two worktrees", directory: "C:/wt/sota" }],
+    onWorktreeRemove: (input) => void removed.push(input),
+  })
+  await page.goto(sessionHref("ses_trees"))
+  await expectSessionTitle(page, "In two worktrees")
+
+  await page.getByRole("textbox", { name: "Prompt", exact: true }).click()
+  await page.keyboard.press("ControlOrMeta+Shift+s")
+
+  await expect(page.getByText("Remove this session's worktrees?")).toBeVisible()
+  await expect(page.getByText(/sota, core/)).toBeVisible()
+  await page.locator('[data-quiet="worktree-remove"]').click()
+
+  await expect.poll(() => removed.length).toBe(2)
+  expect(removed.map((item) => item.directory).toSorted()).toEqual(["C:/wt/core", "C:/wt/sota"])
+  expect(removed.every((item) => item.force === false)).toBe(true)
+})
