@@ -766,6 +766,24 @@ describe("molly's own directories", () => {
   })
 })
 
+describe("API boundary: the file tools", () => {
+  // read, grep and glob run in the server process, outside any profile, so the permission rule is their only guard.
+  test("reading, searching or listing where the server keeps its secret is denied, not asked", async () => {
+    const { engine, home } = setup({}, { env: { MOLLY_HOME: "", PATH: process.env.PATH, OPENCODE_DIR_NAME: "molly" } })
+    const registration = path.join(home, ".local/state/molly/service.json")
+    for (const [action, resource] of [
+      ["read", registration],
+      ["read", path.join(home, ".local/state/molly/service-local.json")],
+      ["read", path.join(home, ".config/molly/service.json")],
+      ["external_directory", path.join(home, ".local/state/molly/*")],
+    ] as const) {
+      const event = evaluation({ action, resources: [resource] })
+      await engine.evaluate(event)
+      expect(event.effect, `${action} ${resource}`).toBe("deny")
+    }
+  })
+})
+
 function home0() {
   return realpathSync(os.tmpdir())
 }

@@ -6,6 +6,7 @@ import { Bus } from "@opencode/core/bus"
 import { Command } from "@opencode/core/command"
 import { Config } from "@opencode/core/config"
 import { ConfigMcpPlugin } from "@opencode/core/config/plugin/mcp"
+import { MollyExtensionsPlugin } from "@opencode/core/plugin/molly/extensions"
 import { Credential } from "@opencode/core/credential"
 import { Database } from "@opencode/core/database/database"
 import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
@@ -118,7 +119,7 @@ export const integration = (
 
 // The plugins that turn config into servers and MCP catalogs into skills and commands, as a Location loads them.
 // Without config, nothing transforms the service until the test does, so its first transform is its startup.
-const plugins = (config: boolean) =>
+const plugins = (config: boolean, gate = false) =>
   makeLocationNode({
     name: "test/mcp-plugins",
     layer: Layer.effectDiscard(
@@ -128,6 +129,8 @@ const plugins = (config: boolean) =>
         const command = yield* Command.Service
         if (config) {
           yield* ConfigMcpPlugin.register(bus.subscribe())
+          // molly: the project gate and the user's own servers, registered after the config plugin as in the server.
+          if (gate) yield* MollyExtensionsPlugin.registerMcp(bus.subscribe())
           yield* registerIntegrationPolicy({ mcp, events: bus.subscribe() })
         }
         yield* McpSkillPlugin.Plugin.effect(host())
@@ -142,7 +145,7 @@ const plugins = (config: boolean) =>
         )
       }),
     ),
-    deps: [Bus.node, Config.node, Mcp.node, Skill.node, Command.node, Location.node],
+    deps: [Bus.node, Config.node, Mcp.node, Skill.node, Command.node, Location.node, Global.node],
   })
 
 export interface Configuration {
@@ -152,11 +155,15 @@ export interface Configuration {
   readonly policies?: ReadonlyArray<ConfigPolicy.Info>
   /** Any other setting, which no MCP server depends on. */
   readonly username?: string
+  /** The file the config document was read from; without one it is the user's own (environment) config. */
+  readonly documentPath?: string
 }
 
 export interface Open extends Configuration {
   /** Loads no config at all, leaving the service's startup to the test's first transform. */
   readonly unconfigured?: boolean
+  /** Registers molly's project gate for MCP servers (`MollyExtensionsPlugin.registerMcp`). */
+  readonly gate?: boolean
   /** What the Location's tool registry asks before running a tool; allows everything by default. */
   readonly permission?: Layer.Layer<Permission.Service>
   readonly directory?: string
@@ -202,6 +209,7 @@ const makeWorld = (options?: { readonly database?: string }) =>
       const document = (configuration: Configuration) =>
         new Document({
           type: "document",
+          ...(configuration.documentPath ? { path: AbsolutePath.make(configuration.documentPath) } : {}),
           info: new Info({
             username: configuration.username,
             policies: [...(configuration.policies ?? [])],
@@ -220,7 +228,7 @@ const makeWorld = (options?: { readonly database?: string }) =>
             Location.node,
             Tool.node,
             McpTool.node,
-            plugins(!input.unconfigured),
+            plugins(!input.unconfigured, input.gate),
           ]),
           [
             database,

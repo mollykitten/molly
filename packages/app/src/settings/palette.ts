@@ -8,6 +8,8 @@ const pages = [
   { tab: "appearance", title: "quiet.settings.nav.appearance" },
   { tab: "models", title: "quiet.settings.nav.models" },
   { tab: "providers", title: "quiet.settings.nav.providers" },
+  { tab: "extensions", title: "quiet.settings.nav.extensions" },
+  { tab: "shortcuts", title: "quiet.settings.nav.shortcuts" },
   { tab: "safety", title: "quiet.settings.nav.safety" },
   { tab: "bench", title: "quiet.settings.nav.bench" },
   { tab: "about", title: "quiet.settings.nav.about" },

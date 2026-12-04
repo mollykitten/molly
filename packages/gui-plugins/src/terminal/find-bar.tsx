@@ -24,8 +24,25 @@ export function TerminalFind(props: {
   const LARGE_BUFFER_ROWS = 2_000
   const PAUSE_MS = 150
 
+  // The buffer as cells, kept for a moment: Enter steps through the hits of the same snapshot instead of rebuilding a cell
+  // object for every column of the scrollback at each press. A typed query always reads fresh.
+  const SNAPSHOT_MS = 500
+  let snapshot: { lines: ReturnType<typeof bufferLines>; at: number } | undefined
+  // The query the shown hits were found for: a query typed since then (its search still waiting) needs a new search.
+  let searched = ""
+
+  const lines = (fresh: boolean) => {
+    const now = performance.now()
+
+    if (!fresh && snapshot && now - snapshot.at < SNAPSHOT_MS) return { lines: snapshot.lines, reused: true }
+    snapshot = { lines: bufferLines(props.term), at: now }
+
+    return { lines: snapshot.lines, reused: false }
+  }
+
   const search = (next: string) => {
-    const found = findMatches(bufferLines(props.term), next)
+    searched = next
+    const found = findMatches(lines(true).lines, next)
     setMatches(found)
     const first = found.length === 0 ? -1 : matchFrom(found, props.term.buffer.active.length - props.term.rows)
     setIndex(first)
@@ -48,8 +65,11 @@ export function TerminalFind(props: {
     // A search still waiting for a pause is settled first, so Enter steps through the hits of what is in the field.
     searchLater.clear()
 
-    // Printing since the last search moved the hits: search again before stepping.
-    const found = findMatches(bufferLines(props.term), query())
+    // Printing since the last snapshot moved the hits: a snapshot older than a moment is read and searched again.
+    const read = lines(false)
+    const reuse = read.reused && searched === query()
+    const found = reuse ? matches() : findMatches(read.lines, query())
+    searched = query()
     setMatches(found)
     const next = stepMatch(Math.min(index(), found.length - 1), found.length, direction)
     setIndex(next)

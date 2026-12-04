@@ -4,6 +4,10 @@ import { deserializeMessage, serializeMessage, type JSONRPCMessage, type Transpo
 import { Cause, Duration, Effect, Fiber, Option, Queue, Result, Scope, Stream } from "effect"
 import { ChildProcess } from "effect/process"
 import type { ChildProcessHandle } from "effect/process/ChildProcessSpawner"
+import { boundaryUnset, harnessPaths, serverPorts, wrapCommand } from "@opencode/plugin-molly-sandbox/boundary"
+import { mollyHome } from "@opencode/plugin-molly-sandbox/paths"
+import { existsSync } from "node:fs"
+import os from "node:os"
 import { Environment } from "../environment/index.js"
 import { FileAccess } from "../file-access.js"
 
@@ -13,6 +17,7 @@ const CLOSE_GRACE = Duration.seconds(2)
 /** Mirrors StdioClientTransport: escalate SIGTERM to SIGKILL after this long. */
 const FORCE_KILL_AFTER = Duration.seconds(2)
 const OUTGOING_CAPACITY = 64
+const SANDBOX_EXEC = "/usr/bin/sandbox-exec"
 const MAX_FRAME_BYTES = 16 * 1024 * 1024
 // An unexpected exit is reported with its exit code and the end of stderr, which usually names the cause.
 const EXIT_WAIT = Duration.seconds(1)
@@ -33,6 +38,28 @@ export interface Options {
    * environment. Host variables therefore never cross the seam into a remote workspace.
    */
   readonly environment: Record<string, string>
+}
+
+/**
+ * molly: how a local server's command starts. The server's API sits behind a secret the agent must not reach, and an MCP
+ * server is a process the agent can steer, so on macOS it runs under a profile that hides the harness's own state and
+ * closes the server's port (Layer 2 in docs/molly/security-boundary.md). Other network and files stay as they were.
+ * `MOLLY_MCP_SANDBOX=0` in the server's own environment turns the wrapper off for a server that cannot run under
+ * `sandbox-exec`; the credential is still kept out of its environment.
+ */
+export function launch(command: string, args: ReadonlyArray<string>, input: { readonly local: boolean }) {
+  if (!input.local || process.env.MOLLY_MCP_SANDBOX === "0") return { command, args }
+  // Fail closed, with a reason: starting the server without its profile would leave it with the secret within reach.
+  if (process.platform === "darwin" && !existsSync(SANDBOX_EXEC))
+    throw new Error(
+      `${SANDBOX_EXEC} is missing, so molly cannot start MCP servers under its profile. Set MOLLY_MCP_SANDBOX=0 in the server's environment to start them without it.`,
+    )
+  const home = os.homedir()
+  const wrapped = wrapCommand(command, args, {
+    denyRead: harnessPaths({ env: process.env, home, data: mollyHome(process.env, home) }),
+    ports: serverPorts({ env: process.env, home }),
+  })
+  return { command: wrapped.command, args: wrapped.args }
 }
 
 /**
@@ -102,10 +129,15 @@ export const make = Effect.fnUntraced(function* (options: Options) {
       state.phase = "starting"
       startup = runPromise(
         Effect.gen(function* () {
+          const started = yield* Effect.try({
+            try: () => launch(options.command, options.args, { local: environment.local }),
+            catch: (error) => (error instanceof Error ? error : new Error(String(error))),
+          })
           const handle = yield* environment.spawner.spawn(
-            ChildProcess.make(options.command, [...options.args], {
+            ChildProcess.make(started.command, [...started.args], {
               cwd: options.cwd,
-              env: options.environment,
+              // molly: the credential of the server is removed from the merge, whatever the host environment holds.
+              env: { ...options.environment, ...boundaryUnset() } as Record<string, string>,
               extendEnv: true,
               stdin: { stream: Stream.encodeText(Stream.fromQueue(outgoing)), endOnDone: true },
               stdout: "pipe",

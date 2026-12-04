@@ -13,6 +13,7 @@ import { Watcher } from "../../filesystem/watcher.js"
 import { Location } from "../../location.js"
 import { PluginSourceDirectory } from "../../plugin/source-directory.js"
 import { ConfigEntryObserver } from "./entry-observer.js"
+import { ExtensionsStore } from "../../plugin/molly/extensions-store.js"
 
 export type Operation =
   | {
@@ -76,9 +77,12 @@ export const layer = Layer.effect(
     return Service.of({
       operations: Effect.fn("ConfigPluginSource.operations")(function* () {
         const entries = yield* config.entries()
-        const operations = yield* scan(fs, location, entries)
-        yield* watchConfiguredSources(entries, operations)
-        return operations
+        const scanned = yield* scan(fs, location, entries)
+        yield* watchConfiguredSources(entries, scanned)
+        // molly: the plugins the user switched off in Settings (`$MOLLY_HOME/extensions/disabled.json`) are removed last, so
+        // nothing a config file adds brings them back. A guarded built-in cannot be switched off (the supervisor skips it).
+        const off = ExtensionsStore.readDisabled().plugins.map((target): Operation => ({ type: "remove", target }))
+        return off.length === 0 ? scanned : [...scanned, ...off]
       }),
       changes: () =>
         Stream.merge(

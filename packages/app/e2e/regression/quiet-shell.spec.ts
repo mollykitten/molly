@@ -82,7 +82,7 @@ test("sending from a draft creates the session and posts the prompt to it", asyn
   await expectSessionTitle(page, "Plan the migration")
 })
 
-test("Settings has its seven pages, opens on Appearance, and Back returns to the app", async ({ page }) => {
+test("Settings has its nine pages, opens on Appearance, and Back returns to the app", async ({ page }) => {
   await home(page)
   await page.locator('[data-quiet="navSettings"]').click()
 
@@ -91,6 +91,8 @@ test("Settings has its seven pages, opens on Appearance, and Back returns to the
     "Appearance",
     "Models",
     "Providers",
+    "Extensions",
+    "Shortcuts",
     "Safety",
     "Developer",
     "Bench",

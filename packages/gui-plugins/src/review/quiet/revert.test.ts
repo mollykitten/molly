@@ -71,11 +71,11 @@ function fake(file: string | null = after) {
   }
 
   class State {
-  busy = false
-  turn: string | undefined = "msg_turn"
-}
+    busy = false
+    turn: string | undefined = "msg_turn"
+  }
 
-const state = new State()
+  const state = new State()
 
   const revert = (mode: RevertMode) =>
     createRevert({
@@ -126,6 +126,14 @@ describe("file revert", () => {
     expect(world.files.get("a.txt")).toBe(before)
     expect(world.revert("git").canFile(diffOf("added"))).toBe(false)
     expect((await world.revert("git").file(diffOf("added")).catch((cause) => cause)).failure).toBe("unsupported")
+  })
+
+  test("the last turn without a prompt to pin is refused instead of restoring whichever turn is last", async () => {
+    const world = fake()
+    world.state.turn = undefined
+
+    expect((await world.revert("turn").file(diffOf()).catch((cause) => cause)).failure).toBe("stale")
+    expect(world.log).toEqual([])
   })
 
   test("an unexpected failure is wrapped as one the view can word", async () => {

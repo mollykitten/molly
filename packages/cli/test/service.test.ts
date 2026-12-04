@@ -453,7 +453,9 @@ test("concurrent service processes elect one server", async () => {
     ).toEqual(losers.map(() => 0))
     expect(winner?.exitCode).toBe(null)
     expect(new URL(info.url).port).toBe(String(port))
-    expect((await Bun.file(config).json()).password).toBe(info.password)
+    // molly: the secret is created for this launch and lives only in the registration file, never in the config.
+    expect((await Bun.file(config).json()).password).toBeUndefined()
+    expect(info.password).toBeTruthy()
     expect(await Bun.file(registration + ".lock").exists()).toBe(false)
     expect(
       await fetch(new URL("/api/info", info.url), {
@@ -508,7 +510,8 @@ test("configured managed service port overrides the channel default", async () =
     const info = await waitForInfo(registration)
     expect(new URL(info.url).port).toBe(String(port))
     expect(info.password).not.toBe("")
-    expect((await Bun.file(config).json()).password).toBe(info.password)
+    // molly: a saved password is ignored and not rewritten.
+    expect((await Bun.file(config).json()).password).toBe("")
     await Effect.runPromise(Service.stop({ file: registration }).pipe(Effect.provide(NodeFileSystem.layer)))
     await owner.exited
   } finally {
@@ -559,6 +562,49 @@ test.each([
   },
   30_000,
 )
+
+// molly: the API boundary. Every launch has its own secret, a password saved by an earlier build is not used, and the
+// secret never reaches the environment of the service or the config file.
+test("a managed service creates a new secret on every launch, ignores a saved password and removes it", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "opencode-service-secret-"))
+  const port = await availablePort()
+  const env = { ...serviceEnv(root), OPENCODE_PASSWORD: "from-the-environment" }
+  const registration = path.join(root, "state", "opencode", "service-local.json")
+  const config = path.join(root, "config", "opencode", "service-local.json")
+  await fs.mkdir(path.join(root, "config", "opencode"), { recursive: true })
+  await fs.writeFile(config, JSON.stringify({ port, password: "saved-by-an-old-build" }))
+  const launch = async () => {
+    const child = Bun.spawn([process.execPath, path.join(import.meta.dir, "../src/index.ts"), "serve", "--service"], {
+      env,
+      stderr: "pipe",
+      stdout: "ignore",
+    })
+    try {
+      const info = await waitForInfo(registration)
+      const mode = (await fs.stat(registration)).mode & 0o777
+      return { info, mode }
+    } finally {
+      await Effect.runPromise(Service.stop({ file: registration }).pipe(Effect.provide(NodeFileSystem.layer))).catch(() => {})
+      await child.exited
+    }
+  }
+  try {
+    const first = await launch()
+    const second = await launch()
+    for (const { info, mode } of [first, second]) {
+      expect(info.password).toBeTruthy()
+      expect(info.password).not.toBe("saved-by-an-old-build")
+      expect(info.password).not.toBe("from-the-environment")
+      expect(mode).toBe(0o600)
+    }
+    expect(second.info.password).not.toBe(first.info.password)
+    // The saved password is removed from the config as well: nothing uses it, and it was plaintext.
+    expect((await Bun.file(config).json()).password).toBeUndefined()
+    expect((await Bun.file(config).json()).port).toBe(port)
+  } finally {
+    await fs.rm(root, { recursive: true, force: true })
+  }
+}, 60_000)
 
 test("the original managed service contender binds when the occupied port is released", async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "opencode-service-bind-retry-"))

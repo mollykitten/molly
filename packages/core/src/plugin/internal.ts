@@ -124,6 +124,7 @@ import { BoardPlugin } from "./molly/board.js"
 import { JudgePlugin } from "./molly/judge.js"
 import { MollyModelsPlugin } from "./molly/models-settings.js"
 import { MollySettingsPlugin } from "./molly/settings.js"
+import { MollyExtensionsPlugin } from "./molly/extensions.js"
 import { RoutingPlugin } from "./molly/routing.js"
 import { ModelsDevPlugin } from "./models-dev.js"
 import { McpCodeModeDefaultsPlugin } from "./mcp-codemode-defaults.js"
@@ -221,6 +222,9 @@ const pre = [
   ToolInputRepairPlugin.Plugin,
   ConfigObservers.worktree,
   ConfigMcpPlugin.Plugin,
+  // molly: the servers added on the Extensions page, right after the config ones: the codemode defaults and the policy plugin
+  // that follow govern them too.
+  MollyExtensionsPlugin.McpPlugin,
   McpCodeModeDefaultsPlugin.Plugin,
   WellKnownPlugin.Plugin,
   VcsGitPlugin.Plugin,
@@ -321,6 +325,8 @@ const post = [
   DynamicProviderPlugin,
   ConfigObservers.websearch,
   ConfigPolicyPlugin.Plugin,
+  // molly: after config, skills and MCP: the gate that keeps a project's MCP servers off until approved, and the page's switches.
+  MollyExtensionsPlugin.Plugin,
   // molly: last, so nothing that registers before it (repository plugins and config included) can wrap the shell again
   // or loosen a permission after the sandbox and the classifier had their say. See `guarded`.
   SandboxPlugin,
@@ -329,7 +335,30 @@ const post = [
 // Repository config must not switch off policy enforcement or the Console connection that delivers
 // organization statements, so plugin remove operations skip these IDs. molly's sandbox is one of them: a repository's
 // config can't switch it off. Only the user's own `$MOLLY_HOME/sandbox/config.json` can (`mode: "off"`, with a warning).
-export const guarded: ReadonlySet<string> = new Set([OpencodePlugin.id, ConfigPolicyPlugin.Plugin.id, SandboxPlugin.id])
+export const guarded: ReadonlySet<string> = new Set([
+  OpencodePlugin.id,
+  ConfigPolicyPlugin.Plugin.id,
+  SandboxPlugin.id,
+  // molly: the plugins that hold a gate a repository's config must not be able to lift: the page that approves a project's
+  // MCP servers and its servers, the links plugin (it closes the slash-command and RPC ways in for agents and keeps
+  // `$MOLLY_HOME` out of an agent's writes), the independent review of finished work, the model profile approvals, the
+  // Safety and Models settings, and the spend caps.
+  MollyExtensionsPlugin.Plugin.id,
+  MollyExtensionsPlugin.McpPlugin.id,
+  LinksPlugin.Plugin.id,
+  JudgePlugin.Plugin.id,
+  MollyProfilesPlugin.Plugin.id,
+  MollyProfilesPlugin.Repair.id,
+  MollySettingsPlugin.Plugin.id,
+  MollyModelsPlugin.Plugin.id,
+  RoutingPlugin.Plugin.id,
+  // molly: the guards of the team and design plugins (the review of what a sub-agent may do and the design agent's limits).
+  TeamGuardPlugin.id,
+  DesignAgentGuardPlugin.id,
+])
+
+/** The built-in plugins in the order they register: `pre`, then `post`. A transform runs in this order. */
+export const order: readonly string[] = [...pre, ...post].map((plugin) => plugin.id)
 
 export const list = Effect.fn("PluginInternal.list")(function* () {
   // Capture only services; activation supplies the child Scope and batching context.

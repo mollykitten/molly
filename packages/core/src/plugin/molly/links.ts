@@ -11,6 +11,7 @@ import { Reference } from "../../reference.js"
 import { AbsolutePath } from "../../schema.js"
 import { PermissionPolicy } from "../../permission/policy.js"
 import { Wildcard } from "../../util/wildcard.js"
+import { ExtensionsStore } from "./extensions-store.js"
 import { JudgeTrust } from "./judge-trust.js"
 import { LinksConfig } from "./links-config.js"
 import { MollyHome } from "./home.js"
@@ -25,6 +26,10 @@ const READ_TOOLS: ReadonlySet<string> = new Set(["read", "grep", "glob", "list"]
  * the slash-command endpoint of the API. It does not parse the command: it reads the text with quoting, `%xx` escapes
  * and a trailing slash undone, and looks for the endpoint's path or its operation name (`opencode api session.command`)
  * anywhere in it, in any order of flags.
+ *
+ * A second line, not the boundary: it reads text, and text can be built after this check (`cur''l`, a variable, a script
+ * file). What keeps an agent away from the API is that its processes have no secret and no route to the port; see
+ * docs/molly/security-boundary.md. Do not widen this expecting it to protect anything on its own.
  */
 export function reachesCommandApi(resource: string): boolean {
   const texts = [resource]
@@ -266,10 +271,18 @@ export const Plugin = define({
         if (event.effect === "deny") return
         // A slash command is the user's: `/link trust` approves what an agent may read. The code is not a secret an agent
         // lacks, so the way to the command through the API (a Code Mode `opencode://` fetch, or `opencode api` in a shell)
-        // is closed to every agent, whatever the body says.
+        // is refused here as well, whatever the body says. This catches the plain cases and tells the agent why; the API
+        // itself is closed to agent processes by the launch secret and the sandbox's port rule.
         if (event.action === "shell" && event.resources.some(reachesCommandApi)) {
           event.effect = "deny"
           event.message = "Slash commands are run by the user, not through the API by an agent."
+          return
+        }
+        // Settings > Extensions is the user's too: adding an MCP server starts any command at once and keeps it across
+        // restarts, and approving a project's servers is what lets a repository run its own.
+        if (event.action === "shell" && event.resources.some((resource) => ExtensionsStore.reachesRpc(resource) || ExtensionsStore.reachesMcpApi(resource))) {
+          event.effect = "deny"
+          event.message = "Extensions (MCP servers, plugins, skills) are changed by the user, from Settings, not through the API by an agent."
           return
         }
         if (event.action !== "external_directory" && event.action !== "edit") return

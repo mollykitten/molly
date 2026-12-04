@@ -21,7 +21,13 @@ The set lives in one place: `packages/schema/src/config/molly-flags.ts`, with a 
 | `project_overlay` | Reads a per-project overlay from the user's config directory. The packaged app now has its own (`~/.config/molly`), so it would not read an installed OpenCode's, but 0.1 keeps it off until the overlay itself is reviewed. |
 | `home_memory` | molly builds its own self-learning. Upstream's shared global memory workspace would compete with it. It stays off in releases and can still be turned on with `experimental.home_memory`. |
 
-Every other flag keeps upstream's default. That includes `opencode_api`, which is `localOnly` and stays unavailable in releases whatever the config says.
+Every other flag keeps upstream's default, except `opencode_api`: see below.
+
+## Off in every build
+
+| Flag | Why |
+| --- | --- |
+| `opencode_api` | Code Mode's `fetch("opencode:///api/...")` calls the server's API in-process with the server's own credential, so it bypasses the launch secret and the sandbox's port rule (see `security-boundary.md`). Upstream turns it on in local and dev builds. molly keeps it off there too, and only `OPENCODE_FLAGS=opencode_api` in the server's own environment turns it on: not `experimental.opencode_api`, not `all`, not `all_flags`. It stays unavailable in releases. The description the schema carries for the flag is upstream's and still says it is on by default in local and dev builds. |
 
 ## Not flags
 
