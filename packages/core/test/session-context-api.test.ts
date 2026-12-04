@@ -54,6 +54,7 @@ const makeLayer = (sandbox: boolean) =>
           ]
         : []),
       CodeModeApi.node.replace(api),
+      // molly: `opencode_api` is on only when the server's own OPENCODE_FLAGS names it.
       Flag.node.replace(Flag.testLayer([], { app: { channel: "local" }, overrides: "opencode_api" })),
       Mcp.node.replace(
         Layer.mock(Mcp.Service, {

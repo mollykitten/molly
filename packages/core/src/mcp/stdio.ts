@@ -6,6 +6,7 @@ import { ChildProcess } from "effect/process"
 import type { ChildProcessHandle } from "effect/process/ChildProcessSpawner"
 import { boundaryUnset, harnessPaths, serverPorts, wrapCommand } from "@opencode/plugin-molly-sandbox/boundary"
 import { mollyHome } from "@opencode/plugin-molly-sandbox/paths"
+import { existsSync } from "node:fs"
 import os from "node:os"
 import { Environment } from "../environment/index.js"
 import { FileAccess } from "../file-access.js"
@@ -16,6 +17,7 @@ const CLOSE_GRACE = Duration.seconds(2)
 /** Mirrors StdioClientTransport: escalate SIGTERM to SIGKILL after this long. */
 const FORCE_KILL_AFTER = Duration.seconds(2)
 const OUTGOING_CAPACITY = 64
+const SANDBOX_EXEC = "/usr/bin/sandbox-exec"
 const MAX_FRAME_BYTES = 16 * 1024 * 1024
 // An unexpected exit is reported with its exit code and the end of stderr, which usually names the cause.
 const EXIT_WAIT = Duration.seconds(1)
@@ -47,6 +49,11 @@ export interface Options {
  */
 export function launch(command: string, args: ReadonlyArray<string>, input: { readonly local: boolean }) {
   if (!input.local || process.env.MOLLY_MCP_SANDBOX === "0") return { command, args }
+  // Fail closed, with a reason: starting the server without its profile would leave it with the secret within reach.
+  if (process.platform === "darwin" && !existsSync(SANDBOX_EXEC))
+    throw new Error(
+      `${SANDBOX_EXEC} is missing, so molly cannot start MCP servers under its profile. Set MOLLY_MCP_SANDBOX=0 in the server's environment to start them without it.`,
+    )
   const home = os.homedir()
   const wrapped = wrapCommand(command, args, {
     denyRead: harnessPaths({ env: process.env, home, data: mollyHome(process.env, home) }),
@@ -122,7 +129,10 @@ export const make = Effect.fnUntraced(function* (options: Options) {
       state.phase = "starting"
       startup = runPromise(
         Effect.gen(function* () {
-          const started = launch(options.command, options.args, { local: environment.local })
+          const started = yield* Effect.try({
+            try: () => launch(options.command, options.args, { local: environment.local }),
+            catch: (error) => (error instanceof Error ? error : new Error(String(error))),
+          })
           const handle = yield* environment.spawner.spawn(
             ChildProcess.make(started.command, [...started.args], {
               cwd: options.cwd,

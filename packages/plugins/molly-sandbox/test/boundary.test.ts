@@ -35,7 +35,7 @@ describe("ports", () => {
     expect(SERVER_PORTS_KEY).toBe(Symbol.for("molly.boundary.serverPorts"))
   })
 
-  test("registration files of any channel, the published ports and the defaults are all closed", () => {
+  test("registration files of any channel and the default ports are closed", () => {
     const home = realpathSync(mkdtempSync(path.join(os.tmpdir(), "molly-boundary-")))
     try {
       const state = path.join(home, ".local", "state", "molly")
@@ -67,12 +67,13 @@ describe("profile", () => {
     expect(profile).not.toContain("(deny network*)")
   })
 
-  test("the MCP profile hides the harness and closes the ports, and nothing more", () => {
+  test("the MCP profile hides and protects the harness and closes the ports, and nothing more", () => {
     const profile = boundaryProfile({ denyRead: ["/h/state"], ports: [49375] })
     expect(profile.split("\n").filter((line) => line && !line.startsWith(";"))).toEqual([
       "(version 1)",
       "(allow default)",
       '(deny file-read* (subpath "/h/state"))',
+      '(deny file-write* (subpath "/h/state"))',
       '(deny network-outbound (remote tcp "*:49375"))',
     ])
   })

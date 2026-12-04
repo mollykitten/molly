@@ -299,9 +299,8 @@ export const set = Effect.fn("cli.service-config.set")(function* (key: string, v
       return
     }
     case "password": {
-      yield* Service.stop(yield* options())
-      yield* password(value)
-      return
+      // molly: a managed service creates a new secret at every launch and ignores a saved one, so there is nothing to set.
+      throw new Error("The service creates a new secret on every launch; a saved password is ignored. Read the running one with `opencode service get password`.")
     }
     case "env": {
       if (nestedValue === undefined) throw new Error("Usage: opencode service set env <key> <value>")
