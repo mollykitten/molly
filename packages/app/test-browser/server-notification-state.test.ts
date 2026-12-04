@@ -94,6 +94,7 @@ beforeAll(async () => {
       notifications: {
         agent: () => preferences.agent,
         errors: () => true,
+        showNames: () => true,
         permissions: () => preferences.permissions,
         questions: () => preferences.questions,
       },
