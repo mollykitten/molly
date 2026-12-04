@@ -46,3 +46,31 @@ test("a URL without a port is judged by its scheme's default", () => {
   expect(refused("https://example.com/")).toBe(true)
   expect(refused("http://example.com/")).toBe(false)
 })
+
+test("the registration files are read at most every few seconds, and a stopped server's port opens after that", async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync, rmSync, realpathSync } = await import("node:fs")
+  const os = await import("node:os")
+  const path = await import("node:path")
+  const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), "oc-ports-")))
+  const saved = { state: process.env.XDG_STATE_HOME, dir: process.env.OPENCODE_DIR_NAME }
+  process.env.XDG_STATE_HOME = root
+  delete process.env.OPENCODE_DIR_NAME
+  const file = path.join(root, "opencode", "service-local.json")
+  mkdirSync(path.dirname(file), { recursive: true })
+  writeFileSync(file, JSON.stringify({ url: "http://127.0.0.1:47555", pid: process.pid }))
+  try {
+    ServerPorts.resetCache()
+    expect(refused("http://127.0.0.1:47555/")).toBe(true)
+    rmSync(file)
+    // Within the cache window the answer does not change: the directory is not read again.
+    expect(refused("http://127.0.0.1:47555/")).toBe(true)
+    ServerPorts.resetCache()
+    expect(refused("http://127.0.0.1:47555/")).toBe(false)
+  } finally {
+    if (saved.state === undefined) delete process.env.XDG_STATE_HOME
+    else process.env.XDG_STATE_HOME = saved.state
+    if (saved.dir !== undefined) process.env.OPENCODE_DIR_NAME = saved.dir
+    ServerPorts.resetCache()
+    rmSync(root, { recursive: true, force: true })
+  }
+})

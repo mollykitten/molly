@@ -1,5 +1,9 @@
-import { describe, expect, test } from "bun:test"
+import { afterAll, describe, expect, test } from "bun:test"
 import { CodeModeApiPolicy } from "@opencode/core/codemode/api-policy"
+import { canonical } from "@opencode/plugin-molly-sandbox/paths"
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs"
+import os from "node:os"
+import path from "node:path"
 
 const SELF = "ses_self"
 const OTHER = "ses_other"
@@ -57,6 +61,12 @@ describe("Code Mode API policy", () => {
     ["GET", `/api/session/${OTHER}/context`],
     ["GET", `/api/session/${OTHER}/diff`],
     ["GET", "/api/experimental/blob/blob_1"],
+    ["GET", "/api/project"],
+    ["GET", "/api/project/proj_1"],
+    ["GET", "/api/provider"],
+    ["GET", "/api/provider/openai"],
+    ["GET", "/api/model"],
+    ["GET", "/api/model/openai/gpt"],
     ["GET", "/api/form"],
     ["GET", "/api/permission/request"],
     ["POST", "/api/session"],
@@ -111,13 +121,10 @@ describe("Code Mode API policy", () => {
       ["GET", `/api/session/${SELF}/message/msg_1`],
       ["GET", `/api/session/${SELF}/context`],
       ["GET", `/api/session/${SELF}/diff`],
-      ["GET", "/api/model"],
-      ["GET", "/api/model/openai/gpt"],
-      ["GET", "/api/provider"],
+      ["GET", "/api/model/default"],
       ["GET", "/api/agent"],
       ["GET", "/api/vcs/status"],
       ["GET", "/api/location"],
-      ["GET", "/api/project/proj_1"],
       ["POST", `/api/session/${SELF}/fork`],
       ["POST", `/api/session/${SELF}/interrupt`],
       ["POST", `/api/session/${SELF}/compact`],
@@ -152,6 +159,7 @@ describe("Code Mode API policy", () => {
       expect(prompt({ text: "hi" }).allowed).toBe(true)
       expect(prompt({ text: "hi", resume: false, metadata: { a: 1 }, delivery: "steer" }).allowed).toBe(true)
       expect(prompt({ text: "see", files: [{ uri: "data:text/plain;base64,aGk=", name: "x.txt" }] }).allowed).toBe(true)
+      expect(prompt({ text: "see", files: [{ uri: "DATA:text/plain;base64,aGk=" }] }).allowed).toBe(true)
     })
 
     test.each([
@@ -159,6 +167,8 @@ describe("Code Mode API policy", () => {
       ["a directory listing", { text: "x", files: [{ uri: "file:///Users/u/.ssh" }] }],
       ["a media: ref", { text: "x", files: [{ uri: "media:abc" }] }],
       ["a data: URL among file: URLs", { text: "x", files: [{ uri: "data:text/plain,hi" }, { uri: "file:///etc/passwd" }] }],
+      ["a data: attachment whose source names a file", { text: "x", files: [{ uri: "data:text/plain,hi", source: { type: "file", path: "/etc/passwd", uri: "file:///etc/passwd" } }] }],
+      ["a file: URL in upper case", { text: "x", files: [{ uri: "FILE:///etc/passwd" }] }],
       ["a file without a URI", { text: "x", files: [{ name: "x" }] }],
       ["a URI that only starts like data", { text: "x", files: [{ uri: " file:///etc/passwd" }] }],
       ["files that are not a list", { text: "x", files: "file:///etc/passwd" }],
@@ -209,6 +219,47 @@ describe("Code Mode API policy", () => {
       expect(check("GET", "/api/vcs/diff?location=%7B%7D").allowed).toBe(false)
       expect(CodeModeApiPolicy.authorize({ method: "GET", target: "/api/vcs/diff?location[directory]=/work/project", sessionID: SELF }).allowed).toBe(false)
       expect(CodeModeApiPolicy.authorize({ method: "GET", target: "/api/vcs/diff", sessionID: SELF }).allowed).toBe(true)
+    })
+  })
+
+  describe("symlinks", () => {
+    const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), "oc-policy-")))
+    const project = path.join(root, "project")
+    const other = path.join(root, "other-repo")
+    mkdirSync(path.join(project, "sub"), { recursive: true })
+    mkdirSync(other)
+    symlinkSync(other, path.join(project, "link"))
+    symlinkSync(project, path.join(root, "alias"))
+    afterAll(() => rmSync(root, { recursive: true, force: true }))
+    const diff = (directory: string, session = project, header = false) =>
+      CodeModeApiPolicy.authorize({
+        method: "GET",
+        target: header ? "/api/vcs/diff" : `/api/vcs/diff?location[directory]=${encodeURIComponent(directory)}`,
+        sessionID: SELF,
+        directory: session,
+        requestDirectory: header ? directory : undefined,
+        real: canonical,
+      })
+
+    test("a link inside the project that points at another repository does not pass, in the query or the header", () => {
+      for (const header of [false, true]) {
+        expect(diff(path.join(project, "link"), project, header).allowed, `header=${header}`).toBe(false)
+        expect(diff(path.join(project, "link", "deeper"), project, header).allowed).toBe(false)
+        expect(diff(`${project}/link/../sub`, project, header).allowed).toBe(false)
+      }
+    })
+
+    test("real folders, new folders and the session's folder spelled through a link still pass", () => {
+      for (const header of [false, true]) {
+        expect(diff(path.join(project, "sub"), project, header).allowed).toBe(true)
+        expect(diff(path.join(project, "not-yet-created", "x"), project, header).allowed).toBe(true)
+        expect(diff(project, path.join(root, "alias"), header).allowed).toBe(true)
+        expect(diff(path.join(root, "alias", "sub"), project, header).allowed).toBe(true)
+      }
+    })
+
+    test("a session whose own folder is a link to another repository does not widen to it", () => {
+      expect(diff(other, path.join(project, "sub")).allowed).toBe(false)
     })
   })
 })
