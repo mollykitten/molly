@@ -85,7 +85,7 @@ describe("who asked for a session", () => {
   const trust = (messages: Parameters<typeof Safety.turnTrust>[0]) => Safety.turnTrust(messages, "/work/project")
 
   test("outside text in the turn downgrades user_asked, whatever the model says", () => {
-    for (const name of ["subagent", "webfetch", "websearch", "browser_navigate", "github_get_issue", "read_mcp_resource", "session_read", "artifact_read"]) {
+    for (const name of ["subagent", "webfetch", "websearch", "browser_navigate", "github_get_issue", "read_mcp_resource", "session_read", "artifact_read", "execute"]) {
       const result = trust(turn(tool(name, { url: "https://example.com" })))
       expect(result.external).toBe(name)
       expect(Safety.initiation("user_asked", result)).toBe("offer")
@@ -124,57 +124,32 @@ describe("who asked for a session", () => {
     }
   })
 
-  test("a shell command is outside text unless it is a short local read", () => {
-    const outside = (command: string, extra: Record<string, unknown> = {}) =>
-      trust(turn(tool("shell", { command, ...extra }))).external !== undefined
-    // Each of these got past a test for the network.
-    for (const command of [
-      "npm test",
-      "bun run test",
-      "make",
-      "python3 script.py",
-      '/usr/bin/curl "$U"',
-      "curl https://example.com/data",
-      "cat ~/Downloads/page.md",
-      "cat /etc/hosts",
-      "git log origin/main",
-      "git diff main..upstream/main",
-      "git fetch origin && git log",
-      "git -C /elsewhere log",
-      "git log --remotes",
-      "git branch -r",
-      "ls $HOME",
-      "cat $(echo x)",
-      "cat `echo x`",
-      "ls > out.txt",
-      "rg --pre ./hook foo src",
-      "cat src/a.ts | sh",
-      "cd src && ls",
-      "bun add left-pad",
-    ])
-      expect(outside(command), command).toBe(true)
-    expect(outside("ls", { workdir: "/etc" })).toBe(true)
-    expect(outside("ls", { workdir: "~/Downloads" })).toBe(true)
-    for (const command of [
-      "ls",
-      "ls -la src",
-      "pwd",
-      "cat src/a.ts",
-      "head -n 5 src/a.ts",
-      "wc -l src/*.ts",
-      'rg "foo|bar" src',
-      "rg -n foo",
-      "grep -r needle .",
-      "git status",
-      "git diff --stat",
-      "git log --oneline -5",
-      "git show HEAD",
-      "git branch",
-      "git status && git diff",
-      "git log 2>&1 | head -3",
-    ])
-      expect(outside(command), command).toBe(false)
-    expect(outside("ls", { workdir: "src" })).toBe(false)
+  test("every shell command is outside text, however harmless it looks", () => {
+    for (const command of ["ls", "pwd", "cat src/a.ts", "git status", "rg foo src", "npm test", "grep -R secret ~", "git diff /outside /dev/null"])
+      expect(trust(turn(tool("shell", { command }))).external, command).toBe("shell")
+    expect(trust(turn(tool("bash", { command: "ls" }))).external).toBe("bash")
+  })
+
+  test("an environment prefix or ~user is outside, whatever follows it", () => {
+    for (const target of ["local:/etc/hosts", "gpu:/home/me/x", "remote:src/a.ts", "~root/.ssh/id_rsa", "~bob"])
+      expect(trust(turn(tool("read", { path: target }))).external, target).toBe("read (outside the project)")
+    expect(Safety.inside("/work/project", "C:/x")).toBe(false)
+    expect(Safety.inside("/work/project", "src/a:b.ts")).toBe(true)
+  })
+
+  test("glob is checked by its pattern and the folder it names, not only by path", () => {
+    expect(trust(turn(tool("glob", { pattern: "/etc/*" }))).external).toBe("glob (outside the project)")
+    expect(trust(turn(tool("glob", { pattern: "~/Downloads/*.md" }))).external).toBe("glob (outside the project)")
+    expect(trust(turn(tool("glob", { pattern: "../other/**" }))).external).toBe("glob (outside the project)")
+    expect(trust(turn(tool("glob", { pattern: "src/../../x/*" }))).external).toBe("glob (outside the project)")
+    expect(trust(turn(tool("glob", { pattern: "**/*.ts" }))).external).toBeUndefined()
+    expect(trust(turn(tool("glob", { pattern: "src/**/*.ts", path: "." }))).external).toBeUndefined()
+    expect(trust(turn(tool("list", { path: "src" }))).external).toBeUndefined()
+    expect(trust(turn(tool("list", { path: "/" }))).external).toBe("list (outside the project)")
+  })
+
+  test("session_list is outside text: it prints a child's title and pull request link", () => {
+    expect(trust(turn(tool("session_list"))).external).toBe("session_list")
   })
 
   test("a call still streaming is read, and counted when it cannot be", () => {
@@ -184,16 +159,50 @@ describe("who asked for a session", () => {
     expect(trust(streaming("read", '{"path":"src/a')).external).toBe("read (unreadable)")
   })
 
-  test("outside text keeps counting in later turns, until a compaction has displaced it", () => {
+  test("outside text keeps counting in later turns, and a compaction does not clear it", () => {
     const fetched = { type: "assistant", content: [tool("webfetch", { url: "https://example.com" })] }
     const later = [user, fetched, { type: "assistant" }, { type: "user" }, { type: "assistant", content: [tool("read", { path: "a" })] }, { type: "user" }]
     // An injection in one turn and a bare "ok" in a later one: the card, not an immediate start.
     expect(trust(later).external).toBe("webfetch")
     expect(Safety.initiation("user_asked", trust(later))).toBe("offer")
-    const compacted = [...later, { type: "compaction", status: "completed" }, { type: "user" }]
-    expect(trust(compacted).external).toBeUndefined()
-    expect(trust([...later, { type: "compaction", status: "failed" }, { type: "user" }]).external).toBe("webfetch")
-    expect(trust([...compacted, { type: "assistant", content: [tool("websearch", { query: "x" })] }, { type: "user" }]).external).toBe("websearch")
+    // A compaction after the fetch keeps the mark: it was in the history before it.
+    expect(trust([...later, { type: "compaction", status: "completed" }, { type: "user" }]).external).toBe("webfetch")
+    // A compaction with nothing before it to look at cannot be told clean.
+    expect(trust([{ type: "compaction", status: "completed" }, { type: "user" }]).external).toContain("compaction")
+    // A clean history stays clean through a compaction, until something outside comes in.
+    const clean = [user, { type: "assistant", content: [tool("read", { path: "a" })] }, { type: "compaction", status: "completed" }, { type: "user" }]
+    expect(trust(clean).external).toBeUndefined()
+    expect(trust([...clean, { type: "assistant", content: [tool("websearch", { query: "x" })] }, { type: "user" }]).external).toBe("websearch")
+    expect(trust([...later.slice(3), { type: "compaction", status: "failed" }, { type: "user" }]).external).toBeUndefined()
+  })
+
+  test("a shell and then 'ok' is a card; a clean read and then 'ok' starts at once", () => {
+    const ok = { type: "user", text: "ok" }
+    const afterShell = [user, { type: "assistant", content: [tool("shell", { command: "ls" })] }, ok]
+    expect(Safety.initiation("user_asked", trust(afterShell))).toBe("offer")
+    const afterRead = [user, { type: "assistant", content: [tool("read", { path: "src/a.ts" })] }, ok]
+    expect(Safety.initiation("user_asked", trust(afterRead))).toBe("user_asked")
+  })
+
+  test("a user's own request for a separate or parallel session starts at once, even after outside text", () => {
+    const fetched = { type: "assistant", content: [tool("webfetch", { url: "https://example.com" })] }
+    const say = (text: string, extra: Record<string, unknown> = {}) => [user, fetched, { type: "user", text, ...extra }]
+    for (const text of [
+      "запусти это отдельной сессией",
+      "сделай в фоне",
+      "start a parallel session for this",
+      "run it in the background",
+      "open a subsession",
+      "заведи сабсессию",
+      "Запусти параллельно",
+    ])
+      expect(Safety.initiation("user_asked", trust(say(text))), text).toBe("user_asked")
+    // Words that name no session: the card.
+    for (const text of ["ok", "go ahead", "да, делай"]) expect(Safety.initiation("user_asked", trust(say(text))), text).toBe("offer")
+    // A message that came from another session is not the user's, whatever it says.
+    expect(Safety.initiation("user_asked", trust(say("start a separate session", { metadata: { source: Safety.SOURCE } })))).toBe("offer")
+    // And when a note came after the user's message, the turn is the note's.
+    expect(Safety.initiation("user_asked", trust([...say("separate session please"), note]))).toBe("offer")
   })
 
   test("a note from another session or a background result is outside text for the rest of the session", () => {

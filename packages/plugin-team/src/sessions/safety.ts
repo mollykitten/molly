@@ -1,6 +1,5 @@
 export * as SubsessionSafety from "./safety.js"
 
-import { execFileSync } from "node:child_process"
 import { realpathSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
@@ -93,6 +92,7 @@ interface Turn {
   readonly id?: string
   readonly type: string
   readonly status?: string
+  readonly text?: string
   readonly metadata?: Record<string, unknown>
   readonly content?: ReadonlyArray<Part>
 }
@@ -121,15 +121,17 @@ export function lastUserMessageID(messages: ReadonlyArray<Turn>): string | undef
 }
 
 /**
- * Tools whose results come from this machine's project and nothing outside it. Every other tool (the web, a browser, an
- * MCP server, another session's transcript, an artifact, a subagent that retells what it read, a program run through
- * Code Mode) can carry text somebody else wrote, so a session that called one is not one where "the user asked" can be
- * taken from the model's word.
+ * Tools whose results are this session's own work in its own folder and nothing outside it. Every other tool (the web,
+ * a browser, an MCP server, another session's transcript or list, an artifact, a subagent that retells what it read, a
+ * program run through Code Mode, and above all the shell, whose output is whatever a program prints) can carry text
+ * somebody else wrote. There is no list of "safe" shell commands: one that is not the shell is the only kind that is
+ * known beforehand.
  */
 const LOCAL = new Set([
   "read",
-  "glob",
   "grep",
+  "glob",
+  "list",
   "edit",
   "write",
   "patch",
@@ -140,13 +142,13 @@ const LOCAL = new Set([
   "models",
   "session_start",
   "session_message",
-  "session_list",
 ])
 
 /** The input keys a file tool names its target by. */
 const PATHS = ["path", "filePath", "file_path", "directory", "workdir", "cwd"] as const
 
-const SHELLS = new Set(["shell", "bash"])
+/** A leading environment ("local:/etc/hosts", "gpu:/…"): the path is on another machine, not under this folder. */
+const ENVIRONMENT = /^[A-Za-z_][\w-]*:/
 
 /** A path as core reads it: a leading `~` is the home folder, anything else is read from `directory`. */
 function expand(directory: string, input: string, home: string): string {
@@ -173,111 +175,21 @@ function real(target: string): string {
 }
 
 /**
- * Whether `target` lies inside `directory` once `~` is expanded the way core does it and symlinks are followed, so a
- * link in the project that points outside it is outside.
+ * Whether `target` lies inside `directory` once `~` is expanded the way core does it and symlinks are followed, so a link
+ * in the project that points outside it is outside. A path with an environment prefix, or with `~user`, is outside.
  */
 export function inside(directory: string, target: string, home = os.homedir()): boolean {
+  if (ENVIRONMENT.test(target) || (target.startsWith("~") && target !== "~" && !target.startsWith("~/"))) return false
   const root = real(path.resolve(directory))
   const relative = path.relative(root, real(expand(directory, target, home)))
   return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative))
 }
 
-/**
- * A shell command cut into the commands it runs, each a list of words with the quotes taken off, or undefined when it
- * holds something this cannot read: a substitution, a variable, a redirection or a subshell.
- */
-export function words(command: string): string[][] | undefined {
-  const stripped = command.replace(/\d?>&\d/g, " ")
-  const commands: string[][] = [[]]
-  let word = ""
-  let started = false
-  let quote: "'" | '"' | undefined
-  const end = () => {
-    if (started) commands.at(-1)!.push(word)
-    word = ""
-    started = false
-  }
-  for (let index = 0; index < stripped.length; index++) {
-    const char = stripped[index]!
-    if (quote === "'") {
-      if (char === "'") quote = undefined
-      else word += char
-      continue
-    }
-    if (quote === '"') {
-      if (char === '"') quote = undefined
-      else if (char === "$" || char === "`") return undefined
-      else if (char === "\\" && index + 1 < stripped.length) word += stripped[++index]
-      else word += char
-      continue
-    }
-    if (char === "'" || char === '"') {
-      quote = char
-      started = true
-    } else if (char === "$" || char === "`" || char === "<" || char === ">" || char === "(" || char === ")") {
-      return undefined
-    } else if (char === "\\" && index + 1 < stripped.length) {
-      word += stripped[++index]
-      started = true
-    } else if (char === "&" || char === ";" || char === "|" || char === "\n") {
-      end()
-      // `&&`, `||` and a lone separator all end a command.
-      if (commands.at(-1)!.length > 0) commands.push([])
-    } else if (/\s/.test(char)) {
-      end()
-    } else {
-      word += char
-      started = true
-    }
-  }
-  if (quote) return undefined
-  end()
-  return commands.filter((item) => item.length > 0)
-}
-
-const remotes = (directory: string): string[] => {
-  try {
-    const listed = execFileSync("git", ["-C", directory, "remote"], { encoding: "utf8", timeout: 2000, stdio: ["ignore", "pipe", "ignore"] })
-    return listed.split(/\s+/).filter(Boolean)
-  } catch {
-    return []
-  }
-}
-
-const READS = new Set(["ls", "cat", "head", "tail", "wc"])
-const SEARCHES = new Set(["rg", "grep"])
-const GIT_READS = new Set(["status", "diff", "log", "show", "branch"])
-/** Git flags that look at another folder, another remote, or run something. */
-const GIT_AWAY = /^(?:-C|-c|--git-dir|--work-tree|--exec-path|--no-index|--output|--ext-diff|--textconv|-a|-r|--all|--remotes|--set-upstream-to|-u|--contains)\b/
-
-/**
- * Whether a shell command stays inside the project and only reads: a short list of commands whose output cannot carry
- * text from anywhere else. Everything else is outside text, because what a program prints is not known beforehand: a
- * build, a script, `make`, a path to a binary, a variable, a pipe into something unlisted.
- */
-export function localShell(command: string, directory: string, workdir?: string, home = os.homedir()): boolean {
-  if (workdir !== undefined && !inside(directory, workdir, home)) return false
-  const base = workdir === undefined ? directory : expand(directory, workdir, home)
-  const parsed = words(command)
-  if (parsed === undefined || parsed.length === 0) return false
-  const known = remotes(base)
-  const remote = new RegExp(`(?:^|[^\\w-])(?:${["origin", "upstream", ...known].map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})(?:/|$)|remotes/|FETCH_HEAD|@\\{u`)
-  const here = (items: readonly string[]) => items.every((item) => inside(base, item, home))
-  return parsed.every((line) => {
-    const [name, ...args] = line
-    if (name === undefined) return false
-    const plain = args.filter((arg) => !arg.startsWith("-"))
-    if (name === "pwd") return true
-    if (READS.has(name)) return here(plain)
-    if (SEARCHES.has(name)) return !args.some((arg) => arg === "--pre" || arg.startsWith("--pre=")) && here(plain.slice(1))
-    if (name === "git") {
-      if (args.some((arg) => GIT_AWAY.test(arg))) return false
-      const verb = plain[0]
-      if (verb === undefined || !GIT_READS.has(verb)) return false
-      return !args.some((arg) => remote.test(arg))
-    }
-    return false
-  })
+/** A glob's fixed front: what it names before the first wildcard, which is the folder it searches. */
+const globBase = (pattern: string) => {
+  const wild = pattern.search(/[*?[\]{}!]/)
+  const fixed = wild === -1 ? pattern : pattern.slice(0, wild)
+  return fixed.endsWith("/") ? fixed : fixed.slice(0, fixed.lastIndexOf("/") + 1)
 }
 
 /** The reason a tool call brought in outside text, or undefined when it did not. */
@@ -292,16 +204,17 @@ function external(part: Part, directory: string): string | undefined {
       return `${name} (unreadable)`
     }
   }
-  const fields = typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {}
-  if (SHELLS.has(name)) {
-    const command = typeof fields.command === "string" ? fields.command : undefined
-    const workdir = typeof fields.workdir === "string" ? fields.workdir : undefined
-    return command !== undefined && localShell(command, directory, workdir) ? undefined : `${name} (not a local read)`
-  }
   if (!LOCAL.has(name)) return name
+  const fields = typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {}
   for (const key of PATHS) {
     const value = fields[key]
     if (typeof value === "string" && !inside(directory, value)) return `${name} (outside the project)`
+  }
+  if (name === "glob" && typeof fields.pattern === "string") {
+    const pattern = fields.pattern
+    if (pattern.startsWith("/") || pattern.startsWith("~") || ENVIRONMENT.test(pattern)) return `${name} (outside the project)`
+    const base = typeof fields.path === "string" ? fields.path : "."
+    if (!inside(directory, path.join(base, globBase(pattern)))) return `${name} (outside the project)`
   }
   return undefined
 }
@@ -310,47 +223,64 @@ export interface Trust {
   readonly source: Source | undefined
   /** What brought outside text into the session, when something did. */
   readonly external?: string
+  /** True when the user's own last message asks, in so many words, for a session of its own or a parallel one. */
+  readonly asked?: boolean
+}
+
+/**
+ * What the user may be taken to have asked for in words. The last message they wrote themself names a session of its
+ * own, a sub-session, a parallel or background one, or a separate one. It is a plain match on their text, and a miss
+ * only means the card.
+ */
+const ASKS = /session|сесси|сабсесси|параллельн|в фоне|background|отдельн/i
+
+export function asksForSession(messages: ReadonlyArray<Turn>): boolean {
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const message = messages[index]
+    if (message?.type === "user") return message.metadata?.source !== SOURCE && ASKS.test(message.text ?? "")
+    if (message?.type === "synthetic") return false
+  }
+  return false
 }
 
 /**
  * How far a session can be taken to rest on the user's own words. The source is who wrote the last input. `external` is
- * the first thing since the last completed compaction that brought in text somebody else wrote: a tool that reads the
- * outside (by kind of tool, never from what the model says), or a note from another session. It lasts as long as that
- * text can still be in the model's context, which is the rest of the session or until a compaction displaced it, not just
- * the turn it came in: an injection in one turn and a bare "ok" in the next must not start a session unasked.
+ * the first thing in the session that brought in text somebody else wrote: a tool that reads the outside (by kind of
+ * tool, never from what the model says) or a note from another session. It lasts for the rest of the session: an
+ * injection in one turn and a bare "ok" in the next must not start a session unasked. A compaction does not clear it: it
+ * keeps what the history held before it, and when nothing of that history is left to look at, it counts as outside.
  */
 export function turnTrust(messages: ReadonlyArray<Turn>, directory: string): Trust {
   const source = lastInput(messages)
   if (source !== "user") return { source }
-  let from = 0
-  for (let index = messages.length - 1; index >= 0; index--) {
-    const message = messages[index]
-    if (message?.type === "compaction" && message.status === "completed") {
-      from = index + 1
-      break
-    }
-  }
-  for (const message of messages.slice(from)) {
+  const asked = asksForSession(messages)
+  const first = messages.findIndex((message) => message.type === "compaction" && message.status === "completed")
+  if (first === 0) return { source, asked, external: "compaction (the history before it is gone)" }
+  for (const message of messages) {
     // A note from another session or a background result is text somebody else wrote.
-    if (message.type === "synthetic") return { source, external: "a note from another session or a background result" }
+    if (message.type === "synthetic") return { source, asked, external: "a note from another session or a background result" }
     if (message.type !== "assistant") continue
     for (const part of message.content ?? []) {
       if (part.type !== "tool") continue
       const hit = external(part, directory)
-      if (hit) return { source, external: hit }
+      if (hit) return { source, asked, external: hit }
     }
   }
-  return { source }
+  return { source, asked }
 }
 
 /**
- * The initiation a call may use. `user_asked` starts at once and rests on the user having asked for it, which neither a
- * note from another session nor a turn that read outside text can establish: that turn gets the offer card instead,
- * where the user answers for themself. A retold approval ("the user said yes") is therefore never worth more than a card.
+ * The initiation a call may use. `user_asked` starts at once, and it is honoured on two roads: the turn began with the
+ * user's own message and the session has no outside text in it; or the user's own last message asks in words for a
+ * session of its own, a parallel or a background one, which is their request and not the model's account of it. Anything
+ * else gets the offer card, where the user answers for themself. A retold approval ("the user said yes") is never worth
+ * more than a card. The card is also what keeps a session from multiplying itself on somebody else's text: a sub-session
+ * gets no more rights than its parent, but it is a whole model run that nobody asked for.
  */
 export function initiation(requested: Initiation, trust: Trust): Initiation {
   if (requested !== "user_asked") return requested
-  return trust.source === "user" && trust.external === undefined ? "user_asked" : "offer"
+  if (trust.source !== "user") return "offer"
+  return trust.external === undefined || trust.asked ? "user_asked" : "offer"
 }
 
 /** Strips the quotes a shell would take off a word, so `git merge "x"` reads as `git merge x`. */

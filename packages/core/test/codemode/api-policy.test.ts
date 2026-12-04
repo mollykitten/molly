@@ -16,6 +16,12 @@ describe("Code Mode API policy", () => {
     ["POST", "/api/rpc/molly.extensions/list"],
     ["POST", "/api/rpc/molly.settings/set"],
     ["POST", "/api/rpc/molly.links/trust"],
+    // The sub-sessions plugin: a script must not click its own proposal card, nor read or change what the window shows.
+    ["POST", "/api/rpc/molly.subsessions/start"],
+    ["POST", "/api/rpc/molly.subsessions/dismiss"],
+    ["POST", "/api/rpc/molly.subsessions/proposals"],
+    ["POST", "/api/rpc/molly.subsessions/linked"],
+    ["GET", "/api/rpc/molly.subsessions/events"],
     ["POST", "/api/rpc/anything/at-all"],
     [`POST`, `/api/session/${SELF}/command`],
     ["PUT", "/api/experimental/mcp/x"],

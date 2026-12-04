@@ -734,6 +734,59 @@ describe("sub-sessions", () => {
     60_000,
   )
 
+  e2e.live("a shell makes the session outside text, but the user's own words for a separate session still start it at once", () =>
+    Effect.gen(function* () {
+      const h = yield* harness({}, [{ action: "*", resource: "*", effect: "allow" }])
+      yield* h.llm.serve(
+        script({
+          molly: [
+            TestLLM.toolCall("sh", "shell", { command: "ls" }),
+            startCall("call-a", { initiation: "user_asked", name: "separate" }),
+            withUsage("Started.", "brain-1", 100, 10),
+          ],
+          sub: [withUsage("done", "sub-1", 1, 1)],
+        }),
+      )
+      // The user asks for a session of its own in words: that is their request, not the model's account of it.
+      yield* h.sessions.prompt({ sessionID: h.brain.id, text: "List the files, then run the checks in a separate session." })
+      yield* h.sessions.wait(h.brain.id)
+      const linked = (yield* h.sessions.list({})).data.filter((item) => SubsessionLink.read(item))
+      expect(linked.map((item) => SubsessionLink.read(item)!.name)).toEqual(["separate"])
+      expect(SubsessionLink.read(linked[0]!)?.initiation).toBe("user_asked")
+    }),
+    60_000,
+  )
+
+  e2e.live("a shell and then a bare ok is a card", () =>
+    Effect.gen(function* () {
+      const h = yield* harness({}, [{ action: "*", resource: "*", effect: "allow" }])
+      yield* h.llm.serve(
+        script({
+          molly: [
+            TestLLM.toolCall("sh", "shell", { command: "ls" }),
+            withUsage("Listed.", "brain-1", 100, 10),
+            startCall("call-a", { initiation: "user_asked", name: "after-ok" }),
+            withUsage("Waiting for the card.", "brain-2", 100, 10),
+          ],
+        }),
+      )
+      yield* h.sessions.prompt({ sessionID: h.brain.id, text: "List the files." })
+      yield* h.sessions.wait(h.brain.id)
+      yield* h.sessions.prompt({ sessionID: h.brain.id, text: "ok" })
+      yield* eventually(() =>
+        Effect.gen(function* () {
+          const pending = yield* h.permissions.forSession(h.brain.id)
+          expect(pending.some((request) => request.action === "molly.subsession.offer")).toBe(true)
+        }),
+      )
+      expect((yield* h.sessions.list({})).data.filter((item) => SubsessionLink.read(item))).toHaveLength(0)
+      const pending = yield* h.permissions.forSession(h.brain.id)
+      yield* h.permissions.reply({ requestID: pending[0]!.id, reply: "reject" })
+      yield* h.sessions.wait(h.brain.id)
+    }),
+    60_000,
+  )
+
   e2e.live("a child the user stopped does not wake the parent, but the parent is told", () =>
     Effect.gen(function* () {
       const h = yield* harness({}, [{ action: "edit", resource: "*", effect: "ask" }])
