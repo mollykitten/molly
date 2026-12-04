@@ -1,7 +1,7 @@
 export * as SessionRunCoordinator from "./run-coordinator.js"
 
 import { withoutParentSpan } from "@opencode/util/observability/tracing"
-import { Deferred, Effect, Exit, Fiber, FiberSet, Scope } from "effect"
+import { Deferred, Effect, Exit, Fiber, FiberSet, Option, Scope } from "effect"
 import type { Promotable } from "./inbox.js"
 
 /** Serializes execution for each key while allowing different keys to run concurrently. */
@@ -27,7 +27,16 @@ export interface Coordinator<Key, E, Reason = never> {
   readonly interruption: (key: Key) => Reason | undefined
   /** Resolves once no execution is active for the key. Returns immediately when already idle and never starts work. */
   readonly awaitIdle: (key: Key) => Effect.Effect<void>
+  /**
+   * Runs `effect` while the key is idle and keeps it idle until the effect ends: wakes that arrive meanwhile are
+   * remembered and start their execution afterwards, and `run` waits for the hold to end. Nothing runs, and `none`
+   * is returned, when an execution is active or another hold is.
+   */
+  readonly exclusive: <A, E2, R>(key: Key, effect: Effect.Effect<A, E2, R>) => Effect.Effect<Option.Option<A>, E2, R>
 }
+
+/** What a hold on a key remembers: the doorbell rung meanwhile, and when the hold ends. */
+type Hold = { readonly released: Deferred.Deferred<void>; pending?: Promotable }
 
 /**
  * One execution is a busy period for one key: one fiber that drains from the first wake
@@ -69,6 +78,7 @@ export const make = <Key, E, Reason = never>(options: {
 }): Effect.Effect<Coordinator<Key, E, Reason>, never, Scope.Scope> =>
   Effect.gen(function* () {
     const executions = new Map<Key, Execution<E, Reason>>()
+    const holds = new Map<Key, Hold>()
     const fork = yield* FiberSet.makeRuntime<never, void, never>().pipe(withoutParentSpan)
 
     const loop = (key: Key, execution: Execution<E, Reason>, force: boolean): Effect.Effect<void, E> =>
@@ -119,10 +129,13 @@ export const make = <Key, E, Reason = never>(options: {
       Deferred.doneUnsafe(execution.done, exit)
     }
 
-    const isActive = (key: Key) => Effect.sync(() => executions.has(key))
+    // A held key counts as busy for everyone who asks, so two mutations of one key never overlap.
+    const isActive = (key: Key) => Effect.sync(() => executions.has(key) || holds.has(key))
 
     const run = (key: Key): Effect.Effect<void, E> =>
       Effect.suspend(() => {
+        const hold = holds.get(key)
+        if (hold !== undefined) return Deferred.await(hold.released).pipe(Effect.andThen(run(key)))
         const execution = executions.get(key)
         if (execution !== undefined) {
           // A stopping execution refuses joiners: wait out its cleanup, then run fresh.
@@ -135,6 +148,11 @@ export const make = <Key, E, Reason = never>(options: {
 
     const wake = (key: Key, scope: Promotable = "input") =>
       Effect.sync(() => {
+        const hold = holds.get(key)
+        if (hold !== undefined) {
+          hold.pending = hold.pending === "input" ? "input" : scope
+          return
+        }
         const execution = executions.get(key)
         if (execution !== undefined) {
           // Coalesced wakes keep the widest scope: "input" subsumes "steer".
@@ -175,6 +193,23 @@ export const make = <Key, E, Reason = never>(options: {
         return Deferred.await(execution.done).pipe(Effect.ignoreCause, Effect.andThen(awaitIdle(key)))
       })
 
+    const exclusive = <A, E2, R>(key: Key, effect: Effect.Effect<A, E2, R>): Effect.Effect<Option.Option<A>, E2, R> =>
+      Effect.suspend(() => {
+        if (executions.has(key) || holds.has(key)) return Effect.succeed(Option.none<A>())
+        const hold: Hold = { released: Deferred.makeUnsafe<void>() }
+        holds.set(key, hold)
+        return effect.pipe(
+          Effect.map(Option.some),
+          Effect.ensuring(
+            Effect.sync(() => {
+              holds.delete(key)
+              Deferred.doneUnsafe(hold.released, Exit.void)
+              if (hold.pending !== undefined) start(key, false, hold.pending)
+            }),
+          ),
+        )
+      })
+
     const interruption = (key: Key) => executions.get(key)?.interruptionReason
 
     const draining = Effect.sync(
@@ -195,5 +230,6 @@ export const make = <Key, E, Reason = never>(options: {
       interrupt,
       interruption,
       awaitIdle,
+      exclusive,
     }
   })

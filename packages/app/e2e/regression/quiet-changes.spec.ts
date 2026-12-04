@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
-import { CHANGES, openChanges } from "../utils/changes"
+import { openChanges } from "../utils/changes"
 
 // The Changes tab of the side panel in molly's Quiet shell: the Inspector's "Full diff" opens it, and it reviews what the
 // agent changed (files, unified and split diff, scope toggle, reverting a file or one change).
@@ -213,4 +213,16 @@ test("a comment on a line goes to the composer, and nothing is sent until the re
   await expect(page.getByText("README.md:2", { exact: true })).toHaveCount(1)
   await expect(card.getByText("Name the agents here")).toBeVisible()
   expect(prompts).toEqual([])
+})
+
+test("reverting in Last turn names the prompt its diff was read for", async ({ page }) => {
+  const { restores } = await openChanges(page)
+  await openTab(page)
+
+  await changes(page).getByRole("button", { name: "Last turn", exact: true }).click()
+  const card = changes(page).locator('[data-quiet="changesCard"][data-path="README.md"]')
+  await card.getByRole("button", { name: "Revert file", exact: true }).click()
+  await card.getByRole("button", { name: "Revert", exact: true }).click()
+
+  await expect.poll(() => restores[0]).toMatchObject({ scope: "turn", from: "msg_changes_user", files: ["README.md"] })
 })

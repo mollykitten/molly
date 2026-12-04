@@ -120,7 +120,12 @@ it.live("serves turn diffs by user message with range validation", () =>
         return { status: response.status, body: response.status === 204 ? undefined : ((await response.json()) as unknown) }
       })
 
-    expect(yield* restore({ scope: "session", files: ["a.txt"] })).toEqual({ status: 204, body: undefined })
+    expect(yield* restore({ scope: "session", files: [] })).toEqual({ status: 204, body: undefined })
+    // A file the range did not change is refused, so a path cannot be removed just because it is absent from a snapshot.
+    expect(yield* restore({ scope: "session", files: ["a.txt"] })).toMatchObject({
+      status: 400,
+      body: { _tag: "InvalidRequestError", field: "files" },
+    })
     expect(yield* restore({ scope: "session", from: ids.user, files: ["a.txt"] })).toMatchObject({
       status: 400,
       body: { _tag: "InvalidRequestError", field: "from" },

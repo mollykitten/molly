@@ -519,16 +519,18 @@ const layer = Layer.effect(
       }),
       restore: Effect.fn("Session.restore")(function* (input) {
         const session = yield* result.get(input.sessionID)
-        const active = yield* execution.isActive(input.sessionID)
-        if (active) return yield* new BusyError({ sessionID: input.sessionID })
-        return yield* SessionDiff.restore(db, locations, {
+        const restoring = SessionDiff.restore(db, locations, {
           session,
-          active,
+          active: false,
           from: input.from,
           to: input.to,
           scope: input.scope,
           files: input.files,
         })
+        // The Session stays idle while its files move: a prompt that arrives meanwhile starts after the restore.
+        if (execution.exclusive) return yield* execution.exclusive(input.sessionID, restoring)
+        if (yield* execution.isActive(input.sessionID)) return yield* new BusyError({ sessionID: input.sessionID })
+        return yield* restoring
       }),
       inbox: (sessionID) => sessions.forSession(sessionID).inbox(),
       inboxWithRefs: Effect.fn("Session.inboxWithRefs")(function* (sessionID) {

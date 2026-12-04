@@ -5,7 +5,12 @@ import { changeBlocks, newContents, oldContents, revertBlock } from "./blocks"
 /** The parts of the server client a revert uses, so a revert can be tested against a stand-in. */
 export type RevertClient = {
   session: {
-    restore(input: { sessionID: string; scope?: "turn" | "session"; files: readonly string[] }): Promise<void>
+    restore(input: {
+      sessionID: string
+      scope?: "turn" | "session"
+      from?: string
+      files: readonly string[]
+    }): Promise<void>
   }
   file: {
     read(input: { path: string; location: { directory: string } }): Promise<Uint8Array>
@@ -49,7 +54,8 @@ const isBusy = (error: unknown) => error instanceof Error && (error.name === "Se
 const asFailure = (error: unknown) =>
   error instanceof RevertError ? error : new RevertError(isBusy(error) ? "busy" : "failed", { cause: error })
 
-const decoder = new TextDecoder()
+// A file that is not UTF-8 would come back altered from a round trip through text, so it is refused rather than written.
+const decoder = new TextDecoder("utf-8", { fatal: true })
 
 const encoder = new TextEncoder()
 
@@ -62,6 +68,10 @@ const encoder = new TextEncoder()
 export function createRevert(input: {
   client: () => RevertClient
   sessionID: () => string
+  /** The user message whose turn the last-turn diff on screen was read for. */
+  turn: () => string | undefined
+  /** Whether the agent is working. Files it may be writing are not put back from here. */
+  busy: () => boolean
   directory: () => string
   mode: () => RevertMode
   /** Called after a revert, so the diffs load again at once instead of waiting for a file event. */
@@ -86,7 +96,17 @@ export function createRevert(input: {
     input
       .client()
       .file.read({ path, location: { directory: input.directory() } })
-      .then((bytes) => decoder.decode(bytes))
+      .then(
+        (bytes) => {
+          try {
+            return decoder.decode(bytes)
+          } catch (cause) {
+            throw new RevertError("unsupported", { cause })
+          }
+        },
+        // A file that cannot be read is no longer what the diff shows.
+        () => undefined,
+      )
 
   const write = (path: string, contents: string) =>
     input
@@ -104,7 +124,12 @@ export function createRevert(input: {
         const scope = server()
 
         if (scope) {
-          await input.client().session.restore({ sessionID: input.sessionID(), scope, files: [diff.file] })
+          await input.client().session.restore({
+            sessionID: input.sessionID(),
+            scope,
+            from: scope === "turn" ? input.turn() : undefined,
+            files: [diff.file],
+          })
           done()
 
           return
@@ -114,6 +139,8 @@ export function createRevert(input: {
 
         if (diff.status === "added" || old === undefined) throw new RevertError("unsupported")
 
+        // The agent may be writing this very file: what is put back would be overwritten, or overwrite its work.
+        if (input.busy()) throw new RevertError("busy")
         await write(diff.file, old)
         done()
       } catch (error) {
@@ -129,10 +156,16 @@ export function createRevert(input: {
 
         if (!block || expected === undefined) throw new RevertError("unsupported")
 
+        // The agent may be writing this file: what is read now would be old by the time the write lands.
+        if (input.busy()) throw new RevertError("busy")
+
         // A file the diff does not describe any more would lose edits that are not part of the change.
-        const current = await read(diff.file).catch(() => undefined)
+        const current = await read(diff.file)
 
         if (current !== expected) throw new RevertError("stale")
+
+        // The agent may have started while the file was read.
+        if (input.busy()) throw new RevertError("busy")
 
         await write(diff.file, revertBlock(view, block))
         done()

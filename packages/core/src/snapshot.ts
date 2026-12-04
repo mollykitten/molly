@@ -1,6 +1,7 @@
 export * as Snapshot from "./snapshot.js"
 
 import { makeLocationNode } from "@opencode/util/effect/app-node"
+import { lstat } from "node:fs/promises"
 import path from "path"
 import { Clock, Context, Effect, Fiber, Layer, Schema, Scope } from "effect"
 import { FileDiff } from "@opencode/schema/file-diff"
@@ -215,9 +216,43 @@ const layer = Layer.effect(
         const absolute = path.resolve(worktree, file)
         if (!FSUtil.contains(worktree, absolute))
           return yield* new Error({ operation: "restore", message: `Path escapes the project: ${file}` })
+        // A path absent from its tree is removed, so what it names must be a file of the project itself: not Git's own
+        // directory, and not reached through a link that leads out of (or merely around) the worktree.
+        if (!restorable(file))
+          return yield* new Error({ operation: "restore", message: `Path cannot be restored: ${file}` })
+        if (yield* throughLink(worktree, file))
+          return yield* new Error({ operation: "restore", message: `Path goes through a symbolic link: ${file}` })
         files.set(file, Git.TreeID.make(snapshot))
       }
       return files
+    })
+
+    /** Whether a project-relative path is clean: no empty, `.` or `..` part, no `.git` at any level, no NUL. */
+    const restorable = (file: string) =>
+      file !== "" &&
+      !path.isAbsolute(file) &&
+      !file.includes("\0") &&
+      file.split("/").every((part) => part !== "" && part !== "." && part !== ".." && part.toLowerCase() !== ".git")
+
+    /** Whether a folder above the file is a symbolic link. The file itself may be one: it is restored or removed as a link. */
+    const throughLink = Effect.fnUntraced(function* (worktree: AbsolutePath, file: string) {
+      const folders = file.split("/").slice(0, -1)
+
+      for (let depth = 1; depth <= folders.length; depth++) {
+        const info = yield* Effect.promise(() =>
+          lstat(path.join(worktree, ...folders.slice(0, depth))).then(
+            (value) => value,
+            () => undefined,
+          ),
+        )
+
+        // Nothing deeper exists, so nothing deeper can be a link.
+        if (!info) return false
+
+        if (info.isSymbolicLink()) return true
+      }
+
+      return false
     })
 
     const restore = Effect.fn("Snapshot.restore")(function* (input: RestoreInput) {

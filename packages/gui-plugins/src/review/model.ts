@@ -224,6 +224,12 @@ export function createReviewModel(input: {
     return demand.tree + demand.files + demand.panel > 0
   })
 
+  // The user message that opened the session's newest turn, as the loaded messages have it.
+  const latestPrompt = () =>
+    view()
+      .server.data.session.message.list(view().id)
+      .findLast((message) => message.type === "user")?.id
+
   const turnKey = () => [ctx.id, view().server.id, "session-turn", view().id] as const
 
   const diffContext = createMemo(
@@ -242,7 +248,7 @@ export function createReviewModel(input: {
 
       const target: ReviewDiffTarget =
         value === "turn" || value === "session"
-          ? { kind: "turn", serverID, sessionID: view().id, scope: value }
+          ? { kind: "turn", serverID, sessionID: view().id, scope: value, from: value === "turn" ? latestPrompt() : undefined }
           : {
               kind: "vcs",
               serverID,
@@ -328,12 +334,15 @@ export function createReviewModel(input: {
   const changes = createDiffSlice({
     key: (target) =>
       target.kind === "turn"
-        ? [ctx.id, target.serverID, "session-turn", target.sessionID, target.scope]
+        ? [ctx.id, target.serverID, "session-turn", target.sessionID, target.scope, target.from]
         : [ctx.id, target.serverID, "session-vcs", target.directory, target.branch, target.defaultBranch, target.mode],
     request: (target, signal) => {
       const client = view().server.client
 
-      if (target.kind === "turn") return client.session.diff({ sessionID: target.sessionID, scope: target.scope, until: "working" }, { signal })
+      if (target.kind === "turn") return client.session.diff(
+          { sessionID: target.sessionID, scope: target.scope, from: target.from, until: "working" },
+          { signal },
+        )
 
       return client.vcs
         .diff(
@@ -708,7 +717,7 @@ export function createReviewModel(input: {
   // Each request reads only its target, fixed when the file was previewed, so a session switch cannot answer it.
   const detailKey = (target: ReviewDetailTarget, stage: ReviewDetailStage) =>
     target.kind === "turn"
-      ? [ctx.id, target.serverID, "session-turn", target.sessionID, target.scope, "bounded", target.version]
+      ? [ctx.id, target.serverID, "session-turn", target.sessionID, target.scope, target.from, "bounded", target.version]
       : [
           ctx.id,
           target.serverID,
@@ -738,7 +747,8 @@ export function createReviewModel(input: {
         version,
       }
 
-      if (value === "turn" || value === "session") return { kind: "turn", sessionID: session.id, scope: value, ...file }
+      if (value === "turn" || value === "session")
+        return { kind: "turn", sessionID: session.id, scope: value, from: value === "turn" ? latestPrompt() : undefined, ...file }
       const root = reviewRootDirectory(session.project?.worktree ?? directory())
 
       return {
@@ -764,7 +774,10 @@ export function createReviewModel(input: {
 
       const rows =
         target.kind === "turn"
-          ? server.client.session.diff({ sessionID: target.sessionID, scope: target.scope, until: "working", context: 3 }, { signal: both })
+          ? server.client.session.diff(
+              { sessionID: target.sessionID, scope: target.scope, from: target.from, until: "working", context: 3 },
+              { signal: both },
+            )
           : server.client.vcs
               .diff(
                 {
@@ -1007,6 +1020,13 @@ export function createReviewModel(input: {
   const revert = createRevert({
     client: () => view().server.client,
     sessionID: () => view().id,
+    // The turn the last-turn diff on screen was read for, not whichever is newest when the revert arrives.
+    turn: () => {
+      const context = diffContext()
+
+      return context.kind === "ready" && context.target.kind === "turn" ? context.target.from : undefined
+    },
+    busy: () => view().server.data.session.status(view().id) === "running",
     directory,
     mode,
     refresh: () => {

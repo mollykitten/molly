@@ -100,7 +100,7 @@ export interface MockServerConfig {
   /** The diffs of a session's turns (`GET /api/session/:id/diff`); `scope` is `turn` or `session`. Defaults to `vcsDiff`. */
   sessionDiff?: unknown[] | ((input: { sessionID: string; scope?: string; context?: string }) => unknown[])
   /** Records a file restore (`POST /api/session/:id/restore`); throwing answers 400. Without a handler it answers 204. */
-  onRestore?: (input: { sessionID: string; scope?: string; files: string[] }) => void
+  onRestore?: (input: { sessionID: string; from?: string; scope?: string; files: string[] }) => void
   beforeMessagesResponse?: (input: { sessionID: string; before?: string }) => Promise<void>
   beforeAgentsResponse?: () => Promise<void>
   onMessages?: (input: { sessionID: string; before?: string; phase: "start" | "end" }) => void
@@ -1563,6 +1563,7 @@ function mockHandlers(
             try: () =>
               config.onRestore?.({
                 sessionID: ctx.params.sessionID,
+                from: request.value.from,
                 scope: request.value.scope,
                 files: [...request.value.files],
               }),
@@ -1770,7 +1771,11 @@ const decodeSessionUpdate = Schema.decodeUnknownOption(
 )
 
 const decodeRestore = Schema.decodeUnknownOption(
-  Schema.Struct({ scope: Schema.optionalKey(Schema.String), files: Schema.Array(Schema.String) }),
+  Schema.Struct({
+    from: Schema.optionalKey(Schema.String),
+    scope: Schema.optionalKey(Schema.String),
+    files: Schema.Array(Schema.String),
+  }),
 )
 
 const decodeRevertStage = Schema.decodeUnknownOption(Schema.Struct({ messageID: Schema.String }))
