@@ -12,7 +12,7 @@ import path from "node:path"
 import { merge } from "../src/config.js"
 import { boundaryProfile, harnessPaths, serverPorts, wrapCommand } from "../src/boundary.js"
 import { createEngine, type ShellInvocation } from "../src/engine.js"
-import { writeSessionFolders } from "../src/session-folders.js"
+import { sessionFoldersFile, writeSessionFolders } from "../src/session-folders.js"
 
 const darwin = process.platform === "darwin"
 const run = darwin ? describe : describe.skip
@@ -713,6 +713,30 @@ run("an environment's extra folders", () => {
     expect(execAs("ses_bad", `echo no > ${probe}`).code).not.toBe(0)
     expect(existsSync(probe)).toBe(false)
     expect(execAs("ses_bad", `echo no > ${home}/.molly/sandbox/x`).code).not.toBe(0)
+  })
+
+  test("a launch agent cannot be planted: ~/Library, ~/.ssh, ~/.config and ~/.local are refused when listed, and when a file is edited by hand", () => {
+    const places = ["Library/LaunchAgents", ".ssh", ".config/fish", ".local/bin"].map((name) => folder(name))
+    const control = folder("extra-control")
+
+    // The server refuses to record them...
+    const written = bind("ses_agents", [...places, control])
+    expect(written.rejected.map((item) => item.path)).toEqual(places)
+    expect(existsSync(sessionFoldersFile(path.join(home, ".molly"), "ses_agents")!)).toBe(false)
+
+    // ...and a binding somebody wrote by hand is read through the same rule, so the places stay closed to the shell, while
+    // the folder next to them in the same file is open (the probe has something to compare with).
+    const file = sessionFoldersFile(path.join(home, ".molly"), "ses_agents_hand")!
+    mkdirSync(path.dirname(file), { recursive: true })
+    writeFileSync(file, JSON.stringify({ version: 1, folders: [...places, control] }))
+
+    expect(execAs("ses_agents_hand", `echo ok > ${control}/f.txt`).code).toBe(0)
+    for (const place of places) {
+      const probe = path.join(place, "com.example.agent.plist")
+      const result = execAs("ses_agents_hand", `echo '<plist/>' > ${probe}`)
+      expect(result.code, place).not.toBe(0)
+      expect(existsSync(probe), place).toBe(false)
+    }
   })
 
   test("the binding directory cannot be written from inside the sandbox", () => {
