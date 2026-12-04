@@ -269,6 +269,18 @@ export function QuietInspector(props: { model: QuietInspectorModel; label: strin
         )}
       </Show>
 
+      <Show when={m().folders}>
+        {(folders) => (
+          <section class="q-section" data-quiet="folders">
+            <div class="q-section-head">
+              <h2>{folders().title}</h2>
+              <span class="q-mono q-muted">{folders().items.length}</span>
+            </div>
+            <For each={folders().items}>{(folder) => <QuietRepoRow repo={folder} />}</For>
+          </section>
+        )}
+      </Show>
+
       <Show when={m().repos}>
         {(repos) => (
           <section class="q-section" data-quiet="repos">

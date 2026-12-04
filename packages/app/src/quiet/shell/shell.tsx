@@ -269,6 +269,14 @@ function QuietTopbar(props: {
               <>
                 <div class="q-topbar-title" data-quiet="headerTitle">
                   {m().title} <span class="q-muted">· {m().project}</span>
+                  <Show when={m().folders}>
+                    {(folders) => (
+                      <span class="q-muted" data-quiet="headerFolders" title={folders().names}>
+                        {" "}
+                        · +{folders().count}
+                      </span>
+                    )}
+                  </Show>
                   <Show when={m().place}>
                     {(place) => (
                       <span class="q-muted q-topbar-place" data-quiet="headerPlace" title={language.t("quiet.session.worktree", { name: place().name })}>

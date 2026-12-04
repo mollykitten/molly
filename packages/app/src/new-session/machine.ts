@@ -15,9 +15,23 @@ export const NEW_SESSION_CREATE_TIMEOUT_MS = 30_000
 /** A worktree this start made: where, and the branch it was made on. The session records them as the ones it may offer to remove. */
 export type CreatedWorktree = { readonly directory: string; readonly branch?: string }
 
+/** What starting in a saved environment needs: the environment as saved, the branch prefix and the first prompt. */
+export type EnvironmentStart = {
+  readonly environmentID: string
+  readonly target: { readonly cwd: string; readonly additionalFolders: readonly string[]; readonly folderSettings: Readonly<Record<string, { readonly worktree?: boolean; readonly branch?: string }>> }
+  readonly settings: { readonly worktree: boolean; readonly branch?: string }
+  readonly prefix: string
+  /** The branch name typed on the start screen; empty means "from the task". */
+  readonly typed?: string
+  /** The task: the first prompt, for naming the branch. */
+  readonly task: string
+}
+
 export type NewSessionWorkspace =
   // The main checkout or a worktree that already exists.
   | { readonly type: "existing"; readonly directory: string }
+  // A saved environment: worktrees in its folders that ask for one, its extra folders recorded for the session.
+  | { readonly type: "environment"; readonly environment: EnvironmentStart }
   | {
       readonly type: "new"
       readonly projectDirectory: string
@@ -100,6 +114,9 @@ export type NewSessionStartEffect =
       readonly projectDirectory: string
       readonly branch?: string
       readonly newBranch?: { readonly name: string; readonly auto: boolean }
+      /** Set when starting in a saved environment: `projectDirectory` is then its main folder. */
+      readonly environment?: EnvironmentStart
+      readonly sessionID: Session.ID
       readonly timeoutMs: number
     }
   | {
@@ -238,6 +255,24 @@ function start(
   if (state.type !== "idle") return unchanged(state)
   const attempt = state.attempt + 1
 
+  if (event.workspace.type === "environment") {
+    const projectDirectory = event.workspace.environment.target.cwd
+
+    return changed(
+      { type: "worktree", attempt, sessionID: event.sessionID, projectDirectory, mcp: event.mcp },
+      [
+        {
+          type: "worktree.create",
+          attempt,
+          sessionID: event.sessionID,
+          projectDirectory,
+          environment: event.workspace.environment,
+          timeoutMs: NEW_SESSION_WORKTREE_TIMEOUT_MS,
+        },
+      ],
+    )
+  }
+
   if (event.workspace.type === "new") {
     return changed(
       {
@@ -251,6 +286,7 @@ function start(
         {
           type: "worktree.create",
           attempt,
+          sessionID: event.sessionID,
           projectDirectory: event.workspace.projectDirectory,
           branch: event.workspace.branch,
           newBranch: event.workspace.newBranch,

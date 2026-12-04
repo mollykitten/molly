@@ -1,3 +1,7 @@
+import { MollyEnvironments } from "@opencode/schema/molly-environments"
+import { startInEnvironment, undoInEnvironment } from "@/quiet/environments/deps"
+import type { EnvironmentStart } from "@/new-session/machine"
+import type { Started as EnvironmentStarted } from "@/quiet/environments/start"
 import { Predicate } from "effect"
 import { base64Encode } from "@opencode/util/encode"
 import { Session } from "@opencode/schema/session"
@@ -84,6 +88,8 @@ export function createNewSessionComposerAdapter(props: {
   branch: () => string | undefined
   /** The name the user typed for the new worktree's branch; without one it comes from the task. */
   newBranch?: () => string | undefined
+  /** The saved environment the draft starts in, when one is chosen; absent means Local (the choices above). */
+  environment?: () => { environment: MollyEnvironments.Environment; prefix: string } | undefined
   submitted: () => void
   mcp: DraftMcpControls
   start: NewSessionStartStore
@@ -111,18 +117,29 @@ export function createNewSessionComposerAdapter(props: {
       const worktree = props.worktree()
       const directory = worktree === "main" ? projectDirectory : worktree
       const sessionID = Session.ID.create()
+      const chosen = props.environment?.()
+      let madeInEnvironment: EnvironmentStarted | undefined
+      const envStart: EnvironmentStart | undefined = chosen && {
+        environmentID: chosen.environment.id,
+        target: chosen.environment.target,
+        settings: chosen.environment.settings,
+        prefix: chosen.prefix,
+        typed: props.newBranch?.(),
+        task: message.text,
+      }
       const settled = Promise.withResolvers<Started>()
 
       const accepted = props.start.start(
         {
           type: "start",
           sessionID,
-          workspace:
-            worktree === "create"
+          workspace: envStart
+            ? { type: "environment", environment: envStart }
+            : worktree === "create"
               ? { type: "new", projectDirectory, branch: props.branch(), newBranch: newBranchOf(props.newBranch?.(), message.text) }
               : { type: "existing", directory },
           mcp: props.mcp.capture(),
-          toggling: worktree !== "create" && props.mcp.toggling(directory),
+          toggling: !chosen && worktree !== "create" && props.mcp.toggling(directory),
         },
         (attempt) => {
           const pending = tabs.prepareSession(
@@ -142,12 +159,29 @@ export function createNewSessionComposerAdapter(props: {
 
           return async (effect) => {
             // Settles before awaiting the tab, so a disposed attempt starts no request.
+            // What an environment start made is the session's only once the session is promoted; before that, an attempt that
+            // ends (a failed create, a timeout, an abandoned draft) takes it back so no worktree or binding is left for a
+            // session that never came to be.
+            const undoEnvironment = () => {
+              const done = madeInEnvironment
+              madeInEnvironment = undefined
+              if (!done || !envStart) return
+              void undoInEnvironment({ api: serverSDK.api, data, sessionID, start: envStart, started: done }).then((left) => {
+                if (left.length > 0) showToast({ variant: "error", title: language.t("quiet.env.undo.failed"), description: left.join(", ") })
+              })
+            }
+
             if (effect.type === "attempt.abort") {
               end()
+              undoEnvironment()
               settled.resolve(undefined)
 
               return
             }
+
+            if (effect.type === "session.promote") madeInEnvironment = undefined
+
+            if (effect.type === "tab.rollback") undoEnvironment()
 
             if (effect.type === "tab.rollback" || effect.type === "session.promote") end()
 
@@ -168,6 +202,35 @@ export function createNewSessionComposerAdapter(props: {
             // worktree it creates after the attempt ended stays, and shows up in the worktree list.
             if (effect.type === "worktree.create") {
               if (ended.signal.aborted) return
+
+              if (effect.environment) {
+                const started = effect.environment
+                props.start.dispatch(
+                  await startInEnvironment({ api: serverSDK.api, data, sessionID: effect.sessionID, start: started }).then(
+                    (done) => {
+                      madeInEnvironment = done
+
+                      // The attempt ended (a timeout) while this was still being made: take it back at once.
+                      if (ended.signal.aborted) undoEnvironment()
+
+                      // Not in the way of the start: the order of the picker follows what was used last.
+                      void serverSDK.api.rpc(MollyEnvironments.Definition).touch({ id: started.environmentID }).catch(() => undefined)
+
+                      return {
+                        type: "worktree.created",
+                        attempt,
+                        directory: done.directory,
+                        // Every worktree this start made, so the session can offer to take each back.
+                        worktrees: done.folders.filter((folder) => folder.worktree).map((folder) => ({ directory: folder.directory, branch: folder.branch })),
+                      } as const
+                    },
+                    (error) => ({ type: "worktree.failed", attempt, message: errorMessage(language, error) }) as const,
+                  ),
+                )
+
+                return
+              }
+
               props.start.dispatch(
                 await createWorktreeOn({
                   api: serverSDK.api,
@@ -264,14 +327,17 @@ export function createNewSessionComposerAdapter(props: {
               return
             }
 
-            if (effect.worktree) {
+            // A plain new worktree is kept as the draft's workspace; an environment's were just taken back.
+            const kept = envStart ? undefined : effect.worktree
+
+            if (kept) {
               data.project.invalidate()
               await data.project.sync().catch(() => undefined)
             }
 
-            await pending.rollback(effect.worktree?.directory)
+            await pending.rollback(kept?.directory)
 
-            if (effect.worktree) props.mcp.remember(effect.worktree.directory, effect.worktree.mcp)
+            if (kept) props.mcp.remember(kept.directory, kept.mcp)
             settled.resolve(undefined)
           }
         },

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { isRootTab, parseSettingsView, settingsViewUrl, type SettingsView } from "./route"
 
-const pages = ["appearance", "models", "providers", "extensions", "shortcuts", "safety", "bench", "about"] as const
+const pages = ["appearance", "models", "environments", "providers", "extensions", "shortcuts", "safety", "bench", "about"] as const
 
 describe("settings route", () => {
   test("plain /settings is Appearance, the first page", () => {

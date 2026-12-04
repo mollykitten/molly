@@ -14,7 +14,8 @@
     "./decisions": "./src/decisions.ts",
     "./log": "./src/log.ts",
     "./paths": "./src/paths.ts",
-    "./boundary": "./src/boundary.ts"
+    "./boundary": "./src/boundary.ts",
+    "./session-folders": "./src/session-folders.ts"
   },
   "scripts": {
     "test": "bun test",

@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { existsSync, readFileSync, statSync } from "node:fs"
 import os from "node:os"
@@ -7,7 +6,9 @@ import { globMatch, load, resolve, strictest, type Config, type Mode, type Resol
 import { record, type Decision } from "./log.js"
 import { harnessPaths as boundaryHarnessPaths, serverPorts } from "./boundary.js"
 import { canonical, expandHome, isWithin, mollyHome } from "./paths.js"
+import { EXTRA_RETRY_MS, EXTRA_TIMEOUT_MS, ROOT_RETRY_MS, ROOT_TIMEOUT_MS, SLOW_PAUSE_MS, revParseGitDirs, type RevParse } from "./git-dirs.js"
 import { buildProfile, pathRegex } from "./profile.js"
+import { readSessionFolders } from "./session-folders.js"
 import { classifyHosts, classifyPaths, classifyShell, isGray, resolveLiteral, type RuleEnv, type Verdict } from "./rules.js"
 import { install, shellQuote } from "./wrapper.js"
 
@@ -80,7 +81,7 @@ export function createEngine(deps: Deps) {
   const escapes = new Map<string, number>()
   const logged = new Set<string>()
   const modelCache = new Map<string, Promise<Verdict | undefined>>()
-  let gitCache: { dirs: string[]; until: number } | undefined
+  const gitCache = new Map<string, { dirs: string[]; until: number }>()
 
   const log = (decision: Decision) => record(data, decision, () => new Date(now()))
 
@@ -124,7 +125,7 @@ export function createEngine(deps: Deps) {
    * The git directories of the worktree, found without running git first (a broken repository, a timeout or a missing git
    * must not leave `.git/config` and `.git/hooks` unprotected), then extended by `git rev-parse`.
    */
-  function staticGitDirs(): string[] {
+  function staticGitDirs(root: string): string[] {
     const dot = path.join(root, ".git")
     const found = [dot]
     try {
@@ -147,26 +148,23 @@ export function createEngine(deps: Deps) {
     return found
   }
 
-  function git(): string[] {
-    const cached = gitCache
+  /** When an extra folder's `git rev-parse` last timed out: the other extra folders skip it for a while (see `git-dirs.ts`). */
+  let slowAt = -Infinity
+
+  function git(dir: string): string[] {
+    const cached = gitCache.get(dir)
     if (cached && cached.until > now()) return cached.dirs
-    let dirs: string[] = []
-    let ok = false
-    try {
-      const out = execFileSync("git", ["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"], {
-        cwd: root,
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "ignore"],
-        timeout: 5000,
-      })
-      dirs = out.split("\n").filter(Boolean)
-      ok = true
-    } catch {
-      // fall through to the static answer
+    const extra = dir !== root
+    let run: RevParse = { dirs: [], ok: false, timedOut: false }
+    const skipped = extra && now() - slowAt < SLOW_PAUSE_MS
+    if (!skipped) {
+      run = revParseGitDirs(dir, extra ? EXTRA_TIMEOUT_MS : ROOT_TIMEOUT_MS)
+      if (run.timedOut && extra) slowAt = now()
     }
-    const result = [...new Set([...staticGitDirs(), ...dirs].map(canonical))]
-    // A success is stable for the session; a failure is retried soon, never remembered as "no git directories".
-    gitCache = { dirs: result, until: now() + (ok ? Infinity : 30_000) }
+    const result = [...new Set([...staticGitDirs(dir), ...run.dirs].map(canonical))]
+    // A success is stable for the session; a failure is retried later (the root soon, an extra folder much later), never
+    // remembered as "no git directories". A skipped one is asked again after the pause.
+    gitCache.set(dir, { dirs: result, until: now() + (run.ok ? Infinity : skipped ? SLOW_PAUSE_MS : extra ? EXTRA_RETRY_MS : ROOT_RETRY_MS) })
     return result
   }
 
@@ -174,33 +172,35 @@ export function createEngine(deps: Deps) {
    * Writes to other worktrees' admin directories, to submodule configs and to any nested `.git` inside the worktree,
    * where a `core.fsmonitor` or hook would run later outside the sandbox.
    */
-  function gitRegexes(): string[] {
-    const dirs = git()
-    return [
-      ...dirs.flatMap((dir) => [
-        `^${pathRegex(dir)}/worktrees/[^/]+/(commondir|gitdir|config|config[.]worktree|hooks)(/|$)`,
-        `^${pathRegex(dir)}/modules/.+/(config|config[.]worktree|hooks)(/|$)`,
-        // Nothing may be created or renamed in as a worktree or submodule entry.
-        `^${pathRegex(dir)}/(worktrees|modules)/[^/]+$`,
-      ]),
-      `^${pathRegex(root)}/(.*/)?[.]git/(config|config[.]worktree|hooks)(/|$)`,
-      // Any `.git` entry, file or directory, at any depth: a gitfile (`gitdir: /tmp/x/.git`) redirects git to a
-      // repository whose config the sandbox can't see, and the next plain `git status` outside runs its fsmonitor.
-      `^${pathRegex(root)}/(.*/)?[.]git$`,
-    ]
+  function gitRegexes(roots: string[]): string[] {
+    return roots.flatMap((root) => {
+      const dirs = git(root)
+      return [
+        ...dirs.flatMap((dir) => [
+          `^${pathRegex(dir)}/worktrees/[^/]+/(commondir|gitdir|config|config[.]worktree|hooks)(/|$)`,
+          `^${pathRegex(dir)}/modules/.+/(config|config[.]worktree|hooks)(/|$)`,
+          // Nothing may be created or renamed in as a worktree or submodule entry.
+          `^${pathRegex(dir)}/(worktrees|modules)/[^/]+$`,
+        ]),
+        `^${pathRegex(root)}/(.*/)?[.]git/(config|config[.]worktree|hooks)(/|$)`,
+        // Any `.git` entry, file or directory, at any depth: a gitfile (`gitdir: /tmp/x/.git`) redirects git to a
+        // repository whose config the sandbox can't see, and the next plain `git status` outside runs its fsmonitor.
+        `^${pathRegex(root)}/(.*/)?[.]git$`,
+      ]
+    })
   }
 
   const tmpDirs = () => [...new Set([...TMP_DIRS, os.tmpdir()].map(canonical))]
 
   /** Project configuration that loads code outside the sandbox later. */
-  function projectConfig(): string[] {
-    return [path.join(root, ".opencode"), path.join(root, "opencode.json"), path.join(root, "opencode.jsonc")].map(canonical)
+  function projectConfig(roots: string[]): string[] {
+    return roots.flatMap((root) => [path.join(root, ".opencode"), path.join(root, "opencode.json"), path.join(root, "opencode.jsonc")]).map(canonical)
   }
 
-  function protectedPaths(): string[] {
+  function protectedPaths(roots: string[]): string[] {
     return [
       path.join(data, "sandbox"),
-      ...git().flatMap((dir) => [
+      ...roots.flatMap(git).flatMap((dir) => [
         path.join(dir, "hooks"),
         path.join(dir, "config"),
         path.join(dir, "config.worktree"),
@@ -212,16 +212,14 @@ export function createEngine(deps: Deps) {
   }
 
   /** Entries that may not be renamed, replaced or removed (not their contents): `.git` and `.opencode` themselves. */
-  function protectedNodes(): string[] {
+  function protectedNodes(roots: string[]): string[] {
     return [
       // The worktree root itself: renaming it away and renaming another directory into its place swaps the whole tree.
-      root,
-      path.join(root, ".git"),
-      path.join(root, ".opencode"),
-      ...git(),
+      ...roots.flatMap((root) => [root, path.join(root, ".git"), path.join(root, ".opencode")]),
+      ...roots.flatMap(git),
       // The registries of linked worktrees and submodules: renaming them away and a planted copy in, with a
       // `commondir` or config of the attacker's choosing, would run outside the sandbox.
-      ...git().flatMap((dir) => [path.join(dir, "worktrees"), path.join(dir, "modules")]),
+      ...roots.flatMap(git).flatMap((dir) => [path.join(dir, "worktrees"), path.join(dir, "modules")]),
     ].map(canonical)
   }
 
@@ -230,15 +228,21 @@ export function createEngine(deps: Deps) {
     return boundaryHarnessPaths({ env, home, data })
   }
 
-  function ruleEnv(config: Config, resolved: Resolved, cwd: string): RuleEnv {
+  /** The extra folders of the session's environment, as the server recorded them; none outside one. */
+  const extraRoots = (sessionID: string | undefined) =>
+    sessionID === undefined ? [] : readSessionFolders({ sessionID, env, home }).folders
+
+  function ruleEnv(config: Config, resolved: Resolved, cwd: string, extras: string[]): RuleEnv {
+    const all = [root, ...extras]
     return {
       home,
       root,
+      extraRoots: extras,
       cwd,
       tmpDirs: tmpDirs(),
       credentialPaths: [...resolved.denyRead, ...harnessPaths()].map(canonical),
-      protectedPaths: protectedPaths(),
-      projectConfig: projectConfig(),
+      protectedPaths: protectedPaths(all),
+      projectConfig: projectConfig(all),
       prodHosts: config.classifier.prodHosts,
       prodEffect: config.classifier.prodEffect,
     }
@@ -331,14 +335,17 @@ export function createEngine(deps: Deps) {
       }
       try {
         const real = path.isAbsolute(invocation.shell) ? invocation.shell : which(invocation.shell, env)
-        const writable = [root, ...tmpDirs(), ...settings.writable, ...git()]
+        // An environment's extra folders are writable like the worktree, with the same protections around each of them.
+        const extras = extraRoots(owner?.sessionID ?? invocation.sessionID)
+        const roots = [root, ...extras]
+        const writable = [...roots, ...tmpDirs(), ...settings.writable, ...roots.flatMap(git)]
         const profile = buildProfile({
           writable,
           denyRead: [...settings.denyRead, ...harnessPaths()],
           // A path nobody may read is not one a command may write either (`>> ~/.ssh/authorized_keys`).
-          denyWrite: [...protectedPaths(), ...projectConfig(), ...settings.denyWrite, ...settings.denyRead, ...harnessPaths()],
-          denyNodes: protectedNodes(),
-          denyWriteRegex: gitRegexes(),
+          denyWrite: [...protectedPaths(roots), ...projectConfig(roots), ...settings.denyWrite, ...settings.denyRead, ...harnessPaths()],
+          denyNodes: protectedNodes(roots),
+          denyWriteRegex: gitRegexes(roots),
           network: settings.network,
           allowKeychain: config.allowKeychain,
           // molly: the server's own port is closed to every command, whatever the network setting says.
@@ -494,7 +501,7 @@ export function createEngine(deps: Deps) {
       const agent = event.agent ?? call?.agent
       const resolved = resolve(config, agent, home)
       const cwd = call?.workdir ? path.resolve(root, expandHome(call.workdir, home)) : root
-      const rules = ruleEnv(config, resolved, cwd)
+      const rules = ruleEnv(config, resolved, cwd, extraRoots(event.sessionID))
 
       let verdict: Verdict | undefined
       let source: Decision["source"] = "rule"

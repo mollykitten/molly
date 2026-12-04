@@ -6,7 +6,7 @@ import type { JSX } from "solid-js"
 export type QuietScreen = "home" | "session" | "focus" | "settings" | "memory" | "board" | "automations"
 
 /** The settings page on screen. The artboards differ in type size, padding and the top bar's gap, so the shell needs it. */
-export type QuietSettingsPage = "appearance" | "models" | "providers" | "extensions" | "shortcuts" | "safety" | "bench" | "about"
+export type QuietSettingsPage = "appearance" | "models" | "environments" | "providers" | "extensions" | "shortcuts" | "safety" | "bench" | "about"
 
 export type QuietMark = "active" | "waiting" | "none"
 
@@ -108,6 +108,8 @@ export type QuietTopbarModel =
       project: string
       /** The worktree the session runs in, with its branch once known; absent in the project's own checkout. */
       place?: { name: string; branch?: string }
+      /** The extra folders of the session's environment: how many, and their names for the tooltip. */
+      folders?: { count: number; names: string }
       sandbox: boolean
       checks: QuietChecks
       mode: "chat" | "kanban"

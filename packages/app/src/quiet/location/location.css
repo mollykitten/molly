@@ -285,3 +285,48 @@
 .q-root .q-nav-place svg {
   flex: none;
 }
+
+/* The environment picker at the top of the popover. */
+.q-root .q-loc-env {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line-3);
+}
+
+.q-root .q-loc-env .q-loc-hint {
+  max-width: 150px;
+}
+
+.q-root .q-loc-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 2px;
+}
+
+.q-root .q-loc-link {
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.q-root .q-loc-link:hover:not(:disabled) {
+  color: var(--text-2);
+}
+
+.q-root .q-loc-link:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.q-root .q-loc-link:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: 6px;
+}

@@ -85,6 +85,10 @@ export type QuietInspectorModel = {
     link: { label: string; onSelect?: () => void }
     members: readonly { name: string; role: string; state: "waiting" | "done" | "idle"; label: string }[]
   }
+  folders?: {
+    title: string
+    items: readonly QuietRepo[]
+  }
   repos?: QuietRepoControls & {
     title: string
     items: readonly QuietRepo[]

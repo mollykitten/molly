@@ -17,6 +17,11 @@ export function links(env: Record<string, string | undefined> = process.env): st
   return path.join(dir(env), "links")
 }
 
+/** The environments (session presets) live in this one file. Agents may never write here. */
+export function environments(env: Record<string, string | undefined> = process.env): string {
+  return path.join(dir(env), "environments.json")
+}
+
 /** The routing rules, spend ledger and caps live here. */
 export function routing(env: Record<string, string | undefined> = process.env): string {
   return path.join(dir(env), "routing")

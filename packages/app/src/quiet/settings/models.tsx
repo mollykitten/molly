@@ -37,7 +37,7 @@ const note = (option: ModelOption, t: ReturnType<typeof useLanguage>["t"]) => (o
  * setting) and shows only while there is something to clear. Escape closes the list and nothing else, as it does for
  * the project picker of Safety.
  */
-function ModelPicker(props: {
+export function ModelPicker(props: {
   label: string
   /** What the button says. */
   button: string

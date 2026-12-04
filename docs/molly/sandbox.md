@@ -74,6 +74,24 @@ result so the model adapts instead of retrying blindly:
 > credential locations are unreadable). Don't retry it as is: change it to stay inside the worktree. If it really has to
 > go outside, call sandbox_escape with this exact command and the reason; the user decides.
 
+### Extra folders of an environment
+
+A session started in an environment (`environments.md`) may also write to that environment's extra folders. The server
+records them in `$MOLLY_HOME/sandbox/sessions/<sessionID>.json` (`session-folders.ts`); the engine reads the file for the
+session of each command and adds the folders, and the git directories of their repositories, to the writable set, with the
+same denials as around the worktree (git `config` and `hooks`, `.opencode`, `opencode.json`, any nested `.git`) and the
+same delete rules. A folder is dropped when it is not an absolute path to an existing directory, is the filesystem root, the
+home directory or a parent of it, is, contains or sits inside `$MOLLY_HOME` or the server's own data, sits in a system folder
+(`/System`, `/usr`, `/Library`, `/Applications`, `/Volumes`, `/opt`, `/Users/Shared`, `/cores`, `/dev`, `/private` apart from its temporary folders),
+is in the user's `PATH` or holds a folder that is, or is in the home directory under `~/Library`, `~/Applications`, `~/bin` or
+any dot folder (a path with a component that starts with a dot: `~/.ssh`, `~/.agents`, `~/.bun/bin`, ...), so the rule is closed by
+default; the one thing allowed inside those is a worktree the server made, exactly `<data>/worktree/<project>/<name>` with a `.git` file
+(`protectedPlace` in `session-folders.ts`, the details are in `environments.md`). The file is never read from session metadata, is written once for a session that does not exist yet, is
+removed when the session is archived or deleted, and `$MOLLY_HOME/sandbox` is write-protected from inside, so a command cannot
+widen its own reach. A session with no file has exactly the reach it had before. The engine's `git rev-parse` for each extra
+folder is bounded (`git-dirs.ts`: a short time-out, a long memory of failures, no waiting for the others after one hangs); the
+call is still synchronous, since the profile is built in a synchronous hook.
+
 ## Modes
 
 | mode | sandbox | classifier `ask` verdict | `sandbox_escape` |

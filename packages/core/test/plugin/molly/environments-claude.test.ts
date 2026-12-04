@@ -1,0 +1,305 @@
+import { afterAll, describe, expect, test } from "bun:test"
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import { ClaudePresets } from "@opencode/core/plugin/molly/environments-claude"
+import { EnvironmentsConfig as Config } from "@opencode/core/plugin/molly/environments-config"
+
+const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), "molly-environments-claude-")))
+const home = path.join(root, "home")
+const mollyHome = path.join(root, "molly-home")
+const api = path.join(home, "dev", "api")
+const web = path.join(home, "dev", "web")
+const plain = path.join(home, "dev", "plain")
+const solo = path.join(home, "dev", "solo")
+const support = path.join(home, "Library", "Application Support")
+const claudeFile = path.join(support, "Claude", "ccd-session-presets.json")
+const homeFile = path.join(support, "Claude-Home", "ccd-session-presets.json")
+
+const context: Config.Context = { home, mollyHome, probe: Config.diskProbe }
+const known: ClaudePresets.KnownModel = (model) => model.providerID === "claude-agent" && model.id === "claude-opus-4"
+
+const preset = (id: string, name: string, cwd: string | undefined, extra: Record<string, unknown> = {}) => ({
+  id,
+  name,
+  createdAt: 1000,
+  lastUsedAt: 5000,
+  target: { kind: "local", ...(cwd === undefined ? {} : { cwd }), additionalFolders: [], folderSettings: {} },
+  settings: { modelId: "claude-opus-4", effort: "high", worktree: false, branch: "" },
+  ...extra,
+})
+
+const fixture = {
+  presets: [
+    preset("p1", "API", "~/dev/api", {
+      target: {
+        kind: "local",
+        cwd: "~/dev/api",
+        additionalFolders: ["~/dev/web"],
+        folderSettings: { "~/dev/web": { worktree: true, branch: "feat/web" } },
+      },
+      settings: { modelId: "claude-opus-4", effort: "high", worktree: true, branch: "api-work" },
+    }),
+    preset("p2", "Gone", "~/dev/gone"),
+    preset("p3", "Remote box", "/srv/app", { target: { kind: "ssh", cwd: "/srv/app" } }),
+    preset("p4", "No folder", undefined),
+    preset("p5", "api", "~/dev/plain", { lastUsedAt: 9000, settings: { modelId: "claude-unreleased", effort: "low", worktree: false } }),
+    "not a preset",
+  ],
+}
+
+const homeFixture = [preset("h1", "From home", "~/dev/solo", { createdAt: "2026-01-01T00:00:00Z", lastUsedAt: undefined })]
+
+// Built when the file loads: the describe blocks below read the fixtures while the tests are being collected.
+{
+  for (const dir of [api, web, plain, solo, path.dirname(claudeFile), path.dirname(homeFile), mollyHome]) mkdirSync(dir, { recursive: true })
+  mkdirSync(path.join(api, ".git"))
+  writeFileSync(path.join(web, ".git"), "gitdir: ../api/.git/worktrees/web\n")
+  writeFileSync(claudeFile, JSON.stringify(fixture))
+  writeFileSync(homeFile, JSON.stringify(homeFixture))
+}
+afterAll(() => rmSync(root, { recursive: true, force: true }))
+
+const existing = (...names: string[]): Config.File => ({
+  version: 1,
+  environments: names.map((name, index) => ({
+    id: `e${index}`,
+    name,
+    createdAt: 1,
+    lastUsedAt: 1,
+    target: { kind: "local", cwd: plain, additionalFolders: [], folderSettings: {} },
+    settings: { worktree: false },
+  })),
+})
+
+describe("where it reads", () => {
+  test("only the two presets files of Claude and Claude-Home", () => {
+    expect(ClaudePresets.sources("/h")).toEqual([
+      { source: "claude", file: "/h/Library/Application Support/Claude/ccd-session-presets.json" },
+      { source: "claude-home", file: "/h/Library/Application Support/Claude-Home/ccd-session-presets.json" },
+    ])
+
+    const asked: string[] = []
+    ClaudePresets.read("/h", (file) => {
+      asked.push(file)
+      return undefined
+    })
+    expect(asked).toEqual([
+      "/h/Library/Application Support/Claude/ccd-session-presets.json",
+      "/h/Library/Application Support/Claude-Home/ccd-session-presets.json",
+    ])
+  })
+
+  test("an import opens only the file its keys name", () => {
+    const asked: string[] = []
+    const spy = (file: string) => {
+      asked.push(path.basename(path.dirname(file)))
+      return undefined
+    }
+    ClaudePresets.read("/h", spy, ClaudePresets.sourcesOf(["claude:p1", "claude:p2"]))
+    expect(asked).toEqual(["Claude"])
+    asked.length = 0
+    ClaudePresets.read("/h", spy, ClaudePresets.sourcesOf(["claude-home:h1"]))
+    expect(asked).toEqual(["Claude-Home"])
+    asked.length = 0
+    ClaudePresets.read("/h", spy, ClaudePresets.sourcesOf(["nonsense", ":x", "other:1"]))
+    expect(asked).toEqual([])
+    expect([...ClaudePresets.sourcesOf(["claude:a", "claude-home:b", "claude:c"])].toSorted()).toEqual(["claude", "claude-home"])
+  })
+
+  test("a file that is not there adds nothing", () => {
+    expect(ClaudePresets.read(path.join(root, "nobody"))).toEqual({ presets: [], unusable: [] })
+  })
+
+  test("a file that is not JSON, or has no list, is one unusable entry named after it", () => {
+    const broken = ClaudePresets.read("/h", (file) => (file.includes("Claude-Home") ? undefined : "{nope"))
+    expect(broken.presets).toEqual([])
+    expect(broken.unusable).toHaveLength(1)
+    expect(broken.unusable[0]).toMatchObject({ name: "/h/Library/Application Support/Claude/ccd-session-presets.json" })
+    expect(broken.unusable[0]!.reason).toMatch(/not valid JSON/)
+
+    const shapeless = ClaudePresets.read("/h", (file) => (file.includes("Claude-Home") ? undefined : '{"other":1}'))
+    expect(shapeless.unusable[0]!.reason).toMatch(/no list/)
+  })
+
+  test("a read that throws is reported, and the other file is still read", () => {
+    const found = ClaudePresets.read("/h", (file) => {
+      if (!file.includes("Claude-Home")) throw new Error("denied")
+      return JSON.stringify([preset("h", "H", "/x")])
+    })
+    expect(found.unusable[0]).toMatchObject({ reason: "denied" })
+    expect(found.presets.map((item) => item.key)).toEqual(["claude-home:h"])
+  })
+})
+
+describe("reading the presets", () => {
+  const found = ClaudePresets.read(home)
+
+  test("takes an array or { presets }, from both files, with ~ expanded", () => {
+    expect(found.presets.map((item) => item.key)).toEqual(["claude:p1", "claude:p2", "claude:p5", "claude-home:h1"])
+    expect(found.presets[0]).toMatchObject({
+      name: "API",
+      cwd: api,
+      additionalFolders: [web],
+      folderSettings: { [web]: { worktree: true, branch: "feat/web" } },
+      modelId: "claude-opus-4",
+      effort: "high",
+      worktree: true,
+      branch: "api-work",
+      createdAt: 1000,
+      lastUsedAt: 5000,
+    })
+    expect(found.presets[3]).toMatchObject({ name: "From home", cwd: solo, createdAt: Date.parse("2026-01-01T00:00:00Z"), worktree: false })
+    expect(found.presets[3]!.lastUsedAt).toBeUndefined()
+  })
+
+  test("skips a preset that is not local, has no folder or is not an object, with the reason", () => {
+    expect(found.unusable.map((item) => [item.key, item.name])).toEqual([
+      ["claude:p3", "Remote box"],
+      ["claude:p4", "No folder"],
+      ["claude:#5", "preset #6"],
+    ])
+    expect(found.unusable[0]!.reason).toMatch(/"ssh"/)
+    expect(found.unusable[1]!.reason).toMatch(/no folder/)
+  })
+
+  test("a preset with no kind is read as local, and one with no id is keyed by its position", () => {
+    const parsed = ClaudePresets.parseFile(JSON.stringify([{ name: "X", target: { cwd: "/x" } }]), "claude", "f", home)
+    expect(parsed.presets).toEqual([
+      expect.objectContaining({ key: "claude:#0", name: "X", cwd: "/x", additionalFolders: [], folderSettings: {}, worktree: false }),
+    ])
+  })
+
+  test("a relative folder makes the preset unusable", () => {
+    const parsed = ClaudePresets.parseFile(JSON.stringify([{ id: "r", name: "R", target: { cwd: "dev/x" } }]), "claude", "f", home)
+    expect(parsed.presets).toEqual([])
+    expect(parsed.unusable[0]!.reason).toMatch(/absolute/)
+  })
+})
+
+describe("the list the dialog shows", () => {
+  test("says whether the folder exists and what would stop an import", () => {
+    const rows = ClaudePresets.rows(ClaudePresets.read(home), Config.empty, context, known)
+    expect(rows.presets.map((row) => [row.key, row.name, row.exists, row.problem])).toEqual([
+      ["claude:p1", "API", true, undefined],
+      ["claude:p2", "Gone", false, expect.stringMatching(/not a folder/)],
+      ["claude:p5", "api", true, undefined],
+      ["claude-home:h1", "From home", true, undefined],
+    ])
+    expect(rows.presets[0]).toMatchObject({ cwd: api, additionalFolders: [web], worktree: true })
+    expect(rows.skipped.map((item) => item.name)).toEqual(["Remote box", "No folder", "preset #6"])
+  })
+
+  test("a preset whose folder is gone is listed with a problem", () => {
+    const found: ClaudePresets.Found = {
+      presets: [{ key: "claude:g", name: "G", cwd: path.join(home, "dev", "gone"), additionalFolders: [], folderSettings: {}, worktree: false }],
+      unusable: [],
+    }
+    const [row] = ClaudePresets.rows(found, Config.empty, context, known).presets
+    expect(row).toMatchObject({ exists: false })
+    expect(row!.problem).toMatch(/not a folder/)
+  })
+})
+
+describe("importing", () => {
+  const found = ClaudePresets.read(home)
+  const run = (keys: string[], file = Config.empty, models = known) => ClaudePresets.importPresets(keys, found, file, context, models, { now: 42 })
+
+  test("an imported preset keeps its times, folders, branch and worktree choices", () => {
+    const { imported, file } = run(["claude:p1"])
+    expect(imported).toHaveLength(1)
+    expect(imported[0]).toMatchObject({
+      name: "API",
+      createdAt: 1000,
+      lastUsedAt: 5000,
+      target: { kind: "local", cwd: api, additionalFolders: [web], folderSettings: { [web]: { worktree: true, branch: "feat/web" } } },
+      settings: { worktree: true, branch: "api-work" },
+    })
+    expect(imported[0]!.id).toMatch(/^[0-9a-f-]{36}$/)
+    expect(file.environments).toEqual(imported)
+  })
+
+  test("the model becomes claude-agent/<modelId> only when the catalog has it, and effort becomes the variant", () => {
+    expect(run(["claude:p1"]).imported[0]!.settings).toMatchObject({ model: { providerID: "claude-agent", id: "claude-opus-4" }, variant: "high" })
+
+    const other = run(["claude:p5"]).imported[0]!.settings
+    expect(other.model).toBeUndefined()
+    expect(other.variant).toBe("low")
+
+    expect(run(["claude:p1"], Config.empty, () => false).imported[0]!.settings.model).toBeUndefined()
+  })
+
+  test("a missing lastUsedAt falls back to createdAt, a missing createdAt to now", () => {
+    const home1 = run(["claude-home:h1"]).imported[0]!
+    expect(home1.createdAt).toBe(Date.parse("2026-01-01T00:00:00Z"))
+    expect(home1.lastUsedAt).toBe(home1.createdAt)
+    const bare = ClaudePresets.importPresets(
+      ["k"],
+      { presets: [{ key: "k", name: "B", cwd: plain, additionalFolders: [], folderSettings: {}, worktree: false }], unusable: [] },
+      Config.empty,
+      context,
+      known,
+      { now: 42 },
+    )
+    expect(bare.imported[0]).toMatchObject({ createdAt: 42, lastUsedAt: 42 })
+  })
+
+  test("a name that is taken gets (imported), then (imported 2), ignoring case", () => {
+    const { imported } = run(["claude:p1", "claude:p5"], existing("api"))
+    expect(imported.map((item) => item.name)).toEqual(["API (imported)", "api (imported 2)"])
+
+    expect(run(["claude:p1", "claude:p5"]).imported.map((item) => item.name)).toEqual(["API", "api (imported)"])
+  })
+
+  test("a preset with a folder that is gone is skipped with the reason, and the rest are imported", () => {
+    const withGone: ClaudePresets.Found = {
+      presets: found.presets,
+      unusable: found.unusable,
+    }
+    const result = ClaudePresets.importPresets(["claude:p2", "claude:p1"], withGone, Config.empty, context, known)
+    expect(result.imported.map((item) => item.name)).toEqual(["API"])
+    expect(result.skipped).toEqual([{ key: "claude:p2", name: "Gone", reason: expect.stringMatching(/not a folder/) }])
+  })
+
+  test("a preset that breaks a rule is skipped too: a worktree where there is no repository", () => {
+    const broken: ClaudePresets.Found = {
+      presets: [{ key: "k", name: "W", cwd: plain, additionalFolders: [], folderSettings: {}, worktree: true }],
+      unusable: [],
+    }
+    const result = ClaudePresets.importPresets(["k"], broken, Config.empty, context, known)
+    expect(result.imported).toEqual([])
+    expect(result.skipped[0]!.reason).toMatch(/not a git repository/)
+  })
+
+  test("settings Claude keeps for a folder it no longer lists are left behind", () => {
+    const stale: ClaudePresets.Found = {
+      presets: [
+        {
+          key: "k",
+          name: "S",
+          cwd: api,
+          additionalFolders: [],
+          folderSettings: { [api]: { branch: "keep" }, [path.join(home, "dev", "old")]: { worktree: true } },
+          worktree: false,
+        },
+      ],
+      unusable: [],
+    }
+    const result = ClaudePresets.importPresets(["k"], stale, Config.empty, context, known)
+    expect(result.skipped).toEqual([])
+    expect(result.imported[0]!.target).toMatchObject({ folderSettings: { [api]: { branch: "keep" } } })
+  })
+
+  test("a preset that is not local, an unknown key and a repeated key", () => {
+    const result = run(["claude:p3", "claude:nope", "claude-home:h1", "claude-home:h1"])
+    expect(result.imported.map((item) => item.name)).toEqual(["From home"])
+    expect(result.skipped.map((item) => item.key)).toEqual(["claude:p3", "claude:nope"])
+    expect(result.skipped[0]!.reason).toMatch(/"ssh"/)
+    expect(result.skipped[1]!.reason).toMatch(/no such preset/)
+  })
+
+  test("importing nothing changes nothing", () => {
+    const file = existing("one")
+    expect(run([], file)).toEqual({ file, imported: [], skipped: [] })
+  })
+})

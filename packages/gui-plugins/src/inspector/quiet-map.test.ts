@@ -272,3 +272,29 @@ describe("linked repos", () => {
   })
 })
 
+
+describe("the Folders section of a session in an environment", () => {
+  test("the session's own folder first, marked main, then the extra ones, each with its branch", () => {
+    const model = quietInspectorModel(
+      input({
+        folders: [
+          { name: "sota-client", path: "/wt/sota-client", branch: "molly/fix-vpn", main: true },
+          { name: "kittencore", path: "/wt/kittencore", branch: "molly/fix-vpn", main: false },
+          { name: "sing-box", path: "/dev/sing-box", main: false },
+        ],
+      }),
+    )
+
+    expect(model.folders?.title).toBe("Folders")
+    expect(model.folders?.items).toEqual([
+      { name: "sota-client", role: "main", branch: "molly/fix-vpn", path: "/wt/sota-client" },
+      { name: "kittencore", role: undefined, branch: "molly/fix-vpn", path: "/wt/kittencore" },
+      { name: "sing-box", role: undefined, branch: undefined, path: "/dev/sing-box" },
+    ])
+  })
+
+  test("a session with no extra folders has no such section", () => {
+    expect(quietInspectorModel(input({})).folders).toBeUndefined()
+    expect(quietInspectorModel(input({ folders: [] })).folders).toBeUndefined()
+  })
+})

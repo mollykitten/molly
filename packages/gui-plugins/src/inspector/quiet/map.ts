@@ -120,6 +120,18 @@ export function quietInspectorModel(input: QuietInspectorInput): QuietInspectorM
     }
   }
 
+  if (chrome.folders?.length) {
+    model.folders = {
+      title: t("folders.title"),
+      items: chrome.folders.map((folder) => ({
+        name: folder.name,
+        role: folder.main ? t("folders.main") : undefined,
+        branch: folder.branch,
+        path: folder.path,
+      })),
+    }
+  }
+
   if (chrome.checkRows?.length) {
     model.checks = {
       title: t("checks.title"),

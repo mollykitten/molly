@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test"
-import { mkdtempSync, mkdirSync, readFileSync, realpathSync, existsSync, writeFileSync, symlinkSync, statSync } from "node:fs"
+import { chmodSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, existsSync, writeFileSync, symlinkSync, statSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { merge, resolve, type Config } from "../src/config.js"
 import { createEngine, type Evaluation, type ShellInvocation } from "../src/engine.js"
 import { redact } from "../src/log.js"
+import { writeSessionFolders } from "../src/session-folders.js"
 
 function setup(input: unknown = {}, extra: Partial<Parameters<typeof createEngine>[0]> = {}) {
   const home = realpathSync(mkdtempSync(path.join(os.tmpdir(), "molly-engine-")))
@@ -858,5 +859,48 @@ describe("status", () => {
     expect(engine.status(undefined)).toEqual({ mode: "on", network: true })
     expect(engine.status("scout")).toEqual({ mode: "ask", network: false })
     expect(engine.status("other")).toEqual({ mode: "on", network: true })
+  })
+})
+
+describe("the extra folders of an environment cost the shell little time", () => {
+  /** A `git` that hangs inside any folder named `extra-*` and is the real one elsewhere. */
+  function hangingGit() {
+    const bin = mkdtempSync(path.join(os.tmpdir(), "molly-fake-git-"))
+    writeFileSync(path.join(bin, "git"), '#!/bin/sh\ncase "$PWD" in *extra-*) sleep 4; exit 1;; esac\nexec /usr/bin/git "$@"\n')
+    chmodSync(path.join(bin, "git"), 0o755)
+
+    return bin
+  }
+
+  test("a git that hangs in an extra folder is waited for briefly, once, and its neighbours are not waited for at all", () => {
+    const { engine, home, root } = setup()
+    const extras = ["extra-1", "extra-2", "extra-3"].map((name) => {
+      const dir = path.join(home, name)
+      mkdirSync(dir)
+      return dir
+    })
+    expect(writeSessionFolders({ sessionID: "ses_slow", folders: extras, env: { MOLLY_HOME: path.join(home, ".molly") }, home }).rejected).toEqual([])
+    const run = () => {
+      const inv: ShellInvocation = { command: "ls", cwd: root, timeout: 0, shell: "/bin/zsh", sessionID: "ses_slow", env: { PATH: "/bin" } }
+      engine.toolBefore({ tool: "shell", id: `c${Math.random()}`, sessionID: "ses_slow", agent: "build", input: { command: "ls" } })
+      const started = performance.now()
+      engine.shellCreate(inv)
+
+      return performance.now() - started
+    }
+
+    const path0 = process.env.PATH
+    process.env.PATH = `${hangingGit()}:${path0}`
+    try {
+      const first = run()
+      const again = run()
+
+      // One extra folder's git times out (1.5 s); the other two skip it for the pause. Three waits of the old 5 s would be 15 s.
+      expect(first).toBeLessThan(3500)
+      // Everything is remembered: the second command does not ask git again.
+      expect(again).toBeLessThan(500)
+    } finally {
+      process.env.PATH = path0
+    }
   })
 })

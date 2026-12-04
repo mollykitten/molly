@@ -4,10 +4,16 @@ import { useTabs, type DraftTab } from "@/shell/tabs/tabs"
 import { useLayout } from "@/shell/state/layout"
 import { useSearchParams } from "@solidjs/router"
 import { createEffect, createMemo, createResource, createSignal, on, untrack } from "solid-js"
+import { MollyEnvironments } from "@opencode/schema/molly-environments"
+import { useServerSDK } from "@/runtime/server/client"
+import { useWorkspaceLocation } from "@/workspaces/location"
+import { chosen, withoutWorktrees } from "@/quiet/environments/picker"
+import { choiceOf, choose, skipsWorktrees, skipWorktrees } from "@/quiet/environments/choice"
 import { createComposerModel } from "@/composer/model"
 import { useComposerCommands } from "@/composer/commands"
 import { createNewSessionComposerAdapter, createNewSessionStartStore } from "./composer-adapter"
 import { NewSessionView } from "./view"
+import { failure } from "@/quiet/environments/deps"
 import { createNewSessionWorkspaceController } from "./workspace/controller"
 import { useNewSessionCommands } from "./commands"
 import { createDraftMcpControls } from "./mcp"
@@ -35,6 +41,25 @@ export default function NewSessionPage(props: { draftId: string }) {
 
   const [newBranch, setNewBranch] = createSignal("")
 
+  // The saved environments, when the server answers for them (a server without them hides the picker, nothing else).
+  const serverSDK = useServerSDK()
+  const folder = useWorkspaceLocation()
+  const [environments, { refetch: reloadEnvironments }] = createResource(
+    () => folder().directory,
+    (directory) =>
+      serverSDK.api
+        .rpc(MollyEnvironments.Definition)
+        .list({}, { location: { directory } })
+        .catch(() => undefined),
+  )
+  const environment = () => {
+    const list = environments.latest
+    const picked = chosen(list, choiceOf(props.draftId))
+    const current = picked && skipsWorktrees(props.draftId) ? withoutWorktrees(picked) : picked
+
+    return current && list ? { environment: current, prefix: list.branchPrefix } : undefined
+  }
+
   const start = tabs.state(tabs.draft(props.draftId), "new-session-start", createNewSessionStartStore)
 
   const mcp = createDraftMcpControls({
@@ -49,6 +74,7 @@ export default function NewSessionPage(props: { draftId: string }) {
     root: workspace.project.root,
     branch: workspace.bar.branch,
     newBranch,
+    environment,
     submitted: workspace.selection.remember,
     mcp,
     start,
@@ -123,6 +149,22 @@ export default function NewSessionPage(props: { draftId: string }) {
           location={location}
           newBranch={newBranch}
           setNewBranch={setNewBranch}
+          environment={{
+            list: () => environments.latest,
+            selected: () => choiceOf(props.draftId),
+            select: (id) => choose(props.draftId, id),
+            withoutWorktrees: () => skipsWorktrees(props.draftId),
+            setWithoutWorktrees: (skip) => skipWorktrees(props.draftId, skip),
+            reload: () => void reloadEnvironments(),
+            save: async (input) => {
+              const saved = await serverSDK.api
+                .rpc(MollyEnvironments.Definition)
+                .save({ environment: input }, { location: { directory: folder().directory } })
+                .catch((error: unknown) => Promise.reject(new Error(failure(error))))
+              await reloadEnvironments()
+              choose(props.draftId, saved.id)
+            },
+          }}
         />
       </div>
     </div>
