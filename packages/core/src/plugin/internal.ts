@@ -94,7 +94,7 @@ import { SkillTool } from "../tool/plugin/skill.js"
 import { SubagentTool } from "../tool/plugin/subagent.js"
 import { CodeModeAgentsPlugin } from "../tool/plugin/codemode-agents.js"
 import { CodeModeAgents } from "../codemode/agents.js"
-import { TodoTool } from "../tool/plugin/todo.js"
+import { PlanTool } from "../tool/plugin/plan.js"
 import { Tool } from "../tool.js"
 import { ToolOutput } from "../tool-output.js"
 import { WebFetchTool } from "../tool/plugin/webfetch.js"
@@ -286,7 +286,7 @@ const pre = [
   SkillTool.Plugin,
   SubagentTool.Plugin,
   CodeModeAgentsPlugin.Plugin,
-  TodoTool.Plugin,
+  PlanTool.Plugin,
   WebFetchTool.Plugin,
   WebSearchTool.Plugin,
   WriteTool.Plugin,

@@ -1,0 +1,11 @@
+Keep the working plan of this session. The user sees it as a short checklist pinned under your latest message, so it is how they follow what you are doing.
+
+The first call sends the whole plan as `items`: 1 to 12 steps, each a short imperative phrase, each with a status of `pending`, `in_progress` or `completed`. Mark the step you are about to start `in_progress`. After that, send small updates instead of the whole list:
+
+- `{ "advance": true }` finishes the step in progress and starts the next one.
+- `{ "done": [2], "start": 4 }` finishes and starts steps out of order. Steps are numbered from 1.
+- `{ "items": [...] }` again only when the plan itself changed.
+
+Exactly one step is in progress while work goes on. Give a step `session` (a sub-session id) to show that session's live status beside it. A step is done only when the work is really done.
+
+Make the first call in the same turn as your first action, not as a turn of its own.

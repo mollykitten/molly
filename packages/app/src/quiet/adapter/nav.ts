@@ -12,6 +12,7 @@ import { useTabs } from "@/shell/tabs/tabs"
 import { createSessionInbox, type InboxEntry } from "@/shell/titlebar/inbox-model"
 import { sessionPlace } from "@/new-session/workspace/plan"
 import type { QuietChildRow, QuietNav, QuietNavActions, QuietSessionRow } from "../shell/model"
+import { sidebarProgress } from "./plan"
 import { nest, statusOf } from "./subsessions"
 
 const RECENT = 5
@@ -203,6 +204,10 @@ export function createQuietNav() {
 
               if (childPlace) row.place = childPlace
 
+              const childProgress = sidebarProgress(child.session)
+
+              if (childProgress) row.progress = childProgress
+
               if (isCurrent(child)) row.active = true
 
               if (pr) row.pr = { number: pr.number, url: pr.url }
@@ -222,6 +227,10 @@ export function createQuietNav() {
             const place = placeOf(entry)
 
             if (place) row.place = place
+
+            const progress = sidebarProgress(entry.session)
+
+            if (progress) row.progress = progress
 
             if (rows.length > 0) {
               row.children = rows

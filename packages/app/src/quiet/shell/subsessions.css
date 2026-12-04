@@ -188,3 +188,16 @@
     opacity: 0.4;
   }
 }
+
+/* The steps done of a session's plan, "3/6", at the end of its row; after a worktree mark it follows it closely. */
+.q-root .q-nav-progress {
+  flex: none;
+  margin-inline-start: auto;
+  padding-inline-start: 8px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.q-root .q-nav-place + .q-nav-progress {
+  margin-inline-start: 0;
+}

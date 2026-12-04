@@ -23,6 +23,7 @@ import {
   noNavActions,
   type QuietNav,
   type QuietNavActions,
+  type QuietPlanProgress,
   type QuietRailKey,
   type QuietScreen,
   type QuietSessionRow,
@@ -517,6 +518,25 @@ function QuietNavigation(props: { nav: QuietNav; actions: QuietNavActions; scree
   )
 }
 
+/** "3/6": the steps done of a session's plan, at the end of its row. */
+function ProgressMark(props: { progress: QuietPlanProgress | undefined }) {
+  const language = useLanguage()
+
+  return (
+    <Show when={props.progress}>
+      {(progress) => (
+        <span
+          class="q-nav-progress q-muted q-mono"
+          data-quiet="planProgress"
+          title={language.t("quiet.plan.progress", { done: progress().done, total: progress().total })}
+        >
+          {progress().done}/{progress().total}
+        </span>
+      )}
+    </Show>
+  )
+}
+
 /** The worktree a session runs in, in its sidebar row: its folder name beside a branch mark. */
 function PlaceMark(props: { place: string | undefined }) {
   const language = useLanguage()
@@ -549,6 +569,7 @@ function SessionRow(props: { session: QuietSessionRow; actions: QuietNavActions;
       <span class="q-dot" data-mark={props.session.mark} aria-hidden="true" />
       <span class="q-ellipsis">{props.session.title}</span>
       <PlaceMark place={props.session.place} />
+      <ProgressMark progress={props.session.progress} />
     </a>
   )
 }
@@ -564,10 +585,12 @@ function SessionBranch(props: { session: QuietSessionRow; rows: NonNullable<Quie
   const asking = () => props.rows.some((row) => row.status === "waiting")
   // A long list shows its first rows; one that is open or waits for the user always shows, so nothing that needs them hides.
   const [expanded, setExpanded] = createSignal(false)
+
   const shown = () =>
     expanded() || props.rows.length <= SUB_VISIBLE
       ? props.rows
       : props.rows.filter((row, index) => index < SUB_VISIBLE || row.active || row.status === "waiting")
+
   const hidden = () => props.rows.length - shown().length
 
   return (
@@ -616,6 +639,7 @@ function SessionBranch(props: { session: QuietSessionRow; rows: NonNullable<Quie
                   <span class="q-sub-dot" data-status={row().status} role="img" aria-label={language.t(`quiet.subsessions.status.${row().status}`)} />
                   <span class="q-ellipsis">{row().title}</span>
                   <PlaceMark place={row().place} />
+                  <ProgressMark progress={row().progress} />
                 </a>
                 <Show when={row().pr}>
                   {(pr) => (
