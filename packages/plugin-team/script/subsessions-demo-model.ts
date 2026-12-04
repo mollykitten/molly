@@ -7,8 +7,8 @@
  * `<home>/config/opencode/opencode.json` (the provider points at this server, and `molly` is the default agent) and answers
  * like a brain that delegates:
  *
- * - "start a worker" (the user's message): `session_start` for a sub-session named `notes` with its own worktree, then a
- *   closing message.
+ * - "start a worker" (the user's message): `session_start` for a sub-session named `notes` (with its own worktree when
+ *   `WORKTREE=1`), then a closing message.
  * - the sub-session, whose brief says "You are the sub-session": a report line.
  * - the report note coming back to the brain: one line that names it.
  *
@@ -59,7 +59,8 @@ const decide = (messages: Message[]): Reply => {
           name: "notes",
           prompt: "Write the release notes into NOTES.md.",
           initiation: "user_asked",
-          use_worktree: true,
+          // A worktree needs the folder to be a git repository: WORKTREE=1 when the app opens `<home>/project`.
+          use_worktree: process.env.WORKTREE === "1",
         },
       }
     return { text: "I started a worker for the notes. It will report back." }
