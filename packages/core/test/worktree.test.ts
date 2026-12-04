@@ -386,6 +386,23 @@ describe("Worktree", () => {
     }),
   )
 
+  it.live("refuses a name that would leave the destination directory", () =>
+    Effect.gen(function* () {
+      const input = yield* setup()
+      const worktree = yield* fixtureWorktree()
+      const parent = abs(`${input.root.path}-name-worktree`)
+      yield* Effect.addFinalizer(() => Effect.promise(() => fs.rm(parent, { recursive: true, force: true })))
+
+      for (const name of ["..", ".", "../escape", "a/b", "a\\b", " padded", ""]) {
+        const error = yield* worktree.create({ directory: parent, name }).pipe(Effect.flip)
+
+        expect(error, name).toBeInstanceOf(Worktree.OperationError)
+      }
+
+      expect(yield* Effect.promise(() => Bun.file(path.join(parent, "escape")).exists())).toBe(false)
+    }),
+  )
+
   it.live("does not interpret a branch as a git option", () =>
     Effect.gen(function* () {
       const input = yield* setup()
