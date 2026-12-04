@@ -54,7 +54,7 @@ const makeLayer = (sandbox: boolean) =>
           ]
         : []),
       CodeModeApi.node.replace(api),
-      Flag.node.replace(Flag.testLayer([], { app: { channel: "local" } })),
+      Flag.node.replace(Flag.testLayer([], { app: { channel: "local" }, overrides: "opencode_api" })),
       Mcp.node.replace(
         Layer.mock(Mcp.Service, {
           awaitStartup: () => Effect.void,

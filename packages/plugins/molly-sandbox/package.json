@@ -13,7 +13,8 @@
     "./user-config": "./src/user-config.ts",
     "./decisions": "./src/decisions.ts",
     "./log": "./src/log.ts",
-    "./paths": "./src/paths.ts"
+    "./paths": "./src/paths.ts",
+    "./boundary": "./src/boundary.ts"
   },
   "scripts": {
     "test": "bun test",

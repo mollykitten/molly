@@ -246,7 +246,11 @@ export const get = Effect.fn("cli.service-config.get")(function* (key?: string, 
       return port === undefined ? "" : String(port)
     }
     case "password": {
-      return yield* password()
+      // molly: the secret of the running service, from its registration file; nothing is saved or created here.
+      const { fs, file } = yield* paths
+      const text = yield* fs.readFileString(file).pipe(Effect.orElseSucceed(() => undefined))
+      const found = text === undefined ? undefined : Option.getOrUndefined(Schema.decodeUnknownOption(Schema.fromJsonString(Service.Info))(text))
+      return found?.password ?? (yield* Effect.fail(new Error("The service is not running, so it has no secret. Each launch creates a new one.")))
     }
     case "cors": {
       return JSON.stringify((yield* read()).cors ?? [], null, 2)
