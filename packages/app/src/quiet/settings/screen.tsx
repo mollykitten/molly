@@ -5,7 +5,8 @@ import { PluginSettingsSections } from "@/runtime/plugin/settings-page-view"
 import { useSettingsSurface } from "@/settings/surface"
 import { useQuietScreen, useQuietSettings, useQuietTopbar } from "../shell/layout"
 import { QuietBench } from "./bench"
-import { createBenchData, createSafetyData } from "./data"
+import { QuietDeveloperSandbox } from "./developer"
+import { createBenchData, createDeveloperSandboxData, createSafetyData } from "./data"
 import { QuietInterfaceSection } from "./interface"
 import { QuietNotificationsSection } from "./notifications"
 import { AboutPage } from "./about-page"
@@ -137,10 +138,17 @@ function SafetyPage() {
 
 function BenchPage() {
   const data = createBenchData()
+  const sandbox = createDeveloperSandboxData()
 
   return (
-    <Show when={data.ready()} fallback={<Status loading={data.loading()} failure={data.failure()} retry={data.retry} />}>
-      <QuietBench {...data.props} />
-    </Show>
+    <>
+      <Show when={data.ready()} fallback={<Status loading={data.loading()} failure={data.failure()} retry={data.retry} />}>
+        <QuietBench {...data.props} />
+      </Show>
+      {/* Apart from the runs: shown only when the server answers for safety, so a server without it just has the runs. */}
+      <Show when={sandbox.ready()}>
+        <QuietDeveloperSandbox {...sandbox.props} />
+      </Show>
+    </>
   )
 }

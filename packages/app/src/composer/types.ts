@@ -43,6 +43,10 @@ export type ComposerOption = {
   id: string
   label: string
   providerID?: string
+  /** A line under the label in the menu (the permission modes explain themselves). */
+  description?: string
+  /** `warn` marks the option in the warning token, in the menu and in the chip while it is the chosen one. */
+  tone?: "warn"
 }
 
 export type ComposerSuggestion = {

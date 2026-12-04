@@ -70,6 +70,8 @@ export type QuietBlock =
   | { type: "proposal"; model: QuietProposalModel }
   /** A note another session left in this one, e.g. "worker: finished a turn", with a way to open that session. */
   | { type: "note"; id: string; label: string; text: string; open?: { label: string; onSelect?: () => void } }
+  /** The quiet line of a permission question a model answered in Auto mode; `deny` is the one to notice. */
+  | { type: "decision"; id: string; text: string; tone: "allow" | "deny" }
   | { type: "waiting"; label: string }
 
 export type QuietTurn =

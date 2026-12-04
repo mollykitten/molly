@@ -2,6 +2,7 @@ import { benchCompare, benchNav, benchRuns, decisions, projects, safety, safetyN
 import { createFakeSafety } from "./fixture/settings-fake"
 import { Frame } from "./fixture/frame"
 import { QuietBench } from "./settings/bench"
+import { QuietDeveloperSandbox } from "./settings/developer"
 import { noSafetyActions } from "./settings/model"
 import { QuietSafety } from "./settings/safety"
 import { QuietNotifications } from "./settings/notifications"
@@ -44,6 +45,21 @@ export const Bench = {
         compare={benchCompare}
         onPick={() => {}}
       />
+    </Frame>
+  ),
+}
+
+/** The advanced sandbox switch of the Developer page, below Bench; it keeps its state in the page. Not measured. */
+function DeveloperSandboxLab() {
+  const [off, setOff] = createSignal(false)
+
+  return <QuietDeveloperSandbox off={off()} onChange={setOff} />
+}
+
+export const DeveloperSandbox = {
+  render: () => (
+    <Frame screen="settings" page="bench" topbar={{ type: "title", text: "Settings", suffix: "Developer" }} nav={benchNav}>
+      <DeveloperSandboxLab />
     </Frame>
   ),
 }

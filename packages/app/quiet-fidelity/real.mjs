@@ -218,13 +218,13 @@ const safety = await page.evaluate(() => {
     classes: document.querySelectorAll('[data-quiet="agentTable"] tbody tr').length,
     decisions: document.querySelectorAll('[data-quiet="decisionsTable"] tbody tr').length,
     verify: document.querySelectorAll('[data-quiet="verifyTable"] tbody tr').length,
-    mode: [...document.querySelectorAll('[aria-label="Sandbox mode"] button')].find((b) => b.getAttribute("aria-pressed") === "true")?.textContent,
+    mode: [...document.querySelectorAll('[aria-label="Default permission mode"] button')].find((b) => b.getAttribute("aria-pressed") === "true")?.textContent,
   }
 })
 expect(safety.page === "safety" && safety.title?.replace(/\s+/g, " ").trim() === "Settings · Safety", "safety: the page and its top bar")
 expect(safety.blocks.every((overflow) => overflow <= 1) && safety.gaps.every((gap) => gap === 36), `safety: blocks are not squeezed, gaps ${safety.gaps.join(",")}`)
 expect(safety.classes === 3, "safety: one row per agent class from the server")
-expect(["Ask", "On", "Off"].includes(safety.mode), `safety: the sandbox mode comes from the server (${safety.mode})`)
+expect(["Manual", "Accept edits", "Auto", "Bypass permissions"].includes(safety.mode), `safety: the default mode comes from the server (${safety.mode})`)
 if (process.env.SEEDED) expect(safety.decisions === 6, `safety: the seeded decisions (${safety.decisions})`)
 
 await openPage("Bench")

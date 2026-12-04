@@ -59,20 +59,14 @@ const open = async (id, theme = "dark") => {
 
 {
   const page = await open("quiet-settings--safety-interactive")
-  const mode = page.locator('[role="group"][aria-label="Sandbox mode"] button')
+  const mode = page.locator('[role="group"][aria-label="Default permission mode"] button')
   const pressed = async (group) => (await group.evaluateAll((nodes) => nodes.find((n) => n.getAttribute("aria-pressed") === "true")?.textContent))
 
-  expect((await pressed(mode)) === "Ask", "16: the sandbox starts in Ask")
-  await mode.filter({ hasText: "On" }).click()
-  expect((await pressed(mode)) === "On", "16: choosing On sets the mode")
-  await mode.filter({ hasText: "Off" }).click()
-  expect((await page.locator('[role="alertdialog"]').count()) === 1, "16: Off asks first")
-  expect((await pressed(mode)) === "On", "16: the mode is unchanged while the question is open")
-  await page.locator('[role="alertdialog"] button', { hasText: "Cancel" }).click()
-  expect((await page.locator('[role="alertdialog"]').count()) === 0, "16: Cancel closes the question")
-  await mode.filter({ hasText: "Off" }).click()
-  await page.locator('[role="alertdialog"] button', { hasText: "Turn off" }).click()
-  expect((await pressed(mode)) === "Off", "16: confirming turns the sandbox off")
+  expect((await pressed(mode)) === "Manual", "16: new sessions start in Manual")
+  await mode.filter({ hasText: "Accept edits" }).click()
+  expect((await pressed(mode)) === "Accept edits", "16: choosing Accept edits sets the default mode")
+  await mode.filter({ hasText: "Bypass permissions" }).click()
+  expect((await pressed(mode)) === "Bypass permissions", "16: choosing Bypass permissions sets the default mode")
 
   const network = page.locator("#sf-net, [data-quiet='networkSwitch']").first()
   await network.click()

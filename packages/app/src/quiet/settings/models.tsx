@@ -491,6 +491,10 @@ function SlotRow(props: { line: SlotLine; disabled?: boolean; onChange: (model: 
   const line = () => props.line
 
   const hint = () => {
+    // The Auto reviewer serves no role: the sandbox's reviewer in Auto mode asks for it.
+    if (line().slot === "autoReviewer")
+      return line().override ? t("quiet.models.slot.autoReviewer.hintOverride") : t("quiet.models.slot.autoReviewer.hint")
+
     const roles = line().roles.join(", ")
     const defaults = t("quiet.models.slots.default", { model: line().defaults[0] ?? "" })
     const base = line().override ? t("quiet.models.slots.hintOverride", { roles }) : t("quiet.models.slots.hint", { roles, default: defaults })

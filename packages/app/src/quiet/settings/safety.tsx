@@ -1,6 +1,7 @@
 import { createSignal, For, Match, Show, Switch as SwitchBlock } from "solid-js"
 import type { MollySettings } from "@opencode/schema/molly-settings"
 import { useLanguage } from "@/runtime/i18n/language"
+import { PERMISSION_LABEL_KEYS, PERMISSION_MODES } from "@/composer/permission-mode"
 import { CircleCheckIcon, CircleCrossIcon, CircleDotIcon, ShieldIcon, WarningIcon } from "../shell/icons"
 import type { DecisionRow, SafetyProps } from "./model"
 import { ErrorLine, LinkButton, Mono, Notice, Row, SectionHead, Segment, Switch, Th } from "./parts"
@@ -29,9 +30,7 @@ export function QuietSafety(props: SafetyProps) {
   const judge = () => props.safety.judge
   const verify = () => props.safety.verify
 
-  const [confirmOff, setConfirmOff] = createSignal(false)
-
-  const modeItems = () => SANDBOX_MODES.map((value) => ({ value, label: t(`quiet.safety.mode.${value}`) }))
+  const modeItems = () => PERMISSION_MODES.map((value) => ({ value, label: t(PERMISSION_LABEL_KEYS[value]) }))
 
   const writable = () => {
     const parts = summary(sandbox().writable, 4)
@@ -70,40 +69,18 @@ export function QuietSafety(props: SafetyProps) {
         <SectionHead title={t("quiet.safety.sandbox.title")} hint={t("quiet.safety.sandbox.description")} />
         <div class="qs-row" data-mode="" data-quiet="modeRow">
           <div class="qs-row-text" data-wide="">
-            <span class="qs-row-title">{t("quiet.safety.mode.title")}</span>
-            <span class="qs-row-hint">{t("quiet.safety.mode.hint")}</span>
+            <span class="qs-row-title">{t("quiet.safety.defaultMode.title")}</span>
+            <span class="qs-row-hint">{t("quiet.safety.defaultMode.hint")}</span>
           </div>
           <Segment
-            label={t("quiet.safety.mode.label")}
+            label={t("quiet.safety.defaultMode.label")}
             items={modeItems()}
-            value={sandbox().mode}
+            value={sandbox().defaultMode}
             disabled={props.busy}
-            onChange={(mode) => (mode === "off" ? setConfirmOff(true) : (setConfirmOff(false), props.actions.setMode(mode)))}
+            onChange={(mode) => props.actions.setDefaultMode(mode)}
             quiet="modeSegment"
           />
         </div>
-        <Show when={confirmOff()}>
-          <div class="qs-confirm" role="alertdialog" aria-label={t("quiet.safety.mode.offAsk")}>
-            <Notice tone="warn" icon={<WarningIcon size={14} />}>
-              {t("quiet.safety.mode.offAsk")}
-            </Notice>
-            <div>
-              <button
-                type="button"
-                data-danger=""
-                onClick={() => {
-                  setConfirmOff(false)
-                  props.actions.setMode("off")
-                }}
-              >
-                {t("quiet.safety.class.offConfirm")}
-              </button>
-              <button type="button" onClick={() => setConfirmOff(false)}>
-                {t("quiet.safety.class.cancel")}
-              </button>
-            </div>
-          </div>
-        </Show>
         <Row title={t("quiet.safety.network.title")} hint={t("quiet.safety.network.hint")}>
           <Switch
             label={t("quiet.safety.network.title")}

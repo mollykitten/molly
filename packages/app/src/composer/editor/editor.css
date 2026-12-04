@@ -99,3 +99,49 @@
   background: transparent !important;
   box-shadow: none !important;
 }
+
+/* The permission mode picker. Options explain themselves on a second line; Bypass permissions is in the warning token, in the menu and in the chip while chosen. */
+[data-component="menu-v2-item"].composer-option-described {
+  height: auto;
+  min-height: 28px;
+  padding-block: 6px;
+  align-items: flex-start;
+
+  [data-slot="menu-v2-item-content"] {
+    align-items: flex-start;
+  }
+
+  [data-slot="menu-v2-item-indicator"] {
+    margin-top: 2px;
+  }
+}
+
+[data-slot="composer-option-text"] {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  max-width: 260px;
+}
+
+[data-slot="composer-option-hint"] {
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.35;
+  color: var(--v2-text-text-faint);
+  white-space: normal;
+}
+
+[data-component="menu-v2-item"][data-tone="warn"] {
+  --menu-v2-fg: var(--v2-quiet-warn, var(--v2-state-fg-warning));
+
+  [data-slot="composer-option-hint"] {
+    color: inherit;
+    opacity: 0.8;
+  }
+}
+
+/* Specific enough to beat the button's own states (expanded, hover), which set the text color. */
+[data-component="composer"] [data-component="button-v2"][data-variant].composer-permission-warn:not(:disabled) {
+  color: var(--v2-quiet-warn, var(--v2-state-fg-warning));
+}

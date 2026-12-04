@@ -51,6 +51,12 @@ export type ComposerSelectControl = {
   keybind?: Accessor<string[]>
 }
 
+/** The permission mode picker: a select that also cycles (Shift+Tab in the editor). Absent while unknown or without the sandbox plugin. */
+export type ComposerPermissionControl = ComposerSelectControl & {
+  title: string
+  cycle: () => void
+}
+
 export type ComposerEditorView = {
   draftOnly?: boolean
   placeholder?: Accessor<string>
@@ -58,6 +64,7 @@ export type ComposerEditorView = {
     onAttach: () => void
   }
   agent?: ComposerSelectControl
+  permission?: ComposerPermissionControl
   variant?: ComposerSelectControl
   speed?: ComposerSelectControl
   submit: {
@@ -530,6 +537,18 @@ export function createComposerEditor(input: {
       event.preventDefault()
 
       return true
+    }
+
+    // Shift+Tab walks the permission modes while the caret is in the editor and no list is open; elsewhere it moves focus as ever.
+    if (event.key === "Tab" && event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey && !open) {
+      const permission = input.view.permission
+
+      if (permission) {
+        event.preventDefault()
+        permission.cycle()
+
+        return true
+      }
     }
 
     if (event.key === "Escape" && input.view.submit.queue?.editing()) {

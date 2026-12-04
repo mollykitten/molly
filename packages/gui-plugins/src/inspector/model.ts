@@ -47,6 +47,8 @@ export type FolderRow = {
  */
 export type SessionChrome = {
   readonly sandbox?: "on" | "off"
+  /** How the session answers a permission question (Manual, Accept edits, Auto, Bypass permissions); absent when the sandbox plugin does not answer. */
+  readonly permission?: "manual" | "acceptEdits" | "auto" | "bypass"
   /** The judge: `round` carries `round` and `of`, as in "Checks 2 of 3". Absent when the judge does not apply. */
   readonly checks?: { readonly state: "pending" | "running" | "passed" | "needs-you" | "round"; readonly round?: number; readonly of?: number }
   readonly waiting?: readonly ApprovalRequest[]

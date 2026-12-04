@@ -15,6 +15,9 @@ import { useLocal } from "@/providers/models/selection"
 import { useData, useServer } from "@/runtime/server/current"
 import { useServerSDK } from "@/runtime/server/client"
 import { useTabs } from "@/shell/tabs/tabs"
+import { useWorkspaceLocation } from "@/workspaces/location"
+import { createDraftPermissionMode, createPermissionControl } from "@/composer/permission"
+import { carryBypass } from "@/composer/permission-mode"
 import { createWorktreeOn } from "@/workspaces/create"
 import { WORKTREES_KEY } from "@/new-session/workspace/plan"
 import { showToast } from "@/shell/notifications/toast"
@@ -104,12 +107,18 @@ export function createNewSessionComposerAdapter(props: {
   const language = useLanguage()
   const model = createComposerModelSelection({ agent: () => local.agent.current() })
   const controls = createComposerControls({ model })
+  const folder = useWorkspaceLocation()
+
+  // The mode the session starts in is held here until the session exists; the picker starts from the default in Settings.
+  const draftKey = `draft:${props.draftID}`
+  const draftMode = createDraftPermissionMode({ api: serverSDK.api, directory: () => folder().directory })
 
   const adapter: NewSessionComposerAdapter = {
     kind: "new-session",
     state,
     ready: prompt.ready,
     controls,
+    permission: createPermissionControl({ key: () => draftKey, current: draftMode.current, set: draftMode.set }),
     working: () => false,
     submitted: props.submitted,
     start(selection, submission, message) {
@@ -278,9 +287,17 @@ export function createNewSessionComposerAdapter(props: {
                     ...(effect.worktrees?.length ? { metadata: { [WORKTREES_KEY]: effect.worktrees.map((item) => ({ ...item })) } } : {}),
                   })
                   .request.then(
-                    () => {
+                    async () => {
                       // The attempt ended first, so the prompt was never sent and the Session is still empty.
-                      if (ended.signal.aborted) void data.session.remove(effect.sessionID).catch(() => undefined)
+                      if (ended.signal.aborted) {
+                        void data.session.remove(effect.sessionID).catch(() => undefined)
+
+                        return { type: "session.created", attempt } as const
+                      }
+
+                      // The choice made before the session existed becomes its mode, before the first prompt goes in.
+                      carryBypass(draftKey, effect.sessionID)
+                      await draftMode.apply(effect.sessionID, effect.directory)
 
                       return { type: "session.created", attempt } as const
                     },

@@ -516,6 +516,22 @@ export function ComposerEditor(props: ComposerEditorProps) {
                   />
                 )}
               </Show>
+              <Show when={view.permission} keyed>
+                {(control) => (
+                  <ComposerEditorConfiguredSelect
+                    plain
+                    fitMenuToOptions
+                    title={control.title}
+                    keybind={["Shift", "Tab"]}
+                    control={control}
+                    class={
+                      control.options().find((option) => option.id === control.current())?.tone === "warn"
+                        ? "composer-permission-warn"
+                        : undefined
+                    }
+                  />
+                )}
+              </Show>
               <Show when={props.modelControlsVisible ?? true}>
                 {props.modelControl}
                 <Show when={view.variant} keyed>
@@ -1102,6 +1118,8 @@ function pointerFocusReturn() {
 }
 
 function ComposerEditorConfiguredSelect(props: {
+  /** Labels are written as they should read ("Accept edits"), so they are not capitalized word by word. */
+  plain?: boolean
   mobileDrawer?: boolean
   fitMenuToOptions?: boolean
   title: string
@@ -1115,6 +1133,7 @@ function ComposerEditorConfiguredSelect(props: {
 
   return (
     <ComposerEditorSelect
+      plain={props.plain}
       mobileDrawer={props.mobileDrawer}
       fitMenuToOptions={props.fitMenuToOptions}
       title={props.title}
@@ -1133,6 +1152,7 @@ function ComposerEditorConfiguredSelect(props: {
 }
 
 function ComposerEditorSelect(props: {
+  plain?: boolean
   mobileDrawer?: boolean
   /** Size the menu to its longest option instead of the shared 160px minimum, with room before the check. */
   fitMenuToOptions?: boolean
@@ -1164,7 +1184,7 @@ function ComposerEditorSelect(props: {
   const content = () => (
     <>
       {props.currentIcon}
-      <span class="truncate capitalize leading-5">
+      <span class="truncate leading-5" classList={{ capitalize: !props.plain }}>
         {props.options.find((option) => option.id === props.current)?.label ?? props.current}
       </span>
       <span class="-ms-0.5 -me-1 flex shrink-0">
@@ -1208,10 +1228,20 @@ function ComposerEditorSelect(props: {
                     {(option) => (
                       <Menu.RadioItem
                         value={option.id}
-                        class={props.fitMenuToOptions ? "capitalize !gap-6" : "capitalize"}
+                        class={
+                          (props.fitMenuToOptions ? "!gap-6 " : "") +
+                          (props.plain ? "" : "capitalize") +
+                          (option.description ? " composer-option-described" : "")
+                        }
+                        data-tone={option.tone}
                         closeOnSelect
                       >
-                        {option.label}
+                        <Show when={option.description} fallback={option.label}>
+                          <span data-slot="composer-option-text">
+                            <span>{option.label}</span>
+                            <span data-slot="composer-option-hint">{option.description}</span>
+                          </span>
+                        </Show>
                       </Menu.RadioItem>
                     )}
                   </For>
@@ -1249,7 +1279,8 @@ function ComposerEditorSelect(props: {
                   {(option) => (
                     <Button
                       variant="ghost"
-                      class="w-full !h-10 !justify-start !rounded-none !px-3 !font-[440] capitalize focus-visible:!outline-offset-[-2px]"
+                      class="w-full !h-10 !justify-start !rounded-none !px-3 !font-[440] focus-visible:!outline-offset-[-2px]"
+                      classList={{ capitalize: !props.plain }}
                       aria-pressed={props.current === option.id}
                       data-state={props.current === option.id ? "pressed" : undefined}
                       onClick={() => {

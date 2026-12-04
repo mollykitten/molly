@@ -3,6 +3,7 @@ import { For, Index, Match, Show, Switch } from "solid-js"
 import { ChatIcon, CircleDotIcon, ChevronDownIcon, ChevronRightIcon, MeterIcon, TerminalIcon } from "../shell/icons"
 import type { QuietApprovalModel, QuietBlock, QuietDiffLine, QuietProposalModel, QuietTurn, Segment } from "./model"
 import { QuietMarkdown } from "./markdown"
+import { codeSpans } from "./spans"
 import "./session.css"
 import "./subsessions.css"
 
@@ -131,6 +132,13 @@ export function QuietBlockView(props: { block: QuietBlock }) {
                 </button>
               )}
             </Show>
+          </div>
+        )}
+      </Match>
+      <Match when={narrow(props.block, "decision")}>
+        {(decision) => (
+          <div class="q-decision" data-quiet="permissionNote" data-tone={decision().tone}>
+            <For each={codeSpans(decision().text)}>{(span) => (span.code ? <code>{span.text}</code> : span.text)}</For>
           </div>
         )}
       </Match>

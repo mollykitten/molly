@@ -17,6 +17,20 @@ const CHECK_STATES = {
   "needs-you": { mark: "waiting", key: "status.checks.needsYou" },
 } as const satisfies Record<NonNullable<SessionChrome["checks"]>["state"], { mark: StateMarkName; key: Key }>
 
+const PERMISSION_LABELS = {
+  manual: "status.permission.manual",
+  acceptEdits: "status.permission.acceptEdits",
+  auto: "status.permission.auto",
+  bypass: "status.permission.bypass",
+} as const satisfies Record<NonNullable<SessionChrome["permission"]>, Key>
+
+const PERMISSION_STATES = {
+  manual: "muted",
+  acceptEdits: "on",
+  auto: "on",
+  bypass: "warning",
+} as const satisfies Record<NonNullable<SessionChrome["permission"]>, string>
+
 const checkState = (checks: NonNullable<SessionChrome["checks"]>) => CHECK_STATES[checks.state]
 
 /**
@@ -33,6 +47,19 @@ export function HeaderStatus(props: { t: Translate; chrome: SessionChrome }) {
               <Icon name="shield" size="small" />
             </Show>
             {props.t(mode() === "on" ? "status.sandbox.on" : "status.sandbox.off")}
+          </span>
+        )}
+      </Show>
+      <Show when={props.chrome.permission}>
+        {(mode) => (
+          <span
+            data-slot="status-permission"
+            data-mode={mode()}
+            data-state={PERMISSION_STATES[mode()]}
+            title={props.t("status.permission.title")}
+          >
+            {mode() === "bypass" ? <StateMark state="warning" /> : null}
+            {props.t(PERMISSION_LABELS[mode()])}
           </span>
         )}
       </Show>

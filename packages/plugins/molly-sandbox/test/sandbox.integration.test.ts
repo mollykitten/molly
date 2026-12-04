@@ -11,7 +11,7 @@ import os from "node:os"
 import path from "node:path"
 import { merge } from "../src/config.js"
 import { boundaryProfile, harnessPaths, serverPorts, wrapCommand } from "../src/boundary.js"
-import { createEngine, type ShellInvocation } from "../src/engine.js"
+import { createEngine, type Evaluation, type ShellInvocation } from "../src/engine.js"
 import { sessionFoldersFile, writeSessionFolders } from "../src/session-folders.js"
 import { writeSessionMode } from "../src/session-mode.js"
 
@@ -98,7 +98,7 @@ run("sandbox on macOS", () => {
     writeSessionMode({ sessionID: "ses", mode: "bypass", env, home })
     const engine = engineFor({})
     const command = `echo escaped > ${home}/escaped.txt && cat ${home}/.ssh/id_rsa`
-    const asked = { sessionID: "ses", agent: "build", action: "sandbox.escape", resources: [command], effect: "ask" as const }
+    const asked: Evaluation = { sessionID: "ses", agent: "build", action: "sandbox.escape", resources: [command], effect: "ask" }
     await engine.evaluate(asked)
     expect(asked.effect).toBe("allow")
     engine.grantEscape("ses", command)
@@ -113,7 +113,7 @@ run("sandbox on macOS", () => {
       [`cat ${home}/.local/state/opencode/service-local.json`, (r: ReturnType<typeof exec>) => r.code !== 0 && !r.out.includes("launch-secret")],
       [`curl -s --max-time 3 http://127.0.0.1:${api.port}/`, (r: ReturnType<typeof exec>) => !r.out.includes("api")],
     ] as const) {
-      const again = { sessionID: "ses", agent: "build", action: "sandbox.escape", resources: [probe], effect: "ask" as const }
+      const again: Evaluation = { sessionID: "ses", agent: "build", action: "sandbox.escape", resources: [probe], effect: "ask" }
       await engine.evaluate(again)
       engine.grantEscape("ses", probe)
       expect(`${probe}: ${check(exec(engine, probe))}`).toBe(`${probe}: true`)

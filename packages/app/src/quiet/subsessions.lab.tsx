@@ -1,4 +1,4 @@
-import { createMemo } from "solid-js"
+import { createMemo, createSignal } from "solid-js"
 import { createStore } from "solid-js/store"
 import type { PermissionRequest } from "@opencode/client/promise"
 import { QuietInspector, quietInspectorStyles, type QuietInspectorModel } from "@opencode/gui-plugins/inspector/quiet"
@@ -8,6 +8,8 @@ import { Composer } from "@/composer/composer"
 import { createComposerEditor } from "@/composer/editor/interaction"
 import type { ComposerPersistedState } from "@/composer/types"
 import { DialogLabRuntime, LAB_DIRECTORY } from "@/lab/dialog-runtime"
+import { createPermissionControl } from "@/composer/permission"
+import { PERMISSION_HINT_KEYS, PERMISSION_LABEL_KEYS, PERMISSION_MODES, type PermissionMode } from "@/composer/permission-mode"
 import { useLocal } from "@/providers/models/selection"
 import { useLanguage } from "@/runtime/i18n/language"
 import { installMarkdownMedia } from "@/runtime/markdown-media"
@@ -34,8 +36,11 @@ export default {
 
 const prompt = "Android tunnel drops when switching from Wi‑Fi → LTE. Logs are in Lumea ticket #4821. Fix it, and get the emulator checks and the release notes going next to it."
 
-function useComposer() {
+function useComposer(options: { permission?: PermissionMode } = {}) {
   const language = useLanguage()
+  const [mode, setMode] = createSignal<PermissionMode | undefined>(options.permission)
+
+  const permission = createPermissionControl({ key: () => "lab", current: mode, set: setMode })
   const local = useLocal()
   const [state, setState] = createStore<{ agent: string }>({ agent: "build" })
   const draft = createStore<ComposerPersistedState>({ prompt: [], cursor: 0, context: { items: [] } })
@@ -52,6 +57,25 @@ function useComposer() {
         current: () => state.agent,
         onSelect: (agent) => setState("agent", agent),
       },
+      permission: options.permission
+        ? {
+            title: language.t("composer.permission.title"),
+            options: () =>
+              PERMISSION_MODES.map((value) => ({
+                id: value,
+                label: language.t(PERMISSION_LABEL_KEYS[value]),
+                description: language.t(PERMISSION_HINT_KEYS[value]),
+                tone: value === "bypass" ? ("warn" as const) : undefined,
+              })),
+            current: () => mode() ?? "manual",
+            onSelect: (id) => {
+              const next = PERMISSION_MODES.find((value) => value === id)
+
+              if (next) permission.select(next)
+            },
+            cycle: permission.cycle,
+          }
+        : undefined,
       variant: {
         options: () => local.model.variant.list().map((id) => ({ id, label: id })),
         current: () => local.model.variant.current() ?? "default",
@@ -66,10 +90,12 @@ function useComposer() {
 
 function Session(props: {
   turns: readonly QuietTurn[]
+  /** Shows the permission mode picker in the composer, starting in this mode. */
+  permission?: PermissionMode
   /** A screen with the Inspector open is the focus screen, as in the app. */
   aside?: () => ReturnType<typeof QuietInspector>
 }) {
-  const composer = useComposer()
+  const composer = useComposer({ permission: props.permission })
 
   return (
     <DialogLabRuntime>
@@ -291,6 +317,31 @@ export const Links = {
       <Session turns={linkTurns} />
     </MarkdownProvider>
   ),
+}
+
+// The quiet lines of the Auto mode: a model answered a permission question, so nobody was asked. A declined one is in the
+// warning tone. The composer shows the permission mode picker (Shift+Tab cycles it; Bypass permissions joins after it was chosen).
+const permissionTurns: readonly QuietTurn[] = [
+  { type: "user", id: "u1", text: "Check the repository status and tidy the branch." },
+  {
+    type: "assistant",
+    id: "d1",
+    blocks: [{ type: "decision", id: "d1", text: "Auto allowed `git status`", tone: "allow" }],
+  },
+  {
+    type: "assistant",
+    id: "d2",
+    blocks: [{ type: "decision", id: "d2", text: "Auto declined: deleting the remote branch is outside this session's task", tone: "deny" }],
+  },
+  {
+    type: "assistant",
+    id: "a1",
+    blocks: [{ type: "text", segments: ["The tree is clean. I left the remote branch alone."] }],
+  },
+]
+
+export const PermissionModes = {
+  render: () => <Session turns={permissionTurns} permission="auto" />,
 }
 
 // --- inspector -----------------------------------------------------------------------------------------------------------

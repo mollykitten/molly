@@ -7,6 +7,7 @@ import type { SessionMessageHandoff } from "@/session/handoff"
 import type { ComposerStateTarget } from "./submission-state"
 import type { ComposerModelLabel } from "./model-label"
 import type { ModelBadge } from "@/usage/limits"
+import type { PermissionMode } from "./permission-mode"
 
 export type ComposerControls = {
   agents: {
@@ -34,6 +35,19 @@ export type ComposerControls = {
       variants: string[]
     }
   }
+}
+
+/**
+ * The permission mode of the session (or of the draft that will start one), as Claude Code has it. Absent from an adapter
+ * that has no such thing; `current` stays undefined while the mode is unknown and for good when the server has no sandbox
+ * plugin, which keeps the picker out of the toolbar.
+ */
+export type ComposerPermission = {
+  current: Accessor<PermissionMode | undefined>
+  /** A choice from the menu. Choosing Bypass permissions here is what lets Shift+Tab reach it afterwards. */
+  select: (mode: PermissionMode) => void
+  /** Shift+Tab: Manual, Accept edits, Auto, and Bypass permissions only once it was chosen from the menu. */
+  cycle: () => void
 }
 
 export type ComposerSelection = {
@@ -130,6 +144,7 @@ type ComposerAdapterBase = {
   state: ComposerStateTarget
   ready: Accessor<boolean>
   controls: Accessor<ComposerControls>
+  permission?: ComposerPermission
   working: Accessor<boolean>
   beforeSubmit?: () => void
   submitted: () => void

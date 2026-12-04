@@ -6,6 +6,10 @@ import { useServerSDK } from "@/runtime/server/client"
 import { useWorkspaceLocation } from "@/workspaces/location"
 import { useTabs } from "@/shell/tabs/tabs"
 import { ServerConnection } from "@/runtime/server/registry"
+import { Sandbox } from "@opencode/plugin-molly-sandbox/rpc"
+import { createPermissionControl, createSessionPermissionMode } from "@/composer/permission"
+import { showToast } from "@/shell/notifications/toast"
+import { useLanguage } from "@/runtime/i18n/language"
 
 export function createActiveComposerAdapter(input: {
   sessionID: string
@@ -30,11 +34,22 @@ export function createActiveComposerAdapter(input: {
 
   const preview = tabs.preview()
 
+  // The permission mode the picker and Shift+Tab change; the server's sandbox plugin owns it.
+  const language = useLanguage()
+
+  const permission = createSessionPermissionMode({
+    rpc: () => server.api.rpc(Sandbox.Definition),
+    sessionID: id,
+    directory: () => location().directory,
+    onError: () => showToast({ variant: "error", title: language.t("common.requestFailed") }),
+  })
+
   const adapter: ActiveComposerAdapter = {
     kind: "active-session",
     state,
     ready: prompt.ready,
     controls: input.controls,
+    permission: createPermissionControl({ key: () => id, current: permission.mode, set: permission.set }),
     working: () => data.session.status(id) === "running",
     beforeSubmit:
       preview?.server === ServerConnection.key(server.server) &&

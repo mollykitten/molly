@@ -157,6 +157,17 @@ describe("slotLines", () => {
     expect(lines.find((item) => item.slot === "advisor")?.roles).toEqual(["advisor"])
   })
 
+  test("lists the Auto reviewer, which no role asks for and which has the fast slot's default", () => {
+    const line = lines.find((item) => item.slot === "autoReviewer")
+
+    expect(line).toMatchObject({ roles: [], override: null, effective: "anthropic/claude-haiku-5-5" })
+    expect(line?.defaults).toEqual(lines.find((item) => item.slot === "fast")?.defaults)
+    expect(slotOptions("autoReviewer", [], claudeSubscription)).toEqual([])
+    expect(slotOptions("autoReviewer", connectedModels, claudeSubscription).map((item) => item.value)).toContain(
+      "anthropic/claude-haiku-5-5",
+    )
+  })
+
   test("shows the billing note when the slot's model is a Claude Agent one", () => {
     expect(lines.find((item) => item.slot === "standard")?.note).toBe("subscription")
     expect(lines.find((item) => item.slot === "fast")?.note).toBeUndefined()
