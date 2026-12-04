@@ -600,6 +600,13 @@ run("sandbox on macOS", () => {
       const read = spawn("cat", [registration])
       expect(read.exitCode).not.toBe(0)
       expect(read.stdout.toString()).not.toContain("launch-secret")
+      // Writing is as closed as reading: a process that could write there would approve its own trust requests.
+      mkdirSync(env.MOLLY_HOME, { recursive: true })
+      const write = spawn("sh", ["-c", `echo planted >> ${path.join(env.MOLLY_HOME, "planted.txt")}`])
+      expect(write.exitCode).not.toBe(0)
+      expect(existsSync(path.join(env.MOLLY_HOME, "planted.txt"))).toBe(false)
+      // Control: the directory is writable without the profile, so the profile is what stopped it.
+      expect(Bun.spawnSync(["sh", "-c", `echo ok >> ${path.join(env.MOLLY_HOME, "control.txt")}`]).exitCode).toBe(0)
       // The user's own credentials are not on this profile: an MCP server may need its tokens.
       expect(spawn("cat", [path.join(home, ".config", "kitten", "token")]).stdout.toString()).toBe("FAKE-TOKEN")
     })
