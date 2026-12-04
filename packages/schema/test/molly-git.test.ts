@@ -1,0 +1,263 @@
+import { describe, expect, test } from "bun:test"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
+import { MollyGit } from "../src/molly-git.js"
+
+const fixture = (name: string): unknown => JSON.parse(readFileSync(join(import.meta.dir, "fixtures/git", name), "utf8"))
+
+const ref = MollyGit.parseRef("https://github.com/mollykitten/molly/pull/57")!
+
+const view = (checks?: string) => MollyGit.parseGhView(fixture("gh-view.json"), ref, 1000, checks ? MollyGit.parseGhChecks(fixture(checks)) : undefined)!
+
+describe("references", () => {
+  test("a GitHub link, a GitLab link with subgroups, and a link inside text", () => {
+    expect(MollyGit.parseRef("https://github.com/o/r/pull/12")).toMatchObject({ host: "github", hostname: "github.com", repo: "o/r", number: 12 })
+    expect(MollyGit.parseRef("https://gitlab.example.com/g/s/r/-/merge_requests/5?x=1#note")).toMatchObject({ host: "gitlab", hostname: "gitlab.example.com", repo: "g/s/r", number: 5 })
+    expect(MollyGit.findRef("Created https://github.com/o/r/pull/1 and then https://github.com/o/r/pull/2.\n")?.number).toBe(2)
+  })
+
+  test("refuses what could pass for a flag, a traversal or a non-https address", () => {
+    for (const bad of [
+      "http://github.com/o/r/pull/1",
+      "https://github.com/-x/r/pull/1",
+      "https://github.com/o/../pull/1",
+      "https://github.com/o/r/pull/0",
+      "https://github.com/o/r/pull/99999999999",
+      "https://github.com/o/r/issues/1",
+      "https://-bad.example/o/r/pull/1",
+    ])
+      expect(MollyGit.parseRef(bad)).toBeUndefined()
+  })
+
+  test("remotes in the three common spellings", () => {
+    expect(MollyGit.parseRemote("git@github.com:mollykitten/molly.git")).toEqual({ host: "github", hostname: "github.com", repo: "mollykitten/molly" })
+    expect(MollyGit.parseRemote("https://gitlab.example.com/g/s/r.git")).toEqual({ host: "gitlab", hostname: "gitlab.example.com", repo: "g/s/r" })
+    expect(MollyGit.parseRemote("ssh://git@github.com/o/r")).toEqual({ host: "github", hostname: "github.com", repo: "o/r" })
+    expect(MollyGit.parseRemote("/some/local/path")).toBeUndefined()
+    expect(MollyGit.parseRemote("git@github.com:-oProxyCommand=x/r.git")).toBeUndefined()
+  })
+
+  test("a number is read against the remote and refused without one", () => {
+    const remote = { host: "github", hostname: "github.com", repo: "o/r" } as const
+    expect(MollyGit.resolveTarget("#12", remote)).toMatchObject({ ok: true, ref: { repo: "o/r", number: 12 } })
+    expect(MollyGit.resolveTarget("12")).toMatchObject({ ok: false })
+    expect(MollyGit.resolveTarget("hello", remote)).toMatchObject({ ok: false })
+    expect(MollyGit.resolveTarget("https://github.com/a/b/pull/3", remote)).toMatchObject({ ok: true, ref: { repo: "a/b", number: 3 } })
+  })
+
+  test("--repo carries the host only when it is not the default one", () => {
+    expect(MollyGit.repoArg({ hostname: "github.com", repo: "o/r" })).toBe("o/r")
+    expect(MollyGit.repoArg({ hostname: "ghe.corp.example", repo: "o/r" })).toBe("ghe.corp.example/o/r")
+  })
+})
+
+describe("gh output", () => {
+  test("gh pr view with the rollup: draft, mergeable, review required, running e2e", () => {
+    const snapshot = view()
+    expect(snapshot).toMatchObject({ state: "draft", headBranch: "dd-git", baseBranch: "molly-base", merge: "mergeable", review: "review_required" })
+    expect(snapshot.ci).toMatchObject({ state: "pending", failed: 0, pending: 1, passed: 2 })
+    // An address that is not https is dropped, not kept.
+    expect(snapshot.ci.checks.find((check) => check.name === "ci/legacy")?.link).toBe("")
+  })
+
+  test("the finer `gh pr checks` list wins over the rollup, failing checks first", () => {
+    const snapshot = view("gh-checks.failing.json")
+    expect(snapshot.ci).toMatchObject({ state: "failing", failed: 2, pending: 0, passed: 1 })
+    expect(snapshot.ci.checks.map((check) => check.name)).toEqual(["ci / e2e", "ci / lint", "ci / unit", "ci / docs"])
+    expect(MollyGit.summarizeChecks(MollyGit.parseGhChecks(fixture("gh-checks.passing.json"))).state).toBe("passing")
+    expect(MollyGit.summarizeChecks([]).state).toBe("none")
+  })
+
+  test("comments and reviews that say something count; an empty approval does not; a request for changes does", () => {
+    const snapshot = view()
+    expect(snapshot.comments).toBe(3)
+    expect(snapshot.remarks.map((remark) => `${remark.author}:${remark.kind}:${remark.verdict ?? ""}`)).toEqual([
+      "reviewer-a:comment:",
+      "reviewer-b:review:changes_requested",
+      "reviewer-d:review:commented",
+    ])
+    expect(snapshot.remarks[0]?.text).toBe("Looks good. Could you add a test for the empty case?")
+  })
+
+  test("a conflict, a blocked state and a merged pull request", () => {
+    const row = fixture("gh-view.json") as Record<string, unknown>
+    expect(MollyGit.parseGhView({ ...row, mergeable: "CONFLICTING", mergeStateStatus: "DIRTY" }, ref, 0)?.merge).toBe("conflicting")
+    expect(MollyGit.parseGhView({ ...row, mergeable: "MERGEABLE", mergeStateStatus: "BLOCKED" }, ref, 0)?.merge).toBe("blocked")
+    expect(MollyGit.parseGhView({ ...row, mergeable: "UNKNOWN", mergeStateStatus: "UNKNOWN" }, ref, 0)?.merge).toBe("unknown")
+    expect(MollyGit.parseGhView({ ...row, state: "MERGED", isDraft: false }, ref, 0)?.state).toBe("merged")
+    expect(MollyGit.parseGhView({ ...row, state: "CLOSED" }, ref, 0)?.state).toBe("closed")
+    expect(MollyGit.parseGhView({ ...row, isDraft: false }, ref, 0)?.state).toBe("open")
+  })
+
+  test("anything that is not a pull request, and fields of the wrong type, do not throw", () => {
+    expect(MollyGit.parseGhView(null, ref, 0)).toBeUndefined()
+    expect(MollyGit.parseGhView({ number: "7" }, ref, 0)).toBeUndefined()
+    expect(MollyGit.parseGhView({ number: 7, title: 5, comments: "x", reviews: { a: 1 }, statusCheckRollup: 3 }, ref, 0)).toMatchObject({ title: "", comments: 0, ci: { state: "none" } })
+    expect(MollyGit.parseGhChecks("nope")).toEqual([])
+    expect(MollyGit.parseGhChecks([null, 4, { name: "" }, { name: "x", bucket: "weird" }])).toEqual([{ name: "x", state: "pending", link: "" }])
+  })
+
+  test("control characters are cut out of what a person wrote, and long text is cut to length", () => {
+    const row = fixture("gh-view.json") as Record<string, unknown>
+    const snapshot = MollyGit.parseGhView({ ...row, title: `a\u0007b${"x".repeat(500)}` }, ref, 0)!
+    expect(snapshot.title.startsWith("ab")).toBe(true)
+    expect(snapshot.title.length).toBe(200)
+    expect(MollyGit.excerpt("y".repeat(1000)).length).toBe(280)
+  })
+})
+
+describe("glab output", () => {
+  const glab = MollyGit.parseRef("https://gitlab.example.com/group/sub/repo/-/merge_requests/9")!
+
+  test("a merge request with a failed pipeline and a conflict", () => {
+    const snapshot = MollyGit.parseGlabView(fixture("glab-view.json"), glab, 5)!
+    expect(snapshot).toMatchObject({ state: "open", merge: "conflicting", comments: 3, headBranch: "fix-tunnel", baseBranch: "main" })
+    expect(snapshot.ci).toMatchObject({ state: "failing", failed: 1 })
+    expect(snapshot.ci.checks[0]).toMatchObject({ name: "pipeline", link: "https://gitlab.example.com/group/sub/repo/-/pipelines/77" })
+  })
+
+  test("states: draft, merged, closed, no pipeline, unchecked", () => {
+    const row = fixture("glab-view.json") as Record<string, unknown>
+    expect(MollyGit.parseGlabView({ ...row, draft: true }, glab, 0)?.state).toBe("draft")
+    expect(MollyGit.parseGlabView({ ...row, state: "merged" }, glab, 0)?.state).toBe("merged")
+    expect(MollyGit.parseGlabView({ ...row, state: "closed" }, glab, 0)?.state).toBe("closed")
+    expect(MollyGit.parseGlabView({ ...row, head_pipeline: null }, glab, 0)?.ci.state).toBe("none")
+    expect(MollyGit.parseGlabView({ ...row, has_conflicts: false, detailed_merge_status: "checking" }, glab, 0)?.merge).toBe("unknown")
+    expect(MollyGit.parseGlabView({ ...row, has_conflicts: false, detailed_merge_status: "mergeable" }, glab, 0)?.merge).toBe("mergeable")
+    expect(MollyGit.parseGlabView({ ...row, has_conflicts: false, detailed_merge_status: "ci_must_pass" }, glab, 0)?.merge).toBe("blocked")
+    expect(MollyGit.parseGlabView([], glab, 0)).toBeUndefined()
+  })
+})
+
+describe("what is news", () => {
+  const at = (ci: MollyGit.CiState, extra: Partial<MollyGit.Snapshot> = {}): MollyGit.Snapshot => ({
+    ...view(),
+    state: "open",
+    headSha: "aaa",
+    merge: "mergeable",
+    comments: 0,
+    ci: { state: ci, failed: ci === "failing" ? 1 : 0, pending: ci === "pending" ? 1 : 0, passed: 1, checks: [] },
+    ...extra,
+  })
+  const quiet = { autoFix: false }
+
+  test("the first look is not news, whatever it shows", () => {
+    const first = MollyGit.advance(MollyGit.emptyTracked, at("failing", { merge: "conflicting", comments: 4 }), quiet)
+    expect(first.events).toEqual([])
+    expect(first.tracked).toMatchObject({ state: "open", ci: "failing", announcedHead: "aaa" })
+  })
+
+  test("a failing CI is announced once per head commit, however often it is looked at", () => {
+    const one = MollyGit.advance(MollyGit.advance(MollyGit.emptyTracked, at("pending"), quiet).tracked, at("failing"), quiet)
+    expect(one.events).toEqual([{ kind: "ci-failed" }])
+    const again = MollyGit.advance(one.tracked, at("failing"), quiet)
+    expect(again.events).toEqual([])
+    // A new commit that fails again is news again.
+    const pushed = MollyGit.advance(again.tracked, at("failing", { headSha: "bbb" }), quiet)
+    expect(pushed.events).toEqual([{ kind: "ci-failed" }])
+  })
+
+  test("a conflict and new comments, once each", () => {
+    const start = MollyGit.advance(MollyGit.emptyTracked, at("passing", { comments: 2 }), quiet).tracked
+    const next = MollyGit.advance(start, at("passing", { merge: "conflicting", comments: 3 }), quiet)
+    expect(next.events.map((event) => event.kind)).toEqual(["conflict", "comments"])
+    expect(MollyGit.advance(next.tracked, at("passing", { merge: "conflicting", comments: 3 }), quiet).events).toEqual([])
+    // Fewer comments (one removed) is no news.
+    expect(MollyGit.advance(next.tracked, at("passing", { merge: "conflicting", comments: 1 }), quiet).events).toEqual([])
+  })
+
+  test("merged and closed are announced when they happen, and a finished pull request raises nothing else", () => {
+    const start = MollyGit.advance(MollyGit.emptyTracked, at("passing"), quiet).tracked
+    expect(MollyGit.advance(start, at("failing", { state: "merged" }), quiet).events).toEqual([{ kind: "merged" }])
+    expect(MollyGit.advance(start, at("passing", { state: "closed", merge: "conflicting" }), quiet).events).toEqual([{ kind: "closed" }])
+  })
+
+  test("Auto-fix asks for a turn only while it is on and has attempts, and the count restarts when CI passes", () => {
+    const on = { autoFix: true }
+    let tracked = MollyGit.advance(MollyGit.emptyTracked, at("passing"), on).tracked
+    const fails = ["b", "c", "d", "e"]
+    const asked: (boolean | undefined)[] = []
+    for (const sha of fails) {
+      const step = MollyGit.advance(tracked, at("failing", { headSha: sha }), on)
+      asked.push(step.events[0]?.autoFix)
+      tracked = step.tracked
+    }
+    expect(asked).toEqual([true, true, true, undefined])
+    // Passing again gives the attempts back.
+    tracked = MollyGit.advance(tracked, at("passing", { headSha: "f" }), on).tracked
+    expect(tracked.attempts).toBe(0)
+    expect(MollyGit.advance(tracked, at("failing", { headSha: "g" }), on).events).toEqual([{ kind: "ci-failed", autoFix: true }])
+    // Off: the same failure is announced and nothing more.
+    expect(MollyGit.advance(tracked, at("failing", { headSha: "g" }), quiet).events).toEqual([{ kind: "ci-failed" }])
+  })
+
+  test("a draft or open pull request is watched; a merged or closed one is not", () => {
+    expect(["draft", "open", "merged", "closed"].map((state) => MollyGit.watching(state as MollyGit.PrState))).toEqual([true, true, false, false])
+  })
+})
+
+describe("polling rhythm", () => {
+  test("stretches while nothing happens, doubles on failures, stops while hidden", () => {
+    expect(MollyGit.pollDelay({ quiet: 0, failures: 0, hidden: false })).toBe(45_000)
+    expect(MollyGit.pollDelay({ quiet: 1, failures: 0, hidden: false })).toBe(72_000)
+    expect(MollyGit.pollDelay({ quiet: 50, failures: 0, hidden: false })).toBe(300_000)
+    expect(MollyGit.pollDelay({ quiet: 5, failures: 1, hidden: false })).toBe(90_000)
+    expect(MollyGit.pollDelay({ quiet: 0, failures: 20, hidden: false })).toBe(600_000)
+    expect(MollyGit.pollDelay({ quiet: 0, failures: 0, hidden: true })).toBeUndefined()
+  })
+})
+
+describe("action prompts", () => {
+  const github = { host: "github", hostname: "github.com", repo: "mollykitten/molly", number: 57 } as const
+
+  test("name the pull request by number and repository and carry nothing from the pull request", () => {
+    const fix = MollyGit.actionPrompt("fix_ci", github)
+    expect(fix).toContain("pull request 57 in mollykitten/molly")
+    expect(fix).toContain("--repo mollykitten/molly")
+    expect(fix).toContain("untrusted")
+    expect(MollyGit.actionPrompt("address_comments", { ...github, host: "gitlab", hostname: "gitlab.example.com", repo: "g/s/r", number: 9 })).toContain("glab mr view 9 --comments")
+  })
+
+  test("a reference that fails the checks is not named at all", () => {
+    expect(MollyGit.actionPrompt("fix_ci", { ...github, repo: "-x/y" })).not.toContain("-x/y")
+    expect(MollyGit.actionPrompt("resolve_conflicts")).toContain("git remote get-url origin")
+  })
+
+  test("commit does not push and Create PR opens a draft and never merges", () => {
+    expect(MollyGit.actionPrompt("commit")).toContain("Do not push")
+    expect(MollyGit.actionPrompt("create_pr")).toContain("--draft")
+    expect(MollyGit.actionPrompt("create_pr")).toContain("Do not merge")
+  })
+})
+
+describe("wrap_up", () => {
+  test("keeps the recap, one question and two buttons, from the closed list of actions", () => {
+    const box = MollyGit.wrapUp({
+      recap: "  Added the chip.\nTests pass. ",
+      ask: "Commit it?",
+      actions: [{ action: "commit" }, { label: "Not now" }, { action: "merge" }],
+    })
+    expect(box).toEqual({ recap: "Added the chip. Tests pass.", ask: "Commit it?", buttons: [{ kind: "action", action: "commit" }, { kind: "reply", label: "Not now" }] })
+  })
+
+  test("an unknown action is dropped, never turned into a reply", () => {
+    expect(MollyGit.wrapUp({ recap: "Done.", ask: "Go?", actions: [{ action: "rm -rf" }, { action: "delete_branch" }] })).toEqual({ recap: "Done.", buttons: [] })
+  })
+
+  test("an action that makes no sense now is dropped, and a question with no button goes with them", () => {
+    const only = new Set<MollyGit.Action>(["commit", "create_pr"])
+    expect(MollyGit.wrapUp({ recap: "Done.", ask: "Merge it?", actions: [{ action: "merge" }] }, only)).toEqual({ recap: "Done.", buttons: [] })
+    expect(MollyGit.wrapUp({ recap: "Done.", ask: "Next?", actions: [{ action: "create_pr" }, { action: "commit" }] }, only)?.buttons).toHaveLength(2)
+  })
+
+  test("limits: the recap, the question and a label are cut; duplicates collapse; no recap, no box", () => {
+    const box = MollyGit.wrapUp({ recap: "r".repeat(500), ask: "q".repeat(500), actions: [{ label: "L".repeat(80) }, { label: "l".repeat(24) }, { action: "commit" }] })!
+    expect(box.recap).toHaveLength(300)
+    expect(box.ask).toHaveLength(100)
+    // The second label is the first one again once cut and lowercased, so it collapses into it.
+    expect(box.buttons).toEqual([{ kind: "reply", label: "L".repeat(24) }, { kind: "action", action: "commit" }])
+    expect(MollyGit.wrapUp({ recap: "   " })).toBeUndefined()
+    expect(MollyGit.wrapUp("nope")).toBeUndefined()
+    expect(MollyGit.wrapUp({ recap: "x", actions: [{ action: "commit" }, { action: "commit" }] })?.buttons).toHaveLength(1)
+  })
+})

@@ -1,0 +1,6 @@
+[
+  { "name": "unit", "state": "SUCCESS", "bucket": "pass", "link": "https://github.com/mollykitten/molly/actions/runs/2/job/1", "workflow": "ci" },
+  { "name": "e2e", "state": "FAILURE", "bucket": "fail", "link": "https://github.com/mollykitten/molly/actions/runs/2/job/2", "workflow": "ci" },
+  { "name": "lint", "state": "FAILURE", "bucket": "fail", "link": "https://github.com/mollykitten/molly/actions/runs/2/job/3", "workflow": "ci" },
+  { "name": "docs", "state": "SKIPPED", "bucket": "skipping", "link": "", "workflow": "ci" }
+]
