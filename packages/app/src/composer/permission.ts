@@ -8,6 +8,10 @@ import { chooseBypass, hasChosenBypass, nextPermissionMode, permissionModeOf, ty
 
 type Api = ServerSDK["api"]
 
+/** How many times, and how far apart, the first write of a new session's mode is tried. */
+const APPLY_ATTEMPTS = 8
+const APPLY_WAIT_MS = 500
+
 /** How often a session's mode is read again, in case another window changed it. A change made here shows at once. */
 const POLL_MS = 10_000
 
@@ -142,6 +146,8 @@ export function createDraftPermissionMode(input: {
   directory: Accessor<string>
   /** Reads the default; a server without the settings plugin makes this fail and the picker stay out. */
   read?: () => Promise<PermissionMode | undefined>
+  /** Milliseconds between the attempts to write the first mode; tests shorten it. */
+  wait?: number
 }) {
   const [fallback, setFallback] = createSignal<PermissionMode>()
   const [chosen, setChosen] = createSignal<PermissionMode>()
@@ -159,23 +165,35 @@ export function createDraftPermissionMode(input: {
 
   const current = () => (fallback() === undefined ? undefined : (chosen() ?? fallback()))
 
-  /** Sets the mode of the session the draft started; resolves whether it took (a refusal leaves the session in its default). */
+  /**
+   * Sets the mode of the session the draft started; resolves whether it took. The plugins of a location load on its first
+   * request, so a call right after the session was made may find the RPC not registered yet: it is tried again a few
+   * times. A `false` means the session is in the mode the user's default says, not the one chosen, and the caller must not
+   * go on to send the first prompt.
+   */
   const apply = async (sessionID: string, directory: string) => {
     const mode = current()
 
     if (!mode) return false
 
-    return input.api
-      .rpc(Sandbox.Definition)
-      .setPermissionMode({ sessionID, mode }, { location: { directory } })
-      .then(
-        (result) => {
-          announcePermissionMode(sessionID, result.permissionMode)
+    for (let attempt = 0; attempt < APPLY_ATTEMPTS; attempt++) {
+      const done = await input.api
+        .rpc(Sandbox.Definition)
+        .setPermissionMode({ sessionID, mode }, { location: { directory } })
+        .then(
+          (result) => {
+            announcePermissionMode(sessionID, result.permissionMode)
 
-          return true
-        },
-        () => false,
-      )
+            return true
+          },
+          () => false,
+        )
+
+      if (done) return true
+      await new Promise((resolve) => setTimeout(resolve, input.wait ?? APPLY_WAIT_MS))
+    }
+
+    return false
   }
 
   return { current, set: setChosen, apply }

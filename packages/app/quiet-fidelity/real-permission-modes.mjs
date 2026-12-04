@@ -55,6 +55,33 @@ async function openSession() {
   await until(() => chip().isVisible(), "the mode picker in the composer")
 }
 
+// A session started from the start screen with a mode other than the default: the mode must reach the server before the
+// first prompt goes in (the file the plugin wrote, for a session that did not exist when the mode was chosen).
+async function startWithMode(label, name) {
+  const modes = process.env.MODES_DIR
+  const before = modes && existsSync(modes) ? new Set(readdirSync(modes)) : new Set()
+  await page.getByRole("button", { name: "New session" }).first().click()
+  await until(() => chip().isVisible(), "the picker on the start screen")
+  await chip().click()
+  await page.getByRole("menuitemradio", { name: new RegExp(`^${name}`) }).click()
+  await until(async () => (await chip().textContent())?.includes(name), `the picker shows ${name}`)
+  const editor = page.locator('[data-component="composer-editor"]')
+  await editor.click()
+  await page.keyboard.type("Hello from the start screen")
+  await page.keyboard.press("Enter")
+  await until(async () => (await badge().count()) > 0, "the new session's header badge")
+  if (modes) {
+    const fresh = await until(() => readdirSync(modes).filter((file) => !before.has(file)), "a mode file for the new session").catch(() => [])
+    const written = fresh.map((file) => JSON.parse(readFileSync(join(modes, file), "utf8")).mode)
+    expect(written.includes(label), `a session started from the start screen in ${name} has that mode on the server (${written.join(",") || "none"})`)
+  }
+  expect((await mode()) === label, `the new session's badge reads ${name}`)
+  await page.screenshot({ path: join(out, `start-screen-${name.toLowerCase().replace(/\s+/g, "-")}.png`) })
+}
+
+await scheme("light")
+await startWithMode("auto", "Auto")
+
 for (const value of ["light", "dark"]) {
   await scheme(value)
   console.log(`-- ${value}`)

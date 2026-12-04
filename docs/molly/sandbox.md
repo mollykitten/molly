@@ -163,7 +163,7 @@ as a question.
 
 (`mode` in the user's file, `agents.<id>.mode`.) This is the older axis, and it is not what the user picks per session. `ask` is
 today's Manual and needs no migration. `on` is the no-human mode for roles and servers that run unattended. `off` is the
-advanced setting **Run commands without the sandbox** in Settings → Developer (`sandboxOff`), not a permission mode.
+advanced setting **Run commands without the sandbox** (`sandboxOff`; in Settings, its own section under Bench), not a permission mode.
 
 | mode | sandbox | classifier `ask` verdict | `sandbox_escape` |
 |---|---|---|---|
@@ -412,8 +412,11 @@ What the sandbox does **not** stop. Read this before trusting it with an agent.
   classifier asks before the `edit` tool touches them, but a parent directory's config is out of reach.
 
 - **"The user's own message" is "a user message nobody marked".** The Auto reviewer trusts user messages with no
-  `metadata.source`. Code Mode's own prompts are stamped, plugins and the goal loop mark theirs, but a new way for an agent to write a
-  user message into its own session would be a way to write its own authorization: any such route must set a `source`.
+  `metadata.source`. Code Mode's own prompts are stamped (`codemode`, in `codemode/prompt-stamp.ts`, tested against a real
+  server), the sub-session briefs and messages, the goal loop and the judge mark theirs; the prompts the `subagent` tool and
+  `session_start` write go to *child* sessions, whose first message is passed to the reviewer as an untrusted brief, and
+  the memory-maintenance prompt goes to a session of its own. A new way for an agent to write a user message into the
+  session it runs in would be a way to write its own authorization: any such route must set a `source`.
 - **Auto sees the action, not what it will do.** A reviewer reads `./deploy.sh` as text, like `sandbox_escape`. The sandbox is
   what bounds it; Auto and Bypass do not widen the sandbox, and an escape they grant keeps the harness boundary only.
 

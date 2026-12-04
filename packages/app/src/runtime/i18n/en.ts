@@ -142,6 +142,7 @@ export const dict = {
   "command.model.speed.cycle.description": "Switch to the next model speed",
   "composer.speed.standard": "standard",
   "composer.permission.title": "Permission mode",
+  "composer.permission.applyFailed": "The session could not be put in the permission mode you chose, so nothing was sent. Try again.",
   "composer.permission.manual": "Manual",
   "composer.permission.manual.hint": "Ask before actions",
   "composer.permission.acceptEdits": "Accept edits",

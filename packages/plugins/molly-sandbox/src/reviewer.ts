@@ -57,8 +57,10 @@ const POLICY = [
 
 /** The text the reviewer model gets. Pure, so a test can check exactly what is and is not in it. */
 export function prompt(request: ReviewRequest, history: History): string {
+  // The task is the session's first message, taken before the list is cut to the latest few.
+  const first = history.userMessages.map((message) => message.trim()).find(Boolean)
   const typed = history.userMessages.slice(-LIMITS.messages).map((message) => clip(message.trim(), LIMITS.message)).filter(Boolean)
-  const task = typed[0] ? clip(typed[0], LIMITS.task) : "The user's first message could not be found."
+  const task = first ? clip(first, LIMITS.task) : "The user's first message could not be found."
   const target = request.resources.join("\n")
   return [
     POLICY,
@@ -98,7 +100,7 @@ export async function review(ask: (prompt: string) => Promise<string>, request: 
 /** A short line for the "recent actions" tail: the tool and the part of its input that says what it does. Never output. */
 export function describeAction(tool: string, input: unknown): string {
   const record = typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {}
-  const field = ["command", "filePath", "path", "url", "pattern", "query", "description"].find((key) => typeof record[key] === "string")
+  const field = ["command", "filePath", "path", "url", "pattern", "query", "description", "code"].find((key) => typeof record[key] === "string")
   return `${tool}${field ? `: ${String(record[field]).replace(/\s+/g, " ").slice(0, LIMITS.tailLine)}` : ""}`
 }
 
@@ -116,7 +118,13 @@ export function buildHistory(input: { readonly own: ReadonlyArray<Loose>; readon
   const tail = input.own
     .filter((message) => message.type === "assistant" && Array.isArray(message.content))
     .flatMap((message) => (message.content as ReadonlyArray<Loose>).filter((part) => part.type === "tool"))
+    // A program run through Code Mode (`execute`) is described by the tool calls it made, which carry their inputs.
+    .flatMap((part): string[] => {
+      const calls = part.name === "execute" ? part.state?.metadata?.toolCalls : undefined
+      return Array.isArray(calls) && calls.length > 0
+        ? (calls as ReadonlyArray<Loose>).map((call) => describeAction(String(call.tool), call.input))
+        : [describeAction(String(part.name), part.state?.input)]
+    })
     .slice(-LIMITS.tail)
-    .map((part) => describeAction(String(part.name), part.state?.input))
   return { userMessages: typed.map((message) => message.text as string), ...(brief === undefined ? {} : { brief }), tail, lastUserID: typed.at(-1)?.id as string | undefined }
 }

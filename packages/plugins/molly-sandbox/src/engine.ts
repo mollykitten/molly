@@ -810,7 +810,7 @@ export function createEngine(deps: Deps) {
       })
       return Promise.race([deps.reviewer!({ sessionID, model: config.auto.model, prompt, timeoutMs }), timeout]).finally(() => clearTimeout(timer))
     }
-    const reviewed = await askReviewer(ask, { action: event.action, resources: event.resources.map((resource) => redact(resource)), cwd: c.rules.cwd ?? root, root, rule: c.verdict?.reason }, history)
+    const reviewed = await askReviewer(ask, { action: event.action, resources: (event.action === "shell" ? [c.raw] : event.resources).map((resource) => redact(resource)), cwd: c.rules.cwd ?? root, root, rule: c.verdict?.reason }, history)
     const text = summary(event, c.raw)
     if (reviewed.decision === "allow") {
       state.count = 0

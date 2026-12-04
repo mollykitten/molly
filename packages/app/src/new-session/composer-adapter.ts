@@ -297,7 +297,14 @@ export function createNewSessionComposerAdapter(props: {
 
                       // The choice made before the session existed becomes its mode, before the first prompt goes in.
                       carryBypass(draftKey, effect.sessionID)
-                      await draftMode.apply(effect.sessionID, effect.directory)
+
+                      // A session that could not be put in the mode the user chose does not get their first prompt: it would run
+                      // in the default instead, which may be looser.
+                      if (draftMode.current() !== undefined && !(await draftMode.apply(effect.sessionID, effect.directory))) {
+                        void data.session.remove(effect.sessionID).catch(() => undefined)
+
+                        return { type: "session.failed", attempt, message: language.t("composer.permission.applyFailed") } as const
+                      }
 
                       return { type: "session.created", attempt } as const
                     },

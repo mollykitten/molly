@@ -629,6 +629,32 @@ describe("the reviewer's input and output", () => {
     expect(history.userMessages).toEqual(["Fix the login bug"])
   })
 
+  test("the task is the session's first message even when many follow it; a Code Mode program is described by its calls", () => {
+    const many = Array.from({ length: 12 }, (_, index) => ({ type: "user", id: `msg_${index}`, text: index === 0 ? "Fix the login bug" : `follow-up ${index}` }))
+    const history = buildHistory({
+      isSubagent: false,
+      root: many,
+      own: [
+        {
+          type: "assistant",
+          content: [
+            {
+              type: "tool",
+              name: "execute",
+              state: { status: "completed", input: { code: "await tools.shell({ command: 'git status' })" }, metadata: { toolCalls: [{ tool: "shell", status: "completed", input: { command: "git status" } }, { tool: "read", input: { path: "/w/a.ts" } }] } },
+            },
+          ],
+        },
+      ],
+    })
+    expect(history.tail).toEqual(["shell: git status", "read: /w/a.ts"])
+    const text = prompt({ action: "shell", resources: ["git push"], cwd: "/w", root: "/w" }, history)
+    expect(text).toMatch(/<task>\nFix the login bug\n<\/task>/)
+    // The task is not repeated in the cut list of recent messages that follows it.
+    expect(text.slice(text.indexOf("</task>"))).not.toContain("Fix the login bug")
+    expect(text.slice(text.indexOf("</task>"))).toContain("follow-up 11")
+  })
+
   test("a subagent's brief is labelled untrusted and its user is the root session's", () => {
     const history = buildHistory({
       isSubagent: true,
