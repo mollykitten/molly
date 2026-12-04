@@ -137,7 +137,8 @@ export function createServerGitState(input: {
 
   const watched = createMemo(() =>
     Object.values(store.items)
-      .filter((item) => item.snapshot === undefined || live(prOf(item)))
+      // An archived session is done with: nothing to watch, and no turn for Auto-fix to start in it.
+      .filter((item) => input.data.session.get(item.sessionID)?.time.archived === undefined && (item.snapshot === undefined || live(prOf(item))))
       .map((item) => item.sessionID),
   )
 

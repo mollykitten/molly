@@ -161,6 +161,23 @@ describe("the next-step box", () => {
     expect(box?.buttons).toEqual([])
   })
 
+  test("a turn of several assistant messages: the box is found when the model spoke once more after the tool call", () => {
+    const box = wrapUpOf(
+      [
+        { type: "user", id: "u" },
+        assistant(call({ recap: "In the middle.", ask: "Commit it?", actions: [{ action: "commit" }] })),
+        assistant({ type: "text", text: "That is everything." }),
+      ],
+      all,
+    )
+
+    expect(box?.recap).toBe("In the middle.")
+    // But not one the person already answered: a user message in between ends the turn.
+    expect(
+      wrapUpOf([assistant(call({ recap: "Old." })), { type: "user", id: "u2" }, assistant({ type: "text", text: "Fine." })], all),
+    ).toBeUndefined()
+  })
+
   test("the last call wins when the agent called it twice", () => {
     const box = wrapUpOf([assistant(call({ recap: "first" }), call({ recap: "second" }))], all)
     expect(box?.recap).toBe("second")

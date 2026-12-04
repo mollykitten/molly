@@ -247,7 +247,9 @@ test("the next-step box shows the agent's recap, one question and Commit / Creat
     { id: "msg_git_done", parentID: ask.id },
   )
 
-  await start(page, git, { messages: [done], prompts })
+  // A turn is often several assistant messages: the tool call in one, the model's last words in the next.
+  const last = assistantMessage([textPart("prt_git_tail", "That is everything.")], { id: "msg_git_tail", parentID: ask.id })
+  await start(page, git, { messages: [done, last], prompts })
 
   const box = page.locator('[data-quiet="wrapup"]')
   await expect(box).toBeVisible()

@@ -67,11 +67,8 @@ export type Key =
   | "quiet.git.ci.passing"
   | "quiet.git.ci.pending"
   | "quiet.git.ci.failing"
-  | "quiet.git.ci.none"
-  | "quiet.git.merge.mergeable"
   | "quiet.git.merge.conflicting"
   | "quiet.git.merge.blocked"
-  | "quiet.git.merge.unknown"
 
 export type T = (key: Key, params?: Record<string, string | number>) => string
 
@@ -195,22 +192,27 @@ const partsOf = (content: readonly unknown[] | undefined) => Option.getOrElse(de
 type Message = { readonly type: string; readonly id?: string; readonly content?: readonly unknown[] }
 
 /**
- * The box under the last message: the last `wrap_up` the agent called in its final message, when that message is the end
- * of the conversation (a user message or a shell run after it means the box was answered or is stale). Only a call that
- * completed counts. An action the pull request makes pointless (`available`) is left out.
+ * The box under the last message: the last `wrap_up` the agent called since the person last spoke, when the conversation ends
+ * on an assistant message (a user message or a shell run after it means the box was answered or is stale). A turn is often
+ * several assistant messages (the tool call in one, the model's last words in the next), so all of them are read. Only a call
+ * that completed counts. An action the pull request makes pointless (`available`) is left out.
  */
 export function wrapUpOf(messages: readonly Message[], actions: ReadonlySet<MollyGit.Action>): WrapUpModel | undefined {
-  const last = messages.at(-1)
+  if (messages.at(-1)?.type !== "assistant") return undefined
+  const turn: Message[] = []
 
-  if (last?.type !== "assistant") return undefined
-  const call = partsOf(last.content).findLast((part) => part.type === "tool" && part.name === "wrap_up" && part.state?.status === "completed")
+  for (let index = messages.length - 1; index >= 0 && messages[index]?.type === "assistant"; index--) turn.unshift(messages[index]!)
 
-  if (!call) return undefined
-  const box = MollyGit.wrapUp(call.state?.input, actions)
+  for (const message of turn.toReversed()) {
+    const call = partsOf(message.content).findLast((part) => part.type === "tool" && part.name === "wrap_up" && part.state?.status === "completed")
 
-  if (!box) return undefined
+    if (!call) continue
+    const box = MollyGit.wrapUp(call.state?.input, actions)
 
-  return { id: call.id ?? last.id ?? "wrap_up", recap: box.recap, ask: box.ask, buttons: box.buttons }
+    return box ? { id: call.id ?? message.id ?? "wrap_up", recap: box.recap, ask: box.ask, buttons: box.buttons } : undefined
+  }
+
+  return undefined
 }
 
 /** Whether `wrap_up` is the only thing that turn did with tools: such a tool is the box, not an action row. */

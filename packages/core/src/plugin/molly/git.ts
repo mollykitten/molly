@@ -10,6 +10,9 @@ import { MollyHome } from "./home.js"
 
 export const PLUGIN_ID = "molly.git"
 
+// One lock for the file, whichever folder a session runs in: the plugin starts once per location, and they all write one file.
+const lock = Semaphore.makeUnsafe(1)
+
 /**
  * Whether a shell request would reach this plugin's RPC. Text, not a boundary (`docs/molly/security-boundary.md`): it
  * turns a plain attempt into a refusal with a reason. What keeps an agent from the RPC is that the API is out of its
@@ -68,7 +71,6 @@ export const Plugin = define({
   id: PLUGIN_ID,
   effect: Effect.fn(function* (ctx) {
     const file = () => MollyHome.git()
-    const lock = Semaphore.makeUnsafe(1)
     const exclusive = <A, E, R>(effect: Effect.Effect<A, E, R>) => effect.pipe(Semaphore.withPermit(lock))
 
     // The handlers are registered before the emitter exists, so they reach it through this reference.
