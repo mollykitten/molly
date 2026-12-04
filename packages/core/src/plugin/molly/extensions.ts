@@ -33,8 +33,9 @@ const MAX_TOOLS = 200
  * (`ExtensionsStore.gatedDocuments`): a project's own documents count once the user approved exactly what they define
  * (the hash of all the definitions together, in `$MOLLY_HOME/mcp/trust.json`). The only writer of that approval is
  * `approveProject`, which must send the hash of what the page showed. There is no slash command and no agent tool for
- * it, `$MOLLY_HOME` is not writable by agents, and a shell or Code Mode request that reaches this RPC is refused
- * (`ExtensionsStore.reachesRpc`, applied by the links plugin's permission hook).
+ * it, `$MOLLY_HOME` is not writable by agents, and the API is closed to agent processes by the launch secret, the sandbox's
+ * port rule and Code Mode's route list (docs/molly/security-boundary.md); a shell request that names this RPC is also refused
+ * (`ExtensionsStore.reachesRpc`, applied by the links plugin's permission hook) as a second line.
  *
  * It also adds the servers the user typed in on the page (`$MOLLY_HOME/mcp/servers.json`) to the set, applies the
  * "off" switch to any server by name, and takes the skills the user switched off out of the registry.

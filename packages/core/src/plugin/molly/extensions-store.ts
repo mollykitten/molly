@@ -469,7 +469,8 @@ function spellings(resource: string): string[] {
  * repository run its own, so the way to it through the API is closed to every agent.
  *
  * This is the first line only: it reads the text of the command, so a name put together by the shell (a variable, a
- * `$(…)`, an encoded string) gets past it. The structural fix is an agent that cannot reach the server's API at all.
+ * `$(…)`, an encoded string) gets past it. It is not the boundary: the launch secret and the sandbox's port rule keep
+ * agent processes away from the API (docs/molly/security-boundary.md), and this only tells the agent why it was refused.
  */
 export function reachesRpc(resource: string): boolean {
   return spellings(resource).some(
