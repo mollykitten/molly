@@ -3,7 +3,7 @@ import type { Data } from "@opencode/client/solid"
 import { MollyEnvironments } from "@opencode/schema/molly-environments"
 import type { EnvironmentStart } from "@/new-session/machine"
 import { createWorktree } from "@/workspaces/create"
-import { planStart, startEnvironment, type Started, type StartDeps } from "./start"
+import { planStart, startEnvironment, undoStart, type Started, type StartDeps } from "./start"
 
 type Api = Pick<OpenCodeClient, "location" | "vcs" | "worktree" | "rpc">
 
@@ -59,5 +59,19 @@ export function startInEnvironment(input: {
     plan,
     prefix: start.prefix,
     deps: startDeps({ api: input.api, data: input.data, environmentID: start.environmentID, sessionID: input.sessionID, cwd: start.target.cwd }),
+  })
+}
+
+/** Takes back what `startInEnvironment` made for a session that never came to be. Returns what could not be removed. */
+export function undoInEnvironment(input: {
+  api: Api
+  data: Pick<Data, "location">
+  sessionID: string
+  start: EnvironmentStart
+  started: Started
+}): Promise<string[]> {
+  return undoStart({
+    started: input.started,
+    deps: startDeps({ api: input.api, data: input.data, environmentID: input.start.environmentID, sessionID: input.sessionID, cwd: input.start.target.cwd }),
   })
 }

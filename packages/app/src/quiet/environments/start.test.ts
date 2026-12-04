@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { branchFor, planStart, startEnvironment, StartError, type StartDeps } from "./start"
+import { branchFor, planStart, startEnvironment, StartError, undoStart, type StartDeps } from "./start"
 
 const environment = (extra: Partial<{ worktree: boolean; branch: string }> = {}) => ({
   target: {
@@ -142,5 +142,35 @@ describe("startEnvironment", () => {
 
     expect(error.message).toContain("not allowed")
     expect(calls.filter((line) => line.startsWith("remove"))).toEqual(["remove /wt/molly-fix@kittencore", "remove /wt/molly-fix@sota-client"])
+  })
+})
+
+describe("undoStart", () => {
+  test("takes the worktrees back, newest first, and empties the binding", async () => {
+    const { calls, deps } = fake()
+    const started = await startEnvironment({ plan: planStart(environment(), "Fix"), prefix: "molly", deps })
+    calls.length = 0
+
+    expect(await undoStart({ started, deps })).toEqual([])
+    expect(calls).toEqual(["remove /wt/molly-fix@kittencore", "remove /wt/molly-fix@sota-client", "bind "])
+  })
+
+  test("what cannot be taken back is named, and the binding is still emptied", async () => {
+    const { calls, deps } = fake({ failRemove: "kittencore" })
+    const started = await startEnvironment({ plan: planStart(environment(), "Fix"), prefix: "molly", deps })
+    calls.length = 0
+
+    expect(await undoStart({ started, deps })).toEqual(["/wt/molly-fix@kittencore"])
+    expect(calls.at(-1)).toBe("bind ")
+  })
+
+  test("a start that made no worktree only empties the binding", async () => {
+    const { calls, deps } = fake()
+    const plain = { target: { kind: "local" as const, cwd: "/dev/a", additionalFolders: ["/dev/b"], folderSettings: {} }, settings: { worktree: false } }
+    const started = await startEnvironment({ plan: planStart(plain, "x"), prefix: "molly", deps })
+    calls.length = 0
+
+    expect(await undoStart({ started, deps })).toEqual([])
+    expect(calls).toEqual(["bind "])
   })
 })

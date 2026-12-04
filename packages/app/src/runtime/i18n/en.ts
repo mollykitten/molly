@@ -2458,6 +2458,7 @@ export const dict = {
   "quiet.env.save.name": "Name",
   "quiet.env.save.confirm": "Save",
   "quiet.env.save.cancel": "Cancel",
+  "quiet.env.undo.failed": "Couldn't take back what the failed start made",
   "quiet.env.manage": "Manage environments\u2026",
   // notifications (molly)
   "notification.molly.finished.title": "Session finished",

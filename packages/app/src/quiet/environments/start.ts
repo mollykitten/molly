@@ -64,6 +64,8 @@ export type StartedFolder = {
 }
 
 export type Started = {
+  /** Where each worktree this start made belongs, to take it back: its directory and the project it is a worktree of. */
+  readonly made?: readonly { readonly directory: string; readonly projectID: string }[]
   /** The session's own directory: the main folder, or the worktree made for it. */
   readonly directory: string
   readonly branch?: string
@@ -81,6 +83,22 @@ export class StartError extends Error {
 }
 
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
+/**
+ * Takes back what a finished start made when the session it was for never came to be (the create failed, the attempt timed
+ * out or was abandoned): the worktrees (unforced: they are new and empty) and the binding, which is emptied so the id
+ * keeps no reach. What cannot be removed is returned, never hidden.
+ */
+export async function undoStart(input: { started: Started; deps: StartDeps }): Promise<string[]> {
+  const left: string[] = []
+
+  for (const item of (input.started.made ?? []).toReversed())
+    await input.deps.remove(item).catch(() => void left.push(item.directory))
+
+  await input.deps.bind([]).catch(() => void left.push("the folder binding"))
+
+  return left
+}
 
 /**
  * Runs the plan. A name free in every repository is chosen before anything is made. If a worktree fails, the ones
@@ -152,5 +170,5 @@ export async function startEnvironment(input: {
 
   if (!main) throw new StartError("The environment has no main folder.")
 
-  return { directory: main.directory, branch: main.branch, folders }
+  return { directory: main.directory, branch: main.branch, folders, made: [...made] }
 }
