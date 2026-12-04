@@ -178,9 +178,10 @@ export function QuietSessionPanel(props: {
 
     // Never over a pull request the session has (the person's own link, or an earlier one), and only on a branch that is known:
     // the server also refuses a pull request from another branch.
+    if (!id || !found || !onBranch || !git.loaded() || git.binding(id)) return
     const times = tried.get(found.url) ?? 0
 
-    if (!id || !found || !onBranch || !git.loaded() || git.binding(id) || times >= TRIES) return
+    if (times >= TRIES) return
     tried.set(found.url, times + 1)
 
     void git
