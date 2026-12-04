@@ -93,6 +93,28 @@ test("sub-sessions nest under their parent with a status dot and a pull request,
   await expect(page).toHaveURL(sessionHref("ses_child_b", SERVER))
 })
 
+test("a long list of sub-sessions shows its first rows, keeps a waiting one in view, and opens on Show more", async ({ page }) => {
+  const kids = Array.from({ length: 11 }, (_, index) =>
+    child(`ses_many_${index}`, `job-${index}`, `Job ${index}`, {}, 1700000100000 + index * 1000),
+  )
+  await mockWorkspace(page, {
+    name: NAME,
+    provider: provider(model),
+    sessions: [{ id: parentID, title: "Release 2.4", time: { created: 1700000000000, updated: 1700000000000 } }, ...kids],
+    pageMessages: () => ({ items: [] }),
+    sessionStatus: () => Object.fromEntries(kids.map((kid) => [kid.id, { type: "idle" }])),
+    seed: { tabs: [parentID] },
+  })
+  await page.goto(sessionHref(parentID))
+  const list = page.getByRole("group", { name: "Sub-sessions of Release 2.4" })
+  await expect(list.getByRole("link")).toHaveCount(8)
+  await expect(list.getByRole("link").first()).toHaveText("Job 0")
+  await list.getByRole("button", { name: "Show 3 more" }).click()
+  await expect(list.getByRole("link")).toHaveCount(11)
+  await list.getByRole("button", { name: "Show fewer" }).click()
+  await expect(list.getByRole("link")).toHaveCount(8)
+})
+
 test("the model starts a session, it appears under the parent, answers, and the parent gets its report and goes on", async ({ page }) => {
   const created = 1700000000000
   const ask = userMessage([userText("Start a worker to write the notes.", { id: "prt_ask" })], { id: "msg_ask", created })

@@ -70,10 +70,53 @@ describe("notes between sessions", () => {
       number: 43,
     })
     expect(Notes.pullRequest("nothing here")).toBeUndefined()
+    const created = (command: string, text: string) => ({
+      type: "tool",
+      name: "shell",
+      state: { status: "completed", input: { command }, content: [{ type: "text", text }] },
+    })
     const found = Notes.pullRequestIn([
-      { type: "assistant", content: [{ type: "tool", name: "shell", state: { status: "completed", output: "https://github.com/a/b/pull/7\n" } }] },
+      { type: "user", text: "brief" },
+      { type: "assistant", content: [created("gh pr create --draft", "https://github.com/a/b/pull/7\n")] },
     ])
     expect(found?.number).toBe(7)
+  })
+
+  test("only the child's own pull request counts: gh pr create output or the final reply", () => {
+    const tool = (name: string, command: string | undefined, text: string) => ({
+      type: "tool",
+      name,
+      state: { status: "completed", input: command === undefined ? {} : { command }, content: [{ type: "text", text }] },
+    })
+    // A link in a page, a comment or any other command's output is not the session's pull request.
+    expect(
+      Notes.pullRequestIn([
+        { type: "user", text: "brief" },
+        { type: "assistant", content: [tool("webfetch", undefined, "see https://github.com/x/y/pull/99"), tool("shell", "gh pr view 99", "https://github.com/x/y/pull/99")] },
+      ]),
+    ).toBeUndefined()
+    // The final reply names it.
+    expect(
+      Notes.pullRequestIn([
+        { type: "user", text: "brief" },
+        { type: "assistant", content: [{ type: "text", text: "Done: https://github.com/a/b/pull/12" }] },
+      ])?.number,
+    ).toBe(12)
+    // Earlier turns were read when they ended: only the one since the last input is looked at.
+    expect(
+      Notes.pullRequestIn([
+        { type: "assistant", content: [tool("shell", "gh pr create", "https://github.com/a/b/pull/5")] },
+        { type: "user", text: "next" },
+        { type: "assistant", content: [{ type: "text", text: "nothing new" }] },
+      ]),
+    ).toBeUndefined()
+  })
+
+  test("a note says why the parent was not woken", () => {
+    const base = { name: "w", sessionID: "ses_w", outcome: "succeeded" as const, text: "ok", last: false }
+    expect(Notes.report({ ...base, held: { reason: "limit", limit: 20 } })).toContain("after 20 automatic continuations")
+    expect(Notes.report({ ...base, held: { reason: "interrupted" } })).toContain("The user stopped a session")
+    expect(Notes.report({ ...base, last: true })).toContain("No linked session is working now.")
   })
 
   test("the transcript keeps the end of a long conversation", () => {

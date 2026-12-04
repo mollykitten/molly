@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { Effect } from "effect"
 import { SubsessionLink as Link } from "./link.js"
 import { SubsessionSettings as Settings } from "./settings.js"
 import { SubsessionWorktree as Worktree } from "./worktree.js"
@@ -52,9 +53,43 @@ describe("settings", () => {
     expect(Settings.parse("nonsense").maxRunning).toBe(8)
     expect(Settings.load({ MOLLY_HOME: "/nonexistent/molly-home" }).maxRunning).toBe(8)
   })
+
+  test("twenty unattended wakes by default, bounded like the other setting", () => {
+    expect(Settings.parse("{}").maxWakes).toBe(20)
+    expect(Settings.parse('{"maxWakes": 5, "maxRunning": 2}')).toEqual({ maxRunning: 2, maxWakes: 5 })
+    expect(Settings.parse('{"maxWakes": 9999}').maxWakes).toBe(Settings.HARD_WAKES)
+    expect(Settings.parse('{"maxWakes": -1}').maxWakes).toBe(20)
+  })
 })
 
 describe("worktree of a sub-session", () => {
+  const api = (git: Effect.Effect<void, unknown>) => {
+    const removed: string[] = []
+    return {
+      removed,
+      api: {
+        create: () => Effect.succeed({ directory: "/tmp/wt/made" }),
+        git: () => git,
+        remove: (directory: string) => Effect.sync(() => void removed.push(directory)),
+      },
+    }
+  }
+
+  test("a worktree whose branch could not be made is taken back out", async () => {
+    const failing = api(Effect.fail(new Error("branch exists")))
+    const outcome = await Effect.runPromise(Worktree.create(failing.api, { projectID: "prj", from: "/repo", name: "x" }).pipe(Effect.flip))
+    expect(String(outcome)).toContain("branch exists")
+    expect(failing.removed).toEqual(["/tmp/wt/made"])
+  })
+
+  test("a worktree with its branch stays", async () => {
+    const working = api(Effect.void)
+    const made = await Effect.runPromise(Worktree.create(working.api, { projectID: "prj", from: "/repo", name: "x" }))
+    expect(made.directory).toBe("/tmp/wt/made")
+    expect(made.branch.startsWith("molly/x-")).toBe(true)
+    expect(working.removed).toEqual([])
+  })
+
   test("the branch is molly/<handle>-<suffix>", () => {
     expect(Worktree.branchFor("auth-fix", () => "1a2b")).toBe("molly/auth-fix-1a2b")
   })

@@ -17,6 +17,8 @@ export interface Api {
   }) => Effect.Effect<{ readonly directory: string }, unknown>
   /** Runs `git` in a folder; fails with its message. */
   readonly git: (directory: string, args: readonly string[]) => Effect.Effect<void, unknown>
+  /** Takes a worktree this module made back out; used when it cannot finish putting a branch on it. */
+  readonly remove: (directory: string) => Effect.Effect<void, unknown>
 }
 
 export interface Made {
@@ -46,6 +48,9 @@ export const create = (api: Api, input: { readonly projectID: string; readonly f
   Effect.gen(function* () {
     const made = yield* api.create({ projectID: input.projectID, from: input.from, name: input.name })
     const branch = branchFor(input.name)
-    yield* api.git(made.directory, ["switch", "-c", branch])
+    // A worktree without its branch is of no use to anyone: take it back rather than leave a folder behind.
+    yield* api
+      .git(made.directory, ["switch", "-c", branch])
+      .pipe(Effect.tapError(() => api.remove(made.directory).pipe(Effect.ignore)))
     return { directory: made.directory, branch } satisfies Made
   })

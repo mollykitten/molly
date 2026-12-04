@@ -1155,6 +1155,8 @@ export const dict = {
   "quiet.subsessions.expand": "Show sub-sessions",
   "quiet.subsessions.count.one": "{{count}} sub-session",
   "quiet.subsessions.count.other": "{{count}} sub-sessions",
+  "quiet.subsessions.more": "Show {{count}} more",
+  "quiet.subsessions.less": "Show fewer",
   "quiet.subsessions.status.working": "Working",
   "quiet.subsessions.status.idle": "Idle",
   "quiet.subsessions.status.waiting": "Waiting for you",

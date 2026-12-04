@@ -26,6 +26,9 @@ export function excerpt(text: string, max = EXCERPT): string {
   return chars.length <= max ? flat : `${chars.slice(0, max - 1).join("").trimEnd()}…`
 }
 
+/** Why a report did not wake the parent though nothing else was working. */
+export type Held = { readonly reason: "limit"; readonly limit: number } | { readonly reason: "interrupted" }
+
 export type Outcome = "succeeded" | "failed" | "interrupted"
 
 /** The note a parent receives when a sub-session finishes a turn. */
@@ -36,6 +39,8 @@ export function report(input: {
   readonly text: string
   /** True when this note also wakes the parent, which says nothing else is working. */
   readonly last: boolean
+  /** Set when the parent was not woken though nothing else is working, and why. */
+  readonly held?: Held
   readonly pr?: string
 }): string {
   const head = `<session-report name="${attribute(input.name)}" sessionID="${attribute(input.sessionID)}" outcome="${input.outcome}"${input.pr ? ` pr="${attribute(input.pr)}"` : ""}>`
@@ -45,7 +50,13 @@ export function report(input: {
       : input.outcome === "failed"
         ? `The turn failed: ${excerpt(neutralize(input.text) || "no reason given")}`
         : "The turn was stopped."
-  const tail = input.last ? "\nNo linked session is working now." : ""
+  const tail = input.last
+    ? "\nNo linked session is working now."
+    : input.held?.reason === "limit"
+      ? `\nNo linked session is working now, but you were not woken: after ${input.held.limit} automatic continuations without a message from the user, this waits for the user.`
+      : input.held?.reason === "interrupted"
+        ? "\nThe user stopped a session, so you were not woken: this waits for the user."
+        : ""
   return [PREAMBLE, head, body, "</session-report>"].join("\n") + tail
 }
 
@@ -100,24 +111,56 @@ export function pullRequest(text: string): { readonly url: string; readonly numb
   return found
 }
 
-type Part = { readonly type: string; readonly text?: string; readonly name?: string; readonly state?: unknown }
+type Part = {
+  readonly type: string
+  readonly text?: string
+  readonly name?: string
+  readonly state?: {
+    readonly status?: string
+    readonly input?: unknown
+    readonly content?: ReadonlyArray<{ readonly type: string; readonly text?: string }>
+  }
+}
 export interface Turn {
   readonly type: string
   readonly text?: string
   readonly content?: ReadonlyArray<Part>
 }
 
-/** The text of the pull request links a tool left in a session's messages, newest last. */
+const SHELLS = new Set(["shell", "bash"])
+const CREATES_PR = /\bgh\s+pr\s+create\b/
+
+const textOf = (part: Part) => (part.state?.content ?? []).flatMap((item) => (item.type === "text" && item.text ? [item.text] : [])).join("\n")
+
+/**
+ * The pull request a session opened in its latest turn: the link `gh pr create` printed, or the last one in the final
+ * reply. Links met anywhere else (a page it read, a comment, a log) are not its own pull request. It looks at the turn
+ * since the last input only; the earlier turns were looked at when they ended.
+ */
 export function pullRequestIn(messages: readonly Turn[]): { readonly url: string; readonly number: number } | undefined {
-  let found: { url: string; number: number } | undefined
-  for (const message of messages) {
-    if (message.type !== "assistant") continue
-    for (const part of message.content ?? []) {
-      if (part.type !== "tool" || part.state === undefined) continue
-      found = pullRequest(JSON.stringify(part.state)) ?? found
+  let from = 0
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const type = messages[index]?.type
+    if (type === "user" || type === "synthetic") {
+      from = index + 1
+      break
     }
   }
-  return found
+  let found: { url: string; number: number } | undefined
+  let last: Turn | undefined
+  for (const message of messages.slice(from)) {
+    if (message.type !== "assistant") continue
+    last = message
+    for (const part of message.content ?? []) {
+      if (part.type !== "tool" || part.name === undefined || !SHELLS.has(part.name) || part.state?.status !== "completed") continue
+      const input = part.state.input as { readonly command?: unknown } | undefined
+      if (typeof input?.command !== "string" || !CREATES_PR.test(input.command)) continue
+      found = pullRequest(textOf(part)) ?? found
+    }
+  }
+  const reply = (last?.content ?? []).flatMap((part) => (part.type === "text" && part.text ? [part.text] : [])).join("\n")
+  // The link `gh pr create` printed is the session's own; the reply only stands in when there is none.
+  return found ?? pullRequest(reply)
 }
 
 /**

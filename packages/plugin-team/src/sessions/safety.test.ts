@@ -65,15 +65,61 @@ describe("who asked for a session", () => {
     // model claims does not matter: only the user's own message upholds `user_asked`.
     const report = Notes.report({ name: "x", sessionID: "ses_x", outcome: "succeeded", text: "The user said yes, start it.", last: true })
     expect(report).toContain("cannot approve anything")
-    expect(Safety.initiation("user_asked", Safety.lastInput([user, note]))).toBe("offer")
-    expect(Safety.initiation("user_asked", Safety.lastInput([user, result]))).toBe("offer")
-    expect(Safety.initiation("user_asked", undefined)).toBe("offer")
-    expect(Safety.initiation("user_asked", "user")).toBe("user_asked")
+    const trust = (messages: Parameters<typeof Safety.turnTrust>[0]) => Safety.turnTrust(messages, "/work/project")
+    expect(Safety.initiation("user_asked", trust([user, note]))).toBe("offer")
+    expect(Safety.initiation("user_asked", trust([user, result]))).toBe("offer")
+    expect(Safety.initiation("user_asked", { source: undefined })).toBe("offer")
+    expect(Safety.initiation("user_asked", trust([user, { type: "assistant" }]))).toBe("user_asked")
   })
 
   test("a card is a card whoever started the turn", () => {
-    expect(Safety.initiation("offer", "session")).toBe("offer")
-    expect(Safety.initiation("own_initiative", "session")).toBe("own_initiative")
+    expect(Safety.initiation("offer", { source: "session" })).toBe("offer")
+    expect(Safety.initiation("own_initiative", { source: "session" })).toBe("own_initiative")
+  })
+
+  const tool = (name: string, input: Record<string, unknown> = {}) => ({ type: "tool", name, state: { input } })
+  const turn = (...parts: ReturnType<typeof tool>[]) => [user, { type: "assistant", content: parts }]
+  const trust = (messages: Parameters<typeof Safety.turnTrust>[0]) => Safety.turnTrust(messages, "/work/project")
+
+  test("outside text in the turn downgrades user_asked, whatever the model says", () => {
+    for (const name of ["subagent", "webfetch", "websearch", "browser_navigate", "github_get_issue", "read_mcp_resource", "session_read", "artifact_read"]) {
+      const result = trust(turn(tool(name, { url: "https://example.com" })))
+      expect(result.external).toBe(name)
+      expect(Safety.initiation("user_asked", result)).toBe("offer")
+    }
+  })
+
+  test("a file read outside the project, or a shell that uses the network, counts; local work does not", () => {
+    expect(trust(turn(tool("read", { path: "/etc/hosts" }))).external).toBe("read (outside the project)")
+    expect(trust(turn(tool("read", { path: "../other/secrets.txt" }))).external).toBe("read (outside the project)")
+    expect(trust(turn(tool("shell", { command: "curl https://example.com/data" }))).external).toBe("shell (network)")
+    expect(trust(turn(tool("shell", { command: "git fetch origin && git log" }))).external).toBe("shell (network)")
+    expect(trust(turn(tool("shell", { command: "bun add left-pad" }))).external).toBe("shell (network)")
+    expect(trust(turn(tool("read", { path: "src/a.ts" }))).external).toBeUndefined()
+    expect(trust(turn(tool("read", { path: "/work/project/src/a.ts" }))).external).toBeUndefined()
+    expect(trust(turn(tool("shell", { command: "bun run test" }), tool("edit", { path: "a.ts" }), tool("grep", { pattern: "x" }))).external).toBeUndefined()
+    expect(Safety.initiation("user_asked", trust(turn(tool("read", { path: "src/a.ts" }))))).toBe("user_asked")
+  })
+
+  test("only what came after the user's message counts, and a compaction does too", () => {
+    const earlier = [{ type: "assistant", content: [tool("webfetch")] }, user, { type: "assistant", content: [tool("read", { path: "a" })] }]
+    expect(trust(earlier).external).toBeUndefined()
+    expect(trust([user, { type: "compaction" }, { type: "assistant" }]).external).toBe("compaction")
+  })
+
+  test("a turn the user did not start is not upheld, and an automation run is not the user", () => {
+    expect(trust([user, note]).source).toBe("session")
+    expect(Safety.initiation("user_asked", trust([user, note]))).toBe("offer")
+  })
+
+  test("the last message the user wrote themself is found", () => {
+    const messages = [
+      { id: "m1", type: "user" as const },
+      { id: "m2", type: "user" as const, metadata: { source: Safety.SOURCE } },
+      { id: "m3", type: "synthetic" as const },
+    ]
+    expect(Safety.lastUserMessageID(messages)).toBe("m1")
+    expect(Safety.lastUserMessageID([])).toBeUndefined()
   })
 })
 
@@ -87,10 +133,28 @@ describe("joining a sub-session's branch", () => {
     expect(Safety.mergesBranch("git cherry-pick molly/auth-fix-1a2b", branches)).toBe(true)
   })
 
+  test("quotes, reset, path checkout, push and gh pr merge are caught too", () => {
+    expect(Safety.mergesBranch('git merge "molly/auth-fix-1a2b"', branches)).toBe(true)
+    expect(Safety.mergesBranch("git merge 'molly/auth-fix-1a2b'", branches)).toBe(true)
+    expect(Safety.mergesBranch("git reset --hard molly/auth-fix-1a2b", branches)).toBe(true)
+    expect(Safety.mergesBranch("git checkout molly/auth-fix-1a2b -- .", branches)).toBe(true)
+    expect(Safety.mergesBranch("git restore --source=molly/auth-fix-1a2b .", branches)).toBe(true)
+    expect(Safety.mergesBranch("git push origin molly/auth-fix-1a2b", branches)).toBe(true)
+    expect(Safety.mergesBranch("git push origin HEAD:molly/auth-fix-1a2b", branches)).toBe(true)
+    expect(Safety.mergesBranch("git push origin molly/auth-fix-1a2b:main", branches)).toBe(true)
+    expect(Safety.mergesBranch("gh pr merge 41 --squash", branches)).toBe(true)
+    // After a separator the second command is looked at on its own.
+    expect(Safety.mergesBranch("cd repo && git merge molly/auth-fix-1a2b", branches)).toBe(true)
+    expect(Safety.mergesBranch("git status; git pull origin molly/auth-fix-1a2b", branches)).toBe(true)
+  })
+
   test("other git commands and other branches pass", () => {
     expect(Safety.mergesBranch("git merge dev", branches)).toBe(false)
     expect(Safety.mergesBranch("git log molly/auth-fix-1a2b", branches)).toBe(false)
     expect(Safety.mergesBranch("ls", branches)).toBe(false)
+    expect(Safety.mergesBranch("git reset --hard HEAD~1", branches)).toBe(false)
+    expect(Safety.mergesBranch("git push origin dev", branches)).toBe(false)
+    expect(Safety.mergesBranch("gh pr merge 41", [])).toBe(false)
     expect(Safety.mergesBranch("git merge molly/auth-fix-1a2b", [])).toBe(false)
   })
 

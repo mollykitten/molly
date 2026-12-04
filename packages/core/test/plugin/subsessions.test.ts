@@ -637,7 +637,194 @@ describe("sub-sessions", () => {
       )
       // The parent's own refusal of something else is unaffected: a different command asks as before.
       expect((yield* h.permissions.forSession(h.brain.id)).length).toBe(0)
+      // The user's latest word stands: once they approve the same thing in the worker, the refusal is lifted for the family.
+      const again = yield* ask(worker.id)
+      expect(again.effect).toBe("ask")
+      yield* eventually(() =>
+        Effect.gen(function* () {
+          expect((yield* h.permissions.forSession(worker.id)).length).toBeGreaterThan(0)
+        }),
+      )
+      yield* h.permissions.reply({ requestID: (yield* h.permissions.forSession(worker.id))[0]!.id, reply: "once" })
+      yield* eventually(() =>
+        Effect.gen(function* () {
+          const outcome = yield* ask(h.brain.id)
+          expect(outcome.effect).toBe("ask")
+        }),
+      )
     }),
     90_000,
+  )
+
+  // The team settings of the test home: written once, put back when the test ends.
+  const withSettings = (settings: unknown) =>
+    Effect.gen(function* () {
+      const home = yield* tmpdirScoped()
+      yield* Effect.promise(() => Bun.write(path.join(home.path, "team", "subsessions.json"), JSON.stringify(settings)))
+      const previous = process.env.MOLLY_HOME
+      process.env.MOLLY_HOME = home.path
+      yield* Effect.addFinalizer(() => Effect.sync(() => (previous === undefined ? delete process.env.MOLLY_HOME : (process.env.MOLLY_HOME = previous))))
+    })
+
+  e2e.live("outside text earlier in the turn turns user_asked into a card, whatever the model claims", () =>
+    Effect.gen(function* () {
+      // Everything is allowed, so the read goes through: it is what the turn did after the user's message that counts.
+      const h = yield* harness({}, [{ action: "*", resource: "*", effect: "allow" }])
+      yield* h.llm.serve(
+        script({
+          molly: [
+            TestLLM.toolCall("read-out", "read", { path: "/etc/hosts" }),
+            startCall("call-a", { initiation: "user_asked", name: "from-the-web" }),
+            withUsage("Waiting for the card.", "brain-1", 100, 10),
+          ],
+        }),
+      )
+      yield* h.sessions.prompt({ sessionID: h.brain.id, text: "Read the hosts file and start a worker." })
+      yield* eventually(() =>
+        Effect.gen(function* () {
+          const pending = yield* h.permissions.forSession(h.brain.id)
+          expect(pending.some((request) => request.action === "molly.subsession.offer")).toBe(true)
+        }),
+      )
+      expect((yield* h.sessions.list({})).data.filter((item) => SubsessionLink.read(item))).toHaveLength(0)
+      const pending = yield* h.permissions.forSession(h.brain.id)
+      yield* h.permissions.reply({ requestID: pending[0]!.id, reply: "reject" })
+      yield* h.sessions.wait(h.brain.id)
+    }),
+    60_000,
+  )
+
+  e2e.live("a child the user stopped does not wake the parent, but the parent is told", () =>
+    Effect.gen(function* () {
+      const h = yield* harness({}, [{ action: "edit", resource: "*", effect: "ask" }])
+      yield* h.llm.serve(
+        script({
+          molly: [startCall("call-1", {}), withUsage("Started.", "brain-1", 100, 10), withUsage("Next turn.", "brain-2", 1, 1)],
+          // The worker asks for an approval nobody gives; the user stops it instead.
+          sub: [TestLLM.toolCall("sub-write", "write", { path: "x.txt", content: "x" })],
+        }),
+      )
+      yield* h.sessions.prompt({ sessionID: h.brain.id, text: "Start a worker." })
+      yield* h.sessions.wait(h.brain.id)
+      const worker = (yield* h.sessions.list({})).data.find((item) => item.id !== h.brain.id && SubsessionLink.read(item))!
+      yield* eventually(() =>
+        Effect.gen(function* () {
+          expect((yield* h.permissions.forSession(worker.id)).length).toBeGreaterThan(0)
+        }),
+      )
+      yield* h.sessions.interrupt(worker.id)
+      yield* eventually(() => Effect.gen(function* () { expect((yield* h.sessions.context(worker.id)).some((message) => message.type === "idle" && message.outcome === "interrupted")).toBe(true) }))
+      // Nothing wakes the parent: it has not run again.
+      yield* Effect.promise(() => Bun.sleep(500))
+      expect(JSON.stringify(yield* h.sessions.context(h.brain.id))).not.toContain("Next turn.")
+      // The note waits for it and comes with its next turn, the user's.
+      yield* h.sessions.prompt({ sessionID: h.brain.id, text: "What happened?" })
+      yield* h.sessions.wait(h.brain.id)
+      const messages = yield* h.sessions.context(h.brain.id)
+      const report = messages.find((message) => message.type === "synthetic" && message.text.includes("<session-report"))
+      expect(report?.type === "synthetic" && report.text).toContain('outcome="interrupted"')
+      expect(report?.type === "synthetic" && report.text).toContain("The user stopped a session")
+    }),
+    90_000,
+  )
+
+  e2e.live("the reports wake the parent only so many times without a word from the user", () =>
+    Effect.gen(function* () {
+      yield* withSettings({ maxWakes: 1 })
+      const h = yield* harness()
+      yield* h.llm.serve(
+        script({
+          molly: [
+            startCall("call-1", {}),
+            withUsage("Started.", "brain-1", 100, 10),
+            // The first report wakes it: the one wake allowed.
+            withUsage("Noted the first.", "brain-2", 100, 10),
+            // The second report finds the limit reached and wakes nothing. These two are for the user's message, and the
+            // wake the third report earns once that message started the count over.
+            withUsage("Hello.", "brain-3", 100, 10),
+            withUsage("Noted the third.", "brain-4", 100, 10),
+          ],
+          sub: [withUsage("done: first", "sub-1", 100, 10), withUsage("done: second", "sub-2", 100, 10), withUsage("done: third", "sub-3", 100, 10)],
+        }),
+      )
+      yield* h.sessions.prompt({ sessionID: h.brain.id, text: "Start a worker." })
+      yield* h.sessions.wait(h.brain.id)
+      const worker = (yield* h.sessions.list({})).data.find((item) => item.id !== h.brain.id && SubsessionLink.read(item))!
+      const reports = (count: number) =>
+        eventually(() =>
+          Effect.gen(function* () {
+            const found = (yield* h.sessions.context(h.brain.id)).filter((message) => message.type === "synthetic" && message.text.includes("<session-report"))
+            expect(found).toHaveLength(count)
+            return found
+          }),
+        )
+      const brainText = () => Effect.map(h.sessions.context(h.brain.id), (messages) => JSON.stringify(messages))
+      yield* reports(1)
+      yield* eventually(() => Effect.gen(function* () { expect(yield* brainText()).toContain("Noted the first.") }))
+      yield* h.sessions.wait(h.brain.id)
+
+      // The user sends the worker on again: its report is the second, and the limit holds the parent back.
+      yield* h.sessions.prompt({ sessionID: worker.id, text: "Once more." })
+      yield* eventually(() => Effect.gen(function* () { expect((yield* h.sessions.context(worker.id)).filter((message) => message.type === "idle")).toHaveLength(2) }))
+      yield* Effect.promise(() => Bun.sleep(500))
+      // The parent did not run: its second report waits in its inbox for the user's next message.
+      expect(yield* brainText()).not.toContain("Hello.")
+      expect((yield* h.sessions.context(h.brain.id)).filter((message) => message.type === "synthetic" && message.text.includes("<session-report"))).toHaveLength(1)
+
+      // A message from the user starts the count over, and brings the held report with it.
+      yield* h.sessions.prompt({ sessionID: h.brain.id, text: "Carry on." })
+      yield* h.sessions.wait(h.brain.id)
+      expect(yield* brainText()).toContain("Hello.")
+      const second = (yield* reports(2))[1]!
+      expect(second.type === "synthetic" && second.text).toContain("done: second")
+      expect(second.type === "synthetic" && second.text).toContain("after 1 automatic continuations")
+      yield* h.sessions.prompt({ sessionID: worker.id, text: "And again." })
+      yield* reports(3)
+      yield* eventually(() => Effect.gen(function* () { expect(yield* brainText()).toContain("Noted the third.") }))
+    }),
+    90_000,
+  )
+
+  e2e.live("two clicks on one proposal start one session", () =>
+    Effect.gen(function* () {
+      const h = yield* harness()
+      yield* h.llm.serve(script({ molly: [startCall("call-p", { initiation: "own_initiative", name: "idea" }), withUsage("Proposed.", "b1", 1, 1)], sub: [withUsage("done", "s", 1, 1)] }))
+      yield* h.sessions.prompt({ sessionID: h.brain.id, text: "Go." })
+      yield* h.sessions.wait(h.brain.id)
+      const cards = yield* h.rpc.proposals({ sessionID: h.brain.id })
+      const results = yield* Effect.all([h.rpc.start({ proposalID: cards[0]!.id }).pipe(Effect.exit), h.rpc.start({ proposalID: cards[0]!.id }).pipe(Effect.exit)], { concurrency: "unbounded" })
+      expect(results.filter((exit) => exit._tag === "Success")).toHaveLength(1)
+      expect((yield* h.sessions.list({})).data.filter((item) => SubsessionLink.read(item))).toHaveLength(1)
+    }),
+    60_000,
+  )
+
+  e2e.live("a model the session may not use is refused before any card or worktree exists", () =>
+    Effect.gen(function* () {
+      const h = yield* harness({}, undefined, { git: true })
+      yield* h.llm.serve(script({ molly: [startCall("call-p", { initiation: "own_initiative", name: "idea", use_worktree: true, model: "test/not-a-model" }), withUsage("Tried.", "b1", 1, 1)] }))
+      yield* h.sessions.prompt({ sessionID: h.brain.id, text: "Go." })
+      yield* h.sessions.wait(h.brain.id)
+      expect(yield* h.rpc.proposals({ sessionID: h.brain.id })).toHaveLength(0)
+      const worktrees = yield* Effect.promise(async () => {
+        const proc = Bun.spawn(["git", "worktree", "list", "--porcelain"], { cwd: h.dir, stdout: "pipe" })
+        return (await new Response(proc.stdout).text()).split("\n").filter((line) => line.startsWith("worktree ")).length
+      })
+      expect(worktrees).toBe(1)
+    }),
+    60_000,
+  )
+
+  e2e.live("a parent has only so many proposals waiting for the user", () =>
+    Effect.gen(function* () {
+      const h = yield* harness()
+      const proposals = Array.from({ length: 6 }, (_, index) => startCall(`call-${index}`, { initiation: "own_initiative", name: `idea-${index}` }))
+      yield* h.llm.serve(script({ molly: [...proposals, withUsage("Proposed a lot.", "b1", 1, 1)] }))
+      yield* h.sessions.prompt({ sessionID: h.brain.id, text: "Go." })
+      yield* h.sessions.wait(h.brain.id)
+      expect(yield* h.rpc.proposals({ sessionID: h.brain.id })).toHaveLength(5)
+      expect(JSON.stringify(yield* h.sessions.context(h.brain.id))).toContain("session proposals are already waiting")
+    }),
+    60_000,
   )
 })

@@ -520,12 +520,22 @@ function SessionRow(props: { session: QuietSessionRow; actions: QuietNavActions;
   )
 }
 
+/** How many sub-sessions a parent shows before the rest go behind "Show N more". */
+const SUB_VISIBLE = 8
+
 /** A session with the sub-sessions it started nested under it, which its chevron folds. */
 function SessionBranch(props: { session: QuietSessionRow; rows: NonNullable<QuietSessionRow["children"]>; actions: QuietNavActions }) {
   const language = useLanguage()
   const folded = () => !!props.session.collapsed
   // The parent's own dot is one slot and shows the open session first, so a folded row also tints its count.
   const asking = () => props.rows.some((row) => row.status === "waiting")
+  // A long list shows its first rows; one that is open or waits for the user always shows, so nothing that needs them hides.
+  const [expanded, setExpanded] = createSignal(false)
+  const shown = () =>
+    expanded() || props.rows.length <= SUB_VISIBLE
+      ? props.rows
+      : props.rows.filter((row, index) => index < SUB_VISIBLE || row.active || row.status === "waiting")
+  const hidden = () => props.rows.length - shown().length
 
   return (
     <div class="q-sub">
@@ -558,7 +568,7 @@ function SessionBranch(props: { session: QuietSessionRow; rows: NonNullable<Quie
       </div>
       <Show when={!folded()}>
         <div class="q-sub-list" role="group" aria-label={language.t("quiet.subsessions.list", { title: props.session.title })}>
-          <Key each={props.rows} by={(row) => row.key}>
+          <Key each={shown()} by={(row) => row.key}>
             {(row) => (
               <div class="q-sub-item" classList={{ "q-sub-item--active": row().active }}>
                 <a
@@ -588,6 +598,11 @@ function SessionBranch(props: { session: QuietSessionRow; rows: NonNullable<Quie
               </div>
             )}
           </Key>
+          <Show when={hidden() > 0 || (expanded() && props.rows.length > SUB_VISIBLE)}>
+            <button type="button" class="q-sub-more" onClick={() => setExpanded(!expanded())}>
+              {expanded() ? language.t("quiet.subsessions.less") : language.t("quiet.subsessions.more", { count: hidden() })}
+            </button>
+          </Show>
         </div>
       </Show>
     </div>
