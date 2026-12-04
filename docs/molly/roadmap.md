@@ -1,6 +1,6 @@
 # Molly roadmap
 
-What is done, what is in progress, and what is left, in priority order. Updated 2026-12-04. PR numbers are in
+What is done, what is in progress, and what is left, in priority order. Updated 2026-12-05. PR numbers are in
 `mollykitten/molly`; every PR listed as done is merged into `molly-base`.
 
 Update this file when a PR lands or a priority changes. A session that picks up an item links its PR here.
@@ -51,17 +51,31 @@ Update this file when a PR lands or a priority changes. A session that picks up 
 ### Release
 
 - CI/CD for a signed and notarized DMG (#26). See `release.md`. Not signed yet: the Apple secrets are pending.
-- Unsigned 0.2.0 built and checked.
+- Unsigned 0.2.0 and 0.3.0 built and checked.
 
 ## In progress
 
-- 0.3.0 build and check of everything above, including Design.
+- Nothing. The 0.3.0 build passed its check (11 pass, 0 fail, 1 not observable: the system notification; report in
+  `~/dev/molly-smoke/0.3.0/REPORT.md`). Unsigned DMG in `~/dev/molly-dist/0.3.0-dmg/`.
 
 ## Left
 
 ### P0: daily driver
 
-1. Check the 0.3.0 build.
+1. **Permission modes exactly as in Claude Code** (user's decision, 2026-12-05). Four modes, picked per session in the
+   composer like in Claude Code, with the default set in Settings → Safety:
+   - **Manual** (default): asks according to the rules, as `ask` does today.
+   - **Accept edits**: file edits inside the session's folders go through without asking; everything else as Manual.
+   - **Auto**: a reviewer model answers what would otherwise ask the user, judged against what the user asked for in the
+     conversation. Routine work in scope goes through; risky or out-of-scope actions (sending data to an unknown host,
+     force push, publishing, dotfiles, a likely prompt injection) are refused with a reason; when unsure, it asks. Every
+     decision is logged and shown in the chat.
+   - **Bypass permissions**: no prompts at all.
+
+   This replaces the Off / Ask / On selector on Settings → Safety. The sandbox stays built in under every mode, and the
+   hard boundaries hold in every mode, Bypass included (`~/.ssh` and other never-readable paths, `$MOLLY_HOME`, the
+   server port and route allowlist of #40). Roles with nobody to answer keep "deny instead of ask" internally. Security
+   area: full review, as for #40.
 2. Sub-sessions inherit the parent's environment. Today a child gets a worktree of the main folder only, not of the extra folders.
 3. A week of real use next to Claude Desktop, then fix what gets in the way. Owner: the user.
 
