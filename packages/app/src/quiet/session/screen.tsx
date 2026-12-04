@@ -152,6 +152,7 @@ export function QuietSessionPanel(props: {
       sessionID={sessionID() ?? ""}
       git={git}
       branch={branch}
+      place={() => worktree()?.name}
       mergeRequest={mergeAsk}
       openExternal={(url) => platform.openExternal(url)}
     />

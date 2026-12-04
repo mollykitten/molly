@@ -41,6 +41,8 @@ export function GitHeader(props: {
   git: GitState
   /** The branch checked out in the session's folder, once known. */
   branch: () => string | undefined
+  /** The worktree the session runs in, when it runs in one. */
+  place: () => string | undefined
   /** Raised by the next-step box's Merge button: opens the popover on the confirmation. */
   mergeRequest: () => number
   openExternal: (url: string) => void
@@ -173,12 +175,25 @@ export function GitHeader(props: {
           aria-label={pr() ? t("quiet.git.chip", { number: pr()!.number, state: t(`quiet.git.state.${pr()!.state}`) }) : t("quiet.git.branch", { name: props.branch() ?? "" })}
           onClick={toggle}
         >
-          <Show when={!pr()}>
+          <Show when={props.branch()}>
             <BranchIcon size={12} />
-            <span class="q-mono q-ellipsis">{props.branch()}</span>
+            <span
+              class="q-mono q-ellipsis q-git-branch"
+              data-quiet={props.place() ? "headerPlace" : undefined}
+              title={props.place() ? t("quiet.session.worktree", { name: props.place()! }) : undefined}
+            >
+              {props.branch()}
+            </span>
           </Show>
           <Show when={pr()}>
-            {(current) => <ChipBody pr={current()} t={t} />}
+            {(current) => (
+              <>
+                <Show when={props.branch()}>
+                  <span class="q-git-sep" aria-hidden="true" />
+                </Show>
+                <ChipBody pr={current()} t={t} />
+              </>
+            )}
           </Show>
         </button>
         <Show when={open()}>
