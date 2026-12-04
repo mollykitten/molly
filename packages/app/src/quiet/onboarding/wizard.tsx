@@ -54,7 +54,8 @@ export function QuietOnboarding(props: WizardProps) {
     if (event.key !== "Tab" || event.defaultPrevented) return
 
     const list = controls()
-    const target = trapTarget(list.length, list.indexOf(document.activeElement as HTMLElement), event.shiftKey)
+    const active = list.findIndex((element) => element === document.activeElement)
+    const target = trapTarget(list.length, active, event.shiftKey)
 
     if (target === undefined) return
 
@@ -106,7 +107,7 @@ export function QuietOnboarding(props: WizardProps) {
                     <button
                       type="button"
                       class="qob-dot"
-                      data-step={item}
+                      data-dot={item}
                       data-state={dotState(props.state, item)}
                       disabled={dotState(props.state, item) === "ahead"}
                       aria-current={item === step() ? "step" : undefined}
