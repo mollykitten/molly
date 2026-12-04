@@ -81,14 +81,17 @@ export function GitHeader(props: {
 
     place()
     document.addEventListener("pointerdown", away)
+    // On the document, not the popover: what had focus (the Link button) may be gone by the time Escape is pressed.
+    document.addEventListener("keydown", keydown, true)
     window.addEventListener("resize", place)
     onCleanup(() => {
       document.removeEventListener("pointerdown", away)
+      document.removeEventListener("keydown", keydown, true)
       window.removeEventListener("resize", place)
     })
   })
 
-  const keydown = (event: KeyboardEvent) => {
+  function keydown(event: KeyboardEvent) {
     if (event.key !== "Escape" || !open()) return
     event.preventDefault()
     event.stopPropagation()
@@ -158,7 +161,7 @@ export function GitHeader(props: {
 
   return (
     <Show when={props.branch() || pr()}>
-      <span class="q-git" ref={root} data-quiet="git" onKeyDown={keydown}>
+      <span class="q-git" ref={root} data-quiet="git">
         <button
           ref={trigger}
           type="button"
@@ -188,7 +191,6 @@ export function GitHeader(props: {
               aria-label={t("quiet.git.popover")}
               data-quiet="gitPopover"
               style={{ left: `${rect().left}px`, top: `${rect().top}px` }}
-              onKeyDown={keydown}
             >
               <Show
                 when={pr()}
