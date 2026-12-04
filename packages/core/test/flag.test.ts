@@ -45,7 +45,8 @@ describe("Flag.resolve", () => {
     ["unknown", false],
   ] as const)("applies %s build defaults", (channel, enabled) => {
     expect(Flag.resolve({ entries: [], channel })).toEqual(
-      every({ enabled, source: "default" }, { enabled, source: "default" }),
+      // molly: `opencode_api` is off in every build; see the test below.
+      every({ enabled, source: "default" }),
     )
   })
 
@@ -64,14 +65,19 @@ describe("Flag.resolve", () => {
     })
   })
 
-  test("opencode_api defaults to on in local and dev builds and stays unavailable in releases", () => {
-    const resolve = (channel: string, overrides?: string, experimental?: { opencode_api?: boolean }) =>
+  // molly: Code Mode's `opencode://` fetch calls the API in-process with the server's own credential, so it is the
+  // one door the launch secret and the sandbox's port rule cannot close. Only the server's own environment opens it.
+  test("opencode_api is off unless OPENCODE_FLAGS of the server names it: not by default, config, or all", () => {
+    const resolve = (channel: string, overrides?: string, experimental?: { opencode_api?: boolean; all_flags?: boolean }) =>
       Flag.resolve({ entries: experimental ? [document(experimental)] : [], channel, overrides }).opencode_api
-    expect(resolve("local")).toEqual({ enabled: true, source: "default" })
-    expect(resolve("dev")).toEqual({ enabled: true, source: "default" })
-    expect(resolve("dev", "all")).toEqual({ enabled: true, source: "env" })
+    expect(resolve("local")).toEqual({ enabled: false, source: "default" })
+    expect(resolve("dev")).toEqual({ enabled: false, source: "default" })
+    expect(resolve("dev", "all")).toEqual({ enabled: false, source: "default" })
+    expect(resolve("dev", undefined, { opencode_api: true })).toEqual({ enabled: false, source: "default" })
+    expect(resolve("dev", undefined, { all_flags: true })).toEqual({ enabled: false, source: "default" })
+    expect(resolve("dev", "opencode_api")).toEqual({ enabled: true, source: "env" })
+    expect(resolve("local", "opencode_api,-full_codemode")).toEqual({ enabled: true, source: "env" })
     expect(resolve("dev", "-opencode_api")).toEqual({ enabled: false, source: "env" })
-    expect(resolve("dev", undefined, { opencode_api: false })).toEqual({ enabled: false, source: "config" })
     for (const channel of ["beta", "latest", "my-branch", "unknown"])
       expect([resolve(channel), resolve(channel, "opencode_api"), resolve(channel, undefined, { opencode_api: true })]).toEqual([
         { enabled: false, source: "default" },
@@ -170,7 +176,7 @@ describe("Flag.resolve", () => {
 
   test("experimental.all_flags: false is not a kill switch, and all_flags in OPENCODE_FLAGS does nothing", () => {
     expect(Flag.resolve({ entries: [document({ all_flags: false })], channel: "dev" })).toEqual(
-      every({ enabled: true, source: "default" }, { enabled: true, source: "default" }),
+      every({ enabled: true, source: "default" }),
     )
     expect(Flag.resolve({ entries: [], channel: "latest", overrides: "all_flags" })).toEqual(
       Flag.resolve({ entries: [], channel: "latest" }),

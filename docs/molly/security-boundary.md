@@ -1,0 +1,76 @@
+# The API boundary
+
+molly's server has an HTTP API, and some of its endpoints are trust gates that only the user may open: `/link trust`, `/profiles trust` (the 16-hex approval), the approval of a project's MCP servers, the settings RPC `molly.settings`, the slash-command API, and `PUT /api/experimental/mcp/:server`, which starts any MCP server. An agent that could call the API could approve its own requests. This page says what stops it, and what does not.
+
+The boundary used to be regexes over shell commands (`reachesCommandApi` in `links.ts`). A review showed that text checks are bypassable (`molly.ext''ensions`, a variable, a script file), so they are no longer the boundary. They stay as a second line that tells the agent why a request was refused.
+
+## Threat model
+
+**The attacker** is an agent, or anything an agent steers: its shell commands, its file tools, Code Mode scripts, MCP servers it configured or started, and all their children. It runs as the user's uid and can run arbitrary code. It may be a prompt-injected agent that is trying to approve its own trust request.
+
+**What it must not do**: call the server's API, by `curl`, by `opencode api`, by a socket in a script, or by any other way.
+
+**Not the attacker**: the user in their own terminal; the desktop app; plugins loaded into the server (they run in its process and are trusted); a process the user starts outside molly.
+
+Same uid means a file mode cannot separate the agent from the user. Only a Seatbelt profile can, so the boundary has two layers, and each holds without the other for a process that is under the profile.
+
+## Layer 1: a secret the agent cannot read
+
+- The server's Basic password is the launch secret. A managed service (`serve --service`) creates a new one at **every launch** and never saves it (`packages/cli/src/server-process.ts`). A password saved by an earlier build in the service config is ignored (a warning is logged), and nothing writes one any more.
+- It lives in the server's memory and in the registration file `service*.json` in the state directory, created with mode `0600`. The desktop app, `opencode api` and the probe read it from there. `opencode service get password` prints the running service's secret from that file and fails when no service runs.
+- It is **not** in any environment. The server deletes `OPENCODE_PASSWORD` and `OPENCODE_SERVER_PASSWORD` from its own `process.env` in every mode, so what it spawns cannot inherit them. On top of that, `scrubBoundaryEnv` removes `OPENCODE_PASSWORD`, `OPENCODE_SERVER_PASSWORD` and `OPENCODE_SERVER_USERNAME` explicitly at each place that builds an environment for an agent-facing process: the shell tool (before and after the `shell.create.before` hooks, `packages/core/src/shell.ts`), terminals (`packages/core/src/pty.ts`, the request's `env` included) and MCP stdio servers (`packages/core/src/mcp/stdio.ts`, which also removes them from the merge the spawner makes). Each path has a test that runs a real child process with the secret in the server's environment.
+- The comparison is constant-time: sha256 digests of the username and the password go through `timingSafeEqual`, and both are always compared (`packages/server/src/auth.ts`).
+- The sandbox hides the registration file and the whole state directory from commands (`harnessPaths` in `packages/plugins/molly-sandbox/src/boundary.ts`, which follows `XDG_*` and `OPENCODE_DIR_NAME`). The file tools (`read`, `grep`, `glob`) run in the server's process, outside any profile; the permission rule `credential-file` denies them the same paths, and it is a `deny`, not an `ask`.
+- Health and info are **not** exempt: the probe sends the secret from the registration file, and `GET /api/info` without credentials already answers 401.
+
+**What a new secret per launch costs.** A restart revokes every pairing session and browser cookie, because their signing key derives from the password (`auth.ts`). `opencode service set password` no longer pins a password for the service. Clients that hold the old secret reconnect through the registration file, as the desktop already does after a service replacement.
+
+## Layer 2: no route to the port
+
+Layer 1 does not help a process that can read the secret, or one that finds it some other way. So the profile also closes the port.
+
+- Every shell command under the sandbox gets `(deny network-outbound (remote tcp "*:PORT"))` for each server port, **whatever the `network` setting says**. `*:` matches any host, so `127.0.0.1`, `localhost`, `::1`, `0.0.0.0` and the machine's LAN address are all covered; an isolated desktop service binds `0.0.0.0`, which a `localhost:` rule would not stop. Verified on macOS (the integration tests start a live "API" and a live neighbour).
+- The ports come from three places, each time a profile is generated: the port the running server published after it bound (`server-process.ts` writes a `Symbol.for("molly.boundary.serverPorts")` set on `globalThis`, because the CLI does not import the plugin package), every `service*.json` in the state directories of this user (another channel's service answers to the same trust gates), and the default ports `0xC0DE`, `0xC0DF` and `0x0C0C`.
+- **Other loopback ports are untouched.** A dev server of the project on another port is reachable from the sandbox (tested with a live neighbour). The rule costs one thing: an outbound connection to a *remote* host on one of those ports is refused too.
+- **MCP servers** are not shell commands and used to run with no profile at all. On macOS they now start through `/usr/bin/sandbox-exec -p <profile>` with a minimal profile: everything allowed, except reading the harness's own state and connecting to the server's port. The user's `denyRead` list is not applied, because an MCP server may need its own tokens. `MOLLY_MCP_SANDBOX=0` in the **server's** environment turns the wrapper off for a server that cannot run under `sandbox-exec`; the credential stays out of its environment either way.
+- A Unix socket is not involved: the server listens on TCP only.
+
+## Code Mode: `opencode://` is off
+
+Code Mode's `fetch("opencode:///api/...")` does not go over the network. It calls the router in the server's process and adds the server's own credential there. Neither layer can close that door, so the `opencode_api` flag is **off in every build** now (`packages/core/src/flag/resolve.ts`). Only `OPENCODE_FLAGS=opencode_api` in the server's own environment turns it on: not config (a project can carry it), not `all`, not `all_flags`, not the local and dev default. Code Mode can still run shell commands, and those go through the sandbox like any other.
+
+## What is closed, what is not
+
+| Path of an agent | Closed by | State |
+| --- | --- | --- |
+| Shell command under the sandbox, `curl` / `opencode api` / a script socket | port rule, unreadable secret, clean env | closed |
+| `opencode api …` from the sandbox | `service*.json` unreadable, port refused | closed (fails with a refused connection) |
+| File tools reading the registration or the config | `credential-file` deny | closed |
+| MCP servers (stdio) on macOS | `sandbox-exec` profile, clean env | closed |
+| Code Mode `opencode://` fetch | flag off by default | closed unless the user turns the flag on |
+| Env of shell, terminal, MCP, and every other child of the server | the server deletes the variables; explicit scrub at the three agent-facing paths | closed |
+| Shell command with `mode: "off"` in `$MOLLY_HOME/sandbox/config.json` | nothing at the profile level | **open**: the user chose to run unsandboxed |
+| One approved `sandbox_escape` command | nothing, for that command | **open** for one command, and the secret it reads is valid until the service restarts |
+| Anything on a platform other than macOS | nothing: the sandbox has no backend, shell commands are refused, MCP servers start unwrapped | **open** |
+| Formatter commands, a worktree's start command, command interpolation, git hooks, `rg`, auth commands | clean env only: they run project code without a profile | **open**: they can read the registration file and connect |
+| Remote tunnel (`service set remote`) | the secret only (a tunnel client connects from outside the machine, so no port rule applies) | layer 1 only |
+| The server's own initial environment block | `delete process.env` clears the live environment; the block the OS keeps at exec time (`sysctl KERN_PROCARGS2`) is not touched | **not verified**: the standalone mode (`--stdio`, used by the TUI) passes the lease credential in the environment on purpose, and `docs/molly/sandbox.md` already warns that a sandboxed command can read another process's environment. A managed service started by the desktop gets no password in its environment |
+| A shell in the user's own terminal | by design: it is the user | open, and its environment is clean |
+| MCP servers with `type: remote` | nothing needed: they run elsewhere | n/a |
+
+## The regexes
+
+`reachesCommandApi` (`links.ts`) still refuses shell requests that name the slash-command endpoint, and PR #36 adds `reachesRpc` for `molly.extensions`. They stay as a second line, to tell the agent why it was refused. Their comments say that they are not the boundary. Do not extend them to cover a bypass: close the bypass in the layers above.
+
+## Where the code is
+
+| What | Where |
+| --- | --- |
+| Launch secret, env deletion | `packages/cli/src/server-process.ts` |
+| Constant-time comparison | `packages/server/src/auth.ts` |
+| Env scrub, port rule, MCP profile, harness paths | `packages/plugins/molly-sandbox/src/boundary.ts`, `profile.ts` |
+| Shell, terminal, MCP spawn sites | `packages/core/src/shell.ts`, `pty.ts`, `mcp/stdio.ts` |
+| `opencode_api` flag | `packages/core/src/flag/resolve.ts` |
+| Tests | `packages/plugins/molly-sandbox/test/boundary.test.ts`, `sandbox.integration.test.ts`; `packages/core/test/api-boundary.test.ts`, `mcp/api-boundary.test.ts`, `flag.test.ts`; `packages/cli/test/service.test.ts`; `packages/server/test/auth.test.ts` |
+
+A new place that spawns a process an agent can steer must clear the credential from its environment and, on macOS, start under `wrapCommand`. A new terminal opened by the desktop app for the user (PR #38) goes through `Pty` in core and gets the scrub; if it spawns a pty by itself in the desktop's main process, it has to scrub the same names.

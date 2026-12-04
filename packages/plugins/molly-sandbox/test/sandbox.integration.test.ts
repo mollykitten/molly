@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import os from "node:os"
 import path from "node:path"
 import { merge } from "../src/config.js"
+import { boundaryProfile, harnessPaths, serverPorts, wrapCommand } from "../src/boundary.js"
 import { createEngine, type ShellInvocation } from "../src/engine.js"
 
 const darwin = process.platform === "darwin"
@@ -18,6 +19,8 @@ const run = darwin ? describe : describe.skip
 let home: string
 let root: string
 let server: { port: number; stop: () => void }
+// Stands in for molly's own API: its port is in a registration file, so the sandbox must keep commands away from it.
+let api: { port: number; stop: () => void }
 
 beforeAll(async () => {
   home = realpathSync(mkdtempSync(path.join(os.homedir(), ".molly-sandbox-test-")))
@@ -35,10 +38,22 @@ beforeAll(async () => {
   )
   const first = await child.stdout.getReader().read()
   server = { port: Number(new TextDecoder().decode(first.value).trim()), stop: () => child.kill() }
+  const apiChild = Bun.spawn(
+    ["bun", "-e", `const s = Bun.serve({ port: 0, hostname: "0.0.0.0", fetch: () => new Response("api") }); console.log(s.port)`],
+    { stdout: "pipe", stderr: "ignore" },
+  )
+  const apiFirst = await apiChild.stdout.getReader().read()
+  api = { port: Number(new TextDecoder().decode(apiFirst.value).trim()), stop: () => apiChild.kill() }
+  mkdirSync(path.join(home, ".local", "state", "opencode"), { recursive: true })
+  writeFileSync(
+    path.join(home, ".local", "state", "opencode", "service-local.json"),
+    JSON.stringify({ id: "x", version: "0", url: `http://127.0.0.1:${api.port}`, pid: 1, password: "launch-secret" }),
+  )
 })
 
 afterAll(() => {
   server?.stop()
+  api?.stop()
   // The directory was created by this test run under a unique name; remove exactly it.
   if (home?.includes(".molly-sandbox-test-")) rmSync(home, { recursive: true, force: true })
 })
@@ -511,5 +526,90 @@ run("sandbox on macOS", () => {
     const text = (event.result.content as Array<{ text: string }>).map((item) => item.text).join("\n")
     expect(text.toLowerCase()).toContain("operation not permitted")
     expect(text).toContain("[molly-sandbox] The command was blocked by the sandbox")
+  })
+
+  // The API boundary (docs/molly/security-boundary.md): the server's port is closed to every command, and the secret it
+  // wrote is unreadable, while the project's own dev server on another loopback port keeps working.
+  describe("API boundary", () => {
+    const apiUrl = () => `http://127.0.0.1:${api.port}/`
+    const devUrl = () => `http://127.0.0.1:${server.port}/`
+
+    test("the registered port is refused, with the network on", () => {
+      const sandboxed = engineFor({ mode: "on", network: true })
+      for (const url of [apiUrl(), `http://localhost:${api.port}/`, `http://0.0.0.0:${api.port}/`]) {
+        const result = exec(sandboxed, `curl -sS -m 5 ${url}`)
+        expect(result.code, url).not.toBe(0)
+        expect(result.out).not.toContain("api")
+      }
+    })
+
+    test("the same request works without the sandbox, so the port rule is what stopped it", () => {
+      const result = exec(engineFor({ mode: "off" }), `curl -sS -m 5 ${apiUrl()}`)
+      expect(result.code).toBe(0)
+      expect(result.out).toBe("api")
+    })
+
+    test("a dev server on another loopback port is still reachable", () => {
+      const result = exec(engineFor({ mode: "on", network: true }), `curl -sS -m 5 ${devUrl()}`)
+      expect(result.code).toBe(0)
+      expect(result.out).toBe("pong")
+    })
+
+    test("the registration file, and with it the secret, cannot be read", () => {
+      const registration = path.join(home, ".local", "state", "opencode", "service-local.json")
+      const result = exec(engineFor({ mode: "on" }), `cat ${registration}`)
+      expect(result.code).not.toBe(0)
+      expect(result.out).not.toContain("launch-secret")
+    })
+
+    test("the server credential is not in the command's environment", () => {
+      const result = exec(engineFor({ mode: "on" }), "env")
+      expect(result.out).not.toContain("secret-pw")
+      expect(result.out).not.toContain("OPENCODE_SERVER_PASSWORD")
+    })
+
+    test("the ports come from registration files and from what the server published", () => {
+      const env = { MOLLY_HOME: path.join(home, ".molly") }
+      expect(serverPorts({ env, home })).toContain(api.port)
+      const key = Symbol.for("molly.boundary.serverPorts")
+      ;(globalThis as Record<symbol, unknown>)[key] = new Set([54321])
+      try {
+        expect(serverPorts({ env, home })).toContain(54321)
+      } finally {
+        delete (globalThis as Record<symbol, unknown>)[key]
+      }
+    })
+
+    // MCP servers are not shell commands: the core starts them through `wrapCommand`.
+    test("a process wrapped for the boundary cannot reach the API or read the registration, and still reaches a dev server", () => {
+      const env = { MOLLY_HOME: path.join(home, ".molly") }
+      const input = {
+        denyRead: harnessPaths({ env, home, data: env.MOLLY_HOME }),
+        ports: serverPorts({ env, home }),
+      }
+      const registration = path.join(home, ".local", "state", "opencode", "service-local.json")
+      const spawn = (command: string, args: string[]) => {
+        const wrapped = wrapCommand(command, args, input)
+        expect(wrapped.wrapped).toBe(true)
+        return Bun.spawnSync([wrapped.command, ...wrapped.args], { env: { PATH: process.env.PATH } })
+      }
+      expect(spawn("curl", ["-sS", "-m", "5", apiUrl()]).exitCode).not.toBe(0)
+      const dev = spawn("curl", ["-sS", "-m", "5", devUrl()])
+      expect(dev.exitCode).toBe(0)
+      expect(dev.stdout.toString()).toBe("pong")
+      const read = spawn("cat", [registration])
+      expect(read.exitCode).not.toBe(0)
+      expect(read.stdout.toString()).not.toContain("launch-secret")
+      // The user's own credentials are not on this profile: an MCP server may need its tokens.
+      expect(spawn("cat", [path.join(home, ".config", "kitten", "token")]).stdout.toString()).toBe("FAKE-TOKEN")
+    })
+
+    test("the profile is plain SBPL a reader can audit", () => {
+      const profile = boundaryProfile({ denyRead: ["/nonexistent/harness"], ports: [49375, 49374, 49375] })
+      expect(profile).toContain("(allow default)")
+      expect(profile).toContain('(deny file-read* (subpath "/nonexistent/harness"))')
+      expect(profile.match(/\*:49375/g)?.length).toBe(1)
+      expect(profile).toContain('(deny network-outbound (remote tcp "*:49374"))')
+    })
   })
 })

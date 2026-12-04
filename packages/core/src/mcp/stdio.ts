@@ -4,6 +4,9 @@ import { deserializeMessage, serializeMessage, type JSONRPCMessage, type Transpo
 import { Cause, Duration, Effect, Fiber, Option, Queue, Result, Scope, Stream } from "effect"
 import { ChildProcess } from "effect/process"
 import type { ChildProcessHandle } from "effect/process/ChildProcessSpawner"
+import { boundaryUnset, harnessPaths, serverPorts, wrapCommand } from "@opencode/plugin-molly-sandbox/boundary"
+import { mollyHome } from "@opencode/plugin-molly-sandbox/paths"
+import os from "node:os"
 import { Environment } from "../environment/index.js"
 import { FileAccess } from "../file-access.js"
 
@@ -33,6 +36,23 @@ export interface Options {
    * environment. Host variables therefore never cross the seam into a remote workspace.
    */
   readonly environment: Record<string, string>
+}
+
+/**
+ * molly: how a local server's command starts. The server's API sits behind a secret the agent must not reach, and an MCP
+ * server is a process the agent can steer, so on macOS it runs under a profile that hides the harness's own state and
+ * closes the server's port (Layer 2 in docs/molly/security-boundary.md). Other network and files stay as they were.
+ * `MOLLY_MCP_SANDBOX=0` in the server's own environment turns the wrapper off for a server that cannot run under
+ * `sandbox-exec`; the credential is still kept out of its environment.
+ */
+export function launch(command: string, args: ReadonlyArray<string>, input: { readonly local: boolean }) {
+  if (!input.local || process.env.MOLLY_MCP_SANDBOX === "0") return { command, args }
+  const home = os.homedir()
+  const wrapped = wrapCommand(command, args, {
+    denyRead: harnessPaths({ env: process.env, home, data: mollyHome(process.env, home) }),
+    ports: serverPorts({ env: process.env, home }),
+  })
+  return { command: wrapped.command, args: wrapped.args }
 }
 
 /**
@@ -102,10 +122,12 @@ export const make = Effect.fnUntraced(function* (options: Options) {
       state.phase = "starting"
       startup = runPromise(
         Effect.gen(function* () {
+          const started = launch(options.command, options.args, { local: environment.local })
           const handle = yield* environment.spawner.spawn(
-            ChildProcess.make(options.command, [...options.args], {
+            ChildProcess.make(started.command, [...started.args], {
               cwd: options.cwd,
-              env: options.environment,
+              // molly: the credential of the server is removed from the merge, whatever the host environment holds.
+              env: { ...options.environment, ...boundaryUnset() } as Record<string, string>,
               extendEnv: true,
               stdin: { stream: Stream.encodeText(Stream.fromQueue(outgoing)), endOnDone: true },
               stdout: "pipe",

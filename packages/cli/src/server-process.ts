@@ -83,14 +83,19 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
         yield* RetainedImage.retain(global.cache, "service")
       const { start } = yield* Effect.promise(() => import("@opencode/server/process"))
       const environmentPassword = yield* Env.password
-      // Keep the lease credential out of the environment inherited by tools.
-      if (options.mode === "stdio") {
-        delete process.env.OPENCODE_PASSWORD
-        delete process.env.OPENCODE_SERVER_PASSWORD
-      }
+      // molly: the credential never stays in this process's environment, in any mode, so a shell, a terminal, an MCP
+      // server or a plugin subprocess that inherits it gets nothing. See docs/molly/security-boundary.md.
+      delete process.env.OPENCODE_PASSWORD
+      delete process.env.OPENCODE_SERVER_PASSWORD
+      // molly: a managed service creates a new secret on every launch and keeps it only in memory and in the
+      // registration file (mode 0600). A password saved by an earlier build is ignored, and nothing is saved here.
+      if (options.mode === "service" && config.password)
+        yield* Effect.logWarning(
+          "ignoring the saved service password: the service creates a new secret on every launch and publishes it in its registration file",
+        )
       const password =
         options.mode === "service"
-          ? config.password || randomBytes(32).toString("base64url")
+          ? randomBytes(32).toString("base64url")
           : environmentPassword
             ? Redacted.value(environmentPassword)
             : randomBytes(32).toString("base64url")
@@ -159,7 +164,6 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
           : {
               onListen: (address, shutdown) =>
                 Effect.gen(function* () {
-                  if (!config.password) yield* ServiceConfig.password(password)
                   return yield* ServiceRegistration.register({
                     address,
                     password,
@@ -198,6 +202,15 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
         }),
       )
       if (server === undefined) return
+      // molly: tell the sandbox which port to close to agent processes. The key is shared with
+      // packages/plugins/molly-sandbox/src/boundary.ts, which this package does not import.
+      if (NetAddress.isInetAddress(server.address)) {
+        const key = Symbol.for("molly.boundary.serverPorts")
+        const published = (globalThis as Record<symbol, unknown>)[key]
+        const ports = published instanceof Set ? published : new Set<number>()
+        ports.add(server.address.port)
+        ;(globalThis as Record<symbol, unknown>)[key] = ports
+      }
       if (registrationFile !== undefined && config.remote !== undefined && NetAddress.isInetAddress(server.address)) {
         const bound = NetAddress.formatIp(server.address.address)
         // A wildcard bind also listens on loopback, which is all the tunnel needs to reach.

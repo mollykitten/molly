@@ -66,6 +66,11 @@ export function resolve(input: {
     )?.info.experimental?.all_flags === true
   return Record.map(ConfigFlag.registry, (_, key): State => {
     if (ConfigFlag.localOnly.has(key) && !onByDefault(input.channel)) return { enabled: false, source: "default" }
+    // molly: `opencode://` fetch calls the API in-process, already signed in, so neither the launch secret nor the
+    // sandbox's port rule stands between a Code Mode script and the trust gates. Only the server's own environment
+    // (`OPENCODE_FLAGS=opencode_api`, which an agent cannot set) turns it on: not config, which a project can carry,
+    // not `all`, and not the local and dev default. See docs/molly/security-boundary.md.
+    if (key === "opencode_api") return { enabled: env.get(key) === true, source: env.has(key) ? "env" : "default" }
     const optInOnly = ConfigFlag.optInOnly.has(key)
     const override = env.get(key) ?? (all && !optInOnly ? true : undefined)
     const configured = experimental?.[key] ?? (allFlags && !optInOnly ? true : undefined)
