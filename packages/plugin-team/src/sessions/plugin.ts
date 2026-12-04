@@ -33,19 +33,27 @@ const failure = (message: string) => new Tool.Error({ message })
 
 // One process, one set of locks: the plugin has an instance per folder, and a start (in the parent's folder) and a report
 // (in the child's) meet at the same parent, so the locks cannot live inside an instance.
-const locks = new Map<string, Semaphore.Semaphore>()
+const locks = new Map<string, { readonly lock: Semaphore.Semaphore; users: number }>()
 /** Proposals whose start is under way, so a second click on the same card does not start a second session. */
 const claimed = new Set<string>()
+/** Proposals the user dropped while their start was under way: a start that fails must not bring them back. */
+const withdrawn = new Set<string>()
 
-/** One start or report at a time per parent. */
-const exclusive = <A, E, R>(parentID: string, effect: Effect.Effect<A, E, R>) => {
-  let lock = locks.get(parentID)
-  if (!lock) {
-    lock = Semaphore.makeUnsafe(1)
-    locks.set(parentID, lock)
-  }
-  return lock.withPermit(effect)
-}
+/** One start or report at a time per parent. A parent's lock is dropped when nobody holds or waits for it. */
+const exclusive = <A, E, R>(parentID: string, effect: Effect.Effect<A, E, R>) =>
+  Effect.suspend(() => {
+    const entry = locks.get(parentID) ?? { lock: Semaphore.makeUnsafe(1), users: 0 }
+    locks.set(parentID, entry)
+    entry.users++
+    return entry.lock.withPermit(effect).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          entry.users--
+          if (entry.users === 0 && locks.get(parentID) === entry) locks.delete(parentID)
+        }),
+      ),
+    )
+  })
 
 const StartInput = Schema.Struct({
   title: Schema.String.annotate({ description: "A short title for the session, shown in the sidebar." }),
@@ -294,8 +302,16 @@ export default Plugin.define({
                 ctx.session.remove({ sessionID }).pipe(Effect.ignore),
                 ctx.storage.remove(SubsessionLink.recordKey(parent.id, sessionID)).pipe(Effect.ignore),
                 ctx.storage.remove(SubsessionLink.parentKey(sessionID)).pipe(Effect.ignore),
+                // The worktree first, since a branch cannot go while a folder has it checked out; then the branch it made.
                 input.spec.worktree
-                  ? ctx.worktree.remove({ projectID: parent.projectID, directory, force: true } as never).pipe(Effect.ignore)
+                  ? ctx.worktree.remove({ projectID: parent.projectID, directory, force: true } as never).pipe(
+                      Effect.ignore,
+                      Effect.andThen(
+                        branch
+                          ? SubsessionWorktree.runGit(parent.location.directory, ["branch", "-D", branch]).pipe(Effect.ignore)
+                          : Effect.void,
+                      ),
+                    )
                   : Effect.void,
               ],
               { discard: true },
@@ -792,6 +808,8 @@ export default Plugin.define({
                 yield* ctx.storage.remove(SubsessionProposals.recordKey(record.id))
                 yield* ctx.storage.remove(SubsessionProposals.indexKey(record.parentID, record.id))
                 const restore = Effect.gen(function* () {
+                  // A card the user dropped meanwhile stays dropped.
+                  if (withdrawn.has(record.id)) return
                   yield* ctx.storage.set(SubsessionProposals.recordKey(record.id), record as never)
                   yield* ctx.storage.set(SubsessionProposals.indexKey(record.parentID, record.id), record.id)
                   yield* emit(record.parentID)
@@ -803,10 +821,18 @@ export default Plugin.define({
                 )
                 yield* emit(record.parentID)
                 return { sessionID: started.sessionID, name: started.name }
-              }).pipe(Effect.ensuring(Effect.sync(() => claimed.delete(input.proposalID))))
+              }).pipe(
+                Effect.ensuring(
+                  Effect.sync(() => {
+                    claimed.delete(input.proposalID)
+                    withdrawn.delete(input.proposalID)
+                  }),
+                ),
+              )
             }),
           dismiss: (input) =>
             Effect.gen(function* () {
+              if (claimed.has(input.proposalID)) withdrawn.add(input.proposalID)
               const record = SubsessionProposals.decode(yield* ctx.storage.get(SubsessionProposals.recordKey(input.proposalID)))
               yield* ctx.storage.remove(SubsessionProposals.recordKey(input.proposalID))
               if (record) {

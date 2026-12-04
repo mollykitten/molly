@@ -694,6 +694,46 @@ describe("sub-sessions", () => {
     60_000,
   )
 
+  e2e.live("outside text in an earlier turn still turns user_asked into a card on a bare ok", () =>
+    Effect.gen(function* () {
+      const h = yield* harness({}, [{ action: "*", resource: "*", effect: "allow" }])
+      yield* h.llm.serve(
+        script({
+          molly: [
+            // Turn one reads a file outside the project, written with `~` the way core resolves it.
+            TestLLM.toolCall("read-home", "read", { path: "~/.molly-no-such-file.md" }),
+            withUsage("Read it.", "brain-1", 100, 10),
+            // Turn two is the user's "ok", and the model starts a session on that word.
+            startCall("call-a", { initiation: "user_asked", name: "after-ok" }),
+            withUsage("Waiting for the card.", "brain-2", 100, 10),
+          ],
+        }),
+      )
+      yield* h.sessions.prompt({ sessionID: h.brain.id, text: "Look at my downloads." })
+      // Reading outside the project asks first; the user says yes, and that is the turn's outside text.
+      yield* eventually(() =>
+        Effect.gen(function* () {
+          const pending = yield* h.permissions.forSession(h.brain.id)
+          expect(pending.some((request) => request.action === "external_directory")).toBe(true)
+        }),
+      )
+      yield* h.permissions.reply({ requestID: (yield* h.permissions.forSession(h.brain.id))[0]!.id, reply: "once" })
+      yield* h.sessions.wait(h.brain.id)
+      yield* h.sessions.prompt({ sessionID: h.brain.id, text: "ok" })
+      yield* eventually(() =>
+        Effect.gen(function* () {
+          const pending = yield* h.permissions.forSession(h.brain.id)
+          expect(pending.some((request) => request.action === "molly.subsession.offer")).toBe(true)
+        }),
+      )
+      expect((yield* h.sessions.list({})).data.filter((item) => SubsessionLink.read(item))).toHaveLength(0)
+      const pending = yield* h.permissions.forSession(h.brain.id)
+      yield* h.permissions.reply({ requestID: pending[0]!.id, reply: "reject" })
+      yield* h.sessions.wait(h.brain.id)
+    }),
+    60_000,
+  )
+
   e2e.live("a child the user stopped does not wake the parent, but the parent is told", () =>
     Effect.gen(function* () {
       const h = yield* harness({}, [{ action: "edit", resource: "*", effect: "ask" }])

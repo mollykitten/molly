@@ -1,4 +1,7 @@
 import { describe, expect, test } from "bun:test"
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import os from "node:os"
+import path from "node:path"
 import { SubsessionNotes as Notes } from "./notes.js"
 import { SubsessionSafety as Safety, type Rule } from "./safety.js"
 
@@ -89,22 +92,115 @@ describe("who asked for a session", () => {
     }
   })
 
-  test("a file read outside the project, or a shell that uses the network, counts; local work does not", () => {
+  test("a file read outside the project counts, with ~ expanded as core does and symlinks followed", () => {
     expect(trust(turn(tool("read", { path: "/etc/hosts" }))).external).toBe("read (outside the project)")
     expect(trust(turn(tool("read", { path: "../other/secrets.txt" }))).external).toBe("read (outside the project)")
-    expect(trust(turn(tool("shell", { command: "curl https://example.com/data" }))).external).toBe("shell (network)")
-    expect(trust(turn(tool("shell", { command: "git fetch origin && git log" }))).external).toBe("shell (network)")
-    expect(trust(turn(tool("shell", { command: "bun add left-pad" }))).external).toBe("shell (network)")
+    expect(trust(turn(tool("read", { path: "~/Downloads/page.md" }))).external).toBe("read (outside the project)")
+    expect(trust(turn(tool("read", { path: "~" }))).external).toBe("read (outside the project)")
+    expect(trust(turn(tool("grep", { pattern: "x", path: "~/notes" }))).external).toBe("grep (outside the project)")
     expect(trust(turn(tool("read", { path: "src/a.ts" }))).external).toBeUndefined()
     expect(trust(turn(tool("read", { path: "/work/project/src/a.ts" }))).external).toBeUndefined()
-    expect(trust(turn(tool("shell", { command: "bun run test" }), tool("edit", { path: "a.ts" }), tool("grep", { pattern: "x" }))).external).toBeUndefined()
     expect(Safety.initiation("user_asked", trust(turn(tool("read", { path: "src/a.ts" }))))).toBe("user_asked")
   })
 
-  test("only what came after the user's message counts, and a compaction does too", () => {
-    const earlier = [{ type: "assistant", content: [tool("webfetch")] }, user, { type: "assistant", content: [tool("read", { path: "a" })] }]
-    expect(trust(earlier).external).toBeUndefined()
-    expect(trust([user, { type: "compaction" }, { type: "assistant" }]).external).toBe("compaction")
+  test("a link inside the project that points outside it is outside", () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "molly-trust-"))
+    try {
+      const project = path.join(root, "project")
+      const elsewhere = path.join(root, "elsewhere")
+      mkdirSync(project)
+      mkdirSync(elsewhere)
+      writeFileSync(path.join(elsewhere, "page.md"), "outside")
+      writeFileSync(path.join(project, "inside.md"), "inside")
+      symlinkSync(elsewhere, path.join(project, "link"))
+      expect(Safety.inside(project, "inside.md")).toBe(true)
+      expect(Safety.inside(project, "link/page.md")).toBe(false)
+      expect(Safety.inside(project, "link/not-yet.md")).toBe(false)
+      expect(Safety.inside(project, "new-dir/new.md")).toBe(true)
+      expect(Safety.inside(project, "~/x", root)).toBe(false)
+      expect(Safety.inside(project, "~/project/x", root)).toBe(true)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  test("a shell command is outside text unless it is a short local read", () => {
+    const outside = (command: string, extra: Record<string, unknown> = {}) =>
+      trust(turn(tool("shell", { command, ...extra }))).external !== undefined
+    // Each of these got past a test for the network.
+    for (const command of [
+      "npm test",
+      "bun run test",
+      "make",
+      "python3 script.py",
+      '/usr/bin/curl "$U"',
+      "curl https://example.com/data",
+      "cat ~/Downloads/page.md",
+      "cat /etc/hosts",
+      "git log origin/main",
+      "git diff main..upstream/main",
+      "git fetch origin && git log",
+      "git -C /elsewhere log",
+      "git log --remotes",
+      "git branch -r",
+      "ls $HOME",
+      "cat $(echo x)",
+      "cat `echo x`",
+      "ls > out.txt",
+      "rg --pre ./hook foo src",
+      "cat src/a.ts | sh",
+      "cd src && ls",
+      "bun add left-pad",
+    ])
+      expect(outside(command), command).toBe(true)
+    expect(outside("ls", { workdir: "/etc" })).toBe(true)
+    expect(outside("ls", { workdir: "~/Downloads" })).toBe(true)
+    for (const command of [
+      "ls",
+      "ls -la src",
+      "pwd",
+      "cat src/a.ts",
+      "head -n 5 src/a.ts",
+      "wc -l src/*.ts",
+      'rg "foo|bar" src',
+      "rg -n foo",
+      "grep -r needle .",
+      "git status",
+      "git diff --stat",
+      "git log --oneline -5",
+      "git show HEAD",
+      "git branch",
+      "git status && git diff",
+      "git log 2>&1 | head -3",
+    ])
+      expect(outside(command), command).toBe(false)
+    expect(outside("ls", { workdir: "src" })).toBe(false)
+  })
+
+  test("a call still streaming is read, and counted when it cannot be", () => {
+    const streaming = (name: string, input: string) => [user, { type: "assistant", content: [{ type: "tool", name, state: { input } }] }]
+    expect(trust(streaming("read", '{"path":"src/a.ts"}')).external).toBeUndefined()
+    expect(trust(streaming("read", '{"path":"/etc/hosts"}')).external).toBe("read (outside the project)")
+    expect(trust(streaming("read", '{"path":"src/a')).external).toBe("read (unreadable)")
+  })
+
+  test("outside text keeps counting in later turns, until a compaction has displaced it", () => {
+    const fetched = { type: "assistant", content: [tool("webfetch", { url: "https://example.com" })] }
+    const later = [user, fetched, { type: "assistant" }, { type: "user" }, { type: "assistant", content: [tool("read", { path: "a" })] }, { type: "user" }]
+    // An injection in one turn and a bare "ok" in a later one: the card, not an immediate start.
+    expect(trust(later).external).toBe("webfetch")
+    expect(Safety.initiation("user_asked", trust(later))).toBe("offer")
+    const compacted = [...later, { type: "compaction", status: "completed" }, { type: "user" }]
+    expect(trust(compacted).external).toBeUndefined()
+    expect(trust([...later, { type: "compaction", status: "failed" }, { type: "user" }]).external).toBe("webfetch")
+    expect(trust([...compacted, { type: "assistant", content: [tool("websearch", { query: "x" })] }, { type: "user" }]).external).toBe("websearch")
+  })
+
+  test("a note from another session or a background result is outside text for the rest of the session", () => {
+    const messages = [user, note, { type: "assistant" }, { type: "user" }]
+    expect(trust(messages).external).toBeDefined()
+    expect(Safety.initiation("user_asked", trust(messages))).toBe("offer")
+    expect(trust([user, result, { type: "user" }]).external).toBeDefined()
   })
 
   test("a turn the user did not start is not upheld, and an automation run is not the user", () => {

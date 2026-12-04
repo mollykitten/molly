@@ -237,10 +237,10 @@ test("a proposal waits under the reply until the user starts it or drops it", as
     provider: provider(model),
     sessions: [{ id: parentID, title: "Release 2.4" }],
     pageMessages: () => ({ items: [] }),
-    rpc: ({ rpcID, method, input }) => {
+    onRpc: ({ rpcID, method, input }) => {
       if (rpcID !== "molly.subsessions") return undefined
       if (method === "proposals") return proposals.map((item) => ({ ...item }))
-      calls.push(`${method}:${String(input.proposalID)}`)
+      calls.push(`${method}:${String((input as { proposalID?: unknown } | undefined)?.proposalID)}`)
       if (method === "start") {
         proposals.length = 0
         return { sessionID: "ses_child_emulator", name: "emulator" }
