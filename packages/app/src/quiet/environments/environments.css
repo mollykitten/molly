@@ -252,3 +252,13 @@
 .q-root .qs-section > .qs-bench-buttons {
   padding-top: 12px;
 }
+
+/* The name and the branch fields are text, not numbers: they get room for it. */
+.q-root [data-quiet="nameInput"] {
+  width: 260px;
+}
+
+.q-root [data-quiet="mainBranch"],
+.q-root [data-quiet="extraBranch"] {
+  width: 180px;
+}

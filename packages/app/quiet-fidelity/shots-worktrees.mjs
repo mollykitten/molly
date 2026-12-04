@@ -35,6 +35,15 @@ for (const theme of ["dark", "light"]) {
   await page.locator('[data-quiet="place-base"]').click()
   await shot("home-place-base-list")
 
+  await open("quiet-shell--home-environments")
+  await page.locator('[data-action="prompt-worktree"]').click()
+  await shot("env-picker")
+  await page.locator('[data-quiet="env-row"][data-env="env-1"]').click()
+  await page.locator('[data-action="prompt-worktree"]').click()
+  await shot("env-picker-chosen")
+  await page.locator('[data-quiet="env-save"]').click()
+  await shot("env-picker-save")
+
   await open("quiet-shell--session-worktree")
   await shot("session-worktree")
 

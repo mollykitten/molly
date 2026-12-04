@@ -1,3 +1,4 @@
+import type { MollyEnvironments } from "@opencode/schema/molly-environments"
 import { Predicate } from "effect"
 import { createMemo, createSignal, Show } from "solid-js"
 import { createStore } from "solid-js/store"
@@ -85,12 +86,13 @@ function useLabComposer(
   return { ...editor, model: { selection, paid: true, loading: false } }
 }
 
-export function HomeLab(props: { noModel?: boolean; directory?: string; status?: readonly string[]; worktrees?: boolean }) {
+export function HomeLab(props: { noModel?: boolean; directory?: string; status?: readonly string[]; worktrees?: boolean; environments?: boolean }) {
   const language = useLanguage()
   const pickDirectory = useDirectoryPicker()
   const [directory, setDirectory] = createSignal(props.directory ?? LAB_DIRECTORY)
   const [state, setState] = createStore<{ worktree?: string }>({ worktree: "main" })
   const [newBranch, setNewBranch] = createSignal("")
+  const [environment, setEnvironment] = createSignal("local")
 
   const project = createPromptProjectController({
     controls: () => ({
@@ -126,6 +128,16 @@ export function HomeLab(props: { noModel?: boolean; directory?: string; status?:
                 t: (key, params) => language.t(key as Parameters<typeof language.t>[0], params),
                 onProjects: () => {},
                 worktrees: () => props.worktrees ?? false,
+                environment: props.environments
+                  ? {
+                      list: () => labEnvironments,
+                      selected: environment,
+                      select: setEnvironment,
+                      reload() {},
+                      save: async () => {},
+                      manage() {},
+                    }
+                  : undefined,
                 onDone: composer.restoreFocus,
               })}
             />
@@ -232,6 +244,38 @@ export const SessionWorktree = {
           nav={worktreeNav}
         >
           <SessionLab focus={false} />
+        </Frame>
+      </LocationProvider>
+    </DialogLabRuntime>
+  ),
+}
+
+const labEnvironment = (id: string, name: string, cwd: string, extra: string[], worktree: boolean) => ({
+  id,
+  name,
+  createdAt: 0,
+  lastUsedAt: 0,
+  target: { kind: "local" as const, cwd, additionalFolders: extra, folderSettings: Object.fromEntries(extra.slice(0, 1).map((path) => [path, { worktree: true, branch: "main" }])) },
+  settings: { worktree },
+})
+
+const labEnvironments: MollyEnvironments.List = {
+  environments: [
+    labEnvironment("env-1", "sota connect", "/Users/me/dev/sota-client", ["/Users/me/dev/kittencore", "/Users/me/dev/sing-box"], true),
+    labEnvironment("env-2", "lumea", "/Users/me/dev/lumea-app", [], false),
+    labEnvironment("env-3", "atlas + core", "/Users/me/dev/rkn-atlas", ["/Users/me/dev/kittencore"], true),
+  ],
+  local: { id: "local", name: "Local", settings: { worktree: false } },
+  branchPrefix: "molly",
+}
+
+// The environment picker in the place popover, on made-up environments. Not measured.
+export const HomeEnvironments = {
+  render: () => (
+    <DialogLabRuntime>
+      <LocationProvider directory={LAB_DIRECTORY}>
+        <Frame screen="home" topbar={{ type: "label", text: "molly" }} nav={homeNav}>
+          <HomeLab worktrees environments />
         </Frame>
       </LocationProvider>
     </DialogLabRuntime>
