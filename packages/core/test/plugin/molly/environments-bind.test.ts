@@ -109,3 +109,21 @@ describe("EnvironmentsBind.inside", () => {
     expect(EnvironmentsBind.inside([], [extra])).toBe(false)
   })
 })
+
+describe("EnvironmentsBind.reachesApi", () => {
+  test.each([
+    ["curl -X POST http://127.0.0.1:49411/api/rpc/molly.environments/save -d '{}'", true],
+    ["curl 'http://localhost:1/api/rpc/molly.environments/bind?x=1'", true],
+    ['curl "http://localhost:1/api/rpc/molly%2Eenvironments/save"', true],
+    ["curl http://localhost:1/api/rpc/MOLLY.ENVIRONMENTS/save", true],
+    ["opencode api rpc.call --rpcID molly.environments --method save", true],
+    ["curl http://localhost:1/api//rpc/molly.environments//save", true],
+  ])("%s", (command, reached) => {
+    expect(EnvironmentsBind.reachesApi(command)).toBe(reached)
+  })
+
+  test("ordinary work on the code that mentions it is not blocked", () => {
+    for (const command of ["grep -rn molly.environments packages/core/src", "git log -- packages/schema/src/molly-environments.ts", "bun test test/plugin/molly/environments-rpc.test.ts", "curl http://localhost:1/api/session", "opencode api session.list", "cat docs/molly/environments.md"])
+      expect(EnvironmentsBind.reachesApi(command), command).toBe(false)
+  })
+})

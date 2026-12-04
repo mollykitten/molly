@@ -80,3 +80,28 @@ export function inside(resources: readonly string[], folders: readonly string[])
     return folders.some((folder) => isWithin(dir, folder))
   })
 }
+
+/**
+ * Whether a shell request (a command line, or the `opencode api <method> <path>` a Code Mode fetch asks as) would reach the
+ * RPC of this plugin: `save`, `import`, `bind` and the rest change which folders a session may write to, so they are the
+ * user's (the window's) and never an agent's. Like `reachesCommandApi` in the links plugin, it reads the text with quoting,
+ * `%xx` escapes and a trailing slash undone and looks for the endpoint's path (any host, any flags), or the operation name
+ * `rpc.call` next to the plugin's id beside the `opencode` command. It cannot see through a program that builds the path at run
+ * time; what stops that is the sandbox's own boundary around the server.
+ */
+export function reachesApi(resource: string): boolean {
+  const texts = [resource]
+
+  try {
+    texts.push(decodeURIComponent(resource))
+  } catch {}
+
+  return texts.some((text) => {
+    const plain = text.replace(/\\\r?\n/g, " ").replace(/["'`\\]/g, " ").replace(/\/{2,}/g, "/").toLowerCase()
+
+    return (
+      /\/api\/rpc\/molly\.environments\/[a-z]/.test(plain) ||
+      (/\bopencode\b/.test(plain) && /\brpc\.call\b/.test(plain) && plain.includes("molly.environments"))
+    )
+  })
+}

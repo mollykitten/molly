@@ -61,6 +61,13 @@ export const Plugin = define({
     // "outside the project". Only an `ask` is relaxed, never a `deny`, and only for a path inside a recorded folder.
     yield* ctx.permission.hook("evaluate", (event) =>
       Effect.sync(() => {
+        // Which folders a session may write to is the user's to change: not through this plugin's RPC from a shell either.
+        if (event.action === "shell" && event.effect !== "deny" && event.resources.some(EnvironmentsBind.reachesApi)) {
+          event.effect = "deny"
+          event.message = "Environments are changed by the user in Settings, not through the API by an agent."
+          return
+        }
+
         if (event.action !== "external_directory" || event.effect !== "ask") return
         const folders = boundFolders(String(event.sessionID))
         if (folders.length === 0) return
