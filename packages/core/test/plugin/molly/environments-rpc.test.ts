@@ -18,6 +18,9 @@ import { LocationServiceMap } from "@opencode/core/location-service-map"
 import { Plugin } from "@opencode/core/plugin"
 import { Rpc } from "@opencode/core/rpc"
 import { AbsolutePath } from "@opencode/core/schema"
+import { Agent } from "@opencode/core/agent"
+import { Model } from "@opencode/core/model"
+import { Provider } from "@opencode/core/provider"
 import { Session } from "@opencode/core/session"
 import { SessionExecution } from "@opencode/core/session/execution"
 import { SessionRunnerModel } from "@opencode/core/session/runner/model"
@@ -98,7 +101,12 @@ const harness = Effect.fnUntraced(function* (files: Record<string, string> = {})
   const services = yield* Context.get(context, LocationServiceMap.Service).contextEffect(location)
   yield* Plugin.awaitActivation.pipe(Effect.provideContext(services))
   const rpc = Context.get(services, Rpc.Service).client(MollyEnvironments.Definition)
-  return { dir: dir.path, rpc, config: Context.get(global, Global.Service).config }
+  const sessions = Context.get(context, Session.Service)
+  const model = Model.Ref.make({ id: Model.ID.make("x"), providerID: Provider.ID.make("test") })
+  /** A real session in the harness's database: what `bind` must refuse to give folders to. */
+  const session = () =>
+    sessions.create({ location: { directory: AbsolutePath.make(dir.path) }, title: "Existing", agent: Agent.ID.make("build"), model })
+  return { dir: dir.path, rpc, sessions, session, config: Context.get(global, Global.Service).config }
 })
 
 
@@ -302,5 +310,85 @@ describe("molly.environments over the real plugin host", () => {
       expect(existsSync(path.join(mollyHome, "sandbox", "sessions", "ses_bad.json"))).toBe(false)
     }),
   )
-})
 
+  e2e.live("bind refuses a session that already exists, and a second binding; only the empty list gets through to a session that has folders", () =>
+    Effect.gen(function* () {
+      const h = yield* harness()
+      const real = path.join(home, "dev", "real")
+      mkdirSync(real, { recursive: true })
+      execFileSync("git", ["init", "-q", "-b", "main"], { cwd: real })
+      const created = yield* h.rpc.save({
+        environment: { ...input("Two folders", api), target: { kind: "local", cwd: api, additionalFolders: [real], folderSettings: {} } },
+      })
+      const file = (id: string) => path.join(mollyHome, "sandbox", "sessions", `${id}.json`)
+
+      // A session that exists is never given folders: an agent cannot widen its own reach through save + bind.
+      const existing = yield* h.session()
+      const refusedExisting = yield* Effect.flip(h.rpc.bind({ environmentID: created.id, sessionID: existing.id, folders: [real] }))
+      expect(refusedExisting).toMatchObject({ type: "invalid" })
+      expect(refusedExisting.message).toMatch(/already exists/)
+      expect(existsSync(file(existing.id))).toBe(false)
+
+      // A session that is not there yet is bound once; a second bind of the same id is refused.
+      yield* h.rpc.bind({ environmentID: created.id, sessionID: "ses_future", folders: [real] })
+      expect(existsSync(file("ses_future"))).toBe(true)
+      expect(yield* Effect.flip(h.rpc.bind({ environmentID: created.id, sessionID: "ses_future", folders: [real] }))).toMatchObject({ type: "invalid" })
+
+      // The empty list takes a binding away, for any session (an undo): it never widens anything.
+      yield* h.rpc.bind({ environmentID: created.id, sessionID: "ses_future", folders: [] })
+      expect(existsSync(file("ses_future"))).toBe(false)
+      expect(yield* h.rpc.bind({ environmentID: created.id, sessionID: existing.id, folders: [] })).toEqual({ folders: [] })
+      // ...and the id of a start that was undone can be used for a fresh start.
+      yield* h.rpc.bind({ environmentID: created.id, sessionID: "ses_future", folders: [real] })
+      expect(existsSync(file("ses_future"))).toBe(true)
+    }),
+  )
+
+  e2e.live("a folder in a place the sandbox keeps closed cannot be saved, nor bound", () =>
+    Effect.gen(function* () {
+      const h = yield* harness()
+      const agents = path.join(home, "Library", "LaunchAgents")
+      mkdirSync(agents, { recursive: true })
+
+      const saved = yield* Effect.flip(
+        h.rpc.save({ environment: { ...input("Agents", api), target: { kind: "local", cwd: api, additionalFolders: [agents], folderSettings: {} } } }),
+      )
+      expect(saved).toMatchObject({ type: "invalid" })
+      expect(saved.message).toMatch(/cannot write there/)
+      expect(existsSync(envFile())).toBe(false)
+    }),
+  )
+
+  e2e.live("archiving or deleting a session takes its binding away", () =>
+    Effect.gen(function* () {
+      const h = yield* harness()
+      const real = path.join(home, "dev", "real")
+      mkdirSync(real, { recursive: true })
+      execFileSync("git", ["init", "-q", "-b", "main"], { cwd: real })
+      const created = yield* h.rpc.save({
+        environment: { ...input("Two folders", api), target: { kind: "local", cwd: api, additionalFolders: [real], folderSettings: {} } },
+      })
+      const file = (id: string) => path.join(mollyHome, "sandbox", "sessions", `${id}.json`)
+      const waitGone = (id: string) =>
+        Effect.gen(function* () {
+          for (let tries = 0; tries < 50 && existsSync(file(id)); tries++) yield* Effect.sleep("40 millis")
+          expect(existsSync(file(id))).toBe(false)
+        })
+
+      // The binding exists before the session does (the window binds, then creates), so write the file, then make the session.
+      for (const verb of ["archive", "remove"] as const) {
+        const session = yield* h.session()
+        const target = file(session.id)
+        mkdirSync(path.dirname(target), { recursive: true })
+        writeFileSync(target, JSON.stringify({ version: 1, folders: [realpathSync(real)] }))
+        expect(yield* h.rpc.folders({ sessionID: session.id })).toEqual({ folders: [realpathSync(real)] })
+
+        if (verb === "archive") yield* h.sessions.archive(session.id)
+        else yield* h.sessions.remove(session.id)
+        yield* waitGone(session.id)
+        expect(yield* h.rpc.folders({ sessionID: session.id })).toEqual({ folders: [] })
+      }
+      expect(created.id.length).toBeGreaterThan(0)
+    }),
+  )
+})

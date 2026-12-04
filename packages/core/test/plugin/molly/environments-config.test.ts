@@ -262,6 +262,27 @@ describe("validate: folders", () => {
     expect(refused(Config.validate(withTarget(api, { additionalFolders: [path.join(mollyHome, "routing")] }), Config.empty, context))).toMatch(/data folder/)
   })
 
+  test("system folders and the places that hold settings, credentials and launch agents are refused as extra folders", () => {
+    const agents = path.join(home, "Library", "LaunchAgents")
+    const ssh = path.join(home, ".ssh")
+    const local = path.join(home, ".local", "bin")
+    for (const dir of [agents, ssh, local]) mkdirSync(dir, { recursive: true })
+
+    for (const folder of [agents, path.join(home, "Library"), ssh, local, path.join(home, ".config")]) {
+      mkdirSync(folder, { recursive: true })
+      expect(refused(Config.validate(withTarget(api, { additionalFolders: [folder] }), Config.empty, context)), folder).toMatch(/cannot write there/)
+    }
+    // A folder that holds one of them is the home folder, refused as such; /usr and /etc are system.
+    expect(refused(Config.validate(withTarget(api, { additionalFolders: ["/usr/local"] }), Config.empty, context))).toMatch(/cannot write there|not a folder/)
+    expect(refused(Config.validate(withTarget(api, { additionalFolders: ["/etc"] }), Config.empty, context))).toMatch(/cannot write there/)
+  })
+
+  test("the main folder is the session's own workspace: only the extra folders are held to the places rule", () => {
+    const library = path.join(home, "Library", "Projects")
+    mkdirSync(library, { recursive: true })
+    expect(Config.validate(withTarget(library), Config.empty, context).ok).toBe(true)
+  })
+
   test("a folder outside the home folder is fine", () => {
     expect(Config.validate(withTarget(outside), Config.empty, context).ok).toBe(true)
   })

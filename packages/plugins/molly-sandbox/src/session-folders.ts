@@ -1,7 +1,7 @@
-import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import { canonical, isWithin, mollyHome } from "./paths"
+import { canonical, directoryName, isWithin, mollyHome } from "./paths"
 
 // The extra folders of a session that runs in an environment: besides its own worktree it may write to these, and only
 // these. The binding lives in `$MOLLY_HOME/sandbox/sessions/<sessionID>.json`, a directory the sandbox write-protects
@@ -16,18 +16,122 @@ const MAX_BYTES = 64 * 1024
 /** Session ids are plain tokens (`ses_...`); anything else never names a file. */
 const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/
 
+/** Whether `sessionID` is a plain session token, one that can name a binding file. */
+export const isSessionID = (sessionID: string) => SESSION_ID.test(sessionID)
+
 export function sessionFoldersFile(data: string, sessionID: string): string | undefined {
   return SESSION_ID.test(sessionID) ? path.join(data, "sandbox", "sessions", `${sessionID}.json`) : undefined
 }
 
 export type Rejected = { readonly path: string; readonly reason: string }
 
+/** Places that are never a session's writable folder, or inside one: the system, and where a write plants something that runs later. */
+const SYSTEM_ROOTS = ["/System", "/usr", "/bin", "/sbin", "/etc", "/Library", "/Applications", "/private", "/Volumes", "/opt"]
+
 /**
- * Whether `folder` may be a writable session folder: an absolute path to an existing directory that is neither the
- * filesystem root, the home directory or a parent of it, nor anything inside molly's own data directory (settings,
- * approvals, caps, the sandbox itself) or a parent of it.
+ * Inside `/private` the per-user and shared temporary folders stay usable (`os.tmpdir()` is `/private/var/folders/...` and
+ * `/tmp` is `/private/tmp`); the rest of it (`/private/etc`, `/private/var/db`, ...) is system.
  */
-export function checkFolder(folder: string, input: { home: string; data: string }): string | undefined {
+const SYSTEM_EXCEPTIONS: Readonly<Record<string, readonly string[]>> = { "/private": ["/private/tmp", "/private/var/folders"] }
+
+/** Folders of the home directory that hold credentials, settings, launch agents and the tools' own data. */
+const HOME_PLACES = [
+  "Library",
+  ".config",
+  ".local",
+  ".ssh",
+  ".gnupg",
+  ".aws",
+  ".docker",
+  ".kube",
+  ".azure",
+  ".claude",
+  ".zsh",
+  ".oh-my-zsh",
+  ".Trash",
+]
+
+const lower = (value: string) => value.toLowerCase()
+
+/** `child` is `parent` or inside it. The comparison ignores case: the usual macOS volume does. */
+const within = (child: string, parent: string) => isWithin(lower(child), lower(parent))
+
+/** Strictly inside: `parent` itself does not count. */
+const strictlyWithin = (child: string, parent: string) => lower(child) !== lower(parent) && within(child, parent)
+
+/**
+ * Where the server keeps what it makes for its sessions, wherever XDG points: the data, config, state and cache folders under
+ * `opencode` and under the name the server was told to use. The worktrees the server creates live inside the data folder
+ * (`<data>/worktree/<project>/<name>`): only those are usable.
+ */
+function harnessFolders(home: string, env: Record<string, string | undefined>) {
+  const names = [...new Set(["opencode", directoryName(env)])]
+  const under = (variable: string, fallback: string, name: string) => canonical(path.join(env[variable] || path.join(home, fallback), name))
+  const closed: string[] = []
+  const managed: string[] = []
+
+  for (const name of names) {
+    const data = under("XDG_DATA_HOME", ".local/share", name)
+    closed.push(data, under("XDG_CONFIG_HOME", ".config", name), under("XDG_STATE_HOME", ".local/state", name), under("XDG_CACHE_HOME", ".cache", name))
+    managed.push(path.join(data, "worktree"))
+  }
+  if (env.OPENCODE_CONFIG_DIR) closed.push(canonical(env.OPENCODE_CONFIG_DIR))
+
+  return { closed, managed }
+}
+
+/**
+ * Whether `folder`, or the real place it is, may never be a session's writable folder: the system's roots, the places in the
+ * home directory where a write plants something that runs later or steals a credential (`Library` with its launch agents,
+ * `.ssh`, `.config`, `.local`, the cloud tools' folders), molly's own data and the server's, and Claude's. The places are
+ * closed with everything inside them; a folder that holds one of molly's or the server's own data folders is closed too. The
+ * one thing let through inside the closed ones is a worktree the server made itself. `undefined` means nothing here forbids it.
+ *
+ * `checkFolder` (the sandbox) and the environments file's validation (`environments-config.ts`) both ask this, so the two
+ * cannot drift apart. A path is judged by its real path, so a symlink into a closed place is closed too.
+ */
+export function protectedPlace(
+  folder: string,
+  input: { home: string; data: string; env?: Record<string, string | undefined> },
+): string | undefined {
+  const env = input.env ?? process.env
+  const home = canonical(input.home)
+  const real = canonical(folder)
+  const data = canonical(input.data)
+  const harness = harnessFolders(home, env)
+
+  if (within(home, real)) return "is the home directory or contains it"
+  if (within(real, data) || within(data, real)) return "is, contains or sits inside molly's data directory"
+
+  const blocked = (place: string, why: string) => `${why} (${place})`
+
+  for (const root of SYSTEM_ROOTS) {
+    if (!within(real, root)) continue
+    const allowed = SYSTEM_EXCEPTIONS[root]?.some((exception) => strictlyWithin(real, exception))
+    if (!allowed) return blocked(root, "is inside a system folder")
+  }
+
+  const managed = harness.managed.some((root) => strictlyWithin(real, root))
+  if (managed) return undefined
+
+  for (const place of harness.closed) {
+    if (within(real, place) || within(place, real)) return blocked(place, "is, contains or sits inside the harness's own data")
+  }
+
+  for (const name of HOME_PLACES) {
+    const place = path.join(home, name)
+    if (within(real, place)) return blocked(place, "is inside a place in the home directory that stays closed")
+  }
+
+  return undefined
+}
+
+/**
+ * Whether `folder` may be a writable session folder: an absolute path to an existing directory that `protectedPlace` does
+ * not forbid (the filesystem root, the home directory or a parent of it, system folders, the places in the home directory
+ * that hold settings, credentials and launch agents, molly's own data directory or a parent of it).
+ */
+export function checkFolder(folder: string, input: { home: string; data: string; env?: Record<string, string | undefined> }): string | undefined {
   if (!path.isAbsolute(folder)) return "is not an absolute path"
   const real = canonical(folder)
   if (real === path.parse(real).root) return "is the filesystem root"
@@ -36,12 +140,8 @@ export function checkFolder(folder: string, input: { home: string; data: string 
   } catch {
     return "does not exist"
   }
-  const home = canonical(input.home)
-  const data = canonical(input.data)
-  if (isWithin(home, real)) return "is the home directory or contains it"
-  if (isWithin(real, data) || isWithin(data, real)) return "is, contains or sits inside molly's data directory"
 
-  return undefined
+  return protectedPlace(real, input)
 }
 
 /**
@@ -82,7 +182,7 @@ export function readSessionFolders(input: {
   const rejected: Rejected[] = []
   for (const item of listed.slice(0, MAX_FOLDERS)) {
     if (typeof item !== "string") continue
-    const reason = checkFolder(item, { home, data })
+    const reason = checkFolder(item, { home, data, env: input.env })
     if (reason) rejected.push({ path: item, reason })
     else if (!folders.includes(canonical(item))) folders.push(canonical(item))
   }
@@ -91,8 +191,10 @@ export function readSessionFolders(input: {
 }
 
 /**
- * Writes the binding of a session (the server does, on start): the file is replaced atomically, the folders are checked
- * here too (a folder that could never be used is not recorded), and an existing binding is never widened.
+ * Writes the binding of a session (the server does, on start): the file is replaced atomically and the folders are checked
+ * here too (a folder that could never be used is not recorded). A session's binding is written **once**: when the file
+ * already exists nothing is added to it, whether it lists folders or is empty, so a call for the id of a session that
+ * exists can never give it more reach. An empty list takes the binding away, which is the only thing a later call may do.
  */
 export function writeSessionFolders(input: {
   sessionID: string
@@ -105,20 +207,25 @@ export function writeSessionFolders(input: {
   const file = sessionFoldersFile(data, input.sessionID)
   if (!file) throw new Error(`"${input.sessionID}" is not a session id`)
 
+  if (input.folders.length === 0) {
+    rmSync(file, { force: true })
+
+    return { rejected: [] }
+  }
+
   const folders: string[] = []
   const rejected: Rejected[] = []
   for (const item of input.folders) {
-    const reason = checkFolder(item, { home, data })
+    const reason = checkFolder(item, { home, data, env: input.env })
     if (reason) rejected.push({ path: item, reason })
     else if (!folders.includes(canonical(item))) folders.push(canonical(item))
   }
 
-  // A session's binding is set once. A later call may only narrow it (an undo, an empty list): a bind for the id of a
-  // session that already has folders can never reach a folder that session did not already have.
-  const before = readSessionFolders({ sessionID: input.sessionID, env: input.env, home }).folders
-  const widened = folders.filter((folder) => !before.includes(folder))
-  if (before.length > 0 && widened.length > 0)
-    return { rejected: widened.map((item) => ({ path: item, reason: "is not one of the folders this session is already bound to" })) }
+  // Nothing is recorded when any folder is refused: a start is all of its folders or none.
+  if (rejected.length > 0) return { rejected }
+
+  if (existsSync(file))
+    return { rejected: input.folders.map((item) => ({ path: item, reason: "cannot be added: this session already has a binding" })) }
 
   mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 })
   const temp = `${file}.${process.pid}.tmp`
@@ -126,4 +233,11 @@ export function writeSessionFolders(input: {
   renameSync(temp, file)
 
   return { rejected }
+}
+
+/** Takes a session's binding away (it was archived or deleted). Never fails for a file that is not there. */
+export function removeSessionFolders(input: { sessionID: string; env?: Record<string, string | undefined>; home?: string }): void {
+  const home = input.home ?? os.homedir()
+  const file = sessionFoldersFile(mollyHome(input.env ?? process.env, home), input.sessionID)
+  if (file) rmSync(file, { force: true })
 }

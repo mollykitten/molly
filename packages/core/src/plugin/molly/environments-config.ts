@@ -5,6 +5,7 @@ import { existsSync, readFileSync, realpathSync, statSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { expandHome, isWithin } from "@opencode/plugin-molly-sandbox/paths"
+import { protectedPlace } from "@opencode/plugin-molly-sandbox/session-folders"
 import { MollyEnvironments } from "@opencode/schema/molly-environments"
 import { Effect } from "effect"
 import { MollyHome } from "./home.js"
@@ -273,10 +274,12 @@ export interface Context {
   readonly home: string
   readonly mollyHome: string
   readonly probe: Probe
+  /** Where XDG points the server's own folders; the process's environment when not given. */
+  readonly env?: Record<string, string | undefined>
 }
 
 export function defaultContext(env: Record<string, string | undefined> = process.env): Context {
-  return { home: os.homedir(), mollyHome: MollyHome.dir(env), probe: diskProbe }
+  return { home: os.homedir(), mollyHome: MollyHome.dir(env), probe: diskProbe, env }
 }
 
 export interface Options {
@@ -367,6 +370,11 @@ export function validate(input: Input, file: File, context: Context, options: Op
     if (holds(mollyHome, folder, probe)) return fail(`"${folder}" is inside molly's own data folder.`)
     // The sandbox refuses a folder that holds the data folder too, so saving one would only fail at every start.
     if (holds(folder, mollyHome, probe)) return fail(`"${folder}" holds molly's own data folder.`)
+    // The same rule the sandbox applies when a session starts (system folders, Library, .ssh, .config, .local, the cloud
+    // tools' folders, the server's own data): a folder it would refuse at every start is refused here, where it can be fixed.
+    // Only for the extra folders: the main folder is the session's own workspace, wherever the user keeps it.
+    const closed = folder === cwd ? undefined : protectedPlace(folder, { home, data: mollyHome, env: context.env })
+    if (closed) return fail(`"${folder}" ${closed}, so a session cannot write there.`)
   }
 
   for (const [index, folder] of set.entries()) {
