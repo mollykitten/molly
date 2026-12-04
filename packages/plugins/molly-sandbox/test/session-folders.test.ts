@@ -121,6 +121,31 @@ describe("the binding file", () => {
     expect(readSessionFolders({ sessionID: "ses_big", env, home }).folders).toEqual([])
   })
 
+  test("an existing binding is never widened: a second call may only narrow it", () => {
+    const a = folder("w-a")
+    const b = folder("w-b")
+    writeSessionFolders({ sessionID: "ses_wide", folders: [a], env, home })
+
+    const widened = writeSessionFolders({ sessionID: "ses_wide", folders: [a, b], env, home })
+
+    expect(widened.rejected.map((item) => item.path)).toEqual([b])
+    expect(readSessionFolders({ sessionID: "ses_wide", env, home }).folders).toEqual([a])
+
+    // The same folders again (a retry) and fewer (an undo) are fine.
+    expect(writeSessionFolders({ sessionID: "ses_wide", folders: [a], env, home }).rejected).toEqual([])
+    expect(writeSessionFolders({ sessionID: "ses_wide", folders: [], env, home }).rejected).toEqual([])
+    expect(readSessionFolders({ sessionID: "ses_wide", env, home }).folders).toEqual([])
+  })
+
+  test("after an undo the session can be bound afresh", () => {
+    const a = folder("w-c")
+    writeSessionFolders({ sessionID: "ses_redo", folders: [a], env, home })
+    writeSessionFolders({ sessionID: "ses_redo", folders: [], env, home })
+
+    expect(writeSessionFolders({ sessionID: "ses_redo", folders: [a], env, home }).rejected).toEqual([])
+    expect(readSessionFolders({ sessionID: "ses_redo", env, home }).folders).toEqual([a])
+  })
+
   test("a session id that is not a token cannot be written", () => {
     expect(() => writeSessionFolders({ sessionID: "../escape", folders: [], env, home })).toThrow()
   })

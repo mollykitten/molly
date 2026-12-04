@@ -2,6 +2,8 @@ export * as MollyEnvironmentsPlugin from "./environments.js"
 
 import { readSessionFolders, writeSessionFolders } from "@opencode/plugin-molly-sandbox/session-folders"
 import { define } from "@opencode/plugin/effect/plugin"
+import { PermissionPolicy } from "../../permission/policy.js"
+import { Wildcard } from "../../util/wildcard.js"
 import { MollyEnvironments } from "@opencode/schema/molly-environments"
 import { Clock, Effect } from "effect"
 import { ClaudePresets } from "./environments-claude.js"
@@ -10,6 +12,7 @@ import { EnvironmentsConfig } from "./environments-config.js"
 import { MollyHome } from "./home.js"
 
 export const PLUGIN_ID = "molly.environments"
+
 
 /**
  * Environments (`MollyEnvironments` in `@opencode/schema`): the presets a session is started from, kept in
@@ -57,8 +60,20 @@ export const Plugin = define({
 
     const boundFolders = (sessionID: string) => readSessionFolders({ sessionID }).folders
 
-    // The folders of a session's environment are part of its workspace, so reaching them with grep, glob or list is not
-    // "outside the project". Only an `ask` is relaxed, never a `deny`, and only for a path inside a recorded folder.
+    // Which file tool asked: a permission request carries the call id, not the tool name (the same bookkeeping as the links
+    // plugin's, for the same reason).
+    const calls = new Map<string, string>()
+    yield* ctx.tool.hook("execute.before", (event) => Effect.sync(() => void calls.set(String(event.id), event.tool)))
+    yield* ctx.tool.hook("execute.after", (event) => Effect.sync(() => void calls.delete(String(event.id))))
+
+    const callerOf = (event: { readonly call?: string; readonly source?: { readonly type: string; readonly id?: unknown } }) => {
+      const id = event.call ?? (event.source?.type === "tool" ? String(event.source.id) : undefined)
+      return id === undefined ? undefined : calls.get(id)
+    }
+
+    // The folders of a session's environment are part of its workspace, so reading them with grep, glob, list or read is not
+    // "outside the project". Only an `ask` from the agent's own default is relaxed: never a `deny`, never a rule the user
+    // wrote for that path, never an edit, a `cd` or a command's directory, and only for a path inside a recorded folder.
     yield* ctx.permission.hook("evaluate", (event) =>
       Effect.sync(() => {
         // Which folders a session may write to is the user's to change: not through this plugin's RPC from a shell either.
@@ -68,10 +83,20 @@ export const Plugin = define({
           return
         }
 
-        if (event.action !== "external_directory" || event.effect !== "ask") return
-        const folders = boundFolders(String(event.sessionID))
-        if (folders.length === 0) return
-        if (EnvironmentsBind.inside(event.resources, folders)) event.effect = "allow"
+        const named = (event.scoped ?? []).some(
+          (rule) => rule.effect === "ask" && event.resources.some((resource) => Wildcard.match(resource, rule.resource, PermissionPolicy.ignoresCase(event.action, resource))),
+        )
+        if (
+          EnvironmentsBind.relaxes({
+            action: event.action,
+            effect: event.effect,
+            resources: event.resources,
+            tool: callerOf(event),
+            folders: event.action === "external_directory" ? boundFolders(String(event.sessionID)) : [],
+            named,
+          })
+        )
+          event.effect = "allow"
       }).pipe(Effect.ignore),
     )
 

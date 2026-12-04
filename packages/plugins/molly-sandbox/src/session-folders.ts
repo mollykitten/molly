@@ -91,8 +91,8 @@ export function readSessionFolders(input: {
 }
 
 /**
- * Writes the binding of a session (the server does, on start): the file is replaced atomically, and the folders are
- * checked here too, so a folder that could never be used is not recorded.
+ * Writes the binding of a session (the server does, on start): the file is replaced atomically, the folders are checked
+ * here too (a folder that could never be used is not recorded), and an existing binding is never widened.
  */
 export function writeSessionFolders(input: {
   sessionID: string
@@ -112,6 +112,13 @@ export function writeSessionFolders(input: {
     if (reason) rejected.push({ path: item, reason })
     else if (!folders.includes(canonical(item))) folders.push(canonical(item))
   }
+
+  // A session's binding is set once. A later call may only narrow it (an undo, an empty list): a bind for the id of a
+  // session that already has folders can never reach a folder that session did not already have.
+  const before = readSessionFolders({ sessionID: input.sessionID, env: input.env, home }).folders
+  const widened = folders.filter((folder) => !before.includes(folder))
+  if (before.length > 0 && widened.length > 0)
+    return { rejected: widened.map((item) => ({ path: item, reason: "is not one of the folders this session is already bound to" })) }
 
   mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 })
   const temp = `${file}.${process.pid}.tmp`

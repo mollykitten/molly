@@ -365,6 +365,8 @@ export function validate(input: Input, file: File, context: Context, options: Op
     if (folder === path.parse(folder).root) return fail("The root folder cannot be an environment's folder.")
     if (holds(folder, home, probe)) return fail(`"${folder}" is your home folder or holds it; choose a folder inside it.`)
     if (holds(mollyHome, folder, probe)) return fail(`"${folder}" is inside molly's own data folder.`)
+    // The sandbox refuses a folder that holds the data folder too, so saving one would only fail at every start.
+    if (holds(folder, mollyHome, probe)) return fail(`"${folder}" holds molly's own data folder.`)
   }
 
   for (const [index, folder] of set.entries()) {

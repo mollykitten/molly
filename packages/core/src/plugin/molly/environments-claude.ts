@@ -1,6 +1,6 @@
 export * as ClaudePresets from "./environments-claude.js"
 
-import { readFileSync, statSync } from "node:fs"
+import { lstatSync, readFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { MollyEnvironments } from "@opencode/schema/molly-environments"
@@ -176,7 +176,8 @@ export function parseFile(content: string, source: SourceName, file: string, hom
 export function readFile(file: string): string | undefined {
   let info
   try {
-    info = statSync(file)
+    // Not followed: a link in Claude's folder is not a file molly was asked to read, and a parse error quotes the text.
+    info = lstatSync(file)
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined
     throw error

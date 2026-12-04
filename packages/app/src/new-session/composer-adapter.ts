@@ -193,7 +193,13 @@ export function createNewSessionComposerAdapter(props: {
                       // Not in the way of the start: the order of the picker follows what was used last.
                       void serverSDK.api.rpc(MollyEnvironments.Definition).touch({ id: started.environmentID }).catch(() => undefined)
 
-                      return { type: "worktree.created", attempt, directory: done.directory } as const
+                      return {
+                        type: "worktree.created",
+                        attempt,
+                        directory: done.directory,
+                        // Every worktree this start made, so the session can offer to take each back.
+                        worktrees: done.folders.filter((folder) => folder.worktree).map((folder) => ({ directory: folder.directory, branch: folder.branch })),
+                      } as const
                     },
                     (error) => ({ type: "worktree.failed", attempt, message: errorMessage(language, error) }) as const,
                   ),

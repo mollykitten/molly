@@ -79,6 +79,23 @@ describe("EnvironmentsBind.check", () => {
     ).toEqual({ ok: true, folders: [realpathSync(plain)] })
   })
 
+  test("a subfolder of a repository does not open the repository's other worktrees", () => {
+    const sub = path.join(extra, "packages")
+    mkdirSync(sub)
+    const listed = { ...environment(), target: { ...environment().target, additionalFolders: [sub] } }
+
+    expect(EnvironmentsBind.check(listed, [linked])).toMatchObject({ ok: false })
+    expect(EnvironmentsBind.check(listed, [extra])).toMatchObject({ ok: false })
+    expect(EnvironmentsBind.check(listed, [realpathSync(sub)])).toEqual({ ok: true, folders: [realpathSync(sub)] })
+  })
+
+  test("a folder inside a worktree is not a worktree root, so it is refused even when its repository is listed", () => {
+    const inside = path.join(linked, "src")
+    mkdirSync(inside)
+
+    expect(EnvironmentsBind.check(environment(), [inside])).toMatchObject({ ok: false })
+  })
+
   test("duplicates collapse, and a long list is refused", () => {
     expect(EnvironmentsBind.check(environment(), [extra, extra])).toEqual({ ok: true, folders: [extra] })
     expect(EnvironmentsBind.check(environment(), Array.from({ length: 17 }, () => extra))).toMatchObject({ ok: false })
@@ -125,5 +142,32 @@ describe("EnvironmentsBind.reachesApi", () => {
   test("ordinary work on the code that mentions it is not blocked", () => {
     for (const command of ["grep -rn molly.environments packages/core/src", "git log -- packages/schema/src/molly-environments.ts", "bun test test/plugin/molly/environments-rpc.test.ts", "curl http://localhost:1/api/session", "opencode api session.list", "cat docs/molly/environments.md"])
       expect(EnvironmentsBind.reachesApi(command), command).toBe(false)
+  })
+})
+
+describe("EnvironmentsBind.relaxes", () => {
+  const baseOf = () => ({ action: "external_directory", effect: "ask" as const, resources: [`${extra}/*`], tool: "grep", folders: [extra], named: false })
+
+  test("an agent's default ask for a read tool inside a recorded folder is let through", () => {
+    for (const tool of ["read", "grep", "glob", "list"]) expect(EnvironmentsBind.relaxes({ ...baseOf(), tool }), tool).toBe(true)
+  })
+
+  test("a deny is never weakened, and an allow needs nothing", () => {
+    expect(EnvironmentsBind.relaxes({ ...baseOf(), effect: "deny" })).toBe(false)
+    expect(EnvironmentsBind.relaxes({ ...baseOf(), effect: "allow" })).toBe(false)
+  })
+
+  test("a rule the user wrote for that path stays an ask", () => {
+    expect(EnvironmentsBind.relaxes({ ...baseOf(), named: true })).toBe(false)
+  })
+
+  test("an edit, a write, a cd, a patch and an unknown caller are not relaxed", () => {
+    for (const tool of ["edit", "write", "patch", "cd", "shell", "execute", undefined]) expect(EnvironmentsBind.relaxes({ ...baseOf(), tool }), String(tool)).toBe(false)
+  })
+
+  test("another action, a path outside the folders and a session with none are not relaxed", () => {
+    expect(EnvironmentsBind.relaxes({ ...baseOf(), action: "edit" })).toBe(false)
+    expect(EnvironmentsBind.relaxes({ ...baseOf(), resources: [`${stranger}/*`] })).toBe(false)
+    expect(EnvironmentsBind.relaxes({ ...baseOf(), folders: [] })).toBe(false)
   })
 })
