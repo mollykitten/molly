@@ -573,10 +573,12 @@ function SessionBranch(props: { session: QuietSessionRow; rows: NonNullable<Quie
   const asking = () => props.rows.some((row) => row.status === "waiting")
   // A long list shows its first rows; one that is open or waits for the user always shows, so nothing that needs them hides.
   const [expanded, setExpanded] = createSignal(false)
+
   const shown = () =>
     expanded() || props.rows.length <= SUB_VISIBLE
       ? props.rows
       : props.rows.filter((row, index) => index < SUB_VISIBLE || row.active || row.status === "waiting")
+
   const hidden = () => props.rows.length - shown().length
 
   return (

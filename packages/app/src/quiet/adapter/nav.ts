@@ -120,6 +120,7 @@ export function createQuietNav() {
     const pr = entry.ctx.git.pr(entry.session.id)
 
     if (!pr) return undefined
+    // SAFETY: `pr.state` is one of draft, open, merged, closed or unknown, and each has a `quiet.git.state.*` key.
     const state = language.t(`quiet.git.state.${pr.state}` as Parameters<typeof language.t>[0])
 
     return {

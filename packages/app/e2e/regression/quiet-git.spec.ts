@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
+import { Schema } from "effect"
 import { provider } from "../utils/app"
 import { fakeGit } from "../utils/git"
 import { assistantMessage, shell, textPart, toolPart, userMessage, userText } from "../utils/timeline"
@@ -15,8 +16,11 @@ import { openSession } from "../utils/workspace"
 test.use({ serviceWorkers: "block", viewport: { width: 1440, height: 900 } })
 
 const model = { id: "quiet-model", name: "Quiet Model" }
+
 const sessionID = "ses_git_one"
+
 const LINK = "https://github.com/mollykitten/molly/pull/57"
+
 const NEW_HEAD = "1111111111111111111111111111111111111111"
 
 const ask = userMessage([userText("Add the git chip", { id: "prt_git_user" })], { id: "msg_git_user" })
@@ -25,24 +29,32 @@ const ask = userMessage([userText("Add the git chip", { id: "prt_git_user" })], 
 async function stubNotifications(page: Page) {
   await page.addInitScript(() => {
     const seen: { title: string; body: string }[] = []
+
     class FakeNotification {
       static permission = "granted"
       static requestPermission = async () => "granted"
       onclick: (() => void) | null = null
       constructor(title: string, options?: { body?: string }) {
         seen.push({ title, body: options?.body ?? "" })
+        sessionStorage.setItem("molly-notified", JSON.stringify(seen))
       }
       close() {}
     }
+
     Object.defineProperty(window, "Notification", { value: FakeNotification, configurable: true })
-    Object.defineProperty(window, "__notified", { value: seen, configurable: true })
     document.hasFocus = () => false
   })
 }
 
-const notified = (page: Page) => page.evaluate(() => (window as unknown as { __notified: { title: string; body: string }[] }).__notified)
+const Notified = Schema.Array(Schema.Struct({ title: Schema.String, body: Schema.String }))
+
+const notified = async (page: Page) => Schema.decodeUnknownSync(Notified)(JSON.parse(await page.evaluate(() => sessionStorage.getItem("molly-notified") ?? "[]")))
+
+/** The text of a prompt the page posted. */
+const promptText = (prompt: { body: unknown }) => Schema.decodeUnknownSync(Schema.Struct({ text: Schema.String }))(prompt.body).text
 
 const trigger = (page: Page) => page.locator('[data-quiet="gitTrigger"]')
+
 const popover = (page: Page) => page.locator('[data-quiet="gitPopover"]')
 
 async function start(
@@ -107,7 +119,7 @@ test("a link ties the session to a pull request; the chip says state, CI and con
   await expect(popover(page).locator('[data-quiet="git-fix_ci"]')).toBeVisible()
   await popover(page).locator('[data-quiet="git-fix_ci"]').click()
   await expect.poll(() => prompts.length).toBe(1)
-  const text = (prompts[0]!.body as { text: string }).text
+  const text = promptText(prompts[0]!)
   expect(text).toContain("CI is failing on the pull request 57 in mollykitten/molly")
   expect(text).toContain("--repo mollykitten/molly")
   expect(text).not.toContain("e2e")
@@ -141,7 +153,7 @@ test("Auto-fix is off until the person turns it on, and then a failing CI on a n
   git.ci("failing", "2222222222222222222222222222222222222222")
   await popover(page).locator('[data-quiet="gitRefresh"]').click()
   await expect.poll(() => prompts.length).toBe(1)
-  expect((prompts[0]!.body as { text: string }).text).toContain("CI is failing")
+  expect(promptText(prompts[0]!)).toContain("CI is failing")
   await popover(page).locator('[data-quiet="gitRefresh"]').click()
   await page.waitForTimeout(300)
   expect(prompts).toHaveLength(1)
@@ -185,6 +197,7 @@ test("Merge asks first, never merges on its own, and merges the commit that was 
 
 test("a pull request the agent opened with gh pr create becomes the session's own", async ({ page }) => {
   const git = fakeGit()
+
   const opened = assistantMessage(
     [
       textPart("prt_git_opened", "Opened the pull request."),
@@ -192,6 +205,7 @@ test("a pull request the agent opened with gh pr create becomes the session's ow
     ],
     { id: "msg_git_opened", parentID: ask.id },
   )
+
   await start(page, git, { messages: [opened] })
 
   await expect(trigger(page)).toContainText("#57")
@@ -201,10 +215,12 @@ test("a pull request the agent opened with gh pr create becomes the session's ow
 
 test("a link in anything but a command that creates one is not the session's pull request", async ({ page }) => {
   const git = fakeGit()
+
   const read = assistantMessage(
     [textPart("prt_git_read", "Read it."), shell("tool_git_cat", "completed", `see ${LINK}\n`, "cat NOTES.md")],
     { id: "msg_git_read", parentID: ask.id },
   )
+
   await start(page, git, { messages: [read] })
 
   await expect(trigger(page)).toContainText("main")
@@ -216,6 +232,7 @@ test("a link in anything but a command that creates one is not the session's pul
 test("the next-step box shows the agent's recap, one question and Commit / Create PR; a button sends the fixed message", async ({ page }) => {
   const git = fakeGit()
   const prompts: { sessionID: string; body: unknown }[] = []
+
   const done = assistantMessage(
     [
       textPart("prt_git_done", "The chip is in."),
@@ -227,6 +244,7 @@ test("the next-step box shows the agent's recap, one question and Commit / Creat
     ],
     { id: "msg_git_done", parentID: ask.id },
   )
+
   await start(page, git, { messages: [done], prompts })
 
   const box = page.locator('[data-quiet="wrapup"]')
@@ -239,7 +257,7 @@ test("the next-step box shows the agent's recap, one question and Commit / Creat
 
   await box.locator('[data-quiet="wrapup-create_pr"]').click()
   await expect.poll(() => prompts.length).toBe(1)
-  const text = (prompts[0]!.body as { text: string }).text
+  const text = promptText(prompts[0]!)
   expect(text).toContain("draft pull request")
   expect(text).toContain("Do not merge")
   git.dispose()
@@ -249,6 +267,7 @@ test("a button of the box that makes no sense now is not offered, and Merge only
   const git = fakeGit()
   git.ready()
   git.ci("passing")
+
   const done = assistantMessage(
     [
       textPart("prt_git_done2", "Everything is green."),
@@ -260,6 +279,7 @@ test("a button of the box that makes no sense now is not offered, and Merge only
     ],
     { id: "msg_git_done2", parentID: ask.id },
   )
+
   await start(page, git, { messages: [done] })
 
   // Without a pull request there is nothing to merge, so the question has no Merge button.

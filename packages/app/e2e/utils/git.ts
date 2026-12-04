@@ -3,6 +3,7 @@ import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, 
 import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
+import { Option, Schema } from "effect"
 import { MollyGit } from "@opencode/schema/molly-git"
 
 // A fake `gh` for the Quiet git specs: nothing here reaches GitHub. The binary and its fixtures are the ones the core tests
@@ -12,11 +13,33 @@ import { MollyGit } from "@opencode/schema/molly-git"
 // real plugin are covered by `packages/core/test/plugin/molly/git-cli.test.ts` and `git-rpc.test.ts`.
 
 const here = path.dirname(fileURLToPath(import.meta.url))
+
 const fixtures = path.resolve(here, "../../../schema/test/fixtures/git")
 
 const fixture = (name: string): string => readFileSync(path.join(fixtures, name), "utf8")
 
-type Entry = { ref: MollyGit.Ref; autoFix: boolean; snapshot?: MollyGit.Snapshot; tracked: MollyGit.Tracked; error?: string }
+type Entry = { ref: MollyGit.Ref; autoFix: boolean; snapshot: MollyGit.Snapshot | undefined; tracked: MollyGit.Tracked }
+
+/** What the window asks of the RPC; any other field of the call is not read. */
+const Call = Schema.Struct({
+  sessionID: Schema.optionalKey(Schema.String),
+  target: Schema.optionalKey(Schema.String),
+  enabled: Schema.optionalKey(Schema.Boolean),
+  method: Schema.optionalKey(Schema.String),
+})
+
+const decodeCall = Schema.decodeUnknownOption(Call)
+
+/** What the fake answers: the shapes of `MollyGit.Definition`'s outputs. */
+type Answer =
+  | { readonly bindings: readonly MollyGit.Binding[] }
+  | { readonly remote: MollyGit.Remote }
+  | MollyGit.Binding
+  | { readonly binding: MollyGit.Binding; readonly events: readonly MollyGit.Event[] }
+  | Record<string, never>
+  | undefined
+
+const CI_EXIT: Record<CiScenario, string> = { pending: "8", failing: "1", passing: "0" }
 
 export type CiScenario = "pending" | "failing" | "passing"
 
@@ -26,10 +49,12 @@ export function fakeGit() {
   const state = path.join(root, "state")
   mkdirSync(bin, { recursive: true })
   mkdirSync(state, { recursive: true })
+
   for (const name of ["gh", "glab"]) {
     copyFileSync(path.join(fixtures, "bin", name), path.join(bin, name))
     chmodSync(path.join(bin, name), 0o755)
   }
+
   const put = (name: string, text: string) => writeFileSync(path.join(state, name), text)
   put("view.json", fixture("gh-view.json"))
   put("checks.json", fixture("gh-checks.pending.json"))
@@ -45,7 +70,9 @@ export function fakeGit() {
     const repo = MollyGit.repoArg(ref)
     const view = gh(["pr", "view", String(ref.number), "--repo", repo, "--json", MollyGit.GH_VIEW_FIELDS.join(",")])
     const checks = gh(["pr", "checks", String(ref.number), "--repo", repo, "--json", MollyGit.GH_CHECK_FIELDS.join(",")])
+
     if (view.status !== 0) throw new Error("gh could not read the pull request")
+
     const parsedChecks = (() => {
       try {
         const value: unknown = JSON.parse(checks.stdout)
@@ -55,35 +82,38 @@ export function fakeGit() {
         return undefined
       }
     })()
+
     const snapshot = MollyGit.parseGhView(JSON.parse(view.stdout), ref, Date.now(), parsedChecks)
+
     if (!snapshot) throw new Error("not a pull request")
 
     return snapshot
   }
 
-  const binding = (sessionID: string, entry: Entry): MollyGit.Binding => ({
-    sessionID,
-    ref: entry.ref,
-    ...(entry.snapshot ? { snapshot: entry.snapshot } : {}),
-    autoFix: entry.autoFix,
-    ...(entry.error ? { error: entry.error } : {}),
-  })
+  const binding = (sessionID: string, entry: Entry): MollyGit.Binding => {
+    const base = { sessionID, ref: entry.ref, autoFix: entry.autoFix }
+
+    return entry.snapshot ? { ...base, snapshot: entry.snapshot } : base
+  }
 
   // The mock answers an RPC with a value and has no way to refuse it as `invalid`: the refusals are the core test's.
   const refuse = (message: string): never => {
     throw new Error(message)
   }
 
-  const rpc = ({ rpcID, method, input }: { rpcID: string; method: string; input: unknown }): unknown => {
+  const rpc = ({ rpcID, method, input }: { rpcID: string; method: string; input: unknown }): Answer => {
     if (rpcID !== "molly.git") return undefined
-    const body = (input ?? {}) as { sessionID?: string; target?: string; enabled?: boolean; method?: string }
+    const none: typeof Call.Type = {}
+    const body = Option.getOrElse(decodeCall(input ?? {}), () => none)
     const id = body.sessionID ?? ""
 
     if (method === "list") return { bindings: [...entries].map(([sessionID, entry]) => binding(sessionID, entry)) }
+
     if (method === "detect") return { remote }
 
     if (method === "bind") {
       const resolved = MollyGit.resolveTarget(body.target ?? "", remote)
+
       if (!resolved.ok) return refuse(resolved.message)
       const ref: MollyGit.Ref = { ...resolved.ref, url: resolved.ref.url ?? `https://${resolved.ref.hostname}/${resolved.ref.repo}/pull/${resolved.ref.number}` }
       const snapshot = fetch(ref)
@@ -94,6 +124,7 @@ export function fakeGit() {
     }
 
     const entry = entries.get(id)
+
     if (!entry) return refuse("This session has no pull request. Bind one first.")
 
     if (method === "unbind") {
@@ -120,6 +151,7 @@ export function fakeGit() {
 
     if (method === "merge") {
       const snapshot = fetch(entry.ref)
+
       if (snapshot.state !== "open" || snapshot.merge !== "mergeable" || snapshot.ci.state === "failing" || snapshot.ci.state === "pending")
         return refuse("It is not ready to merge.")
       gh(["pr", "merge", String(entry.ref.number), "--repo", MollyGit.repoArg(entry.ref), `--${body.method ?? "squash"}`, "--match-head-commit", snapshot.headSha])
@@ -133,7 +165,7 @@ export function fakeGit() {
   }
 
   /** What `gh pr view` prints next: a patch over the fixture's pull request. */
-  const view = (patch: Record<string, unknown>) =>
+  const view = (patch: Record<string, string | boolean>) =>
     put("view.json", JSON.stringify({ ...JSON.parse(readFileSync(path.join(state, "view.json"), "utf8")), ...patch }))
 
   return {
@@ -141,7 +173,8 @@ export function fakeGit() {
     /** The next look finds the checks in this state (a new head commit makes a failure news again). */
     ci(scenario: CiScenario, head?: string) {
       put("checks.json", fixture(`gh-checks.${scenario}.json`))
-      put("checks.exit", scenario === "failing" ? "1" : scenario === "pending" ? "8" : "0")
+      put("checks.exit", CI_EXIT[scenario])
+
       if (head) view({ headRefOid: head })
     },
     /** The pull request leaves draft and merges cleanly. */

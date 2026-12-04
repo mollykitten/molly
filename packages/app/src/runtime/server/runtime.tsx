@@ -281,7 +281,7 @@ function createServerController(
   // The pull requests of this server's sessions: the header chip, the sidebar mark and the next-step box read it, and it is
   // the one place that asks `gh` for news, at a rhythm that rests while the window is hidden.
   const git = createServerGitState({
-    sdk,
+    api: sdk.api,
     data,
     news: (kind, sessionID, detail) => {
       if (kind === "ci-failed") notification.git.announce("ci-failed", sessionID, detail)

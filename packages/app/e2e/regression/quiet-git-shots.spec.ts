@@ -19,7 +19,9 @@ test.use({ viewport: { width: 1440, height: 900 } })
 const themes = ["light", "dark"] as const
 
 const model = { id: "quiet-model", name: "Quiet Model" }
+
 const sessionID = "ses_git_shots"
+
 const LINK = "https://github.com/mollykitten/molly/pull/57"
 
 const ask = userMessage([userText("Add the git chip to the header and the next-step box under the reply.", { id: "prt_shots_user" })], { id: "msg_shots_user" })

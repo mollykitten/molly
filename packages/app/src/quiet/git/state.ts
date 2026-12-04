@@ -1,10 +1,9 @@
 import { batch, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js"
-import { createStore, reconcile } from "solid-js/store"
+import { createStore, produce, reconcile } from "solid-js/store"
 import type { Data } from "@opencode/client/solid"
 import type { RpcCallOptions, RpcClient } from "@opencode/client/promise"
 import { MollyGit } from "@opencode/schema/molly-git"
 import { SessionMessage } from "@opencode/schema/session-message"
-import type { ServerSDK } from "@/runtime/server/client"
 import { refusalMessage } from "../environments/client"
 import { available, live, prOf, type QuietPr } from "./view"
 
@@ -28,7 +27,8 @@ export type GitState = ReturnType<typeof createServerGitState>
  * turned Auto-fix on, a "fix CI" turn. Nothing here merges: the Merge button is the person's, behind a confirmation.
  */
 export function createServerGitState(input: {
-  sdk: ServerSDK
+  /** What of the server's client the pull requests need: its RPC. The real one is one, so is a fake in a test. */
+  api: { readonly rpc: (definition: typeof MollyGit.Definition) => Rpc }
   data: Data
   /**
    * A pull request has news: a failing CI, a conflict, new comments, merged or closed. `detail` tells this news from the
@@ -36,7 +36,7 @@ export function createServerGitState(input: {
    */
   news: (kind: MollyGit.Event["kind"], sessionID: string, detail: string) => void
 }) {
-  const rpc = input.sdk.api.rpc(MollyGit.Definition) as unknown as Rpc
+  const rpc = input.api.rpc(MollyGit.Definition)
   const [store, setStore] = createStore<{ items: Record<string, MollyGit.Binding>; loaded: boolean }>({ items: {}, loaded: false })
   const [looking, setLooking] = createSignal<ReadonlySet<string>>(new Set())
 
@@ -70,6 +70,7 @@ export function createServerGitState(input: {
   }
 
   const binding = (sessionID: string): MollyGit.Binding | undefined => store.items[sessionID]
+
   const pr = (sessionID: string): QuietPr | undefined => {
     const found = store.items[sessionID]
 
@@ -78,15 +79,17 @@ export function createServerGitState(input: {
 
   // ---- sending the person's own message ---------------------------------------------------------------------------
 
-  const send = (sessionID: string, text: string, metadata?: Record<string, string | boolean>) =>
-    input.data.session.prompt({
+  const send = (sessionID: string, text: string, metadata?: Record<string, string | boolean>) => {
+    const request = {
       id: SessionMessage.ID.create(),
       sessionID,
       // Behind a turn that is running, so the agent finishes what it is doing first.
-      delivery: input.data.session.status(sessionID) === "running" ? "queue" : "steer",
+      delivery: input.data.session.status(sessionID) === "running" ? ("queue" as const) : ("steer" as const),
       text,
-      ...(metadata ? { metadata } : {}),
-    })
+    }
+
+    return input.data.session.prompt(metadata ? { ...request, metadata } : request)
+  }
 
   /** What a button does, except Merge: it sends the action's fixed message. */
   const run = (sessionID: string, action: Exclude<MollyGit.Action, "merge">) => {
@@ -110,6 +113,7 @@ export function createServerGitState(input: {
   const refresh = async (sessionID: string) => {
     if (looking().has(sessionID)) return { changed: false, failed: false }
     setLooking((set) => new Set(set).add(sessionID))
+
     try {
       const before = JSON.stringify(store.items[sessionID]?.snapshot && { ...store.items[sessionID]!.snapshot, fetchedAt: 0 })
       const answer = await call(() => rpc.refresh({ sessionID }, options(sessionID)))
@@ -148,6 +152,7 @@ export function createServerGitState(input: {
   const schedule = (after?: number) => {
     clearTimeout(timer)
     timer = undefined
+
     if (disposed || watched().length === 0) return
     const delay = after ?? MollyGit.pollDelay({ quiet, failures, hidden: hidden() })
 
@@ -158,10 +163,12 @@ export function createServerGitState(input: {
 
   const round = async () => {
     timer = undefined
+
     if (hidden()) return schedule()
     const results = []
 
     for (const sessionID of watched()) results.push(await refresh(sessionID))
+
     if (disposed) return
     const changed = results.some((result) => result.changed)
     const failed = results.length > 0 && results.every((result) => result.failed)
@@ -190,6 +197,7 @@ export function createServerGitState(input: {
       () => watched().join("\n"),
       (key, previous) => {
         if (key === "") return clearTimeout(timer)
+
         if (previous === undefined || previous === "") quiet = 0
         schedule(previous === key ? undefined : WAKE_MS)
       },
@@ -225,7 +233,7 @@ export function createServerGitState(input: {
     },
     unbind: async (sessionID: string) => {
       await call(() => rpc.unbind({ sessionID }, options(sessionID)))
-      setStore("items", sessionID, undefined as never)
+      setStore("items", produce((items) => void delete items[sessionID]))
     },
     /** Only the person's own switch: the agent has no way to this call. */
     setAutoFix: async (sessionID: string, enabled: boolean) => put(await call(() => rpc.setAutoFix({ sessionID, enabled }, options(sessionID)))),

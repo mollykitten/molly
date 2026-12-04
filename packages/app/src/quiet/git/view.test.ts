@@ -47,11 +47,13 @@ describe("chip", () => {
 
   test("a draft is muted, a merged or closed one drops CI and merge", () => {
     expect(chipOf(prOf(binding({ state: "draft" })), t).state).toMatchObject({ kind: "draft", tone: "muted" })
+
     for (const state of ["merged", "closed"] as const) {
       const chip = chipOf(prOf(binding({ state, merge: "conflicting" }, { state: "failing", failed: 1 })), t)
       expect(chip.ci).toBeUndefined()
       expect(chip.merge).toBeUndefined()
     }
+
     expect(chipOf(prOf(binding({ state: "merged" })), t).state.tone).toBe("accent")
   })
 
@@ -110,8 +112,10 @@ describe("which actions make sense", () => {
 })
 
 describe("the next-step box", () => {
-  const call = (input: unknown, status = "completed") => ({ type: "tool", name: "wrap_up", id: "call_1", state: { status, input } })
-  const assistant = (...content: Record<string, unknown>[]) => ({ type: "assistant", id: "msg_1", content })
+  type WrapInput = { recap: string; ask?: string; actions?: readonly { action?: string; label?: string }[] }
+
+  const call = (input: WrapInput, status = "completed") => ({ type: "tool", name: "wrap_up", id: "call_1", state: { status, input } })
+  const assistant = (...content: object[]) => ({ type: "assistant", id: "msg_1", content })
   const all = new Set<MollyGit.Action>(["commit", "create_pr", "fix_ci", "address_comments", "resolve_conflicts", "merge"])
 
   test("shows the agent's last call in the final message", () => {
@@ -125,6 +129,7 @@ describe("the next-step box", () => {
       ],
       all,
     )
+
     expect(box).toEqual({
       id: "call_1",
       recap: "Added the chip.",
@@ -148,7 +153,7 @@ describe("the next-step box", () => {
   test("an action that makes no sense now is dropped, and the question goes with the last button", () => {
     const only = new Set<MollyGit.Action>(["commit"])
     const box = wrapUpOf([assistant(call({ recap: "Green.", ask: "Merge?", actions: [{ action: "merge" }] }))], only)
-    expect(box).toEqual({ id: "call_1", recap: "Green.", buttons: [] })
+    expect(box).toEqual({ id: "call_1", recap: "Green.", ask: undefined, buttons: [] })
   })
 
   test("an action outside the closed list never becomes a button", () => {
@@ -168,7 +173,8 @@ describe("the pull request an agent opened", () => {
     name: "shell",
     state: { status, input: { command }, content: [{ type: "text", text: output }] },
   })
-  const assistant = (...content: Record<string, unknown>[]) => ({ type: "assistant", id: "m", content })
+
+  const assistant = (...content: object[]) => ({ type: "assistant", id: "m", content })
 
   test("takes the link gh pr create printed, GitHub or GitLab", () => {
     expect(createdPrIn([{ type: "user" }, assistant(shell("gh pr create --draft --repo o/r", "https://github.com/o/r/pull/12\n"))])?.number).toBe(12)

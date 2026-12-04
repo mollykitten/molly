@@ -29,6 +29,8 @@ function Dot(props: { tone: Tone }) {
 
 const METHODS: readonly MollyGit.MergeMethod[] = ["squash", "merge", "rebase"]
 
+const CHECK_TONE: Record<MollyGit.CheckState, Tone> = { pass: "ok", fail: "bad", pending: "warn", skipped: "muted", cancelled: "muted" }
+
 /**
  * The branch of the session and, when it has a pull request, a chip with its number, state, CI and whether it merges. A click
  * opens the popover: the checks with their links, the reviews and comments, the actions that fit (Fix CI, Address comments,
@@ -69,7 +71,7 @@ export function GitHeader(props: {
     if (box) setRect({ left: Math.max(12, Math.min(box.left, window.innerWidth - 392)), top: box.bottom + 8 })
   }
 
-  const inside = (node: unknown) => node instanceof Node && (!!root?.contains(node) || !!pop?.contains(node))
+  const inside = (node: EventTarget | null) => node instanceof Node && (!!root?.contains(node) || !!pop?.contains(node))
 
   const close = () => {
     setOpen(false)
@@ -97,6 +99,7 @@ export function GitHeader(props: {
     if (event.key !== "Escape" || !open()) return
     event.preventDefault()
     event.stopPropagation()
+
     if (confirming()) return setConfirming(false)
     close()
     trigger?.focus()
@@ -127,6 +130,7 @@ export function GitHeader(props: {
   const merge = async () => {
     setBusy("merge")
     setProblem(undefined)
+
     try {
       await props.git.merge(props.sessionID, method())
       close()
@@ -140,9 +144,11 @@ export function GitHeader(props: {
 
   const link = async (event: Event) => {
     event.preventDefault()
+
     if (busy() || target().trim() === "") return
     setBusy("link")
     setProblem(undefined)
+
     try {
       await props.git.bind(props.sessionID, target())
       setTarget("")
@@ -323,7 +329,7 @@ function Details(props: {
 }) {
   const actions = () => [...available(props.pr)].filter((action) => action !== "commit" && action !== "create_pr")
   const chip = () => chipOf(props.pr, (key, params) => props.t(key, params))
-  const tone = (state: MollyGit.CheckState): Tone => (state === "pass" ? "ok" : state === "fail" ? "bad" : state === "pending" ? "warn" : "muted")
+  const tone = (state: MollyGit.CheckState): Tone => CHECK_TONE[state]
   const host = () => (props.pr.host === "gitlab" ? "quiet.git.open.gitlab" : "quiet.git.open.github")
 
   return (

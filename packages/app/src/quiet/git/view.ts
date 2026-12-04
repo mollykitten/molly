@@ -1,3 +1,4 @@
+import { Option, Schema } from "effect"
 import { MollyGit } from "@opencode/schema/molly-git"
 
 // What the window draws for a session's pull request, from what the server holds (`MollyGit.Binding`): the chip, its
@@ -16,7 +17,7 @@ export type QuietPr = {
   readonly failed: number
   readonly pending: number
   readonly merge: MollyGit.Mergeability
-  readonly review?: MollyGit.ReviewDecision
+  readonly review: MollyGit.ReviewDecision | undefined
   readonly title: string
   readonly head: string
   readonly base: string
@@ -25,7 +26,7 @@ export type QuietPr = {
   readonly comments: number
   readonly autoFix: boolean
   /** Why the last look failed, in a sentence. */
-  readonly error?: string
+  readonly error: string | undefined
 }
 
 export function prOf(binding: MollyGit.Binding): QuietPr {
@@ -40,7 +41,7 @@ export function prOf(binding: MollyGit.Binding): QuietPr {
     failed: snapshot?.ci.failed ?? 0,
     pending: snapshot?.ci.pending ?? 0,
     merge: snapshot?.merge ?? "unknown",
-    ...(snapshot?.review ? { review: snapshot.review } : {}),
+    review: snapshot?.review,
     title: snapshot?.title ?? "",
     head: snapshot?.headBranch ?? "",
     base: snapshot?.baseBranch ?? "",
@@ -48,7 +49,7 @@ export function prOf(binding: MollyGit.Binding): QuietPr {
     remarks: snapshot?.remarks ?? [],
     comments: snapshot?.comments ?? 0,
     autoFix: binding.autoFix,
-    ...(binding.error ? { error: binding.error } : {}),
+    error: binding.error,
   }
 }
 
@@ -79,43 +80,54 @@ export type Chip = {
   /** The pull request's own state: draft, open, merged, closed. */
   readonly state: Part & { readonly kind: QuietPr["state"] }
   /** CI: shown only while the pull request can still change, and only when it has checks. */
-  readonly ci?: Part & { readonly kind: MollyGit.CiState }
+  readonly ci: (Part & { readonly kind: MollyGit.CiState }) | undefined
   /** Whether it merges: shown only for a live pull request when something is worth saying (conflicts, or blocked). */
-  readonly merge?: Part & { readonly kind: MollyGit.Mergeability }
+  readonly merge: (Part & { readonly kind: MollyGit.Mergeability }) | undefined
 }
 
 const STATE_TONE: Record<QuietPr["state"], Tone> = { draft: "muted", open: "ok", merged: "accent", closed: "bad", unknown: "muted" }
 
-export function chipOf(pr: QuietPr, t: T): Chip {
-  const chip: Chip = {
-    label: `#${pr.number}`,
-    state: { kind: pr.state, tone: STATE_TONE[pr.state], text: t(`quiet.git.state.${pr.state}`) },
+function ciPart(pr: QuietPr, t: T): Chip["ci"] {
+  switch (pr.ci) {
+    case "none":
+      return undefined
+    case "failing":
+      return { kind: "failing", tone: "bad", text: t("quiet.git.ci.failing", { count: pr.failed }) }
+    case "pending":
+      return { kind: "pending", tone: "warn", text: t("quiet.git.ci.pending") }
+    case "passing":
+      return { kind: "passing", tone: "ok", text: t("quiet.git.ci.passing") }
   }
-  if (!live(pr)) return chip
+}
 
-  const ci: Chip["ci"] | undefined =
-    pr.ci === "none"
-      ? undefined
-      : pr.ci === "failing"
-        ? { kind: "failing", tone: "bad", text: t("quiet.git.ci.failing", { count: pr.failed }) }
-        : pr.ci === "pending"
-          ? { kind: "pending", tone: "warn", text: t("quiet.git.ci.pending") }
-          : { kind: "passing", tone: "ok", text: t("quiet.git.ci.passing") }
-  const merge: Chip["merge"] | undefined =
-    pr.merge === "conflicting"
-      ? { kind: "conflicting", tone: "bad", text: t("quiet.git.merge.conflicting") }
-      : pr.merge === "blocked"
-        ? { kind: "blocked", tone: "warn", text: t("quiet.git.merge.blocked") }
-        : undefined
+function mergePart(pr: QuietPr, t: T): Chip["merge"] {
+  switch (pr.merge) {
+    case "conflicting":
+      return { kind: "conflicting", tone: "bad", text: t("quiet.git.merge.conflicting") }
+    case "blocked":
+      return { kind: "blocked", tone: "warn", text: t("quiet.git.merge.blocked") }
+    default:
+      return undefined
+  }
+}
 
-  return { ...chip, ...(ci ? { ci } : {}), ...(merge ? { merge } : {}) }
+export function chipOf(pr: QuietPr, t: T): Chip {
+  const state: Chip["state"] = { kind: pr.state, tone: STATE_TONE[pr.state], text: t(`quiet.git.state.${pr.state}`) }
+
+  // A finished pull request has no CI or mergeability to speak of.
+  if (!live(pr)) return { label: `#${pr.number}`, state, ci: undefined, merge: undefined }
+
+  return { label: `#${pr.number}`, state, ci: ciPart(pr, t), merge: mergePart(pr, t) }
 }
 
 /** What the sidebar mark tints by: the worst thing about the pull request, or its own state. */
 export function markTone(pr: QuietPr): Tone {
   if (!live(pr)) return STATE_TONE[pr.state]
+
   if (pr.ci === "failing" || pr.merge === "conflicting") return "bad"
+
   if (pr.ci === "pending") return "warn"
+
   return pr.state === "draft" ? "muted" : "ok"
 }
 
@@ -126,13 +138,19 @@ export function markTone(pr: QuietPr): Tone {
  */
 export function available(pr: QuietPr | undefined): ReadonlySet<MollyGit.Action> {
   const actions = new Set<MollyGit.Action>(["commit"])
+
   if (!pr || !live(pr)) {
     actions.add("create_pr")
+
     return actions
   }
+
   if (pr.ci === "failing") actions.add("fix_ci")
+
   if (pr.comments > 0 || pr.review === "changes_requested") actions.add("address_comments")
+
   if (pr.merge === "conflicting") actions.add("resolve_conflicts")
+
   if (pr.state === "open" && pr.merge === "mergeable" && (pr.ci === "passing" || pr.ci === "none")) actions.add("merge")
 
   return actions
@@ -150,11 +168,28 @@ export type WrapUpButtonModel =
 export type WrapUpModel = {
   readonly id: string
   readonly recap: string
-  readonly ask?: string
+  readonly ask: string | undefined
   readonly buttons: readonly WrapUpButtonModel[]
 }
 
-type Part2 = { readonly type: string; readonly name?: string; readonly id?: string; readonly state?: { readonly status?: string; readonly input?: unknown } }
+// What is read of a message's parts: the tool calls, whatever else the part carries. Parsed once, so nothing below asserts.
+const ToolPart = Schema.Struct({
+  type: Schema.String,
+  name: Schema.optionalKey(Schema.String),
+  id: Schema.optionalKey(Schema.String),
+  state: Schema.optionalKey(
+    Schema.Struct({
+      status: Schema.optionalKey(Schema.String),
+      input: Schema.optionalKey(Schema.Unknown),
+      content: Schema.optionalKey(Schema.Array(Schema.Struct({ type: Schema.String, text: Schema.optionalKey(Schema.String) }))),
+    }),
+  ),
+})
+
+const decodeParts = Schema.decodeUnknownOption(Schema.Array(ToolPart))
+
+const partsOf = (content: readonly unknown[] | undefined) => Option.getOrElse(decodeParts(content ?? []), () => [])
+
 type Message = { readonly type: string; readonly id?: string; readonly content?: readonly unknown[] }
 
 /**
@@ -164,13 +199,16 @@ type Message = { readonly type: string; readonly id?: string; readonly content?:
  */
 export function wrapUpOf(messages: readonly Message[], actions: ReadonlySet<MollyGit.Action>): WrapUpModel | undefined {
   const last = messages.at(-1)
+
   if (last?.type !== "assistant") return undefined
-  const call = ((last.content ?? []) as readonly Part2[]).findLast((part) => part.type === "tool" && part.name === "wrap_up" && part.state?.status === "completed")
+  const call = partsOf(last.content).findLast((part) => part.type === "tool" && part.name === "wrap_up" && part.state?.status === "completed")
+
   if (!call) return undefined
   const box = MollyGit.wrapUp(call.state?.input, actions)
+
   if (!box) return undefined
 
-  return { id: call.id ?? last.id ?? "wrap_up", recap: box.recap, ...(box.ask ? { ask: box.ask } : {}), buttons: box.buttons }
+  return { id: call.id ?? last.id ?? "wrap_up", recap: box.recap, ask: box.ask, buttons: box.buttons }
 }
 
 /** Whether `wrap_up` is the only thing that turn did with tools: such a tool is the box, not an action row. */
@@ -179,17 +217,10 @@ export const HIDDEN_TOOLS: ReadonlySet<string> = new Set(["wrap_up"])
 // ---- the pull request an agent just opened -----------------------------------------------------------------------------
 
 const SHELLS = new Set(["shell", "bash"])
+
 const CREATES = /\b(?:gh\s+pr\s+create|glab\s+mr\s+create)\b/
 
-type ToolPart = {
-  readonly type: string
-  readonly name?: string
-  readonly state?: {
-    readonly status?: string
-    readonly input?: unknown
-    readonly content?: readonly { readonly type: string; readonly text?: string }[]
-  }
-}
+const decodeCommand = Schema.decodeUnknownOption(Schema.Struct({ command: Schema.String }))
 
 /**
  * The pull request the agent opened in its latest turn: the link a completed `gh pr create` (or `glab mr create`) printed.
@@ -199,19 +230,24 @@ type ToolPart = {
  */
 export function createdPrIn(messages: readonly Message[]): MollyGit.Ref | undefined {
   let from = 0
+
   for (let index = messages.length - 1; index >= 0; index--) {
     if (messages[index]?.type === "user") {
       from = index + 1
       break
     }
   }
+
   let found: MollyGit.Ref | undefined
+
   for (const message of messages.slice(from)) {
     if (message.type !== "assistant") continue
-    for (const part of (message.content ?? []) as readonly ToolPart[]) {
+
+    for (const part of partsOf(message.content)) {
       if (part.type !== "tool" || !part.name || !SHELLS.has(part.name) || part.state?.status !== "completed") continue
-      const command = (part.state.input as { readonly command?: unknown } | undefined)?.command
-      if (typeof command !== "string" || !CREATES.test(command)) continue
+      const command = Option.getOrUndefined(decodeCommand(part.state.input))
+
+      if (!command || !CREATES.test(command.command)) continue
       const output = (part.state.content ?? []).flatMap((item) => (item.type === "text" && item.text ? [item.text] : [])).join("\n")
       found = MollyGit.findRef(output) ?? found
     }

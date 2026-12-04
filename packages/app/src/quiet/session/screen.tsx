@@ -23,6 +23,8 @@ import { QuietSessionBody } from "./body"
 import "./real.css"
 import type { QuietBlock } from "./model"
 
+const NO_FOLDERS: readonly string[] = []
+
 type Requests = {
   permissionRequest: () => Parameters<typeof quietApproval>[0]["request"] | undefined
   permissionResponding: () => boolean
@@ -138,7 +140,7 @@ export function QuietSessionPanel(props: {
         .rpc(MollyEnvironments.Definition)
         .folders({ sessionID: key.id }, { location: { directory: key.directory } })
         .then((result) => result.folders)
-        .catch(() => [] as readonly string[]),
+        .catch(() => NO_FOLDERS),
   )
 
   // Git and pull requests: the header chip, the pull request an agent just opened, and the next-step box.
@@ -195,16 +197,16 @@ export function QuietSessionPanel(props: {
         label: language.t("quiet.git.wrapup"),
         recap: box.recap,
         ask: box.ask,
-        buttons: box.buttons.map((button) =>
-          button.kind === "reply"
-            ? { label: button.label, onSelect: () => void git.reply(id, button.label).catch(() => undefined) }
-            : {
-                label: language.t(`quiet.git.action.${button.action}`),
-                action: button.action,
-                onSelect: () =>
-                  button.action === "merge" ? setMergeAsk((count) => count + 1) : void git.run(id, button.action as never).catch(() => undefined),
-              },
-        ),
+        buttons: box.buttons.map((button) => {
+          if (button.kind === "reply") return { label: button.label, onSelect: () => void git.reply(id, button.label).catch(() => undefined) }
+          const action = button.action
+
+          return {
+            label: language.t(`quiet.git.action.${action}`),
+            action,
+            onSelect: () => (action === "merge" ? setMergeAsk((count) => count + 1) : void git.run(id, action).catch(() => undefined)),
+          }
+        }),
       },
     }
   })
