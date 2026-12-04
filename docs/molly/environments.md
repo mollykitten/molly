@@ -53,6 +53,12 @@ git directories of its repository) to the writable set and puts the same protect
 agent's rules say for the worktree, and the sandbox classifier still judges every request afterwards. Linked repos are a
 different mechanism and stay read-only.
 
+Limits worth knowing: only the **read** tools skip the "outside the project" question for these folders; `edit` and
+`write` there still ask once, the way they do for any folder outside the project. A **subagent** does not inherit the
+folders: its sandbox is its own session's. The `molly.*` RPC is closed to an agent's shell text (a heuristic on the command),
+but a request made from Code Mode's `fetch` is not covered by it yet; closing every `/api/rpc/molly.*` belongs with the
+API boundary work.
+
 The binding is `$MOLLY_HOME/sandbox/sessions/<sessionID>.json`, written by the server, in a directory the sandbox
 write-protects from inside. It is never read from the session's metadata, which the session API can change.
 `bind` accepts a folder only if it is one of the environment's own or a worktree of the same repository as one of them
@@ -62,7 +68,11 @@ write-protects from inside. It is never read from the session's metadata, which 
 
 The top bar shows `· +N` for N extra folders (their names in the tooltip), the Inspector has a Folders section with each
 folder and its branch. Archiving a session offers to remove **all** its worktrees; each is asked for without force, and
-only a folder refused for uncommitted work is offered again, with its own button.
+only a folder refused for uncommitted work is offered again, with its own button. The worktrees a start made are
+recorded in the session's `molly.worktrees` metadata, and only those are offered; one that holds files git ignores, a commit
+no branch has, or sits on another branch stays and is named with the reason. A start that never produced a session (aborted,
+rolled back, or finished after it was abandoned) takes its worktrees back, newest first and never forced, and empties the
+binding.
 
 ## Importing from Claude Desktop
 
