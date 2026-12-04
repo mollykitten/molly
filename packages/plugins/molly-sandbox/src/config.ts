@@ -5,6 +5,28 @@ import { expandHome, mollyHome } from "./paths.js"
 export type Mode = "off" | "ask" | "on"
 export const MODES: readonly Mode[] = ["off", "ask", "on"]
 
+/**
+ * What the user chose for a session, as in Claude Code. It is a different axis from `Mode` above: that one says how the
+ * sandbox and an unattended agent behave (`on` = nobody to ask), this one says who answers the question a person would
+ * have been asked. The sandbox stays on in every permission mode.
+ */
+export type PermissionMode = "manual" | "acceptEdits" | "auto" | "bypass"
+export const PERMISSION_MODES: readonly PermissionMode[] = ["manual", "acceptEdits", "auto", "bypass"]
+export const DEFAULT_PERMISSION_MODE: PermissionMode = "manual"
+
+export const isPermissionMode = (value: unknown): value is PermissionMode =>
+  typeof value === "string" && (PERMISSION_MODES as readonly string[]).includes(value)
+
+/** The Auto reviewer's settings, from `permissions.auto` in the user's file. */
+export interface AutoConfig {
+  /** Consecutive declines in one turn after which the user is asked instead. */
+  maxDenials: number
+  /** The reviewer gets this long to answer; a late answer is an `ask`. */
+  timeoutMs: number
+  /** `provider/model` that overrides the Models slot. Most users leave it unset and pick the "Auto reviewer" slot. */
+  model?: string
+}
+
 /** Per-agent overrides. Every field falls back to the top-level value. */
 export interface AgentConfig {
   mode?: Mode
@@ -51,6 +73,9 @@ export interface Config {
   scrubEnv: string[]
   agents: Record<string, AgentConfig>
   classifier: ClassifierConfig
+  /** The mode a session starts in until the user picks another (`permissions.defaultMode`). */
+  defaultPermissionMode: PermissionMode
+  auto: AutoConfig
 }
 
 /**
@@ -220,6 +245,8 @@ export function defaults(): Config {
     scrubEnv: [...DEFAULT_SCRUB_ENV],
     agents: {},
     classifier: { enabled: true, prodHosts: [], prodEffect: "ask", timeoutMs: 4000 },
+    defaultPermissionMode: DEFAULT_PERMISSION_MODE,
+    auto: { maxDenials: 3, timeoutMs: 15000 },
   }
 }
 
@@ -272,6 +299,17 @@ export function merge(input: unknown): Config {
     if (c.prodEffect === "ask" || c.prodEffect === "deny") config.classifier.prodEffect = c.prodEffect
     if (typeof c.model === "string" && c.model.includes("/")) config.classifier.model = c.model
     if (typeof c.timeoutMs === "number" && c.timeoutMs > 0) config.classifier.timeoutMs = c.timeoutMs
+  }
+  if (isRecord(input.permissions)) {
+    const p = input.permissions
+    // An unknown default is the safe one, never a looser one.
+    if ("defaultMode" in p) config.defaultPermissionMode = isPermissionMode(p.defaultMode) ? p.defaultMode : DEFAULT_PERMISSION_MODE
+    if (isRecord(p.auto)) {
+      const a = p.auto
+      if (typeof a.maxDenials === "number" && Number.isInteger(a.maxDenials) && a.maxDenials >= 1 && a.maxDenials <= 20) config.auto.maxDenials = a.maxDenials
+      if (typeof a.timeoutMs === "number" && a.timeoutMs >= 1000 && a.timeoutMs <= 120000) config.auto.timeoutMs = a.timeoutMs
+      if (typeof a.model === "string" && a.model.includes("/")) config.auto.model = a.model
+    }
   }
   return config
 }

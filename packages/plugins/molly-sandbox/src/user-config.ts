@@ -1,7 +1,7 @@
 import { chmodSync, closeSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import { configFile, load as loadConfig, merge, MODES, resolve, type Mode } from "./config.js"
+import { configFile, isPermissionMode, load as loadConfig, merge, MODES, resolve, type Mode, type PermissionMode } from "./config.js"
 
 /**
  * Reading and writing the user's own `$MOLLY_HOME/sandbox/config.json` for the settings page.
@@ -28,6 +28,10 @@ export const ROLE_AGENTS: readonly string[] = [
 export type AgentClass = "brain" | "roles" | "executors"
 
 export interface Patch {
+  /** The permission mode a session starts in (`permissions.defaultMode`). */
+  readonly defaultMode?: PermissionMode
+  /** Advanced: run commands with no sandbox at all (`true` pins everyone to `off`; `false` takes every `off` away). */
+  readonly sandboxOff?: boolean
   readonly mode?: Mode
   readonly network?: boolean
   readonly keychain?: boolean
@@ -139,6 +143,14 @@ export function applyPatch(input: Doc, patch: Patch): Doc {
     if (!MODES.includes(mode)) throw new InvalidPatch(`"${String(mode)}" is not a sandbox mode.`)
   }
 
+  if (patch.defaultMode !== undefined) {
+    if (!isPermissionMode(patch.defaultMode)) throw new InvalidPatch(`"${String(patch.defaultMode)}" is not a permission mode.`)
+    if (doc.permissions !== undefined && !isRecord(doc.permissions)) throw new InvalidPatch('"permissions" in the sandbox file is not an object.')
+    doc.permissions = { ...((doc.permissions as Doc | undefined) ?? {}), defaultMode: patch.defaultMode }
+  }
+  if (patch.sandboxOff === false) clearOff(doc)
+  if (patch.sandboxOff === true) patch = { ...patch, mode: "off" }
+
   if (patch.mode !== undefined) {
     check(patch.mode)
     doc.mode = patch.mode
@@ -178,6 +190,18 @@ export function applyPatch(input: Doc, patch: Patch): Doc {
   return doc
 }
 
+/** Takes every `off` out of the file (the top-level one and the per-agent ones), so the built-in modes apply again. */
+function clearOff(doc: Doc) {
+  if (doc.mode === "off") delete doc.mode
+  if (!isRecord(doc.agents)) return
+  for (const [id, entry] of Object.entries(doc.agents)) {
+    if (!isRecord(entry) || entry.mode !== "off") continue
+    delete entry.mode
+    if (Object.keys(entry).length === 0) delete (doc.agents as Doc)[id]
+  }
+  if (Object.keys(doc.agents).length === 0) delete doc.agents
+}
+
 /**
  * "Gray cases" is the classifier model: a command the rules have no opinion on goes to `classifier.model`. There is no
  * separate flag in the file (`classifier.enabled` switches off the soft rules too), so on means "a model is set and the
@@ -215,6 +239,10 @@ export interface ClassView {
 }
 
 export interface View {
+  /** The permission mode a new session starts in. */
+  readonly defaultMode: PermissionMode
+  /** True when any agent runs with no sandbox (`off`): the advanced setting in Developer. */
+  readonly sandboxOff: boolean
   readonly mode: Mode
   readonly network: boolean
   readonly keychain: boolean
@@ -247,13 +275,16 @@ export function view(env: Record<string, string | undefined> = process.env, home
     const items = ids.length === 0 ? [resolve(config, undefined, "/")] : resolved(ids)
     return { class: name, agents: ids, mode: loosest(items.map((item) => item.mode)), network: items.some((item) => item.network) }
   }
+  const classes = [klass("brain", BRAIN_AGENTS), klass("roles", ROLE_AGENTS), klass("executors", [])]
   return {
+    defaultMode: config.defaultPermissionMode,
+    sandboxOff: classes.some((item) => item.mode === "off"),
     mode: config.mode,
     network: config.network,
     keychain: config.allowKeychain,
     writable: unique([...config.caches, ...config.writable]),
     neverReadable: unique(config.denyRead),
-    classes: [klass("brain", BRAIN_AGENTS), klass("roles", ROLE_AGENTS), klass("executors", [])],
+    classes,
     prodHosts: config.classifier.prodHosts,
     grayCases: config.classifier.enabled && config.classifier.model !== undefined,
     file: tilde(configFile(env, home), user),

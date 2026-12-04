@@ -11,7 +11,8 @@ export interface Decision {
   readonly resources?: readonly string[]
   readonly sessionID?: string
   readonly agent?: string
-  readonly source?: "rule" | "model" | "fallback"
+  /** `mode` is a permission mode answering a question (Bypass, Accept edits); `auto` is the Auto reviewer. */
+  readonly source?: "rule" | "model" | "fallback" | "mode" | "auto"
 }
 
 export function decisionsFile(home: string): string {

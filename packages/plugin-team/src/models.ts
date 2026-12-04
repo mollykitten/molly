@@ -1,7 +1,7 @@
 export * as TeamModels from "./models.js"
 
 /** A model slot: the kind of model a role wants, not a specific model. */
-export type Slot = "fast" | "standard" | "advisor"
+export type Slot = "fast" | "standard" | "advisor" | "autoReviewer"
 
 /**
  * Default models per slot, in order of preference, as `providerID/modelID`. They are only used when the model is
@@ -12,6 +12,9 @@ export type Slot = "fast" | "standard" | "advisor"
  */
 export const defaults: Readonly<Record<Slot, readonly string[]>> = {
   fast: ["anthropic/claude-haiku-5-5"],
+  // Not a role's slot: the model that answers permission questions in Auto mode. It follows `fast` unless the user picks one
+  // (`autoReviewer` in the slots file; the default of the fast slot is the same list).
+  autoReviewer: ["anthropic/claude-haiku-5-5"],
   standard: ["anthropic/claude-sonnet-5-5"],
   // OpenRouter's catalog id (`moonshotai/kimi-k3.1-pro`, checked against its public /api/v1/models), then Moonshot's own
   // provider, then the id this project's maintainer serves it under.

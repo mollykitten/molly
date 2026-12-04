@@ -1,7 +1,10 @@
 import { Plugin } from "@opencode/plugin"
 import { Schema } from "effect"
+import { reviewerModel, readSlots } from "./src/auto-model.js"
 import { createEngine } from "./src/engine.js"
+import { buildHistory } from "./src/reviewer.js"
 import { Sandbox } from "./src/rpc.js"
+import { writeSessionMode } from "./src/session-mode.js"
 
 /**
  * molly-sandbox: runs shell commands under a macOS Seatbelt profile and classifies risky permission requests.
@@ -20,6 +23,44 @@ export default Plugin.define({
         )
         return result.text
       },
+      reviewer: async ({ sessionID, model, prompt, timeoutMs }) => {
+        const session = await ctx.session.get({ sessionID: sessionID as never })
+        const available = new Set<string>(
+          ((await ctx.model.list()).data as ReadonlyArray<{ providerID: string; id: string }>).map((item) => `${item.providerID}/${item.id}`),
+        )
+        const chosen = reviewerModel({
+          configured: model,
+          slots: readSlots(),
+          available,
+          session: session.model ? `${session.model.providerID}/${session.model.id}` : undefined,
+        })
+        if (!chosen) throw new Error("no model for the Auto reviewer")
+        const [providerID, ...rest] = chosen.split("/")
+        const result = await withTimeout(
+          ctx.experimental.generate.text({ prompt, model: { providerID, id: rest.join("/") } as never }),
+          timeoutMs,
+        )
+        return result.text
+      },
+      parent: async (sessionID) => (await ctx.session.get({ sessionID: sessionID as never })).parentID as string | undefined,
+      history: async (sessionID) => {
+        // A subagent's user is the session that started it: its typed messages come from the root session.
+        let root = sessionID
+        for (let depth = 0; depth < 4; depth++) {
+          const parent = (await ctx.session.get({ sessionID: root as never })).parentID as string | undefined
+          if (!parent) break
+          root = parent
+        }
+        const own = (await ctx.session.context({ sessionID: sessionID as never })) as ReadonlyArray<Record<string, any>>
+        const top = root === sessionID ? own : ((await ctx.session.context({ sessionID: root as never })) as ReadonlyArray<Record<string, any>>)
+        return buildHistory({ own, root: top, isSubagent: root !== sessionID })
+      },
+      note: (sessionID, text, metadata) => {
+        // Not awaited, and a failure is not the decision's problem: the line is for the person reading the transcript.
+        void Promise.resolve(
+          ctx.session.synthetic({ sessionID: sessionID as never, text, description: text, metadata, resume: false } as never),
+        ).catch(() => {})
+      },
     })
 
     for (const warning of engine.startupWarnings()) console.warn(`[molly-sandbox] ${warning}`)
@@ -33,7 +74,7 @@ export default Plugin.define({
     await ctx.shell.hook("create.before", (invocation) => {
       engine.shellCreate(invocation)
     })
-    await ctx.permission.hook("evaluate", (event) => engine.evaluate(event))
+    await ctx.permission.hook("evaluate", (event) => engine.evaluate(event as never))
 
     await ctx.tool.transform((tools) => {
       tools.add({
@@ -71,18 +112,32 @@ export default Plugin.define({
       })
     })
 
-    // Read only: the window shows how this session's shell commands run. Nothing here changes the mode. This goes last
-    // and cannot fail the plugin: a host that refuses it must not take the hooks above down with it.
+    // The window shows how this session's shell commands run and sets its permission mode (the one write here, see rpc.ts).
+    // This goes last and cannot fail the plugin: a host that refuses it must not take the hooks above down with it.
     try {
       await ctx.rpc.register(Sandbox.Definition, {
         status: async (input, call) => {
           try {
             const session = await ctx.session.get({ sessionID: input.sessionID })
 
-            return engine.status(session.agent)
+            return { ...engine.status(session.agent), permissionMode: await engine.permissionMode(input.sessionID) }
           } catch (error) {
             return call.error("notFound", String(error), {})
           }
+        },
+        setPermissionMode: async (input, call) => {
+          try {
+            await ctx.session.get({ sessionID: input.sessionID as never })
+          } catch (error) {
+            return call.error("notFound", String(error), {})
+          }
+          try {
+            writeSessionMode({ sessionID: input.sessionID, mode: input.mode })
+          } catch (error) {
+            return call.error("invalid", String(error), {})
+          }
+          engine.log({ kind: "permission", effect: "mode", reason: `The user set this session to ${input.mode}.`, rule: "mode:set", sessionID: input.sessionID, source: "mode" })
+          return { permissionMode: input.mode }
         },
       })
     } catch (error) {

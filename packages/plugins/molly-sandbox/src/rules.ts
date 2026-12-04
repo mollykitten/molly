@@ -250,6 +250,34 @@ export function curlPipeShell(raw: string): Verdict | undefined {
     }
 }
 
+/**
+ * A command that names the RPC which sets a session's permission mode. **A text heuristic, not a boundary**: what keeps an
+ * agent from the server's API is the launch secret, the sandbox's port rule and Code Mode's route allowlist
+ * (docs/molly/security-boundary.md); this turns a plain attempt into a refusal with a reason, in every permission mode.
+ */
+export function reachesPermissionModeApi(raw: string): boolean {
+  const texts = [raw]
+  try {
+    texts.push(decodeURIComponent(raw))
+  } catch {}
+  return texts.some((text) => {
+    const plain = text.replace(/\\\r?\n/g, " ").replace(/["'`\\]/g, " ").replace(/\/{2,}/g, "/").toLowerCase()
+    return (
+      /\/api\/rpc\/molly\.sandbox\/(setpermissionmode|permissionmode)/.test(plain) ||
+      (/\bopencode\b/.test(plain) && /\brpc\.call\b/.test(plain) && plain.includes("molly.sandbox"))
+    )
+  })
+}
+
+function permissionModeApi(raw: string): Verdict | undefined {
+  if (reachesPermissionModeApi(raw))
+    return {
+      effect: "deny",
+      rule: "permission-mode-api",
+      reason: "The permission mode is changed by the user in the app, not through the API by an agent.",
+    }
+}
+
 const GLOB = /[*?[]/
 
 function isRecursiveRm(args: string[]) {
@@ -526,6 +554,7 @@ export function classifyShell(raw: string, env: RuleEnv, depth = 0): Verdict | u
   const found: Verdict[] = []
   const push = (verdict: Verdict | undefined) => void (verdict && found.push(verdict))
   push(curlPipeShell(raw))
+  push(permissionModeApi(raw))
   // Substitutions run before the command they sit in; the tokenizer keeps them inside quoted words, so read them off the
   // raw text (this also looks inside single quotes, which only ever errs towards asking).
   if (depth < MAX_DEPTH) for (const inner of substitutions(raw)) push(classifyShell(inner, env, depth + 1))
@@ -616,4 +645,84 @@ const GRAY =
 /** Commands the rules have no opinion on but that deserve a second look from the classifier model. */
 export function isGray(raw: string): boolean {
   return GRAY.test(raw)
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Accept edits: what may go through without a question when the user said "accept edits".
+// ---------------------------------------------------------------------------------------------------------------
+
+/** The real path of `target`, following symlinks, or with the last component kept as a name (what `rm` and `mv` act on). */
+function realPath(target: string, followLast: boolean): string {
+  return followLast || /[\\/]$/.test(target) ? canonical(target) : path.join(canonical(path.dirname(target)), path.basename(target))
+}
+
+/** Strictly inside one of the session's folders (never a folder itself), and not a place the sandbox protects. */
+function plainFileInside(resolved: string, followLast: boolean, env: RuleEnv): boolean {
+  const real = realPath(resolved, followLast)
+  const roots = worktrees(env)
+  if (!roots.some((root) => real !== root && isWithin(real, root))) return false
+  if (isCredential(resolved, env) || isCredential(real, env)) return false
+  if (covers(env.protectedPaths, resolved) || covers(env.protectedPaths, real)) return false
+  if (covers(env.projectConfig, resolved) || covers(env.projectConfig, real)) return false
+  if (GIT_INTERNALS_NAME.test(resolved) || GIT_INTERNALS_NAME.test(real) || PROJECT_CONFIG_NAME.test(resolved)) return false
+  return true
+}
+
+/** An `edit`, `write` or `patch` request whose every path is a plain file inside the session's folders. */
+export function isEditInsideSession(resources: readonly string[], env: RuleEnv): boolean {
+  if (resources.length === 0) return false
+  return resources.every((resource) => plainFileInside(resolveLiteral(resource, { home: env.home, cwd: env.cwd ?? env.root }), true, env))
+}
+
+const SIMPLE_FILE_COMMANDS = new Set(["mkdir", "touch", "mv", "cp", "rm"])
+const SIMPLE_FLAGS: Record<string, RegExp> = {
+  mkdir: /^-p$/,
+  touch: /^-[acm]+$/,
+  mv: /^-[nfv]+$/,
+  cp: /^-[nfvpRr]+$/,
+  rm: /^-[fv]+$/,
+}
+const MAX_SIMPLE_ARGS = 8
+
+/**
+ * Whether a command line is nothing but `mkdir`, `touch`, `mv`, `cp` and `rm` of single files, all of it inside the
+ * session's folders (with `cd` into a folder between them). No variables, substitutions, redirects, wrappers, globs, or
+ * recursive delete: anything else is not "a simple file command" and goes the normal way.
+ */
+export function isSimpleFileCommand(raw: string, env: RuleEnv): boolean {
+  if (raw.length === 0 || raw.length > 2000 || /[$`]|<\(|>\(/.test(raw)) return false
+  let cwd = env.cwd
+  const parsed = segments(raw)
+  if (parsed.length === 0) return false
+  for (const segment of parsed) {
+    if (segment.redirects.length > 0 || segment.words.length === 0) return false
+    const { name, args, wrapped } = verb(segment.words)
+    if (wrapped.length > 0) return false
+    if (name === "cd") {
+      const target = args.length === 1 && !args[0].startsWith("-") ? args[0] : undefined
+      const resolved = target === undefined ? undefined : resolveWord(target, { home: env.home, cwd })
+      const real = resolved === undefined ? undefined : canonical(resolved)
+      if (real === undefined || !worktrees(env).some((root) => isWithin(real, root))) return false
+      cwd = resolved
+      continue
+    }
+    if (!SIMPLE_FILE_COMMANDS.has(name)) return false
+    const flags = args.filter((arg) => arg.startsWith("-") && arg !== "-")
+    const targets = args.filter((arg) => !arg.startsWith("-"))
+    if (args.includes("--")) return false
+    if (!flags.every((flag) => SIMPLE_FLAGS[name].test(flag))) return false
+    if (targets.length === 0 || targets.length > MAX_SIMPLE_ARGS) return false
+    if (targets.some((target) => GLOB.test(target) || target === "~" || target.endsWith("/"))) return false
+    // A copy needs a source and a destination; a move too.
+    if ((name === "mv" || name === "cp") && targets.length < 2) return false
+    const resolved = targets.map((target) => resolveWord(target, { home: env.home, cwd }))
+    if (resolved.some((item) => item === undefined)) return false
+    const last = resolved.length - 1
+    for (const [index, item] of resolved.entries()) {
+      // `rm` and the sources of `mv` act on a link itself; everything else follows it.
+      const acts = name === "rm" || (name === "mv" && index < last)
+      if (!plainFileInside(item!, !acts, env)) return false
+    }
+  }
+  return true
 }

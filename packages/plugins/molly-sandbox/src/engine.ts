@@ -2,14 +2,16 @@ import { createHash } from "node:crypto"
 import { existsSync, readFileSync, statSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import { globMatch, load, resolve, strictest, type Config, type Mode, type Resolved } from "./config.js"
-import { record, type Decision } from "./log.js"
+import { globMatch, load, resolve, strictest, type Config, type Mode, type PermissionMode, type Resolved } from "./config.js"
+import { record, redact, type Decision } from "./log.js"
+import { review as askReviewer, type History, type Reviewed } from "./reviewer.js"
+import { readSessionMode } from "./session-mode.js"
 import { harnessPaths as boundaryHarnessPaths, serverPorts } from "./boundary.js"
 import { canonical, expandHome, isWithin, mollyHome } from "./paths.js"
 import { EXTRA_RETRY_MS, EXTRA_TIMEOUT_MS, ROOT_RETRY_MS, ROOT_TIMEOUT_MS, SLOW_PAUSE_MS, revParseGitDirs, type RevParse } from "./git-dirs.js"
 import { buildProfile, pathRegex } from "./profile.js"
 import { readSessionFolders } from "./session-folders.js"
-import { classifyHosts, classifyPaths, classifyShell, isGray, resolveLiteral, type RuleEnv, type Verdict } from "./rules.js"
+import { classifyHosts, classifyPaths, classifyShell, isEditInsideSession, isGray, isSimpleFileCommand, resolveLiteral, type RuleEnv, type Verdict } from "./rules.js"
 import { install, shellQuote } from "./wrapper.js"
 
 export interface ShellInvocation {
@@ -30,6 +32,10 @@ export interface Evaluation {
   readonly action: string
   readonly resources: ReadonlyArray<string>
   readonly source?: { readonly type: "tool"; readonly id: string; readonly messageID: string }
+  /** The call that asked, as it was made (inside Code Mode its own id, where `source` shows the outer call). */
+  readonly call?: string
+  /** The live rules that name a resource: what the user wrote for a path or a glob. */
+  readonly scoped?: ReadonlyArray<{ readonly effect: string; readonly resource: string }>
   effect: "allow" | "ask" | "deny"
   message?: string
 }
@@ -45,6 +51,17 @@ export interface Deps {
   config?: () => Config
   /** Asks a cheap model for a verdict on a gray-area command. Absent: gray cases are left to the upstream rules. */
   classify?: (model: string, prompt: string, timeoutMs: number) => Promise<string>
+  /**
+   * The Auto reviewer's model call. `model` is the config's `permissions.auto.model` when the user set one; otherwise the
+   * caller picks the model of the "Auto reviewer" slot. Absent: Auto asks the user.
+   */
+  reviewer?: (input: { sessionID: string; model?: string; prompt: string; timeoutMs: number }) => Promise<string>
+  /** What the reviewer is shown about a session: the user's typed messages and the tail of earlier actions. */
+  history?: (sessionID: string) => Promise<History>
+  /** The parent of a session, so a subagent follows the mode of the session that started it. */
+  parent?: (sessionID: string) => Promise<string | undefined>
+  /** Puts a quiet line in the session's transcript ("Auto allowed …"). Never awaited: a slow transcript must not hold a tool call. */
+  note?: (sessionID: string, text: string, metadata: Record<string, unknown>) => void
 }
 
 interface Call {
@@ -81,6 +98,10 @@ export function createEngine(deps: Deps) {
   const escapes = new Map<string, number>()
   const logged = new Set<string>()
   const modelCache = new Map<string, Promise<Verdict | undefined>>()
+  /** One Auto review per request: the core evaluates a request up to four times, and the answer must be the same each time. */
+  const reviews = new Map<string, Promise<Reviewed>>()
+  /** Consecutive Auto declines per session within one turn (the user's latest message marks the turn). */
+  const declines = new Map<string, { count: number; turn?: string }>()
   const gitCache = new Map<string, { dirs: string[]; until: number }>()
 
   const log = (decision: Decision) => record(data, decision, () => new Date(now()))
@@ -119,6 +140,8 @@ export function createEngine(deps: Deps) {
     for (const [key, until] of escapes) if (until < now()) escapes.delete(key)
     if (logged.size > 2000) logged.clear()
     if (modelCache.size > 200) modelCache.clear()
+    if (reviews.size > 500) reviews.clear()
+    if (declines.size > 500) declines.clear()
   }
 
   /**
@@ -457,6 +480,12 @@ export function createEngine(deps: Deps) {
       escapes.set(escapeKey(sessionID, command), now() + ESCAPE_TTL_MS)
     },
 
+    /** The permission mode of a session as it applies now: its own, its parent's, or the user's default. */
+    permissionMode: (sessionID: string): Promise<PermissionMode> => modeOf(sessionID, loadConfig()),
+
+    /** The user's default for a session that has none, read from the config as it is now. */
+    defaultPermissionMode: (): PermissionMode => loadConfig().defaultPermissionMode,
+
     /** The mode and network setting that apply to an agent, read from the config as it is now. */
     status(agent: string | undefined): { mode: Mode; network: boolean } {
       const { mode, network } = resolve(loadConfig(), agent, home)
@@ -496,7 +525,8 @@ export function createEngine(deps: Deps) {
       // classifier: switching the classifier off does not switch them off.
       const hardOnly = !config.classifier.enabled
       const fileTool = event.action === "edit" || event.action === "read" || event.action === "external_directory"
-      if (hardOnly && event.action !== "sandbox.escape" && !fileTool) return
+      // With the rules switched off a shell command has no verdict, but the mode still answers the question it raises.
+      const skipRules = hardOnly && event.action !== "sandbox.escape" && !fileTool
       const call = event.source ? calls.get(event.source.id) : undefined
       const agent = event.agent ?? call?.agent
       const resolved = resolve(config, agent, home)
@@ -506,7 +536,8 @@ export function createEngine(deps: Deps) {
       let verdict: Verdict | undefined
       let source: Decision["source"] = "rule"
       const raw = call?.command ?? event.resources.join("\n")
-      if (event.action === "sandbox.escape")
+      if (skipRules) verdict = undefined
+      else if (event.action === "sandbox.escape")
         verdict = { effect: "ask", rule: "sandbox-escape", reason: "Running a command outside the sandbox needs the user's approval." }
       else if (event.action === "shell") verdict = classifyShell(raw, rules)
       else if (event.action === "edit" || event.action === "read") {
@@ -544,6 +575,25 @@ export function createEngine(deps: Deps) {
         verdict = await model(config, raw, rules)
         source = verdict?.rule === "model-unavailable" ? "fallback" : "model"
       }
+
+      // What is left after the upstream rules and the classifier: the stricter of the two. A deny stays a deny in every
+      // permission mode; only a question can be answered by the mode.
+      let left: "allow" | "ask" | "deny" = event.effect
+      if (verdict && effectRank[verdict.effect] > effectRank[left]) left = verdict.effect
+      if (left === "ask") {
+        const settled = await settle({ event, verdict, call, agent, raw, rules, config })
+        if (settled.effect === "allow") {
+          event.effect = "allow"
+          return
+        }
+        if (settled.effect === "deny") {
+          event.effect = "deny"
+          event.message = settled.message
+          return
+        }
+        // Still a question: the reviewer's reason is what the person is told when it is the reason they are asked.
+        if (settled.message) event.message = settled.message
+      }
       if (!verdict) return
 
       // `on` is the no-human mode: there is nobody to answer an ask, so say no and explain, instead of leaving it to
@@ -567,6 +617,148 @@ export function createEngine(deps: Deps) {
         agent,
         source,
       })
+  }
+
+
+  /** The permission mode of a session: its own, else its parent's (a subagent follows the session that started it), else the default. */
+  async function modeOf(sessionID: string, config: Config): Promise<PermissionMode> {
+    let id: string | undefined = sessionID
+    for (let depth = 0; id !== undefined && depth < 4; depth++) {
+      const own = readSessionMode({ sessionID: id, env, home })
+      if (own) return own
+      id = await deps.parent?.(id).catch(() => undefined)
+    }
+    return config.defaultPermissionMode
+  }
+
+  interface Settle {
+    event: Evaluation
+    verdict: Verdict | undefined
+    call: Call | undefined
+    agent: string | undefined
+    raw: string
+    rules: RuleEnv
+    config: Config
+  }
+
+  /** A question is about to go to the user. The session's permission mode may answer it instead; a deny is never in here. */
+  async function settle(c: Settle): Promise<{ effect: "allow" | "ask" | "deny"; message?: string }> {
+    const { event } = c
+    const mode = await modeOf(event.sessionID, c.config)
+    if (mode === "manual") return { effect: "ask" }
+    // Harness configuration loads code outside the sandbox later: no mode lets it through unseen. Auto and Accept edits
+    // leave the question to the user; Bypass has no questions, so it says no and why.
+    const humanOnly = c.verdict?.rule === "project-config"
+    const answered = (effect: "allow" | "deny", reason: string, rule: string) => {
+      log({ kind: "permission", effect, reason, rule, action: event.action, resources: event.resources, sessionID: event.sessionID, agent: c.agent, source: "mode" })
+    }
+
+    if (mode === "bypass") {
+      if (humanOnly) {
+        const reason = `${c.verdict!.reason} Bypass permissions never changes harness configuration; switch the session to Manual to allow it.`
+        answered("deny", reason, "mode:bypass")
+        return { effect: "deny", message: `[molly-sandbox] ${reason}` }
+      }
+      answered("allow", "Bypass permissions: no questions.", "mode:bypass")
+      return { effect: "allow" }
+    }
+
+    if (mode === "acceptEdits") {
+      // Only what the upstream rules left as a question, with no rule of ours in it, and not a path the user wrote an `ask` for.
+      if (c.verdict || named(event)) return { effect: "ask" }
+      const inside =
+        event.action === "edit"
+          ? isEditInsideSession(event.resources, c.rules) &&
+            (() => {
+              const moved = sessionCwd.get(event.sessionID)
+              return !moved || moved === c.rules.cwd || isEditInsideSession(event.resources, { ...c.rules, cwd: moved })
+            })()
+          : event.action === "shell" && c.call !== undefined && isSimpleFileCommand(c.raw, c.rules)
+      if (!inside) return { effect: "ask" }
+      answered("allow", "Accept edits: a file change inside the session's folders.", "mode:acceptEdits")
+      return { effect: "allow" }
+    }
+
+    if (humanOnly) return { effect: "ask" }
+    return autoReview(c)
+  }
+
+  /** Whether a rule the user wrote asks about one of this request's resources. */
+  function named(event: Evaluation): boolean {
+    return (event.scoped ?? []).some((rule) => rule.effect === "ask" && event.resources.some((resource) => globMatch(rule.resource, resource)))
+  }
+
+  function summary(event: Evaluation, raw: string) {
+    return redact(event.action === "shell" ? raw : `${event.action} ${event.resources.join(" ")}`).replace(/\s+/g, " ").slice(0, 160)
+  }
+
+  /** Auto: a model answers. Every failure is a question to the person; declines are counted per turn. */
+  async function autoReview(c: Settle): Promise<{ effect: "allow" | "ask" | "deny"; message?: string }> {
+    const { event } = c
+    const key = `${event.call ?? event.source?.id ?? event.sessionID}\0${event.action}\0${event.resources.join("\0")}`
+    let pending = reviews.get(key)
+    if (!pending) {
+      pending = reviewOnce(c)
+      reviews.set(key, pending)
+    }
+    const reviewed = await pending
+    if (reviewed.decision === "allow") return { effect: "allow" }
+    if (reviewed.decision === "deny")
+      return {
+        effect: "deny",
+        message: `[molly-sandbox] Auto declined: ${reviewed.reason} Don't retry it in another form; do something else or tell the user what you need.`,
+      }
+    return { effect: "ask", message: `[molly-sandbox] ${reviewed.reason}` }
+  }
+
+  async function reviewOnce(c: Settle): Promise<Reviewed> {
+    const { event, config } = c
+    const sessionID = event.sessionID
+    const record_ = (effect: "allow" | "deny" | "ask", reason: string, source: Decision["source"]) =>
+      log({ kind: "permission", effect, reason, rule: "mode:auto", action: event.action, resources: event.resources, sessionID, agent: c.agent, source })
+    const asked = (reason: string, source: Decision["source"] = "fallback"): Reviewed => {
+      record_("ask", reason, source)
+      return { decision: "ask", reason }
+    }
+    if (!deps.reviewer || !deps.history) return asked("No Auto reviewer is available, so you are asked.")
+
+    let history: History
+    try {
+      history = await deps.history(sessionID)
+    } catch {
+      return asked("The session could not be read for the Auto reviewer, so you are asked.")
+    }
+    let state = declines.get(sessionID)
+    if (!state || state.turn !== history.lastUserID) state = { count: 0, turn: history.lastUserID }
+    declines.set(sessionID, state)
+    if (state.count >= config.auto.maxDenials) {
+      // The person is asked, then the count starts over: the next action goes to the reviewer again.
+      state.count = 0
+      return asked(`Auto declined ${config.auto.maxDenials} actions in a row this turn, so you are asked.`, "auto")
+    }
+
+    const timeoutMs = config.auto.timeoutMs
+    const ask = (prompt: string) => {
+      let timer: ReturnType<typeof setTimeout>
+      const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("the Auto reviewer timed out")), timeoutMs)
+      })
+      return Promise.race([deps.reviewer!({ sessionID, model: config.auto.model, prompt, timeoutMs }), timeout]).finally(() => clearTimeout(timer))
+    }
+    const reviewed = await askReviewer(ask, { action: event.action, resources: event.resources.map((resource) => redact(resource)), cwd: c.rules.cwd ?? root, root, rule: c.verdict?.reason }, history)
+    const text = summary(event, c.raw)
+    if (reviewed.decision === "allow") {
+      state.count = 0
+      record_("allow", reviewed.reason, "auto")
+      deps.note?.(sessionID, `Auto allowed ${text}`, { source: "molly.permission", kind: "auto", decision: "allow", action: event.action })
+    } else if (reviewed.decision === "deny") {
+      state.count++
+      record_("deny", reviewed.reason, "auto")
+      deps.note?.(sessionID, `Auto declined: ${reviewed.reason}`, { source: "molly.permission", kind: "auto", decision: "deny", action: event.action, command: text })
+    } else {
+      record_("ask", reviewed.reason, reviewed.failed ? "fallback" : "auto")
+    }
+    return reviewed
   }
 
   async function model(config: Config, raw: string, rules: RuleEnv): Promise<Verdict | undefined> {
