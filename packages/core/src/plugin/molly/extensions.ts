@@ -133,6 +133,7 @@ export const Plugin = define({
           ...(status && "error" in status ? { error: ExtensionsStore.redactText(status.error) } : {}),
           transport: defined === undefined ? "unknown" : defined.type === "remote" ? "http" : "stdio",
           target: defined ? ExtensionsStore.target(defined) : "",
+          ...(defined && ExtensionsStore.hiddenValues(defined) > 0 ? { hiddenValues: ExtensionsStore.hiddenValues(defined) } : {}),
           headerNames: defined?.type === "remote" ? Object.keys(defined.headers ?? {}) : [],
           envNames: defined?.type === "local" ? Object.keys(defined.environment ?? {}) : [],
           scope: source.scope,
@@ -243,7 +244,7 @@ export const Plugin = define({
         return {
           name,
           transport: defined.config.type === "remote" ? "http" : "stdio",
-          target: ExtensionsStore.target(defined.config),
+          target: ExtensionsStore.approvalTarget(defined.config),
           headerNames: defined.config.type === "remote" ? Object.keys(defined.config.headers ?? {}) : [],
           envNames: defined.config.type === "local" ? Object.keys(defined.config.environment ?? {}) : [],
           ...(defined.file ? { file: tilde(defined.file) } : {}),

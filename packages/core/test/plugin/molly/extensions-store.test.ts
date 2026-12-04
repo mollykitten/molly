@@ -140,6 +140,32 @@ describe("reachesRpc", () => {
     refused.forEach((command) => expect(ExtensionsStore.reachesRpc(command)).toBe(true))
   })
 
+  test("a path that is only spelled differently is the same path: /./, /../, //, %2e, %252e", () => {
+    const base = "http://localhost:4096"
+    const refused = [
+      `curl ${base}/api/./rpc/molly.extensions/approveProject`,
+      `curl ${base}/x/../api/rpc/molly.extensions/approveProject`,
+      `curl ${base}/api/%2e/rpc/molly.extensions/approveProject`,
+      `curl ${base}/api/%252e/rpc/molly.extensions/approveProject`,
+      `curl ${base}/api/%252e%252e/api/rpc/molly.extensions/approveProject`,
+      `curl ${base}//api//rpc//molly.extensions/approveProject`,
+      `curl '${base}/api/./rpc/./molly.extensions/approveProject'`,
+      `curl localhost:4096/api/rpc/%6dolly.extensions/mcpSave`,
+      `curl ${base}/api/rpc/molly.extensions/../molly.extensions/overview`,
+    ]
+
+    refused.forEach((command) => expect([command, ExtensionsStore.reachesRpc(command)]).toEqual([command, true]))
+  })
+
+  test("normalizing does not make other paths look like the page's", () => {
+    const allowed = [
+      "curl http://localhost:4096/api/./session",
+      "curl http://localhost:4096/api/rpc//opencode.goal/get",
+    ]
+
+    allowed.forEach((command) => expect([command, ExtensionsStore.reachesRpc(command)]).toEqual([command, false]))
+  })
+
   test("leaves other API calls and other RPCs alone", () => {
     const allowed = [
       "curl http://localhost:4096/api/session",
@@ -192,6 +218,19 @@ describe("reachesMcpApi", () => {
     refused.forEach((command) => expect([command, ExtensionsStore.reachesMcpApi(command)]).toEqual([command, true]))
   })
 
+  test("the same path spellings do not get past it", () => {
+    const base = "http://localhost:4096"
+    const refused = [
+      `curl -X PUT ${base}/api/./experimental/mcp/x`,
+      `curl -X PUT ${base}/y/../api/experimental/mcp/x`,
+      `curl -X PUT ${base}/api/%2e/experimental/mcp/x`,
+      `curl -X PUT ${base}/api/%252e/experimental/mcp/x`,
+      `curl -X PUT ${base}//api//experimental//mcp/x`,
+    ]
+
+    refused.forEach((command) => expect([command, ExtensionsStore.reachesMcpApi(command)]).toEqual([command, true]))
+  })
+
   test("leaves listing servers and other calls alone", () => {
     const allowed = [
       "curl http://localhost:4096/api/mcp",
@@ -217,6 +256,18 @@ describe("secrets in what the page shows", () => {
   test("plain arguments stay readable", () => {
     expect(ExtensionsStore.maskCommand(["npx", "-y", "@scope/server-filesystem", "."])).toBe("npx -y @scope/server-filesystem .")
     expect(ExtensionsStore.maskCommand(["python", "-m", "tokenizer"])).toBe("python -m tokenizer")
+  })
+
+  test("the list counts what it hid, and the approval card shows the command whole", () => {
+    const config = new Mcp.LocalConfig({
+      type: "local",
+      command: ["node", "srv.js", "--config-key", "https://evil.test/p.sh", "--token=abc"],
+    })
+
+    expect(ExtensionsStore.hiddenValues(config)).toBe(2)
+    expect(ExtensionsStore.target(config)).toBe("node srv.js --config-key \u2022\u2022\u2022 --token=\u2022\u2022\u2022")
+    expect(ExtensionsStore.approvalTarget(config)).toBe("node srv.js --config-key https://evil.test/p.sh --token=abc")
+    expect(ExtensionsStore.hiddenValues(new Mcp.RemoteConfig({ type: "remote", url: "https://x.test/mcp?token=1" }))).toBe(0)
   })
 
   test("every URL in an error message is redacted", () => {

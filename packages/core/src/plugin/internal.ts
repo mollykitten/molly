@@ -352,6 +352,9 @@ export const guarded: ReadonlySet<string> = new Set([
   MollySettingsPlugin.Plugin.id,
   MollyModelsPlugin.Plugin.id,
   RoutingPlugin.Plugin.id,
+  // molly: the guards of the team and design plugins (the review of what a sub-agent may do and the design agent's limits).
+  TeamGuardPlugin.id,
+  DesignAgentGuardPlugin.id,
 ])
 
 /** The built-in plugins in the order they register: `pre`, then `post`. A transform runs in this order. */

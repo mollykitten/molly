@@ -350,7 +350,8 @@ function targetLabel(line: McpLine, t: ReturnType<typeof useLanguage>["t"]) {
 }
 
 function McpDetails(props: { line: McpLine; error: string | undefined }) {
-  const t = useLanguage().t
+  const language = useLanguage()
+  const t = language.t
 
   return (
     <div class="qs-ext-detail">
@@ -359,6 +360,12 @@ function McpDetails(props: { line: McpLine; error: string | undefined }) {
       </Show>
       <div>
         <span class="qs-muted">{targetLabel(props.line, t)}</span> <Mono>{props.line.target || "–"}</Mono>
+        <Show when={(props.line.hiddenValues ?? 0) > 0}>
+          {" "}
+          <span class="qs-muted" data-quiet="hiddenValues">
+            {language.plural("quiet.extensions.mcp.hiddenValues", props.line.hiddenValues ?? 0)}
+          </span>
+        </Show>
       </div>
       <Show when={props.line.envNames.length > 0}>
         <div>

@@ -2223,6 +2223,8 @@ export const dict = {
   "quiet.extensions.mcp.env": "Environment variables",
   "quiet.extensions.mcp.headers": "Headers",
   "quiet.extensions.mcp.toolsShown": "Showing {{shown}} of {{total}} tools.",
+  "quiet.extensions.mcp.hiddenValues.one": "{{count}} value hidden",
+  "quiet.extensions.mcp.hiddenValues.other": "{{count}} values hidden",
   "quiet.extensions.mcp.unknownTarget": "Definition",
   "quiet.extensions.mcp.noTools": "It lists no tools.",
   "quiet.extensions.mcp.waitingNote": "This server is not running. It starts after you approve the project's servers.",

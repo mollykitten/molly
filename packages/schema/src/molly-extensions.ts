@@ -41,6 +41,8 @@ export const McpRow = Schema.Struct({
   transport: Schema.Literals(["stdio", "http", "unknown"]),
   /** The command line (values after `--token`, `--key`, `--password`, `--secret` and `NAME=value` hidden), or the URL with its credentials and query removed. */
   target: Schema.String,
+  /** How many argument values `target` shows as bullets (secret-looking ones). Absent when none. */
+  hiddenValues: Schema.optionalKey(Schema.Number),
   headerNames: Schema.Array(Schema.String),
   envNames: Schema.Array(Schema.String),
   scope: McpScope,
@@ -66,6 +68,7 @@ export type ApprovalState = typeof ApprovalState.Type
 export const ApprovalServer = Schema.Struct({
   name: Schema.String,
   transport: Schema.Literals(["stdio", "http"]),
+  /** The command exactly as the project writes it (the user decides on it, so nothing is hidden), or the URL without credentials and query. */
   target: Schema.String,
   headerNames: Schema.Array(Schema.String),
   envNames: Schema.Array(Schema.String),

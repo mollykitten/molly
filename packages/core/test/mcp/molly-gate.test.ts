@@ -145,6 +145,8 @@ describe("project MCP gate", () => {
         "molly.settings",
         "molly.models",
         "molly.routing",
+        "molly.team.guard",
+        "molly.design.agent.guard",
         "molly.sandbox",
       ]
 

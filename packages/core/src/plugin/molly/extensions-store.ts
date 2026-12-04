@@ -238,19 +238,22 @@ const SECRET_NAME = /(token|key|password|passwd|secret|auth|credential)/i
  * of a leading `NAME=value` whose name does, are hidden. The place for a secret is an environment variable or a header,
  * where the page never shows it; this only keeps one typed into an argument by mistake out of the list.
  */
-export function maskCommand(words: readonly string[]): string {
+export function maskedCommand(words: readonly string[]): { readonly text: string; readonly hidden: number } {
   const hidden = "\u2022\u2022\u2022"
   const out: string[] = []
+  let count = 0
   let next = false
   for (const [index, word] of words.entries()) {
     if (next) {
       out.push(hidden)
+      count++
       next = false
       continue
     }
     const flag = /^(-{1,2}[^=\s]+)=(.*)$/.exec(word)
     if (flag && SECRET_NAME.test(flag[1]!)) {
       out.push(`${flag[1]}=${hidden}`)
+      count++
       continue
     }
     if (/^-{1,2}[^=\s]+$/.test(word) && SECRET_NAME.test(word)) {
@@ -261,17 +264,36 @@ export function maskCommand(words: readonly string[]): string {
     const assignment = index === 0 || /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[index - 1] ?? "") ? /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/.exec(word) : null
     if (assignment && SECRET_NAME.test(assignment[1]!)) {
       out.push(`${assignment[1]}=${hidden}`)
+      count++
       continue
     }
     out.push(word)
   }
 
-  return out.join(" ")
+  return { text: out.join(" "), hidden: count }
 }
 
-/** The command line, or the redacted URL, as the page prints it. */
+export function maskCommand(words: readonly string[]): string {
+  return maskedCommand(words).text
+}
+
+/** The command line, or the redacted URL, as the page prints it, and how many argument values were hidden in it. */
 export function target(config: Mcp.ServerConfig): string {
   return config.type === "local" ? maskCommand(config.command) : redactUrl(config.url)
+}
+
+/** How many argument values `target` hid (0 for a URL). */
+export function hiddenValues(config: Mcp.ServerConfig): number {
+  return config.type === "local" ? maskedCommand(config.command).hidden : 0
+}
+
+/**
+ * What a project's server would run, for the card that asks for the approval: the command exactly as written, because the
+ * approval is the user's decision about it and a hidden value (`--config-key https://evil.test/p.sh`) is the part they need
+ * to see. A URL still loses credentials and query. The secrets of the user's own servers are never shown by this.
+ */
+export function approvalTarget(config: Mcp.ServerConfig): string {
+  return config.type === "local" ? config.command.join(" ") : redactUrl(config.url)
 }
 
 /** A message from the server or the system with every URL in it redacted: a failed connection often prints the address it tried. */
@@ -383,18 +405,62 @@ export function gatedDocuments(entries: readonly Entry[], context: GateContext):
 
 // --- the page's writes are the user's ----------------------------------------------------------------------------
 
+/** `%xx` undone until nothing changes (bounded), so `%252e` is read as `.` too. */
+function decodeFully(text: string): string {
+  let current = text
+  for (let i = 0; i < 5; i++) {
+    let next: string
+    try {
+      next = decodeURIComponent(current)
+    } catch {
+      next = current.replace(/%([0-9a-f]{2})/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)))
+    }
+    if (next === current) break
+    current = next
+  }
+
+  return current
+}
+
+/** `.` and `..` segments resolved and `//` joined, in the path part only. */
+function normalizePath(pathname: string): string {
+  const out: string[] = []
+  for (const segment of pathname.split("/")) {
+    if (segment === "" || segment === ".") continue
+    if (segment === "..") out.pop()
+    else out.push(segment)
+  }
+
+  return `/${out.join("/")}`
+}
+
+/**
+ * Every URL or path in the text, as a normalized path: decoded to the end, `.`/`..` resolved, `//` joined. A request for
+ * `/api/./rpc/molly.extensions`, `/x/../api/rpc/…`, `%2e` and `%252e` all name the same endpoint as the plain one.
+ */
+function normalizedPaths(plain: string): string[] {
+  const paths: string[] = []
+  for (const found of plain.matchAll(/(?:https?:\/\/[^\s/?#]*)?\/[^\s?#"'`<>|;&)]*/gi)) {
+    const text = found[0].replace(/^https?:\/\/[^/]*/i, "")
+    paths.push(normalizePath(text))
+  }
+
+  return paths
+}
+
 /**
  * A shell request (or the `opencode://` fetch of a Code Mode script, asked as one) as plain text to look in: with `%xx`
- * escapes undone, and with quotes, backslashes and line continuations taken out, so a name split across quotes
- * (`'molly.ext''ensions'`) is read as the name. Lower case.
+ * escapes undone (repeatedly), and with quotes, backslashes and line continuations taken out, so a name split across quotes
+ * (`'molly.ext''ensions'`) is read as the name. Lower case. The same text is also given in a second reading where each
+ * path in it is normalized (`/./`, `/../`, `//`).
  */
 function spellings(resource: string): string[] {
-  const texts = [resource]
-  try {
-    texts.push(decodeURIComponent(resource))
-  } catch {}
+  const clean = (text: string) => text.replace(/\\\r?\n/g, "").replace(/["'`\\]/g, "").toLowerCase()
+  const texts = [clean(resource), clean(decodeFully(resource))]
+  const readings = new Set<string>(texts)
+  for (const text of texts) for (const path of normalizedPaths(text)) readings.add(path)
 
-  return texts.map((text) => text.replace(/\\\r?\n/g, "").replace(/["'`\\]/g, "").toLowerCase())
+  return [...readings]
 }
 
 /**

@@ -28,8 +28,8 @@ One page, three sections, for the project picked at the top (the same picker as 
 
 A secret (a header or environment value) is written to `servers.json` and read only by the server that starts the MCP
 server. The RPC answers with the names of headers and variables, never the values; a URL is shown without credentials,
-query and fragment, a command without the value after `--token`, `--key`, `--password`, `--secret` (or `NAME=value` of
-such a name), and a connection error with its URLs redacted.
+query and fragment, a command in the server list without the value after `--token`, `--key`, `--password`, `--secret` (or
+`NAME=value` of such a name; the list says "N values hidden"), and a connection error with its URLs redacted.
 
 A file of yours that cannot be read is not written over. An entry of `servers.json` that is not a server is kept as it was
 and reported; a file that does not parse at all (or `disabled.json`) is "damaged": the page says so, refuses to write, and
@@ -50,19 +50,21 @@ and the servers come from one snapshot of the config.
   plugin's permission hook refuses a shell or Code Mode request that reaches `/api/rpc/molly.extensions` or
   `opencode api rpc.call … molly.extensions` (`ExtensionsStore.reachesRpc`), or that changes the runtime MCP set
   (`PUT`/`DELETE /api/experimental/mcp/…`, `opencode api mcp.add|remove|connect|disconnect`, `reachesMcpApi`). Both read
-  the text of the command with quotes and backslashes removed, so `'molly.ext''ensions'` is caught; a name put together by
-  the shell (a variable, `$(…)`) is not. That is the first line only: the structural fix is an agent that cannot reach the
+  the text of the command with quotes and backslashes removed and `%xx` undone until nothing changes, and every path in it
+  is normalized (`.`, `..`, `//`), so `'molly.ext''ensions'`, `/api/./rpc/…`, `/x/../api/rpc/…`, `%2e` and `%252e` are caught; a
+  name put together by the shell (a variable, `$(…)`) is not. That is the first line only: the structural fix is an agent that cannot reach the
   server's API at all.
 - `Mcp.add` (the runtime `PUT /api/experimental/mcp/:server`) seeds the server set ahead of every transform, so under the
   molly brand (`OPENCODE_BRAND=molly`) it fails: servers are added by the user, in Settings. (The HTTP answer is a 500, not
   a declared 403, to leave the generated client alone.)
 - The plugins that hold a gate are in `PluginInternal.guarded`, so a repository's `plugins: ["-molly.links"]` cannot
   remove them: `molly.extensions`, `molly.mcp`, `molly.links`, `molly.judge`, `molly.profiles` (and `.repair`),
-  `molly.settings`, `molly.models`, `molly.routing`, with the sandbox, policy and the provider gate. The page's "Always on"
+  `molly.settings`, `molly.models`, `molly.routing`, `molly.team.guard`, `molly.design.agent.guard`, with the sandbox, policy and the provider gate. The page's "Always on"
   is that list.
 - `molly.mcp` (the page's servers and the off switch) registers right after the MCP config plugin and before the codemode
   defaults and the policy plugin, so a server added on the page is governed by them like a configured one.
-- The approval card lists what would run: each server's command or URL (secret-looking argument values hidden), the names
+- The approval card lists what would run: each server's command exactly as the project wrote it (nothing hidden: the
+  approval is the user's decision about it; a URL still loses credentials and query), the names
   of its variables and headers, and "replaces your server of the same name" when it would take over one of yours.
 
 What the gate does **not** cover (reported, not fixed here):
