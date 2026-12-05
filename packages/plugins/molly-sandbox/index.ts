@@ -1,7 +1,7 @@
 import { Plugin } from "@opencode/plugin"
 import { Schema } from "effect"
 import { reviewerModel, readSlots } from "./src/auto-model.js"
-import { createEngine } from "./src/engine.js"
+import { createEngine, PLAN_APPROVE } from "./src/engine.js"
 import { buildHistory } from "./src/reviewer.js"
 import { Sandbox } from "./src/rpc.js"
 import { writeSessionMode } from "./src/session-mode.js"
@@ -77,6 +77,70 @@ export default Plugin.define({
     await ctx.permission.hook("evaluate", (event) => engine.evaluate(event as never))
 
     await ctx.tool.transform((tools) => {
+      tools.add({
+        name: "submit_plan",
+        options: { codemode: false },
+        description:
+          "Plan mode only: show the user your plan for approval. In Plan mode you may only read and explore; when you know what to do, write the plan (what you will change, in which files, in what order, how you will check it) and call this. The user approves it, sends it back with comments, or declines. Until it is approved no change is allowed. Do not call it outside Plan mode.",
+        input: Schema.Struct({
+          plan: Schema.String.annotate({ description: "The plan, in Markdown: steps, files, and how it will be verified" }),
+        }),
+        output: Schema.Struct({ approved: Schema.Boolean }),
+        execute: async ({ plan }, context) => {
+          const before = await engine.permissionMode(context.sessionID)
+          if (before !== "plan") {
+            return {
+              output: { approved: false },
+              content: "[molly-sandbox] This session is not in Plan mode, so there is no plan to approve. Carry on with the work.",
+            }
+          }
+          // The request is the user's card: Approve and accept edits, Approve (manual), Keep planning. The window changes the
+          // session's mode first and then answers it; a send-back arrives here as the user's feedback.
+          try {
+            await ctx.permission.assert({
+              sessionID: context.sessionID,
+              agent: context.agent,
+              action: PLAN_APPROVE,
+              resources: ["plan"],
+              metadata: { plan },
+            })
+          } catch (error) {
+            // Kept planning (with the user's comments) or declined: a line in the transcript, and the agent hears why.
+            const why = error instanceof Error ? error.message.replace(/\s+/g, " ").slice(0, 300) : ""
+            engine.log({ kind: "permission", effect: "deny", reason: "The user sent the plan back.", rule: "mode:plan", action: PLAN_APPROVE, sessionID: context.sessionID, agent: context.agent, source: "mode" })
+            void Promise.resolve(
+              ctx.session.synthetic({
+                sessionID: context.sessionID as never,
+                text: why ? `Plan sent back: ${why}` : "Plan sent back",
+                description: why ? `Plan sent back: ${why}` : "Plan sent back",
+                metadata: { source: "molly.permission", kind: "plan", decision: "deny" },
+                resume: false,
+              } as never),
+            ).catch(() => {})
+            throw error
+          }
+          const after = await engine.permissionMode(context.sessionID)
+          engine.log({ kind: "permission", effect: "allow", reason: `The user approved the plan; the session is now in ${after}.`, rule: "mode:plan", action: PLAN_APPROVE, sessionID: context.sessionID, agent: context.agent, source: "mode" })
+          void Promise.resolve(
+            ctx.session.synthetic({
+              sessionID: context.sessionID as never,
+              text: `Plan approved: ${after}`,
+              description: `Plan approved: ${after}`,
+              metadata: { source: "molly.permission", kind: "plan", decision: "allow", mode: after },
+              resume: false,
+            } as never),
+          ).catch(() => {})
+          if (after === "plan")
+            return {
+              output: { approved: false },
+              content: "[molly-sandbox] The plan was approved, but the session is still in Plan mode, so changes are still refused. Tell the user the mode could not be changed and wait.",
+            }
+          return {
+            output: { approved: true },
+            content: `The user approved the plan. The session is now in ${after} mode. Carry out the plan; if it has several steps, record them first with update_plan.`,
+          }
+        },
+      })
       tools.add({
         name: "sandbox_escape",
         options: { codemode: false },

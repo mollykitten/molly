@@ -746,3 +746,75 @@ export function isSimpleFileCommand(raw: string, env: RuleEnv): boolean {
   }
   return true
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Plan mode: what a read-only session may run.
+// ---------------------------------------------------------------------------------------------------------------
+
+const READ_VERBS = new Set([
+  "ls", "cat", "head", "tail", "wc", "stat", "file", "pwd", "tree", "du", "df", "date", "uname", "whoami", "which", "type",
+  "echo", "printf", "grep", "egrep", "fgrep", "rg", "jq", "sort", "uniq", "cut", "tr", "diff", "cmp", "basename", "dirname",
+  "realpath", "readlink", "true", "false", "test", "[", "cd", "find", "git", "nl", "column", "fold", "rev", "tac", "md5", "shasum",
+])
+const READ_GIT = new Set([
+  "status", "log", "diff", "show", "rev-parse", "ls-files", "ls-tree", "blame", "describe", "shortlog", "grep", "cat-file",
+  "merge-base", "name-rev", "rev-list", "diff-tree", "show-ref", "for-each-ref", "count-objects", "check-ignore", "var",
+])
+
+function readOnlyCommand(name: string, args: string[]): boolean {
+  if (!READ_VERBS.has(name)) return false
+  // Options that make an otherwise reading command write or run something.
+  if (args.some((arg) => /^--(output|pre|hostname-bin|open-files-in-pager)/.test(arg))) return false
+  if (name === "sort" && args.some((arg) => arg === "-o" || /^-[A-Za-z]*o/.test(arg))) return false
+  if (name === "find")
+    return !args.some((arg) => /^-(exec|execdir|ok|okdir|delete|fprint|fprint0|fprintf|fls)$/.test(arg))
+  if (name === "git") {
+    let i = 0
+    while (i < args.length && args[i].startsWith("-")) i += ["-C", "-c"].includes(args[i]) ? 2 : 1
+    const sub = args[i]
+    if (sub === undefined) return false
+    if (args.slice(0, i).some((arg) => arg === "-c" || arg.startsWith("--exec-path") || arg.startsWith("--git-dir"))) return false
+    if (READ_GIT.has(sub)) return !args.some((arg) => arg === "-O" || arg.startsWith("--open-files-in-pager") || arg.startsWith("--output"))
+    // A bare listing: `git branch`, `git tag -l`, `git remote -v`, `git stash list`, `git worktree list`, `git config --get`.
+    const rest = args.slice(i + 1)
+    if (sub === "branch") {
+      // Listing only: a bare name would create a branch, a flag that is not a listing one changes or deletes one.
+      for (let j = 0; j < rest.length; j++) {
+        const arg = rest[j]
+        if (/^(-a|-r|-v|-vv|--list|-l|--show-current)$/.test(arg)) continue
+        if (/^--(contains|merged|no-merged)$/.test(arg)) {
+          j++
+          continue
+        }
+        return false
+      }
+      return true
+    }
+    if (sub === "tag") return rest.every((arg) => /^(-l|--list|-n\d*|--contains|--sort=.*)$/.test(arg))
+    if (sub === "remote") return rest.length === 0 || (rest.length === 1 && /^(-v|--verbose)$/.test(rest[0]))
+    if (sub === "stash") return rest[0] === "list" || rest[0] === "show"
+    if (sub === "worktree") return rest[0] === "list"
+    if (sub === "config") return rest[0] === "--get" || rest[0] === "--list" || rest[0] === "-l" || rest[0] === "--get-all"
+    return false
+  }
+  return true
+}
+
+/**
+ * Whether a command line only reads: every command (across `&&`, `;` and pipes) is a known reading one with no option that
+ * writes or runs code, nothing is redirected but to `/dev/null` or a stream, and nothing is substituted or expanded from a
+ * variable. Used by Plan mode, where anything else is refused. The classifier's own rules still run after it.
+ */
+export function isReadOnlyShell(raw: string): boolean {
+  if (raw.length === 0 || raw.length > 4000 || /[$`]|<\(|>\(|[\u0000-\u0009\u000b-\u001f\u007f]/.test(raw)) return false
+  const parsed = segments(raw)
+  if (parsed.length === 0) return false
+  for (const segment of parsed) {
+    if (segment.words.length === 0) return false
+    if (segment.redirects.some((target) => target !== "/dev/null" && !/^[12]$/.test(target))) return false
+    const { name, args, wrapped } = verb(segment.words)
+    if (wrapped.length > 0 || segment.words[0] !== name) return false
+    if (!readOnlyCommand(name, args)) return false
+  }
+  return true
+}

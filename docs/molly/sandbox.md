@@ -99,7 +99,7 @@ call is still synchronous, since the profile is built in a synchronous hook.
 
 What the user chose for a session, as in Claude Code. A mode answers **the question a person would have been asked**
 (an upstream `ask`, or a classifier `ask`); it never touches a `deny`, and it never touches the sandbox. It is picked in
-the composer (next to the agent and the model; **Shift+Tab** cycles Manual → Accept edits → Auto, and Bypass joins the cycle
+the composer (next to the agent and the model; **Shift+Tab** cycles Manual → Accept edits → Plan → Auto, and Bypass joins the cycle
 only for a window where the user chose it from the menu, as in Claude Code), shown in the session header, and its default for new sessions is
 Settings → Safety → Default mode (`permissions.defaultMode` in the user's file).
 
@@ -107,6 +107,7 @@ Settings → Safety → Default mode (`permissions.defaultMode` in the user's fi
 |---|---|---|
 | **Manual** (default) | nothing: every question goes to the user, as before | all of it |
 | **Accept edits** | an `edit`, `write` or `patch` whose paths are plain files inside the session's folders (worktree and extra folders of its environment), and shell lines made only of `mkdir`, `touch`, `mv`, `cp` (`-r` too) and `rm` (never recursive) of plain paths there | everything else, including a path the user wrote an `ask` rule for, anything a classifier rule flagged, symlinks leading out, the inside of `.git`, `.husky`, `.githooks`, `.envrc`, `.vscode` task files, `.opencode`, `opencode.json(c)`, another machine's paths (`host:/…`, or after a `cd` there), globs, variables, braces, `~user`, backslashes, redirects, wrappers, `./rm`-style programs: a word that is not plain path characters is not a simple command |
+| **Plan** | nothing: it only reads. Edits, any command that is not a known reading one, escapes and browser/machine actions are refused; the agent explores, then calls `submit_plan` and the user approves it | a question the rules left open stays a question |
 | **Auto** | a reviewer model decides allow, deny or ask (below) | what it is unsure about, harness configuration and dotfiles, a search that would read credential folders, a sandbox escape, an action too long to read in full, and what happens after N declines in a turn |
 | **Bypass permissions** | every question: `allow`, and `sandbox_escape` is granted without a card | harness configuration, dotfiles (`~/.zshrc`, `~/.config/…`, `~/Library/LaunchAgents/…`, which include the config's `plugins`/`agents` directories the server loads at its next start) and credential-folder searches are refused with the reason (there is nobody to ask) |
 
@@ -139,6 +140,24 @@ list it (a test in `core/test/codemode/api-policy.test.ts` pins that), an agent'
 route through the sandbox to the server, the file is under the directory the sandbox write-protects, and a command that names the
 RPC is refused by the `permission-mode-api` rule (a text heuristic, a second line). The file goes when the session is archived or
 deleted. A session with no file follows its parent's, then `permissions.defaultMode` (read at each request, so changing the default changes every session that has no mode of its own: the CLI, older sessions, automations; Settings asks before making Bypass the default); an unknown value is Manual.
+
+### Plan
+
+The session reads and plans. The engine refuses (a `deny` with the way out in its message) every `edit`, every `shell` line that is
+not made only of known reading commands (`ls`, `cat`, `rg`, `git status|log|diff|show|…`, a listing `git branch`, `find` without
+`-exec`/`-delete`, pipes of those; no redirect but to `/dev/null`, no substitution, no option that writes or runs code: `isReadOnlyShell`
+in `rules.ts`), `sandbox.escape`, `browser` and `machine_forward`. Reading tools, `update_plan`, `question` and skills are untouched.
+A subagent follows the session that started it, so it is in Plan mode too.
+
+When the agent knows what to do it calls the tool `submit_plan { plan }` (not available to Code Mode; it does nothing outside Plan mode).
+That raises a permission request, `plan.approve`, whose `metadata.plan` is the Markdown; **nothing answers it**: not an agent rule that
+allows everything, not a mode, not the classifier being off (an agent with nobody to ask gets a no). The window draws it as the Plan card with
+three actions: **Approve and accept edits** and **Approve (manual)** (the window sets the session's mode with `setPermissionMode`, then answers
+`once`), and **Keep planning** with an optional comment (answers `reject` with the comment, which the agent receives as the user's feedback and
+goes on planning in the same mode). A plain decline ends the agent's step. The tool then tells the agent to carry the plan out (recording the steps with `update_plan`), and a quiet line
+(`Plan approved: …` / `Plan sent back: …`) goes to the transcript and `decisions.jsonl`. The agent cannot leave Plan mode itself: the only
+writer of the mode is the window's RPC, and `plan.approve` is answered by the person alone (Code Mode and an agent's shell cannot reply to a
+permission request: the routes are not on the allowlist).
 
 ### Auto
 

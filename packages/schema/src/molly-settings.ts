@@ -18,7 +18,7 @@ export type SandboxMode = typeof SandboxMode.Type
  * What the user chose for a session, as in Claude Code. The sandbox stays on in every one; the mode says who answers
  * the question a person would have been asked (see `docs/molly/sandbox.md`).
  */
-export const PermissionMode = Schema.Literals(["manual", "acceptEdits", "auto", "bypass"]).annotate({
+export const PermissionMode = Schema.Literals(["manual", "acceptEdits", "plan", "auto", "bypass"]).annotate({
   identifier: "MollySettings.PermissionMode",
 })
 export type PermissionMode = typeof PermissionMode.Type

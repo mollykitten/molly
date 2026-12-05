@@ -8,10 +8,10 @@ export type Mode = typeof Mode.Type
 
 /**
  * What the user chose for a session, as in Claude Code: `manual` asks by the rules, `acceptEdits` lets file changes inside
- * the session's folders through, `auto` has a model answer the questions, `bypass` asks nothing. The sandbox and the
+ * the session's folders through, `plan` only reads (the agent submits a plan and the user approves it), `auto` has a model answer the questions, `bypass` asks nothing. The sandbox and the
  * classifier's deny rules hold in every one.
  */
-export const PermissionMode = Schema.Literals(["manual", "acceptEdits", "auto", "bypass"]).annotate({ identifier: "Sandbox.PermissionMode" })
+export const PermissionMode = Schema.Literals(["manual", "acceptEdits", "plan", "auto", "bypass"]).annotate({ identifier: "Sandbox.PermissionMode" })
 export type PermissionMode = typeof PermissionMode.Type
 
 /** How shell commands of one session run, and the permission mode the session is in. */

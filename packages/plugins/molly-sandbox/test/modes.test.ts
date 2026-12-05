@@ -473,7 +473,7 @@ describe("Bypass permissions", () => {
   })
 
   test("writing the permission mode of a session is never possible for an agent, in any mode", async () => {
-    for (const mode of ["manual", "acceptEdits", "auto", "bypass"] as const) {
+    for (const mode of ["manual", "acceptEdits", "plan", "auto", "bypass"] as const) {
       const t = setup({ reviewer: async () => "allow\nok" })
       t.mode("ses_1", mode)
       const target = path.join(t.home, ".molly", "sandbox", "modes", "ses_1.json")
@@ -530,6 +530,118 @@ describe("Bypass permissions", () => {
       expect(`${mode}: ${path.basename(invocation.shell)}`).toBe(`${mode}: zsh`)
       expect(readFileSync(invocation.shell, "utf8")).toContain("sandbox-exec")
     }
+  })
+})
+
+describe("Plan mode", () => {
+  const plan = () => {
+    const t = setup({ reviewer: async () => "allow\nok" })
+    t.mode("ses_1", "plan")
+    return t
+  }
+
+  test("refuses every edit, even one the agent's own rules allow, and says how to get out", async () => {
+    const t = plan()
+    for (const effect of ["allow", "ask"] as const) {
+      const event = await edit(t, path.join(t.root, "a.ts"), { effect })
+      expect(`${effect}: ${event.effect}`).toBe(`${effect}: deny`)
+      expect(event.message).toContain("submit_plan")
+    }
+    expect((await edit(t, path.join(t.root, "docs", "plan.md"))).effect).toBe("deny")
+  })
+
+  test("lets reading commands through and refuses everything that changes anything", async () => {
+    const t = plan()
+    for (const command of ["ls -la", "git status --short", "git log --oneline -5", "git diff HEAD~1", "rg -n TODO src", "cat README.md | head -20", "find . -name '*.ts'", "git branch", "git branch -a", "cd src && ls", "grep -r foo . 2>/dev/null", "jq .name package.json"])
+      expect(`${command}: ${(await shell(t, command, { effect: "allow" })).effect}`).toBe(`${command}: allow`)
+    for (const command of [
+      "touch a",
+      "mkdir out",
+      "rm x",
+      "git commit -m x",
+      "git push",
+      "git checkout -b x",
+      "git branch -D x",
+      "git branch new-branch",
+      "git config user.name x",
+      "git -c core.pager=x log",
+      "npm install",
+      "bun test",
+      "echo x > f",
+      "cat a >> b",
+      "ls | tee out",
+      "find . -delete",
+      "find . -exec rm {} ;",
+      "sed -i s/a/b/ f",
+      "sort -o f f",
+      "curl https://example.org",
+      "ls $(rm x)",
+      "ls `rm x`",
+      "env rm x",
+      "xargs rm",
+      "rg --pre ./x foo",
+      "git log --output=f",
+    ])
+      expect(`${command}: ${(await shell(t, command, { effect: "allow" })).effect}`).toBe(`${command}: deny`)
+  })
+
+  test("refuses a sandbox escape and browser or machine actions; reading tools are left as they were", async () => {
+    const t = plan()
+    for (const action of ["sandbox.escape", "browser", "machine_forward"]) {
+      const event = ev({ action, resources: ["x"], effect: "allow" })
+      await t.engine.evaluate(event)
+      expect(`${action}: ${event.effect}`).toBe(`${action}: deny`)
+    }
+    for (const action of ["read", "webfetch", "websearch", "question", "skill"]) {
+      const event = ev({ action, resources: ["x"], effect: "allow" })
+      await t.engine.evaluate(event)
+      expect(`${action}: ${event.effect}`).toBe(`${action}: allow`)
+    }
+  })
+
+  test("answers no question of its own: what is left to ask stays a question", async () => {
+    const t = plan()
+    const event = ev({ action: "external_directory", resources: ["/somewhere/*"] })
+    await t.engine.evaluate(event)
+    expect(event.effect).toBe("ask")
+    expect(t.prompts).toHaveLength(0)
+  })
+
+  test("a subagent of a session in Plan mode is in Plan mode", async () => {
+    const t = setup({ parent: async (id) => (id === "ses_child" ? "ses_1" : undefined) })
+    t.mode("ses_1", "plan")
+    expect((await edit(t, path.join(t.root, "a.ts"), { sessionID: "ses_child", agent: "implementer" })).effect).toBe("deny")
+  })
+
+  test("the user's approval of a plan is a question in every mode and for every rule: nothing answers it", async () => {
+    for (const mode of ["manual", "acceptEdits", "plan", "auto", "bypass"] as const) {
+      const t = setup({ reviewer: async () => "allow\nok" })
+      t.mode("ses_1", mode)
+      const event = ev({ action: "plan.approve", resources: ["plan"], effect: "allow" })
+      await t.engine.evaluate(event)
+      expect(`${mode}: ${event.effect}`).toBe(`${mode}: ask`)
+      expect(t.prompts).toHaveLength(0)
+    }
+    // Not even with the classifier switched off, and an agent with nobody to ask gets a no.
+    const off = setup({ config: { classifier: { enabled: false } } })
+    off.mode("ses_1", "plan")
+    const event = ev({ action: "plan.approve", resources: ["plan"], effect: "allow" })
+    await off.engine.evaluate(event)
+    expect(event.effect).toBe("ask")
+    const classified = setup()
+    classified.mode("ses_1", "plan")
+    const unattended = ev({ action: "plan.approve", resources: ["plan"], effect: "allow", agent: "implementer" })
+    await classified.engine.evaluate(unattended)
+    expect(unattended.effect).toBe("deny")
+  })
+
+  test("leaving Plan mode takes the user's change of the mode, which an agent cannot make", async () => {
+    const t = plan()
+    const file = path.join(t.home, ".molly", "sandbox", "modes", "ses_1.json")
+    expect((await edit(t, file)).effect).toBe("deny")
+    expect((await shell(t, `echo '{"mode":"manual"}' > ${file}`)).effect).toBe("deny")
+    t.mode("ses_1", "acceptEdits")
+    expect((await edit(t, path.join(t.root, "a.ts"))).effect).toBe("allow")
   })
 })
 
@@ -629,8 +741,9 @@ describe("the mode of a session", () => {
 
   test("Shift+Tab order", () => {
     // Bypass is in the cycle only for a window where the person chose it from the menu.
-    expect([nextMode("manual"), nextMode("acceptEdits"), nextMode("auto"), nextMode("bypass")]).toEqual(["acceptEdits", "auto", "manual", "manual"])
-    expect([nextMode("manual", { bypass: true }), nextMode("acceptEdits", { bypass: true }), nextMode("auto", { bypass: true }), nextMode("bypass", { bypass: true })]).toEqual(["acceptEdits", "auto", "bypass", "manual"])
+    expect([nextMode("manual"), nextMode("acceptEdits"), nextMode("plan"), nextMode("auto"), nextMode("bypass")]).toEqual(["acceptEdits", "plan", "auto", "manual", "manual"])
+    const walk = (mode: Parameters<typeof nextMode>[0]) => nextMode(mode, { bypass: true })
+    expect([walk("manual"), walk("acceptEdits"), walk("plan"), walk("auto"), walk("bypass")]).toEqual(["acceptEdits", "plan", "auto", "bypass", "manual"])
   })
 
   test("the old `mode` keeps its meaning: `ask` is Manual, `on` stays the no-human mode for roles", () => {

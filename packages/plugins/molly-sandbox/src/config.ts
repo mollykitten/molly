@@ -10,8 +10,9 @@ export const MODES: readonly Mode[] = ["off", "ask", "on"]
  * sandbox and an unattended agent behave (`on` = nobody to ask), this one says who answers the question a person would
  * have been asked. The sandbox stays on in every permission mode.
  */
-export type PermissionMode = "manual" | "acceptEdits" | "auto" | "bypass"
-export const PERMISSION_MODES: readonly PermissionMode[] = ["manual", "acceptEdits", "auto", "bypass"]
+export type PermissionMode = "manual" | "acceptEdits" | "plan" | "auto" | "bypass"
+/** In the order Shift+Tab walks them. */
+export const PERMISSION_MODES: readonly PermissionMode[] = ["manual", "acceptEdits", "plan", "auto", "bypass"]
 export const DEFAULT_PERMISSION_MODE: PermissionMode = "manual"
 
 export const isPermissionMode = (value: unknown): value is PermissionMode =>

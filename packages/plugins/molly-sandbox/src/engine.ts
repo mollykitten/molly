@@ -11,7 +11,7 @@ import { canonical, expandHome, isWithin, mollyHome } from "./paths.js"
 import { EXTRA_RETRY_MS, EXTRA_TIMEOUT_MS, ROOT_RETRY_MS, ROOT_TIMEOUT_MS, SLOW_PAUSE_MS, revParseGitDirs, type RevParse } from "./git-dirs.js"
 import { buildProfile, pathRegex } from "./profile.js"
 import { readSessionFolders } from "./session-folders.js"
-import { classifyHosts, classifyPaths, classifyShell, isEditInsideSession, isGray, isSimpleFileCommand, resolveLiteral, type RuleEnv, type Verdict } from "./rules.js"
+import { classifyHosts, classifyPaths, classifyShell, isEditInsideSession, isGray, isReadOnlyShell, isSimpleFileCommand, resolveLiteral, type RuleEnv, type Verdict } from "./rules.js"
 import { install, shellQuote } from "./wrapper.js"
 
 export interface ShellInvocation {
@@ -83,6 +83,9 @@ const TOTAL_DENIALS = 20
 const TMP_DIRS = ["/tmp", "/private/tmp", "/var/tmp", "/private/var/tmp"]
 
 const effectRank = { allow: 0, ask: 1, deny: 2 } as const
+
+/** The action of the `submit_plan` tool's request: the user approves a plan, or sends it back. Never answered by a rule or a mode. */
+export const PLAN_APPROVE = "plan.approve"
 
 const MACHINE_PREFIX = /^[A-Za-z0-9._-]+:[\\/~]/
 
@@ -598,7 +601,7 @@ export function createEngine(deps: Deps) {
       const hardOnly = !config.classifier.enabled
       const fileTool = event.action === "edit" || event.action === "read" || event.action === "external_directory"
       // With the rules switched off a shell command has no verdict, but the mode still answers the question it raises.
-      const skipRules = hardOnly && event.action !== "sandbox.escape" && !fileTool
+      const skipRules = hardOnly && event.action !== "sandbox.escape" && event.action !== PLAN_APPROVE && !fileTool
       // The call that asked: its own id when it ran inside a program (Code Mode), else the id of the row it shows on.
       const call = (event.call ? calls.get(event.call) : undefined) ?? (event.source ? calls.get(event.source.id) : undefined)
       const agent = event.agent ?? call?.agent
@@ -609,7 +612,17 @@ export function createEngine(deps: Deps) {
       let verdict: Verdict | undefined
       let source: Decision["source"] = "rule"
       const raw = call?.command ?? event.resources.join("\n")
+      // Plan mode reads and plans: a change is refused here, before anything else is asked.
+      const refusal = await planRefusal(event, raw, config)
+      if (refusal) {
+        event.effect = "deny"
+        event.message = `[molly-sandbox] ${refusal}`
+        log({ kind: "permission", effect: "deny", reason: refusal, rule: "mode:plan", action: event.action, resources: event.resources, sessionID: event.sessionID, agent, source: "mode" })
+        return
+      }
       if (skipRules) verdict = undefined
+      else if (event.action === PLAN_APPROVE)
+        verdict = { effect: "ask", rule: "plan-approval", reason: "A plan is the user's to approve." }
       else if (event.action === "sandbox.escape")
         verdict = { effect: "ask", rule: "sandbox-escape", reason: "Running a command outside the sandbox needs the user's approval." }
       else if (event.action === "shell") verdict = classifyShell(raw, rules)
@@ -641,7 +654,7 @@ export function createEngine(deps: Deps) {
         }
       }
 
-      if (hardOnly && verdict && event.action !== "sandbox.escape" && verdict.rule !== "credential-file" && verdict.rule !== "protected-config")
+      if (hardOnly && verdict && event.action !== "sandbox.escape" && verdict.rule !== "credential-file" && verdict.rule !== "protected-config" && event.action !== PLAN_APPROVE)
         verdict = undefined
 
       if (!verdict && !hardOnly && event.effect === "allow" && event.action === "shell" && config.classifier.model && deps.classify && isGray(raw)) {
@@ -704,6 +717,15 @@ export function createEngine(deps: Deps) {
     return config.defaultPermissionMode
   }
 
+
+  /** Plan mode: the reason a request is refused, or undefined when the session is not in Plan mode or the request only reads. */
+  async function planRefusal(event: Evaluation, raw: string, config: Config): Promise<string | undefined> {
+    if (event.action !== "edit" && event.action !== "shell" && event.action !== "sandbox.escape" && event.action !== "browser" && event.action !== "machine_forward") return undefined
+    if ((await modeOf(event.sessionID, config)) !== "plan") return undefined
+    if (event.action === "shell" && isReadOnlyShell(raw)) return undefined
+    return "Plan mode is read only: nothing may be changed or run that changes anything. Explore with reading commands, then call submit_plan with the plan; the user approves it, and only then can you make changes."
+  }
+
   interface Settle {
     event: Evaluation
     verdict: Verdict | undefined
@@ -722,7 +744,8 @@ export function createEngine(deps: Deps) {
     if (!ANSWERABLE.has(event.action)) return { effect: "ask" }
     if (c.agent !== undefined && READ_ONLY_AGENTS.has(c.agent)) return { effect: "ask" }
     const mode = await modeOf(event.sessionID, c.config)
-    if (mode === "manual") return { effect: "ask" }
+    // Plan mode answers nothing: what it leaves a question stays one (what it refuses was refused before this).
+    if (mode === "manual" || mode === "plan") return { effect: "ask" }
     // An agent with nobody to ask keeps "deny instead of ask" for what a rule of ours flagged, whatever the session's mode:
     // the mode answers only the plain questions the upstream rules raised.
     if (c.unattended && c.verdict) return { effect: "ask" }
