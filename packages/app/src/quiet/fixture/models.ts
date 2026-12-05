@@ -98,6 +98,13 @@ export const modelsView: MollyModels.View = {
       override: null,
       effective: "openrouter/moonshotai/kimi-k3.1-pro",
     },
+    // No role asks for it: the sandbox's reviewer in Auto mode uses it, and it follows the fast slot until a model is picked.
+    {
+      slot: "autoReviewer",
+      defaults: ["anthropic/claude-haiku-5-5"],
+      override: null,
+      effective: "anthropic/claude-haiku-5-5",
+    },
   ],
   routing: {
     cheap: "openrouter/google/gemini-flash",

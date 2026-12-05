@@ -21,6 +21,9 @@ export default {
       <style>{inspectorStyles}</style>
       <HeaderStatus t={t} chrome={sampleChrome} />
       <HeaderStatus t={t} chrome={{ sandbox: "off", checks: { state: "round", round: 2, of: 3 } }} />
+      <HeaderStatus t={t} chrome={{ sandbox: "on", permission: "acceptEdits" }} />
+      <HeaderStatus t={t} chrome={{ sandbox: "on", permission: "auto" }} />
+      <HeaderStatus t={t} chrome={{ sandbox: "on", permission: "bypass" }} />
     </div>
   ),
 }

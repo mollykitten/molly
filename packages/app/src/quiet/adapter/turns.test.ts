@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import type { JsonValue, SessionMessageInfo } from "@opencode/client/promise"
 import type { QuietBlock } from "../session/model"
-import { buildQuietTurns, sessionNote, userText, type QuietTurnKey, type QuietTurnsInput } from "./turns"
+import { buildQuietTurns, permissionNote, sessionNote, userText, type QuietTurnKey, type QuietTurnsInput } from "./turns"
 
 const strings: Record<QuietTurnKey, string> = {
   "quiet.actions.count": "{{count}} actions",
@@ -520,6 +520,56 @@ describe("notes from other sessions", () => {
   test("only a complete session id is read from the text", () => {
     expect(sessionNote({ text: `sessionID="${id}"`, description: "x", metadata: { source: "molly.session" } })?.sessionID).toBe(id)
     expect(sessionNote({ text: 'sessionID="ses_short"', description: "x", metadata: { source: "molly.session" } })?.sessionID).toBeUndefined()
+  })
+})
+
+describe("permission answers of the Auto mode", () => {
+  const line = (decision: string, description: string, extra: Part = {}) => ({
+    id: "p1",
+    type: "synthetic",
+    text: "ignored by the window",
+    description,
+    metadata: { source: "molly.permission", decision },
+    time: { created: 1 },
+    ...extra,
+  })
+
+  test("an allowed command is a quiet allow line with the text the plugin wrote", () => {
+    expect(blocksOf(build([line("allow", "Auto allowed `git status`")]))).toEqual([
+      { type: "decision", id: "p1", text: "Auto allowed `git status`", tone: "allow" },
+    ])
+  })
+
+  test("a declined one carries its reason and the deny tone", () => {
+    expect(blocksOf(build([line("deny", "Auto declined: writes outside the session's folders")]))).toEqual([
+      { type: "decision", id: "p1", text: "Auto declined: writes outside the session's folders", tone: "deny" },
+    ])
+  })
+
+  test("the line needs no sessions context, takes its first line only, and keeps its place among the turns", () => {
+    const turns = build([user("u1", "go"), line("deny", "Auto declined: no\nsecond line")])
+
+    expect(turns.map((turn) => turn.type)).toEqual(["user", "assistant"])
+    expect(permissionNote({ description: "a\nb", metadata: { source: "molly.permission", decision: "allow" } })?.text).toBe("a")
+  })
+
+  test("the line of a decided plan is the same quiet line, and a plan sent back is the one to notice", () => {
+    expect(
+      permissionNote({ description: "Plan approved: Accept edits", metadata: { source: "molly.permission", kind: "plan", decision: "allow" } }),
+    ).toEqual({ text: "Plan approved: Accept edits", tone: "allow" })
+    expect(
+      permissionNote({ description: "Plan sent back: split step two", metadata: { source: "molly.permission", kind: "plan", decision: "deny" } }),
+    ).toEqual({ text: "Plan sent back: split step two", tone: "deny" })
+  })
+
+  test("another source, a missing description, and a session note are not permission lines", () => {
+    expect(build([line("allow", "x", { metadata: { source: "other", decision: "allow" } })])).toEqual([])
+    expect(build([line("allow", "  ")])).toEqual([])
+    const { description, ...bare } = line("allow", "x")
+
+    expect(description).toBe("x")
+    expect(build([bare])).toEqual([])
+    expect(permissionNote({ description: "x", metadata: { source: "molly.session" } })).toBeUndefined()
   })
 })
 

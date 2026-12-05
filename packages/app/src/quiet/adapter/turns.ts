@@ -527,6 +527,24 @@ export function sessionNote(message: { readonly text: string; readonly descripti
   return { text: clip(text.split("\n")[0], 160), sessionID: NOTE_SESSION.exec(message.text)?.[1] }
 }
 
+/** What the sandbox plugin stamps on the line it writes when a model, not a person, answered a permission question (`molly.permission`). */
+const PERMISSION_NOTE_SOURCE = "molly.permission"
+
+/**
+ * The quiet line of a permission answer given in Auto mode ("Auto allowed `git status`", "Auto declined: writes outside the
+ * folder"): the text the plugin wrote and whether it allowed or declined. Anything else, or a line with no description, is
+ * not part of the conversation.
+ */
+export function permissionNote(message: { readonly description?: string; readonly metadata?: unknown }) {
+  // SAFETY: a record the plugin stored with the message; any other shape reads as having no source.
+  const metadata = rec(message.metadata as Open)
+  const text = message.description?.trim()
+
+  if (metadata?.source !== PERMISSION_NOTE_SOURCE || !text) return undefined
+
+  return { text: clip(text.split("\n")[0], 240), tone: metadata.decision === "deny" ? ("deny" as const) : ("allow" as const) }
+}
+
 export function buildQuietTurns(input: QuietTurnsInput): QuietTurn[] {
   const turns: QuietTurn[] = []
 
@@ -547,6 +565,18 @@ export function buildQuietTurns(input: QuietTurnsInput): QuietTurn[] {
 
       if (blocks.length) turns.push({ type: "assistant", id: message.id, blocks })
     } else if (message.type === "synthetic") {
+      const answer = permissionNote(message)
+
+      if (answer) {
+        turns.push({
+          type: "assistant",
+          id: message.id,
+          blocks: [{ type: "decision", id: message.id, text: answer.text, tone: answer.tone }],
+        })
+
+        continue
+      }
+
       const note = input.sessions ? sessionNote(message) : undefined
 
       if (note && input.sessions) {

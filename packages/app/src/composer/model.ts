@@ -37,6 +37,7 @@ import { composerSubmitView } from "./machine"
 import { isComposerPopoverOpen } from "./suggestions/machine"
 import { useAttachmentDestination } from "./attachments/destination"
 import { parseClientSlashCommand } from "./client-slash-command"
+import { PERMISSION_HINT_KEYS, PERMISSION_LABEL_KEYS, PERMISSION_MODES } from "./permission-mode"
 
 export type ComposerModel = ComposerEditorModel & {
   readonly model: ComposerControls["model"]
@@ -529,6 +530,37 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
             }
           : undefined
       },
+      get permission() {
+        const permission = adapter.permission
+
+        if (!permission?.current()) return undefined
+
+        return {
+          title: language.t("composer.permission.title"),
+          options: () =>
+            PERMISSION_MODES.map((mode) => ({
+              id: mode,
+              label: language.t(PERMISSION_LABEL_KEYS[mode]),
+              description: language.t(PERMISSION_HINT_KEYS[mode]),
+              tone: mode === "bypass" ? ("warn" as const) : undefined,
+            })),
+          current: () => permission.current() ?? "manual",
+          onSelect: (id: string) => {
+            const mode = PERMISSION_MODES.find((value) => value === id)
+
+            if (mode) permission.select(mode)
+          },
+          cycle: permission.cycle,
+          bypass: {
+            open: permission.askingBypass,
+            text: language.t("composer.permission.bypass.ask"),
+            allowLabel: language.t("composer.permission.bypass.allow"),
+            cancelLabel: language.t("composer.permission.bypass.cancel"),
+            onAllow: permission.allowBypass,
+            onCancel: permission.cancelBypass,
+          },
+        }
+      },
       variant: {
         options: () => {
           const preview = adapter.controls().model.preview
@@ -625,6 +657,14 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
       editable: true,
       disabled: mode() !== "normal",
       onSelect: () => controller.attach(),
+    },
+    {
+      id: "permission.mode.cycle",
+      title: language.t("command.permission.mode.cycle"),
+      description: language.t("command.permission.mode.cycle.description"),
+      category: language.t("command.category.session"),
+      disabled: !adapter.permission?.current(),
+      onSelect: () => adapter.permission?.cycle(),
     },
     {
       id: "prompt.mode.toggle",

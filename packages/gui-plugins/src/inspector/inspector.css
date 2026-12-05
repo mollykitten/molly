@@ -21,6 +21,10 @@
     color: var(--v2-state-fg-success);
   }
 
+  [data-state="muted"] {
+    color: var(--v2-text-text-muted);
+  }
+
   [data-state="pending"] {
     color: var(--v2-text-text-muted);
   }

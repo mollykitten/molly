@@ -51,6 +51,19 @@ describe("transitionPermissionReply", () => {
     expect(again.effects).toEqual([])
   })
 
+  test("the words that go with a refusal reach the reply", () => {
+    const result = transitionPermissionReply(INITIAL_PERMISSION_REPLY_STATE, {
+      type: "decide",
+      sessionID: "ses_1",
+      decision: "reject",
+      message: "Split step two",
+    })
+
+    expect(result.effects).toEqual([
+      { type: "reply", attempt: 1, sessionID: "ses_1", decision: "reject", message: "Split step two", timeoutMs: PERMISSION_REPLY_TIMEOUT_MS },
+    ])
+  })
+
   test("a second click while the reply is in flight sends nothing", () => {
     const state = responding(1)
     const result = transitionPermissionReply(state, decide("always"))

@@ -4,6 +4,7 @@ import type { SessionChrome } from "./model"
 // sandbox, the planner, the learner and the context meter until their branches land; nothing here is real.
 export const sampleChrome: SessionChrome = {
   sandbox: "on",
+  permission: "manual",
   checks: { state: "passed" },
   waiting: [
     {

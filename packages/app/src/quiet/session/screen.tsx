@@ -9,10 +9,14 @@ import { useData, useServer } from "@/runtime/server/current"
 import { useServerSDK } from "@/runtime/server/client"
 import { createSessionInbox } from "@/shell/titlebar/inbox-model"
 import { MollyEnvironments } from "@opencode/schema/molly-environments"
+import { Sandbox } from "@opencode/plugin-molly-sandbox/rpc"
+import { announcePermissionMode } from "@opencode/gui-plugins/inspector/permission-event"
+import type { PermissionMode } from "@/composer/permission-mode"
 import { sessionPlace } from "@/new-session/workspace/plan"
 import { useTabs } from "@/shell/tabs/tabs"
 import type { SessionModel } from "@/session/model"
 import { quietApproval } from "../adapter/approval"
+import { PLAN_APPROVE } from "@/session/requests/approval-request"
 import { planModel, sessionPlan } from "../adapter/plan"
 import { createSubsessionProposals } from "../adapter/proposals"
 import { quietProposal } from "../adapter/proposals-map"
@@ -35,7 +39,7 @@ const TRIES = 3
 type Requests = {
   permissionRequest: () => Parameters<typeof quietApproval>[0]["request"] | undefined
   permissionResponding: () => boolean
-  decide: (response: "once" | "always" | "reject") => void
+  decide: (response: "once" | "always" | "reject", message?: string) => void
 }
 
 /**
@@ -152,6 +156,19 @@ export function QuietSessionPanel(props: {
         .catch((): readonly string[] => []),
   )
 
+  // The plan card's approvals put the session in a mode through the sandbox plugin's RPC, as the picker does, and announce it
+  // so the picker and the header's badge follow at once. A refusal throws: the card then answers nothing.
+  const setMode = async (mode: PermissionMode) => {
+    const sessionID = session.identity.sessionID()
+
+    if (!sessionID) throw new Error("No session")
+
+    const result = await serverSDK.api
+      .rpc(Sandbox.Definition)
+      .setPermissionMode({ sessionID, mode }, { location: { directory: session.workspace.directory() } })
+
+    announcePermissionMode(sessionID, result.permissionMode)
+  }
   // The plan sits under the last message, first among the blocks that wait there: what the agent is doing comes before
   // what it asks of the user. A step that a sub-session does shows that session's live state.
   const inbox = createSessionInbox()
@@ -268,18 +285,22 @@ export function QuietSessionPanel(props: {
     const request = props.requests.permissionRequest()
 
     if (request) {
-      return [
-        ...planBlocks(),
-        ...proposalBlocks(),
-        {
-          type: "approval",
-          model: quietApproval({
-            request,
-            t: translate,
-            decide: props.requests.decide,
-          }),
-        },
-      ]
+      const approval: QuietBlock = {
+        type: "approval",
+        model: quietApproval({
+          request,
+          t: translate,
+          decide: props.requests.decide,
+          setMode,
+          responding: props.requests.permissionResponding(),
+        }),
+      }
+
+      // A plan waiting for approval comes first: it is what the agent asks now, and the task list below it is what it will do once
+      // it is approved. Any other question comes after what the agent is doing.
+      return request.action === PLAN_APPROVE
+        ? [approval, ...planBlocks(), ...proposalBlocks()]
+        : [...planBlocks(), ...proposalBlocks(), approval]
     }
 
     const last = session.history.messages().at(-1)

@@ -33,14 +33,13 @@ export function createFakeSafety(verify: MollySettings.VerifyState = "trusted"):
   const log = (entry: string) => writes.push(entry)
 
   const actions: SafetyActions = {
-    setMode: (mode) => {
-      log(`mode:${mode}`)
-      setState(
-        produce((draft) => {
-          draft.sandbox.mode = mode
-          draft.sandbox.classes.forEach((item) => (item.mode = mode))
-        }),
-      )
+    setDefaultMode: (mode) => {
+      log(`defaultMode:${mode}`)
+      setState("sandbox", "defaultMode", mode)
+    },
+    setSandboxOff: (off) => {
+      log(`sandboxOff:${off}`)
+      setState("sandbox", "sandboxOff", off)
     },
     setNetwork: (network) => {
       log(`network:${network}`)

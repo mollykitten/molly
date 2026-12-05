@@ -16,7 +16,10 @@ export type DecisionRow = {
 }
 
 export type SafetyActions = {
-  setMode: (mode: MollySettings.SandboxMode) => void
+  /** The permission mode new sessions start in. */
+  setDefaultMode: (mode: MollySettings.PermissionMode) => void
+  /** Advanced (Developer): run commands without the sandbox, for every agent. Not a permission mode. */
+  setSandboxOff: (off: boolean) => void
   setNetwork: (on: boolean) => void
   setKeychain: (on: boolean) => void
   setGrayCases: (on: boolean) => void
@@ -31,7 +34,8 @@ export type SafetyActions = {
 }
 
 export const noSafetyActions: SafetyActions = {
-  setMode() {},
+  setDefaultMode() {},
+  setSandboxOff() {},
   setNetwork() {},
   setKeychain() {},
   setGrayCases() {},
@@ -57,6 +61,14 @@ export type SafetyProps = {
   /** The last write's failure, shown under the controls. */
   error?: string
   actions: SafetyActions
+}
+
+/** The advanced sandbox switch of the Developer page. */
+export type DeveloperSandboxProps = {
+  off: boolean
+  busy?: boolean
+  error?: string
+  onChange: (off: boolean) => void
 }
 
 export type BenchRunRow = {

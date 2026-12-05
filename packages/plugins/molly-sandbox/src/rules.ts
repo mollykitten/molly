@@ -1,3 +1,4 @@
+import { lstatSync, readlinkSync } from "node:fs"
 import path from "node:path"
 import { globMatch } from "./config.js"
 import { canonical, expandHome, isWithin } from "./paths.js"
@@ -253,6 +254,34 @@ export function curlPipeShell(raw: string): Verdict | undefined {
       effect: "deny",
       rule: "curl-pipe-shell",
       reason: "Downloading and running code in one step (curl | sh) is not allowed. Download the file, read it, then run it.",
+    }
+}
+
+/**
+ * A command that names the RPC which sets a session's permission mode. **A text heuristic, not a boundary**: what keeps an
+ * agent from the server's API is the launch secret, the sandbox's port rule and Code Mode's route allowlist
+ * (docs/molly/security-boundary.md); this turns a plain attempt into a refusal with a reason, in every permission mode.
+ */
+export function reachesPermissionModeApi(raw: string): boolean {
+  const texts = [raw]
+  try {
+    texts.push(decodeURIComponent(raw))
+  } catch {}
+  return texts.some((text) => {
+    const plain = text.replace(/\\\r?\n/g, " ").replace(/["'`\\]/g, " ").replace(/\/{2,}/g, "/").toLowerCase()
+    return (
+      /\/api\/rpc\/molly\.sandbox\/(setpermissionmode|permissionmode)/.test(plain) ||
+      (/\bopencode\b/.test(plain) && /\brpc\.call\b/.test(plain) && plain.includes("molly.sandbox"))
+    )
+  })
+}
+
+function permissionModeApi(raw: string): Verdict | undefined {
+  if (reachesPermissionModeApi(raw))
+    return {
+      effect: "deny",
+      rule: "permission-mode-api",
+      reason: "The permission mode is changed by the user in the app, not through the API by an agent.",
     }
 }
 
@@ -524,7 +553,7 @@ function danger(name: string, args: string[], wrapped: string[]): Verdict | unde
     return { effect: "ask", rule: "launch-app", reason: "Launching an app runs code outside the sandbox and needs approval." }
   if (name === "osascript" || name === "shortcuts")
     return { effect: "ask", rule: "launch-app", reason: `${name} can drive other apps outside the sandbox and needs approval.` }
-  if (name === "launchctl" || name === "crontab" || (name === "defaults" && args[0] === "write"))
+  if (name === "launchctl" || name === "crontab" || name === "at" || name === "batch" || (name === "defaults" && args[0] === "write"))
     return { effect: "ask", rule: "persistence", reason: `${name} changes what runs on this machine later and needs approval.` }
 }
 
@@ -578,6 +607,12 @@ function pathRules(segment: Segment, name: string, args: string[], env: RuleEnv)
         effect: "deny",
         rule: "protected-config",
         reason: `${resolved} configures the sandbox or the harness; commands may not change it.`,
+      }
+    if (writing && CODE_LOADING_NAME.test(resolved))
+      ask ??= {
+        effect: "ask",
+        rule: "code-loading-file",
+        reason: `${resolved} is a hook, task or configuration file that runs code outside the sandbox later, so changing it needs approval.`,
       }
     if (writing && isHomeDotfile(resolved, env) && !worktrees(env).some((root) => isWithin(canonical(resolved), root)))
       ask ??= {
@@ -638,6 +673,7 @@ export function classifyShell(raw: string, env: RuleEnv, depth = 0): Verdict | u
   const found: Verdict[] = []
   const push = (verdict: Verdict | undefined) => void (verdict && found.push(verdict))
   push(curlPipeShell(raw))
+  push(permissionModeApi(raw))
   // Substitutions run before the command they sit in; the tokenizer keeps them inside quoted words, so read them off the
   // raw text (this also looks inside single quotes, which only ever errs towards asking).
   if (depth < MAX_DEPTH) for (const inner of substitutions(raw)) push(classifyShell(inner, env, depth + 1))
@@ -676,11 +712,11 @@ export function classifyShell(raw: string, env: RuleEnv, depth = 0): Verdict | u
 
 // Where a relative `edit` resource resolves depends on the session's working directory, which the permission request
 // doesn't carry (a `cd` tool call moves it). So project configuration is also recognised by name.
-const PROJECT_CONFIG_NAME = /(^|\/)(\.opencode(\/|$)|opencode\.jsonc?$)/
+const PROJECT_CONFIG_NAME = /(^|\/)(\.opencode(\/|$)|opencode\.jsonc?$)/i
 // What makes git run code or follow a redirect: the `.git` entry itself (a gitfile `gitdir: …` is a file), its config
 // and hooks, and the same inside the registries of linked worktrees and submodules.
 const GIT_INTERNALS_NAME =
-  /(^|\/)\.git(\/(config|config\.worktree|hooks|commondir|gitdir)(\/|$)|\/(modules|worktrees)\/.+\/(config|config\.worktree|hooks|commondir|gitdir)(\/|$)|$)/
+  /(^|\/)\.git(\/(config|config\.worktree|hooks|commondir|gitdir)(\/|$)|\/(modules|worktrees)\/.+\/(config|config\.worktree|hooks|commondir|gitdir)(\/|$)|$)/i
 
 /** Classifies file paths named by an `edit` or `read` request. */
 export function classifyPaths(action: string, resources: readonly string[], env: RuleEnv): Verdict | undefined {
@@ -701,6 +737,21 @@ export function classifyPaths(action: string, resources: readonly string[], env:
         effect: "deny",
         rule: "protected-config",
         reason: `${resolved} configures the sandbox or git; it may not be changed.`,
+      }
+    // Where the write would land if the last component is a link, dangling or not.
+    const chain = linkChain(resolved)
+    if (chain.unresolved)
+      ask ??= {
+        effect: "ask",
+        rule: "unresolved-link",
+        reason: `${resolved} is a symlink that loops or cannot be read, so it can't be checked where a write would land.`,
+      }
+    const landing = [resolved, canonical(resolved), ...chain.paths, ...chain.paths.map(canonical)]
+    if (landing.some((candidate) => CODE_LOADING_NAME.test(candidate)) || CODE_LOADING_NAME.test(resource))
+      ask ??= {
+        effect: "ask",
+        rule: "code-loading-file",
+        reason: `${resource} is a hook, task or configuration file that runs code outside the sandbox later, so changing it needs approval.`,
       }
     if (covers(env.projectConfig, resolved) || PROJECT_CONFIG_NAME.test(resource))
       ask ??= {
@@ -728,4 +779,230 @@ const GRAY =
 /** Commands the rules have no opinion on but that deserve a second look from the classifier model. */
 export function isGray(raw: string): boolean {
   return GRAY.test(raw)
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Accept edits: what may go through without a question when the user said "accept edits".
+// ---------------------------------------------------------------------------------------------------------------
+
+/**
+ * What a path that is a symlink points at, link by link: a dangling link (its target does not exist yet) still names where a write
+ * would land. `unresolved` is a chain that loops or cannot be read: nothing can be said about where it ends.
+ */
+export function linkChain(target: string): { paths: string[]; unresolved: boolean } {
+  const paths: string[] = []
+  let current = path.join(canonical(path.dirname(target)), path.basename(target))
+  for (let step = 0; step < 8; step++) {
+    let link: boolean
+    try {
+      link = lstatSync(current).isSymbolicLink()
+    } catch {
+      return { paths, unresolved: false }
+    }
+    if (!link) return { paths, unresolved: false }
+    let destination: string
+    try {
+      destination = readlinkSync(current)
+    } catch {
+      return { paths, unresolved: true }
+    }
+    current = path.resolve(path.dirname(current), destination)
+    paths.push(current)
+  }
+  return { paths, unresolved: true }
+}
+
+/** The real path of `target`, following symlinks, or with the last component kept as a name (what `rm` and `mv` act on). */
+function realPath(target: string, followLast: boolean): string {
+  return followLast || /[\\/]$/.test(target) ? canonical(target) : path.join(canonical(path.dirname(target)), path.basename(target))
+}
+
+/**
+ * Files whose change runs code outside the sandbox later: the inside of `.git` (not only its config and hooks), the hook
+ * directories and files tools run before a push or commit, `.envrc`, the dev container and IDE configuration, mise and the
+ * agents' own settings files. Case does not matter: the filesystem is case-insensitive. The profile closes the same names for
+ * commands (`codeLoadingRegexes` in `engine.ts`); this table is for the file tools, which run outside the sandbox.
+ */
+const CODE_LOADING_NAME =
+  /(^|\/)\.git(\/|$)|(^|\/)(\.husky|\.githooks|\.devcontainer|\.idea|\.cursor)(\/|$)|(^|\/)(\.pre-commit-config\.ya?ml|\.envrc|\.?lefthook\.ya?ml|\.?mise\.toml|\.mcp\.json)$|(^|\/)\.vscode\/(tasks|settings|launch)\.json$|(^|\/)\.claude\/settings[^/]*\.json$|(^|\/)\.zed\/settings\.json$|(^|\/)\.config\/mise\/config\.toml$/i
+
+/** Whether a path is one whose change runs code outside the sandbox later (see `CODE_LOADING_NAME`). */
+export const isCodeLoadingPath = (name: string) => CODE_LOADING_NAME.test(name)
+
+export const touchesCodeLoading = (resources: readonly string[]) => resources.some((resource) => CODE_LOADING_NAME.test(resource))
+
+/** A path that names another machine (`gpu:/work/app`): it is not under this one's folders, whatever it resolves to here. */
+const MACHINE_PREFIX = /^[A-Za-z0-9._-]+:[\\/~]/
+
+/** Strictly inside one of the session's folders (never a folder itself), and not a place the sandbox protects. */
+function plainFileInside(resolved: string, followLast: boolean, env: RuleEnv): boolean {
+  const chain = followLast ? linkChain(resolved) : { paths: [] as string[], unresolved: false }
+  if (chain.unresolved) return false
+  const roots = worktrees(env)
+  // The path itself and, for a write that follows links, every place the links lead (a dangling one too).
+  for (const candidate of [resolved, ...chain.paths]) {
+    const real = candidate === resolved ? realPath(resolved, followLast) : canonical(candidate)
+    if (CODE_LOADING_NAME.test(candidate) || CODE_LOADING_NAME.test(real)) return false
+    if (!roots.some((root) => real !== root && isWithin(real, root))) return false
+    if (isCredential(candidate, env) || isCredential(real, env)) return false
+    if (covers(env.protectedPaths, candidate) || covers(env.protectedPaths, real)) return false
+    if (covers(env.projectConfig, candidate) || covers(env.projectConfig, real)) return false
+    if (GIT_INTERNALS_NAME.test(candidate) || GIT_INTERNALS_NAME.test(real) || PROJECT_CONFIG_NAME.test(candidate)) return false
+  }
+  return true
+}
+
+/** An `edit`, `write` or `patch` request whose every path is a plain file inside the session's folders. */
+export function isEditInsideSession(resources: readonly string[], env: RuleEnv): boolean {
+  if (resources.length === 0) return false
+  return resources.every(
+    (resource) =>
+      !MACHINE_PREFIX.test(resource) && plainFileInside(resolveLiteral(resource, { home: env.home, cwd: env.cwd ?? env.root }), true, env),
+  )
+}
+
+const PLAIN_WORD = /^[A-Za-z0-9._\/@+,-]+$/
+const SIMPLE_FILE_COMMANDS = new Set(["mkdir", "touch", "mv", "cp", "rm"])
+const SIMPLE_FLAGS: Record<string, RegExp> = {
+  mkdir: /^-p$/,
+  touch: /^-[acm]+$/,
+  mv: /^-[nfv]+$/,
+  cp: /^-[nfvp]+$/,
+  rm: /^-[fv]+$/,
+}
+const MAX_SIMPLE_ARGS = 8
+
+/**
+ * Whether a command line is nothing but `mkdir`, `touch`, `mv`, `cp` and `rm` of single files, all of it inside the
+ * session's folders (with `cd` into a folder between them). No variables, substitutions, redirects, wrappers, globs, or
+ * recursive delete: anything else is not "a simple file command" and goes the normal way.
+ */
+export function isSimpleFileCommand(raw: string, env: RuleEnv): boolean {
+  // Variables, substitutions, braces, backslashes (line continuations) and control characters other than a newline between commands.
+  if (raw.length === 0 || raw.length > 2000 || /[$`{}\\]|<\(|>\(|[\u0000-\u0009\u000b-\u001f\u007f]/.test(raw)) return false
+  let cwd = env.cwd
+  const parsed = segments(raw)
+  if (parsed.length === 0) return false
+  for (const segment of parsed) {
+    if (segment.redirects.length > 0 || segment.words.length === 0) return false
+    const { name, args, wrapped } = verb(segment.words)
+    // The command is the first word as typed: not a path (`./rm`, `/tmp/x/mkdir`: a program the agent may have just
+    // written), not behind `VAR=value` (`DYLD_INSERT_LIBRARIES=… touch`), a keyword or a wrapper.
+    if (wrapped.length > 0 || segment.words[0] !== name) return false
+    if (name === "cd") {
+      const target = args.length === 1 && !args[0].startsWith("-") && PLAIN_WORD.test(args[0]) ? args[0] : undefined
+      const resolved = target === undefined ? undefined : resolveWord(target, { home: env.home, cwd })
+      const real = resolved === undefined ? undefined : canonical(resolved)
+      if (real === undefined || !worktrees(env).some((root) => isWithin(real, root))) return false
+      cwd = resolved
+      continue
+    }
+    if (!SIMPLE_FILE_COMMANDS.has(name)) return false
+    const flags = args.filter((arg) => arg.startsWith("-") && arg !== "-")
+    const targets = args.filter((arg) => !arg.startsWith("-"))
+    if (args.includes("--")) return false
+    if (!flags.every((flag) => SIMPLE_FLAGS[name].test(flag))) return false
+    if (targets.length === 0 || targets.length > MAX_SIMPLE_ARGS) return false
+    // The shell expands more than a tokenizer sees (`{a,b}`, `~user`, `\<newline>`, `=cmd`, `:` machine prefixes): a word that
+    // is not plain path characters is not a simple file command.
+    if (targets.some((target) => !PLAIN_WORD.test(target) || GLOB.test(target) || target.endsWith("/") || target.startsWith("~") || target.startsWith("="))) return false
+    // A copy needs a source and a destination; a move too.
+    if ((name === "mv" || name === "cp") && targets.length < 2) return false
+    const resolved = targets.map((target) => resolveWord(target, { home: env.home, cwd }))
+    if (resolved.some((item) => item === undefined)) return false
+    const last = resolved.length - 1
+    for (const [index, item] of resolved.entries()) {
+      // `rm` and the sources of `mv` act on a link itself; everything else follows it.
+      const acts = name === "rm" || (name === "mv" && index < last)
+      if (!plainFileInside(item!, !acts, env)) return false
+    }
+  }
+  return true
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Plan mode: what a read-only session may run.
+// ---------------------------------------------------------------------------------------------------------------
+
+const READ_VERBS = new Set([
+  "ls", "cat", "head", "tail", "wc", "stat", "pwd", "du", "df", "date", "uname", "whoami", "which", "type",
+  "echo", "printf", "grep", "egrep", "fgrep", "rg", "jq", "sort", "cut", "tr", "diff", "cmp", "basename", "dirname",
+  "realpath", "readlink", "true", "false", "test", "[", "cd", "find", "git", "nl", "fold", "rev", "tac", "md5", "shasum",
+])
+const READ_GIT = new Set([
+  "status", "log", "diff", "show", "rev-parse", "ls-files", "ls-tree", "blame", "describe", "shortlog", "grep", "cat-file",
+  "merge-base", "name-rev", "rev-list", "diff-tree", "show-ref", "for-each-ref", "count-objects", "check-ignore", "var",
+])
+
+function readOnlyCommand(name: string, args: string[]): boolean {
+  if (!READ_VERBS.has(name)) return false
+  // Options that make an otherwise reading command write or run something.
+  // Not in the list on purpose: `uniq a b`, `tree -o f`, `file -C` and `column` write a file or are not plainly readers.
+  if (args.some((arg) => /^--(output|pre|hostname-bin|open-files-in-pager|paginate|exec-path)/.test(arg))) return false
+  // `sort` options may be abbreviated (`--outp=f`, `--compress=sh`): any long option beginning `--o` or `--comp` is out, and `-o`.
+  if (name === "sort" && args.some((arg) => /^-[A-Za-z]*o/.test(arg) || /^--(o|comp|temp)/.test(arg))) return false
+  // `date <something>` may set the clock; only a `+format` or `-u` is a reading.
+  if (name === "date" && !args.every((arg) => arg.startsWith("+") || arg === "-u" || arg === "--utc")) return false
+  // `tail -f` follows forever.
+  if (name === "tail" && args.some((arg) => /^-[A-Za-z]*[fF]/.test(arg) || arg.startsWith("--follow"))) return false
+  if (name === "find")
+    return !args.some((arg) => /^-(exec|execdir|ok|okdir|delete|fprint|fprint0|fprintf|fls)$/.test(arg))
+  if (name === "git") {
+    // Only options that change where git looks or how it prints: `-C dir`, `--no-pager`, `--no-optional-locks`. Anything else
+    // (`-c`, `--config-env`, `--exec-path`, `--git-dir`, `--paginate`, `--work-tree`, …) is refused.
+    let i = 0
+    while (i < args.length && args[i].startsWith("-")) {
+      if (args[i] === "-C") i += 2
+      else if (args[i] === "--no-pager" || args[i] === "--no-optional-locks") i += 1
+      else return false
+    }
+    const sub = args[i]
+    if (sub === undefined) return false
+    // `git grep -O<cmd>` runs a command over the matching files, written with or without a space.
+    // `-O<cmd>` (also in a cluster, `-nOsh`) and the long options that begin like `--open-files-in-pager` (`--op…`) or `--output` (`--ou…`), spelled
+    // in full or abbreviated, run a command or write a file.
+    if (READ_GIT.has(sub))
+      return !args.slice(i + 1).some((arg) => /^-[A-Za-z]*O/.test(arg) || /^--(op|ou|ext|no-index)/.test(arg))
+    // A bare listing: `git branch`, `git tag -l`, `git remote -v`, `git stash list`, `git worktree list`, `git config --get`.
+    const rest = args.slice(i + 1)
+    if (sub === "branch") {
+      // Listing only: a bare name would create a branch, a flag that is not a listing one changes or deletes one.
+      for (let j = 0; j < rest.length; j++) {
+        const arg = rest[j]
+        if (/^(-a|-r|-v|-vv|--list|-l|--show-current)$/.test(arg)) continue
+        if (/^--(contains|merged|no-merged)$/.test(arg)) {
+          j++
+          continue
+        }
+        return false
+      }
+      return true
+    }
+    if (sub === "tag") return rest.every((arg) => /^(-l|--list|-n\d*|--contains|--sort=.*)$/.test(arg))
+    if (sub === "remote") return rest.length === 0 || (rest.length === 1 && /^(-v|--verbose)$/.test(rest[0]))
+    if (sub === "stash") return rest[0] === "list" || rest[0] === "show"
+    if (sub === "worktree") return rest[0] === "list"
+    if (sub === "config") return rest[0] === "--get" || rest[0] === "--list" || rest[0] === "-l" || rest[0] === "--get-all"
+    return false
+  }
+  return true
+}
+
+/**
+ * Whether a command line only reads: every command (across `&&`, `;` and pipes) is a known reading one with no option that
+ * writes or runs code, nothing is redirected but to `/dev/null` or a stream, and nothing is substituted or expanded from a
+ * variable. Used by Plan mode, where anything else is refused. The classifier's own rules still run after it.
+ */
+export function isReadOnlyShell(raw: string): boolean {
+  if (raw.length === 0 || raw.length > 4000 || /[$`]|<\(|>\(|[\u0000-\u0009\u000b-\u001f\u007f]/.test(raw)) return false
+  const parsed = segments(raw)
+  if (parsed.length === 0) return false
+  for (const segment of parsed) {
+    if (segment.words.length === 0) return false
+    if (segment.redirects.some((target) => target !== "/dev/null" && !/^[12]$/.test(target))) return false
+    const { name, args, wrapped } = verb(segment.words)
+    if (wrapped.length > 0 || segment.words[0] !== name) return false
+    if (!readOnlyCommand(name, args)) return false
+  }
+  return true
 }

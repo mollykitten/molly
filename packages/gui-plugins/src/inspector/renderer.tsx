@@ -23,6 +23,7 @@ import styles from "./inspector.css?inline"
 import { sampleChrome } from "./mock"
 import type { FolderRow, RepoRow, SessionChrome, TeamRow } from "./model"
 import { judgeStatus } from "./judge"
+import { onPermissionMode, type PermissionMode } from "./permission-event"
 import { learnChrome } from "./learn"
 import { teamRows } from "./team"
 import { QuietReposChip, commandError, linkCommand, quietInspectorStyles, quietLinkedSection, quietReposModel, unlinkCommand, type LinkCommand, type QuietLinksInput } from "./quiet"
@@ -399,6 +400,18 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
           .then((value) => ({ sessionID: key.sessionID, value })),
     )
 
+    // The composer announces a mode it has just set: the header shows it now, until a read that began after it answers (the
+    // announcement remembers the answer it replaced, and the next answer is another object).
+    const [announced, setAnnounced] = createSignal<{ sessionID: string; mode: PermissionMode; replaced: unknown }>()
+
+    onCleanup(
+      onPermissionMode((detail) => {
+        if (detail.sessionID !== props.session.id) return
+        setAnnounced({ ...detail, replaced: sandbox.latest })
+        setTick((count) => count + 1)
+      }),
+    )
+
     const header = createMemo(
       (): SessionChrome => {
         if (mock()) return sampleChrome
@@ -407,7 +420,13 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
         const latest = sandbox.latest
 
         // A failed read, or an answer for another session, shows nothing: an indicator of safety must not go stale.
-        if (latest && !sandbox.error && latest.sessionID === props.session.id) real.sandbox = latest.value.mode === "off" ? "off" : "on"
+        if (latest && !sandbox.error && latest.sessionID === props.session.id) {
+          real.sandbox = latest.value.mode === "off" ? "off" : "on"
+          const said = announced()
+
+          real.permission =
+            said && said.sessionID === latest.sessionID && said.replaced === latest ? said.mode : latest.value.permissionMode
+        }
 
         const checks = judgeStatus(props.session.server.data.session.message.list(props.session.id))
 
@@ -418,7 +437,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     )
 
     return (
-      <Show when={header().sandbox || header().checks}>
+      <Show when={header().sandbox || header().permission || header().checks}>
         <HeaderStatus t={ctx.t} chrome={header()} />
       </Show>
     )

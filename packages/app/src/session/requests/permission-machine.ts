@@ -14,11 +14,18 @@ export type PermissionReplyState =
       readonly attempt: number
       readonly sessionID: string
       readonly decision: PermissionDecision
+      readonly message?: string | undefined
     }
   | { readonly status: "replied" }
 
 export type PermissionReplyEvent =
-  | { readonly type: "decide"; readonly sessionID: string; readonly decision: PermissionDecision }
+  // `message` rides along with a refusal: the user's words to the agent (the plan card's edits).
+  | {
+      readonly type: "decide"
+      readonly sessionID: string
+      readonly decision: PermissionDecision
+      readonly message?: string | undefined
+    }
   | { readonly type: "reply.succeeded"; readonly attempt: number }
   | { readonly type: "reply.failed"; readonly attempt: number; readonly error: string }
   | { readonly type: "reply.timed-out"; readonly attempt: number }
@@ -32,6 +39,7 @@ export type PermissionReplyEffect =
       readonly attempt: number
       readonly sessionID: string
       readonly decision: PermissionDecision
+      readonly message?: string | undefined
       readonly timeoutMs: number
     }
   | { readonly type: "abort" }
@@ -58,13 +66,14 @@ export function transitionPermissionReply(
     const attempt = state.attempt + 1
 
     return {
-      state: { status: "responding", attempt, sessionID: event.sessionID, decision: event.decision },
+      state: { status: "responding", attempt, sessionID: event.sessionID, decision: event.decision, message: event.message },
       effects: [
         {
           type: "reply",
           attempt,
           sessionID: event.sessionID,
           decision: event.decision,
+          message: event.message,
           timeoutMs: PERMISSION_REPLY_TIMEOUT_MS,
         },
       ],

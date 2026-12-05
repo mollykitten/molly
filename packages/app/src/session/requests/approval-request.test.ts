@@ -10,6 +10,20 @@ describe("approvalRequest", () => {
     ).toEqual({ type: "sandbox-escape", command: "brew install jq", agentReason: "needs the network", source: "sandbox.escape" })
   })
 
+  test("a plan.approve request is the plan card with the markdown the agent submitted", () => {
+    expect(
+      approvalRequest({ action: "plan.approve", resources: ["plan"], metadata: { plan: "# Plan\n\n- one\n- two" } }, fallback),
+    ).toEqual({ type: "plan", plan: "# Plan\n\n- one\n- two", source: "plan.approve" })
+  })
+
+  test("a plan that is missing or not text is a plan card with no text", () => {
+    expect(approvalRequest({ action: "plan.approve", resources: ["plan"] }, fallback)).toMatchObject({ type: "plan", plan: "" })
+    expect(approvalRequest({ action: "plan.approve", resources: ["plan"], metadata: { plan: 5 } }, fallback)).toMatchObject({
+      type: "plan",
+      plan: "",
+    })
+  })
+
   test("a request the classifier raised is a risky action without the prefix", () => {
     expect(
       approvalRequest(

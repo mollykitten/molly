@@ -11,6 +11,7 @@ import {
   Show,
   Suspense,
   lazy,
+  type Accessor,
   type JSX,
 } from "solid-js"
 import { createStore } from "solid-js/store"
@@ -466,6 +467,24 @@ export function ComposerEditor(props: ComposerEditorProps) {
           </div>
         </div>
 
+        <Show when={view.permission?.bypass} keyed>
+          {(bypass) => (
+            <Show when={bypass.open()}>
+              <ComposerBypassConfirm
+                {...bypass}
+                onCancel={() => {
+                  bypass.onCancel()
+                  editor?.focus()
+                }}
+                onAllow={() => {
+                  bypass.onAllow()
+                  editor?.focus()
+                }}
+              />
+            </Show>
+          )}
+        </Show>
+
         <div class="flex h-11 shrink-0 items-center px-2" classList={{ hidden: touch() && mode() === "shell" }}>
           <Show when={!touch()}>
             <div
@@ -513,6 +532,23 @@ export function ComposerEditor(props: ComposerEditorProps) {
                     title={i18n.t("ui.promptInput.chooseAgent")}
                     keybind={["Mod", "."]}
                     control={control}
+                  />
+                )}
+              </Show>
+              <Show when={view.permission} keyed>
+                {(control) => (
+                  <ComposerEditorConfiguredSelect
+                    plain
+                    fitMenuToOptions
+                    title={control.title}
+                    keybind={["Shift", "Tab"]}
+                    control={control}
+                    holdFocus={() => control.bypass?.open() ?? false}
+                    class={
+                      control.options().find((option) => option.id === control.current())?.tone === "warn"
+                        ? "composer-permission-warn"
+                        : undefined
+                    }
                   />
                 )}
               </Show>
@@ -1101,7 +1137,49 @@ function pointerFocusReturn() {
   }
 }
 
+/**
+ * The question the first choice of Bypass permissions raises, in the composer above the toolbar. The focus goes to Cancel,
+ * so a stray Enter does not allow it; Escape cancels.
+ */
+function ComposerBypassConfirm(props: {
+  text: string
+  allowLabel: string
+  cancelLabel: string
+  onAllow: () => void
+  onCancel: () => void
+}) {
+  let cancel: HTMLButtonElement | undefined
+
+  onMount(() => cancel?.focus({ preventScroll: true }))
+
+  return (
+    <div
+      data-slot="composer-bypass-confirm"
+      role="alertdialog"
+      aria-label={props.text}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return
+        event.preventDefault()
+        event.stopPropagation()
+        props.onCancel()
+      }}
+    >
+      <p>{props.text}</p>
+      <div>
+        <button type="button" data-action="composer-bypass-allow" data-danger="" onClick={props.onAllow}>
+          {props.allowLabel}
+        </button>
+        <button type="button" data-action="composer-bypass-cancel" ref={cancel} onClick={props.onCancel}>
+          {props.cancelLabel}
+        </button>
+      </div>
+    </div>
+  )
+}
+
 function ComposerEditorConfiguredSelect(props: {
+  /** Labels are written as they should read ("Accept edits"), so they are not capitalized word by word. */
+  plain?: boolean
   mobileDrawer?: boolean
   fitMenuToOptions?: boolean
   title: string
@@ -1109,12 +1187,15 @@ function ComposerEditorConfiguredSelect(props: {
   control: ComposerSelectControl
   model?: boolean
   class?: string
+  /** True while something the choice raised has taken the focus, so the closing menu must not give it back to the trigger. */
+  holdFocus?: Accessor<boolean>
 }) {
   const current = () => props.control.current()
   const providerID = () => props.control.options().find((option) => option.id === current())?.providerID
 
   return (
     <ComposerEditorSelect
+      plain={props.plain}
       mobileDrawer={props.mobileDrawer}
       fitMenuToOptions={props.fitMenuToOptions}
       title={props.title}
@@ -1128,11 +1209,13 @@ function ComposerEditorConfiguredSelect(props: {
         </Show>
       }
       onSelect={props.control.onSelect}
+      holdFocus={props.holdFocus}
     />
   )
 }
 
 function ComposerEditorSelect(props: {
+  plain?: boolean
   mobileDrawer?: boolean
   /** Size the menu to its longest option instead of the shared 160px minimum, with room before the check. */
   fitMenuToOptions?: boolean
@@ -1142,6 +1225,7 @@ function ComposerEditorSelect(props: {
   current: string
   currentIcon?: JSX.Element
   class?: string
+  holdFocus?: Accessor<boolean>
   onOpenChange?: (open: boolean) => void
   onSelect: (id: string) => void
 }) {
@@ -1164,7 +1248,7 @@ function ComposerEditorSelect(props: {
   const content = () => (
     <>
       {props.currentIcon}
-      <span class="truncate capitalize leading-5">
+      <span class="truncate leading-5" classList={{ capitalize: !props.plain }}>
         {props.options.find((option) => option.id === props.current)?.label ?? props.current}
       </span>
       <span class="-ms-0.5 -me-1 flex shrink-0">
@@ -1200,7 +1284,7 @@ function ComposerEditorSelect(props: {
             </Menu.Trigger>
             <Menu.Portal>
               <Menu.Content
-                onCloseAutoFocus={focus.onCloseAutoFocus}
+                onCloseAutoFocus={(event) => (props.holdFocus?.() ? event.preventDefault() : focus.onCloseAutoFocus(event))}
                 class={props.fitMenuToOptions ? "!min-w-0" : undefined}
               >
                 <Menu.RadioGroup value={props.current} onChange={props.onSelect}>
@@ -1208,10 +1292,20 @@ function ComposerEditorSelect(props: {
                     {(option) => (
                       <Menu.RadioItem
                         value={option.id}
-                        class={props.fitMenuToOptions ? "capitalize !gap-6" : "capitalize"}
+                        class={
+                          (props.fitMenuToOptions ? "!gap-6 " : "") +
+                          (props.plain ? "" : "capitalize") +
+                          (option.description ? " composer-option-described" : "")
+                        }
+                        data-tone={option.tone}
                         closeOnSelect
                       >
-                        {option.label}
+                        <Show when={option.description} fallback={option.label}>
+                          <span data-slot="composer-option-text">
+                            <span>{option.label}</span>
+                            <span data-slot="composer-option-hint">{option.description}</span>
+                          </span>
+                        </Show>
                       </Menu.RadioItem>
                     )}
                   </For>
@@ -1249,7 +1343,8 @@ function ComposerEditorSelect(props: {
                   {(option) => (
                     <Button
                       variant="ghost"
-                      class="w-full !h-10 !justify-start !rounded-none !px-3 !font-[440] capitalize focus-visible:!outline-offset-[-2px]"
+                      class="w-full !h-10 !justify-start !rounded-none !px-3 !font-[440] focus-visible:!outline-offset-[-2px]"
+                      classList={{ capitalize: !props.plain }}
                       aria-pressed={props.current === option.id}
                       data-state={props.current === option.id ? "pressed" : undefined}
                       onClick={() => {

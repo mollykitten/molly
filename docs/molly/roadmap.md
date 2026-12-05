@@ -51,6 +51,7 @@ Update this file when a PR lands or a priority changes. A session that picks up 
 
 ### Security and privacy
 
+- Permission modes as in Claude Code: Manual, Accept edits, Auto (a reviewer model), Bypass permissions, picked per session in the composer, default in Settings → Safety (#47, draft until merged). The sandbox and the hard boundaries hold in every mode. See `sandbox.md`.
 - Privacy defaults: no upstream ids, no trace headers, `User-Agent: molly/<version>` (#30, #34).
 - Agent processes cannot reach Molly's server API: launch secret, sandbox port deny, Code Mode route allowlist (#40). See `security-boundary.md`.
 
@@ -73,21 +74,7 @@ feature, Molly behaves the same way; Molly's own look (Quiet) stays.
 
 ### P0: daily driver
 
-1. **Permission modes exactly as in Claude Code** (user's decision, 2026-12-05). Four modes, picked per session in the
-   composer like in Claude Code, with the default set in Settings → Safety:
-   - **Manual** (default): asks according to the rules, as `ask` does today.
-   - **Accept edits**: file edits inside the session's folders go through without asking; everything else as Manual.
-   - **Auto**: a reviewer model answers what would otherwise ask the user, judged against what the user asked for in the
-     conversation. Routine work in scope goes through; risky or out-of-scope actions (sending data to an unknown host,
-     force push, publishing, dotfiles, a likely prompt injection) are refused with a reason; when unsure, it asks. Every
-     decision is logged and shown in the chat.
-   - **Bypass permissions**: no prompts at all.
-
-   This replaces the Off / Ask / On selector on Settings → Safety. The sandbox stays built in under every mode, and the
-   hard boundaries hold in every mode, Bypass included (`~/.ssh` and other never-readable paths, `$MOLLY_HOME`, the
-   server port and route allowlist of #40). Roles with nobody to answer keep "deny instead of ask" internally. Security
-   area: full review, as for #40. **Plan mode** joins the same Shift+Tab cycle, as in Claude Code: read-only work, a
-   plan the user approves, then execution.
+1. **Plan mode in the Shift+Tab cycle**, as in Claude Code: read-only work, a plan the user approves, then execution. The permission modes it joins (Manual, Accept edits, Auto, Bypass) are done (#47); the cycle skips Bypass until it is chosen from the menu.
 2. Sub-sessions inherit the parent's environment. Today a child gets a worktree of the main folder only, not of the extra folders.
 3. A week of real use next to Claude Desktop, then fix what gets in the way. Owner: the user.
 4. **Onboarding, and moving everything over from Claude Code.** A proper first-run flow: welcome, connect a model (the

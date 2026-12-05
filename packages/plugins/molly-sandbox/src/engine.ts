@@ -3,14 +3,17 @@ import { createHash } from "node:crypto"
 import { existsSync, readFileSync, statSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import { globMatch, load, resolve, strictest, type Config, type Mode, type Resolved } from "./config.js"
-import { record, type Decision } from "./log.js"
+import { globMatch, load, resolve, strictest, type Config, type Mode, type PermissionMode, type Resolved } from "./config.js"
+import { record, redact, type Decision } from "./log.js"
+import { LIMITS as REVIEW_LIMITS, review as askReviewer, type History, type Reviewed } from "./reviewer.js"
+import { readSessionMode } from "./session-mode.js"
 import { harnessPaths as boundaryHarnessPaths, serverPorts } from "./boundary.js"
 import { canonical, expandHome, isWithin, mollyHome } from "./paths.js"
 import { EXTRA_RETRY_MS, EXTRA_TIMEOUT_MS, ROOT_RETRY_MS, ROOT_TIMEOUT_MS, SLOW_PAUSE_MS, revParseGitDirs, type RevParse } from "./git-dirs.js"
 import { buildProfile, pathRegex } from "./profile.js"
 import { readSessionFolders } from "./session-folders.js"
-import { classifyHosts, classifyPaths, classifyShell, isGray, resolveLiteral, type RuleEnv, type Verdict } from "./rules.js"
+import { gitCodeLoading } from "./git-touch.js"
+import { classifyHosts, classifyPaths, classifyShell, isCodeLoadingPath, isEditInsideSession, isGray, isReadOnlyShell, isSimpleFileCommand, resolveLiteral, type RuleEnv, type Verdict } from "./rules.js"
 import { install, shellQuote } from "./wrapper.js"
 
 export interface ShellInvocation {
@@ -31,6 +34,12 @@ export interface Evaluation {
   readonly action: string
   readonly resources: ReadonlyArray<string>
   readonly source?: { readonly type: "tool"; readonly id: string; readonly messageID: string }
+  /** The call that asked, as it was made (inside Code Mode its own id, where `source` shows the outer call). */
+  readonly call?: string
+  /** What the tool said about the request (a fetch names its method). */
+  readonly metadata?: Readonly<Record<string, unknown>>
+  /** The live rules that name a resource: what the user wrote for a path or a glob. */
+  readonly scoped?: ReadonlyArray<{ readonly effect: string; readonly resource: string }>
   effect: "allow" | "ask" | "deny"
   message?: string
 }
@@ -46,6 +55,17 @@ export interface Deps {
   config?: () => Config
   /** Asks a cheap model for a verdict on a gray-area command. Absent: gray cases are left to the upstream rules. */
   classify?: (model: string, prompt: string, timeoutMs: number) => Promise<string>
+  /**
+   * The Auto reviewer's model call. `model` is the config's `permissions.auto.model` when the user set one; otherwise the
+   * caller picks the model of the "Auto reviewer" slot. Absent: Auto asks the user.
+   */
+  reviewer?: (input: { sessionID: string; model?: string; prompt: string; timeoutMs: number; signal?: AbortSignal }) => Promise<string>
+  /** What the reviewer is shown about a session: the user's typed messages and the tail of earlier actions. */
+  history?: (sessionID: string) => Promise<History>
+  /** The parent of a session, so a subagent follows the mode of the session that started it. */
+  parent?: (sessionID: string) => Promise<string | undefined>
+  /** Puts a quiet line in the session's transcript ("Auto allowed …"). Never awaited: a slow transcript must not hold a tool call. */
+  note?: (sessionID: string, text: string, metadata: Record<string, unknown>) => void
 }
 
 interface Call {
@@ -55,13 +75,71 @@ interface Call {
   workdir?: string
   at: number
   sandbox?: { mode: Mode; network: boolean; writable: string[] }
+  /** The session was in Plan mode when this command was asked for: it runs under the read-only profile. */
+  plan?: boolean
 }
 
 const CALL_TTL_MS = 30 * 60_000
 const ESCAPE_TTL_MS = 10 * 60_000
+const REVIEW_REUSE_MS = 10_000
+/** What of an action the reviewer is given before it is told the rest was too long: one more than it will read. */
+const REVIEW_ACTION_LIMIT = REVIEW_LIMITS.action + 1
+/** Declines in one turn after which the user is asked, however the allows between them reset the consecutive count. */
+const TOTAL_DENIALS = 20
 const TMP_DIRS = ["/tmp", "/private/tmp", "/var/tmp", "/private/var/tmp"]
 
 const effectRank = { allow: 0, ask: 1, deny: 2 } as const
+
+/** The action of the `submit_plan` tool's request: the user approves a plan, or sends it back. Never answered by a rule or a mode. */
+export const PLAN_APPROVE = "plan.approve"
+
+/** Whether a URL in `resources` names one of `ports` (any host: a loopback name, `127.0.0.1`, `[::1]`, the machine's own address). */
+function naming(resources: readonly string[], ports: readonly number[]): boolean {
+  return resources.some((resource) => {
+    const url = URL.parse(/^[a-z][a-z0-9+.-]*:/i.test(resource) ? resource : `http://${resource}`)
+    if (!url) return false
+    const port = url.port !== "" ? Number(url.port) : url.protocol === "https:" ? 443 : url.protocol === "http:" ? 80 : undefined
+    return port !== undefined && ports.includes(port)
+  })
+}
+
+/** The header names a fetch said it sends (`metadata.headers`), lower-cased. */
+const fetchHeaders = (event: { metadata?: Readonly<Record<string, unknown>> }): string[] =>
+  Array.isArray(event.metadata?.headers) ? event.metadata.headers.filter((name): name is string => typeof name === "string").map((name) => name.toLowerCase()) : []
+
+const PLAIN_HEADERS: ReadonlySet<string> = new Set(["accept", "accept-encoding", "accept-language", "user-agent", "cache-control", "range", "if-none-match", "if-modified-since"])
+
+const MACHINE_PREFIX = /^[A-Za-z0-9._-]+:[\\/~]/
+
+/**
+ * The only requests a permission mode may answer. Everything else that can be asked stays a question to the person: the
+ * routing plugin's spend-cap and escalation approvals (`molly.routing.*`, which move money), MCP resource and event
+ * reads, and any action added later. Closed on purpose: a new kind of request is a question until someone decides a mode may answer it.
+ */
+export const ANSWERABLE: ReadonlySet<string> = new Set([
+  "shell",
+  "edit",
+  "read",
+  "external_directory",
+  "webfetch",
+  "websearch",
+  "sandbox.escape",
+  "skill",
+  "subagent",
+  "browser",
+])
+
+/**
+ * Classifier rules that ask and that no model and no "no questions" mode may answer: they load code outside the sandbox
+ * later (`project-config`, and `dotfile-write`, whose `~/.config/…/plugins` the server loads at its next start) or let a search
+ * read the credential folders the sandbox keeps closed (`reaches-credentials`), and the ones that start a process outside the
+ * profile (`launch-app`: LaunchServices; `persistence`: launchd, cron, `at`; `sudo`), which could read the server's registration and secret.
+ * Auto and Accept edits leave the question to the person; Bypass has no questions, so it says no and why.
+ */
+export const HUMAN_ONLY_RULES: ReadonlySet<string> = new Set(["project-config", "reaches-credentials", "dotfile-write", "launch-app", "persistence", "sudo", "code-loading-file", "unresolved-link"])
+
+/** Roles that only read: a session's mode never answers a question for them (their rules say no writes, and no mode widens that). */
+export const READ_ONLY_AGENTS: ReadonlySet<string> = new Set(["scout", "researcher", "code-reviewer", "advisor", "explore"])
 
 const stricter = (a: Verdict | undefined, b: Verdict | undefined) =>
   !a ? b : !b ? a : effectRank[b.effect] > effectRank[a.effect] ? b : a
@@ -79,9 +157,17 @@ export function createEngine(deps: Deps) {
   /** The directory each session's `cd` tool moved to, for resolving relative file-tool paths the way the core does. */
   const sessionCwd = new Map<string, string>()
   const pendingCd = new Map<string, { sessionID: string; target: string | null }>()
-  const escapes = new Map<string, number>()
+  /** Sessions whose `cd` tool moved them to another machine: their relative paths are not under this one's folders. */
+  const remoteSessions = new Set<string>()
+  const escapes = new Map<string, { until: number; boundary: boolean }>()
+  /** Sandbox escapes a mode (Bypass or Auto) allowed, not the person: they run with the harness boundary still in place. */
+  const modeEscapes = new Map<string, number>()
   const logged = new Set<string>()
   const modelCache = new Map<string, Promise<Verdict | undefined>>()
+  /** One Auto review per request: the core evaluates a request up to four times, and the answer must be the same each time. */
+  const reviews = new Map<string, { at: number; promise: Promise<Reviewed>; done: boolean }>()
+  /** Consecutive Auto declines per session within one turn (the user's latest message marks the turn). */
+  const declines = new Map<string, { count: number; total: number; turn?: string }>()
   const gitCache = new Map<string, { dirs: string[]; until: number }>()
 
   const log = (decision: Decision) => record(data, decision, () => new Date(now()))
@@ -117,9 +203,13 @@ export function createEngine(deps: Deps) {
     for (const [id, call] of calls) if (call.at < cutoff) calls.delete(id)
     if (pendingCd.size > 500) pendingCd.clear()
     if (sessionCwd.size > 1000) sessionCwd.clear()
-    for (const [key, until] of escapes) if (until < now()) escapes.delete(key)
+    for (const [key, item] of escapes) if (item.until < now()) escapes.delete(key)
+    for (const [key, until] of modeEscapes) if (until < now()) modeEscapes.delete(key)
     if (logged.size > 2000) logged.clear()
     if (modelCache.size > 200) modelCache.clear()
+    if (reviews.size > 500) reviews.clear()
+    if (declines.size > 500) declines.clear()
+    if (remoteSessions.size > 1000) remoteSessions.clear()
   }
 
   /**
@@ -189,6 +279,40 @@ export function createEngine(deps: Deps) {
         `^${pathRegex(root)}/(.*/)?[.]git$`,
       ]
     })
+  }
+
+  /**
+   * The files that run code outside the sandbox later, closed to writes inside every session folder, whatever the case of the name
+   * (the filesystem does not care): hook directories, `.envrc`, the IDE and dev container configuration, mise, lefthook and the
+   * agents' own settings. The file tools are held to the same names by `CODE_LOADING_NAME` in `rules.ts`.
+   */
+  function codeLoadingRegexes(roots: string[]): string[] {
+    const ci = (text: string) => text.replace(/[A-Za-z]/g, (letter) => `[${letter.toLowerCase()}${letter.toUpperCase()}]`)
+    const dot = (name: string) => `[.]${ci(name)}`
+    const any = "(.*/)?"
+    // Subtrees and files whose content runs code later.
+    const tails = [
+      `${any}${dot("husky")}(/|$)`,
+      `${any}${dot("githooks")}(/|$)`,
+      `${any}${dot("devcontainer")}(/|$)`,
+      `${any}${dot("idea")}(/|$)`,
+      `${any}${dot("cursor")}(/|$)`,
+      `${any}${dot("opencode")}(/|$)`,
+      `${any}${dot("envrc")}$`,
+      `${any}[.]?${ci("mise")}[.]${ci("toml")}$`,
+      `${any}${dot("mcp")}[.]${ci("json")}$`,
+      `${any}${dot("pre-commit-config")}[.]${ci("ya")}?${ci("ml")}$`,
+      `${any}[.]?${ci("lefthook")}[.]${ci("ya")}?${ci("ml")}$`,
+      `${any}${dot("vscode")}/(${ci("tasks")}|${ci("settings")}|${ci("launch")})[.]${ci("json")}$`,
+      `${any}${dot("claude")}/${ci("settings")}[^/]*[.]${ci("json")}$`,
+      `${any}${dot("zed")}/${ci("settings")}[.]${ci("json")}$`,
+      `${any}${dot("config")}/${ci("mise")}/${ci("config")}[.]${ci("toml")}$`,
+      `${any}${ci("opencode")}[.]${ci("json")}${ci("c")}?$`,
+    ]
+    // The directories that *hold* a protected file but are not protected as a whole: the node itself may not be created, renamed
+    // or removed, or a folder prepared elsewhere could be moved into its place (`mv stage .vscode`).
+    const nodes = [`${any}${dot("vscode")}$`, `${any}${dot("claude")}$`, `${any}${dot("zed")}$`, `${any}${dot("config")}/${ci("mise")}$`]
+    return roots.flatMap((item) => [...tails, ...nodes].map((tail) => `^${pathRegex(item)}/${tail}`))
   }
 
   const tmpDirs = () => [...new Set([...TMP_DIRS, os.tmpdir()].map(canonical))]
@@ -271,7 +395,7 @@ export function createEngine(deps: Deps) {
 
   return {
     /** `tool.execute.before`: remembers which session and agent run a shell command so later hooks can attribute it. */
-    toolBefore(event: { tool: string; id: string; sessionID: string; agent: string; input: unknown }) {
+    async toolBefore(event: { tool: string; id: string; sessionID: string; agent: string; input: unknown }): Promise<void> {
       purge()
       if (event.tool === "cd") {
         const target = (event.input as { path?: unknown } | null)?.path
@@ -281,13 +405,21 @@ export function createEngine(deps: Deps) {
       if (event.tool !== "shell") return
       const input = event.input as { command?: unknown; workdir?: unknown } | null
       if (!input || typeof input.command !== "string") return
-      calls.set(event.id, {
+      const call: Call = {
         sessionID: event.sessionID,
         agent: event.agent,
         command: input.command,
         workdir: typeof input.workdir === "string" ? input.workdir : undefined,
         at: now(),
-      })
+      }
+      calls.set(event.id, call)
+      // The mode (a parent's, for a subagent) is read before the command is built, which happens after this hook: Plan mode
+      // is what decides whether it runs under the read-only profile.
+      try {
+        call.plan = (await modeOf(event.sessionID, loadConfig())) === "plan"
+      } catch {
+        call.plan = true
+      }
     },
 
     /** `shell.create.before`: swaps the shell for a sandboxed wrapper of the same name. */
@@ -307,16 +439,51 @@ export function createEngine(deps: Deps) {
         noteOff(config, owner?.agent)
         return
       }
-      if (owner && escapes.has(escapeKey(owner.sessionID, invocation.command))) {
+      const escape = owner ? escapes.get(escapeKey(owner.sessionID, invocation.command)) : undefined
+      if (owner && escape) {
         escapes.delete(escapeKey(owner.sessionID, invocation.command))
         log({
           kind: "escape",
           effect: "unsandboxed",
-          reason: "A one-time sandbox escape approved by the user was used.",
+          reason: escape.boundary
+            ? "A one-time sandbox escape allowed by the session's permission mode was used, under the boundary profile."
+            : "A one-time sandbox escape approved by the user was used.",
           resources: [invocation.command],
           sessionID: owner.sessionID,
           agent: owner.agent,
         })
+        // An escape the person approved lifts the sandbox. One a mode approved lifts everything but the boundary around the
+        // harness: its state and secrets, `$MOLLY_HOME` and the server's port (docs/molly/security-boundary.md).
+        if (!escape.boundary || platform !== "darwin") return
+        try {
+          const real = path.isAbsolute(invocation.shell) ? invocation.shell : which(invocation.shell, env)
+          // The boundary profile of an escape a mode granted: writes anywhere but the home directory's dotfiles and `~/Library`,
+          // `$MOLLY_HOME` and the harness's data, hooks and the files that run code later in every session folder; the credential
+          // paths, the ssh agent and the other sockets, and the keychain stay closed; the server's port too. (An escape the person
+          // approves at the card has no profile at all.)
+          const escapeRoots = [root, ...extraRoots(owner.sessionID)]
+          const guarded = [data, ...harnessPaths()]
+          const profile = buildProfile({
+            writable: ["/"],
+            homeDeny: { dir: home, reallow: [...escapeRoots, ...tmpDirs(), ...escapeRoots.flatMap(git)] },
+            denyRead: [...settings.denyRead, ...guarded],
+            denyWrite: [...protectedPaths(escapeRoots), ...projectConfig(escapeRoots), ...settings.denyWrite, ...settings.denyRead, ...guarded],
+            denyNodes: protectedNodes(escapeRoots),
+            denyWriteRegex: [...gitRegexes(escapeRoots), ...codeLoadingRegexes(escapeRoots)],
+            network: true,
+            allowKeychain: false,
+            denyPorts: serverPorts({ env, home }),
+            denySockets: [
+              ...config.denySockets.map((item) => expandHome(item, home)),
+              ...settings.denyRead,
+              ...guarded,
+              ...[env.SSH_AUTH_SOCK, invocation.env.SSH_AUTH_SOCK].filter((item): item is string => !!item),
+            ],
+          })
+          invocation.shell = install(data, profile, real).shell
+        } catch (error) {
+          refuse(invocation, `molly-sandbox could not set up the boundary for an escape: ${error instanceof Error ? error.message : String(error)}`, owner)
+        }
         return
       }
       if (platform !== "darwin") {
@@ -352,14 +519,18 @@ export function createEngine(deps: Deps) {
         const extras = extraRoots(owner?.sessionID ?? invocation.sessionID)
         const roots = [root, ...extras]
         const writable = [...roots, ...tmpDirs(), ...settings.writable, ...roots.flatMap(git)]
+        // Plan mode: nothing may be written and nothing may leave the machine, whatever the command is. Without an attributed call
+        // the session's own mode file decides (a parent's mode needs the call; an unreadable one is not read as "not Plan").
+        const plan = owner?.plan ?? (invocation.sessionID !== undefined && readSessionMode({ sessionID: invocation.sessionID, env, home }) === "plan")
         const profile = buildProfile({
-          writable,
+          writable: plan ? [] : writable,
+          readOnly: plan,
           denyRead: [...settings.denyRead, ...harnessPaths()],
           // A path nobody may read is not one a command may write either (`>> ~/.ssh/authorized_keys`).
           denyWrite: [...protectedPaths(roots), ...projectConfig(roots), ...settings.denyWrite, ...settings.denyRead, ...harnessPaths()],
           denyNodes: protectedNodes(roots),
-          denyWriteRegex: gitRegexes(roots),
-          network: settings.network,
+          denyWriteRegex: [...gitRegexes(roots), ...codeLoadingRegexes(roots)],
+          network: plan ? false : settings.network,
           allowKeychain: config.allowKeychain,
           // molly: the server's own port is closed to every command, whatever the network setting says.
           denyPorts: serverPorts({ env, home }),
@@ -376,7 +547,7 @@ export function createEngine(deps: Deps) {
         for (const name of Object.keys(invocation.env)) {
           if (config.scrubEnv.some((pattern) => globMatch(pattern, name))) delete invocation.env[name]
         }
-        if (owner) owner.sandbox = { mode: settings.mode, network: settings.network, writable }
+        if (owner) owner.sandbox = { mode: settings.mode, network: plan ? false : settings.network, writable: plan ? [] : writable }
         log({
           kind: "sandbox",
           effect: "wrapped",
@@ -405,16 +576,26 @@ export function createEngine(deps: Deps) {
       if (pending && event.tool === "cd" && event.status === "completed") {
         const previous = sessionCwd.get(pending.sessionID) ?? root
         const target = pending.target?.trim()
-        if (target === null || target === undefined || target === "") sessionCwd.delete(pending.sessionID)
+        if (target === null || target === undefined || target === "") {
+          sessionCwd.delete(pending.sessionID)
+          remoteSessions.delete(pending.sessionID)
+        }
         // `host:/path` and `local:/path` name another environment: not a directory under this host's root.
-        else if (!/^[A-Za-z0-9._-]+:[\\/~]/.test(target)) sessionCwd.set(pending.sessionID, path.resolve(previous, expandHome(target, home)))
+        else if (!MACHINE_PREFIX.test(target)) {
+          sessionCwd.set(pending.sessionID, path.resolve(previous, expandHome(target, home)))
+          remoteSessions.delete(pending.sessionID)
+        } else if (!target.startsWith("local:")) remoteSessions.add(pending.sessionID)
+        else remoteSessions.delete(pending.sessionID)
       }
       const call = calls.get(event.id)
       calls.delete(event.id)
       if (event.tool !== "shell" || !call?.sandbox || event.status !== "completed" || !event.result) return
       const output = event.result.output as { exitCode?: number | null; output?: string } | undefined
-      if (!output || output.exitCode === 0 || output.exitCode === null || typeof output.output !== "string") return
+      if (!output || output.exitCode === null || typeof output.output !== "string") return
       const blocked = /operation not permitted|read-only file system/i.test(output.output)
+      // A tool can report success after the sandbox refused part of what it did (`git checkout` that could not unlink a protected
+      // file still says "Switched to branch"): a refusal in the output counts when the exit was 0 too, not only when it failed.
+      if (output.exitCode === 0 && !blocked) return
       const offline = !call.sandbox.network && /could not resolve host|network is unreachable|couldn't connect|nodename nor servname|failed to connect/i.test(output.output)
       if (!blocked && !offline) return
       const where = [
@@ -467,8 +648,16 @@ export function createEngine(deps: Deps) {
 
     /** Approves a one-time escape for the exact command, after the user said yes. */
     grantEscape(sessionID: string, command: string) {
-      escapes.set(escapeKey(sessionID, command), now() + ESCAPE_TTL_MS)
+      const key = escapeKey(sessionID, command)
+      escapes.set(key, { until: now() + ESCAPE_TTL_MS, boundary: (modeEscapes.get(key) ?? 0) > now() })
+      modeEscapes.delete(key)
     },
+
+    /** The permission mode of a session as it applies now: its own, its parent's, or the user's default. */
+    permissionMode: (sessionID: string): Promise<PermissionMode> => modeOf(sessionID, loadConfig()),
+
+    /** The user's default for a session that has none, read from the config as it is now. */
+    defaultPermissionMode: (): PermissionMode => loadConfig().defaultPermissionMode,
 
     /** The mode and network setting that apply to an agent, read from the config as it is now. */
     status(agent: string | undefined): { mode: Mode; network: boolean } {
@@ -509,8 +698,10 @@ export function createEngine(deps: Deps) {
       // classifier: switching the classifier off does not switch them off.
       const hardOnly = !config.classifier.enabled
       const fileTool = event.action === "edit" || event.action === "read" || event.action === "external_directory"
-      if (hardOnly && event.action !== "sandbox.escape" && !fileTool) return
-      const call = event.source ? calls.get(event.source.id) : undefined
+      // With the rules switched off a shell command has no verdict, but the mode still answers the question it raises.
+      const skipRules = hardOnly && event.action !== "sandbox.escape" && event.action !== PLAN_APPROVE && !fileTool
+      // The call that asked: its own id when it ran inside a program (Code Mode), else the id of the row it shows on.
+      const call = (event.call ? calls.get(event.call) : undefined) ?? (event.source ? calls.get(event.source.id) : undefined)
       const agent = event.agent ?? call?.agent
       const resolved = resolve(config, agent, home)
       const cwd = call?.workdir ? path.resolve(root, expandHome(call.workdir, home)) : root
@@ -519,9 +710,32 @@ export function createEngine(deps: Deps) {
       let verdict: Verdict | undefined
       let source: Decision["source"] = "rule"
       const raw = call?.command ?? event.resources.join("\n")
-      if (event.action === "sandbox.escape")
+      // Plan mode reads and plans: a change is refused here, before anything else is asked.
+      const refusal = await planRefusal(event, raw, config)
+      if (refusal) {
+        event.effect = "deny"
+        event.message = `[molly-sandbox] ${refusal}`
+        log({ kind: "permission", effect: "deny", reason: refusal, rule: "mode:plan", action: event.action, resources: event.resources, sessionID: event.sessionID, agent, source: "mode" })
+        return
+      }
+      if (skipRules) verdict = undefined
+      else if (event.action === PLAN_APPROVE)
+        verdict = { effect: "ask", rule: "plan-approval", reason: "A plan is the user's to approve." }
+      else if (event.action === "sandbox.escape")
         verdict = { effect: "ask", rule: "sandbox-escape", reason: "Running a command outside the sandbox needs the user's approval." }
-      else if (event.action === "shell") verdict = classifyShell(raw, rules)
+      else if (event.action === "shell") {
+        verdict = classifyShell(raw, rules)
+        // A git command can bring a file that runs code later into the worktree or into history without naming it.
+        if (verdict === undefined) {
+          const touched = gitCodeLoading(raw, rules.cwd ?? root, isCodeLoadingPath)
+          if (touched.length > 0)
+            verdict = {
+              effect: "ask",
+              rule: "code-loading-file",
+              reason: `This git command would change ${touched.slice(0, 3).join(", ")}${touched.length > 3 ? " and more" : ""}, which run code outside the sandbox later, so it needs approval.`,
+            }
+        }
+      }
       else if (event.action === "edit" || event.action === "read") {
         // A relative path resolves from the session's directory, which a `cd` tool call may have moved. Judge it from
         // both places and keep the stricter answer.
@@ -530,7 +744,12 @@ export function createEngine(deps: Deps) {
           classifyPaths(event.action, event.resources, rules),
           moved && moved !== rules.cwd ? classifyPaths(event.action, event.resources, { ...rules, cwd: moved }) : undefined,
         )
-      } else if (event.action === "webfetch") verdict = classifyHosts(event.resources, rules)
+      } else if (event.action === "webfetch") {
+        verdict = classifyHosts(event.resources, rules)
+        // The server's own API is never an agent's to call, whatever host name it uses.
+        if (!verdict && naming(event.resources, serverPorts({ env, home })))
+          verdict = { effect: "deny", rule: "server-api", reason: "The server's own API is not reachable from an agent." }
+      }
       else if (event.action === "external_directory") {
         // grep, glob and list reach other directories through this request; the resource is `<dir>/*`.
         const dirs = event.resources.map((resource) => resource.replace(/[\\/]?\*+$/, "") || "/")
@@ -550,12 +769,31 @@ export function createEngine(deps: Deps) {
         }
       }
 
-      if (hardOnly && verdict && event.action !== "sandbox.escape" && verdict.rule !== "credential-file" && verdict.rule !== "protected-config")
+      if (hardOnly && verdict && event.action !== "sandbox.escape" && verdict.rule !== "credential-file" && verdict.rule !== "protected-config" && event.action !== PLAN_APPROVE)
         verdict = undefined
 
       if (!verdict && !hardOnly && event.effect === "allow" && event.action === "shell" && config.classifier.model && deps.classify && isGray(raw)) {
         verdict = await model(config, raw, rules)
         source = verdict?.rule === "model-unavailable" ? "fallback" : "model"
+      }
+
+      // What is left after the upstream rules and the classifier: the stricter of the two. A deny stays a deny in every
+      // permission mode; only a question can be answered by the mode.
+      let left: "allow" | "ask" | "deny" = event.effect
+      if (verdict && effectRank[verdict.effect] > effectRank[left]) left = verdict.effect
+      if (left === "ask") {
+        const settled = await settle({ event, verdict, call, agent, raw, rules, config, unattended: resolved.mode === "on" })
+        if (settled.effect === "allow") {
+          event.effect = "allow"
+          return
+        }
+        if (settled.effect === "deny") {
+          event.effect = "deny"
+          event.message = settled.message
+          return
+        }
+        // Still a question: the reviewer's reason is what the person is told when it is the reason they are asked.
+        if (settled.message) event.message = settled.message
       }
       if (!verdict) return
 
@@ -580,6 +818,209 @@ export function createEngine(deps: Deps) {
         agent,
         source,
       })
+  }
+
+
+  /** The permission mode of a session: its own, else its parent's (a subagent follows the session that started it), else the default. */
+  async function modeOf(sessionID: string, config: Config): Promise<PermissionMode> {
+    let id: string | undefined = sessionID
+    for (let depth = 0; id !== undefined; depth++) {
+      // A chain that is too long, or a parent that cannot be read, is not a reason to fall back to a looser default.
+      if (depth >= 4) return "manual"
+      const own = readSessionMode({ sessionID: id, env, home })
+      if (own) return own
+      try {
+        id = await deps.parent?.(id)
+      } catch {
+        return "manual"
+      }
+    }
+    return config.defaultPermissionMode
+  }
+
+  /** Plan mode: the reason a request is refused, or undefined when the session is not in Plan mode or the request only reads. */
+  async function planRefusal(event: Evaluation, raw: string, config: Config): Promise<string | undefined> {
+    if (event.action !== "edit" && event.action !== "shell" && event.action !== "sandbox.escape" && event.action !== "browser" && event.action !== "machine_forward") return undefined
+    if ((await modeOf(event.sessionID, config)) !== "plan") return undefined
+    if (event.action === "shell" && isReadOnlyShell(raw)) return undefined
+    return "Plan mode is read only: nothing may be changed or run that changes anything. Explore with reading commands, then call submit_plan with the plan; the user approves it, and only then can you make changes."
+  }
+
+  interface Settle {
+    event: Evaluation
+    verdict: Verdict | undefined
+    call: Call | undefined
+    agent: string | undefined
+    raw: string
+    rules: RuleEnv
+    config: Config
+    /** The agent runs with nobody to answer (`on`). */
+    unattended: boolean
+  }
+
+  /** A question is about to go to the user. The session's permission mode may answer it instead; a deny is never in here. */
+  async function settle(c: Settle): Promise<{ effect: "allow" | "ask" | "deny"; message?: string }> {
+    const { event } = c
+    if (!ANSWERABLE.has(event.action)) return { effect: "ask" }
+    if (c.agent !== undefined && READ_ONLY_AGENTS.has(c.agent)) return { effect: "ask" }
+    const mode = await modeOf(event.sessionID, c.config)
+    // Plan mode answers nothing: what it leaves a question stays one (what it refuses was refused before this).
+    if (mode === "manual" || mode === "plan") return { effect: "ask" }
+    // An agent with nobody to ask keeps "deny instead of ask", whatever the session's mode: the mode is the user's answer for
+    // the session they talk to, not for a role working inside its turn. (A sub-session the user can answer on is not a role.)
+    if (c.unattended) return { effect: "ask" }
+    const humanOnly =
+      c.verdict !== undefined && HUMAN_ONLY_RULES.has(c.verdict.rule)
+    const answered = (effect: "allow" | "deny", reason: string, rule: string) => {
+      log({ kind: "permission", effect, reason, rule, action: event.action, resources: event.resources, sessionID: event.sessionID, agent: c.agent, source: "mode" })
+    }
+
+    if (mode === "bypass") {
+      if (humanOnly) {
+        const why = c.verdict?.reason ?? `${event.resources.join(", ")} runs code outside the sandbox later (hooks, .envrc, IDE tasks).`
+        const reason = `${why} Bypass permissions leaves this to you; switch the session to Manual to allow it.`
+        answered("deny", reason, "mode:bypass")
+        return { effect: "deny", message: `[molly-sandbox] ${reason}` }
+      }
+      answered("allow", "Bypass permissions: no questions.", "mode:bypass")
+      if (event.action === "sandbox.escape") flagEscape(event)
+      return { effect: "allow" }
+    }
+
+    if (mode === "acceptEdits") {
+      // Only what the upstream rules left as a question, with no rule of ours in it, and not a path the user wrote an `ask` for.
+      // A request about another machine (a `host:/path` resource or working directory, or a session that `cd`ed there) is not about the session's folders.
+      const workdir = c.call?.workdir
+      if (c.verdict || named(event) || remoteSessions.has(event.sessionID) || (workdir !== undefined && MACHINE_PREFIX.test(workdir)))
+        return { effect: "ask" }
+      const inside =
+        event.action === "edit"
+          ? isEditInsideSession(event.resources, c.rules) &&
+            (() => {
+              const moved = sessionCwd.get(event.sessionID)
+              return !moved || moved === c.rules.cwd || isEditInsideSession(event.resources, { ...c.rules, cwd: moved })
+            })()
+          : event.action === "shell" && c.call !== undefined && isSimpleFileCommand(c.raw, c.rules)
+      if (!inside) return { effect: "ask" }
+      answered("allow", "Accept edits: a file change inside the session's folders.", "mode:acceptEdits")
+      return { effect: "allow" }
+    }
+
+    // Leaving the sandbox is the person's call in Auto: a model does not grant it. Neither does it read a request that sends
+    // data: the tool says the method but not the body, and a body is where a secret leaves.
+    if (humanOnly || event.action === "sandbox.escape") return { effect: "ask" }
+    const method = typeof event.metadata?.method === "string" ? event.metadata.method.toUpperCase() : undefined
+    if (event.action === "webfetch" && method !== undefined && method !== "GET" && method !== "HEAD")
+      return { effect: "ask", message: `[molly-sandbox] A ${method} request can send data, and Auto cannot see what: you decide.` }
+    // A header beyond the plain ones (`authorization`, `cookie`, an `x-…` token) can carry what a body would: the person decides.
+    const odd = fetchHeaders(event).filter((name) => !PLAIN_HEADERS.has(name))
+    if (event.action === "webfetch" && odd.length > 0)
+      return { effect: "ask", message: `[molly-sandbox] The request carries ${odd.join(", ")}, which can send data Auto cannot judge: you decide.` }
+    return autoReview(c)
+  }
+
+  /** The escape was allowed by a mode: the next `grantEscape` for this command keeps the harness boundary. */
+  function flagEscape(event: Evaluation) {
+    const command = event.resources[0]
+    if (command !== undefined) modeEscapes.set(escapeKey(event.sessionID, command), now() + ESCAPE_TTL_MS)
+  }
+
+  /** Whether a rule the user wrote asks about one of this request's resources. */
+  function named(event: Evaluation): boolean {
+    return (event.scoped ?? []).some((rule) => rule.effect === "ask" && event.resources.some((resource) => globMatch(rule.resource, resource)))
+  }
+
+  function summary(event: Evaluation, raw: string) {
+    return redact(event.action === "shell" ? raw : `${event.action} ${event.resources.join(" ")}`).replace(/\s+/g, " ").slice(0, 160)
+  }
+
+  /** Auto: a model answers. Every failure is a question to the person; declines are counted per turn. */
+  async function autoReview(c: Settle): Promise<{ effect: "allow" | "ask" | "deny"; message?: string }> {
+    const { event } = c
+    const key = `${event.call ?? event.source?.id ?? event.sessionID}\0${event.action}\0${event.resources.join("\0")}`
+    // The same request is reviewed once while the answer is being asked for and for a few seconds after (the core asks again at
+    // each of its entry points); a later request for the same thing is a new question, e.g. after the user said "yes, do it".
+    let entry = reviews.get(key)
+    if (!entry || (entry.done && now() - entry.at > REVIEW_REUSE_MS)) {
+      const fresh = { at: now(), done: false, promise: undefined as unknown as Promise<Reviewed> }
+      fresh.promise = reviewOnce(c).finally(() => {
+        fresh.done = true
+        fresh.at = now()
+      })
+      reviews.set(key, fresh)
+      entry = fresh
+    }
+    const reviewed = await entry.promise
+    if (reviewed.decision === "allow") return { effect: "allow" }
+    if (reviewed.decision === "deny")
+      return {
+        effect: "deny",
+        message: `[molly-sandbox] Auto declined: ${reviewed.reason} Don't retry it in another form; do something else or tell the user what you need.`,
+      }
+    return { effect: "ask", message: `[molly-sandbox] ${reviewed.reason}` }
+  }
+
+  async function reviewOnce(c: Settle): Promise<Reviewed> {
+    const { event, config } = c
+    const sessionID = event.sessionID
+    const record_ = (effect: "allow" | "deny" | "ask", reason: string, source: Decision["source"]) =>
+      log({ kind: "permission", effect, reason, rule: "mode:auto", action: event.action, resources: event.resources, sessionID, agent: c.agent, source })
+    const asked = (reason: string, source: Decision["source"] = "fallback"): Reviewed => {
+      record_("ask", reason, source)
+      return { decision: "ask", reason }
+    }
+    if (!deps.reviewer || !deps.history) return asked("No Auto reviewer is available, so you are asked.")
+
+    let history: History
+    try {
+      history = await deps.history(sessionID)
+    } catch {
+      return asked("The session could not be read for the Auto reviewer, so you are asked.")
+    }
+    let state = declines.get(sessionID)
+    if (!state || state.turn !== history.lastUserID) state = { count: 0, total: 0, turn: history.lastUserID }
+    declines.set(sessionID, state)
+    if (state.count >= config.auto.maxDenials || state.total >= TOTAL_DENIALS) {
+      // The person is asked, then the count starts over: the next action goes to the reviewer again.
+      const many = state.count >= config.auto.maxDenials ? `${config.auto.maxDenials} actions in a row` : `${state.total} actions`
+      state.count = 0
+      state.total = 0
+      return asked(`Auto declined ${many} this turn, so you are asked.`, "auto")
+    }
+
+    const timeoutMs = config.auto.timeoutMs
+    const ask = (prompt: string) => {
+      // A late answer is an ask; the model request is cancelled so it is not left running.
+      const controller = new AbortController()
+      let timer: ReturnType<typeof setTimeout>
+      const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          controller.abort()
+          reject(new Error("the Auto reviewer timed out"))
+        }, timeoutMs)
+      })
+      return Promise.race([deps.reviewer!({ sessionID, model: config.auto.model, prompt, timeoutMs, signal: controller.signal }), timeout]).finally(() => clearTimeout(timer))
+    }
+    const reviewed = await askReviewer(ask, { action: event.action, resources: (event.action === "shell" ? [c.raw] : event.resources).map(
+            (resource) =>
+              (typeof event.metadata?.method === "string" ? `${event.metadata.method.toUpperCase()} ` : "") +
+              resource.slice(0, REVIEW_ACTION_LIMIT) +
+              (fetchHeaders(event).length > 0 ? ` [headers: ${fetchHeaders(event).join(", ")}]` : ""),
+          ), cwd: c.rules.cwd ?? root, root, rule: c.verdict?.reason }, history)
+    const text = summary(event, c.raw)
+    if (reviewed.decision === "allow") {
+      state.count = 0
+      record_("allow", reviewed.reason, "auto")
+      deps.note?.(sessionID, `Auto allowed ${text}`, { source: "molly.permission", kind: "auto", decision: "allow", action: event.action })
+    } else if (reviewed.decision === "deny") {
+      state.count++
+      state.total++
+      record_("deny", reviewed.reason, "auto")
+      deps.note?.(sessionID, `Auto declined: ${reviewed.reason}`, { source: "molly.permission", kind: "auto", decision: "deny", action: event.action, command: text })
+    } else {
+      record_("ask", reviewed.reason, reviewed.failed ? "fallback" : "auto")
+    }
+    return reviewed
   }
 
   async function model(config: Config, raw: string, rules: RuleEnv): Promise<Verdict | undefined> {

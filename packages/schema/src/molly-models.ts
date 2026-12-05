@@ -17,7 +17,7 @@ import { Rpc } from "./rpc.js"
 export const Layer = Schema.Literals(["global", "project"]).annotate({ identifier: "MollyModels.Layer" })
 export type Layer = typeof Layer.Type
 
-export const Slot = Schema.Literals(["fast", "standard", "advisor"]).annotate({ identifier: "MollyModels.Slot" })
+export const Slot = Schema.Literals(["fast", "standard", "advisor", "autoReviewer"]).annotate({ identifier: "MollyModels.Slot" })
 export type Slot = typeof Slot.Type
 
 /** Where a role's model comes from. Same words as the Team panel (`Team.Role.modelSource`). */

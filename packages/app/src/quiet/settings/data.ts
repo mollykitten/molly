@@ -8,7 +8,7 @@ import { usePlatform } from "@/runtime/platform/platform"
 import { useGlobal } from "@/runtime/server/runtime"
 import { useSettingsSurface } from "@/settings/surface"
 import { whenAvailable } from "./retry"
-import type { BenchProps, BenchRunRow, DecisionRow, SafetyActions, SafetyProps } from "./model"
+import type { BenchProps, BenchRunRow, DecisionRow, DeveloperSandboxProps, SafetyActions, SafetyProps } from "./model"
 
 /** The server the settings screen shows, its client, and the molly.settings RPC on it. */
 export function useSettingsRpc() {
@@ -139,7 +139,8 @@ export function createSafetyData() {
   const canOpen = () => !!platform.openPath && ctx()?.isLocal === true
 
   const actions: SafetyActions = {
-    setMode: (mode) => void write((client) => client.updateSandbox({ patch: { mode } }, location())),
+    setDefaultMode: (defaultMode) => void write((client) => client.updateSandbox({ patch: { defaultMode } }, location())),
+    setSandboxOff: (sandboxOff) => void write((client) => client.updateSandbox({ patch: { sandboxOff } }, location())),
     setNetwork: (network) => void write((client) => client.updateSandbox({ patch: { network } }, location())),
     setKeychain: (keychain) => void write((client) => client.updateSandbox({ patch: { keychain } }, location())),
     setGrayCases: (grayCases) => void write((client) => client.updateSandbox({ patch: { grayCases } }, location())),
@@ -202,6 +203,42 @@ export function createSafetyData() {
     failure: () => (safety.error ? messageOf(safety.error) : undefined),
     retry: () => void reload(),
   }
+}
+
+/** The sandbox-off switch of the Developer page: read from the safety answer and written with the `sandboxOff` patch. */
+export function createDeveloperSandboxData() {
+  const t = useLanguage().t
+  const { rpc } = useSettingsRpc()
+  const [busy, setBusy] = createSignal(false)
+  const [error, setError] = createSignal<string>()
+
+  const [safety, { mutate }] = createResource(rpc, (client) => whenAvailable(() => client.safety({})))
+
+  const props: DeveloperSandboxProps = {
+    get off() {
+      return settled(safety)?.sandbox.sandboxOff ?? false
+    },
+    get busy() {
+      return busy()
+    },
+    get error() {
+      return error()
+    },
+    onChange: (sandboxOff) => {
+      const client = rpc()
+
+      if (!client || busy()) return
+      setBusy(true)
+      setError(undefined)
+      void client
+        .updateSandbox({ patch: { sandboxOff } })
+        .then(mutate)
+        .catch((failure: Parameters<typeof messageOf>[0]) => setError(t("quiet.safety.error.write", { reason: messageOf(failure) })))
+        .finally(() => setBusy(false))
+    },
+  }
+
+  return { props, ready: () => !!settled(safety) }
 }
 
 /** "today 10:14", "yesterday", or the date, in the reader's language. */

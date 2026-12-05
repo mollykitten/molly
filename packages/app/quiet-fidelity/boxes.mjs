@@ -141,7 +141,7 @@ export const screens = {
       intro: "main > div:nth-child(1)",
       sandboxSection: "main > section:nth-of-type(1)",
       modeRow: "main > section:nth-of-type(1) > div:nth-child(2)",
-      modeSegment: 'main [role="group"][aria-label="Sandbox mode"]',
+      modeSegment: 'main [role="group"][aria-label="Default permission mode"]',
       networkSwitch: "#sf-net",
       sandboxNotice: "main > section:nth-of-type(1) > div:nth-child(7)",
       agentTable: "main > section:nth-of-type(1) table",

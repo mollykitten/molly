@@ -24,6 +24,11 @@ describe("Code Mode API policy", () => {
     ["POST", "/api/rpc%2Fmolly.claude-import/apply"],
     ["POST", "/api/rpc/molly.links/trust"],
     // The sub-sessions plugin: a script must not click its own proposal card, nor read or change what the window shows.
+    // The permission mode of a session: the user's alone. A script must not read it, nor loosen its own session's.
+    ["POST", "/api/rpc/molly.sandbox/setPermissionMode"],
+    ["POST", "/api/rpc/molly.sandbox/status"],
+    ["POST", "/api/rpc/molly.sandbox/setpermissionmode"],
+    ["PUT", `/api/session/${SELF}/permission/mode`],
     ["POST", "/api/rpc/molly.subsessions/start"],
     ["POST", "/api/rpc/molly.subsessions/dismiss"],
     ["POST", "/api/rpc/molly.subsessions/proposals"],

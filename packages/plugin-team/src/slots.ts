@@ -6,7 +6,7 @@ import path from "node:path"
 import type { Slot } from "./models.js"
 
 /**
- * The user's choice of model per slot (`fast`, `standard`, `advisor`), in `$MOLLY_HOME/team/slots.json`:
+ * The user's choice of model per slot (`fast`, `standard`, `advisor`, and `autoReviewer`, which follows `fast` while unset), in `$MOLLY_HOME/team/slots.json`:
  *
  * ```json
  * { "fast": "claude-agent/haiku", "standard": "claude-agent/sonnet" }
@@ -18,7 +18,7 @@ import type { Slot } from "./models.js"
  * still wins over a slot.
  */
 
-export const SLOTS: readonly Slot[] = ["fast", "standard", "advisor"]
+export const SLOTS: readonly Slot[] = ["fast", "standard", "advisor", "autoReviewer"]
 export const FILE = "slots.json"
 /** The most the file may weigh, in bytes. */
 const MAX_FILE = 64 * 1024

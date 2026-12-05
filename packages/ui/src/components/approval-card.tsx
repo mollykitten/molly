@@ -81,6 +81,8 @@ export type ApprovalRequest =
   | { type: "permission"; subject: string; scope: string; source: string; message?: string }
   | { type: "sandbox-escape"; command: string; agentReason: string; source: string }
   | { type: "risky"; command: string; reason: string; source: string }
+  /** The agent's plan (markdown), waiting for approval. Only the Quiet transcript draws it; the dock has no copy of it. */
+  | { type: "plan"; plan: string; source: string }
   | {
       type: "learn"
       name: string

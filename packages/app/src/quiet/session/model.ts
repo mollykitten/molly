@@ -10,6 +10,29 @@ export type QuietActionRow = { label: string; detail: readonly Segment[] }
 
 export type QuietDiffLine = { kind: "ctx" | "add" | "del"; text: string }
 
+/** What an answer to the plan card came to: the request was answered, or the reason it was not (shown on the card). */
+export type QuietPlanApprovalOutcome = { ok: true } | { ok: false; error: string }
+
+/**
+ * The agent's plan, waiting for approval: the markdown to read and three answers. Approving first puts the session in the
+ * mode of the button, and only then answers the request; "Keep planning" answers with the user's edits, if any.
+ */
+export type QuietPlanApproval = {
+  /** The request's id: a new request is a new card, with the edits field closed and empty. */
+  id: string
+  text: string
+  /** True while an answer to this request is in flight: every answer waits, so a second one cannot change the mode under the first. */
+  responding: boolean
+  acceptEdits: { label: string; onSelect: () => Promise<QuietPlanApprovalOutcome> }
+  manual: { label: string; onSelect: () => Promise<QuietPlanApprovalOutcome> }
+  keep: {
+    label: string
+    placeholder: string
+    send: string
+    onSend: (feedback: string) => Promise<QuietPlanApprovalOutcome>
+  }
+}
+
 export type QuietApprovalModel = {
   title: string
   /** Mono text at the right of the header, e.g. "build · sandbox on". */
@@ -23,6 +46,8 @@ export type QuietApprovalModel = {
   risky?: boolean
   /** The icon before the title. The terminal prompt is for a command; a spend cap says so with a meter; an offer of a session of its own with a chat bubble. */
   icon?: "terminal" | "meter" | "session"
+  /** Set for a plan: the card then draws the plan and its three answers, not `command`, `secondary` and `deny`. */
+  plan?: QuietPlanApproval
 }
 
 /**
@@ -105,6 +130,8 @@ export type QuietBlock =
   | { type: "proposal"; model: QuietProposalModel }
   /** A note another session left in this one, e.g. "worker: finished a turn", with a way to open that session. */
   | { type: "note"; id: string; label: string; text: string; open?: { label: string; onSelect?: () => void } }
+  /** The quiet line of a permission question a model answered in Auto mode; `deny` is the one to notice. */
+  | { type: "decision"; id: string; text: string; tone: "allow" | "deny" }
   | { type: "plan"; model: QuietPlanModel }
   | { type: "wrapup"; model: QuietWrapUpModel }
   | { type: "waiting"; label: string }

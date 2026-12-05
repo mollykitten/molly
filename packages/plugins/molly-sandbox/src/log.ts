@@ -11,7 +11,8 @@ export interface Decision {
   readonly resources?: readonly string[]
   readonly sessionID?: string
   readonly agent?: string
-  readonly source?: "rule" | "model" | "fallback"
+  /** `mode` is a permission mode answering a question (Bypass, Accept edits); `auto` is the Auto reviewer. */
+  readonly source?: "rule" | "model" | "fallback" | "mode" | "auto"
 }
 
 export function decisionsFile(home: string): string {
@@ -27,9 +28,9 @@ const MAX_BYTES = 5 * 1024 * 1024
 const MAX_FIELD = 500
 
 /** Masks the usual ways a secret sits in a command line. Best effort: the log is still private (0600). */
-export function redact(input: string): string {
+export function redact(input: string, limit = MAX_FIELD): string {
   // Cut first: the patterns below are quadratic on very long input.
-  const text = input.slice(0, MAX_FIELD * 2)
+  const text = input.slice(0, limit * 2)
   return text
     .replace(/(-u\s*|--user[=\s]\s*)[^\s:'"]+:[^\s'"]+/g, "$1[redacted]")
     .replace(/(sshpass\s+-p\s*)[^\s'"]+/g, "$1[redacted]")
@@ -47,7 +48,7 @@ export function redact(input: string): string {
     .replace(/(\b[A-Za-z0-9_]*(?:token|secret|password|passwd|passphrase|api[_-]?key|apikey|credential)[A-Za-z0-9_]*\s*[=:]\s*)("[^"]*"|'[^']*'|\S+)/gi, "$1[redacted]")
     .replace(/(--?(?:token|password|passwd|secret|api-key|apikey|auth)\s+)\S+/gi, "$1[redacted]")
     .replace(/(:\/\/[^/\s:@]+:)[^@\s/]+@/g, "$1[redacted]@")
-    .slice(0, MAX_FIELD)
+    .slice(0, limit)
 }
 
 /** Appends one JSON line. Logging never throws: a full disk must not turn into an allowed or a failed command. */

@@ -25,6 +25,8 @@ export const benchNav = artboardNav("bench")
 export const safety: SafetyView = {
   sandbox: {
     supported: false,
+    defaultMode: "manual",
+    sandboxOff: false,
     mode: "ask",
     network: true,
     keychain: false,

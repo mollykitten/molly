@@ -12,6 +12,13 @@ describe("TeamSlots.parse", () => {
     })
   })
 
+  test("reads the Auto reviewer's slot beside the others", () => {
+    expect(TeamSlots.parse(`{ "autoReviewer": "claude-agent/haiku" }`)).toEqual({ value: { autoReviewer: "claude-agent/haiku" } })
+    expect(TeamSlots.SLOTS).toEqual(["fast", "standard", "advisor", "autoReviewer"])
+    // Its default is the fast slot's.
+    expect(TeamModels.defaults.autoReviewer).toEqual(TeamModels.defaults.fast)
+  })
+
   test("keeps what is good and reports the rest", () => {
     const parsed = TeamSlots.parse(`{ "fast": "haiku", "standard": "a/b", "slow": "c/d" }`)
 

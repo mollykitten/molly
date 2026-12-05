@@ -129,7 +129,8 @@ export const Plugin = define({
           slot,
           defaults: TeamModels.defaults[slot],
           override: slotFile.value[slot] ?? null,
-          effective: TeamModels.pick(slot, models, slotFile.value[slot]) ?? null,
+          // The Auto reviewer follows the fast slot until the user picks a model for it.
+          effective: TeamModels.pick(slot, models, slot === "autoReviewer" ? (slotFile.value.autoReviewer ?? slotFile.value.fast) : slotFile.value[slot]) ?? null,
         }),
       )
 

@@ -17,6 +17,9 @@ It is a plugin: `packages/plugins/molly-sandbox`. It does not edit `packages/cor
   unless you switch it off for an agent.
 - **Classifier:** every permission request is checked against a deterministic rule table (and, optionally, a cheap model
   for gray cases). The classifier can only make a request stricter, never looser.
+- **Permission modes:** per session, the user picks who answers the questions the rules leave open: the user (Manual), nobody
+  for file edits in the session's folders (Accept edits), a reviewer model (Auto), or nobody at all (Bypass permissions).
+  The sandbox and the classifier's denials hold in every mode. See "Permission modes".
 - **Decision log:** every classifier verdict, sandbox wrap and blocked operation is appended to
   `$MOLLY_HOME/sandbox/decisions.jsonl` (`MOLLY_HOME` defaults to `~/.molly`).
 
@@ -92,7 +95,113 @@ widen its own reach. A session with no file has exactly the reach it had before.
 folder is bounded (`git-dirs.ts`: a short time-out, a long memory of failures, no waiting for the others after one hangs); the
 call is still synchronous, since the profile is built in a synchronous hook.
 
-## Modes
+## Permission modes
+
+What the user chose for a session, as in Claude Code. A mode answers **the question a person would have been asked**
+(an upstream `ask`, or a classifier `ask`); it never touches a `deny`, and it never touches the sandbox. It is picked in
+the composer (next to the agent and the model; **Shift+Tab** cycles Manual → Accept edits → Plan → Auto, and Bypass joins the cycle
+only for a window where the user chose it from the menu, as in Claude Code), shown in the session header, and its default for new sessions is
+Settings → Safety → Default mode (`permissions.defaultMode` in the user's file).
+
+| mode | what it answers | what it leaves |
+|---|---|---|
+| **Manual** (default) | nothing: every question goes to the user, as before | all of it |
+| **Accept edits** | an `edit`, `write` or `patch` whose paths are plain files inside the session's folders (worktree and extra folders of its environment), and shell lines made only of `mkdir`, `touch`, `mv`, `cp` and `rm` (neither recursive: `cp -r` follows links inside the folder) of plain paths there | everything else, including a path the user wrote an `ask` rule for, anything a classifier rule flagged, symlinks leading out, the inside of `.git`, `.husky`, `.githooks`, `.envrc`, `.vscode` task files, `.opencode`, `opencode.json(c)`, another machine's paths (`host:/…`, or after a `cd` there), globs, variables, braces, `~user`, backslashes, redirects, wrappers, `./rm`-style programs: a word that is not plain path characters is not a simple command |
+| **Plan** | nothing: it only reads. Edits, any command that is not a known reading one, escapes and browser/machine actions are refused; the agent explores, then calls `submit_plan` and the user approves it | a question the rules left open stays a question |
+| **Auto** | a reviewer model decides allow, deny or ask (below) | what it is unsure about, harness configuration and dotfiles, a search that would read credential folders, a sandbox escape, a fetch that sends data (`POST` …: the tool names the method, not the body), an action too long to read in full, and what happens after N declines in a turn |
+| **Bypass permissions** | every question: `allow`, and `sandbox_escape` is granted without a card | harness configuration, anything that starts a process outside the profile (`open -a`, `osascript`, `launchctl`, `crontab`, `at`, `sudo`), hook and IDE task files (`.husky`, `.githooks`, `.envrc`, `.vscode`), dotfiles (`~/.zshrc`, `~/.config/…`, `~/Library/LaunchAgents/…`, which include the config's `plugins`/`agents` directories the server loads at its next start) and credential-folder searches are refused with the reason (there is nobody to ask) |
+
+**What holds in every mode, Bypass included.** The classifier's `deny` rules (`curl | sh`, recursive delete outside the
+worktree, `git push --force` to a protected branch, credential files, keychain, git hooks and config, `$MOLLY_HOME/sandbox`
+including the session's own mode file, disk tools, a command that names the mode's RPC), the never-readable paths, the
+sandbox profile (writes only in the folders, the server's port closed), the closed route list of Code Mode (the mode's RPC
+is a plugin RPC route, which is not on it), the approval gates that are not permission questions (the project MCP approval of #36, the
+sub-session proposals of #39, the folder checks of #41), and the closed list of what a mode may answer at all: `shell`,
+`edit`, `read`, `external_directory`, `webfetch`, `websearch`, `sandbox.escape`, `skill`, `subagent`, `browser`. Anything else
+(`molly.routing.cap` and `molly.routing.escalate`, which move money, MCP resource reads, an action added tomorrow) stays a question.
+Harness-config rules (`project-config`, `reaches-credentials`, `dotfile-write`) and the rules for what starts a process outside the profile (`launch-app`, `persistence`, `sudo`: LaunchServices, launchd, cron and `at` run outside the sandbox and could read the server's registration and secret) are never answered by a model or an accepted edit; the same goes for an edit of a hook or IDE task file. With `classifier.enabled: false` those soft rules are off like all the others, so nothing is flagged and a mode answers only the plain upstream questions.
+
+**The reviewer reads the action as it is** (not masked like the log; only cut at 1800 characters, past which it is a question), and an action that cannot be read in full is not judged by its start. A model request that runs past `timeoutMs` is cancelled.
+
+**An escape a mode granted is not an escape the person approved.** Only Bypass grants a `sandbox_escape` (Auto leaves it to the
+person), and the command then runs under its own **boundary profile** (a generated profile in `engine.ts`), not unsandboxed:
+writes are allowed except to the user's home dotfiles and `~/Library`, `$MOLLY_HOME`, the harness's and Claude's data, code-loading
+files (`.vscode`, `.claude`, `.husky`, `.envrc`, `.mcp.json`, …, including renaming such a directory into place) and `.git` hooks and
+config in **every** session folder; `~/.ssh` and the other credential paths cannot be read, `SSH_AUTH_SOCK` and agent/Docker sockets
+cannot be connected to, the keychain service is denied, the server's port is closed, and the launcher denies (`open`, `launchctl`, …,
+`lsopen`, `job-creation`) and the preferences-daemon deny hold as in every profile. What stays open is the network and ordinary
+writes in the session folders and temp dirs, which is what a build or an install needs. `git push` over ssh therefore does **not**
+work from an auto-granted escape (no keys, no agent): it needs the user's own approval at the card. One the user approved at the card
+runs with no profile, as before: that is how a person runs `open`, `ssh`, a deploy script. On a platform without a sandbox backend there is no profile for either.
+An ssh client copied to another path can still run under the profile, but without the user's keys or agent it cannot log in as the user.
+
+**Roles with nobody to answer.** The built-in roles (`scout`, `researcher`, `implementer`, `verifier`, `code-reviewer`, `advisor`, `explore`) run in `on`
+(see below) and do **not** take the session's mode: it is the user's answer for the session they talk to, not for a role working inside its turn. Their
+questions stay questions, and what a classifier rule flagged is a `deny` with the reason. (Plan mode still holds for them: it refuses, it does not answer.)
+A sub-session the user can answer on (PR #39, started by `session_start`) is an ordinary agent: it follows the starting session's mode, found by the
+marker in its metadata that names its parent (a subagent by its parent link).
+
+**Who can change a mode.** Only the user, from the window. The mode of a session is the file
+`$MOLLY_HOME/sandbox/modes/<sessionID>.json`, written by the `setPermissionMode` method of the `molly.sandbox` RPC. It is
+not in the session's metadata (which the session API can change). The RPC is a plugin route: Code Mode's allowlist does not
+list it (a test in `core/test/codemode/api-policy.test.ts` pins that), an agent's shell has neither the launch secret nor a
+route through the sandbox to the server, the file is under the directory the sandbox write-protects, and a command that names the
+RPC is refused by the `permission-mode-api` rule (a text heuristic, a second line). The file goes when the session is archived or
+deleted. A session with no file follows its parent's (a parent that cannot be read, or a chain longer than four, is Manual), then `permissions.defaultMode` (read at each request, so changing the default changes every session that has no mode of its own: the CLI, older sessions, automations; Settings asks before making Bypass the default, and the picker asks the first time Bypass is chosen in a window); an unknown value is Manual.
+
+### Plan
+
+The session reads and plans. The engine refuses (a `deny` with the way out in its message) every `edit`, every `shell` line that is
+not made only of known reading commands (`ls`, `cat`, `rg`, `git status|log|diff|show|…`, a listing `git branch`, `find` without
+`-exec`/`-delete`, pipes of those; no redirect but to `/dev/null`, no substitution, no option that writes or runs code: `isReadOnlyShell`
+in `rules.ts`), `sandbox.escape`, `browser` and `machine_forward`. Reading tools, `update_plan`, `question` and skills are untouched.
+A subagent follows the session that started it, so it is in Plan mode too.
+
+The list above is only what Plan does not refuse up front. What makes a command read-only is the profile: a Plan session's shell runs under a profile that
+denies every file write (but the device nodes) and the network, so a reader that writes (`sort -o`, `uniq a b`, `git grep -O`) runs and leaves nothing. With the
+sandbox switched off, Plan has only the text rules.
+
+When the agent knows what to do it calls the tool `submit_plan { plan }` (not available to Code Mode; it does nothing outside Plan mode).
+That raises a permission request, `plan.approve`, whose `metadata.plan` is the Markdown; **nothing answers it**: not an agent rule that
+allows everything, not a mode, not the classifier being off (an agent with nobody to ask gets a no). The window draws it as the Plan card with
+three actions: **Approve and accept edits** and **Approve (manual)** (the window sets the session's mode with `setPermissionMode`, then answers
+`once`), and **Keep planning** with an optional comment (answers `reject` with the comment, which the agent receives as the user's feedback and
+goes on planning in the same mode). A plain decline ends the agent's step. The tool then tells the agent to carry the plan out (recording the steps with `update_plan`), and a quiet line
+(`Plan approved: …` / `Plan sent back: …`) goes to the transcript and `decisions.jsonl`. The agent cannot leave Plan mode itself: the only
+writer of the mode is the window's RPC, and `plan.approve` is answered by the person alone (Code Mode and an agent's shell cannot reply to a
+permission request: the routes are not on the allowlist).
+
+### Auto
+
+A model answers instead of the user. The request is still evaluated by the rules first; the reviewer sees only what is left
+as a question.
+
+- **Model.** `permissions.auto.model` in the user's file, else the **Auto reviewer** slot of Settings → Models (`autoReviewer` in
+  `team/slots.json`), which follows the **Fast** slot until the user picks one, else the built-in fast model, else the session's
+  own model (so Auto works with one provider). A model that is not connected is never chosen.
+- **What it is given:** the user's own typed messages (user messages with no `metadata.source`, from the root session for a
+  subagent), the gist of the task (the first of them), the action (tool, arguments, working directory), the rule that flagged it,
+  and a short tail of earlier actions by name and input (for a Code Mode program, the tool calls it made). A subagent's brief is
+  included, labelled untrusted. **Never given:** tool output, errors, assistant text or reasoning. Everything an agent or the
+  outside wrote, the action, the working directory, the rule's reason, the tail and the brief, is wrapped in `<untrusted_…>` tags with `<`, `>` and `&` escaped (the
+  working directory and the reason on one line). An action longer than 1800 characters is not judged by its start: the user is asked.
+  A prompt a Code Mode script sends to its own session is stamped `metadata.source = "codemode"`, so a script cannot write a "user message" that authorizes itself.
+- **Answers.** Only the first word of the first line counts: `allow`, `deny` or `ask`. Anything else (no verdict, the verdict later in
+  the text, an unknown word) is an `ask`. A `deny` carries the reviewer's reason to the agent (it is told not to retry in another form) and to the user.
+- **Fails closed.** An error, a timeout (`permissions.auto.timeoutMs`, 15 s), an unclear answer, no model, or a session that
+  cannot be read is an `ask`: the person decides. The same request is reviewed once while its answer is being asked for and for
+  10 s after (the core evaluates it up to four times); a later request is a new question.
+- **Declines in a row.** After `permissions.auto.maxDenials` (3) declines in a row in one turn (the user's latest message marks the
+  turn; an allow resets the run), or 20 declines in the turn, the user is asked, and the count starts over.
+- **Shown.** Every decision is a line in `decisions.jsonl` (`rule: "mode:auto"`, `source: "auto"`) and a quiet line in the
+  transcript: "Auto allowed `…`" and "Auto declined: reason" (a `synthetic` message with `metadata.source = "molly.permission"`).
+  Accept edits and Bypass log their answers too (`source: "mode"`); only Auto writes to the transcript.
+
+## Sandbox modes
+
+(`mode` in the user's file, `agents.<id>.mode`.) This is the older axis, and it is not what the user picks per session. `ask` is
+today's Manual and needs no migration. `on` is the no-human mode for roles and servers that run unattended. `off` is the
+advanced setting **Run commands without the sandbox** (`sandboxOff`; in Settings, its own section under Bench), not a permission mode.
 
 | mode | sandbox | classifier `ask` verdict | `sandbox_escape` |
 |---|---|---|---|
@@ -123,7 +232,15 @@ once, within 10 minutes. The classifier still judges that command: an escape lif
 
 ```jsonc
 {
-  "mode": "ask",                       // off | ask | on
+  "mode": "ask",                       // off | ask | on: the sandbox axis, see "Sandbox modes"
+  "permissions": {
+    "defaultMode": "manual",           // manual | acceptEdits | auto | bypass: where a new session starts
+    "auto": {
+      "maxDenials": 3,                 // declines in a row, per turn, before the user is asked
+      "timeoutMs": 15000,              // the reviewer's time to answer
+      "model": "provider/model"        // optional; else the "Auto reviewer" slot of Settings → Models
+    }
+  },
   "network": true,
   "allowKeychain": false,
   "remoteMachines": [],                // names of registered machines whose `name:/path` workdirs run elsewhere (not wrapped)
@@ -172,8 +289,9 @@ running for two agents, the stricter settings win.
 
 ## The classifier
 
-Runs on `permission.evaluate`. It never moves `deny` to anything, never moves `ask` to `allow`, and logs one line per
-distinct decision (the core can evaluate one request from four entry points).
+Runs on `permission.evaluate`. The rules never move `deny` to anything and never move `ask` to `allow`; only a permission
+mode (above) answers an `ask`, after the rules ran. One log line per distinct decision (the core can evaluate one request
+from four entry points).
 
 | rule | verdict | matches |
 |---|---|---|
@@ -220,8 +338,9 @@ masked for the usual secret shapes (`Authorization:`, `Bearer`, `*token*=`, `--p
 {"time":"2026-12-02T17:27:24.132Z","kind":"permission","effect":"deny","reason":"Recursive delete outside the worktree (/Users/x) is not allowed.","rule":"rm-outside-worktree","action":"shell","resources":["rm -rf /Users/x"],"sessionID":"ses_…","agent":"build","source":"rule"}
 ```
 
-`kind` is `permission` (classifier verdict), `sandbox` (a command was wrapped, or could not be), `violation` (the sandbox
-blocked something) or `escape` (granted, refused, or used). `source` is `rule`, `model` or `fallback`.
+`kind` is `permission` (classifier verdict, or a permission mode answering: `rule` is `mode:acceptEdits`, `mode:auto`, `mode:bypass`;
+`mode:set` records the user choosing a mode), `sandbox` (a command was wrapped, or could not be), `violation` (the sandbox
+blocked something) or `escape` (granted, refused, or used). `source` is `rule`, `model`, `fallback`, `mode` (a mode answered) or `auto` (the reviewer).
 
 ## Spike result: what the core allows
 
@@ -283,10 +402,19 @@ What the sandbox does **not** stop. Read this before trusting it with an agent.
   tracks the directory the `cd` tool moved to, per session, and judges a relative path from both there and the worktree
   root; a path built in a way the plugin did not see (another `cd` route) is judged from the root only.
 - **Signals and the clipboard.** `kill -0 <pid>` and signals to other same-user processes, and `pbpaste`, are not blocked.
-- **Launching apps.** `open -a`, `open x.app`, `osascript` and AppleEvents go through LaunchServices, which starts the app
-  *outside* the sandbox, where it can write anywhere. The classifier asks about these, but only the classifier does: a
-  command that reaches LaunchServices some other way is not blocked. Closing it needs a default-deny `mach-lookup`
-  allowlist, which breaks too many tools to ship as a default.
+- **Launching apps and jobs.** Starting `open`, `osascript`, `launchctl`, `crontab`, `at`, `sudo`, `ssh`, `defaults` and the like is denied by the profile
+  (`process-exec`), and `lsopen` and `job-creation` are denied for framework calls; see "What closes what" in `security-boundary.md`, including
+  what could not be verified (the `job-creation` effect) and what is not closed (a copied binary reaching launchd). The preferences daemon's
+  Mach services (`cfprefsd`) are denied in every profile, so `defaults write` and `CFPreferences` calls write nothing; `git`, `bun`, `node`,
+  `python3`, `curl`, `swift --version` and `xcodebuild -version` were checked to run with that deny, a full Xcode or Flutter build was not. The classifier's `launch-app`, `persistence` and `sudo` rules stay, as the message the agent reads and as the
+  answer for a user-approved escape, which has no profile.
+- **A mode change does not reach a running process.** A command started in the background (a dev server, `nohup …&`) keeps the profile
+  it started with. Switching to Plan or back to Manual does not restrict or widen it; stop it first.
+- **git can plant code-loading files through the index, a ref or the stash** (`git commit`, `stash pop`, `checkout`, `reset`, `merge`,
+  `rebase` …). The profile blocks writing them into the worktree where it applies, and the classifier asks when `git-touch.ts` sees a
+  matching path in what the command would change (a tripwire, not a boundary: it reads git's own listing before the command runs).
+  When the profile refuses a write inside a command that still exits 0 (`git checkout`, `git reset`), the tool result carries the sandbox note
+  instead of looking like a success.
 - **The file tools are not sandboxed.** `edit`, `write`, `patch`, `read` and Code Mode's `Bun.write` run inside the core
   process. Only the upstream permission rules and this classifier (credential paths, `.opencode`, git hooks/config, home
   dotfiles, real paths through symlinks) guard them. An agent allowed to `edit` anywhere can edit anything the user can.
@@ -329,6 +457,15 @@ What the sandbox does **not** stop. Read this before trusting it with an agent.
   what a project config *starts* (local MCP servers, language servers, formatters, code of project plugins) is not a
   shell command and is not wrapped. The sandbox protects `.opencode` and `opencode.json(c)` in the worktree, and the
   classifier asks before the `edit` tool touches them, but a parent directory's config is out of reach.
+
+- **"The user's own message" is "a user message nobody marked".** The Auto reviewer trusts user messages with no
+  `metadata.source`. Code Mode's own prompts are stamped (`codemode`, in `codemode/prompt-stamp.ts`, tested against a real
+  server), the sub-session briefs and messages, the goal loop and the judge mark theirs; the prompts the `subagent` tool and
+  `session_start` write go to *child* sessions, whose first message is passed to the reviewer as an untrusted brief, and
+  the memory-maintenance prompt goes to a session of its own. A new way for an agent to write a user message into the
+  session it runs in would be a way to write its own authorization: any such route must set a `source`.
+- **Auto sees the action, not what it will do.** A reviewer reads `./deploy.sh` as text, like `sandbox_escape`. The sandbox is
+  what bounds it; Auto and Bypass do not widen the sandbox, and an escape they grant keeps the harness boundary only.
 
 **Behaviour you will notice**
 

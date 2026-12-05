@@ -1,6 +1,7 @@
 import { createSignal, For, Match, Show, Switch as SwitchBlock } from "solid-js"
 import type { MollySettings } from "@opencode/schema/molly-settings"
 import { useLanguage } from "@/runtime/i18n/language"
+import { PERMISSION_LABEL_KEYS, PERMISSION_MODES } from "@/composer/permission-mode"
 import { CircleCheckIcon, CircleCrossIcon, CircleDotIcon, ShieldIcon, WarningIcon } from "../shell/icons"
 import type { DecisionRow, SafetyProps } from "./model"
 import { ErrorLine, LinkButton, Mono, Notice, Row, SectionHead, Segment, Switch, Th } from "./parts"
@@ -29,9 +30,7 @@ export function QuietSafety(props: SafetyProps) {
   const judge = () => props.safety.judge
   const verify = () => props.safety.verify
 
-  const [confirmOff, setConfirmOff] = createSignal(false)
-
-  const modeItems = () => SANDBOX_MODES.map((value) => ({ value, label: t(`quiet.safety.mode.${value}`) }))
+  const modeItems = () => PERMISSION_MODES.map((value) => ({ value, label: t(PERMISSION_LABEL_KEYS[value]) }))
 
   const writable = () => {
     const parts = summary(sandbox().writable, 4)
@@ -48,6 +47,10 @@ export function QuietSafety(props: SafetyProps) {
       ? t("quiet.safety.never.hintMore", { paths: parts.text, count: parts.more })
       : t("quiet.safety.never.hint", { paths: parts.text })
   }
+
+  // Bypass permissions as the default reaches every session that has no mode of its own (the CLI, old sessions, automations),
+  // so choosing it asks first; the other modes are one click.
+  const [confirmBypass, setConfirmBypass] = createSignal(false)
 
   const hosts = () =>
     sandbox().prodHosts.length > 0
@@ -70,35 +73,40 @@ export function QuietSafety(props: SafetyProps) {
         <SectionHead title={t("quiet.safety.sandbox.title")} hint={t("quiet.safety.sandbox.description")} />
         <div class="qs-row" data-mode="" data-quiet="modeRow">
           <div class="qs-row-text" data-wide="">
-            <span class="qs-row-title">{t("quiet.safety.mode.title")}</span>
-            <span class="qs-row-hint">{t("quiet.safety.mode.hint")}</span>
+            <span class="qs-row-title">{t("quiet.safety.defaultMode.title")}</span>
+            <span class="qs-row-hint">{t("quiet.safety.defaultMode.hint")}</span>
           </div>
           <Segment
-            label={t("quiet.safety.mode.label")}
+            label={t("quiet.safety.defaultMode.label")}
             items={modeItems()}
-            value={sandbox().mode}
+            value={sandbox().defaultMode}
             disabled={props.busy}
-            onChange={(mode) => (mode === "off" ? setConfirmOff(true) : (setConfirmOff(false), props.actions.setMode(mode)))}
+            onChange={(mode) => {
+              if (mode === "bypass" && sandbox().defaultMode !== "bypass") return setConfirmBypass(true)
+
+              setConfirmBypass(false)
+              props.actions.setDefaultMode(mode)
+            }}
             quiet="modeSegment"
           />
         </div>
-        <Show when={confirmOff()}>
-          <div class="qs-confirm" role="alertdialog" aria-label={t("quiet.safety.mode.offAsk")}>
+        <Show when={confirmBypass()}>
+          <div class="qs-confirm" role="alertdialog" aria-label={t("quiet.safety.defaultMode.bypassAsk")} data-quiet="bypassConfirm">
             <Notice tone="warn" icon={<WarningIcon size={14} />}>
-              {t("quiet.safety.mode.offAsk")}
+              {t("quiet.safety.defaultMode.bypassAsk")}
             </Notice>
             <div>
               <button
                 type="button"
                 data-danger=""
                 onClick={() => {
-                  setConfirmOff(false)
-                  props.actions.setMode("off")
+                  setConfirmBypass(false)
+                  props.actions.setDefaultMode("bypass")
                 }}
               >
-                {t("quiet.safety.class.offConfirm")}
+                {t("quiet.safety.defaultMode.bypassConfirm")}
               </button>
-              <button type="button" onClick={() => setConfirmOff(false)}>
+              <button type="button" onClick={() => setConfirmBypass(false)}>
                 {t("quiet.safety.class.cancel")}
               </button>
             </div>

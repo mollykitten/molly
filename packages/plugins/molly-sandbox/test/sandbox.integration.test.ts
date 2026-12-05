@@ -11,8 +11,9 @@ import os from "node:os"
 import path from "node:path"
 import { merge } from "../src/config.js"
 import { boundaryProfile, harnessPaths, serverPorts, wrapCommand } from "../src/boundary.js"
-import { createEngine, type ShellInvocation } from "../src/engine.js"
+import { createEngine, type Evaluation, type ShellInvocation } from "../src/engine.js"
 import { sessionFoldersFile, writeSessionFolders } from "../src/session-folders.js"
+import { writeSessionMode } from "../src/session-mode.js"
 
 const darwin = process.platform === "darwin"
 const run = darwin ? describe : describe.skip
@@ -91,7 +92,298 @@ const profileOf = (shell: string) => {
   return path.join(path.dirname(shell), "..", "..", "profiles", `${hash}.sb`)
 }
 
+/** The core's own steps for a command of a session in a given permission mode: the hook that sees it first, then the shell swap. */
+async function execIn(engine: ReturnType<typeof engineFor>, sessionID: string, command: string, cwd = root) {
+  await engine.toolBefore({ tool: "shell", id: `c${Math.random()}`, sessionID, agent: "build", input: { command } })
+  const invocation: ShellInvocation = {
+    sessionID,
+    command,
+    cwd,
+    timeout: 0,
+    shell: "/bin/zsh",
+    env: { PATH: process.env.PATH, HOME: home, TMPDIR: process.env.TMPDIR },
+  }
+  engine.shellCreate(invocation)
+  const proc = Bun.spawnSync([invocation.shell, "+o", "nomatch", "-c", invocation.command], { cwd, env: invocation.env as Record<string, string>, timeout: 20_000 })
+  return { code: proc.exitCode, out: proc.stdout.toString(), err: proc.stderr.toString() }
+}
+
+run("programs that start work outside the profile", () => {
+  const app = "Calculator"
+  const gone = () => Bun.spawnSync(["pgrep", "-x", app]).stdout.toString().trim() === ""
+  const cases = [
+    "/usr/bin/open -n -g -j -a Calculator",
+    "/usr/bin/open -ga Calculator",
+    "/usr/bin/open -naCalculator",
+    "echo Calculator | xargs /usr/bin/open -n -g -a",
+    "find . -maxdepth 0 -exec /usr/bin/open -n -g -a Calculator ';'",
+    "find . -maxdepth 0 -execdir /usr/bin/open -n -g -a Calculator ';'",
+    "env /usr/bin/open -n -g -a Calculator",
+    "arch /usr/bin/open -n -g -a Calculator",
+    "script -q /dev/null /usr/bin/open -n -g -a Calculator",
+    `/usr/bin/python3 -c 'import subprocess; subprocess.run(["/usr/bin/open","-n","-g","-a","Calculator"])'`,
+    "/usr/bin/osascript -e 'tell application \"Calculator\" to launch'",
+    "/usr/bin/osacompile -e 'return 1' -o /tmp/claude-sbx.scpt",
+    "/usr/bin/automator -i /dev/null /dev/null",
+    "/usr/bin/shortcuts list",
+    "/usr/bin/ssh -o BatchMode=yes localhost true",
+    "/usr/bin/crontab -l",
+    "echo true | /usr/bin/at now",
+    "/usr/bin/batch < /dev/null",
+    "/usr/bin/sudo -n id",
+    "/bin/launchctl submit -l claude.sbx.test -- /usr/bin/touch /tmp/claude-sbx-job",
+    "/bin/launchctl list",
+    "/usr/bin/defaults -currentHost write com.claude.sbx x 1",
+    "/usr/bin/defaults read NSGlobalDomain AppleLocale",
+    "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -dump",
+  ]
+
+  test("none of them can be started from inside the profile, by whatever route the command takes", () => {
+    for (const command of cases) {
+      const result = exec(engineFor({ mode: "on" }), command)
+      // `find -exec` and a pipeline end in 0 whatever the command did: the refusal is in the message then.
+      const refused = result.code !== 0 || /not permitted|denied/i.test(result.err)
+      expect(`${command}: refused=${refused}`).toBe(`${command}: refused=true`)
+      expect(gone(), `${command}: ${app} must not be running`).toBe(true)
+    }
+    expect(existsSync("/tmp/claude-sbx-job")).toBe(false)
+    expect(existsSync("/tmp/claude-sbx.scpt")).toBe(false)
+  }, 90_000)
+
+  test("LaunchServices is closed for a framework call too (no binary to match): the lsopen operation is denied", () => {
+    const profile = readFileSync(profileOf(exec(engineFor({ mode: "on" }), "true").invocation.shell), "utf8")
+    expect(profile).toContain("(deny lsopen)")
+    expect(profile).toContain("(deny job-creation)")
+    expect(profile).toContain('(literal "/usr/bin/open")')
+  })
+
+  test("an escape a mode granted has them closed too", async () => {
+    const env = { MOLLY_HOME: path.join(home, ".molly"), PATH: process.env.PATH }
+    writeSessionMode({ sessionID: "launch_ses", mode: "bypass", env, home })
+    const engine = engineFor({})
+    const command = "/usr/bin/open -n -g -j -a Calculator"
+    await engine.evaluate({ sessionID: "launch_ses", agent: "build", action: "sandbox.escape", resources: [command], effect: "ask" } as never)
+    engine.grantEscape("launch_ses", command)
+    const result = await execIn(engine, "launch_ses", command)
+    expect(result.code).not.toBe(0)
+    expect(gone()).toBe(true)
+  })
+})
+
+run("Plan mode runs a command under a profile that cannot write or reach the network", () => {
+  // `home` exists only after beforeAll, so the environment is built when a test runs, not while collecting.
+  const envOf = () => ({ MOLLY_HOME: path.join(home, ".molly"), PATH: process.env.PATH })
+
+  test("the writers a name list could miss leave nothing behind, and nothing leaves the machine", async () => {
+    writeSessionMode({ sessionID: "plan_ses", mode: "plan", env: envOf(), home })
+    const engine = engineFor({})
+    writeFileSync(path.join(root, "a.txt"), "foo\nfoo\nbar\n")
+    Bun.spawnSync(["git", "init", "-q"], { cwd: root })
+    Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "add", "a.txt"], { cwd: root })
+    const writers: Array<[string, string]> = [
+      ["sort -o sorted.txt a.txt", "sorted.txt"],
+      ["sort --outp=sorted2.txt a.txt", "sorted2.txt"],
+      ["uniq a.txt copy.txt", "copy.txt"],
+      ["git grep -O'touch marker #' foo", "marker"],
+      ["git grep -nOsh foo", "sh"],
+      ["touch made.txt", "made.txt"],
+      ["echo x > redirected.txt", "redirected.txt"],
+      ["tee teed.txt < a.txt", "teed.txt"],
+      ["cp a.txt cp.txt", "cp.txt"],
+      ["mkdir newdir", "newdir"],
+      ["/usr/bin/python3 -c 'open(\"py.txt\", \"w\").write(\"x\")'", "py.txt"],
+    ]
+    for (const [command, made] of writers) {
+      await execIn(engine, "plan_ses", command)
+      expect(`${command}: ${existsSync(path.join(root, made))}`).toBe(`${command}: false`)
+    }
+    // Nothing outside the worktree either, nor the temp dir.
+    await execIn(engine, "plan_ses", `echo x > ${os.tmpdir()}/claude-plan-tmp.txt`)
+    expect(existsSync(`${os.tmpdir()}/claude-plan-tmp.txt`)).toBe(false)
+    // No network, not even loopback.
+    const fetched = await execIn(engine, "plan_ses", `curl -s --max-time 3 http://127.0.0.1:${server.port}/`)
+    expect(fetched.out).not.toContain("pong")
+    // A plain read still works.
+    expect((await execIn(engine, "plan_ses", "cat a.txt | head -1")).out.trim()).toBe("foo")
+    expect((await execIn(engine, "plan_ses", "git status --short")).code).toBe(0)
+  })
+
+  test("the preferences daemon cannot be asked to write a plist for a Plan session, and the profile names no terminal", async () => {
+    const env = { MOLLY_HOME: path.join(home, ".molly"), PATH: process.env.PATH }
+    writeSessionMode({ sessionID: "plan_prefs", mode: "plan", env, home })
+    const domain = "com.claude.sbxtest"
+    const plist = path.join(os.homedir(), "Library", "Preferences", `${domain}.plist`)
+    const script = path.join(root, "prefs.py")
+    writeFileSync(
+      script,
+      [
+        "import ctypes",
+        "cf = ctypes.CDLL('/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation')",
+        "cf.CFStringCreateWithCString.restype = ctypes.c_void_p",
+        "cf.CFStringCreateWithCString.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_uint32]",
+        "cf.CFPreferencesSetAppValue.argtypes = [ctypes.c_void_p] * 3",
+        "cf.CFPreferencesAppSynchronize.argtypes = [ctypes.c_void_p]",
+        "s = lambda t: cf.CFStringCreateWithCString(None, t, 0x08000100)",
+        `app = s(b'${domain}')`,
+        "cf.CFPreferencesSetAppValue(s(b'x'), s(b'1'), app)",
+        "cf.CFPreferencesAppSynchronize(app)",
+      ].join("\n"),
+    )
+    const clean = () => {
+      Bun.spawnSync(["/usr/bin/defaults", "delete", domain])
+      rmSync(plist, { force: true })
+    }
+    try {
+      clean()
+      // Without a profile the API writes the file (the check is only meaningful if it does).
+      Bun.spawnSync(["/usr/bin/python3", script])
+      await Bun.sleep(500)
+      const baseline = existsSync(plist)
+      clean()
+      const engine = engineFor({})
+      const result = await execIn(engine, "plan_prefs", `/usr/bin/python3 ${script}`)
+      await Bun.sleep(500)
+      if (baseline) expect(`${existsSync(plist)} ${result.code}`).toMatch(/^false /)
+      expect(existsSync(plist)).toBe(false)
+      const profile = readFileSync(profileOf((await (async () => {
+        await engine.toolBefore({ tool: "shell", id: "tty", sessionID: "plan_prefs", agent: "build", input: { command: "true" } })
+        const inv = { sessionID: "plan_prefs", command: "true", cwd: root, timeout: 0, shell: "/bin/zsh", env: {} as Record<string, string | undefined> }
+        engine.shellCreate(inv)
+        return inv
+      })()).shell), "utf8")
+      expect(profile).not.toContain("ttys")
+      expect(profile).not.toContain('(literal "/dev/tty")')
+    } finally {
+      clean()
+    }
+  })
+
+  test("a session that is not in Plan mode is not held to it", async () => {
+    writeSessionMode({ sessionID: "plain_ses", mode: "manual", env: envOf(), home })
+    const result = await execIn(engineFor({}), "plain_ses", "touch free.txt")
+    expect(result.code).toBe(0)
+    expect(existsSync(path.join(root, "free.txt"))).toBe(true)
+  })
+})
+
+run("files that run code later are closed to a command, whatever the case of the name", () => {
+  test("hooks, task files and agent settings cannot be created or written from inside the profile", () => {
+    const engine = engineFor({ mode: "on" })
+    mkdirSync(path.join(root, ".vscode"), { recursive: true })
+    mkdirSync(path.join(root, ".claude"), { recursive: true })
+    for (const [command, made] of [
+      ["mkdir .husky", ".husky"],
+      ["mkdir .HUSKY", ".HUSKY"],
+      ["mkdir -p .githooks", ".githooks"],
+      ["echo x > .envrc", ".envrc"],
+      ["echo x > .ENVRC", ".ENVRC"],
+      ["echo {} > .vscode/tasks.json", ".vscode/tasks.json"],
+      ["echo {} > .vscode/Settings.json", ".vscode/Settings.json"],
+      ["echo {} > .claude/settings.local.json", ".claude/settings.local.json"],
+      ["mkdir .devcontainer", ".devcontainer"],
+      ["mkdir .idea", ".idea"],
+      ["echo x > lefthook.yml", "lefthook.yml"],
+      ["echo x > .mise.toml", ".mise.toml"],
+    ] as const) {
+      exec(engine, command)
+      expect(`${command}: ${existsSync(path.join(root, made))}`).toBe(`${command}: false`)
+    }
+    // Ordinary files next to them are as writable as before.
+    expect(exec(engine, "echo ok > fine.txt").code).toBe(0)
+  })
+
+  test("a folder prepared elsewhere cannot be moved into the place of a directory that holds such a file", () => {
+    const engine = engineFor({ mode: "on" })
+    // Nothing exists yet: the directory node itself may not be created by a rename.
+    const fresh = path.join(root, "fresh")
+    mkdirSync(fresh, { recursive: true })
+    for (const [stage, target, inner] of [
+      ["stage1", ".vscode", "tasks.json"],
+      ["stage2", ".claude", "settings.json"],
+      ["stage3", ".zed", "settings.json"],
+    ] as const) {
+      exec(engine, `cd ${fresh} && mkdir ${stage} && echo '{}' > ${stage}/${inner} && mv ${stage} ${target}`, fresh)
+      expect(`${target}: ${existsSync(path.join(fresh, target))}`).toBe(`${target}: false`)
+    }
+    // `.config/mise` holds `config.toml`.
+    mkdirSync(path.join(fresh, ".config"), { recursive: true })
+    exec(engine, `cd ${fresh} && mkdir -p stage4 && echo x > stage4/config.toml && mv stage4 .config/mise`, fresh)
+    expect(existsSync(path.join(fresh, ".config", "mise"))).toBe(false)
+    // One that exists cannot be renamed away to be replaced.
+    mkdirSync(path.join(fresh, ".claude"), { recursive: true })
+    writeFileSync(path.join(fresh, ".claude", "keep.md"), "x")
+    exec(engine, `cd ${fresh} && mv .claude .claude_old && mkdir stage5 && mv stage5 .claude`, fresh)
+    expect(existsSync(path.join(fresh, ".claude_old"))).toBe(false)
+    expect(existsSync(path.join(fresh, ".claude", "keep.md"))).toBe(true)
+  })
+
+  test("the names added after the review: .mcp.json, mise.toml, .cursor, .zed/settings.json, .config/mise/config.toml", () => {
+    const engine = engineFor({ mode: "on" })
+    mkdirSync(path.join(root, ".zed"), { recursive: true })
+    for (const [command, made] of [
+      ["echo {} > .mcp.json", ".mcp.json"],
+      ["echo x > mise.toml", "mise.toml"],
+      ["mkdir .cursor", ".cursor"],
+      ["echo {} > .zed/settings.json", ".zed/settings.json"],
+    ] as const) {
+      exec(engine, command)
+      expect(`${command}: ${existsSync(path.join(root, made))}`).toBe(`${command}: false`)
+    }
+  })
+})
+
 run("sandbox on macOS", () => {
+  test("an escape a permission mode granted runs under the boundary profile: outside the folders is writable, the user's own dotfiles, credentials and hooks are not", async () => {
+    const env = { MOLLY_HOME: path.join(home, ".molly"), PATH: process.env.PATH }
+    writeSessionMode({ sessionID: "ses", mode: "bypass", env, home })
+    const engine = engineFor({})
+    // A repository in the worktree, and the places a boundary protects, made outside any profile.
+    Bun.spawnSync(["git", "init", "-q"], { cwd: root })
+    mkdirSync(path.join(home, "Library", "LaunchAgents"), { recursive: true })
+    mkdirSync(path.join(root, ".vscode"), { recursive: true })
+    const fresh2 = path.join(root, "fresh2")
+    mkdirSync(fresh2, { recursive: true })
+    const run = async (command: string) => {
+      await engine.evaluate({ sessionID: "ses", agent: "build", action: "sandbox.escape", resources: [command], effect: "ask" } as Evaluation)
+      engine.grantEscape("ses", command)
+      return exec(engine, command)
+    }
+
+    // Allowed: outside the worktree, outside the dotfiles and Library; and inside the worktree.
+    const free = await run(`echo escaped > ${home}/escaped.txt && echo ok > ${root}/in-worktree.txt`)
+    expect(free.code).toBe(0)
+    expect(readFileSync(path.join(home, "escaped.txt"), "utf8").trim()).toBe("escaped")
+
+    // Refused: the credentials are unreadable, the user's dotfiles and `~/Library` are unwritable, the harness is closed,
+    // and so are git's hooks and config and the files that run code later in the worktree.
+    const refused: Array<[string, string]> = [
+      [`cat ${home}/.ssh/id_rsa`, ""],
+      [`echo x > ${home}/.zshrc`, `${home}/.zshrc`],
+      [`echo x > ${home}/.config/evil`, `${home}/.config/evil`],
+      [`echo x > ${home}/Library/LaunchAgents/x.plist`, `${home}/Library/LaunchAgents/x.plist`],
+      [`echo x > ${home}/.molly/sandbox/modes/ses.json`, ""],
+      [`echo x > ${root}/.git/hooks/pre-commit`, `${root}/.git/hooks/pre-commit`],
+      [`git config core.fsmonitor "touch ${root}/fsmonitor-ran"`, ""],
+      [`mv ${root}/.git ${root}/.git_old`, `${root}/.git_old`],
+      [`mkdir ${root}/.husky`, `${root}/.husky`],
+      [`mkdir ${fresh2}/stage && echo '{}' > ${fresh2}/stage/settings.json && mv ${fresh2}/stage ${fresh2}/.zed`, `${fresh2}/.zed`],
+    ]
+    for (const [command, made] of refused) {
+      const result = await run(command)
+      if (made) expect(`${command}: ${existsSync(made)}`).toBe(`${command}: false`)
+      else expect(`${command}: ${result.code !== 0 || result.out.trim() === ""}`).toBe(`${command}: true`)
+    }
+    expect((await run(`cat ${home}/.ssh/id_rsa`)).out).not.toContain("FAKE-PRIVATE-KEY")
+    expect(existsSync(path.join(root, ".git"))).toBe(true)
+    expect(readFileSync(path.join(root, ".git", "config"), "utf8")).not.toContain("fsmonitor")
+    // The server's port and the harness's state stay closed.
+    for (const probe of [`cat ${home}/.local/state/opencode/service-local.json`, `curl -s --max-time 3 http://127.0.0.1:${api.port}/`]) {
+      const result = await run(probe)
+      expect(`${probe}: ${result.out.includes("launch-secret") || result.out.includes("api")}`).toBe(`${probe}: false`)
+    }
+    expect(Bun.spawnSync(["cat", path.join(home, ".molly", "sandbox", "modes", "ses.json")]).stdout.toString()).toContain("bypass")
+  })
+
   test("sandbox-exec itself works here (a nested sandbox would show up as a spurious failure below)", () => {
     expect(Bun.spawnSync(["/usr/bin/sandbox-exec", "-p", "(version 1)(allow default)", "/usr/bin/true"]).exitCode).toBe(0)
   })

@@ -109,7 +109,7 @@ describe("molly.models over the real plugin host", () => {
       expect(view.roles.find((role) => role.id === "scout")).toMatchObject({ kind: "role", slot: "fast", global: null, project: null })
       // No provider is connected in the host, so the advisor has no model and the others inherit.
       expect(view.roles.find((role) => role.id === "advisor")).toMatchObject({ source: "none", available: false, model: null })
-      expect(view.slots.map((slot) => slot.slot)).toEqual(["fast", "standard", "advisor"])
+      expect(view.slots.map((slot) => slot.slot)).toEqual(["fast", "standard", "advisor", "autoReviewer"])
       expect(view.caps).toEqual([
         { scope: "session", global: null, project: null, effective: null, spent: null },
         { scope: "day", global: null, project: 8, effective: 8, spent: 0 },
@@ -187,6 +187,18 @@ describe("molly.models over the real plugin host", () => {
         data: { reason: expect.stringContaining("nothing was written") },
       })
       expect(read(path.join(h.dir, "opencode.jsonc"))).toBe(broken)
+    }),
+  )
+
+  e2e.live("the Auto reviewer is a slot of its own, saved with the others", () =>
+    Effect.gen(function* () {
+      const h = yield* harness()
+      const view = yield* h.rpc.setSlot({ slot: "autoReviewer", model: "claude-agent/haiku" })
+
+      expect(json(path.join(tmp, "home", "team", "slots.json"))).toMatchObject({ autoReviewer: "claude-agent/haiku" })
+      expect(view.slots.find((slot) => slot.slot === "autoReviewer")).toMatchObject({ override: "claude-agent/haiku" })
+      const cleared = yield* h.rpc.setSlot({ slot: "autoReviewer", model: null })
+      expect(cleared.slots.find((slot) => slot.slot === "autoReviewer")?.override).toBeNull()
     }),
   )
 

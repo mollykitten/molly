@@ -14,6 +14,15 @@ import { Rpc } from "./rpc.js"
 export const SandboxMode = Schema.Literals(["off", "ask", "on"]).annotate({ identifier: "MollySettings.SandboxMode" })
 export type SandboxMode = typeof SandboxMode.Type
 
+/**
+ * What the user chose for a session, as in Claude Code. The sandbox stays on in every one; the mode says who answers
+ * the question a person would have been asked (see `docs/molly/sandbox.md`).
+ */
+export const PermissionMode = Schema.Literals(["manual", "acceptEdits", "plan", "auto", "bypass"]).annotate({
+  identifier: "MollySettings.PermissionMode",
+})
+export type PermissionMode = typeof PermissionMode.Type
+
 /** Who runs a command: the agent a person talks to, the built-in role subagents, or any other agent (user-defined, worktree executors). */
 export const AgentClass = Schema.Literals(["brain", "roles", "executors"]).annotate({
   identifier: "MollySettings.AgentClass",
@@ -37,6 +46,10 @@ export type SandboxClass = typeof SandboxClass.Type
 export const Sandbox = Schema.Struct({
   /** False where there is no sandbox (anything but macOS): the rules still apply, the wrapping does not. */
   supported: Schema.Boolean,
+  /** The permission mode a new session starts in (`permissions.defaultMode` in the user's file). */
+  defaultMode: PermissionMode,
+  /** The advanced setting in Developer: some agent runs with no sandbox at all. Not a permission mode. */
+  sandboxOff: Schema.Boolean,
   /** The mode agents with no class-specific setting follow (`mode` in the user's file). */
   mode: SandboxMode,
   network: Schema.Boolean,
@@ -116,6 +129,10 @@ export type Safety = typeof Safety.Type
  * beats the built-in per-agent table, so an unpinned write would silently loosen or tighten agents nobody touched.
  */
 export const SandboxPatch = Schema.Struct({
+  /** The mode new sessions start in. */
+  defaultMode: Schema.optionalKey(PermissionMode),
+  /** `true` turns the sandbox off for every agent, `false` takes every `off` away so the built-in modes apply again. */
+  sandboxOff: Schema.optionalKey(Schema.Boolean),
   mode: Schema.optionalKey(SandboxMode),
   network: Schema.optionalKey(Schema.Boolean),
   keychain: Schema.optionalKey(Schema.Boolean),

@@ -7,6 +7,7 @@ import type { SessionMessageHandoff } from "@/session/handoff"
 import type { ComposerStateTarget } from "./submission-state"
 import type { ComposerModelLabel } from "./model-label"
 import type { ModelBadge } from "@/usage/limits"
+import type { PermissionMode } from "./permission-mode"
 
 export type ComposerControls = {
   agents: {
@@ -34,6 +35,28 @@ export type ComposerControls = {
       variants: string[]
     }
   }
+}
+
+/**
+ * The permission mode of the session (or of the draft that will start one), as Claude Code has it. Absent from an adapter
+ * that has no such thing; `current` stays undefined while the mode is unknown and for good when the server has no sandbox
+ * plugin, which keeps the picker out of the toolbar.
+ */
+export type ComposerPermission = {
+  current: Accessor<PermissionMode | undefined>
+  /**
+   * A choice from the menu. Choosing Bypass permissions for the first time in this window does not set it: it raises the
+   * question (`askingBypass`) and waits for `allowBypass`. Once allowed, Shift+Tab reaches it, and later choices set it at once.
+   */
+  select: (mode: PermissionMode) => void
+  /** True while the first choice of Bypass permissions waits for an answer. */
+  askingBypass: Accessor<boolean>
+  /** The answer yes: sets Bypass permissions and remembers it was chosen. */
+  allowBypass: () => void
+  /** The answer no: nothing changes. */
+  cancelBypass: () => void
+  /** Shift+Tab: Manual, Accept edits, Auto, and Bypass permissions only once it was chosen from the menu. */
+  cycle: () => void
 }
 
 export type ComposerSelection = {
@@ -130,6 +153,7 @@ type ComposerAdapterBase = {
   state: ComposerStateTarget
   ready: Accessor<boolean>
   controls: Accessor<ComposerControls>
+  permission?: ComposerPermission
   working: Accessor<boolean>
   beforeSubmit?: () => void
   submitted: () => void

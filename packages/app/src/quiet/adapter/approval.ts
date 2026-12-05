@@ -1,7 +1,9 @@
 import { Option, Schema } from "effect"
 import type { PermissionRequest } from "@opencode/client/promise"
+import type { PermissionMode } from "@/composer/permission-mode"
 import { approvalRequest } from "@/session/requests/approval-request"
 import type { QuietApprovalModel } from "../session/model"
+import { answerPlan } from "./plan-approval"
 
 const decodeToolInput = Schema.decodeUnknownOption(Schema.Record(Schema.String, Schema.Unknown))
 
@@ -67,7 +69,12 @@ export function permissionSubject(request: Pick<PermissionRequest, "action" | "r
 export function quietApproval(input: {
   request: PermissionRequest
   t: Translate
-  decide: (response: "once" | "always" | "reject") => void
+  /** `message` goes with a refusal only: the user's words to the agent. */
+  decide: (response: "once" | "always" | "reject", message?: string) => void
+  /** Puts the session in a permission mode, for the plan card's approvals. Only the conversation can; elsewhere an approval changes nothing. */
+  setMode?: (mode: PermissionMode) => Promise<void>
+  /** An answer to the request is in flight (the plan card waits for it). */
+  responding?: boolean
 }): QuietApprovalModel {
   const { request, t } = input
   const subject = permissionSubject(request)
@@ -99,6 +106,37 @@ export function quietApproval(input: {
   const once = { label: t("ui.permission.allowOnce"), onSelect: () => input.decide("once") }
   const always = { label: t("ui.approval.action.always", { scope: shorten(scope) }), onSelect: () => input.decide("always") }
   const deny = { label: t("ui.permission.deny"), onSelect: () => input.decide("reject") }
+
+  // A plan is approved into a mode the user picks (Accept edits or Manual), so it has no "Always"; the card has no primary
+  // answer for the board to offer either: the plan is read in the conversation.
+  if (card.type === "plan") {
+    const answer = (choice: "acceptEdits" | "manual" | "keep", feedback?: string) =>
+      answerPlan({
+        answer: choice,
+        feedback,
+        failed: t("quiet.planApproval.modeFailed"),
+        setMode: input.setMode ?? (async () => undefined),
+        reply: input.decide,
+      })
+
+    return {
+      title: t("quiet.planApproval.title"),
+      primary: { label: t("quiet.planApproval.approveAcceptEdits") },
+      plan: {
+        id: request.id,
+        text: card.plan,
+        responding: input.responding ?? false,
+        acceptEdits: { label: t("quiet.planApproval.approveAcceptEdits"), onSelect: () => answer("acceptEdits") },
+        manual: { label: t("quiet.planApproval.approveManual"), onSelect: () => answer("manual") },
+        keep: {
+          label: t("quiet.planApproval.keep"),
+          placeholder: t("quiet.planApproval.keep.placeholder"),
+          send: t("quiet.planApproval.keep.send"),
+          onSend: (feedback) => answer("keep", feedback),
+        },
+      },
+    }
+  }
 
   if (card.type === "sandbox-escape") {
     return {

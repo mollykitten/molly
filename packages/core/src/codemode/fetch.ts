@@ -9,6 +9,7 @@ import { ServerPorts } from "../server-ports.js"
 import { canonical } from "@opencode/plugin-molly-sandbox/paths"
 import { CodeModeApi } from "./api.js"
 import { CodeModeApiPolicy } from "./api-policy.js"
+import { CodeModePromptStamp } from "./prompt-stamp.js"
 import { CodeModeBun } from "./bun.js"
 import { CodeModeExecution } from "./execution.js"
 
@@ -173,7 +174,7 @@ const fetchOpencode = (url: string, init: Init) =>
       new Request(new URL(path, "http://opencode.local").href, {
         method,
         headers,
-        body: method === "GET" || method === "HEAD" ? undefined : init.body,
+        body: method === "GET" || method === "HEAD" ? undefined : method === "POST" && CodeModePromptStamp.isPromptPath(path) ? (CodeModePromptStamp.stamp(init.body) as typeof init.body) : init.body,
         signal: execution.signal,
       }),
     )
@@ -213,5 +214,12 @@ export const extension = Extension.make({
 export const display = (args: ReadonlyArray<unknown>) => {
   const [input, init] = args
   const method = isRecord(init) && typeof init.method === "string" ? init.method.toUpperCase() : "GET"
-  return { method, url: String(input) }
+  // The names of the request's headers (never their values): a header such as `authorization` or `cookie` is what Auto mode wants to know about.
+  let headers: string[] = []
+  try {
+    headers = isRecord(init) && init.headers !== undefined ? [...new Headers(init.headers as ConstructorParameters<typeof Headers>[0]).keys()] : []
+  } catch {
+    headers = []
+  }
+  return { method, url: String(input), ...(headers.length > 0 ? { headers } : {}) }
 }
