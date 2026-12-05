@@ -215,6 +215,56 @@ test("a pull request the agent opened with gh pr create becomes the session's ow
   git.dispose()
 })
 
+test("Unlink holds: the agent's own command does not tie the pull request again, not even after a reload", async ({ page }) => {
+  const git = fakeGit()
+
+  const opened = assistantMessage(
+    [textPart("prt_git_opened2", "Opened the pull request."), shell("tool_git_create2", "completed", `${LINK}\n`, "gh pr create --draft --repo mollykitten/molly")],
+    { id: "msg_git_opened2", parentID: ask.id },
+  )
+
+  await start(page, git, { messages: [opened], branch: "dd-git" })
+  await expect(trigger(page)).toContainText("#57")
+
+  await trigger(page).click()
+  await popover(page).locator('[data-quiet="gitUnlink"]').click()
+  await expect(trigger(page)).not.toContainText("#57")
+  await expect(page.locator('[data-quiet="sessionPr"]')).toHaveCount(0)
+
+  await page.reload()
+  await expect(trigger(page)).toContainText("dd-git")
+  await page.waitForTimeout(800)
+  await expect(trigger(page)).not.toContainText("#57")
+
+  // Linking it by hand is the person's call, and it holds.
+  await trigger(page).click()
+  await popover(page).locator('[data-quiet="gitTarget"]').fill(LINK)
+  await popover(page).locator('[data-quiet="gitLink"]').click()
+  await expect(trigger(page)).toContainText("#57")
+  git.dispose()
+})
+
+test("a reply button is sent as the person's message, marked as a button press", async ({ page }) => {
+  const git = fakeGit()
+  const prompts: { sessionID: string; body: unknown }[] = []
+
+  const done = assistantMessage(
+    [
+      textPart("prt_git_reply1", "Two ways to go."),
+      toolPart("tool_wrap3", "wrap_up", "completed", { recap: "The tests are slow.", ask: "Run the slow ones too?", actions: [{ label: "Skip them" }, { label: "Run them" }] }),
+    ],
+    { id: "msg_git_reply1", parentID: ask.id },
+  )
+
+  await start(page, git, { messages: [done], prompts })
+
+  await page.locator('[data-quiet="wrapup"]').getByRole("button", { name: "Skip them" }).click()
+  await expect.poll(() => prompts.length).toBe(1)
+  const sent = Schema.decodeUnknownSync(Schema.Struct({ text: Schema.String, metadata: Schema.Struct({ source: Schema.String }) }))(prompts[0]!.body)
+  expect(sent).toMatchObject({ text: "Skip them", metadata: { source: "molly.git.reply" } })
+  git.dispose()
+})
+
 test("a link in anything but a command that creates one is not the session's pull request", async ({ page }) => {
   const git = fakeGit()
 

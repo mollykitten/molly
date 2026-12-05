@@ -14,6 +14,9 @@ import { Option, Schema } from "effect"
 
 export const MAX_BINDINGS = 500
 
+/** How many untied pull requests are remembered for a session. */
+export const MAX_DISMISSED = 10
+
 export const Entry = Schema.Struct({
   ref: MollyGit.Ref,
   autoFix: Schema.Boolean,
@@ -28,6 +31,8 @@ export type Entry = typeof Entry.Type
 export const State = Schema.Struct({
   version: Schema.Literal(1),
   bindings: Schema.Record(Schema.String, Entry),
+  /** The pull requests a session was untied from, newest last: an agent's own `gh pr create` does not tie them again. */
+  dismissed: Schema.optionalKey(Schema.Record(Schema.String, Schema.Array(Schema.String))),
 })
 export type State = typeof State.Type
 
@@ -87,3 +92,14 @@ export const binding = (sessionID: string, entry: Entry): MollyGit.Binding => ({
 /** Whether a snapshot says something the window would draw differently (the time of the look does not). */
 export const differs = (a: MollyGit.Snapshot | undefined, b: MollyGit.Snapshot | undefined): boolean =>
   JSON.stringify(a && { ...a, fetchedAt: 0 }) !== JSON.stringify(b && { ...b, fetchedAt: 0 })
+
+export const isDismissed = (state: State, sessionID: string, url: string): boolean =>
+  Object.hasOwn(state.dismissed ?? {}, sessionID) && (state.dismissed?.[sessionID] ?? []).includes(url)
+
+/** `state` with `url` remembered as untied from the session (`on`), or forgotten (a tie the person made again). */
+export function withDismissed(state: State, sessionID: string, url: string, on: boolean): State {
+  const current = Object.hasOwn(state.dismissed ?? {}, sessionID) ? (state.dismissed?.[sessionID] ?? []) : []
+  const next = on ? [...current.filter((item) => item !== url), url].slice(-MAX_DISMISSED) : current.filter((item) => item !== url)
+
+  return { ...state, dismissed: { ...state.dismissed, [sessionID]: next } }
+}

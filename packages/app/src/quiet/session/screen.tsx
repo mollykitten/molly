@@ -263,6 +263,7 @@ export function QuietSessionPanel(props: {
       expanded: expanded(),
       onToggle: (id) => setState("open", id, (open) => !open),
       tail: tail(),
+      buttonMark: language.t("quiet.git.reply.mark"),
       working: session.data.working(),
       sessions: {
         label: language.t("quiet.subsessions.fromSession"),

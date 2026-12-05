@@ -67,6 +67,7 @@ export type Key =
   | "quiet.git.ci.passing"
   | "quiet.git.ci.pending"
   | "quiet.git.ci.failing"
+  | "quiet.git.ci.skipped"
   | "quiet.git.merge.conflicting"
   | "quiet.git.merge.blocked"
 
@@ -96,6 +97,8 @@ function ciPart(pr: QuietPr, t: T): Chip["ci"] {
       return { kind: "pending", tone: "warn", text: t("quiet.git.ci.pending") }
     case "passing":
       return { kind: "passing", tone: "ok", text: t("quiet.git.ci.passing") }
+    case "skipped":
+      return { kind: "skipped", tone: "warn", text: t("quiet.git.ci.skipped") }
   }
 }
 
@@ -125,7 +128,7 @@ export function markTone(pr: QuietPr): Tone {
 
   if (pr.ci === "failing" || pr.merge === "conflicting") return "bad"
 
-  if (pr.ci === "pending") return "warn"
+  if (pr.ci === "pending" || pr.ci === "skipped") return "warn"
 
   return pr.state === "draft" ? "muted" : "ok"
 }

@@ -86,7 +86,8 @@ export type QuietBlock =
   | { type: "waiting"; label: string }
 
 export type QuietTurn =
-  | { type: "user"; id: string; text: string }
+  /** `via` says the message was a button of the next-step box, not typed: the bubble carries that mark. */
+  | { type: "user"; id: string; text: string; via?: string }
   | { type: "assistant"; id: string; blocks: readonly QuietBlock[] }
 
 export type QuietComposerFooter = {

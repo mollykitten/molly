@@ -477,6 +477,14 @@
   transform: scale(0.97);
 }
 
+/* A message that was a button press, not typed. */
+.q-root .q-bubble-via {
+  display: block;
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
 /* ---- the sidebar mark ---- */
 
 .q-root .q-nav-pr {

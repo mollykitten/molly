@@ -7,6 +7,7 @@ line=""
 for arg in "$@"; do line="$line$arg$tab"; done
 printf '%s\n' "$line" >> "$dir/calls.log"
 case "$1 $2" in
+  "auth status") exit 0 ;;
   "mr view") cat "$dir/glab-view.json" ;;
   "mr merge") exit "$(cat "$dir/merge.exit" 2>/dev/null || echo 0)" ;;
   *) echo "fake glab: unexpected call: $*" >&2; exit 2 ;;

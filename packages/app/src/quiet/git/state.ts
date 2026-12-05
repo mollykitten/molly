@@ -5,6 +5,7 @@ import type { RpcCallOptions, RpcClient } from "@opencode/client/promise"
 import { MollyGit } from "@opencode/schema/molly-git"
 import { SessionMessage } from "@opencode/schema/session-message"
 import { refusalMessage } from "../environments/client"
+import { REPLY_SOURCE } from "../adapter/turns"
 import { available, live, prOf, type QuietPr } from "./view"
 
 type Rpc = Omit<RpcClient<typeof MollyGit.Definition>, "events"> & {
@@ -13,6 +14,9 @@ type Rpc = Omit<RpcClient<typeof MollyGit.Definition>, "events"> & {
 
 /** At most this many pull requests are looked at in one round: a window with hundreds of old sessions does not ask for all. */
 const ROUND_LIMIT = 25
+
+/** The sessions that are not on screen are looked at every this many rounds. */
+const SIDEBAR_EVERY = 4
 
 /** The first look after the window comes back to the front, so a stale chip does not sit there a minute. */
 const WAKE_MS = 1_500
@@ -35,6 +39,8 @@ export function createServerGitState(input: {
    * next one of its kind (the head commit, the number of comments), so every window can key its notification the same.
    */
   news: (kind: MollyGit.Event["kind"], sessionID: string, detail: string) => void
+  /** The session on screen: looked at every round. The others (their marks in the sidebar) are looked at every few rounds. */
+  current?: () => string | undefined
 }) {
   const rpc = input.api.rpc(MollyGit.Definition)
   const [store, setStore] = createStore<{ items: Record<string, MollyGit.Binding>; loaded: boolean }>({ items: {}, loaded: false })
@@ -106,7 +112,11 @@ export function createServerGitState(input: {
 
       // Auto-fix: the server said it is on and has attempts left. Only the person turns it on, and only here does it act.
       if (event.kind === "ci-failed" && event.autoFix === true)
-        void run(sessionID, "fix_ci").catch(() => undefined)
+        void run(sessionID, "fix_ci").then(
+          // Counted only now that the message went: a send that failed leaves the attempts as they were.
+          () => rpc.autoFixStarted({ sessionID }, options(sessionID)).then(() => undefined, () => undefined),
+          () => undefined,
+        )
     }
   }
 
@@ -145,8 +155,14 @@ export function createServerGitState(input: {
   // A round looks at most ROUND_LIMIT of them, and the next round at the ones after those, so none is left out for good.
   let cursor = 0
 
+  let rounds = 0
+
   const nextRound = () => {
-    const all = watched()
+    const shown = input.current?.()
+    // The open session is what the person watches; a sidebar mark can be a few minutes old.
+    const all = watched().filter((id) => id === shown || rounds % SIDEBAR_EVERY === 0)
+
+    rounds += 1
 
     if (all.length <= ROUND_LIMIT) return all
     const start = cursor % all.length
@@ -256,7 +272,7 @@ export function createServerGitState(input: {
     merge: async (sessionID: string, method: MollyGit.MergeMethod, seen: { url: string; headSha: string }) =>
       put(await call(() => rpc.merge({ sessionID, method, url: seen.url, headSha: seen.headSha }, options(sessionID)))),
     /** A reply of the next-step box: sent as the person's own message. */
-    reply: (sessionID: string, text: string) => send(sessionID, text),
+    reply: (sessionID: string, text: string) => send(sessionID, text, { source: REPLY_SOURCE }),
     /** The fixed message of an action button (not Merge). */
     run,
   }

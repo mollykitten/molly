@@ -65,6 +65,8 @@ export function fakeGit() {
 
   const env = { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}`, FAKE_GH_DIR: state }
   const entries = new Map<string, Entry>()
+  // The pull requests a session was untied from: the agent's own command does not tie them again.
+  const dismissed = new Map<string, Set<string>>()
   const remote: MollyGit.Remote = { host: "github", hostname: "github.com", repo: "mollykitten/molly" }
 
   const gh = (args: readonly string[]) => spawnSync("gh", [...args], { env, encoding: "utf8" })
@@ -122,7 +124,9 @@ export function fakeGit() {
       const snapshot = fetch(ref)
 
       // The window's own tie (the agent opened the pull request) needs the session's branch and never replaces a tie.
-      if (body.branch !== undefined && (entries.has(id) || snapshot.headBranch !== body.branch)) return refuse("not tied")
+      if (body.branch !== undefined && (entries.has(id) || snapshot.headBranch !== body.branch || dismissed.get(id)?.has(snapshot.ref.url))) return refuse("not tied")
+
+      if (body.branch === undefined) dismissed.get(id)?.delete(snapshot.ref.url)
       const entry: Entry = { ref: snapshot.ref, autoFix: false, snapshot, tracked: MollyGit.advance(MollyGit.emptyTracked, snapshot, { autoFix: false }).tracked }
       entries.set(id, entry)
 
@@ -134,6 +138,7 @@ export function fakeGit() {
     if (!entry) return refuse("This session has no pull request. Bind one first.")
 
     if (method === "unbind") {
+      dismissed.set(id, new Set([...(dismissed.get(id) ?? []), entry.ref.url]))
       entries.delete(id)
 
       return {}
@@ -146,6 +151,12 @@ export function fakeGit() {
       entry.tracked = tracked
 
       return { binding: binding(id, entry), events }
+    }
+
+    if (method === "autoFixStarted") {
+      if (entry.autoFix) entry.tracked = MollyGit.countAttempt(entry.tracked)
+
+      return {}
     }
 
     if (method === "setAutoFix") {

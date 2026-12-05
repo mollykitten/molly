@@ -136,7 +136,8 @@ export const linkable = (hostname: string, remote?: Pick<Remote, "hostname">): b
 // ---- what the tools print, normalized -----------------------------------------------------------------------------
 
 export type PrState = "draft" | "open" | "merged" | "closed"
-export type CiState = "none" | "pending" | "passing" | "failing"
+/** `skipped`: there are checks and every one was skipped or cancelled, so nothing passed. It is not a pass. */
+export type CiState = "none" | "pending" | "passing" | "failing" | "skipped"
 export type CheckState = "pass" | "fail" | "pending" | "skipped" | "cancelled"
 export type Mergeability = "mergeable" | "conflicting" | "blocked" | "unknown"
 export type ReviewDecision = "approved" | "changes_requested" | "review_required"
@@ -168,17 +169,19 @@ export const Snapshot = Schema.Struct({
   headBranch: Schema.String,
   baseBranch: Schema.String,
   ci: Schema.Struct({
-    state: Schema.Literals(["none", "pending", "passing", "failing"]),
+    state: Schema.Literals(["none", "pending", "passing", "failing", "skipped"]),
     failed: Schema.Finite,
     pending: Schema.Finite,
     passed: Schema.Finite,
     checks: Schema.Array(Check),
   }),
   merge: Schema.Literals(["mergeable", "conflicting", "blocked", "unknown"]),
+  /** Who opened it (the login the person's tools run as). Their own comments are not news to them. */
+  author: Schema.optionalKey(Schema.String),
   /** The pull request comes from a fork: its branch name says nothing about this repository's branches. */
   fork: Schema.optionalKey(Schema.Boolean),
   review: Schema.optionalKey(Schema.Literals(["approved", "changes_requested", "review_required"])),
-  /** How many comments and reviews with a text the pull request has now; the newest few are in `remarks`. */
+  /** How many comments and reviews with a text others wrote, now; the newest few of everyone's are in `remarks`. */
   comments: Schema.Finite,
   remarks: Schema.Array(Remark),
   fetchedAt: Schema.Finite,
@@ -225,6 +228,7 @@ export const GH_VIEW_FIELDS = [
   "reviews",
   "statusCheckRollup",
   "isCrossRepository",
+  "author",
   "url",
 ] as const
 
@@ -291,7 +295,7 @@ export function summarizeChecks(checks: readonly Check[]): Snapshot["ci"] {
   const failed = checks.filter((check) => check.state === "fail").length
   const pending = checks.filter((check) => check.state === "pending").length
   const passed = checks.filter((check) => check.state === "pass").length
-  const state: CiState = checks.length === 0 ? "none" : failed > 0 ? "failing" : pending > 0 ? "pending" : "passing"
+  const state: CiState = checks.length === 0 ? "none" : failed > 0 ? "failing" : pending > 0 ? "pending" : passed > 0 ? "passing" : "skipped"
   // Failing checks first, then the running ones: what needs a look is at the top of a list that is cut.
   const rank = { fail: 0, pending: 1, cancelled: 2, pass: 3, skipped: 4 } as const
   return { state, failed, pending, passed, checks: checks.toSorted((a, b) => rank[a.state] - rank[b.state]).slice(0, MAX_CHECKS) }
@@ -349,6 +353,9 @@ export function parseGhView(json: unknown, ref: Ref, now: number, checks?: reado
     return [{ author: authorOf(review.author), kind: "review", verdict, text: body, at: text(review.submittedAt, 40) }]
   })
   const remarks = [...comments, ...reviews].toSorted((a, b) => a.at.localeCompare(b.at))
+  const opener = text(record(row.author)?.login, 60)
+  // The count is of what OTHERS wrote: the author's own replies (and the agent's, which run as the same login) are not news.
+  const others = opener ? remarks.filter((remark) => remark.author !== opener).length : remarks.length
   const decision = typeof row.reviewDecision === "string" ? row.reviewDecision.toUpperCase() : ""
   const review: ReviewDecision | undefined =
     decision === "APPROVED" ? "approved" : decision === "CHANGES_REQUESTED" ? "changes_requested" : decision === "REVIEW_REQUIRED" ? "review_required" : undefined
@@ -363,7 +370,8 @@ export function parseGhView(json: unknown, ref: Ref, now: number, checks?: reado
     merge: ghMerge(row.mergeable, row.mergeStateStatus),
     ...(row.isCrossRepository === true ? { fork: true } : {}),
     ...(review ? { review } : {}),
-    comments: remarks.length,
+    ...(opener ? { author: opener } : {}),
+    comments: others,
     remarks: remarks.slice(-MAX_REMARKS),
     fetchedAt: now,
   }
@@ -428,7 +436,7 @@ export function parseGlabView(json: unknown, ref: Ref, now: number): Snapshot | 
 export const Tracked = Schema.Struct({
   state: Schema.optionalKey(Schema.Literals(["draft", "open", "merged", "closed"])),
   headSha: Schema.optionalKey(Schema.String),
-  ci: Schema.optionalKey(Schema.Literals(["none", "pending", "passing", "failing"])),
+  ci: Schema.optionalKey(Schema.Literals(["none", "pending", "passing", "failing", "skipped"])),
   merge: Schema.optionalKey(Schema.Literals(["mergeable", "conflicting", "blocked", "unknown"])),
   comments: Schema.optionalKey(Schema.Finite),
   /** The head commit whose failing CI was already announced: one announcement per commit. */
@@ -470,14 +478,14 @@ export function advance(
   const live = next.state === "open" || next.state === "draft"
   // The count starts again only when CI passes. A look at CI that is still running (or has no checks yet) is not a pass: a
   // fix that is pushed and fails again is the same run of failures, or "fix, push, fail" would go on without an end.
-  let attempts = next.ci.state === "passing" ? 0 : previous.attempts
+  const attempts = next.ci.state === "passing" ? 0 : previous.attempts
   let announcedHead = previous.announcedHead
 
   if (!first && live && next.ci.state === "failing" && previous.announcedHead !== next.headSha) {
+    // Auto-fix is offered, not counted: the window counts an attempt (`countAttempt`) once the message really went.
     const autoFix = options.autoFix && attempts < limit
     events.push(autoFix ? { kind: "ci-failed", autoFix: true } : { kind: "ci-failed" })
     announcedHead = next.headSha
-    if (autoFix) attempts += 1
   }
   if (first && next.ci.state === "failing") announcedHead = next.headSha
   // "Unknown" (the host is still working it out) is not a change: conflicting, unknown, conflicting is one conflict.
@@ -493,6 +501,9 @@ export function advance(
     events,
   }
 }
+
+/** `tracked` after Auto-fix really sent its message: one more attempt for this run of failures. */
+export const countAttempt = (tracked: Tracked): Tracked => ({ ...tracked, attempts: tracked.attempts + 1 })
 
 /** A pull request that still changes, so it is worth asking about. */
 export const watching = (state: PrState): boolean => state === "draft" || state === "open"
@@ -551,10 +562,21 @@ export function actionPrompt(action: Exclude<Action, "merge">, ref?: Pick<Ref, "
 
 // ---- the next-step box (the agent's `wrap_up`) ----------------------------------------------------------------------
 
-export const WRAP_UP_RECAP_LIMIT = 300
-export const WRAP_UP_ASK_LIMIT = 100
-export const WRAP_UP_LABEL_LIMIT = 24
+// The limits follow the Quiet column: about 72 characters of body text fit on a line of the box (a 720 px column, 16 px padding,
+// 14 px type). A recap gets three lines, the question one, and a button label what fits a 120 px button.
+export const WRAP_UP_RECAP_LIMIT = 210
+export const WRAP_UP_ASK_LIMIT = 72
+export const WRAP_UP_LABEL_LIMIT = 18
 export const WRAP_UP_BUTTONS = 2
+
+/**
+ * Words that make a reply button an act the person must decide in the app, not in a button the agent worded: pushing,
+ * merging, forcing, publishing. A reply is sent as the person's own message, so such a label would read as their consent.
+ * The app actions (`merge`, `create_pr`) are the way to offer them.
+ */
+const RISKY_LABEL = /\b(push|pushing|merge|merging|force|publish|release|deploy|ship|overwrite|delete)\b/i
+
+export const riskyLabel = (label: string): boolean => RISKY_LABEL.test(label)
 
 /** A button the agent asks for: an app action (its label comes from the app) or a reply sent as the person's message. */
 export const WrapUpButton = Schema.Struct({
@@ -600,7 +622,7 @@ export function wrapUp(input: unknown, available: ReadonlySet<Action> = new Set(
       continue
     }
     const label = oneLine(button.label, WRAP_UP_LABEL_LIMIT)
-    if (!label || seen.has(`reply:${label.toLowerCase()}`)) continue
+    if (!label || riskyLabel(label) || seen.has(`reply:${label.toLowerCase()}`)) continue
     seen.add(`reply:${label.toLowerCase()}`)
     buttons.push({ kind: "reply", label })
   }
@@ -670,6 +692,11 @@ export const Definition = Rpc.define({
       input: Schema.toStandardSchemaV1(Schema.Struct({ sessionID: Schema.String, enabled: Schema.Boolean })),
       output: Schema.toStandardSchemaV1(Binding),
       errors: { invalid: Invalid },
+    },
+    /** The window sent an Auto-fix message: counts one attempt for this run of failures (three at most). */
+    autoFixStarted: {
+      input: Schema.toStandardSchemaV1(Session),
+      output: Schema.toStandardSchemaV1(Empty),
     },
     /** Merges the bound pull request, never with auto-merge and never past the checks. Refused as `invalid` unless it is open, not a draft and mergeable. */
     merge: {

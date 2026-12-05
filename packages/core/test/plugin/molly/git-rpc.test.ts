@@ -1,4 +1,5 @@
 import { afterAll, describe, expect } from "bun:test"
+import { execFileSync } from "node:child_process"
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
@@ -145,6 +146,12 @@ const reset = () => {
   put("view.json", fixture("gh-view.json"))
   put("checks.json", fixture("gh-checks.pending.json"))
   writeFileSync(path.join(state, "calls.log"), "")
+}
+
+/** The session's folder becomes a git repository whose `origin` is `url`. */
+const withOrigin = (dir: string, url: string) => {
+  execFileSync("git", ["init", "-q", dir])
+  execFileSync("git", ["-C", dir, "remote", "add", "origin", url])
 }
 
 const gitFile = () => path.join(mollyHome, "git", "prs.json")
@@ -318,6 +325,7 @@ describe("molly.git over the real plugin host", () => {
       reset()
       const h = yield* harness()
       const session = yield* h.session()
+      withOrigin(h.dir, "https://github.com/mollykitten/molly.git")
       // The fixture's pull request is from `dd-git`.
       expect(yield* Effect.flip(h.rpc.bind({ sessionID: session.id, target: LINK, branch: "main" }))).toMatchObject({
         type: "invalid",
@@ -337,6 +345,113 @@ describe("molly.git over the real plugin host", () => {
         data: { message: expect.stringContaining("already") },
       })
       expect((yield* h.rpc.list({})).bindings[0]).toMatchObject({ ref: { number: 57 }, autoFix: true })
+    }),
+  )
+
+  e2e.live("a pull request the person unlinked is not tied again by the agent's own command, and linking it by hand forgets that", () =>
+    Effect.gen(function* () {
+      reset()
+      const h = yield* harness()
+      const session = yield* h.session()
+      withOrigin(h.dir, "https://github.com/mollykitten/molly.git")
+      yield* h.rpc.bind({ sessionID: session.id, target: LINK })
+      yield* h.rpc.unbind({ sessionID: session.id })
+      expect(yield* Effect.flip(h.rpc.bind({ sessionID: session.id, target: LINK, branch: "dd-git" }))).toMatchObject({
+        type: "invalid",
+        data: { message: expect.stringContaining("unlinked") },
+      })
+      // It holds across restarts of the window: it is in the file.
+      expect(JSON.parse(readFileSync(gitFile(), "utf8")).dismissed[session.id]).toEqual([LINK])
+      expect((yield* h.rpc.list({})).bindings).toEqual([])
+      // Linking it by hand is the person changing their mind.
+      yield* h.rpc.bind({ sessionID: session.id, target: LINK })
+      yield* h.rpc.unbind({ sessionID: session.id })
+      yield* h.rpc.bind({ sessionID: session.id, target: LINK })
+      expect(JSON.parse(readFileSync(gitFile(), "utf8")).dismissed[session.id]).toEqual([])
+    }),
+  )
+
+  e2e.live("a host other than github.com and gitlab.com is linked only by the person, only where the tool is signed in; an automatic tie is only for this folder's repository", () =>
+    Effect.gen(function* () {
+      reset()
+      const h = yield* harness()
+      const session = yield* h.session()
+      const own = "https://ghe.corp.example/o/r/pull/57"
+      withOrigin(h.dir, "https://ghe.corp.example/o/r.git")
+      expect(yield* Effect.flip(h.rpc.bind({ sessionID: session.id, target: own, branch: "dd-git" }))).toMatchObject({
+        type: "invalid",
+        data: { message: expect.stringContaining("Only a person") },
+      })
+      put("auth.fail", "")
+      expect(yield* Effect.flip(h.rpc.bind({ sessionID: session.id, target: own }))).toMatchObject({
+        type: "invalid",
+        data: { message: expect.stringContaining("not signed in on ghe.corp.example") },
+      })
+      rmSync(path.join(state, "auth.fail"))
+      expect(yield* h.rpc.bind({ sessionID: session.id, target: own })).toMatchObject({ ref: { hostname: "ghe.corp.example", number: 57 } })
+      expect(calls().some((line) => line.join(" ").includes("auth status --hostname ghe.corp.example"))).toBe(true)
+      // The forge is the remote's: a GitLab-shaped link on a GitHub-kind host is refused.
+      yield* h.rpc.unbind({ sessionID: session.id })
+      expect(yield* Effect.flip(h.rpc.bind({ sessionID: session.id, target: "https://ghe.corp.example/o/r/-/merge_requests/5" }))).toMatchObject({ type: "invalid" })
+    }),
+  )
+
+  e2e.live("an automatic tie is for the repository the folder pushes to, not another one on the same host", () =>
+    Effect.gen(function* () {
+      reset()
+      const h = yield* harness()
+      const session = yield* h.session()
+      withOrigin(h.dir, "https://github.com/someone/else.git")
+      expect(yield* Effect.flip(h.rpc.bind({ sessionID: session.id, target: LINK, branch: "dd-git" }))).toMatchObject({
+        type: "invalid",
+        data: { message: expect.stringContaining("repository this folder pushes to") },
+      })
+      expect((yield* h.rpc.list({})).bindings).toEqual([])
+    }),
+  )
+
+  e2e.live("Auto-fix: an attempt counts when the window says its message went, not when it is offered; three at most", () =>
+    Effect.gen(function* () {
+      reset()
+      const h = yield* harness()
+      const session = yield* h.session()
+      yield* h.rpc.bind({ sessionID: session.id, target: LINK })
+      yield* h.rpc.setAutoFix({ sessionID: session.id, enabled: true })
+      put("checks.json", fixture("gh-checks.failing.json"))
+      put("checks.exit", "1")
+      const heads = ["a".repeat(40), "b".repeat(40), "c".repeat(40), "d".repeat(40)]
+      const offered: (boolean | undefined)[] = []
+      for (const head of heads) {
+        view({ headRefOid: head })
+        const { events } = yield* h.rpc.refresh({ sessionID: session.id })
+        offered.push(events[0]?.autoFix)
+        // Not counted yet: only the first three heads' messages "went".
+        if (events[0]?.autoFix) yield* h.rpc.autoFixStarted({ sessionID: session.id })
+      }
+      expect(offered).toEqual([true, true, true, undefined])
+      // A send that did not go is not counted: a fresh binding with Auto-fix on still offers it again for another head.
+      yield* h.rpc.setAutoFix({ sessionID: session.id, enabled: true })
+      view({ headRefOid: "e".repeat(40) })
+      expect((yield* h.rpc.refresh({ sessionID: session.id })).events).toEqual([{ kind: "ci-failed", autoFix: true }])
+      view({ headRefOid: "f".repeat(40) })
+      expect((yield* h.rpc.refresh({ sessionID: session.id })).events).toEqual([{ kind: "ci-failed", autoFix: true }])
+    }),
+  )
+
+  e2e.live("checks that were all skipped are not a pass: no merge", () =>
+    Effect.gen(function* () {
+      reset()
+      const h = yield* harness()
+      const session = yield* h.session()
+      yield* h.rpc.bind({ sessionID: session.id, target: LINK })
+      view({ isDraft: false, mergeable: "MERGEABLE", mergeStateStatus: "CLEAN" })
+      put("checks.json", JSON.stringify([{ name: "docs", state: "SKIPPED", bucket: "skipping", link: "", workflow: "ci" }]))
+      expect((yield* h.rpc.refresh({ sessionID: session.id })).binding.snapshot?.ci.state).toBe("skipped")
+      expect(yield* Effect.flip(h.rpc.merge({ sessionID: session.id, method: "squash", url: LINK, headSha: "9f2c1a7e5b0d4c33a1f8e6d2b7a90c4e1d5f6a38" }))).toMatchObject({
+        type: "invalid",
+        data: { message: expect.stringContaining("skipped or cancelled") },
+      })
+      expect(calls().some((line) => line[1] === "merge")).toBe(false)
     }),
   )
 

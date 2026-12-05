@@ -283,6 +283,11 @@ function createServerController(
   const git = createServerGitState({
     api: sdk.api,
     data,
+    current: () => {
+      const route = currentRoute()
+
+      return route.type === "session" && route.server === connKey ? route.sessionId : undefined
+    },
     news: (kind, sessionID, detail) => {
       if (kind === "ci-failed") notification.git.announce("ci-failed", sessionID, detail)
       else if (kind === "conflict") notification.git.announce("conflict", sessionID, detail)

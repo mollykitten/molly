@@ -42,6 +42,13 @@ export function QuietTimeline(props: { turns: readonly QuietTurn[] }) {
             {(user) => (
               <div class="q-bubble" data-quiet="userBubble">
                 {user().text}
+                <Show when={user().via}>
+                  {(via) => (
+                    <span class="q-bubble-via" data-quiet="userBubbleVia">
+                      {via()}
+                    </span>
+                  )}
+                </Show>
               </div>
             )}
           </Match>

@@ -16,6 +16,7 @@ if [ -e "$dir/auth.fail" ]; then
   exit 4
 fi
 case "$1 $2" in
+  "auth status") exit 0 ;;
   "pr view") cat "$dir/view.json" ;;
   "pr checks")
     [ -s "$dir/checks.json" ] && cat "$dir/checks.json"

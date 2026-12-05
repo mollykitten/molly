@@ -76,6 +76,16 @@ describe("gh output", () => {
     expect(snapshot.ci.checks.find((check) => check.name === "ci/legacy")?.link).toBe("")
   })
 
+  test("checks that were all skipped or cancelled are their own state, not a pass", () => {
+    const state = (...states: MollyGit.CheckState[]) => MollyGit.summarizeChecks(states.map((checkState, index) => ({ name: `c${index}`, state: checkState, link: "" }))).state
+    expect(state("skipped", "skipped")).toBe("skipped")
+    expect(state("cancelled", "skipped")).toBe("skipped")
+    expect(state("pass", "skipped")).toBe("passing")
+    expect(state("cancelled", "fail")).toBe("failing")
+    expect(state("skipped", "pending")).toBe("pending")
+    expect(state()).toBe("none")
+  })
+
   test("the finer `gh pr checks` list wins over the rollup, failing checks first", () => {
     const snapshot = view("gh-checks.failing.json")
     expect(snapshot.ci).toMatchObject({ state: "failing", failed: 2, pending: 0, passed: 1 })
@@ -86,9 +96,12 @@ describe("gh output", () => {
 
   test("comments and reviews that say something count; an empty approval does not; a request for changes does", () => {
     const snapshot = view()
+    // The author's own reply (and the agent's, same login) is listed but is not counted: it is nobody's news.
     expect(snapshot.comments).toBe(3)
+    expect(snapshot.author).toBe("mollykitten")
     expect(snapshot.remarks.map((remark) => `${remark.author}:${remark.kind}:${remark.verdict ?? ""}`)).toEqual([
       "reviewer-a:comment:",
+      "mollykitten:comment:",
       "reviewer-b:review:changes_requested",
       "reviewer-d:review:commented",
     ])
@@ -208,7 +221,8 @@ describe("what is news", () => {
     for (const sha of fails) {
       const step = MollyGit.advance(tracked, at("failing", { headSha: sha }), on)
       asked.push(step.events[0]?.autoFix)
-      tracked = step.tracked
+      // The window counts an attempt once its message really went.
+      tracked = step.events[0]?.autoFix ? MollyGit.countAttempt(step.tracked) : step.tracked
     }
     expect(asked).toEqual([true, true, true, undefined])
     // Passing again gives the attempts back.
@@ -228,7 +242,7 @@ describe("what is news", () => {
       tracked = MollyGit.advance(tracked, at("pending", { headSha: `${sha}-run` }), on).tracked
       const step = MollyGit.advance(tracked, at("failing", { headSha: sha }), on)
       asked.push(step.events[0]?.autoFix)
-      tracked = step.tracked
+      tracked = step.events[0]?.autoFix ? MollyGit.countAttempt(step.tracked) : step.tracked
     }
     expect(asked).toEqual([true, true, true, undefined, undefined, undefined])
     // No checks yet is not a pass either.
@@ -246,6 +260,15 @@ describe("what is news", () => {
     // Cleared and then back is a new conflict.
     const clean = MollyGit.advance(unknown.tracked, at("passing", { merge: "mergeable" }), quiet)
     expect(MollyGit.advance(clean.tracked, at("passing", { merge: "conflicting" }), quiet).events.map((event) => event.kind)).toEqual(["conflict"])
+  })
+
+  test("an attempt is counted only when the message went: a send that failed leaves the attempts as they were", () => {
+    const on = { autoFix: true }
+    const start = MollyGit.advance(MollyGit.emptyTracked, at("passing"), on).tracked
+    const first = MollyGit.advance(start, at("failing", { headSha: "b" }), on)
+    expect(first.events).toEqual([{ kind: "ci-failed", autoFix: true }])
+    expect(first.tracked.attempts).toBe(0)
+    expect(MollyGit.countAttempt(first.tracked).attempts).toBe(1)
   })
 
   test("a draft or open pull request is watched; a merged or closed one is not", () => {
@@ -308,12 +331,19 @@ describe("wrap_up", () => {
     expect(MollyGit.wrapUp({ recap: "Done.", ask: "Next?", actions: [{ action: "create_pr" }, { action: "commit" }] }, only)?.buttons).toHaveLength(2)
   })
 
+  test("a reply button never words a push, merge, force or publish: those are app actions", () => {
+    const box = MollyGit.wrapUp({ recap: "Done.", ask: "Next?", actions: [{ label: "Push it" }, { label: "Merge now" }, { label: "Not now" }, { label: "Force push" }] })
+    expect(box?.buttons).toEqual([{ kind: "reply", label: "Not now" }])
+    for (const label of ["Publish the release", "Deploy", "Overwrite it", "delete branch"]) expect(MollyGit.riskyLabel(label)).toBe(true)
+    for (const label of ["Not now", "Skip the tests", "Yes, fix 1", "Show me the diff"]) expect(MollyGit.riskyLabel(label)).toBe(false)
+  })
+
   test("limits: the recap, the question and a label are cut; duplicates collapse; no recap, no box", () => {
-    const box = MollyGit.wrapUp({ recap: "r".repeat(500), ask: "q".repeat(500), actions: [{ label: "L".repeat(80) }, { label: "l".repeat(24) }, { action: "commit" }] })!
-    expect(box.recap).toHaveLength(300)
-    expect(box.ask).toHaveLength(100)
+    const box = MollyGit.wrapUp({ recap: "r".repeat(500), ask: "q".repeat(500), actions: [{ label: "L".repeat(80) }, { label: "l".repeat(MollyGit.WRAP_UP_LABEL_LIMIT) }, { action: "commit" }] })!
+    expect(box.recap).toHaveLength(MollyGit.WRAP_UP_RECAP_LIMIT)
+    expect(box.ask).toHaveLength(MollyGit.WRAP_UP_ASK_LIMIT)
     // The second label is the first one again once cut and lowercased, so it collapses into it.
-    expect(box.buttons).toEqual([{ kind: "reply", label: "L".repeat(24) }, { kind: "action", action: "commit" }])
+    expect(box.buttons).toEqual([{ kind: "reply", label: "L".repeat(MollyGit.WRAP_UP_LABEL_LIMIT) }, { kind: "action", action: "commit" }])
     expect(MollyGit.wrapUp({ recap: "   " })).toBeUndefined()
     expect(MollyGit.wrapUp("nope")).toBeUndefined()
     expect(MollyGit.wrapUp({ recap: "x", actions: [{ action: "commit" }, { action: "commit" }] })?.buttons).toHaveLength(1)

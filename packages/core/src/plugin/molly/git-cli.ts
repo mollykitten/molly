@@ -140,3 +140,11 @@ export async function merge(ref: MollyGit.Ref, method: MollyGit.MergeMethod, sha
 }
 
 export const isFailure = (value: Result | Failure): value is Failure => "kind" in value
+
+/** Whether the tool is signed in on `hostname` (`gh auth status --hostname`): what lets a host outside GitHub and GitLab be linked. */
+export async function knowsHost(host: MollyGit.Host, hostname: string, runner: Runner = run): Promise<boolean> {
+  if (!MollyGit.validHostname(hostname)) return false
+  const result = await runner({ bin: host === "gitlab" ? "glab" : "gh", args: ["auth", "status", "--hostname", hostname] })
+
+  return result.code === 0
+}

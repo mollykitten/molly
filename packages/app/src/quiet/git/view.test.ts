@@ -64,6 +64,13 @@ describe("chip", () => {
     expect(chipOf(unseen, t).ci).toBeUndefined()
   })
 
+  test("checks that were all skipped say so, in a warning tone, and are no pass", () => {
+    const skipped = chipOf(prOf(binding({}, { state: "skipped", passed: 0 })), t)
+    expect(skipped.ci).toMatchObject({ kind: "skipped", tone: "warn", text: "quiet.git.ci.skipped" })
+    expect(markTone(prOf(binding({}, { state: "skipped", passed: 0 })))).toBe("warn")
+    expect(available(prOf(binding({}, { state: "skipped", passed: 0 }))).has("merge")).toBe(false)
+  })
+
   test("a failed look keeps the last snapshot and carries the reason", () => {
     expect(prOf({ ...binding(), error: "gh is not signed in." })).toMatchObject({ error: "gh is not signed in.", state: "open" })
   })

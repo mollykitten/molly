@@ -156,6 +156,26 @@ const cases: Array<[string, string, "ask" | "deny" | undefined, string?]> = [
   ["release/1.2 is protected", "git push origin release/1.2", "ask", "git-push-protected"],
   ["glab merge-request alias", "glab merge-request merge 9", "ask", "merge-pr"],
   ["gh pr comment mentioning merge is not a merge", "gh pr comment 5 --body 'please merge'", undefined],
+  // aliases can hide a merge
+  ["gh alias set", "gh alias set land 'pr merge --squash'", "ask", "merge-pr"],
+  ["gh alias import", "gh alias import aliases.yml", "ask", "merge-pr"],
+  ["glab alias set", "glab alias set land 'mr merge'", "ask", "merge-pr"],
+  // an API body this text cannot read
+  ["graphql query from a file", "gh api graphql -f query=@merge.graphql", "ask", "merge-pr"],
+  ["graphql query from stdin", "gh api graphql -F query=@-", "ask", "merge-pr"],
+  ["api input from a file", "gh api repos/o/r/pulls/5/x --input body.json", "ask", "merge-pr"],
+  ["api field from a variable", "gh api graphql -f query=$QUERY", "ask", "merge-pr"],
+  ["api field from a substitution", "gh api graphql --field 'query=$(cat q)'", "ask", "merge-pr"],
+  ["a plain api read is fine", "gh api repos/o/r/pulls/5 --jq .title", undefined],
+  ["an api read with a literal field is fine", "gh api repos/o/r/issues -f title=hello", undefined],
+  // merging by another endpoint
+  ["merges endpoint", "gh api -X POST repos/o/r/merges -f base=main -f head=x", "ask", "merge-pr"],
+  ["merges endpoint through fields alone", "gh api repos/o/r/merges -f base=main -f head=x", "ask", "merge-pr"],
+  ["moving a protected ref", "gh api -X PATCH repos/o/r/git/refs/heads/main -f sha=abc", "ask", "merge-pr"],
+  ["moving a release ref", "gh api --method=PUT repos/o/r/git/refs/heads/release/1.2 -f sha=abc", "ask", "merge-pr"],
+  ["reading a protected ref is fine", "gh api repos/o/r/git/refs/heads/main", undefined],
+  ["moving a feature ref is fine", "gh api -X PATCH repos/o/r/git/refs/heads/feature -f sha=abc", undefined],
+  ["listing the merges endpoint is a read", "gh api repos/o/r/merges", undefined],
   ["reading and creating a pull request is fine", "gh pr view 57 --repo o/r --json state", undefined],
   ["gh pr create is fine", "gh pr create --draft --repo o/r --title t --body b", undefined],
   // review round 2: compound commands, wrapper options, loops
@@ -308,5 +328,25 @@ describe("an environment's extra folders are worktrees too", () => {
   test("a folder beside it is still outside", () => {
     expect(verdict("rm -rf /work/kittencore-old", withExtra)).toBe("rm-outside-worktree")
     expect(verdict("rm -rf /work", withExtra)).toBeDefined()
+  })
+})
+
+describe("a push that names no branch pushes the one that is checked out", () => {
+  const on = (branch: string | undefined): RuleEnv => ({ ...env, currentBranch: () => branch })
+
+  test("on a protected branch it asks, whatever the spelling", () => {
+    for (const command of ["git push", "git push origin", "git push origin HEAD", "git push -u origin HEAD", "git push origin @"])
+      expect(classifyShell(command, on("main"))?.rule).toBe("git-push-protected")
+    expect(classifyShell("git push origin HEAD", on("release/1.2"))?.rule).toBe("git-push-protected")
+  })
+
+  test("on any other branch, or when the branch is unknown, it does not", () => {
+    for (const branch of ["feature/x", "release-notes", "product-search", undefined])
+      for (const command of ["git push", "git push origin HEAD"]) expect(classifyShell(command, on(branch))).toBeUndefined()
+  })
+
+  test("a push that names a branch is judged by that name, not the checked-out one", () => {
+    expect(classifyShell("git push origin feature/x", on("main"))).toBeUndefined()
+    expect(classifyShell("git push origin HEAD:main", on("feature/x"))?.rule).toBe("git-push-protected")
   })
 })

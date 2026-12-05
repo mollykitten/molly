@@ -27,6 +27,8 @@ export interface RuleEnv {
   projectConfig: string[]
   prodHosts: string[]
   prodEffect: "ask" | "deny"
+  /** The branch checked out in a folder, when the caller can tell (a `git push` with no branch named pushes it). */
+  currentBranch?: (cwd: string | undefined) => string | undefined
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -345,7 +347,7 @@ function removeRecursive(name: string, args: string[], wrapped: string[], env: R
   }
 }
 
-function forcePush(name: string, args: string[]): Verdict | undefined {
+function forcePush(name: string, args: string[], env: RuleEnv): Verdict | undefined {
   if (name !== "git") return
   // Skip git's global options (and their values) to find the subcommand.
   let i = 0
@@ -361,8 +363,18 @@ function forcePush(name: string, args: string[]): Verdict | undefined {
   if (!hard && !lease && !plus && !deleting) {
     // A plain push that names a protected branch (`git push origin main`, `HEAD:main`) publishes to it: the user's decision.
     // A push that names none (`git push`) pushes the branch that is checked out, which this cannot see.
-    if (refs.slice(1).some((ref) => PLAIN_PROTECTED.test(ref.replace(/^[^:]*:/, ""))))
+    const named = refs.slice(1)
+
+    if (named.some((ref) => PLAIN_PROTECTED.test(ref.replace(/^[^:]*:/, ""))))
       return { effect: "ask", rule: "git-push-protected", reason: "Pushing to a protected branch (main, master, dev, release*, prod*) needs approval." }
+
+    // `git push`, `git push origin` and `git push origin HEAD` push the branch that is checked out: protected is protected.
+    if (named.every((ref) => ref === "HEAD" || ref === "@")) {
+      const current = env.currentBranch?.(env.cwd)
+
+      if (current && PLAIN_PROTECTED.test(current))
+        return { effect: "ask", rule: "git-push-protected", reason: `This pushes ${current}, a protected branch, and needs approval.` }
+    }
 
     return
   }
@@ -435,7 +447,41 @@ function positionals(args: string[]): string[] {
   return words
 }
 
-/** `gh pr merge`, `glab mr merge|accept`, and the API calls that do the same (REST paths, GraphQL mutations), flags anywhere. */
+const FIELD_FLAGS = new Set(["-f", "-F", "--field", "--raw-field"])
+
+/** Whether the body of an API call is hidden from this text: read from a file or from a variable (`-f query=@q.graphql`, `--input -`, `$QUERY`). */
+function opaqueBody(args: string[]): boolean {
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index]
+
+    if (arg === "--input" || arg.startsWith("--input=")) return true
+    const value = FIELD_FLAGS.has(arg) ? args[index + 1] : /^--(?:raw-)?field=/.test(arg) ? arg.slice(arg.indexOf("=") + 1) : undefined
+
+    if (value !== undefined && /(?:^|=)[@$]|\$\(|`/.test(value)) return true
+  }
+
+  return false
+}
+
+/** The HTTP method of a `gh api` / `glab api` call: the flag, else POST when fields are sent, else GET. */
+function apiMethod(args: string[]): string {
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index]
+
+    if (arg === "-X" || arg === "--method") return (args[index + 1] ?? "GET").toUpperCase()
+
+    if (arg.startsWith("--method=")) return arg.slice(9).toUpperCase()
+  }
+
+  return args.some((arg) => FIELD_FLAGS.has(arg) || /^--(?:raw-)?field=/.test(arg) || arg === "--input") ? "POST" : "GET"
+}
+
+/**
+ * `gh pr merge`, `glab mr merge|accept`, and the API calls that do the same, flags anywhere: a merge or rebase endpoint, the
+ * repository's `merges` endpoint and a write to a protected branch's ref (`git/refs/heads/main`), GraphQL merge mutations, and any
+ * call whose body is read from a file or a variable (this text cannot tell what it does). An alias can hide any of them, so
+ * defining one asks too. This is a text check, not a boundary: a program that builds the call at run time is not seen.
+ */
 function mergesPullRequest(name: string, args: string[]): boolean {
   if (name !== "gh" && name !== "glab") return false
   const words = positionals(args)
@@ -444,9 +490,19 @@ function mergesPullRequest(name: string, args: string[]): boolean {
 
   if (name === "glab" && (words[0] === "mr" || words[0] === "merge-request") && (words[1] === "merge" || words[1] === "accept")) return true
 
+  if (words[0] === "alias" && (words[1] === "set" || words[1] === "import")) return true
+
   if (words[0] !== "api") return false
 
-  return args.some((arg) => /\/(pulls|merge_requests)\/[^/\s]+\/(merge|rebase)\b|mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest|mergeMergeRequest/i.test(arg))
+  if (opaqueBody(args)) return true
+
+  const write = apiMethod(args) !== "GET"
+
+  return args.some(
+    (arg) =>
+      /\/(pulls|merge_requests)\/[^/\s]+\/(merge|rebase)\b|mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest|mergeMergeRequest/i.test(arg) ||
+      (write && (/\/merges\/?$/.test(arg) || /\/git\/refs\/heads\/(?:main|master|dev|develop|trunk|release[\w./-]*|prod[\w./-]*)\/?$/.test(arg))),
+  )
 }
 
 function danger(name: string, args: string[], wrapped: string[]): Verdict | undefined {
@@ -591,7 +647,7 @@ export function classifyShell(raw: string, env: RuleEnv, depth = 0): Verdict | u
     const local: RuleEnv = { ...env, cwd }
     const { name, args, wrapped } = verb(segment.words)
     push(removeRecursive(name, args, wrapped, local))
-    push(forcePush(name, args))
+    push(forcePush(name, args, local))
     push(publish(name, args))
     push(danger(name, args, wrapped))
     push(pathRules(segment, name, args, local))

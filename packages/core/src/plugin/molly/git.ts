@@ -32,27 +32,32 @@ export function reachesApi(resource: string): boolean {
 }
 
 const WRAP_UP_DESCRIPTION = [
-  "Fills the next-step box the app shows at the end of your turn: a short recap and, when the user has a decision to make, one question with one or two buttons. Call it once, as the last thing you do in a turn that changed something, ran something, or needs the user's decision. Skip it for a short answer or plain conversation.",
+  "Ends a turn with a short card for the person: what happened, and, if you need a decision, one question they can answer with a click.",
   "",
-  "- `recap`: two or three short sentences to the user, up to 300 characters. What is now true or changed, then where it stands, including what is not done or not verified. It must stand on its own: never point at other text in the conversation.",
-  "- `ask`: one question, up to 100 characters, only when the next move is the user's: a choice, a go-ahead, an approval. The decision alone, with no reason and without listing the options the buttons give. Leave it out, and the buttons with it, when nothing waits on the user.",
-  "- `actions`: one or two buttons, your recommendation first. A button either runs an app action (`action`) or sends the user's reply back to you (`label`, up to 24 characters, the user's own words: \"Yes, fix 1\", \"Not now\").",
+  "Use it as the last step of a turn that changed files, ran checks, or has to hand a decision back. A plain answer to a question needs no card.",
   "",
-  "App actions: `commit` (you commit the work, without pushing), `create_pr` (you push the branch and open a draft pull request), `fix_ci` (you read the failing checks and fix them), `address_comments` (you go through the review comments), `resolve_conflicts` (you bring the base branch in and resolve), `merge` (the user confirms in a dialog; you never merge). Offer one only when it fits what is true now: a commit when there are uncommitted changes, a pull request when the branch has none, a fix when CI fails.",
+  "The card has three parts, and only the first is required:",
+  `- \`recap\`: up to ${MollyGit.WRAP_UP_RECAP_LIMIT} characters. The state of the work in plain words: what is done, what is left, what you did not check. It is read away from the chat, so name things; do not say "above" or "as discussed".`,
+  `- \`ask\`: up to ${MollyGit.WRAP_UP_ASK_LIMIT} characters, one question, only when the next move is theirs. Just the question; the buttons carry the options.`,
+  `- \`actions\`: one or two buttons for that question, the one you would pick first.`,
   "",
-  "The buttons are the user's to press. Do not do what a button offers before they press it.",
+  "A button is either an app action or a reply:",
+  "- `action` is one of commit, create_pr, fix_ci, address_comments, resolve_conflicts, merge. The app does the work (or, for merge, asks the person to confirm in a dialog; you never merge). Offer only what fits the state: commit when the tree is dirty, create_pr when the branch has no pull request, fix_ci when checks fail.",
+  `- \`label\` (up to ${MollyGit.WRAP_UP_LABEL_LIMIT} characters) is a reply that goes back to you as a message from the person, marked as a button press. It can say \"Skip it\" or \"Show the diff\"; it must not offer to push, merge, force, publish, deploy, overwrite or delete: use an app action for those, or ask in the chat. A button press does not count as approval for anything that needs a permission.`,
+  "",
+  "Do not do what a button offers before the person presses it.",
 ].join("\n")
 
 const WrapUpInput = Schema.Struct({
-  recap: Schema.String.annotate({ description: "Two or three short sentences, up to 300 characters: what is now true or changed, and where it stands." }),
-  ask: Schema.optionalKey(Schema.String.annotate({ description: "One question, up to 100 characters, when the next move is the user's." })),
+  recap: Schema.String.annotate({ description: "What is done, what is left, what was not checked." }),
+  ask: Schema.optionalKey(Schema.String.annotate({ description: "One question, only when the next move is the person's." })),
   actions: Schema.optionalKey(
     Schema.Array(
       Schema.Struct({
         action: Schema.optionalKey(Schema.Literals(MollyGit.ACTIONS).annotate({ description: "An app action. Leave `label` out." })),
-        label: Schema.optionalKey(Schema.String.annotate({ description: "A reply the user sends back, up to 24 characters. Leave `action` out." })),
+        label: Schema.optionalKey(Schema.String.annotate({ description: "A reply that comes back as the person's message. Leave `action` out." })),
       }),
-    ).annotate({ description: "One or two buttons, your recommendation first." }),
+    ).annotate({ description: "One or two buttons, the one you would pick first." }),
   ),
 })
 
@@ -102,9 +107,10 @@ export const Plugin = define({
           Effect.gen(function* () {
             const state = yield* read()
             const id = String(event.data.sessionID)
-            if (!tie(state, id)) return
+            if (!tie(state, id) && !Object.hasOwn(state.dismissed ?? {}, id)) return
             const { [id]: _removed, ...rest } = state.bindings
-            yield* write({ ...state, bindings: rest })
+            const { [id]: _forgotten, ...dismissed } = state.dismissed ?? {}
+            yield* write({ ...state, bindings: rest, dismissed })
           }),
         ).pipe(Effect.catchCause((cause) => Effect.logWarning("could not drop the pull request of a deleted session", { cause }))),
       ),
@@ -130,6 +136,13 @@ export const Plugin = define({
         options: { codemode: false },
         execute: (input) =>
           Effect.sync(() => {
+            // A reply that words a push, merge, force or publish is sent back to be an app action or a question in the chat.
+            const risky = (input.actions ?? []).flatMap((button) => (button.label !== undefined && MollyGit.riskyLabel(button.label) ? [button.label] : []))
+
+            if (risky.length > 0)
+              return {
+                content: `Nothing was shown: the button "${risky[0]}" offers an act that is the person's to decide (push, merge, force, publish, deploy, overwrite or delete). Use an app action (create_pr, merge, ...) for it, or ask in the chat, and call wrap_up again.`,
+              }
             const box = MollyGit.wrapUp(input)
             return {
               content: box
@@ -200,10 +213,28 @@ export const Plugin = define({
             // The tools are asked about GitHub, GitLab, or the host of this folder's own remote, and nothing else: a link names a host,
             // and a call to a host somebody else chose could carry the login of the person's tools with it.
             if (!MollyGit.linkable(wanted.hostname, remote)) return yield* refuse(call, "Only a pull request on github.com, gitlab.com or this folder's own remote can be linked.")
+            // A host outside GitHub and GitLab is the folder's own remote and is linked only by the person, and only when the tool is
+            // signed in there; an automatic tie is only for the repository the folder pushes to.
+            if (!MollyGit.PUBLIC_HOSTS.includes(wanted.hostname)) {
+              if (branch !== undefined) return yield* refuse(call, "Only a person can link a pull request on a host other than github.com and gitlab.com.")
+              const known = yield* Effect.promise(() => GitCli.knowsHost(wanted.host, wanted.hostname))
+
+              if (!known) return yield* refuse(call, `\`${wanted.host === "gitlab" ? "glab" : "gh"}\` is not signed in on ${wanted.hostname}.`)
+            }
+
+            if (branch !== undefined && !(remote && remote.hostname === wanted.hostname && remote.repo.toLowerCase() === wanted.repo.toLowerCase()))
+              return yield* refuse(call, "That pull request is not in the repository this folder pushes to.")
             // On the folder's own host the forge is the remote's, not whatever the link's path looks like.
             if (!MollyGit.PUBLIC_HOSTS.includes(wanted.hostname) && remote && wanted.host !== remote.host) return yield* refuse(call, "That link is not of the kind of host this folder's remote is on.")
-            // A tie the window makes on its own (the agent opened the pull request) never replaces one that is there.
-            if (branch !== undefined && tie(yield* read(), sessionID)) return yield* refuse(call, "This session has a pull request already.")
+            // A tie the window makes on its own (the agent opened the pull request) never replaces one that is there, and never
+            // brings back one the person untied.
+            if (branch !== undefined) {
+              const current = yield* read()
+
+              if (tie(current, sessionID)) return yield* refuse(call, "This session has a pull request already.")
+              if (GitStore.isDismissed(current, sessionID, `https://${wanted.hostname}/${wanted.repo}/${wanted.host === "gitlab" ? "-/merge_requests" : "pull"}/${wanted.number}`))
+                return yield* refuse(call, "You unlinked that pull request from this session.")
+            }
             const ref: MollyGit.Ref = {
               ...wanted,
               url: wanted.url ?? `https://${wanted.hostname}/${wanted.repo}${wanted.host === "gitlab" ? "/-/merge_requests/" : "/pull/"}${wanted.number}`,
@@ -220,6 +251,8 @@ export const Plugin = define({
                 const previous = tie(state, sessionID)
                 if (branch !== undefined && previous) return yield* refuse(call, "This session has a pull request already.")
                 const same = previous && previous.ref.url === fetched.snapshot.ref.url
+                // The person linking it again is the answer to an earlier unlink.
+                const cleared = branch === undefined ? GitStore.withDismissed(state, sessionID, fetched.snapshot.ref.url, false) : state
                 const { tracked } = MollyGit.advance(MollyGit.emptyTracked, fetched.snapshot, { autoFix: false })
                 const entry: GitStore.Entry = {
                   ref: fetched.snapshot.ref,
@@ -228,7 +261,7 @@ export const Plugin = define({
                   tracked: same ? previous.tracked : tracked,
                   created: previous?.created ?? now,
                 }
-                yield* write({ ...state, bindings: { ...state.bindings, [sessionID]: entry } })
+                yield* write({ ...cleared, bindings: { ...cleared.bindings, [sessionID]: entry } })
                 yield* publish
                 return GitStore.binding(sessionID, entry)
               }),
@@ -239,9 +272,10 @@ export const Plugin = define({
           exclusive(
             Effect.gen(function* () {
               const state = yield* read()
-              if (!tie(state, sessionID)) return {}
+              const entry = tie(state, sessionID)
+              if (!entry) return {}
               const { [sessionID]: _removed, ...rest } = state.bindings
-              yield* write({ ...state, bindings: rest })
+              yield* write({ ...GitStore.withDismissed(state, sessionID, entry.ref.url, true), bindings: rest })
               yield* publish
               return {}
             }),
@@ -271,6 +305,19 @@ export const Plugin = define({
             }),
           ),
 
+        autoFixStarted: ({ sessionID }) =>
+          exclusive(
+            Effect.gen(function* () {
+              const state = yield* read()
+              const entry = tie(state, sessionID)
+
+              if (!entry?.autoFix) return {}
+              yield* write({ ...state, bindings: { ...state.bindings, [sessionID]: { ...entry, tracked: MollyGit.countAttempt(entry.tracked) } } })
+
+              return {}
+            }),
+          ),
+
         merge: ({ sessionID, method, url, headSha }, call) =>
           Effect.gen(function* () {
             const state = yield* read()
@@ -288,6 +335,7 @@ export const Plugin = define({
             if (snapshot.state !== "open") return yield* refuse(call, `It is already ${snapshot.state}.`)
             if (snapshot.merge === "conflicting") return yield* refuse(call, "It has conflicts with its base branch.")
             if (snapshot.merge !== "mergeable") return yield* refuse(call, "It is not ready to merge yet (reviews or rules are still open).")
+            if (snapshot.ci.state === "skipped") return yield* refuse(call, "Its checks were skipped or cancelled, so none passed.")
             if (snapshot.ci.state === "failing" || snapshot.ci.state === "pending") return yield* refuse(call, "Its checks have not passed.")
             const merged = yield* Effect.promise(() => GitCli.merge(snapshot.ref, method, snapshot.headSha))
             if (GitCli.isFailure(merged)) return yield* refuse(call, merged.message)
