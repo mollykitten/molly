@@ -11,25 +11,25 @@ export type QuietActionRow = { label: string; detail: readonly Segment[] }
 export type QuietDiffLine = { kind: "ctx" | "add" | "del"; text: string }
 
 /** What an answer to the plan card came to: the request was answered, or the reason it was not (shown on the card). */
-export type QuietPlanOutcome = { ok: true } | { ok: false; error: string }
+export type QuietPlanApprovalOutcome = { ok: true } | { ok: false; error: string }
 
 /**
  * The agent's plan, waiting for approval: the markdown to read and three answers. Approving first puts the session in the
  * mode of the button, and only then answers the request; "Keep planning" answers with the user's edits, if any.
  */
-export type QuietPlanModel = {
+export type QuietPlanApproval = {
   /** The request's id: a new request is a new card, with the edits field closed and empty. */
   id: string
   text: string
   /** True while an answer to this request is in flight: every answer waits, so a second one cannot change the mode under the first. */
   responding: boolean
-  acceptEdits: { label: string; onSelect: () => Promise<QuietPlanOutcome> }
-  manual: { label: string; onSelect: () => Promise<QuietPlanOutcome> }
+  acceptEdits: { label: string; onSelect: () => Promise<QuietPlanApprovalOutcome> }
+  manual: { label: string; onSelect: () => Promise<QuietPlanApprovalOutcome> }
   keep: {
     label: string
     placeholder: string
     send: string
-    onSend: (feedback: string) => Promise<QuietPlanOutcome>
+    onSend: (feedback: string) => Promise<QuietPlanApprovalOutcome>
   }
 }
 
@@ -47,7 +47,7 @@ export type QuietApprovalModel = {
   /** The icon before the title. The terminal prompt is for a command; a spend cap says so with a meter; an offer of a session of its own with a chat bubble. */
   icon?: "terminal" | "meter" | "session"
   /** Set for a plan: the card then draws the plan and its three answers, not `command`, `secondary` and `deny`. */
-  plan?: QuietPlanModel
+  plan?: QuietPlanApproval
 }
 
 /**
@@ -70,6 +70,29 @@ export type QuietProposalModel = {
   start: { label: string; onSelect?: () => void }
   dismiss: { label: string; onSelect?: () => void }
 }
+
+/**
+ * The plan of the session, pinned under the last message. Collapsed it is one line: the step in progress and "3 of 6";
+ * open it lists every step. A step that a sub-session does shows that session's state beside it.
+ */
+export type QuietPlanModel = {
+  title: string
+  /** "3 of 6". */
+  count: string
+  /** The step the agent is on (else the next or the last one), shown in the collapsed line. */
+  current: { text: string; status: QuietPlanStatus }
+  open: boolean
+  steps: readonly {
+    text: string
+    status: QuietPlanStatus
+    /** What the status icon says to a screen reader: "Done", "In progress", "To do". */
+    statusLabel: string
+    child?: { status: "working" | "idle" | "waiting" | "failed"; label: string }
+  }[]
+  onToggle?: () => void
+}
+
+export type QuietPlanStatus = "pending" | "in_progress" | "completed" | "skipped"
 
 export type QuietBlock =
   /** A paragraph; `{ code }` segments are inline code. Fixtures only: a real reply is a `markdown` block. */
@@ -97,6 +120,7 @@ export type QuietBlock =
   | { type: "note"; id: string; label: string; text: string; open?: { label: string; onSelect?: () => void } }
   /** The quiet line of a permission question a model answered in Auto mode; `deny` is the one to notice. */
   | { type: "decision"; id: string; text: string; tone: "allow" | "deny" }
+  | { type: "plan"; model: QuietPlanModel }
   | { type: "waiting"; label: string }
 
 export type QuietTurn =

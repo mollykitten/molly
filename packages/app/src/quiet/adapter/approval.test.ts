@@ -80,11 +80,11 @@ describe("a plan", () => {
   test("is the plan card: the markdown, three answers, no Always, and no primary answer for the board", () => {
     const model = quietApproval({ request: plan(), t, decide() {} })
 
-    expect(model.title).toBe("quiet.plan.title")
+    expect(model.title).toBe("quiet.planApproval.title")
     expect(model.plan?.text).toBe("# Plan\n\n- one")
-    expect(model.plan?.acceptEdits.label).toBe("quiet.plan.approveAcceptEdits")
-    expect(model.plan?.manual.label).toBe("quiet.plan.approveManual")
-    expect(model.plan?.keep.label).toBe("quiet.plan.keep")
+    expect(model.plan?.acceptEdits.label).toBe("quiet.planApproval.approveAcceptEdits")
+    expect(model.plan?.manual.label).toBe("quiet.planApproval.approveManual")
+    expect(model.plan?.keep.label).toBe("quiet.planApproval.keep")
     expect(model.secondary).toBeUndefined()
     expect(model.deny).toBeUndefined()
     expect(model.primary.onSelect).toBeUndefined()
@@ -118,7 +118,7 @@ describe("a plan", () => {
       setMode: () => Promise.reject(new Error("refused")),
     })
 
-    expect(await model.plan?.acceptEdits.onSelect()).toEqual({ ok: false, error: "quiet.plan.modeFailed" })
+    expect(await model.plan?.acceptEdits.onSelect()).toEqual({ ok: false, error: "quiet.planApproval.modeFailed" })
     expect(calls).toEqual([])
   })
 })

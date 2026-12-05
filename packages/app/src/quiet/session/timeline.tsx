@@ -5,17 +5,19 @@ import type {
   QuietApprovalModel,
   QuietBlock,
   QuietDiffLine,
-  QuietPlanModel,
-  QuietPlanOutcome,
+  QuietPlanApproval,
+  QuietPlanApprovalOutcome,
   QuietProposalModel,
   QuietTurn,
   Segment,
 } from "./model"
 import { QuietMarkdown } from "./markdown"
 import { codeSpans } from "./spans"
+import { QuietPlan } from "./plan"
 import "./session.css"
 import "./subsessions.css"
 import "./plan.css"
+import "./plan-card.css"
 
 const DIFF_MARK = { add: "+ ", del: "− ", ctx: "  " } satisfies Record<QuietDiffLine["kind"], string>
 
@@ -152,6 +154,7 @@ export function QuietBlockView(props: { block: QuietBlock }) {
           </div>
         )}
       </Match>
+      <Match when={narrow(props.block, "plan")}>{(block) => <QuietPlan model={block().model} />}</Match>
       <Match when={narrow(props.block, "waiting")}>
         {(block) => (
           <div class="q-waiting" data-quiet="replyWait">
@@ -205,7 +208,7 @@ export function QuietApproval(props: { model: QuietApprovalModel }) {
     <Show when={m().plan} fallback={<QuietApprovalCard model={m()} />}>
       {/* Keyed by the request: the card is rebuilt with every change of the conversation, but its open edits field is not
           dropped, and a new plan starts closed. */}
-      {(plan) => <For each={[plan().id]}>{() => <QuietPlan title={m().title} plan={plan()} />}</For>}
+      {(plan) => <For each={[plan().id]}>{() => <QuietPlanCard title={m().title} plan={plan()} />}</For>}
     </Show>
   )
 }
@@ -312,7 +315,7 @@ export function QuietProposal(props: { model: QuietProposalModel }) {
  * planning, which opens an optional field for what should change. An approval that could not change the mode says so on
  * the card and answers nothing.
  */
-function QuietPlan(props: { title: string; plan: QuietPlanModel }) {
+function QuietPlanCard(props: { title: string; plan: QuietPlanApproval }) {
   const [open, setOpen] = createSignal(false)
   const [feedback, setFeedback] = createSignal("")
   const [busy, setBusy] = createSignal(false)
@@ -320,7 +323,7 @@ function QuietPlan(props: { title: string; plan: QuietPlanModel }) {
 
   const disabled = () => busy() || props.plan.responding
 
-  const run = async (task: () => Promise<QuietPlanOutcome>) => {
+  const run = async (task: () => Promise<QuietPlanApprovalOutcome>) => {
     if (disabled()) return
     setBusy(true)
     setError(undefined)
@@ -335,7 +338,7 @@ function QuietPlan(props: { title: string; plan: QuietPlanModel }) {
   const send = () => void run(() => props.plan.keep.onSend(feedback()))
 
   return (
-    <article class="q-approval q-plan" data-quiet="plan" aria-busy={disabled()}>
+    <article class="q-approval q-plancard" data-quiet="planCard" aria-busy={disabled()}>
       <div class="q-approval-head">
         <span class="q-approval-title">
           <PlanIcon size={16} />
@@ -343,13 +346,13 @@ function QuietPlan(props: { title: string; plan: QuietPlanModel }) {
         </span>
       </div>
       <Show when={props.plan.text.trim()}>
-        <div class="q-plan-body" data-quiet="planBody">
+        <div class="q-plancard-body" data-quiet="planCardBody">
           <QuietMarkdown block={{ type: "markdown", id: `plan:${props.plan.id}`, text: props.plan.text, streaming: false }} />
         </div>
       </Show>
       <Show when={open()}>
         <textarea
-          class="q-plan-feedback"
+          class="q-plancard-feedback"
           data-quiet="planFeedback"
           rows={3}
           aria-label={props.plan.keep.placeholder}
@@ -367,7 +370,7 @@ function QuietPlan(props: { title: string; plan: QuietPlanModel }) {
         />
       </Show>
       <Show when={error()}>
-        <div class="q-plan-error" role="alert" data-quiet="planError">
+        <div class="q-plancard-error" role="alert" data-quiet="planCardError">
           {error()}
         </div>
       </Show>

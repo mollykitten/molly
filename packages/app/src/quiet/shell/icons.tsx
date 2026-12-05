@@ -50,6 +50,16 @@ export const CircleCheckIcon = (props: Props) =>
     </>,
   )
 
+export const CircleMinusIcon = (props: Props) =>
+  svg(
+    props,
+    1.8,
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M8.5 12h7" />
+    </>,
+  )
+
 export const CircleDotIcon = (props: Props) =>
   svg(
     props,

@@ -356,7 +356,7 @@ const CompleteAgentWorkflow = {
             metadata: { files: [labPatchFile("src/a.ts")] },
           },
         ),
-        labTool("tool_family_todo", "todowrite", "completed", { todos: [{ content: "Hidden", status: "pending" }] }),
+        labTool("tool_family_todo", "update_plan", "completed", { items: [{ content: "Hidden" }] }),
         labTool("tool_family_question", "question", "completed", questions, { metadata: { answers: [["Yes"]] } }),
         labTool("tool_family_skill", "skill", "completed", { name: "stability" }),
         labTool("tool_family_custom", "custom_mcp_tool", "completed", { target: "timeline" }),
@@ -400,7 +400,7 @@ const RecoverFromToolFailures = {
           labTool("tool_error_question_transport", "question", "error", questions, {
             error: "Question transport failed",
           }),
-          labTool("tool_error_todo", "todowrite", "error", { todos: [] }, { error: "Hidden todo failure" }),
+          labTool("tool_error_todo", "update_plan", "error", { items: [] }, { error: "Hidden todo failure" }),
         ])}
         width="860px"
       />

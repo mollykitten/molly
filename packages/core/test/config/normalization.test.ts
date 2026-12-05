@@ -599,7 +599,6 @@ describe("ConfigNormalize", () => {
         policies: [{ action: "provider.use", resource: "native", effect: "deny" }],
         experimental: {
           portable_shell_scanner: true,
-          todo: true,
           media_blob: true,
           part_rows: true,
           image_generate: { model: "openai/gpt-image-2" },
@@ -611,7 +610,6 @@ describe("ConfigNormalize", () => {
     ).toMatchObject({
       experimental: {
         portable_shell_scanner: true,
-        todo: true,
         media_blob: true,
         part_rows: true,
         image_generate: { model: { providerID: "openai", model: "gpt-image-2" } },
@@ -651,7 +649,6 @@ describe("ConfigNormalize", () => {
     const result = normalized({
       automations: false,
       experimental: {
-        todo: true,
         media_blob: false,
         artifacts: "yes",
         full_codemode: true,
@@ -660,7 +657,7 @@ describe("ConfigNormalize", () => {
       },
     })
     expect(result.encoded.automations).toBe(false)
-    expect(result.encoded.experimental).toEqual({ todo: true, media_blob: false, full_codemode: true })
+    expect(result.encoded.experimental).toEqual({ media_blob: false, full_codemode: true })
     expect(result.diagnostics.map((item) => [item.kind, item.path])).toEqual([
       ["removed", ["experimental", "automations"]],
       ["removed", ["experimental", "schedules"]],

@@ -3,7 +3,7 @@ import type { PermissionRequest } from "@opencode/client/promise"
 import type { PermissionMode } from "@/composer/permission-mode"
 import { approvalRequest } from "@/session/requests/approval-request"
 import type { QuietApprovalModel } from "../session/model"
-import { answerPlan } from "./plan"
+import { answerPlan } from "./plan-approval"
 
 const decodeToolInput = Schema.decodeUnknownOption(Schema.Record(Schema.String, Schema.Unknown))
 
@@ -114,24 +114,24 @@ export function quietApproval(input: {
       answerPlan({
         answer: choice,
         feedback,
-        failed: t("quiet.plan.modeFailed"),
+        failed: t("quiet.planApproval.modeFailed"),
         setMode: input.setMode ?? (async () => undefined),
         reply: input.decide,
       })
 
     return {
-      title: t("quiet.plan.title"),
-      primary: { label: t("quiet.plan.approveAcceptEdits") },
+      title: t("quiet.planApproval.title"),
+      primary: { label: t("quiet.planApproval.approveAcceptEdits") },
       plan: {
         id: request.id,
         text: card.plan,
         responding: input.responding ?? false,
-        acceptEdits: { label: t("quiet.plan.approveAcceptEdits"), onSelect: () => answer("acceptEdits") },
-        manual: { label: t("quiet.plan.approveManual"), onSelect: () => answer("manual") },
+        acceptEdits: { label: t("quiet.planApproval.approveAcceptEdits"), onSelect: () => answer("acceptEdits") },
+        manual: { label: t("quiet.planApproval.approveManual"), onSelect: () => answer("manual") },
         keep: {
-          label: t("quiet.plan.keep"),
-          placeholder: t("quiet.plan.keep.placeholder"),
-          send: t("quiet.plan.keep.send"),
+          label: t("quiet.planApproval.keep"),
+          placeholder: t("quiet.planApproval.keep.placeholder"),
+          send: t("quiet.planApproval.keep.send"),
           onSend: (feedback) => answer("keep", feedback),
         },
       },

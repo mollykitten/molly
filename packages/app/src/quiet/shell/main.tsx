@@ -14,6 +14,7 @@ import { createQuietBoard } from "../adapter/board"
 import { createBoardStore } from "../adapter/board-store"
 import { createQuietNav } from "../adapter/nav"
 import { QuietBoard } from "../board/board"
+import { QuietOnboardingHost } from "../onboarding/host"
 import { QuietDataContext } from "./data"
 import { createQuietLayout, QuietLayoutContext } from "./layout"
 import type { QuietNav, QuietScreen, QuietTopbarModel } from "./model"
@@ -150,6 +151,8 @@ export function QuietMain(props: { children: JSX.Element }) {
             </PluginServerCover>
           </div>
         </QuietShell>
+        {/* The first-run setup, over the whole window; it shows only when the server says it was not done. */}
+        <QuietOnboardingHost />
       </QuietDataContext.Provider>
     </QuietLayoutContext.Provider>
   )

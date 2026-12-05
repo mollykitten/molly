@@ -27,6 +27,12 @@ const reload = async (theme, scheme) => {
   await page.goto(process.env.APP_URL ?? "http://localhost:5173/index.html")
   await page.waitForTimeout(6000)
 
+  // A fresh MOLLY_HOME opens the first-run setup over the app; this check is about the shell under it.
+  if (await page.locator('[data-quiet="onboarding"]').count()) {
+    await page.locator('[data-quiet="onboardingSkipAll"]').click()
+    await page.waitForTimeout(800)
+  }
+
   // The window restores its last route; start from a screen with the new-session button.
   if (!(await page.getByRole("button", { name: "New session" }).count())) {
     await page.keyboard.press("Escape")

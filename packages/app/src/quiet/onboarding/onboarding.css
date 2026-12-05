@@ -1,0 +1,633 @@
+/* The first-run setup. One column over the whole window, plain text and hairlines in the tokens of the shell: no card, no
+ * shadow, no gradient. The root is a second `.q-root`, so the tokens, the buttons of Settings and the panels it embeds (the
+ * providers list, the Claude Code import) all read it as they read the shell. Below the dialogs (z-index 50): the folder
+ * picker opens above it. */
+
+.q-root.qob {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  width: auto;
+  flex: none;
+  font-size: 14px;
+  line-height: 1.55;
+  animation: qob-fade 200ms ease-out both;
+  transition: opacity 180ms ease-out;
+}
+
+.q-root.qob[data-closing] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* the strip the window is moved by; macOS draws its traffic lights in the left corner of it */
+.q-root .qob-drag {
+  flex: none;
+  height: 40px;
+}
+
+.q-root .qob-frame {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 760px;
+  margin-inline: auto;
+  padding-inline: 24px;
+}
+
+/* progress: "Step 2 of 6" over six segments; the ones been to can be gone back to */
+
+.q-root .qob-head {
+  position: relative;
+  flex: none;
+  padding: 4px 0 14px;
+}
+
+/* the way out sits on the line of "Step n of 6", at the end of it */
+.q-root .qob-head > .qob-text {
+  position: absolute;
+  inset: -4px -8px auto auto;
+}
+
+.q-root .qob-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.q-root .qob-progress-text {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.q-root .qob-dots {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.q-root .qob-dots li {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.q-root .qob-dot {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.q-root .qob-dot::after {
+  content: "";
+  position: absolute;
+  inset: 8px 0;
+  border-radius: 2px;
+  background: var(--line);
+  transition: background-color 180ms ease-out;
+}
+
+.q-root .qob-dot[data-state="visited"]::after {
+  background: color-mix(in srgb, var(--q-accent, var(--ok)) 42%, var(--line));
+}
+
+.q-root .qob-dot[data-state="current"]::after {
+  background: var(--q-accent, var(--ok));
+}
+
+.q-root .qob-dot[data-state="ahead"] {
+  cursor: default;
+}
+
+.q-root .qob-dot[data-state="visited"]:hover::after {
+  background: color-mix(in srgb, var(--q-accent, var(--ok)) 70%, var(--line));
+}
+
+/* the step */
+
+.q-root .qob-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  padding-block: 18px 28px;
+}
+
+.q-root .qob-step {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  animation: qob-step-in 200ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+.q-root .qob-title {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.q-root .qob-title h2 {
+  margin: 0;
+  font-weight: 600;
+  font-size: 26px;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  outline: none;
+}
+
+.q-root .qob-title p {
+  margin: 0;
+  max-width: 560px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.q-root .qob-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.q-root .qob-section h3 {
+  margin: 0;
+  font-weight: 600;
+  font-size: 15px;
+  letter-spacing: -0.01em;
+}
+
+.q-root .qob-hint,
+.q-root .qob-note,
+.q-root .qob-empty {
+  margin: 0;
+  max-width: 600px;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+.q-root .qob-note {
+  font-size: 13px;
+}
+
+.q-root .qob-problem {
+  margin: 0;
+  max-width: 600px;
+  color: var(--warn);
+  font-size: 13px;
+}
+
+/* welcome: Molly in the middle of the window */
+
+.q-root .qob-step[data-step="welcome"] {
+  align-items: center;
+  gap: 12px;
+  margin-block: auto;
+  text-align: center;
+}
+
+.q-root .qob-step[data-step="welcome"] .qob-title {
+  align-items: center;
+  margin-top: 16px;
+}
+
+.q-root .qob-step[data-step="welcome"] .qob-title h2 {
+  font-size: 40px;
+  letter-spacing: -0.03em;
+}
+
+.q-root .qob-by {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.q-root .qob-welcome-body {
+  margin: 14px 0 0;
+  max-width: 460px;
+  color: var(--text-3);
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+/* models */
+
+.q-root .qob-command {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  box-sizing: border-box;
+  max-width: 420px;
+  min-height: 44px;
+  padding: 0 8px 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--soft);
+}
+
+.q-root .qob-command code {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 13px;
+  color: var(--text);
+  user-select: all;
+}
+
+.q-root .qob-check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding-top: 4px;
+}
+
+.q-root .qob-status {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.q-root .qob-status[data-state="ok"] {
+  color: var(--ok);
+}
+
+/* the providers list of Settings, without its own title and page padding */
+
+.q-root.qob .qs-page[data-page="providers"] {
+  max-width: none;
+  padding: 0;
+  gap: 24px;
+}
+
+.q-root.qob .qs-page[data-page="providers"] > .qs-intro {
+  display: none;
+}
+
+/* folders */
+
+.q-root .qob-folders {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.q-root .qob-folders li {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.q-root .qob-folder-name {
+  font-size: 14px;
+}
+
+.q-root .qob-folder-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.q-root .qob-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding-top: 4px;
+}
+
+/* permissions: a radio list, the chosen mode on the selection tone */
+
+.q-root .qob-modes {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 640px;
+}
+
+.q-root .qob-mode > button {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 11px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease-out,
+    transform 140ms ease-out;
+}
+
+.q-root .qob-mode > button:hover {
+  background: var(--soft);
+}
+
+.q-root .qob-mode > button[aria-checked="true"] {
+  background: var(--sel);
+}
+
+.q-root .qob-mode > button:active {
+  transform: scale(0.99);
+}
+
+.q-root .qob-radio {
+  flex: none;
+  position: relative;
+  width: 16px;
+  height: 16px;
+  margin-top: 3px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--dash);
+  border-radius: 50%;
+  transition: border-color 140ms ease-out;
+}
+
+.q-root .qob-radio::after {
+  content: "";
+  position: absolute;
+  inset: 2.5px;
+  border-radius: 50%;
+  background: var(--q-accent, var(--ok));
+  opacity: 0;
+  transform: scale(0.6);
+  transition:
+    opacity 140ms ease-out,
+    transform 140ms ease-out;
+}
+
+.q-root .qob-mode > button[aria-checked="true"] .qob-radio {
+  border-color: var(--q-accent, var(--ok));
+}
+
+.q-root .qob-mode > button[aria-checked="true"] .qob-radio::after {
+  opacity: 1;
+  transform: none;
+}
+
+.q-root .qob-mode-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.q-root .qob-mode-name {
+  font-size: 14.5px;
+  font-weight: 500;
+}
+
+.q-root .qob-mode-hint {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.q-root .qob-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 4px 12px 8px 42px;
+  padding-left: 12px;
+  border-left: 2px solid var(--warn);
+  animation: qob-step-in 180ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+.q-root .qob-confirm p {
+  margin: 0;
+  max-width: 520px;
+  color: var(--warn);
+  font-size: 13px;
+}
+
+/* theme */
+
+.q-root .qob-segment {
+  align-self: flex-start;
+}
+
+.q-root .qob-segment button {
+  min-width: 76px;
+}
+
+.q-root .qob-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-sizing: border-box;
+  max-width: 460px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+}
+
+.q-root .qob-preview-line {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.q-root .qob-preview-line span {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.q-root .qob-preview-line p {
+  margin: 0;
+  font-size: 14px;
+}
+
+.q-root .qob-preview-line[data-who="molly"] span {
+  color: var(--q-accent, var(--ok));
+}
+
+/* the import panel inside the step: the column is the step's */
+
+.q-root.qob .qs-page[data-page="claude-import"][data-embedded] {
+  width: 100%;
+}
+
+/* buttons */
+
+.q-root .qob-button {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  transition: transform 140ms ease-out;
+}
+
+.q-root .qob-button[data-kind="primary"] {
+  border: 0;
+  font-weight: 500;
+  background: var(--q-accent, var(--ok));
+  color: var(--on-acc);
+}
+
+.q-root .qob-button[data-kind="warn"] {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
+.q-root .qob-button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.q-root .qob-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.q-root .qob-text {
+  min-height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 13.5px;
+  cursor: pointer;
+  transition: color 140ms ease-out;
+}
+
+.q-root .qob-text:hover {
+  color: var(--text);
+}
+
+.q-root .qob-command .qob-text {
+  color: var(--link);
+}
+
+.q-root .qob-command .qob-text:hover {
+  color: var(--link-h);
+}
+
+.q-root.qob :is(button, a):focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+}
+
+/* the foot: back on the left, skip and next on the right */
+
+.q-root .qob-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 0 22px;
+  border-top: 1px solid var(--line-2);
+}
+
+.q-root .qob-foot-side {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* motion: a step arrives (6px up, 200ms, ease-out); the setup itself fades in once */
+
+@keyframes qob-step-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@keyframes qob-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* reduced motion keeps the fade and drops the movement and the easing of the controls */
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) .q-root .qob-step,
+  :root:not([data-motion="full"]) .q-root .qob-confirm {
+    animation: qob-fade 150ms ease-out both;
+  }
+
+  :root:not([data-motion="full"]) .q-root :is(.qob-button, .qob-mode > button, .qob-radio, .qob-dot) {
+    transition: none;
+    transform: none;
+  }
+
+  :root:not([data-motion="full"]) .q-root .qob-radio::after,
+  :root:not([data-motion="full"]) .q-root .qob-dot::after {
+    transition: none;
+    transform: none;
+  }
+}
+
+:root[data-motion="reduce"] .q-root .qob-step,
+:root[data-motion="reduce"] .q-root .qob-confirm {
+  animation: qob-fade 150ms ease-out both;
+}
+
+:root[data-motion="reduce"] .q-root :is(.qob-button, .qob-mode > button, .qob-radio, .qob-dot),
+:root[data-motion="reduce"] .q-root .qob-radio::after,
+:root[data-motion="reduce"] .q-root .qob-dot::after {
+  transition: none;
+  transform: none;
+}
+
+/* The card an existing person gets once (see hint.tsx): a corner of the window, plain text on the shell's surface. */
+.q-root.qob-hint {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 30;
+  width: 340px;
+  height: auto;
+  flex: none;
+  gap: 8px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  animation: qob-fade 200ms ease-out both;
+}
+
+.q-root .qob-hint-title {
+  font-weight: 600;
+}
+
+.q-root .qob-hint-body {
+  color: var(--muted);
+}
+
+.q-root .qob-hint-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}

@@ -323,7 +323,7 @@ async function askPlan(page: Page, options: { failSet?: boolean } = {}) {
   await page.goto(sessionHref(sessionID))
   await expectSessionTitle(page, "Permission modes")
 
-  const card = page.locator('[data-quiet="plan"]')
+  const card = page.locator('[data-quiet="planCard"]')
 
   await expect(card).toBeVisible()
 
@@ -334,9 +334,9 @@ test("a plan is a card with the plan as markdown and three answers, and none of 
   const { card, fake, log } = await askPlan(page)
 
   await expect(card.locator(".q-approval-title")).toHaveText("Plan")
-  await expect(card.locator('[data-quiet="planBody"] h1')).toHaveText("Refactor the parser")
-  await expect(card.locator('[data-quiet="planBody"] strong')).toHaveText("lexer")
-  await expect(card.locator('[data-quiet="planBody"] li')).toHaveText(["move the tokens", "add tests"])
+  await expect(card.locator('[data-quiet="planCardBody"] h1')).toHaveText("Refactor the parser")
+  await expect(card.locator('[data-quiet="planCardBody"] strong')).toHaveText("lexer")
+  await expect(card.locator('[data-quiet="planCardBody"] li')).toHaveText(["move the tokens", "add tests"])
   await expect(card.getByRole("button")).toHaveText(["Approve and accept edits", "Approve (manual)", "Keep planning"])
   await expect(card.getByRole("button", { name: /Always/ })).toHaveCount(0)
   await expect(page.locator('[data-quiet="approval"]')).toHaveCount(0)

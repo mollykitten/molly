@@ -51,3 +51,28 @@ export function mcp(env: Record<string, string | undefined> = process.env): stri
 export function extensions(env: Record<string, string | undefined> = process.env): string {
   return path.join(dir(env), "extensions")
 }
+
+/** The user's global instructions (`AGENTS.md`), loaded for every session. Agents may never write here (it is inside `$MOLLY_HOME`). */
+export function instructions(env: Record<string, string | undefined> = process.env): string {
+  return path.join(dir(env), "AGENTS.md")
+}
+
+/** The user's own agents, one markdown file each, for example the ones imported from Claude Code. */
+export function agents(env: Record<string, string | undefined> = process.env): string {
+  return path.join(dir(env), "agents")
+}
+
+/** The user's own skills, one folder each with a `SKILL.md`. */
+export function skills(env: Record<string, string | undefined> = process.env): string {
+  return path.join(dir(env), "skills")
+}
+
+/** What was imported from other tools and when (`claude.json`), so an import can be repeated and the difference seen. */
+export function imports(env: Record<string, string | undefined> = process.env): string {
+  return path.join(dir(env), "imports")
+}
+
+/** Whether the first-run setup was done (`onboarding.json`). */
+export function onboarding(env: Record<string, string | undefined> = process.env): string {
+  return path.join(dir(env), "onboarding.json")
+}

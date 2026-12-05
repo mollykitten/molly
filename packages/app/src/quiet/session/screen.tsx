@@ -7,6 +7,7 @@ import { PluginSlot } from "@/runtime/plugin/render"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useData, useServer } from "@/runtime/server/current"
 import { useServerSDK } from "@/runtime/server/client"
+import { createSessionInbox } from "@/shell/titlebar/inbox-model"
 import { MollyEnvironments } from "@opencode/schema/molly-environments"
 import { Sandbox } from "@opencode/plugin-molly-sandbox/rpc"
 import { announcePermissionMode } from "@opencode/gui-plugins/inspector/permission-event"
@@ -15,13 +16,18 @@ import { sessionPlace } from "@/new-session/workspace/plan"
 import { useTabs } from "@/shell/tabs/tabs"
 import type { SessionModel } from "@/session/model"
 import { quietApproval } from "../adapter/approval"
+import { planModel, sessionPlan } from "../adapter/plan"
 import { createSubsessionProposals } from "../adapter/proposals"
 import { quietProposal } from "../adapter/proposals-map"
+import { statusOf } from "../adapter/subsessions"
 import { buildQuietTurns, type QuietTurnKey } from "../adapter/turns"
 import { useQuietLayout, useQuietScreen, useQuietTopbar } from "../shell/layout"
 import { QuietSessionBody } from "./body"
 import "./real.css"
 import type { QuietBlock } from "./model"
+
+/** Where the plan keeps its open state among the groups the reader has opened (a group is keyed by its first tool call). */
+const PLAN_KEY = "plan"
 
 type Requests = {
   permissionRequest: () => Parameters<typeof quietApproval>[0]["request"] | undefined
@@ -131,7 +137,7 @@ export function QuietSessionPanel(props: {
         .rpc(MollyEnvironments.Definition)
         .folders({ sessionID: key.id }, { location: { directory: key.directory } })
         .then((result) => result.folders)
-        .catch(() => [] as readonly string[]),
+        .catch((): readonly string[] => []),
   )
 
   // The plan card's approvals put the session in a mode through the sandbox plugin's RPC, as the picker does, and announce it
@@ -147,12 +153,48 @@ export function QuietSessionPanel(props: {
 
     announcePermissionMode(sessionID, result.permissionMode)
   }
+  // The plan sits under the last message, first among the blocks that wait there: what the agent is doing comes before
+  // what it asks of the user. A step that a sub-session does shows that session's live state.
+  const inbox = createSessionInbox()
+
+  const plan = createMemo(() =>
+    planModel({
+      plan: sessionPlan({
+        messages: session.history.messages(),
+        session: session.data.info(),
+        boundary: session.data.revertMessageID(),
+      }),
+      open: !!state.open[PLAN_KEY],
+      onToggle: () => setState("open", PLAN_KEY, (open) => !open),
+      // A sub-session's state reads as it does in the sidebar.
+      t: (key, params) =>
+        language.t(
+          // SAFETY: both prefixes are literal dictionary keys (`quiet.plan.*`, `quiet.subsessions.status.*`).
+          (key.startsWith("child.")
+            ? `quiet.subsessions.status.${key.slice("child.".length)}`
+            : `quiet.plan.${key}`) as Parameters<typeof language.t>[0],
+          params,
+        ),
+      childStatus: (sessionID) => {
+        const entry = inbox.entries().find((item) => item.session.id === sessionID)
+
+        return entry ? statusOf(entry.status) : undefined
+      },
+    }),
+  )
+
+  const planBlocks = createMemo<readonly QuietBlock[]>(() => {
+    const model = plan()
+
+    return model ? [{ type: "plan", model }] : []
+  })
 
   const tail = createMemo<readonly QuietBlock[]>(() => {
     const request = props.requests.permissionRequest()
 
     if (request) {
       return [
+        ...planBlocks(),
         ...proposalBlocks(),
         {
           type: "approval",
@@ -170,9 +212,9 @@ export function QuietSessionPanel(props: {
     const last = session.history.messages().at(-1)
 
     if (!session.data.working() && last?.type === "assistant")
-      return [...proposalBlocks(), { type: "waiting", label: language.t("quiet.reply.waiting") }]
+      return [...planBlocks(), ...proposalBlocks(), { type: "waiting", label: language.t("quiet.reply.waiting") }]
 
-    return proposalBlocks()
+    return [...planBlocks(), ...proposalBlocks()]
   })
 
   // A note names a session of this server, written by the plugin (only it sets the note's source), and the session page

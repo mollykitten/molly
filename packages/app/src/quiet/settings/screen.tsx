@@ -1,4 +1,4 @@
-import { Match, onCleanup, onMount, Show, Switch } from "solid-js"
+import { createEffect, Match, on, onCleanup, onMount, Show, Switch } from "solid-js"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { useLanguage } from "@/runtime/i18n/language"
 import { PluginSettingsSections } from "@/runtime/plugin/settings-page-view"
@@ -13,6 +13,8 @@ import { AboutPage } from "./about-page"
 import { ModelsPage } from "./models-page"
 import { ExtensionsPage } from "./extensions-page"
 import { EnvironmentsPage } from "../environments/environments-page"
+import { ClaudeImportPage } from "../claude-import/claude-import-page"
+import { closeClaudeImport, isClaudeImportOpen } from "../claude-import/open"
 import { ProvidersPage } from "./providers-page"
 import { ShortcutsPage } from "./shortcuts-page"
 import { quietSettingsNav, quietSettingsPage } from "./pages"
@@ -60,6 +62,10 @@ export function QuietSettingsScreen() {
     onCleanup(() => document.removeEventListener("keydown", leave))
   })
 
+  // The import screen takes the place of the page it was opened from; going to another page, or out of Settings, ends it.
+  createEffect(on(page, closeClaudeImport, { defer: true }))
+  onCleanup(closeClaudeImport)
+
   useQuietScreen(() => "settings")
   useQuietSettings(page, () => quietSettingsNav(page(), (key) => language.t(`quiet.settings.nav.${key}`)))
   useQuietTopbar(() => ({
@@ -69,37 +75,39 @@ export function QuietSettingsScreen() {
   }))
 
   return (
-    <Switch>
-      <Match when={page() === "appearance"}>
-        <PluginSettingsSections page="appearance" />
-        <QuietInterfaceSection />
-        <QuietNotificationsSection />
-      </Match>
-      <Match when={page() === "models"}>
-        <ModelsPage />
-      </Match>
-      <Match when={page() === "environments"}>
-        <EnvironmentsPage />
-      </Match>
-      <Match when={page() === "providers"}>
-        <ProvidersPage />
-      </Match>
-      <Match when={page() === "extensions"}>
-        <ExtensionsPage />
-      </Match>
-      <Match when={page() === "shortcuts"}>
-        <ShortcutsPage />
-      </Match>
-      <Match when={page() === "about"}>
-        <AboutPage />
-      </Match>
-      <Match when={page() === "safety"}>
-        <SafetyPage />
-      </Match>
-      <Match when={page() === "bench"}>
-        <BenchPage />
-      </Match>
-    </Switch>
+    <Show when={!isClaudeImportOpen()} fallback={<ClaudeImportPage />}>
+      <Switch>
+        <Match when={page() === "appearance"}>
+          <PluginSettingsSections page="appearance" />
+          <QuietInterfaceSection />
+          <QuietNotificationsSection />
+        </Match>
+        <Match when={page() === "models"}>
+          <ModelsPage />
+        </Match>
+        <Match when={page() === "environments"}>
+          <EnvironmentsPage />
+        </Match>
+        <Match when={page() === "providers"}>
+          <ProvidersPage />
+        </Match>
+        <Match when={page() === "extensions"}>
+          <ExtensionsPage />
+        </Match>
+        <Match when={page() === "shortcuts"}>
+          <ShortcutsPage />
+        </Match>
+        <Match when={page() === "about"}>
+          <AboutPage />
+        </Match>
+        <Match when={page() === "safety"}>
+          <SafetyPage />
+        </Match>
+        <Match when={page() === "bench"}>
+          <BenchPage />
+        </Match>
+      </Switch>
+    </Show>
   )
 }
 
