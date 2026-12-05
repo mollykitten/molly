@@ -45,7 +45,7 @@ Update this file when a PR lands or a priority changes. A session that picks up 
 
 ### Security and privacy
 
-- Permission modes as in Claude Code: Manual, Accept edits, Auto (a reviewer model), Bypass permissions, picked per session in the composer, default in Settings → Safety (PR pending: draft in `mollykitten/molly`, base `molly-base`). The sandbox and the hard boundaries hold in every mode. See `sandbox.md`.
+- Permission modes as in Claude Code: Manual, Accept edits, Auto (a reviewer model), Bypass permissions, picked per session in the composer, default in Settings → Safety (#47, draft until merged). The sandbox and the hard boundaries hold in every mode. See `sandbox.md`.
 - Privacy defaults: no upstream ids, no trace headers, `User-Agent: molly/<version>` (#30, #34).
 - Agent processes cannot reach Molly's server API: launch secret, sandbox port deny, Code Mode route allowlist (#40). See `security-boundary.md`.
 
