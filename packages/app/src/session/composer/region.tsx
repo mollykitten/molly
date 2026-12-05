@@ -43,6 +43,7 @@ import { SessionFreeLimitPanel, useFreeLimit } from "./free-limit-panel"
 import { reuseActivityItems, SessionActivityChips, type SessionActivityItem } from "./activity-chips"
 import { SessionComposerLane, useComposerLaneAlignment } from "./composer-lane"
 import { SessionTodoPill } from "./todo-pill"
+import { useQuietLayout } from "@/quiet/shell/layout"
 import { sessionTodos, todoFinished } from "./todos"
 import { useOpenSessionRoute } from "../session-identity-header"
 import { resolveSessionComposerSelection } from "./selection"
@@ -493,19 +494,13 @@ export function ActiveSessionComposerRegion(props: {
   )
 
   const alignment = useComposerLaneAlignment()
-  // Matches the server: the highest-priority document that sets `experimental` decides. Migrated V1 sessions keep their
-  // old `todowrite` calls, so without this check their last plan would come back.
-
-  const todoEnabled = () =>
-    data.location.config
-      .list({ directory: location().directory })
-      ?.flatMap((entry) => (entry.type === "document" && entry.info.experimental ? [entry.info.experimental] : []))
-      .at(-1)?.todo === true
+  // molly: the Quiet shell pins the plan under the last message, so the dock beside the composer stays out of its way.
+  const quiet = useQuietLayout()
 
   // Like the old dock: the plan shows while the turn runs and still has work left, so stale todos never linger. The
   // transcript is read only then, so its changes cost nothing while no plan can show.
   const todos = createMemo(() =>
-    todoEnabled() && props.session.data.working()
+    !quiet && props.session.data.working()
       ? sessionTodos(props.session.history.messages(), props.session.data.revertMessageID())
       : [],
   )

@@ -23,6 +23,15 @@ export type QuietChildRow = {
   pr?: { number: number; url: string }
   /** The worktree it runs in; absent in the project's own checkout. */
   place?: string
+  progress?: QuietPlanProgress
+}
+
+/** Steps done of the steps in a session's plan, while the plan has any left. */
+export type QuietPlanProgress = {
+  done: number
+  total: number
+  /** The session is working or waits for the user. Otherwise the plan was left open (an interrupted turn) and shows muted. */
+  live: boolean
 }
 
 export type QuietSessionRow = {
@@ -31,6 +40,7 @@ export type QuietSessionRow = {
   mark: QuietMark
   /** `place` is the worktree a session runs in; absent in the project's own checkout. */
   place?: string
+  progress?: QuietPlanProgress
   /** The sub-sessions it started; a row without any is drawn as it always was. */
   children?: readonly QuietChildRow[]
   collapsed?: boolean

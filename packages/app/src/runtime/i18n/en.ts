@@ -1235,6 +1235,15 @@ export const dict = {
   "quiet.inbox.dismissAll": "Dismiss all",
   "quiet.inbox.badge.new": "New",
   "quiet.inbox.badge.waiting": "Waiting for you",
+  // The plan of a session, pinned under its last message.
+  "quiet.plan.title": "Plan",
+  "quiet.plan.count": "{{done}} of {{total}}",
+  "quiet.plan.status.pending": "To do",
+  "quiet.plan.status.in_progress": "In progress",
+  "quiet.plan.status.completed": "Done",
+  "quiet.plan.status.skipped": "Skipped",
+  "quiet.plan.progress": "{{done}} of {{total}} steps done",
+  "quiet.plan.progress.left": "{{done}} of {{total}} steps done; the plan was left open",
   // Sub-sessions: sessions a session started, nested under it.
   "quiet.subsessions.list": "Sub-sessions of {{title}}",
   "quiet.subsessions.collapse": "Hide sub-sessions",

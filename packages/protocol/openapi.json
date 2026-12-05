@@ -20152,9 +20152,6 @@
               "all_flags": {
                 "type": "boolean"
               },
-              "todo": {
-                "type": "boolean"
-              },
               "media_blob": {
                 "type": "boolean"
               },

@@ -72,6 +72,9 @@ function basename(path: string) {
 
 // --- tool state -----------------------------------------------------------------------------------------------------
 
+/** The agent's plan tool: the plan block draws it, the transcript does not. */
+export const PLAN_TOOL = "update_plan"
+
 function toolInput(tool: Tool): Rec {
   const state = tool.state
 
@@ -447,10 +450,14 @@ function assistantBlocks(
       while (index < content.length) {
         const next = content[index]
 
-        if (next.type === "tool") tools.push(next)
-        else if (next.type !== "reasoning") break
+        // The plan has its own place under the last message, so its calls are not actions of the turn.
+        if (next.type === "tool") {
+          if (next.name !== PLAN_TOOL) tools.push(next)
+        } else if (next.type !== "reasoning") break
         index++
       }
+
+      if (tools.length === 0) continue
 
       // The text right before the run, skipping reasoning, names what the actions were for.
       const before = content.slice(0, content.indexOf(tools[0])).findLast((item) => item.type !== "reasoning")

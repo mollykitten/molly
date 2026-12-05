@@ -135,7 +135,7 @@ const LOCAL = new Set([
   "edit",
   "write",
   "patch",
-  "todowrite",
+  "update_plan",
   "question",
   "skill",
   "cd",
