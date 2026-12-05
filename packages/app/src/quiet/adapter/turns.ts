@@ -4,6 +4,7 @@ import { Option, Schema } from "effect"
 import type { SessionMessageAssistantTool, SessionMessageInfo, SessionMessageShell } from "@opencode/client/promise"
 import { readPromptPresentation } from "@/composer/comment-note"
 import type { QuietActionRow, QuietBlock, QuietDiffLine, QuietTurn, Segment } from "../session/model"
+import { HIDDEN_TOOLS } from "../git/view"
 
 export type QuietTurnKey =
   | "quiet.actions.count"
@@ -26,6 +27,8 @@ export type QuietTurnsInput = {
    * are not part of the conversation.
    */
   sessions?: { label: string; openLabel: string; open: (sessionID: string) => (() => void) | undefined }
+  /** What a message that was a reply button of the next-step box says under its text. Without it such a message is plain. */
+  buttonMark?: string
   t: (key: QuietTurnKey, params?: Record<string, string | number>) => string
 }
 
@@ -450,9 +453,10 @@ function assistantBlocks(
       while (index < content.length) {
         const next = content[index]
 
-        // The plan has its own place under the last message, so its calls are not actions of the turn.
+        // A tool that is shown some other way is no row of the actions group: the plan has its own place under the last message,
+        // and `wrap_up` is the next-step box.
         if (next.type === "tool") {
-          if (next.name !== PLAN_TOOL) tools.push(next)
+          if (next.name !== PLAN_TOOL && !HIDDEN_TOOLS.has(next.name)) tools.push(next)
         } else if (next.type !== "reasoning") break
         index++
       }
@@ -495,6 +499,13 @@ export function userText(message: { readonly text: string; readonly metadata?: u
   return [presentation.displayText.trim(), ...lines].filter(Boolean).join("\n")
 }
 
+/** What a reply button of the next-step box stamps on the message it sends (`quiet/git/state.ts`). */
+export const REPLY_SOURCE = "molly.git.reply"
+
+export function isButtonReply(metadata: Open): boolean {
+  return rec(metadata)?.source === REPLY_SOURCE
+}
+
 /** What the sub-sessions plugin stamps on the notes it writes into a session (`SOURCE` in plugin-team/src/sessions/safety.ts). */
 const SESSION_NOTE_SOURCE = "molly.session"
 
@@ -524,7 +535,13 @@ export function buildQuietTurns(input: QuietTurnsInput): QuietTurn[] {
 
   for (const message of input.messages) {
     if (message.type === "user") {
-      if (message.text.trim()) turns.push({ type: "user", id: message.id, text: userText(message) })
+      if (message.text.trim()) {
+        const turn: Extract<QuietTurn, { type: "user" }> = { type: "user", id: message.id, text: userText(message) }
+
+        // A reply button of the next-step box is sent as the person's message; the bubble says it was a button.
+        if (input.buttonMark && isButtonReply(message.metadata)) turn.via = input.buttonMark
+        turns.push(turn)
+      }
     } else if (message.type === "assistant") {
       const blocks = assistantBlocks(message, input, message === writing)
 

@@ -31,6 +31,7 @@ import type { ServerScope } from "@/runtime/server/scope"
 import { createPermissionAutoApprover } from "@/session/requests/auto-approve"
 import { createSessionMessageHandoffs } from "@/session/handoff"
 import { createServerNotificationState } from "@/shell/notifications/notification"
+import { createServerGitState } from "@/quiet/git/state"
 import { createNotificationCoordinator } from "@/shell/notifications/coordinator"
 import { useCurrentRoute } from "@/shell/state/layout"
 import { createSessionPreferences } from "@/shell/state/session-preferences"
@@ -277,6 +278,23 @@ function createServerController(
     preferencesLoaded: sessionPreferences.ready.promise,
   })
 
+  // The pull requests of this server's sessions: the header chip, the sidebar mark and the next-step box read it, and it is
+  // the one place that asks `gh` for news, at a rhythm that rests while the window is hidden.
+  const git = createServerGitState({
+    api: sdk.api,
+    data,
+    current: () => {
+      const route = currentRoute()
+
+      return route.type === "session" && route.server === connKey ? route.sessionId : undefined
+    },
+    news: (kind, sessionID, detail) => {
+      if (kind === "ci-failed") notification.git.announce("ci-failed", sessionID, detail)
+      else if (kind === "conflict") notification.git.announce("conflict", sessionID, detail)
+      else if (kind === "comments") notification.git.announce("review-comments", sessionID, detail)
+    },
+  })
+
   // Owned by the server, so a first prompt's handoff outlives the draft that sent it.
   const handoff = createSessionMessageHandoffs({ sdk, data })
 
@@ -384,6 +402,7 @@ function createServerController(
       },
     },
     notification,
+    git,
     autoApprove,
     handoff,
   }

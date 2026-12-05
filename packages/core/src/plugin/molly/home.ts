@@ -22,6 +22,11 @@ export function environments(env: Record<string, string | undefined> = process.e
   return path.join(dir(env), "environments.json")
 }
 
+/** Which pull request each session is tied to (one file, written only by the git plugin). Agents may never write here. */
+export function git(env: Record<string, string | undefined> = process.env): string {
+  return path.join(dir(env), "git", "prs.json")
+}
+
 /** The routing rules, spend ledger and caps live here. */
 export function routing(env: Record<string, string | undefined> = process.env): string {
   return path.join(dir(env), "routing")

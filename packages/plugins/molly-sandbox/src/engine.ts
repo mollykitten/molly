@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { existsSync, readFileSync, statSync } from "node:fs"
 import os from "node:os"
@@ -232,6 +233,17 @@ export function createEngine(deps: Deps) {
   const extraRoots = (sessionID: string | undefined) =>
     sessionID === undefined ? [] : readSessionFolders({ sessionID, env, home }).folders
 
+  /** The branch checked out in `dir`, or undefined (no repository, a detached HEAD, git not answering in time). */
+  function gitBranch(dir: string | undefined): string | undefined {
+    if (!dir) return undefined
+
+    try {
+      return execFileSync("git", ["-C", dir, "symbolic-ref", "--short", "-q", "HEAD"], { encoding: "utf8", timeout: 2000, stdio: ["ignore", "pipe", "ignore"] }).trim() || undefined
+    } catch {
+      return undefined
+    }
+  }
+
   function ruleEnv(config: Config, resolved: Resolved, cwd: string, extras: string[]): RuleEnv {
     const all = [root, ...extras]
     return {
@@ -245,6 +257,7 @@ export function createEngine(deps: Deps) {
       projectConfig: projectConfig(all),
       prodHosts: config.classifier.prodHosts,
       prodEffect: config.classifier.prodEffect,
+      currentBranch: gitBranch,
     }
   }
 

@@ -520,6 +520,7 @@ describe("LocationServiceMap", () => {
             "update_plan",
             "webfetch",
             "websearch",
+            "wrap_up",
             "write",
           ])
           const allowedState = yield* update(allowed.path, allowedID)
@@ -541,6 +542,7 @@ describe("LocationServiceMap", () => {
             "update_plan",
             "webfetch",
             "websearch",
+            "wrap_up",
             "write",
           ])
         }),

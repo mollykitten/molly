@@ -4,6 +4,7 @@ import { ChatIcon, CircleDotIcon, ChevronDownIcon, ChevronRightIcon, MeterIcon, 
 import type { QuietApprovalModel, QuietBlock, QuietDiffLine, QuietProposalModel, QuietTurn, Segment } from "./model"
 import { QuietMarkdown } from "./markdown"
 import { QuietPlan } from "./plan"
+import { QuietWrapUp } from "../git/wrapup"
 import "./session.css"
 import "./subsessions.css"
 
@@ -42,6 +43,13 @@ export function QuietTimeline(props: { turns: readonly QuietTurn[] }) {
             {(user) => (
               <div class="q-bubble" data-quiet="userBubble">
                 {user().text}
+                <Show when={user().via}>
+                  {(via) => (
+                    <span class="q-bubble-via" data-quiet="userBubbleVia">
+                      {via()}
+                    </span>
+                  )}
+                </Show>
               </div>
             )}
           </Match>
@@ -115,6 +123,7 @@ export function QuietBlockView(props: { block: QuietBlock }) {
       </Match>
       <Match when={narrow(props.block, "approval")}>{(block) => <QuietApproval model={block().model} />}</Match>
       <Match when={narrow(props.block, "proposal")}>{(block) => <QuietProposal model={block().model} />}</Match>
+      <Match when={narrow(props.block, "wrapup")}>{(block) => <QuietWrapUp model={block().model} />}</Match>
       <Match when={narrow(props.block, "note")}>
         {(note) => (
           <div class="q-note" data-quiet="sessionNote">

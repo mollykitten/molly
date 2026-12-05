@@ -1,0 +1,27 @@
+#!/bin/sh
+# A stand-in for `gh`, for tests that must not reach a real host. It answers from files in $FAKE_GH_DIR and logs every
+# call, one argument per tab-separated field, to $FAKE_GH_DIR/calls.log:
+#   view.json, checks.json   what `gh pr view --json` and `gh pr checks --json` print
+#   checks.exit              the exit code of `gh pr checks` (1 while checks fail, 8 while they run), default 0
+#   merge.exit               the exit code of `gh pr merge`, default 0
+#   auth.fail                if present, every call says it is not signed in
+dir="${FAKE_GH_DIR:?FAKE_GH_DIR is not set}"
+# One write per call, so two calls at once do not interleave their lines.
+tab="$(printf '\t')"
+line=""
+for arg in "$@"; do line="$line$arg$tab"; done
+printf '%s\n' "$line" >> "$dir/calls.log"
+if [ -e "$dir/auth.fail" ]; then
+  echo "To get started with GitHub CLI, please run:  gh auth login" >&2
+  exit 4
+fi
+case "$1 $2" in
+  "auth status") exit 0 ;;
+  "pr view") cat "$dir/view.json" ;;
+  "pr checks")
+    [ -s "$dir/checks.json" ] && cat "$dir/checks.json"
+    exit "$(cat "$dir/checks.exit" 2>/dev/null || echo 0)"
+    ;;
+  "pr merge") exit "$(cat "$dir/merge.exit" 2>/dev/null || echo 0)" ;;
+  *) echo "fake gh: unexpected call: $*" >&2; exit 2 ;;
+esac
