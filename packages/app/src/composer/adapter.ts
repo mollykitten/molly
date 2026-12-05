@@ -44,8 +44,17 @@ export type ComposerControls = {
  */
 export type ComposerPermission = {
   current: Accessor<PermissionMode | undefined>
-  /** A choice from the menu. Choosing Bypass permissions here is what lets Shift+Tab reach it afterwards. */
+  /**
+   * A choice from the menu. Choosing Bypass permissions for the first time in this window does not set it: it raises the
+   * question (`askingBypass`) and waits for `allowBypass`. Once allowed, Shift+Tab reaches it, and later choices set it at once.
+   */
   select: (mode: PermissionMode) => void
+  /** True while the first choice of Bypass permissions waits for an answer. */
+  askingBypass: Accessor<boolean>
+  /** The answer yes: sets Bypass permissions and remembers it was chosen. */
+  allowBypass: () => void
+  /** The answer no: nothing changes. */
+  cancelBypass: () => void
   /** Shift+Tab: Manual, Accept edits, Auto, and Bypass permissions only once it was chosen from the menu. */
   cycle: () => void
 }

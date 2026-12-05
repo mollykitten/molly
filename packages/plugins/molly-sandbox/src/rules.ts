@@ -440,7 +440,7 @@ function danger(name: string, args: string[], wrapped: string[]): Verdict | unde
     return { effect: "ask", rule: "launch-app", reason: "Launching an app runs code outside the sandbox and needs approval." }
   if (name === "osascript" || name === "shortcuts")
     return { effect: "ask", rule: "launch-app", reason: `${name} can drive other apps outside the sandbox and needs approval.` }
-  if (name === "launchctl" || name === "crontab" || (name === "defaults" && args[0] === "write"))
+  if (name === "launchctl" || name === "crontab" || name === "at" || name === "batch" || (name === "defaults" && args[0] === "write"))
     return { effect: "ask", rule: "persistence", reason: `${name} changes what runs on this machine later and needs approval.` }
 }
 
@@ -663,6 +663,9 @@ function realPath(target: string, followLast: boolean): string {
 const CODE_LOADING_NAME =
   /(^|\/)\.git(\/|$)|(^|\/)(\.husky|\.githooks)(\/|$)|(^|\/)(\.pre-commit-config\.yaml|\.envrc)$|(^|\/)\.vscode\/(tasks|settings|launch)\.json$/
 
+/** Whether a path is one whose change runs code outside the sandbox later (see `CODE_LOADING_NAME`). */
+export const touchesCodeLoading = (resources: readonly string[]) => resources.some((resource) => CODE_LOADING_NAME.test(resource))
+
 /** A path that names another machine (`gpu:/work/app`): it is not under this one's folders, whatever it resolves to here. */
 const MACHINE_PREFIX = /^[A-Za-z0-9._-]+:[\\/~]/
 
@@ -694,7 +697,7 @@ const SIMPLE_FLAGS: Record<string, RegExp> = {
   mkdir: /^-p$/,
   touch: /^-[acm]+$/,
   mv: /^-[nfv]+$/,
-  cp: /^-[nfvpRr]+$/,
+  cp: /^-[nfvp]+$/,
   rm: /^-[fv]+$/,
 }
 const MAX_SIMPLE_ARGS = 8
@@ -752,9 +755,9 @@ export function isSimpleFileCommand(raw: string, env: RuleEnv): boolean {
 // ---------------------------------------------------------------------------------------------------------------
 
 const READ_VERBS = new Set([
-  "ls", "cat", "head", "tail", "wc", "stat", "file", "pwd", "tree", "du", "df", "date", "uname", "whoami", "which", "type",
-  "echo", "printf", "grep", "egrep", "fgrep", "rg", "jq", "sort", "uniq", "cut", "tr", "diff", "cmp", "basename", "dirname",
-  "realpath", "readlink", "true", "false", "test", "[", "cd", "find", "git", "nl", "column", "fold", "rev", "tac", "md5", "shasum",
+  "ls", "cat", "head", "tail", "wc", "stat", "pwd", "du", "df", "date", "uname", "whoami", "which", "type",
+  "echo", "printf", "grep", "egrep", "fgrep", "rg", "jq", "sort", "cut", "tr", "diff", "cmp", "basename", "dirname",
+  "realpath", "readlink", "true", "false", "test", "[", "cd", "find", "git", "nl", "fold", "rev", "tac", "md5", "shasum",
 ])
 const READ_GIT = new Set([
   "status", "log", "diff", "show", "rev-parse", "ls-files", "ls-tree", "blame", "describe", "shortlog", "grep", "cat-file",
@@ -764,8 +767,10 @@ const READ_GIT = new Set([
 function readOnlyCommand(name: string, args: string[]): boolean {
   if (!READ_VERBS.has(name)) return false
   // Options that make an otherwise reading command write or run something.
-  if (args.some((arg) => /^--(output|pre|hostname-bin|open-files-in-pager)/.test(arg))) return false
+  // Not in the list on purpose: `uniq a b`, `tree -o f`, `file -C` and `column` write a file or are not plainly readers.
+  if (args.some((arg) => /^--(output|pre|hostname-bin|open-files-in-pager|compress-program|paginate|exec-path)/.test(arg))) return false
   if (name === "sort" && args.some((arg) => arg === "-o" || /^-[A-Za-z]*o/.test(arg))) return false
+  if (name === "date" && args.some((arg) => arg === "-s" || arg.startsWith("--set") || /^-[A-Za-z]*s/.test(arg))) return false
   if (name === "find")
     return !args.some((arg) => /^-(exec|execdir|ok|okdir|delete|fprint|fprint0|fprintf|fls)$/.test(arg))
   if (name === "git") {
@@ -774,7 +779,8 @@ function readOnlyCommand(name: string, args: string[]): boolean {
     const sub = args[i]
     if (sub === undefined) return false
     if (args.slice(0, i).some((arg) => arg === "-c" || arg.startsWith("--exec-path") || arg.startsWith("--git-dir"))) return false
-    if (READ_GIT.has(sub)) return !args.some((arg) => arg === "-O" || arg.startsWith("--open-files-in-pager") || arg.startsWith("--output"))
+    // `git grep -O<cmd>` runs a command over the matching files, written with or without a space.
+    if (READ_GIT.has(sub)) return !args.some((arg) => arg.startsWith("-O") || arg.startsWith("--open-files-in-pager") || arg.startsWith("--output") || arg === "--ext-diff")
     // A bare listing: `git branch`, `git tag -l`, `git remote -v`, `git stash list`, `git worktree list`, `git config --get`.
     const rest = args.slice(i + 1)
     if (sub === "branch") {

@@ -23,7 +23,7 @@ export default Plugin.define({
         )
         return result.text
       },
-      reviewer: async ({ sessionID, model, prompt, timeoutMs }) => {
+      reviewer: async ({ sessionID, model, prompt, timeoutMs, signal }) => {
         const session = await ctx.session.get({ sessionID: sessionID as never })
         const available = new Set<string>(
           ((await ctx.model.list()).data as ReadonlyArray<{ providerID: string; id: string }>).map((item) => `${item.providerID}/${item.id}`),
@@ -37,12 +37,19 @@ export default Plugin.define({
         if (!chosen) throw new Error("no model for the Auto reviewer")
         const [providerID, ...rest] = chosen.split("/")
         const result = await withTimeout(
-          ctx.experimental.generate.text({ prompt, model: { providerID, id: rest.join("/") } as never }),
+          ctx.experimental.generate.text({ prompt, model: { providerID, id: rest.join("/") } as never }, { signal } as never),
           timeoutMs,
         )
         return result.text
       },
-      parent: async (sessionID) => (await ctx.session.get({ sessionID: sessionID as never })).parentID as string | undefined,
+      parent: async (sessionID) => {
+        const session = await ctx.session.get({ sessionID: sessionID as never })
+        if (session.parentID) return session.parentID as string
+        // A sub-session the user can answer on (PR #39) is a root session with a marker in its metadata that names its parent; the
+        // marker counts only when it names this very session, as the sub-sessions plugin writes it.
+        const marker = (session.metadata as Record<string, any> | undefined)?.["molly.subsession"]
+        return marker && marker.sessionID === sessionID && typeof marker.parentID === "string" ? (marker.parentID as string) : undefined
+      },
       history: async (sessionID) => {
         // A subagent's user is the session that started it: its typed messages come from the root session.
         let root = sessionID
@@ -124,8 +131,8 @@ export default Plugin.define({
           void Promise.resolve(
             ctx.session.synthetic({
               sessionID: context.sessionID as never,
-              text: `Plan approved: ${after}`,
-              description: `Plan approved: ${after}`,
+              text: `Plan approved: ${MODE_LABEL[after] ?? after}`,
+              description: `Plan approved: ${MODE_LABEL[after] ?? after}`,
               metadata: { source: "molly.permission", kind: "plan", decision: "allow", mode: after },
               resume: false,
             } as never),
@@ -137,7 +144,7 @@ export default Plugin.define({
             }
           return {
             output: { approved: true },
-            content: `The user approved the plan. The session is now in ${after} mode. Carry out the plan; if it has several steps, record them first with update_plan.`,
+            content: `The user approved the plan. The session is now in ${MODE_LABEL[after] ?? after} mode. Carry out the plan; if it has several steps, record them first with update_plan.`,
           }
         },
       })
@@ -209,6 +216,8 @@ export default Plugin.define({
     }
   },
 })
+
+const MODE_LABEL: Record<string, string> = { manual: "Manual", acceptEdits: "Accept edits", plan: "Plan", auto: "Auto", bypass: "Bypass permissions" }
 
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout>

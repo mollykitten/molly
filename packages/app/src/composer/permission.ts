@@ -17,21 +17,40 @@ const POLL_MS = 10_000
 
 /**
  * The picker and the Shift+Tab walk over a source of the mode: `current` reads it and `set` writes it. The bypass flag lives
- * under `key` for as long as the window does.
+ * under `key` for as long as the window does. The first choice of Bypass permissions per key asks first (`askingBypass`),
+ * and a cancel changes nothing, flag included.
  */
 export function createPermissionControl(input: {
   key: Accessor<string>
   current: Accessor<PermissionMode | undefined>
   set: (mode: PermissionMode) => void
 }): ComposerPermission {
+  const [asking, setAsking] = createSignal(false)
+
+  const allowBypass = () => {
+    setAsking(false)
+    chooseBypass(input.key())
+    input.set("bypass")
+  }
+
   return {
     current: input.current,
     select(mode) {
-      if (mode === "bypass") chooseBypass(input.key())
+      // A session found in Bypass permissions is not changed by choosing it, so there is nothing to ask about.
+      if (mode === "bypass" && input.current() !== "bypass" && !hasChosenBypass(input.key())) return setAsking(true)
+
+      setAsking(false)
+
+      if (mode === "bypass") return allowBypass()
       input.set(mode)
     },
+    askingBypass: () => asking() && input.current() !== "bypass",
+    allowBypass,
+    cancelBypass: () => setAsking(false),
     cycle() {
       const now = input.current()
+
+      setAsking(false)
 
       if (!now) return
       input.set(nextPermissionMode(now, hasChosenBypass(input.key())))

@@ -64,7 +64,7 @@ describe("labels", () => {
       "Bypass permissions",
     ])
     expect(en[PERMISSION_HINT_KEYS.plan]).toBe("Read only: the agent plans, you approve")
-    expect(en[PERMISSION_HINT_KEYS.bypass]).toBe("No questions. The sandbox stays on")
+    expect(en[PERMISSION_HINT_KEYS.bypass]).toBe("No questions; sandbox escapes are granted without asking")
   })
 })
 
@@ -102,14 +102,80 @@ describe("createPermissionControl", () => {
     })
   })
 
-  test("choosing Bypass permissions from the menu sets it, and the walk leaves it for Manual and reaches it again after Auto", () => {
+  test("choosing Bypass permissions from the menu asks first; once allowed, the walk leaves it for Manual and reaches it again after Auto", () => {
     createRoot((dispose) => {
       const { built, writes } = control("auto")
 
       built.select("bypass")
+      expect(built.askingBypass()).toBe(true)
+      expect(writes).toEqual([])
+      expect(hasChosenBypass("ses_x")).toBe(false)
+
+      built.allowBypass()
+      expect(built.askingBypass()).toBe(false)
+      expect(hasChosenBypass("ses_x")).toBe(true)
 
       for (let step = 0; step < 5; step++) built.cycle()
       expect(writes).toEqual(["bypass", "manual", "acceptEdits", "plan", "auto", "bypass"])
+      dispose()
+    })
+  })
+
+  test("cancelling the question changes neither the mode nor the flag, and the next choice asks again", () => {
+    createRoot((dispose) => {
+      const { built, writes } = control("auto")
+
+      built.select("bypass")
+      built.cancelBypass()
+      expect(built.askingBypass()).toBe(false)
+      expect(built.current()).toBe("auto")
+      expect(writes).toEqual([])
+      expect(hasChosenBypass("ses_x")).toBe(false)
+
+      // Shift+Tab still passes Bypass by.
+      for (let step = 0; step < 4; step++) built.cycle()
+      expect(writes).toEqual(["manual", "acceptEdits", "plan", "auto"])
+
+      built.select("bypass")
+      expect(built.askingBypass()).toBe(true)
+      dispose()
+    })
+  })
+
+  test("the question comes once per key: after it was allowed, choosing Bypass again sets it at once", () => {
+    createRoot((dispose) => {
+      const { built, writes } = control("auto", "ses_once")
+      const other = control("auto", "ses_other")
+
+      built.select("bypass")
+      built.allowBypass()
+      built.select("manual")
+      built.select("bypass")
+      expect(built.askingBypass()).toBe(false)
+      expect(writes).toEqual(["bypass", "manual", "bypass"])
+
+      // Another session in this window has its own flag.
+      other.built.select("bypass")
+      expect(other.built.askingBypass()).toBe(true)
+      expect(other.writes).toEqual([])
+      dispose()
+    })
+  })
+
+  test("choosing another mode while the question is open closes it; a session already in Bypass is not asked", () => {
+    createRoot((dispose) => {
+      const { built, writes } = control("auto", "ses_open")
+
+      built.select("bypass")
+      built.select("manual")
+      expect(built.askingBypass()).toBe(false)
+      expect(writes).toEqual(["manual"])
+
+      const inBypass = control("bypass", "ses_in")
+
+      inBypass.built.select("bypass")
+      expect(inBypass.built.askingBypass()).toBe(false)
+      expect(hasChosenBypass("ses_in")).toBe(true)
       dispose()
     })
   })

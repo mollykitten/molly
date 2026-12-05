@@ -145,3 +145,49 @@
 [data-component="composer"] [data-component="button-v2"][data-variant].composer-permission-warn:not(:disabled) {
   color: var(--v2-quiet-warn, var(--v2-state-fg-warning));
 }
+
+/* The question the first choice of Bypass permissions raises: a small block above the toolbar, in Quiet's tokens where
+   there are any. */
+[data-slot="composer-bypass-confirm"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 0 12px 8px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-2, var(--v2-text-text-muted));
+
+  p {
+    flex: 1 1 260px;
+    margin: 0;
+    min-width: 0;
+  }
+
+  > div {
+    display: flex;
+    gap: 8px;
+  }
+
+  button {
+    min-height: 30px;
+    padding: 0 12px;
+    border: 1px solid var(--line, var(--v2-border-border-base));
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text, var(--v2-text-text-base));
+    font: inherit;
+    cursor: pointer;
+  }
+
+  button[data-danger] {
+    border-color: var(--del, var(--v2-state-fg-warning));
+    color: var(--del, var(--v2-state-fg-warning));
+  }
+
+  button:focus-visible {
+    outline: 2px solid var(--link, var(--v2-border-border-focus));
+    outline-offset: 2px;
+  }
+}

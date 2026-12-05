@@ -87,7 +87,7 @@ for (const value of ["light", "dark"]) {
   await approve.click()
   await until(async () => (await mode()) === "acceptEdits", "the session moves to Accept edits")
   expect((await chip().textContent())?.includes("Accept edits"), `${value}: the picker reads Accept edits`)
-  await until(() => page.getByText(/Plan approved: acceptEdits/).first().isVisible(), "the 'Plan approved' line")
+  await until(() => page.getByText(/Plan approved: Accept edits/).first().isVisible(), "the 'Plan approved' line")
   expect(true, `${value}: the transcript says the plan was approved`)
   await page.screenshot({ path: join(out, `plan-approved-${value}.png`) })
 }

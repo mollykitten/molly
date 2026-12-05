@@ -106,10 +106,10 @@ Settings → Safety → Default mode (`permissions.defaultMode` in the user's fi
 | mode | what it answers | what it leaves |
 |---|---|---|
 | **Manual** (default) | nothing: every question goes to the user, as before | all of it |
-| **Accept edits** | an `edit`, `write` or `patch` whose paths are plain files inside the session's folders (worktree and extra folders of its environment), and shell lines made only of `mkdir`, `touch`, `mv`, `cp` (`-r` too) and `rm` (never recursive) of plain paths there | everything else, including a path the user wrote an `ask` rule for, anything a classifier rule flagged, symlinks leading out, the inside of `.git`, `.husky`, `.githooks`, `.envrc`, `.vscode` task files, `.opencode`, `opencode.json(c)`, another machine's paths (`host:/…`, or after a `cd` there), globs, variables, braces, `~user`, backslashes, redirects, wrappers, `./rm`-style programs: a word that is not plain path characters is not a simple command |
+| **Accept edits** | an `edit`, `write` or `patch` whose paths are plain files inside the session's folders (worktree and extra folders of its environment), and shell lines made only of `mkdir`, `touch`, `mv`, `cp` and `rm` (neither recursive: `cp -r` follows links inside the folder) of plain paths there | everything else, including a path the user wrote an `ask` rule for, anything a classifier rule flagged, symlinks leading out, the inside of `.git`, `.husky`, `.githooks`, `.envrc`, `.vscode` task files, `.opencode`, `opencode.json(c)`, another machine's paths (`host:/…`, or after a `cd` there), globs, variables, braces, `~user`, backslashes, redirects, wrappers, `./rm`-style programs: a word that is not plain path characters is not a simple command |
 | **Plan** | nothing: it only reads. Edits, any command that is not a known reading one, escapes and browser/machine actions are refused; the agent explores, then calls `submit_plan` and the user approves it | a question the rules left open stays a question |
-| **Auto** | a reviewer model decides allow, deny or ask (below) | what it is unsure about, harness configuration and dotfiles, a search that would read credential folders, a sandbox escape, an action too long to read in full, and what happens after N declines in a turn |
-| **Bypass permissions** | every question: `allow`, and `sandbox_escape` is granted without a card | harness configuration, dotfiles (`~/.zshrc`, `~/.config/…`, `~/Library/LaunchAgents/…`, which include the config's `plugins`/`agents` directories the server loads at its next start) and credential-folder searches are refused with the reason (there is nobody to ask) |
+| **Auto** | a reviewer model decides allow, deny or ask (below) | what it is unsure about, harness configuration and dotfiles, a search that would read credential folders, a sandbox escape, a fetch that sends data (`POST` …: the tool names the method, not the body), an action too long to read in full, and what happens after N declines in a turn |
+| **Bypass permissions** | every question: `allow`, and `sandbox_escape` is granted without a card | harness configuration, anything that starts a process outside the profile (`open -a`, `osascript`, `launchctl`, `crontab`, `at`, `sudo`), hook and IDE task files (`.husky`, `.githooks`, `.envrc`, `.vscode`), dotfiles (`~/.zshrc`, `~/.config/…`, `~/Library/LaunchAgents/…`, which include the config's `plugins`/`agents` directories the server loads at its next start) and credential-folder searches are refused with the reason (there is nobody to ask) |
 
 **What holds in every mode, Bypass included.** The classifier's `deny` rules (`curl | sh`, recursive delete outside the
 worktree, `git push --force` to a protected branch, credential files, keychain, git hooks and config, `$MOLLY_HOME/sandbox`
@@ -119,7 +119,9 @@ is a plugin RPC route, which is not on it), the approval gates that are not perm
 sub-session proposals of #39, the folder checks of #41), and the closed list of what a mode may answer at all: `shell`,
 `edit`, `read`, `external_directory`, `webfetch`, `websearch`, `sandbox.escape`, `skill`, `subagent`, `browser`. Anything else
 (`molly.routing.cap` and `molly.routing.escalate`, which move money, MCP resource reads, an action added tomorrow) stays a question.
-Harness-config rules (`project-config`, `reaches-credentials`, `dotfile-write`) are never answered by a model or an accepted edit. With `classifier.enabled: false` those soft rules are off like all the others, so nothing is flagged and a mode answers only the plain upstream questions.
+Harness-config rules (`project-config`, `reaches-credentials`, `dotfile-write`) and the rules for what starts a process outside the profile (`launch-app`, `persistence`, `sudo`: LaunchServices, launchd, cron and `at` run outside the sandbox and could read the server's registration and secret) are never answered by a model or an accepted edit; the same goes for an edit of a hook or IDE task file. With `classifier.enabled: false` those soft rules are off like all the others, so nothing is flagged and a mode answers only the plain upstream questions.
+
+**The reviewer reads the action as it is** (not masked like the log; only cut at 1800 characters, past which it is a question), and an action that cannot be read in full is not judged by its start. A model request that runs past `timeoutMs` is cancelled.
 
 **An escape a mode granted is not an escape the person approved.** Only Bypass grants a `sandbox_escape` (Auto leaves it to the
 person). It runs unsandboxed except for the boundary around the harness: `$MOLLY_HOME` and the harness's state and secrets cannot
@@ -127,11 +129,11 @@ be read or written and the server's port is closed (a generated profile, `engine
 the user's own credentials (`~/.ssh`, `~/.aws`, the keychain), ssh-agent and Docker sockets and the environment are as open as in
 an escape the user approved, which is what an escape is for (`git push` over ssh). One the user approved at the card runs with no profile, as before. On a platform without a sandbox backend there is no profile for either.
 
-**Roles with nobody to answer.** The built-in roles run in `on` (see below). A session's mode reaches the ones that write
-(`implementer`, `verifier`, other agents; a subagent follows the session that started it): their plain questions are answered as
-the mode says, but what a classifier rule flagged is still a `deny` with the reason, never a yes and never a question to a
-model. The read-only roles (`scout`, `researcher`, `code-reviewer`, `advisor`, `explore`) are never answered by a mode.
-A session started by `session_start` has no parent link, so it follows the default mode, not the starting session's.
+**Roles with nobody to answer.** The built-in roles (`scout`, `researcher`, `implementer`, `verifier`, `code-reviewer`, `advisor`, `explore`) run in `on`
+(see below) and do **not** take the session's mode: it is the user's answer for the session they talk to, not for a role working inside its turn. Their
+questions stay questions, and what a classifier rule flagged is a `deny` with the reason. (Plan mode still holds for them: it refuses, it does not answer.)
+A sub-session the user can answer on (PR #39, started by `session_start`) is an ordinary agent: it follows the starting session's mode, found by the
+marker in its metadata that names its parent (a subagent by its parent link).
 
 **Who can change a mode.** Only the user, from the window. The mode of a session is the file
 `$MOLLY_HOME/sandbox/modes/<sessionID>.json`, written by the `setPermissionMode` method of the `molly.sandbox` RPC. It is
@@ -139,7 +141,7 @@ not in the session's metadata (which the session API can change). The RPC is a p
 list it (a test in `core/test/codemode/api-policy.test.ts` pins that), an agent's shell has neither the launch secret nor a
 route through the sandbox to the server, the file is under the directory the sandbox write-protects, and a command that names the
 RPC is refused by the `permission-mode-api` rule (a text heuristic, a second line). The file goes when the session is archived or
-deleted. A session with no file follows its parent's, then `permissions.defaultMode` (read at each request, so changing the default changes every session that has no mode of its own: the CLI, older sessions, automations; Settings asks before making Bypass the default); an unknown value is Manual.
+deleted. A session with no file follows its parent's (a parent that cannot be read, or a chain longer than four, is Manual), then `permissions.defaultMode` (read at each request, so changing the default changes every session that has no mode of its own: the CLI, older sessions, automations; Settings asks before making Bypass the default, and the picker asks the first time Bypass is chosen in a window); an unknown value is Manual.
 
 ### Plan
 

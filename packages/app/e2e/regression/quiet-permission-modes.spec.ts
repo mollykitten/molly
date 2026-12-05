@@ -81,6 +81,15 @@ async function expectMode(page: Page, mode: Mode) {
   await expect(badge(page)).toHaveAttribute("data-mode", mode)
 }
 
+const bypassAsk = (page: Page) => page.getByRole("alertdialog")
+
+/** Answers the question the first choice of Bypass permissions raises with yes. */
+async function allowBypass(page: Page) {
+  await expect(bypassAsk(page)).toBeVisible()
+  await bypassAsk(page).getByRole("button", { name: "Allow Bypass" }).click()
+  await expect(bypassAsk(page)).toHaveCount(0)
+}
+
 test("Shift+Tab in the editor walks Manual, Accept edits, Plan, Auto and back to Manual; Bypass permissions is passed by", async ({ page }) => {
   const fake = sandbox("manual")
   const { editor } = await open(page, fake)
@@ -116,7 +125,7 @@ test("choosing Bypass permissions from the menu shows it in the warning tone, an
     /^Accept edits\s*Edits and simple file commands in the session's folders go through/,
     /^Plan\s*Read only: the agent plans, you approve/,
     /^Auto\s*A model answers the questions/,
-    /^Bypass permissions\s*No questions\. The sandbox stays on/,
+    /^Bypass permissions\s*No questions; sandbox escapes are granted without asking/,
   ])
   await expect(menu.getByRole("menuitemradio", { name: /^Bypass permissions/ })).toHaveAttribute("data-tone", "warn")
 
@@ -126,6 +135,7 @@ test("choosing Bypass permissions from the menu shows it in the warning tone, an
 
   expect(warnItem).not.toBe(calmItem)
   await menu.getByRole("menuitemradio", { name: /^Bypass permissions/ }).click()
+  await allowBypass(page)
 
   await expectMode(page, "bypass")
   await expect(chip(page)).toHaveClass(/composer-permission-warn/)
@@ -148,6 +158,85 @@ test("choosing Bypass permissions from the menu shows it in the warning tone, an
   }
 
   expect(fake.state.sets).toEqual(["bypass", "manual", "acceptEdits", "plan", "auto", "bypass"])
+})
+
+test("the first choice of Bypass permissions asks: Cancel and Escape change nothing, Allow sets it, and the second choice asks nothing", async ({ page }) => {
+  const fake = sandbox("auto")
+  const { editor } = await open(page, fake)
+
+  await expectMode(page, "auto")
+  await chip(page).click()
+  await page.getByRole("menuitemradio", { name: /^Bypass permissions/ }).click()
+
+  // The question is a small block in the composer, with the focus on Cancel, and nothing was sent.
+  await expect(bypassAsk(page)).toContainText(
+    "Bypass permissions asks nothing for this session, and grants sandbox escapes without asking. The sandbox stays on, and the hard rules (credentials, the server's API, harness settings) still hold.",
+  )
+  await expect(bypassAsk(page).getByRole("button")).toHaveText(["Allow Bypass", "Cancel"])
+  await expect(bypassAsk(page).getByRole("button", { name: "Cancel" })).toBeFocused()
+  await expectMode(page, "auto")
+  expect(fake.state.sets).toEqual([])
+
+  // Cancel leaves the mode, and Shift+Tab still passes Bypass by.
+  await bypassAsk(page).getByRole("button", { name: "Cancel" }).click()
+  await expect(bypassAsk(page)).toHaveCount(0)
+  await expectMode(page, "auto")
+  await editor.focus()
+  await page.keyboard.press("Shift+Tab")
+  await expectMode(page, "manual")
+  expect(fake.state.sets).toEqual(["manual"])
+
+  // Escape cancels too, and the choice asks again because nothing was allowed.
+  await chip(page).click()
+  await page.getByRole("menuitemradio", { name: /^Bypass permissions/ }).click()
+  await expect(bypassAsk(page)).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(bypassAsk(page)).toHaveCount(0)
+  await expectMode(page, "manual")
+  expect(fake.state.sets).toEqual(["manual"])
+
+  // Allow sets Bypass permissions.
+  await chip(page).click()
+  await page.getByRole("menuitemradio", { name: /^Bypass permissions/ }).click()
+  await allowBypass(page)
+  await expectMode(page, "bypass")
+  expect(fake.state.sets).toEqual(["manual", "bypass"])
+
+  // Once allowed in this window, choosing it again asks nothing, and Shift+Tab reaches it.
+  await chip(page).click()
+  await page.getByRole("menuitemradio", { name: /^Manual/ }).click()
+  await expectMode(page, "manual")
+  await chip(page).click()
+  await page.getByRole("menuitemradio", { name: /^Bypass permissions/ }).click()
+  await expectMode(page, "bypass")
+  await expect(bypassAsk(page)).toHaveCount(0)
+  expect(fake.state.sets).toEqual(["manual", "bypass", "manual", "bypass"])
+})
+
+test("on the start screen the first choice of Bypass permissions asks too; Cancel keeps the draft's mode", async ({ page }) => {
+  const fake = sandbox("manual")
+
+  const draft = await openDraft(page, {
+    name: NAME,
+    provider: provider(model),
+    onRpc: (call) => (call.rpcID === "molly.settings" && call.method === "safety" ? safety("manual") : fake.onRpc(call)),
+  })
+
+  await expect(chip(page)).toContainText("Manual")
+  await chip(page).click()
+  await page.getByRole("menuitemradio", { name: /^Bypass permissions/ }).click()
+  await expect(bypassAsk(page)).toBeVisible()
+  await expect(chip(page)).toContainText("Manual")
+  await bypassAsk(page).getByRole("button", { name: "Cancel" }).click()
+  await expect(bypassAsk(page)).toHaveCount(0)
+  await expect(chip(page)).toContainText("Manual")
+
+  await chip(page).click()
+  await page.getByRole("menuitemradio", { name: /^Bypass permissions/ }).click()
+  await allowBypass(page)
+  await expect(chip(page)).toContainText("Bypass permissions")
+  await expect(draft.editor).toBeFocused()
+  expect(fake.state.sets).toEqual([])
 })
 
 test("a model's answers in Auto mode are quiet lines in the transcript; a declined one gives its reason", async ({ page }) => {
@@ -466,6 +555,7 @@ test("a session that could not be put in the mode the user chose does not get th
   await expect(chip(page)).toContainText("Manual")
   await chip(page).click()
   await page.getByRole("menuitemradio", { name: /^Bypass permissions/ }).click()
+  await allowBypass(page)
   await draft.editor.fill("Delete the old branch")
   await page.locator('[data-action="composer-submit"]').click()
 

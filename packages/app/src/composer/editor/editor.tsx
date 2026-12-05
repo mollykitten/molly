@@ -11,6 +11,7 @@ import {
   Show,
   Suspense,
   lazy,
+  type Accessor,
   type JSX,
 } from "solid-js"
 import { createStore } from "solid-js/store"
@@ -466,6 +467,24 @@ export function ComposerEditor(props: ComposerEditorProps) {
           </div>
         </div>
 
+        <Show when={view.permission?.bypass} keyed>
+          {(bypass) => (
+            <Show when={bypass.open()}>
+              <ComposerBypassConfirm
+                {...bypass}
+                onCancel={() => {
+                  bypass.onCancel()
+                  editor?.focus()
+                }}
+                onAllow={() => {
+                  bypass.onAllow()
+                  editor?.focus()
+                }}
+              />
+            </Show>
+          )}
+        </Show>
+
         <div class="flex h-11 shrink-0 items-center px-2" classList={{ hidden: touch() && mode() === "shell" }}>
           <Show when={!touch()}>
             <div
@@ -524,6 +543,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
                     title={control.title}
                     keybind={["Shift", "Tab"]}
                     control={control}
+                    holdFocus={() => control.bypass?.open() ?? false}
                     class={
                       control.options().find((option) => option.id === control.current())?.tone === "warn"
                         ? "composer-permission-warn"
@@ -1117,6 +1137,46 @@ function pointerFocusReturn() {
   }
 }
 
+/**
+ * The question the first choice of Bypass permissions raises, in the composer above the toolbar. The focus goes to Cancel,
+ * so a stray Enter does not allow it; Escape cancels.
+ */
+function ComposerBypassConfirm(props: {
+  text: string
+  allowLabel: string
+  cancelLabel: string
+  onAllow: () => void
+  onCancel: () => void
+}) {
+  let cancel: HTMLButtonElement | undefined
+
+  onMount(() => cancel?.focus({ preventScroll: true }))
+
+  return (
+    <div
+      data-slot="composer-bypass-confirm"
+      role="alertdialog"
+      aria-label={props.text}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return
+        event.preventDefault()
+        event.stopPropagation()
+        props.onCancel()
+      }}
+    >
+      <p>{props.text}</p>
+      <div>
+        <button type="button" data-action="composer-bypass-allow" data-danger="" onClick={props.onAllow}>
+          {props.allowLabel}
+        </button>
+        <button type="button" data-action="composer-bypass-cancel" ref={cancel} onClick={props.onCancel}>
+          {props.cancelLabel}
+        </button>
+      </div>
+    </div>
+  )
+}
+
 function ComposerEditorConfiguredSelect(props: {
   /** Labels are written as they should read ("Accept edits"), so they are not capitalized word by word. */
   plain?: boolean
@@ -1127,6 +1187,8 @@ function ComposerEditorConfiguredSelect(props: {
   control: ComposerSelectControl
   model?: boolean
   class?: string
+  /** True while something the choice raised has taken the focus, so the closing menu must not give it back to the trigger. */
+  holdFocus?: Accessor<boolean>
 }) {
   const current = () => props.control.current()
   const providerID = () => props.control.options().find((option) => option.id === current())?.providerID
@@ -1147,6 +1209,7 @@ function ComposerEditorConfiguredSelect(props: {
         </Show>
       }
       onSelect={props.control.onSelect}
+      holdFocus={props.holdFocus}
     />
   )
 }
@@ -1162,6 +1225,7 @@ function ComposerEditorSelect(props: {
   current: string
   currentIcon?: JSX.Element
   class?: string
+  holdFocus?: Accessor<boolean>
   onOpenChange?: (open: boolean) => void
   onSelect: (id: string) => void
 }) {
@@ -1220,7 +1284,7 @@ function ComposerEditorSelect(props: {
             </Menu.Trigger>
             <Menu.Portal>
               <Menu.Content
-                onCloseAutoFocus={focus.onCloseAutoFocus}
+                onCloseAutoFocus={(event) => (props.holdFocus?.() ? event.preventDefault() : focus.onCloseAutoFocus(event))}
                 class={props.fitMenuToOptions ? "!min-w-0" : undefined}
               >
                 <Menu.RadioGroup value={props.current} onChange={props.onSelect}>

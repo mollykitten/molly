@@ -74,6 +74,14 @@ function useComposer(options: { permission?: PermissionMode } = {}) {
               if (next) permission.select(next)
             },
             cycle: permission.cycle,
+            bypass: {
+              open: permission.askingBypass,
+              text: language.t("composer.permission.bypass.ask"),
+              allowLabel: language.t("composer.permission.bypass.allow"),
+              cancelLabel: language.t("composer.permission.bypass.cancel"),
+              onAllow: permission.allowBypass,
+              onCancel: permission.cancelBypass,
+            },
           }
         : undefined,
       variant: {

@@ -152,7 +152,11 @@ export const dict = {
   "composer.permission.auto": "Auto",
   "composer.permission.auto.hint": "A model answers the questions",
   "composer.permission.bypass": "Bypass permissions",
-  "composer.permission.bypass.hint": "No questions. The sandbox stays on",
+  "composer.permission.bypass.hint": "No questions; sandbox escapes are granted without asking",
+  "composer.permission.bypass.ask":
+    "Bypass permissions asks nothing for this session, and grants sandbox escapes without asking. The sandbox stays on, and the hard rules (credentials, the server's API, harness settings) still hold.",
+  "composer.permission.bypass.allow": "Allow Bypass",
+  "composer.permission.bypass.cancel": "Cancel",
   "command.prompt.mode.shell": "Shell",
   "command.prompt.mode.normal": "Prompt",
   "command.prompt.mode.toggle": "Toggle shell mode",

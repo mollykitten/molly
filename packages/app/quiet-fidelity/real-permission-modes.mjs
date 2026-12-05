@@ -49,10 +49,16 @@ async function scheme(value) {
 }
 
 async function openSession() {
-  // Sessions the start-screen step makes are titled "Modes" too (the scripted model names them so); the smoke's own is last.
-  const link = page.getByRole("link", { name: /Modes/ }).last()
-  await until(() => link.isVisible(), "the session in the sidebar")
-  await link.click()
+  // Sessions the start-screen step makes are titled "Modes" too (the scripted model names them so): the smoke's own is the one
+  // with the lines Auto wrote in it.
+  const links = page.getByRole("link", { name: /Modes/ })
+  await until(() => links.first().isVisible(), "a session in the sidebar")
+  const count = await links.count()
+  for (let index = 0; index < count; index++) {
+    await links.nth(index).click()
+    await page.waitForTimeout(1500)
+    if (await page.getByText(/Auto declined: Sends \.env/).first().isVisible().catch(() => false)) break
+  }
   await until(() => chip().isVisible(), "the mode picker in the composer")
 }
 
@@ -121,6 +127,8 @@ for (const value of ["light", "dark"]) {
   await page.getByRole("menuitemradio", { name: /^Bypass permissions/ }).waitFor()
   await page.screenshot({ path: join(out, `menu-${value}.png`) })
   await page.getByRole("menuitemradio", { name: /^Bypass permissions/ }).click()
+  // The first choice of Bypass in this window asks first; nothing changes until it is allowed.
+  await page.getByRole("alertdialog").getByRole("button", { name: "Allow Bypass" }).click()
   await until(async () => (await mode()) === "bypass", "Bypass")
   expect((await badge().getAttribute("data-state")) === "warning", `${value}: the badge is in the warning tone in Bypass`)
   await page.screenshot({ path: join(out, `bypass-${value}.png`) })

@@ -11,7 +11,7 @@ import { canonical, expandHome, isWithin, mollyHome } from "./paths.js"
 import { EXTRA_RETRY_MS, EXTRA_TIMEOUT_MS, ROOT_RETRY_MS, ROOT_TIMEOUT_MS, SLOW_PAUSE_MS, revParseGitDirs, type RevParse } from "./git-dirs.js"
 import { buildProfile, pathRegex } from "./profile.js"
 import { readSessionFolders } from "./session-folders.js"
-import { classifyHosts, classifyPaths, classifyShell, isEditInsideSession, isGray, isReadOnlyShell, isSimpleFileCommand, resolveLiteral, type RuleEnv, type Verdict } from "./rules.js"
+import { classifyHosts, classifyPaths, classifyShell, isEditInsideSession, touchesCodeLoading, isGray, isReadOnlyShell, isSimpleFileCommand, resolveLiteral, type RuleEnv, type Verdict } from "./rules.js"
 import { install, shellQuote } from "./wrapper.js"
 
 export interface ShellInvocation {
@@ -34,6 +34,8 @@ export interface Evaluation {
   readonly source?: { readonly type: "tool"; readonly id: string; readonly messageID: string }
   /** The call that asked, as it was made (inside Code Mode its own id, where `source` shows the outer call). */
   readonly call?: string
+  /** What the tool said about the request (a fetch names its method). */
+  readonly metadata?: Readonly<Record<string, unknown>>
   /** The live rules that name a resource: what the user wrote for a path or a glob. */
   readonly scoped?: ReadonlyArray<{ readonly effect: string; readonly resource: string }>
   effect: "allow" | "ask" | "deny"
@@ -55,7 +57,7 @@ export interface Deps {
    * The Auto reviewer's model call. `model` is the config's `permissions.auto.model` when the user set one; otherwise the
    * caller picks the model of the "Auto reviewer" slot. Absent: Auto asks the user.
    */
-  reviewer?: (input: { sessionID: string; model?: string; prompt: string; timeoutMs: number }) => Promise<string>
+  reviewer?: (input: { sessionID: string; model?: string; prompt: string; timeoutMs: number; signal?: AbortSignal }) => Promise<string>
   /** What the reviewer is shown about a session: the user's typed messages and the tail of earlier actions. */
   history?: (sessionID: string) => Promise<History>
   /** The parent of a session, so a subagent follows the mode of the session that started it. */
@@ -87,6 +89,16 @@ const effectRank = { allow: 0, ask: 1, deny: 2 } as const
 /** The action of the `submit_plan` tool's request: the user approves a plan, or sends it back. Never answered by a rule or a mode. */
 export const PLAN_APPROVE = "plan.approve"
 
+/** Whether a URL in `resources` names one of `ports` (any host: a loopback name, `127.0.0.1`, `[::1]`, the machine's own address). */
+function naming(resources: readonly string[], ports: readonly number[]): boolean {
+  return resources.some((resource) => {
+    const url = URL.parse(/^[a-z][a-z0-9+.-]*:/i.test(resource) ? resource : `http://${resource}`)
+    if (!url) return false
+    const port = url.port !== "" ? Number(url.port) : url.protocol === "https:" ? 443 : url.protocol === "http:" ? 80 : undefined
+    return port !== undefined && ports.includes(port)
+  })
+}
+
 const MACHINE_PREFIX = /^[A-Za-z0-9._-]+:[\\/~]/
 
 /**
@@ -110,10 +122,11 @@ export const ANSWERABLE: ReadonlySet<string> = new Set([
 /**
  * Classifier rules that ask and that no model and no "no questions" mode may answer: they load code outside the sandbox
  * later (`project-config`, and `dotfile-write`, whose `~/.config/…/plugins` the server loads at its next start) or let a search
- * read the credential folders the sandbox keeps closed (`reaches-credentials`).
+ * read the credential folders the sandbox keeps closed (`reaches-credentials`), and the ones that start a process outside the
+ * profile (`launch-app`: LaunchServices; `persistence`: launchd, cron, `at`; `sudo`), which could read the server's registration and secret.
  * Auto and Accept edits leave the question to the person; Bypass has no questions, so it says no and why.
  */
-export const HUMAN_ONLY_RULES: ReadonlySet<string> = new Set(["project-config", "reaches-credentials", "dotfile-write"])
+export const HUMAN_ONLY_RULES: ReadonlySet<string> = new Set(["project-config", "reaches-credentials", "dotfile-write", "launch-app", "persistence", "sudo"])
 
 /** Roles that only read: a session's mode never answers a question for them (their rules say no writes, and no mode widens that). */
 export const READ_ONLY_AGENTS: ReadonlySet<string> = new Set(["scout", "researcher", "code-reviewer", "advisor", "explore"])
@@ -634,7 +647,12 @@ export function createEngine(deps: Deps) {
           classifyPaths(event.action, event.resources, rules),
           moved && moved !== rules.cwd ? classifyPaths(event.action, event.resources, { ...rules, cwd: moved }) : undefined,
         )
-      } else if (event.action === "webfetch") verdict = classifyHosts(event.resources, rules)
+      } else if (event.action === "webfetch") {
+        verdict = classifyHosts(event.resources, rules)
+        // The server's own API is never an agent's to call, whatever host name it uses.
+        if (!verdict && naming(event.resources, serverPorts({ env, home })))
+          verdict = { effect: "deny", rule: "server-api", reason: "The server's own API is not reachable from an agent." }
+      }
       else if (event.action === "external_directory") {
         // grep, glob and list reach other directories through this request; the resource is `<dir>/*`.
         const dirs = event.resources.map((resource) => resource.replace(/[\\/]?\*+$/, "") || "/")
@@ -709,14 +727,19 @@ export function createEngine(deps: Deps) {
   /** The permission mode of a session: its own, else its parent's (a subagent follows the session that started it), else the default. */
   async function modeOf(sessionID: string, config: Config): Promise<PermissionMode> {
     let id: string | undefined = sessionID
-    for (let depth = 0; id !== undefined && depth < 4; depth++) {
+    for (let depth = 0; id !== undefined; depth++) {
+      // A chain that is too long, or a parent that cannot be read, is not a reason to fall back to a looser default.
+      if (depth >= 4) return "manual"
       const own = readSessionMode({ sessionID: id, env, home })
       if (own) return own
-      id = await deps.parent?.(id).catch(() => undefined)
+      try {
+        id = await deps.parent?.(id)
+      } catch {
+        return "manual"
+      }
     }
     return config.defaultPermissionMode
   }
-
 
   /** Plan mode: the reason a request is refused, or undefined when the session is not in Plan mode or the request only reads. */
   async function planRefusal(event: Evaluation, raw: string, config: Config): Promise<string | undefined> {
@@ -746,17 +769,21 @@ export function createEngine(deps: Deps) {
     const mode = await modeOf(event.sessionID, c.config)
     // Plan mode answers nothing: what it leaves a question stays one (what it refuses was refused before this).
     if (mode === "manual" || mode === "plan") return { effect: "ask" }
-    // An agent with nobody to ask keeps "deny instead of ask" for what a rule of ours flagged, whatever the session's mode:
-    // the mode answers only the plain questions the upstream rules raised.
-    if (c.unattended && c.verdict) return { effect: "ask" }
-    const humanOnly = c.verdict !== undefined && HUMAN_ONLY_RULES.has(c.verdict.rule)
+    // An agent with nobody to ask keeps "deny instead of ask", whatever the session's mode: the mode is the user's answer for
+    // the session they talk to, not for a role working inside its turn. (A sub-session the user can answer on is not a role.)
+    if (c.unattended) return { effect: "ask" }
+    const humanOnly =
+      (c.verdict !== undefined && HUMAN_ONLY_RULES.has(c.verdict.rule)) ||
+      // Hook directories and files tools run before a push or commit, `.envrc`, IDE tasks: code outside the sandbox later.
+      (event.action === "edit" && touchesCodeLoading(event.resources))
     const answered = (effect: "allow" | "deny", reason: string, rule: string) => {
       log({ kind: "permission", effect, reason, rule, action: event.action, resources: event.resources, sessionID: event.sessionID, agent: c.agent, source: "mode" })
     }
 
     if (mode === "bypass") {
       if (humanOnly) {
-        const reason = `${c.verdict!.reason} Bypass permissions leaves this to you; switch the session to Manual to allow it.`
+        const why = c.verdict?.reason ?? `${event.resources.join(", ")} runs code outside the sandbox later (hooks, .envrc, IDE tasks).`
+        const reason = `${why} Bypass permissions leaves this to you; switch the session to Manual to allow it.`
         answered("deny", reason, "mode:bypass")
         return { effect: "deny", message: `[molly-sandbox] ${reason}` }
       }
@@ -784,8 +811,12 @@ export function createEngine(deps: Deps) {
       return { effect: "allow" }
     }
 
-    // Leaving the sandbox is the person's call in Auto: a model does not grant it.
+    // Leaving the sandbox is the person's call in Auto: a model does not grant it. Neither does it read a request that sends
+    // data: the tool says the method but not the body, and a body is where a secret leaves.
     if (humanOnly || event.action === "sandbox.escape") return { effect: "ask" }
+    const method = typeof event.metadata?.method === "string" ? event.metadata.method.toUpperCase() : undefined
+    if (event.action === "webfetch" && method !== undefined && method !== "GET" && method !== "HEAD")
+      return { effect: "ask", message: `[molly-sandbox] A ${method} request can send data, and Auto cannot see what: you decide.` }
     return autoReview(c)
   }
 
@@ -860,13 +891,18 @@ export function createEngine(deps: Deps) {
 
     const timeoutMs = config.auto.timeoutMs
     const ask = (prompt: string) => {
+      // A late answer is an ask; the model request is cancelled so it is not left running.
+      const controller = new AbortController()
       let timer: ReturnType<typeof setTimeout>
       const timeout = new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error("the Auto reviewer timed out")), timeoutMs)
+        timer = setTimeout(() => {
+          controller.abort()
+          reject(new Error("the Auto reviewer timed out"))
+        }, timeoutMs)
       })
-      return Promise.race([deps.reviewer!({ sessionID, model: config.auto.model, prompt, timeoutMs }), timeout]).finally(() => clearTimeout(timer))
+      return Promise.race([deps.reviewer!({ sessionID, model: config.auto.model, prompt, timeoutMs, signal: controller.signal }), timeout]).finally(() => clearTimeout(timer))
     }
-    const reviewed = await askReviewer(ask, { action: event.action, resources: (event.action === "shell" ? [c.raw] : event.resources).map((resource) => redact(resource, REVIEW_ACTION_LIMIT)), cwd: c.rules.cwd ?? root, root, rule: c.verdict?.reason }, history)
+    const reviewed = await askReviewer(ask, { action: event.action, resources: (event.action === "shell" ? [c.raw] : event.resources).map((resource) => (typeof event.metadata?.method === "string" ? `${event.metadata.method.toUpperCase()} ` : "") + resource.slice(0, REVIEW_ACTION_LIMIT)), cwd: c.rules.cwd ?? root, root, rule: c.verdict?.reason }, history)
     const text = summary(event, c.raw)
     if (reviewed.decision === "allow") {
       state.count = 0

@@ -55,6 +55,15 @@ export type ComposerSelectControl = {
 export type ComposerPermissionControl = ComposerSelectControl & {
   title: string
   cycle: () => void
+  /** The question the first choice of Bypass permissions raises: an inline block above the toolbar while `open()`. */
+  bypass?: {
+    open: Accessor<boolean>
+    text: string
+    allowLabel: string
+    cancelLabel: string
+    onAllow: () => void
+    onCancel: () => void
+  }
 }
 
 export type ComposerEditorView = {
