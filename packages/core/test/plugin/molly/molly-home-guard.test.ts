@@ -44,6 +44,7 @@ const FILES = [
   "profiles/trust.json",
   "learned/skills/new.md",
   "board/ideas.json",
+  "git/prs.json",
   "anything-else.txt",
 ]
 

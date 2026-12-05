@@ -572,3 +572,21 @@ describe("permission answers of the Auto mode", () => {
     expect(permissionNote({ description: "x", metadata: { source: "molly.session" } })).toBeUndefined()
   })
 })
+
+describe("a reply button of the next-step box", () => {
+  const fromButton = (id: string, metadata: Part) => ({ id, type: "user", text: "Skip it", time: { created: 1000 }, metadata }) satisfies Part
+
+  test("is marked in its bubble, and a typed message is not", () => {
+    const turns = build([fromButton("a", { source: "molly.git.reply" }), user("b", "Skip it")], { buttonMark: "Button" })
+
+    expect(turns).toEqual([
+      { type: "user", id: "a", text: "Skip it", via: "Button" },
+      { type: "user", id: "b", text: "Skip it" },
+    ])
+  })
+
+  test("a message that only claims the source in another field is not marked, and without a mark text nothing is", () => {
+    expect(build([fromButton("c", { origin: "molly.git.reply" })], { buttonMark: "Button" })[0]).toEqual({ type: "user", id: "c", text: "Skip it" })
+    expect(build([fromButton("d", { source: "molly.git.reply" })])[0]).toEqual({ type: "user", id: "d", text: "Skip it" })
+  })
+})

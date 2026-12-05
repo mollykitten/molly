@@ -23,13 +23,17 @@ export function shouldNotify(input: NotifyDecision) {
   return !(input.windowFocused && input.sessionVisible)
 }
 
-export type NotificationKind = "finished" | "approval" | "question" | "failed"
+export type NotificationKind = "finished" | "approval" | "question" | "failed" | "ci-failed" | "conflict" | "review-comments"
 
 const TITLES = {
   finished: "notification.molly.finished.title",
   approval: "notification.molly.approval.title",
   question: "notification.molly.question.title",
   failed: "notification.molly.failed.title",
+  // A pull request the session is tied to: its CI fails, it stops merging cleanly, or it gets review comments.
+  "ci-failed": "notification.molly.pr.ci.title",
+  conflict: "notification.molly.pr.conflict.title",
+  "review-comments": "notification.molly.pr.comments.title",
 } as const satisfies Record<NotificationKind, string>
 
 /**

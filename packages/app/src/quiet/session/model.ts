@@ -72,6 +72,18 @@ export type QuietProposalModel = {
 }
 
 /**
+ * The next-step box the agent fills with `wrap_up`: a recap, and when the decision is the person's, one question with one or
+ * two buttons. An action button carries `action` (Commit, Create PR, Merge...); a reply sends its label back as the person's
+ * message.
+ */
+export type QuietWrapUpModel = {
+  label: string
+  recap: string
+  ask?: string
+  buttons: readonly { label: string; action?: string; onSelect?: () => void }[]
+}
+
+/**
  * The plan of the session, pinned under the last message. Collapsed it is one line: the step in progress and "3 of 6";
  * open it lists every step. A step that a sub-session does shows that session's state beside it.
  */
@@ -121,10 +133,12 @@ export type QuietBlock =
   /** The quiet line of a permission question a model answered in Auto mode; `deny` is the one to notice. */
   | { type: "decision"; id: string; text: string; tone: "allow" | "deny" }
   | { type: "plan"; model: QuietPlanModel }
+  | { type: "wrapup"; model: QuietWrapUpModel }
   | { type: "waiting"; label: string }
 
 export type QuietTurn =
-  | { type: "user"; id: string; text: string }
+  /** `via` says the message was a button of the next-step box, not typed: the bubble carries that mark. */
+  | { type: "user"; id: string; text: string; via?: string }
   | { type: "assistant"; id: string; blocks: readonly QuietBlock[] }
 
 export type QuietComposerFooter = {

@@ -1,0 +1,4 @@
+[
+  { "name": "unit", "state": "SUCCESS", "bucket": "pass", "link": "https://github.com/mollykitten/molly/actions/runs/1/job/1", "workflow": "ci" },
+  { "name": "e2e", "state": "IN_PROGRESS", "bucket": "pending", "link": "https://github.com/mollykitten/molly/actions/runs/1/job/2", "workflow": "ci" }
+]
