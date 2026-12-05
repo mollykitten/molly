@@ -308,7 +308,7 @@ export function QuietEnvironments(props: EnvironmentsProps) {
 }
 
 /** A view that is not the list takes the keyboard when it opens, so Escape goes back to the list instead of leaving Settings. */
-function takeFocus(back: () => void) {
+export function takeFocus(back: () => void) {
   return {
     ref: (element: HTMLElement) => queueMicrotask(() => element.focus({ preventScroll: true })),
     onKeyDown: (event: KeyboardEvent) => {

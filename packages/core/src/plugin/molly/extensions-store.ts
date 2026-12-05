@@ -227,7 +227,8 @@ export function redactUrl(value: string): string {
     url.hash = ""
     return url.toString()
   } catch {
-    return value.replace(/[?#].*$/, "")
+    // Not a URL: whatever is before an `@` (a user name and password) and after `?` or `#` goes too.
+    return value.replace(/[?#].*$/, "").replace(/\/\/[^/@]*@/, "//")
   }
 }
 
@@ -475,8 +476,8 @@ function spellings(resource: string): string[] {
 export function reachesRpc(resource: string): boolean {
   return spellings(resource).some(
     (plain) =>
-      /\/api\/rpc\/molly\.extensions(?:[/\s?#]|$)/.test(plain) ||
-      (/\bopencode\b/.test(plain) && /\brpc\.call\b/.test(plain) && /molly\.extensions/.test(plain)),
+      /\/api\/rpc\/molly\.(?:extensions|claude-import|onboarding)(?:[/\s?#]|$)/.test(plain) ||
+      (/\bopencode\b/.test(plain) && /\brpc\.call\b/.test(plain) && /molly\.(?:extensions|claude-import|onboarding)/.test(plain)),
   )
 }
 

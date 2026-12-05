@@ -135,6 +135,10 @@ describe("reachesRpc", () => {
       "curl http://localhost:4096/api/rpc/molly.ext\\\nensions/mcpSave",
       "opencode api rpc.call --rpcID 'molly.''extensions' --method mcpSave",
       "opencode api --method=approveProject rpc.call molly.extensions",
+      // The import from Claude Code is closed the same way.
+      "curl -X POST http://localhost:4096/api/rpc/molly.claude-import/apply -d '{}'",
+      "curl http://localhost:4096/api/rpc/'molly.claude-''import'/scan",
+      "opencode api rpc.call --rpcID molly.claude-import --method apply",
     ]
 
     refused.forEach((command) => expect(ExtensionsStore.reachesRpc(command)).toBe(true))

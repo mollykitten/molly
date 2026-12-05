@@ -9,6 +9,7 @@ import { Location } from "../location.js"
 import { Project } from "../project.js"
 import { AbsolutePath } from "../schema.js"
 import type { Options } from "../config.js"
+import { MollyBrand } from "../plugin/molly/brand.js"
 
 export const names = ["opencode.json", "opencode.jsonc"]
 
@@ -165,7 +166,8 @@ export const discover = Effect.fn("ConfigDiscovery.discover")(function* (options
         ? []
         : [
             ...new Set([
-              ...(globalEnabled ? [globalClaudeDirectory] : []),
+              // molly: `~/.claude` is not read live; what the user wants from it they bring over from Settings, as a copy.
+              ...(globalEnabled && !MollyBrand.active() ? [globalClaudeDirectory] : []),
               ...visible.filter((item) => path.basename(item) === ".claude").toReversed(),
             ]),
           ],

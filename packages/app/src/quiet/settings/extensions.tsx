@@ -2,6 +2,7 @@ import { createSignal, For, Index, Show } from "solid-js"
 import type { MollyExtensions } from "@opencode/schema/molly-extensions"
 import { useLanguage } from "@/runtime/i18n/language"
 import { WarningIcon } from "../shell/icons"
+import { openClaudeImport } from "../claude-import/open"
 import {
   formReady,
   pluginGroups,
@@ -65,9 +66,16 @@ export function QuietExtensions(props: ExtensionsProps) {
 
   return (
     <div class="qs-page" data-page="extensions">
-      <div class="qs-intro" data-quiet="intro">
-        <h1>{t("quiet.extensions.title")}</h1>
-        <div>{t("quiet.extensions.description")}</div>
+      <div class="qs-bench-head">
+        <div class="qs-intro" data-quiet="intro">
+          <h1>{t("quiet.extensions.title")}</h1>
+          <div>{t("quiet.extensions.description")}</div>
+        </div>
+        <div class="qs-bench-buttons" data-quiet="headerButtons">
+          <button type="button" data-quiet="importFromClaudeCode" onClick={openClaudeImport}>
+            {t("quiet.claudeImport.title")}
+          </button>
+        </div>
       </div>
 
       <Show when={props.projects.length > 1}>

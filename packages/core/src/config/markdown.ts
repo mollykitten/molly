@@ -1,15 +1,26 @@
 export * as ConfigMarkdown from "./markdown.js"
 
 import matter from "gray-matter"
+// molly: gray-matter reads a language named after the opening dashes (`---js`) and runs that language's engine, which for js is
+// `eval`. A repository's agent, skill or command file must not be able to choose one, so those engines refuse.
+const engines = {
+  js: () => {
+    throw new Error("js front matter is not supported")
+  },
+  javascript: () => {
+    throw new Error("js front matter is not supported")
+  },
+}
+
 export function parse(content: string) {
   // Passing options bypasses gray-matter's module-global content cache, which
   // it populates before parsing: a failed YAML parse poisons the entry and
   // every later parse of the same content replays it without throwing, so the
   // sanitize fallback below never runs. Upstream: jonschlinkert/gray-matter#166.
   try {
-    return matter(content, {})
+    return matter(content, { engines })
   } catch {
-    return matter(sanitize(content), {})
+    return matter(sanitize(content), { engines })
   }
 }
 

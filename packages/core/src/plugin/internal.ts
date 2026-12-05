@@ -124,6 +124,7 @@ import { BoardPlugin } from "./molly/board.js"
 import { JudgePlugin } from "./molly/judge.js"
 import { MollyModelsPlugin } from "./molly/models-settings.js"
 import { MollyWorktreesPlugin } from "./molly/worktrees.js"
+import { MollyClaudeImportPlugin } from "./molly/claude-import.js"
 import { MollyEnvironmentsPlugin } from "./molly/environments.js"
 import { MollySettingsPlugin } from "./molly/settings.js"
 import { MollyExtensionsPlugin } from "./molly/extensions.js"
@@ -304,9 +305,14 @@ const post = [
   TeamPlugin,
   // The `design` agent, in the same place for the same reason.
   DesignAgentPlugin,
+  // molly: the agents and skills the user brought over (`$MOLLY_HOME/agents`, `$MOLLY_HOME/skills`), and the import RPC. Before
+  // the config agent and skill plugins, so a project's or a config file's own definition of the same id wins.
+  MollyClaudeImportPlugin.Plugin,
   ConfigAgentPlugin.Plugin,
   // After it: re-applies the read-only roles' rules over whatever config appended.
   TeamGuardPlugin,
+  // molly: the tool limits of an imported agent, last, so a global allow cannot lift them.
+  MollyClaudeImportPlugin.Guard,
   // molly: sub-sessions (`session_start` and the rest) and the permission rules that keep linked sessions apart.
   SubsessionsPlugin,
   // And the `design` agent's: only the canvas folder is writable, whatever the global rules say.
@@ -352,6 +358,9 @@ export const guarded: ReadonlySet<string> = new Set([
   // Safety and Models settings, and the spend caps.
   MollyExtensionsPlugin.Plugin.id,
   MollyExtensionsPlugin.McpPlugin.id,
+  // molly: the import from Claude Code writes the user's own agents, skills and servers: it is the user's doing, in the window.
+  MollyClaudeImportPlugin.Plugin.id,
+  MollyClaudeImportPlugin.Guard.id,
   LinksPlugin.Plugin.id,
   JudgePlugin.Plugin.id,
   MollyProfilesPlugin.Plugin.id,
