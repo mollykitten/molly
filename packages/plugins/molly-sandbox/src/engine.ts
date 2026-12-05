@@ -11,7 +11,7 @@ import { canonical, expandHome, isWithin, mollyHome } from "./paths.js"
 import { EXTRA_RETRY_MS, EXTRA_TIMEOUT_MS, ROOT_RETRY_MS, ROOT_TIMEOUT_MS, SLOW_PAUSE_MS, revParseGitDirs, type RevParse } from "./git-dirs.js"
 import { buildProfile, pathRegex } from "./profile.js"
 import { readSessionFolders } from "./session-folders.js"
-import { classifyHosts, classifyPaths, classifyShell, isEditInsideSession, touchesCodeLoading, isGray, isReadOnlyShell, isSimpleFileCommand, resolveLiteral, type RuleEnv, type Verdict } from "./rules.js"
+import { classifyHosts, classifyPaths, classifyShell, isEditInsideSession, isGray, isReadOnlyShell, isSimpleFileCommand, resolveLiteral, type RuleEnv, type Verdict } from "./rules.js"
 import { install, shellQuote } from "./wrapper.js"
 
 export interface ShellInvocation {
@@ -73,6 +73,8 @@ interface Call {
   workdir?: string
   at: number
   sandbox?: { mode: Mode; network: boolean; writable: string[] }
+  /** The session was in Plan mode when this command was asked for: it runs under the read-only profile. */
+  plan?: boolean
 }
 
 const CALL_TTL_MS = 30 * 60_000
@@ -98,6 +100,12 @@ function naming(resources: readonly string[], ports: readonly number[]): boolean
     return port !== undefined && ports.includes(port)
   })
 }
+
+/** The header names a fetch said it sends (`metadata.headers`), lower-cased. */
+const fetchHeaders = (event: { metadata?: Readonly<Record<string, unknown>> }): string[] =>
+  Array.isArray(event.metadata?.headers) ? event.metadata.headers.filter((name): name is string => typeof name === "string").map((name) => name.toLowerCase()) : []
+
+const PLAIN_HEADERS: ReadonlySet<string> = new Set(["accept", "accept-encoding", "accept-language", "user-agent", "cache-control", "range", "if-none-match", "if-modified-since"])
 
 const MACHINE_PREFIX = /^[A-Za-z0-9._-]+:[\\/~]/
 
@@ -126,7 +134,7 @@ export const ANSWERABLE: ReadonlySet<string> = new Set([
  * profile (`launch-app`: LaunchServices; `persistence`: launchd, cron, `at`; `sudo`), which could read the server's registration and secret.
  * Auto and Accept edits leave the question to the person; Bypass has no questions, so it says no and why.
  */
-export const HUMAN_ONLY_RULES: ReadonlySet<string> = new Set(["project-config", "reaches-credentials", "dotfile-write", "launch-app", "persistence", "sudo"])
+export const HUMAN_ONLY_RULES: ReadonlySet<string> = new Set(["project-config", "reaches-credentials", "dotfile-write", "launch-app", "persistence", "sudo", "code-loading-file", "unresolved-link"])
 
 /** Roles that only read: a session's mode never answers a question for them (their rules say no writes, and no mode widens that). */
 export const READ_ONLY_AGENTS: ReadonlySet<string> = new Set(["scout", "researcher", "code-reviewer", "advisor", "explore"])
@@ -271,6 +279,31 @@ export function createEngine(deps: Deps) {
     })
   }
 
+  /**
+   * The files that run code outside the sandbox later, closed to writes inside every session folder, whatever the case of the name
+   * (the filesystem does not care): hook directories, `.envrc`, the IDE and dev container configuration, mise, lefthook and the
+   * agents' own settings. The file tools are held to the same names by `CODE_LOADING_NAME` in `rules.ts`.
+   */
+  function codeLoadingRegexes(roots: string[]): string[] {
+    const ci = (text: string) => text.replace(/[A-Za-z]/g, (letter) => `[${letter.toLowerCase()}${letter.toUpperCase()}]`)
+    const dot = (name: string) => `[.]${ci(name)}`
+    const tails = [
+      `(.*/)?${dot("husky")}(/|$)`,
+      `(.*/)?${dot("githooks")}(/|$)`,
+      `(.*/)?${dot("devcontainer")}(/|$)`,
+      `(.*/)?${dot("idea")}(/|$)`,
+      `(.*/)?${dot("opencode")}(/|$)`,
+      `(.*/)?${dot("envrc")}$`,
+      `(.*/)?${dot("mise")}[.]${ci("toml")}$`,
+      `(.*/)?${dot("pre-commit-config")}[.]${ci("ya")}?${ci("ml")}$`,
+      `(.*/)?[.]?${ci("lefthook")}[.]${ci("ya")}?${ci("ml")}$`,
+      `(.*/)?${dot("vscode")}/(${ci("tasks")}|${ci("settings")}|${ci("launch")})[.]${ci("json")}$`,
+      `(.*/)?${dot("claude")}/${ci("settings")}[^/]*[.]${ci("json")}$`,
+      `(.*/)?${ci("opencode")}[.]${ci("json")}${ci("c")}?$`,
+    ]
+    return roots.flatMap((item) => tails.map((tail) => `^${pathRegex(item)}/${tail}`))
+  }
+
   const tmpDirs = () => [...new Set([...TMP_DIRS, os.tmpdir()].map(canonical))]
 
   /** Project configuration that loads code outside the sandbox later. */
@@ -339,7 +372,7 @@ export function createEngine(deps: Deps) {
 
   return {
     /** `tool.execute.before`: remembers which session and agent run a shell command so later hooks can attribute it. */
-    toolBefore(event: { tool: string; id: string; sessionID: string; agent: string; input: unknown }) {
+    async toolBefore(event: { tool: string; id: string; sessionID: string; agent: string; input: unknown }): Promise<void> {
       purge()
       if (event.tool === "cd") {
         const target = (event.input as { path?: unknown } | null)?.path
@@ -349,13 +382,21 @@ export function createEngine(deps: Deps) {
       if (event.tool !== "shell") return
       const input = event.input as { command?: unknown; workdir?: unknown } | null
       if (!input || typeof input.command !== "string") return
-      calls.set(event.id, {
+      const call: Call = {
         sessionID: event.sessionID,
         agent: event.agent,
         command: input.command,
         workdir: typeof input.workdir === "string" ? input.workdir : undefined,
         at: now(),
-      })
+      }
+      calls.set(event.id, call)
+      // The mode (a parent's, for a subagent) is read before the command is built, which happens after this hook: Plan mode
+      // is what decides whether it runs under the read-only profile.
+      try {
+        call.plan = (await modeOf(event.sessionID, loadConfig())) === "plan"
+      } catch {
+        call.plan = true
+      }
     },
 
     /** `shell.create.before`: swaps the shell for a sandboxed wrapper of the same name. */
@@ -398,6 +439,7 @@ export function createEngine(deps: Deps) {
             writable: ["/"],
             denyRead: guarded,
             denyWrite: guarded,
+            denyWriteRegex: codeLoadingRegexes([root, ...extraRoots(owner.sessionID)]),
             network: true,
             allowKeychain: true,
             denyPorts: serverPorts({ env, home }),
@@ -441,14 +483,18 @@ export function createEngine(deps: Deps) {
         const extras = extraRoots(owner?.sessionID ?? invocation.sessionID)
         const roots = [root, ...extras]
         const writable = [...roots, ...tmpDirs(), ...settings.writable, ...roots.flatMap(git)]
+        // Plan mode: nothing may be written and nothing may leave the machine, whatever the command is. Without an attributed call
+        // the session's own mode file decides (a parent's mode needs the call; an unreadable one is not read as "not Plan").
+        const plan = owner?.plan ?? (invocation.sessionID !== undefined && readSessionMode({ sessionID: invocation.sessionID, env, home }) === "plan")
         const profile = buildProfile({
-          writable,
+          writable: plan ? [] : writable,
+          readOnly: plan,
           denyRead: [...settings.denyRead, ...harnessPaths()],
           // A path nobody may read is not one a command may write either (`>> ~/.ssh/authorized_keys`).
           denyWrite: [...protectedPaths(roots), ...projectConfig(roots), ...settings.denyWrite, ...settings.denyRead, ...harnessPaths()],
           denyNodes: protectedNodes(roots),
-          denyWriteRegex: gitRegexes(roots),
-          network: settings.network,
+          denyWriteRegex: [...gitRegexes(roots), ...codeLoadingRegexes(roots)],
+          network: plan ? false : settings.network,
           allowKeychain: config.allowKeychain,
           // molly: the server's own port is closed to every command, whatever the network setting says.
           denyPorts: serverPorts({ env, home }),
@@ -465,7 +511,7 @@ export function createEngine(deps: Deps) {
         for (const name of Object.keys(invocation.env)) {
           if (config.scrubEnv.some((pattern) => globMatch(pattern, name))) delete invocation.env[name]
         }
-        if (owner) owner.sandbox = { mode: settings.mode, network: settings.network, writable }
+        if (owner) owner.sandbox = { mode: settings.mode, network: plan ? false : settings.network, writable: plan ? [] : writable }
         log({
           kind: "sandbox",
           effect: "wrapped",
@@ -773,9 +819,7 @@ export function createEngine(deps: Deps) {
     // the session they talk to, not for a role working inside its turn. (A sub-session the user can answer on is not a role.)
     if (c.unattended) return { effect: "ask" }
     const humanOnly =
-      (c.verdict !== undefined && HUMAN_ONLY_RULES.has(c.verdict.rule)) ||
-      // Hook directories and files tools run before a push or commit, `.envrc`, IDE tasks: code outside the sandbox later.
-      (event.action === "edit" && touchesCodeLoading(event.resources))
+      c.verdict !== undefined && HUMAN_ONLY_RULES.has(c.verdict.rule)
     const answered = (effect: "allow" | "deny", reason: string, rule: string) => {
       log({ kind: "permission", effect, reason, rule, action: event.action, resources: event.resources, sessionID: event.sessionID, agent: c.agent, source: "mode" })
     }
@@ -817,6 +861,10 @@ export function createEngine(deps: Deps) {
     const method = typeof event.metadata?.method === "string" ? event.metadata.method.toUpperCase() : undefined
     if (event.action === "webfetch" && method !== undefined && method !== "GET" && method !== "HEAD")
       return { effect: "ask", message: `[molly-sandbox] A ${method} request can send data, and Auto cannot see what: you decide.` }
+    // A header beyond the plain ones (`authorization`, `cookie`, an `x-…` token) can carry what a body would: the person decides.
+    const odd = fetchHeaders(event).filter((name) => !PLAIN_HEADERS.has(name))
+    if (event.action === "webfetch" && odd.length > 0)
+      return { effect: "ask", message: `[molly-sandbox] The request carries ${odd.join(", ")}, which can send data Auto cannot judge: you decide.` }
     return autoReview(c)
   }
 
@@ -902,7 +950,12 @@ export function createEngine(deps: Deps) {
       })
       return Promise.race([deps.reviewer!({ sessionID, model: config.auto.model, prompt, timeoutMs, signal: controller.signal }), timeout]).finally(() => clearTimeout(timer))
     }
-    const reviewed = await askReviewer(ask, { action: event.action, resources: (event.action === "shell" ? [c.raw] : event.resources).map((resource) => (typeof event.metadata?.method === "string" ? `${event.metadata.method.toUpperCase()} ` : "") + resource.slice(0, REVIEW_ACTION_LIMIT)), cwd: c.rules.cwd ?? root, root, rule: c.verdict?.reason }, history)
+    const reviewed = await askReviewer(ask, { action: event.action, resources: (event.action === "shell" ? [c.raw] : event.resources).map(
+            (resource) =>
+              (typeof event.metadata?.method === "string" ? `${event.metadata.method.toUpperCase()} ` : "") +
+              resource.slice(0, REVIEW_ACTION_LIMIT) +
+              (fetchHeaders(event).length > 0 ? ` [headers: ${fetchHeaders(event).join(", ")}]` : ""),
+          ), cwd: c.rules.cwd ?? root, root, rule: c.verdict?.reason }, history)
     const text = summary(event, c.raw)
     if (reviewed.decision === "allow") {
       state.count = 0

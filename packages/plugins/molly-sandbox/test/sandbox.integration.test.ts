@@ -92,6 +92,155 @@ const profileOf = (shell: string) => {
   return path.join(path.dirname(shell), "..", "..", "profiles", `${hash}.sb`)
 }
 
+/** The core's own steps for a command of a session in a given permission mode: the hook that sees it first, then the shell swap. */
+async function execIn(engine: ReturnType<typeof engineFor>, sessionID: string, command: string, cwd = root) {
+  await engine.toolBefore({ tool: "shell", id: `c${Math.random()}`, sessionID, agent: "build", input: { command } })
+  const invocation: ShellInvocation = {
+    sessionID,
+    command,
+    cwd,
+    timeout: 0,
+    shell: "/bin/zsh",
+    env: { PATH: process.env.PATH, HOME: home, TMPDIR: process.env.TMPDIR },
+  }
+  engine.shellCreate(invocation)
+  const proc = Bun.spawnSync([invocation.shell, "+o", "nomatch", "-c", invocation.command], { cwd, env: invocation.env as Record<string, string>, timeout: 20_000 })
+  return { code: proc.exitCode, out: proc.stdout.toString(), err: proc.stderr.toString() }
+}
+
+run("programs that start work outside the profile", () => {
+  const app = "Calculator"
+  const gone = () => Bun.spawnSync(["pgrep", "-x", app]).stdout.toString().trim() === ""
+  const cases = [
+    "/usr/bin/open -n -g -j -a Calculator",
+    "/usr/bin/open -ga Calculator",
+    "/usr/bin/open -naCalculator",
+    "echo Calculator | xargs /usr/bin/open -n -g -a",
+    "find . -maxdepth 0 -exec /usr/bin/open -n -g -a Calculator ';'",
+    "find . -maxdepth 0 -execdir /usr/bin/open -n -g -a Calculator ';'",
+    "env /usr/bin/open -n -g -a Calculator",
+    "arch /usr/bin/open -n -g -a Calculator",
+    "script -q /dev/null /usr/bin/open -n -g -a Calculator",
+    `/usr/bin/python3 -c 'import subprocess; subprocess.run(["/usr/bin/open","-n","-g","-a","Calculator"])'`,
+    "/usr/bin/osascript -e 'tell application \"Calculator\" to launch'",
+    "/usr/bin/osacompile -e 'return 1' -o /tmp/claude-sbx.scpt",
+    "/usr/bin/automator -i /dev/null /dev/null",
+    "/usr/bin/shortcuts list",
+    "/usr/bin/ssh -o BatchMode=yes localhost true",
+    "/usr/bin/crontab -l",
+    "echo true | /usr/bin/at now",
+    "/usr/bin/batch < /dev/null",
+    "/usr/bin/sudo -n id",
+    "/bin/launchctl submit -l claude.sbx.test -- /usr/bin/touch /tmp/claude-sbx-job",
+    "/bin/launchctl list",
+    "/usr/bin/defaults -currentHost write com.claude.sbx x 1",
+    "/usr/bin/defaults read NSGlobalDomain AppleLocale",
+  ]
+
+  test("none of them can be started from inside the profile, by whatever route the command takes", () => {
+    for (const command of cases) {
+      const result = exec(engineFor({ mode: "on" }), command)
+      // `find -exec` and a pipeline end in 0 whatever the command did: the refusal is in the message then.
+      const refused = result.code !== 0 || /not permitted|denied/i.test(result.err)
+      expect(`${command}: refused=${refused}`).toBe(`${command}: refused=true`)
+      expect(gone(), `${command}: ${app} must not be running`).toBe(true)
+    }
+    expect(existsSync("/tmp/claude-sbx-job")).toBe(false)
+    expect(existsSync("/tmp/claude-sbx.scpt")).toBe(false)
+  })
+
+  test("LaunchServices is closed for a framework call too (no binary to match): the lsopen operation is denied", () => {
+    const profile = readFileSync(profileOf(exec(engineFor({ mode: "on" }), "true").invocation.shell), "utf8")
+    expect(profile).toContain("(deny lsopen)")
+    expect(profile).toContain("(deny job-creation)")
+    expect(profile).toContain('(literal "/usr/bin/open")')
+  })
+
+  test("an escape a mode granted has them closed too", async () => {
+    const env = { MOLLY_HOME: path.join(home, ".molly"), PATH: process.env.PATH }
+    writeSessionMode({ sessionID: "launch_ses", mode: "bypass", env, home })
+    const engine = engineFor({})
+    const command = "/usr/bin/open -n -g -j -a Calculator"
+    await engine.evaluate({ sessionID: "launch_ses", agent: "build", action: "sandbox.escape", resources: [command], effect: "ask" } as never)
+    engine.grantEscape("launch_ses", command)
+    const result = await execIn(engine, "launch_ses", command)
+    expect(result.code).not.toBe(0)
+    expect(gone()).toBe(true)
+  })
+})
+
+run("Plan mode runs a command under a profile that cannot write or reach the network", () => {
+  const env = { MOLLY_HOME: path.join(home, ".molly"), PATH: process.env.PATH }
+
+  test("the writers a name list could miss leave nothing behind, and nothing leaves the machine", async () => {
+    writeSessionMode({ sessionID: "plan_ses", mode: "plan", env, home })
+    const engine = engineFor({})
+    writeFileSync(path.join(root, "a.txt"), "foo\nfoo\nbar\n")
+    Bun.spawnSync(["git", "init", "-q"], { cwd: root })
+    Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "add", "a.txt"], { cwd: root })
+    const writers: Array<[string, string]> = [
+      ["sort -o sorted.txt a.txt", "sorted.txt"],
+      ["sort --outp=sorted2.txt a.txt", "sorted2.txt"],
+      ["uniq a.txt copy.txt", "copy.txt"],
+      ["git grep -O'touch marker #' foo", "marker"],
+      ["git grep -nOsh foo", "sh"],
+      ["touch made.txt", "made.txt"],
+      ["echo x > redirected.txt", "redirected.txt"],
+      ["tee teed.txt < a.txt", "teed.txt"],
+      ["cp a.txt cp.txt", "cp.txt"],
+      ["mkdir newdir", "newdir"],
+      ["/usr/bin/python3 -c 'open(\"py.txt\", \"w\").write(\"x\")'", "py.txt"],
+    ]
+    for (const [command, made] of writers) {
+      await execIn(engine, "plan_ses", command)
+      expect(`${command}: ${existsSync(path.join(root, made))}`).toBe(`${command}: false`)
+    }
+    // Nothing outside the worktree either, nor the temp dir.
+    await execIn(engine, "plan_ses", `echo x > ${os.tmpdir()}/claude-plan-tmp.txt`)
+    expect(existsSync(`${os.tmpdir()}/claude-plan-tmp.txt`)).toBe(false)
+    // No network, not even loopback.
+    const fetched = await execIn(engine, "plan_ses", `curl -s --max-time 3 http://127.0.0.1:${server.port}/`)
+    expect(fetched.out).not.toContain("pong")
+    // A plain read still works.
+    expect((await execIn(engine, "plan_ses", "cat a.txt | head -1")).out.trim()).toBe("foo")
+    expect((await execIn(engine, "plan_ses", "git status --short")).code).toBe(0)
+  })
+
+  test("a session that is not in Plan mode is not held to it", async () => {
+    writeSessionMode({ sessionID: "plain_ses", mode: "manual", env, home })
+    const result = await execIn(engineFor({}), "plain_ses", "touch free.txt")
+    expect(result.code).toBe(0)
+    expect(existsSync(path.join(root, "free.txt"))).toBe(true)
+  })
+})
+
+run("files that run code later are closed to a command, whatever the case of the name", () => {
+  test("hooks, task files and agent settings cannot be created or written from inside the profile", () => {
+    const engine = engineFor({ mode: "on" })
+    mkdirSync(path.join(root, ".vscode"), { recursive: true })
+    mkdirSync(path.join(root, ".claude"), { recursive: true })
+    for (const [command, made] of [
+      ["mkdir .husky", ".husky"],
+      ["mkdir .HUSKY", ".HUSKY"],
+      ["mkdir -p .githooks", ".githooks"],
+      ["echo x > .envrc", ".envrc"],
+      ["echo x > .ENVRC", ".ENVRC"],
+      ["echo {} > .vscode/tasks.json", ".vscode/tasks.json"],
+      ["echo {} > .vscode/Settings.json", ".vscode/Settings.json"],
+      ["echo {} > .claude/settings.local.json", ".claude/settings.local.json"],
+      ["mkdir .devcontainer", ".devcontainer"],
+      ["mkdir .idea", ".idea"],
+      ["echo x > lefthook.yml", "lefthook.yml"],
+      ["echo x > .mise.toml", ".mise.toml"],
+    ] as const) {
+      exec(engine, command)
+      expect(`${command}: ${existsSync(path.join(root, made))}`).toBe(`${command}: false`)
+    }
+    // Ordinary files next to them are as writable as before.
+    expect(exec(engine, "echo ok > fine.txt").code).toBe(0)
+  })
+})
+
 run("sandbox on macOS", () => {
   test("an escape a permission mode allowed leaves the sandbox but not the harness boundary", async () => {
     const env = { MOLLY_HOME: path.join(home, ".molly"), PATH: process.env.PATH }

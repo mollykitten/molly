@@ -64,7 +64,6 @@ export function prompt(request: ReviewRequest, history: History): string {
   const first = history.userMessages.map((message) => message.trim()).find(Boolean)
   const typed = history.userMessages.slice(-LIMITS.messages).map((message) => clip(message.trim(), LIMITS.message)).filter(Boolean)
   const task = first ? clip(first, LIMITS.task) : "The user's first message could not be found."
-  const target = request.resources.join("\n")
   return [
     POLICY,
     "",
@@ -75,7 +74,7 @@ export function prompt(request: ReviewRequest, history: History): string {
     // The working directory is an argument the agent chose and a rule's reason quotes the agent's own words: both are data.
     block("untrusted_location", flat(`The agent works in ${request.root}; the action runs from ${request.cwd}.`)),
     ...(request.rule ? [block("untrusted_rule_note", `The rule check flagged it: ${flat(request.rule)}`)] : []),
-    block("untrusted_action", clip(`${request.tool ?? request.action}${request.tool && request.tool !== request.action ? ` (${request.action})` : ""}: ${target}`, LIMITS.action)),
+    block("untrusted_action", clip(actionText(request), LIMITS.action)),
   ].join("\n")
 }
 
@@ -93,9 +92,14 @@ export function parse(answer: string): Reviewed {
 }
 
 /** Asks the model and applies the fail-closed rules: an error, a timeout or an unclear answer is an `ask`. */
+export function actionText(request: ReviewRequest): string {
+  return `${request.tool ?? request.action}${request.tool && request.tool !== request.action ? ` (${request.action})` : ""}: ${request.resources.join("\n")}`
+}
+
 export async function review(ask: (prompt: string) => Promise<string>, request: ReviewRequest, history: History): Promise<Reviewed> {
-  // What is cut from the action is not judged: a long command can hide its end behind padding.
-  if (request.resources.join("\n").length > LIMITS.action)
+  // What is cut from the action is not judged: a long command can hide its end behind padding. The text counted is the text shown,
+  // with its prefix and any method.
+  if (actionText(request).length > LIMITS.action)
     return { decision: "ask", failed: "unclear", reason: "The action is too long for the Auto reviewer to read in full, so you are asked." }
   try {
     return parse(await ask(prompt(request, history)))

@@ -424,6 +424,32 @@ describe("Auto", () => {
     expect(t.prompts[0]).toContain("GET https://example.org/docs")
   })
 
+  test("a fetch with a header beyond the plain ones is the person's; the plain ones are shown to the reviewer", async () => {
+    const t = setup({ reviewer: async () => "allow\nok" })
+    t.mode("ses_1", "auto")
+    for (const headers of [["authorization"], ["accept", "cookie"], ["x-api-key"]]) {
+      const event = ev({ action: "webfetch", resources: ["https://example.org/a"], metadata: { method: "GET", url: "https://example.org/a", headers } })
+      await t.engine.evaluate(event)
+      expect(`${headers}: ${event.effect}`).toBe(`${headers}: ask`)
+    }
+    expect(t.prompts).toHaveLength(0)
+    const plain = ev({ action: "webfetch", resources: ["https://example.org/a"], metadata: { method: "GET", url: "https://example.org/a", headers: ["accept", "user-agent"] } })
+    await t.engine.evaluate(plain)
+    expect(plain.effect).toBe("allow")
+    expect(t.prompts[0]).toContain("GET https://example.org/a [headers: accept, user-agent]")
+  })
+
+  test("the length that counts is the text shown, prefix and method included", async () => {
+    const t = setup({ reviewer: async () => "allow\nok" })
+    t.mode("ses_1", "auto")
+    // 1795 characters of command: under 1800 alone, over it with the `shell: ` prefix.
+    const command = `echo ${"a".repeat(1790)}`
+    expect((await shell(t, command)).effect).toBe("ask")
+    expect(t.prompts).toHaveLength(0)
+    const fits = `echo ${"a".repeat(1700)}`
+    expect((await shell(t, fits)).effect).toBe("allow")
+  })
+
   test("a late reviewer is cancelled, not left running", async () => {
     let aborted = false
     const t = setup({
@@ -693,6 +719,17 @@ describe("Plan mode", () => {
       "git --paginate log",
       "sort --compress-program=./x a",
       "date -s 2020-01-01",
+      "date 010100002020",
+      "tail -f log",
+      // Abbreviated long options and clusters (found by review).
+      "git grep -nOsh foo",
+      "git grep --open=touch foo",
+      "git grep --open-files-in-pa=touch foo",
+      "sort --outp=x a",
+      "sort --out=x a",
+      "sort --compress=sh a",
+      "git --config-env=diff.external=SHELL diff --no-index a b",
+      "git --exec-path=/tmp log",
     ])
       expect(`${command}: ${(await shell(t, command, { effect: "allow" })).effect}`).toBe(`${command}: deny`)
   })

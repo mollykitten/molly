@@ -151,6 +151,10 @@ not made only of known reading commands (`ls`, `cat`, `rg`, `git status|log|diff
 in `rules.ts`), `sandbox.escape`, `browser` and `machine_forward`. Reading tools, `update_plan`, `question` and skills are untouched.
 A subagent follows the session that started it, so it is in Plan mode too.
 
+The list above is only what Plan does not refuse up front. What makes a command read-only is the profile: a Plan session's shell runs under a profile that
+denies every file write (but the device nodes) and the network, so a reader that writes (`sort -o`, `uniq a b`, `git grep -O`) runs and leaves nothing. With the
+sandbox switched off, Plan has only the text rules.
+
 When the agent knows what to do it calls the tool `submit_plan { plan }` (not available to Code Mode; it does nothing outside Plan mode).
 That raises a permission request, `plan.approve`, whose `metadata.plan` is the Markdown; **nothing answers it**: not an agent rule that
 allows everything, not a mode, not the classifier being off (an agent with nobody to ask gets a no). The window draws it as the Plan card with
@@ -392,10 +396,11 @@ What the sandbox does **not** stop. Read this before trusting it with an agent.
   tracks the directory the `cd` tool moved to, per session, and judges a relative path from both there and the worktree
   root; a path built in a way the plugin did not see (another `cd` route) is judged from the root only.
 - **Signals and the clipboard.** `kill -0 <pid>` and signals to other same-user processes, and `pbpaste`, are not blocked.
-- **Launching apps.** `open -a`, `open x.app`, `osascript` and AppleEvents go through LaunchServices, which starts the app
-  *outside* the sandbox, where it can write anywhere. The classifier asks about these, but only the classifier does: a
-  command that reaches LaunchServices some other way is not blocked. Closing it needs a default-deny `mach-lookup`
-  allowlist, which breaks too many tools to ship as a default.
+- **Launching apps and jobs.** Starting `open`, `osascript`, `launchctl`, `crontab`, `at`, `sudo`, `ssh`, `defaults` and the like is denied by the profile
+  (`process-exec`), and `lsopen` and `job-creation` are denied for framework calls; see "What closes what" in `security-boundary.md`, including
+  what could not be verified (the `job-creation` effect) and what is not closed (a copied binary reaching launchd, a program that talks to the
+  preferences daemon itself). The classifier's `launch-app`, `persistence` and `sudo` rules stay, as the message the agent reads and as the
+  answer for a user-approved escape, which has no profile.
 - **The file tools are not sandboxed.** `edit`, `write`, `patch`, `read` and Code Mode's `Bun.write` run inside the core
   process. Only the upstream permission rules and this classifier (credential paths, `.opencode`, git hooks/config, home
   dotfiles, real paths through symlinks) guard them. An agent allowed to `edit` anywhere can edit anything the user can.

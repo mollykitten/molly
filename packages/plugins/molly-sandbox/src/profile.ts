@@ -25,7 +25,34 @@ export interface ProfileInput {
    * stay open, so a dev server of the project is still reachable.
    */
   denyPorts?: readonly number[]
+  /**
+   * Plan mode: nothing may be written anywhere (only the device nodes a shell needs), whatever `writable` says. Combine with
+   * `network: false`. This is what makes Plan read-only for a command, instead of a list of command names doing it.
+   */
+  readOnly?: boolean
 }
+
+/**
+ * Programs that start work outside the profile: LaunchServices (`open`, `osascript`, `osacompile`, `automator`, `shortcuts`), launchd
+ * (`launchctl`), cron and `at`, `sudo`, `ssh` (a shell on this machine through `sshd`), and `defaults` (the preferences daemon
+ * writes the plist for it). Executing any of them is denied by the kernel, whoever starts them (`xargs open`, `find -exec`, `env`,
+ * `arch`, a script): the check is on the exec, not on the command line. A *copy* of a binary at another path is not caught by a
+ * path rule, which is why `lsopen` and `job-creation` below close the frameworks' own routes; see `docs/molly/security-boundary.md`.
+ */
+export const LAUNCHERS: readonly string[] = [
+  "/usr/bin/open",
+  "/bin/launchctl",
+  "/usr/bin/osascript",
+  "/usr/bin/osacompile",
+  "/usr/bin/crontab",
+  "/usr/bin/at",
+  "/usr/bin/batch",
+  "/usr/bin/sudo",
+  "/usr/bin/ssh",
+  "/usr/bin/automator",
+  "/usr/bin/shortcuts",
+  "/usr/bin/defaults",
+]
 
 /** Escapes a path for use inside an SBPL regex: every metacharacter becomes a one-character class. */
 export function pathRegex(value: string): string {
@@ -64,7 +91,7 @@ export function buildProfile(input: ProfileInput): string {
     "(deny file-write*)",
     `(allow file-write* ${DEVICES.join(" ")})`,
   ]
-  const writable = dedupe(input.writable)
+  const writable = input.readOnly ? [] : dedupe(input.writable)
   if (writable.length > 0) lines.push(`(allow file-write* ${writable.map(subpath).join(" ")})`)
   const denyWrite = dedupe(input.denyWrite)
   if (denyWrite.length > 0)
@@ -79,6 +106,9 @@ export function buildProfile(input: ProfileInput): string {
   const denyRead = dedupe(input.denyRead)
   for (const item of denyRead) lines.push(`(deny file-read* ${subpath(item)})`)
   if (!input.network) lines.push("(deny network*)")
+  // Work started outside the profile is the person's to start (a card, an approved escape): never from inside it.
+  lines.push(`(deny process-exec ${LAUNCHERS.map((item) => `(literal ${quote(item)})`).join(" ")})`)
+  lines.push("(deny lsopen)", "(deny job-creation)")
   for (const socket of dedupeSockets(input.denySockets ?? []))
     lines.push(`(deny network-outbound (remote unix-socket (subpath ${quote(socket)})))`)
   lines.push(...denyPortLines(input.denyPorts ?? []))

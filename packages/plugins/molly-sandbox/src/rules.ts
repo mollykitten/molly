@@ -1,3 +1,4 @@
+import { lstatSync, readlinkSync } from "node:fs"
 import path from "node:path"
 import { globMatch } from "./config.js"
 import { canonical, expandHome, isWithin } from "./paths.js"
@@ -495,6 +496,12 @@ function pathRules(segment: Segment, name: string, args: string[], env: RuleEnv)
         rule: "protected-config",
         reason: `${resolved} configures the sandbox or the harness; commands may not change it.`,
       }
+    if (writing && CODE_LOADING_NAME.test(resolved))
+      ask ??= {
+        effect: "ask",
+        rule: "code-loading-file",
+        reason: `${resolved} is a hook, task or configuration file that runs code outside the sandbox later, so changing it needs approval.`,
+      }
     if (writing && isHomeDotfile(resolved, env) && !worktrees(env).some((root) => isWithin(canonical(resolved), root)))
       ask ??= {
         effect: "ask",
@@ -593,11 +600,11 @@ export function classifyShell(raw: string, env: RuleEnv, depth = 0): Verdict | u
 
 // Where a relative `edit` resource resolves depends on the session's working directory, which the permission request
 // doesn't carry (a `cd` tool call moves it). So project configuration is also recognised by name.
-const PROJECT_CONFIG_NAME = /(^|\/)(\.opencode(\/|$)|opencode\.jsonc?$)/
+const PROJECT_CONFIG_NAME = /(^|\/)(\.opencode(\/|$)|opencode\.jsonc?$)/i
 // What makes git run code or follow a redirect: the `.git` entry itself (a gitfile `gitdir: …` is a file), its config
 // and hooks, and the same inside the registries of linked worktrees and submodules.
 const GIT_INTERNALS_NAME =
-  /(^|\/)\.git(\/(config|config\.worktree|hooks|commondir|gitdir)(\/|$)|\/(modules|worktrees)\/.+\/(config|config\.worktree|hooks|commondir|gitdir)(\/|$)|$)/
+  /(^|\/)\.git(\/(config|config\.worktree|hooks|commondir|gitdir)(\/|$)|\/(modules|worktrees)\/.+\/(config|config\.worktree|hooks|commondir|gitdir)(\/|$)|$)/i
 
 /** Classifies file paths named by an `edit` or `read` request. */
 export function classifyPaths(action: string, resources: readonly string[], env: RuleEnv): Verdict | undefined {
@@ -618,6 +625,21 @@ export function classifyPaths(action: string, resources: readonly string[], env:
         effect: "deny",
         rule: "protected-config",
         reason: `${resolved} configures the sandbox or git; it may not be changed.`,
+      }
+    // Where the write would land if the last component is a link, dangling or not.
+    const chain = linkChain(resolved)
+    if (chain.unresolved)
+      ask ??= {
+        effect: "ask",
+        rule: "unresolved-link",
+        reason: `${resolved} is a symlink that loops or cannot be read, so it can't be checked where a write would land.`,
+      }
+    const landing = [resolved, canonical(resolved), ...chain.paths, ...chain.paths.map(canonical)]
+    if (landing.some((candidate) => CODE_LOADING_NAME.test(candidate)) || CODE_LOADING_NAME.test(resource))
+      ask ??= {
+        effect: "ask",
+        rule: "code-loading-file",
+        reason: `${resource} is a hook, task or configuration file that runs code outside the sandbox later, so changing it needs approval.`,
       }
     if (covers(env.projectConfig, resolved) || PROJECT_CONFIG_NAME.test(resource))
       ask ??= {
@@ -651,6 +673,33 @@ export function isGray(raw: string): boolean {
 // Accept edits: what may go through without a question when the user said "accept edits".
 // ---------------------------------------------------------------------------------------------------------------
 
+/**
+ * What a path that is a symlink points at, link by link: a dangling link (its target does not exist yet) still names where a write
+ * would land. `unresolved` is a chain that loops or cannot be read: nothing can be said about where it ends.
+ */
+export function linkChain(target: string): { paths: string[]; unresolved: boolean } {
+  const paths: string[] = []
+  let current = path.join(canonical(path.dirname(target)), path.basename(target))
+  for (let step = 0; step < 8; step++) {
+    let link: boolean
+    try {
+      link = lstatSync(current).isSymbolicLink()
+    } catch {
+      return { paths, unresolved: false }
+    }
+    if (!link) return { paths, unresolved: false }
+    let destination: string
+    try {
+      destination = readlinkSync(current)
+    } catch {
+      return { paths, unresolved: true }
+    }
+    current = path.resolve(path.dirname(current), destination)
+    paths.push(current)
+  }
+  return { paths, unresolved: true }
+}
+
 /** The real path of `target`, following symlinks, or with the last component kept as a name (what `rm` and `mv` act on). */
 function realPath(target: string, followLast: boolean): string {
   return followLast || /[\\/]$/.test(target) ? canonical(target) : path.join(canonical(path.dirname(target)), path.basename(target))
@@ -658,10 +707,12 @@ function realPath(target: string, followLast: boolean): string {
 
 /**
  * Files whose change runs code outside the sandbox later: the inside of `.git` (not only its config and hooks), the hook
- * directories and files tools run before a push or commit, `.envrc`, and the IDE's task files.
+ * directories and files tools run before a push or commit, `.envrc`, the dev container and IDE configuration, mise and the
+ * agents' own settings files. Case does not matter: the filesystem is case-insensitive. The profile closes the same names for
+ * commands (`codeLoadingRegexes` in `engine.ts`); this table is for the file tools, which run outside the sandbox.
  */
 const CODE_LOADING_NAME =
-  /(^|\/)\.git(\/|$)|(^|\/)(\.husky|\.githooks)(\/|$)|(^|\/)(\.pre-commit-config\.yaml|\.envrc)$|(^|\/)\.vscode\/(tasks|settings|launch)\.json$/
+  /(^|\/)\.git(\/|$)|(^|\/)(\.husky|\.githooks|\.devcontainer|\.idea)(\/|$)|(^|\/)(\.pre-commit-config\.ya?ml|\.envrc|\.?lefthook\.ya?ml|\.mise\.toml)$|(^|\/)\.vscode\/(tasks|settings|launch)\.json$|(^|\/)\.claude\/settings[^/]*\.json$/i
 
 /** Whether a path is one whose change runs code outside the sandbox later (see `CODE_LOADING_NAME`). */
 export const touchesCodeLoading = (resources: readonly string[]) => resources.some((resource) => CODE_LOADING_NAME.test(resource))
@@ -671,14 +722,19 @@ const MACHINE_PREFIX = /^[A-Za-z0-9._-]+:[\\/~]/
 
 /** Strictly inside one of the session's folders (never a folder itself), and not a place the sandbox protects. */
 function plainFileInside(resolved: string, followLast: boolean, env: RuleEnv): boolean {
-  const real = realPath(resolved, followLast)
-  if (CODE_LOADING_NAME.test(resolved) || CODE_LOADING_NAME.test(real)) return false
+  const chain = followLast ? linkChain(resolved) : { paths: [] as string[], unresolved: false }
+  if (chain.unresolved) return false
   const roots = worktrees(env)
-  if (!roots.some((root) => real !== root && isWithin(real, root))) return false
-  if (isCredential(resolved, env) || isCredential(real, env)) return false
-  if (covers(env.protectedPaths, resolved) || covers(env.protectedPaths, real)) return false
-  if (covers(env.projectConfig, resolved) || covers(env.projectConfig, real)) return false
-  if (GIT_INTERNALS_NAME.test(resolved) || GIT_INTERNALS_NAME.test(real) || PROJECT_CONFIG_NAME.test(resolved)) return false
+  // The path itself and, for a write that follows links, every place the links lead (a dangling one too).
+  for (const candidate of [resolved, ...chain.paths]) {
+    const real = candidate === resolved ? realPath(resolved, followLast) : canonical(candidate)
+    if (CODE_LOADING_NAME.test(candidate) || CODE_LOADING_NAME.test(real)) return false
+    if (!roots.some((root) => real !== root && isWithin(real, root))) return false
+    if (isCredential(candidate, env) || isCredential(real, env)) return false
+    if (covers(env.protectedPaths, candidate) || covers(env.protectedPaths, real)) return false
+    if (covers(env.projectConfig, candidate) || covers(env.projectConfig, real)) return false
+    if (GIT_INTERNALS_NAME.test(candidate) || GIT_INTERNALS_NAME.test(real) || PROJECT_CONFIG_NAME.test(candidate)) return false
+  }
   return true
 }
 
@@ -768,19 +824,31 @@ function readOnlyCommand(name: string, args: string[]): boolean {
   if (!READ_VERBS.has(name)) return false
   // Options that make an otherwise reading command write or run something.
   // Not in the list on purpose: `uniq a b`, `tree -o f`, `file -C` and `column` write a file or are not plainly readers.
-  if (args.some((arg) => /^--(output|pre|hostname-bin|open-files-in-pager|compress-program|paginate|exec-path)/.test(arg))) return false
-  if (name === "sort" && args.some((arg) => arg === "-o" || /^-[A-Za-z]*o/.test(arg))) return false
-  if (name === "date" && args.some((arg) => arg === "-s" || arg.startsWith("--set") || /^-[A-Za-z]*s/.test(arg))) return false
+  if (args.some((arg) => /^--(output|pre|hostname-bin|open-files-in-pager|paginate|exec-path)/.test(arg))) return false
+  // `sort` options may be abbreviated (`--outp=f`, `--compress=sh`): any long option beginning `--o` or `--comp` is out, and `-o`.
+  if (name === "sort" && args.some((arg) => /^-[A-Za-z]*o/.test(arg) || /^--(o|comp|temp)/.test(arg))) return false
+  // `date <something>` may set the clock; only a `+format` or `-u` is a reading.
+  if (name === "date" && !args.every((arg) => arg.startsWith("+") || arg === "-u" || arg === "--utc")) return false
+  // `tail -f` follows forever.
+  if (name === "tail" && args.some((arg) => /^-[A-Za-z]*[fF]/.test(arg) || arg.startsWith("--follow"))) return false
   if (name === "find")
     return !args.some((arg) => /^-(exec|execdir|ok|okdir|delete|fprint|fprint0|fprintf|fls)$/.test(arg))
   if (name === "git") {
+    // Only options that change where git looks or how it prints: `-C dir`, `--no-pager`, `--no-optional-locks`. Anything else
+    // (`-c`, `--config-env`, `--exec-path`, `--git-dir`, `--paginate`, `--work-tree`, …) is refused.
     let i = 0
-    while (i < args.length && args[i].startsWith("-")) i += ["-C", "-c"].includes(args[i]) ? 2 : 1
+    while (i < args.length && args[i].startsWith("-")) {
+      if (args[i] === "-C") i += 2
+      else if (args[i] === "--no-pager" || args[i] === "--no-optional-locks") i += 1
+      else return false
+    }
     const sub = args[i]
     if (sub === undefined) return false
-    if (args.slice(0, i).some((arg) => arg === "-c" || arg.startsWith("--exec-path") || arg.startsWith("--git-dir"))) return false
     // `git grep -O<cmd>` runs a command over the matching files, written with or without a space.
-    if (READ_GIT.has(sub)) return !args.some((arg) => arg.startsWith("-O") || arg.startsWith("--open-files-in-pager") || arg.startsWith("--output") || arg === "--ext-diff")
+    // `-O<cmd>` (also in a cluster, `-nOsh`) and the long options that begin like `--open-files-in-pager` (`--op…`) or `--output` (`--ou…`), spelled
+    // in full or abbreviated, run a command or write a file.
+    if (READ_GIT.has(sub))
+      return !args.slice(i + 1).some((arg) => /^-[A-Za-z]*O/.test(arg) || /^--(op|ou|ext|no-index)/.test(arg))
     // A bare listing: `git branch`, `git tag -l`, `git remote -v`, `git stash list`, `git worktree list`, `git config --get`.
     const rest = args.slice(i + 1)
     if (sub === "branch") {

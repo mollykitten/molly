@@ -73,6 +73,26 @@ Code Mode can still run shell commands, and those go through the sandbox like an
 | A shell in the user's own terminal | by design: it is the user | open, and its environment is clean |
 | MCP servers with `type: remote` | nothing needed: they run elsewhere | n/a |
 
+## What closes what: the profile or a text rule
+
+A text rule is a tripwire: it reads a command line or a path and can be written around. The profile is the kernel's, and does not read
+the command. Which is which for the things the permission modes depend on (the tests are in
+`packages/plugins/molly-sandbox/test/sandbox.integration.test.ts`, run on a real `sandbox-exec`):
+
+| What | Closed by | Notes |
+|---|---|---|
+| Starting `open`, `osascript`, `osacompile`, `automator`, `shortcuts`, `launchctl`, `crontab`, `at`, `batch`, `sudo`, `ssh`, `defaults` | **profile**: `(deny process-exec …)` on each binary, in every sandboxed command and in the profile of an escape a mode granted | Checked on the exec, so `xargs open`, `find -exec`, `env`, `arch`, `script`, a Python `subprocess` and the like all fail; the shell's own message is `Operation not permitted`. A user-approved `sandbox_escape` has no profile: that is how a person gets these |
+| LaunchServices called without a binary (a framework call from a program) | **profile**: `(deny lsopen)` | Verified here: `open` under it fails with error -54 where it launches the app without it |
+| launchd jobs submitted by a framework call | **profile**: `(deny job-creation)` | The operation compiles, but its effect could **not** be verified on the machine this was written on (`launchctl bootstrap` failed there even with no sandbox). The exec deny above covers the command-line route |
+| A *copy* of one of those binaries at another path | not closed by the exec rule (it matches paths) | The `lsopen` and `job-creation` operations are what remain for `open` and `launchctl` copies |
+| Preferences written for a program by `cfprefsd` (`defaults write`, `CFPreferences` calls) | `defaults` exec only | A program that calls the preferences API itself is not stopped: the daemon, not the program, writes the plist. Accepted: the profile stops writes under the user's home anyway for everything but the daemon |
+| An auto-granted escape using `ssh` | profile (`ssh` is denied there) | So `git push` over ssh needs the user's own approval at the card; https remotes work |
+| Plan mode: writing a file, creating a directory, network | **profile**: a Plan session's shell runs with `(deny file-write*)` except the device nodes, and `(deny network*)` | The list of known reading commands in `isReadOnlyShell` is only what is not refused up front. `sort -o`, `uniq a b`, `git grep -O`, `python -c 'open(…,"w")'` run and leave nothing. With the sandbox switched off (Developer) Plan has only the text rules |
+| Plan mode: the file tools | text rule: every `edit` is refused while the session is in Plan | The tools run in the server's process, so the profile does not apply |
+| Hooks, task and settings files that run code later (`.husky`, `.githooks`, `.envrc`, `.vscode/{tasks,settings,launch}.json`, `.devcontainer`, `.idea`, `.claude/settings*.json`, `lefthook.yml`, `.mise.toml`, `.pre-commit-config.yaml`, `.opencode`, `opencode.json(c)`, `.git` hooks and config) written by a **command** | **profile**: a write-deny regex per session folder, case-insensitive | The shell classifier also asks (never answered by a mode) |
+| The same files written by a **file tool** | text rule: `CODE_LOADING_NAME` on the path, its real path and, for a link, every place the link leads (a dangling one too); a link that loops or cannot be read is a question | Case-insensitive. Never answered by Auto, Accept edits or Bypass (Bypass refuses with a reason) |
+| Reaching the server's API from a fetch | text rule: a `webfetch` naming the server's port is denied, any host name | The shell and Code Mode have their own layers above |
+
 ## The regexes
 
 `reachesCommandApi` (`links.ts`) still refuses shell requests that name the slash-command endpoint, and PR #36 adds `reachesRpc` for `molly.extensions`. They stay as a second line, to tell the agent why it was refused. Their comments say that they are not the boundary. Rows in the table above that say a path is closed by the sandbox rely on the profile, not on them, except where the row says otherwise. Do not extend them to cover a bypass: close the bypass in the layers above.
