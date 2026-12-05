@@ -102,7 +102,7 @@ matching upstream token, so other themes keep working.
 | Icon rail 60px | none; the sidebar is open or closed (`shell/shell.tsx:351`) | Not built: needs a new collapsed state in the shell. Planned, behind a flag | shell (later) |
 | Inspector panel (radius 18, border) with sections | `SideRegion` tabs (`runtime/plugin/side-region.tsx`, radius 10) | New molly `inspector` panel (a `Panel` of a plugin, `region: "side"`) | none |
 | Changes (files, +/-, Full diff) | data in `review` (`gui-plugins/src/review/model.ts`), `Changes` contract (`plugin/src/gui/review.ts`) | Section reads `Changes.diffs`; "Full diff" opens the review tab | none |
-| Plan (checklist) | todos from `session/composer/todos.ts` (`todowrite` input) | Section reads the same list | none (export the helper if needed) |
+| Plan (checklist) | the latest completed `update_plan` call (`quiet/adapter/plan.ts`; the session's `molly.plan` metadata when the transcript has none) | Pinned under the last message, not in the inspector; the sidebar row shows "3/6" | none |
 | Team (Opus / Sonnet / Kimi with status) | background subagent tasks (`session/composer/region.tsx:464-477`, `subagent-bar.tsx`) | Section lists the session's subagents and their state; roles and "Not called" have no data, so only what exists is shown | none |
 | Learned today (Remember / Forget) | nothing in this branch; `molly-learn` is separate | Hidden behind a flag until `molly-learn` exposes a ledger | none |
 | Context meter "64k of 200k · cache 82%" | tab `context/tab.tsx` and header indicator | Section computes the same numbers (tokens, limit, cache read share, cost) | none |

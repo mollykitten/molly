@@ -3,6 +3,7 @@ import { join } from "node:path"
 import { expect, test, type Page } from "@playwright/test"
 import { provider } from "../utils/app"
 import { fakeGit } from "../utils/git"
+import { Plan } from "@opencode/schema/molly-plan"
 import { assistantMessage, textPart, toolPart, userMessage, userText } from "../utils/timeline"
 import { openSession } from "../utils/workspace"
 
@@ -123,5 +124,40 @@ for (const theme of themes) {
     await page.keyboard.press("Escape")
     await page.keyboard.press("Escape")
     await shot(page, "header-chip-ready", theme)
+  })
+}
+
+for (const theme of themes) {
+  test(`sidebar with the plan counter and the pull request, ${theme}`, async ({ page }) => {
+    const git = fakeGit()
+    await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" })
+    const started = Plan.apply([], { items: [{ content: "Read" }, { content: "Edit" }, { content: "Test" }, { content: "Ship" }, { content: "Docs" }, { content: "Tidy" }] })
+
+    if (!started.ok) throw new Error(started.error)
+    const advanced = Plan.apply(started.plan, { done: [1, 2] })
+
+    if (!advanced.ok) throw new Error(advanced.error)
+
+    await openSession(page, {
+      name: "QuietGit",
+      provider: provider(model),
+      sessions: [
+        { id: sessionID, title: "Git and pull requests", model: { id: model.id, providerID: "opencode" }, metadata: Plan.write({ id: sessionID }, advanced.plan) },
+        { id: "ses_git_other", title: "Fix the tunnel restart", model: { id: model.id, providerID: "opencode" } },
+      ],
+      pageMessages: (id) => ({ items: id === sessionID ? [ask, reply(false)] : [] }),
+      sessionStatus: () => ({ [sessionID]: { type: "idle" }, ses_git_other: { type: "idle" } }),
+      rpc: git.rpc,
+    })
+
+    await page.locator('[data-quiet="gitTrigger"]').click()
+    await page.locator('[data-quiet="gitTarget"]').fill(LINK)
+    await page.locator('[data-quiet="gitLink"]').click()
+    await expect(page.locator('[data-quiet="sessionPr"]')).toContainText("#57")
+    git.ci("failing", "1111111111111111111111111111111111111111")
+    await page.locator('[data-quiet="gitRefresh"]').click()
+    await expect(page.locator('[data-quiet="gitTrigger"]')).toContainText("2 failing")
+    await page.keyboard.press("Escape")
+    await shot(page, "sidebar-plan-and-pr", theme)
   })
 }

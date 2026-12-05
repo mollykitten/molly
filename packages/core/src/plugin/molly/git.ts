@@ -4,6 +4,8 @@ import { isSessionID } from "@opencode/plugin-molly-sandbox/session-folders"
 import { define } from "@opencode/plugin/effect/plugin"
 import { MollyGit } from "@opencode/schema/molly-git"
 import { Clock, Effect, Schema, Semaphore, Stream } from "effect"
+import { Session } from "../../session.js"
+import { PlanTool } from "../../tool/plugin/plan.js"
 import { GitCli } from "./git-cli.js"
 import { GitStore } from "./git-store.js"
 import { MollyHome } from "./home.js"
@@ -75,6 +77,7 @@ const NO_PR = "This session has no pull request. Bind one first."
 export const Plugin = define({
   id: PLUGIN_ID,
   effect: Effect.fn(function* (ctx) {
+    const sessions = yield* Session.Service
     const file = () => MollyHome.git()
     const exclusive = <A, E, R>(effect: Effect.Effect<A, E, R>) => effect.pipe(Semaphore.withPermit(lock))
 
@@ -134,8 +137,8 @@ export const Plugin = define({
         description: WRAP_UP_DESCRIPTION,
         input: WrapUpInput,
         options: { codemode: false },
-        execute: (input) =>
-          Effect.sync(() => {
+        execute: (input, context) =>
+          Effect.gen(function* () {
             // A reply that words a push, merge, force or publish is sent back to be an app action or a question in the chat.
             const risky = (input.actions ?? []).flatMap((button) => (button.label !== undefined && MollyGit.riskyLabel(button.label) ? [button.label] : []))
 
@@ -144,11 +147,14 @@ export const Plugin = define({
                 content: `Nothing was shown: the button "${risky[0]}" offers an act that is the person's to decide (push, merge, force, publish, deploy, overwrite or delete). Use an app action (create_pr, merge, ...) for it, or ask in the chat, and call wrap_up again.`,
               }
             const box = MollyGit.wrapUp(input)
-            return {
-              content: box
-                ? "The next-step box is shown to the user. End your turn now, and do not repeat its text."
-                : "Nothing was shown: `recap` was empty. Call wrap_up again with a recap.",
-            }
+
+            if (!box) return { content: "Nothing was shown: `recap` was empty. Call wrap_up again with a recap." }
+
+            // The turn is ending here, so the plan is closed with it: a step that is not done becomes `skipped`, never `completed`,
+            // so the plan claims nothing the turn did not do. A plan that cannot be closed does not stop the card.
+            yield* PlanTool.finish(sessions, context.sessionID, { incomplete: "skip" }).pipe(Effect.ignore)
+
+            return { content: "The next-step box is shown to the user. End your turn now, and do not repeat its text." }
           }),
       })
     })

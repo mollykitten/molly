@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import { Schema } from "effect"
+import { Plan } from "@opencode/schema/molly-plan"
 import { provider } from "../utils/app"
 import { fakeGit } from "../utils/git"
 import { assistantMessage, shell, textPart, toolPart, userMessage, userText } from "../utils/timeline"
@@ -60,14 +61,21 @@ const popover = (page: Page) => page.locator('[data-quiet="gitPopover"]')
 async function start(
   page: Page,
   git: ReturnType<typeof fakeGit>,
-  input: { messages?: ReturnType<typeof assistantMessage>[]; prompts?: { sessionID: string; body: unknown }[]; branch?: string } = {},
+  input: { messages?: ReturnType<typeof assistantMessage>[]; prompts?: { sessionID: string; body: unknown }[]; branch?: string; plan?: Plan.Plan } = {},
 ) {
   await stubNotifications(page)
 
   return openSession(page, {
     name: "QuietGit",
     provider: provider(model),
-    sessions: [{ id: sessionID, title: "Add the git chip", model: { id: model.id, providerID: "opencode" } }],
+    sessions: [
+      {
+        id: sessionID,
+        title: "Add the git chip",
+        model: { id: model.id, providerID: "opencode" },
+        metadata: input.plan ? Plan.write({ id: sessionID }, input.plan) : undefined,
+      },
+    ],
     pageMessages: () => ({ items: [ask, ...(input.messages ?? [assistantMessage([textPart("prt_git_reply", "Done.")], { id: "msg_git_reply", parentID: ask.id })])] }),
     sessionStatus: () => ({ [sessionID]: { type: "idle" } }),
     rpc: git.rpc,
@@ -351,5 +359,31 @@ test("a button of the box that makes no sense now is not offered, and Merge only
   await merge.click()
   await expect(popover(page).locator('[data-quiet="gitMergeConfirm"]')).toBeVisible()
   expect(git.calls().some((call) => call[1] === "merge")).toBe(false)
+  git.dispose()
+})
+
+test("under the last message the plan comes first and the next-step box after it, and the box replaces the waiting line", async ({ page }) => {
+  const git = fakeGit()
+  const started = Plan.apply([], { items: [{ content: "Read" }, { content: "Edit" }, { content: "Test" }] })
+
+  if (!started.ok) throw new Error(started.error)
+
+  const done = assistantMessage(
+    [
+      textPart("prt_git_order", "Edited."),
+      toolPart("tool_wrap_order", "wrap_up", "completed", { recap: "Edited; the tests are not run.", ask: "Run them?", actions: [{ label: "Run them" }] }),
+    ],
+    { id: "msg_git_order", parentID: ask.id },
+  )
+
+  await start(page, git, { messages: [done], plan: started.plan })
+
+  const plan = page.locator('[data-quiet="plan"]')
+  const box = page.locator('[data-quiet="wrapup"]')
+
+  await expect(plan).toBeVisible()
+  await expect(box).toBeVisible()
+  expect((await plan.boundingBox())!.y).toBeLessThan((await box.boundingBox())!.y)
+  await expect(page.getByText("Waiting for your reply")).toHaveCount(0)
   git.dispose()
 })

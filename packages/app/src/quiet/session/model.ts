@@ -58,6 +58,29 @@ export type QuietWrapUpModel = {
   buttons: readonly { label: string; action?: string; onSelect?: () => void }[]
 }
 
+/**
+ * The plan of the session, pinned under the last message. Collapsed it is one line: the step in progress and "3 of 6";
+ * open it lists every step. A step that a sub-session does shows that session's state beside it.
+ */
+export type QuietPlanModel = {
+  title: string
+  /** "3 of 6". */
+  count: string
+  /** The step the agent is on (else the next or the last one), shown in the collapsed line. */
+  current: { text: string; status: QuietPlanStatus }
+  open: boolean
+  steps: readonly {
+    text: string
+    status: QuietPlanStatus
+    /** What the status icon says to a screen reader: "Done", "In progress", "To do". */
+    statusLabel: string
+    child?: { status: "working" | "idle" | "waiting" | "failed"; label: string }
+  }[]
+  onToggle?: () => void
+}
+
+export type QuietPlanStatus = "pending" | "in_progress" | "completed" | "skipped"
+
 export type QuietBlock =
   /** A paragraph; `{ code }` segments are inline code. Fixtures only: a real reply is a `markdown` block. */
   | { type: "text"; segments: readonly (string | { code: string })[] }
@@ -82,6 +105,7 @@ export type QuietBlock =
   | { type: "proposal"; model: QuietProposalModel }
   /** A note another session left in this one, e.g. "worker: finished a turn", with a way to open that session. */
   | { type: "note"; id: string; label: string; text: string; open?: { label: string; onSelect?: () => void } }
+  | { type: "plan"; model: QuietPlanModel }
   | { type: "wrapup"; model: QuietWrapUpModel }
   | { type: "waiting"; label: string }
 

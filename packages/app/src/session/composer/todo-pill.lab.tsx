@@ -11,7 +11,7 @@ const timelineDetail = timelinePresets[2].value
 
 const plan = [
   "Read the activity pill and the composer lane",
-  "Derive todos from the latest todowrite call",
+  "Derive todos from the latest update_plan call",
   "Share one lane between the activity and todo pills",
   "Build the todo pill",
   "Add a page for the todo pill",
@@ -78,13 +78,13 @@ function document(todos: Todo[]): SessionDocument {
         { type: "text", text: "I'll plan the work, then build the pill next to the activity capsule." },
         {
           type: "tool",
-          id: "tool_todowrite",
-          name: "todowrite",
+          id: "tool_update_plan",
+          name: "update_plan",
           state: {
             status: "completed",
-            input: { todos },
-            content: [{ type: "text", text: "Todos updated" }],
-            metadata: { todos },
+            input: { items: todos },
+            content: [{ type: "text", text: "Plan updated" }],
+            metadata: { plan: todos },
           },
           time: { created: LAB_TIME + 301_000, ran: LAB_TIME + 301_100 },
         },
@@ -137,7 +137,7 @@ export default {
     docs: {
       description: {
         component:
-          "The latest todowrite plan as a capsule in the composer lane, beside the background activity capsule.",
+          "The latest update_plan plan as a capsule in the composer lane, beside the background activity capsule.",
       },
     },
   },

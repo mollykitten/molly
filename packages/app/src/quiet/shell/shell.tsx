@@ -23,6 +23,7 @@ import {
   noNavActions,
   type QuietNav,
   type QuietNavActions,
+  type QuietPlanProgress,
   type QuietRailKey,
   type QuietScreen,
   type QuietSessionRow,
@@ -519,6 +520,29 @@ function QuietNavigation(props: { nav: QuietNav; actions: QuietNavActions; scree
   )
 }
 
+/** "3/6": the steps done of a session's plan, at the end of its row. */
+function ProgressMark(props: { progress: QuietPlanProgress | undefined }) {
+  const language = useLanguage()
+
+  return (
+    <Show when={props.progress}>
+      {(progress) => (
+        <span
+          class="q-nav-progress q-muted q-mono"
+          data-quiet="planProgress"
+          data-live={progress().live ? "true" : "false"}
+          title={language.t(progress().live ? "quiet.plan.progress" : "quiet.plan.progress.left", {
+            done: progress().done,
+            total: progress().total,
+          })}
+        >
+          {progress().done}/{progress().total}
+        </span>
+      )}
+    </Show>
+  )
+}
+
 /** The worktree a session runs in, in its sidebar row: its folder name beside a branch mark. */
 function PlaceMark(props: { place: string | undefined }) {
   const language = useLanguage()
@@ -551,6 +575,7 @@ function SessionRow(props: { session: QuietSessionRow; actions: QuietNavActions;
       <span class="q-dot" data-mark={props.session.mark} aria-hidden="true" />
       <span class="q-ellipsis">{props.session.title}</span>
       <PlaceMark place={props.session.place} />
+      <ProgressMark progress={props.session.progress} />
       <Show when={props.session.pr}>
         {(pr) => (
           <span class="q-nav-pr q-mono" data-quiet="sessionPr" data-tone={pr().tone} data-state={pr().state} title={pr().label} role="img" aria-label={pr().label}>
@@ -627,6 +652,7 @@ function SessionBranch(props: { session: QuietSessionRow; rows: NonNullable<Quie
                   <span class="q-sub-dot" data-status={row().status} role="img" aria-label={language.t(`quiet.subsessions.status.${row().status}`)} />
                   <span class="q-ellipsis">{row().title}</span>
                   <PlaceMark place={row().place} />
+                  <ProgressMark progress={row().progress} />
                 </a>
                 <Show when={row().pr}>
                   {(pr) => (

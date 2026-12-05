@@ -27,12 +27,14 @@ import { SessionExecution } from "@opencode/core/session/execution"
 import { SessionRunnerModel } from "@opencode/core/session/runner/model"
 import { SessionStore } from "@opencode/core/session/store"
 import { MollyGit } from "@opencode/schema/molly-git"
+import { Plan } from "@opencode/schema/molly-plan"
 import { LayerNode } from "@opencode/util/effect/layer-node"
 import { Global } from "@opencode/util/global"
 import { Context, Effect, Layer } from "effect"
 import { tempGlobalLayer } from "../../fixture/global"
 import { offlineModels } from "../../fixture/models"
 import { tmpdirScoped } from "../../fixture/tmpdir"
+import { executeTool, toolIdentity } from "../../lib/tool"
 import { testEffect } from "../../lib/effect"
 
 process.env.MOLLY_FLAG_DEFAULTS ??= "0"
@@ -464,6 +466,39 @@ describe("molly.git over the real plugin host", () => {
       writeFileSync(gitFile(), "{ not json")
       expect((yield* h.rpc.list({})).bindings).toEqual([])
       expect(readdirSync(path.dirname(gitFile())).some((name) => name.startsWith("prs.json.damaged-"))).toBe(true)
+    }),
+  )
+
+  e2e.live("wrap_up ends the turn's plan: open steps become skipped, never completed; a refused card leaves the plan alone", () =>
+    Effect.gen(function* () {
+      reset()
+      const h = yield* harness()
+      const session = yield* h.session()
+      const wrap = (input: unknown) =>
+        executeTool(h.tools, { sessionID: session.id, ...toolIdentity, call: { type: "tool-call", id: "call-wrap", name: "wrap_up", input } })
+      const stored = () => h.sessions.get(session.id).pipe(Effect.map((current) => Plan.read(current)))
+      const started = Plan.apply([], { items: [{ content: "Read" }, { content: "Edit" }, { content: "Test" }] })
+      if (!started.ok) return yield* Effect.die(new Error(started.error))
+      const advanced = Plan.apply(started.plan, { advance: true })
+      if (!advanced.ok) return yield* Effect.die(new Error(advanced.error))
+      const current = yield* h.sessions.get(session.id)
+      yield* h.sessions.setMetadata({ sessionID: session.id, metadata: Plan.write(current, advanced.plan) })
+      expect((yield* stored()).map((step) => step.status)).toEqual(["completed", "in_progress", "pending"])
+
+      // A card the tool refuses (a button that words a merge) is not shown, so the turn is not over: the plan stays as it is.
+      const refused = yield* wrap({ recap: "Done.", ask: "Next?", actions: [{ label: "Merge it" }] })
+      expect(JSON.stringify(refused)).toContain("Nothing was shown")
+      expect((yield* stored()).map((step) => step.status)).toEqual(["completed", "in_progress", "pending"])
+
+      // A card that is shown closes the plan with the turn: what was not done is skipped, and what was done stays done.
+      const shown = yield* wrap({ recap: "Read the code; the rest is for next time.", ask: "Go on?", actions: [{ label: "Go on" }] })
+      expect(JSON.stringify(shown)).toContain("is shown to the user")
+      expect((yield* stored()).map((step) => step.status)).toEqual(["completed", "skipped", "skipped"])
+
+      // A session with no plan is left alone.
+      const bare = yield* h.session()
+      yield* executeTool(h.tools, { sessionID: bare.id, ...toolIdentity, call: { type: "tool-call", id: "call-wrap2", name: "wrap_up", input: { recap: "Hi." } } })
+      expect(Plan.read(yield* h.sessions.get(bare.id))).toEqual([])
     }),
   )
 

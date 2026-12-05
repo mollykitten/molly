@@ -193,6 +193,44 @@ describe("Config", () => {
     ),
   )
 
+  it.live("under the molly brand ~/.claude is not read live, and a project's .claude still is", () =>
+    Effect.acquireDisposable(Effect.promise(() => tmpdir())).pipe(
+      Effect.flatMap((tmp) => {
+        const global = path.join(tmp.path, "global")
+        const home = path.join(global, "home")
+        const project = path.join(tmp.path, "project")
+        const previous = process.env.OPENCODE_BRAND
+        return Effect.promise(() =>
+          Promise.all([
+            fs.mkdir(path.join(home, ".claude"), { recursive: true }),
+            fs.mkdir(path.join(project, ".claude"), { recursive: true }),
+          ]),
+        ).pipe(
+          Effect.andThen(
+            // The sources are found when the config service is built, so the brand is set before that.
+            Effect.sync(() => void (process.env.OPENCODE_BRAND = "molly")).pipe(
+              Effect.andThen(
+                Effect.gen(function* () {
+                  const config = yield* Config.Service
+                  const compatibility = yield* config.compatibility!()
+                  expect(compatibility.claude.filter((item) => inFixture(tmp.path, item))).toEqual([
+                    AbsolutePath.make(path.join(project, ".claude")),
+                  ])
+                }).pipe(Effect.provide(testLayer(project, global))),
+              ),
+              Effect.ensuring(
+                Effect.sync(() => {
+                  if (previous === undefined) delete process.env.OPENCODE_BRAND
+                  else process.env.OPENCODE_BRAND = previous
+                }),
+              ),
+            ),
+          ),
+        )
+      }),
+    ),
+  )
+
   it.live("excludes global config reached through the project walk when global is disabled", () =>
     Effect.acquireDisposable(Effect.promise(() => tmpdir())).pipe(
       Effect.flatMap((tmp) => {

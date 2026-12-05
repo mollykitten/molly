@@ -75,6 +75,9 @@ function basename(path: string) {
 
 // --- tool state -----------------------------------------------------------------------------------------------------
 
+/** The agent's plan tool: the plan block draws it, the transcript does not. */
+export const PLAN_TOOL = "update_plan"
+
 function toolInput(tool: Tool): Rec {
   const state = tool.state
 
@@ -450,9 +453,10 @@ function assistantBlocks(
       while (index < content.length) {
         const next = content[index]
 
-        // A tool that is shown some other way (`wrap_up` is the next-step box) is no row of the actions group.
+        // A tool that is shown some other way is no row of the actions group: the plan has its own place under the last message,
+        // and `wrap_up` is the next-step box.
         if (next.type === "tool") {
-          if (!HIDDEN_TOOLS.has(next.name)) tools.push(next)
+          if (next.name !== PLAN_TOOL && !HIDDEN_TOOLS.has(next.name)) tools.push(next)
         } else if (next.type !== "reasoning") break
         index++
       }

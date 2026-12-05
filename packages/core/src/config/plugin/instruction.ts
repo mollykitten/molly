@@ -13,6 +13,8 @@ import { Watcher } from "../../filesystem/watcher.js"
 import { InstructionDiscovery } from "../../instruction-discovery.js"
 import { Instructions } from "../../instructions/index.js"
 import { Location } from "../../location.js"
+import { MollyBrand } from "../../plugin/molly/brand.js"
+import { MollyHome } from "../../plugin/molly/home.js"
 import { SessionInstructions } from "../../session/instructions.js"
 
 const decoder = new TextDecoder()
@@ -48,11 +50,15 @@ export const Plugin = define({
       const stop = home !== undefined && containsDirectory(home, start) ? home : root
       const names = InstructionDiscovery.filenames(discovery)
       // ~/.claude/CLAUDE.md stands in for the global AGENTS.md when it is missing.
+      // molly: the user's global instructions are `$MOLLY_HOME/AGENTS.md` (which agents cannot write), and `~/.claude/CLAUDE.md`
+      // is not read at all: what the user wants from it they bring over from Settings, as a copy.
+      const molly = MollyBrand.active()
       const globalFiles =
         home !== undefined
           ? [
+              ...(molly ? [yield* fs.resolve(MollyHome.instructions())] : []),
               yield* fs.resolve(path.join(global.config, "AGENTS.md")),
-              ...(discovery.claude ? [yield* fs.resolve(path.join(home, ".claude", "CLAUDE.md"))] : []),
+              ...(discovery.claude && !molly ? [yield* fs.resolve(path.join(home, ".claude", "CLAUDE.md"))] : []),
             ]
           : []
       const loaded: { current: Loaded } = { current: { type: "available", files: [] } }

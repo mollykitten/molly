@@ -497,6 +497,65 @@ describe("ConfigInstructionPlugin.Plugin", () => {
     ),
   )
 
+  it.live("under the molly brand the global instructions are $MOLLY_HOME/AGENTS.md and ~/.claude/CLAUDE.md is not read", () =>
+    tmpdirScoped().pipe(
+      Effect.flatMap((tmp) => {
+        const global = path.join(tmp.path, "global")
+        const home = path.join(tmp.path, "home")
+        const mollyHome = path.join(tmp.path, "molly-home")
+        const project = path.join(home, "repo")
+        const claudeGlobal = path.join(home, ".claude", "CLAUDE.md")
+        const previous = { brand: process.env.OPENCODE_BRAND, home: process.env.MOLLY_HOME }
+        const restore = Effect.sync(() => {
+          if (previous.brand === undefined) delete process.env.OPENCODE_BRAND
+          else process.env.OPENCODE_BRAND = previous.brand
+          if (previous.home === undefined) delete process.env.MOLLY_HOME
+          else process.env.MOLLY_HOME = previous.home
+        })
+        const load = Effect.gen(function* () {
+          const discovery = yield* start()
+          return (yield* readInitial(yield* discovery.load())).text
+        }).pipe(
+          Effect.provide(
+            instructionLayer({
+              config: global,
+              home,
+              locationServiceLayer: Layer.succeed(
+                Location.Service,
+                Location.Service.of(
+                  location({ directory: AbsolutePath.make(project) }, { projectDirectory: AbsolutePath.make(project) }),
+                ),
+              ),
+            }),
+          ),
+          Effect.scoped,
+        )
+        return Effect.gen(function* () {
+          yield* Effect.promise(async () => {
+            await fs.mkdir(path.dirname(claudeGlobal), { recursive: true })
+            await fs.mkdir(mollyHome, { recursive: true })
+            await fs.mkdir(project, { recursive: true })
+            await fs.writeFile(claudeGlobal, "claude global")
+            await fs.writeFile(path.join(project, "AGENTS.md"), "project agents")
+          })
+          process.env.OPENCODE_BRAND = "molly"
+          process.env.MOLLY_HOME = mollyHome
+
+          // Nothing of the user's own yet: ~/.claude/CLAUDE.md is not a stand-in any more.
+          const bare = yield* load
+          expect(bare).not.toContain("claude global")
+          expect(bare).toContain("project agents")
+
+          yield* Effect.promise(() => fs.writeFile(path.join(mollyHome, "AGENTS.md"), "molly global"))
+          const own = yield* load
+          expect(own).toContain(`Instructions from: ${path.join(mollyHome, "AGENTS.md")}\nmolly global`)
+          expect(own).not.toContain("claude global")
+          expect(own).toContain("project agents")
+        }).pipe(Effect.ensuring(restore))
+      }),
+    ),
+  )
+
   it.live("keeps an empty AGENTS.md as available context", () =>
     tmpdirScoped().pipe(
       Effect.flatMap((tmp) =>

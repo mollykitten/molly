@@ -890,7 +890,7 @@ describe("current session timeline rows", () => {
           {
             type: "tool",
             id: "tool_todo",
-            name: "todowrite",
+            name: "update_plan",
             state: { status: "running", input: {}, metadata: {} },
             time: { created: 4 },
           },
