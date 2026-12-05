@@ -3,6 +3,7 @@ export * as MollyClaudeImportPlugin from "./claude-import.js"
 import os from "node:os"
 import { define } from "@opencode/plugin/effect/plugin"
 import { TeamModels } from "@opencode/plugin-team/models"
+import { TeamRoles } from "@opencode/plugin-team/roles"
 import { TeamSlots } from "@opencode/plugin-team/slots"
 import { Agent } from "../../agent.js"
 import { MollyClaudeImport } from "@opencode/schema/molly-claude-import"
@@ -11,6 +12,7 @@ import { writeFileAtomic } from "@opencode/plugin-molly-sandbox/user-config"
 import { Effect, Semaphore } from "effect"
 import { Config } from "../../config.js"
 import { Mcp } from "../../mcp/index.js"
+import { Session } from "../../session.js"
 import { Skill } from "../../skill.js"
 import { SkillFile } from "../../config/plugin/skill-file.js"
 import { SkillScan } from "../../config/plugin/skill-scan.js"
@@ -42,6 +44,7 @@ export const Plugin = define({
     const config = yield* Config.Service
     const mcp = yield* Mcp.Service
     const skills = yield* Skill.Service
+    const sessions = yield* Session.Service
     const fs = yield* FSUtil.Service
     const writing = Semaphore.makeUnsafe(1)
 
@@ -52,7 +55,8 @@ export const Plugin = define({
     yield* ctx.agent.transform((editor) => {
       for (const stored of ClaudeStore.readStoredAgents()) {
         const markdown = ClaudeSources.parseMarkdown(stored.text)
-        if (!markdown) continue
+        // A role of the team is set in config (`agents.<role>`), never by a file of this folder.
+        if (!markdown || TeamRoles.byID(stored.id)) continue
         const data = markdown.data
         const description = typeof data.description === "string" ? data.description : undefined
         const model = typeof data.model === "string" ? data.model : undefined
@@ -70,6 +74,9 @@ export const Plugin = define({
         })
       }
     })
+
+    // A skill that was being written when the server stopped leaves a folder behind; it is cleared at the start.
+    yield* Effect.sync(() => ClaudeStore.cleanTemporarySkills()).pipe(Effect.ignore)
 
     // The skills folder is scanned here, in an effect, and the registry's transform only adds what was found.
     let ownSkills: Skill.Info[] = []
@@ -204,7 +211,18 @@ export const Plugin = define({
 
     yield* ctx.rpc
       .register(MollyOnboarding.Definition, {
-        get: () => Effect.sync(readOnboarding),
+        // Not done, and sessions already exist: this Molly has been used. The window uses that to offer the import in a card
+        // instead of opening the setup under someone who works here already.
+        get: () =>
+          Effect.gen(function* () {
+            const state = readOnboarding()
+            if (state.done) return state
+            const found = yield* sessions.list({ limit: 1 }).pipe(
+              Effect.map((page) => page.data.length > 0),
+              Effect.orElseSucceed(() => false),
+            )
+            return found ? { ...state, existing: true } : state
+          }),
         finish: () => setOnboarding(true),
         reset: () => setOnboarding(false),
       })
@@ -230,7 +248,8 @@ export const Guard = define({
     yield* ctx.agent.transform((editor) => {
       for (const stored of ClaudeStore.readStoredAgents()) {
         const markdown = ClaudeSources.parseMarkdown(stored.text)
-        if (!markdown || !editor.get(Agent.ID.make(stored.id))) continue
+        // A role of the team is not an imported agent (a file of Claude's never replaces one), and its rules are TeamGuard's.
+        if (!markdown || !editor.get(Agent.ID.make(stored.id)) || TeamRoles.byID(stored.id)) continue
         const tools = typeof markdown.data["claude-tools"] === "string" ? markdown.data["claude-tools"].split(",").map((item) => item.trim()) : undefined
         const disallowed = typeof markdown.data["claude-disallowed-tools"] === "string" ? markdown.data["claude-disallowed-tools"].split(",").map((item) => item.trim()) : undefined
         const rules = ClaudeStore.rulesFor(tools, disallowed).rules

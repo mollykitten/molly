@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import type { ConnectedLine, ProvidersView } from "../settings/providers-view"
 import { initial, transition } from "./machine"
-import { chooseMode, claudeStatus, dotState, radioAfter, trapTarget } from "./view"
+import { chooseMode, claudeStatus, dotState, hasBeenUsed, radioAfter, trapTarget } from "./view"
 
 const line = (input: Partial<ConnectedLine> & Pick<ConnectedLine, "id">): ConnectedLine => ({
   name: input.id,
@@ -101,5 +101,15 @@ describe("radioAfter", () => {
   test("other keys are left alone", () => {
     expect(radioAfter(1, 5, "Enter")).toBeUndefined()
     expect(radioAfter(0, 0, "ArrowDown")).toBeUndefined()
+  })
+})
+
+describe("hasBeenUsed", () => {
+  test("a window with a folder it has worked in is an existing person's; none is a new one", () => {
+    expect(hasBeenUsed({ projects: 0 })).toBe(false)
+    expect(hasBeenUsed({ projects: 1 })).toBe(true)
+    // the server says it has sessions: used, whatever the window has loaded yet
+    expect(hasBeenUsed({ projects: 0, existing: true })).toBe(true)
+    expect(hasBeenUsed({ projects: 0, existing: false })).toBe(false)
   })
 })

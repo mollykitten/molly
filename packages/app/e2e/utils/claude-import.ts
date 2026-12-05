@@ -45,7 +45,7 @@ export function claudeFixture() {
 
 export type ClaudeFixture = ReturnType<typeof claudeFixture>
 
-export function fakeClaudeImport(fixture: Pick<ClaudeFixture, "home" | "mollyHome">, options: { done?: boolean; models?: ClaudeModels.Context } = {}) {
+export function fakeClaudeImport(fixture: Pick<ClaudeFixture, "home" | "mollyHome">, options: { done?: boolean; existing?: boolean; models?: ClaudeModels.Context } = {}) {
   // The store reads `$MOLLY_HOME` from the environment on every call.
   process.env.MOLLY_HOME = fixture.mollyHome
   const models = options.models ?? { available: new Set<string>(), slots: {} }
@@ -61,7 +61,7 @@ export function fakeClaudeImport(fixture: Pick<ClaudeFixture, "home" | "mollyHom
   const rpc = ({ rpcID, method, input }: { rpcID: string; method: string; input: unknown }) => {
     if (rpcID === "molly.onboarding") {
       calls.push({ method: `onboarding.${method}`, input })
-      if (method === "get") return state.done ? { done: true, at: state.at } : { done: false }
+      if (method === "get") return state.done ? { done: true, at: state.at } : options.existing ? { done: false, existing: true } : { done: false }
       if (method === "finish") {
         state.done = true
         state.at = Date.now()

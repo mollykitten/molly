@@ -33,6 +33,9 @@ export function needsDecision(item: Item): boolean {
   return item.conflict === "exists" || item.conflict === "builtin" || item.conflict === "changed"
 }
 
+/** Whether "replace" is offered: not for a built-in agent, whose rules are Molly's. */
+export const canReplace = (item: Item) => !(item.kind === "agent" && item.conflict === "builtin")
+
 /** What a ticked item does unless the user says otherwise: a new one is imported, a changed import is replaced, anything else waits for a choice (`keep-both` is the safe one). */
 export function defaultAction(item: Item): Action {
   if (item.conflict === "changed") return "replace"
@@ -62,6 +65,9 @@ export function setAction(selection: Selection, item: Item, action: Action): Sel
   // "import" is for an item that has nothing in the way; where something is, it is replace or keep both.
   if (action === "import" && needsDecision(item)) return selection
 
+  // A built-in agent is never replaced by an import: it comes in beside it.
+  if (action === "replace" && !canReplace(item)) return selection
+
   return { picked: { ...selection.picked, [item.key]: action } }
 }
 
@@ -87,7 +93,7 @@ export function reconcile(selection: Selection, scan: Scan): Selection {
   for (const [key, action] of Object.entries(selection.picked)) {
     const item = byKey.get(key)
 
-    if (item && tickable(item)) picked[key] = action === "import" && needsDecision(item) ? defaultAction(item) : action
+    if (item && tickable(item)) picked[key] = (action === "import" && needsDecision(item)) || (action === "replace" && !canReplace(item)) ? defaultAction(item) : action
   }
 
   return { picked }

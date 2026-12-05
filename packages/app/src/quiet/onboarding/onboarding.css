@@ -599,3 +599,35 @@
   transition: none;
   transform: none;
 }
+
+/* The card an existing person gets once (see hint.tsx): a corner of the window, plain text on the shell's surface. */
+.q-root.qob-hint {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 30;
+  width: 340px;
+  height: auto;
+  flex: none;
+  gap: 8px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  animation: qob-fade 200ms ease-out both;
+}
+
+.q-root .qob-hint-title {
+  font-weight: 600;
+}
+
+.q-root .qob-hint-body {
+  color: var(--muted);
+}
+
+.q-root .qob-hint-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}

@@ -7,7 +7,9 @@ import { windowDragEnabled } from "@/session/header/drag-area"
 import { serverPagesConnection } from "@/settings/servers/machine"
 import { SettingsServerDataScope } from "@/settings/server-scope"
 import { useSettingsSurface } from "@/settings/surface"
+import { useLayout } from "@/shell/state/layout"
 import { createClaudeImportData } from "../claude-import/data"
+import { openClaudeImport } from "../claude-import/open"
 import { claudeImportClient, type ClaudeImportApi, type OnboardingState } from "../claude-import/client"
 import { QuietClaudeImport } from "../claude-import/panel"
 import { useSettingsRpc } from "../settings/data"
@@ -15,9 +17,11 @@ import { whenAvailable } from "../settings/retry"
 import { QuietProviders } from "../settings/providers"
 import { createFoldersStepData, createModelsStepData } from "./data"
 import { initial, transition, type Event, type State } from "./machine"
+import { QuietImportHint } from "./hint"
 import { applyDefaultMode } from "./modes"
 import { onboardingRequests } from "./open"
 import { FoldersStep, ModelsStep } from "./steps"
+import { hasBeenUsed } from "./view"
 import { QuietOnboarding } from "./wizard"
 
 /** How long the setup takes to fade when it ends. */
@@ -78,7 +82,9 @@ function ModelsBody() {
 function FoldersBody() {
   const data = createFoldersStepData()
 
-  return <FoldersStep folders={data.folders} canAdd={data.canAdd} busy={data.busy} error={data.error} onAdd={data.add} />
+  return (
+    <FoldersStep folders={data.folders} canAdd={data.canAdd} busy={data.busy} error={data.error} onAdd={data.add} />
+  )
 }
 
 /** The import panel inside the last step: it reads Claude's files when it mounts, which is when that step is on screen. */
@@ -98,7 +104,10 @@ export function QuietOnboardingHost() {
   const platform = usePlatform()
   const theme = useTheme()
   const { ctx } = useSettingsRpc()
+  const settings = useSettingsSurface()
+  const layout = useLayout()
   const [shown, setShown] = createSignal(false)
+  const [hint, setHint] = createSignal(false)
   const [closing, setClosing] = createSignal(false)
   const [state, setState] = createSignal<State>(initial(theme.colorScheme()))
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -138,14 +147,40 @@ export function QuietOnboardingHost() {
     whenAvailable(() => found.onboarding()).then(apply, () => undefined)
   }
 
+  // The first look of this window. A person who has used Molly before does not get the setup by itself: the server is told it is
+  // done, and a card offers the one thing new to them (bringing their Claude Code setup over). Anything that asks later (a
+  // reset from About, in this window or another) opens the setup whoever they are.
+  let started = false
+
+  const firstLook = (found: NonNullable<ReturnType<typeof client>>) => {
+    whenAvailable(() => found.onboarding()).then(
+      (answer) => {
+        if (answer.done || !hasBeenUsed({ projects: ctx()?.projects.used().length ?? 0, existing: answer.existing })) return apply(answer)
+
+        void found.finishOnboarding().catch(() => undefined)
+        setHint(true)
+      },
+      () => undefined,
+    )
+  }
+
   createEffect(
     on(client, (found) => {
       if (!found) return
 
-      look(found)
       onCleanup(found.onOnboardingChanged(() => look(found)))
     }),
   )
+
+  // The projects of the window are known once its layout is restored; asking sooner would take a person who has used Molly for a new one.
+  createEffect(() => {
+    const found = client()
+
+    if (!found || !layout.ready() || started) return
+
+    started = true
+    firstLook(found)
+  })
 
   createEffect(
     on(
@@ -164,7 +199,9 @@ export function QuietOnboardingHost() {
     if (final.status === "finished" && !final.skipped.includes("permissions")) applyDefaultMode(final.mode)
 
     setClosing(true)
-    void client()?.finishOnboarding().catch(() => undefined)
+    void client()
+      ?.finishOnboarding()
+      .catch(() => undefined)
     timer = setTimeout(hide, prefersReducedMotion() ? 0 : FADE_MS)
   }
 
@@ -183,18 +220,29 @@ export function QuietOnboardingHost() {
     if (next.status !== "running") end(next)
   }
 
+  const importNow = () => {
+    setHint(false)
+    settings.open("extensions")
+    openClaudeImport()
+  }
+
   return (
-    <Show when={shown()}>
-      <QuietOnboarding
-        state={state()}
-        scheme={theme.mode()}
-        send={send}
-        closing={closing()}
-        draggable={windowDragEnabled(platform)}
-        models={() => <ModelsBody />}
-        folders={() => <FoldersBody />}
-        importer={() => <ImportBody />}
-      />
-    </Show>
+    <>
+      <Show when={hint() && !shown()}>
+        <QuietImportHint scheme={theme.mode()} onImport={importNow} onDismiss={() => setHint(false)} />
+      </Show>
+      <Show when={shown()}>
+        <QuietOnboarding
+          state={state()}
+          scheme={theme.mode()}
+          send={send}
+          closing={closing()}
+          draggable={windowDragEnabled(platform)}
+          models={() => <ModelsBody />}
+          folders={() => <FoldersBody />}
+          importer={() => <ImportBody />}
+        />
+      </Show>
+    </>
   )
 }

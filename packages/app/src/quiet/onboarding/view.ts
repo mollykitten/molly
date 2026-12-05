@@ -84,3 +84,13 @@ export function radioAfter(index: number, count: number, key: string): number | 
 
   return undefined
 }
+
+/**
+ * Whether this Molly has been used before: the server has sessions, or the window has a folder the person has worked in. The setup is for someone who has just
+ * installed it; for a person who already works here it is not shown by itself (they get a card with the one thing that is
+ * new to them instead, and "Run setup again" in About is still there). Only the first look of a window decides this: a reset
+ * from About always opens the setup.
+ */
+export function hasBeenUsed(facts: { readonly projects: number; readonly existing?: boolean }): boolean {
+  return facts.existing === true || facts.projects > 0
+}

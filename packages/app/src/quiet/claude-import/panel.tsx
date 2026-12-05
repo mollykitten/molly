@@ -21,7 +21,7 @@ import { errorOf, failureOf, isBusy, isLoading, scanOf, selectionOf, type Phase 
 import type { PresetsPhase } from "./presets"
 import { formatDay, formatSize, isLong } from "./format"
 import { isTabKey, tabAfter } from "./tabs"
-import { ALL_TABS, conflictKey, count, countIn, itemsOf, needsDecision, tickable, type Tab } from "./view"
+import { ALL_TABS, canReplace, conflictKey, count, countIn, itemsOf, needsDecision, tickable, type Tab } from "./view"
 import "../settings/settings.css"
 import "../environments/environments.css"
 import "./claude-import.css"
@@ -118,6 +118,9 @@ export function QuietClaudeImport(props: ClaudeImportProps) {
           <h1>{t("quiet.claudeImport.title")}</h1>
         </Show>
         <div>{t("quiet.claudeImport.hint")}</div>
+        <div class="qs-muted" data-quiet="importNotCarried">
+          {t("quiet.claudeImport.notCarried")}
+        </div>
       </div>
 
       <SwitchBlock>
@@ -452,8 +455,8 @@ function ItemRow(props: {
             <Segment
               label={t("quiet.claudeImport.decision.label", { name: props.item.name })}
               items={[
-                { value: "replace", label: t("quiet.claudeImport.decision.replace") },
-                { value: "keep-both", label: t("quiet.claudeImport.decision.keepBoth") },
+                ...(canReplace(props.item) ? [{ value: "replace" as const, label: t("quiet.claudeImport.decision.replace") }] : []),
+                { value: "keep-both" as const, label: t("quiet.claudeImport.decision.keepBoth") },
               ]}
               value={props.picked === "replace" ? "replace" : "keep-both"}
               disabled={props.busy}
@@ -463,7 +466,9 @@ function ItemRow(props: {
             <span class="qs-muted">
               {props.item.conflict === "changed"
                 ? t("quiet.claudeImport.decision.hintChanged")
-                : t("quiet.claudeImport.decision.hint")}
+                : canReplace(props.item)
+                  ? t("quiet.claudeImport.decision.hint")
+                  : t("quiet.claudeImport.decision.hintBuiltin", { name: props.item.name })}
             </span>
           </div>
         </Show>

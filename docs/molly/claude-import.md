@@ -97,10 +97,33 @@ file produced: it can narrow an agent, never widen it. MCP tools are not limited
 
 ## Live reading is gone
 
-Upstream OpenCode read `~/.claude/CLAUDE.md` and `~/.claude/skills` on every start. Under the Molly brand
-(`OPENCODE_BRAND=molly`) it no longer does: the global instructions are `$MOLLY_HOME/AGENTS.md`, and `~/.claude` is not a
-skill root. A project's own `.claude/` and `CLAUDE.md` still count. What the user wants from `~/.claude` comes over through
-this import, as a copy.
+Upstream OpenCode read two things of `~/.claude` on every start, and nothing else: `~/.claude/CLAUDE.md` (as the global
+instructions when there is no global `AGENTS.md`) and `~/.claude/skills` (as a skill root, through the "claude" source of the
+config). It never read `~/.claude/commands`, `~/.claude/agents`, settings, hooks or plugins, so no other kind of thing was lost.
+Under the Molly brand (`OPENCODE_BRAND=molly`) those two are not read any more: the global instructions are
+`$MOLLY_HOME/AGENTS.md`, and `~/.claude` is not a skill root. A project's own `.claude/` and `CLAUDE.md` still count. What the
+user wants from `~/.claude` comes over through this import, as a copy.
+
+A person who used Molly before and had something picked up this way is told once. When the setup has not been done and the
+server already has sessions (`molly.onboarding.get` answers `existing`), the window does not open the setup under them: it tells
+the server the setup is done and shows a card, "Bring your setup from Claude Code" (Import… / Not now), once. Nothing is read
+for the card. "Run setup again" in About is still there. The import screen says what it does not bring over: custom commands,
+hooks, Claude settings, memory and history, and the plugins themselves (only the skills of plugins that are on).
+
+## Details that matter
+
+- **A built-in agent is never replaced.** An agent with the name of a role of the team (`scout`, `code-reviewer`, `verifier`, …)
+  or of an agent from a config file is a conflict whose only action is "keep both": it comes in as `<name>-claude`, and the
+  screen says so. The rules that keep a read-only role read-only are Molly's (`TeamGuard`), and a file of Claude's must not take
+  them over; `molly.claude-import.guard` skips the roles too.
+- **Plugin folders are followed only as real paths.** `installPath`, a plugin's `skills/` and the folders its manifest names
+  must lie inside the real `~/.claude/plugins` (or the plugin) once every link is resolved; a link that leads out is reported and
+  not opened.
+- **Replacing or adding to `AGENTS.md` keeps what was there** as `AGENTS.md.bak`.
+- A skill is written beside itself and moved into place; a leftover `.<id>.<pid>.new` is not shown as a skill and is removed at
+  the next start.
+- A tool list does not limit MCP tools; the screen says it. A local server's arguments are shown except those that look like
+  secrets; the screen says to read the rest before importing.
 
 ## Security
 

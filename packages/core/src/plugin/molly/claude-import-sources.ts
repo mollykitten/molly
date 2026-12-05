@@ -1,7 +1,7 @@
 export * as ClaudeSources from "./claude-import-sources.js"
 
 import { createHash } from "node:crypto"
-import { lstatSync, readdirSync, readFileSync } from "node:fs"
+import { lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import matter from "gray-matter"
@@ -101,6 +101,26 @@ export function readJson(file: string, max: number): Json {
 /** The YAML header of an agent or a skill. */
 export const MAX_HEADER = 64 * 1024
 
+const ANCHOR = /(?::|-|\[|,|\{)[ \t]*[&*][A-Za-z0-9_-]+(?=[ \t]|$|,|\]|\})/
+
+/**
+ * Whether a YAML header uses an anchor or an alias outside a block scalar (`key: |` and `key: >`, whose lines are plain text:
+ * a `- *foo bar* baz` in one is prose, not an alias).
+ */
+export function usesAnchors(header: string): boolean {
+  let block: number | undefined
+  for (const line of header.split(/\r?\n/)) {
+    const indent = line.length - line.trimStart().length
+    if (block !== undefined) {
+      if (line.trim() === "" || indent > block) continue
+      block = undefined
+    }
+    if (ANCHOR.test(line)) return true
+    if (/(?::|-)[ \t]+[|>][+-]?\d*[ \t]*$/.test(line)) block = indent
+  }
+  return false
+}
+
 export interface Markdown {
   readonly data: Readonly<Record<string, unknown>>
   readonly body: string
@@ -117,7 +137,7 @@ export function parseMarkdown(text: string): Markdown | undefined {
   // A YAML header of a file from outside is small and plain: no anchors or aliases (a nest of them grows without a bound
   // when it is read), and nothing near the size of the file limit.
   const header = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---/.exec(plain)?.[1] ?? ""
-  if (header.length > MAX_HEADER || /(?::|-|\[|,|\{)[ \t]*[&*][A-Za-z0-9_-]+(?=[ \t]|$|,|\]|\})/m.test(header)) return undefined
+  if (header.length > MAX_HEADER || usesAnchors(header)) return undefined
   try {
     const parsed = matter(plain, {})
     return { data: isRecord(parsed.data) ? parsed.data : {}, body: parsed.content }
@@ -426,8 +446,23 @@ export function enabledPlugins(home = os.homedir()): { readonly ids: readonly st
   return { ids: Object.entries(enabled).filter(([, on]) => on === true).map(([id]) => id).toSorted(), problems: [] }
 }
 
-/** Where an installed plugin lives: `plugins.<id>` is an object, or a list of them (the newest is the last). Only a path inside `~/.claude/plugins` counts. */
-export function installedPlugins(home = os.homedir()): { readonly paths: ReadonlyMap<string, string>; readonly problems: Found<never>["problems"] } {
+/** Whether `target` is `root` or inside it, both as real paths (a link in between that leaves the root is not inside). */
+function insideReal(target: string, root: string): boolean {
+  try {
+    const real = realpathSync(target)
+    const base = realpathSync(root)
+    return real === base || real.startsWith(base + path.sep)
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Where an installed plugin lives: `plugins.<id>` is an object, or a list of them (the newest is the last). Only a folder
+ * that is inside `~/.claude/plugins` once every link on the way is resolved counts: `cache/p` may be a link, and a link that
+ * leads out is not a plugin of Claude's.
+ */
+export function installedPlugins(home = os.homedir(), only?: ReadonlySet<string>): { readonly paths: ReadonlyMap<string, string>; readonly problems: Found<never>["problems"] } {
   const file = path.join(claudeDir(home), "plugins", "installed_plugins.json")
   const json = readJson(file, MAX_SMALL_JSON)
   const paths = new Map<string, string>()
@@ -435,19 +470,24 @@ export function installedPlugins(home = os.homedir()): { readonly paths: Readonl
   if ("refused" in json) return { paths, problems: [{ source: label(file, home), message: json.refused }] }
   const plugins = isRecord(json.value.plugins) ? json.value.plugins : json.value
   const root = path.join(claudeDir(home), "plugins")
+  const problems: Array<{ source: string; message: string }> = []
   for (const [id, entry] of Object.entries(plugins)) {
+    if (only && !only.has(id)) continue
     const record = Array.isArray(entry) ? entry.filter(isRecord).at(-1) : isRecord(entry) ? entry : undefined
     const install = record ? text(record.installPath) : undefined
     if (!install || !path.isAbsolute(install)) continue
     const resolved = path.resolve(install)
-    // A path the file names outside `~/.claude/plugins` is not something this import opens.
-    if (resolved !== root && !resolved.startsWith(root + path.sep)) continue
+    // A path the file names outside `~/.claude/plugins`, or one that leads out through a link, is not opened.
+    if ((resolved !== root && !resolved.startsWith(root + path.sep)) || !insideReal(resolved, root)) {
+      problems.push({ source: label(resolved, home), message: "It is not inside ~/.claude/plugins, so it was not opened." })
+      continue
+    }
     paths.set(id, resolved)
   }
-  return { paths, problems: [] }
+  return { paths, problems }
 }
 
-/** The skill folders a plugin names: `skills/` and what `skills` in its manifest adds, each inside the plugin. */
+/** The skill folders a plugin names: `skills/` and what `skills` in its manifest adds, each inside the plugin (as a real path). */
 function pluginSkillRoots(installPath: string): string[] {
   const roots = [path.join(installPath, "skills")]
   const manifest = readJson(path.join(installPath, ".claude-plugin", "plugin.json"), MAX_SMALL_JSON)
@@ -461,7 +501,15 @@ function pluginSkillRoots(installPath: string): string[] {
       roots.push(resolved)
     }
   }
-  return [...new Set(roots)]
+  // A root that is a link out of the plugin (`skills -> ../../../somewhere`) is dropped, the default one included.
+  return [...new Set(roots)].filter((root) => {
+    try {
+      lstatSync(root)
+    } catch {
+      return true
+    }
+    return insideReal(root, installPath)
+  })
 }
 
 export function readSkills(home = os.homedir()): Found<Skill> {
@@ -475,7 +523,7 @@ export function readSkills(home = os.homedir()): Found<Skill> {
   const enabled = enabledPlugins(home)
   problems.push(...enabled.problems)
   if (enabled.ids.length > 0) {
-    const installed = installedPlugins(home)
+    const installed = installedPlugins(home, new Set(enabled.ids))
     problems.push(...installed.problems)
     for (const id of enabled.ids) {
       const install = installed.paths.get(id)

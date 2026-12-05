@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import type { Item, Report, Scan } from "./client"
-import { NOTHING, choicesOf, conflictKey, count, countIn, defaultAction, itemsOf, needsDecision, reconcile, setAction, summarize, tickable, toggle, toggleAll } from "./view"
+import { NOTHING, canReplace, choicesOf, conflictKey, count, countIn, defaultAction, itemsOf, needsDecision, reconcile, setAction, summarize, tickable, toggle, toggleAll } from "./view"
 
 const item = (key: string, over: Partial<Item> = {}): Item => ({
   key,
@@ -107,5 +107,19 @@ describe("words and the report", () => {
       skipped: [{ key: "x", kind: "mcp", name: "x", reason: "no" }],
     }
     expect(summarize(report)).toEqual({ imported: 3, skipped: 1, byKind: { instructions: 0, agent: 2, skill: 1, mcp: 0 } })
+  })
+})
+
+describe("a built-in agent", () => {
+  const builtin = item("agent:scout.md", { conflict: "builtin" })
+
+  test("is never replaced: keep both is the only action, whatever was asked", () => {
+    expect(canReplace(builtin)).toBe(false)
+    expect(canReplace(item("agent:x.md", { conflict: "exists" }))).toBe(true)
+    expect(canReplace(item("skill:user:s", { conflict: "builtin" }))).toBe(true)
+    const on = toggle(NOTHING, builtin)
+    expect(on.picked["agent:scout.md"]).toBe("keep-both")
+    expect(setAction(on, builtin, "replace")).toBe(on)
+    expect(reconcile({ picked: { "agent:scout.md": "replace" } }, scan([builtin])).picked["agent:scout.md"]).toBe("keep-both")
   })
 })

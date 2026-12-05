@@ -379,3 +379,50 @@ describe("project folders", () => {
     expect(entry!.item.blocked).toMatch(/home folder|data folder/)
   })
 })
+
+describe("built-in agents", () => {
+  const planned = () => {
+    const entries = plan({ agents: [agent()], skills: [] }, { ...empty, otherAgents: new Set(["scout"]) })
+    return new Map(entries.map((entry) => [entry.item.key, entry] as const))
+  }
+
+  test("a built-in agent is not replaced: replace is refused, keep both brings it in beside it", () => {
+    const entry = [...planned().values()][0]!
+    expect(entry.item.conflict).toBe("builtin")
+    expect(entry.item.notes.join(" ")).toContain("comes in as scout-claude")
+    const refused = ClaudeStore.applyChoice(planned(), { key: entry.item.key, hash: entry.item.hash, action: "replace" }, {}, 1)
+    expect(refused).toMatchObject({ left: { reason: expect.stringContaining("is not replaced") } })
+    expect(ClaudeStore.readStoredAgents()).toEqual([])
+    const kept = ClaudeStore.applyChoice(planned(), { key: entry.item.key, hash: entry.item.hash, action: "keep-both" }, {}, 1)
+    expect(kept).toMatchObject({ done: { into: "agent scout-claude" } })
+    expect(ClaudeStore.readStoredAgents().map((stored) => stored.id)).toEqual(["scout-claude"])
+  })
+
+  test("a tool list says it does not limit MCP tools, and a local server says where the mask stops", () => {
+    const [entry] = plan({ agents: [agent()], skills: [] })
+    expect(entry!.item.notes.join(" ")).toContain("does not limit MCP tools")
+    const [local] = plan({ agents: [], skills: [], mcp: { servers: [server()], blocked: [], problems: [] } })
+    expect(local!.item.notes.join(" ")).toContain("Arguments are shown except those that look like secrets")
+  })
+})
+
+describe("what an import leaves behind", () => {
+  test("replacing or adding to AGENTS.md keeps what was there as AGENTS.md.bak", () => {
+    ClaudeStore.writeInstructions("# Mine\n", "write")
+    ClaudeStore.writeInstructions("# From Claude\n", "write")
+    expect(readFileSync(path.join(mollyHome, "AGENTS.md.bak"), "utf8")).toBe("# Mine\n")
+    expect(readFileSync(path.join(mollyHome, "AGENTS.md"), "utf8")).toBe("# From Claude\n")
+    ClaudeStore.writeInstructions("# More\n", "append")
+    expect(readFileSync(path.join(mollyHome, "AGENTS.md.bak"), "utf8")).toBe("# From Claude\n")
+  })
+
+  test("a skill folder being written is not a skill, and is cleared at the start", () => {
+    ClaudeStore.writeSkillFolder("deploy", skill().files)
+    mkdirSync(path.join(mollyHome, "skills", ".deploy.123.new"), { recursive: true })
+    writeFileSync(path.join(mollyHome, "skills", ".deploy.123.new", "SKILL.md"), "half")
+    mkdirSync(path.join(mollyHome, "skills", ".deploy.123.old"), { recursive: true })
+    expect([...ClaudeStore.readStoredSkills().keys()]).toEqual(["deploy"])
+    expect(ClaudeStore.cleanTemporarySkills()).toBe(2)
+    expect(require("node:fs").readdirSync(path.join(mollyHome, "skills"))).toEqual(["deploy"])
+  })
+})

@@ -18,6 +18,8 @@ import { Plugin } from "@opencode/core/plugin"
 import { Rpc } from "@opencode/core/rpc"
 import { AbsolutePath } from "@opencode/core/schema"
 import { Agent } from "@opencode/core/agent"
+import { Model } from "@opencode/core/model"
+import { Provider } from "@opencode/core/provider"
 import { Session } from "@opencode/core/session"
 import { SessionExecution } from "@opencode/core/session/execution"
 import { SessionRunnerModel } from "@opencode/core/session/runner/model"
@@ -105,7 +107,11 @@ const harness = Effect.fnUntraced(function* (files: Record<string, string> = {})
   const agents = Context.get(services, Agent.Service)
   const skills = Context.get(services, Skill.Service)
   const onboarding = Context.get(services, Rpc.Service).client(MollyOnboarding.Definition)
-  return { dir: dir.path, rpc, agents, skills, onboarding }
+  const sessions = Context.get(context, Session.Service)
+  const model = Model.Ref.make({ id: Model.ID.make("x"), providerID: Provider.ID.make("test") })
+  /** A real session in the harness's database: this Molly has been used. */
+  const session = () => sessions.create({ location: { directory: AbsolutePath.make(dir.path) }, title: "Existing", agent: Agent.ID.make("build"), model })
+  return { dir: dir.path, rpc, agents, skills, onboarding, session }
 })
 
 
@@ -268,6 +274,22 @@ describe("molly.claude-import over the real plugin host", () => {
       const refused = yield* h.rpc.apply({ choices: [tick(scout)] })
       expect(refused.imported).toEqual([])
       expect(existsSync(path.join(mollyHome, "agents", "scout.md"))).toBe(false)
+
+      // replace is refused too: a file of Claude's never takes a role's place
+      const replaced = yield* h.rpc.apply({ choices: [tick(scout, "replace")] })
+      expect(replaced.imported).toEqual([])
+      expect(replaced.skipped[0]?.reason).toContain("is not replaced")
+      const roleBefore = yield* h.agents.get(Agent.ID.make("scout"))
+
+      // keep both brings it in beside the role, as scout-claude; the role is as it was
+      const beside = yield* h.rpc.apply({ choices: [tick(scout, "keep-both")] })
+      expect(beside.imported[0]?.into).toBe("agent scout-claude")
+      expect(existsSync(path.join(mollyHome, "agents", "scout.md"))).toBe(false)
+      const copy = yield* h.agents.get(Agent.ID.make("scout-claude"))
+      expect(copy).toMatchObject({ description: "scout agent.", mode: "subagent" })
+      const roleAfter = yield* h.agents.get(Agent.ID.make("scout"))
+      expect(roleAfter?.description).toBe(roleBefore?.description)
+      expect(roleAfter?.permissions).toEqual(roleBefore?.permissions)
     }),
   )
 
@@ -337,6 +359,19 @@ describe("molly.claude-import over the real plugin host", () => {
       // a damaged file is "not done", never an error
       writeFileSync(path.join(mollyHome, "onboarding.json"), "{ nope")
       expect(yield* h.onboarding.get({})).toEqual({ done: false })
+    }),
+  )
+
+  e2e.live("a Molly with sessions says so while the setup is not done, so the window offers a card instead of the setup", () =>
+    Effect.gen(function* () {
+      const h = yield* harness()
+      expect(yield* h.onboarding.get({})).toEqual({ done: false })
+      yield* h.session()
+      expect(yield* h.onboarding.get({})).toEqual({ done: false, existing: true })
+      // done is done: no `existing` is added
+      const finished = yield* h.onboarding.finish({})
+      expect(yield* h.onboarding.get({})).toEqual(finished)
+      expect((yield* h.onboarding.get({})).existing).toBeUndefined()
     }),
   )
 })

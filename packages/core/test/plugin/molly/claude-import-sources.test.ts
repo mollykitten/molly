@@ -186,6 +186,28 @@ describe("skills", () => {
     ])
   })
 
+  test("a plugin folder that is a link out of ~/.claude/plugins is not opened, whatever the install list says", () => {
+    const h = home({ "outside/skills/leak/SKILL.md": skillMd("leak", "Must not come over."), ".claude/plugins/cache/keep": "" })
+    symlinkSync(path.join(h, "outside"), path.join(h, ".claude", "plugins", "cache", "p"))
+    writeFileSync(path.join(h, ".claude", "settings.json"), JSON.stringify({ enabledPlugins: { "p@m": true } }))
+    writeFileSync(path.join(h, ".claude", "plugins", "installed_plugins.json"), JSON.stringify({ plugins: { "p@m": [{ installPath: path.join(h, ".claude", "plugins", "cache", "p") }] } }))
+    const found = ClaudeSources.readSkills(h)
+    expect(found.items).toEqual([])
+    expect(found.problems[0]?.message).toMatch(/not inside ~\/\.claude\/plugins/)
+  })
+
+  test("a plugin's skills folder, or a folder its manifest names, that is a link out of the plugin is dropped", () => {
+    const h = home({ "outside/leak/SKILL.md": skillMd("leak", "Must not come over."), ".claude/plugins/cache/p/skills-real/ok/SKILL.md": skillMd("ok", "Fine.") })
+    const install = path.join(h, ".claude", "plugins", "cache", "p")
+    symlinkSync(path.join(h, "outside"), path.join(install, "skills"))
+    symlinkSync(path.join(h, "outside"), path.join(install, "linked"))
+    mkdirSync(path.join(install, ".claude-plugin"), { recursive: true })
+    writeFileSync(path.join(install, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "p", skills: ["./skills-real", "./linked"] }))
+    writeFileSync(path.join(h, ".claude", "settings.json"), JSON.stringify({ enabledPlugins: { "p@m": true } }))
+    writeFileSync(path.join(h, ".claude", "plugins", "installed_plugins.json"), JSON.stringify({ plugins: { "p@m": { installPath: install } } }))
+    expect(ClaudeSources.readSkills(h).items.map((skill) => skill.id)).toEqual(["ok"])
+  })
+
   test("an install path outside ~/.claude/plugins is not opened", () => {
     const h = home({ "elsewhere/skills/x/SKILL.md": skillMd("x", "X."), ".claude/plugins/keep": "" })
     writeFileSync(path.join(h, ".claude", "settings.json"), JSON.stringify({ enabledPlugins: { "p@m": true } }))
@@ -201,6 +223,16 @@ describe("skills", () => {
     expect(result.ids).toEqual([])
     expect(JSON.stringify(result)).not.toContain("sk-secret")
     expect(result.problems[0]?.message).toBe("It is not valid JSON.")
+  })
+})
+
+describe("YAML anchors", () => {
+  test("an anchor or an alias outside a block scalar is found; prose in a block scalar, or emphasis, is not", () => {
+    expect(ClaudeSources.usesAnchors("a: &a [x]\nb: *a")).toBe(true)
+    expect(ClaudeSources.usesAnchors("list:\n  - *alias")).toBe(true)
+    expect(ClaudeSources.usesAnchors("description: Use *this* for speed")).toBe(false)
+    expect(ClaudeSources.usesAnchors("description: |\n  - *foo bar* baz\n  &x is prose\nname: ok")).toBe(false)
+    expect(ClaudeSources.usesAnchors("description: >-\n  text\nnext: &anchor 1")).toBe(true)
   })
 })
 

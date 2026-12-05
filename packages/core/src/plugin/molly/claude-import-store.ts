@@ -231,6 +231,8 @@ export function readStoredSkills(): Map<string, string> {
     return out
   }
   for (const name of names) {
+    // A folder being written (`.<id>.<pid>.new`) is not a skill.
+    if (name.startsWith(".")) continue
     const folder = ClaudeSources.readSkillFolder(path.join(root, name))
     if ("files" in folder) out.set(name, skillHash(folder.files))
   }
@@ -359,6 +361,8 @@ export function plan(candidates: Candidates, existing: Existing, models: ClaudeM
     const notes = [
       ...(mapping ? [mapping.note] : []),
       ...rules.notes,
+      ...(agent.tools ? ["A tool list does not limit MCP tools: an MCP server's tools stay as they are."] : []),
+      ...(existing.otherAgents.has(id) ? [`A built-in agent has this name: it stays, and this one comes in as ${id}-claude.`] : []),
       ...(agent.ignored.length > 0 ? [`Not carried over: ${agent.ignored.join(", ")}.`] : []),
     ]
     out.push({
@@ -448,6 +452,7 @@ export function plan(candidates: Candidates, existing: Existing, models: ClaudeM
         size: Buffer.byteLength(serverText(server.config)),
         notes: [
           ...server.notes,
+          ...(server.config.type === "local" && server.config.command.length > 1 ? ["Arguments are shown except those that look like secrets (NAME=value, tokens, credentials in a URL): read the rest before you import."] : []),
           ...(isProject && !blocked ? ["Goes into the project's own config; Molly asks you to approve it the first time that project opens."] : []),
           ...(server.config.type === "remote" && !server.config.headers ? ["Sign in again in Settings → Extensions if it needs it: Claude's sign-in is not read."] : []),
         ],
@@ -598,6 +603,9 @@ export function hasSecrets(server: ClaudeSources.McpServer): boolean {
 
 export function writeInstructions(text: string, mode: "write" | "append"): void {
   const file = MollyHome.instructions()
+  // What was there is kept beside it before it is replaced or added to.
+  const before = ClaudeSources.readRegular(file, ClaudeSources.MAX_TEXT * 4)
+  if (before.kind === "text") writeFileAtomic(`${file}.bak`, before.text)
   let next = text
   if (mode === "append") {
     const current = ClaudeSources.readRegular(file, ClaudeSources.MAX_TEXT * 4)
@@ -796,6 +804,10 @@ export function applyChoice(planned: ReadonlyMap<string, Planned>, choice: Molly
     record[item.key] = { kind: item.kind, name: item.name, hash: item.hash, importedAt: record[item.key]?.importedAt ?? now, into: record[item.key]?.into ?? "already in Molly" }
     return left("Molly already has an identical copy.")
   }
+  // A built-in agent (a role of the team, or one from a config file) is never replaced by an import: the rules that keep a
+  // read-only role read-only are Molly's, and a file of Claude's must not take them over. It comes in beside it.
+  if (item.kind === "agent" && item.conflict === "builtin" && choice.action === "replace")
+    return left(`A built-in agent called ${item.name} is not replaced. Choose keep both: this one is imported as ${item.name}-claude.`)
   const exists = item.conflict === "exists" || item.conflict === "builtin" || item.conflict === "changed"
   if (exists && choice.action === "import") return left("Molly already has one with that name. Choose replace or keep both.")
   const action: MollyClaudeImport.Action = exists ? choice.action : "import"
@@ -892,4 +904,26 @@ export function readExisting(live: { readonly agents: readonly string[]; readonl
     projectServer: readProjectServer,
     record: readRecord(),
   }
+}
+
+/** Leftovers of a skill that was being written when the server stopped: `.<id>.<pid>.new` and `.old` in the skills folder. */
+export function cleanTemporarySkills(): number {
+  const root = MollyHome.skills()
+  let removed = 0
+  let names: string[] = []
+  try {
+    names = readdirSync(root)
+  } catch {
+    return 0
+  }
+  for (const name of names) {
+    if (!/^\..+\.\d+\.(new|old)$/.test(name)) continue
+    try {
+      rmSync(path.join(root, name), { recursive: true, force: true })
+      removed++
+    } catch {
+      // left for the next start
+    }
+  }
+  return removed
 }

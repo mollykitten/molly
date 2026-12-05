@@ -95,7 +95,8 @@ describe("ticking", () => {
 
     const replaced = run([{ type: "action", item: scout, action: "replace" }], state).state
 
-    expect(selectionOf(replaced).picked[scout.key]).toBe("replace")
+    // a built-in agent is never replaced: asking for it changes nothing
+    expect(selectionOf(replaced).picked[scout.key]).toBe("keep-both")
     expect(run([{ type: "toggle", item: reviewer }], CLOSED).state).toBe(CLOSED)
   })
 

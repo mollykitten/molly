@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test"
 import { provider } from "../utils/app"
 import { claudeFixture, fakeClaudeImport, type ClaudeFixture } from "../utils/claude-import"
 import { fakeExtensions } from "../utils/extensions"
-import { mockWorkspace } from "../utils/workspace"
+import { mockWorkspace, openDraft } from "../utils/workspace"
 
 // The first-run setup and the import from Claude Code, in molly's Quiet shell, on a made-up home with a Claude Code setup in
 // it (CLAUDE.md, three agents, a skill, a server with a secret in its environment). The harness answers the API; the
@@ -151,4 +151,37 @@ test("About runs the setup again", async ({ page }) => {
   await expect(overlay(page)).toBeVisible()
   await expect(step(page, "welcome")).toBeVisible()
   expect(imports.calls.some((call) => call.method === "onboarding.reset")).toBe(true)
+})
+
+test("a person who has used Molly before is not held up by the setup: the server is told it is done, and a card offers the import once", async ({ page }) => {
+  const fixture = claudeFixture()
+  const imports = fakeClaudeImport(fixture, { existing: true })
+  const extensions = fakeExtensions()
+  await openDraft(page, { name: "Used", directory: "C:/OpenCode/Used", rpc: (call) => imports.rpc(call) ?? extensions.rpc(call) })
+
+  const card = page.locator('[data-quiet="importHint"]')
+  await expect(card).toBeVisible()
+  await expect(card).toContainText("Bring your setup from Claude Code")
+  await expect(overlay(page)).toHaveCount(0)
+  expect(imports.state.done).toBe(true)
+  // nothing was read for the card
+  expect(imports.calls.some((call) => call.method === "scan")).toBe(false)
+
+  // "Not now" closes it; "Run setup again" is still there for them
+  await page.locator('[data-quiet="importHintDismiss"]').click()
+  await expect(card).toHaveCount(0)
+})
+
+test("the card opens the import screen in Settings", async ({ page }) => {
+  const fixture = claudeFixture()
+  const imports = fakeClaudeImport(fixture, { existing: true })
+  const extensions = fakeExtensions()
+  await openDraft(page, { name: "Used", directory: "C:/OpenCode/Used", rpc: (call) => imports.rpc(call) ?? extensions.rpc(call) })
+
+  await page.locator('[data-quiet="importHintOpen"]').click()
+  const panel = page.locator('[data-quiet="claudeImport"]')
+  await expect(panel).toBeVisible()
+  await expect(panel.locator('[data-quiet="importNotCarried"]')).toContainText("custom commands")
+  await expect(page.locator('[data-quiet="importHint"]')).toHaveCount(0)
+  expect(imports.calls.some((call) => call.method === "scan")).toBe(true)
 })

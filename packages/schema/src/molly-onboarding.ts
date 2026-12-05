@@ -13,6 +13,8 @@ export const State = Schema.Struct({
   done: Schema.Boolean,
   /** When it was finished or skipped, ms since epoch. */
   at: Schema.optionalKey(Schema.Number),
+  /** Only in an answer of `get` that says not done: this server already has sessions, so it has been used before. */
+  existing: Schema.optionalKey(Schema.Boolean),
 }).annotate({ identifier: "MollyOnboarding.State" })
 export type State = typeof State.Type
 
