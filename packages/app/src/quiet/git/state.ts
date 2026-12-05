@@ -75,9 +75,14 @@ export function createServerGitState(input: {
     })
   }
 
-  const binding = (sessionID: string): MollyGit.Binding | undefined => store.items[sessionID]
+  const binding = (sessionID: string): MollyGit.Binding | undefined => {
+    start()
+
+    return store.items[sessionID]
+  }
 
   const pr = (sessionID: string): QuietPr | undefined => {
+    start()
     const found = store.items[sessionID]
 
     return found ? prOf(found) : undefined
@@ -234,9 +239,18 @@ export function createServerGitState(input: {
     ),
   )
 
-  const stopEvents = rpc.events?.on("changed", () => void load())
+  // Nothing is asked of the server until something reads a pull request (a sidebar row, a session's header): a window with no
+  // sessions, or a server without the RPC, makes no call for it at start.
+  let stopEvents: (() => void) | undefined
+  let started = false
 
-  void load()
+  const start = () => {
+    if (started || disposed) return
+    started = true
+    stopEvents = rpc.events?.on("changed", () => void load())
+    void load()
+  }
+
   onCleanup(() => {
     disposed = true
     clearTimeout(timer)
@@ -247,7 +261,11 @@ export function createServerGitState(input: {
 
   return {
     /** The ties the server holds have been read at least once. */
-    loaded: () => store.loaded,
+    loaded: () => {
+      start()
+
+      return store.loaded
+    },
     binding,
     pr,
     /** A look at this pull request is under way. */
