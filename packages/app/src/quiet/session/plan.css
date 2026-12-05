@@ -88,6 +88,15 @@
   color: var(--ph);
 }
 
+.q-plan-step[data-status="skipped"] {
+  color: var(--ph);
+}
+
+.q-plan-step[data-status="skipped"] .q-plan-text {
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
 .q-plan-text {
   flex: 1;
   min-width: 0;
@@ -110,6 +119,10 @@
 
 .q-plan-icon[data-status="completed"] {
   color: var(--muted);
+}
+
+.q-plan-icon[data-status="skipped"] {
+  color: var(--todo);
 }
 
 .q-plan-child {

@@ -8,9 +8,15 @@ import { PLAN_TOOL } from "./turns"
 // whole plan as it stands in its metadata, so the latest call is the plan. Sessions keep the same plan in their own
 // metadata (the sidebar reads it there), which also covers a transcript whose older messages are not loaded.
 
-/** The plan the latest completed `update_plan` call left, or none when the messages hold no such call. */
-export function transcriptPlan(messages: readonly SessionMessageInfo[]): Plan.Plan | undefined {
+/**
+ * The plan the latest completed `update_plan` call left, or none when the messages hold no such call. Messages from the
+ * revert boundary on are not part of the conversation any more, so a call in them is not the plan.
+ */
+export function transcriptPlan(messages: readonly SessionMessageInfo[], boundary?: string): Plan.Plan | undefined {
+  const end = boundary ? messages.findIndex((message) => message.id === boundary) : -1
+
   const call = messages
+    .slice(0, end === -1 ? messages.length : end)
     .flatMap((message) => (message.type === "assistant" ? message.content : []))
     .findLast((part) => part.type === "tool" && part.name === PLAN_TOOL && part.state.status === "completed")
 
@@ -19,22 +25,35 @@ export function transcriptPlan(messages: readonly SessionMessageInfo[]): Plan.Pl
   return Plan.parse(call.state.metadata?.plan)
 }
 
-/** What the window draws: the transcript's plan while it holds one, else the one stored with the session. */
+/**
+ * What the window draws: the transcript's plan while it holds one, else the one stored with the session. While a revert
+ * is pending the stored plan is the one the reverted turns made, so only the transcript speaks.
+ */
 export function sessionPlan(input: {
   messages: readonly SessionMessageInfo[]
   session: { readonly id: string; readonly metadata?: Readonly<SessionMetadata> } | undefined
+  /** The message the session is reverted to, while a revert is pending. */
+  boundary?: string
 }): Plan.Plan {
-  return transcriptPlan(input.messages) ?? (input.session ? Plan.read(input.session) : [])
+  const found = transcriptPlan(input.messages, input.boundary)
+
+  if (found) return found
+
+  return input.session && !input.boundary ? Plan.read(input.session) : []
 }
 
 /** How far a session's stored plan is, for its sidebar row: only while the plan has steps left, so finished work stays quiet. */
-export function sidebarProgress(session: { readonly id: string; readonly metadata?: Readonly<SessionMetadata> }) {
+export function sidebarProgress(
+  session: { readonly id: string; readonly metadata?: Readonly<SessionMetadata> },
+  /** The session is working or waits for the user; a plan left open after that shows muted. */
+  live: boolean,
+) {
   const plan = Plan.read(session)
 
   if (!Plan.isOpen(plan)) return undefined
   const { done, total } = Plan.progress(plan)
 
-  return { done, total }
+  return { done, total, live }
 }
 
 type ChildStatus = NonNullable<QuietPlanModel["steps"][number]["child"]>["status"]

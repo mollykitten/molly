@@ -67,7 +67,7 @@ export type QuietPlanModel = {
   onToggle?: () => void
 }
 
-export type QuietPlanStatus = "pending" | "in_progress" | "completed"
+export type QuietPlanStatus = "pending" | "in_progress" | "completed" | "skipped"
 
 export type QuietBlock =
   /** A paragraph; `{ code }` segments are inline code. Fixtures only: a real reply is a `markdown` block. */

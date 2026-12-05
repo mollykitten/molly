@@ -69,14 +69,37 @@ describe("sessionPlan", () => {
     expect(sessionPlan({ messages: [], session: stored })).toHaveLength(2)
     expect(sessionPlan({ messages: [], session: undefined })).toEqual([])
   })
+
+  test("a pending revert hides calls from the boundary on, and the stored plan with them", () => {
+    const messages_ = messages(
+      assistant("a", [call("t1", three("in_progress", "pending", "pending"))]),
+      assistant("b", [call("t2", three("completed", "completed", "in_progress"))]),
+    )
+
+    expect(sessionPlan({ messages: messages_, session: stored, boundary: "b" })?.map((item) => item.status)).toEqual([
+      "in_progress",
+      "pending",
+      "pending",
+    ])
+    // Reverted to before the first call: no plan at all, not the one the reverted turns stored.
+    expect(sessionPlan({ messages: messages_, session: stored, boundary: "a" })).toEqual([])
+    // A boundary that is not in the loaded messages changes nothing.
+    expect(sessionPlan({ messages: messages_, session: stored, boundary: "zzz" })).toHaveLength(3)
+  })
 })
 
 describe("sidebarProgress", () => {
   test("counts the steps done while the plan has steps left, and says nothing of a finished or absent plan", () => {
     const metadata = (plan: Plan.Plan) => ({ id: "ses_x", metadata: Plan.write({ id: "ses_x" }, plan) })
-    expect(sidebarProgress(metadata(three("completed", "completed", "in_progress")))).toEqual({ done: 2, total: 3 })
-    expect(sidebarProgress(metadata(three("completed", "completed", "completed")))).toBeUndefined()
-    expect(sidebarProgress({ id: "ses_x" })).toBeUndefined()
+    expect(sidebarProgress(metadata(three("completed", "completed", "in_progress")), true)).toEqual({ done: 2, total: 3, live: true })
+    expect(sidebarProgress(metadata(three("completed", "completed", "completed")), true)).toBeUndefined()
+    expect(sidebarProgress(metadata(three("completed", "skipped", "skipped")), true)).toBeUndefined()
+    expect(sidebarProgress({ id: "ses_x" }, true)).toBeUndefined()
+  })
+
+  test("a plan left open by a session that no longer works is not live", () => {
+    const metadata = { id: "ses_x", metadata: Plan.write({ id: "ses_x" }, three("completed", "in_progress", "pending")) }
+    expect(sidebarProgress(metadata, false)).toEqual({ done: 1, total: 3, live: false })
   })
 })
 
@@ -89,6 +112,7 @@ describe("planModel", () => {
     "status.pending": "To do",
     "status.in_progress": "In progress",
     "status.completed": "Done",
+    "status.skipped": "Skipped",
     "child.working": "Working",
     "child.idle": "Idle",
     "child.waiting": "Waiting",
@@ -124,6 +148,13 @@ describe("planModel", () => {
     expect(model?.steps[0].child).toEqual({ status: "working", label: "Working" })
     expect(model?.steps[1].child).toBeUndefined()
     expect(model?.open).toBe(true)
+  })
+
+  test("a skipped step has its own label, and the count says how many are done, not how many are closed", () => {
+    const model = build([step("a", "completed"), step("b", "skipped"), step("c", "skipped")], true)
+    expect(model?.count).toBe("1 of 3")
+    expect(model?.steps.map((item) => item.statusLabel)).toEqual(["Done", "Skipped", "Skipped"])
+    expect(model?.current).toEqual({ text: "a", status: "completed" })
   })
 
   test("is nothing for an empty plan", () => {

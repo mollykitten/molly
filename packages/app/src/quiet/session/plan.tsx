@@ -1,5 +1,5 @@
 import { For, Match, Show, Switch } from "solid-js"
-import { ChevronDownIcon, ChevronRightIcon, CircleCheckIcon, CircleDotIcon, CircleIcon } from "../shell/icons"
+import { ChevronDownIcon, ChevronRightIcon, CircleCheckIcon, CircleDotIcon, CircleIcon, CircleMinusIcon } from "../shell/icons"
 import type { QuietPlanModel, QuietPlanStatus } from "./model"
 import "./plan.css"
 
@@ -12,6 +12,9 @@ function StatusIcon(props: { status: QuietPlanStatus; label?: string }) {
         </Match>
         <Match when={props.status === "in_progress"}>
           <CircleDotIcon size={14} />
+        </Match>
+        <Match when={props.status === "skipped"}>
+          <CircleMinusIcon size={14} />
         </Match>
       </Switch>
     </span>

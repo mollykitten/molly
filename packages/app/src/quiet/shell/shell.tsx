@@ -528,7 +528,11 @@ function ProgressMark(props: { progress: QuietPlanProgress | undefined }) {
         <span
           class="q-nav-progress q-muted q-mono"
           data-quiet="planProgress"
-          title={language.t("quiet.plan.progress", { done: progress().done, total: progress().total })}
+          data-live={progress().live ? "true" : "false"}
+          title={language.t(progress().live ? "quiet.plan.progress" : "quiet.plan.progress.left", {
+            done: progress().done,
+            total: progress().total,
+          })}
         >
           {progress().done}/{progress().total}
         </span>

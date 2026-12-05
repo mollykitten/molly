@@ -124,17 +124,62 @@ describe("PlanTool", () => {
     }),
   )
 
-  it.effect("finish closes the open steps and leaves a session without a plan alone", () =>
+  it.effect("finish skips or completes the open steps, and leaves a session without a plan alone", () =>
     Effect.gen(function* () {
       const { sessions } = yield* setup
       const session = (yield* Effect.service(Session.Service).pipe(Effect.provide(sessions.layer))) as Session.Interface
-      yield* PlanTool.update(session, sessionID, { items: [{ content: "A" }, { content: "B" }] })
-      const closed = yield* PlanTool.finish(session, sessionID)
-      expect(closed.map((step) => step.status)).toEqual(["completed", "completed"])
-      expect(Plan.read({ id: sessionID, metadata: sessions.metadata.get(sessionID) })).toEqual(closed)
+      const stored = () => Plan.read({ id: sessionID, metadata: sessions.metadata.get(sessionID) })
 
-      expect(yield* PlanTool.finish(session, otherID)).toEqual([])
+      yield* PlanTool.update(session, sessionID, {
+        items: [{ content: "A", status: "completed" }, { content: "B" }, { content: "C" }],
+      })
+      const skipped = yield* PlanTool.finish(session, sessionID, { incomplete: "skip" })
+      expect(skipped.map((step) => step.status)).toEqual(["completed", "skipped", "skipped"])
+      expect(stored()).toEqual(skipped)
+      // A closed plan is not open any more: a second end of turn changes nothing.
+      expect(yield* PlanTool.finish(session, sessionID, { incomplete: "complete" })).toEqual(skipped)
+
+      yield* PlanTool.update(session, sessionID, { items: [{ content: "A" }, { content: "B" }] })
+      const completed = yield* PlanTool.finish(session, sessionID, { incomplete: "complete" })
+      expect(completed.map((step) => step.status)).toEqual(["completed", "completed"])
+
+      expect(yield* PlanTool.finish(session, otherID, { incomplete: "skip" })).toEqual([])
       expect(sessions.metadata.has(otherID)).toBe(false)
+    }),
+  )
+
+  it.effect("finish and calls that arrive together take turns on the stored plan", () =>
+    Effect.gen(function* () {
+      const { call, sessions } = yield* setup
+      const session = (yield* Effect.service(Session.Service).pipe(Effect.provide(sessions.layer))) as Session.Interface
+      yield* call({ items: [{ content: "A" }, { content: "B" }, { content: "C" }] })
+      yield* Effect.all([call({ advance: true }), PlanTool.finish(session, sessionID, { incomplete: "skip" }), call({ advance: true })], {
+        concurrency: "unbounded",
+      })
+      // Whatever the order, the plan is one the rules allow: nothing is left in progress after the end of the turn, or
+      // the later advance found nothing to advance and was rejected.
+      const plan = Plan.read({ id: sessionID, metadata: sessions.metadata.get(sessionID) })
+      expect(plan.filter((step) => step.status === "in_progress").length).toBeLessThanOrEqual(1)
+      expect(plan.every((step) => step.status !== "pending") || plan.some((step) => step.status === "in_progress")).toBe(true)
+    }),
+  )
+
+  it.effect("asks the permission service, like the tool it replaced", () =>
+    Effect.gen(function* () {
+      const asked: unknown[] = []
+      const sessions = store()
+      yield* registerToolPlugin(PlanTool.Plugin, { event: { subscribe: () => Stream.never } }).pipe(
+        Effect.provide(sessions.layer),
+        Effect.provide(permissionLayer({ assert: (request) => Effect.sync(() => void asked.push(request)) })),
+      )
+      const registry = yield* Tool.Service
+      yield* executeTool(registry, {
+        sessionID,
+        ...toolIdentity,
+        call: { type: "tool-call", id: "call-plan", name: PlanTool.name, input: { items: [{ content: "A" }] } },
+      })
+      expect(asked).toHaveLength(1)
+      expect(asked[0]).toMatchObject({ action: "update_plan", resources: ["*"] })
     }),
   )
 })

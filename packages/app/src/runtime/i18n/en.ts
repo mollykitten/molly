@@ -1241,7 +1241,9 @@ export const dict = {
   "quiet.plan.status.pending": "To do",
   "quiet.plan.status.in_progress": "In progress",
   "quiet.plan.status.completed": "Done",
+  "quiet.plan.status.skipped": "Skipped",
   "quiet.plan.progress": "{{done}} of {{total}} steps done",
+  "quiet.plan.progress.left": "{{done}} of {{total}} steps done; the plan was left open",
   // Sub-sessions: sessions a session started, nested under it.
   "quiet.subsessions.list": "Sub-sessions of {{title}}",
   "quiet.subsessions.collapse": "Hide sub-sessions",

@@ -20,7 +20,11 @@ export function sessionTodos(messages: readonly SessionMessageInfo[], boundary?:
 
   if (call?.type !== "tool" || call.state.status !== "completed") return []
 
-  return Plan.parse(call.state.metadata?.plan).map((step) => ({ content: step.content, status: step.status }))
+  // The dock draws a dropped step as a cancelled one.
+  return Plan.parse(call.state.metadata?.plan).map((step) => ({
+    content: step.content,
+    status: step.status === "skipped" ? "cancelled" : step.status,
+  }))
 }
 
 /** The todo the agent is on: the one in progress, else the next pending one, else the last finished one. */

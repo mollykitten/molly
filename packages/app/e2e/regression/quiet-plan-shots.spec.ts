@@ -18,7 +18,7 @@ const model = { id: "quiet-model", name: "Quiet Model" }
 
 const sessionID = "ses_plan_shots"
 
-const childID = "ses_plan_shots_child"
+const childID = `ses_shots${"0".repeat(21)}`
 
 const created = 1700000000000
 
@@ -28,7 +28,7 @@ const steps = [
   { content: "Fix the tokenizer", status: "completed" },
   { content: "Run the parser tests", status: "in_progress" },
   { content: "Write the notes", status: "pending", session: childID },
-  { content: "Open the pull request", status: "pending" },
+  { content: "Open the pull request", status: "skipped" },
 ] as const
 
 const shot = async (page: Page, name: string, theme: string) => {

@@ -143,7 +143,11 @@ export function QuietSessionPanel(props: {
 
   const plan = createMemo(() =>
     planModel({
-      plan: sessionPlan({ messages: session.history.messages(), session: session.data.info() }),
+      plan: sessionPlan({
+        messages: session.history.messages(),
+        session: session.data.info(),
+        boundary: session.data.revertMessageID(),
+      }),
       open: !!state.open[PLAN_KEY],
       onToggle: () => setState("open", PLAN_KEY, (open) => !open),
       // A sub-session's state reads as it does in the sidebar.

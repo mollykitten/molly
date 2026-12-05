@@ -9,7 +9,7 @@ import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useLayout } from "@/shell/state/layout"
 import { useTabs } from "@/shell/tabs/tabs"
-import { createSessionInbox, type InboxEntry } from "@/shell/titlebar/inbox-model"
+import { createSessionInbox, inboxBusy, type InboxEntry } from "@/shell/titlebar/inbox-model"
 import { sessionPlace } from "@/new-session/workspace/plan"
 import type { QuietChildRow, QuietNav, QuietNavActions, QuietSessionRow } from "../shell/model"
 import { sidebarProgress } from "./plan"
@@ -204,7 +204,7 @@ export function createQuietNav() {
 
               if (childPlace) row.place = childPlace
 
-              const childProgress = sidebarProgress(child.session)
+              const childProgress = sidebarProgress(child.session, inboxBusy(child.status))
 
               if (childProgress) row.progress = childProgress
 
@@ -228,7 +228,7 @@ export function createQuietNav() {
 
             if (place) row.place = place
 
-            const progress = sidebarProgress(entry.session)
+            const progress = sidebarProgress(entry.session, inboxBusy(entry.status))
 
             if (progress) row.progress = progress
 

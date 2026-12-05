@@ -8,10 +8,11 @@ import type { SessionMetadata } from "./session-metadata.js"
  * the last message. The agent edits it with `update_plan`; this module is the one place that says what an edit means, so
  * the tool, the tests and anything that closes a plan at the end of a turn agree.
  *
- * The list always holds exactly one step in progress while any step is unfinished, and none once all are done.
+ * A step is waiting (`pending`), under way (`in_progress`), done (`completed`) or dropped (`skipped`: not done, or cancelled).
+ * The list always holds exactly one step in progress while any step is unfinished, and none once all are closed.
  */
 
-export const Status = Schema.Literals(["pending", "in_progress", "completed"]).annotate({ identifier: "Plan.Status" })
+export const Status = Schema.Literals(["pending", "in_progress", "completed", "skipped"]).annotate({ identifier: "Plan.Status" })
 export type Status = typeof Status.Type
 
 export const Step = Schema.Struct({
@@ -27,30 +28,40 @@ export type Plan = ReadonlyArray<Step>
 export const MIN_STEPS = 1
 export const MAX_STEPS = 12
 
+/** The longest a step's text goes; more is cut with an ellipsis. */
+export const MAX_TEXT = 200
+
+/** The shape of a session id (`ses_` and 26 characters), which is all a step may name as the session that does it. */
+const SESSION_ID = /^ses_[A-Za-z0-9]{26}$/
+
 /** Metadata key under which the server keeps a session's plan, next to the id of the session it belongs to. */
 export const KEY = "molly.plan"
 
 const Item = Schema.Struct({
-  content: Schema.String.annotate({ description: "A short imperative phrase, at most a handful of words." }),
-  status: Schema.optionalKey(Status.annotate({ description: "Defaults to pending." })),
-  session: Schema.optionalKey(Schema.String.annotate({ description: "Id of the sub-session that does this step." })),
+  content: Schema.String.annotate({ description: "What the step does, a few words in the imperative." }),
+  status: Schema.optionalKey(
+    Status.annotate({ description: "Where the step stands; leave it out for a step that has not started." }),
+  ),
+  session: Schema.optionalKey(
+    Schema.String.annotate({ description: "A sub-session working on this step, by session id; its state shows beside the step." }),
+  ),
 })
 
 /** What the agent sends. Exactly one form per call: `items`, or `advance`, or `done` and/or `start`. */
 export const Input = Schema.Struct({
   items: Schema.optionalKey(
     Schema.Array(Item).annotate({
-      description: `The whole plan, ${MIN_STEPS} to ${MAX_STEPS} steps. Replaces the current plan.`,
+      description: `A fresh checklist of ${MIN_STEPS} to ${MAX_STEPS} steps that takes the place of the current one.`,
     }),
   ),
   advance: Schema.optionalKey(
-    Schema.Boolean.annotate({ description: "Finish the step in progress and start the next pending one." }),
+    Schema.Boolean.annotate({ description: "Set true when the current step is finished: it closes and the next waiting step opens." }),
   ),
   done: Schema.optionalKey(
-    Schema.Array(Schema.Number).annotate({ description: "Step numbers (starting at 1) to mark completed." }),
+    Schema.Array(Schema.Number).annotate({ description: "Numbers of steps that are finished, counting the first step as 1." }),
   ),
   start: Schema.optionalKey(
-    Schema.Number.annotate({ description: "Step number (starting at 1) to start; it must be waiting." }),
+    Schema.Number.annotate({ description: "Number of a waiting step to work on now, counting the first step as 1." }),
   ),
 }).annotate({ identifier: "Plan.Input" })
 export type Input = typeof Input.Type
@@ -75,10 +86,15 @@ function replace(items: NonNullable<Input["items"]>): Result {
     return fail(`A plan has ${MIN_STEPS} to ${MAX_STEPS} steps; this one has ${items.length}.`)
   const steps: Step[] = []
   for (const [index, item] of items.entries()) {
-    const content = item.content.trim()
-    if (!content) return fail(`Step ${index + 1} has no text.`)
+    const text = item.content.trim()
+    if (!text) return fail(`Step ${index + 1} has no text.`)
+    const step: Step = {
+      content: text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT - 1).trimEnd()}…` : text,
+      status: item.status ?? "pending",
+    }
     const session = item.session?.trim()
-    steps.push({ content, status: item.status ?? "pending", ...(session ? { session } : {}) })
+    if (session && !SESSION_ID.test(session)) return fail(`Step ${index + 1} names "${session}", which is not a session id.`)
+    steps.push(session ? { ...step, session } : step)
   }
   const active = steps.filter((step) => step.status === "in_progress").length
   if (active > 1) return fail(`Only one step can be in progress; ${active} are marked so.`)
@@ -132,12 +148,17 @@ export function apply(plan: Plan, input: Input): Result {
   return { ok: true, plan: settle(next) }
 }
 
-/** The plan at the end of a turn: every step still open is closed. */
-export function finish(plan: Plan): Plan {
-  return plan.map((step) => (step.status === "completed" ? step : withStatus(step, "completed")))
+/**
+ * The plan at the end of a turn: every step still open is closed, as `completed` or, when the turn ended before the work
+ * was done, as `skipped`, so a plan never claims more than happened.
+ */
+export function finish(plan: Plan, options: { readonly incomplete: "complete" | "skip" }): Plan {
+  const closed: Status = options.incomplete === "skip" ? "skipped" : "completed"
+  return plan.map((step) => (step.status === "completed" || step.status === "skipped" ? step : withStatus(step, closed)))
 }
 
-export const isOpen = (plan: Plan) => plan.some((step) => step.status !== "completed")
+/** A plan with a step that is waiting or under way. */
+export const isOpen = (plan: Plan) => plan.some((step) => step.status === "pending" || step.status === "in_progress")
 
 export const current = (plan: Plan): Step | undefined => plan.find((step) => step.status === "in_progress")
 
@@ -154,7 +175,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 
 const isStatus = (value: unknown): value is Status =>
-  value === "pending" || value === "in_progress" || value === "completed"
+  value === "pending" || value === "in_progress" || value === "completed" || value === "skipped"
 
 /** A plan as the open JSON of tool metadata or session metadata holds it; anything that is not a plan reads as none. */
 export function parse(value: unknown): Plan {
@@ -188,6 +209,7 @@ export function write(
 export function summarize(plan: Plan): string {
   const { done, total, current } = progress(plan)
   if (total === 0) return "No plan."
-  if (!current) return `Plan: ${done} of ${total} done.`
+  const skipped = plan.filter((step) => step.status === "skipped").length
+  if (!current) return `Plan: ${done} of ${total} done${skipped ? `, ${skipped} skipped` : ""}.`
   return `Plan: ${done} of ${total} done. In progress: ${JSON.stringify(current.content)}.`
 }

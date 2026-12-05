@@ -198,6 +198,11 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* A plan the turn left open (it was interrupted) is quiet: it is not something the session is doing now. */
+.q-root .q-nav-progress[data-live="false"] {
+  opacity: 0.55;
+}
+
 .q-root .q-nav-place + .q-nav-progress {
   margin-inline-start: 0;
 }

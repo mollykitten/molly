@@ -139,7 +139,7 @@ export const modelsView: MollyModels.View = {
         maxTokens: 8192,
         reasoningEffort: null,
         editFormat: "patch",
-        hideTools: ["todowrite"],
+        hideTools: ["update_plan"],
         hasPrompt: true,
         repairRules: 2,
         guesses: ["options", "editFormat", "prompt"],

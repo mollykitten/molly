@@ -29,7 +29,7 @@ export function todoMarker(status: TodoStatus, ascii = false) {
   return "[ ]"
 }
 
-/** The current list is the input of the latest completed `todowrite` call before the revert boundary. */
+/** The current list is the plan the latest completed `update_plan` call reported, before the revert boundary. A dropped step reads as cancelled. */
 export function sessionTodos(messages: ReadonlyArray<SessionMessageInfo>, boundary?: string): Todo[] {
   const boundaryIndex = boundary ? messages.findIndex((message) => message.id === boundary) : -1
   const tool = messages
@@ -37,7 +37,9 @@ export function sessionTodos(messages: ReadonlyArray<SessionMessageInfo>, bounda
     .flatMap((message) => (message.type === "assistant" ? message.content : []))
     .findLast(
       (item): item is SessionMessageAssistantTool & { state: SessionMessageToolStateCompleted } =>
-        item.type === "tool" && item.name === "todowrite" && item.state.status === "completed",
+        item.type === "tool" && item.name === "update_plan" && item.state.status === "completed",
     )
-  return parseTodos(tool?.state.input.todos)
+  const plan = tool?.state.metadata?.plan
+  if (!Array.isArray(plan)) return []
+  return parseTodos(plan.map((item) => (isRecord(item) && item.status === "skipped" ? { ...item, status: "cancelled" } : item)))
 }

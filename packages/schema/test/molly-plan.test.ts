@@ -62,8 +62,9 @@ describe("Plan.apply: replace", () => {
   })
 
   test("trims text and carries the session of a step", () => {
-    const next = ok(Plan.apply([], { items: [{ content: "  Fix the tray  ", session: " ses_a " }] }))
-    expect(next).toEqual([{ content: "Fix the tray", status: "in_progress", session: "ses_a" }])
+    const id = `ses_${"b".repeat(26)}`
+    const next = ok(Plan.apply([], { items: [{ content: "  Fix the tray  ", session: ` ${id} ` }] }))
+    expect(next).toEqual([{ content: "Fix the tray", status: "in_progress", session: id }])
   })
 
   test("rejects two steps in progress", () => {
@@ -178,10 +179,58 @@ describe("Plan.apply: one form per call", () => {
 })
 
 describe("Plan.finish", () => {
-  test("closes every open step", () => {
-    expect(statuses(Plan.finish(plan("completed", "in_progress", "pending")))).toEqual(["completed", "completed", "completed"])
-    expect(Plan.isOpen(Plan.finish(plan("pending")))).toBe(false)
-    expect(Plan.finish([])).toEqual([])
+  test("completes every open step when asked to complete", () => {
+    expect(statuses(Plan.finish(plan("completed", "in_progress", "pending"), { incomplete: "complete" }))).toEqual([
+      "completed",
+      "completed",
+      "completed",
+    ])
+    expect(Plan.isOpen(Plan.finish(plan("pending"), { incomplete: "complete" }))).toBe(false)
+    expect(Plan.finish([], { incomplete: "complete" })).toEqual([])
+  })
+
+  test("skips every open step when the turn ended before the work was done, and leaves finished ones alone", () => {
+    const closed = Plan.finish(plan("completed", "in_progress", "pending", "skipped"), { incomplete: "skip" })
+    expect(statuses(closed)).toEqual(["completed", "skipped", "skipped", "skipped"])
+    expect(Plan.isOpen(closed)).toBe(false)
+    expect(Plan.progress(closed)).toMatchObject({ done: 1, total: 4, current: undefined })
+  })
+})
+
+describe("skipped steps", () => {
+  test("count as closed: advance and settle pass over them, and no step is left in progress", () => {
+    const next = ok(Plan.apply(plan("in_progress", "skipped", "pending"), { advance: true }))
+    expect(statuses(next)).toEqual(["completed", "skipped", "in_progress"])
+    settled(next)
+    const last = ok(Plan.apply(next, { advance: true }))
+    expect(statuses(last)).toEqual(["completed", "skipped", "completed"])
+    expect(Plan.isOpen(last)).toBe(false)
+  })
+
+  test("a new plan may bring steps with an outcome already, and a skipped step can be started again", () => {
+    const made = ok(Plan.apply([], { items: [{ content: "A", status: "skipped" }, { content: "B" }] }))
+    expect(statuses(made)).toEqual(["skipped", "in_progress"])
+    expect(statuses(ok(Plan.apply(made, { start: 1 })))).toEqual(["in_progress", "pending"])
+  })
+
+  test("summarize says how many were skipped", () => {
+    expect(Plan.summarize(plan("completed", "skipped"))).toBe("Plan: 1 of 2 done, 1 skipped.")
+  })
+})
+
+describe("limits", () => {
+  test("a step's text is cut at 200 characters with an ellipsis", () => {
+    const next = ok(Plan.apply([], { items: [{ content: "x".repeat(300) }] }))
+    expect(next[0].content).toHaveLength(Plan.MAX_TEXT)
+    expect(next[0].content.endsWith("…")).toBe(true)
+    expect(ok(Plan.apply([], { items: [{ content: "y".repeat(200) }] }))[0].content).toHaveLength(200)
+  })
+
+  test("a session may be named only by its id", () => {
+    const id = `ses_${"a".repeat(26)}`
+    expect(ok(Plan.apply([], { items: [{ content: "A", session: id }] }))[0].session).toBe(id)
+    expect(error(Plan.apply([], { items: [{ content: "A", session: "ses_short" }] }))).toContain("not a session id")
+    expect(error(Plan.apply([], { items: [{ content: "A", session: "worker" }] }))).toContain("not a session id")
   })
 })
 

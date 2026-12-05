@@ -17,9 +17,10 @@ const model = { id: "quiet-model", name: "Quiet Model" }
 
 const parentID = "ses_plan_parent"
 
-const childID = "ses_plan_child"
+// A real session id is `ses_` and 26 characters: a step names a session only by that.
+const childID = `ses_child${"0".repeat(21)}`
 
-type Status = "pending" | "in_progress" | "completed"
+type Status = "pending" | "in_progress" | "completed" | "skipped"
 
 type Step = { content: string; status: Status; session?: string }
 
@@ -204,6 +205,7 @@ test("the plan stored with a session shows when no loaded message holds a call",
   const stored: Step[] = [
     { content: "Read the code", status: "completed" },
     { content: "Edit the module", status: "in_progress" },
+    { content: "Write the notes", status: "skipped" },
   ]
 
   const ask = userMessage([userText("Carry on.", { id: "prt_ask" })], { id: "msg_ask", created })
@@ -226,6 +228,14 @@ test("the plan stored with a session shows when no loaded message holds a call",
 
   await expect(card(page)).toHaveCount(1)
   await expect(card(page).getByRole("button")).toContainText("Edit the module")
-  await expect(count(page)).toHaveText("1 of 2")
-  await expect(sidebar(page).locator('[data-quiet="planProgress"]')).toHaveText("1/2")
+  await expect(count(page)).toHaveText("1 of 3")
+
+  // The session is idle, so the plan it left open shows muted in the sidebar.
+  const progress = sidebar(page).locator('[data-quiet="planProgress"]')
+  await expect(progress).toHaveText("1/3")
+  await expect(progress).toHaveAttribute("data-live", "false")
+
+  // A dropped step is shown as such and does not count as done.
+  await card(page).getByRole("button").click()
+  await expect(card(page).getByRole("listitem").nth(2).getByRole("img", { name: "Skipped" })).toBeVisible()
 })

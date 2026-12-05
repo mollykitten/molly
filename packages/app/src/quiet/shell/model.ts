@@ -27,7 +27,12 @@ export type QuietChildRow = {
 }
 
 /** Steps done of the steps in a session's plan, while the plan has any left. */
-export type QuietPlanProgress = { done: number; total: number }
+export type QuietPlanProgress = {
+  done: number
+  total: number
+  /** The session is working or waits for the user. Otherwise the plan was left open (an interrupted turn) and shows muted. */
+  live: boolean
+}
 
 export type QuietSessionRow = {
   key: string
