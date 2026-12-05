@@ -92,7 +92,7 @@ feature, Molly behaves the same way; Molly's own look (Quiet) stays.
    user; nothing is read before they open the list; Claude's credentials and keychain are never read.
 5. **Git and pull requests at parity with Claude Code.** Branch and PR state in the session header, commit and create PR
    from the session, CI checks and mergeability, fix CI, address review comments, resolve conflicts, merge on the user's
-   word, the end-of-turn "next step" box with its actions.
+   word, the end-of-turn "next step" box with its actions. Draft PR #48 (`docs/molly/git-and-pull-requests.md`).
 6. **The plan in a session at parity with Claude Code.** The task list pinned under the latest message, kept by the
    agent as it works; the end-of-turn recap; Plan mode (with item 1).
 7. **Subscription limits.** How much of the Claude subscription window is left and what sessions cost on API keys; later
