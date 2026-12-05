@@ -8,6 +8,9 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { useData, useServer } from "@/runtime/server/current"
 import { useServerSDK } from "@/runtime/server/client"
 import { MollyEnvironments } from "@opencode/schema/molly-environments"
+import { Sandbox } from "@opencode/plugin-molly-sandbox/rpc"
+import { announcePermissionMode } from "@opencode/gui-plugins/inspector/permission-event"
+import type { PermissionMode } from "@/composer/permission-mode"
 import { sessionPlace } from "@/new-session/workspace/plan"
 import { useTabs } from "@/shell/tabs/tabs"
 import type { SessionModel } from "@/session/model"
@@ -23,7 +26,7 @@ import type { QuietBlock } from "./model"
 type Requests = {
   permissionRequest: () => Parameters<typeof quietApproval>[0]["request"] | undefined
   permissionResponding: () => boolean
-  decide: (response: "once" | "always" | "reject") => void
+  decide: (response: "once" | "always" | "reject", message?: string) => void
 }
 
 /**
@@ -131,6 +134,20 @@ export function QuietSessionPanel(props: {
         .catch(() => [] as readonly string[]),
   )
 
+  // The plan card's approvals put the session in a mode through the sandbox plugin's RPC, as the picker does, and announce it
+  // so the picker and the header's badge follow at once. A refusal throws: the card then answers nothing.
+  const setMode = async (mode: PermissionMode) => {
+    const sessionID = session.identity.sessionID()
+
+    if (!sessionID) throw new Error("No session")
+
+    const result = await serverSDK.api
+      .rpc(Sandbox.Definition)
+      .setPermissionMode({ sessionID, mode }, { location: { directory: session.workspace.directory() } })
+
+    announcePermissionMode(sessionID, result.permissionMode)
+  }
+
   const tail = createMemo<readonly QuietBlock[]>(() => {
     const request = props.requests.permissionRequest()
 
@@ -143,6 +160,8 @@ export function QuietSessionPanel(props: {
             request,
             t: translate,
             decide: props.requests.decide,
+            setMode,
+            responding: props.requests.permissionResponding(),
           }),
         },
       ]

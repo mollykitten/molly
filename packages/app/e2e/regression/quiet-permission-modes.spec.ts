@@ -1,11 +1,12 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
-import { provider } from "../utils/app"
+import { provider, sessionHref } from "../utils/app"
 import { assistantMessage, textPart, userMessage, userText } from "../utils/timeline"
+import { expectSessionTitle } from "../utils/waits"
 import { mockWorkspace, openDraft, openSession } from "../utils/workspace"
 
-// The four permission modes (Manual, Accept edits, Auto, Bypass permissions) in molly's Quiet shell: the picker in the
-// composer, Shift+Tab in the editor, the badge in the session header, and the quiet lines a model's answers leave in the
-// transcript in Auto mode.
+// The five permission modes (Manual, Accept edits, Plan, Auto, Bypass permissions) in molly's Quiet shell: the picker in the
+// composer, Shift+Tab in the editor, the badge in the session header, the quiet lines a model's answers leave in the
+// transcript in Auto mode, and the card of the plan an agent submits in Plan mode.
 //
 // The server here is a mock that plays the sandbox plugin's `molly.sandbox` RPC; what the plugin does with each mode is
 // covered by `packages/plugins/molly-sandbox/test`. What this spec holds is what the window shows and sends.
@@ -16,14 +17,14 @@ const sessionID = "ses_permission_modes"
 
 const model = { id: "quiet-model", name: "Quiet Model" }
 
-type Mode = "manual" | "acceptEdits" | "auto" | "bypass"
+type Mode = "manual" | "acceptEdits" | "plan" | "auto" | "bypass"
 
 const asMode = (mode: Mode): Mode => mode
 
-const LABEL: Record<Mode, string> = { manual: "Manual", acceptEdits: "Accept edits", auto: "Auto", bypass: "Bypass permissions" }
+const LABEL: Record<Mode, string> = { manual: "Manual", acceptEdits: "Accept edits", plan: "Plan", auto: "Auto", bypass: "Bypass permissions" }
 
 /** A `molly.sandbox` that keeps one session's mode and records every `setPermissionMode` the window sends. */
-function sandbox(start: Mode = "manual") {
+function sandbox(start: Mode = "manual", options: { failSet?: boolean; log?: string[] } = {}) {
   const sets: Mode[] = []
   const sessions: string[] = []
   const state = { mode: start, sets, sessions }
@@ -36,6 +37,11 @@ function sandbox(start: Mode = "manual") {
     if (method === "setPermissionMode") {
       // SAFETY: the window sends the RPC's input, `{ sessionID, mode }`.
       const { mode, sessionID: target } = input as { sessionID: string; mode: Mode }
+
+      options.log?.push(`setPermissionMode:${mode}`)
+
+      // A plugin that refuses: the call fails (the mock has no such RPC) and the mode stays.
+      if (options.failSet) return undefined
 
       state.mode = mode
       state.sessions.push(target)
@@ -75,20 +81,20 @@ async function expectMode(page: Page, mode: Mode) {
   await expect(badge(page)).toHaveAttribute("data-mode", mode)
 }
 
-test("Shift+Tab in the editor walks Manual, Accept edits, Auto and back to Manual; Bypass permissions is passed by", async ({ page }) => {
+test("Shift+Tab in the editor walks Manual, Accept edits, Plan, Auto and back to Manual; Bypass permissions is passed by", async ({ page }) => {
   const fake = sandbox("manual")
   const { editor } = await open(page, fake)
 
   await expectMode(page, "manual")
   await editor.focus()
 
-  for (const mode of ["acceptEdits", "auto", "manual"] as const) {
+  for (const mode of ["acceptEdits", "plan", "auto", "manual"] as const) {
     await page.keyboard.press("Shift+Tab")
     await expectMode(page, mode)
   }
 
   // Each step went to the server, and the focus stayed in the editor.
-  await expect.poll(() => fake.state.sets).toEqual(["acceptEdits", "auto", "manual"])
+  await expect.poll(() => fake.state.sets).toEqual(["acceptEdits", "plan", "auto", "manual"])
   await expect(editor).toBeFocused()
   await expect(chip(page)).not.toHaveClass(/composer-permission-warn/)
   await expect(badge(page)).not.toHaveAttribute("data-state", "warning")
@@ -108,6 +114,7 @@ test("choosing Bypass permissions from the menu shows it in the warning tone, an
   await expect(menu.getByRole("menuitemradio")).toHaveText([
     /^Manual\s*Ask before actions/,
     /^Accept edits\s*Edits and simple file commands in the session's folders go through/,
+    /^Plan\s*Read only: the agent plans, you approve/,
     /^Auto\s*A model answers the questions/,
     /^Bypass permissions\s*No questions\. The sandbox stays on/,
   ])
@@ -135,12 +142,12 @@ test("choosing Bypass permissions from the menu shows it in the warning tone, an
   await expectMode(page, "manual")
 
   // Chosen once, it is part of the walk from then on.
-  for (const mode of ["acceptEdits", "auto", "bypass"] as const) {
+  for (const mode of ["acceptEdits", "plan", "auto", "bypass"] as const) {
     await page.keyboard.press("Shift+Tab")
     await expectMode(page, mode)
   }
 
-  expect(fake.state.sets).toEqual(["bypass", "manual", "acceptEdits", "auto", "bypass"])
+  expect(fake.state.sets).toEqual(["bypass", "manual", "acceptEdits", "plan", "auto", "bypass"])
 })
 
 test("a model's answers in Auto mode are quiet lines in the transcript; a declined one gives its reason", async ({ page }) => {
@@ -192,6 +199,126 @@ test("in Accept edits the window draws no approval card of its own: it shows onl
   expect(fake.state.sets).toEqual([])
 })
 
+/** A plan the agent submitted: an ordinary pending permission request, as the sandbox plugin's `submit_plan` raises it. */
+const planRequest = {
+  id: "perm_plan",
+  sessionID,
+  action: "plan.approve",
+  resources: ["plan"],
+  metadata: { plan: "# Refactor the parser\n\nSplit the **lexer** out first:\n\n- move the tokens\n- add tests" },
+  save: [],
+}
+
+/** Opens the session in Plan mode with the plan waiting; `log` gets the mode changes and the replies, in the order they arrive. */
+async function askPlan(page: Page, options: { failSet?: boolean } = {}) {
+  const log: string[] = []
+  const fake = sandbox("plan", { failSet: options.failSet, log })
+
+  // A pending request replaces the composer, so the page cannot wait for the editor (and the picker is away until it is answered).
+  await mockWorkspace(page, {
+    name: NAME,
+    provider: provider(model),
+    sessions: [{ id: sessionID, title: "Permission modes", model: { id: model.id, providerID: "opencode" } }],
+    sessionStatus: () => ({ [sessionID]: { type: "running" } }),
+    permissions: [{ ...planRequest }],
+    sessionPermissions: { [sessionID]: [{ ...planRequest }] },
+    onRpc: fake.onRpc,
+    onPermissionReply: (reply) => {
+      // SAFETY: the window sends `{ decision, message? }`.
+      const body = reply.body as { decision: string; message?: string }
+
+      log.push(body.message === undefined ? `reply:${body.decision}` : `reply:${body.decision}:${body.message}`)
+    },
+  })
+
+  await page.goto(sessionHref(sessionID))
+  await expectSessionTitle(page, "Permission modes")
+
+  const card = page.locator('[data-quiet="plan"]')
+
+  await expect(card).toBeVisible()
+
+  return { card, fake, log }
+}
+
+test("a plan is a card with the plan as markdown and three answers, and none of them is Always", async ({ page }) => {
+  const { card, fake, log } = await askPlan(page)
+
+  await expect(card.locator(".q-approval-title")).toHaveText("Plan")
+  await expect(card.locator('[data-quiet="planBody"] h1')).toHaveText("Refactor the parser")
+  await expect(card.locator('[data-quiet="planBody"] strong')).toHaveText("lexer")
+  await expect(card.locator('[data-quiet="planBody"] li')).toHaveText(["move the tokens", "add tests"])
+  await expect(card.getByRole("button")).toHaveText(["Approve and accept edits", "Approve (manual)", "Keep planning"])
+  await expect(card.getByRole("button", { name: /Always/ })).toHaveCount(0)
+  await expect(page.locator('[data-quiet="approval"]')).toHaveCount(0)
+
+  // Nothing is sent until a button is pressed, and the session stays in Plan.
+  await expect(badge(page)).toHaveText("Plan")
+  expect(log).toEqual([])
+  expect(fake.state.sets).toEqual([])
+})
+
+test("Approve and accept edits changes the mode first and then answers once; the picker and the badge show Accept edits", async ({ page }) => {
+  const { card, log } = await askPlan(page)
+
+  await card.getByRole("button", { name: "Approve and accept edits" }).click()
+
+  await expect.poll(() => log).toEqual(["setPermissionMode:acceptEdits", "reply:once"])
+  await expect(card).toHaveCount(0)
+  await expectMode(page, "acceptEdits")
+})
+
+test("Approve (manual) changes the mode to Manual first and then answers once", async ({ page }) => {
+  const { card, log } = await askPlan(page)
+
+  await card.getByRole("button", { name: "Approve (manual)" }).click()
+
+  await expect.poll(() => log).toEqual(["setPermissionMode:manual", "reply:once"])
+  await expect(card).toHaveCount(0)
+  await expectMode(page, "manual")
+})
+
+test("Keep planning sends the edits as the reason of a rejection and leaves the session in Plan", async ({ page }) => {
+  const { card, fake, log } = await askPlan(page)
+
+  await card.getByRole("button", { name: "Keep planning" }).click()
+
+  const edits = card.getByRole("textbox", { name: "What should change? Optional" })
+
+  await expect(edits).toBeFocused()
+  await edits.fill("Do the tests before the lexer")
+  await card.getByRole("button", { name: "Send to the agent" }).click()
+
+  await expect.poll(() => log).toEqual(["reply:reject:Do the tests before the lexer"])
+  await expect(card).toHaveCount(0)
+  await expectMode(page, "plan")
+  expect(fake.state.sets).toEqual([])
+})
+
+test("Keep planning with nothing written rejects without a message", async ({ page }) => {
+  const { card, log } = await askPlan(page)
+
+  await card.getByRole("button", { name: "Keep planning" }).click()
+  await card.getByRole("button", { name: "Send to the agent" }).click()
+
+  await expect.poll(() => log).toEqual(["reply:reject"])
+  await expectMode(page, "plan")
+})
+
+test("when the mode cannot be changed the plan is not answered and the card says so", async ({ page }) => {
+  const { card, fake, log } = await askPlan(page, { failSet: true })
+
+  await card.getByRole("button", { name: "Approve and accept edits" }).click()
+
+  await expect(card.getByRole("alert")).toHaveText(/The permission mode could not be changed, so the plan was not approved/)
+  expect(log).toEqual(["setPermissionMode:acceptEdits"])
+  expect(fake.state.sets).toEqual([])
+
+  // The plan stays open, in Plan, and can be tried again.
+  await expect(card.getByRole("button", { name: "Approve and accept edits" })).toBeEnabled()
+  await expect(badge(page)).toHaveText("Plan")
+})
+
 test("without the sandbox plugin there is no picker and no badge, and Shift+Tab does nothing in the editor", async ({ page }) => {
   const { editor } = await open(page, { state: sandbox().state, onRpc: () => undefined })
 
@@ -239,14 +366,14 @@ test("a new session's picker starts at the default mode of Settings and the choi
   await expect(chip(page)).toContainText("Accept edits")
   await draft.editor.focus()
   await page.keyboard.press("Shift+Tab")
-  await expect(chip(page)).toContainText("Auto")
+  await expect(chip(page)).toContainText("Plan")
   expect(fake.state.sets).toEqual([])
 
   await draft.editor.fill("Fix the VPN timeout")
   await page.locator('[data-action="composer-submit"]').click()
 
   await expect.poll(() => created.length).toBe(1)
-  await expect.poll(() => fake.state.sets).toEqual(["auto"])
+  await expect.poll(() => fake.state.sets).toEqual(["plan"])
   expect(fake.state.sessions).toEqual(created)
 })
 
@@ -279,7 +406,7 @@ test("Settings: Safety chooses the default mode, and Developer's switch asks bef
   await page.locator('[data-quiet="settingsNav"]').getByRole("link", { name: "Safety", exact: true }).click()
 
   const segment = page.getByRole("group", { name: "Default permission mode" })
-  await expect(segment.getByRole("button")).toHaveText(["Manual", "Accept edits", "Auto", "Bypass permissions"])
+  await expect(segment.getByRole("button")).toHaveText(["Manual", "Accept edits", "Plan", "Auto", "Bypass permissions"])
   await expect(segment.getByRole("button", { name: "Manual" })).toHaveAttribute("aria-pressed", "true")
   await segment.getByRole("button", { name: "Auto" }).click()
   await expect(segment.getByRole("button", { name: "Auto" })).toHaveAttribute("aria-pressed", "true")

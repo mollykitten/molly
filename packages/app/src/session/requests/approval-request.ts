@@ -9,8 +9,15 @@ export type PermissionLike = {
   readonly metadata?: unknown
 }
 
-/** The two fields of a request's metadata the cards read: the agent's reason to leave the sandbox, and the judge flag. */
-const Metadata = Schema.Struct({ reason: Schema.optionalKey(Schema.Unknown), judge: Schema.optionalKey(Schema.Unknown) })
+/**
+ * The fields of a request's metadata the cards read: the agent's reason to leave the sandbox, the judge flag, and the plan
+ * (markdown) the agent submitted for approval.
+ */
+const Metadata = Schema.Struct({
+  reason: Schema.optionalKey(Schema.Unknown),
+  judge: Schema.optionalKey(Schema.Unknown),
+  plan: Schema.optionalKey(Schema.Unknown),
+})
 
 const isString = Schema.is(Schema.String)
 
@@ -40,9 +47,12 @@ const decodeRouting = Schema.decodeUnknownOption(Schema.Struct({ routing: Routin
 /** The action of the sandbox plugin's `sandbox_escape` tool. */
 export const SANDBOX_ESCAPE = "sandbox.escape"
 
+/** The action of the sandbox plugin's `submit_plan` tool: the agent's plan, waiting for the user's approval. */
+export const PLAN_APPROVE = "plan.approve"
+
 /**
  * Which card a permission request is. The sandbox plugin and the judge raise ordinary permission requests; what marks
- * them is the action (`sandbox.escape`), the `[molly-sandbox]` prefix on the message (the classifier raised the
+ * them is the action (`sandbox.escape`, `plan.approve`), the `[molly-sandbox]` prefix on the message (the classifier raised the
  * request) and `metadata.judge` (the judge asks to run one of its checks). Everything else is a plain permission.
  */
 export function approvalRequest(
@@ -58,6 +68,10 @@ export function approvalRequest(
       agentReason: isString(metadata.reason) ? metadata.reason : "",
       source: request.action,
     }
+  }
+
+  if (request.action === PLAN_APPROVE) {
+    return { type: "plan", plan: isString(metadata.plan) ? metadata.plan : "", source: request.action }
   }
 
   if (request.action === ROUTING_ESCALATE || request.action === ROUTING_CAP) {

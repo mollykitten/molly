@@ -1,11 +1,21 @@
 import { Predicate } from "effect"
-import { For, Index, Match, Show, Switch } from "solid-js"
-import { ChatIcon, CircleDotIcon, ChevronDownIcon, ChevronRightIcon, MeterIcon, TerminalIcon } from "../shell/icons"
-import type { QuietApprovalModel, QuietBlock, QuietDiffLine, QuietProposalModel, QuietTurn, Segment } from "./model"
+import { createSignal, For, Index, Match, Show, Switch } from "solid-js"
+import { ChatIcon, CircleDotIcon, ChevronDownIcon, ChevronRightIcon, MeterIcon, PlanIcon, TerminalIcon } from "../shell/icons"
+import type {
+  QuietApprovalModel,
+  QuietBlock,
+  QuietDiffLine,
+  QuietPlanModel,
+  QuietPlanOutcome,
+  QuietProposalModel,
+  QuietTurn,
+  Segment,
+} from "./model"
 import { QuietMarkdown } from "./markdown"
 import { codeSpans } from "./spans"
 import "./session.css"
 import "./subsessions.css"
+import "./plan.css"
 
 const DIFF_MARK = { add: "+ ", del: "− ", ctx: "  " } satisfies Record<QuietDiffLine["kind"], string>
 
@@ -192,6 +202,18 @@ export function QuietApproval(props: { model: QuietApprovalModel }) {
   const m = () => props.model
 
   return (
+    <Show when={m().plan} fallback={<QuietApprovalCard model={m()} />}>
+      {/* Keyed by the request: the card is rebuilt with every change of the conversation, but its open edits field is not
+          dropped, and a new plan starts closed. */}
+      {(plan) => <For each={[plan().id]}>{() => <QuietPlan title={m().title} plan={plan()} />}</For>}
+    </Show>
+  )
+}
+
+function QuietApprovalCard(props: { model: QuietApprovalModel }) {
+  const m = () => props.model
+
+  return (
     <article class="q-approval" data-quiet="approval" data-risky={m().risky ? "" : undefined}>
       <div class="q-approval-head">
         <span class="q-approval-title">
@@ -280,6 +302,104 @@ export function QuietProposal(props: { model: QuietProposalModel }) {
         <button type="button" class="q-btn q-btn--ghost" disabled={busy()} onClick={() => m().dismiss.onSelect?.()}>
           {m().dismiss.label}
         </button>
+      </div>
+    </article>
+  )
+}
+
+/**
+ * The agent's plan, read as markdown, with its three answers: approve into Accept edits, approve into Manual, or keep
+ * planning, which opens an optional field for what should change. An approval that could not change the mode says so on
+ * the card and answers nothing.
+ */
+function QuietPlan(props: { title: string; plan: QuietPlanModel }) {
+  const [open, setOpen] = createSignal(false)
+  const [feedback, setFeedback] = createSignal("")
+  const [busy, setBusy] = createSignal(false)
+  const [error, setError] = createSignal<string>()
+
+  const disabled = () => busy() || props.plan.responding
+
+  const run = async (task: () => Promise<QuietPlanOutcome>) => {
+    if (disabled()) return
+    setBusy(true)
+    setError(undefined)
+
+    const outcome = await task()
+
+    // An answered request leaves with the conversation's next change; until then `responding` holds the buttons.
+    if (!outcome.ok) setError(outcome.error)
+    setBusy(false)
+  }
+
+  const send = () => void run(() => props.plan.keep.onSend(feedback()))
+
+  return (
+    <article class="q-approval q-plan" data-quiet="plan" aria-busy={disabled()}>
+      <div class="q-approval-head">
+        <span class="q-approval-title">
+          <PlanIcon size={16} />
+          {props.title}
+        </span>
+      </div>
+      <Show when={props.plan.text.trim()}>
+        <div class="q-plan-body" data-quiet="planBody">
+          <QuietMarkdown block={{ type: "markdown", id: `plan:${props.plan.id}`, text: props.plan.text, streaming: false }} />
+        </div>
+      </Show>
+      <Show when={open()}>
+        <textarea
+          class="q-plan-feedback"
+          data-quiet="planFeedback"
+          rows={3}
+          aria-label={props.plan.keep.placeholder}
+          placeholder={props.plan.keep.placeholder}
+          value={feedback()}
+          disabled={disabled()}
+          ref={(element) => queueMicrotask(() => element.focus())}
+          onInput={(event) => setFeedback(event.currentTarget.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+              event.preventDefault()
+              send()
+            }
+          }}
+        />
+      </Show>
+      <Show when={error()}>
+        <div class="q-plan-error" role="alert" data-quiet="planError">
+          {error()}
+        </div>
+      </Show>
+      <div class="q-approval-actions" data-quiet="planActions">
+        <button
+          type="button"
+          class="q-btn q-btn--primary"
+          disabled={disabled()}
+          onClick={() => void run(props.plan.acceptEdits.onSelect)}
+        >
+          {props.plan.acceptEdits.label}
+        </button>
+        <button
+          type="button"
+          class="q-btn q-btn--outline"
+          disabled={disabled()}
+          onClick={() => void run(props.plan.manual.onSelect)}
+        >
+          {props.plan.manual.label}
+        </button>
+        <Show
+          when={open()}
+          fallback={
+            <button type="button" class="q-btn q-btn--ghost" aria-expanded="false" disabled={disabled()} onClick={() => setOpen(true)}>
+              {props.plan.keep.label}
+            </button>
+          }
+        >
+          <button type="button" class="q-btn q-btn--ghost" aria-expanded="true" disabled={disabled()} onClick={send}>
+            {props.plan.keep.send}
+          </button>
+        </Show>
       </div>
     </article>
   )

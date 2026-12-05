@@ -4,8 +4,9 @@ import { PERMISSION_MODE_EVENT, readPermissionModeEvent } from "./permission-eve
 const event = (detail: Record<string, string> | null) => new CustomEvent(PERMISSION_MODE_EVENT, { detail })
 
 describe("readPermissionModeEvent", () => {
-  test("reads a session and one of the four modes", () => {
+  test("reads a session and one of the five modes", () => {
     expect(readPermissionModeEvent(event({ sessionID: "ses_a", mode: "acceptEdits" }))).toEqual({ sessionID: "ses_a", mode: "acceptEdits" })
+    expect(readPermissionModeEvent(event({ sessionID: "ses_a", mode: "plan" }))).toEqual({ sessionID: "ses_a", mode: "plan" })
     expect(readPermissionModeEvent(event({ sessionID: "ses_a", mode: "bypass" }))?.mode).toBe("bypass")
   })
 

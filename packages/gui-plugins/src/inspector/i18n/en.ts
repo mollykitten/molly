@@ -58,6 +58,7 @@ export default {
   "status.sandbox.off": "Sandbox off",
   "status.permission.manual": "Manual",
   "status.permission.acceptEdits": "Accept edits",
+  "status.permission.plan": "Plan",
   "status.permission.auto": "Auto",
   "status.permission.bypass": "Bypass permissions",
   "status.permission.title": "Permission mode",

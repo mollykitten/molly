@@ -553,6 +553,15 @@ describe("permission answers of the Auto mode", () => {
     expect(permissionNote({ description: "a\nb", metadata: { source: "molly.permission", decision: "allow" } })?.text).toBe("a")
   })
 
+  test("the line of a decided plan is the same quiet line, and a plan sent back is the one to notice", () => {
+    expect(
+      permissionNote({ description: "Plan approved: Accept edits", metadata: { source: "molly.permission", kind: "plan", decision: "allow" } }),
+    ).toEqual({ text: "Plan approved: Accept edits", tone: "allow" })
+    expect(
+      permissionNote({ description: "Plan sent back: split step two", metadata: { source: "molly.permission", kind: "plan", decision: "deny" } }),
+    ).toEqual({ text: "Plan sent back: split step two", tone: "deny" })
+  })
+
   test("another source, a missing description, and a session note are not permission lines", () => {
     expect(build([line("allow", "x", { metadata: { source: "other", decision: "allow" } })])).toEqual([])
     expect(build([line("allow", "  ")])).toEqual([])

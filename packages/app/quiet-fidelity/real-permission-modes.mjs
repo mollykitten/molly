@@ -49,7 +49,8 @@ async function scheme(value) {
 }
 
 async function openSession() {
-  const link = page.getByRole("link", { name: /Modes/ }).first()
+  // Sessions the start-screen step makes are titled "Modes" too (the scripted model names them so); the smoke's own is last.
+  const link = page.getByRole("link", { name: /Modes/ }).last()
   await until(() => link.isVisible(), "the session in the sidebar")
   await link.click()
   await until(() => chip().isVisible(), "the mode picker in the composer")
@@ -88,7 +89,10 @@ for (const value of ["light", "dark"]) {
   await openSession()
 
   // The session ended the live check in Manual.
-  await until(async () => (await mode()) === "manual", "the badge reads Manual")
+  await until(async () => (await mode()) === "manual", `the badge reads Manual (it reads "${await mode()}")`).catch(async (error) => {
+    await page.screenshot({ path: join(out, `stuck-${value}.png`) })
+    throw error
+  })
   expect((await chip().textContent())?.includes("Manual"), `${value}: the picker shows Manual`)
 
   // The lines Auto wrote are in the transcript, quiet, and the declined one is in the warning tone.
@@ -100,10 +104,10 @@ for (const value of ["light", "dark"]) {
   expect((await tone(allowed)) !== (await tone(declined)), `${value}: a declined line is in another tone than an allowed one`)
   await page.screenshot({ path: join(out, `transcript-${value}.png`) })
 
-  // Shift+Tab in the editor walks Manual, Accept edits, Auto and back; Bypass is passed by.
+  // Shift+Tab in the editor walks Manual, Accept edits, Plan, Auto and back; Bypass is passed by.
   const editor = page.locator('[data-component="composer-editor"]')
   await editor.click()
-  for (const next of ["acceptEdits", "auto", "manual"]) {
+  for (const next of ["acceptEdits", "plan", "auto", "manual"]) {
     await page.keyboard.press("Shift+Tab")
     await until(async () => (await mode()) === next, `Shift+Tab moves to ${next}`)
     expect((await mode()) === next, `${value}: Shift+Tab -> ${next}`)
@@ -140,8 +144,8 @@ for (const value of ["light", "dark"]) {
   await nav("Safety").click()
   await page.waitForTimeout(3000)
   const labels = await page.evaluate(() => [...document.querySelectorAll('[data-quiet="modeSegment"] button')].map((button) => button.textContent?.trim()))
-  expect(labels.join("|") === "Manual|Accept edits|Auto|Bypass permissions", `${value}: Safety has Default mode with four options (${labels.join("|")})`)
-  expect(!(await page.getByText(/^(Off|Ask|On)$/).count()) || labels.length === 4, `${value}: the Off / Ask / On selector is gone`)
+  expect(labels.join("|") === "Manual|Accept edits|Plan|Auto|Bypass permissions", `${value}: Safety has Default mode with five options (${labels.join("|")})`)
+  expect(!labels.includes("Off") && !labels.includes("Ask") && !labels.includes("On"), `${value}: the Off / Ask / On selector is gone`)
   await page.screenshot({ path: join(out, `settings-safety-${value}.png`), fullPage: true })
   for (const name of ["Bench", "Models"]) {
     await nav(name).click()

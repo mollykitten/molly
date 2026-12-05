@@ -4,11 +4,12 @@ import type { Sandbox } from "@opencode/plugin-molly-sandbox/rpc"
 export type PermissionMode = Sandbox.PermissionMode
 
 /** In the order Shift+Tab walks them. */
-export const PERMISSION_MODES: readonly PermissionMode[] = ["manual", "acceptEdits", "auto", "bypass"]
+export const PERMISSION_MODES: readonly PermissionMode[] = ["manual", "acceptEdits", "plan", "auto", "bypass"]
 
 export const PERMISSION_LABEL_KEYS = {
   manual: "composer.permission.manual",
   acceptEdits: "composer.permission.acceptEdits",
+  plan: "composer.permission.plan",
   auto: "composer.permission.auto",
   bypass: "composer.permission.bypass",
 } as const satisfies Record<PermissionMode, string>
@@ -16,6 +17,7 @@ export const PERMISSION_LABEL_KEYS = {
 export const PERMISSION_HINT_KEYS = {
   manual: "composer.permission.manual.hint",
   acceptEdits: "composer.permission.acceptEdits.hint",
+  plan: "composer.permission.plan.hint",
   auto: "composer.permission.auto.hint",
   bypass: "composer.permission.bypass.hint",
 } as const satisfies Record<PermissionMode, string>

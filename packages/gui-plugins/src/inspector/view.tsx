@@ -20,6 +20,7 @@ const CHECK_STATES = {
 const PERMISSION_LABELS = {
   manual: "status.permission.manual",
   acceptEdits: "status.permission.acceptEdits",
+  plan: "status.permission.plan",
   auto: "status.permission.auto",
   bypass: "status.permission.bypass",
 } as const satisfies Record<NonNullable<SessionChrome["permission"]>, Key>
@@ -27,6 +28,7 @@ const PERMISSION_LABELS = {
 const PERMISSION_STATES = {
   manual: "muted",
   acceptEdits: "on",
+  plan: "on",
   auto: "on",
   bypass: "warning",
 } as const satisfies Record<NonNullable<SessionChrome["permission"]>, string>

@@ -19,13 +19,15 @@ import { createPermissionControl, createSessionPermissionMode } from "./permissi
 beforeEach(resetBypass)
 
 describe("nextPermissionMode", () => {
-  test("walks Manual, Accept edits, Auto and back to Manual, passing Bypass permissions by", () => {
+  test("walks Manual, Accept edits, Plan, Auto and back to Manual, passing Bypass permissions by", () => {
     expect(nextPermissionMode("manual", false)).toBe("acceptEdits")
-    expect(nextPermissionMode("acceptEdits", false)).toBe("auto")
+    expect(nextPermissionMode("acceptEdits", false)).toBe("plan")
+    expect(nextPermissionMode("plan", false)).toBe("auto")
     expect(nextPermissionMode("auto", false)).toBe("manual")
   })
 
   test("includes Bypass permissions once it was chosen, and leaves it for Manual", () => {
+    expect(nextPermissionMode("plan", true)).toBe("auto")
     expect(nextPermissionMode("auto", true)).toBe("bypass")
     expect(nextPermissionMode("bypass", true)).toBe("manual")
   })
@@ -57,9 +59,11 @@ describe("labels", () => {
     expect(PERMISSION_MODES.map((mode) => en[PERMISSION_LABEL_KEYS[mode]])).toEqual([
       "Manual",
       "Accept edits",
+      "Plan",
       "Auto",
       "Bypass permissions",
     ])
+    expect(en[PERMISSION_HINT_KEYS.plan]).toBe("Read only: the agent plans, you approve")
     expect(en[PERMISSION_HINT_KEYS.bypass]).toBe("No questions. The sandbox stays on")
   })
 })
@@ -92,8 +96,8 @@ describe("createPermissionControl", () => {
     createRoot((dispose) => {
       const { built, writes } = control("manual")
 
-      for (let step = 0; step < 4; step++) built.cycle()
-      expect(writes).toEqual(["acceptEdits", "auto", "manual", "acceptEdits"])
+      for (let step = 0; step < 5; step++) built.cycle()
+      expect(writes).toEqual(["acceptEdits", "plan", "auto", "manual", "acceptEdits"])
       dispose()
     })
   })
@@ -104,8 +108,8 @@ describe("createPermissionControl", () => {
 
       built.select("bypass")
 
-      for (let step = 0; step < 4; step++) built.cycle()
-      expect(writes).toEqual(["bypass", "manual", "acceptEdits", "auto", "bypass"])
+      for (let step = 0; step < 5; step++) built.cycle()
+      expect(writes).toEqual(["bypass", "manual", "acceptEdits", "plan", "auto", "bypass"])
       dispose()
     })
   })

@@ -100,6 +100,8 @@ export const MemoryIcon = (props: Props) =>
     </>,
   )
 
+export const PlanIcon = (props: Props) => svg(props, 1.8, <path d="M5 7h14M5 12h14M5 17h9" />)
+
 export const TerminalIcon = (props: Props) => svg(props, 1.8, <path d="M5 8l4 4-4 4M12 17h7" />)
 
 /** A gauge: an arc and its needle, for a limit that spending is measured against. */

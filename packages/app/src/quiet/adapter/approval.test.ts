@@ -74,6 +74,55 @@ describe("quietApproval", () => {
   })
 })
 
+describe("a plan", () => {
+  const plan = () => request({ action: "plan.approve", resources: ["plan"], metadata: { plan: "# Plan\n\n- one" } })
+
+  test("is the plan card: the markdown, three answers, no Always, and no primary answer for the board", () => {
+    const model = quietApproval({ request: plan(), t, decide() {} })
+
+    expect(model.title).toBe("quiet.plan.title")
+    expect(model.plan?.text).toBe("# Plan\n\n- one")
+    expect(model.plan?.acceptEdits.label).toBe("quiet.plan.approveAcceptEdits")
+    expect(model.plan?.manual.label).toBe("quiet.plan.approveManual")
+    expect(model.plan?.keep.label).toBe("quiet.plan.keep")
+    expect(model.secondary).toBeUndefined()
+    expect(model.deny).toBeUndefined()
+    expect(model.primary.onSelect).toBeUndefined()
+    expect(waitingAction({ request: plan(), t, decide() {} })).toBeUndefined()
+  })
+
+  test("each button changes the mode before it answers, and Keep planning only answers", async () => {
+    const calls: string[] = []
+
+    const model = quietApproval({
+      request: plan(),
+      t,
+      decide: (response, message) => calls.push(message === undefined ? response : `${response}:${message}`),
+      setMode: async (mode) => void calls.push(`mode:${mode}`),
+    })
+
+    await model.plan?.acceptEdits.onSelect()
+    await model.plan?.manual.onSelect()
+    await model.plan?.keep.onSend("Split step two")
+    await model.plan?.keep.onSend("")
+    expect(calls).toEqual(["mode:acceptEdits", "once", "mode:manual", "once", "reject:Split step two", "reject"])
+  })
+
+  test("an approval whose mode change fails answers nothing and reports the card's error", async () => {
+    const calls: string[] = []
+
+    const model = quietApproval({
+      request: plan(),
+      t,
+      decide: (response) => calls.push(response),
+      setMode: () => Promise.reject(new Error("refused")),
+    })
+
+    expect(await model.plan?.acceptEdits.onSelect()).toEqual({ ok: false, error: "quiet.plan.modeFailed" })
+    expect(calls).toEqual([])
+  })
+})
+
 describe("permissionSubject", () => {
   test("falls back to the action when there is nothing to show", () => {
     expect(permissionSubject({ action: "edit", resources: [], metadata: undefined })).toBe("edit")

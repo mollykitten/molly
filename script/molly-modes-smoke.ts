@@ -2,7 +2,7 @@
  * Live check of the permission modes (Manual, Accept edits, Auto, Bypass permissions) on a real server started from
  * source, with a scripted model for the agent and a scripted reviewer, in a throwaway home. No Electron, no money.
  *
- *   bun script/molly-modes-smoke.ts <root> [serverPort] [modelPort]
+ *   bun script/molly-modes-smoke.ts <root> [serverPort] [modelPort] [--serve]
  *
  * <root> must NOT be under /tmp, /private/tmp or $TMPDIR (the sandbox may write there, which would make some checks pass
  * for the wrong reason). It is wiped and recreated. The script prints PASS/FAIL per check and exits 1 on any failure.
@@ -338,6 +338,14 @@ async function drive() {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+
+// `--serve`: only the scripted models, on an already prepared root (what the real-app checks use; the app starts its own server).
+if (process.argv.includes("--serve")) {
+  if (!existsSync(root)) await prepare()
+  startModel()
+  console.log(`scripted models on http://127.0.0.1:${modelPort}; root ${root}`)
+  await new Promise(() => {})
+}
 
 await prepare()
 const model = startModel()
