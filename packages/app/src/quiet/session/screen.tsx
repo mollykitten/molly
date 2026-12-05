@@ -16,6 +16,7 @@ import { sessionPlace } from "@/new-session/workspace/plan"
 import { useTabs } from "@/shell/tabs/tabs"
 import type { SessionModel } from "@/session/model"
 import { quietApproval } from "../adapter/approval"
+import { PLAN_APPROVE } from "@/session/requests/approval-request"
 import { planModel, sessionPlan } from "../adapter/plan"
 import { createSubsessionProposals } from "../adapter/proposals"
 import { quietProposal } from "../adapter/proposals-map"
@@ -284,20 +285,22 @@ export function QuietSessionPanel(props: {
     const request = props.requests.permissionRequest()
 
     if (request) {
-      return [
-        ...planBlocks(),
-        ...proposalBlocks(),
-        {
-          type: "approval",
-          model: quietApproval({
-            request,
-            t: translate,
-            decide: props.requests.decide,
-            setMode,
-            responding: props.requests.permissionResponding(),
-          }),
-        },
-      ]
+      const approval: QuietBlock = {
+        type: "approval",
+        model: quietApproval({
+          request,
+          t: translate,
+          decide: props.requests.decide,
+          setMode,
+          responding: props.requests.permissionResponding(),
+        }),
+      }
+
+      // A plan waiting for approval comes first: it is what the agent asks now, and the task list below it is what it will do once
+      // it is approved. Any other question comes after what the agent is doing.
+      return request.action === PLAN_APPROVE
+        ? [approval, ...planBlocks(), ...proposalBlocks()]
+        : [...planBlocks(), ...proposalBlocks(), approval]
     }
 
     const last = session.history.messages().at(-1)
