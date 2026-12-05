@@ -824,9 +824,11 @@ function realPath(target: string, followLast: boolean): string {
  * commands (`codeLoadingRegexes` in `engine.ts`); this table is for the file tools, which run outside the sandbox.
  */
 const CODE_LOADING_NAME =
-  /(^|\/)\.git(\/|$)|(^|\/)(\.husky|\.githooks|\.devcontainer|\.idea)(\/|$)|(^|\/)(\.pre-commit-config\.ya?ml|\.envrc|\.?lefthook\.ya?ml|\.mise\.toml)$|(^|\/)\.vscode\/(tasks|settings|launch)\.json$|(^|\/)\.claude\/settings[^/]*\.json$/i
+  /(^|\/)\.git(\/|$)|(^|\/)(\.husky|\.githooks|\.devcontainer|\.idea|\.cursor)(\/|$)|(^|\/)(\.pre-commit-config\.ya?ml|\.envrc|\.?lefthook\.ya?ml|\.?mise\.toml|\.mcp\.json)$|(^|\/)\.vscode\/(tasks|settings|launch)\.json$|(^|\/)\.claude\/settings[^/]*\.json$|(^|\/)\.zed\/settings\.json$|(^|\/)\.config\/mise\/config\.toml$/i
 
 /** Whether a path is one whose change runs code outside the sandbox later (see `CODE_LOADING_NAME`). */
+export const isCodeLoadingPath = (name: string) => CODE_LOADING_NAME.test(name)
+
 export const touchesCodeLoading = (resources: readonly string[]) => resources.some((resource) => CODE_LOADING_NAME.test(resource))
 
 /** A path that names another machine (`gpu:/work/app`): it is not under this one's folders, whatever it resolves to here. */

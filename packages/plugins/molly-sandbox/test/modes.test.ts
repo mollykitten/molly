@@ -659,6 +659,77 @@ describe("what leaves the sandbox is the person's in every mode", () => {
   })
 })
 
+describe("git commands that bring in a file that runs code later", () => {
+  const git = (cwd: string, ...args: string[]) =>
+    Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { cwd, stdout: "pipe", stderr: "pipe" }).stdout.toString().trim()
+
+  function repo() {
+    const t = setup()
+    git(t.root, "init", "-q", "-b", "main")
+    writeFileSync(path.join(t.root, "a.txt"), "one\n")
+    git(t.root, "add", "a.txt")
+    git(t.root, "commit", "-q", "-m", "init")
+    return t
+  }
+
+  test("a commit of a hook put into the index without touching the worktree is a question; Bypass refuses it", async () => {
+    const t = repo()
+    const blob = git(t.root, "hash-object", "-w", "a.txt")
+    git(t.root, "update-index", "--add", "--cacheinfo", `100644,${blob},.husky/pre-push`)
+    t.mode("ses_1", "manual")
+    const asked = await shell(t, "git commit -m x", { effect: "allow" })
+    expect(asked.effect).toBe("ask")
+    expect(asked.message).toContain(".husky/pre-push")
+    t.mode("ses_1", "bypass")
+    expect((await shell(t, "git commit -m x", { effect: "allow" })).effect).toBe("deny")
+    t.mode("ses_1", "auto")
+    expect((await shell(t, "git commit -m x", { effect: "allow" })).effect).toBe("ask")
+  })
+
+  test("a commit of ordinary files is left alone", async () => {
+    const t = repo()
+    writeFileSync(path.join(t.root, "a.txt"), "two\n")
+    git(t.root, "add", "a.txt")
+    expect((await shell(t, "git commit -m x", { effect: "allow" })).effect).toBe("allow")
+    expect((await shell(t, "git commit -am x", { effect: "allow" })).effect).toBe("allow")
+  })
+
+  test("a checkout, merge or stash pop that would bring in a hook or .envrc from another branch is a question", async () => {
+    const t = repo()
+    git(t.root, "checkout", "-q", "-b", "hooks")
+    writeFileSync(path.join(t.root, ".envrc"), "export X=1\n")
+    git(t.root, "add", ".envrc")
+    git(t.root, "commit", "-q", "-m", "envrc")
+    git(t.root, "checkout", "-q", "main")
+    for (const command of ["git checkout hooks", "git switch hooks", "git merge hooks", "git reset --hard hooks", "git cherry-pick hooks", "git rebase hooks", "git -C . checkout hooks", "git status && git merge hooks"])
+      expect(`${command}: ${(await shell(t, command, { effect: "allow" })).effect}`).toBe(`${command}: ask`)
+    // Nothing of the kind comes in: no question.
+    for (const command of ["git checkout main", "git status", "git log --oneline", "git branch hooks2"])
+      expect(`${command}: ${(await shell(t, command, { effect: "allow" })).effect}`).toBe(`${command}: allow`)
+  })
+})
+
+describe("a refusal the sandbox made inside a command that said it succeeded", () => {
+  test("is explained to the agent: git reports success after it could not write a protected file", () => {
+    const t = setup()
+    const command = "git checkout hooks"
+    void t.engine.toolBefore({ tool: "shell", id: "c_ok", sessionID: "ses_1", agent: "molly", input: { command } })
+    t.engine.shellCreate({ sessionID: "ses_1", command, cwd: t.root, timeout: 1000, shell: "/bin/zsh", env: {} })
+    const result = {
+      output: { exitCode: 0, output: "error: unable to create file .envrc: Operation not permitted\nSwitched to branch 'hooks'" },
+      content: [{ type: "text" as const, text: "Switched to branch 'hooks'" }],
+    }
+    t.engine.toolAfter({ tool: "shell", id: "c_ok", status: "completed", result })
+    expect(JSON.stringify(result.content)).toContain("blocked by the sandbox")
+    // A clean success is left as it is.
+    void t.engine.toolBefore({ tool: "shell", id: "c_clean", sessionID: "ses_1", agent: "molly", input: { command: "git status" } })
+    t.engine.shellCreate({ sessionID: "ses_1", command: "git status", cwd: t.root, timeout: 1000, shell: "/bin/zsh", env: {} })
+    const clean = { output: { exitCode: 0, output: "On branch main" }, content: [{ type: "text" as const, text: "On branch main" }] }
+    t.engine.toolAfter({ tool: "shell", id: "c_clean", status: "completed", result: clean })
+    expect(clean.content).toHaveLength(1)
+  })
+})
+
 describe("Plan mode", () => {
   const plan = () => {
     const t = setup({ reviewer: async () => "allow\nok" })
@@ -839,7 +910,12 @@ describe("what no mode may answer", () => {
     expect(wrapper).toContain("sandbox-exec")
     const profile = readFileSync(wrapper.match(/-f '([^']+)'/)![1], "utf8")
     expect(profile).toContain("(allow file-write* (subpath \"/\"))")
-    expect(profile).toContain(`(deny file-write* (subpath "${path.join(t.home, ".molly")}")`)
+    const denied = profile.split("\n").filter((line) => line.startsWith("(deny file-write*"))
+    expect(denied.some((line) => line.includes(`(subpath "${path.join(t.home, ".molly")}")`))).toBe(true)
+    // The home directory's dotfiles and Library are taken back, the session's folders given again, and the rest of the boundary follows.
+    expect(profile).toContain("(deny process-exec")
+    expect(profile).toContain('(deny mach-lookup (global-name "com.apple.cfprefsd.daemon")')
+    expect(profile).toMatch(/\(deny file-write\* \(regex #"\^[^"]*\/\[\.\]"\) \(regex #"\^[^"]*\/Library\(\/\|\$\)"\)\)/)
     expect(profile).toContain(`(deny file-read* (subpath "${path.join(t.home, ".molly")}"))`)
 
     // The same escape in Manual, approved by the person at the card: no profile at all, as before.

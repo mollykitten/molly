@@ -42,7 +42,7 @@ describe("buildProfile", () => {
 
   test("denies the keychain Mach service unless allowed", () => {
     expect(buildProfile(base)).toContain(`(global-name "com.apple.SecurityServer")`)
-    expect(buildProfile({ ...base, allowKeychain: true })).not.toContain("mach-lookup")
+    expect(buildProfile({ ...base, allowKeychain: true })).not.toContain("com.apple.SecurityServer")
   })
 
   test("blocks connecting to the listed unix sockets", () => {

@@ -12,7 +12,8 @@ import { canonical, expandHome, isWithin, mollyHome } from "./paths.js"
 import { EXTRA_RETRY_MS, EXTRA_TIMEOUT_MS, ROOT_RETRY_MS, ROOT_TIMEOUT_MS, SLOW_PAUSE_MS, revParseGitDirs, type RevParse } from "./git-dirs.js"
 import { buildProfile, pathRegex } from "./profile.js"
 import { readSessionFolders } from "./session-folders.js"
-import { classifyHosts, classifyPaths, classifyShell, isEditInsideSession, isGray, isReadOnlyShell, isSimpleFileCommand, resolveLiteral, type RuleEnv, type Verdict } from "./rules.js"
+import { gitCodeLoading } from "./git-touch.js"
+import { classifyHosts, classifyPaths, classifyShell, isCodeLoadingPath, isEditInsideSession, isGray, isReadOnlyShell, isSimpleFileCommand, resolveLiteral, type RuleEnv, type Verdict } from "./rules.js"
 import { install, shellQuote } from "./wrapper.js"
 
 export interface ShellInvocation {
@@ -288,21 +289,30 @@ export function createEngine(deps: Deps) {
   function codeLoadingRegexes(roots: string[]): string[] {
     const ci = (text: string) => text.replace(/[A-Za-z]/g, (letter) => `[${letter.toLowerCase()}${letter.toUpperCase()}]`)
     const dot = (name: string) => `[.]${ci(name)}`
+    const any = "(.*/)?"
+    // Subtrees and files whose content runs code later.
     const tails = [
-      `(.*/)?${dot("husky")}(/|$)`,
-      `(.*/)?${dot("githooks")}(/|$)`,
-      `(.*/)?${dot("devcontainer")}(/|$)`,
-      `(.*/)?${dot("idea")}(/|$)`,
-      `(.*/)?${dot("opencode")}(/|$)`,
-      `(.*/)?${dot("envrc")}$`,
-      `(.*/)?${dot("mise")}[.]${ci("toml")}$`,
-      `(.*/)?${dot("pre-commit-config")}[.]${ci("ya")}?${ci("ml")}$`,
-      `(.*/)?[.]?${ci("lefthook")}[.]${ci("ya")}?${ci("ml")}$`,
-      `(.*/)?${dot("vscode")}/(${ci("tasks")}|${ci("settings")}|${ci("launch")})[.]${ci("json")}$`,
-      `(.*/)?${dot("claude")}/${ci("settings")}[^/]*[.]${ci("json")}$`,
-      `(.*/)?${ci("opencode")}[.]${ci("json")}${ci("c")}?$`,
+      `${any}${dot("husky")}(/|$)`,
+      `${any}${dot("githooks")}(/|$)`,
+      `${any}${dot("devcontainer")}(/|$)`,
+      `${any}${dot("idea")}(/|$)`,
+      `${any}${dot("cursor")}(/|$)`,
+      `${any}${dot("opencode")}(/|$)`,
+      `${any}${dot("envrc")}$`,
+      `${any}[.]?${ci("mise")}[.]${ci("toml")}$`,
+      `${any}${dot("mcp")}[.]${ci("json")}$`,
+      `${any}${dot("pre-commit-config")}[.]${ci("ya")}?${ci("ml")}$`,
+      `${any}[.]?${ci("lefthook")}[.]${ci("ya")}?${ci("ml")}$`,
+      `${any}${dot("vscode")}/(${ci("tasks")}|${ci("settings")}|${ci("launch")})[.]${ci("json")}$`,
+      `${any}${dot("claude")}/${ci("settings")}[^/]*[.]${ci("json")}$`,
+      `${any}${dot("zed")}/${ci("settings")}[.]${ci("json")}$`,
+      `${any}${dot("config")}/${ci("mise")}/${ci("config")}[.]${ci("toml")}$`,
+      `${any}${ci("opencode")}[.]${ci("json")}${ci("c")}?$`,
     ]
-    return roots.flatMap((item) => tails.map((tail) => `^${pathRegex(item)}/${tail}`))
+    // The directories that *hold* a protected file but are not protected as a whole: the node itself may not be created, renamed
+    // or removed, or a folder prepared elsewhere could be moved into its place (`mv stage .vscode`).
+    const nodes = [`${any}${dot("vscode")}$`, `${any}${dot("claude")}$`, `${any}${dot("zed")}$`, `${any}${dot("config")}/${ci("mise")}$`]
+    return roots.flatMap((item) => [...tails, ...nodes].map((tail) => `^${pathRegex(item)}/${tail}`))
   }
 
   const tmpDirs = () => [...new Set([...TMP_DIRS, os.tmpdir()].map(canonical))]
@@ -436,7 +446,7 @@ export function createEngine(deps: Deps) {
           kind: "escape",
           effect: "unsandboxed",
           reason: escape.boundary
-            ? "A one-time sandbox escape allowed by the session's permission mode was used; the harness boundary stayed in place."
+            ? "A one-time sandbox escape allowed by the session's permission mode was used, under the boundary profile."
             : "A one-time sandbox escape approved by the user was used.",
           resources: [invocation.command],
           sessionID: owner.sessionID,
@@ -447,15 +457,28 @@ export function createEngine(deps: Deps) {
         if (!escape.boundary || platform !== "darwin") return
         try {
           const real = path.isAbsolute(invocation.shell) ? invocation.shell : which(invocation.shell, env)
+          // The boundary profile of an escape a mode granted: writes anywhere but the home directory's dotfiles and `~/Library`,
+          // `$MOLLY_HOME` and the harness's data, hooks and the files that run code later in every session folder; the credential
+          // paths, the ssh agent and the other sockets, and the keychain stay closed; the server's port too. (An escape the person
+          // approves at the card has no profile at all.)
+          const escapeRoots = [root, ...extraRoots(owner.sessionID)]
           const guarded = [data, ...harnessPaths()]
           const profile = buildProfile({
             writable: ["/"],
-            denyRead: guarded,
-            denyWrite: guarded,
-            denyWriteRegex: codeLoadingRegexes([root, ...extraRoots(owner.sessionID)]),
+            homeDeny: { dir: home, reallow: [...escapeRoots, ...tmpDirs(), ...escapeRoots.flatMap(git)] },
+            denyRead: [...settings.denyRead, ...guarded],
+            denyWrite: [...protectedPaths(escapeRoots), ...projectConfig(escapeRoots), ...settings.denyWrite, ...settings.denyRead, ...guarded],
+            denyNodes: protectedNodes(escapeRoots),
+            denyWriteRegex: [...gitRegexes(escapeRoots), ...codeLoadingRegexes(escapeRoots)],
             network: true,
-            allowKeychain: true,
+            allowKeychain: false,
             denyPorts: serverPorts({ env, home }),
+            denySockets: [
+              ...config.denySockets.map((item) => expandHome(item, home)),
+              ...settings.denyRead,
+              ...guarded,
+              ...[env.SSH_AUTH_SOCK, invocation.env.SSH_AUTH_SOCK].filter((item): item is string => !!item),
+            ],
           })
           invocation.shell = install(data, profile, real).shell
         } catch (error) {
@@ -568,8 +591,11 @@ export function createEngine(deps: Deps) {
       calls.delete(event.id)
       if (event.tool !== "shell" || !call?.sandbox || event.status !== "completed" || !event.result) return
       const output = event.result.output as { exitCode?: number | null; output?: string } | undefined
-      if (!output || output.exitCode === 0 || output.exitCode === null || typeof output.output !== "string") return
+      if (!output || output.exitCode === null || typeof output.output !== "string") return
       const blocked = /operation not permitted|read-only file system/i.test(output.output)
+      // A tool can report success after the sandbox refused part of what it did (`git checkout` that could not unlink a protected
+      // file still says "Switched to branch"): a refusal in the output counts when the exit was 0 too, not only when it failed.
+      if (output.exitCode === 0 && !blocked) return
       const offline = !call.sandbox.network && /could not resolve host|network is unreachable|couldn't connect|nodename nor servname|failed to connect/i.test(output.output)
       if (!blocked && !offline) return
       const where = [
@@ -697,7 +723,19 @@ export function createEngine(deps: Deps) {
         verdict = { effect: "ask", rule: "plan-approval", reason: "A plan is the user's to approve." }
       else if (event.action === "sandbox.escape")
         verdict = { effect: "ask", rule: "sandbox-escape", reason: "Running a command outside the sandbox needs the user's approval." }
-      else if (event.action === "shell") verdict = classifyShell(raw, rules)
+      else if (event.action === "shell") {
+        verdict = classifyShell(raw, rules)
+        // A git command can bring a file that runs code later into the worktree or into history without naming it.
+        if (verdict === undefined) {
+          const touched = gitCodeLoading(raw, rules.cwd ?? root, isCodeLoadingPath)
+          if (touched.length > 0)
+            verdict = {
+              effect: "ask",
+              rule: "code-loading-file",
+              reason: `This git command would change ${touched.slice(0, 3).join(", ")}${touched.length > 3 ? " and more" : ""}, which run code outside the sandbox later, so it needs approval.`,
+            }
+        }
+      }
       else if (event.action === "edit" || event.action === "read") {
         // A relative path resolves from the session's directory, which a `cd` tool call may have moved. Judge it from
         // both places and keep the stricter answer.

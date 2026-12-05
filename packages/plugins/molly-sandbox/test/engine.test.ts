@@ -690,7 +690,12 @@ describe("toolAfter", () => {
     const { engine, root } = setup()
     expect(finish(engine, root, "make: *** No rule to make target")).toHaveLength(1)
     const { engine: other, root: root2 } = setup()
-    expect(finish(other, root2, "Operation not permitted", 0)).toHaveLength(1)
+    expect(finish(other, root2, "all good", 0)).toHaveLength(1)
+  })
+
+  test("explains a refusal the profile made inside a command that still exited 0", () => {
+    const { engine, root } = setup()
+    expect(finish(engine, root, "error: unable to unlink .envrc: Operation not permitted", 0)).toHaveLength(2)
   })
 
   test("mentions the network when it is off", () => {

@@ -124,10 +124,16 @@ Harness-config rules (`project-config`, `reaches-credentials`, `dotfile-write`) 
 **The reviewer reads the action as it is** (not masked like the log; only cut at 1800 characters, past which it is a question), and an action that cannot be read in full is not judged by its start. A model request that runs past `timeoutMs` is cancelled.
 
 **An escape a mode granted is not an escape the person approved.** Only Bypass grants a `sandbox_escape` (Auto leaves it to the
-person). It runs unsandboxed except for the boundary around the harness: `$MOLLY_HOME` and the harness's state and secrets cannot
-be read or written and the server's port is closed (a generated profile, `engine.ts`). That protects the harness, not the user:
-the user's own credentials (`~/.ssh`, `~/.aws`, the keychain), ssh-agent and Docker sockets and the environment are as open as in
-an escape the user approved, which is what an escape is for (`git push` over ssh). One the user approved at the card runs with no profile, as before. On a platform without a sandbox backend there is no profile for either.
+person), and the command then runs under its own **boundary profile** (a generated profile in `engine.ts`), not unsandboxed:
+writes are allowed except to the user's home dotfiles and `~/Library`, `$MOLLY_HOME`, the harness's and Claude's data, code-loading
+files (`.vscode`, `.claude`, `.husky`, `.envrc`, `.mcp.json`, …, including renaming such a directory into place) and `.git` hooks and
+config in **every** session folder; `~/.ssh` and the other credential paths cannot be read, `SSH_AUTH_SOCK` and agent/Docker sockets
+cannot be connected to, the keychain service is denied, the server's port is closed, and the launcher denies (`open`, `launchctl`, …,
+`lsopen`, `job-creation`) and the preferences-daemon deny hold as in every profile. What stays open is the network and ordinary
+writes in the session folders and temp dirs, which is what a build or an install needs. `git push` over ssh therefore does **not**
+work from an auto-granted escape (no keys, no agent): it needs the user's own approval at the card. One the user approved at the card
+runs with no profile, as before: that is how a person runs `open`, `ssh`, a deploy script. On a platform without a sandbox backend there is no profile for either.
+An ssh client copied to another path can still run under the profile, but without the user's keys or agent it cannot log in as the user.
 
 **Roles with nobody to answer.** The built-in roles (`scout`, `researcher`, `implementer`, `verifier`, `code-reviewer`, `advisor`, `explore`) run in `on`
 (see below) and do **not** take the session's mode: it is the user's answer for the session they talk to, not for a role working inside its turn. Their
@@ -398,9 +404,17 @@ What the sandbox does **not** stop. Read this before trusting it with an agent.
 - **Signals and the clipboard.** `kill -0 <pid>` and signals to other same-user processes, and `pbpaste`, are not blocked.
 - **Launching apps and jobs.** Starting `open`, `osascript`, `launchctl`, `crontab`, `at`, `sudo`, `ssh`, `defaults` and the like is denied by the profile
   (`process-exec`), and `lsopen` and `job-creation` are denied for framework calls; see "What closes what" in `security-boundary.md`, including
-  what could not be verified (the `job-creation` effect) and what is not closed (a copied binary reaching launchd, a program that talks to the
-  preferences daemon itself). The classifier's `launch-app`, `persistence` and `sudo` rules stay, as the message the agent reads and as the
+  what could not be verified (the `job-creation` effect) and what is not closed (a copied binary reaching launchd). The preferences daemon's
+  Mach services (`cfprefsd`) are denied in every profile, so `defaults write` and `CFPreferences` calls write nothing; `git`, `bun`, `node`,
+  `python3`, `curl`, `swift --version` and `xcodebuild -version` were checked to run with that deny, a full Xcode or Flutter build was not. The classifier's `launch-app`, `persistence` and `sudo` rules stay, as the message the agent reads and as the
   answer for a user-approved escape, which has no profile.
+- **A mode change does not reach a running process.** A command started in the background (a dev server, `nohup …&`) keeps the profile
+  it started with. Switching to Plan or back to Manual does not restrict or widen it; stop it first.
+- **git can plant code-loading files through the index, a ref or the stash** (`git commit`, `stash pop`, `checkout`, `reset`, `merge`,
+  `rebase` …). The profile blocks writing them into the worktree where it applies, and the classifier asks when `git-touch.ts` sees a
+  matching path in what the command would change (a tripwire, not a boundary: it reads git's own listing before the command runs).
+  When the profile refuses a write inside a command that still exits 0 (`git checkout`, `git reset`), the tool result carries the sandbox note
+  instead of looking like a success.
 - **The file tools are not sandboxed.** `edit`, `write`, `patch`, `read` and Code Mode's `Bun.write` run inside the core
   process. Only the upstream permission rules and this classifier (credential paths, `.opencode`, git hooks/config, home
   dotfiles, real paths through symlinks) guard them. An agent allowed to `edit` anywhere can edit anything the user can.
