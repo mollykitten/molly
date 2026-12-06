@@ -5,7 +5,9 @@ import { join } from "node:path"
 import { allowed, cssHits, scan, selectorTypes, tsxHits } from "./guard"
 
 const css = (text: string) => cssHits("x.css", text)
+
 const tsx = (text: string) => tsxHits("x.tsx", text)
+
 const ids = (hits: { rule: string }[]) => hits.map((hit) => hit.rule.split(":")[0])
 
 describe("guard: CSS declarations", () => {

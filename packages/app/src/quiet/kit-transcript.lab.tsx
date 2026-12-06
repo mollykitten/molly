@@ -1,3 +1,4 @@
+import { Predicate } from "effect"
 import { createSignal, For, Show } from "solid-js"
 import { Markdown } from "@opencode/session-ui/markdown"
 import { installMarkdownMedia } from "@/runtime/markdown-media"
@@ -53,8 +54,11 @@ const turn = workingTurns.find((item) => item.type === "assistant")
 const block = <T extends QuietBlock["type"]>(type: T) => turn?.blocks.find((item) => item.type === type) as Extract<QuietBlock, { type: T }> | undefined
 
 const prompt = workingTurns.find((item) => item.type === "user")
+
 const diff = block("diff")
+
 const approval = block("approval")?.model
+
 const actions = block("actions")
 
 const planSteps: ProgressItem[] = [
@@ -123,7 +127,7 @@ function Everything() {
                     <For each={item().rows}>
                       {(row) => (
                         <ToolRow indent quiet="toolRow" label={row.label}>
-                          {row.detail.map((part) => (typeof part === "string" ? part : part.text)).join("")}
+                          {row.detail.map((part) => (Predicate.isString(part) ? part : part.text)).join("")}
                         </ToolRow>
                       )}
                     </For>

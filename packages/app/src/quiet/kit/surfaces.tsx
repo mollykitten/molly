@@ -178,7 +178,7 @@ export function Card(props: {
   width?: "form" | "prose"
   children?: JSX.Element
   quiet?: string
-  role?: string
+  role?: JSX.HTMLAttributes<HTMLDivElement>["role"]
   class?: string
   "aria-label"?: string
   "aria-busy"?: boolean
@@ -194,7 +194,7 @@ export function Card(props: {
       data-state={props.state}
       data-width={props.width}
       data-quiet={props.quiet}
-      role={props.role as JSX.HTMLAttributes<HTMLDivElement>["role"]}
+      role={props.role}
       aria-label={props["aria-label"]}
       aria-busy={props["aria-busy"]}
     >

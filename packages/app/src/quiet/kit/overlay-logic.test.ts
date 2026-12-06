@@ -3,7 +3,9 @@ import { computePosition, firstChoice, moveIndex, opensOnKey, startArm } from ".
 import { escapeOn, insideLayerAbove, isTopLayer, openLayers, pushLayer, type Layer } from "./layers"
 
 const viewport = { width: 1000, height: 800 }
+
 const size = { width: 340, height: 300 }
+
 const anchor = { left: 100, right: 180, top: 500, bottom: 532 }
 
 describe("computePosition", () => {

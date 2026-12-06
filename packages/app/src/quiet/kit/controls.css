@@ -1,4 +1,4 @@
-/* The controls' variants and the newer controls (`controls.tsx`, `layout.tsx`): button shapes and sizes, the text area, the
+/* The controls' variants and the newer controls (`controls.tsx`, `layout.tsx`): button rounding and sizes, the text area, the
  * field variants, the small toggle, the choice list's extras. Loaded after `kit.css`, from tokens and the Quiet colors only. */
 
 /* ---- button: inverse, pill, xl, icon, clip ---- */
@@ -25,18 +25,18 @@
 }
 
 /* a notice's rounded button: the pill surface, fully rounded; ghost is its quiet "text" kind */
-.q-root .qk-button[data-shape="pill"] {
+.q-root .qk-button[data-rounding="pill"] {
   padding-inline: var(--qk-s-4);
   border-radius: var(--qk-radius-pill);
 }
 
-.q-root .qk-button[data-shape="pill"][data-variant="secondary"] {
+.q-root .qk-button[data-rounding="pill"][data-variant="secondary"] {
   background: var(--pill);
   color: var(--text-2);
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .q-root .qk-button[data-shape="pill"][data-variant="secondary"]:hover:not(:disabled) {
+  .q-root .qk-button[data-rounding="pill"][data-variant="secondary"]:hover:not(:disabled) {
     background: var(--pill);
     border-color: var(--dash);
   }

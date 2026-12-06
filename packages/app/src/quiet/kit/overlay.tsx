@@ -1,3 +1,4 @@
+import { Predicate } from "effect"
 import { children as resolve, createEffect, createSignal, createUniqueId, For, onCleanup, onMount, Show, splitProps, type JSX } from "solid-js"
 import { Dynamic, Portal } from "solid-js/web"
 import { Button } from "./controls"
@@ -15,6 +16,7 @@ const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), selec
 
 /** The gap between an anchored panel and what it is anchored to, and what it keeps clear of the window's edge (px). */
 const ANCHOR_GAP = 8
+
 const ANCHOR_MARGIN = 12
 
 /** How long a guarded confirmation stays dead after it is armed, by default (ms). */
@@ -116,7 +118,7 @@ export function Popover(props: PopoverProps) {
 
   const place = () => {
     const anchor = props.anchor
-    const rect = anchor === "trigger" ? root?.getBoundingClientRect() : typeof anchor === "function" ? anchor() : anchor
+    const rect = anchor === "trigger" ? root?.getBoundingClientRect() : Predicate.isFunction(anchor) ? anchor() : anchor
 
     if (!rect || !pop) return
 
@@ -316,8 +318,12 @@ export function Select<T extends string | number>(props: {
     close()
     box?.querySelector<HTMLElement>("button")?.focus()
 
-    if (row.clear) props.clear?.onClear()
-    else if (row.value !== props.value) props.onChange(row.value as T)
+    if (row.clear) return props.clear?.onClear()
+
+    if (row.value === props.value) return
+
+    // SAFETY: `row.clear` is false here, so the row was spread from an item of `props.items` and its value is that item's `T`.
+    props.onChange(row.value as T)
   }
 
   const start = () => {
@@ -583,7 +589,7 @@ function trap(panel: () => HTMLElement | undefined) {
 
     if (last < 0) return event.preventDefault()
 
-    const active = list.indexOf(document.activeElement as HTMLElement)
+    const active = list.findIndex((item) => item === document.activeElement)
 
     if (event.shiftKey && active <= 0) {
       event.preventDefault()
@@ -723,6 +729,7 @@ export function Confirm(props: ConfirmProps) {
   createEffect(() => {
     if (!props.open || !props.armed) {
       armedBefore = false
+
       return setWaiting(false)
     }
 
@@ -833,7 +840,7 @@ export function QuietScope(props: { children: JSX.Element }) {
 }
 
 /** What `showConfirm` needs of the app's `useDialog()`. */
-export type DialogHost = { show: (element: () => JSX.Element, onClose?: () => void) => unknown; close: () => void }
+export type DialogHost = { show: (element: () => JSX.Element, onClose?: () => void) => void; close: () => void }
 
 /**
  * A kit `Confirm` in the app's dialog stack (`useDialog().show`), for code that is not inside a component tree of the Quiet

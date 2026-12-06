@@ -14,7 +14,9 @@ import { scan } from "./guard"
 // are excluded on purpose: they are test scaffolding, not a screen.
 
 const quiet = join(import.meta.dir, "..")
+
 const repo = join(quiet, "..", "..", "..", "..")
+
 const KIT = "kit/"
 
 /**
@@ -82,6 +84,7 @@ describe("Quiet screens are built from the kit", () => {
 
   test("a file in NOT_YET_MIGRATED still has something to migrate", () => {
     const all = targets()
+
     const stale = [...NOT_YET_MIGRATED, ...NOT_YET_MIGRATED_OUTSIDE].filter((entry) => {
       const matched = all.filter((target) => (entry.endsWith("/") ? target.rel.startsWith(entry) : target.rel === entry))
 

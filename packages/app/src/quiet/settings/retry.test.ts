@@ -16,6 +16,7 @@ describe("whenAvailable", () => {
         calls++
 
         if (calls === 1) throw internal
+
         if (calls === 2) throw new TypeError("fetch failed")
 
         return "ready"
@@ -88,7 +89,9 @@ describe("whenAnswered", () => {
         calls++
 
         if (calls === 1) throw new TypeError("Failed to fetch")
+
         if (calls === 2) throw internal()
+
         if (calls === 3) throw unavailable
 
         return "ready"
@@ -177,6 +180,7 @@ describe("whenAnswered", () => {
     const asked = whenAnswered(
       async () => {
         calls++
+
         return "late"
       },
       { signal: controller.signal },
@@ -192,6 +196,7 @@ describe("whenAnswered", () => {
     const asked = whenAnswered(
       async () => {
         controller.abort(new Error("gone"))
+
         return "late"
       },
       { signal: controller.signal },

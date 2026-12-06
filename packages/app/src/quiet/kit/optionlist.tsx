@@ -30,7 +30,7 @@ export function OptionList(props: {
 
   const keys = (event: KeyboardEvent) => {
     const rows = Array.from(box?.querySelectorAll<HTMLElement>("[role='option']") ?? [])
-    const next = moveIndex(event.key, rows.indexOf(document.activeElement as HTMLElement), rows.length)
+    const next = moveIndex(event.key, rows.findIndex((row) => row === document.activeElement), rows.length)
 
     if (next === undefined) return
 

@@ -1,3 +1,4 @@
+import { Match } from "effect"
 import { For, Show, type JSX } from "solid-js"
 
 import "./shell.css"
@@ -55,10 +56,15 @@ function TabList<T extends string>(props: {
 
     if (!keys.includes(event.key)) return
 
+    // SAFETY: this handler is bound to the tablist `div` below, so `currentTarget` is that element.
     const list = Array.from((event.currentTarget as HTMLElement).querySelectorAll<HTMLButtonElement>("[role='tab']"))
     const at = list.findIndex((tab) => tab === document.activeElement)
-    const next =
-      event.key === "Home" ? 0 : event.key === "End" ? list.length - 1 : (at + (event.key === "ArrowRight" ? 1 : -1) + list.length) % list.length
+
+    const next = Match.value(event.key).pipe(
+      Match.when("Home", () => 0),
+      Match.when("End", () => list.length - 1),
+      Match.orElse(() => (at + (event.key === "ArrowRight" ? 1 : -1) + list.length) % list.length),
+    )
 
     event.preventDefault()
     list[next]?.focus()

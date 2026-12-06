@@ -244,14 +244,18 @@ function Dots() {
         ))}
       </Inline>
       <Inline gap={5} wrap>
-        {TONES.filter((tone) => tone !== "none").map((tone) => (
-          <Inline gap={2}>
-            <StatusDot tone={tone} size={7} quiet={`dot7-${tone}`} />
-            <Text size="caption" tone="muted">
-              {tone} 7px
-            </Text>
-          </Inline>
-        ))}
+        {TONES.flatMap((tone) =>
+          tone === "none"
+            ? []
+            : [
+                <Inline gap={2}>
+                  <StatusDot tone={tone} size={7} quiet={`dot7-${tone}`} />
+                  <Text size="caption" tone="muted">
+                    {tone} 7px
+                  </Text>
+                </Inline>,
+              ],
+        )}
       </Inline>
       <Inline gap={4} wrap>
         <StatusText tone="busy" icon={<StatusDot tone="working" />}>
@@ -363,6 +367,7 @@ function SheetDemo() {
 
 function TopBars() {
   const [mode, setMode] = createSignal<"chat" | "kanban">("chat")
+
   const modes = () => (
     <Segmented
       label="Mode"

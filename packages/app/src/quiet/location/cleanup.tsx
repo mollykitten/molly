@@ -16,6 +16,14 @@ import {
 
 type Api = Pick<OpenCodeClient, "project" | "session" | "worktree" | "location" | "rpc">
 
+/** What the removal dialog asks of the server: a look at a worktree, and its removal. */
+export type CleanupApi = {
+  readonly worktree: Pick<Api["worktree"], "remove">
+  readonly rpc: (definition: typeof MollyWorktrees.Definition) => {
+    readonly inspect: (input: { directory: string }, options: { location: { directory: string } }) => Promise<Inspection>
+  }
+}
+
 /** A worktree the session was started in, that may be offered for removal. */
 export type WorktreeCleanup = { projectID: string; directory: string; name: string; branch?: string }
 
@@ -25,6 +33,14 @@ export type Kept = {
   name: string
   reasons: readonly (Exclude<Verdict, { removable: true }>["reasons"][number] | { readonly type: "unchecked" })[]
 }
+
+/** The dictionary keys `keptLines` reads: one per reason a worktree stays. */
+export type KeptKey =
+  | "quiet.worktree.kept.ignored"
+  | "quiet.worktree.kept.unmerged"
+  | "quiet.worktree.kept.detached"
+  | "quiet.worktree.kept.branch"
+  | "quiet.worktree.kept.unchecked"
 
 export type CleanupPlan = { offers: WorktreeCleanup[]; kept: Kept[] }
 
@@ -54,7 +70,7 @@ async function liveDirectories(api: Pick<Api, "session">, projectID: string, ign
   throw new Error("too many sessions to check")
 }
 
-const inspect = (api: Pick<Api, "rpc">, directory: string): Promise<Inspection> =>
+const inspect = (api: Pick<CleanupApi, "rpc">, directory: string): Promise<Inspection> =>
   api.rpc(MollyWorktrees.Definition).inspect({ directory }, { location: { directory } })
 
 /**
@@ -99,7 +115,7 @@ export async function worktreesToOffer(api: Api, session: Pick<SessionInfo, "id"
 }
 
 /** Removes the worktree without `--force`; the server refuses a tree with uncommitted work and the outcome says so. */
-export async function removeWorktree(api: Pick<Api, "worktree">, target: WorktreeCleanup, force: boolean): Promise<RemovalOutcome> {
+export async function removeWorktree(api: Pick<CleanupApi, "worktree">, target: WorktreeCleanup, force: boolean): Promise<RemovalOutcome> {
   try {
     await api.worktree.remove({ projectID: target.projectID, directory: target.directory, force })
 
@@ -128,7 +144,7 @@ export type RemovalProgress = {
  * plainly. A refusal or a failure on one never stops the rest, and nothing that was not asked about is forced.
  */
 export async function removeRemaining(
-  api: Pick<Api, "worktree" | "rpc">,
+  api: CleanupApi,
   progress: Pick<RemovalProgress, "remaining" | "dirty">,
   force: boolean,
 ): Promise<RemovalProgress> {
@@ -162,7 +178,7 @@ export async function removeRemaining(
 }
 
 /** One line for a worktree that stays: what it holds that a removal would lose. */
-export function keptLines(t: (key: string, params?: Record<string, string | number>) => string, kept: readonly Kept[]): string[] {
+export function keptLines(t: (key: KeptKey, params?: Record<string, string | number>) => string, kept: readonly Kept[]): string[] {
   return kept.flatMap((item) =>
     item.reasons.map((reason) => {
       if (reason.type === "ignored")
@@ -198,7 +214,7 @@ const ARM_DELAY_MS = 900
  */
 export function QuietWorktreeCleanup(props: {
   plan: CleanupPlan
-  api: Pick<Api, "worktree" | "rpc">
+  api: CleanupApi
   close: () => void
 }) {
   const language = useLanguage()
@@ -207,7 +223,7 @@ export function QuietWorktreeCleanup(props: {
 
   const asking = () => progress().dirty.length > 0
   const names = () => progress().remaining.map((item) => item.name).join(", ")
-  const lines = () => keptLines((key, params) => language.t(key as Parameters<typeof language.t>[0], params), progress().kept)
+  const lines = () => keptLines((key, params) => language.t(key, params), progress().kept)
 
   const run = async () => {
     setBusy(true)
@@ -273,7 +289,7 @@ export function QuietWorktreeCleanup(props: {
 export async function offerWorktrees(
   api: Api,
   session: Pick<SessionInfo, "id" | "projectID" | "location" | "metadata">,
-  dialog: { show: (element: () => JSX.Element) => unknown; close: () => void },
+  dialog: { show: (element: () => JSX.Element) => void; close: () => void },
 ) {
   const plan = await worktreesToOffer(api, session)
 

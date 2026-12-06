@@ -1,3 +1,4 @@
+import { Match } from "effect"
 import { createEffect, For, on, onCleanup, Show, splitProps, type JSX } from "solid-js"
 import { Dynamic } from "solid-js/web"
 import { BranchIcon, ChevronDownIcon, ChevronRightIcon } from "../shell/icons"
@@ -63,6 +64,7 @@ export function NavItem(props: NavItemProps) {
     "onClick",
     "disabled",
   ])
+
   const link = () => (own.as ?? "a") === "a"
 
   return (
@@ -414,6 +416,7 @@ export function Sheet(
             document.removeEventListener("keydown", close)
             held.forEach(releaseInert)
           })
+
           return
         }
 
@@ -421,6 +424,7 @@ export function Sheet(
           const target = focusReturn(opener, root, document.activeElement)
 
           opener = null
+
           // The sheet that held focus is about to be hidden: hand it back to the button that opened it.
           if (target) queueMicrotask(() => target.focus())
         }
@@ -588,8 +592,12 @@ export function HeroNotice(
             {(action) => (
               <Button
                 size="lg"
-                shape="pill"
-                variant={action.kind === "primary" ? "inverse" : action.kind === "text" ? "ghost" : "secondary"}
+                rounding="pill"
+                variant={Match.value(action.kind).pipe(
+                  Match.when("primary", () => "inverse" as const),
+                  Match.when("text", () => "ghost" as const),
+                  Match.orElse(() => "secondary" as const),
+                )}
                 data-kind={action.kind ?? "secondary"}
                 disabled={action.disabled}
                 onClick={() => action.onSelect()}

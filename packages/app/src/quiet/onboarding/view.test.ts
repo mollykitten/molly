@@ -17,6 +17,7 @@ const view = (connected: ConnectedLine[]): ProvidersView => ({ connected, availa
 
 describe("withoutClaudeOffer", () => {
   const key = { type: "key" as const, fields: [] }
+
   const available = [
     { id: "openrouter", name: "OpenRouter", popular: true, connect: key },
     { id: "claude-agent", name: "Claude Agent", popular: true, connect: { type: "external" as const, methodID: "login" } },

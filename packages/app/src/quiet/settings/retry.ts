@@ -9,7 +9,7 @@ const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
  * answer (an RPC error the RPC itself defines: invalid, stale, forbidden) is not retried, and a server that never gets the
  * RPC (an older build, a remote one) still ends in the page's own error line.
  */
-const transient = (failure: unknown) => (isRpcError(failure) ? failure.type === "rpc.unavailable" : true) || isRpcInternalError(failure)
+const transient = <Failure>(failure: Failure) => (isRpcError(failure) ? failure.type === "rpc.unavailable" : true) || isRpcInternalError(failure)
 
 
 export async function whenAvailable<T>(call: () => Promise<T>, options: { attempts?: number; delayMs?: number } = {}): Promise<T> {
@@ -36,6 +36,7 @@ const pauseFor = (ms: number, signal: AbortSignal | undefined) =>
       signal?.removeEventListener("abort", done)
       resolve()
     }
+
     const timer = setTimeout(done, ms)
 
     signal?.addEventListener("abort", done, { once: true })
@@ -71,6 +72,7 @@ export async function whenAnswered<T>(
       return value
     } catch (failure) {
       if (signal?.aborted) throw signal.reason
+
       if (!transient(failure) || now() >= deadline) throw failure
 
       await pauseFor(Math.min(max, first * 2 ** Math.min(attempt, 4)), signal)

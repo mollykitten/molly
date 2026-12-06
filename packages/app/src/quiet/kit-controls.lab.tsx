@@ -3,7 +3,7 @@ import { Frame } from "./fixture/frame"
 import { safetyNav } from "./fixture/settings"
 import { Button, ChoiceList, Field, Inline, LinkButton, Mono, Row, Section, SettingsPage, Stack, Text, TextArea, TextField, Toggle } from "./kit"
 
-// The controls and layout primitives of the Quiet kit in their newer variants: button shapes, sizes, icon and clip; the text
+// The controls and layout primitives of the Quiet kit in their newer variants: button rounding, sizes, icon and clip; the text
 // tones; the text field's underline and bare forms; the small toggle; the text area; the choice list's extras. `?globals=theme:dark|light`.
 
 export default {
@@ -34,8 +34,8 @@ function Everything() {
   const [other, setOther] = createSignal("")
 
   return (
-    <SettingsPage page="kit-controls" title="Kit controls" description="Button shapes and sizes, text tones, the field variants, the small toggle, the text area and the choice list's extras.">
-      <Section title="Button" description="Variants, shapes and sizes. The press, the focus ring and the disabled look are the same everywhere.">
+    <SettingsPage page="kit-controls" title="Kit controls" description="Button rounding and sizes, text tones, the field variants, the small toggle, the text area and the choice list's extras.">
+      <Section title="Button" description="Variants, rounding and sizes. The press, the focus ring and the disabled look are the same everywhere.">
         <Stack gap={3}>
           <Inline gap={2} wrap>
             <Button>Secondary</Button>
@@ -58,16 +58,16 @@ function Everything() {
             </Button>
           </Inline>
           <Inline gap={2} wrap>
-            <Button shape="pill" size="lg">
+            <Button rounding="pill" size="lg">
               Pill
             </Button>
-            <Button shape="pill" size="lg" variant="inverse">
+            <Button rounding="pill" size="lg" variant="inverse">
               Pill inverse
             </Button>
-            <Button shape="pill" size="lg" variant="ghost">
+            <Button rounding="pill" size="lg" variant="ghost">
               Pill ghost
             </Button>
-            <Button shape="pill" size="lg" disabled>
+            <Button rounding="pill" size="lg" disabled>
               Pill disabled
             </Button>
           </Inline>

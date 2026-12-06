@@ -9,6 +9,7 @@ export function holdInert(element: Element) {
   const count = holds.get(element) ?? 0
 
   holds.set(element, count + 1)
+
   if (count === 0) element.setAttribute("inert", "")
 }
 
@@ -18,6 +19,7 @@ export function releaseInert(element: Element) {
   if (count <= 1) {
     holds.delete(element)
     element.removeAttribute("inert")
+
     return
   }
 
@@ -41,6 +43,7 @@ export function firstFocusable(root: Element): HTMLElement | undefined {
 /** Where a closed sheet hands focus back: the control that opened it, when it is still there and focus is not already elsewhere. */
 export function focusReturn(opener: Element | null | undefined, sheet: Element, active: Element | null): HTMLElement | undefined {
   if (!(opener instanceof HTMLElement) || !opener.isConnected) return undefined
+
   // Focus the person already moved on their own (into the page) is left where it is.
   if (active && active !== document.body && !sheet.contains(active)) return undefined
 

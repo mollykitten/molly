@@ -1,3 +1,4 @@
+import { Match } from "effect"
 import { createSignal, onMount, type JSX } from "solid-js"
 import { createStore } from "solid-js/store"
 import { DialogLabRuntime } from "@/lab/dialog-runtime"
@@ -5,8 +6,7 @@ import { Frame } from "./fixture/frame"
 import { homeNav, sessionNav } from "./fixture/mockup"
 import { sessionProject, sessionTitle } from "./fixture/session"
 import { safetyNav } from "./fixture/settings"
-import { GitHeader } from "./git/chip"
-import type { GitState } from "./git/state"
+import { GitHeader, type GitControls } from "./git/chip"
 import type { QuietPr } from "./git/view"
 import { QuietLocation } from "./location/place"
 import type { QuietLocationModel, QuietPlaceModel } from "./location/model"
@@ -45,7 +45,11 @@ function placeModel(overrides: Partial<QuietPlaceModel> & { withEnvironments?: b
 
   return {
     get label() {
-      return state.mode === "new" ? "New worktree" : state.mode === "existing" ? state.existing : "Current folder"
+      return Match.value(state.mode).pipe(
+        Match.when("new", () => "New worktree"),
+        Match.when("existing", () => state.existing),
+        Match.orElse(() => "Current folder"),
+      )
     },
     branch: "main",
     get mode() {
@@ -164,27 +168,32 @@ const PR: QuietPr = {
     { name: "lint", state: "pending", link: "" },
   ],
   remarks: [
-    { author: "alina", verdict: "changes_requested", text: "Could you add a test for the empty case?" },
-    { author: "reviewer", verdict: undefined, text: "Looks good to me, one nit about the debounce." },
+    { author: "alina", kind: "review", verdict: "changes_requested", at: "2026-12-01T09:00:00Z", text: "Could you add a test for the empty case?" },
+    { author: "reviewer", kind: "comment", verdict: undefined, at: "2026-12-01T09:30:00Z", text: "Looks good to me, one nit about the debounce." },
   ],
   comments: 2,
   autoFix: false,
   error: undefined,
-} as unknown as QuietPr
+}
 
-function fakeGit(pr: QuietPr | undefined): GitState {
+function fakeGit(pr: QuietPr | undefined): GitControls {
   const [current, setCurrent] = createSignal(pr)
 
-  // SAFETY: the Lab fixture implements the methods the header calls and nothing else.
   return {
     pr: () => current(),
-    refresh: async () => {},
+    refresh: async () => ({ changed: false, failed: false }),
     run: async () => {},
     merge: async () => {},
-    bind: async () => setCurrent(PR),
-    unbind: async () => setCurrent(undefined),
-    setAutoFix: async (_id: string, value: boolean) => setCurrent((now) => (now ? { ...now, autoFix: value } : now)),
-  } as unknown as GitState
+    bind: async () => {
+      setCurrent(PR)
+    },
+    unbind: async () => {
+      setCurrent(undefined)
+    },
+    setAutoFix: async (_id: string, value: boolean) => {
+      setCurrent((now) => (now ? { ...now, autoFix: value } : now))
+    },
+  }
 }
 
 function GitLab(props: { pr?: QuietPr; confirm?: boolean }) {

@@ -30,6 +30,12 @@ function Dot(props: { tone: Tone }) {
   return <StatusDot tone={DOT[props.tone]} size={7} />
 }
 
+/** What the header and the details of a pull request call on the state: a look, an action, a link, a merge, the Auto-fix switch. */
+export type GitControls = Pick<GitState, "pr" | "refresh" | "merge" | "bind" | "unbind" | "setAutoFix"> & {
+  /** Sends the action's message; the header never reads what the send returns. */
+  run: (...params: Parameters<GitState["run"]>) => void
+}
+
 const METHODS: readonly MollyGit.MergeMethod[] = ["squash", "merge", "rebase"]
 
 const CHECK_TONE: Record<MollyGit.CheckState, Tone> = { pass: "ok", fail: "bad", pending: "warn", skipped: "muted", cancelled: "muted" }
@@ -43,7 +49,7 @@ const CHECK_TONE: Record<MollyGit.CheckState, Tone> = { pass: "ok", fail: "bad",
  */
 export function GitHeader(props: {
   sessionID: string
-  git: GitState
+  git: GitControls
   /** The branch checked out in the session's folder, once known. */
   branch: () => string | undefined
   /** The worktree the session runs in, when it runs in one. */
@@ -290,7 +296,7 @@ function ChipBody(props: { pr: QuietPr; t: (key: string, params?: Record<string,
 function Details(props: {
   pr: QuietPr
   sessionID: string
-  git: GitState
+  git: GitControls
   t: (key: string, params?: Record<string, string | number>) => string
   method: MollyGit.MergeMethod
   setMethod: (method: MollyGit.MergeMethod) => void

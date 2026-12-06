@@ -118,13 +118,13 @@ export function ConnectServerForm(props: {
                   </Notice>
                 </div>
               </Show>
-              <Button type="submit" variant="inverse" shape="pill" size="xl" data-kind="primary" disabled={!view().canSubmit}>
+              <Button type="submit" variant="inverse" rounding="pill" size="xl" data-kind="primary" disabled={!view().canSubmit}>
                 {language.t(view().busy ? "dialog.server.add.checking" : "server.connect.button")}
               </Button>
             </Stack>
           </form>
           <Show when={view().showScan}>
-            <Button shape="pill" size="xl" class="server-connect-scan" disabled={!view().canScan} onClick={() => form.dispatch({ type: "scan.started" })}>
+            <Button rounding="pill" size="xl" class="server-connect-scan" disabled={!view().canScan} onClick={() => form.dispatch({ type: "scan.started" })}>
               {language.t("server.connect.scan")}
             </Button>
           </Show>

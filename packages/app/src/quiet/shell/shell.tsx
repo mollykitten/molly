@@ -565,6 +565,7 @@ function SessionBranch(props: { session: QuietSessionRow; rows: NonNullable<Quie
       : props.rows.filter((row, index) => index < SUB_VISIBLE || row.active || row.status === "waiting")
 
   const hidden = () => props.rows.length - shown().length
+
   const more = () =>
     hidden() > 0 || (expanded() && props.rows.length > SUB_VISIBLE)
       ? {

@@ -2,6 +2,7 @@
 // panel goes, how the keyboard moves through a list, and the wait before a dangerous answer goes live.
 
 export type Rect = { left: number; right: number; top: number; bottom: number }
+
 export type Placement = "top" | "bottom"
 
 export type Position = { left: number; top?: number; bottom?: number; placement: Placement }
@@ -46,9 +47,13 @@ export function computePosition(input: {
  */
 export function moveIndex(key: string, active: number, count: number): number | undefined {
   if (key !== "ArrowDown" && key !== "ArrowUp" && key !== "Home" && key !== "End") return undefined
+
   if (count <= 0) return -1
+
   if (key === "Home") return 0
+
   if (key === "End") return count - 1
+
   if (key === "ArrowDown") return active < 0 ? 0 : Math.min(count - 1, active + 1)
 
   return active < 0 ? count - 1 : Math.max(0, active - 1)

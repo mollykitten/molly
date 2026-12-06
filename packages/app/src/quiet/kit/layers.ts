@@ -51,6 +51,7 @@ export function pushLayer(layer: Layer): () => void {
     const at = stack.indexOf(layer)
 
     if (at >= 0) stack.splice(at, 1)
+
     if (stack.length === 0) document.removeEventListener("keydown", onKeyDown, true)
   }
 }

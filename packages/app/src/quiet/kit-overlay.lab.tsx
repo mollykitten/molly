@@ -1,7 +1,7 @@
 import { createSignal } from "solid-js"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { Frame } from "./fixture/frame"
-import { QuietWorktreeCleanup } from "./location/cleanup"
+import { QuietWorktreeCleanup, type CleanupApi } from "./location/cleanup"
 import { safetyNav } from "./fixture/settings"
 import {
   Button,
@@ -393,14 +393,14 @@ function Cleanup() {
   const dialog = useDialog()
 
   // The server's answers: a clean tree, and a removal that is refused without force because it holds uncommitted work.
-  const api = {
+  const api: CleanupApi = {
     rpc: () => ({ inspect: async () => ({ branch: "fix/vpn", ignored: [], ignoredCount: 0, unmerged: 0 }) }),
     worktree: {
       remove: async (input: { force?: boolean }) => {
         if (!input.force) throw { data: { message: "1 file changed", forceRequired: true } }
       },
     },
-  } as unknown as Parameters<typeof QuietWorktreeCleanup>[0]["api"]
+  }
 
   const plan = { offers: [{ projectID: "p", directory: "/tmp/molly-fix-vpn", name: "molly-fix-vpn", branch: "fix/vpn" }], kept: [] }
 

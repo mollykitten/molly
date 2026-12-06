@@ -21,8 +21,10 @@ const CONTROLS = new Set(["button", "input", "select", "textarea"])
 
 /** Properties whose value must come from the scale: space, type size, radius, offsets. `font` is the shorthand with a size. */
 const SCALED_PROP = /^(margin(-[a-z]+)*|padding(-[a-z]+)*|gap|row-gap|column-gap|font-size|font|border(-[a-z]+)*-radius|inset(-[a-z]+)*|top|right|bottom|left)$/
+
 /** Sizes: a literal width or height is the kit's job; `min-`/`max-` are not covered in CSS (a floor or a cap is not a layout). */
 const SIZE_PROP = /^(width|height)$/
+
 /** Inline `style` is stricter: any of the above, plus min and max sizes, is a measure by its key alone. */
 const INLINE_MEASURE_PROP = /^(margin(-[a-z]+)*|padding(-[a-z]+)*|gap|row-gap|column-gap|font-size|font|border(-[a-z]+)*-radius|inset(-[a-z]+)*|top|right|bottom|left|(min-|max-)?(width|height))$/
 
@@ -165,6 +167,7 @@ const clip = (text: string) => (text.length > 160 ? `${text.slice(0, 157)}...` :
 export function cssHits(file: string, text: string): Hit[] {
   const lines = text.split("\n")
   const hits: Hit[] = []
+
   const add = (line: number, rule: string) => {
     if (!allowed(lines, line - 1)) hits.push({ file, line, rule, text: clip((lines[line - 1] ?? "").trim()) })
   }
@@ -174,6 +177,7 @@ export function cssHits(file: string, text: string): Hit[] {
   try {
     root = postcss.parse(text, { from: file })
   } catch (error) {
+    // SAFETY: `postcss.parse` throws a `CssSyntaxError`, which carries `reason`, `line` and the `Error` message; each is read as optional.
     const failure = error as { reason?: string; message?: string; line?: number }
 
     hits.push({ file, line: failure.line ?? 1, rule: `css-parse: ${failure.reason ?? failure.message ?? "the CSS does not parse"}`, text: clip((lines[(failure.line ?? 1) - 1] ?? "").trim()) })
@@ -202,6 +206,7 @@ export function cssHits(file: string, text: string): Hit[] {
   root.walkRules((rule) => {
     const parent = rule.parent
 
+    // SAFETY: `parent.type === "atrule"` is checked first in this condition, so the parent is an `AtRule` node.
     if (parent?.type === "atrule" && /keyframes$/i.test((parent as postcss.AtRule).name)) return
 
     const line = rule.source?.start?.line ?? 1
@@ -258,13 +263,20 @@ function maskComments(text: string) {
 
 /** Index of the bracket that closes the one at `open`, skipping strings and template substitutions; -1 if it never closes. */
 function match(text: string, open: number): number {
-  const pairs: Record<string, string> = { "{": "}", "(": ")", "[": "]" }
+  const pairs = new Map([
+    ["{", "}"],
+    ["(", ")"],
+    ["[", "]"],
+  ])
+
   const stack: string[] = []
 
   for (let index = open; index < text.length; index++) {
     const char = text[index]!
 
-    if (pairs[char]) stack.push(pairs[char]!)
+    const closer = pairs.get(char)
+
+    if (closer) stack.push(closer)
     else if (char === stack[stack.length - 1]) {
       stack.pop()
 
@@ -390,6 +402,7 @@ function styleProblems(text: string, at: number): Style[] {
 
   // `style={"width: 1px"}`: a string is a list of declarations.
   if ((body.startsWith('"') || body.startsWith("'")) && body.indexOf(body[0]!, 1) === body.length - 1) return declarations(body.slice(1, -1), offset + 1)
+
   if (body.startsWith("`") && skipTemplate(body, 0) === body.length - 1) return declarations(body.slice(1, -1), offset + 1)
 
   return [{ index: offset, reason: "opaque-style: the guard cannot read it, write an object literal or use the kit" }]
@@ -478,6 +491,7 @@ export function tsxHits(file: string, text: string): Hit[] {
 
   const seen = new Set<string>()
   const hits: Hit[] = []
+
   const add = (index: number, rule: string, extraLines: number[] = []) => {
     const line = lineOf(index)
     const key = `${line}:${rule}`

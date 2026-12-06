@@ -1,3 +1,4 @@
+import { Match } from "effect"
 import { splitProps, type JSX } from "solid-js"
 
 // Layout and text primitives. A screen spaces things with these (`gap` is a step of the space scale, 1 to 6: 4 8 12 16 24 32),
@@ -53,6 +54,7 @@ export type TextProps = JSX.HTMLAttributes<HTMLSpanElement> &
 /** Text in a step of the type scale and a tone of the Quiet palette. */
 export function Text(props: TextProps) {
   const [own, rest] = splitProps(props, ["size", "tone", "mono", "clip", "as", "quiet", "class", "children"])
+
   const common = () => ({
     class: own.class ? `qk-text ${own.class}` : "qk-text",
     "data-size": own.size,
@@ -62,20 +64,26 @@ export function Text(props: TextProps) {
     "data-quiet": own.quiet,
   })
 
+  // SAFETY: `rest` is what is left of the span attributes after `splitProps`; for `as="div"` and `as="p"` the same
+  // global attributes and event handlers apply to the element they land on, and the element-specific handler types only differ in `currentTarget`.
   return (
     <>
-      {own.as === "div" ? (
-        <div {...(rest as JSX.HTMLAttributes<HTMLDivElement>)} {...common()}>
-          {own.children}
-        </div>
-      ) : own.as === "p" ? (
-        <p {...(rest as JSX.HTMLAttributes<HTMLParagraphElement>)} {...common()}>
-          {own.children}
-        </p>
-      ) : (
-        <span {...rest} {...common()}>
-          {own.children}
-        </span>
+      {Match.value(own.as).pipe(
+        Match.when("div", () => (
+          <div {...(rest as JSX.HTMLAttributes<HTMLDivElement>)} {...common()}>
+            {own.children}
+          </div>
+        )),
+        Match.when("p", () => (
+          <p {...(rest as JSX.HTMLAttributes<HTMLParagraphElement>)} {...common()}>
+            {own.children}
+          </p>
+        )),
+        Match.orElse(() => (
+          <span {...rest} {...common()}>
+            {own.children}
+          </span>
+        )),
       )}
     </>
   )

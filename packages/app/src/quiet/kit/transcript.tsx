@@ -1,3 +1,4 @@
+import { Match } from "effect"
 import { createUniqueId, For, Show, type JSX } from "solid-js"
 import { Dynamic } from "solid-js/web"
 import { ChevronRightIcon, CircleCheckIcon, CircleDotIcon, CircleIcon, CircleMinusIcon } from "../shell/icons"
@@ -124,6 +125,7 @@ export function Collapsible(props: {
 }) {
   const id = createUniqueId()
   const variant = () => props.variant ?? "bare"
+
   const chevron = () => (
     <span class="qk-collapse-chevron" aria-hidden="true">
       <ChevronRightIcon size={14} />
@@ -247,14 +249,11 @@ export type ProgressStatus = "pending" | "in_progress" | "completed" | "skipped"
 export function ProgressIcon(props: { status: ProgressStatus; label?: string }) {
   return (
     <span class="qk-progress-icon" data-status={props.status} role={props.label ? "img" : undefined} aria-label={props.label}>
-      {props.status === "completed" ? (
-        <CircleCheckIcon size={14} />
-      ) : props.status === "in_progress" ? (
-        <CircleDotIcon size={14} />
-      ) : props.status === "skipped" ? (
-        <CircleMinusIcon size={14} />
-      ) : (
-        <CircleIcon size={14} />
+      {Match.value(props.status).pipe(
+        Match.when("completed", () => <CircleCheckIcon size={14} />),
+        Match.when("in_progress", () => <CircleDotIcon size={14} />),
+        Match.when("skipped", () => <CircleMinusIcon size={14} />),
+        Match.orElse(() => <CircleIcon size={14} />),
       )}
     </span>
   )

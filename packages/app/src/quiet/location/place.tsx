@@ -27,6 +27,7 @@ function QuietPlace(props: { place: QuietPlaceModel }) {
     if (!open()) return
     setOpen(false)
     setPicking(false)
+
     if (focus) props.place.onDone?.()
   }
 
@@ -176,6 +177,7 @@ function Environments(props: { place: QuietPlaceModel; environments: QuietEnviro
         value={props.environments.rows.find((row) => row.selected)?.id ?? ""}
         onChange={(id) => {
           props.environments.onSelect(id)
+
           // Local goes on to its own choices below; a saved environment is the whole choice.
           if (id !== "local") props.close()
         }}

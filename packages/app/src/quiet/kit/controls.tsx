@@ -1,3 +1,4 @@
+import { Match, Predicate } from "effect"
 import { createSignal, createUniqueId, For, onMount, Show, splitProps, type JSX } from "solid-js"
 import { commitOnce, dataAttributes, edgeEnabled, isSubmitKey, nextEnabled } from "./controls-logic"
 import "./controls.css"
@@ -15,7 +16,7 @@ export type ButtonProps = JSX.ButtonHTMLAttributes<HTMLButtonElement> &
     /** `xl` is the 44px height of the "new" button and of a notice's actions. */
     size?: "sm" | "md" | "lg" | "xl"
     /** `pill` is the notice's rounded button: the pill surface, fully rounded. */
-    shape?: "pill"
+    rounding?: "pill"
     /** An icon before the label (decorative: the label names the button). While `loading` the spinner takes its place. */
     icon?: JSX.Element
     /** Shrink inside a narrow parent: the label is cut with an ellipsis instead of overflowing. */
@@ -25,7 +26,7 @@ export type ButtonProps = JSX.ButtonHTMLAttributes<HTMLButtonElement> &
   }
 
 export function Button(props: ButtonProps) {
-  const [own, rest] = splitProps(props, ["variant", "size", "shape", "icon", "clip", "loading", "quiet", "class", "children", "type", "disabled"])
+  const [own, rest] = splitProps(props, ["variant", "size", "rounding", "icon", "clip", "loading", "quiet", "class", "children", "type", "disabled"])
 
   return (
     <button
@@ -34,7 +35,7 @@ export function Button(props: ButtonProps) {
       class={own.class ? `qk-button ${own.class}` : "qk-button"}
       data-variant={own.variant ?? "secondary"}
       data-size={own.size ?? "md"}
-      data-shape={own.shape}
+      data-rounding={own.rounding}
       data-clip={own.clip ? "" : undefined}
       data-quiet={own.quiet}
       disabled={own.disabled || own.loading}
@@ -214,6 +215,7 @@ export type TextFieldProps = Omit<JSX.InputHTMLAttributes<HTMLInputElement>, "on
 
 export function TextField(props: TextFieldProps) {
   const id = createUniqueId()
+
   const [own, rest] = splitProps(props, [
     "label",
     "labelled",
@@ -241,6 +243,7 @@ export function TextField(props: TextFieldProps) {
     "class",
     "id",
   ])
+
   const gate = commitOnce()
   let element: HTMLInputElement | undefined
 
@@ -361,6 +364,7 @@ export type TextAreaProps = Omit<JSX.TextareaHTMLAttributes<HTMLTextAreaElement>
 /** Several lines of text: a note, a feedback box. The same ring, border and invalid state as `TextField`. */
 export function TextArea(props: TextAreaProps) {
   const id = createUniqueId()
+
   const [own, rest] = splitProps(props, [
     "label",
     "labelled",
@@ -382,6 +386,7 @@ export function TextArea(props: TextAreaProps) {
     "class",
     "id",
   ])
+
   let element: HTMLTextAreaElement | undefined
 
   focusOnMount(() => element, () => own.autofocus, () => own.autoselect)
@@ -478,8 +483,17 @@ export function ChoiceList<T extends string>(props: {
   let group: HTMLDivElement | undefined
 
   const move = (event: KeyboardEvent) => {
-    const step = event.key === "ArrowDown" || event.key === "ArrowRight" ? 1 : event.key === "ArrowUp" || event.key === "ArrowLeft" ? -1 : 0
-    const edge = event.key === "Home" ? "first" : event.key === "End" ? "last" : undefined
+    const step = Match.value(event.key).pipe(
+      Match.whenOr("ArrowDown", "ArrowRight", () => 1 as const),
+      Match.whenOr("ArrowUp", "ArrowLeft", () => -1 as const),
+      Match.orElse(() => 0 as const),
+    )
+
+    const edge = Match.value(event.key).pipe(
+      Match.when("Home", () => "first" as const),
+      Match.when("End", () => "last" as const),
+      Match.orElse(() => undefined),
+    )
 
     // Only a key pressed on a choice moves it: the controls of a confirmation after the list keep their own arrows, and a list
     // nested under a choice (the worktrees under "Existing worktree") has moved its own focus already.
@@ -488,7 +502,8 @@ export function ChoiceList<T extends string>(props: {
     event.preventDefault()
     const radios = Array.from(group?.children ?? []).filter((node): node is HTMLButtonElement => node.getAttribute("role") === "radio")
     const state = radios.map((node) => ({ disabled: node.disabled }))
-    const from = radios.indexOf(event.target as HTMLButtonElement)
+    const from = radios.findIndex((node) => node === event.target)
+    // SAFETY: the early return above leaves only keys with a `step` or an `edge`; this branch has no `edge`, so `step` is 1 or -1, never 0.
     const to = edge ? edgeEnabled(state, edge) : nextEnabled(state, from, step as 1 | -1)
     const target = radios[to]
 
@@ -532,7 +547,7 @@ export function ChoiceList<T extends string>(props: {
               </Show>
             </button>
             <Show when={props.value === item.value && item.children}>
-              <div class="qk-choice-body">{typeof item.children === "function" ? item.children() : item.children}</div>
+              <div class="qk-choice-body">{Predicate.isFunction(item.children) ? item.children() : item.children}</div>
             </Show>
           </>
         )}

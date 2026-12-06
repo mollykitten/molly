@@ -20,7 +20,7 @@ export function QuietNoModel(props: { onConnect: () => void }) {
           {language.t("quiet.noModel.body")}
         </Text>
       </div>
-      <Button size="lg" shape="pill" variant="inverse" quiet="noModelConnect" onClick={() => props.onConnect()}>
+      <Button size="lg" rounding="pill" variant="inverse" quiet="noModelConnect" onClick={() => props.onConnect()}>
         {language.t("quiet.noModel.connect")}
       </Button>
     </Card>
