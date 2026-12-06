@@ -5,6 +5,7 @@ import { App } from "../../app.js"
 import { Config } from "../../config.js"
 import { Integration } from "../../integration.js"
 import { IntegrationConnection } from "../../integration/connection.js"
+import { Model } from "../../model.js"
 import { Provider } from "../../provider.js"
 import { SharedCache } from "../../shared-cache.js"
 import type { PluginInternal } from "../internal.js"
@@ -12,6 +13,7 @@ import { foldSettings } from "./configured.js"
 import { activeCredential } from "./credential-settings.js"
 import { ProviderRefresh } from "./refresh.js"
 import { MollyBrand } from "../molly/brand.js"
+import { TeamModels } from "@opencode/plugin-team/models"
 
 const integrationID = Integration.ID.make("openrouter")
 const openrouterPackage = "@opencode/ai/providers/openrouter"
@@ -85,6 +87,18 @@ export const OpenRouterPlugin = define({
       for (const model of models.provider.get(Provider.ID.openrouter)?.models.values() ?? []) {
         if (!allowed.has(model.modelID ?? model.id)) models.remove(Provider.ID.openrouter, model.id)
       }
+    })
+
+    // The brain's model for a new session when nobody chose one (a `model` in config, or another provider's own default,
+    // set earlier or later, wins): the first of `TeamModels.brain` this account can use. No Claude model is ever the default;
+    // while OpenRouter is not connected the model is not enabled and `Model.default` falls through to whatever is.
+    yield* ctx.model.transform((models) => {
+      if (models.default.get()) return
+      const id = TeamModels.brain
+        .flatMap((ref) => TeamModels.idOf(TeamModels.OPENROUTER, ref) ?? [])
+        .map((id) => Model.ID.make(id))
+        .find((id) => models.get(Provider.ID.openrouter, id) !== undefined)
+      if (id !== undefined) models.default.set(Provider.ID.openrouter, id)
     })
   }),
 } satisfies PluginInternal.InternalPlugin)

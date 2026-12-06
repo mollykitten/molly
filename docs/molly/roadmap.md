@@ -74,11 +74,12 @@ feature, Molly behaves the same way; Molly's own look (Quiet) stays.
 
 ### P0: daily driver
 
+0. **Defaults on OpenRouter, no Claude** (user's decision, 2026-12-06). Out of the box, one OpenRouter key gives the brain, every slot, the team roles and the Auto reviewer a model, and the app's defaults name no Claude model; Claude Agent is an option for people with a subscription, mapped to Claude but not a default. Models, prices and reasons: `models-settings.md` ("Defaults out of the box"); default spend caps: `routing-and-spend.md`. Data, copy and the OpenRouter provider plugin are done; the UI half (OpenRouter block first in onboarding, the "Connect OpenRouter" hint on the Models page) waits for the `molly-ui-kit` rebuild. The choice rests on the public catalog and leaderboards, not on a measured run: replace it with `bench/` results.
 1. **Plan mode in the Shift+Tab cycle**, as in Claude Code: read-only work, a plan the user approves, then execution. The permission modes it joins (Manual, Accept edits, Auto, Bypass) are done (#47); the cycle skips Bypass until it is chosen from the menu.
 2. Sub-sessions inherit the parent's environment. Today a child gets a worktree of the main folder only, not of the extra folders.
 3. A week of real use next to Claude Desktop, then fix what gets in the way. Owner: the user.
-4. **Onboarding, and moving everything over from Claude Code.** A proper first-run flow: welcome, connect a model (the
-   Claude subscription through `claude auth login`, API keys), pick projects, default permission mode, theme. Then an
+4. **Onboarding, and moving everything over from Claude Code.** A proper first-run flow: welcome, connect a model (OpenRouter first, an API key;
+   the Claude subscription through `claude auth login` as an option), pick projects, default permission mode, theme. Then an
    import, offered in onboarding and later from Settings, that brings over what the user set up for Claude Code: the
    global CLAUDE.md, agents (`~/.claude/agents`), skills (`~/.claude/skills` and enabled plugins' skills), MCP servers
    (Claude Code and Claude Desktop configs), session presets (already in #41). Every item is listed and ticked by the

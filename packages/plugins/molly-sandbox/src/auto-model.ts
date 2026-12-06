@@ -5,11 +5,21 @@ import { mollyHome } from "./paths.js"
 
 // Which model the Auto reviewer runs on. The user's choice is the "Auto reviewer" slot of Settings → Models, kept with the
 // other slots in `$MOLLY_HOME/team/slots.json` (`autoReviewer`); with none it follows the `fast` slot, and with none of that
-// the built-in fast default. `permissions.auto.model` in the sandbox file wins over all of it. A model that is not
+// the built-in fast defaults. `permissions.auto.model` in the sandbox file wins over all of it. A model that is not
 // connected is never the answer; the last resort is the session's own model, so Auto still works with one provider.
 
-/** The built-in fast model, as `plugin-team`'s `defaults.fast`. */
-export const DEFAULT_FAST = "anthropic/claude-haiku-5-5"
+// This package does not depend on `plugin-team`, so the lists are copied; a test in `packages/core` (`models-defaults.test.ts`)
+// fails when they drift from `TeamModels.defaults.autoReviewer` and `TeamModels.viaClaudeAgent.autoReviewer`.
+
+/** The built-in fast models, OpenRouter's, as `plugin-team`'s `defaults.autoReviewer`. No Claude model is a default. */
+export const DEFAULT_FAST: readonly string[] = [
+  "openrouter/deepseek/deepseek-v4-flash",
+  "openrouter/z-ai/glm-5.3-flash",
+  "openrouter/minimax/minimax-m3.1-flash",
+]
+
+/** Used only when none of the above is connected and Claude Agent is: not a default of the app. */
+export const CLAUDE_AGENT_FAST: readonly string[] = ["claude-agent/haiku"]
 
 const isRef = (value: unknown): value is string => {
   if (typeof value !== "string") return false
@@ -43,7 +53,7 @@ export function reviewerModel(input: {
   readonly available: ReadonlySet<string>
   readonly session?: string
 }): string | undefined {
-  const candidates = [input.configured, input.slots.autoReviewer, input.slots.fast, DEFAULT_FAST]
+  const candidates = [input.configured, input.slots.autoReviewer, input.slots.fast, ...DEFAULT_FAST, ...CLAUDE_AGENT_FAST]
   const found = candidates.find((ref) => ref !== undefined && input.available.has(ref))
   if (found) return found
   return input.session

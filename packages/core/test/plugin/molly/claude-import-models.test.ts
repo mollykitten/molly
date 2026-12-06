@@ -7,7 +7,7 @@ const connected: ClaudeModels.Context = {
   slots: {},
 }
 const others: ClaudeModels.Context = {
-  available: new Set(["anthropic/claude-haiku-5-5", "anthropic/claude-sonnet-5-5", "acme/fast-one"]),
+  available: new Set(["openrouter/deepseek/deepseek-v4-flash", "openrouter/moonshotai/kimi-k3.1-pro", "acme/fast-one"]),
   slots: {},
 }
 
@@ -29,8 +29,8 @@ describe("Claude model → Molly model", () => {
   })
 
   test("without Claude Agent: haiku is the fast slot, sonnet the standard slot, opus is left to the brain", () => {
-    expect(ClaudeModels.map("haiku", others)).toMatchObject({ mapped: "anthropic/claude-haiku-5-5", note: expect.stringContaining("fast") })
-    expect(ClaudeModels.map("sonnet", others)).toMatchObject({ mapped: "anthropic/claude-sonnet-5-5" })
+    expect(ClaudeModels.map("haiku", others)).toMatchObject({ mapped: "openrouter/deepseek/deepseek-v4-flash", note: expect.stringContaining("fast") })
+    expect(ClaudeModels.map("sonnet", others)).toMatchObject({ mapped: "openrouter/moonshotai/kimi-k3.1-pro" })
     const opus = ClaudeModels.map("opus", others)
     expect(opus?.mapped).toBeUndefined()
     expect(opus?.note).toMatch(/brain/)
@@ -40,7 +40,7 @@ describe("Claude model → Molly model", () => {
     const chosen: ClaudeModels.Context = { ...others, slots: { fast: "acme/fast-one" } }
     expect(ClaudeModels.map("haiku", chosen)?.mapped).toBe("acme/fast-one")
     const gone: ClaudeModels.Context = { ...others, slots: { fast: "acme/not-connected" } }
-    expect(ClaudeModels.map("haiku", gone)?.mapped).toBe("anthropic/claude-haiku-5-5")
+    expect(ClaudeModels.map("haiku", gone)?.mapped).toBe("openrouter/deepseek/deepseek-v4-flash")
   })
 
   test("nothing available for the slot, or an unknown value: empty, with the reason", () => {

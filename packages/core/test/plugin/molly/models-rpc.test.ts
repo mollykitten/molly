@@ -111,10 +111,13 @@ describe("molly.models over the real plugin host", () => {
       expect(view.roles.find((role) => role.id === "advisor")).toMatchObject({ source: "none", available: false, model: null })
       expect(view.slots.map((slot) => slot.slot)).toEqual(["fast", "standard", "advisor", "autoReviewer"])
       expect(view.caps).toEqual([
-        { scope: "session", global: null, project: null, effective: null, spent: null },
+        // The built-in caps stand in where nobody set one; the project's lower day cap wins over the built-in $30.
+        { scope: "session", global: null, project: null, effective: 10, spent: null },
         { scope: "day", global: null, project: 8, effective: 8, spent: 0 },
-        { scope: "month", global: null, project: null, effective: null, spent: 0 },
+        { scope: "month", global: null, project: null, effective: 150, spent: 0 },
       ])
+      // The host has a test provider, neither OpenRouter nor Claude Agent: the models work, so there is no hint.
+      expect(view.setup).toEqual({ provider: "other", hint: null })
       expect(view.files.globalConfig).toBe(path.join(h.config, "opencode.jsonc"))
       expect(view.files.projectConfig).toBe(path.join(h.dir, "opencode.jsonc"))
       expect(view.files.routing).toBe(path.join(tmp, "home", "routing", "settings.json"))

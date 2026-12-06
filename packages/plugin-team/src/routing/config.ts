@@ -14,6 +14,15 @@ export type Kind = (typeof KINDS)[number]
 export const SCOPES = ["session", "day", "month"] as const
 export type Scope = (typeof SCOPES)[number]
 
+/**
+ * What a scope is capped at while neither the user (file or environment) nor the project set one, in dollars. Sized for the
+ * defaults of `TeamModels` on OpenRouter: a long brain session on Kimi K3.1 Pro (about $0.25 in and $8 out per million
+ * tokens, mostly cached input) costs a few dollars, a day of work on one project well under $30, and the advisor is
+ * called a handful of times. Hitting one stops the next call and offers "Raise the cap once"; any value of your own, in
+ * `~/.molly/routing/settings.json` or `MOLLY_CAP_*`, replaces it for that scope. See `docs/molly/routing-and-spend.md`.
+ */
+export const DEFAULT_CAPS: Caps = { session: 10, day: 30, month: 150 }
+
 export const DEFAULT_WARN_AT = 0.8
 export const DEFAULT_JUDGE_FAILURES = 2
 export const DEFAULT_TOOL_FAILURES = 5
@@ -184,8 +193,11 @@ const sameRef = (a: Ref, b: Ref) => a.providerID === b.providerID && a.id === b.
  * - it can pick a model only when the global file lists that model in `allow` or already uses it, so a repository
  *   cannot redirect the user's conversation to a model of its own choosing;
  * - it can never set `auto`, `allow` or `warnAt`.
+ *
+ * `fallbackCaps` (the app passes `DEFAULT_CAPS`) stands in for the user's cap in a scope where they set none (file or
+ * environment), so a project may lower it and still never raise it.
  */
-export function merge(global: Layer, project: Layer = {}): Config {
+export function merge(global: Layer, project: Layer = {}, fallbackCaps: Caps = {}): Config {
   const known = [
     ...(global.allow ?? []),
     ...(global.cheap ? [global.cheap] : []),
@@ -202,10 +214,11 @@ export function merge(global: Layer, project: Layer = {}): Config {
   const model = permitted(project.escalation?.model) ?? global.escalation?.model
   const caps: { session?: number; day?: number; month?: number } = {}
   for (const scope of SCOPES) {
-    const a = global.caps?.[scope]
+    // Where the user set no cap, the fallback stands in for it, so a project can lower it and never raise it.
+    const a = global.caps?.[scope] ?? fallbackCaps[scope]
     const b = project.caps?.[scope]
-    const value = a === undefined ? b : b === undefined ? a : Math.min(a, b)
-    if (value !== undefined) caps[scope] = value
+    const capped = b === undefined ? a : a === undefined ? b : Math.min(a, b)
+    if (capped !== undefined) caps[scope] = capped
   }
   const judgeFailures = Math.max(
     global.escalation?.judgeFailures ?? DEFAULT_JUDGE_FAILURES,

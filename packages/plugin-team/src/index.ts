@@ -135,6 +135,7 @@ export default Plugin.define({
             return yield* new Tool.Error({
               message:
                 "The advisor is unavailable: no model is configured for it and none of its defaults is connected. " +
+                `${TeamModels.CONNECT_HINT} ` +
                 "Do not ask it again. Decide yourself, or ask the user one question if you truly cannot.",
             })
           }

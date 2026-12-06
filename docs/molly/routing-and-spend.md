@@ -80,6 +80,12 @@ Nothing changes while the card is open. "Switch" switches the session's model. T
 
 ## Spend caps
 
+### Default caps
+
+Where you set no cap for a scope (neither `caps` in your routing file nor `MOLLY_CAP_*`), Molly applies **$10 per session, $30 per day and $150 per month** (`RoutingConfig.DEFAULT_CAPS`). They are sized for the out-of-the-box OpenRouter models (`models-settings.md`, "Defaults out of the box"): a long brain session on Kimi K3.1 Pro ($0.25 in, $8.10 out per million tokens, mostly cached input) costs a few dollars, a day of work on a project stays well under $30, and the advisor (GPT 6.2 Sol, $2 / $10) is called a handful of times. They stop a runaway loop, not normal work; when one is reached the card offers "Raise the cap once".
+
+A cap of your own, for any scope, replaces the default for that scope, so a higher number is how you raise it for good. A project's `.molly/routing.json` can lower a default cap and never raise it, like any cap of yours. Models that cost nothing per token (a subscription's) add nothing to the ledger, so the defaults never stop them.
+
 ### What is counted
 
 - **Session**: the cost of the session and everything under it (subagents, automation runs), from the usage the session already records (`session.usage.updated`). A session that began before the ledger did is counted from the moment the ledger first saw it.

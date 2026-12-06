@@ -144,6 +144,17 @@ export const View = Schema.Struct({
   caps: Schema.Array(Cap),
   profiles: Profiles,
   files: Files,
+  /**
+   * Where the models come from now: the provider the built-in defaults are served by (`openrouter`), Claude Agent only
+   * (slots map to Claude, which is not the app's default), some other provider, or nothing. `hint` is the one line to show
+   * while nothing the defaults can use is connected ("Connect OpenRouter ..."), null otherwise.
+   */
+  setup: Schema.optionalKey(
+    Schema.Struct({
+      provider: Schema.Literals(["openrouter", "claude-agent", "other", "none"]),
+      hint: Schema.NullOr(Schema.String),
+    }),
+  ),
   /** Notes about files that could not be read, so a typo does not pass as "nothing set". */
   warnings: Schema.Array(Schema.String),
 }).annotate({ identifier: "MollyModels.View" })

@@ -78,7 +78,7 @@ export const Plugin = define({
         const b = env.caps?.[scopeName]
         if (b !== undefined) caps[scopeName] = a === undefined ? b : Math.min(a, b)
       }
-      return { config: Config.merge({ ...global, caps }, project), warnings }
+      return { config: Config.merge({ ...global, caps }, project, Config.DEFAULT_CAPS), warnings }
     })
 
     // ---- sessions and their roots ---------------------------------------------------------------------------------

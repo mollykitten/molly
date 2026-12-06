@@ -392,12 +392,12 @@ describe("built-in team", () => {
 
   e2e.live("a role with no model of its own runs on its slot default when that model is available", () =>
     Effect.gen(function* () {
-      const { h, model } = yield* spawnScout({ providers: { anthropic: { name: "Anthropic", models: { "claude-haiku-5-5": haiku } } } })
-      expect(model).toBe("anthropic/claude-haiku-5-5")
+      const { h, model } = yield* spawnScout({ providers: { openrouter: { name: "OpenRouter", models: { "deepseek/deepseek-v4-flash": haiku } } } })
+      expect(model).toBe("openrouter/deepseek/deepseek-v4-flash")
       // The Team data names the same default for a role that was not called yet.
       const state = yield* h.rpc.state({ sessionID: h.brain.id })
       expect(state.roles.find((item) => item.id === "researcher")).toMatchObject({
-        model: "anthropic/claude-haiku-5-5",
+        model: "openrouter/deepseek/deepseek-v4-flash",
         modelSource: "default",
       })
       // The brain keeps the model of its session.
@@ -408,7 +408,7 @@ describe("built-in team", () => {
   e2e.live("a model set in config wins over the slot default", () =>
     Effect.gen(function* () {
       const { model } = yield* spawnScout({
-        providers: { anthropic: { name: "Anthropic", models: { "claude-haiku-5-5": haiku } } },
+        providers: { openrouter: { name: "OpenRouter", models: { "deepseek/deepseek-v4-flash": haiku } } },
         agents: { scout: { model: "mine/tiny" } },
       })
       expect(model).toBe("mine/tiny")
@@ -519,14 +519,17 @@ describe("built-in team", () => {
   e2e.live("a follow-up that switches a child to another role gives it that role's default model", () =>
     Effect.gen(function* () {
       const providers = {
-        anthropic: { name: "Anthropic", models: { "claude-haiku-5-5": haiku, "claude-sonnet-5-5": haiku } },
+        openrouter: {
+          name: "OpenRouter",
+          models: { "deepseek/deepseek-v4-flash": haiku, "moonshotai/kimi-k3.1-pro": haiku },
+        },
       }
       const h = yield* harness({ providers })
       const child = yield* h.sessions.create({
         parentID: h.brain.id,
         title: "Look",
         agent: Agent.ID.make("scout"),
-        model: Model.Ref.make({ id: Model.ID.make("claude-haiku-5-5"), providerID: Provider.ID.make("anthropic") }),
+        model: Model.Ref.make({ id: Model.ID.make("deepseek/deepseek-v4-flash"), providerID: Provider.ID.make("openrouter") }),
       })
       yield* h.llm.serve(
         script({
@@ -550,7 +553,7 @@ describe("built-in team", () => {
           const after = yield* h.sessions.get(child.id)
           expect(after.agent).toBe(Agent.ID.make("implementer"))
           // The implementer's slot default, not the scout's model and not the brain's.
-          expect(after.model && `${after.model.providerID}/${after.model.id}`).toBe("anthropic/claude-sonnet-5-5")
+          expect(after.model && `${after.model.providerID}/${after.model.id}`).toBe("openrouter/moonshotai/kimi-k3.1-pro")
         }),
       )
     }),
@@ -619,13 +622,13 @@ describe("built-in team", () => {
   e2e.live("a default advisor model that is connected makes the advisor available", () =>
     Effect.gen(function* () {
       const h = yield* harness({
-        providers: { openrouter: { name: "OpenRouter", models: { "moonshotai/kimi-k3.1-pro": haiku } } },
+        providers: { openrouter: { name: "OpenRouter", models: { "openai/gpt-6.2-sol": haiku } } },
       })
       const state = yield* h.rpc.state({ sessionID: h.brain.id })
       expect(state.roles.find((item) => item.id === "advisor")).toMatchObject({
         available: true,
         modelSource: "default",
-        model: "openrouter/moonshotai/kimi-k3.1-pro",
+        model: "openrouter/openai/gpt-6.2-sol",
       })
     }),
   )

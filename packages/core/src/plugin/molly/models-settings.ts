@@ -75,7 +75,7 @@ export const Plugin = define({
         const b = env.caps?.[scope]
         if (b !== undefined) caps[scope] = a === undefined ? b : Math.min(a, b)
       }
-      return { global, project, user: { ...global, caps }, merged: Config.merge({ ...global, caps }, project), warnings }
+      return { global, project, user: { ...global, caps }, merged: Config.merge({ ...global, caps }, project, Config.DEFAULT_CAPS), warnings }
     }
 
     const agents = Effect.fn("MollyModels.agents")(function* () {
@@ -94,6 +94,7 @@ export const Plugin = define({
       const warnings: string[] = []
       const known = yield* agents().pipe(Effect.orElseSucceed(() => []))
       const models = yield* available()
+      const setup = TeamModels.setup(models)
       const slotFile = TeamSlots.load()
       if (slotFile.warning) warnings.push(slotFile.warning)
       const globalText = peek(globalConfig())
@@ -203,6 +204,7 @@ export const Plugin = define({
           profiles: profiles.files.user,
           projectProfiles: profiles.files.project,
         },
+        setup: { provider: setup, hint: setup === "none" ? TeamModels.CONNECT_HINT : null },
         warnings,
       }
     })

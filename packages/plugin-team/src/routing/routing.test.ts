@@ -39,6 +39,18 @@ describe("config", () => {
     expect(C.merge(global, project).caps).toEqual({ session: 2, day: 4, month: 20 })
   })
 
+  test("the built-in caps stand in for the user's where they set none, and the user's own always replace them", () => {
+    expect(C.merge({}, {}, C.DEFAULT_CAPS).caps).toEqual(C.DEFAULT_CAPS)
+    expect(C.merge({}).caps).toEqual({})
+    expect(C.merge(parsed({ caps: { session: 40 } }), {}, C.DEFAULT_CAPS).caps).toEqual({ ...C.DEFAULT_CAPS, session: 40 })
+  })
+
+  test("a project can lower a built-in cap and never raise it", () => {
+    const merged = C.merge({}, parsed({ caps: { session: 3, day: 500 } }), C.DEFAULT_CAPS)
+    expect(merged.caps.session).toBe(3)
+    expect(merged.caps.day).toBe(C.DEFAULT_CAPS.day)
+  })
+
   test("a project cannot set auto-escalation, the allow list or the warning level", () => {
     const global = parsed({ escalation: { model: "a/b" } })
     const project = parsed({ escalation: { auto: true }, allow: ["x/y"], warnAt: 0.1 })

@@ -2,12 +2,48 @@
 
 One screen for "which model does what". It is a Quiet settings page (`packages/app/src/quiet/settings/models*.ts*`) over one RPC, `molly.models` (contract `packages/schema/src/molly-models.ts`, server `packages/core/src/plugin/molly/models-settings.ts`). There is no artboard for it. The layout follows `ux-map.md` and the Safety page's own pieces: plain text and hairlines, no chips, no glow.
 
+## Defaults out of the box
+
+User's decision (2026-12-06): Molly must work sensibly on **OpenRouter models, without any Claude model**. A person connects one OpenRouter key and every slot, role, the Auto reviewer and a new session's model have an answer. Claude (the Claude Agent provider, a subscription) is an option a person connects, never the default. The lists live in `packages/plugin-team/src/models.ts` (`TeamModels.defaults`, `TeamModels.brain`); the Auto reviewer keeps a copy in `packages/plugins/molly-sandbox/src/auto-model.ts`, and `packages/core/test/plugin/molly/models-defaults.test.ts` fails if the copy drifts or a Claude model gets in.
+
+| Slot (who uses it) | Model on OpenRouter | $ per 1M tokens in / out | Context | Why |
+|---|---|---|---|---|
+| **brain**, and `standard` (implementer, verifier, code-reviewer) | `moonshotai/kimi-k3.1-pro` | 0.253 / 8.10 | 1,048,576 | Best result among the non-Claude candidates with tool calling on the Terminal-Bench-style table at tbench.ai (59.7% with Claude Code as the harness, 24 Oct 2026; GLM 5.4 44.2%, Grok 4.7 38.8%), 34 providers on OpenRouter. Cheap input, expensive output: fine for an agent that reads far more than it writes. Has a built-in profile (`kimi-k3`). |
+| `fast` (scout, researcher), and the **Auto reviewer** | `deepseek/deepseek-v4-flash` | 0.09 / 0.18 | 1,048,576 | The cheapest model that still calls tools reliably in a loop: it is the model the Terminal-Bench harness (#27) already ran. 12 providers. A neighbour in the same family (V4.1 Flash) scores 38.5% on the tbench.ai table; the exact id has no row of its own. Built-in profile `deepseek-v4-flash`. The Auto reviewer only answers short allow/deny questions, so a flash model is enough. |
+| `advisor` | `openai/gpt-6.2-sol` | 2.00 / 10.00 | 1,050,000 | The highest Artificial Analysis Intelligence Index (57) among the non-Claude models with tools, and another vendor than the brain, so the second opinion is not the brain's own. Called rarely. `gpt-6.2-astra-pro` ($8 / $40) is stronger on the tbench.ai table (62.1%) but costs four times as much for a call made a few times a session. GPT is already tuned upstream (named empty profile `gpt`). |
+
+Fallbacks, used in this order when the first model is not in the account's list (a model leaves the catalog, or the account has no access to it):
+
+| Slot | 2nd | 3rd |
+|---|---|---|
+| brain, `standard` | `z-ai/glm-5.4` (1.40 / 4.40, 1M, tbench.ai 44.2%) | `x-ai/grok-4.7` (2.00 / 6.00, 500k, 38.8%) |
+| `fast`, Auto reviewer | `z-ai/glm-5.3-flash` (0.0356 / 0.0815, 1M, 37 providers; tbench.ai 37.0%) | `minimax/minimax-m3.1-flash` (0.075 / 0.30, 1M, 11 providers) |
+| `advisor` | `x-ai/grok-4.7` | `z-ai/glm-5.4` |
+
+Every id above was read from OpenRouter's public catalog (`GET https://openrouter.ai/api/v1/models`, no key, 2026-12-06): each lists `tools` and `tool_choice` in `supported_parameters`, none has an `expiration_date`, and the prices are the catalog's `pricing.prompt` and `pricing.completion` times 1,000,000. Provider counts come from `GET /api/v1/models/<id>/endpoints`. Benchmarks are read from tbench.ai/leaderboard and artificialanalysis.ai/leaderboards/models by the research step; they were **not** reproduced here, they come from different harnesses (Claude Code, Codex, Grok Build) and are not comparable to each other, and the tbench.ai table was not confirmed to be Terminal-Bench itself. No SWE-bench Verified row exists for these models, and tool-call reliability (BFCL, tau-bench) was not checked. The choice is a reasoned starting point, not a measurement; `bench/` is how it gets replaced. No request was made to any model.
+
+Profiles (`model-profiles.md`): `kimi-k3`, `deepseek-v4-flash`, `glm-5` and the empty `gpt` already existed; `minimax-m` and `grok-4` are new, built on the shared `open-model` base (all of it a guess, marked as one). A test checks that every default has a profile other than the empty fallback.
+
+What happens in each setup:
+
+| Connected | Brain (new session) | Slots, roles, Auto reviewer |
+|---|---|---|
+| OpenRouter | the first brain default that the account lists (set by the OpenRouter provider plugin, only while no `model` is configured and nobody else set a default) | the table above |
+| OpenRouter and Claude Agent | the same, OpenRouter wins | the same |
+| Claude Agent only | what the person picks (the app sets none) | mapped, but not a default: `fast` and Auto reviewer to `claude-agent/haiku`, `standard` to `claude-agent/sonnet`, `advisor` to `claude-agent/opus` (`TeamModels.viaClaudeAgent`) |
+| Another provider only | what the person picks | roles run on the model of the session that starts them; the advisor is unavailable until a model is set |
+| Nothing | nothing to pick | the Models page shows the hint "Connect OpenRouter (or any provider) in Settings → Providers, and Molly picks its models." (`view.setup.hint`), and the advisor's refusal carries the same line |
+
+A choice of the person (`slots.json`, `agents.<role>.model`, a model named in the call, a `model` in config) always comes before a default and is never replaced by one.
+
+Default spend caps (`routing-and-spend.md`): session $10, day $30, month $150, in force wherever the person set none. A long brain session on Kimi K3.1 Pro costs a few dollars, a day of work well under $30; the cap stops the next call and offers "Raise the cap once".
+
 ## What is on it
 
 | Section | Shows | Changes | Written to |
 |---|---|---|---|
 | Roles | brain, scout, researcher, implementer, verifier, code-reviewer, advisor: the model in use, where it comes from (your config, project config, default, inherited, none), and "an agent file overrides it" when the config names one model and the role runs another | a picker per role, for "Your config" or "This project" (a segment above the table) | `agents.<role>.model` in the config the loader reads last in `Global.config` (`~/.config/molly/opencode.jsonc`) or the project root (`opencode.jsonc`, or `opencode.json` if that is the one that exists) |
-| Slots | `fast`, `standard`, `advisor`: which roles use it, the default, the choice | a picker; for `fast` and `standard` it offers `claude-agent/haiku` and `claude-agent/sonnet` first while the Claude Agent provider is connected and signed in | `$MOLLY_HOME/team/slots.json`, the user's only |
+| Slots | `fast`, `standard`, `advisor`: which roles use it, the default, the choice | a picker; for `fast` and `standard` it offers `claude-agent/haiku` and `claude-agent/sonnet` first while the Claude Agent provider is connected and signed in (the defaults themselves are OpenRouter's, see above) | `$MOLLY_HOME/team/slots.json`, the user's only |
 | Routing | the cheap model (titles, summaries, aux calls), the stronger model and its rule (judge failures, failed tool calls), switching without asking | two pickers and a switch, all in the user's file | `$MOLLY_HOME/routing/settings.json`, patched in place |
 | Spend caps | session, day and month: yours, the project's, the one in force, spent today and this month | a cell each, yours and the project's | yours in the routing file above; the project's in `<project>/.molly/routing.json` |
 | Profiles | the profile list from `molly.profiles` (name, patterns, source, what it sets, guesses marked), and the state of the project's `.molly/profiles.json` | nothing | nothing |

@@ -523,7 +523,7 @@ describe("spend caps", () => {
       const state = yield* until(
         h.state(session.id).pipe(Effect.map((item) => (item.backgroundToday > 0 ? item : undefined))),
       )
-      expect(state.caps[0]).toMatchObject({ scope: "day", spent: 0.9, level: "warn" })
+      expect(state.caps.find((cap) => cap.scope === "day")).toMatchObject({ scope: "day", spent: 0.9, level: "warn" })
       expect(state.backgroundToday).toBeCloseTo(0.9)
     }),
   )
