@@ -98,11 +98,12 @@ prices, never for the list.
 
 Claude Code lists a current model under its alias (`opus`, `sonnet`, `haiku`, `fable`) and says which version the alias
 stands for in `resolvedModel` (`claude-opus-5-5`). Molly keeps the aliases as the rows, first, and adds each `resolvedModel`
-as a model of its own, so `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5` and `claude-fable-5-2` exist as IDs a
-config, a preset or a role can name. These rows are marked deprecated, which keeps them out of the pickers and still runs
-chats on them. When Claude Code moves an alias to the next version, the new `resolvedModel` appears the same way and the old
-ID stays, so no change is needed here. With no `claude` installed or signed in the list is empty, as before: a built-in list
-would offer models nobody can run.
+after them as a model of its own, named "Opus 5.5 (claude-opus-5-5)", so `claude-opus-5-5`, `claude-sonnet-5-5`,
+`claude-haiku-5-5` and `claude-fable-5-2` are IDs a config, a preset or a role can name, and the pickers show them. They are
+rebuilt from what Claude reports on every check. When Claude Code moves an alias to the next version, the new
+`resolvedModel` appears the same way and the row of the old one stays but is marked deprecated (out of the pickers, still
+runnable), like any ID Claude stops listing. No change is needed here. With no `claude` installed or signed in the list is
+empty, as before: a built-in list would offer models nobody can run.
 
 ## The environment Claude Agent runs in
 

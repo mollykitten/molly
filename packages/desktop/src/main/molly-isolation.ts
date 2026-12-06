@@ -13,6 +13,7 @@ export function applyMollyServiceEnv() {
   // Packaged or not: a Molly started from inside a Claude Code or Claude Desktop session must not pass that session on to
   // its service (and through it to Claude Agent). `ANTHROPIC_*` stays: the server decides what to do with it and warns.
   dropHostSession(process.env)
+
   if (!app.isPackaged) return
   Object.assign(process.env, mollyServiceEnv())
 

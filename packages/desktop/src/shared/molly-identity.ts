@@ -71,6 +71,7 @@ export function mollyServiceEnv() {
 // routing, which the server keeps out of Claude Agent unless the user turns on `useEnvironment`, and warns about. The same
 // rule as `hostEnv` in packages/core/src/plugin/provider/claude-agent/claude/query-options.ts; docs/molly/claude-agent.md.
 const HOST_SESSION_PREFIXES = ["CLAUDE_CODE_", "CLAUDE_AGENT_SDK_", "CLAUDE_PREVIEW_"]
+
 const HOST_SESSION_NAMES = ["CLAUDECODE", "CLAUDE_PID", "CLAUDE_EFFORT"]
 
 /** Whether `name` belongs to another Claude Code or Claude Desktop session. */

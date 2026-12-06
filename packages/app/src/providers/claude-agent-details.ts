@@ -49,7 +49,9 @@ export function claudeAgentOneAccount(details: ClaudeAgentDetails) {
  */
 export function claudeAgentEnvWarning(details: ClaudeAgentDetails) {
   if (details.envNames.length === 0) return undefined
+
   const names = details.envNames.join(" / ")
+
   return details.envUsed
     ? ({ key: "dialog.provider.claudeAgent.envUsed", names } as const)
     : ({ key: "dialog.provider.claudeAgent.envIgnored", names } as const)

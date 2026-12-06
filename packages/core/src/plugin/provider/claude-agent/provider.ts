@@ -147,19 +147,20 @@ function fromClaude(models: readonly ClaudeProbe.Model[], saved: readonly Catalo
   }
   // molly: Claude Code lists a current model under its alias only (`sonnet`), and names the version it stands for in
   // `resolvedModel` (`claude-sonnet-5-5`). That version is a model of its own to anything that holds its ID (a Claude
-  // Desktop preset, a config, an API user), and a chat can run it. It is added from what Claude reports, so the next
-  // version needs no change here. It is kept out of the pickers like any ID Claude does not list: the alias is the row.
+  // Desktop preset, a config, an API user), and a chat can run it, so it is listed after the aliases, named by its ID.
+  // It comes from what Claude reports on every check, so the next version needs no change here, and the row of the version
+  // an alias has moved on from stays but is marked deprecated, like any ID Claude stops listing.
   for (const model of listed) {
     const id = model.resolvedModel
-    if (!id || result.has(id) || saved.some((item) => item.id === id)) continue
+    if (!id || result.has(id)) continue
     const alias = result.get(model.value)
+    const contextWindow = alias?.contextWindow ?? saved.find((item) => item.id === id)?.contextWindow
     result.set(id, {
       id,
-      name: alias?.name ?? model.displayName,
+      name: `${alias?.name ?? model.displayName} (${id})`,
       efforts: alias?.efforts ?? model.supportedEffortLevels ?? [],
-      ...(alias?.contextWindow === undefined ? {} : { contextWindow: alias.contextWindow }),
+      ...(contextWindow === undefined ? {} : { contextWindow }),
       resolvedModel: id,
-      hidden: true,
     })
   }
   for (const model of saved) {

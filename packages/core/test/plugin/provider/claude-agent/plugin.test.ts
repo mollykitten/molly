@@ -171,21 +171,51 @@ describe("ClaudeAgentPlugin models", () => {
     }),
   )
 
-  it.live("lists the version an alias stands for as a model of its own, from what Claude reports", () =>
+  it.live("lists the version an alias stands for as a model of its own, after the aliases, from what Claude reports", () =>
     Effect.gen(function* () {
       const claude = FakeClaude.make([FakeClaude.expectStartup()])
       yield* addPlugin(FakeIO.make({ claude }))
       yield* connect
       const models = yield* eventually(claudeModels, (models) => models.some((model) => model.id === "sonnet"))
-      const saved = (yield* (yield* storage).get("models")) as { models: ReadonlyArray<{ id: string; resolvedModel?: string; hidden?: boolean }> }
+      const saved = (yield* (yield* storage).get("models")) as {
+        models: ReadonlyArray<{ id: string; name: string; resolvedModel?: string; hidden?: boolean }>
+      }
       const aliases = saved.models.filter((model) => model.resolvedModel !== undefined && model.resolvedModel !== model.id && !model.hidden)
       expect(aliases.length).toBeGreaterThan(0)
+      const ids = models.map((model) => String(model.id))
       for (const alias of aliases) {
-        // An explicit ID is a model that runs and imports, and the alias stays the row in the pickers.
-        expect(find(models, String(alias.resolvedModel)).status).toBe("deprecated")
+        const explicit = find(models, String(alias.resolvedModel))
+        expect(explicit.status).toBe("active")
+        expect(explicit.name).toBe(`${alias.name} (${alias.resolvedModel})`)
         expect(find(models, alias.id).status).toBe("active")
+        expect(ids.indexOf(alias.id)).toBeLessThan(ids.indexOf(String(alias.resolvedModel)))
       }
-      expect(models.findIndex((model) => model.id === "sonnet")).toBeLessThan(models.findIndex((model) => model.status === "deprecated"))
+      // The import and the roles ask the catalog, which lists them (Model.available is what the plugin host's `model.list` answers).
+      const available = (yield* (yield* Model.Service).available()).map((model) => String(model.id))
+      for (const alias of aliases) expect(available).toContain(String(alias.resolvedModel))
+      claude.check()
+    }),
+  )
+
+  it.live("a second check refreshes the explicit rows, and retires the one an alias has moved on from", () =>
+    Effect.gen(function* () {
+      const store = yield* storage
+      yield* store.set("models", {
+        models: [
+          { id: "sonnet", name: "Sonnet 5.4", efforts: [], resolvedModel: "claude-sonnet-5-4" },
+          { id: "claude-sonnet-5-4", name: "Sonnet 5.4 (claude-sonnet-5-4)", efforts: [], resolvedModel: "claude-sonnet-5-4" },
+          { id: "claude-sonnet-5-5", name: "stale name", efforts: [], contextWindow: 123_456, resolvedModel: "claude-sonnet-5-5" },
+        ],
+      })
+      const claude = FakeClaude.make([FakeClaude.expectStartup()])
+      yield* addPlugin(FakeIO.make({ claude }))
+      yield* connect
+      const models = yield* eventually(claudeModels, (models) => models.some((model) => model.id === "haiku"))
+      const sonnet = find(models, "sonnet")
+      const current = find(models, "claude-sonnet-5-5")
+      expect(current.status).toBe("active")
+      expect(current.name).toBe(`${sonnet.name} (claude-sonnet-5-5)`)
+      expect(find(models, "claude-sonnet-5-4").status).toBe("deprecated")
       claude.check()
     }),
   )
