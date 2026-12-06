@@ -252,23 +252,28 @@ export function createDeveloperSandboxData() {
 }
 
 /** "today 10:14", "yesterday", or the date, in the reader's language. */
-function started(ms: number, t: ReturnType<typeof useLanguage>["t"]) {
+function started(ms: number, language: ReturnType<typeof useLanguage>) {
+  const t = language.t
   const date = new Date(ms)
   const midnight = new Date()
 
   midnight.setHours(0, 0, 0, 0)
   const days = Math.round((midnight.getTime() - new Date(date).setHours(0, 0, 0, 0)) / 86_400_000)
 
-  if (days <= 0) return t("quiet.bench.today", { time: clock.format(date) })
+  if (days <= 0)
+    return t("quiet.bench.today", {
+      time: new Intl.DateTimeFormat(language.intl(), { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(date),
+    })
 
   if (days === 1) return t("quiet.bench.yesterday")
 
-  return date.toLocaleDateString(undefined, { month: "short", day: "numeric" })
+  return date.toLocaleDateString(language.intl(), { month: "short", day: "numeric" })
 }
 
 /** The runs under `$MOLLY_HOME/bench/runs` and the comparison of the two picked. */
 export function createBenchData() {
-  const t = useLanguage().t
+  const language = useLanguage()
+  const t = language.t
   const { rpc } = useSettingsRpc()
   const [a, setA] = createSignal<string>()
   const [b, setB] = createSignal<string>()
@@ -307,7 +312,7 @@ export function createBenchData() {
       total: run.total,
       costUsd: run.costUsd,
       durationSec: run.durationSec,
-      started: started(run.startedAt, t),
+      started: started(run.startedAt, language),
     }))
 
   const props: BenchProps = {
