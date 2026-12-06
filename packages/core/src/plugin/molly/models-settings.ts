@@ -272,7 +272,7 @@ export const Plugin = define({
         setCap: ({ layer, scope, amount }, call) =>
           attempt(call, () => {
             const value = amount === null ? null : ModelsConfig.requireAmount(amount)
-            if (layer === "project" && value !== null) ModelsConfig.requireProjectCap(value, layers().user.caps?.[scope])
+            if (layer === "project" && value !== null) ModelsConfig.requireProjectCap(value, layers().user.caps?.[scope] ?? Config.DEFAULT_CAPS[scope])
             edit(layer === "global" ? routingFile() : projectRoutingFile(), (text, label) => ModelsConfig.editCap(text, scope, value, label))
           }).pipe(
             ModelsConfig.withLocks(layer === "global" ? [routingFile()] : [routingFile(), projectRoutingFile()]),

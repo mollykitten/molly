@@ -126,4 +126,18 @@ describe("what a fresh install gets", () => {
     expect(TeamModels.idOf("openrouter", "openrouter/z-ai/glm-5.4")).toBe("z-ai/glm-5.4")
     expect(TeamModels.idOf("openrouter", "openai/gpt")).toBeUndefined()
   })
+
+  test("the advisor's built-in defaults skip the model of the session that asks, the user's own choice does not", () => {
+    const withGpt = new Set(TeamModels.defaults.advisor)
+    const brain = TeamModels.defaults.advisor[0]!
+    expect(TeamModels.pick("advisor", withGpt, undefined, brain)).toBe(TeamModels.defaults.advisor[1])
+    expect(TeamModels.pick("advisor", withGpt, brain, brain)).toBe(brain)
+    // A Claude-only person whose brain is Opus has no second opinion to ask.
+    const claude = new Set(["claude-agent/opus", "claude-agent/sonnet"])
+    expect(TeamModels.unavailable({ slot: "advisor", explicit: false, configured: false, available: claude })).toBe(false)
+    expect(TeamModels.unavailable({ slot: "advisor", explicit: false, configured: false, available: claude, exclude: "claude-agent/opus" })).toBe(true)
+    expect(TeamModels.spawnModel({ slot: "advisor", explicit: false, configured: false, available: withGpt, exclude: brain })).toBe(
+      TeamModels.defaults.advisor[1],
+    )
+  })
 })

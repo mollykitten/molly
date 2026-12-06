@@ -97,7 +97,7 @@ export const OpenRouterPlugin = define({
       const id = TeamModels.brain
         .flatMap((ref) => TeamModels.idOf(TeamModels.OPENROUTER, ref) ?? [])
         .map((id) => Model.ID.make(id))
-        .find((id) => models.get(Provider.ID.openrouter, id) !== undefined)
+        .find((id) => models.get(Provider.ID.openrouter, id)?.enabled === true)
       if (id !== undefined) models.default.set(Provider.ID.openrouter, id)
     })
   }),

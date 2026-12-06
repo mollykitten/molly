@@ -244,6 +244,16 @@ describe("molly.models over the real plugin host", () => {
     }),
   )
 
+  e2e.live("with no cap of the user's, a project cannot raise the built-in one either", () =>
+    Effect.gen(function* () {
+      const h = yield* harness()
+      const over = yield* Effect.flip(h.rpc.setCap({ layer: "project", scope: "day", amount: 100 }))
+      expect(over).toMatchObject({ type: "invalid", data: { reason: expect.stringContaining("can only lower a cap") } })
+      const lowered = yield* h.rpc.setCap({ layer: "project", scope: "day", amount: 12 })
+      expect(lowered.caps.find((cap) => cap.scope === "day")).toMatchObject({ global: null, project: 12, effective: 12 })
+    }),
+  )
+
   e2e.live("a project can lower a cap and never raise one; raising the user's own cap later leaves the project's file as it was", () =>
     Effect.gen(function* () {
       const h = yield* harness()

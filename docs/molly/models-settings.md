@@ -34,6 +34,8 @@ What happens in each setup:
 | Another provider only | what the person picks | roles run on the model of the session that starts them; the advisor is unavailable until a model is set |
 | Nothing | nothing to pick | the Models page shows the hint "Connect OpenRouter (or any provider) in Settings → Providers, and Molly picks its models." (`view.setup.hint`), and the advisor's refusal carries the same line |
 
+The advisor's built-in defaults skip the model of the session that calls it (a person on `openai/gpt-6.2-sol` gets the next default; a Claude-only person on Opus gets "unavailable"), because a second opinion from the same model is none. A model the person chose for the advisor is used as it is.
+
 A choice of the person (`slots.json`, `agents.<role>.model`, a model named in the call, a `model` in config) always comes before a default and is never replaced by one.
 
 Default spend caps (`routing-and-spend.md`): session $10, day $30, month $150, in force wherever the person set none. A long brain session on Kimi K3.1 Pro costs a few dollars, a day of work well under $30; the cap stops the next call and offers "Raise the cap once".
