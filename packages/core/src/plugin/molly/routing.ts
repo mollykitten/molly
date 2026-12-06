@@ -78,7 +78,7 @@ export const Plugin = define({
         const b = env.caps?.[scopeName]
         if (b !== undefined) caps[scopeName] = a === undefined ? b : Math.min(a, b)
       }
-      return { config: Config.merge({ ...global, caps }, project, Config.DEFAULT_CAPS), warnings }
+      return { config: Config.merge({ ...global, caps }, project), warnings }
     })
 
     // ---- sessions and their roots ---------------------------------------------------------------------------------
@@ -279,6 +279,26 @@ export const Plugin = define({
       )
     })
 
+    const SOFT_NOTICE_KEY = "spend-warnings-explained"
+    const warnSoft = Effect.fn("RoutingPlugin.warnSoft")(function* (
+      sessionID: Session.ID,
+      root: string | undefined,
+      warnAbove: Config.Caps,
+    ) {
+      for (const item of Spend.notices(warnAbove, yield* windowsFor(root))) {
+        const key = `soft:${item.scope}:${windowKey(item.scope, root)}`
+        if (warned.has(key)) continue
+        warned.add(key)
+        // The first one ever says what this is and where to change it; the later ones are one line.
+        const explained = (yield* ctx.storage.get(SOFT_NOTICE_KEY)) === true
+        if (!explained) yield* ctx.storage.set(SOFT_NOTICE_KEY, true)
+        const line = explained
+          ? `Spend warning: ${Spend.noticeText(item)} (warning at ${Spend.money(item.amount)}).`
+          : `Spend warnings are on by default: ${Spend.noticeText(item)} (warning at ${Spend.money(item.amount)}). Nothing stops; set your own warnings or hard caps in Settings → Models.`
+        yield* record(sessionID, { kind: "cap", model: null, outcome: "offered", text: line }, { transcript: "later" })
+      }
+    })
+
     yield* gate.guard((request) =>
       Effect.gen(function* () {
         const session =
@@ -291,8 +311,11 @@ export const Plugin = define({
             warned.add(warning)
             yield* Effect.logWarning("molly routing: ignoring a settings file", { warning })
           }
-        if (Object.keys(config.caps).length === 0) return
         const root = request.sessionID === undefined ? undefined : yield* rootOf(request.sessionID)
+        // Built-in spend warnings (scopes without a cap): a row in the transcript once per window, never a stop.
+        if (request.sessionID !== undefined && Object.keys(config.warnAbove).length > 0)
+          yield* warnSoft(request.sessionID, root, config.warnAbove).pipe(safely("could not write a spend warning"))
+        if (Object.keys(config.caps).length === 0) return
         const check = Effect.gen(function* () {
           return Spend.stoppedBy(Spend.evaluate(config.caps, yield* windowsFor(root), config.warnAt))
         })
@@ -316,7 +339,9 @@ export const Plugin = define({
           }
           return
         }
-        const key = `${stopped.scope}:${windowKey(stopped.scope, root)}`
+        // One log line and one note per window and per root session (a call that belongs to no session has its own key,
+        // so it cannot use up the note of a session's).
+        const key = `bg:${stopped.scope}:${windowKey(stopped.scope, root)}:${root ?? "none"}`
         if (!warned.has(key)) {
           warned.add(key)
           yield* Effect.logWarning("molly routing: background model calls stopped at the spend cap", {
@@ -332,9 +357,9 @@ export const Plugin = define({
                 kind: "cap",
                 model: null,
                 outcome: "stopped",
-                text: `Background work stopped at the ${stopped.scope} cap: ${Spend.headerText(stopped)}`,
+                text: `Background work stopped at the ${stopped.scope} cap: ${Spend.headerText(stopped)}. Raise the cap in Settings → Models, or continue in the next window.`,
               },
-              { transcript: false },
+              { transcript: "later" },
             )
         }
         return yield* new ModelGate.RefusedError({
@@ -524,7 +549,10 @@ export const Plugin = define({
       const session = yield* ctx.session.get({ sessionID: id })
       const root = yield* rootOf(id)
       const { config, warnings } = yield* settings(session.location.directory)
-      const evaluation = Spend.evaluate(config.caps, yield* windowsFor(root), config.warnAt)
+      const windows = yield* windowsFor(root)
+      const evaluation = Spend.evaluate(config.caps, windows, config.warnAt)
+      // A built-in warning amount that was passed shows in the header as an amber line when no cap says anything louder.
+      const soft = evaluation.level === "ok" ? (Spend.notices(config.warnAbove, windows)[0] ?? null) : null
       const streak = streakOf(id)
       const rules = Config.KINDS.map((kind) => {
         const model = Rules.target(config, kind)
@@ -541,6 +569,7 @@ export const Plugin = define({
       })
       const configured =
         Object.keys(config.caps).length > 0 ||
+        soft !== null ||
         rules.some((rule) => rule.state !== "unset") ||
         config.escalation.model !== undefined
       return {
@@ -556,10 +585,12 @@ export const Plugin = define({
           state: offers.get(id) ?? ("idle" as const),
         },
         caps: evaluation.scopes.map((item) => ({ ...item })),
-        level: evaluation.level,
-        header: evaluation.shown
-          ? { scope: evaluation.shown.scope, text: Spend.headerText(evaluation.shown), level: evaluation.shown.level }
-          : null,
+        level: soft ? ("warn" as const) : evaluation.level,
+        header: soft
+          ? { scope: soft.scope, text: Spend.noticeText(soft), level: "warn" as const }
+          : evaluation.shown
+            ? { scope: evaluation.shown.scope, text: Spend.headerText(evaluation.shown), level: evaluation.shown.level }
+            : null,
         backgroundToday: ledger.totals.backgroundDay(Date.now()),
         decisions: [...(yield* decisionsOf(root))],
         warnings,

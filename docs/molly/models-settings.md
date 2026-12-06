@@ -38,7 +38,17 @@ The advisor's built-in defaults skip the model of the session that calls it (a p
 
 A choice of the person (`slots.json`, `agents.<role>.model`, a model named in the call, a `model` in config) always comes before a default and is never replaced by one.
 
-Default spend caps (`routing-and-spend.md`): session $10, day $30, month $150, in force wherever the person set none. A long brain session on Kimi K3.1 Pro costs a few dollars, a day of work well under $30; the cap stops the next call and offers "Raise the cap once".
+Default spend limits (`routing-and-spend.md`): **warnings only**, $5 in a session and $20 in a day, nothing stops. A hard cap is the person's own option (Spend caps below). A long brain session on Kimi K3.1 Pro costs a few dollars, a day of work well under $20. Someone who already set caps keeps them untouched.
+
+### What the Auto reviewer sees, and where it goes
+
+In Auto mode a model answers the permission questions a person would have been asked (`packages/plugins/molly-sandbox/src/reviewer.ts`). It is shown: the action itself (the shell command as written, or the tool and path, a fetch's URL and header names), the working directory, the rule that asked, the person's own latest typed messages (up to 6, 1,200 characters each; for a subagent, the root session's, plus the brief an agent gave it, marked untrusted), and a tail of the last 8 actions as short lines like `shell: git status`. It is **never** shown tool output, file contents or the agent's replies. A command may still contain what its author wrote into it (a token pasted into a `curl`), and that goes along. Any failure, timeout or unclear answer is an `ask` to the person, never an approval.
+
+That text goes to OpenRouter and on to whichever provider serves the model. For these helper calls (the Auto reviewer, the shell classifier and the judge: every stateless `generate.text` on OpenRouter, `packages/core/src/plugin/molly/privacy.ts`) Molly sends the request with `provider: { data_collection: "deny" }`, which OpenRouter reads as "only endpoints that do not train on this data" (OpenRouter docs, Provider Routing). `allow_fallbacks` stays on, and OpenRouter picks a fallback only among endpoints that meet the same condition, so a fallback never carries the request to a provider that collects. Two limits are real: `deny` is about *training*, an endpoint may still *retain* prompts (`zdr: true` would exclude those, and is not set: it narrows the choice much further), and if no endpoint of the model qualifies OpenRouter answers 404, which for the reviewer means a question to the person until the model is changed. The public endpoints list does not expose each endpoint's data policy, so which of the default models keep an eligible endpoint was **not** checked; each has several third-party hosts, which is the reason for expecting yes.
+
+`MOLLY_OPENROUTER_DATA_COLLECTION=allow` (also `off`, `0`, `false`, `no`) turns it off. The brain's own conversation is not covered: it carries file contents and the person's own request, and forcing `deny` on it could leave a model with no endpoint, so it follows the OpenRouter account's privacy setting (openrouter.ai, Settings → Privacy).
+
+Replacement candidate at the next review: `deepseek/deepseek-v4.1-flash` for `fast` and the Auto reviewer, once the catalog lists it with tool calling and a price at or below V4 Flash's, and a benchmark row of its own exists (today only the neighbour's, 38.5%, is known).
 
 ## What is on it
 

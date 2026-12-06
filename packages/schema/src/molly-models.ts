@@ -83,6 +83,11 @@ export const Cap = Schema.Struct({
   effective: Schema.NullOr(Schema.Number),
   /** Spent in this window, null for `session` (a session is counted while it runs, not here). */
   spent: Schema.NullOr(Schema.Number),
+  /**
+   * The built-in warning amount in dollars while `effective` is null: a notice at that spend, never a stop. Null when there is
+   * a cap or no default for the scope (the month).
+   */
+  warnAbove: Schema.optionalKey(Schema.NullOr(Schema.Number)),
 }).annotate({ identifier: "MollyModels.Cap" })
 export type Cap = typeof Cap.Type
 

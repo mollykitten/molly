@@ -47,8 +47,7 @@ export function requireAmount(value: number): number {
 
 /**
  * The most a project may set for a cap: the user's own (their file, lowered by `MOLLY_CAP_*`). A project can only lower
- * a cap, so an amount above this is refused. Where the user set none, the caller passes the built-in cap, which a project can lower
- * and not raise either.
+ * a cap, so an amount above this is refused; with no user cap any amount is a new cap.
  */
 export function requireProjectCap(amount: number, userCap: number | undefined): number {
   if (userCap !== undefined && amount > userCap)

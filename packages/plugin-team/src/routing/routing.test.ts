@@ -11,6 +11,22 @@ import { RoutingSpend as S } from "./spend.js"
 const ref = (text: string) => C.parseRef(text)!
 const parsed = (json: unknown) => C.parse(JSON.stringify(json)).value
 
+describe("built-in spend warnings", () => {
+  const windows = (spent: Partial<Record<"session" | "day" | "month", number>>) => ({ spent: { session: 0, day: 0, month: 0, ...spent } })
+
+  test("warn from the amount, never stop: a warning is not a cap", () => {
+    expect(S.notices(C.DEFAULT_WARN_ABOVE, windows({ session: 4.99, day: 19 }))).toEqual([])
+    const crossed = S.notices(C.DEFAULT_WARN_ABOVE, windows({ session: 5, day: 25, month: 999 }))
+    expect(crossed.map((item) => item.scope)).toEqual(["session", "day"])
+    expect(S.noticeText(crossed[0]!)).toBe("$5.00 spent this session")
+    expect(S.noticeText(crossed[1]!)).toBe("$25 spent today")
+    // Nothing is capped, so nothing stops, whatever was spent.
+    const evaluation = S.evaluate(C.merge({}).caps, { ...windows({ session: 500, day: 500 }), raised: { session: 0, day: 0, month: 0 } }, C.DEFAULT_WARN_AT)
+    expect(S.stoppedBy(evaluation)).toBeUndefined()
+    expect(evaluation.level).toBe("ok")
+  })
+})
+
 describe("config", () => {
   test("reads models, caps and escalation, and names what it could not read", () => {
     const result = C.parse(
@@ -39,16 +55,14 @@ describe("config", () => {
     expect(C.merge(global, project).caps).toEqual({ session: 2, day: 4, month: 20 })
   })
 
-  test("the built-in caps stand in for the user's where they set none, and the user's own always replace them", () => {
-    expect(C.merge({}, {}, C.DEFAULT_CAPS).caps).toEqual(C.DEFAULT_CAPS)
+  test("a scope with no cap gets the built-in warning amount, and a scope with a cap does not", () => {
+    expect(C.merge({}).warnAbove).toEqual(C.DEFAULT_WARN_ABOVE)
     expect(C.merge({}).caps).toEqual({})
-    expect(C.merge(parsed({ caps: { session: 40 } }), {}, C.DEFAULT_CAPS).caps).toEqual({ ...C.DEFAULT_CAPS, session: 40 })
-  })
-
-  test("a project can lower a built-in cap and never raise it", () => {
-    const merged = C.merge({}, parsed({ caps: { session: 3, day: 500 } }), C.DEFAULT_CAPS)
-    expect(merged.caps.session).toBe(3)
-    expect(merged.caps.day).toBe(C.DEFAULT_CAPS.day)
+    const merged = C.merge(parsed({ caps: { session: 40 } }))
+    expect(merged.caps).toEqual({ session: 40 })
+    expect(merged.warnAbove).toEqual({ day: C.DEFAULT_WARN_ABOVE.day })
+    // A project cap counts as a cap too.
+    expect(C.merge({}, parsed({ caps: { day: 3 } })).warnAbove).toEqual({ session: C.DEFAULT_WARN_ABOVE.session })
   })
 
   test("a project cannot set auto-escalation, the allow list or the warning level", () => {

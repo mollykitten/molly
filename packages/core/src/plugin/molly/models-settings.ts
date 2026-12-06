@@ -75,7 +75,7 @@ export const Plugin = define({
         const b = env.caps?.[scope]
         if (b !== undefined) caps[scope] = a === undefined ? b : Math.min(a, b)
       }
-      return { global, project, user: { ...global, caps }, merged: Config.merge({ ...global, caps }, project, Config.DEFAULT_CAPS), warnings }
+      return { global, project, user: { ...global, caps }, merged: Config.merge({ ...global, caps }, project), warnings }
     }
 
     const agents = Effect.fn("MollyModels.agents")(function* () {
@@ -168,6 +168,7 @@ export const Plugin = define({
             global: routing.user.caps?.[scope] ?? null,
             project: routing.project.caps?.[scope] ?? null,
             effective: routing.merged.caps[scope] ?? null,
+            warnAbove: routing.merged.warnAbove[scope] ?? null,
             spent: spent(scope),
           }),
         ),
@@ -272,7 +273,7 @@ export const Plugin = define({
         setCap: ({ layer, scope, amount }, call) =>
           attempt(call, () => {
             const value = amount === null ? null : ModelsConfig.requireAmount(amount)
-            if (layer === "project" && value !== null) ModelsConfig.requireProjectCap(value, layers().user.caps?.[scope] ?? Config.DEFAULT_CAPS[scope])
+            if (layer === "project" && value !== null) ModelsConfig.requireProjectCap(value, layers().user.caps?.[scope])
             edit(layer === "global" ? routingFile() : projectRoutingFile(), (text, label) => ModelsConfig.editCap(text, scope, value, label))
           }).pipe(
             ModelsConfig.withLocks(layer === "global" ? [routingFile()] : [routingFile(), projectRoutingFile()]),

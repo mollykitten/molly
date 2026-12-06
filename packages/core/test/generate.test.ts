@@ -100,6 +100,45 @@ it.effect("loads dynamic AI SDK models", () =>
   }),
 )
 
+// molly: helper calls (the Auto reviewer, the classifier, the judge) ask OpenRouter for endpoints that do not train on them.
+const routed = Info.make({
+  ...Info.default(Provider.ID.make("openrouter"), ID.make("deepseek/deepseek-v4-flash")),
+  package: Provider.aisdk("@ai-sdk/perplexity"),
+})
+const routedRef = Ref.make({ providerID: routed.providerID, id: routed.id })
+const routedModels = Layer.mock(Model.Service, { get: () => Effect.succeed(routed) })
+const routedResolver = ModelResolver.layer.pipe(
+  Layer.provide(Layer.mergeAll(providers, routedModels, integrations, npm, aisdk)),
+)
+const routedIt = testEffect(
+  Generate.layer.pipe(
+    Layer.provideMerge(Layer.mergeAll(routedResolver, TestLLM.testLayer(), Layer.mergeAll(routedModels, RequestExecutor.fetchLayer))),
+  ),
+)
+
+routedIt.effect("an OpenRouter helper call asks for providers that do not collect data", () =>
+  Effect.gen(function* () {
+    const generate = yield* Generate.Service
+    const llm = yield* TestLLM.Test
+    yield* llm.push(TestLLM.text("ALLOW", "ok"))
+    expect(yield* generate.text({ prompt: "Review this command", model: routedRef })).toBe("ALLOW")
+    const requests = yield* llm.requests()
+    expect(requests).toHaveLength(1)
+    expect((requests[0] as { providerOptions?: unknown }).providerOptions).toEqual({ provider: { data_collection: "deny" } })
+  }),
+)
+
+retryIt.effect("another provider's helper call carries no OpenRouter routing", () =>
+  Effect.gen(function* () {
+    const generate = yield* Generate.Service
+    const llm = yield* TestLLM.Test
+    yield* llm.push(TestLLM.text("ALLOW", "ok"))
+    yield* generate.text({ prompt: "Review this command", model: reference })
+    const requests = yield* llm.requests()
+    expect((requests[0] as { providerOptions?: unknown }).providerOptions).toBeUndefined()
+  }),
+)
+
 retryIt.effect("retries a stateless call the provider never received", () =>
   Effect.gen(function* () {
     const generate = yield* Generate.Service

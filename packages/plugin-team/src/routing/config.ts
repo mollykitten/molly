@@ -15,13 +15,12 @@ export const SCOPES = ["session", "day", "month"] as const
 export type Scope = (typeof SCOPES)[number]
 
 /**
- * What a scope is capped at while neither the user (file or environment) nor the project set one, in dollars. Sized for the
- * defaults of `TeamModels` on OpenRouter: a long brain session on Kimi K3.1 Pro (about $0.25 in and $8 out per million
- * tokens, mostly cached input) costs a few dollars, a day of work on one project well under $30, and the advisor is
- * called a handful of times. Hitting one stops the next call and offers "Raise the cap once"; any value of your own, in
- * `~/.molly/routing/settings.json` or `MOLLY_CAP_*`, replaces it for that scope. See `docs/molly/routing-and-spend.md`.
+ * Spend warnings on by default, in dollars: a scope with no cap of the user's gets a notice (the header turns amber, once a
+ * window a row in the transcript) when its spend passes these. They never stop a call; a hard cap is the user's own option
+ * (`caps`, `MOLLY_CAP_*`). Sized for the OpenRouter defaults of `TeamModels`: a long session on Kimi K3.1 Pro costs a few
+ * dollars, so $5 is "this one is getting long" and $20 in a day is "more than a usual day". There is no default for the month.
  */
-export const DEFAULT_CAPS: Caps = { session: 10, day: 30, month: 150 }
+export const DEFAULT_WARN_ABOVE: Caps = { session: 5, day: 20 }
 
 export const DEFAULT_WARN_AT = 0.8
 export const DEFAULT_JUDGE_FAILURES = 2
@@ -64,6 +63,8 @@ export interface Config {
     readonly auto: boolean
   }
   readonly caps: Caps
+  /** Where a scope with no cap warns instead, never stopping anything: `DEFAULT_WARN_ABOVE` for the scopes without a cap. */
+  readonly warnAbove: Caps
   /** Fraction of a cap at which the header warns. */
   readonly warnAt: number
   /** Models a project file may name. Only the global file sets this. */
@@ -75,6 +76,7 @@ export const DEFAULTS: Config = {
   off: [],
   escalation: { judgeFailures: DEFAULT_JUDGE_FAILURES, toolFailures: DEFAULT_TOOL_FAILURES, auto: false },
   caps: {},
+  warnAbove: DEFAULT_WARN_ABOVE,
   warnAt: DEFAULT_WARN_AT,
   allow: [],
 }
@@ -193,11 +195,8 @@ const sameRef = (a: Ref, b: Ref) => a.providerID === b.providerID && a.id === b.
  * - it can pick a model only when the global file lists that model in `allow` or already uses it, so a repository
  *   cannot redirect the user's conversation to a model of its own choosing;
  * - it can never set `auto`, `allow` or `warnAt`.
- *
- * `fallbackCaps` (the app passes `DEFAULT_CAPS`) stands in for the user's cap in a scope where they set none (file or
- * environment), so a project may lower it and still never raise it.
  */
-export function merge(global: Layer, project: Layer = {}, fallbackCaps: Caps = {}): Config {
+export function merge(global: Layer, project: Layer = {}): Config {
   const known = [
     ...(global.allow ?? []),
     ...(global.cheap ? [global.cheap] : []),
@@ -214,12 +213,14 @@ export function merge(global: Layer, project: Layer = {}, fallbackCaps: Caps = {
   const model = permitted(project.escalation?.model) ?? global.escalation?.model
   const caps: { session?: number; day?: number; month?: number } = {}
   for (const scope of SCOPES) {
-    // Where the user set no cap, the fallback stands in for it, so a project can lower it and never raise it.
-    const a = global.caps?.[scope] ?? fallbackCaps[scope]
+    const a = global.caps?.[scope]
     const b = project.caps?.[scope]
-    const capped = b === undefined ? a : a === undefined ? b : Math.min(a, b)
-    if (capped !== undefined) caps[scope] = capped
+    const value = a === undefined ? b : b === undefined ? a : Math.min(a, b)
+    if (value !== undefined) caps[scope] = value
   }
+  // A scope with a cap warns at the cap (`warnAt`); only a scope without one gets the default warning amount.
+  const warnAbove: { session?: number; day?: number; month?: number } = {}
+  for (const scope of SCOPES) if (caps[scope] === undefined && DEFAULT_WARN_ABOVE[scope] !== undefined) warnAbove[scope] = DEFAULT_WARN_ABOVE[scope]
   const judgeFailures = Math.max(
     global.escalation?.judgeFailures ?? DEFAULT_JUDGE_FAILURES,
     project.escalation?.judgeFailures ?? 0,
@@ -234,6 +235,7 @@ export function merge(global: Layer, project: Layer = {}, fallbackCaps: Caps = {
     off: [...new Set([...(global.off ?? []), ...(project.off ?? [])])],
     escalation: { ...(model ? { model } : {}), judgeFailures, toolFailures, auto: global.escalation?.auto ?? false },
     caps,
+    warnAbove,
     warnAt: global.warnAt ?? DEFAULT_WARN_AT,
     allow: global.allow ?? [],
   }

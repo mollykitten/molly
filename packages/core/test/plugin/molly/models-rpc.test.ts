@@ -111,10 +111,10 @@ describe("molly.models over the real plugin host", () => {
       expect(view.roles.find((role) => role.id === "advisor")).toMatchObject({ source: "none", available: false, model: null })
       expect(view.slots.map((slot) => slot.slot)).toEqual(["fast", "standard", "advisor", "autoReviewer"])
       expect(view.caps).toEqual([
-        // The built-in caps stand in where nobody set one; the project's lower day cap wins over the built-in $30.
-        { scope: "session", global: null, project: null, effective: 10, spent: null },
-        { scope: "day", global: null, project: 8, effective: 8, spent: 0 },
-        { scope: "month", global: null, project: null, effective: 150, spent: 0 },
+        // No cap stops anything unless someone set it; the scopes without one carry the built-in warning amount.
+        { scope: "session", global: null, project: null, effective: null, spent: null, warnAbove: 5 },
+        { scope: "day", global: null, project: 8, effective: 8, spent: 0, warnAbove: null },
+        { scope: "month", global: null, project: null, effective: null, spent: 0, warnAbove: null },
       ])
       // The host has a test provider, neither OpenRouter nor Claude Agent: the models work, so there is no hint.
       expect(view.setup).toEqual({ provider: "other", hint: null })
@@ -241,16 +241,6 @@ describe("molly.models over the real plugin host", () => {
       const off = yield* h.rpc.setRouting({ patch: { cheap: null, escalationModel: null, auto: false } })
       expect(off.routing).toMatchObject({ cheap: null, escalation: { model: null, auto: false } })
       expect(json(file).routes).toEqual({ title: "t/t" })
-    }),
-  )
-
-  e2e.live("with no cap of the user's, a project cannot raise the built-in one either", () =>
-    Effect.gen(function* () {
-      const h = yield* harness()
-      const over = yield* Effect.flip(h.rpc.setCap({ layer: "project", scope: "day", amount: 100 }))
-      expect(over).toMatchObject({ type: "invalid", data: { reason: expect.stringContaining("can only lower a cap") } })
-      const lowered = yield* h.rpc.setCap({ layer: "project", scope: "day", amount: 12 })
-      expect(lowered.caps.find((cap) => cap.scope === "day")).toMatchObject({ global: null, project: 12, effective: 12 })
     }),
   )
 

@@ -101,7 +101,11 @@ const withUsage = (value: string, id: string, input: number, output: number) =>
     StreamEvent.textEnd({ id }),
   )
 
-const harness = Effect.fnUntraced(function* (config: unknown = {}, brainPermissions?: PermissionSchema.Ruleset) {
+const harness = Effect.fnUntraced(function* (
+  config: unknown = {},
+  brainPermissions?: PermissionSchema.Ruleset,
+  brainModel: Model.Ref = Model.Ref.make({ id: Model.ID.make("molly"), providerID: Provider.ID.make("test") }),
+) {
   const dir = yield* tmpdirScoped()
   yield* Effect.promise(() => Bun.write(path.join(dir.path, "opencode.json"), JSON.stringify(config)))
   // molly's judge reviews an executor's work and wakes it again; these tests are about the roles, not the judge.
@@ -133,7 +137,7 @@ const harness = Effect.fnUntraced(function* (config: unknown = {}, brainPermissi
   const brain = yield* sessions.create({
     location,
     agent: Agent.ID.make("molly"),
-    model: Model.Ref.make({ id: Model.ID.make("molly"), providerID: Provider.ID.make("test") }),
+    model: brainModel,
     ...(brainPermissions ? { permissions: brainPermissions } : {}),
   })
   const tools = Context.get(services, Tool.Service)
@@ -631,6 +635,42 @@ describe("built-in team", () => {
         model: "openrouter/openai/gpt-6.2-sol",
       })
     }),
+  )
+
+  e2e.live("a brain on the advisor's own default model gets the next model in the list, not itself", () =>
+    Effect.gen(function* () {
+      // The brain runs on gpt-6.2-sol, the first advisor default; a second opinion from the same model is no second opinion.
+      const h = yield* harness(
+        {
+          providers: {
+            openrouter: { name: "OpenRouter", models: { "openai/gpt-6.2-sol": haiku, "x-ai/grok-4.7": haiku, "z-ai/glm-5.4": haiku } },
+          },
+        },
+        undefined,
+        Model.Ref.make({ id: Model.ID.make("openai/gpt-6.2-sol"), providerID: Provider.ID.make("openrouter") }),
+      )
+      const advisor = (yield* h.rpc.state({ sessionID: h.brain.id })).roles.find((item) => item.id === "advisor")
+      expect(advisor).toMatchObject({ available: true, modelSource: "default" })
+      yield* h.llm.serve(
+        script({
+          // The test's model layer names a model after its agent, so the responder answers by agent.
+          molly: [
+            TestLLM.toolCall("call-adv", "subagent", { agent: "advisor", description: "Ask", prompt: "Queue or retry?" }),
+            withUsage("Waiting for the advisor.", "brain-1", 100, 10),
+            withUsage("Going with the queue.", "brain-2", 100, 10),
+          ],
+          advisor: [withUsage("done: use the queue", "adv-1", 300, 40)],
+        }),
+      )
+      yield* h.sessions.prompt({ sessionID: h.brain.id, text: "Decide." })
+      yield* h.sessions.wait(h.brain.id)
+      const children = (yield* h.sessions.list({ parentID: h.brain.id })).data
+      expect(children).toHaveLength(1)
+      const model = children[0]!.model
+      // The next in `TeamModels.defaults.advisor` after gpt-6.2-sol (grok-4.7), never the brain's own model.
+      expect(model && `${model.providerID}/${model.id}`).toBe("openrouter/x-ai/grok-4.7")
+    }),
+    30_000,
   )
 
   e2e.live("reads every page of a brain's children", () =>

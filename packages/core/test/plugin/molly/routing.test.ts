@@ -512,6 +512,50 @@ describe("spend caps", () => {
       yield* h.prompt(run.id)
       expect(h.requests.length).toBe(before)
       expect((yield* h.permission.list()).filter((item) => item.action === CAP_ACTION)).toEqual([])
+      // Not silent: the stop is written to the session, with what to do about it.
+      const state = yield* until(
+        h.state(session.id).pipe(
+          Effect.map((item) => (item.decisions.some((decision) => decision.text.includes("Background work stopped at the day cap")) ? item : undefined)),
+        ),
+      )
+      expect(state.decisions.find((decision) => decision.text.includes("Background work stopped"))?.text).toContain("Settings → Models")
+    }),
+  )
+
+  e2e.live("spend warnings are on by default: a row once a window and an amber header, and nothing stops", () =>
+    Effect.gen(function* () {
+      const h = yield* harness({})
+      const session = yield* h.create()
+      // $21 today, past the built-in $20 day warning; nobody set a cap.
+      yield* h.gate.report({ model: AUTO, cost: 21, tokens: { input: 10, output: 1 } })
+      yield* until(h.state(session.id).pipe(Effect.map((state) => (state.backgroundToday > 0 ? state : undefined))))
+      const before = h.requests.length
+      yield* h.prompt(session.id)
+      const state = yield* until(
+        h.state(session.id).pipe(
+          Effect.map((item) => (item.decisions.some((decision) => decision.text.includes("Spend warnings are on by default")) ? item : undefined)),
+        ),
+      )
+      // The call went through: a warning never stops a request, and no card was asked.
+      expect(h.requests.length).toBeGreaterThan(before)
+      expect((yield* h.permission.list()).filter((item) => item.action === CAP_ACTION)).toEqual([])
+      expect(state.decisions.find((decision) => decision.text.includes("on by default"))?.text).toContain("Settings → Models")
+      expect(state.header).toMatchObject({ level: "warn", text: "$22 spent today" })
+      expect(state.level).toBe("warn")
+      // The explanation is given once; a second turn in the same window adds no second row.
+      yield* h.prompt(session.id)
+      expect((yield* h.state(session.id)).decisions.filter((decision) => decision.kind === "cap")).toHaveLength(1)
+    }),
+  )
+
+  e2e.live("a cap of the user's silences the default warning for that scope", () =>
+    Effect.gen(function* () {
+      const h = yield* harness({ global: { caps: { day: 100 } } })
+      const session = yield* h.create()
+      yield* h.gate.report({ model: AUTO, cost: 21, tokens: { input: 10, output: 1 } })
+      yield* until(h.state(session.id).pipe(Effect.map((state) => (state.backgroundToday > 0 ? state : undefined))))
+      yield* h.prompt(session.id)
+      expect((yield* h.state(session.id)).decisions).toEqual([])
     }),
   )
 
