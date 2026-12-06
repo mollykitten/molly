@@ -22,6 +22,10 @@ export interface Details {
   readonly billing?: ClaudeBilling.Billing
   readonly configDir?: string
   readonly ignoredConfigDirs?: number
+  /** The Anthropic settings (key, token, base URL, cloud switches) the shell sets, by name; never their values. */
+  readonly envNames?: ReadonlyArray<string>
+  /** `envNames` are passed on to Claude (the option `useEnvironment`), so the chats do not run on the subscription. */
+  readonly envUsed?: boolean
 }
 
 export function details(input: {
@@ -36,9 +40,12 @@ export function details(input: {
     headers: input.headers,
     body: input.body,
   })
+  // molly: the shell's key, token and base URL reach `claude` only with the option, so only then do they decide the billing.
+  const useEnvironment = connection[ClaudeQueryOptions.USE_ENVIRONMENT] === "1"
+  const names = ClaudeQueryOptions.anthropicEnvNames(input.env)
   const billing = ClaudeBilling.of({
     connection,
-    env: input.env,
+    env: useEnvironment ? input.env : {},
     account: input.state?.type === "ready" ? input.state.probe.account : undefined,
   })
   const [dir] = ClaudeQueryOptions.accountDirs(input.settings?.configDir)
@@ -47,6 +54,7 @@ export function details(input: {
     ...(billing ? { billing } : {}),
     ...(dir ? { configDir: dir } : {}),
     ...(ignored > 0 ? { ignoredConfigDirs: ignored } : {}),
+    ...(names.length > 0 ? { envNames: names, ...(useEnvironment ? { envUsed: true } : {}) } : {}),
   }
 }
 

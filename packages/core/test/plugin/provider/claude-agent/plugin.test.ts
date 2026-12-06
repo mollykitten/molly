@@ -108,10 +108,22 @@ const listPrice = Effect.fn(function* (providerID: Provider.ID, modelID: string)
   })
 })
 
-const sonnetCost = Effect.fn(function* (account: AccountInfo, env?: Record<string, string>) {
+const sonnetCost = Effect.fn(function* (
+  account: AccountInfo,
+  env?: Record<string, string>,
+  settings?: Record<string, unknown>,
+) {
   const onConnect = FakeClaude.expectStartup({ account })
   const claude = FakeClaude.make([onConnect])
   yield* addPlugin(FakeIO.make({ claude, env }))
+  if (settings) {
+    const providers = yield* Provider.Service
+    yield* providers.transform((editor) => {
+      editor.update(ClaudeProvider.ID, (provider) => {
+        provider.settings = settings
+      })
+    })
+  }
   yield* connect
   yield* Effect.promise(() => claude.reached(onConnect))
   const models = yield* eventually(claudeModels, (models) => models.length > 0)
@@ -155,6 +167,25 @@ describe("ClaudeAgentPlugin models", () => {
       }
       const store = yield* storage
       expect(yield* store.get("models")).toHaveProperty("models.length", models.length)
+      claude.check()
+    }),
+  )
+
+  it.live("lists the version an alias stands for as a model of its own, from what Claude reports", () =>
+    Effect.gen(function* () {
+      const claude = FakeClaude.make([FakeClaude.expectStartup()])
+      yield* addPlugin(FakeIO.make({ claude }))
+      yield* connect
+      const models = yield* eventually(claudeModels, (models) => models.some((model) => model.id === "sonnet"))
+      const saved = (yield* (yield* storage).get("models")) as { models: ReadonlyArray<{ id: string; resolvedModel?: string; hidden?: boolean }> }
+      const aliases = saved.models.filter((model) => model.resolvedModel !== undefined && model.resolvedModel !== model.id && !model.hidden)
+      expect(aliases.length).toBeGreaterThan(0)
+      for (const alias of aliases) {
+        // An explicit ID is a model that runs and imports, and the alias stays the row in the pickers.
+        expect(find(models, String(alias.resolvedModel)).status).toBe("deprecated")
+        expect(find(models, alias.id).status).toBe("active")
+      }
+      expect(models.findIndex((model) => model.id === "sonnet")).toBeLessThan(models.findIndex((model) => model.status === "deprecated"))
       claude.check()
     }),
   )
@@ -235,7 +266,21 @@ describe("ClaudeAgentPlugin models", () => {
   it.live("shows no cost through a custom base URL, which bills in its own way", () =>
     Effect.gen(function* () {
       yield* listPrice(Provider.ID.anthropic, "claude-sonnet-5-5")
-      expect(yield* sonnetCost(apiKey, { ANTHROPIC_BASE_URL: "https://gateway.example" })).toEqual([])
+      expect(yield* sonnetCost(apiKey, undefined, { baseURL: "https://gateway.example" })).toEqual([])
+    }),
+  )
+
+  it.live("a base URL in the shell is ignored, so the models are priced as before", () =>
+    Effect.gen(function* () {
+      yield* listPrice(Provider.ID.anthropic, "claude-sonnet-5-5")
+      expect(yield* sonnetCost(apiKey, { ANTHROPIC_BASE_URL: "https://gateway.example" })).toEqual(price)
+    }),
+  )
+
+  it.live("a base URL in the shell counts when the option passes it on to Claude", () =>
+    Effect.gen(function* () {
+      yield* listPrice(Provider.ID.anthropic, "claude-sonnet-5-5")
+      expect(yield* sonnetCost(apiKey, { ANTHROPIC_BASE_URL: "https://gateway.example" }, { useEnvironment: true })).toEqual([])
     }),
   )
 
@@ -322,16 +367,40 @@ describe("ClaudeAgentPlugin billing and account note", () => {
     }),
   )
 
-  it.live("reports an API account when the shell has a key, before and after the login check", () =>
+  it.live("reports an API account when the shell has a key and the option passes it on, before and after the login check", () =>
     Effect.gen(function* () {
       const onConnect = FakeClaude.expectStartup({ account: login })
       const claude = FakeClaude.make([onConnect])
       yield* addPlugin(FakeIO.make({ claude, env: { ANTHROPIC_API_KEY: "sk-test" } }))
-      expect((yield* claudeMetadata)?.billing).toBe("api")
+      const providers = yield* Provider.Service
+      yield* providers.transform((editor) => {
+        editor.update(ClaudeProvider.ID, (provider) => {
+          provider.settings = { useEnvironment: true }
+        })
+      })
       yield* connect
       yield* Effect.promise(() => claude.reached(onConnect))
       yield* eventually(claudeModels, (models) => models.length > 0)
-      expect((yield* claudeMetadata)?.billing).toBe("api")
+      expect(yield* eventually(claudeMetadata, (metadata) => metadata?.billing !== undefined)).toEqual({
+        billing: "api",
+        envNames: ["ANTHROPIC_API_KEY"],
+        envUsed: true,
+      })
+      claude.check()
+    }),
+  )
+
+  it.live("a key in the shell is ignored by default: the subscription, with the names set for the warning", () =>
+    Effect.gen(function* () {
+      const onConnect = FakeClaude.expectStartup({ account: login })
+      const claude = FakeClaude.make([onConnect])
+      yield* addPlugin(FakeIO.make({ claude, env: { ANTHROPIC_API_KEY: "sk-test", ANTHROPIC_BASE_URL: "https://gateway.example" } }))
+      yield* connect
+      yield* Effect.promise(() => claude.reached(onConnect))
+      const metadata = yield* eventually(claudeMetadata, (metadata) => metadata?.billing !== undefined)
+      expect(metadata).toEqual({ billing: "subscription", envNames: ["ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL"] })
+      // The names only: a value never reaches the metadata.
+      expect(JSON.stringify(metadata)).not.toContain("sk-test")
       claude.check()
     }),
   )
@@ -823,17 +892,65 @@ describe("ClaudeAgentPlugin provider config", () => {
     }),
   )
 
-  it.live("leaves the user's environment alone when nothing is configured", () =>
+  const hostSession = {
+    CLAUDE_CODE_SESSION_ID: "other-session",
+    CLAUDE_CODE_MESSAGING_TOKEN: "other-token",
+    CLAUDE_CODE_ENTRYPOINT: "claude-desktop",
+    CLAUDE_AGENT_SDK_VERSION: "0.0.0",
+    CLAUDE_PID: "123",
+    CLAUDE_EFFORT: "max",
+    CLAUDE_PREVIEW_PORT: "9",
+    CLAUDECODE: "1",
+  }
+  const hostAnthropic = { ANTHROPIC_BASE_URL: "https://from-shell.example", ANTHROPIC_API_KEY: "sk-shell", ANTHROPIC_AUTH_TOKEN: "tok-shell" }
+
+  it.live("starts Claude without the session and the Anthropic settings of the shell molly was started from", () =>
     Effect.gen(function* () {
       const onConnect = FakeClaude.expectStartup()
       const claude = FakeClaude.make([onConnect])
-      yield* addPlugin(FakeIO.make({ claude, env: { ANTHROPIC_BASE_URL: "https://from-shell.example" } }))
+      yield* addPlugin(FakeIO.make({ claude, env: { ...hostSession, ...hostAnthropic, PATH: "/bin", HOME: "/h" } }))
+      yield* connect
+      yield* Effect.promise(() => claude.reached(onConnect))
+      const env = claude.runs[0]!.env
+      // The SDK sets a few of its own (the entrypoint label, its version); the host session's value never survives.
+      for (const [name, value] of Object.entries(hostSession)) expect(env[name], name).not.toBe(value)
+      for (const name of Object.keys(hostAnthropic)) expect(env[name], name).toBeUndefined()
+      // the entrypoint is the SDK's own label, never the host session's (#22)
+      expect(env.CLAUDE_CODE_ENTRYPOINT).toBe("sdk-ts")
+      for (const name of ["CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_MESSAGING_TOKEN", "CLAUDE_PID", "CLAUDE_EFFORT", "CLAUDE_PREVIEW_PORT", "CLAUDECODE"]) {
+        expect(env[name], name).toBeUndefined()
+      }
+      // what the user's own tools need, and what molly sets itself, stays
+      expect(env.PATH).toBe("/bin")
+      expect(env.CLAUDE_CODE_DISABLE_CLAUDE_MDS).toBe("1")
+      expect(env.ANTHROPIC_CUSTOM_HEADERS).toBeUndefined()
+      expect(env.CLAUDE_CODE_EXTRA_BODY).toBeUndefined()
+      claude.check()
+    }),
+  )
+
+  it.live("with the option on, the Anthropic settings of the shell go through, and the session still does not", () =>
+    Effect.gen(function* () {
+      const onConnect = FakeClaude.expectStartup()
+      const claude = FakeClaude.make([onConnect])
+      yield* addPlugin(FakeIO.make({ claude, env: { ...hostSession, ...hostAnthropic } }))
+      const providers = yield* Provider.Service
+      yield* providers.transform((editor) => {
+        editor.update(ClaudeProvider.ID, (provider) => {
+          provider.settings = { useEnvironment: true }
+        })
+      })
       yield* connect
       yield* Effect.promise(() => claude.reached(onConnect))
       const env = claude.runs[0]!.env
       expect(env.ANTHROPIC_BASE_URL).toBe("https://from-shell.example")
-      expect(env.ANTHROPIC_CUSTOM_HEADERS).toBeUndefined()
-      expect(env.CLAUDE_CODE_EXTRA_BODY).toBeUndefined()
+      expect(env.ANTHROPIC_API_KEY).toBe("sk-shell")
+      expect(env.ANTHROPIC_AUTH_TOKEN).toBe("tok-shell")
+      // The SDK sets a few of its own (the entrypoint label, its version); the host session's value never survives.
+      for (const [name, value] of Object.entries(hostSession)) expect(env[name], name).not.toBe(value)
+      expect(env.CLAUDE_CODE_ENTRYPOINT).toBe("sdk-ts")
+      // the marker that carries the option is not an environment variable of Claude
+      expect(Object.keys(env).filter((name) => name.startsWith("MOLLY_"))).toEqual([])
       claude.check()
     }),
   )

@@ -101,6 +101,8 @@ export const Preset = Schema.Struct({
   worktree: Schema.Boolean,
   /** `cwd` is a directory on this machine. */
   exists: Schema.Boolean,
+  /** The start of the Claude account's id; only when the files hold more than one account. */
+  account: Schema.optionalKey(Schema.String),
   /** Why it would not import as it is, in a sentence. */
   problem: Schema.optionalKey(Schema.String),
 }).annotate({ identifier: "MollyEnvironments.Preset" })

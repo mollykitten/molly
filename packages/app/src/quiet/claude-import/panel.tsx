@@ -700,6 +700,13 @@ function PresetRow(props: { preset: Preset; ticked: boolean; busy: boolean; onTo
           <Mono small tone="muted">
             {presetSummary(props.preset, summaryLabels(t))}
           </Mono>
+          <Show when={props.preset.account}>
+            {(account) => (
+              <Mono small tone="muted">
+                {t("quiet.environments.import.account", { account: account() })}
+              </Mono>
+            )}
+          </Show>
           <span class="qe-folders" data-quiet="presetFolders">
             <span class="qs-muted">{t("quiet.environments.import.folders")}</span>
             <For each={[props.preset.cwd, ...props.preset.additionalFolders]}>

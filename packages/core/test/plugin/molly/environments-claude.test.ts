@@ -177,6 +177,136 @@ describe("reading the presets", () => {
   })
 })
 
+// The shape Claude Desktop really writes (paths and ids invented).
+const ACCOUNT_A = "0a1b2c3d-1111-4222-8333-444455556666"
+const ACCOUNT_B = "9f8e7d6c-aaaa-4bbb-8ccc-ddddeeeeffff"
+
+const realPreset = (id: string, name: string, cwd: string, extra: Record<string, unknown> = {}) => ({
+  id,
+  name,
+  createdAt: 1000,
+  lastUsedAt: 5000,
+  target: { kind: "local", cwd },
+  settings: { modelId: "claude-opus-5-5", effort: "xhigh", worktree: false },
+  ...extra,
+})
+
+const twoAccounts = JSON.stringify({
+  byAccount: {
+    [ACCOUNT_A]: {
+      presets: [
+        realPreset("a1", "API", "/Users/x/dev/api", {
+          target: {
+            kind: "local",
+            cwd: "/Users/x/dev/api",
+            additionalFolders: ["/Users/x/dev/web"],
+            folderSettings: { "/Users/x/dev/web": { worktree: true, branch: "feat/web" } },
+          },
+          settings: { modelId: "claude-sonnet-5-5", effort: "high", worktree: true, branch: "api-work" },
+        }),
+        realPreset("a2", "Bare", "/Users/x/dev/bare", { settings: undefined }),
+      ],
+      builtIns: { local: { settings: { modelId: "claude-haiku-5-5", effort: "low", worktree: false } } },
+      seededFromDraft: true,
+    },
+    [ACCOUNT_B]: { presets: [realPreset("b1", "Docs", "/Users/x/dev/docs")] },
+    [ACCOUNT_B + "-empty"]: { builtIns: {} },
+  },
+})
+
+describe("the shape Claude Desktop writes (byAccount)", () => {
+  test("a file with two accounts gives the presets of both, each with its account", () => {
+    const parsed = ClaudePresets.parseFile(twoAccounts, "claude", "f", "/Users/x")
+    expect(parsed.unusable).toEqual([])
+    expect(parsed.presets.map((item) => [item.key, item.name, item.account])).toEqual([
+      [`claude:${ACCOUNT_A}:a1`, "API", ACCOUNT_A],
+      [`claude:${ACCOUNT_A}:a2`, "Bare", ACCOUNT_A],
+      [`claude:${ACCOUNT_B}:b1`, "Docs", ACCOUNT_B],
+    ])
+    expect(parsed.presets[0]).toMatchObject({
+      cwd: "/Users/x/dev/api",
+      additionalFolders: ["/Users/x/dev/web"],
+      folderSettings: { "/Users/x/dev/web": { worktree: true, branch: "feat/web" } },
+      modelId: "claude-sonnet-5-5",
+      effort: "high",
+      worktree: true,
+      branch: "api-work",
+    })
+  })
+
+  test("a preset with no settings runs with its account's built-in Local settings; with none of those, with nothing", () => {
+    const [, bare, docs] = ClaudePresets.parseFile(twoAccounts, "claude", "f", "/Users/x").presets
+    expect(bare).toMatchObject({ modelId: "claude-haiku-5-5", effort: "low", worktree: false })
+    expect(docs).toMatchObject({ modelId: "claude-opus-5-5" })
+
+    const none = ClaudePresets.parseFile(JSON.stringify({ byAccount: { [ACCOUNT_A]: { presets: [{ id: "n", name: "N", target: { cwd: "/n" } }] } } }), "claude", "f")
+    expect(none.presets[0]!.modelId).toBeUndefined()
+    expect(none.presets[0]!.effort).toBeUndefined()
+    expect(none.presets[0]!.worktree).toBe(false)
+  })
+
+  test("an account with no list adds nothing, and a file of such accounts is an empty list, not an error", () => {
+    expect(ClaudePresets.parseFile(JSON.stringify({ byAccount: { [ACCOUNT_A]: { builtIns: {} } } }), "claude", "f")).toEqual({ presets: [], unusable: [] })
+    expect(ClaudePresets.parseFile(JSON.stringify({ byAccount: {} }), "claude", "f")).toEqual({ presets: [], unusable: [] })
+  })
+
+  test("Claude and Claude-Home are read together, and a preset in both (same folder and name) is listed once", () => {
+    const homeCopy = JSON.stringify({
+      byAccount: {
+        [ACCOUNT_A]: { presets: [realPreset("zz", "api", "/Users/x/dev/api"), realPreset("h2", "Only home", "/Users/x/dev/home")] },
+      },
+    })
+    const found = ClaudePresets.read("/Users/x", (file) => (file.includes("Claude-Home") ? homeCopy : twoAccounts))
+    expect(found.presets.map((item) => item.name)).toEqual(["API", "Bare", "Docs", "Only home"])
+    expect(found.presets.at(-1)!.key).toBe(`claude-home:${ACCOUNT_A}:h2`)
+  })
+
+  test("the list names the account only when there is more than one", () => {
+    const home2 = "/Users/x"
+    const probe: Config.Context = { home: home2, mollyHome, probe: { isDirectory: () => true, hasGit: () => true, real: (folder) => folder } }
+    const several = ClaudePresets.rows(ClaudePresets.parseFile(twoAccounts, "claude", "f", home2), Config.empty, probe, known)
+    expect(several.presets.map((row) => row.account)).toEqual([ACCOUNT_A.slice(0, 8), ACCOUNT_A.slice(0, 8), ACCOUNT_B.slice(0, 8)])
+
+    const one = JSON.stringify({ byAccount: { [ACCOUNT_A]: { presets: [realPreset("o", "One", "/Users/x/dev/api")] } } })
+    const single = ClaudePresets.rows(ClaudePresets.parseFile(one, "claude", "f", home2), Config.empty, probe, known)
+    expect(single.presets[0]!.account).toBeUndefined()
+  })
+
+  test("a preset with folderSettings is imported with them, for the folders it lists", () => {
+    const found = ClaudePresets.parseFile(twoAccounts, "claude", "f", "/Users/x")
+    const draft = ClaudePresets.draftOf(found.presets[0]!, "API", known)
+    expect(draft.target).toMatchObject({
+      cwd: "/Users/x/dev/api",
+      additionalFolders: ["/Users/x/dev/web"],
+      folderSettings: { "/Users/x/dev/web": { worktree: true, branch: "feat/web" } },
+    })
+  })
+})
+
+describe("a preset's model", () => {
+  const catalog = (...ids: string[]): ClaudePresets.KnownModel => (model) => model.providerID === "claude-agent" && ids.includes(model.id)
+
+  test("the same ID when the catalog lists it", () => {
+    expect(ClaudePresets.mapModel("claude-opus-5-5", catalog("opus", "claude-opus-5-5"))).toEqual({ providerID: "claude-agent", id: "claude-opus-5-5" })
+  })
+
+  test("the alias of its family when the ID is not listed", () => {
+    expect(ClaudePresets.mapModel("claude-opus-5-5", catalog("opus", "sonnet"))).toEqual({ providerID: "claude-agent", id: "opus" })
+    expect(ClaudePresets.mapModel("claude-haiku-4-5-20251001", catalog("haiku"))).toEqual({ providerID: "claude-agent", id: "haiku" })
+    expect(ClaudePresets.mapModel("claude-fable-5-2[1m]", catalog("fable"))).toEqual({ providerID: "claude-agent", id: "fable" })
+    expect(ClaudePresets.mapModel("claude-fable-5-2[1m]", catalog("claude-fable-5-2", "fable"))).toEqual({ providerID: "claude-agent", id: "claude-fable-5-2" })
+  })
+
+  test("none when neither is there, and the effort becomes the variant", () => {
+    expect(ClaudePresets.mapModel("claude-mystery-9", catalog("opus"))).toBeUndefined()
+    expect(ClaudePresets.mapModel("claude-opus-5-5", catalog())).toBeUndefined()
+
+    const found = ClaudePresets.parseFile(twoAccounts, "claude", "f", "/Users/x")
+    const [, , docs] = found.presets
+    expect(ClaudePresets.draftOf(docs!, "Docs", catalog("opus")).settings).toMatchObject({ model: { providerID: "claude-agent", id: "opus" }, variant: "xhigh" })
+  })
+})
+
 describe("the list the dialog shows", () => {
   test("says whether the folder exists and what would stop an import", () => {
     const rows = ClaudePresets.rows(ClaudePresets.read(home), Config.empty, context, known)

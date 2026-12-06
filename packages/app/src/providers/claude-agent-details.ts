@@ -10,13 +10,20 @@ export type ClaudeAgentDetails = {
   readonly configDir?: string
   /** How many further `configDir` folders are listed and not used. */
   readonly ignoredConfigDirs: number
+  /** Anthropic settings the shell sets (names only): the key, token, base URL and cloud switches. */
+  readonly envNames: readonly string[]
+  /** The option `useEnvironment` is on, so those settings are passed to Claude. */
+  readonly envUsed: boolean
 }
 
 export function claudeAgentDetails(metadata: Record<string, unknown> | undefined): ClaudeAgentDetails {
   const billing = metadata?.billing
   const dir = metadata?.configDir
   const ignored = metadata?.ignoredConfigDirs
+  const names = metadata?.envNames
   return {
+    envNames: Array.isArray(names) ? names.filter((name): name is string => typeof name === "string" && name !== "") : [],
+    envUsed: metadata?.envUsed === true,
     ...(billing === "subscription" || billing === "api" ? { billing } : {}),
     ...(typeof dir === "string" && dir !== "" ? { configDir: dir } : {}),
     ignoredConfigDirs: typeof ignored === "number" && Number.isFinite(ignored) && ignored > 0 ? Math.floor(ignored) : 0,
@@ -34,4 +41,16 @@ export function claudeAgentBadgeKey(details: ClaudeAgentDetails) {
 export function claudeAgentOneAccount(details: ClaudeAgentDetails) {
   if (details.ignoredConfigDirs === 0) return undefined
   return details.configDir
+}
+
+/**
+ * The warning about the shell's Anthropic settings: the key (and what the text says) depends on whether they reach Claude.
+ * Passed on, the chats are billed to that key or gateway; left out (the default), Molly says it ignored them.
+ */
+export function claudeAgentEnvWarning(details: ClaudeAgentDetails) {
+  if (details.envNames.length === 0) return undefined
+  const names = details.envNames.join(" / ")
+  return details.envUsed
+    ? ({ key: "dialog.provider.claudeAgent.envUsed", names } as const)
+    : ({ key: "dialog.provider.claudeAgent.envIgnored", names } as const)
 }

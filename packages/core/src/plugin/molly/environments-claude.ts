@@ -50,6 +50,8 @@ export interface Parsed {
   readonly effort?: string
   readonly worktree: boolean
   readonly branch?: string
+  /** The Claude account (the `byAccount` key) that holds the preset; absent in the older flat shape. */
+  readonly account?: string
 }
 
 export interface Unusable {
@@ -79,13 +81,23 @@ function time(value: unknown): number | undefined {
   return undefined
 }
 
+/** Where a preset was found: its file, and the account of `byAccount` it sits under (none in the flat shape). */
+interface Origin {
+  readonly source: SourceName
+  readonly account?: string
+  /** The account's `builtIns.local.settings`: what a preset with no `settings` of its own runs with. */
+  readonly localSettings?: Record<string, unknown>
+}
+
 /** One preset's fields. `home` expands the `~` Claude may have written in a path. */
-function parsePreset(raw: unknown, source: SourceName, position: number, home: string): { preset: Parsed } | { unusable: Unusable } {
+function parsePreset(raw: unknown, origin: Origin, position: number, home: string): { preset: Parsed } | { unusable: Unusable } {
+  const { source, account } = origin
+  const prefix = account === undefined ? source : `${source}:${account}`
   const fallback = `preset #${position + 1}`
-  if (!isRecord(raw)) return { unusable: { key: `${source}:#${position}`, name: fallback, reason: "It is not an object." } }
+  if (!isRecord(raw)) return { unusable: { key: `${prefix}:#${position}`, name: fallback, reason: "It is not an object." } }
 
   const id = typeof raw.id === "string" || typeof raw.id === "number" ? String(raw.id) : undefined
-  const key = `${source}:${id ?? `#${position}`}`
+  const key = `${prefix}:${id ?? `#${position}`}`
   const name = text(raw.name) ?? fallback
   const unusable = (reason: string) => ({ unusable: { key, name, reason } })
 
@@ -123,7 +135,7 @@ function parsePreset(raw: unknown, source: SourceName, position: number, home: s
     }
   }
 
-  const settings = isRecord(raw.settings) ? raw.settings : {}
+  const settings = isRecord(raw.settings) ? raw.settings : (origin.localSettings ?? {})
   const modelId = text(settings.modelId)
   const effort = text(settings.effort)
   const branch = text(settings.branch)
@@ -143,11 +155,16 @@ function parsePreset(raw: unknown, source: SourceName, position: number, home: s
       ...(effort ? { effort } : {}),
       worktree: settings.worktree === true,
       ...(branch ? { branch } : {}),
+      ...(account === undefined ? {} : { account }),
     },
   }
 }
 
-/** The presets in one file's text: an array, or `{ presets: [...] }`. A text that is neither is one unusable entry. */
+/**
+ * The presets in one file's text. Claude Desktop writes `{ byAccount: { <account>: { presets: [...], builtIns: { local:
+ * { settings } } } } }`; the older flat shapes (an array, or `{ presets: [...] }`) are read too. The accounts of one file
+ * are merged. A text that is none of these is one unusable entry.
+ */
 export function parseFile(content: string, source: SourceName, file: string, home = os.homedir()): Found {
   let raw: unknown
   try {
@@ -159,15 +176,28 @@ export function parseFile(content: string, source: SourceName, file: string, hom
     }
   }
 
-  const list = Array.isArray(raw) ? raw : isRecord(raw) && Array.isArray(raw.presets) ? raw.presets : undefined
-  if (!list) return { presets: [], unusable: [{ key: source, name: file, reason: "It holds no list of presets." }] }
+  const lists: Array<{ origin: Origin; items: ReadonlyArray<unknown> }> = []
+  if (Array.isArray(raw)) lists.push({ origin: { source }, items: raw })
+  else if (isRecord(raw) && Array.isArray(raw.presets)) lists.push({ origin: { source }, items: raw.presets })
+  else if (isRecord(raw) && isRecord(raw.byAccount)) {
+    for (const [account, entry] of Object.entries(raw.byAccount)) {
+      if (!isRecord(entry) || !Array.isArray(entry.presets)) continue
+      const local = isRecord(entry.builtIns) && isRecord(entry.builtIns.local) ? entry.builtIns.local : undefined
+      lists.push({
+        origin: { source, account, ...(local && isRecord(local.settings) ? { localSettings: local.settings } : {}) },
+        items: entry.presets,
+      })
+    }
+  } else return { presets: [], unusable: [{ key: source, name: file, reason: "It holds no list of presets." }] }
 
   const presets: Parsed[] = []
   const unusable: Unusable[] = []
-  for (const [position, item] of list.entries()) {
-    const parsed = parsePreset(item, source, position, home)
-    if ("preset" in parsed) presets.push(parsed.preset)
-    else unusable.push(parsed.unusable)
+  for (const { origin, items } of lists) {
+    for (const [position, item] of items.entries()) {
+      const parsed = parsePreset(item, origin, position, home)
+      if ("preset" in parsed) presets.push(parsed.preset)
+      else unusable.push(parsed.unusable)
+    }
   }
   return { presets, unusable }
 }
@@ -198,6 +228,7 @@ export function read(
 ): Found {
   const presets: Parsed[] = []
   const unusable: Unusable[] = []
+  const seen = new Set<string>()
 
   for (const { source, file } of sources(home)) {
     if (only && !only.has(source)) continue
@@ -211,7 +242,13 @@ export function read(
     if (content === undefined) continue
 
     const found = parseFile(content, source, file, home)
-    presets.push(...found.presets)
+    // The same preset is often in Claude and in Claude-Home (and under two accounts): listed once, by folder and name.
+    for (const preset of found.presets) {
+      const same = `${preset.cwd}\0${preset.name.toLowerCase()}`
+      if (seen.has(same)) continue
+      seen.add(same)
+      presets.push(preset)
+    }
     unusable.push(...found.unusable)
   }
 
@@ -231,12 +268,31 @@ export function sourcesOf(keys: ReadonlyArray<string>): ReadonlySet<SourceName> 
 /** Whether a model is in the catalog; the import maps a model only when it is. */
 export type KnownModel = (model: { readonly providerID: string; readonly id: string }) => boolean
 
-/** What a preset would be saved as: Claude's `modelId` is `claude-agent/<modelId>` when the catalog has it, `effort` is the `variant`. */
+/** The families Claude Agent lists as aliases, which stay valid when a version is not listed by its own ID. */
+const FAMILIES = ["opus", "sonnet", "haiku", "fable"] as const
+
+/**
+ * Claude's `modelId` as a Claude Agent model: the same ID when the catalog has it, else the alias of its family (`opus`,
+ * `sonnet`, `haiku`, `fable`), else none. `[1m]` (the long-context form of an ID) is tried bare after the full ID.
+ */
+export function mapModel(modelId: string, knownModel: KnownModel): { providerID: string; id: string } | undefined {
+  const lower = modelId.toLowerCase()
+  const candidates = [lower, lower.replace(/\[1m\]$/, "")]
+  const family = FAMILIES.find((name) => lower.includes(name))
+  if (family) candidates.push(family)
+  for (const id of candidates) {
+    const model = { providerID: PROVIDER_ID, id }
+    if (knownModel(model)) return model
+  }
+  return undefined
+}
+
+/** What a preset would be saved as: Claude's `modelId` is a Claude Agent model (see `mapModel`), `effort` is the `variant`. */
 export function draftOf(preset: Parsed, name: string, knownModel: KnownModel): EnvironmentsConfig.Input {
   // Claude may keep settings for a folder it no longer lists; they have nothing to apply to, so they are left behind.
   const folders = new Set([preset.cwd, ...preset.additionalFolders])
   const folderSettings = Object.fromEntries(Object.entries(preset.folderSettings).filter(([folder]) => folders.has(folder)))
-  const model = preset.modelId ? { providerID: PROVIDER_ID, id: preset.modelId } : undefined
+  const model = preset.modelId ? mapModel(preset.modelId, knownModel) : undefined
   return {
     name,
     target: {
@@ -246,7 +302,7 @@ export function draftOf(preset: Parsed, name: string, knownModel: KnownModel): E
       folderSettings,
     },
     settings: {
-      ...(model && knownModel(model) ? { model } : {}),
+      ...(model ? { model } : {}),
       ...(preset.effort ? { variant: preset.effort } : {}),
       worktree: preset.worktree,
       ...(preset.branch ? { branch: preset.branch } : {}),
@@ -257,6 +313,8 @@ export function draftOf(preset: Parsed, name: string, knownModel: KnownModel): E
 /** The import dialog's rows. `problem` is what would stop the preset from importing as it is. */
 export function rows(found: Found, file: EnvironmentsConfig.File, context: EnvironmentsConfig.Context, knownModel: KnownModel): MollyEnvironments.Presets {
   const taken = EnvironmentsConfig.takenNames(file)
+  // An account is named in the list only when there is more than one to tell apart.
+  const several = new Set(found.presets.flatMap((preset) => (preset.account === undefined ? [] : [preset.account]))).size > 1
 
   return {
     presets: found.presets.map((preset): MollyEnvironments.Preset => {
@@ -268,6 +326,7 @@ export function rows(found: Found, file: EnvironmentsConfig.File, context: Envir
         additionalFolders: preset.additionalFolders,
         worktree: preset.worktree,
         exists: context.probe.isDirectory(preset.cwd),
+        ...(several && preset.account !== undefined ? { account: preset.account.slice(0, 8) } : {}),
         ...(checked.ok ? {} : { problem: checked.message }),
       }
     }),
