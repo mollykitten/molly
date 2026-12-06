@@ -32,6 +32,16 @@ const decodeFailure = Schema.decodeUnknownOption(Schema.Struct({ message: Schema
 export const messageOf = (failure: Parameters<typeof decodeFailure>[0]) =>
   Option.match(decodeFailure(failure), { onNone: () => String(failure), onSome: (value) => value.message })
 
+/**
+ * Why a page could not be read, for its error line: the failure's own message, or, when the server gave none ("Unknown error",
+ * nothing at all), that it did not answer.
+ */
+export const reasonOf = (t: (key: "quiet.settings.noAnswer") => string, failure: Parameters<typeof decodeFailure>[0]) => {
+  const message = messageOf(failure).trim()
+
+  return !message || /^(unknown error|error)$/i.test(message) ? t("quiet.settings.noAnswer") : message
+}
+
 /** A resource's value, or nothing while it loads or after it failed: reading a failed resource would throw. */
 export const settled = <T>(resource: { readonly error: unknown; (): T | undefined }) => (resource.error ? undefined : resource())
 
@@ -200,7 +210,7 @@ export function createSafetyData() {
     props,
     ready: () => !!settled(safety),
     loading: () => safety.loading && !settled(safety),
-    failure: () => (safety.error ? messageOf(safety.error) : undefined),
+    failure: () => (safety.error ? reasonOf(t, safety.error) : undefined),
     retry: () => void reload(),
   }
 }
@@ -329,7 +339,7 @@ export function createBenchData() {
     props,
     ready: () => !!settled(runs),
     loading: () => runs.loading && !settled(runs),
-    failure: () => (runs.error ? messageOf(runs.error) : undefined),
+    failure: () => (runs.error ? reasonOf(t, runs.error) : undefined),
     retry: () => void refetch(),
   }
 }

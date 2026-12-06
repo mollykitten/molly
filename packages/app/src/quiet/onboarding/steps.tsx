@@ -1,12 +1,14 @@
-import { createSignal, For, onCleanup, Show, type JSX } from "solid-js"
+import { createMemo, createSignal, For, onCleanup, Show, type JSX } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import { writeClipboard } from "../notice/clipboard"
-import { QuietMascot } from "../mascot/mascot"
+import { Button, Card, ChoiceList, EmptyState, Inline, List, ListItem, Mascot, Mono, Notice, PageTitle, Section, Segmented, SettingsPage, Stack, Text } from "../kit"
 import { MODES, type Mode, type Step, type Theme } from "./machine"
-import { CLAUDE_LOGIN_COMMAND, chooseMode, radioAfter, type ClaudeStatus, type ModeChoice } from "./view"
+import { CLAUDE_LOGIN_COMMAND, chooseMode, type ClaudeStatus, type ModeChoice } from "./view"
+import "./onboarding.css"
 
 // The bodies of the six steps. Each is a view of what it is given: the host hands over the server's data, the Lab hands over
-// samples, and nothing here reads or writes anything of its own except the clipboard (the Copy button).
+// samples, and nothing here reads or writes anything of its own except the clipboard (the Copy button). Each step is the
+// kit's page column (`SettingsPage embedded`) with its sections, so the rhythm is the one of Settings.
 
 /** The step's name, with focus on it when it appears: a screen reader says where the person is, the keyboard starts there. */
 function StepTitle(props: { step: Step; hint?: string }) {
@@ -14,10 +16,15 @@ function StepTitle(props: { step: Step; hint?: string }) {
 
   return (
     <header class="qob-title">
-      <h2 tabindex="-1" data-quiet="onboardingTitle" ref={(element) => queueMicrotask(() => element.focus({ preventScroll: true }))}>
+      <PageTitle
+        tabindex="-1"
+        quiet="onboardingTitle"
+        display={props.step === "welcome"}
+        ref={(element: HTMLElement) => queueMicrotask(() => element.focus({ preventScroll: true }))}
+      >
         {t(`quiet.onboarding.step.${props.step}`)}
-      </h2>
-      <Show when={props.hint}>{(hint) => <p>{hint()}</p>}</Show>
+      </PageTitle>
+      <Show when={props.hint}>{(hint) => <Text as="p" tone="muted" class="qob-lede">{hint()}</Text>}</Show>
     </header>
   )
 }
@@ -26,12 +33,16 @@ export function WelcomeStep() {
   const t = useLanguage().t
 
   return (
-    <div class="qob-step" data-step="welcome">
-      <QuietMascot />
+    <SettingsPage embedded class="qob-step" data-step="welcome">
+      <Mascot />
       <StepTitle step="welcome" />
-      <div class="qob-by">{t("quiet.onboarding.welcome.by")}</div>
-      <p class="qob-welcome-body">{t("quiet.onboarding.welcome.body")}</p>
-    </div>
+      <Mono as="div" tone="muted">
+        {t("quiet.onboarding.welcome.by")}
+      </Mono>
+      <Text as="p" tone="muted" class="qob-welcome-body">
+        {t("quiet.onboarding.welcome.body")}
+      </Text>
+    </SettingsPage>
   )
 }
 
@@ -63,56 +74,60 @@ export function ModelsStep(props: ModelsStepProps) {
   const connected = () => props.claude?.type === "connected"
 
   return (
-    <div class="qob-step" data-step="models">
+    <SettingsPage embedded class="qob-step" data-step="models">
       <StepTitle step="models" />
 
-      <section class="qob-section" data-quiet="onboardingClaude" data-status={props.claude?.type ?? "unknown"}>
-        <h3>{t("quiet.onboarding.models.claude.title")}</h3>
-        <p class="qob-hint">{t("quiet.onboarding.models.claude.hint")}</p>
+      <Section
+        gap={3}
+        title={t("quiet.onboarding.models.keys.title")}
+        description={t("quiet.onboarding.models.keys.hint")}
+        quiet="onboardingKeys"
+      >
+        {props.keys}
+      </Section>
 
-        <div class="qob-command">
-          <code>{CLAUDE_LOGIN_COMMAND}</code>
-          <button
-            type="button"
-            class="qob-text"
-            data-quiet="onboardingCopy"
-            aria-label={t("quiet.onboarding.models.claude.copyLabel")}
-            onClick={() => void copy()}
-          >
-            {copied() ? t("quiet.onboarding.models.claude.copied") : t("quiet.onboarding.models.claude.copy")}
-          </button>
-        </div>
+      <Section
+        gap={3}
+        title={t("quiet.onboarding.models.claude.title")}
+        description={t("quiet.onboarding.models.claude.hint")}
+        quiet="onboardingClaude"
+        data-status={props.claude?.type ?? "unknown"}
+      >
+        <Card tone="soft" width="form">
+          <Inline gap={3} justify="between">
+            <Mono class="qob-command">{CLAUDE_LOGIN_COMMAND}</Mono>
+            <Button
+              size="sm"
+              variant="ghost"
+              quiet="onboardingCopy"
+              aria-label={t("quiet.onboarding.models.claude.copyLabel")}
+              onClick={() => void copy()}
+            >
+              {copied() ? t("quiet.onboarding.models.claude.copied") : t("quiet.onboarding.models.claude.copy")}
+            </Button>
+          </Inline>
+        </Card>
 
-        <div class="qob-check">
-          <button
-            type="button"
-            class="qob-button"
-            data-quiet="onboardingCheckAgain"
-            disabled={props.checking || !props.claude}
-            onClick={props.onCheck}
-          >
+        <Inline gap={3} wrap>
+          <Button quiet="onboardingCheckAgain" loading={props.checking} disabled={!props.claude} onClick={props.onCheck}>
             {props.checking ? t("quiet.onboarding.models.claude.checking") : t("quiet.onboarding.models.claude.check")}
-          </button>
-          <span class="qob-status" role="status" data-state={connected() ? "ok" : "off"} data-quiet="onboardingClaudeStatus">
+          </Button>
+          <Text size="small" tone={connected() ? "ok" : "muted"} role="status" data-state={connected() ? "ok" : "off"} quiet="onboardingClaudeStatus">
             <Show when={props.claude}>
               {connected() ? t("quiet.onboarding.models.claude.connected") : t("quiet.onboarding.models.claude.missing")}
             </Show>
-          </span>
-        </div>
+          </Text>
+        </Inline>
 
         <Show when={props.claude?.type === "problem" ? props.claude.message : undefined}>
-          {(message) => <p class="qob-problem">{message()}</p>}
+          {(message) => <Notice tone="warning">{message()}</Notice>}
         </Show>
 
-        <p class="qob-note">{t("quiet.onboarding.models.claude.note")}</p>
-      </section>
-
-      <section class="qob-section" data-quiet="onboardingKeys">
-        <h3>{t("quiet.onboarding.models.keys.title")}</h3>
-        <p class="qob-hint">{t("quiet.onboarding.models.keys.hint")}</p>
-        {props.keys}
-      </section>
-    </div>
+        <Text as="p" size="small" tone="muted">
+          {t("quiet.onboarding.models.claude.note")}
+        </Text>
+      </Section>
+    </SettingsPage>
   )
 }
 
@@ -135,45 +150,46 @@ export function FoldersStep(props: FoldersStepProps) {
   const t = useLanguage().t
 
   return (
-    <div class="qob-step" data-step="folders">
+    <SettingsPage embedded class="qob-step" data-step="folders">
       <StepTitle step="folders" hint={t("quiet.onboarding.folders.hint")} />
 
-      <section class="qob-section" data-quiet="onboardingFolders">
+      <Section gap={3} quiet="onboardingFolders">
         <Show
           when={props.folders.length > 0}
           fallback={
-            <p class="qob-empty" data-quiet="onboardingNoFolders">
+            <EmptyState quiet="onboardingNoFolders">
               {props.canAdd ? t("quiet.onboarding.folders.empty") : t("quiet.onboarding.folders.unavailable")}
-            </p>
+            </EmptyState>
           }
         >
-          <ul class="qob-folders" aria-label={t("quiet.onboarding.folders.list")}>
+          <List label={t("quiet.onboarding.folders.list")}>
             <For each={props.folders}>
               {(folder) => (
-                <li data-quiet="onboardingFolder">
-                  <span class="qob-folder-name">{folder.name}</span>
-                  <span class="qob-folder-path">{folder.path}</span>
-                </li>
+                <ListItem
+                  quiet="onboardingFolder"
+                  title={folder.name}
+                  description={
+                    <Mono tone="muted" clip class="qob-path">
+                      {folder.path}
+                    </Mono>
+                  }
+                />
               )}
             </For>
-          </ul>
+          </List>
         </Show>
 
-        <div class="qob-actions">
-          <button type="button" class="qob-button" data-quiet="onboardingAddFolder" disabled={!props.canAdd || props.busy} onClick={props.onAdd}>
+        <Inline>
+          <Button quiet="onboardingAddFolder" loading={props.busy} disabled={!props.canAdd} onClick={props.onAdd}>
             {props.busy ? t("quiet.onboarding.folders.adding") : t("quiet.onboarding.folders.add")}
-          </button>
-        </div>
+          </Button>
+        </Inline>
 
         <Show when={props.error}>
-          {(message) => (
-            <p class="qob-problem" role="alert">
-              {t("quiet.onboarding.folders.failed", { reason: message() })}
-            </p>
-          )}
+          {(message) => <Notice tone="danger">{t("quiet.onboarding.folders.failed", { reason: message() })}</Notice>}
         </Show>
-      </section>
-    </div>
+      </Section>
+    </SettingsPage>
   )
 }
 
@@ -185,8 +201,6 @@ export type PermissionsStepProps = {
 export function PermissionsStep(props: PermissionsStepProps) {
   const t = useLanguage().t
   const [pending, setPending] = createSignal<Mode>()
-  const buttons: HTMLButtonElement[] = []
-
   const press = (pressed: Mode) => {
     const next = chooseMode({ mode: props.mode, pending: pending() } satisfies ModeChoice, pressed)
 
@@ -195,64 +209,43 @@ export function PermissionsStep(props: PermissionsStepProps) {
     if (next.mode !== props.mode) props.onMode(next.mode)
   }
 
-  // Arrows move through the modes as they do in a radio group, and land on one as a press does (Bypass still asks).
-  const onKeyDown = (event: KeyboardEvent) => {
-    const at = buttons.findIndex((button) => button === document.activeElement)
-    const to = radioAfter(at === -1 ? MODES.indexOf(props.mode) : at, MODES.length, event.key)
-
-    if (to === undefined) return
-
-    event.preventDefault()
-    buttons[to]?.focus()
-    press(MODES[to]!)
-  }
-
-  // The tab stop is the chosen mode, as in a radio group; the one that waits for its answer is reachable too.
-  const tabStop = (mode: Mode) => props.mode === mode || pending() === mode
+  const items = createMemo(() =>
+    MODES.map((mode) => ({
+      value: mode,
+      title: t(`quiet.onboarding.mode.${mode}.name`),
+      description: t(`quiet.onboarding.mode.${mode}.hint`),
+      quiet: "onboardingMode",
+    })),
+  )
 
   return (
-    <div class="qob-step" data-step="permissions">
+    <SettingsPage embedded class="qob-step" data-step="permissions">
       <StepTitle step="permissions" hint={t("quiet.onboarding.permissions.hint")} />
 
-      <div role="radiogroup" class="qob-modes" aria-label={t("quiet.onboarding.permissions.label")} onKeyDown={onKeyDown}>
-        <For each={MODES}>
-          {(mode, index) => (
-            <div class="qob-mode" data-pending={pending() === mode ? "" : undefined}>
-              <button
-                type="button"
-                role="radio"
-                aria-checked={props.mode === mode}
-                tabindex={tabStop(mode) ? 0 : -1}
-                data-quiet="onboardingMode"
-                data-mode={mode}
-                ref={(element) => (buttons[index()] = element)}
-                onClick={() => press(mode)}
-              >
-                <span class="qob-radio" aria-hidden="true" />
-                <span class="qob-mode-text">
-                  <span class="qob-mode-name">{t(`quiet.onboarding.mode.${mode}.name`)}</span>
-                  <span class="qob-mode-hint">{t(`quiet.onboarding.mode.${mode}.hint`)}</span>
-                </span>
-              </button>
-
-              <Show when={pending() === mode}>
-                <div class="qob-confirm" data-quiet="onboardingBypassConfirm" role="group">
-                  <p>{t("quiet.onboarding.mode.bypass.warning")}</p>
-                  <div class="qob-actions">
-                    <button type="button" class="qob-button" data-kind="warn" onClick={() => press(mode)}>
+      <ChoiceList label={t("quiet.onboarding.permissions.label")} items={items()} value={props.mode} onChange={press}>
+          <Show when={pending()}>
+            {(mode) => (
+              <Notice
+                tone="warning"
+                boxed
+                quiet="onboardingBypassConfirm"
+                actions={
+                  <>
+                    <Button size="sm" variant="danger" onClick={() => press(mode())}>
                       {t("quiet.onboarding.mode.bypass.confirm")}
-                    </button>
-                    <button type="button" class="qob-text" onClick={() => setPending(undefined)}>
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => setPending(undefined)}>
                       {t("quiet.onboarding.mode.bypass.cancel")}
-                    </button>
-                  </div>
-                </div>
-              </Show>
-            </div>
-          )}
-        </For>
-      </div>
-    </div>
+                    </Button>
+                  </>
+                }
+              >
+                {t("quiet.onboarding.mode.bypass.warning")}
+              </Notice>
+            )}
+          </Show>
+      </ChoiceList>
+    </SettingsPage>
   )
 }
 
@@ -265,46 +258,49 @@ export type ThemeStepProps = {
 
 export function ThemeStep(props: ThemeStepProps) {
   const t = useLanguage().t
+  const items = createMemo(() => THEMES.map((theme) => ({ value: theme, label: t(`quiet.onboarding.theme.${theme}`) })))
 
   return (
-    <div class="qob-step" data-step="theme">
+    <SettingsPage embedded class="qob-step" data-step="theme">
       <StepTitle step="theme" hint={t("quiet.onboarding.theme.hint")} />
 
-      <div role="group" class="qs-segment qob-segment" aria-label={t("quiet.onboarding.theme.label")} data-quiet="onboardingThemes">
-        <For each={THEMES}>
-          {(theme) => (
-            <button
-              type="button"
-              aria-pressed={props.theme === theme}
-              data-quiet="onboardingTheme"
-              data-theme-choice={theme}
-              onClick={() => props.theme !== theme && props.onTheme(theme)}
-            >
-              {t(`quiet.onboarding.theme.${theme}`)}
-            </button>
-          )}
-        </For>
-      </div>
+      <Section gap={3}>
+        <Inline>
+          <Segmented
+            label={t("quiet.onboarding.theme.label")}
+            quiet="onboardingThemes"
+            items={items()}
+            value={props.theme}
+            onChange={props.onTheme}
+          />
+        </Inline>
 
-      <section class="qob-preview" data-quiet="onboardingPreview" aria-label={t("quiet.onboarding.theme.preview")}>
-        <div class="qob-preview-line" data-who="you">
-          <span>{t("quiet.onboarding.theme.you")}</span>
-          <p>{t("quiet.onboarding.theme.message")}</p>
-        </div>
-        <div class="qob-preview-line" data-who="molly">
-          <span>Molly</span>
-          <p>{t("quiet.onboarding.theme.agent")}</p>
-        </div>
-      </section>
-    </div>
+        <Card width="form" quiet="onboardingPreview" role="region" aria-label={t("quiet.onboarding.theme.preview")}>
+          <Stack gap={1} data-who="you">
+            <Mono tone="muted">{t("quiet.onboarding.theme.you")}</Mono>
+            <Text as="p" tone="strong">
+              {t("quiet.onboarding.theme.message")}
+            </Text>
+          </Stack>
+          <Stack gap={1} data-who="molly">
+            <Mono tone="muted" class="qob-who">
+              Molly
+            </Mono>
+            <Text as="p" tone="strong">
+              {t("quiet.onboarding.theme.agent")}
+            </Text>
+          </Stack>
+        </Card>
+      </Section>
+    </SettingsPage>
   )
 }
 
 export function ImportStep(props: { panel: JSX.Element }) {
   return (
-    <div class="qob-step" data-step="import">
+    <SettingsPage embedded class="qob-step" data-step="import">
       <StepTitle step="import" />
       {props.panel}
-    </div>
+    </SettingsPage>
   )
 }

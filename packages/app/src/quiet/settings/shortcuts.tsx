@@ -1,8 +1,7 @@
 import { createMemo, createSignal, For, Show } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import { groupKey, type KeybindGroup } from "./shortcuts-controller"
-import { LinkButton, SectionHead, Th } from "./parts"
-import "./settings.css"
+import { Button, EmptyState, Inline, LinkButton, Section, SettingsPage, Table, Td, Text, TextField, Th } from "../kit"
 import "./shortcuts.css"
 
 export type ShortcutsProps = {
@@ -38,73 +37,66 @@ export function QuietShortcuts(props: ShortcutsProps) {
   const any = createMemo(() => props.groups.some((group) => (filtered().get(group)?.length ?? 0) > 0))
 
   return (
-    <div class="qs-page" data-page="shortcuts">
-      <div class="qs-intro" data-quiet="intro">
-        <h1>{t("quiet.shortcuts.title")}</h1>
-        <div>{t("quiet.shortcuts.description")}</div>
-      </div>
-
-      <div class="qs-shortcuts-bar" data-quiet="shortcutsBar">
-        <input
-          class="qs-input"
+    <SettingsPage
+      page="shortcuts"
+      title={t("quiet.shortcuts.title")}
+      description={t("quiet.shortcuts.description")}
+    >
+      <Inline gap={4} justify="between" quiet="shortcutsBar">
+        <TextField
           type="search"
-          data-action="shortcuts-search"
-          aria-label={t("quiet.shortcuts.search")}
+          action="shortcuts-search"
+          label={t("quiet.shortcuts.search")}
           placeholder={t("quiet.shortcuts.search")}
           value={query()}
-          onInput={(event) => setQuery(event.currentTarget.value)}
+          onInput={setQuery}
         />
         <LinkButton onClick={props.onResetAll} disabled={!props.hasOverrides}>
           {t("quiet.shortcuts.resetAll")}
         </LinkButton>
-      </div>
+      </Inline>
 
       <For each={props.groups}>
         {(group) => (
           <Show when={(filtered().get(group) ?? []).length > 0}>
-            <section class="qs-section" data-quiet="shortcutsGroup" data-group={group}>
-              <SectionHead title={t(groupKey[group])} hint="" />
-              <div class="qs-table-wrap">
-                <table class="qs-table" data-min="420" data-fill="">
-                  <thead>
-                    <tr>
-                      <Th>{t("quiet.shortcuts.action")}</Th>
-                      <Th end>{t("quiet.shortcuts.keys")}</Th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <For each={filtered().get(group) ?? []}>
-                      {(id) => (
-                        <ShortcutRow
-                          id={id}
-                          title={props.title(id)}
-                          binding={props.keybind(id)}
-                          recording={props.active === id}
-                          notice={props.active === id ? props.notice?.description : undefined}
-                          prefix={props.prefix}
-                          extendable={props.extendable(id)}
-                          custom={props.custom(id)}
-                          onCapture={props.onCapture}
-                          onExtend={props.onExtend}
-                          onUnbind={props.onUnbind}
-                          onResetOne={props.onResetOne}
-                        />
-                      )}
-                    </For>
-                  </tbody>
-                </table>
-              </div>
-            </section>
+            <Section quiet="shortcutsGroup" data-group={group} title={t(groupKey[group])}>
+              <Table fill roomy>
+                <thead>
+                  <tr>
+                    <Th>{t("quiet.shortcuts.action")}</Th>
+                    <Th end>{t("quiet.shortcuts.keys")}</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <For each={filtered().get(group) ?? []}>
+                    {(id) => (
+                      <ShortcutRow
+                        id={id}
+                        title={props.title(id)}
+                        binding={props.keybind(id)}
+                        recording={props.active === id}
+                        notice={props.active === id ? props.notice?.description : undefined}
+                        prefix={props.prefix}
+                        extendable={props.extendable(id)}
+                        custom={props.custom(id)}
+                        onCapture={props.onCapture}
+                        onExtend={props.onExtend}
+                        onUnbind={props.onUnbind}
+                        onResetOne={props.onResetOne}
+                      />
+                    )}
+                  </For>
+                </tbody>
+              </Table>
+            </Section>
           </Show>
         )}
       </For>
 
       <Show when={query().trim() !== "" && !any()}>
-        <div class="qs-empty" role="status">
-          {t("quiet.shortcuts.none", { query: query().trim() })}
-        </div>
+        <EmptyState>{t("quiet.shortcuts.none", { query: query().trim() })}</EmptyState>
       </Show>
-    </div>
+    </SettingsPage>
   )
 }
 
@@ -127,53 +119,42 @@ function ShortcutRow(props: {
 
   return (
     <tr data-quiet="shortcutRow" data-keybind-row={props.id}>
-      <td data-strong="">
+      <Td tone="strong">
         {props.title}
         <Show when={props.notice}>
           {(notice) => (
-            <span class="qs-warn qs-shortcuts-notice" role="alert" data-quiet="shortcutsNotice">
+            <Text as="div" size="caption" tone="warn" role="alert" class="shortcuts-notice" quiet="shortcutsNotice">
               {notice()}
-            </span>
+            </Text>
           )}
         </Show>
-      </td>
-      <td data-end="">
-        <span class="qs-keys">
+      </Td>
+      <Td end>
+        <Inline gap={3} justify="end">
           <Show when={props.custom && !props.recording}>
-            <button
-              type="button"
-              class="qs-cell-button qs-keys-aux"
-              data-action="shortcut-reset"
-              onClick={() => props.onResetOne(props.id)}
-            >
+            <Button size="sm" variant="ghost" data-action="shortcut-reset" onClick={() => props.onResetOne(props.id)}>
               {t("quiet.shortcuts.reset")}
-            </button>
+            </Button>
           </Show>
           <Show when={props.recording && props.binding && !props.prefix}>
-            <button
-              type="button"
-              class="qs-cell-button qs-keys-aux"
-              data-danger=""
-              data-action="shortcut-unbind"
-              onClick={() => props.onUnbind(props.id)}
-            >
+            <Button size="sm" variant="danger" data-action="shortcut-unbind" onClick={() => props.onUnbind(props.id)}>
               {t("settings.shortcuts.unbind")}
-            </button>
+            </Button>
           </Show>
           <Show when={props.extendable}>
-            <button
-              type="button"
-              class="qs-cell-button qs-keys-aux"
+            <Button
+              size="sm"
+              variant="ghost"
               data-action="shortcut-add-key"
               aria-label={t("settings.shortcuts.addKey")}
               onClick={() => props.onExtend(props.id)}
             >
               +
-            </button>
+            </Button>
           </Show>
-          <button
-            type="button"
-            class="qs-keycap"
+          <Button
+            size="sm"
+            class="shortcuts-keycap"
             data-keybind-id={props.id}
             data-recording={props.recording ? "" : undefined}
             data-empty={!props.binding && !props.recording ? "" : undefined}
@@ -183,9 +164,9 @@ function ShortcutRow(props: {
             <Show when={props.recording} fallback={props.binding || t("settings.shortcuts.unassigned")}>
               {props.prefix ? `${props.prefix} …` : t("settings.shortcuts.pressKeys")}
             </Show>
-          </button>
-        </span>
-      </td>
+          </Button>
+        </Inline>
+      </Td>
     </tr>
   )
 }

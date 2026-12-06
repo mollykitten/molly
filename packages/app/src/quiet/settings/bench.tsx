@@ -2,9 +2,8 @@ import { For, Show } from "solid-js"
 import type { MollySettings } from "@opencode/schema/molly-settings"
 import { useLanguage } from "@/runtime/i18n/language"
 import { CircleCheckIcon, CircleCrossIcon } from "../shell/icons"
+import { Button, EmptyState, Footnote, Inline, Mono, Section, SettingsPage, Table, Td, Text, Th } from "../kit"
 import type { BenchProps, BenchRunRow } from "./model"
-import { Mono, Th } from "./parts"
-import "./settings.css"
 
 const dollars = (value: number | null) => {
   if (value === null) return "-"
@@ -32,107 +31,103 @@ export function QuietBench(props: BenchProps) {
   }
 
   return (
-    <div class="qs-page" data-page="bench">
-      <div class="qs-bench-head" data-quiet="intro">
-        <div class="qs-intro">
-          <h1>{t("quiet.bench.title")}</h1>
-          <div>{t("quiet.bench.description")}</div>
-        </div>
-        <div class="qs-bench-buttons">
-          <button type="button" data-kind="outline" disabled title={t("quiet.bench.cli")}>
+    <SettingsPage
+      page="bench"
+      title={t("quiet.bench.title")}
+      description={t("quiet.bench.description")}
+      actions={
+        <>
+          <Button size="lg" disabled title={t("quiet.bench.cli")}>
             {t("quiet.bench.dryRun")}
-          </button>
-          <button type="button" data-kind="primary" disabled title={t("quiet.bench.cli")} data-quiet="newRun">
+          </Button>
+          <Button size="lg" variant="primary" disabled title={t("quiet.bench.cli")} quiet="newRun">
             {t("quiet.bench.newRun")}
-          </button>
-        </div>
-      </div>
+          </Button>
+        </>
+      }
+    >
+      <Section
+        quiet="runsSection"
+        title={t("quiet.bench.runs")}
+        aside={<Mono tone="muted">{t("quiet.bench.runsMeta", { count: props.tasks, dir: props.dir })}</Mono>}
+      >
+        <Table fill roomy quiet="runsTable">
+          <thead>
+            <tr>
+              <Th>{t("quiet.bench.run")}</Th>
+              <Th>{t("quiet.bench.model")}</Th>
+              <Th>{t("quiet.bench.prompt")}</Th>
+              <Th>{t("quiet.bench.skills")}</Th>
+              <Th end>{t("quiet.bench.passed")}</Th>
+              <Th end>{t("quiet.bench.cost")}</Th>
+              <Th end>{t("quiet.bench.time")}</Th>
+              <Th>{t("quiet.bench.started")}</Th>
+              <Th>{t("quiet.bench.compare")}</Th>
+            </tr>
+          </thead>
+          <tbody>
+            <For each={props.runs}>{(run) => <RunLine run={run} a={props.a} b={props.b} onPick={props.onPick} />}</For>
+          </tbody>
+        </Table>
+        <Show when={props.runs.length === 0}>
+          <EmptyState>{t("quiet.bench.empty", { dir: props.dir })}</EmptyState>
+        </Show>
+      </Section>
 
-      <section class="qs-section" data-gap="10" data-quiet="runsSection">
-        <div class="qs-bench-title">
-          <h2>{t("quiet.bench.runs")}</h2>
-          <span class="qs-tn">{t("quiet.bench.runsMeta", { count: props.tasks, dir: props.dir })}</span>
-        </div>
-        <div class="qs-table-wrap">
-          <table class="qs-table qs-tn" data-fill="" data-bench="" data-quiet="runsTable" data-min="760">
-            <thead>
-              <tr>
-                <Th>{t("quiet.bench.run")}</Th>
-                <Th>{t("quiet.bench.model")}</Th>
-                <Th>{t("quiet.bench.prompt")}</Th>
-                <Th>{t("quiet.bench.skills")}</Th>
-                <Th end>{t("quiet.bench.passed")}</Th>
-                <Th end>{t("quiet.bench.cost")}</Th>
-                <Th end>{t("quiet.bench.time")}</Th>
-                <Th>{t("quiet.bench.started")}</Th>
-                <Th>{t("quiet.bench.compare")}</Th>
-              </tr>
-            </thead>
-            <tbody>
-              <For each={props.runs}>{(run) => <RunLine run={run} a={props.a} b={props.b} onPick={props.onPick} />}</For>
-            </tbody>
-          </table>
-          <Show when={props.runs.length === 0}>
-            <div class="qs-empty">{t("quiet.bench.empty", { dir: props.dir })}</div>
-          </Show>
-        </div>
-      </section>
-
-      <section class="qs-section" data-gap="12" data-quiet="compareSection">
-        <div class="qs-log-head" data-bench="" data-quiet="compareHead">
-          <h2>{t("quiet.bench.compareTitle")}</h2>
-          <Show when={props.compare}>
-            {(compare) => (
-              <div class="qs-legend">
-                <span>
-                  <Mono tone="strong">A</Mono> {name(compare().a.id)}
-                </span>
-                <span>
-                  <Mono tone="strong">B</Mono> {name(compare().b.id)}
-                </span>
-              </div>
-            )}
-          </Show>
-        </div>
-        <Show
-          when={props.compare}
-          fallback={<div class="qs-empty">{props.compareError ?? t("quiet.bench.pick")}</div>}
-        >
+      <Section quiet="compareSection">
+        {/* The comparison's heading: only a head, with the two runs' names beside the title. */}
+        <Section
+          quiet="compareHead"
+          title={t("quiet.bench.compareTitle")}
+          aside={
+            <Show when={props.compare}>
+              {(compare) => (
+                <Inline gap={5} wrap>
+                  <Text size="small" tone="muted">
+                    <Mono tone="strong">A</Mono> {name(compare().a.id)}
+                  </Text>
+                  <Text size="small" tone="muted">
+                    <Mono tone="strong">B</Mono> {name(compare().b.id)}
+                  </Text>
+                </Inline>
+              )}
+            </Show>
+          }
+        />
+        <Show when={props.compare} fallback={<EmptyState>{props.compareError ?? t("quiet.bench.pick")}</EmptyState>}>
           {(compare) => (
             <>
-              <div class="qs-table-wrap">
-                <table class="qs-table qs-tn" data-fill="" data-bench="" data-quiet="compareTable" data-min="920">
-                  <thead>
-                    <tr>
-                      <Th>{t("quiet.bench.task")}</Th>
-                      <Th>A</Th>
-                      <Th>B</Th>
-                      <Th end>{t("quiet.bench.timeA")}</Th>
-                      <Th end>{t("quiet.bench.timeB")}</Th>
-                      <Th end>{t("quiet.bench.toolsA")}</Th>
-                      <Th end>{t("quiet.bench.toolsB")}</Th>
-                      <Th end>{t("quiet.bench.tokensA")}</Th>
-                      <Th end>{t("quiet.bench.tokensB")}</Th>
-                      <Th>{t("quiet.bench.verdictHead")}</Th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <For each={compare().rows}>{(row) => <CompareLine row={row} />}</For>
-                    <TotalLine totals={compare().totals} />
-                  </tbody>
-                </table>
-              </div>
-              <div class="qs-foot" data-quiet="compareFooter">
-                <span class="qs-tn">
-                  {t("quiet.bench.costs", { a: dollars(compare().a.costUsd), b: dollars(compare().b.costUsd) })}
-                </span>
-                <span>{t("quiet.bench.totalsNote")}</span>
-              </div>
+              <Table fill roomy quiet="compareTable">
+                <thead>
+                  <tr>
+                    <Th>{t("quiet.bench.task")}</Th>
+                    <Th>A</Th>
+                    <Th>B</Th>
+                    <Th end>{t("quiet.bench.timeA")}</Th>
+                    <Th end>{t("quiet.bench.timeB")}</Th>
+                    <Th end>{t("quiet.bench.toolsA")}</Th>
+                    <Th end>{t("quiet.bench.toolsB")}</Th>
+                    <Th end>{t("quiet.bench.tokensA")}</Th>
+                    <Th end>{t("quiet.bench.tokensB")}</Th>
+                    <Th>{t("quiet.bench.verdictHead")}</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <For each={compare().rows}>{(row) => <CompareLine row={row} />}</For>
+                  <TotalLine totals={compare().totals} />
+                </tbody>
+              </Table>
+              <Footnote quiet="compareFooter">
+                <Inline gap={2} wrap justify="between">
+                  <span>{t("quiet.bench.costs", { a: dollars(compare().a.costUsd), b: dollars(compare().b.costUsd) })}</span>
+                  <span>{t("quiet.bench.totalsNote")}</span>
+                </Inline>
+              </Footnote>
             </>
           )}
         </Show>
-      </section>
-    </div>
+      </Section>
+    </SettingsPage>
   )
 }
 
@@ -140,56 +135,64 @@ function RunLine(props: { run: BenchRunRow; a: string | undefined; b: string | u
   const t = useLanguage().t
   const run = () => props.run
 
-  const pick = (slot: "a" | "b") => (
-    <button
-      type="button"
-      aria-pressed={(slot === "a" ? props.a : props.b) === run().id}
-      aria-label={t(slot === "a" ? "quiet.bench.useA" : "quiet.bench.useB")}
-      onClick={() => props.onPick(slot, run().id)}
-    >
-      {slot === "a" ? "A" : "B"}
-    </button>
-  )
+  const pick = (slot: "a" | "b") => {
+    const pressed = () => (slot === "a" ? props.a : props.b) === run().id
+
+    return (
+      <Button
+        size="sm"
+        variant={pressed() ? "primary" : "secondary"}
+        aria-pressed={pressed()}
+        aria-label={t(slot === "a" ? "quiet.bench.useA" : "quiet.bench.useB")}
+        onClick={() => props.onPick(slot, run().id)}
+      >
+        {slot === "a" ? "A" : "B"}
+      </Button>
+    )
+  }
 
   return (
     <tr>
-      <td data-strong="">{run().label}</td>
-      <td>{run().model === "" ? t("quiet.bench.noModel") : run().model}</td>
-      <td>{run().prompt === "none" ? t("quiet.bench.promptNone") : run().prompt}</td>
-      <td>{run().skills ? t("quiet.safety.on") : t("quiet.safety.off")}</td>
-      <td data-end="" data-strong="">
+      <Td tone="strong">{run().label}</Td>
+      <Td>{run().model === "" ? t("quiet.bench.noModel") : run().model}</Td>
+      <Td>{run().prompt === "none" ? t("quiet.bench.promptNone") : run().prompt}</Td>
+      <Td>{run().skills ? t("quiet.safety.on") : t("quiet.safety.off")}</Td>
+      <Td end tone="strong">
         {run().passed} / {run().total}
-      </td>
-      <td data-end="">{dollars(run().costUsd)}</td>
-      <td data-end="">{minutes(run().durationSec)}</td>
-      <td data-muted="">{run().started}</td>
-      <td data-pick="">
-        <span class="qs-pick">
+      </Td>
+      <Td end>{dollars(run().costUsd)}</Td>
+      <Td end>{minutes(run().durationSec)}</Td>
+      <Td tone="muted">{run().started}</Td>
+      <Td>
+        <Inline gap={1}>
           {pick("a")}
           {pick("b")}
-        </span>
-      </td>
+        </Inline>
+      </Td>
     </tr>
   )
 }
 
+/** A cell that says how a task went: an icon and a word in the tone of the verdict. */
 function Result(props: { task: MollySettings.BenchTask | undefined }) {
   const t = useLanguage().t
 
   return (
-    <Show when={props.task} fallback={<span class="qs-muted">-</span>}>
+    <Show when={props.task} fallback={<Td tone="muted">-</Td>}>
       {(task) => (
-        <span class="qs-verdict" data-tone={task().pass ? "ok" : "del"}>
-          {task().pass ? <CircleCheckIcon size={13} /> : <CircleCrossIcon size={13} />}
-          {task().pass ? t("quiet.bench.pass") : t("quiet.bench.fail")}
-        </span>
+        <Td tone={task().pass ? "ok" : "danger"}>
+          <Inline gap={1}>
+            {task().pass ? <CircleCheckIcon size={13} /> : <CircleCrossIcon size={13} />}
+            {task().pass ? t("quiet.bench.pass") : t("quiet.bench.fail")}
+          </Inline>
+        </Td>
       )}
     </Show>
   )
 }
 
-const VERDICT_TONE: Record<MollySettings.BenchVerdict, "ok" | "del" | "muted"> = {
-  "a-better": "del",
+const VERDICT_TONE: Record<MollySettings.BenchVerdict, "ok" | "danger" | "muted"> = {
+  "a-better": "danger",
   "b-better": "ok",
   same: "muted",
   "both-fail": "muted",
@@ -208,22 +211,18 @@ function CompareLine(props: { row: MollySettings.BenchRow }) {
 
   return (
     <tr>
-      <td>
-        <Mono tone="soft">{row().task}</Mono>
-      </td>
-      <td>
-        <Result task={row().a} />
-      </td>
-      <td>
-        <Result task={row().b} />
-      </td>
-      <td data-end="">{cell("a", "durationSec", seconds)}</td>
-      <td data-end="">{cell("b", "durationSec", seconds)}</td>
-      <td data-end="">{cell("a", "toolCalls", String)}</td>
-      <td data-end="">{cell("b", "toolCalls", String)}</td>
-      <td data-end="">{cell("a", "tokens", tokens)}</td>
-      <td data-end="">{cell("b", "tokens", tokens)}</td>
-      <td data-tone={VERDICT_TONE[row().verdict]}>{t(`quiet.bench.verdict.${row().verdict}`)}</td>
+      <Td>
+        <Mono>{row().task}</Mono>
+      </Td>
+      <Result task={row().a} />
+      <Result task={row().b} />
+      <Td end>{cell("a", "durationSec", seconds)}</Td>
+      <Td end>{cell("b", "durationSec", seconds)}</Td>
+      <Td end>{cell("a", "toolCalls", String)}</Td>
+      <Td end>{cell("b", "toolCalls", String)}</Td>
+      <Td end>{cell("a", "tokens", tokens)}</Td>
+      <Td end>{cell("b", "tokens", tokens)}</Td>
+      <Td tone={VERDICT_TONE[row().verdict]}>{t(`quiet.bench.verdict.${row().verdict}`)}</Td>
     </tr>
   )
 }
@@ -234,20 +233,20 @@ function TotalLine(props: { totals: MollySettings.BenchCompare["totals"] }) {
 
   return (
     <tr data-total="">
-      <td>{t("quiet.bench.total", { count: totals().common })}</td>
-      <td>
+      <Td>{t("quiet.bench.total", { count: totals().common })}</Td>
+      <Td>
         {totals().aPassed} / {totals().common}
-      </td>
-      <td>
+      </Td>
+      <Td>
         {totals().bPassed} / {totals().common}
-      </td>
-      <td data-end="">{seconds(totals().aDurationSec)}</td>
-      <td data-end="">{seconds(totals().bDurationSec)}</td>
-      <td data-end="">{totals().aToolCalls}</td>
-      <td data-end="">{totals().bToolCalls}</td>
-      <td data-end="">{tokens(totals().aTokens)}</td>
-      <td data-end="">{tokens(totals().bTokens)}</td>
-      <td />
+      </Td>
+      <Td end>{seconds(totals().aDurationSec)}</Td>
+      <Td end>{seconds(totals().bDurationSec)}</Td>
+      <Td end>{totals().aToolCalls}</Td>
+      <Td end>{totals().bToolCalls}</Td>
+      <Td end>{tokens(totals().aTokens)}</Td>
+      <Td end>{tokens(totals().bTokens)}</Td>
+      <Td />
     </tr>
   )
 }

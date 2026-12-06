@@ -1,5 +1,5 @@
 import { lazy, Show, Suspense, type Component, type ComponentProps } from "solid-js"
-import { QuietMascot } from "@/quiet/mascot/mascot"
+import { Mascot } from "@/quiet/kit"
 import { QuietNoticeScreen } from "@/quiet/notice/notice"
 import { useLanguage } from "@/runtime/i18n/language"
 import { createServerConnectController } from "./controller"
@@ -31,7 +31,7 @@ export function ConnectServerForm(props: {
     <main data-component="connect-server" aria-labelledby="server-connect-title">
       <div class="server-connect-content">
         <div class="server-connect-brand q-notice-mark" aria-hidden="true">
-          <QuietMascot still />
+          <Mascot still />
         </div>
         <header>
           <h1 id="server-connect-title">{language.t("server.connect.title")}</h1>

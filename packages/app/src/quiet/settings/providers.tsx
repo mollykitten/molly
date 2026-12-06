@@ -1,10 +1,7 @@
 import { createSignal, For, Show } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
-import { WarningIcon } from "../shell/icons"
+import { Button, Card, EmptyState, Footnote, Inline, LinkButton, Mono, Notice, SecretField, Section, SettingsPage, Stack, Table, Td, Text, TextField, Th } from "../kit"
 import { keyAnswer, keyReady, type AccountLine, type AvailableLine, type ConnectedLine, type ProvidersView } from "./providers-view"
-import { ErrorLine, LinkButton, Mono, Notice, SectionHead, Th } from "./parts"
-import "./settings.css"
-import "./models.css"
 import "./providers.css"
 
 /** Past this many providers the list gets a filter, so a long catalog stays reachable by keyboard. */
@@ -24,6 +21,8 @@ export type ProvidersProps = {
   busy: string | undefined
   error: { id: string; message: string } | undefined
   actions: ProvidersActions
+  /** Inside the setup's models step: no title and no page padding, the step owns the column. */
+  embedded?: boolean
 }
 
 /**
@@ -51,100 +50,100 @@ export function QuietProviders(props: ProvidersProps) {
   }
 
   return (
-    <div class="qs-page" data-page="providers">
-      <div class="qs-intro" data-quiet="intro">
-        <h1>{t("quiet.providers.title")}</h1>
-        <div>{t("quiet.providers.description")}</div>
-      </div>
-
-      <section class="qs-section" data-quiet="connectedSection">
-        <SectionHead title={t("quiet.providers.connected.title")} hint={t("quiet.providers.connected.description")} />
+    <SettingsPage
+      page="providers"
+      embedded={props.embedded}
+      title={props.embedded ? undefined : t("quiet.providers.title")}
+      description={t("quiet.providers.description")}
+    >
+      <Section
+        quiet="connectedSection"
+        title={t("quiet.providers.connected.title")}
+        description={t("quiet.providers.connected.description")}
+      >
         <Show
           when={props.view.connected.length > 0}
-          fallback={<div class="qs-empty">{t("quiet.providers.connected.empty")}</div>}
+          fallback={<EmptyState>{t("quiet.providers.connected.empty")}</EmptyState>}
         >
-          <div class="qs-table-wrap">
-            <table class="qs-table" data-quiet="connectedTable" data-min="640" data-fill="">
-              <thead>
-                <tr>
-                  <Th>{t("quiet.providers.provider")}</Th>
-                  <Th>{t("quiet.providers.connection")}</Th>
-                  <Th end>{t("quiet.providers.models")}</Th>
-                  <Th end>
-                    <span class="qs-sr">{t("quiet.providers.change")}</span>
-                  </Th>
-                </tr>
-              </thead>
-              <tbody>
-                <For each={props.view.connected}>{(line) => <ConnectedRows line={line} {...props} />}</For>
-              </tbody>
-            </table>
-          </div>
+          <Table fill roomy quiet="connectedTable">
+            <thead>
+              <tr>
+                <Th>{t("quiet.providers.provider")}</Th>
+                <Th>{t("quiet.providers.connection")}</Th>
+                <Th end>{t("quiet.providers.models")}</Th>
+                <Th end>
+                  <span class="providers-hidden-label">{t("quiet.providers.change")}</span>
+                </Th>
+              </tr>
+            </thead>
+            <tbody>
+              <For each={props.view.connected}>{(line) => <ConnectedRows line={line} {...props} />}</For>
+            </tbody>
+          </Table>
         </Show>
-      </section>
+      </Section>
 
-      <section class="qs-section" data-quiet="availableSection">
-        <div class="qs-section-split">
-          <SectionHead title={t("quiet.providers.add.title")} hint={t("quiet.providers.add.description")} />
+      <Section
+        quiet="availableSection"
+        title={t("quiet.providers.add.title")}
+        description={t("quiet.providers.add.description")}
+        aside={
           <Show when={props.view.available.length > FILTER_FROM}>
-            <input
-              class="qs-input qs-providers-filter"
+            <TextField
               type="search"
-              aria-label={t("quiet.providers.filter")}
+              width="md"
+              label={t("quiet.providers.filter")}
               placeholder={t("quiet.providers.filter")}
               value={filter()}
-              onInput={(event) => setFilter(event.currentTarget.value)}
+              onInput={setFilter}
             />
           </Show>
-        </div>
+        }
+      >
         <Show
           when={available().length > 0}
-          fallback={<div class="qs-empty">{t(filter() ? "quiet.providers.none" : "quiet.providers.add.empty")}</div>}
+          fallback={<EmptyState>{t(filter() ? "quiet.providers.none" : "quiet.providers.add.empty")}</EmptyState>}
         >
-          <div class="qs-table-wrap">
-            <table class="qs-table" data-quiet="availableTable" data-min="480" data-fill="">
-              <thead>
-                <tr>
-                  <Th>{t("quiet.providers.provider")}</Th>
-                  <Th end>
-                    <span class="qs-sr">{t("quiet.providers.change")}</span>
-                  </Th>
-                </tr>
-              </thead>
-              <tbody>
-                <For each={available()}>
-                  {(line) => (
-                    <AvailableRow
-                      line={line}
-                      open={opened() === line.id}
-                      busy={props.busy}
-                      error={props.error?.id === line.id ? props.error.message : undefined}
-                      onOpen={() => setOpened(line.id)}
-                      onClose={() => setOpened(undefined)}
-                      actions={props.actions}
-                    />
-                  )}
-                </For>
-              </tbody>
-            </table>
-          </div>
+          <Table fill roomy quiet="availableTable">
+            <thead>
+              <tr>
+                <Th>{t("quiet.providers.provider")}</Th>
+                <Th end>
+                  <span class="providers-hidden-label">{t("quiet.providers.change")}</span>
+                </Th>
+              </tr>
+            </thead>
+            <tbody>
+              <For each={available()}>
+                {(line) => (
+                  <AvailableRow
+                    line={line}
+                    open={opened() === line.id}
+                    busy={props.busy}
+                    error={props.error?.id === line.id ? props.error.message : undefined}
+                    onOpen={() => setOpened(line.id)}
+                    onClose={() => setOpened(undefined)}
+                    actions={props.actions}
+                  />
+                )}
+              </For>
+            </tbody>
+          </Table>
         </Show>
         <Show when={filter().trim() === "" && collapsible()}>
-          <div class="qs-foot" data-quiet="showAll">
+          <Footnote quiet="showAll">
             <LinkButton onClick={() => setExpanded(!expanded())}>
               {expanded()
                 ? t("quiet.providers.showFewer")
                 : t("quiet.providers.showAll", { count: props.view.available.length })}
             </LinkButton>
-          </div>
+          </Footnote>
         </Show>
         <Show when={props.view.unsupported > 0}>
-          <div class="qs-foot" data-quiet="unsupportedNote">
-            <span>{t("quiet.providers.unsupported", { count: props.view.unsupported })}</span>
-          </div>
+          <Footnote quiet="unsupportedNote">{t("quiet.providers.unsupported", { count: props.view.unsupported })}</Footnote>
         </Show>
-      </section>
-    </div>
+      </Section>
+    </SettingsPage>
   )
 }
 
@@ -170,72 +169,72 @@ function ConnectedRows(props: { line: ConnectedLine } & ProvidersProps) {
     <For each={ways()}>
       {(way, index) => (
         <tr data-quiet="providerRow" data-provider={props.line.id}>
-          <td>
-            <Show when={index() === 0}>
-              <span class="qs-provider-name">{props.line.name}</span>
-            </Show>
-          </td>
-          <td>
+          <Td tone="strong">
+            <Show when={index() === 0}>{props.line.name}</Show>
+          </Td>
+          <Td tone={way.type === "env" ? "muted" : undefined}>
             <Show
               when={way.type === "account" ? way : undefined}
               fallback={
-                <span class="qs-muted">
-                  {t("quiet.providers.env")} <Mono small>{way.type === "env" ? way.name : ""}</Mono>
-                </span>
+                <>
+                  {t("quiet.providers.env")} <Mono tone="muted">{way.type === "env" ? way.name : ""}</Mono>
+                </>
               }
             >
               {(account) => (
-                <span class="qs-provider-way">
+                <Inline gap={3} wrap align="baseline">
                   <span>{wayLabel(props.line, account())}</span>
                   <Show when={props.line.billing && index() === 0}>
-                    <span class="qs-muted">{t(props.line.billing!)}</span>
+                    <Text size="small" tone="muted">
+                      {t(props.line.billing!)}
+                    </Text>
                   </Show>
                   <For each={index() === 0 ? (props.line.warnings ?? []) : []}>
                     {(warning) => (
-                      <span class="qs-warn" data-quiet="providerEnvWarning">
+                      <Text size="small" tone="warn" quiet="providerEnvWarning">
                         {t(warning.key, { names: warning.names })}
-                      </span>
+                      </Text>
                     )}
                   </For>
                   <Show when={account().problem ?? (index() === 0 ? props.line.problem : undefined)}>
                     {(problem) => (
-                      <span class="qs-warn" role="alert">
+                      <Text size="small" tone="warn" role="alert">
                         {problem()}
-                      </span>
+                      </Text>
                     )}
                   </Show>
                   <Show when={props.line.accounts.length > 1 && account().inUse}>
-                    <span class="qs-muted">{t("quiet.providers.inUse")}</span>
+                    <Text size="small" tone="muted">
+                      {t("quiet.providers.inUse")}
+                    </Text>
                   </Show>
-                </span>
+                </Inline>
               )}
             </Show>
-          </td>
-          <td data-end="">
+          </Td>
+          <Td end>
             <Show when={index() === 0 && props.line.models !== undefined}>
-              <Mono tone="soft">{props.line.models}</Mono>
+              <Mono tone="muted">{props.line.models}</Mono>
             </Show>
-          </td>
-          <td data-end="">
+          </Td>
+          <Td end>
             <Show when={way.type === "account" ? way : undefined}>
               {(account) => (
-                <span class="qs-cell-edit">
-                  <button
-                    type="button"
-                    data-danger=""
-                    disabled={!!props.busy}
-                    aria-label={t("quiet.providers.disconnect.label", {
-                      provider: props.line.name,
-                      account: account().label,
-                    })}
-                    onClick={() => void props.actions.disconnect(props.line.id, account().id)}
-                  >
-                    {t("quiet.providers.disconnect")}
-                  </button>
-                </span>
+                <Button
+                  size="sm"
+                  variant="danger"
+                  disabled={!!props.busy}
+                  aria-label={t("quiet.providers.disconnect.label", {
+                    provider: props.line.name,
+                    account: account().label,
+                  })}
+                  onClick={() => void props.actions.disconnect(props.line.id, account().id)}
+                >
+                  {t("quiet.providers.disconnect")}
+                </Button>
               )}
             </Show>
-          </td>
+          </Td>
         </tr>
       )}
     </For>
@@ -272,39 +271,40 @@ function AvailableRow(props: {
   return (
     <>
       <tr data-quiet="availableRow" data-provider={props.line.id}>
-        <td>
-          <span class="qs-provider-name">{props.line.name}</span>
-          <Show when={connect().type === "external"}>
-            <span class="qs-muted qs-provider-hint">{t("quiet.providers.claude.hint")}</span>
-          </Show>
-        </td>
-        <td data-end="">
+        <Td tone="strong">
+          <Stack>
+            <span>{props.line.name}</span>
+            <Show when={connect().type === "external"}>
+              <Text size="caption" tone="muted">
+                {t("quiet.providers.claude.hint")}
+              </Text>
+            </Show>
+          </Stack>
+        </Td>
+        <Td end>
           <Show when={!props.open}>
-            <span class="qs-cell-edit">
-              <button
-                type="button"
-                aria-pressed="true"
-                disabled={!!props.busy}
-                aria-label={t("quiet.providers.connect.label", { provider: props.line.name })}
-                onClick={() => void press()}
-              >
-                {t("quiet.providers.connect")}
-              </button>
-            </span>
+            <Button
+              size="sm"
+              disabled={!!props.busy}
+              aria-label={t("quiet.providers.connect.label", { provider: props.line.name })}
+              onClick={() => void press()}
+            >
+              {t("quiet.providers.connect")}
+            </Button>
           </Show>
-        </td>
+        </Td>
       </tr>
       <Show when={props.error && !props.open}>
-        <tr>
-          <td colSpan={2}>
-            <ErrorLine message={props.error} />
-          </td>
+        <tr data-quiet="rowError">
+          <Td colspan={2}>
+            <Notice tone="danger">{props.error}</Notice>
+          </Td>
         </tr>
       </Show>
       <Show when={props.open ? keyFields() : undefined}>
         {(fields) => (
           <tr data-quiet="keyRow">
-            <td colSpan={2}>
+            <Td colspan={2}>
               <KeyForm
                 name={props.line.name}
                 fields={fields()}
@@ -315,7 +315,7 @@ function AvailableRow(props: {
                 }}
                 onCancel={props.onClose}
               />
-            </td>
+            </Td>
           </tr>
         )}
       </Show>
@@ -340,58 +340,48 @@ function KeyForm(props: {
 
   return (
     <form
-      class="qs-key-form"
+      ref={(form) => queueMicrotask(() => form.querySelector<HTMLInputElement>('[data-quiet="keyInput"]')?.focus())}
       onSubmit={(event) => (event.preventDefault(), save())}
       onKeyDown={(event) => event.key === "Escape" && (event.preventDefault(), event.stopPropagation(), props.onCancel())}
     >
-      <For each={props.fields}>
-        {(field) => (
-          <label class="qs-key-field">
-            <span class="qs-key-label">{field.title}</span>
-            <input
-              class="qs-input"
-              type="text"
-              autocomplete="off"
-              spellcheck={false}
+      <Card width="form">
+        <For each={props.fields}>
+          {(field) => (
+            <TextField
+              labelled
+              width="fill"
+              label={field.title}
+              help={field.description}
               placeholder={field.placeholder ?? field.default}
               value={answer()[field.key] ?? ""}
-              onInput={(event) => setAnswer({ ...answer(), [field.key]: event.currentTarget.value })}
+              onInput={(value) => setAnswer({ ...answer(), [field.key]: value })}
             />
-            <Show when={field.description}>
-              <span class="qs-muted qs-key-help">{field.description}</span>
-            </Show>
-          </label>
-        )}
-      </For>
-      <label class="qs-key-field">
-        <span class="qs-key-label">{t("quiet.providers.key.label", { provider: props.name })}</span>
-        <input
-          class="qs-input qs-key-input"
-          type="password"
-          autocomplete="off"
-          spellcheck={false}
-          ref={(element) => queueMicrotask(() => element.focus())}
+          )}
+        </For>
+        <SecretField
+          labelled
+          width="fill"
+          quiet="keyInput"
+          label={t("quiet.providers.key.label", { provider: props.name })}
+          showLabel={t("quiet.providers.key.show")}
+          hideLabel={t("quiet.providers.key.hide")}
           value={key()}
-          onInput={(event) => setKey(event.currentTarget.value)}
+          onInput={setKey}
         />
-      </label>
-      <div class="qs-key-actions">
-        <span class="qs-cell-edit">
-          <button type="submit" aria-pressed="true" disabled={!ready() || props.working}>
+        <Inline gap={2}>
+          <Button type="submit" variant="primary" disabled={!ready()} loading={props.working}>
             {t("quiet.providers.key.save")}
-          </button>
-          <button type="button" onClick={props.onCancel}>
-            {t("quiet.safety.class.cancel")}
-          </button>
-        </span>
+          </Button>
+          <Button onClick={props.onCancel}>{t("quiet.safety.class.cancel")}</Button>
+        </Inline>
         <Show when={props.error}>
           {(message) => (
-            <Notice icon={<WarningIcon />} tone="warn" quiet="keyError">
+            <Notice tone="danger" quiet="keyError">
               {message()}
             </Notice>
           )}
         </Show>
-      </div>
+      </Card>
     </form>
   )
 }

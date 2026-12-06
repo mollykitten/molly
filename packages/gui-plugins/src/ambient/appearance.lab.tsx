@@ -6,14 +6,17 @@ import { ui } from "@/runtime/plugin/ui"
 import { Frame } from "../../../app/src/quiet/fixture/frame"
 import { settingsNav } from "../../../app/src/quiet/fixture/mockup"
 import appCatalog from "../../../app/src/runtime/i18n/en"
+import { SettingsPage } from "../../../app/src/quiet/kit"
+import { QuietAppearanceBlock } from "../../../app/src/quiet/settings/appearance-block"
 import { QuietInterface } from "../../../app/src/quiet/settings/interface"
+import { QuietNotifications } from "../../../app/src/quiet/settings/notifications"
 import { quietSettingsNav } from "../../../app/src/quiet/settings/pages"
-import { AppearancePage } from "./appearance"
 import { defaults } from "./defaults"
 import en from "./i18n/en"
 
-// Screen 09 on the mockup's defaults: the real Appearance block of the `ambient` plugin in the Quiet settings screen.
-// The plugin's store is stood in for here; the Lab gives the page its stylesheet and catalog. The shell is the app's.
+// Screen 09 on the mockup's defaults: the real Appearance page of the Quiet settings screen, one kit column: the Quiet
+// block (drawn by the app from the `ambient` plugin's data), Interface and Notifications. The plugin's store is stood in
+// for here; the Lab gives the page its stylesheet and catalog. The shell is the app's.
 
 const dictionary: Readonly<Record<string, string>> = en
 
@@ -51,18 +54,15 @@ function AppearanceLab(props: { interface?: boolean }) {
   const pageCtx = ctx as never
 
   return (
-    <>
-      <AppearancePage
-        ctx={pageCtx}
-        intro={
-          <>
-            <h1>{ctx.t("appearance.title")}</h1>
-            <p>{ctx.t("appearance.description")}</p>
-          </>
-        }
-      />
-      {props.interface ? <InterfaceLab /> : null}
-    </>
+    <SettingsPage page="appearance" title={ctx.t("appearance.title")} description={ctx.t("appearance.description")}>
+      <QuietAppearanceBlock ctx={pageCtx} />
+      {props.interface ? (
+        <>
+          <InterfaceLab />
+          <NotificationsLab />
+        </>
+      ) : null}
+    </SettingsPage>
   )
 }
 
@@ -114,6 +114,41 @@ function InterfaceLab() {
         font("ui", "settings-ui-font", "UI Font", "Customize the font used throughout the interface", "Inter"),
         font("code", "settings-code-font", "Code Font", "Customize the font used in code blocks", "JetBrains Mono"),
         font("terminal", "settings-terminal-font", "Terminal Font", "Customize the font used in the terminal", "JetBrains Mono"),
+      ]}
+    />
+  )
+}
+
+/** Notifications on a memory of their own: the switches change it, the real section writes the app's settings. */
+function NotificationsLab() {
+  const [on, setOn] = createStore<Record<string, boolean>>({
+    notifyFinished: true,
+    notifyAttention: true,
+    notifyFailed: true,
+    notifyNames: true,
+    notifySound: false,
+  })
+
+  const row = (quiet: string, key: string) => ({
+    quiet,
+    title: appStrings[`quiet.settings.notifications.${key}.title`] ?? key,
+    hint: appStrings[`quiet.settings.notifications.${key}.hint`] ?? key,
+    get checked() {
+      return on[quiet] ?? false
+    },
+    onChange: (checked: boolean) => setOn(quiet, checked),
+  })
+
+  return (
+    <QuietNotifications
+      title={appStrings["quiet.settings.notifications.title"] ?? "Notifications"}
+      hint={appStrings["quiet.settings.notifications.hint"] ?? ""}
+      rows={[
+        row("notifyFinished", "finished"),
+        row("notifyAttention", "attention"),
+        row("notifyFailed", "failed"),
+        row("notifyNames", "names"),
+        row("notifySound", "sound"),
       ]}
     />
   )

@@ -159,7 +159,7 @@ for (const value of ["light", "dark"]) {
     await nav(name).click()
     await page.waitForTimeout(3000)
     if (name === "Models") {
-      const slots = await page.evaluate(() => [...document.querySelectorAll('[data-quiet="slotsSection"] .qs-row')].map((row) => row.textContent?.replace(/\s+/g, " ").trim()))
+      const slots = await page.evaluate(() => [...document.querySelectorAll('[data-quiet="slotsSection"] .qk-row')].map((row) => row.textContent?.replace(/\s+/g, " ").trim()))
       expect(slots.length === 4 && slots.some((text) => /Auto reviewer/.test(text ?? "")), `${value}: Models has the Auto reviewer slot (${slots.length})`)
     }
     await page.screenshot({ path: join(out, `settings-${name.toLowerCase()}-${value}.png`), fullPage: true })

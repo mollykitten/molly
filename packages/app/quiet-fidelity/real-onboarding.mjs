@@ -80,13 +80,13 @@ await shot("06-import-claude-md")
 expect((await panel.locator('[data-quiet="importGo"]').isDisabled()), "nothing is ticked at first")
 
 await panel.getByRole("tab", { name: /Agents/ }).click()
-await panel.getByLabel("Import finder", { exact: true }).check()
-await panel.getByLabel("Import checker", { exact: true }).check()
+await panel.getByLabel("finder", { exact: true }).check()
+await panel.getByLabel("checker", { exact: true }).check()
 await shot("06-import-agents")
 await panel.getByRole("tab", { name: /Skills/ }).click()
-await panel.getByLabel("Import deploy", { exact: true }).check()
+await panel.getByLabel("deploy", { exact: true }).check()
 await panel.getByRole("tab", { name: /MCP servers/ }).click()
-await panel.getByLabel("Import files", { exact: true }).check()
+await panel.getByLabel("files", { exact: true }).check()
 expect((await panel.locator('[data-quiet="importSecrets"]').first().innerText()).includes("API_KEY"), "the server names its secret")
 expect(!(await panel.innerText()).includes("REAL-E2E-ENV-SECRET"), "the value of the secret is not on the screen")
 await shot("06-import-mcp")
@@ -100,7 +100,12 @@ expect(existsSync(join(mollyHome, "onboarding.json")), "the server remembers the
 
 // What the server wrote.
 expect(readFileSync(join(mollyHome, "agents/finder.md"), "utf8").includes("Find things and report file and line."), "the agent's text is in $MOLLY_HOME/agents")
-expect(existsSync(join(mollyHome, "skills/deploy/SKILL.md")), "the skill is in $MOLLY_HOME/skills")
+// The server already lists a skill called `deploy` (it reads Claude's own skills folder in the fake home), so the default
+// answer, Keep both, brings it in as `deploy-claude`. Either folder is the skill having arrived.
+expect(
+  existsSync(join(mollyHome, "skills/deploy/SKILL.md")) || existsSync(join(mollyHome, "skills/deploy-claude/SKILL.md")),
+  "the skill is in $MOLLY_HOME/skills",
+)
 const servers = join(mollyHome, "mcp/servers.json")
 expect((statSync(servers).mode & 0o777) === 0o600, "servers.json is private")
 expect(JSON.parse(readFileSync(servers, "utf8")).servers.files?.environment?.API_KEY === "REAL-E2E-ENV-SECRET", "the secret reached the server's own file")

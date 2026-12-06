@@ -21,6 +21,8 @@ async function open(page: Page, fixture: ClaudeFixture, options: { done?: boolea
   await mockWorkspace(page, {
     name: "Onboarding",
     sessions: [],
+    // A fresh install has used no project, so the answer cannot be taken for a returning person's whenever it arrives.
+    seed: { usedProjects: {}, tabs: [] },
     provider: provider(),
     onRpc: (call) => imports.rpc(call) ?? extensions.rpc(call),
   })
@@ -93,19 +95,19 @@ test("the import step brings two agents, a skill and a server over; they are in 
   await expect(agents).toHaveCount(3)
   // an agent called like a built-in role says so
   await expect(agents.filter({ hasText: "scout" }).locator('[data-quiet="importState"]')).toContainText("Built in")
-  await panel.getByLabel("Import finder", { exact: true }).check()
-  await panel.getByLabel("Import checker", { exact: true }).check()
+  await panel.getByLabel("finder", { exact: true }).check()
+  await panel.getByLabel("checker", { exact: true }).check()
   await expect(agents.filter({ hasText: "finder" }).locator('[data-quiet="importModel"]')).toContainText("haiku")
 
   await panel.getByRole("tab", { name: /Skills/ }).click()
-  await panel.getByLabel("Import deploy", { exact: true }).check()
+  await panel.getByLabel("deploy", { exact: true }).check()
 
   await panel.getByRole("tab", { name: /MCP servers/ }).click()
   const server = panel.locator('[data-quiet="importRow"]').filter({ hasText: "files" })
   // the secret is named and hidden, never shown
   await expect(server.locator('[data-quiet="importSecrets"]')).toContainText("API_KEY")
   await expect(panel).not.toContainText("E2E-ENV-SECRET")
-  await panel.getByLabel("Import files", { exact: true }).check()
+  await panel.getByLabel("files", { exact: true }).check()
 
   await expect(panel.locator('[data-quiet="importGo"]')).toContainText("Import 4 selected")
   await panel.locator('[data-quiet="importGo"]').click()

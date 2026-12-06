@@ -1,0 +1,24 @@
+/* Settings, Safety: what the kit's Table does not own. A table keeps a readable minimum width and its wrapper scrolls before
+ * the columns squeeze; figures line up; a command is cut at a width. */
+
+.q-root table[data-quiet="agentTable"] {
+  min-width: 420px;
+}
+
+.q-root table[data-quiet="decisionsTable"] {
+  min-width: 760px;
+}
+
+.q-root table[data-quiet="verifyTable"] {
+  min-width: 640px;
+}
+
+.q-root :is(table[data-quiet="agentTable"], table[data-quiet="decisionsTable"], table[data-quiet="verifyTable"]) {
+  font-variant-numeric: tabular-nums;
+}
+
+.q-root [data-quiet="decisionCommand"] {
+  display: inline-block;
+  max-width: 340px;
+  vertical-align: bottom;
+}

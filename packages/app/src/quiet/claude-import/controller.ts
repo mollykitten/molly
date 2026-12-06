@@ -4,6 +4,7 @@ import type { Action, Item } from "./client"
 import { importDriver, presetsDriver, type ClaudeImportDeps } from "./driver"
 import { CLOSED, type Phase } from "./machine"
 import { PRESETS_CLOSED, type PresetsPhase } from "./presets"
+import type { Bulk } from "./view"
 
 /** What the panel asks for. Every one is a plain event for a machine; nothing waits for an answer here, the phase says where it is. */
 export type ClaudeImportActions = {
@@ -16,6 +17,8 @@ export type ClaudeImportActions = {
   setAction: (item: Item, action: Action) => void
   /** The tickable items of the tab that is open. */
   toggleAll: (items: readonly Item[]) => void
+  toggleNew: (items: readonly Item[]) => void
+  setGroup: (items: readonly Item[], action: Bulk) => void
   apply: () => void
   /** From the report back to the list. */
   more: () => void
@@ -58,6 +61,8 @@ export function createClaudeImportController(
     toggle: (item) => scan.dispatch({ type: "toggle", item }),
     setAction: (item, action) => scan.dispatch({ type: "action", item, action }),
     toggleAll: (items) => scan.dispatch({ type: "toggle.all", items }),
+    toggleNew: (items) => scan.dispatch({ type: "toggle.new", items }),
+    setGroup: (items, action) => scan.dispatch({ type: "group", items, action }),
     apply: () => scan.dispatch({ type: "apply" }),
     more: () => scan.dispatch({ type: "more" }),
     dismissError: () => scan.dispatch({ type: "dismiss" }),

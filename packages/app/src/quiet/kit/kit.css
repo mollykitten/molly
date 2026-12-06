@@ -1,0 +1,1328 @@
+/* The Quiet kit: every component's look, from `tokens.css` and the Quiet root's colors. Nothing else in Settings or the setup
+ * draws a control, a row, a notice or a page column; they compose these. States are the same everywhere: focus-visible ring,
+ * disabled at half opacity, loading with a spinner, error in the danger color. */
+
+/* ---- layout primitives ---- */
+
+.q-root .qk-stack,
+.q-root .qk-inline {
+  display: flex;
+  min-width: 0;
+  gap: var(--qk-gap, 0);
+}
+
+.q-root .qk-stack {
+  flex-direction: column;
+}
+
+.q-root .qk-inline {
+  flex-direction: row;
+  align-items: var(--qk-align, center);
+  justify-content: var(--qk-justify, flex-start);
+}
+
+.q-root .qk-inline[data-wrap] {
+  flex-wrap: wrap;
+}
+
+.q-root [data-gap="1"] {
+  --qk-gap: var(--qk-s-1);
+}
+
+.q-root [data-gap="2"] {
+  --qk-gap: var(--qk-s-2);
+}
+
+.q-root [data-gap="3"] {
+  --qk-gap: var(--qk-s-3);
+}
+
+.q-root [data-gap="4"] {
+  --qk-gap: var(--qk-s-4);
+}
+
+.q-root [data-gap="5"] {
+  --qk-gap: var(--qk-s-5);
+}
+
+.q-root [data-gap="6"] {
+  --qk-gap: var(--qk-s-6);
+}
+
+.q-root [data-align="start"] {
+  --qk-align: flex-start;
+}
+
+.q-root [data-align="end"] {
+  --qk-align: flex-end;
+}
+
+.q-root [data-align="baseline"] {
+  --qk-align: baseline;
+}
+
+.q-root [data-justify="between"] {
+  --qk-justify: space-between;
+}
+
+.q-root [data-justify="end"] {
+  --qk-justify: flex-end;
+}
+
+.q-root .qk-grow {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.q-root .qk-pad-top {
+  padding-top: var(--qk-s-3);
+}
+
+/* ---- text ---- */
+
+.q-root .qk-text {
+  margin: 0;
+  font-size: var(--qk-text-body);
+  line-height: var(--qk-leading-snug);
+  color: var(--text-2);
+}
+
+.q-root .qk-text[data-size="caption"] {
+  font-size: var(--qk-text-caption);
+}
+
+.q-root .qk-text[data-size="small"] {
+  font-size: var(--qk-text-small);
+}
+
+.q-root .qk-text[data-size="heading"] {
+  font-size: var(--qk-text-heading);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+.q-root .qk-text[data-tone="strong"] {
+  color: var(--text);
+}
+
+.q-root .qk-text[data-tone="muted"] {
+  color: var(--muted);
+}
+
+.q-root .qk-text[data-tone="ok"] {
+  color: var(--ok);
+}
+
+.q-root .qk-text[data-tone="warn"] {
+  color: var(--warn);
+}
+
+.q-root .qk-text[data-tone="danger"] {
+  color: var(--del);
+}
+
+.q-root .qk-text[data-mono] {
+  font-family: var(--qk-font-mono);
+  font-size: var(--qk-text-caption);
+}
+
+.q-root .qk-text[data-clip] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.q-root .qk-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--qk-text-small);
+  color: var(--link);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.q-root .qk-link:hover {
+  color: var(--link-h);
+}
+
+.q-root .qk-link:disabled,
+.q-root .qk-link[aria-disabled="true"] {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+/* ---- page, section, row ---- */
+
+.q-root .qk-page {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--qk-section-gap);
+  width: 100%;
+  max-width: calc(var(--qk-column) + 2 * var(--qk-page-x));
+  padding: var(--qk-page-top) var(--qk-page-x) var(--qk-page-bottom);
+  font-size: var(--qk-text-body);
+  line-height: var(--qk-leading-body);
+}
+
+.q-root .qk-page > * {
+  flex: none;
+}
+
+/* The page inside the setup or a dialog: the host owns the padding and the width. */
+.q-root .qk-page[data-embedded] {
+  max-width: none;
+  padding: 0;
+}
+
+.q-root .qk-page[data-width="prose"] {
+  max-width: calc(var(--qk-prose) + 2 * var(--qk-page-x));
+}
+
+.q-root .qk-page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--qk-s-3) var(--qk-s-5);
+}
+
+.q-root .qk-page-intro {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.q-root .qk-page-title {
+  margin: 0;
+  font-weight: 600;
+  font-size: var(--qk-text-title);
+  line-height: var(--qk-leading-tight);
+  letter-spacing: -0.03em;
+  color: var(--text);
+}
+
+.q-root .qk-page-title[data-size="display"] {
+  font-size: var(--qk-text-display);
+}
+
+.q-root .qk-page-title:focus {
+  outline: none;
+}
+
+.q-root .qk-page-description {
+  max-width: var(--qk-prose);
+  font-size: var(--qk-text-body);
+  line-height: var(--qk-leading-body);
+  color: var(--muted);
+}
+
+.q-root .qk-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.q-root .qk-section[data-gap="3"] {
+  gap: var(--qk-s-3);
+}
+
+.q-root .qk-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--qk-s-1) var(--qk-s-4);
+  padding-bottom: var(--qk-s-1);
+}
+
+.q-root .qk-section-title {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qk-s-1);
+  min-width: 0;
+}
+
+.q-root .qk-section-title h2 {
+  margin: 0;
+  font-family: var(--qk-font-ui);
+  font-weight: 600;
+  font-size: var(--qk-text-heading);
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+.q-root .qk-section-title > div {
+  max-width: var(--qk-prose);
+  font-size: var(--qk-text-small);
+  line-height: var(--qk-leading-snug);
+  color: var(--muted);
+}
+
+.q-root .qk-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px var(--qk-s-5);
+  padding: var(--qk-row-pad) 0;
+}
+
+.q-root .qk-row[data-align="start"] {
+  align-items: flex-start;
+}
+
+.q-root .qk-row[data-flush] {
+  padding-block: 0;
+}
+
+.q-root .qk-row-text {
+  flex: 1 1 300px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.q-root .qk-row-title {
+  font-size: var(--qk-text-body);
+  color: var(--text);
+}
+
+.q-root .qk-row-description {
+  font-size: var(--qk-text-small);
+  line-height: var(--qk-leading-snug);
+  color: var(--muted);
+}
+
+.q-root .qk-row-control {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--qk-s-2);
+  max-width: 100%;
+}
+
+.q-root .qk-row-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.q-root .qk-row-group[data-divided] > .qk-row + .qk-row {
+  border-top: var(--qk-border-soft);
+}
+
+/* ---- button ---- */
+
+.q-root .qk-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--qk-s-2);
+  min-height: var(--qk-control-md);
+  padding: 0 var(--qk-s-3);
+  border: 1px solid var(--line);
+  border-radius: var(--qk-radius-md);
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: var(--qk-text-small);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    transform var(--qk-press) var(--qk-ease),
+    background-color var(--qk-press) var(--qk-ease),
+    border-color var(--qk-press) var(--qk-ease);
+}
+
+.q-root .qk-button[data-size="sm"] {
+  min-height: var(--qk-control-sm);
+  padding: 0 10px;
+  border-radius: var(--qk-radius-sm);
+  font-size: var(--qk-text-caption);
+}
+
+.q-root .qk-button[data-size="lg"] {
+  min-height: var(--qk-control-lg);
+  padding: 0 14px;
+  border-radius: var(--qk-radius-lg);
+  font-size: var(--qk-text-body);
+}
+
+.q-root .qk-button[data-variant="primary"] {
+  padding-inline: var(--qk-s-4);
+  border-color: transparent;
+  background: var(--qk-accent);
+  color: var(--on-acc);
+  font-weight: 500;
+}
+
+.q-root .qk-button[data-variant="ghost"] {
+  border-color: transparent;
+  color: var(--muted);
+}
+
+.q-root .qk-button[data-variant="danger"] {
+  border-color: var(--del);
+  color: var(--del);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .q-root .qk-button[data-variant="secondary"]:hover:not(:disabled),
+  .q-root .qk-button[data-variant="danger"]:hover:not(:disabled) {
+    background: var(--sel);
+  }
+
+  .q-root .qk-button[data-variant="ghost"]:hover:not(:disabled) {
+    background: var(--sel);
+    color: var(--text);
+  }
+
+  .q-root .qk-button[data-variant="primary"]:hover:not(:disabled) {
+    background: var(--link-h);
+  }
+}
+
+.q-root .qk-button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.q-root .qk-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.q-root .qk-button[aria-busy="true"] {
+  cursor: progress;
+}
+
+.q-root .qk-spinner {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: qk-spin 700ms linear infinite;
+}
+
+@keyframes qk-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---- focus, one ring for every control ---- */
+
+.q-root :is(.qk-button, .qk-link, .qk-toggle, .qk-segmented button, .qk-select-trigger, .qk-field-input, .qk-check, .qk-choice, .qk-tabs button, .qk-stepper button, .qk-menu-item, .qk-option, .qk-list-item[data-interactive]):focus-visible {
+  outline: 2px solid var(--qk-focus);
+  outline-offset: 2px;
+}
+
+.q-root :is(.qk-menu-item, .qk-option):focus-visible {
+  outline-offset: -2px;
+}
+
+/* ---- toggle ---- */
+
+.q-root .qk-toggle {
+  flex: 0 0 auto;
+  position: relative;
+  width: 38px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 11px;
+  background: var(--seg-on);
+  cursor: pointer;
+  transition: background-color var(--qk-press) var(--qk-ease);
+}
+
+.q-root .qk-toggle > span {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: transform var(--qk-press) var(--qk-ease);
+}
+
+.q-root .qk-toggle[aria-checked="true"] {
+  background: var(--qk-accent);
+}
+
+.q-root .qk-toggle[aria-checked="true"] > span {
+  background: var(--on-acc);
+  transform: translateX(16px);
+}
+
+.q-root .qk-toggle:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* ---- segmented ---- */
+
+.q-root .qk-segmented {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: var(--qk-radius-lg);
+  background: var(--seg);
+}
+
+.q-root .qk-segmented button {
+  min-height: 30px;
+  padding: 0 var(--qk-s-3);
+  border: 0;
+  border-radius: var(--qk-radius-md);
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: var(--qk-text-small);
+  cursor: pointer;
+  transition:
+    transform var(--qk-press) var(--qk-ease),
+    background-color var(--qk-press) var(--qk-ease);
+}
+
+.q-root .qk-segmented button[aria-pressed="true"] {
+  background: var(--seg-on);
+  color: var(--text);
+}
+
+.q-root .qk-segmented button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.q-root .qk-segmented button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.q-root .qk-segmented[data-size="sm"] button {
+  min-height: 24px;
+  padding: 0 var(--qk-s-2);
+  border-radius: var(--qk-radius-sm);
+  font-size: var(--qk-text-caption);
+}
+
+/* ---- fields ---- */
+
+.q-root .qk-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.q-root .qk-field-label {
+  font-size: var(--qk-text-small);
+  color: var(--text);
+}
+
+.q-root .qk-field-help {
+  font-size: var(--qk-text-caption);
+  line-height: var(--qk-leading-snug);
+  color: var(--muted);
+}
+
+.q-root .qk-field-error {
+  font-size: var(--qk-text-small);
+  color: var(--del);
+}
+
+.q-root .qk-field-input {
+  width: var(--qk-field-width, 260px);
+  max-width: 100%;
+  min-width: 0;
+  min-height: var(--qk-control-md);
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--qk-radius-md);
+  background: var(--seg);
+  color: var(--text);
+  font-family: inherit;
+  font-size: var(--qk-text-small);
+}
+
+.q-root .qk-field-input[data-width="sm"] {
+  --qk-field-width: 84px;
+}
+
+.q-root .qk-field-input[data-width="md"] {
+  --qk-field-width: 200px;
+}
+
+.q-root .qk-field-input[data-width="lg"] {
+  --qk-field-width: 320px;
+}
+
+.q-root .qk-field-input[data-width="fill"] {
+  --qk-field-width: 100%;
+}
+
+.q-root .qk-field-input[data-mono] {
+  font-family: var(--qk-font-mono);
+  font-size: var(--qk-text-caption);
+}
+
+.q-root .qk-field-input::placeholder {
+  color: var(--ph);
+}
+
+.q-root .qk-field-input[aria-invalid="true"] {
+  border-color: var(--del);
+}
+
+.q-root .qk-field-input:disabled {
+  opacity: 0.5;
+}
+
+.q-root .qk-secret {
+  position: relative;
+  display: inline-flex;
+  width: var(--qk-field-width, 260px);
+  max-width: 100%;
+}
+
+.q-root .qk-secret[data-width="fill"] {
+  --qk-field-width: 100%;
+}
+
+.q-root .qk-secret .qk-field-input {
+  width: 100%;
+  padding-right: 64px;
+}
+
+.q-root .qk-secret .qk-link {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  transform: translateY(-50%);
+  font-size: var(--qk-text-caption);
+}
+
+/* ---- check and choice ---- */
+
+.q-root .qk-check {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--qk-s-3);
+  min-width: 0;
+  cursor: pointer;
+}
+
+.q-root .qk-check input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  accent-color: var(--qk-accent);
+}
+
+.q-root .qk-check:has(input:disabled) {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.q-root .qk-check:has(input:focus-visible) {
+  outline: 2px solid var(--qk-focus);
+  outline-offset: 2px;
+  border-radius: var(--qk-radius-sm);
+}
+
+.q-root .qk-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: var(--qk-prose);
+}
+
+.q-root .qk-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  width: 100%;
+  padding: var(--qk-row-pad) var(--qk-s-3);
+  border: 1px solid transparent;
+  border-radius: var(--qk-radius-lg);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    transform var(--qk-press) var(--qk-ease),
+    background-color var(--qk-press) var(--qk-ease);
+}
+
+.q-root .qk-choice:hover:not(:disabled) {
+  background: var(--sel);
+}
+
+.q-root .qk-choice:active:not(:disabled) {
+  transform: scale(0.99);
+}
+
+.q-root .qk-choice[aria-checked="true"] {
+  border-color: var(--line);
+  background: var(--sel);
+}
+
+.q-root .qk-choice-mark {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 3px;
+  border: 1px solid var(--dash);
+  border-radius: 50%;
+}
+
+.q-root .qk-choice[aria-checked="true"] .qk-choice-mark {
+  border: 5px solid var(--qk-accent);
+}
+
+/* ---- badge, chip ---- */
+
+.q-root .qk-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--qk-s-1);
+  padding: 1px 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--qk-radius-sm);
+  font-size: var(--qk-text-caption);
+  line-height: var(--qk-leading-snug);
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.q-root .qk-badge[data-tone="ok"] {
+  border-color: transparent;
+  background: var(--add-bg);
+  color: var(--add-t);
+}
+
+.q-root .qk-badge[data-tone="warn"] {
+  color: var(--warn);
+}
+
+.q-root .qk-badge[data-tone="danger"] {
+  border-color: transparent;
+  background: var(--del-bg);
+  color: var(--del-t);
+}
+
+.q-root .qk-badge[data-tone="accent"] {
+  color: var(--qk-accent);
+}
+
+.q-root .qk-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--qk-control-sm);
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--qk-radius-pill);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--qk-text-caption);
+  cursor: pointer;
+}
+
+.q-root .qk-chip[aria-pressed="true"] {
+  border-color: transparent;
+  background: var(--inv);
+  color: var(--inv-t);
+}
+
+.q-root .qk-chip:focus-visible {
+  outline: 2px solid var(--qk-focus);
+  outline-offset: 2px;
+}
+
+/* ---- notice, empty ---- */
+
+.q-root .qk-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--qk-s-2);
+  font-size: var(--qk-text-small);
+  line-height: var(--qk-leading-snug);
+  color: var(--muted);
+}
+
+.q-root .qk-notice-icon {
+  flex: none;
+  display: inline-flex;
+  padding-top: 2px;
+}
+
+.q-root .qk-notice-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qk-s-1);
+  min-width: 0;
+}
+
+.q-root .qk-notice-title {
+  color: var(--text);
+}
+
+.q-root .qk-notice[data-tone="warning"] {
+  color: var(--warn);
+}
+
+.q-root .qk-notice[data-tone="danger"] {
+  color: var(--del);
+}
+
+.q-root .qk-notice[data-boxed] {
+  padding: var(--qk-s-3) var(--qk-s-4);
+  border: var(--qk-border);
+  border-radius: var(--qk-radius-lg);
+  background: var(--soft);
+}
+
+.q-root .qk-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--qk-s-2);
+  padding: var(--qk-s-3) 0;
+  font-size: var(--qk-text-small);
+  color: var(--muted);
+}
+
+.q-root .qk-empty-title {
+  font-size: var(--qk-text-body);
+  color: var(--text);
+}
+
+/* ---- card, list ---- */
+
+.q-root .qk-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qk-s-3);
+  min-width: 0;
+  max-width: var(--qk-card-width, none);
+  padding: var(--qk-s-3) var(--qk-s-4);
+  border: var(--qk-border);
+  border-radius: var(--qk-radius-lg);
+  background: var(--card);
+}
+
+.q-root .qk-card[data-width="form"] {
+  --qk-card-width: var(--qk-form);
+}
+
+.q-root .qk-card[data-width="prose"] {
+  --qk-card-width: var(--qk-prose);
+}
+
+.q-root .qk-card[data-tone="soft"] {
+  background: var(--soft);
+}
+
+.q-root .qk-card[data-tone="warn"] {
+  border-color: var(--warn);
+}
+
+.q-root .qk-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.q-root .qk-list-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px var(--qk-s-5);
+  padding: var(--qk-row-pad) 0;
+  min-width: 0;
+}
+
+.q-root .qk-list[data-divided] > .qk-list-item + .qk-list-item {
+  border-top: var(--qk-border-soft);
+}
+
+.q-root .qk-list-item[data-interactive] {
+  padding-inline: var(--qk-s-3);
+  border-radius: var(--qk-radius-md);
+  cursor: pointer;
+}
+
+.q-root .qk-list-item[data-interactive]:hover,
+.q-root .qk-list-item[data-selected] {
+  background: var(--sel);
+}
+
+.q-root .qk-list-item-text {
+  flex: 1 1 240px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.q-root .qk-list-item-title {
+  display: flex;
+  align-items: center;
+  gap: var(--qk-s-2);
+  font-size: var(--qk-text-body);
+  color: var(--text);
+}
+
+.q-root .qk-list-item-description {
+  font-size: var(--qk-text-small);
+  line-height: var(--qk-leading-snug);
+  color: var(--muted);
+}
+
+.q-root .qk-list-item[data-disabled] {
+  opacity: 0.5;
+}
+
+/* ---- table ---- */
+
+.q-root .qk-table-wrap {
+  overflow-x: auto;
+}
+
+.q-root .qk-table {
+  border-collapse: collapse;
+  font-size: var(--qk-text-small);
+}
+
+.q-root .qk-table[data-fill] {
+  width: 100%;
+}
+
+.q-root .qk-table th {
+  padding: 0 14px var(--qk-s-2) 0;
+  text-align: left;
+  font-weight: 400;
+  font-size: var(--qk-text-caption);
+  color: var(--muted);
+  white-space: nowrap;
+  border-bottom: var(--qk-border-soft);
+}
+
+.q-root .qk-table td {
+  padding: var(--qk-s-2) 14px var(--qk-s-2) 0;
+  text-align: left;
+  color: var(--text-2);
+  white-space: nowrap;
+  vertical-align: baseline;
+}
+
+.q-root .qk-table[data-density="roomy"] td {
+  padding-block: 9px;
+  vertical-align: middle;
+}
+
+.q-root .qk-table th[data-end],
+.q-root .qk-table td[data-end] {
+  text-align: right;
+}
+
+.q-root .qk-table td:last-child,
+.q-root .qk-table th:last-child {
+  padding-right: 0;
+}
+
+.q-root .qk-table td[data-tone="muted"] {
+  color: var(--muted);
+}
+
+.q-root .qk-table td[data-tone="strong"],
+.q-root .qk-table tr[data-total] td {
+  color: var(--text);
+}
+
+.q-root .qk-table td[data-tone="ok"] {
+  color: var(--ok);
+}
+
+.q-root .qk-table td[data-tone="danger"] {
+  color: var(--del);
+}
+
+.q-root .qk-table td[data-tone="warn"] {
+  color: var(--warn);
+}
+
+/* ---- popover, select, menu ---- */
+
+.q-root .qk-pop-root {
+  position: relative;
+  display: inline-flex;
+}
+
+.q-root .qk-pop {
+  position: absolute;
+  z-index: 3;
+  top: 100%;
+  margin-top: var(--qk-s-1);
+  min-width: 160px;
+  width: max-content;
+  max-width: min(440px, 80vw);
+  padding: var(--qk-s-1);
+  border: var(--qk-border);
+  border-radius: var(--qk-radius-lg);
+  background: var(--panel);
+  box-shadow: var(--qk-shadow-pop);
+  transform-origin: top right;
+  animation: qk-pop 160ms var(--qk-ease);
+}
+
+.q-root .qk-pop[data-align="end"] {
+  right: 0;
+}
+
+.q-root .qk-pop[data-align="start"] {
+  left: 0;
+  transform-origin: top left;
+}
+
+@keyframes qk-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+.q-root .qk-pop-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qk-s-1);
+  min-width: 240px;
+}
+
+.q-root .qk-pop-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 264px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.q-root .qk-select-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--qk-s-2);
+  min-height: var(--qk-control-md);
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--qk-radius-md);
+  background: var(--seg);
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: var(--qk-text-small);
+  cursor: pointer;
+  transition: transform var(--qk-press) var(--qk-ease);
+}
+
+.q-root .qk-select-trigger[data-mono] {
+  font-family: var(--qk-font-mono);
+  font-size: var(--qk-text-caption);
+}
+
+.q-root .qk-select-trigger:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.q-root .qk-select-trigger:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.q-root .qk-select-caret {
+  font-size: var(--qk-text-caption);
+  color: var(--muted);
+}
+
+.q-root :is(.qk-option, .qk-menu-item) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--qk-s-4);
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--qk-radius-sm);
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--qk-text-small);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.q-root :is(.qk-option, .qk-menu-item):hover,
+.q-root .qk-option[aria-selected="true"] {
+  background: var(--sel);
+  color: var(--text);
+}
+
+.q-root .qk-menu-item[data-tone="danger"] {
+  color: var(--del);
+}
+
+.q-root .qk-menu-item:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* the option the keyboard is on while the filter keeps the focus (aria-activedescendant) */
+.q-root .qk-option[data-active] {
+  background: var(--sel);
+  color: var(--text);
+}
+
+.q-root .qk-option[data-mono] {
+  font-family: var(--qk-font-mono);
+}
+
+/* the entry that removes the setting */
+.q-root .qk-option[data-clear] {
+  margin-bottom: var(--qk-s-1);
+  border-bottom: var(--qk-border-soft);
+  border-radius: var(--qk-radius-sm) var(--qk-radius-sm) 0 0;
+  color: var(--muted);
+}
+
+.q-root .qk-option[data-empty] {
+  color: var(--muted);
+  cursor: default;
+}
+
+.q-root .qk-option[data-empty]:hover {
+  background: none;
+}
+
+.q-root .qk-option-note {
+  font-size: var(--qk-text-caption);
+  color: var(--muted);
+}
+
+.q-root .qk-menu-divider {
+  height: 1px;
+  margin: var(--qk-s-1) 0;
+  background: var(--line-2);
+}
+
+/* ---- dialog ---- */
+
+.q-root .qk-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--qk-s-5);
+  background: rgba(0, 0, 0, 0.32);
+  animation: qk-fade 160ms var(--qk-ease);
+}
+
+@keyframes qk-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.q-root .qk-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qk-s-4);
+  width: 100%;
+  max-width: var(--qk-dialog-width, 440px);
+  max-height: 100%;
+  padding: var(--qk-s-5);
+  overflow-y: auto;
+  border: var(--qk-border);
+  border-radius: var(--qk-radius-xl);
+  background: var(--panel);
+  box-shadow: var(--qk-shadow-pop);
+  animation: qk-dialog 200ms var(--qk-ease);
+}
+
+.q-root .qk-dialog[data-width="wide"] {
+  --qk-dialog-width: 640px;
+}
+
+@keyframes qk-dialog {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+.q-root .qk-dialog-title {
+  margin: 0;
+  font-size: var(--qk-text-heading);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+.q-root .qk-dialog-body {
+  font-size: var(--qk-text-body);
+  line-height: var(--qk-leading-snug);
+  color: var(--text-2);
+}
+
+.q-root .qk-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--qk-s-2);
+}
+
+/* ---- tabs, stepper ---- */
+
+.q-root .qk-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 22px;
+  border-bottom: var(--qk-border-soft);
+}
+
+.q-root .qk-tabs button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: var(--qk-control-lg);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--qk-text-body);
+  cursor: pointer;
+}
+
+.q-root .qk-tabs button::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 2px;
+  border-radius: 1px;
+  background: transparent;
+}
+
+.q-root .qk-tabs button:hover {
+  color: var(--text-2);
+}
+
+.q-root .qk-tabs button[aria-selected="true"] {
+  color: var(--text);
+}
+
+.q-root .qk-tabs button[aria-selected="true"]::after {
+  background: var(--qk-accent);
+}
+
+.q-root .qk-tab-count {
+  padding: 0 6px;
+  border-radius: var(--qk-radius-pill);
+  background: var(--seg);
+  font-size: var(--qk-text-caption);
+  color: var(--muted);
+}
+
+.q-root .qk-stepper {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qk-s-2);
+  min-width: 0;
+}
+
+.q-root .qk-stepper-text {
+  font-family: var(--qk-font-mono);
+  font-size: var(--qk-text-caption);
+  color: var(--muted);
+}
+
+.q-root .qk-stepper ol {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.q-root .qk-stepper li {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.q-root .qk-stepper button {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.q-root .qk-stepper button::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 0;
+  left: 0;
+  height: 4px;
+  margin-top: -2px;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.q-root .qk-stepper button[data-state="visited"]::after {
+  background: var(--muted);
+}
+
+.q-root .qk-stepper button[data-state="current"]::after {
+  background: var(--qk-accent);
+}
+
+.q-root .qk-stepper button:disabled {
+  cursor: default;
+}
+
+/* ---- reduced motion ---- */
+
+@media (prefers-reduced-motion: reduce) {
+  .q-root :is(.qk-button, .qk-toggle, .qk-toggle > span, .qk-segmented button, .qk-choice, .qk-select-trigger) {
+    transition: none;
+  }
+
+  .q-root :is(.qk-pop, .qk-scrim, .qk-dialog, .qk-spinner) {
+    animation: none;
+  }
+}

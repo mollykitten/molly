@@ -3,6 +3,7 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { serverPagesConnection } from "@/settings/servers/machine"
 import { SettingsServerDataScope } from "@/settings/server-scope"
 import { useSettingsSurface } from "@/settings/surface"
+import { EmptyState, SettingsPage } from "../kit"
 import { createProvidersData } from "./providers-data"
 import { QuietProviders } from "./providers"
 
@@ -10,9 +11,9 @@ function Status() {
   const t = useLanguage().t
 
   return (
-    <div class="qs-empty" role="status">
-      {t("quiet.settings.loading")}
-    </div>
+    <SettingsPage>
+      <EmptyState tone="loading">{t("quiet.settings.loading")}</EmptyState>
+    </SettingsPage>
   )
 }
 

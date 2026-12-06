@@ -115,7 +115,6 @@ export const screens = {
       navActive: 'nav a[aria-current="page"]',
       main: "main",
       leftColumn: "main > div:nth-child(1)",
-      intro: "main > div:nth-child(1) > div:nth-child(1)",
       themeSection: "main > div:nth-child(1) > section:nth-of-type(1)",
       themeSegment: "main > div:nth-child(1) > section:nth-of-type(1) > div",
       backgroundSection: "main > div:nth-child(1) > section:nth-of-type(2)",

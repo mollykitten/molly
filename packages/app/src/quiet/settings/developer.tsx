@@ -1,9 +1,8 @@
 import { createSignal, Show } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import { WarningIcon } from "../shell/icons"
+import { Button, Card, Notice, Row, Section, SettingsPage, Toggle } from "../kit"
 import type { DeveloperSandboxProps } from "./model"
-import { ErrorLine, Notice, Row, SectionHead, Switch } from "./parts"
-import "./settings.css"
 
 /**
  * Settings, Developer: the advanced sandbox switch. It is not a permission mode (those are in the composer and in Safety);
@@ -15,11 +14,14 @@ export function QuietDeveloperSandbox(props: DeveloperSandboxProps) {
   const [confirm, setConfirm] = createSignal(false)
 
   return (
-    <div class="qs-page" data-page="developerSandbox">
-      <section class="qs-section" data-quiet="developerSandboxSection">
-        <SectionHead title={t("quiet.developer.sandbox.title")} hint={t("quiet.developer.sandbox.description")} />
-        <Row title={t("quiet.developer.sandboxOff.title")} hint={t("quiet.developer.sandboxOff.hint")}>
-          <Switch
+    <SettingsPage page="developerSandbox">
+      <Section
+        quiet="developerSandboxSection"
+        title={t("quiet.developer.sandbox.title")}
+        description={t("quiet.developer.sandbox.description")}
+      >
+        <Row title={t("quiet.developer.sandboxOff.title")} description={t("quiet.developer.sandboxOff.hint")}>
+          <Toggle
             label={t("quiet.developer.sandboxOff.label")}
             checked={props.off}
             disabled={props.busy}
@@ -33,29 +35,31 @@ export function QuietDeveloperSandbox(props: DeveloperSandboxProps) {
           />
         </Row>
         <Show when={confirm()}>
-          <div class="qs-confirm" role="alertdialog" aria-label={t("quiet.developer.sandboxOff.ask")}>
-            <Notice tone="warn" icon={<WarningIcon size={14} />}>
+          <Card tone="warn" role="alertdialog" aria-label={t("quiet.developer.sandboxOff.ask")}>
+            <Notice
+              tone="warning"
+              icon={<WarningIcon size={14} />}
+              actions={
+                <>
+                  <Button
+                    variant="danger"
+                    onClick={() => {
+                      setConfirm(false)
+                      props.onChange(true)
+                    }}
+                  >
+                    {t("quiet.safety.class.offConfirm")}
+                  </Button>
+                  <Button onClick={() => setConfirm(false)}>{t("quiet.safety.class.cancel")}</Button>
+                </>
+              }
+            >
               {t("quiet.developer.sandboxOff.ask")}
             </Notice>
-            <div>
-              <button
-                type="button"
-                data-danger=""
-                onClick={() => {
-                  setConfirm(false)
-                  props.onChange(true)
-                }}
-              >
-                {t("quiet.safety.class.offConfirm")}
-              </button>
-              <button type="button" onClick={() => setConfirm(false)}>
-                {t("quiet.safety.class.cancel")}
-              </button>
-            </div>
-          </div>
+          </Card>
         </Show>
-        <ErrorLine message={props.error} />
-      </section>
-    </div>
+        <Show when={props.error}>{(message) => <Notice tone="danger">{message()}</Notice>}</Show>
+      </Section>
+    </SettingsPage>
   )
 }

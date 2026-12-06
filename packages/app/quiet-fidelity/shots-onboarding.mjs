@@ -29,7 +29,7 @@ for (const theme of ["dark", "light"]) {
     await open(step)
 
     // The import panel reads (sample) files when it mounts; wait for its list.
-    if (step === "import") await page.locator('[data-quiet="claudeImport"] .qci-tabs').waitFor()
+    if (step === "import") await page.locator('[data-quiet="claudeImport"] [role="tablist"]').waitFor()
 
     await shot(`${String(index + 1).padStart(2, "0")}-${step}`)
   }

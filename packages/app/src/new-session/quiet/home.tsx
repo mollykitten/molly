@@ -1,6 +1,6 @@
 import { For, Show, onMount, type JSX } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
-import { QuietMascot } from "@/quiet/mascot/mascot"
+import { Mascot } from "@/quiet/kit"
 import "@/quiet/composer.css"
 import "./home.css"
 
@@ -31,7 +31,7 @@ export function QuietHome(props: {
 
   return (
     <div class="q-home">
-      <QuietMascot />
+      <Mascot />
       <h1 class="q-hero" data-quiet="heading">
         {split()[1]}
         <span>{split()[2]}</span>

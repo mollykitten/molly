@@ -1,13 +1,17 @@
 import { For, Show } from "solid-js"
+import { usePlugin } from "@opencode/plugin/gui"
+import type { AmbientDefinition } from "@opencode/gui-plugins/ambient/quiet"
 import { useLanguage } from "@/runtime/i18n/language"
+import { Contribution } from "@/runtime/plugin/render"
 import { createAppearanceSettingsController } from "@/settings/general/controllers"
 import type { ReduceMotion } from "@/settings/model"
-import { Dropdown, Row, SectionHead, Segment } from "./parts"
-import "./settings.css"
+import { Row, Section, Segmented, Select, SettingsPage, TextField } from "../kit"
+import { QuietAppearanceBlock } from "./appearance-block"
+import { QuietNotificationsFeed } from "./notifications"
 
 // The rest of Appearance: what the window itself looks like, apart from the Quiet block above it (theme, background,
-// accent). Fonts, the zoom level and reduced motion were upstream's Appearance rows; they take the page's Safety-style
-// rows here. Presentational: `QuietInterfaceSection` below feeds it from the real settings.
+// accent). Fonts, the zoom level and reduced motion were upstream's Appearance rows; they take the page's rows here.
+// Presentational: `QuietInterfaceFeed` below feeds it from the real settings.
 
 export type QuietFont = {
   /** The `data-action` of the field, which the settings search jumps to. */
@@ -43,11 +47,9 @@ export type QuietInterfaceProps = {
 
 export function QuietInterface(props: QuietInterfaceProps) {
   return (
-    <section class="qs-section qs-interface" data-quiet="interfaceSection">
-      <SectionHead title={props.title} hint={props.hint} />
-
-      <Row title={props.motion.title} hint={props.motion.hint}>
-        <Segment
+    <Section quiet="interfaceSection" title={props.title} description={props.hint}>
+      <Row title={props.motion.title} description={props.motion.hint}>
+        <Segmented
           label={props.motion.title}
           items={props.motion.items}
           value={props.motion.value}
@@ -57,8 +59,8 @@ export function QuietInterface(props: QuietInterfaceProps) {
 
       <Show when={props.zoom}>
         {(zoom) => (
-          <Row title={zoom().title} hint={zoom().hint}>
-            <Dropdown
+          <Row title={zoom().title} description={zoom().hint}>
+            <Select
               label={zoom().title}
               action="settings-zoom"
               items={zoom().options}
@@ -71,30 +73,26 @@ export function QuietInterface(props: QuietInterfaceProps) {
 
       <For each={props.fonts}>
         {(font) => (
-          <Row title={font.title} hint={font.hint}>
-            <input
-              class="qs-input"
-              data-action={font.action}
-              type="text"
-              aria-label={font.title}
+          <Row title={font.title} description={font.hint}>
+            <TextField
+              action={font.action}
+              label={font.title}
               value={font.value}
               placeholder={font.placeholder}
-              spellcheck={false}
               autocorrect="off"
-              autocomplete="off"
               autocapitalize="off"
               style={{ "font-family": font.family }}
-              onInput={(event) => font.onInput(event.currentTarget.value)}
+              onInput={font.onInput}
             />
           </Row>
         )}
       </For>
-    </section>
+    </Section>
   )
 }
 
 /** The real thing: the same stores upstream's Appearance page wrote to. */
-export function QuietInterfaceSection() {
+export function QuietInterfaceFeed() {
   const t = useLanguage().t
   const appearance = createAppearanceSettingsController()
 
@@ -161,5 +159,37 @@ export function QuietInterfaceSection() {
         font("terminal", "settings-terminal-font", "terminalFont", appearance.fonts.setTerminal),
       ]}
     />
+  )
+}
+
+/** The plugin's description of the page, where the plugin's context is. */
+function PluginDescription() {
+  const ctx = usePlugin<AmbientDefinition>()
+
+  return <>{ctx.t("appearance.description")}</>
+}
+
+function PluginBlock() {
+  return <QuietAppearanceBlock ctx={usePlugin<AmbientDefinition>()} />
+}
+
+/**
+ * The whole Appearance page, one kit column: the Quiet block of the `ambient` plugin (theme, background, accent, levels and
+ * the live preview), then Interface and Notifications. The frame and the title are the app's, outside the plugin's error
+ * boundary, so the page keeps its rows when the plugin is off or fails; the block and the description are the plugin's.
+ */
+export function QuietAppearancePage() {
+  const t = useLanguage().t
+
+  return (
+    <SettingsPage
+      page="appearance"
+      title={t("quiet.settings.nav.appearance")}
+      description={<Contribution plugin="ambient">{() => <PluginDescription />}</Contribution>}
+    >
+      <Contribution plugin="ambient">{() => <PluginBlock />}</Contribution>
+      <QuietInterfaceFeed />
+      <QuietNotificationsFeed />
+    </SettingsPage>
   )
 }

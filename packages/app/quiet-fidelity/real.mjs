@@ -75,9 +75,12 @@ for (const scheme of ["dark", "light"]) {
     const real = state.boxes[key]
     expect(!!real, `${scheme}: ${key} exists`)
     if (!real) continue
-    const delta = Math.max(...size.map((axis) => Math.abs(real[axis] - reference[key][axis])))
+    // The kit's mascot is the cat's whole cell grid (38 x 23 cells of 6.6 x 13px, `MASCOT_METRICS`), blank margins included, so
+    // every screen draws the same box; the artboard measured only the ragged text of the mockup.
+    const wanted = key === "mascot" ? { w: 38 * 6.6, h: 23 * 13 } : reference[key]
+    const delta = Math.max(...size.map((axis) => Math.abs(real[axis] - wanted[axis])))
     // The sidebar is narrower than the artboard's content-sized one only by what its text needs (see the PR).
-    expect(delta <= 4, `${scheme}: ${key} size within 4px of the artboard (${size.map((axis) => `${axis} ${real[axis].toFixed(1)} vs ${reference[key][axis].toFixed(1)}`).join(", ")})`)
+    expect(delta <= 4, `${scheme}: ${key} size within 4px of the artboard (${size.map((axis) => `${axis} ${real[axis].toFixed(1)} vs ${wanted[axis].toFixed(1)}`).join(", ")})`)
   }
 }
 
@@ -112,7 +115,7 @@ const providers = await page.evaluate(() => ({
   sections: ["connectedSection", "availableSection"].map((key) => !!document.querySelector(`[data-quiet="${key}"]`)),
   zen:
     !!document.querySelector('[data-provider="opencode"], [data-provider="opencode-go"]') ||
-    /recommended|opencode zen|opencode go/i.test(document.querySelector(".qs-page")?.textContent ?? ""),
+    /recommended|opencode zen|opencode go/i.test(document.querySelector(".qk-page")?.textContent ?? ""),
   upstream: !!document.querySelector(".settings-screen, .settings-tab-header"),
   scrollsSideways: document.documentElement.scrollWidth > document.documentElement.clientWidth,
 }))
@@ -130,13 +133,13 @@ const extensions = await page.evaluate(() => ({
   sections: ["mcpSection", "pluginsSection", "skillsSection"].map((key) => !!document.querySelector(`[data-quiet="${key}"]`)),
   plugins: document.querySelectorAll('[data-quiet="pluginRow"]').length,
   upstream: !!document.querySelector(".settings-screen, .settings-tab-header"),
-  error: document.querySelector(".qs-empty[role='alert']")?.textContent ?? "",
+  error: document.querySelector(".qk-empty[role='alert']")?.textContent ?? "",
   scrollsSideways: document.documentElement.scrollWidth > document.documentElement.clientWidth,
 }))
 expect(extensions.page === "extensions" && extensions.title?.replace(/\s+/g, " ").trim() === "Settings · Extensions", `extensions: the page and its top bar ${extensions.error}`)
 expect(extensions.sections.every(Boolean), "extensions: MCP, plugins and skills sections")
 // Built-in plugins that run fine sit behind a link (there are over a hundred); opening it lists them with their switches.
-await page.locator('[data-quiet="builtinToggle"]').getByRole("link", { name: /^Show \d+ built-in plugins$/ }).click()
+await page.locator('[data-quiet="builtinToggle"]').getByRole("button", { name: /^Show \d+ built-in plugins$/ }).click()
 const builtinRows = await page.locator('[data-quiet="pluginRow"]').count()
 expect(builtinRows > 5, `extensions: the server's built-in plugins are listed behind their link (${builtinRows}, ${extensions.plugins} before it)`)
 const lockedRow = page.locator('[data-quiet="pluginRow"][data-plugin="molly.extensions"]')
@@ -214,7 +217,7 @@ expect(
 
 await openPage("Safety")
 const safety = await page.evaluate(() => {
-  const column = document.querySelector(".qs-page")
+  const column = document.querySelector(".qk-page")
 
   return {
     page: document.querySelector('[data-quiet="root"]')?.dataset.page,
@@ -249,15 +252,15 @@ const models = await page.evaluate(() => ({
   title: document.querySelector('[data-quiet="headerTitle"]')?.textContent,
   roles: document.querySelectorAll('[data-quiet="rolesTable"] tbody tr').length,
   caps: document.querySelectorAll('[data-quiet="capsTable"] tbody tr').length,
-  slots: document.querySelectorAll('[data-quiet="slotsSection"] .qs-row').length,
-  error: document.querySelector(".qs-empty, .qs-error")?.textContent ?? "",
+  slots: document.querySelectorAll('[data-quiet="slotsSection"] .qk-row').length,
+  error: document.querySelector(".qk-empty, .qk-notice[data-tone='danger']")?.textContent ?? "",
 }))
 expect(models.page === "models" && models.title?.replace(/\s+/g, " ").trim() === "Settings · Models", "models: the page and its top bar")
 expect(models.roles === 7 && models.caps === 3 && models.slots === 4, `models: roles, caps and slots from the server (${models.roles}, ${models.caps}, ${models.slots}) ${models.error}`)
 
 // A write through the page reaches the user's routing file and comes back as the answer.
 await page.locator('tr[data-cap="day"]').getByRole("button", { name: "Change your cap for Today" }).click()
-await page.locator(".qs-input").fill("4")
+await page.locator('[data-quiet="capInput"]').fill("4")
 await page.keyboard.press("Enter")
 await page.waitForTimeout(1500)
 expect((await page.locator('tr[data-cap="day"]').innerText()).replace(/\s+/g, " ").includes("$4 "), "models: a cap set on the page is the answer the server gave back")
@@ -268,7 +271,7 @@ if (process.env.MOLLY_HOME) {
 }
 
 await page.locator('tr[data-cap="day"]').getByRole("button", { name: "Change your cap for Today" }).click()
-await page.locator(".qs-input").fill("")
+await page.locator('[data-quiet="capInput"]').fill("")
 await page.keyboard.press("Enter")
 await page.waitForTimeout(1500)
 expect((await page.locator('tr[data-cap="day"]').innerText()).replace(/\s+/g, " ").startsWith("Today None"), "models: clearing the cap removes it")

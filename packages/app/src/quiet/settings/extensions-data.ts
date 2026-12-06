@@ -5,7 +5,7 @@ import { useMcpController } from "@/providers/connect/mcp"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useServerSDK } from "@/runtime/server/client"
-import { messageOf, settled, useProjectDirectory, useSettingsRpc } from "./data"
+import { messageOf, reasonOf, settled, useProjectDirectory, useSettingsRpc } from "./data"
 import { mcpLines, pluginLines, type ServerPlugin } from "./extensions-view"
 import { whenAvailable } from "./retry"
 import type { ExtensionsActions, ExtensionsProps } from "./extensions"
@@ -144,7 +144,7 @@ export function createExtensionsData() {
     props,
     ready: () => !!settled(overview),
     loading: () => overview.loading && !settled(overview),
-    failure: () => (overview.error ? messageOf(overview.error) : undefined),
+    failure: () => (overview.error ? reasonOf(t, overview.error) : undefined),
     retry: () => void reload(),
   }
 }

@@ -1,14 +1,12 @@
 import { createEffect, Match, on, onCleanup, onMount, Show, Switch } from "solid-js"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { useLanguage } from "@/runtime/i18n/language"
-import { PluginSettingsSections } from "@/runtime/plugin/settings-page-view"
 import { useSettingsSurface } from "@/settings/surface"
 import { useQuietScreen, useQuietSettings, useQuietTopbar } from "../shell/layout"
 import { QuietBench } from "./bench"
 import { QuietDeveloperSandbox } from "./developer"
 import { createBenchData, createDeveloperSandboxData, createSafetyData } from "./data"
-import { QuietInterfaceSection } from "./interface"
-import { QuietNotificationsSection } from "./notifications"
+import { QuietAppearancePage } from "./interface"
 import { AboutPage } from "./about-page"
 import { ModelsPage } from "./models-page"
 import { ExtensionsPage } from "./extensions-page"
@@ -19,7 +17,7 @@ import { ProvidersPage } from "./providers-page"
 import { ShortcutsPage } from "./shortcuts-page"
 import { quietSettingsNav, quietSettingsPage } from "./pages"
 import { QuietSafety } from "./safety"
-import "./settings.css"
+import { EmptyState, LinkButton, SettingsPage } from "../kit"
 
 /** The muted tail of the top bar: screens 15 and 16 name their section, 09 has none. */
 const SUFFIX = {
@@ -52,7 +50,7 @@ export function QuietSettingsScreen() {
       if (event.key !== "Escape" || event.defaultPrevented || dialog.active) return
 
       // A control with its own use for Escape (the class mode editor, the project list) handles it first.
-      if (event.target instanceof Element && event.target.closest("[role='listbox'], .qs-cell-edit")) return
+      if (event.target instanceof Element && event.target.closest("[role='listbox']")) return
 
       event.preventDefault()
       surface.close()
@@ -78,9 +76,7 @@ export function QuietSettingsScreen() {
     <Show when={!isClaudeImportOpen()} fallback={<ClaudeImportPage />}>
       <Switch>
         <Match when={page() === "appearance"}>
-          <PluginSettingsSections page="appearance" />
-          <QuietInterfaceSection />
-          <QuietNotificationsSection />
+          <QuietAppearancePage />
         </Match>
         <Match when={page() === "models"}>
           <ModelsPage />
@@ -115,22 +111,14 @@ function Status(props: { loading: boolean; failure: string | undefined; retry: (
   const t = useLanguage().t
 
   return (
-    <div class="qs-empty" role={props.failure ? "alert" : "status"}>
-      {props.failure ? t("quiet.settings.unavailable", { reason: props.failure }) : (props.empty ?? t("quiet.settings.loading"))}
-      <Show when={props.failure}>
-        {" "}
-        <a
-          href="#"
-          class="qs-link"
-          onClick={(event) => {
-            event.preventDefault()
-            props.retry()
-          }}
-        >
-          {t("quiet.settings.retry")}
-        </a>
-      </Show>
-    </div>
+    <SettingsPage>
+      <EmptyState
+        tone={props.failure ? "error" : "loading"}
+        action={props.failure ? <LinkButton onClick={props.retry}>{t("quiet.settings.retry")}</LinkButton> : undefined}
+      >
+        {props.failure ? t("quiet.settings.unavailable", { reason: props.failure }) : (props.empty ?? t("quiet.settings.loading"))}
+      </EmptyState>
+    </SettingsPage>
   )
 }
 

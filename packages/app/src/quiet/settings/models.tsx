@@ -1,4 +1,4 @@
-import { createEffect, createSignal, createUniqueId, For, onCleanup, Show } from "solid-js"
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js"
 import type { MollyModels } from "@opencode/schema/molly-models"
 import { useLanguage } from "@/runtime/i18n/language"
 import { WarningIcon } from "../shell/icons"
@@ -18,12 +18,29 @@ import {
   type RoleLine,
   type SlotLine,
 } from "./models-view"
-import { ErrorLine, LinkButton, Mono, Notice, Row, SectionHead, Segment, Switch, Th } from "./parts"
-import "./settings.css"
+import {
+  Button,
+  Card,
+  EmptyState,
+  Footnote,
+  Inline,
+  LinkButton,
+  Mono,
+  Notice,
+  Row,
+  Section,
+  Segmented,
+  Select,
+  SettingsPage,
+  Stack,
+  Table,
+  Td,
+  Text,
+  TextField,
+  Th,
+  Toggle,
+} from "../kit"
 import "./models.css"
-
-/** Past this many models the list gets a filter, so a long catalog stays reachable by keyboard. */
-const FILTER_FROM = 10
 
 const BILLING = {
   subscription: "dialog.provider.claudeAgent.subscription",
@@ -33,9 +50,8 @@ const BILLING = {
 const note = (option: ModelOption, t: ReturnType<typeof useLanguage>["t"]) => (option.note ? t(BILLING[option.note]) : undefined)
 
 /**
- * A button that opens a list of models. `value` is marked in the list, `clear` is the first entry (it removes the
- * setting) and shows only while there is something to clear. Escape closes the list and nothing else, as it does for
- * the project picker of Safety.
+ * A button that opens a list of models: the kit's `Select` with a filter (the list is long), `value` marked in it and
+ * `clear` as the first entry (it removes the setting), shown only while there is something to clear.
  */
 export function ModelPicker(props: {
   label: string
@@ -50,132 +66,38 @@ export function ModelPicker(props: {
   quiet?: string
 }) {
   const t = useLanguage().t
-  const id = createUniqueId()
-  const [open, setOpen] = createSignal(false)
-  const [filter, setFilter] = createSignal("")
-  let root: HTMLDivElement | undefined
-  let trigger: HTMLButtonElement | undefined
-
-  const shown = () => {
-    const needle = filter().trim().toLowerCase()
-
-    return needle ? props.options.filter((item) => item.label.toLowerCase().includes(needle)) : props.options
-  }
-
-  const pick = (model: string | null) => {
-    close()
-
-    if (model !== props.value) props.onChange(model)
-  }
-
-  const entries = () => Array.from(root?.querySelectorAll<HTMLElement>("li[role='option']") ?? [])
-
-  const move = (delta: number) => {
-    const list = entries()
-    const at = list.findIndex((item) => item === document.activeElement)
-
-    list[Math.min(list.length - 1, Math.max(0, at + delta))]?.focus()
-  }
-
-  const close = () => {
-    setOpen(false)
-    setFilter("")
-    trigger?.focus()
-  }
-
-  // A click anywhere else closes the list; opening it puts the keyboard inside (the filter, else the chosen model).
-  createEffect(() => {
-    if (!open()) return
-
-    const away = (event: PointerEvent) => event.target instanceof Node && !root?.contains(event.target) && setOpen(false)
-
-    document.addEventListener("pointerdown", away)
-    onCleanup(() => document.removeEventListener("pointerdown", away))
-    queueMicrotask(() => root?.querySelector<HTMLElement>("input, li[aria-selected='true'], li[role='option']")?.focus())
-  })
+  const items = createMemo(() => props.options.map((item) => ({ value: item.value, label: item.label, note: note(item, t) })))
+  const clear = () => (props.clear && props.value !== null ? { label: props.clear, onClear: () => props.onChange(null) } : undefined)
 
   return (
-    <div
-      class="qs-picker qs-model-picker"
-      ref={root}
-      data-quiet={props.quiet}
-      onKeyDown={(event) => {
-        if (!open()) return
+    <Select
+      label={props.label}
+      button={props.button}
+      mono={props.mono}
+      items={items()}
+      value={props.value ?? ""}
+      filter={{ label: t("quiet.models.filter"), empty: t("quiet.models.none") }}
+      clear={clear()}
+      disabled={props.disabled}
+      onChange={(model) => props.onChange(model)}
+      quiet={props.quiet}
+    />
+  )
+}
 
-        if (event.key === "Escape") {
-          // The settings screen leaves on Escape unless something inside handled it.
-          event.preventDefault()
-          event.stopPropagation()
-          close()
-        } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-          event.preventDefault()
-          move(event.key === "ArrowDown" ? 1 : -1)
-        }
-      }}
-    >
-      <button
-        ref={trigger}
-        type="button"
-        aria-haspopup="listbox"
-        aria-expanded={open()}
-        aria-controls={id}
-        aria-label={props.label}
-        disabled={props.disabled}
-        data-mono={props.mono ? "" : undefined}
-        onClick={() => setOpen(!open())}
-      >
-        {props.button} ▾
-      </button>
-      <Show when={open()}>
-        <div class="qs-pop">
-          <Show when={props.options.length > FILTER_FROM}>
-            <input
-              class="qs-filter"
-              type="text"
-              placeholder={t("quiet.models.filter")}
-              aria-label={t("quiet.models.filter")}
-              value={filter()}
-              onInput={(event) => setFilter(event.currentTarget.value)}
-            />
-          </Show>
-          <ul id={id} role="listbox" aria-label={props.label}>
-            <Show when={props.clear && props.value !== null}>
-              <li
-                role="option"
-                tabindex="0"
-                aria-selected="false"
-                data-clear=""
-                onClick={() => pick(null)}
-                onKeyDown={(event) => (event.key === "Enter" || event.key === " ") && (event.preventDefault(), pick(null))}
-              >
-                {props.clear}
-              </li>
-            </Show>
-            <For each={shown()}>
-              {(item) => (
-                <li
-                  role="option"
-                  tabindex="0"
-                  aria-selected={item.value === props.value}
-                  onClick={() => pick(item.value)}
-                  onKeyDown={(event) =>
-                    (event.key === "Enter" || event.key === " ") && (event.preventDefault(), pick(item.value))
-                  }
-                >
-                  <Mono small>{item.label}</Mono>
-                  <Show when={note(item, t)}>{(text) => <span class="qs-option-note">{text()}</span>}</Show>
-                </li>
-              )}
-            </For>
-            <Show when={shown().length === 0}>
-              <li role="presentation" class="qs-option-empty">
-                {t("quiet.models.none")}
-              </li>
-            </Show>
-          </ul>
-        </div>
-      </Show>
-    </div>
+/** The line under a block: where the choices are written, and the way to that file. */
+function FileFootnote(props: { quiet: string; text: string; file: string; canOpen?: boolean; onOpen: () => void }) {
+  const t = useLanguage().t
+
+  return (
+    <Inline gap={4} wrap align="baseline" justify="between" quiet={props.quiet}>
+      <Footnote>
+        {props.text} <Mono tone="muted">{props.file}</Mono>
+      </Footnote>
+      <LinkButton disabled={!props.canOpen} onClick={props.onOpen}>
+        {t("quiet.models.openFile")}
+      </LinkButton>
+    </Inline>
   )
 }
 
@@ -209,18 +131,15 @@ export function QuietModels(props: ModelsProps) {
   const open = (file: Parameters<ModelsProps["actions"]["openFile"]>[0]) => props.actions.openFile(file)
 
   return (
-    <div class="qs-page" data-page="models">
-      <div class="qs-intro" data-quiet="intro">
-        <h1>{t("quiet.models.title")}</h1>
-        <div>{t("quiet.models.description")}</div>
-      </div>
-
-      <section class="qs-section" data-quiet="rolesSection">
-        <div class="qs-section-split">
-          <SectionHead title={t("quiet.models.roles.title")} hint={t("quiet.models.roles.description")} />
+    <SettingsPage page="models" title={t("quiet.models.title")} description={t("quiet.models.description")}>
+      <Section
+        quiet="rolesSection"
+        title={t("quiet.models.roles.title")}
+        description={t("quiet.models.roles.description")}
+        aside={
           <Show when={hasProject()}>
-            <div class="qs-layer" data-quiet="layerControls">
-              <Segment
+            <Inline gap={2} wrap quiet="layerControls">
+              <Segmented
                 label={t("quiet.models.layer.label")}
                 items={layerItems()}
                 value={layer()}
@@ -230,11 +149,7 @@ export function QuietModels(props: ModelsProps) {
               />
               <Show
                 when={props.projects.length > 1}
-                fallback={
-                  <Mono small tone="muted">
-                    {projectName()}
-                  </Mono>
-                }
+                fallback={<Mono tone="muted">{projectName()}</Mono>}
               >
                 <ModelPicker
                   label={t("quiet.models.layer.pick")}
@@ -246,51 +161,45 @@ export function QuietModels(props: ModelsProps) {
                   quiet="projectPicker"
                 />
               </Show>
-            </div>
+            </Inline>
           </Show>
-        </div>
-        <div class="qs-table-wrap">
-          <table class="qs-table" data-quiet="rolesTable" data-min="640" data-fill="">
-            <thead>
-              <tr>
-                <Th>{t("quiet.models.roles.role")}</Th>
-                <Th>{t("quiet.models.roles.model")}</Th>
-                <Th>{t("quiet.models.roles.from")}</Th>
-                <Th end>
-                  <span class="qs-sr">{t("quiet.models.roles.change")}</span>
-                </Th>
-              </tr>
-            </thead>
-            <tbody>
-              <For each={roles()}>
-                {(line) => (
-                  <RoleRow
-                    line={line}
-                    layer={target()}
-                    options={props.models}
-                    disabled={props.busy}
-                    onChange={(model) => props.actions.setRole(target(), line.id, model)}
-                  />
-                )}
-              </For>
-            </tbody>
-          </table>
-        </div>
-        <div class="qs-foot" data-quiet="rolesFooter">
-          <span>
-            {t("quiet.models.roles.written")}{" "}
-            <Mono small tone="muted">
-              {path(target() === "project" ? props.view.files.projectConfig : props.view.files.globalConfig)}
-            </Mono>
-          </span>
-          <LinkButton disabled={!props.canOpen} onClick={() => open(target() === "project" ? "project" : "global")}>
-            {t("quiet.models.openFile")}
-          </LinkButton>
-        </div>
-      </section>
+        }
+      >
+        <Table fill roomy quiet="rolesTable">
+          <thead>
+            <tr>
+              <Th>{t("quiet.models.roles.role")}</Th>
+              <Th>{t("quiet.models.roles.model")}</Th>
+              <Th>{t("quiet.models.roles.from")}</Th>
+              <Th end>
+                <span data-sr="">{t("quiet.models.roles.change")}</span>
+              </Th>
+            </tr>
+          </thead>
+          <tbody>
+            <For each={roles()}>
+              {(line) => (
+                <RoleRow
+                  line={line}
+                  layer={target()}
+                  options={props.models}
+                  disabled={props.busy}
+                  onChange={(model) => props.actions.setRole(target(), line.id, model)}
+                />
+              )}
+            </For>
+          </tbody>
+        </Table>
+        <FileFootnote
+          quiet="rolesFooter"
+          text={t("quiet.models.roles.written")}
+          file={path(target() === "project" ? props.view.files.projectConfig : props.view.files.globalConfig)}
+          canOpen={props.canOpen}
+          onOpen={() => open(target() === "project" ? "project" : "global")}
+        />
+      </Section>
 
-      <section class="qs-section" data-quiet="slotsSection">
-        <SectionHead title={t("quiet.models.slots.title")} hint={t("quiet.models.slots.description")} />
+      <Section quiet="slotsSection" title={t("quiet.models.slots.title")} description={t("quiet.models.slots.description")}>
         <For each={slots()}>
           {(line) => (
             <SlotRow
@@ -300,24 +209,19 @@ export function QuietModels(props: ModelsProps) {
             />
           )}
         </For>
-        <div class="qs-foot" data-quiet="slotsFooter">
-          <span>
-            {t("quiet.models.slots.written")}{" "}
-            <Mono small tone="muted">
-              {path(props.view.files.slots)}
-            </Mono>
-          </span>
-          <LinkButton disabled={!props.canOpen} onClick={() => open("slots")}>
-            {t("quiet.models.openFile")}
-          </LinkButton>
-        </div>
-      </section>
+        <FileFootnote
+          quiet="slotsFooter"
+          text={t("quiet.models.slots.written")}
+          file={path(props.view.files.slots)}
+          canOpen={props.canOpen}
+          onOpen={() => open("slots")}
+        />
+      </Section>
 
-      <section class="qs-section" data-quiet="routingSection">
-        <SectionHead title={t("quiet.models.routing.title")} hint={t("quiet.models.routing.description")} />
+      <Section quiet="routingSection" title={t("quiet.models.routing.title")} description={t("quiet.models.routing.description")}>
         <Row
           title={t("quiet.models.routing.cheap.title")}
-          hint={
+          description={
             props.view.routing.cheapEffective !== props.view.routing.cheap && props.view.routing.cheapEffective
               ? t("quiet.models.routing.cheap.narrowed", { model: props.view.routing.cheapEffective })
               : t("quiet.models.routing.cheap.hint")
@@ -337,7 +241,7 @@ export function QuietModels(props: ModelsProps) {
         </Row>
         <Row
           title={t("quiet.models.routing.escalation.title")}
-          hint={t("quiet.models.routing.escalation.hint", {
+          description={t("quiet.models.routing.escalation.hint", {
             judge: props.view.routing.escalation.judgeFailures,
             tools: props.view.routing.escalation.toolFailures,
           })}
@@ -354,8 +258,8 @@ export function QuietModels(props: ModelsProps) {
             quiet="escalationPicker"
           />
         </Row>
-        <Row title={t("quiet.models.routing.auto.title")} hint={t("quiet.models.routing.auto.hint")}>
-          <Switch
+        <Row title={t("quiet.models.routing.auto.title")} description={t("quiet.models.routing.auto.hint")}>
+          <Toggle
             label={t("quiet.models.routing.auto.title")}
             checked={props.view.routing.escalation.auto}
             disabled={props.busy}
@@ -363,64 +267,57 @@ export function QuietModels(props: ModelsProps) {
             quiet="autoSwitch"
           />
         </Row>
-        <div class="qs-foot" data-quiet="routingFooter">
-          <span>
-            {t("quiet.models.routing.written")}{" "}
-            <Mono small tone="muted">
-              {path(props.view.files.routing)}
-            </Mono>
-          </span>
-          <LinkButton disabled={!props.canOpen} onClick={() => open("routing")}>
-            {t("quiet.models.openFile")}
-          </LinkButton>
-        </div>
-      </section>
+        <FileFootnote
+          quiet="routingFooter"
+          text={t("quiet.models.routing.written")}
+          file={path(props.view.files.routing)}
+          canOpen={props.canOpen}
+          onOpen={() => open("routing")}
+        />
+      </Section>
 
-      <section class="qs-section" data-quiet="capsSection">
-        <SectionHead title={t("quiet.models.caps.title")} hint={t("quiet.models.caps.description")} />
-        <div class="qs-table-wrap">
-          <table class="qs-table qs-tn" data-quiet="capsTable" data-min="640" data-fill="">
-            <thead>
-              <tr>
-                <Th>{t("quiet.models.caps.window")}</Th>
-                <Th>{t("quiet.models.caps.yours")}</Th>
-                <Th>{t("quiet.models.caps.project")}</Th>
-                <Th>{t("quiet.models.caps.inForce")}</Th>
-                <Th end>{t("quiet.models.caps.spent")}</Th>
-              </tr>
-            </thead>
-            <tbody>
-              <For each={caps()}>
-                {(line) => (
-                  <CapRow
-                    line={line}
-                    hasProject={hasProject()}
-                    disabled={props.busy}
-                    onSave={(cell, amount) => props.actions.setCap(cell, line.scope, amount)}
-                  />
-                )}
-              </For>
-            </tbody>
-          </table>
-        </div>
-        <div class="qs-foot" data-quiet="capsFooter">
-          <span>{t("quiet.models.caps.rule")}</span>
-        </div>
-      </section>
+      <Section quiet="capsSection" title={t("quiet.models.caps.title")} description={t("quiet.models.caps.description")}>
+        <Table fill roomy quiet="capsTable">
+          <thead>
+            <tr>
+              <Th>{t("quiet.models.caps.window")}</Th>
+              <Th>{t("quiet.models.caps.yours")}</Th>
+              <Th>{t("quiet.models.caps.project")}</Th>
+              <Th>{t("quiet.models.caps.inForce")}</Th>
+              <Th end>{t("quiet.models.caps.spent")}</Th>
+            </tr>
+          </thead>
+          <tbody>
+            <For each={caps()}>
+              {(line) => (
+                <CapRow
+                  line={line}
+                  hasProject={hasProject()}
+                  disabled={props.busy}
+                  onSave={(cell, amount) => props.actions.setCap(cell, line.scope, amount)}
+                />
+              )}
+            </For>
+          </tbody>
+        </Table>
+        <Footnote quiet="capsFooter">{t("quiet.models.caps.rule")}</Footnote>
+      </Section>
 
       <ProfilesSection {...props} />
 
-      <ErrorLine message={props.error} />
-      <Show when={props.view.warnings.length > 0}>
-        <For each={props.view.warnings}>
-          {(warning) => (
-            <Notice tone="warn" icon={<WarningIcon size={14} />}>
-              {warning}
-            </Notice>
-          )}
-        </For>
+      <Show when={props.error || props.view.warnings.length > 0}>
+        <Stack gap={2}>
+          <Show when={props.error}>{(message) => <Notice tone="danger">{message()}</Notice>}</Show>
+          <For each={props.view.warnings}>
+            {(warning) => (
+              <Notice tone="warning" icon={<WarningIcon size={14} />}>
+                {warning}
+              </Notice>
+            )}
+          </For>
+        </Stack>
       </Show>
-    </div>
+    </SettingsPage>
   )
 }
 
@@ -450,28 +347,30 @@ function RoleRow(props: {
 
   return (
     <tr data-role={line().id}>
-      <td>
+      <Td>
         <Mono tone="strong">{line().name}</Mono>
-      </td>
-      <td>
+      </Td>
+      <Td>
         <Show
           when={line().model}
           fallback={
-            <span class="qs-model-empty" data-tone={line().source === "none" ? "warn" : undefined}>
+            <Text size="small" tone={line().source === "none" ? "warn" : "muted"}>
               {line().source === "none" ? t("quiet.models.noModel") : t("quiet.models.sessionModel")}
-            </span>
+            </Text>
           }
         >
-          {(model) => <Mono tone="soft">{model()}</Mono>}
+          {(model) => <Mono>{model()}</Mono>}
         </Show>
-      </td>
-      <td data-muted="" data-tone={line().source === "none" ? "warn" : undefined}>
+      </Td>
+      <Td tone={line().source === "none" ? "warn" : "muted"}>
         {from()}
         <Show when={line().overridden}>
-          <span class="qs-from-extra">{t("quiet.models.from.agentFile")}</span>
+          <Text as="div" size="caption" tone="muted">
+            {t("quiet.models.from.agentFile")}
+          </Text>
         </Show>
-      </td>
-      <td data-end="">
+      </Td>
+      <Td end>
         <ModelPicker
           label={t("quiet.models.roles.changeFor", { role: line().name })}
           button={t("quiet.models.roles.change")}
@@ -481,7 +380,7 @@ function RoleRow(props: {
           disabled={props.disabled}
           onChange={props.onChange}
         />
-      </td>
+      </Td>
     </tr>
   )
 }
@@ -505,7 +404,7 @@ function SlotRow(props: { line: SlotLine; disabled?: boolean; onChange: (model: 
   }
 
   return (
-    <Row title={t(`quiet.models.slot.${line().slot}`)} hint={hint()}>
+    <Row title={t(`quiet.models.slot.${line().slot}`)} description={hint()}>
       <ModelPicker
         label={t("quiet.models.slots.changeFor", { slot: t(`quiet.models.slot.${line().slot}`) })}
         button={line().effective ?? t("quiet.models.slots.noModel")}
@@ -554,47 +453,56 @@ function CapCell(props: {
     <Show
       when={editing()}
       fallback={
-        <button type="button" class="qs-cell-button" aria-label={props.label} disabled={props.disabled} onClick={begin}>
-          <Show when={props.value !== null} fallback={<span class="qs-muted">{t("quiet.models.caps.none")}</span>}>
-            <Mono tone="soft">{money(props.value!)}</Mono>
+        <Button variant="ghost" size="sm" aria-label={props.label} disabled={props.disabled} onClick={begin}>
+          <Show when={props.value !== null} fallback={<Text size="small" tone="muted">{t("quiet.models.caps.none")}</Text>}>
+            <Mono>{money(props.value!)}</Mono>
           </Show>
-        </button>
+        </Button>
       }
     >
-      <span class="qs-cap-edit" onKeyDown={(event) => event.key === "Escape" && (event.preventDefault(), event.stopPropagation(), setEditing(false))}>
-        <input
-          class="qs-input"
-          type="text"
+      <Inline
+        gap={2}
+        wrap
+        quiet="capEdit"
+        onKeyDown={(event) => event.key === "Escape" && (event.preventDefault(), event.stopPropagation(), setEditing(false))}
+      >
+        <TextField
+          label={props.label}
+          quiet="capInput"
+          mono
+          width="sm"
           inputmode="decimal"
-          ref={(element) => queueMicrotask(() => (element.focus(), element.select()))}
-          aria-label={props.label}
-          aria-invalid={problem() ? "true" : undefined}
+          ref={(element) => {
+            queueMicrotask(() => (element.focus(), element.select()))
+            // The kit field marks itself invalid only with a message under a visible label, which a table cell has no room for.
+            createEffect(() => (problem() ? element.setAttribute("aria-invalid", "true") : element.removeAttribute("aria-invalid")))
+          }}
           value={text()}
           placeholder={t("quiet.models.caps.placeholder")}
-          onInput={(event) => {
-            setText(event.currentTarget.value)
+          onInput={(value) => {
+            setText(value)
             setProblem(undefined)
           }}
           onKeyDown={(event) => event.key === "Enter" && (event.preventDefault(), save())}
         />
-        <span class="qs-cell-edit">
-          <button type="button" aria-pressed="true" onClick={save}>
+        <Inline gap={2}>
+          <Button variant="primary" size="sm" onClick={save}>
             {t("quiet.models.caps.save")}
-          </button>
-          <button type="button" onClick={() => setEditing(false)}>
+          </Button>
+          <Button variant="ghost" size="sm" onClick={() => setEditing(false)}>
             {t("quiet.safety.class.cancel")}
-          </button>
-        </span>
+          </Button>
+        </Inline>
         <Show when={problem()}>
           {(reason) => (
-            <span class="qs-warn" role="alert">
+            <Text size="small" tone="warn" role="alert" quiet="capError">
               {reason() === "widen"
                 ? t("quiet.models.caps.widen", { cap: money(props.ceiling ?? 0) })
                 : t("quiet.models.caps.invalid")}
-            </span>
+            </Text>
           )}
         </Show>
-      </span>
+      </Inline>
     </Show>
   )
 }
@@ -611,8 +519,8 @@ function CapRow(props: {
 
   return (
     <tr data-cap={line().scope}>
-      <td>{window()}</td>
-      <td>
+      <Td>{window()}</Td>
+      <Td>
         <CapCell
           label={t("quiet.models.caps.editYours", { window: window() })}
           layer="global"
@@ -621,9 +529,9 @@ function CapRow(props: {
           disabled={props.disabled}
           onSave={(amount) => props.onSave("global", amount)}
         />
-      </td>
-      <td>
-        <Show when={props.hasProject} fallback={<span class="qs-muted">{t("quiet.models.caps.noProject")}</span>}>
+      </Td>
+      <Td>
+        <Show when={props.hasProject} fallback={<Text size="small" tone="muted">{t("quiet.models.caps.noProject")}</Text>}>
           <CapCell
             label={t("quiet.models.caps.editProject", { window: window() })}
             layer="project"
@@ -633,22 +541,24 @@ function CapRow(props: {
             onSave={(amount) => props.onSave("project", amount)}
           />
         </Show>
-      </td>
-      <td data-strong="">
-        <Show when={line().effective !== null} fallback={<span class="qs-muted">{t("quiet.models.caps.none")}</span>}>
-          <Mono tone="strong">{money(line().effective!)}</Mono>
-          <Show when={line().lowered}>
-            <span class="qs-from-extra" data-inline="">
-              {t("quiet.models.caps.lowered")}
-            </span>
-          </Show>
+      </Td>
+      <Td tone="strong">
+        <Show when={line().effective !== null} fallback={<Text size="small" tone="muted">{t("quiet.models.caps.none")}</Text>}>
+          <Inline gap={2} align="baseline">
+            <Mono tone="strong">{money(line().effective!)}</Mono>
+            <Show when={line().lowered}>
+              <Text size="caption" tone="muted">
+                {t("quiet.models.caps.lowered")}
+              </Text>
+            </Show>
+          </Inline>
         </Show>
-      </td>
-      <td data-end="" data-muted="">
+      </Td>
+      <Td end tone="muted">
         <Show when={line().spent !== null} fallback={t("quiet.models.caps.perSession")}>
           <Mono tone="muted">{money(line().spent!)}</Mono>
         </Show>
-      </td>
+      </Td>
     </tr>
   )
 }
@@ -665,67 +575,61 @@ function ProfilesSection(props: ModelsProps) {
   const trust = () => trustLine(props.view.profiles)
 
   return (
-    <section class="qs-section" data-quiet="profilesSection">
-      <SectionHead title={t("quiet.models.profiles.title")} hint={t("quiet.models.profiles.description")} />
+    <Section quiet="profilesSection" title={t("quiet.models.profiles.title")} description={t("quiet.models.profiles.description")}>
       <Show when={!props.view.profiles.enabled}>
-        <Notice tone="warn" icon={<WarningIcon size={14} />}>
+        <Notice tone="warning" icon={<WarningIcon size={14} />}>
           {t("quiet.models.profiles.off")}
         </Notice>
       </Show>
-      <div class="qs-table-wrap">
-        <table class="qs-table" data-quiet="profilesTable" data-min="760" data-fill="">
-          <thead>
-            <tr>
-              <Th>{t("quiet.models.profiles.profile")}</Th>
-              <Th>{t("quiet.models.profiles.matches")}</Th>
-              <Th>{t("quiet.models.profiles.source")}</Th>
-              <Th>{t("quiet.models.profiles.sets")}</Th>
-            </tr>
-          </thead>
-          <tbody>
-            <For each={lines()}>
-              {(line) => (
-                <tr data-profile={line.id}>
-                  <td>
-                    <Mono tone="strong">{line.label}</Mono>
-                  </td>
-                  <td>
-                    <span class="qs-clip" data-narrow="">
-                      <Mono small tone="muted">
-                        {line.matches}
-                      </Mono>
-                    </span>
-                  </td>
-                  <td data-muted="">{t(`quiet.models.profiles.source.${line.source}`)}</td>
-                  <td>
-                    <span class="qs-sets">
-                      <For each={line.sets}>
-                        {(set, index) => (
-                          <span class="qs-set">
-                            {index() > 0 ? ", " : ""}
-                            {setLabel(set, t)}
-                            <Show when={set.guess}>
-                              <span class="qs-guess">{t("quiet.models.profiles.guess")}</span>
-                            </Show>
-                          </span>
-                        )}
-                      </For>
-                    </span>
-                  </td>
-                </tr>
-              )}
-            </For>
-          </tbody>
-        </table>
-        <Show when={lines().length === 0}>
-          <div class="qs-empty">{t("quiet.models.profiles.empty")}</div>
-        </Show>
-      </div>
-      <Row
-        title={t("quiet.models.profiles.project.title")}
-        hint={t(`quiet.models.profiles.project.${trust().state}`)}
-        wide
-      >
+      <Table fill quiet="profilesTable">
+        <thead>
+          <tr>
+            <Th>{t("quiet.models.profiles.profile")}</Th>
+            <Th>{t("quiet.models.profiles.matches")}</Th>
+            <Th>{t("quiet.models.profiles.source")}</Th>
+            <Th>{t("quiet.models.profiles.sets")}</Th>
+          </tr>
+        </thead>
+        <tbody>
+          <For each={lines()}>
+            {(line) => (
+              <tr data-profile={line.id}>
+                <Td>
+                  <Mono tone="strong">{line.label}</Mono>
+                </Td>
+                <Td>
+                  <Mono as="div" tone="muted" clip quiet="profileMatches">
+                    {line.matches}
+                  </Mono>
+                </Td>
+                <Td tone="muted">{t(`quiet.models.profiles.source.${line.source}`)}</Td>
+                <Td>
+                  <Text as="div" size="small" quiet="profileSets">
+                    <For each={line.sets}>
+                      {(set, index) => (
+                        <span>
+                          {index() > 0 ? ", " : ""}
+                          {setLabel(set, t)}
+                          <Show when={set.guess}>
+                            {" "}
+                            <Text size="caption" tone="muted">
+                              {t("quiet.models.profiles.guess")}
+                            </Text>
+                          </Show>
+                        </span>
+                      )}
+                    </For>
+                  </Text>
+                </Td>
+              </tr>
+            )}
+          </For>
+        </tbody>
+      </Table>
+      <Show when={lines().length === 0}>
+        <EmptyState>{t("quiet.models.profiles.empty")}</EmptyState>
+      </Show>
+      <Row title={t("quiet.models.profiles.project.title")} description={t(`quiet.models.profiles.project.${trust().state}`)}>
         <Show when={props.project !== ""}>
           <LinkButton disabled={!props.canOpen} onClick={() => props.actions.openFile("projectProfiles")}>
             {t("quiet.models.openFile")}
@@ -734,33 +638,30 @@ function ProfilesSection(props: ModelsProps) {
       </Row>
       <Show when={trust().command}>
         {(command) => (
-          <div class="qs-command" data-quiet="trustCommand">
-            <Mono tone="strong">{command()}</Mono>
-            <span>{t("quiet.models.profiles.project.instruction")}</span>
-          </div>
+          <Card quiet="trustCommand">
+            <Inline gap={3} wrap>
+              <Mono tone="strong">{command()}</Mono>
+              <Text size="small" tone="muted">
+                {t("quiet.models.profiles.project.instruction")}
+              </Text>
+            </Inline>
+          </Card>
         )}
       </Show>
-      <Show when={props.view.profiles.warnings.length > 0}>
-        <For each={props.view.profiles.warnings}>
-          {(warning) => (
-            <Notice tone="warn" icon={<WarningIcon size={14} />}>
-              {warning}
-            </Notice>
-          )}
-        </For>
-      </Show>
-      <div class="qs-foot" data-quiet="profilesFooter">
-        <span>
-          {t("quiet.models.profiles.written")}{" "}
-          <Mono small tone="muted">
-            {tilde(props.view.files.profiles, props.view.files.home)}
-          </Mono>
-        </span>
-        <LinkButton disabled={!props.canOpen} onClick={() => props.actions.openFile("profiles")}>
-          {t("quiet.models.openFile")}
-        </LinkButton>
-      </div>
-    </section>
+      <For each={props.view.profiles.warnings}>
+        {(warning) => (
+          <Notice tone="warning" icon={<WarningIcon size={14} />}>
+            {warning}
+          </Notice>
+        )}
+      </For>
+      <FileFootnote
+        quiet="profilesFooter"
+        text={t("quiet.models.profiles.written")}
+        file={tilde(props.view.files.profiles, props.view.files.home)}
+        canOpen={props.canOpen}
+        onOpen={() => props.actions.openFile("profiles")}
+      />
+    </Section>
   )
 }
-

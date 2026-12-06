@@ -85,6 +85,49 @@ export function toggleAll(selection: Selection, items: readonly Item[]): Selecti
   return { picked: next }
 }
 
+/** Something Molly does not have yet: nothing in its way, so ticking it cannot make a duplicate. */
+export const isNew = (item: Item) => tickable(item) && item.conflict === "none"
+
+/** Ticks only what is new in the list, or unticks those when all of them already are. Anything else the user ticked stays as it was. */
+export function toggleNew(selection: Selection, items: readonly Item[]): Selection {
+  const list = items.filter(isNew)
+  const all = list.length > 0 && list.every((item) => item.key in selection.picked)
+  const next = { ...selection.picked }
+
+  for (const item of list) {
+    if (all) delete next[item.key]
+    else if (!(item.key in next)) next[item.key] = "import"
+  }
+
+  return { picked: next }
+}
+
+/** What one click does to every item that waits for a decision for the same reason (all the built-in ones, say). */
+export type Bulk = "replace" | "keep-both" | "skip"
+
+/** The items of the list that wait for a decision, grouped by why: Exists in Molly, Built in to Molly, Changed since the import. */
+export function undecided(items: readonly Item[]): { readonly conflict: "exists" | "builtin" | "changed"; readonly items: Item[] }[] {
+  return (["builtin", "exists", "changed"] as const).flatMap((conflict) => {
+    const group = items.filter((item) => tickable(item) && item.conflict === conflict)
+
+    return group.length > 0 ? [{ conflict, items: group }] : []
+  })
+}
+
+/** Replace all, Keep both for all, Skip all on one group: skip unticks them, the others tick them with that answer (replace skips what cannot be replaced). */
+export function setGroup(selection: Selection, group: readonly Item[], action: Bulk): Selection {
+  const next = { ...selection.picked }
+
+  for (const item of group) {
+    if (!tickable(item)) continue
+
+    if (action === "skip") delete next[item.key]
+    else if (action === "keep-both" || canReplace(item)) next[item.key] = action
+  }
+
+  return { picked: next }
+}
+
 /** A selection that only holds items still in the scan (a scan again may have dropped or blocked some). */
 export function reconcile(selection: Selection, scan: Scan): Selection {
   const byKey = new Map(scan.items.map((item) => [item.key, item] as const))

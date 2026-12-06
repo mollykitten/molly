@@ -9,9 +9,6 @@
 
 .q-root[data-screen="session"],
 .q-root[data-screen="focus"],
-.q-root[data-screen="settings"][data-page="safety"],
-.q-root[data-screen="settings"][data-page="bench"],
-.q-root[data-screen="settings"][data-page="models"],
 .q-root[data-screen="automations"],
 .q-root[data-screen="memory"] {
   font-size: 15px;
@@ -84,15 +81,9 @@
   font-size: 12px;
 }
 
+/* One bar for every Settings page (the artboards drew 09 with a 16px gap and 15/16 with 12px; the kit takes one). */
 .q-root[data-screen="settings"] .q-topbar {
-  gap: 16px;
-}
-
-/* Screens 15 and 16: a wrapping bar with a 12px gap and a title that runs to the edge. */
-.q-root[data-screen="settings"][data-page="safety"] .q-topbar,
-.q-root[data-screen="settings"][data-page="bench"] .q-topbar,
-.q-root[data-screen="settings"][data-page="models"] .q-topbar {
-  gap: 12px;
+  gap: var(--qk-s-3);
   flex-wrap: wrap;
 }
 
@@ -287,23 +278,11 @@
   overflow-y: auto;
 }
 
-/* The page inside lays its own columns out (the Appearance block wraps them with a 40px / 48px gap). */
+/* Every Settings page draws its own column (`SettingsPage` of the kit: the padding, the width and the rhythm are the kit's),
+ * so `main` adds none and sets no width limit. */
 .q-root[data-screen="settings"] .q-main {
   display: block;
-  padding: 20px 32px 40px;
-}
-
-/* Safety and Bench draw their own column (`.qs-page`, settings.css) inside `main`: the route wraps the page in a box of
- * its own, so the column cannot be `main` itself. `main` keeps the artboards' width limit and no padding. */
-.q-root[data-screen="settings"][data-page="safety"] .q-main,
-.q-root[data-screen="settings"][data-page="bench"] .q-main,
-.q-root[data-screen="settings"][data-page="models"] .q-main {
   padding: 0;
-}
-
-.q-root[data-screen="settings"][data-page="safety"] .q-main,
-.q-root[data-screen="settings"][data-page="models"] .q-main {
-  max-width: 980px;
 }
 
 /* navigation */
@@ -646,8 +625,8 @@
 
   /* The pages that set their own side padding keep 16px at the window's edge. */
   .q-root .q-page,
-  .q-root[data-screen="settings"] .q-main {
-    padding-inline: 16px;
+  .q-root[data-screen="settings"] .qk-page:not([data-embedded]) {
+    padding-inline: var(--qk-s-4);
   }
 
   .q-root .q-home {

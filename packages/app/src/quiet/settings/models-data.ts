@@ -4,7 +4,7 @@ import { useIntegrations } from "@/providers/catalog/integrations"
 import { useModels } from "@/providers/models/models"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
-import { messageOf, settled, useProjectDirectory, useSettingsRpc } from "./data"
+import { messageOf, reasonOf, settled, useProjectDirectory, useSettingsRpc } from "./data"
 import { claudeFromIntegration, modelOptions, type ModelsActions, type ModelsProps } from "./models-view"
 import { whenAvailable } from "./retry"
 
@@ -122,7 +122,7 @@ export function createModelsData() {
     props,
     ready: () => !!settled(view),
     loading: () => view.loading && !settled(view),
-    failure: () => (view.error ? messageOf(view.error) : undefined),
+    failure: () => (view.error ? reasonOf(t, view.error) : undefined),
     retry: () => void reload(),
   }
 }
