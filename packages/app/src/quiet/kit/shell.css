@@ -12,6 +12,7 @@
 .q-root {
   --qk-nav-gap: 2px; /* rows of a list: the row's height and 2 */
   --qk-nav-pad-x: 14px; /* a sidebar's side padding: 264 - 28 = the 236 row */
+  --qk-nav-foot: calc(var(--qk-s-4) + var(--qk-s-1)); /* the space under the last row of a sidebar: 20 */
   --qk-rail-gap: 6px; /* the rail's pitch is 50: a 44 button and 6 */
   --qk-board-x: 28px; /* the board's side padding */
   --qk-card-pad: 14px; /* a board card */
@@ -54,17 +55,17 @@
 }
 
 .q-root .qk-sidenav[data-variant="home"] {
-  padding: var(--qk-s-3) var(--qk-nav-pad-x) var(--qk-s-5);
+  padding: var(--qk-s-3) var(--qk-nav-pad-x) var(--qk-nav-foot);
   gap: calc(var(--qk-s-5) - var(--qk-s-1) / 2);
 }
 
 .q-root .qk-sidenav[data-variant="groups"] {
-  padding: var(--qk-s-2) var(--qk-nav-pad-x) var(--qk-s-5);
+  padding: var(--qk-s-2) var(--qk-nav-pad-x) var(--qk-nav-foot);
   gap: calc(var(--qk-s-5) - var(--qk-s-1));
 }
 
 .q-root .qk-sidenav[data-variant="settings"] {
-  padding: var(--qk-s-2) var(--qk-nav-pad-x) var(--qk-s-5);
+  padding: var(--qk-s-2) var(--qk-nav-pad-x) var(--qk-nav-foot);
   gap: var(--qk-nav-gap);
 }
 
