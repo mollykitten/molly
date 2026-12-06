@@ -413,6 +413,17 @@ function Everything() {
         </Inline>
       </Section>
 
+      <Section title="Prose headings" description="h1, h2 and h3 of a reply: three sizes, each larger than the body text.">
+        <div style={column}>
+          <Prose quiet="markdownHeadings">
+            <Markdown
+              text={"# Heading one\n\nBody text under the first heading, so the size of the body is next to it.\n\n## Heading two\n\n- A list item\n- Another item\n\n### Heading three\n\n```ts\nconst retries = 2\n```"}
+              cacheKey="lab:headings"
+            />
+          </Prose>
+        </div>
+      </Section>
+
       <Section title="Prose" description="The reply of the markdown Lab: headings, a list, a code block, a quote, a table, links.">
         <div style={column}>
           <Prose quiet="markdown">

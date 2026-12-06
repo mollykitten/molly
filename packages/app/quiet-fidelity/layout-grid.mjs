@@ -65,7 +65,20 @@ for (const theme of ["light", "dark"]) {
     expect(transcript.gaps.every((gap) => near(gap, transcript.flow)), `${theme} transcript: the blocks sit one flow gap apart, ${transcript.flow}px (${transcript.gaps.map((gap) => gap.toFixed(1)).join(", ")})`)
   }
 
+  // ---- reply headings ----
+  await open("quiet-kit-transcript--transcript")
+  await shot("grid-headings")
+  const heads = await page.evaluate(() => {
+    const prose = document.querySelector('[data-quiet="markdownHeadings"]')
+    const size = (selector) => parseFloat(getComputedStyle(prose.querySelector(selector)).fontSize)
+
+    return { h1: size("h1"), h2: size("h2"), h3: size("h3"), body: size("p") }
+  })
+
+  expect(heads.h1 > heads.h2 && heads.h2 > heads.h3 && heads.h3 > heads.body, `${theme} headings: h1 > h2 > h3 > body (${heads.h1}, ${heads.h2}, ${heads.h3}, ${heads.body})`)
+
   // ---- sidebar ----
+  await open("quiet-shell--session")
   const side = await page.evaluate(() => {
     const items = [...document.querySelectorAll(".qk-sidenav .qk-nav-group .qk-nav-item")].filter((el) => el.getBoundingClientRect().height > 0)
     const rects = items.map((el) => el.getBoundingClientRect())
