@@ -233,7 +233,7 @@ test("the plan stored with a session shows when no loaded message holds a call",
   // The session is idle, so the plan it left open shows muted in the sidebar.
   const progress = sidebar(page).locator('[data-quiet="planProgress"]')
   await expect(progress).toHaveText("1/3")
-  await expect(progress).toHaveAttribute("data-live", "false")
+  await expect(progress).toHaveAttribute("data-dim", "")
 
   // A dropped step is shown as such and does not count as done.
   await card(page).getByRole("button").click()
