@@ -32,11 +32,13 @@ export function Notice(props: {
   actions?: JSX.Element
   children?: JSX.Element
   quiet?: string
+  role?: "status" | "alert" | "group"
+  class?: string
 }) {
   return (
     <div
-      class="qk-notice"
-      role={props.tone === "danger" ? "alert" : "status"}
+      class={props.class ? `qk-notice ${props.class}` : "qk-notice"}
+      role={props.role ?? (props.tone === "danger" ? "alert" : "status")}
       data-tone={props.tone ?? "info"}
       data-boxed={props.boxed ? "" : undefined}
       data-quiet={props.quiet}

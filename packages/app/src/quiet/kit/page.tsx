@@ -3,6 +3,17 @@ import { Show, splitProps, type JSX } from "solid-js"
 // The frame of every Settings page and of the setup's steps: one column, one left edge, one rhythm between blocks, one grid for
 // a label and its control. Pages put content in these and say nothing about space.
 
+/** The title of a page or of a step: the largest text of a screen. `display` is the welcome step's. */
+export function PageTitle(props: JSX.HTMLAttributes<HTMLHeadingElement> & { quiet?: string; display?: boolean }) {
+  const [own, rest] = splitProps(props, ["quiet", "display", "class", "children"])
+
+  return (
+    <h1 {...rest} class={own.class ? `qk-page-title ${own.class}` : "qk-page-title"} data-size={own.display ? "display" : undefined} data-quiet={own.quiet}>
+      {own.children}
+    </h1>
+  )
+}
+
 export type SettingsPageProps = {
   title?: string
   description?: JSX.Element
@@ -33,7 +44,7 @@ export function SettingsPage(props: SettingsPageProps) {
       <Show when={own.title}>
         <div class="qk-page-head">
           <div class="qk-page-intro">
-            <h1 class="qk-page-title">{own.title}</h1>
+            <PageTitle>{own.title}</PageTitle>
             <Show when={own.description}>
               <div class="qk-page-description">{own.description}</div>
             </Show>

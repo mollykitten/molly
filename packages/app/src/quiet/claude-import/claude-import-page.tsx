@@ -3,6 +3,7 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { serverPagesConnection } from "@/settings/servers/machine"
 import { SettingsServerDataScope } from "@/settings/server-scope"
 import { useSettingsSurface } from "@/settings/surface"
+import { EmptyState, SettingsPage } from "../kit"
 import { createClaudeImportData } from "./data"
 import { closeClaudeImport } from "./open"
 import { QuietClaudeImport } from "./panel"
@@ -11,9 +12,9 @@ function Status() {
   const t = useLanguage().t
 
   return (
-    <div class="qs-empty" role="status">
-      {t("quiet.settings.loading")}
-    </div>
+    <SettingsPage page="claude-import" title={t("quiet.claudeImport.title")}>
+      <EmptyState tone="loading">{t("quiet.settings.loading")}</EmptyState>
+    </SettingsPage>
   )
 }
 

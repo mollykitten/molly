@@ -1,15 +1,21 @@
 import { createSignal, onCleanup, onMount } from "solid-js"
 import { observeReducedMotion, prefersReducedMotion } from "@opencode/ui/motion"
-import { flicker, mascotGlyphs, mascotText } from "./mask"
+import { MASCOT_METRICS, flicker, mascotGlyphs, mascotText } from "../mascot/mask"
 import "./mascot.css"
 
 /**
- * Molly, the sitting cat: a silhouette of characters that flicker. Still under reduced motion, and `still` keeps her
- * calm for screens that carry bad news.
+ * Molly, the sitting cat: a silhouette of characters that flicker. The one place she is drawn (Home, the first run, About,
+ * the notices). Every row is padded to the same width and the block is centred as a whole, never line by line, so the
+ * silhouette is the same wherever it sits. Still under reduced motion; `still` keeps her calm for screens with bad news.
  */
-export function QuietMascot(props: { accent?: string; still?: boolean }) {
+export function Mascot(props: { accent?: string; still?: boolean }) {
   const glyphs = mascotGlyphs()
-  const [text, setText] = createSignal(mascotText(glyphs))
+  const draw = () =>
+    mascotText(glyphs)
+      .split("\n")
+      .map((line) => line.padEnd(MASCOT_METRICS.cols))
+      .join("\n")
+  const [text, setText] = createSignal(draw())
 
   onMount(() => {
     let timer: ReturnType<typeof setInterval> | undefined
@@ -24,7 +30,7 @@ export function QuietMascot(props: { accent?: string; still?: boolean }) {
         if (document.hidden) return
 
         flicker(glyphs)
-        setText(mascotText(glyphs))
+        setText(draw())
       }, 140)
     }
 
@@ -35,6 +41,7 @@ export function QuietMascot(props: { accent?: string; still?: boolean }) {
 
   return (
     <pre
+      class="qk-mascot"
       aria-hidden="true"
       data-quiet="mascot"
       data-component="quiet-mascot"

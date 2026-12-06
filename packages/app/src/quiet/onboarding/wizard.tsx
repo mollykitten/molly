@@ -1,9 +1,9 @@
-import { createEffect, For, Match, on, onCleanup, onMount, Show, Switch, type JSX } from "solid-js"
+import { createEffect, Match, on, onCleanup, onMount, Show, Switch, type JSX } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
+import { Button, Inline, Stepper } from "../kit"
 import { isFirst, isLast, progress, STEPS, stepOf, type Event, type State } from "./machine"
 import { ImportStep, PermissionsStep, ThemeStep, WelcomeStep } from "./steps"
 import { dotState, trapTarget } from "./view"
-import "../settings/settings.css"
 import "./onboarding.css"
 
 export type WizardProps = {
@@ -96,33 +96,26 @@ export function QuietOnboarding(props: WizardProps) {
 
       <div class="qob-frame">
         <div class="qob-head">
-          <div class="qob-progress" data-quiet="onboardingProgress" data-position={where().position} data-total={where().total}>
-            <span class="qob-progress-text" aria-live="polite">
-              {t("quiet.onboarding.progress", where())}
-            </span>
-            <ol class="qob-dots">
-              <For each={STEPS}>
-                {(item, index) => (
-                  <li>
-                    <button
-                      type="button"
-                      class="qob-dot"
-                      data-dot={item}
-                      data-state={dotState(props.state, item)}
-                      disabled={dotState(props.state, item) === "ahead"}
-                      aria-current={item === step() ? "step" : undefined}
-                      aria-label={t("quiet.onboarding.progress.go", { position: index() + 1, title: t(`quiet.onboarding.step.${item}`) })}
-                      onClick={() => item !== step() && props.send({ type: "goto", step: item })}
-                    />
-                  </li>
-                )}
-              </For>
-            </ol>
-          </div>
+          <Stepper
+            quiet="onboardingProgress"
+            position={where().position}
+            total={where().total}
+            text={t("quiet.onboarding.progress", where())}
+            steps={STEPS.map((item, index) => ({
+              key: item,
+              label: t("quiet.onboarding.progress.go", { position: index + 1, title: t(`quiet.onboarding.step.${item}`) }),
+              state: dotState(props.state, item),
+            }))}
+            onGo={(key) => {
+              const target = STEPS.find((item) => item === key)
+
+              if (target) props.send({ type: "goto", step: target })
+            }}
+          />
           <Show when={!first()}>
-            <button type="button" class="qob-text" data-quiet="onboardingSkipAll" onClick={() => props.send({ type: "skipAll" })}>
+            <Button variant="ghost" size="sm" class="qob-skip-all" quiet="onboardingSkipAll" onClick={() => props.send({ type: "skipAll" })}>
               {t("quiet.onboarding.skipAll")}
-            </button>
+            </Button>
           </Show>
         </div>
 
@@ -146,33 +139,33 @@ export function QuietOnboarding(props: WizardProps) {
         </div>
 
         <footer class="qob-foot">
-          <div class="qob-foot-side">
+          <Inline justify="between">
             <Show
               when={!first()}
               fallback={
-                <button type="button" class="qob-text" data-quiet="onboardingSkipAll" onClick={() => props.send({ type: "skipAll" })}>
+                <Button variant="ghost" quiet="onboardingSkipAll" onClick={() => props.send({ type: "skipAll" })}>
                   {t("quiet.onboarding.skipAll")}
-                </button>
+                </Button>
               }
             >
-              <button type="button" class="qob-text" data-quiet="onboardingBack" onClick={() => props.send({ type: "back" })}>
+              <Button variant="ghost" quiet="onboardingBack" onClick={() => props.send({ type: "back" })}>
                 ‹ {t("quiet.onboarding.back")}
-              </button>
+              </Button>
             </Show>
-          </div>
-          <div class="qob-foot-side">
-            <Show when={!first()}>
-              <button type="button" class="qob-text" data-quiet="onboardingSkip" onClick={() => props.send({ type: "skip" })}>
-                {t("quiet.onboarding.skip")}
-              </button>
-            </Show>
-            {/* On the last step the same button is "Finish": the label carries that name too, so either one finds it. */}
-            <button type="button" class="qob-button" data-kind="primary" data-quiet="onboardingNext" onClick={() => props.send({ type: "next" })}>
-              <Show when={last()} fallback={nextLabel()}>
-                <span data-quiet="onboardingFinish">{nextLabel()}</span>
+            <Inline gap={2}>
+              <Show when={!first()}>
+                <Button variant="ghost" quiet="onboardingSkip" onClick={() => props.send({ type: "skip" })}>
+                  {t("quiet.onboarding.skip")}
+                </Button>
               </Show>
-            </button>
-          </div>
+              {/* On the last step the same button is "Finish": the label carries that name too, so either one finds it. */}
+              <Button variant="primary" size="lg" quiet="onboardingNext" onClick={() => props.send({ type: "next" })}>
+                <Show when={last()} fallback={nextLabel()}>
+                  <span data-quiet="onboardingFinish">{nextLabel()}</span>
+                </Show>
+              </Button>
+            </Inline>
+          </Inline>
         </footer>
       </div>
     </div>

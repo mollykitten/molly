@@ -1,0 +1,80 @@
+/* The Quiet block of Appearance (appearance-block.tsx): what no kit component covers. The controls, rows and sections are the
+ * kit's; here are the two columns of screen 09 (the controls, the preview beside them), the accent swatch, the native color
+ * picker and range, which the kit has no component for. */
+
+.q-root .aq-split {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--qk-s-6) var(--qk-s-7);
+}
+
+.q-root .aq-controls {
+  flex: 0 1 340px;
+  min-width: 0;
+}
+
+.q-root .aq-preview {
+  flex: 1 1 400px;
+  min-width: 0;
+}
+
+/* An accent: a round swatch in a ghost button; the pressed one gets a ring in the text color. */
+.q-root .aq-dot {
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+}
+
+.q-root .qk-button[aria-pressed="true"] > .aq-dot {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+.q-root .aq-custom {
+  cursor: pointer;
+}
+
+.q-root .aq-color {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+
+.q-root .aq-color::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.q-root .aq-color::-webkit-color-swatch {
+  border: 0;
+  border-radius: 50%;
+}
+
+.q-root .aq-color[data-selected] {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+.q-root :is(.aq-color, .aq-range):focus-visible {
+  outline: 2px solid var(--qk-focus);
+  outline-offset: 2px;
+}
+
+.q-root .aq-range {
+  width: 100%;
+  min-height: 30px;
+  margin: 0;
+  accent-color: var(--qk-accent);
+  cursor: pointer;
+}
+
+.q-root .aq-range:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

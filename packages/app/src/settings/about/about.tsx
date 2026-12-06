@@ -2,7 +2,7 @@ import { createEffect, createMemo, createSignal, onCleanup, untrack } from "soli
 import { writeClipboard } from "@opencode/session-ui/copy"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { Tooltip } from "@opencode/ui/tooltip"
-import { QuietMascot } from "@/quiet/mascot/mascot"
+import { Mascot } from "@/quiet/kit"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
 import { showToast } from "@/shell/notifications/toast"
@@ -77,7 +77,7 @@ export function SettingsAbout(props: { active: boolean }) {
   return (
     <div class="settings-about-content">
       <div class="settings-about-mark" aria-hidden="true">
-        <QuietMascot still accent="var(--v2-state-fg-success, currentColor)" />
+        <Mascot still accent="var(--v2-state-fg-success, currentColor)" />
       </div>
       <div class="settings-about-intro">
         <p class="settings-about-title">{language.t("settings.about.title")}</p>

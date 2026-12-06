@@ -63,7 +63,7 @@ export function Toggle(props: {
 
 export function Segmented<T extends string>(props: {
   label: string
-  items: readonly { value: T; label: string }[]
+  items: readonly { value: T; label: string; quiet?: string }[]
   value: T
   disabled?: boolean
   size?: "sm"
@@ -78,6 +78,7 @@ export function Segmented<T extends string>(props: {
             type="button"
             aria-pressed={props.value === item.value}
             disabled={props.disabled}
+            data-quiet={item.quiet}
             onClick={() => props.value !== item.value && props.onChange(item.value)}
           >
             {item.label}
@@ -199,17 +200,39 @@ export function Checkbox(props: {
   )
 }
 
-/** One of several exclusive choices, each with a name and a line under it (the setup's permission modes). */
+/**
+ * One of several exclusive choices, each with a name and a line under it (the setup's permission modes). A radio group:
+ * the chosen one is the tab stop, the arrows move the choice and the focus together.
+ */
 export function ChoiceList<T extends string>(props: {
   label: string
   items: readonly { value: T; title: string; description?: JSX.Element; quiet?: string }[]
   value: T
   onChange: (value: T) => void
   quiet?: string
+  /** What follows the choices inside the group (a confirmation for one of them). */
   children?: JSX.Element
 }) {
+  let group: HTMLDivElement | undefined
+
+  const move = (event: KeyboardEvent) => {
+    const step = event.key === "ArrowDown" || event.key === "ArrowRight" ? 1 : event.key === "ArrowUp" || event.key === "ArrowLeft" ? -1 : 0
+
+    // Only a key pressed on a choice moves it: the controls of a confirmation after the list keep their own arrows.
+    if (!step || !(event.target instanceof HTMLElement) || event.target.getAttribute("role") !== "radio") return
+
+    event.preventDefault()
+    const at = props.items.findIndex((item) => item.value === props.value)
+    const next = props.items[(at + step + props.items.length) % props.items.length]
+
+    if (!next) return
+
+    props.onChange(next.value)
+    queueMicrotask(() => group?.querySelector<HTMLElement>(`[role="radio"][data-mode="${next.value}"]`)?.focus())
+  }
+
   return (
-    <div class="qk-choices" role="radiogroup" aria-label={props.label} data-quiet={props.quiet}>
+    <div ref={group} class="qk-choices" role="radiogroup" aria-label={props.label} data-quiet={props.quiet} onKeyDown={move}>
       <For each={props.items}>
         {(item) => (
           <button
@@ -217,6 +240,7 @@ export function ChoiceList<T extends string>(props: {
             role="radio"
             class="qk-choice"
             aria-checked={props.value === item.value}
+            tabindex={props.value === item.value ? 0 : -1}
             data-mode={item.value}
             data-quiet={item.quiet}
             onClick={() => props.onChange(item.value)}

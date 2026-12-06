@@ -2,7 +2,7 @@ import { createEffect, createMemo, createResource, onCleanup } from "solid-js"
 import { useModels } from "@/providers/models/models"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
-import { messageOf, settled, useSettingsRpc } from "../settings/data"
+import { reasonOf, settled, useSettingsRpc } from "../settings/data"
 import { whenAvailable } from "../settings/retry"
 import { environmentsClient } from "./client"
 import type { EnvironmentsActions, EnvironmentsProps } from "./page"
@@ -97,7 +97,7 @@ export function createEnvironmentsData() {
   return {
     props,
     ready: () => !!settled(list),
-    failure: () => (list.error ? messageOf(list.error) : undefined),
+    failure: () => (list.error ? reasonOf(t, list.error) : undefined),
     retry: () => void need().list().then(mutate).catch(() => undefined),
   }
 }

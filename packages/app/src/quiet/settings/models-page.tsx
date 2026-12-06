@@ -3,6 +3,7 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { serverPagesConnection } from "@/settings/servers/machine"
 import { SettingsServerDataScope } from "@/settings/server-scope"
 import { useSettingsSurface } from "@/settings/surface"
+import { EmptyState, LinkButton, SettingsPage } from "../kit"
 import { createModelsData } from "./models-data"
 import { QuietModels } from "./models"
 
@@ -10,22 +11,18 @@ function Status(props: { failure?: string; retry?: () => void }) {
   const t = useLanguage().t
 
   return (
-    <div class="qs-empty" role={props.failure ? "alert" : "status"}>
-      {props.failure ? t("quiet.settings.unavailable", { reason: props.failure }) : t("quiet.settings.loading")}
-      <Show when={props.failure && props.retry}>
-        {" "}
-        <a
-          href="#"
-          class="qs-link"
-          onClick={(event) => {
-            event.preventDefault()
-            props.retry?.()
-          }}
-        >
-          {t("quiet.settings.retry")}
-        </a>
-      </Show>
-    </div>
+    <SettingsPage>
+      <EmptyState
+        tone={props.failure ? "error" : "loading"}
+        action={
+          <Show when={props.failure && props.retry}>
+            <LinkButton onClick={() => props.retry?.()}>{t("quiet.settings.retry")}</LinkButton>
+          </Show>
+        }
+      >
+        {props.failure ? t("quiet.settings.unavailable", { reason: props.failure }) : t("quiet.settings.loading")}
+      </EmptyState>
+    </SettingsPage>
   )
 }
 

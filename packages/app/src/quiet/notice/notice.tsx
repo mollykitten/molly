@@ -1,6 +1,6 @@
 import { For, Show, type JSX } from "solid-js"
 import { useTheme } from "@opencode/ui/theme/context"
-import { QuietMascot } from "../mascot/mascot"
+import { Mascot } from "../kit"
 import "../shell/tokens.css"
 import "./notice.css"
 
@@ -45,7 +45,7 @@ export function QuietNotice(props: {
     >
       <Show when={!props.plain}>
         <div class="q-notice-mark" aria-hidden="true">
-          <QuietMascot still />
+          <Mascot still />
         </div>
       </Show>
       <div class="q-notice-text" role={props.tone === "info" ? undefined : "alert"}>

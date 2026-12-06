@@ -1,11 +1,10 @@
 import { For } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useSettings } from "@/settings/model"
-import { Row, SectionHead, Switch } from "./parts"
-import "./settings.css"
+import { Row, Section, Toggle } from "../kit"
 
 // Notifications, the last block of Appearance: which turns of a session reach the notification center, and whether a
-// sound goes with them. Presentational: `QuietNotificationsSection` below feeds it from the real settings.
+// sound goes with them. Presentational: `QuietNotificationsFeed` below feeds it from the real settings.
 
 export type QuietNotificationRow = {
   /** The `data-quiet` of the switch, which e2e finds it by. */
@@ -18,21 +17,20 @@ export type QuietNotificationRow = {
 
 export function QuietNotifications(props: { title: string; hint: string; rows: readonly QuietNotificationRow[] }) {
   return (
-    <section class="qs-section qs-interface" data-quiet="notificationsSection">
-      <SectionHead title={props.title} hint={props.hint} />
-
+    <Section quiet="notificationsSection" title={props.title} description={props.hint}>
       <For each={props.rows}>
         {(row) => (
-          <Row title={row.title} hint={row.hint}>
-            <Switch label={row.title} checked={row.checked} onChange={row.onChange} quiet={row.quiet} />
+          <Row title={row.title} description={row.hint}>
+            <Toggle label={row.title} checked={row.checked} onChange={row.onChange} quiet={row.quiet} />
           </Row>
         )}
       </For>
-    </section>
+    </Section>
   )
 }
 
-export function QuietNotificationsSection() {
+/** The real thing, under the Interface section of the Appearance page (`interface.tsx`). */
+export function QuietNotificationsFeed() {
   const t = useLanguage().t
   const settings = useSettings()
 

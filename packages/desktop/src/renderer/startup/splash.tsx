@@ -1,4 +1,4 @@
-import { QuietMascot } from "@opencode/app/quiet-mascot"
+import { Mascot } from "@opencode/app/quiet-mascot"
 import type { Platform } from "@opencode/app/desktop"
 import { onCleanup, onMount } from "solid-js"
 import "./splash.css"
@@ -49,7 +49,7 @@ export function LoadingSplash(props: {
       }}
     >
       <div data-slot="splash-mascot">
-        <QuietMascot />
+        <Mascot />
       </div>
       <span data-slot="splash-wordmark">molly</span>
     </div>

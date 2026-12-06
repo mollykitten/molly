@@ -206,6 +206,14 @@
   color: var(--text);
 }
 
+.q-root .qk-page-title[data-size="display"] {
+  font-size: var(--qk-text-display);
+}
+
+.q-root .qk-page-title:focus {
+  outline: none;
+}
+
 .q-root .qk-page-description {
   max-width: var(--qk-prose);
   font-size: var(--qk-text-body);
@@ -1000,6 +1008,13 @@
   }
 }
 
+.q-root .qk-pop-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qk-s-1);
+  min-width: 240px;
+}
+
 .q-root .qk-pop-list {
   display: flex;
   flex-direction: column;
@@ -1076,6 +1091,33 @@
 .q-root .qk-menu-item:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+/* the option the keyboard is on while the filter keeps the focus (aria-activedescendant) */
+.q-root .qk-option[data-active] {
+  background: var(--sel);
+  color: var(--text);
+}
+
+.q-root .qk-option[data-mono] {
+  font-family: var(--qk-font-mono);
+}
+
+/* the entry that removes the setting */
+.q-root .qk-option[data-clear] {
+  margin-bottom: var(--qk-s-1);
+  border-bottom: var(--qk-border-soft);
+  border-radius: var(--qk-radius-sm) var(--qk-radius-sm) 0 0;
+  color: var(--muted);
+}
+
+.q-root .qk-option[data-empty] {
+  color: var(--muted);
+  cursor: default;
+}
+
+.q-root .qk-option[data-empty]:hover {
+  background: none;
 }
 
 .q-root .qk-option-note {

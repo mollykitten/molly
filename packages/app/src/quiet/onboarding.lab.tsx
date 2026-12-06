@@ -64,7 +64,7 @@ function Page(props: { step: Step; claude?: ClaudeStatus; folders?: boolean; imp
             claude={claude()}
             checking={checking()}
             onCheck={check}
-            keys={<QuietProviders view={view()} busy={undefined} error={undefined} actions={providerActions} />}
+            keys={<QuietProviders embedded view={view()} busy={undefined} error={undefined} actions={providerActions} />}
           />
         )}
         folders={() => (

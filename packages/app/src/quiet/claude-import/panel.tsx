@@ -1,17 +1,23 @@
-import {
-  createEffect,
-  createSignal,
-  createUniqueId,
-  For,
-  Index,
-  Match,
-  on,
-  onMount,
-  Show,
-  Switch as SwitchBlock,
-} from "solid-js"
+import { createEffect, createSignal, createUniqueId, For, Index, Match, on, onMount, Show, Switch as SwitchBlock } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
-import { Mono, Segment } from "../settings/parts"
+import {
+  Badge,
+  Button,
+  Checkbox,
+  EmptyState,
+  Inline,
+  LinkButton,
+  List,
+  ListItem,
+  Mono,
+  Notice,
+  Section,
+  Segmented,
+  SettingsPage,
+  Stack,
+  Tabs,
+  Text,
+} from "../kit"
 import { takeFocus } from "../environments/page"
 import { importable, presetSummary, selectedKeys, type SummaryLabels } from "../environments/view"
 import type { Preset } from "../environments/client"
@@ -20,9 +26,7 @@ import type { ClaudeImportActions } from "./controller"
 import { errorOf, failureOf, isBusy, isLoading, scanOf, selectionOf, type Phase } from "./machine"
 import type { PresetsPhase } from "./presets"
 import { formatDay, formatSize, isLong } from "./format"
-import { isTabKey, tabAfter } from "./tabs"
-import { ALL_TABS, canReplace, conflictKey, count, countIn, itemsOf, needsDecision, tickable, type Tab } from "./view"
-import "../settings/settings.css"
+import { ALL_TABS, canReplace, conflictKey, count, countIn, isNew, itemsOf, needsDecision, tickable, undecided, type Tab } from "./view"
 import "../environments/environments.css"
 import "./claude-import.css"
 
@@ -57,7 +61,6 @@ const isKind = (tab: Tab): tab is Kind => tab !== "presets"
  */
 export function QuietClaudeImport(props: ClaudeImportProps) {
   const t = useLanguage().t
-  const ids = createUniqueId()
 
   const [tab, setTab] = createSignal<Tab>(props.initialTab ?? "instructions")
 
@@ -74,23 +77,6 @@ export function QuietClaudeImport(props: ClaudeImportProps) {
   const selection = () => selectionOf(props.phase)
   const report = () => (props.phase.type === "report" ? props.phase.report : undefined)
 
-  const tabId = (value: Tab) => `${ids}-tab-${value}`
-  const panelId = `${ids}-panel`
-
-  const select = (value: Tab) => setTab(value)
-
-  // Left and Right (and Home and End) move between the tabs, as a tab list does; the tab that is open is the one Tab reaches.
-  const onTabsKey = (event: KeyboardEvent) => {
-    if (!isTabKey(event.key)) return
-
-    event.preventDefault()
-
-    const next = tabAfter(tab(), event.key)
-
-    select(next)
-    queueMicrotask(() => document.getElementById(tabId(next))?.focus())
-  }
-
   const kindTab = () => {
     const current = tab()
 
@@ -99,29 +85,47 @@ export function QuietClaudeImport(props: ClaudeImportProps) {
 
   const found = (value: Tab) => (isKind(value) ? itemsOf(scan(), value).length : undefined)
 
+  // The count at the end of a tab: what is there, and once something is ticked, how much of it.
+  const tabs = () =>
+    ALL_TABS.map((value) => {
+      const total = found(value)
+      const ticked = isKind(value) ? countIn(selection(), itemsOf(scan(), value)) : 0
+
+      return { value, label: t(`quiet.claudeImport.tab.${value}`), count: total === undefined ? undefined : ticked > 0 ? `${ticked}/${total}` : total }
+    })
+
+  // The page's own head carries the intro; inside the setup there is no head, so it is the first thing in the column.
+  const lead = () => (
+    <Stack gap={1}>
+      <Text as="div" tone="muted">
+        {t("quiet.claudeImport.hint")}
+      </Text>
+      <Text as="div" tone="muted" quiet="importNotCarried">
+        {t("quiet.claudeImport.notCarried")}
+      </Text>
+    </Stack>
+  )
+
   return (
-    <div
-      class="qs-page qci"
-      data-page="claude-import"
-      data-quiet="claudeImport"
-      data-embedded={props.embedded ? "" : undefined}
+    <SettingsPage
+      page="claude-import"
+      quiet="claudeImport"
+      embedded={props.embedded}
       aria-busy={isBusy(props.phase)}
       tabindex={props.embedded ? undefined : -1}
       ref={props.embedded ? undefined : focus.ref}
       onKeyDown={props.embedded ? undefined : focus.onKeyDown}
-    >
-      <div class="qs-intro" data-quiet="intro">
-        <Show when={!props.embedded}>
-          <button type="button" class="qs-link qe-link qe-back" data-quiet="back" onClick={close}>
+      title={props.embedded ? undefined : t("quiet.claudeImport.title")}
+      description={props.embedded ? undefined : lead()}
+      actions={
+        props.embedded ? undefined : (
+          <LinkButton quiet="back" onClick={close}>
             ‹ {t("quiet.claudeImport.back")}
-          </button>
-          <h1>{t("quiet.claudeImport.title")}</h1>
-        </Show>
-        <div>{t("quiet.claudeImport.hint")}</div>
-        <div class="qs-muted" data-quiet="importNotCarried">
-          {t("quiet.claudeImport.notCarried")}
-        </div>
-      </div>
+          </LinkButton>
+        )
+      }
+    >
+      <Show when={props.embedded}>{lead()}</Show>
 
       <SwitchBlock>
         <Match when={report()}>
@@ -130,63 +134,38 @@ export function QuietClaudeImport(props: ClaudeImportProps) {
 
         <Match when={failureOf(props.phase)}>
           {(reason) => (
-            <div class="qci-status" data-quiet="importError" role="alert">
-              {t("quiet.claudeImport.failed", { reason: reason() })}{" "}
-              <button type="button" class="qs-link qe-link" onClick={props.actions.rescan}>
-                {t("quiet.claudeImport.retry")}
-              </button>
-            </div>
+            <Notice
+              tone="danger"
+              quiet="importError"
+              actions={<LinkButton onClick={props.actions.rescan}>{t("quiet.claudeImport.retry")}</LinkButton>}
+            >
+              {t("quiet.claudeImport.failed", { reason: reason() })}
+            </Notice>
           )}
         </Match>
 
         <Match when={isLoading(props.phase)}>
-          <div class="qs-empty" data-quiet="importLoading" role="status">
+          <EmptyState tone="loading" quiet="importLoading">
             {t("quiet.claudeImport.loading")}
-          </div>
+          </EmptyState>
         </Match>
 
         <Match when={true}>
-          <div class="qci-body">
-            <div class="qci-tabs" role="tablist" aria-label={t("quiet.claudeImport.tabs")} onKeyDown={onTabsKey}>
-              <For each={ALL_TABS}>
-                {(value) => {
-                  const ticked = () => (isKind(value) ? countIn(selection(), itemsOf(scan(), value)) : 0)
+          <Stack gap={2}>
+            <Tabs label={t("quiet.claudeImport.tabs")} items={tabs()} value={tab()} onChange={setTab} />
 
-                  return (
-                    <button
-                      type="button"
-                      role="tab"
-                      id={tabId(value)}
-                      data-tab={value}
-                      aria-selected={tab() === value}
-                      aria-controls={panelId}
-                      tabindex={tab() === value ? 0 : -1}
-                      onClick={() => select(value)}
-                    >
-                      {t(`quiet.claudeImport.tab.${value}`)}
-                      <Show when={found(value) !== undefined}>
-                        <span class="qci-count" data-ticked={ticked() > 0 ? "" : undefined}>
-                          {ticked() > 0 ? `${ticked()}/${found(value)}` : found(value)}
-                        </span>
-                      </Show>
-                    </button>
-                  )
-                }}
-              </For>
-            </div>
-
-            <div class="qci-panel" role="tabpanel" id={panelId} aria-labelledby={tabId(tab())}>
+            <Stack gap={3} role="tabpanel" aria-label={t(`quiet.claudeImport.tab.${tab()}`)}>
               <Show
                 when={kindTab()}
                 fallback={<PresetsView phase={props.presets} actions={props.actions} onClose={close} />}
               >
                 {(kind) => <KindView kind={kind()} phase={props.phase} actions={props.actions} />}
               </Show>
-            </div>
-          </div>
+            </Stack>
+          </Stack>
         </Match>
       </SwitchBlock>
-    </div>
+    </SettingsPage>
   )
 }
 
@@ -202,6 +181,10 @@ function KindView(props: { kind: Kind; phase: Phase; actions: ClaudeImportAction
   const total = () => count(selection())
   const here = () => countIn(selection(), items())
 
+  const groups = () => undecided(items()).filter((group) => group.items.length > 1)
+  const newOnes = () => items().filter(isNew)
+  const newTicked = () => newOnes().length > 0 && newOnes().every((item) => item.key in selection().picked)
+
   const allTicked = () => {
     const list = items().filter(tickable)
 
@@ -212,18 +195,35 @@ function KindView(props: { kind: Kind; phase: Phase; actions: ClaudeImportAction
     <>
       <Show
         when={items().length > 0}
-        fallback={
-          <div class="qs-empty" data-quiet="importEmpty">
-            {t(`quiet.claudeImport.empty.${props.kind}`)}
-          </div>
-        }
+        fallback={<EmptyState quiet="importEmpty">{t(`quiet.claudeImport.empty.${props.kind}`)}</EmptyState>}
       >
-        <ul
-          class="qe-list qci-list"
-          data-quiet="importList"
-          data-kind={props.kind}
-          aria-label={t(`quiet.claudeImport.tab.${props.kind}`)}
-        >
+        <Show when={groups().length > 0}>
+          <Stack gap={2} quiet="importGroups">
+            <For each={groups()}>
+              {(group) => (
+                <Inline gap={3} wrap justify="between" quiet="importGroup" data-conflict={group.conflict}>
+                  <Text size="small" tone="muted">
+                    {t(`quiet.claudeImport.state.${group.conflict}`)}: {t("quiet.claudeImport.group.count", { count: group.items.length })}
+                  </Text>
+                  <Inline gap={2} wrap>
+                    <Show when={group.items.every(canReplace)}>
+                      <Button size="sm" disabled={busy()} quiet="importGroupReplace" onClick={() => props.actions.setGroup(group.items, "replace")}>
+                        {t("quiet.claudeImport.group.replace")}
+                      </Button>
+                    </Show>
+                    <Button size="sm" disabled={busy()} quiet="importGroupKeep" onClick={() => props.actions.setGroup(group.items, "keep-both")}>
+                      {t("quiet.claudeImport.group.keepBoth")}
+                    </Button>
+                    <Button size="sm" variant="ghost" disabled={busy()} quiet="importGroupSkip" onClick={() => props.actions.setGroup(group.items, "skip")}>
+                      {t("quiet.claudeImport.group.skip")}
+                    </Button>
+                  </Inline>
+                </Inline>
+              )}
+            </For>
+          </Stack>
+        </Show>
+        <List divided quiet="importList" label={t(`quiet.claudeImport.tab.${props.kind}`)}>
           <For each={items()}>
             {(item) => (
               <ItemRow
@@ -235,78 +235,71 @@ function KindView(props: { kind: Kind; phase: Phase; actions: ClaudeImportAction
               />
             )}
           </For>
-        </ul>
+        </List>
       </Show>
 
       <Show when={(scan()?.problems.length ?? 0) > 0}>
-        <div class="qci-problems" data-quiet="importProblems">
+        <Stack gap={1} quiet="importProblems">
           <For each={scan()!.problems}>
             {(problem) => (
-              <span class="qs-muted">
+              <Text size="small" tone="muted">
                 {t("quiet.claudeImport.problem", { source: problem.source, message: problem.message })}
-              </span>
+              </Text>
             )}
           </For>
-        </div>
+        </Stack>
       </Show>
 
       <Show when={errorOf(props.phase)}>
         {(reason) => (
-          <div class="qci-status" data-quiet="importFailure" role="alert">
-            {t("quiet.claudeImport.error", { reason: reason() })}{" "}
-            <button type="button" class="qs-link qe-link" onClick={props.actions.dismissError}>
-              {t("quiet.claudeImport.dismiss")}
-            </button>
-          </div>
+          <Notice
+            tone="danger"
+            quiet="importFailure"
+            actions={<LinkButton onClick={props.actions.dismissError}>{t("quiet.claudeImport.dismiss")}</LinkButton>}
+          >
+            {t("quiet.claudeImport.error", { reason: reason() })}
+          </Notice>
         )}
       </Show>
 
-      <div class="qci-footer qs-bench-buttons" data-quiet="importFooter">
-        <button
-          type="button"
-          data-kind="primary"
-          data-quiet="importGo"
-          disabled={busy() || total() === 0}
-          onClick={props.actions.apply}
-        >
+      <Inline gap={2} wrap class="qci-footer" quiet="importFooter">
+        <Button variant="primary" quiet="importGo" disabled={busy() || total() === 0} onClick={props.actions.apply}>
           {props.phase.type === "applying"
             ? t("quiet.claudeImport.importing")
             : t("quiet.claudeImport.go", { count: total() })}
-        </button>
-        <button
-          type="button"
-          data-quiet="importAll"
+        </Button>
+        <Button
+          quiet="importAll"
           disabled={busy() || items().filter(tickable).length === 0}
           onClick={() => props.actions.toggleAll(items())}
         >
           {allTicked() ? t("quiet.claudeImport.clear") : t("quiet.claudeImport.selectAll")}
-        </button>
-        <Show when={total() > here()}>
-          <span class="qci-elsewhere qs-muted" data-quiet="importElsewhere">
-            {t("quiet.claudeImport.elsewhere", { count: total() - here() })}
-          </span>
+        </Button>
+        <Show when={groups().length > 0 || newOnes().length < items().filter(tickable).length}>
+          <Button quiet="importNew" disabled={busy() || newOnes().length === 0} onClick={() => props.actions.toggleNew(items())}>
+            {newTicked() ? t("quiet.claudeImport.clearNew") : t("quiet.claudeImport.selectNew")}
+          </Button>
         </Show>
-        <button
-          type="button"
-          class="qs-link qe-link qci-rescan"
-          data-quiet="importRescan"
-          disabled={busy()}
-          onClick={props.actions.rescan}
-        >
+        <Show when={total() > here()}>
+          <Text size="small" tone="muted" quiet="importElsewhere">
+            {t("quiet.claudeImport.elsewhere", { count: total() - here() })}
+          </Text>
+        </Show>
+        <LinkButton class="qci-rescan" quiet="importRescan" disabled={busy()} onClick={props.actions.rescan}>
           {props.phase.type === "scanning" ? t("quiet.claudeImport.scanning") : t("quiet.claudeImport.rescan")}
-        </button>
-      </div>
+        </LinkButton>
+      </Inline>
     </>
   )
 }
 
 const TONE = {
   new: "ok",
-  same: "muted",
+  same: undefined,
   changed: "warn",
   exists: "warn",
   builtin: "warn",
-  blocked: "del",
+  blocked: "danger",
 } as const
 
 function ItemRow(props: {
@@ -332,127 +325,141 @@ function ItemRow(props: {
   const decide = () => ticked() && needsDecision(props.item)
 
   return (
-    <li
-      class="qe-item qci-item"
-      data-quiet="importRow"
+    <ListItem
+      quiet="importRow"
       data-key={props.item.key}
       data-state={state()}
       data-ticked={ticked() ? "" : undefined}
-      data-disabled={tickable(props.item) ? undefined : ""}
-    >
-      <div class="qci-head">
-        <label class="qe-check qci-check">
-          <input
-            type="checkbox"
-            data-quiet="importCheckbox"
-            aria-label={t("quiet.claudeImport.pick", { name: props.item.name })}
-            checked={ticked()}
-            disabled={!tickable(props.item) || props.busy}
-            onChange={props.onToggle}
-          />
-          <span class="qe-name">{props.item.name}</span>
-        </label>
-        <span class="qe-badge qci-badge" data-quiet="importState" data-tone={TONE[state()]}>
+      title={
+        <Checkbox
+          quiet="importCheckbox"
+          label={props.item.name}
+          checked={ticked()}
+          disabled={!tickable(props.item) || props.busy}
+          onChange={() => props.onToggle()}
+        />
+      }
+      meta={
+        <Badge tone={TONE[state()]} quiet="importState">
           {stateText()}
-        </span>
-      </div>
-
-      <div class="qci-detail">
-        <div class="qci-meta">
-          <Mono small tone="muted">
+        </Badge>
+      }
+    >
+      <Stack gap={2} class="qe-detail">
+        <Inline gap={2} wrap align="baseline">
+          <Mono tone="muted" class="qe-wrap">
             {props.item.source}
           </Mono>
           <Show when={props.item.size > 0}>
-            <span class="qs-muted">{formatSize(props.item.size)}</span>
+            <Text size="small" tone="muted">
+              {formatSize(props.item.size)}
+            </Text>
           </Show>
           <Show when={props.item.files !== undefined && props.item.files > 0}>
-            <span class="qs-muted">
+            <Text size="small" tone="muted">
               {language.plural("quiet.claudeImport.files", props.item.files ?? 0)}
-            </span>
+            </Text>
           </Show>
-        </div>
+        </Inline>
 
         <Show when={props.item.blocked}>
           {(reason) => (
-            <span class="qs-warn" data-quiet="importBlocked">
+            <Text size="small" tone="warn" quiet="importBlocked">
               {reason()}
-            </span>
+            </Text>
           )}
         </Show>
 
         <Show when={props.item.preview}>
-          <div class="qci-preview-wrap">
+          <Stack gap={1} class="qci-preview-wrap">
             <pre class="qci-preview" id={previewId} data-quiet="importPreview" data-open={open() ? "" : undefined}>
               {props.item.preview}
             </pre>
             <Show when={isLong(props.item.preview)}>
-              <button
-                type="button"
-                class="qs-link qe-link qci-more"
-                aria-expanded={open()}
-                aria-controls={previewId}
-                onClick={() => setOpen(!open())}
-              >
+              <LinkButton aria-expanded={open()} aria-controls={previewId} onClick={() => setOpen(!open())}>
                 {open() ? t("quiet.claudeImport.preview.less") : t("quiet.claudeImport.preview.more")}
-              </button>
+              </LinkButton>
             </Show>
-          </div>
+          </Stack>
         </Show>
 
         <Show when={props.item.model}>
           {(model) => (
-            <div class="qci-line" data-quiet="importModel">
-              <span class="qs-muted">{t("quiet.claudeImport.model")}</span>
-              <Mono small>{model().claude}</Mono>
+            <Inline gap={2} wrap align="baseline" quiet="importModel">
+              <Text size="small" tone="muted">
+                {t("quiet.claudeImport.model")}
+              </Text>
+              <Mono>{model().claude}</Mono>
               <Show
                 when={model().mapped}
-                fallback={<span class="qs-muted">{t("quiet.claudeImport.model.empty")}</span>}
+                fallback={
+                  <Text size="small" tone="muted">
+                    {t("quiet.claudeImport.model.empty")}
+                  </Text>
+                }
               >
                 {(mapped) => (
                   <>
-                    <span class="qs-muted">{t("quiet.claudeImport.model.becomes")}</span>
-                    <Mono small>{mapped()}</Mono>
+                    <Text size="small" tone="muted">
+                      {t("quiet.claudeImport.model.becomes")}
+                    </Text>
+                    <Mono>{mapped()}</Mono>
                   </>
                 )}
               </Show>
               <Show when={model().note}>
-                <span class="qs-muted qci-note">{model().note}</span>
+                <Text size="small" tone="muted" class="qci-note">
+                  {model().note}
+                </Text>
               </Show>
-            </div>
+            </Inline>
           )}
         </Show>
 
         <Show when={props.item.secrets.length > 0}>
-          <div class="qci-line" data-quiet="importSecrets">
-            <span class="qs-muted">
+          <Inline gap={2} wrap align="baseline" quiet="importSecrets">
+            <Text size="small" tone="muted">
               {language.plural("quiet.claudeImport.secrets", props.item.secrets.length)}
-            </span>
-            <Mono small>{props.item.secrets.join(", ")}</Mono>
-          </div>
+            </Text>
+            <Mono>{props.item.secrets.join(", ")}</Mono>
+          </Inline>
         </Show>
 
         <Show when={props.item.project}>
           {(project) => (
-            <div class="qci-line qci-project" data-quiet="importProject">
-              <span class="qs-muted">{t("quiet.claudeImport.project")}</span>
-              <Mono small>{project().directory}</Mono>
+            <Inline gap={2} wrap align="baseline" quiet="importProject">
+              <Text size="small" tone="muted">
+                {t("quiet.claudeImport.project")}
+              </Text>
+              <Mono class="qe-wrap">{project().directory}</Mono>
               <Show when={!project().exists}>
-                <span class="qs-warn">{t("quiet.claudeImport.project.missing")}</span>
+                <Text size="small" tone="warn">
+                  {t("quiet.claudeImport.project.missing")}
+                </Text>
               </Show>
-              <span class="qs-muted qci-note">{t("quiet.claudeImport.project.approval")}</span>
-            </div>
+              <Text size="small" tone="muted" class="qci-note">
+                {t("quiet.claudeImport.project.approval")}
+              </Text>
+            </Inline>
           )}
         </Show>
 
         <Show when={props.item.notes.length > 0}>
-          <ul class="qci-notes" data-quiet="importNotes">
-            <For each={props.item.notes}>{(note) => <li class="qs-muted">{note}</li>}</For>
-          </ul>
+          <Stack gap={1} role="list" quiet="importNotes">
+            <For each={props.item.notes}>
+              {(note) => (
+                <Text as="div" role="listitem" size="small" tone="muted">
+                  {note}
+                </Text>
+              )}
+            </For>
+          </Stack>
         </Show>
 
         <Show when={decide()}>
-          <div class="qci-decision" data-quiet="importDecision">
-            <Segment
+          <Inline gap={3} wrap quiet="importDecision">
+            <Segmented
+              size="sm"
               label={t("quiet.claudeImport.decision.label", { name: props.item.name })}
               items={[
                 ...(canReplace(props.item) ? [{ value: "replace" as const, label: t("quiet.claudeImport.decision.replace") }] : []),
@@ -463,17 +470,17 @@ function ItemRow(props: {
               onChange={props.onAction}
               quiet="importAction"
             />
-            <span class="qs-muted">
+            <Text size="small" tone="muted">
               {props.item.conflict === "changed"
                 ? t("quiet.claudeImport.decision.hintChanged")
                 : canReplace(props.item)
                   ? t("quiet.claudeImport.decision.hint")
                   : t("quiet.claudeImport.decision.hintBuiltin", { name: props.item.name })}
-            </span>
-          </div>
+            </Text>
+          </Inline>
         </Show>
-      </div>
-    </li>
+      </Stack>
+    </ListItem>
   )
 }
 
@@ -483,56 +490,67 @@ function ReportView(props: { report: Report; actions: ClaudeImportActions; onClo
   const t = useLanguage().t
 
   return (
-    <section class="qs-section qci-report" data-quiet="importResult">
-      <div class="qe-result" role="status" data-quiet="importDoneLine">
+    <Section gap={3} class="qci-report" quiet="importResult">
+      <Text tone="strong" role="status" quiet="importDoneLine">
         {props.report.imported.length === 0
           ? t("quiet.claudeImport.report.none")
           : t("quiet.claudeImport.report.done", { count: props.report.imported.length })}
-      </div>
+      </Text>
 
       <Show when={props.report.imported.length > 0}>
-        <ul class="qe-list" data-quiet="importDoneList">
+        <List divided quiet="importDoneList">
           <For each={props.report.imported}>
             {(done) => (
-              <li class="qe-item qci-done" data-quiet="importDoneRow" data-key={done.key}>
-                <span class="qe-name">
-                  {done.name}
-                  <span class="qs-muted qci-kind">{t(`quiet.claudeImport.kind.${done.kind}`)}</span>
-                </span>
-                <Mono small tone="muted">
-                  {done.into}
-                </Mono>
-                <Index each={done.notes}>{(note) => <span class="qs-muted">{note()}</span>}</Index>
-              </li>
+              <ListItem
+                quiet="importDoneRow"
+                data-key={done.key}
+                title={done.name}
+                meta={
+                  <Text size="small" tone="muted">
+                    {t(`quiet.claudeImport.kind.${done.kind}`)}
+                  </Text>
+                }
+                description={
+                  <Mono tone="muted" class="qe-wrap">
+                    {done.into}
+                  </Mono>
+                }
+              >
+                <Index each={done.notes}>
+                  {(note) => (
+                    <Text size="small" tone="muted">
+                      {note()}
+                    </Text>
+                  )}
+                </Index>
+              </ListItem>
             )}
           </For>
-        </ul>
+        </List>
       </Show>
 
       <Show when={props.report.skipped.length > 0}>
-        <div class="qe-skipped" data-quiet="importNotImported">
-          <span class="qe-skipped-title">
-            {t("quiet.claudeImport.report.skipped", { count: props.report.skipped.length })}
-          </span>
+        <Stack gap={1} quiet="importNotImported">
+          <Text size="small">{t("quiet.claudeImport.report.skipped", { count: props.report.skipped.length })}</Text>
           <For each={props.report.skipped}>
             {(left) => (
-              <span class="qs-muted">
+              <Text size="small" tone="muted">
                 {left.name}: {left.reason}
-              </span>
+              </Text>
             )}
           </For>
-        </div>
+        </Stack>
       </Show>
 
-      <div class="qs-bench-buttons qci-footer">
-        <button type="button" data-kind="primary" data-quiet="importDone" onClick={props.onClose}>
+      <Inline gap={2}>
+        <Button variant="primary" quiet="importDone" onClick={props.onClose}>
           {t("quiet.claudeImport.report.close")}
-        </button>
-        <button type="button" data-quiet="importMore" onClick={props.actions.more}>
+        </Button>
+        <Button quiet="importMore" onClick={props.actions.more}>
           {t("quiet.claudeImport.report.more")}
-        </button>
-      </div>
-    </section>
+        </Button>
+      </Inline>
+    </Section>
   )
 }
 
@@ -558,37 +576,40 @@ function PresetsView(props: { phase: PresetsPhase; actions: ClaudeImportActions;
   return (
     <SwitchBlock>
       <Match when={props.phase.type === "idle" || props.phase.type === "loading"}>
-        <div class="qs-empty" role="status" data-quiet="presetsLoading">
+        <EmptyState tone="loading" quiet="presetsLoading">
           {t("quiet.environments.import.loading")}
-        </div>
+        </EmptyState>
       </Match>
 
       <Match when={props.phase.type === "failed" ? props.phase.reason : undefined}>
         {(reason) => (
-          <div class="qci-status" data-quiet="presetsError" role="alert">
-            {t("quiet.environments.import.failed", { reason: reason() })}{" "}
-            <button type="button" class="qs-link qe-link" onClick={props.actions.presets.again}>
-              {t("quiet.claudeImport.retry")}
-            </button>
-          </div>
+          <Notice
+            tone="danger"
+            quiet="presetsError"
+            actions={<LinkButton onClick={props.actions.presets.again}>{t("quiet.claudeImport.retry")}</LinkButton>}
+          >
+            {t("quiet.environments.import.failed", { reason: reason() })}
+          </Notice>
         )}
       </Match>
 
       <Match when={ready()}>
         {(phase) => (
           <>
-            <div class="qci-lead" data-quiet="presetsLead">
-              <span>{t("quiet.environments.import.hint")}</span>
-              <span>{t("quiet.environments.import.writable")}</span>
-            </div>
+            <Stack gap={1} quiet="presetsLead">
+              <Text as="div" size="small" tone="muted">
+                {t("quiet.environments.import.hint")}
+              </Text>
+              <Text as="div" size="small" tone="muted">
+                {t("quiet.environments.import.writable")}
+              </Text>
+            </Stack>
 
             <Show when={phase().presets.presets.length === 0}>
-              <div class="qs-empty" data-quiet="presetsEmpty">
-                {t("quiet.environments.import.none")}
-              </div>
+              <EmptyState quiet="presetsEmpty">{t("quiet.environments.import.none")}</EmptyState>
             </Show>
 
-            <ul class="qe-list" data-quiet="presetsList">
+            <List divided quiet="presetsList">
               <For each={phase().presets.presets}>
                 {(preset) => (
                   <PresetRow
@@ -599,77 +620,72 @@ function PresetsView(props: { phase: PresetsPhase; actions: ClaudeImportActions;
                   />
                 )}
               </For>
-            </ul>
+            </List>
 
             <Show when={phase().presets.skipped.length > 0}>
-              <div class="qe-skipped" data-quiet="presetsSkipped">
-                <span class="qe-skipped-title">
-                  {t("quiet.environments.import.skipped", { count: phase().presets.skipped.length })}
-                </span>
+              <Stack gap={1} quiet="presetsSkipped">
+                <Text size="small">{t("quiet.environments.import.skipped", { count: phase().presets.skipped.length })}</Text>
                 <For each={phase().presets.skipped}>
                   {(item) => (
-                    <span class="qs-muted">
+                    <Text size="small" tone="muted">
                       {item.name}: {item.reason}
-                    </span>
+                    </Text>
                   )}
                 </For>
-              </div>
+              </Stack>
             </Show>
 
             <Show when={props.phase.type === "ready" ? props.phase.error : undefined}>
               {(reason) => (
-                <div class="qci-status" data-quiet="presetsFailure" role="alert">
+                <Notice tone="danger" quiet="presetsFailure">
                   {t("quiet.claudeImport.error", { reason: reason() })}
-                </div>
+                </Notice>
               )}
             </Show>
 
-            <div class="qci-footer qs-bench-buttons" data-quiet="presetsFooter">
-              <button
-                type="button"
-                data-kind="primary"
-                data-quiet="presetsGo"
+            <Inline gap={2} wrap class="qci-footer" quiet="presetsFooter">
+              <Button
+                variant="primary"
+                quiet="presetsGo"
                 disabled={phase().type === "importing" || keys().length === 0}
                 onClick={props.actions.presets.import}
               >
                 {phase().type === "importing"
                   ? t("quiet.claudeImport.importing")
                   : t("quiet.environments.import.go", { count: keys().length })}
-              </button>
-            </div>
+              </Button>
+            </Inline>
           </>
         )}
       </Match>
 
       <Match when={done()}>
         {(result) => (
-          <section class="qs-section qci-report" data-quiet="presetsResult">
-            <div class="qe-result" role="status">
+          <Section gap={3} class="qci-report" quiet="presetsResult">
+            <Text tone="strong" role="status">
               {t("quiet.environments.import.done", { count: result().imported })}
-            </div>
+            </Text>
             <Show when={result().skipped.length > 0}>
-              <div class="qe-skipped" data-quiet="presetsNotImported">
-                <span class="qe-skipped-title">
-                  {t("quiet.environments.import.notImported", { count: result().skipped.length })}
-                </span>
+              <Stack gap={1} quiet="presetsNotImported">
+                <Text size="small">{t("quiet.environments.import.notImported", { count: result().skipped.length })}</Text>
                 <For each={result().skipped}>
                   {(item) => (
-                    <span class="qs-muted">
+                    <Text size="small" tone="muted">
                       {item.name}: {item.reason}
-                    </span>
+                    </Text>
                   )}
                 </For>
-              </div>
+              </Stack>
             </Show>
-            <div class="qs-bench-buttons qci-footer">
-              <button type="button" data-kind="primary" data-quiet="presetsDone" onClick={props.onClose}>
+            <Inline gap={2}>
+              <Button variant="primary" quiet="presetsDone" onClick={props.onClose}>
                 {t("quiet.claudeImport.report.close")}
-              </button>
-              <button type="button" data-quiet="presetsMore" onClick={props.actions.presets.again}>
+              </Button>
+              <Button quiet="presetsMore" onClick={props.actions.presets.again}>
                 {t("quiet.claudeImport.report.more")}
-              </button>
-            </div>
-          </section>
+              </Button>
+            </Inline>
+          </Section>
         )}
       </Match>
     </SwitchBlock>
@@ -680,45 +696,43 @@ function PresetRow(props: { preset: Preset; ticked: boolean; busy: boolean; onTo
   const t = useLanguage().t
 
   return (
-    <li
-      class="qe-item"
-      data-quiet="presetRow"
+    <ListItem
+      quiet="presetRow"
       data-key={props.preset.key}
-      data-disabled={importable(props.preset) ? undefined : ""}
-    >
-      <label class="qe-check">
-        <input
-          type="checkbox"
-          data-quiet="presetCheckbox"
-          aria-label={t("quiet.environments.import.pick", { name: props.preset.name })}
+      title={
+        <Checkbox
+          quiet="presetCheckbox"
+          label={props.preset.name}
           checked={props.ticked}
           disabled={!importable(props.preset) || props.busy}
-          onChange={props.onToggle}
+          onChange={() => props.onToggle()}
         />
-        <span class="qe-item-text">
-          <span class="qe-name">{props.preset.name}</span>
-          <Mono small tone="muted">
-            {presetSummary(props.preset, summaryLabels(t))}
-          </Mono>
-          <span class="qe-folders" data-quiet="presetFolders">
-            <span class="qs-muted">{t("quiet.environments.import.folders")}</span>
-            <For each={[props.preset.cwd, ...props.preset.additionalFolders]}>
-              {(folder) => (
-                <Mono small tone="muted">
-                  {folder}
-                </Mono>
-              )}
-            </For>
-          </span>
-          <Show when={props.preset.problem}>
-            {(problem) => (
-              <span class="qs-warn" data-quiet="presetProblem">
-                {problem()}
-              </span>
+      }
+    >
+      <Stack gap={1} class="qe-detail">
+        <Mono tone="muted" class="qe-wrap">
+          {presetSummary(props.preset, summaryLabels(t))}
+        </Mono>
+        <Stack gap={1} quiet="presetFolders">
+          <Text size="small" tone="muted">
+            {t("quiet.environments.import.folders")}
+          </Text>
+          <For each={[props.preset.cwd, ...props.preset.additionalFolders]}>
+            {(folder) => (
+              <Mono tone="muted" class="qe-wrap">
+                {folder}
+              </Mono>
             )}
-          </Show>
-        </span>
-      </label>
-    </li>
+          </For>
+        </Stack>
+        <Show when={props.preset.problem}>
+          {(problem) => (
+            <Text size="small" tone="warn" quiet="presetProblem">
+              {problem()}
+            </Text>
+          )}
+        </Show>
+      </Stack>
+    </ListItem>
   )
 }

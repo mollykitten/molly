@@ -1,5 +1,5 @@
 import type { Action, Choice, Item, Report, Scan } from "./client"
-import { NOTHING, choicesOf, count, reconcile, setAction, toggle, toggleAll, type Selection } from "./view"
+import { NOTHING, choicesOf, count, reconcile, setAction, setGroup, toggle, toggleAll, toggleNew, type Bulk, type Selection } from "./view"
 
 /**
  * The life of the import screen, with no window and no server in it: nothing is read until `open`, a scan answers once, an
@@ -36,6 +36,8 @@ export type Event =
   | { readonly type: "toggle"; readonly item: Item }
   | { readonly type: "action"; readonly item: Item; readonly action: Action }
   | { readonly type: "toggle.all"; readonly items: readonly Item[] }
+  | { readonly type: "toggle.new"; readonly items: readonly Item[] }
+  | { readonly type: "group"; readonly items: readonly Item[]; readonly action: Bulk }
   | { readonly type: "apply" }
   | { readonly type: "applied"; readonly attempt: number; readonly report: Report }
   | { readonly type: "apply.failed"; readonly attempt: number; readonly reason: string }
@@ -114,6 +116,12 @@ export function transition(state: Phase, event: Event): Step {
 
     case "toggle.all":
       return ready(state, toggleAll(state.type === "ready" ? state.selection : NOTHING, event.items))
+
+    case "toggle.new":
+      return ready(state, toggleNew(state.type === "ready" ? state.selection : NOTHING, event.items))
+
+    case "group":
+      return ready(state, setGroup(state.type === "ready" ? state.selection : NOTHING, event.items, event.action))
 
     case "apply": {
       if (state.type !== "ready" || count(state.selection) === 0) return stay(state)

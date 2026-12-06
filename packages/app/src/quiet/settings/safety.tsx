@@ -1,11 +1,31 @@
-import { createSignal, For, Match, Show, Switch as SwitchBlock } from "solid-js"
+import { createSignal, For, Match, Show, Switch as SwitchBlock, type JSX } from "solid-js"
 import type { MollySettings } from "@opencode/schema/molly-settings"
 import { useLanguage } from "@/runtime/i18n/language"
 import { PERMISSION_LABEL_KEYS, PERMISSION_MODES } from "@/composer/permission-mode"
 import { CircleCheckIcon, CircleCrossIcon, CircleDotIcon, ShieldIcon, WarningIcon } from "../shell/icons"
+import {
+  Button,
+  Card,
+  Chip,
+  EmptyState,
+  Footnote,
+  Inline,
+  LinkButton,
+  Mono,
+  Notice,
+  Row,
+  Section,
+  Segmented,
+  SettingsPage,
+  Select,
+  Table,
+  Td,
+  Text,
+  Th,
+  Toggle,
+} from "../kit"
 import type { DecisionRow, SafetyProps } from "./model"
-import { ErrorLine, LinkButton, Mono, Notice, Row, SectionHead, Segment, Switch, Th } from "./parts"
-import "./settings.css"
+import "./safety.css"
 
 const SANDBOX_MODES = ["off", "ask", "on"] as const
 
@@ -63,20 +83,10 @@ export function QuietSafety(props: SafetyProps) {
       : t("quiet.safety.reviewers.none")
 
   return (
-    <div class="qs-page" data-page="safety">
-      <div class="qs-intro" data-quiet="intro">
-        <h1>{t("quiet.safety.title")}</h1>
-        <div>{t("quiet.safety.description")}</div>
-      </div>
-
-      <section class="qs-section" data-quiet="sandboxSection">
-        <SectionHead title={t("quiet.safety.sandbox.title")} hint={t("quiet.safety.sandbox.description")} />
-        <div class="qs-row" data-mode="" data-quiet="modeRow">
-          <div class="qs-row-text" data-wide="">
-            <span class="qs-row-title">{t("quiet.safety.defaultMode.title")}</span>
-            <span class="qs-row-hint">{t("quiet.safety.defaultMode.hint")}</span>
-          </div>
-          <Segment
+    <SettingsPage page="safety" title={t("quiet.safety.title")} description={t("quiet.safety.description")}>
+      <Section quiet="sandboxSection" gap={3} title={t("quiet.safety.sandbox.title")} description={t("quiet.safety.sandbox.description")}>
+        <Row quiet="modeRow" title={t("quiet.safety.defaultMode.title")} description={t("quiet.safety.defaultMode.hint")}>
+          <Segmented
             label={t("quiet.safety.defaultMode.label")}
             items={modeItems()}
             value={sandbox().defaultMode}
@@ -89,31 +99,33 @@ export function QuietSafety(props: SafetyProps) {
             }}
             quiet="modeSegment"
           />
-        </div>
+        </Row>
         <Show when={confirmBypass()}>
-          <div class="qs-confirm" role="alertdialog" aria-label={t("quiet.safety.defaultMode.bypassAsk")} data-quiet="bypassConfirm">
-            <Notice tone="warn" icon={<WarningIcon size={14} />}>
+          <Card tone="warn" role="alertdialog" aria-label={t("quiet.safety.defaultMode.bypassAsk")} quiet="bypassConfirm">
+            <Notice
+              tone="warning"
+              icon={<WarningIcon size={14} />}
+              actions={
+                <>
+                  <Button
+                    variant="danger"
+                    onClick={() => {
+                      setConfirmBypass(false)
+                      props.actions.setDefaultMode("bypass")
+                    }}
+                  >
+                    {t("quiet.safety.defaultMode.bypassConfirm")}
+                  </Button>
+                  <Button onClick={() => setConfirmBypass(false)}>{t("quiet.safety.class.cancel")}</Button>
+                </>
+              }
+            >
               {t("quiet.safety.defaultMode.bypassAsk")}
             </Notice>
-            <div>
-              <button
-                type="button"
-                data-danger=""
-                onClick={() => {
-                  setConfirmBypass(false)
-                  props.actions.setDefaultMode("bypass")
-                }}
-              >
-                {t("quiet.safety.defaultMode.bypassConfirm")}
-              </button>
-              <button type="button" onClick={() => setConfirmBypass(false)}>
-                {t("quiet.safety.class.cancel")}
-              </button>
-            </div>
-          </div>
+          </Card>
         </Show>
-        <Row title={t("quiet.safety.network.title")} hint={t("quiet.safety.network.hint")}>
-          <Switch
+        <Row title={t("quiet.safety.network.title")} description={t("quiet.safety.network.hint")}>
+          <Toggle
             label={t("quiet.safety.network.title")}
             checked={sandbox().network}
             disabled={props.busy}
@@ -121,126 +133,121 @@ export function QuietSafety(props: SafetyProps) {
             quiet="networkSwitch"
           />
         </Row>
-        <Row title={t("quiet.safety.keychain.title")} hint={t("quiet.safety.keychain.hint")}>
-          <Switch
+        <Row title={t("quiet.safety.keychain.title")} description={t("quiet.safety.keychain.hint")}>
+          <Toggle
             label={t("quiet.safety.keychain.label")}
             checked={sandbox().keychain}
             disabled={props.busy}
             onChange={(on) => props.actions.setKeychain(on)}
           />
         </Row>
-        <Row title={t("quiet.safety.writable.title")} hint={writable()}>
-          <LinkButton disabled={!props.canOpen} onClick={() => props.actions.openFile("sandbox")}>{t("quiet.safety.edit")}</LinkButton>
+        <Row title={t("quiet.safety.writable.title")} description={writable()}>
+          <LinkButton disabled={!props.canOpen} onClick={() => props.actions.openFile("sandbox")}>
+            {t("quiet.safety.edit")}
+          </LinkButton>
         </Row>
-        <Row title={t("quiet.safety.never.title")} hint={neverReadable()}>
-          <LinkButton disabled={!props.canOpen} onClick={() => props.actions.openFile("sandbox")}>{t("quiet.safety.edit")}</LinkButton>
+        <Row title={t("quiet.safety.never.title")} description={neverReadable()}>
+          <LinkButton disabled={!props.canOpen} onClick={() => props.actions.openFile("sandbox")}>
+            {t("quiet.safety.edit")}
+          </LinkButton>
         </Row>
         <Show when={!sandbox().supported}>
-          <Notice tone="warn" icon={<WarningIcon size={14} />} quiet="sandboxNotice">
+          <Notice tone="warning" icon={<WarningIcon size={14} />} quiet="sandboxNotice">
             {t("quiet.safety.unsupported")}
           </Notice>
         </Show>
-        <div class="qs-table-wrap" data-pad="">
-          <table class="qs-table qs-tn" data-quiet="agentTable" data-min="420">
-            <thead>
-              <tr>
-                <Th>{t("quiet.safety.agents.agent")}</Th>
-                <Th>{t("quiet.safety.agents.mode")}</Th>
-                <Th>{t("quiet.safety.agents.network")}</Th>
-              </tr>
-            </thead>
-            <tbody>
-              <For each={sandbox().classes}>
-                {(item) => (
-                  <tr>
-                    <td>
-                      <Mono tone="strong">{item.agents.length === 1 ? item.agents[0] : t(`quiet.safety.class.${item.class}`)}</Mono>
-                    </td>
-                    <td>
-                      <ClassMode
-                        label={t(`quiet.safety.class.${item.class}`)}
-                        value={item.mode}
-                        disabled={props.busy}
-                        onChange={(mode) => props.actions.setClass(item.class, mode)}
-                      />
-                    </td>
-                    <td>{item.network ? t("quiet.safety.on") : t("quiet.safety.off")}</td>
-                  </tr>
-                )}
-              </For>
-            </tbody>
-          </table>
-        </div>
+        <Table fill roomy quiet="agentTable">
+          <thead>
+            <tr>
+              <Th>{t("quiet.safety.agents.agent")}</Th>
+              <Th>{t("quiet.safety.agents.mode")}</Th>
+              <Th>{t("quiet.safety.agents.network")}</Th>
+            </tr>
+          </thead>
+          <tbody>
+            <For each={sandbox().classes}>
+              {(item) => (
+                <tr>
+                  <Td>
+                    <Mono tone="strong">{item.agents.length === 1 ? item.agents[0] : t(`quiet.safety.class.${item.class}`)}</Mono>
+                  </Td>
+                  <Td>
+                    <ClassMode
+                      label={t(`quiet.safety.class.${item.class}`)}
+                      value={item.mode}
+                      disabled={props.busy}
+                      onChange={(mode) => props.actions.setClass(item.class, mode)}
+                    />
+                  </Td>
+                  <Td>{item.network ? t("quiet.safety.on") : t("quiet.safety.off")}</Td>
+                </tr>
+              )}
+            </For>
+          </tbody>
+        </Table>
         <ErrorLine message={props.error} />
-      </section>
+      </Section>
 
-      <section class="qs-section" data-quiet="rulesSection">
-        <SectionHead title={t("quiet.safety.rules.title")} hint={t("quiet.safety.rules.description")} />
-        <Row title={t("quiet.safety.hosts.title")} hint={hosts()}>
-          <span class="qs-links">
-            <LinkButton disabled={!props.canOpen} onClick={() => props.actions.openFile("sandbox")}>{t("quiet.safety.edit")}</LinkButton>
-          </span>
+      <Section quiet="rulesSection" gap={3} title={t("quiet.safety.rules.title")} description={t("quiet.safety.rules.description")}>
+        <Row title={t("quiet.safety.hosts.title")} description={hosts()}>
+          <LinkButton disabled={!props.canOpen} onClick={() => props.actions.openFile("sandbox")}>
+            {t("quiet.safety.edit")}
+          </LinkButton>
         </Row>
-        <Row title={t("quiet.safety.gray.title")} hint={t("quiet.safety.gray.hint")}>
-          <Switch
+        <Row title={t("quiet.safety.gray.title")} description={t("quiet.safety.gray.hint")}>
+          <Toggle
             label={t("quiet.safety.gray.label")}
             checked={sandbox().grayCases}
             disabled={props.busy}
             onChange={(on) => props.actions.setGrayCases(on)}
           />
         </Row>
-        <div class="qs-log-head" data-quiet="decisionsHead">
-          <h2>{t("quiet.safety.decisions.title")}</h2>
-          <div class="qs-filters">
-            <For each={FILTERS}>
-              {(filter) => (
-                <a
-                  href="#"
-                  aria-current={props.filter === filter ? "true" : undefined}
-                  onClick={(event) => {
-                    event.preventDefault()
-                    props.actions.setFilter(filter)
-                  }}
-                >
-                  {t(`quiet.safety.filter.${filter}`)}
-                </a>
-              )}
-            </For>
-          </div>
-        </div>
-        <div class="qs-table-wrap">
-          <table class="qs-table" data-quiet="decisionsTable" data-min="760">
-            <thead>
-              <tr>
-                <Th>{t("quiet.safety.decisions.time")}</Th>
-                <Th>{t("quiet.safety.decisions.verdict")}</Th>
-                <Th>{t("quiet.safety.decisions.rule")}</Th>
-                <Th>{t("quiet.safety.decisions.command")}</Th>
-                <Th>{t("quiet.safety.decisions.agent")}</Th>
-              </tr>
-            </thead>
-            <tbody>
-              <For each={props.decisions}>{(row) => <DecisionLine row={row} />}</For>
-            </tbody>
-          </table>
-          <Show when={props.decisions.length === 0}>
-            <div class="qs-empty">{t("quiet.safety.decisions.empty")}</div>
-          </Show>
-        </div>
-        <div class="qs-foot" data-quiet="decisionsFooter">
-          <span>{t("quiet.safety.decisions.kept", { file: props.safety.decisionsFile })}</span>
-          <LinkButton disabled={!props.canOpen} onClick={() => props.actions.openFile("decisions")}>{t("quiet.safety.decisions.open")}</LinkButton>
-        </div>
-      </section>
+        {/* The decision log's heading: a section of its own with only a head, so the filters sit beside the title. */}
+        <Section
+          quiet="decisionsHead"
+          title={t("quiet.safety.decisions.title")}
+          aside={
+            <Inline gap={3} wrap quiet="decisionsFilters">
+              <For each={FILTERS}>
+                {(filter) => (
+                  <Chip pressed={props.filter === filter} onChange={() => props.actions.setFilter(filter)}>
+                    {t(`quiet.safety.filter.${filter}`)}
+                  </Chip>
+                )}
+              </For>
+            </Inline>
+          }
+        />
+        <Table quiet="decisionsTable">
+          <thead>
+            <tr>
+              <Th>{t("quiet.safety.decisions.time")}</Th>
+              <Th>{t("quiet.safety.decisions.verdict")}</Th>
+              <Th>{t("quiet.safety.decisions.rule")}</Th>
+              <Th>{t("quiet.safety.decisions.command")}</Th>
+              <Th>{t("quiet.safety.decisions.agent")}</Th>
+            </tr>
+          </thead>
+          <tbody>
+            <For each={props.decisions}>{(row) => <DecisionLine row={row} />}</For>
+          </tbody>
+        </Table>
+        <Show when={props.decisions.length === 0}>
+          <EmptyState>{t("quiet.safety.decisions.empty")}</EmptyState>
+        </Show>
+        <Footnote quiet="decisionsFooter">
+          <Inline gap={2} wrap justify="between">
+            <span>{t("quiet.safety.decisions.kept", { file: props.safety.decisionsFile })}</span>
+            <LinkButton disabled={!props.canOpen} onClick={() => props.actions.openFile("decisions")}>
+              {t("quiet.safety.decisions.open")}
+            </LinkButton>
+          </Inline>
+        </Footnote>
+      </Section>
 
-      <section class="qs-section" data-quiet="checksSection">
-        <SectionHead title={t("quiet.safety.checks.title")} hint={t("quiet.safety.checks.description")} />
-        <div class="qs-row" data-mode="">
-          <div class="qs-row-text" data-wide="">
-            <span class="qs-row-title">{t("quiet.safety.checks.who.title")}</span>
-            <span class="qs-row-hint">{t("quiet.safety.checks.who.hint")}</span>
-          </div>
-          <Segment
+      <Section quiet="checksSection" gap={3} title={t("quiet.safety.checks.title")} description={t("quiet.safety.checks.description")}>
+        <Row title={t("quiet.safety.checks.who.title")} description={t("quiet.safety.checks.who.hint")}>
+          <Segmented
             label={t("quiet.safety.checks.label")}
             items={CHECKS_MODES.map((value) => ({ value, label: t(`quiet.safety.checks.${value}`) }))}
             value={judge().userMode}
@@ -248,126 +255,160 @@ export function QuietSafety(props: SafetyProps) {
             onChange={(mode) => props.actions.setChecks(mode)}
             quiet="checksSegment"
           />
-        </div>
+        </Row>
         <Show when={judge().overriddenByProject}>
           <Notice icon={<ShieldIcon size={14} />}>
             {t("quiet.safety.checks.project", { mode: t(`quiet.safety.checks.${judge().mode}`) })}
           </Notice>
         </Show>
-        <Row title={t("quiet.safety.reviewers.title")} hint={reviewers()}>
-          <LinkButton disabled={!props.canOpen} onClick={() => props.actions.openFile("judge")}>{t("quiet.safety.edit")}</LinkButton>
+        <Row title={t("quiet.safety.reviewers.title")} description={reviewers()}>
+          <LinkButton disabled={!props.canOpen} onClick={() => props.actions.openFile("judge")}>
+            {t("quiet.safety.edit")}
+          </LinkButton>
         </Row>
-        <Row title={t("quiet.safety.rounds.title")} hint={t("quiet.safety.rounds.hint")}>
-          <span class="qs-stepper">
-            <button
-              type="button"
+        <Row title={t("quiet.safety.rounds.title")} description={t("quiet.safety.rounds.hint")}>
+          <Inline gap={2}>
+            <Button
+              size="sm"
               aria-label={t("quiet.safety.rounds.fewer")}
               disabled={props.busy || judge().maxRounds <= 1}
               onClick={() => props.actions.setRounds(judge().maxRounds - 1)}
             >
               −
-            </button>
-            <span class="qs-tn">{judge().maxRounds}</span>
-            <button
-              type="button"
+            </Button>
+            <Mono tone="strong">{judge().maxRounds}</Mono>
+            <Button
+              size="sm"
               aria-label={t("quiet.safety.rounds.more")}
               disabled={props.busy || judge().maxRounds >= 10}
               onClick={() => props.actions.setRounds(judge().maxRounds + 1)}
             >
               +
-            </button>
-          </span>
+            </Button>
+          </Inline>
         </Row>
-        <div class="qs-log-head" data-quiet="verifyHead">
-          <div class="qs-verify-title">
-            <h2>{t("quiet.safety.verify.title")}</h2>
-            <Mono small tone="muted">
-              .molly/verify.json
-            </Mono>
-          </div>
-          <ProjectPicker projects={props.projects} value={props.project} onChange={(key) => props.actions.setProject(key)} />
-        </div>
+        {/* The verify profile's heading, as the decision log's: only a head, with the project picker beside the title. */}
+        <Section
+          quiet="verifyHead"
+          title={t("quiet.safety.verify.title")}
+          description={<Mono tone="muted">.molly/verify.json</Mono>}
+          aside={
+            <Select
+              label={t("quiet.safety.verify.project")}
+              items={props.projects.map((item) => ({ value: item.key, label: item.name }))}
+              value={props.project}
+              disabled={props.projects.length < 2}
+              onChange={(key) => props.actions.setProject(key)}
+            />
+          }
+        />
         <SwitchBlock>
           <Match when={verify().state === "missing" || verify().state === "invalid"}>
-            <div class="qs-empty" data-quiet="verifyTable">
+            <EmptyState quiet="verifyTable">
               {verify().state === "missing"
                 ? t("quiet.safety.verify.missing")
                 : t("quiet.safety.verify.invalid", { problem: verify().problem ?? "" })}
-            </div>
+            </EmptyState>
           </Match>
           <Match when={true}>
-            <div class="qs-table-wrap">
-              <table class="qs-table qs-tn" data-quiet="verifyTable" data-min="640">
-                <thead>
-                  <tr>
-                    <Th>{t("quiet.safety.verify.name")}</Th>
-                    <Th>{t("quiet.safety.verify.command")}</Th>
-                    <Th>{t("quiet.safety.verify.needed")}</Th>
-                    <Th end>{t("quiet.safety.verify.limit")}</Th>
-                    <Th>{t("quiet.safety.verify.last")}</Th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <For each={verify().commands}>
-                    {(command) => (
-                      <tr>
-                        <td>
-                          <Mono tone="strong">{command.name}</Mono>
-                        </td>
-                        <td>
-                          <Mono tone="soft">{command.command}</Mono>
-                        </td>
-                        <td data-muted="">
-                          {command.required ? t("quiet.safety.verify.required") : t("quiet.safety.verify.optional")}
-                        </td>
-                        <td data-muted="" data-end="">
-                          {command.timeoutSec} s
-                        </td>
-                        <td>
-                          <Show when={command.lastRun} fallback={<span class="qs-muted">{t("quiet.safety.verify.never")}</span>}>
-                            {(last) => (
-                              <span class="qs-verdict" data-tone={last().status === "passed" ? "ok" : "del"}>
-                                {last().status === "passed" ? <CircleCheckIcon size={13} /> : <CircleCrossIcon size={13} />}
-                                {last().detail}
-                              </span>
-                            )}
-                          </Show>
-                        </td>
-                      </tr>
-                    )}
-                  </For>
-                </tbody>
-              </table>
-            </div>
+            <Table quiet="verifyTable">
+              <thead>
+                <tr>
+                  <Th>{t("quiet.safety.verify.name")}</Th>
+                  <Th>{t("quiet.safety.verify.command")}</Th>
+                  <Th>{t("quiet.safety.verify.needed")}</Th>
+                  <Th end>{t("quiet.safety.verify.limit")}</Th>
+                  <Th>{t("quiet.safety.verify.last")}</Th>
+                </tr>
+              </thead>
+              <tbody>
+                <For each={verify().commands}>
+                  {(command) => (
+                    <tr>
+                      <Td>
+                        <Mono tone="strong">{command.name}</Mono>
+                      </Td>
+                      <Td>
+                        <Mono>{command.command}</Mono>
+                      </Td>
+                      <Td tone="muted">{command.required ? t("quiet.safety.verify.required") : t("quiet.safety.verify.optional")}</Td>
+                      <Td tone="muted" end>
+                        {command.timeoutSec} s
+                      </Td>
+                      <Show
+                        when={command.lastRun}
+                        fallback={
+                          <Td tone="muted">{t("quiet.safety.verify.never")}</Td>
+                        }
+                      >
+                        {(last) => (
+                          <VerdictCell
+                            tone={last().status === "passed" ? "ok" : "danger"}
+                            icon={last().status === "passed" ? <CircleCheckIcon size={13} /> : <CircleCrossIcon size={13} />}
+                          >
+                            {last().detail}
+                          </VerdictCell>
+                        )}
+                      </Show>
+                    </tr>
+                  )}
+                </For>
+              </tbody>
+            </Table>
           </Match>
         </SwitchBlock>
         <Show when={verify().state === "unapproved" || verify().state === "changed"}>
-          <div class="qs-trust" role="group" aria-label={t("quiet.safety.trust.label")}>
-            <div>
-              <span class="qs-row-title">
-                {verify().state === "changed" ? t("quiet.safety.trust.changed") : t("quiet.safety.trust.unapproved")}
-              </span>
-              <span class="qs-row-hint">{t("quiet.safety.trust.hint")}</span>
-            </div>
-            <button type="button" disabled={props.busy || !verify().hash} onClick={() => verify().hash && props.actions.trust(verify().hash!)}>
+          <Row
+            quiet="trustRow"
+            role="group"
+            aria-label={t("quiet.safety.trust.label")}
+            title={verify().state === "changed" ? t("quiet.safety.trust.changed") : t("quiet.safety.trust.unapproved")}
+            description={t("quiet.safety.trust.hint")}
+          >
+            <Button disabled={props.busy || !verify().hash} onClick={() => verify().hash && props.actions.trust(verify().hash!)}>
               {t("quiet.safety.trust.action")}
-            </button>
-          </div>
+            </Button>
+          </Row>
         </Show>
-        <div class="qs-actions" data-quiet="verifyActions">
-          <button type="button" data-kind="outline" disabled title={t("quiet.safety.verify.soon")}>
-            {t("quiet.safety.verify.add")}
-          </button>
-          <button type="button" data-kind="quiet" disabled title={t("quiet.safety.verify.soon")}>
-            {t("quiet.safety.verify.propose")}
-          </button>
-          <span>{t("quiet.safety.verify.proposeHint")}</span>
-        </div>
+        <Inline gap={4} wrap quiet="verifyActions">
+          <Inline gap={2}>
+            <Button size="lg" disabled title={t("quiet.safety.verify.soon")}>
+              {t("quiet.safety.verify.add")}
+            </Button>
+            <Button size="lg" variant="ghost" disabled title={t("quiet.safety.verify.soon")}>
+              {t("quiet.safety.verify.propose")}
+            </Button>
+          </Inline>
+          <Text size="small" tone="muted">
+            {t("quiet.safety.verify.proposeHint")}
+          </Text>
+        </Inline>
         <Notice icon={<ShieldIcon size={14} />} quiet="verifyNote">
           {t("quiet.safety.verify.changeNote")}
         </Notice>
-      </section>
-    </div>
+      </Section>
+    </SettingsPage>
+  )
+}
+
+/** The error of the last change, in the danger tone and announced. */
+function ErrorLine(props: { message: string | undefined }) {
+  return (
+    <Show when={props.message}>
+      {(message) => <Notice tone="danger">{message()}</Notice>}
+    </Show>
+  )
+}
+
+/** A cell that says how something went: an icon and a word in the tone of the verdict. */
+function VerdictCell(props: { tone?: "ok" | "danger" | "strong"; icon: JSX.Element; children: JSX.Element }) {
+  return (
+    <Td tone={props.tone}>
+      <Inline gap={1}>
+        {props.icon}
+        {props.children}
+      </Inline>
+    </Td>
   )
 }
 
@@ -391,44 +432,47 @@ function ClassMode(props: {
     <Show
       when={open()}
       fallback={
-        <button
-          type="button"
-          class="qs-cell-button"
+        <Button
+          size="sm"
+          variant="ghost"
           disabled={props.disabled}
           aria-haspopup="true"
           aria-label={t("quiet.safety.class.change", { name: props.label })}
           onClick={() => setOpen(true)}
         >
           {t(`quiet.safety.mode.${props.value}`)}
-        </button>
+        </Button>
       }
     >
-      <span class="qs-cell-edit" onKeyDown={(event) => event.key === "Escape" && (event.stopPropagation(), close())}>
+      <Inline gap={1} quiet="classEdit" onKeyDown={(event) => event.key === "Escape" && (event.stopPropagation(), close())}>
         <Show
           when={!confirm()}
           fallback={
             <>
-              <span class="qs-warn">{t("quiet.safety.class.offAsk", { name: props.label })}</span>
-              <button
-                type="button"
-                data-danger=""
+              <Text size="small" tone="warn">
+                {t("quiet.safety.class.offAsk", { name: props.label })}
+              </Text>
+              <Button
+                size="sm"
+                variant="danger"
                 onClick={() => {
                   close()
                   props.onChange("off")
                 }}
               >
                 {t("quiet.safety.class.offConfirm")}
-              </button>
-              <button type="button" onClick={close}>
+              </Button>
+              <Button size="sm" variant="ghost" onClick={close}>
                 {t("quiet.safety.class.cancel")}
-              </button>
+              </Button>
             </>
           }
         >
           <For each={SANDBOX_MODES}>
             {(mode) => (
-              <button
-                type="button"
+              <Button
+                size="sm"
+                variant={props.value === mode ? "secondary" : "ghost"}
                 aria-pressed={props.value === mode}
                 onClick={() => {
                   if (mode === "off" && props.value !== "off") return setConfirm(true)
@@ -439,65 +483,15 @@ function ClassMode(props: {
                 }}
               >
                 {t(`quiet.safety.mode.${mode}`)}
-              </button>
+              </Button>
             )}
           </For>
-          <button type="button" onClick={close}>
+          <Button size="sm" variant="ghost" onClick={close}>
             {t("quiet.safety.class.cancel")}
-          </button>
+          </Button>
         </Show>
-      </span>
+      </Inline>
     </Show>
-  )
-}
-
-function ProjectPicker(props: {
-  projects: readonly { key: string; name: string }[]
-  value: string
-  onChange: (key: string) => void
-}) {
-  const t = useLanguage().t
-  const [open, setOpen] = createSignal(false)
-  const current = () => props.projects.find((item) => item.key === props.value)?.name ?? props.value
-
-  return (
-    <div class="qs-picker">
-      <button
-        type="button"
-        aria-haspopup="listbox"
-        aria-expanded={open()}
-        aria-label={t("quiet.safety.verify.project")}
-        disabled={props.projects.length < 2}
-        onClick={() => setOpen(!open())}
-      >
-        {current()} ▾
-      </button>
-      <Show when={open()}>
-        <ul role="listbox" aria-label={t("quiet.safety.verify.project")} onKeyDown={(event) => event.key === "Escape" && setOpen(false)}>
-          <For each={props.projects}>
-            {(item) => (
-              <li
-                role="option"
-                tabindex="0"
-                aria-selected={item.key === props.value}
-                onClick={() => {
-                  setOpen(false)
-                  props.onChange(item.key)
-                }}
-                onKeyDown={(event) => {
-                  if (event.key !== "Enter" && event.key !== " ") return
-                  event.preventDefault()
-                  setOpen(false)
-                  props.onChange(item.key)
-                }}
-              >
-                {item.name}
-              </li>
-            )}
-          </For>
-        </ul>
-      </Show>
-    </div>
   )
 }
 
@@ -507,41 +501,34 @@ function DecisionLine(props: { row: DecisionRow }) {
 
   return (
     <tr>
-      <td>
-        <Mono small tone="muted">
-          <span class="qs-tn">{row().time}</span>
+      <Td>
+        <Mono tone="muted">{row().time}</Mono>
+      </Td>
+      <VerdictCell tone={tone(row().verdict)} icon={icon(row().verdict)}>
+        {t(`quiet.safety.verdict.${row().verdict}`)}
+      </VerdictCell>
+      <Td>
+        <Mono tone="muted">{row().rule}</Mono>
+      </Td>
+      <Td>
+        <Mono clip quiet="decisionCommand">
+          {row().command}
         </Mono>
-      </td>
-      <td>
-        <span class="qs-verdict" data-tone={tone(row().verdict)}>
-          <SwitchBlock>
-            <Match when={row().verdict === "asked"}>
-              <CircleDotIcon size={13} />
-            </Match>
-            <Match when={row().verdict === "denied" || row().verdict === "escape-refused"}>
-              <CircleCrossIcon size={13} />
-            </Match>
-            <Match when={true}>
-              <CircleCheckIcon size={13} />
-            </Match>
-          </SwitchBlock>
-          {t(`quiet.safety.verdict.${row().verdict}`)}
-        </span>
-      </td>
-      <td>
-        <Mono small tone="muted">
-          {row().rule}
-        </Mono>
-      </td>
-      <td>
-        <span class="qs-clip">
-          <Mono tone="soft">{row().command}</Mono>
-        </span>
-      </td>
-      <td data-muted="">{row().agent}</td>
+      </Td>
+      <Td tone="muted">{row().agent}</Td>
     </tr>
   )
 }
 
+const icon = (verdict: MollySettings.DecisionVerdict) =>
+  verdict === "asked" ? (
+    <CircleDotIcon size={13} />
+  ) : verdict === "denied" || verdict === "escape-refused" ? (
+    <CircleCrossIcon size={13} />
+  ) : (
+    <CircleCheckIcon size={13} />
+  )
+
+// "asked" had the accent tone; the kit's table cell has none, so it reads in the strong text color (its icon tells it apart).
 const tone = (verdict: MollySettings.DecisionVerdict) =>
-  verdict === "asked" ? "accent" : verdict === "denied" || verdict === "escape-refused" ? "del" : "ok"
+  verdict === "asked" ? "strong" : verdict === "denied" || verdict === "escape-refused" ? "danger" : "ok"

@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, on, onCleanup, Show } from "solid-js"
+import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show } from "solid-js"
 import { prefersReducedMotion } from "@opencode/ui/motion"
 import { useTheme } from "@opencode/ui/theme/context"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -13,7 +13,8 @@ import { openClaudeImport } from "../claude-import/open"
 import { claudeImportClient, type ClaudeImportApi, type OnboardingState } from "../claude-import/client"
 import { QuietClaudeImport } from "../claude-import/panel"
 import { useSettingsRpc } from "../settings/data"
-import { whenAvailable } from "../settings/retry"
+import { whenAnswered } from "../settings/retry"
+import { EmptyState } from "../kit"
 import { QuietProviders } from "../settings/providers"
 import { createFoldersStepData, createModelsStepData } from "./data"
 import { initial, transition, type Event, type State } from "./machine"
@@ -27,13 +28,14 @@ import { QuietOnboarding } from "./wizard"
 /** How long the setup takes to fade when it ends. */
 const FADE_MS = 180
 
+/** How long the first look waits for the window's layout before it asks anyway (the server's own `existing` answer still guards a returning person). */
+const LAYOUT_PATIENCE_MS = 4000
+
 function Status() {
   const t = useLanguage().t
 
   return (
-    <div class="qs-empty" role="status">
-      {t("quiet.settings.loading")}
-    </div>
+    <EmptyState>{t("quiet.settings.loading")}</EmptyState>
   )
 }
 
@@ -47,7 +49,7 @@ function ModelsInScope() {
       onCheck={data.check}
       keys={
         <Show when={data.ready()} fallback={<Status />}>
-          <QuietProviders {...data.providers()} />
+          <QuietProviders embedded {...data.providers()} />
         </Show>
       }
     />
@@ -144,17 +146,36 @@ export function QuietOnboardingHost() {
   }
 
   const look = (found: NonNullable<ReturnType<typeof client>>) => {
-    whenAvailable(() => found.onboarding()).then(apply, () => undefined)
+    whenAnswered(() => found.onboarding()).then(apply, () => undefined)
   }
 
   // The first look of this window. A person who has used Molly before does not get the setup by itself: the server is told it is
   // done, and a card offers the one thing new to them (bringing their Claude Code setup over). Anything that asks later (a
   // reset from About, in this window or another) opens the setup whoever they are.
-  let started = false
+  //
+  // On a fresh install the window and the server's background service start together, so the first calls fail in ways that are
+  // not "rpc.unavailable" (a refused connection, a reset, a timeout). Giving up on the first failure, with the look marked as
+  // taken, left the setup unopened until the window was reloaded: the look keeps asking until the server answers, and it is
+  // marked as taken only by an answer. The layout is waited for only a few seconds, so a layout that never reports ready
+  // cannot hold the setup back either.
+  let decided = false
+  let askedFor: NonNullable<ReturnType<typeof client>> | undefined
+  const [patient, setPatient] = createSignal(false)
+
+  onMount(() => {
+    const wait = setTimeout(() => setPatient(true), LAYOUT_PATIENCE_MS)
+
+    onCleanup(() => clearTimeout(wait))
+  })
 
   const firstLook = (found: NonNullable<ReturnType<typeof client>>) => {
-    whenAvailable(() => found.onboarding()).then(
+    whenAnswered(() => found.onboarding()).then(
       (answer) => {
+        // Another server context took over while this one was asking, or an earlier answer already decided.
+        if (decided || askedFor !== found) return
+
+        decided = true
+
         if (answer.done || !hasBeenUsed({ projects: ctx()?.projects.used().length ?? 0, existing: answer.existing })) return apply(answer)
 
         void found.finishOnboarding().catch(() => undefined)
@@ -176,9 +197,9 @@ export function QuietOnboardingHost() {
   createEffect(() => {
     const found = client()
 
-    if (!found || !layout.ready() || started) return
+    if (!found || decided || askedFor === found || !(layout.ready() || patient())) return
 
-    started = true
+    askedFor = found
     firstLook(found)
   })
 

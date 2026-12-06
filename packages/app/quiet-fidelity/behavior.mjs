@@ -66,6 +66,8 @@ const open = async (id, theme = "dark") => {
   await mode.filter({ hasText: "Accept edits" }).click()
   expect((await pressed(mode)) === "Accept edits", "16: choosing Accept edits sets the default mode")
   await mode.filter({ hasText: "Bypass permissions" }).click()
+  expect((await page.locator('[data-quiet="bypassConfirm"]').count()) === 1, "16: Bypass asks before it becomes the default")
+  await page.locator('[data-quiet="bypassConfirm"] button').first().click()
   expect((await pressed(mode)) === "Bypass permissions", "16: choosing Bypass permissions sets the default mode")
 
   const network = page.locator("#sf-net, [data-quiet='networkSwitch']").first()
@@ -73,16 +75,16 @@ const open = async (id, theme = "dark") => {
   expect((await network.getAttribute("aria-checked")) === "false", "16: the network switch flips")
 
   await page.locator('button[aria-label^="Change the sandbox mode for"]').first().click()
-  await page.locator(".qs-cell-edit button", { hasText: /^Ask$/ }).click()
+  await page.locator('[data-quiet="classEdit"] button', { hasText: /^Ask$/ }).click()
   expect((await page.locator("tbody tr").first().innerText()).includes("Ask"), "16: a class's mode changes from the table")
 
   const rows = () => page.locator('[data-quiet="decisionsTable"] tbody tr').count()
   expect((await rows()) === 6, "16: six decisions with the All filter")
-  await page.locator(".qs-filters a", { hasText: "Denied" }).click()
+  await page.locator('[data-quiet="decisionsFilters"] button', { hasText: "Denied" }).click()
   expect((await rows()) === 2, "16: Denied keeps two")
-  await page.locator(".qs-filters a", { hasText: "Escapes" }).click()
+  await page.locator('[data-quiet="decisionsFilters"] button', { hasText: "Escapes" }).click()
   expect((await rows()) === 1, "16: Escapes keeps one")
-  expect((await page.locator(".qs-trust").count()) === 0, "16: a trusted profile has no Trust row")
+  expect((await page.locator('[data-quiet="trustRow"]').count()) === 0, "16: a trusted profile has no Trust row")
 }
 
 {
@@ -91,16 +93,16 @@ const open = async (id, theme = "dark") => {
   await page.setViewportSize({ width: 1440, height: 800 })
   await page.waitForTimeout(300)
   const squeezed = await page.evaluate(() =>
-    [...document.querySelectorAll('[data-quiet="main"] .qs-page > *')].filter((el) => el.scrollHeight - el.clientHeight > 1).length,
+    [...document.querySelectorAll('[data-quiet="main"] .qk-page > *')].filter((el) => el.scrollHeight - el.clientHeight > 1).length,
   )
   expect(squeezed === 0, `16: no block is squeezed in an 800px window (${squeezed} are)`)
 }
 
 {
   const page = await open("quiet-settings--safety-untrusted")
-  expect((await page.locator(".qs-trust").count()) === 1, "16: an unapproved profile shows the Trust row")
-  await page.locator(".qs-trust button").click()
-  expect((await page.locator(".qs-trust").count()) === 0, "16: Trust removes the row")
+  expect((await page.locator('[data-quiet="trustRow"]').count()) === 1, "16: an unapproved profile shows the Trust row")
+  await page.locator('[data-quiet="trustRow"] button').click()
+  expect((await page.locator('[data-quiet="trustRow"]').count()) === 0, "16: Trust removes the row")
 }
 
 // Settings is at the foot of every sidebar: home, session and the focus rail.
@@ -204,11 +206,11 @@ for (const [id, key, label] of [
   const zoom = page.locator('[data-action="settings-zoom"]')
   expect((await zoom.innerText()).includes("100%"), "09: the zoom button shows the current level")
   await zoom.click()
-  expect((await page.locator('[role="listbox"][aria-label="Zoom"] li').count()) === 6, "09: the zoom list opens with its levels")
+  expect((await page.locator('[role="listbox"][aria-label="Zoom"] [role="option"]').count()) === 6, "09: the zoom list opens with its levels")
   await page.keyboard.press("Escape")
   expect((await page.locator('[role="listbox"]').count()) === 0 && (await page.locator('[data-quiet="root"]').count()) === 1, "09: Escape closes the zoom list only")
   await zoom.click()
-  await page.locator('[role="listbox"][aria-label="Zoom"] li', { hasText: "125%" }).click()
+  await page.locator('[role="listbox"][aria-label="Zoom"] [role="option"]', { hasText: "125%" }).click()
   expect((await zoom.innerText()).includes("125%"), "09: choosing a level changes the button")
   const field = page.locator('[data-action="settings-ui-font"]')
   await field.fill("Iosevka")
@@ -234,7 +236,7 @@ for (const [id, key, label] of [
   await role("verifier").getByRole("button", { name: "Change the model of verifier" }).click()
   await page.keyboard.press("Escape")
   expect((await page.getByRole("listbox").count()) === 0, "Models: Escape closes the list")
-  expect((await page.locator(".qs-page").count()) === 1, "Models: Escape in a list does not leave Settings")
+  expect((await page.locator(".qk-page").count()) === 1, "Models: Escape in a list does not leave Settings")
 
   await page.getByRole("button", { name: "This project" }).click()
   await role("scout").getByRole("button", { name: "Change the model of scout" }).click()
@@ -242,15 +244,15 @@ for (const [id, key, label] of [
   expect((await text(role("scout"))).includes("openrouter/z-ai/glm-5.3 Project config"), "Models: with This project chosen the write goes to the project config")
 
   await cap("day").getByRole("button", { name: "Change the project's cap for Today" }).click()
-  await page.locator(".qs-input").fill("25")
+  await page.locator('[data-quiet="capInput"]').fill("25")
   await page.keyboard.press("Enter")
-  expect((await page.locator(".qs-cap-edit .qs-warn").innerText()).includes("can only lower the cap"), "Models: a project cap above yours is refused on the page")
-  await page.locator(".qs-input").fill("5")
+  expect((await page.locator('[data-quiet="capError"]').innerText()).includes("can only lower the cap"), "Models: a project cap above yours is refused on the page")
+  await page.locator('[data-quiet="capInput"]').fill("5")
   await page.keyboard.press("Enter")
   expect((await text(cap("day"))).includes("$20 $5 $5"), "Models: a lower project cap is kept and is the one in force")
   await cap("day").getByRole("button", { name: "Change the project's cap for Today" }).click()
   await page.keyboard.press("Escape")
-  expect((await page.locator(".qs-input").count()) === 0 && (await page.locator(".qs-page").count()) === 1, "Models: Escape in a cap cell closes it and stays in Settings")
+  expect((await page.locator('[data-quiet="capInput"]').count()) === 0 && (await page.locator(".qk-page").count()) === 1, "Models: Escape in a cap cell closes it and stays in Settings")
 
   await page.getByRole("button", { name: "Change the standard slot" }).click()
   const slot = await text(page.getByRole("listbox", { name: "Change the standard slot" }))

@@ -1,225 +1,89 @@
-/* Settings, Extensions. Built from the pieces Safety, Models and Providers already draw (rows, tables, the small buttons of a
- * cell, the input, the switch); this file adds the project picker, the state text, the details row and the add form. Plain
- * text and hairlines: no glow, no raised card except the form under the section it belongs to. */
+/* Settings, Extensions. The page is kit components; this file holds what no kit component covers: the fixed columns of the
+ * three tables (so every group lines up and a long path clips instead of pushing the switch), the details cell, the pairs of
+ * the add form and the list of a server's tools. */
 
-.q-root .qs-page[data-page="extensions"] {
-  gap: 34px;
+.q-root .qk-table:has(> colgroup[data-kind]) {
+  table-layout: fixed;
 }
 
-.q-root .qs-ext-project {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 13px;
+.q-root .qk-table:has(> colgroup[data-kind="mcp"]) {
+  min-width: 640px;
 }
 
-.q-root .qs-ext-name {
-  color: var(--text);
+.q-root .qk-table:has(> colgroup[data-kind="plugins"]) {
+  min-width: 560px;
 }
 
-.q-root .qs-ext-state[data-tone="ok"] {
-  color: var(--ok);
+.q-root .qk-table:has(> colgroup[data-kind="skills"]) {
+  min-width: 640px;
 }
 
-.q-root .qs-ext-state[data-tone="warn"] {
-  color: var(--warn);
+.q-root colgroup[data-kind="mcp"] col:nth-child(1) { width: 15%; }
+.q-root colgroup[data-kind="mcp"] col:nth-child(2) { width: 15%; }
+.q-root colgroup[data-kind="mcp"] col:nth-child(3) { width: 8%; }
+.q-root colgroup[data-kind="mcp"] col:nth-child(4) { width: 27%; }
+.q-root colgroup[data-kind="mcp"] col:nth-child(5) { width: 35%; }
+
+.q-root .qk-table:has(> colgroup[data-kind="mcp"]) :is(td, th):nth-child(3) {
+  padding-right: var(--qk-s-5);
 }
 
-.q-root .qs-ext-state[data-tone="del"] {
-  color: var(--del);
-}
+.q-root colgroup[data-kind="plugins"] col:nth-child(1) { width: 28%; }
+.q-root colgroup[data-kind="plugins"] col:nth-child(2) { width: 26%; }
+.q-root colgroup[data-kind="plugins"] col:nth-child(3) { width: 30%; }
+.q-root colgroup[data-kind="plugins"] col:nth-child(4) { width: 16%; }
 
-.q-root .qs-ext-state[data-tone="muted"] {
-  color: var(--muted);
-}
+.q-root colgroup[data-kind="skills"] col:nth-child(1) { width: 36%; }
+.q-root colgroup[data-kind="skills"] col:nth-child(2) { width: 30%; }
+.q-root colgroup[data-kind="skills"] col:nth-child(3) { width: 22%; }
+.q-root colgroup[data-kind="skills"] col:nth-child(4) { width: 12%; }
 
-.q-root .qs-ext-inline {
+/* A button or a link in a cell clips its own text, so the cell can leave its focus ring alone. */
+
+.q-root .ext-clip {
   display: block;
-  padding-top: 2px;
-  white-space: normal;
-}
-
-.q-root .qs-ext-actions {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 4px 16px;
-}
-
-.q-root .qs-ext-actions .qs-cell-button {
-  color: var(--muted);
-  font-size: 12.5px;
-}
-
-.q-root .qs-ext-actions .qs-cell-button:hover {
-  color: var(--text);
-}
-
-.q-root .qs-ext-details {
-  padding: 4px 0 14px;
-  white-space: normal;
-}
-
-.q-root .qs-ext-detail {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 13px;
-}
-
-.q-root .qs-ext-tools {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  max-height: 220px;
-  margin: 4px 0 0;
-  padding: 0;
-  overflow: auto;
-  list-style: none;
-}
-
-.q-root .qs-ext-desc {
-  display: block;
-  margin-top: 2px;
-  max-width: 460px;
+  max-width: 100%;
   overflow: hidden;
-  color: var(--muted);
-  font-size: 12.5px;
-  font-weight: 400;
+  text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.q-root .qs-ext-file {
-  max-width: 280px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.q-root .ext-wrap {
+  white-space: normal;
 }
 
-.q-root .qs-ext-file:hover {
-  color: var(--text);
+/* The details of a server open in a row under it, across every column. */
+
+.q-root .qk-table tr > td[data-quiet="mcpDetailsCell"] {
+  padding-top: var(--qk-s-1);
+  padding-bottom: var(--qk-s-3);
+  vertical-align: top;
+  white-space: normal;
 }
 
-.q-root .qs-ext-approval {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  max-width: 560px;
+.q-root .ext-tools {
+  max-height: 220px;
+  margin-top: var(--qk-s-1);
+  overflow: auto;
 }
 
-.q-root .qs-ext-approval button {
-  padding: 5px 14px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--seg);
-  color: var(--text);
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
+/* A name, a value and the remove button of one environment variable or header. */
 
-.q-root .qs-ext-approval button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-.q-root .qs-ext-form {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  max-width: 520px;
-  padding: 14px 16px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--panel);
-}
-
-.q-root .qs-ext-form .qs-input {
-  width: 100%;
-}
-
-.q-root .qs-ext-pair {
+.q-root .ext-pair {
   display: grid;
   grid-template-columns: 1fr 1fr auto;
   align-items: center;
-  gap: 8px;
+  gap: var(--qk-s-2);
 }
 
-.q-root .qs-ext-approval-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
+/* The column header of the switches: there is no text, only a name for a screen reader. */
 
-.q-root .qs-ext-approval-list li {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-size: 13px;
-}
-
-.q-root .qs-ext-approval-name {
-  color: var(--text);
-}
-
-.q-root .qs-ext-problem {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 14px;
-}
-
-.q-root .qs-ext-secret {
-  font-size: 12px;
-}
-
-/* Fixed columns, so every group of skills lines up with the others and a long path clips instead of pushing the switch. */
-
-.q-root .qs-ext-table {
-  table-layout: fixed;
-  width: 100%;
-}
-
-.q-root .qs-ext-table td,
-.q-root .qs-ext-table th {
+.q-root .ext-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
   overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.q-root .qs-ext-table[data-kind="mcp"] col:nth-child(1) { width: 17%; }
-.q-root .qs-ext-table[data-kind="mcp"] col:nth-child(2) { width: 17%; }
-.q-root .qs-ext-table[data-kind="mcp"] col:nth-child(3) { width: 8%; }
-.q-root .qs-ext-table[data-kind="mcp"] col:nth-child(4) { width: 30%; }
-.q-root .qs-ext-table[data-kind="mcp"] col:nth-child(5) { width: 28%; }
-
-.q-root .qs-ext-table[data-kind="mcp"] td:nth-child(3),
-.q-root .qs-ext-table[data-kind="mcp"] th:nth-child(3) {
-  padding-right: 28px;
-}
-
-.q-root .qs-ext-table[data-kind="plugins"] col:nth-child(1) { width: 28%; }
-.q-root .qs-ext-table[data-kind="plugins"] col:nth-child(2) { width: 26%; }
-.q-root .qs-ext-table[data-kind="plugins"] col:nth-child(3) { width: 30%; }
-.q-root .qs-ext-table[data-kind="plugins"] col:nth-child(4) { width: 16%; }
-
-.q-root .qs-ext-table[data-kind="skills"] col:nth-child(1) { width: 36%; }
-.q-root .qs-ext-table[data-kind="skills"] col:nth-child(2) { width: 30%; }
-.q-root .qs-ext-table[data-kind="skills"] col:nth-child(3) { width: 22%; }
-.q-root .qs-ext-table[data-kind="skills"] col:nth-child(4) { width: 12%; }
-
-.q-root .qs-ext-table td.qs-ext-details {
-  overflow: visible;
-}
-
-.q-root .qs-ext-state[title] {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.q-root .qs-table-wrap + .qs-table-wrap {
-  margin-top: 18px;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

@@ -16,6 +16,7 @@ import {
   LinkButton,
   List,
   ListItem,
+  Mascot,
   Menu,
   Mono,
   Notice,
@@ -52,6 +53,7 @@ function Everything() {
   const [toggle, setToggle] = createSignal(true)
   const [segment, setSegment] = createSignal("system")
   const [select, setSelect] = createSignal("two")
+  const [model, setModel] = createSignal<string | null>("claude-sonnet-4-5")
   const [text, setText] = createSignal("")
   const [secret, setSecret] = createSignal("sk-live-1234")
   const [checked, setChecked] = createSignal(true)
@@ -106,6 +108,22 @@ function Everything() {
               { value: "two", label: "Two" },
               { value: "three", label: "Three" },
             ]}
+          />
+        </Row>
+        <Row title="Select with a filter" description="A long list keeps the keyboard in the filter; arrows move, Enter picks.">
+          <Select
+            label="Model"
+            mono
+            button={model() ?? "Default"}
+            value={model() ?? ""}
+            onChange={setModel}
+            filter={{ label: "Filter models", empty: "No model matches" }}
+            clear={model() === null ? undefined : { label: "Use the default", onClear: () => setModel(null) }}
+            items={Array.from({ length: 14 }, (_, index) => ({
+              value: index === 0 ? "claude-sonnet-4-5" : `provider/model-${index}`,
+              label: index === 0 ? "claude-sonnet-4-5" : `provider/model-${index}`,
+              note: index === 0 ? "Subscription" : undefined,
+            }))}
           />
         </Row>
         <Row title="Text field" description="A single line, in the UI face.">
@@ -232,6 +250,13 @@ function Everything() {
           </tbody>
         </Table>
         <Footnote>Two agents.</Footnote>
+      </Section>
+
+      <Section title="Mascot">
+        <Inline gap={5} wrap>
+          <Mascot />
+          <Mascot still />
+        </Inline>
       </Section>
 
       <Section title="Tabs and stepper">

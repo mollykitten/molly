@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import type { Item, Report, Scan } from "./client"
-import { NOTHING, canReplace, choicesOf, conflictKey, count, countIn, defaultAction, itemsOf, needsDecision, reconcile, setAction, summarize, tickable, toggle, toggleAll } from "./view"
+import { NOTHING, canReplace, choicesOf, conflictKey, count, countIn, defaultAction, itemsOf, needsDecision, reconcile, setAction, setGroup, summarize, tickable, toggle, toggleAll, toggleNew, undecided } from "./view"
 
 const item = (key: string, over: Partial<Item> = {}): Item => ({
   key,
@@ -121,5 +121,49 @@ describe("a built-in agent", () => {
     expect(on.picked["agent:scout.md"]).toBe("keep-both")
     expect(setAction(on, builtin, "replace")).toBe(on)
     expect(reconcile({ picked: { "agent:scout.md": "replace" } }, scan([builtin])).picked["agent:scout.md"]).toBe("keep-both")
+  })
+})
+
+describe("select new only and the group answers", () => {
+  const fresh = item("skill:a", { conflict: "none" })
+  const builtin1 = item("skill:b", { conflict: "builtin" })
+  const builtin2 = item("skill:c", { conflict: "builtin" })
+  const exists = item("skill:d", { conflict: "exists" })
+  const same = item("skill:e", { conflict: "same" })
+  const list = [fresh, builtin1, builtin2, exists, same]
+
+  test("ticks what is new and nothing that would make a duplicate, and unticks it again", () => {
+    const first = toggleNew(NOTHING, list)
+
+    expect(Object.keys(first.picked)).toEqual(["skill:a"])
+    expect(first.picked["skill:a"]).toBe("import")
+    expect(count(toggleNew(first, list))).toBe(0)
+  })
+
+  test("leaves what the user ticked by hand alone", () => {
+    const by_hand = toggle(NOTHING, builtin1)
+
+    expect(Object.keys(toggleNew(by_hand, list).picked).sort()).toEqual(["skill:a", "skill:b"])
+    expect(Object.keys(toggleNew(toggleNew(by_hand, list), list).picked)).toEqual(["skill:b"])
+  })
+
+  test("groups what waits for a decision by the reason", () => {
+    expect(undecided(list).map((group) => [group.conflict, group.items.length])).toEqual([["builtin", 2], ["exists", 1]])
+  })
+
+  test("Keep both and Replace tick a whole group with that answer, Skip all unticks it", () => {
+    const group = undecided(list)[0]!.items
+    const kept = setGroup(NOTHING, group, "keep-both")
+
+    expect(kept.picked).toEqual({ "skill:b": "keep-both", "skill:c": "keep-both" })
+    expect(setGroup(kept, group, "replace").picked).toEqual({ "skill:b": "replace", "skill:c": "replace" })
+    expect(count(setGroup(kept, group, "skip"))).toBe(0)
+  })
+
+  test("a built-in agent is never replaced in bulk", () => {
+    const agent = item("agent:x", { kind: "agent", conflict: "builtin" })
+
+    expect(setGroup(NOTHING, [agent], "replace").picked).toEqual({})
+    expect(setGroup(NOTHING, [agent], "keep-both").picked).toEqual({ "agent:x": "keep-both" })
   })
 })

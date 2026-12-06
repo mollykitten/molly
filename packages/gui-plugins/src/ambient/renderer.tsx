@@ -1,6 +1,5 @@
 import { onCleanup, Show } from "solid-js"
 import { createKeyed, SettingsPage, Slot, Style, type Plugin } from "@opencode/plugin/gui"
-import { AppearancePage } from "./appearance"
 import styles from "./ambient.css?inline"
 import { FieldCanvas } from "./canvas"
 import { AsciiField } from "./field.js"
@@ -52,17 +51,9 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
         { id: "settings-ambient-levels", title: ctx.t("levels.title") },
       ]
     },
-    render: () => (
-      <AppearancePage
-        ctx={ctx}
-        intro={
-          <>
-            <h1>{ctx.t("appearance.title")}</h1>
-            <p>{ctx.t("appearance.description")}</p>
-          </>
-        }
-      />
-    ),
+    // The page is drawn by the app (Quiet Settings, `quiet/settings/appearance-block.tsx`, from its kit) from this plugin's
+    // store, strings and `quiet.ts`; the plugin keeps the data, the settings keys and the search entries above.
+    render: () => null,
   })
 }
 

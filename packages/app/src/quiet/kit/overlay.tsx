@@ -64,38 +64,97 @@ function arrows(root: () => HTMLElement | undefined, selector: string) {
   }
 }
 
-/** A button that opens a list of choices: the chosen one is marked, arrows move, Enter or Space picks, Escape closes. */
+export type SelectItem<T> = { value: T; label: string; note?: string }
+
+/** Past this many choices a `filter` shows, so a long catalog stays reachable by keyboard. */
+const FILTER_FROM = 10
+
+/**
+ * A button that opens a list of choices: the chosen one is marked, arrows move, Enter or Space picks, Escape closes.
+ *
+ * A long list can carry a `filter` field. Then the keyboard stays in the field (a combobox): what is typed stays typed, the
+ * arrows move a highlight that the field names with `aria-activedescendant`, Enter picks the highlighted choice. A short list
+ * has no field and the options themselves take the focus. `clear` adds a first entry that removes the setting.
+ */
 export function Select<T extends string | number>(props: {
   label: string
-  items: readonly { value: T; label: string; note?: string }[]
+  items: readonly SelectItem<T>[]
   value: T
   onChange: (value: T) => void
   disabled?: boolean
   mono?: boolean
   align?: "start" | "end"
+  /** What the button says; by default the label of the chosen item. */
+  button?: string
+  filter?: { label: string; empty: string; from?: number }
+  clear?: { label: string; onClear: () => void }
   /** The `data-action` the settings search jumps to. */
   action?: string
   quiet?: string
 }) {
   const id = createUniqueId()
   const [open, setOpen] = createSignal(false)
+  const [text, setText] = createSignal("")
+  const [active, setActive] = createSignal(0)
   let box: HTMLDivElement | undefined
 
-  const current = () => props.items.find((item) => item.value === props.value)?.label ?? String(props.value)
+  const current = () => props.button ?? props.items.find((item) => item.value === props.value)?.label ?? String(props.value)
+  const filtered = () => props.filter !== undefined && props.items.length > (props.filter.from ?? FILTER_FROM)
 
-  const pick = (value: T) => {
-    setOpen(false)
-    box?.querySelector<HTMLElement>("button")?.focus()
+  const shown = () => {
+    const needle = text().trim().toLowerCase()
 
-    if (value !== props.value) props.onChange(value)
+    return needle && filtered() ? props.items.filter((item) => item.label.toLowerCase().includes(needle)) : props.items
   }
 
+  // The rows of the list in order: the clear entry (no value) first, then the choices.
+  const rows = () => [...(props.clear ? [{ clear: true as const, label: props.clear.label, note: undefined as string | undefined }] : []), ...shown().map((item) => ({ clear: false as const, ...item }))]
+  const rowID = (index: number) => `${id}-${index}`
+
+  const close = () => {
+    setOpen(false)
+    setText("")
+  }
+
+  const pick = (row: ReturnType<typeof rows>[number]) => {
+    close()
+    box?.querySelector<HTMLElement>("button")?.focus()
+
+    if (row.clear) props.clear?.onClear()
+    else if (row.value !== props.value) props.onChange(row.value)
+  }
+
+  const start = () => {
+    const at = rows().findIndex((row) => !row.clear && row.value === props.value)
+
+    setActive(Math.max(0, at))
+  }
+
+  const onField = (event: KeyboardEvent) => {
+    const last = rows().length - 1
+
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault()
+      setActive(Math.min(last, Math.max(0, active() + (event.key === "ArrowDown" ? 1 : -1))))
+    } else if (event.key === "Enter") {
+      event.preventDefault()
+      const row = rows()[active()]
+
+      if (row) pick(row)
+    }
+  }
+
+  createEffect(() => {
+    if (open() && filtered()) document.getElementById(rowID(active()))?.scrollIntoView?.({ block: "nearest" })
+  })
+
   return (
-    <div ref={box} onKeyDown={arrows(() => box, "[role='option']")}>
+    <div ref={box} data-select="" onKeyDown={filtered() ? undefined : arrows(() => box, "[role='option']")}>
       <Popover
         open={open()}
-        onClose={() => setOpen(false)}
+        onClose={close}
         align={props.align}
+        focus={filtered() ? "input" : undefined}
         trigger={
           <button
             type="button"
@@ -108,7 +167,7 @@ export function Select<T extends string | number>(props: {
             aria-expanded={open()}
             aria-controls={id}
             aria-label={props.label}
-            onClick={() => setOpen(!open())}
+            onClick={() => (open() ? close() : (start(), setOpen(true)))}
           >
             {current()}
             <span class="qk-select-caret" aria-hidden="true">
@@ -117,17 +176,56 @@ export function Select<T extends string | number>(props: {
           </button>
         }
       >
-        <div class="qk-pop-list" id={id} role="listbox" aria-label={props.label}>
-          <For each={props.items}>
-            {(item) => (
-              <button type="button" role="option" class="qk-option" aria-selected={item.value === props.value} onClick={() => pick(item.value)}>
-                {item.label}
-                <Show when={item.note}>
-                  <span class="qk-option-note">{item.note}</span>
-                </Show>
-              </button>
-            )}
-          </For>
+        <div class="qk-pop-stack">
+          <Show when={filtered()}>
+            <input
+              class="qk-field-input"
+              role="combobox"
+              aria-label={props.filter?.label}
+              placeholder={props.filter?.label}
+              aria-expanded="true"
+              aria-controls={id}
+              aria-autocomplete="list"
+              aria-activedescendant={rows().length > 0 ? rowID(active()) : undefined}
+              data-width="fill"
+              autocomplete="off"
+              spellcheck={false}
+              value={text()}
+              onInput={(event) => {
+                setText(event.currentTarget.value)
+                setActive(0)
+              }}
+              onKeyDown={onField}
+            />
+          </Show>
+          <div class="qk-pop-list" id={id} role="listbox" aria-label={props.label}>
+            <For each={rows()}>
+              {(row, index) => (
+                <button
+                  type="button"
+                  role="option"
+                  id={rowID(index())}
+                  class="qk-option"
+                  tabindex={filtered() ? -1 : undefined}
+                  data-clear={row.clear ? "" : undefined}
+                  data-mono={props.mono ? "" : undefined}
+                  data-active={filtered() && active() === index() ? "" : undefined}
+                  aria-selected={!row.clear && row.value === props.value}
+                  onClick={() => pick(row)}
+                >
+                  {row.label}
+                  <Show when={row.note}>
+                    <span class="qk-option-note">{row.note}</span>
+                  </Show>
+                </button>
+              )}
+            </For>
+            <Show when={filtered() && shown().length === 0}>
+              <div role="presentation" class="qk-option" data-empty="">
+                {props.filter?.empty}
+              </div>
+            </Show>
+          </div>
         </div>
       </Popover>
     </div>

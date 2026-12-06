@@ -2,9 +2,30 @@ import { createSignal, For, Index, Match, onMount, Show, Switch as SwitchBlock }
 import { MollyEnvironments } from "@opencode/schema/molly-environments"
 import { useLanguage } from "@/runtime/i18n/language"
 import { WarningIcon } from "../shell/icons"
-import { Dropdown, ErrorLine, Mono, Notice, Row, SectionHead, Switch } from "../settings/parts"
+import {
+  Badge,
+  Button,
+  Card,
+  Checkbox,
+  EmptyState,
+  Inline,
+  LinkButton,
+  List,
+  ListItem,
+  Mono,
+  Notice,
+  Row,
+  RowGroup,
+  Section,
+  Select,
+  SettingsPage,
+  Stack,
+  Text,
+  TextField,
+  Toggle,
+} from "../kit"
 import { ModelPicker } from "../settings/models"
-import { failureMessage, type Environment, type EnvironmentInput, type ImportResult, type List, type Presets, type Settings } from "./client"
+import { failureMessage, type Environment, type EnvironmentInput, type ImportResult, type List as EnvironmentList, type Presets, type Settings } from "./client"
 import {
   blankForm,
   checkForm,
@@ -28,7 +49,6 @@ import {
   type Problem,
   type SummaryLabels,
 } from "./view"
-import "../settings/settings.css"
 import "./environments.css"
 
 /** Which of the page's three views is open. The editor starts from a form; the Lab opens one directly. */
@@ -46,7 +66,7 @@ export type EnvironmentsActions = {
 }
 
 export type EnvironmentsProps = {
-  list: List
+  list: EnvironmentList
   models: readonly ModelChoice[]
   /** The system's folder dialog exists (the desktop app); without it a path is typed. */
   canPick: boolean
@@ -142,75 +162,72 @@ export function QuietEnvironments(props: EnvironmentsProps) {
   return (
     <SwitchBlock>
       <Match when={mode().type === "list"}>
-        <div class="qs-page" data-page="environments" data-view="list">
-          <div class="qs-bench-head">
-            <div class="qs-intro" data-quiet="intro">
-              <h1>{t("quiet.environments.title")}</h1>
-              <div>{t("quiet.environments.description")}</div>
-            </div>
-            <div class="qs-bench-buttons" data-quiet="headerButtons">
-              <button
-                type="button"
-                data-kind="primary"
-                data-quiet="newEnvironment"
+        <SettingsPage
+          page="environments"
+          data-view="list"
+          title={t("quiet.environments.title")}
+          description={t("quiet.environments.description")}
+          actions={
+            <>
+              <Button
+                variant="primary"
+                quiet="newEnvironment"
                 disabled={busy() || locked()}
                 onClick={() => setMode({ type: "edit", form: blankForm() })}
               >
                 {t("quiet.environments.new")}
-              </button>
-              <button type="button" data-quiet="importFromClaude" disabled={busy() || locked()} onClick={() => setMode({ type: "import" })}>
+              </Button>
+              <Button quiet="importFromClaude" disabled={busy() || locked()} onClick={() => setMode({ type: "import" })}>
                 {t("quiet.environments.import")}
-              </button>
-            </div>
-          </div>
-
+              </Button>
+            </>
+          }
+        >
           <Show when={props.list.error}>
             {(reason) => (
-              <div class="qe-damaged" data-quiet="damaged">
-                <Notice tone="warn" icon={<WarningIcon size={14} />}>
+              <Stack gap={1} quiet="damaged">
+                <Notice tone="warning" icon={<WarningIcon size={14} />}>
                   {t("quiet.environments.damaged")}
                 </Notice>
-                <Mono small tone="muted">
+                <Mono tone="muted" class="qe-wrap">
                   {reason()}
                 </Mono>
-              </div>
+              </Stack>
             )}
           </Show>
 
-          <section class="qs-section" data-quiet="environmentsSection">
-            <ul class="qe-list" data-quiet="environmentsList" aria-label={t("quiet.environments.list")}>
+          <Section quiet="environmentsSection">
+            <List divided quiet="environmentsList" label={t("quiet.environments.list")}>
               <For each={rows()}>
                 {(row) => (
-                  <li class="qe-item" data-quiet="environmentRow" data-environment={row.id}>
-                    <div class="qe-item-main">
-                      <div class="qe-item-text">
-                        <span class="qe-name">
-                          {row.name}
-                          <Show when={row.builtin}>
-                            <span class="qe-badge" data-quiet="builtinBadge">
-                              {t("quiet.environments.builtin")}
-                            </span>
-                          </Show>
-                        </span>
-                        <Mono small tone="muted">
-                          {rowSummary(row, summaryLabels(t))}
-                        </Mono>
-                      </div>
-                      <div class="qs-links qe-actions">
-                        <button
-                          type="button"
-                          class="qs-link qe-link"
+                  <ListItem
+                    quiet="environmentRow"
+                    data-environment={row.id}
+                    title={row.name}
+                    meta={
+                      <Show when={row.builtin}>
+                        <Badge quiet="builtinBadge">{t("quiet.environments.builtin")}</Badge>
+                      </Show>
+                    }
+                    description={
+                      <Mono tone="muted" class="qe-wrap">
+                        {rowSummary(row, summaryLabels(t))}
+                      </Mono>
+                    }
+                    actions={
+                      <Inline gap={2}>
+                        <Button
+                          variant="ghost"
                           data-action="edit"
                           aria-label={t("quiet.environments.edit.label", { name: row.name })}
                           disabled={busy() || locked()}
                           onClick={() => edit(row.id)}
                         >
                           {t("quiet.environments.edit")}
-                        </button>
+                        </Button>
                         <Show when={!row.builtin}>
-                          <button
-                            type="button"
-                            class="qs-link qe-link"
+                          <Button
+                            variant="ghost"
                             data-action="duplicate"
                             aria-label={t("quiet.environments.duplicate.label", { name: row.name })}
                             disabled={busy() || locked()}
@@ -221,29 +238,28 @@ export function QuietEnvironments(props: EnvironmentsProps) {
                             }}
                           >
                             {t("quiet.environments.duplicate")}
-                          </button>
-                          <button
-                            type="button"
-                            class="qs-link qe-link"
+                          </Button>
+                          <Button
+                            variant="ghost"
                             data-action="delete"
                             aria-label={t("quiet.environments.delete.label", { name: row.name })}
                             disabled={busy() || locked()}
                             onClick={() => setConfirm(row.id)}
                           >
                             {t("quiet.environments.delete")}
-                          </button>
+                          </Button>
                         </Show>
-                      </div>
-                    </div>
+                      </Inline>
+                    }
+                  >
                     <Show when={confirm() === row.id}>
-                      <div class="qs-confirm" role="alertdialog" aria-label={t("quiet.environments.delete.ask", { name: row.name })} data-quiet="deleteConfirm">
-                        <Notice tone="warn" icon={<WarningIcon size={14} />}>
+                      <Stack gap={2} quiet="deleteConfirm" role="alertdialog" aria-label={t("quiet.environments.delete.ask", { name: row.name })}>
+                        <Notice tone="warning" icon={<WarningIcon size={14} />}>
                           {t("quiet.environments.delete.ask", { name: row.name })}
                         </Notice>
-                        <div>
-                          <button
-                            type="button"
-                            data-danger=""
+                        <Inline gap={2}>
+                          <Button
+                            variant="danger"
                             data-action="confirm-delete"
                             disabled={busy()}
                             onClick={() => {
@@ -252,36 +268,32 @@ export function QuietEnvironments(props: EnvironmentsProps) {
                             }}
                           >
                             {t("quiet.environments.delete")}
-                          </button>
-                          <button type="button" data-action="cancel-delete" onClick={() => setConfirm(undefined)}>
+                          </Button>
+                          <Button data-action="cancel-delete" onClick={() => setConfirm(undefined)}>
                             {t("quiet.environments.cancel")}
-                          </button>
-                        </div>
-                      </div>
+                          </Button>
+                        </Inline>
+                      </Stack>
                     </Show>
-                  </li>
+                  </ListItem>
                 )}
               </For>
-            </ul>
+            </List>
             <Show when={props.list.environments.length === 0 && !locked()}>
-              <div class="qs-empty" data-quiet="empty">
-                {t("quiet.environments.empty")}
-              </div>
+              <EmptyState quiet="empty">{t("quiet.environments.empty")}</EmptyState>
             </Show>
-            <ErrorLine message={error()} />
-          </section>
+            <Show when={error()}>{(message) => <Notice tone="danger">{message()}</Notice>}</Show>
+          </Section>
 
-          <section class="qs-section" data-quiet="prefixSection">
+          <Section quiet="prefixSection">
             <Row
               title={t("quiet.environments.prefix.title")}
-              hint={t("quiet.environments.prefix.hint", { pattern: MollyEnvironments.environmentBranch(props.list.branchPrefix, "<task>") })}
+              description={t("quiet.environments.prefix.hint", { pattern: MollyEnvironments.environmentBranch(props.list.branchPrefix, "<task>") })}
             >
-              <Mono small tone="strong">
-                {props.list.branchPrefix || "—"}
-              </Mono>
+              <Mono tone="strong">{props.list.branchPrefix || "—"}</Mono>
             </Row>
-          </section>
-        </div>
+          </Section>
+        </SettingsPage>
       </Match>
 
       <Match when={editing()}>
@@ -324,9 +336,9 @@ function BackButton(props: { onClick: () => void }) {
   const t = useLanguage().t
 
   return (
-    <button type="button" class="qs-link qe-link qe-back" data-quiet="back" onClick={props.onClick}>
+    <LinkButton quiet="back" onClick={props.onClick}>
       ‹ {t("quiet.environments.back")}
-    </button>
+    </LinkButton>
   )
 }
 
@@ -346,28 +358,28 @@ function FolderField(props: {
     <Show
       when={props.canPick}
       fallback={
-        <input
-          class="qs-input qe-path"
-          type="text"
-          data-quiet={props.quiet}
-          aria-label={props.label}
+        <TextField
+          quiet={props.quiet}
+          label={props.label}
+          mono
+          width="lg"
           placeholder="/Users/me/dev/project"
           value={props.path}
           disabled={props.disabled}
-          onInput={(event) => props.onType(event.currentTarget.value)}
+          onInput={props.onType}
         />
       }
     >
-      <div class="qe-pick">
-        <Show when={props.path} fallback={<span class="qs-muted">{t("quiet.environments.folder.none")}</span>}>
-          <Mono small tone="strong">
+      <Inline gap={2} wrap>
+        <Show when={props.path} fallback={<Text size="small" tone="muted">{t("quiet.environments.folder.none")}</Text>}>
+          <Mono tone="strong" class="qe-wrap">
             {props.path}
           </Mono>
         </Show>
-        <button type="button" class="qe-btn" data-quiet={props.quiet} aria-label={props.label} disabled={props.disabled} onClick={props.onPick}>
+        <Button quiet={props.quiet} aria-label={props.label} disabled={props.disabled} onClick={props.onPick}>
           {props.path ? t("quiet.environments.folder.change") : t("quiet.environments.folder.choose")}
-        </button>
-      </div>
+        </Button>
+      </Inline>
     </Show>
   )
 }
@@ -376,17 +388,15 @@ function BranchInput(props: { value: string; label: string; quiet: string; disab
   const t = useLanguage().t
 
   return (
-    <input
-      class="qs-input"
-      type="text"
-      spellcheck={false}
+    <TextField
+      quiet={props.quiet}
+      label={props.label}
+      width="md"
       autocapitalize="off"
-      data-quiet={props.quiet}
-      aria-label={props.label}
       placeholder={t("quiet.environments.branch.placeholder")}
       value={props.value}
       disabled={props.disabled}
-      onInput={(event) => props.onInput(event.currentTarget.value)}
+      onInput={props.onInput}
     />
   )
 }
@@ -458,30 +468,30 @@ function Editor(props: {
   const title = () => (local() ? t("quiet.environments.editor.local") : form().id ? t("quiet.environments.editor.edit") : t("quiet.environments.editor.new"))
 
   return (
-    <div class="qs-page" data-page="environments" data-view="editor" data-quiet="editor" tabindex="-1" ref={focus.ref} onKeyDown={focus.onKeyDown}>
-      <div class="qs-intro" data-quiet="intro">
-        <BackButton onClick={props.onBack} />
-        <h1>{title()}</h1>
-        <Show when={local()}>
-          <div>{t("quiet.environments.editor.localHint")}</div>
-        </Show>
-      </div>
-
-      <section class="qs-section" data-quiet="fieldsSection">
+    <SettingsPage
+      page="environments"
+      data-view="editor"
+      quiet="editor"
+      tabindex="-1"
+      ref={focus.ref}
+      onKeyDown={focus.onKeyDown}
+      title={title()}
+      description={local() ? t("quiet.environments.editor.localHint") : undefined}
+      actions={<BackButton onClick={props.onBack} />}
+    >
+      <Section quiet="fieldsSection">
         <Show when={!local()}>
-          <Row title={t("quiet.environments.name.title")} hint={t("quiet.environments.name.hint")}>
-            <input
-              class="qs-input"
-              type="text"
-              data-quiet="nameInput"
-              aria-label={t("quiet.environments.name.title")}
+          <Row title={t("quiet.environments.name.title")} description={t("quiet.environments.name.hint")}>
+            <TextField
+              quiet="nameInput"
+              label={t("quiet.environments.name.title")}
               placeholder={t("quiet.environments.name.placeholder")}
               value={form().name}
               disabled={props.busy}
-              onInput={(event) => update({ ...form(), name: event.currentTarget.value })}
+              onInput={(name) => update({ ...form(), name })}
             />
           </Row>
-          <Row title={t("quiet.environments.folder.title")} hint={t("quiet.environments.folder.hint")}>
+          <Row title={t("quiet.environments.folder.title")} description={t("quiet.environments.folder.hint")}>
             <FolderField
               path={form().main.path}
               canPick={props.canPick}
@@ -493,8 +503,8 @@ function Editor(props: {
             />
           </Row>
         </Show>
-        <Row title={t("quiet.environments.worktree.title")} hint={t("quiet.environments.worktree.hint")}>
-          <Switch
+        <Row title={t("quiet.environments.worktree.title")} description={t("quiet.environments.worktree.hint")}>
+          <Toggle
             label={t("quiet.environments.worktree.label", { folder: local() ? t("quiet.environments.summary.projectFolder") : base(form().main.path) })}
             checked={form().main.worktree}
             disabled={props.busy}
@@ -503,7 +513,7 @@ function Editor(props: {
           />
         </Row>
         <Show when={form().main.worktree}>
-          <Row title={t("quiet.environments.branch.title")} hint={t("quiet.environments.branch.hint")}>
+          <Row title={t("quiet.environments.branch.title")} description={t("quiet.environments.branch.hint")}>
             <BranchInput
               value={form().main.branch}
               label={t("quiet.environments.branch.label", { folder: local() ? t("quiet.environments.summary.projectFolder") : base(form().main.path) })}
@@ -513,73 +523,73 @@ function Editor(props: {
             />
           </Row>
         </Show>
-      </section>
+      </Section>
 
       <Show when={!local()}>
-        <section class="qs-section" data-quiet="extraSection">
-          <SectionHead title={t("quiet.environments.extra.title")} hint={t("quiet.environments.extra.hint")} />
+        <Section quiet="extraSection" title={t("quiet.environments.extra.title")} description={t("quiet.environments.extra.hint")}>
           <Index each={form().extra}>
             {(item, index) => (
-              <div class="qe-folder" data-quiet="extraFolder" data-index={index}>
-                <div class="qe-folder-head">
-                  <FolderField
-                    path={item().path}
-                    canPick={props.canPick}
-                    disabled={props.busy}
-                    label={props.canPick ? t("quiet.environments.folder.pick") : t("quiet.environments.folder.path")}
-                    quiet="extraPath"
-                    onPick={() => void pickExtra(index)}
-                    onType={(path) => patchExtra(index, { path })}
-                  />
-                  <button
-                    type="button"
-                    class="qs-link qe-link"
-                    data-quiet="removeFolder"
-                    aria-label={t("quiet.environments.extra.remove.label", { folder: item().path || String(index + 1) })}
-                    disabled={props.busy}
-                    onClick={() => update({ ...form(), extra: form().extra.filter((_, at) => at !== index) })}
-                  >
-                    {t("quiet.environments.extra.remove")}
-                  </button>
-                </div>
-                <Row title={t("quiet.environments.worktree.title")} hint={t("quiet.environments.worktree.hint")}>
-                  <Switch
-                    label={t("quiet.environments.worktree.label", { folder: base(item().path) || String(index + 1) })}
-                    checked={item().worktree}
-                    disabled={props.busy}
-                    onChange={(worktree) => patchExtra(index, { worktree })}
-                    quiet="extraWorktree"
-                  />
-                </Row>
-                <Show when={item().worktree}>
-                  <Row title={t("quiet.environments.branch.title")} hint={t("quiet.environments.branch.hint")}>
-                    <BranchInput
-                      value={item().branch}
-                      label={t("quiet.environments.branch.label", { folder: base(item().path) || String(index + 1) })}
-                      quiet="extraBranch"
+              <Stack quiet="extraFolder" data-index={index}>
+                <Card>
+                  <Inline gap={3} wrap justify="between">
+                    <FolderField
+                      path={item().path}
+                      canPick={props.canPick}
                       disabled={props.busy}
-                      onInput={(branch) => patchExtra(index, { branch })}
+                      label={props.canPick ? t("quiet.environments.folder.pick") : t("quiet.environments.folder.path")}
+                      quiet="extraPath"
+                      onPick={() => void pickExtra(index)}
+                      onType={(path) => patchExtra(index, { path })}
                     />
-                  </Row>
-                </Show>
-              </div>
+                    <Button
+                      variant="ghost"
+                      quiet="removeFolder"
+                      aria-label={t("quiet.environments.extra.remove.label", { folder: item().path || String(index + 1) })}
+                      disabled={props.busy}
+                      onClick={() => update({ ...form(), extra: form().extra.filter((_, at) => at !== index) })}
+                    >
+                      {t("quiet.environments.extra.remove")}
+                    </Button>
+                  </Inline>
+                  <RowGroup divided>
+                    <Row title={t("quiet.environments.worktree.title")} description={t("quiet.environments.worktree.hint")}>
+                      <Toggle
+                        label={t("quiet.environments.worktree.label", { folder: base(item().path) || String(index + 1) })}
+                        checked={item().worktree}
+                        disabled={props.busy}
+                        onChange={(worktree) => patchExtra(index, { worktree })}
+                        quiet="extraWorktree"
+                      />
+                    </Row>
+                    <Show when={item().worktree}>
+                      <Row title={t("quiet.environments.branch.title")} description={t("quiet.environments.branch.hint")}>
+                        <BranchInput
+                          value={item().branch}
+                          label={t("quiet.environments.branch.label", { folder: base(item().path) || String(index + 1) })}
+                          quiet="extraBranch"
+                          disabled={props.busy}
+                          onInput={(branch) => patchExtra(index, { branch })}
+                        />
+                      </Row>
+                    </Show>
+                  </RowGroup>
+                </Card>
+              </Stack>
             )}
           </Index>
           <Show when={form().extra.length === 0}>
-            <div class="qs-empty" data-quiet="extraEmpty">
-              {t("quiet.environments.extra.none")}
-            </div>
+            <EmptyState quiet="extraEmpty">{t("quiet.environments.extra.none")}</EmptyState>
           </Show>
-          <div>
-            <button type="button" class="qe-btn" data-quiet="addFolder" disabled={props.busy} onClick={() => void addFolder()}>
+          <Inline>
+            <Button quiet="addFolder" disabled={props.busy} onClick={() => void addFolder()}>
               {t("quiet.environments.extra.add")}
-            </button>
-          </div>
-        </section>
+            </Button>
+          </Inline>
+        </Section>
       </Show>
 
-      <section class="qs-section" data-quiet="modelSection">
-        <Row title={t("quiet.environments.model.title")} hint={t("quiet.environments.model.hint")}>
+      <Section quiet="modelSection">
+        <Row title={t("quiet.environments.model.title")} description={t("quiet.environments.model.hint")}>
           <ModelPicker
             label={t("quiet.environments.model.title")}
             button={form().model ?? t("quiet.environments.model.default")}
@@ -592,13 +602,17 @@ function Editor(props: {
             quiet="modelPicker"
           />
         </Row>
-        <Row title={t("quiet.environments.effort.title")} hint={t("quiet.environments.effort.hint")}>
+        <Row title={t("quiet.environments.effort.title")} description={t("quiet.environments.effort.hint")}>
           <Show
             when={form().model && efforts().length > 1}
-            fallback={<span class="qs-muted" data-quiet="effortNone">{t("quiet.environments.effort.none")}</span>}
+            fallback={
+              <Text size="small" tone="muted" quiet="effortNone">
+                {t("quiet.environments.effort.none")}
+              </Text>
+            }
           >
             <span data-quiet="effortPicker">
-              <Dropdown
+              <Select
                 label={t("quiet.environments.effort.title")}
                 items={efforts().map((value) => ({ value, label: value || t("quiet.environments.effort.default") }))}
                 value={form().variant ?? ""}
@@ -607,25 +621,19 @@ function Editor(props: {
             </span>
           </Show>
         </Row>
-      </section>
+      </Section>
 
-      <Show when={message()}>
-        {(text) => (
-          <div class="qe-message" data-quiet="editorError" role="alert">
-            {text()}
-          </div>
-        )}
-      </Show>
+      <Show when={message()}>{(text) => <Notice tone="danger" quiet="editorError">{text()}</Notice>}</Show>
 
-      <div class="qs-bench-buttons" data-quiet="editorButtons">
-        <button type="button" data-kind="primary" data-quiet="save" disabled={props.busy} onClick={() => void submit()}>
+      <Inline gap={2} quiet="editorButtons">
+        <Button variant="primary" quiet="save" disabled={props.busy} onClick={() => void submit()}>
           {t("quiet.environments.save")}
-        </button>
-        <button type="button" data-quiet="cancel" disabled={props.busy} onClick={props.onBack}>
+        </Button>
+        <Button quiet="cancel" disabled={props.busy} onClick={props.onBack}>
           {t("quiet.environments.cancel")}
-        </button>
-      </div>
-    </div>
+        </Button>
+      </Inline>
+    </SettingsPage>
   )
 }
 
@@ -691,135 +699,136 @@ function ImportPanel(props: { actions: EnvironmentsActions; onBack: () => void }
   const focus = takeFocus(props.onBack)
 
   return (
-    <div class="qs-page" data-page="environments" data-view="import" data-quiet="importPanel" tabindex="-1" ref={focus.ref} onKeyDown={focus.onKeyDown}>
-      <div class="qs-intro" data-quiet="intro">
-        <BackButton onClick={props.onBack} />
-        <h1>{t("quiet.environments.import.title")}</h1>
-        <div>{t("quiet.environments.import.hint")}</div>
-        <div data-quiet="importWritable">{t("quiet.environments.import.writable")}</div>
-      </div>
-
+    <SettingsPage
+      page="environments"
+      data-view="import"
+      quiet="importPanel"
+      tabindex="-1"
+      ref={focus.ref}
+      onKeyDown={focus.onKeyDown}
+      title={t("quiet.environments.import.title")}
+      description={
+        <Stack gap={1}>
+          <span>{t("quiet.environments.import.hint")}</span>
+          <span data-quiet="importWritable">{t("quiet.environments.import.writable")}</span>
+        </Stack>
+      }
+      actions={<BackButton onClick={props.onBack} />}
+    >
       <SwitchBlock>
         <Match when={phase().type === "loading"}>
-          <div class="qs-empty" role="status">
-            {t("quiet.environments.import.loading")}
-          </div>
+          <EmptyState tone="loading">{t("quiet.environments.import.loading")}</EmptyState>
         </Match>
 
         <Match when={failed()}>
           {(reason) => (
-            <div class="qe-message" data-quiet="importError" role="alert">
+            <Notice tone="danger" quiet="importError">
               {t("quiet.environments.import.failed", { reason: reason() })}
-            </div>
+            </Notice>
           )}
         </Match>
 
         <Match when={ready()}>
           {(found) => (
-            <section class="qs-section" data-quiet="presetsSection">
+            <Section gap={3} quiet="presetsSection">
               <Show when={found().presets.length === 0}>
-                <div class="qs-empty" data-quiet="presetsEmpty">
-                  {t("quiet.environments.import.none")}
-                </div>
+                <EmptyState quiet="presetsEmpty">{t("quiet.environments.import.none")}</EmptyState>
               </Show>
-              <ul class="qe-list" data-quiet="presetsList">
+              <List divided quiet="presetsList">
                 <For each={found().presets}>
                   {(preset) => (
-                    <li class="qe-item" data-quiet="presetRow" data-key={preset.key} data-disabled={importable(preset) ? undefined : ""}>
-                      <label class="qe-check">
-                        <input
-                          type="checkbox"
-                          data-quiet="presetCheckbox"
-                          aria-label={t("quiet.environments.import.pick", { name: preset.name })}
+                    <ListItem
+                      quiet="presetRow"
+                      data-key={preset.key}
+                      title={
+                        <Checkbox
+                          quiet="presetCheckbox"
+                          label={preset.name}
                           checked={selection().has(preset.key)}
                           disabled={!importable(preset) || working()}
                           onChange={() => setSelection(toggled(selection(), preset))}
                         />
-                        <span class="qe-item-text">
-                          <span class="qe-name">{preset.name}</span>
-                          <Mono small tone="muted">
-                            {presetSummary(preset, summaryLabels(t))}
-                          </Mono>
-                          <span class="qe-folders" data-quiet="presetFolders">
-                            <span class="qs-muted">{t("quiet.environments.import.folders")}</span>
-                            <For each={[preset.cwd, ...preset.additionalFolders]}>
-                              {(folder) => (
-                                <Mono small tone="muted">
-                                  {folder}
-                                </Mono>
-                              )}
-                            </For>
-                          </span>
-                          <Show when={preset.problem}>
-                            {(problem) => (
-                              <span class="qs-warn" data-quiet="presetProblem">
-                                {problem()}
-                              </span>
+                      }
+                    >
+                      <Stack gap={1} class="qe-detail">
+                        <Mono tone="muted" class="qe-wrap">
+                          {presetSummary(preset, summaryLabels(t))}
+                        </Mono>
+                        <Stack gap={1} quiet="presetFolders">
+                          <Text size="small" tone="muted">
+                            {t("quiet.environments.import.folders")}
+                          </Text>
+                          <For each={[preset.cwd, ...preset.additionalFolders]}>
+                            {(folder) => (
+                              <Mono tone="muted" class="qe-wrap">
+                                {folder}
+                              </Mono>
                             )}
-                          </Show>
-                        </span>
-                      </label>
-                    </li>
+                          </For>
+                        </Stack>
+                        <Show when={preset.problem}>
+                          {(problem) => (
+                            <Text size="small" tone="warn" quiet="presetProblem">
+                              {problem()}
+                            </Text>
+                          )}
+                        </Show>
+                      </Stack>
+                    </ListItem>
                   )}
                 </For>
-              </ul>
+              </List>
               <Show when={found().skipped.length > 0}>
-                <div class="qe-skipped" data-quiet="presetsSkipped">
-                  <span class="qe-skipped-title">{t("quiet.environments.import.skipped", { count: found().skipped.length })}</span>
+                <Stack gap={1} quiet="presetsSkipped">
+                  <Text size="small">{t("quiet.environments.import.skipped", { count: found().skipped.length })}</Text>
                   <For each={found().skipped}>
                     {(item) => (
-                      <span class="qs-muted">
+                      <Text size="small" tone="muted">
                         {item.name}: {item.reason}
-                      </span>
+                      </Text>
                     )}
                   </For>
-                </div>
+                </Stack>
               </Show>
-              <div class="qs-bench-buttons" data-quiet="importButtons">
-                <button
-                  type="button"
-                  data-kind="primary"
-                  data-quiet="importGo"
-                  disabled={working() || keys().length === 0}
-                  onClick={() => void run()}
-                >
+              <Inline gap={2} quiet="importButtons">
+                <Button variant="primary" quiet="importGo" disabled={working() || keys().length === 0} onClick={() => void run()}>
                   {t("quiet.environments.import.go", { count: keys().length })}
-                </button>
-                <button type="button" data-quiet="cancel" disabled={working()} onClick={props.onBack}>
+                </Button>
+                <Button quiet="cancel" disabled={working()} onClick={props.onBack}>
                   {t("quiet.environments.cancel")}
-                </button>
-              </div>
-            </section>
+                </Button>
+              </Inline>
+            </Section>
           )}
         </Match>
 
         <Match when={done()}>
           {(result) => (
-            <section class="qs-section" data-quiet="importResult">
-              <div class="qe-result" role="status">
+            <Section gap={3} quiet="importResult">
+              <Text tone="strong" role="status">
                 {t("quiet.environments.import.done", { count: result().imported })}
-              </div>
+              </Text>
               <Show when={result().skipped.length > 0}>
-                <div class="qe-skipped" data-quiet="importNotImported">
-                  <span class="qe-skipped-title">{t("quiet.environments.import.notImported", { count: result().skipped.length })}</span>
+                <Stack gap={1} quiet="importNotImported">
+                  <Text size="small">{t("quiet.environments.import.notImported", { count: result().skipped.length })}</Text>
                   <For each={result().skipped}>
                     {(item) => (
-                      <span class="qs-muted">
+                      <Text size="small" tone="muted">
                         {item.name}: {item.reason}
-                      </span>
+                      </Text>
                     )}
                   </For>
-                </div>
+                </Stack>
               </Show>
-              <div class="qs-bench-buttons">
-                <button type="button" data-kind="primary" data-quiet="importDone" onClick={props.onBack}>
+              <Inline gap={2}>
+                <Button variant="primary" quiet="importDone" onClick={props.onBack}>
                   {t("quiet.environments.import.close")}
-                </button>
-              </div>
-            </section>
+                </Button>
+              </Inline>
+            </Section>
           )}
         </Match>
       </SwitchBlock>
-    </div>
+    </SettingsPage>
   )
 }
