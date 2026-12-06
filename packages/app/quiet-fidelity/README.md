@@ -20,6 +20,8 @@ Measures the app against the Quiet mockups ("Molly: UI directions" canvas, scree
 - `behavior.mjs`: behavior of the components in a real browser (summaries toggle, approval answers, inspector, the
   Safety page's controls on a stateful fake, the Memory screen on a learner that lives in the page:
   `quiet-memory--live`).
+- `layout-grid.mjs`: the grid of the transcript, the sidebar and the popovers on the Lab stories, both themes (one left edge, one
+  flow gap between a reply's blocks, one row height, one inner edge in a popover). Settings has its own, `real-settings-grid.mjs`.
 - `real.mjs`: the real route tree in the running desktop app (Electron over CDP): the Quiet shell replaces upstream's
   chrome, the sizes that do not depend on content match, a stale stored theme starts on Quiet, and Settings under Quiet
   (navigation, Safety and Bench on the server's data, Escape). `SEEDED=1` when the app runs on a seeded `MOLLY_HOME`.

@@ -120,13 +120,14 @@ In `packages/core` always use `bun run test` (it runs `script/test.ts`), never a
 
 ## UI
 
-Quiet ("Тишина") screens are built from the kit, `packages/app/src/quiet/kit/`, and from nothing else.
+Every Quiet ("Тишина") screen is built from the kit, `packages/app/src/quiet/kit/`, and from nothing else: Settings, onboarding, the session transcript, the sidebar, the board, automations, the git chip, the place popover, notices, and the screens Quiet draws outside `quiet/` (the ambient plugin, the startup splash, the server connect screen).
 
-- No raw `px` in `margin`, `padding`, `gap`, `font-size` or `border-radius`, no inline spacing styles, and no hand-made buttons, switches, inputs, selects, menus, notices or page columns on a screen. Use the kit's components and its tokens (`--qk-s-*`, `--qk-text-*`, `--qk-radius-*`).
-- If the kit lacks a component or a variant, add it to the kit together with its Lab story (`src/quiet/kit.lab.tsx`), then use it. Never solve it on the screen.
-- The same thing looks the same on every screen: one `Button`, one `Toggle`, one `Notice`, one `EmptyState`, one page frame (`SettingsPage`, `Section`, `Row`). Molly the cat is the kit's `Mascot` and nothing else draws her.
-- `packages/app/src/quiet/kit/discipline.test.ts` enforces this for all of `packages/app/src/quiet/`. Files that are not on the kit yet are listed in its `NOT_YET_MIGRATED` allowlist ("remove when migrated"); new code never goes there. A real exception is a `kit-allow: <reason>` comment on the line, and it shows up in review.
-- `packages/app/e2e/regression/quiet-settings-grid.spec.ts` measures the Settings grid (left edge, column, section rhythm, right edge of controls) in both themes; `quiet-fidelity/real-settings-grid.mjs` does the same on the real app.
+- No raw `px` in `margin`, `padding`, `gap`, `font-size`, `border-radius`, `width` or `height`, no inline spacing styles, and no hand-made buttons, switches, inputs, selects, menus, popovers, notices or page columns on a screen. Use the kit's components and its tokens (`--qk-s-*`, `--qk-text-*`, `--qk-radius-*`, `--qk-control-*`).
+- If the kit lacks a component or a variant, add it to the kit together with its Lab story (`src/quiet/kit*.lab.tsx`), then use it. Never solve it on the screen.
+- The same thing looks the same on every screen: one `Button`, one `Toggle`, one `Notice`, one `EmptyState`, one `Popover`, one page frame (`SettingsPage`, `Section`, `Row`). Molly the cat is the kit's `Mascot` and nothing else draws her.
+- `packages/app/src/quiet/kit/discipline.test.ts` enforces this through `kit/guard.ts` (PostCSS for CSS, a whole-file scan for TSX) for `packages/app/src/quiet/` and the `OUTSIDE` list. Its `NOT_YET_MIGRATED` allowlist is empty; new code never goes there. A real exception is a `kit-allow: <reason>` comment on the line, and it shows up in review. `fixture/` and `*.lab.tsx` are Lab scaffolding and are not checked.
+- Markdown in a reply uses the kit's heading steps (`--qk-text-heading-1` 19, `-2` 17, `--qk-text-heading` 15): h1, h2 and h3 stay apart and larger than the body text.
+- `packages/app/e2e/regression/quiet-settings-grid.spec.ts` measures the Settings grid (left edge, column, section rhythm, right edge of controls) in both themes; `quiet-fidelity/real-settings-grid.mjs` does the same on the real app, and `quiet-fidelity/layout-grid.mjs` measures the transcript (left edge, flow gap), the sidebar rows and the popovers on the Lab stories.
 
 ## Russian locale
 
