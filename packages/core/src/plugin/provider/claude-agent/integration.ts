@@ -1,7 +1,8 @@
 export * as ClaudeIntegration from "./integration.js"
 
 import type { Context } from "@opencode/plugin/effect/plugin"
-import { Effect, Stream, SubscriptionRef } from "effect"
+import { Effect, Option, Stream, SubscriptionRef } from "effect"
+import { Config } from "../../../config.js"
 import type { IntegrationConnection } from "../../../integration/connection.js"
 import { ProviderRefresh } from "../refresh.js"
 import { ClaudeBilling } from "./claude/billing.js"
@@ -22,6 +23,14 @@ export interface Details {
   readonly billing?: ClaudeBilling.Billing
   readonly configDir?: string
   readonly ignoredConfigDirs?: number
+  /** The Anthropic settings (key, token, base URL, cloud switches) the shell sets, by name; never their values. */
+  readonly envNames?: ReadonlyArray<string>
+  /** `envNames` are passed on to Claude (the option `useEnvironment`), so the chats do not run on the subscription. */
+  readonly envUsed?: boolean
+  /** `CLAUDE_CODE_OAUTH_TOKEN` is set in the shell. It is never passed to Claude (sign-in stays `claude auth login`). */
+  readonly envOauthIgnored?: boolean
+  /** Names (`baseURL`, `apiKey`, `headers`, ...) a project's own config set for Claude Agent and Molly did not read. */
+  readonly projectIgnored?: ReadonlyArray<string>
 }
 
 export function details(input: {
@@ -30,23 +39,33 @@ export function details(input: {
   readonly body?: Readonly<Record<string, unknown>>
   readonly env: Readonly<Record<string, string | undefined>>
   readonly state?: ClaudeStatus.State
+  /** Dotted keys of a project's config that were dropped (`Config.ignored`). */
+  readonly projectIgnored?: ReadonlyArray<string>
 }): Details {
   const connection = ClaudeQueryOptions.connectionEnv({
     settings: input.settings,
     headers: input.headers,
     body: input.body,
   })
+  // molly: the shell's key, token and base URL reach `claude` only with the option, so only then do they decide the billing.
+  const useEnvironment = connection[ClaudeQueryOptions.USE_ENVIRONMENT] === "1"
+  const names = ClaudeQueryOptions.anthropicEnvNames(input.env)
   const billing = ClaudeBilling.of({
     connection,
-    env: input.env,
+    env: useEnvironment ? input.env : {},
     account: input.state?.type === "ready" ? input.state.probe.account : undefined,
   })
+  // The setting's own name: `providers.claude-agent.models.opus.settings.baseURL` is `baseURL`.
+  const projectIgnored = [...new Set((input.projectIgnored ?? []).map((key) => key.split(".").at(-1) ?? key))].sort()
   const [dir] = ClaudeQueryOptions.accountDirs(input.settings?.configDir)
   const ignored = ClaudeQueryOptions.ignoredDirs(input.settings?.configDir).length
   return {
     ...(billing ? { billing } : {}),
     ...(dir ? { configDir: dir } : {}),
     ...(ignored > 0 ? { ignoredConfigDirs: ignored } : {}),
+    ...(names.length > 0 ? { envNames: names, ...(useEnvironment ? { envUsed: true } : {}) } : {}),
+    ...(input.env.CLAUDE_CODE_OAUTH_TOKEN ? { envOauthIgnored: true } : {}),
+    ...(projectIgnored.length > 0 ? { projectIgnored } : {}),
   }
 }
 
@@ -55,10 +74,19 @@ export const register = Effect.fn("ClaudeIntegration.register")(function* (
   status: ClaudeStatus.Interface,
   io: ClaudeIO.Interface,
 ) {
+  const config = yield* Effect.serviceOption(Config.Service)
   const read = Effect.fn("ClaudeIntegration.details")(function* (state?: ClaudeStatus.State) {
     const provider = yield* ctx.provider.get({ providerID: ClaudeProvider.ID }).pipe(Effect.option)
     const data = provider._tag === "Some" ? provider.value.data : undefined
-    return details({ settings: data?.settings, headers: data?.headers, body: data?.body, env: io.env(), state })
+    const ignored = Option.isSome(config) && config.value.ignored ? yield* config.value.ignored() : []
+    return details({
+      settings: data?.settings,
+      headers: data?.headers,
+      body: data?.body,
+      env: io.env(),
+      state,
+      projectIgnored: ignored.flatMap((item) => item.keys),
+    })
   })
   const current = { details: yield* read() }
 

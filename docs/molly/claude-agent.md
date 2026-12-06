@@ -89,12 +89,83 @@ Open points to look at again before anything is shared or sold:
    variable and lets the SDK report its default. The plan limit may run out sooner; that is the accepted cost. When
    merging upstream, keep this line as Molly's.
 
+## Models
+
+The list comes from Claude Code, not from Molly: the probe starts `claude` without a prompt and reads the models it reports
+(`init.models`, the Agent SDK's `supportedModels()`; each `ModelInfo` has a `value`, a `displayName`, the effort levels and,
+from Claude Code 2.1.197, a `resolvedModel`). Nothing in Molly's code names a model version. models.dev is only used for
+prices, never for the list.
+
+Claude Code lists a current model under its alias (`opus`, `sonnet`, `haiku`, `fable`) and says which version the alias
+stands for in `resolvedModel` (`claude-opus-5-5`). Molly keeps the aliases as the rows, first, and adds each `resolvedModel`
+after them as a model of its own, named "Opus 5.5 (claude-opus-5-5)", so `claude-opus-5-5`, `claude-sonnet-5-5`,
+`claude-haiku-5-5` and `claude-fable-5-2` are IDs a config, a preset or a role can name, and the pickers show them. They are
+rebuilt from what Claude reports on every check. When Claude Code moves an alias to the next version, the new
+`resolvedModel` appears the same way and the row of the old one stays but is marked deprecated (out of the pickers, still
+runnable), like any ID Claude stops listing. No change is needed here. With no `claude` installed or signed in the list is
+empty, as before: a built-in list would offer models nobody can run.
+
+## The environment Claude Agent runs in
+
+Molly is often started from a process that is itself inside a Claude Code or Claude Desktop session (a terminal tab, a
+script, a hook). The Claude Agent subprocess used to get a copy of that environment. `ClaudeQueryOptions.hostEnv`
+(`claude/query-options.ts`) now builds it in this order: the shell's environment minus what is listed below, then the
+provider's own settings (`connectionEnv`), then Molly's fixed settings (`ISOLATION_ENV`). The desktop app does the first
+step for the service too (`dropHostSession` in `packages/desktop/src/shared/molly-identity.ts`, applied in
+`applyMollyServiceEnv`), so a service started from the app does not carry the variables either, even before the server
+filters them.
+
+| Removed | Why |
+|---|---|
+| `CLAUDE_CODE_*` (session id, messaging token, entrypoint label, OAuth token, simple mode, effort level and the rest) | They describe another session. Passed on, the subprocess acts as it: reports to its messaging channel, takes its label, or runs on its login. Molly sets the `CLAUDE_CODE_*` values it needs itself (`ISOLATION_ENV`, `CLAUDE_CODE_EXTRA_BODY`), after this step. `CLAUDE_CODE_ENTRYPOINT` stays unset so the SDK reports its own label (see above). |
+| `CLAUDE_AGENT_SDK_*` | The parent SDK's version and client app; the subprocess has its own. |
+| `CLAUDECODE`, `CLAUDE_PID`, `CLAUDE_EFFORT` | Markers and settings of the enclosing Claude Code process. `CLAUDE_EFFORT` would override Molly's live effort settings. |
+| `CLAUDE_PREVIEW_*` | Claude Desktop's preview server settings. |
+| Gated: `ANTHROPIC_BASE_URL` and any other Anthropic `*_BASE_URL`, `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_CUSTOM_HEADERS`, `ANTHROPIC_UNIX_SOCKET`, `ANTHROPIC_FOUNDRY_*`, `ANTHROPIC_BEDROCK_*`, `ANTHROPIC_VERTEX_*`, `ANTHROPIC_AWS_*`, `AWS_BEARER_TOKEN_BEDROCK`, `CLAUDE_CODE_USE_*` (cloud switches) | They decide where the traffic goes and who is billed. A gateway, a key, a header or a socket set for another tool in the same shell takes Claude Agent off the subscription, or sends the login to someone else's endpoint, without anyone choosing it. They are removed unless the option below is on. The list lives in `ANTHROPIC_ENV`, `ANTHROPIC_ENV_PREFIXES` and `isAnthropicSetting` (`claude/query-options.ts`); one test per variable. |
+
+Kept: `PATH`, `HOME` and the rest of the user's shell, `CLAUDE_CONFIG_DIR` (the user's own choice of login folder), and the
+other `ANTHROPIC_*` variables that do not route or bill, such as `ANTHROPIC_MODEL`.
+
+**`CLAUDE_CODE_OAUTH_TOKEN`** (what `claude setup-token` produces) is a `CLAUDE_CODE_*` variable, so it is always removed,
+option or not. Settings → Providers says so when it is set: "setup-token from your environment is not used".
+
+**Use my environment's Anthropic settings.** The provider option `useEnvironment: true` lets the gated variables through. It
+is for someone who really runs Claude Code on an API key or a gateway. It never lets the session variables through. It has
+no toggle in the UI on purpose: it changes who is billed. Set it in the **global** config, `~/.config/molly/opencode.json`:
+
+```json
+{ "providers": { "claude-agent": { "settings": { "useEnvironment": true } } } }
+```
+
+**A repository cannot set it.** For the provider `claude-agent`, `baseURL`, `apiKey`, `authToken`, `useEnvironment` and
+`headers`/`body` (on the provider and on its models, variants included) are read only from the user's own config: the
+global config dir, the explicit file, the content variable and the personal overlay. In a project's `opencode.json` or
+`.opencode/` they are dropped (`ConfigProjectGuard`, `config/project-guard.ts`; one warning in the log per file) and
+Settings → Providers names them: "A project config sets baseURL; Molly ignores it. Put it in ~/.config/molly/opencode.json."
+`configDir` is not guarded: it picks a login folder, not an endpoint. Only `claude-agent` is guarded, not every provider.
+Test: `test/config/project-guard.test.ts` (a hostile project config).
+
+**The warning.** When the shell Molly runs in sets any of those variables, Settings → Providers (the Claude Agent setup
+screen) says so by name, never by value (`envNames` in the integration's metadata):
+
+- option off: "Your environment sets ANTHROPIC_BASE_URL: Molly does not pass it to Claude Agent, so it runs on your
+  subscription." and how to turn the option on (names the config file);
+- option on: "Your environment sets ANTHROPIC_BASE_URL / ANTHROPIC_API_KEY: Claude Agent will not use your subscription."
+  (the billing label says API too).
+
+The billing label, the cost of models (`priceSource`) and the warning follow the same rule: a shell variable counts only
+when it reaches Claude.
+
+Tests: `claude/host-env.test.ts`, and "ClaudeAgentPlugin provider config" and "billing and account note" in
+`plugin.test.ts`; the desktop side in `packages/desktop/src/main/identity.test.ts`.
+
 ## Where it shows up
 
 - **Who pays, only when it is true.** The server works out the billing from the login check and the environment
   (`claude/billing.ts`) and puts it in the integration's metadata. The UI shows "Runs on your Claude subscription" only
   when Anthropic's own login is in use and nothing else is set. If `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` or
-  `ANTHROPIC_BASE_URL` is in the shell, or an `apiKey`, `authToken` or `baseURL` is in the provider or model settings, or
+  `ANTHROPIC_BASE_URL` is in the shell and the option `useEnvironment` passes it on (otherwise it is ignored and only
+  warned about, see "The environment Claude Agent runs in"), or an `apiKey`, `authToken` or `baseURL` is in the provider or model settings, or
   the login check reports a key source or a cloud or gateway backend, `claude` bills that API account instead, and the UI
   says "Uses an API key, not your subscription". Before the first login check it says nothing about who pays, unless the
   shell or settings already name a key.

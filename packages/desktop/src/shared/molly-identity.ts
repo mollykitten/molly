@@ -65,6 +65,31 @@ export function mollyServiceEnv() {
   } as const
 }
 
+// Variables of the Claude Code or Claude Desktop session Molly may have been started from. The service would hand them on
+// to the Claude Agent subprocess (its session id, messaging token, entrypoint label, SDK parent), which then acts as that
+// session. `CLAUDE_CODE_USE_*` (the cloud switches) are not here: they and the `ANTHROPIC_*` settings are the user's own
+// routing, which the server keeps out of Claude Agent unless the user turns on `useEnvironment`, and warns about. The same
+// rule as `hostEnv` in packages/core/src/plugin/provider/claude-agent/claude/query-options.ts; docs/molly/claude-agent.md.
+const HOST_SESSION_PREFIXES = ["CLAUDE_CODE_", "CLAUDE_AGENT_SDK_", "CLAUDE_PREVIEW_"]
+
+const HOST_SESSION_NAMES = ["CLAUDECODE", "CLAUDE_PID", "CLAUDE_EFFORT"]
+
+/** Whether `name` belongs to another Claude Code or Claude Desktop session. */
+export function isHostSessionVariable(name: string) {
+  if (HOST_SESSION_NAMES.includes(name)) return true
+
+  return !name.startsWith("CLAUDE_CODE_USE_") && HOST_SESSION_PREFIXES.some((prefix) => name.startsWith(prefix))
+}
+
+/** Removes the host session's variables from `env` (the process environment the service will inherit); returns the names removed. */
+export function dropHostSession(env: Record<string, string | undefined>) {
+  const dropped = Object.keys(env).filter(isHostSessionVariable)
+
+  for (const name of dropped) delete env[name]
+
+  return dropped
+}
+
 /** The server's config directory, by the same rule as `roots()` in `packages/util/src/global-roots.ts`. */
 export function mollyConfigDir(
   env: Record<string, string | undefined>,

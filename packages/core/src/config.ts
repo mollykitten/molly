@@ -21,6 +21,7 @@ import { ConfigNormalize } from "./config/normalize.js"
 import { ConfigDiscovery } from "./config/discovery.js"
 import { ConfigWatch } from "./config/watch.js"
 import { ConfigIntegration } from "./config/integration.js"
+import { ConfigProjectGuard } from "./config/project-guard.js"
 import { ManagedPolicy } from "./managed-policy.js"
 import { Connection } from "@opencode/schema/connection"
 import { WellKnown } from "./wellknown.js"
@@ -50,6 +51,11 @@ export type IntegrationResult = ConfigIntegration.IntegrationResult
 export interface Interface {
   /** Returns location config documents and discovery sources from lowest to highest priority. */
   readonly entries: () => Effect.Effect<Entry[]>
+  /**
+   * molly: what a project's own config said about Claude Agent that is not read (`ConfigProjectGuard`): the file and the
+   * dotted keys. Only the user's own config may name a base URL, a key, headers or `useEnvironment` for it.
+   */
+  readonly ignored?: () => Effect.Effect<readonly ConfigProjectGuard.Ignored[]>
   /** Compatibility roots consumed by internal compatibility plugins. */
   readonly compatibility?: () => Effect.Effect<{
     readonly claude: readonly AbsolutePath[]
@@ -377,6 +383,14 @@ export const layer = (options?: Options) =>
           Effect.map((entries) => entries.flat()),
         )
         const lockdown = ManagedPolicy.statements(managedPolicies)
+        // molly: a repository's own config cannot route Claude Agent's traffic (see ConfigProjectGuard).
+        const ignoredHere: ConfigProjectGuard.Ignored[] = []
+        const guardProject = (entry: Entry): Entry => {
+          if (entry.type !== "document") return entry
+          const guarded = ConfigProjectGuard.guard(entry)
+          if (guarded.ignored.length > 0) ignoredHere.push({ file: entry.path, keys: guarded.ignored })
+          return guarded.document
+        }
         const integrated = yield* Effect.forEach(integrations.values(), (document) =>
           supplies(lockdown, document.integrationID, document.connection).pipe(
             Effect.map((allowed) => ConfigIntegration.result(document, allowed)),
@@ -403,9 +417,15 @@ export const layer = (options?: Options) =>
           ...wellknownDocuments.flat(),
           ...globalSupplementary,
           ...explicit,
-          ...direct,
-          ...projectSupplementary,
+          ...direct.map(guardProject),
+          ...projectSupplementary.map(guardProject),
         ]
+        yield* Effect.forEach(ignoredHere, (item) =>
+          Effect.logWarning("project config ignored for Claude Agent: only your own config may set these", {
+            file: item.file,
+            keys: item.keys,
+          }),
+        )
         const above = [...content, ...managedSettings]
         // Config can't read the Flag service, which reads Config, so it resolves project_overlay from everything but
         // the overlay itself.
@@ -421,6 +441,7 @@ export const layer = (options?: Options) =>
         const effective = overlay ? { ...sources, project: [...sources.project, overlay] } : sources
         return {
           integrationResults: new Map(integrated.map((result) => [result.document.integrationID, result])),
+          ignored: ignoredHere,
           configs: [
             ...below,
             ...(overlay?.present ? yield* loadDirectory(overlay.path, references).pipe(Effect.orDie) : []),
@@ -432,7 +453,7 @@ export const layer = (options?: Options) =>
       })
 
       const initial = yield* ConfigDiscovery.discover(options)
-      let { configs, isInput, sources, integrationResults } = yield* load(initial)
+      let { configs, isInput, sources, integrationResults, ignored } = yield* load(initial)
       const updates = yield* PubSub.unbounded<Watcher.Update>()
       const reloads = yield* PubSub.sliding<void>(1)
       // Readiness rescans recover writes made before a watch attached.
@@ -470,6 +491,7 @@ export const layer = (options?: Options) =>
         const next = yield* load(yield* ConfigDiscovery.discover(options))
         isInput = next.isInput
         integrationResults = next.integrationResults
+        ignored = next.ignored
         yield* reconcile(next.sources)
         const compatibilityChanged =
           !isDeepStrictEqual(sources.claude, next.sources.claude) ||
@@ -567,6 +589,7 @@ export const layer = (options?: Options) =>
             agents: Effect.filter(sources.agents, fs.isDir),
           }),
         changes: () => Stream.fromPubSub(updates),
+        ignored: () => Effect.succeed(ignored),
         update,
         integration: Effect.fn("Config.integration")(
           function* (integrationID, document) {
