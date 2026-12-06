@@ -187,7 +187,7 @@ function compare(label: string, english: Dictionary, russian: Dictionary, allow:
 
       expect(same.filter((key) => !allow.some((entry) => covers(entry, key)))).toEqual([])
       // An entry that no longer matches anything was translated since: it comes off the list.
-      expect(allow.filter((entry) => !same.some((key) => covers(entry, key))).map((entry) => entry.reason)).toEqual([])
+      expect(allow.flatMap((entry) => (same.some((key) => covers(entry, key)) ? [] : [entry.reason]))).toEqual([])
     })
 
     test("only the product's own name is Molly: OpenCode appears in Russian only where it does in English", () => {
@@ -202,8 +202,14 @@ function compare(label: string, english: Dictionary, russian: Dictionary, allow:
 
     test("a phrase starts with a capital and goes on in lower case (no Title Case)", () => {
       const plain = (value: string) =>
-        NAMES.reduce((text, name) => text.replaceAll(name, ""), value.replace(/{{[^}]+}}/g, "")).replace(/(^|[.!?…:]\s+)\p{Lu}\p{Ll}+/gu, "$1")
-      const bad = Object.keys(russian).filter((key) => /(^|[^\p{L}])\p{Lu}\p{Ll}+ \p{Lu}\p{Ll}+/u.test(plain(russian[key])))
+        NAMES.reduce((text, name) => text.replaceAll(name, ""), value.replace(/{{[^}]+}}/g, "")).replace(
+          /(^|[.!?…:]\s+)\p{Lu}\p{Ll}+/gu,
+          "$1",
+        )
+
+      const bad = Object.keys(russian).filter((key) =>
+        /(^|[^\p{L}])\p{Lu}\p{Ll}+ \p{Lu}\p{Ll}+/u.test(plain(russian[key])),
+      )
 
       expect(bad).toEqual([])
     })
@@ -219,4 +225,5 @@ const UI_STAYS_ENGLISH: readonly Stays[] = [
 ]
 
 compare("app dictionary", en, ru, STAYS_ENGLISH)
+
 compare("ui dictionary", uiEn, uiRu, UI_STAYS_ENGLISH)

@@ -87,7 +87,7 @@ function InterfaceLab() {
   return (
     <QuietInterface
       title="Interface"
-      hint="Fonts, zoom and motion of the app window."
+      hint="Language, fonts, zoom and motion of the app window."
       motion={{
         title: "Reduce motion",
         hint: "Reduce animations or match your system",

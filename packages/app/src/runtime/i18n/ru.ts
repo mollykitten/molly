@@ -1147,7 +1147,7 @@ export const dict = {
   "quiet.board.state.automationFailed": "сбой",
   "quiet.board.state.approval": "нужно одобрение",
   "quiet.board.state.question": "вопрос",
-  "quiet.board.state.judge": "нужны вы",
+  "quiet.board.state.judge": "ждёт вас",
   "quiet.board.state.failed": "сбой",
   "quiet.board.state.review": "на проверке",
   "quiet.board.state.reviewComments.one": "{{count}} комментарий рецензента",

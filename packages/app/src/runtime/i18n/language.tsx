@@ -273,7 +273,7 @@ export const { use: useLanguage, provider: LanguageProvider } = createSimpleCont
 
     const [machine, setMachine] = createSignal(boot.state)
     let timer: ReturnType<typeof setTimeout> | undefined
-    // What the person asked for with `setPreference`, stored together with the language once it has loaded.
+    // Whether the last `setPreference` asked to follow the system. It is stored with the language once that has loaded.
     let intent: boolean | undefined
 
     const dispatch = (event: LanguageEvent<Dictionary>) =>
@@ -312,6 +312,7 @@ export const { use: useLanguage, provider: LanguageProvider } = createSimpleCont
 
         batch(() => {
           if (untrack(() => store.locale) !== effect.locale) setStore("locale", effect.locale)
+
           if (untrack(() => store.system) !== system) setStore("system", system)
         })
 
@@ -465,7 +466,7 @@ export const { use: useLanguage, provider: LanguageProvider } = createSimpleCont
       preference: (): LanguagePreference => (store.system === false ? store.locale : "system"),
       setPreference(next: LanguagePreference) {
         const target = next === "system" ? detectLocale() : normalizeLocale(next)
-        intent = next !== "system"
+        intent = next === "system"
         dispatch({ type: "locale.requested", locale: target, cached: dicts.get(target) })
       },
       setDirection(next: Direction) {
