@@ -101,7 +101,13 @@ const StoredLocaleSchema = Schema.Struct({
       encode: SchemaGetter.transform((locale) => locale),
     }),
   ),
+  // `false` is a language the person chose. Anything else (including a store from before the switch existed) follows
+  // the system language, so `locale` is then only the last one that was shown.
+  system: Schema.optional(Schema.Boolean),
 })
+
+/** What the language setting offers: follow the system, or one language. */
+export type LanguagePreference = "system" | Locale
 
 const INTL = DESKTOP_NATIVE_LOCALE_TAGS
 
@@ -210,6 +216,7 @@ export function normalizeLocale(value: string): Locale {
 
 export const languageSchema = Persistence.struct({
   locale: StoredLocaleSchema.fields.locale,
+  system: Persistence.optional(Schema.Boolean),
 })
 
 function readStoredLocale() {
@@ -224,7 +231,8 @@ function readStoredLocale() {
 
     if (Option.isNone(next)) return
 
-    return next.value.locale
+    // Following the system, the stored language is not the one to start in.
+    return next.value.system === false ? next.value.locale : undefined
   } catch {
     return
   }
@@ -265,6 +273,8 @@ export const { use: useLanguage, provider: LanguageProvider } = createSimpleCont
 
     const [machine, setMachine] = createSignal(boot.state)
     let timer: ReturnType<typeof setTimeout> | undefined
+    // What the person asked for with `setPreference`, stored together with the language once it has loaded.
+    let intent: boolean | undefined
 
     const dispatch = (event: LanguageEvent<Dictionary>) =>
       batch(() => {
@@ -297,7 +307,13 @@ export const { use: useLanguage, provider: LanguageProvider } = createSimpleCont
       }
 
       if (effect.type === "persist") {
-        if (untrack(() => store.locale) !== effect.locale) setStore("locale", effect.locale)
+        const system = intent ?? untrack(() => store.system)
+        intent = undefined
+
+        batch(() => {
+          if (untrack(() => store.locale) !== effect.locale) setStore("locale", effect.locale)
+          if (untrack(() => store.system) !== system) setStore("system", system)
+        })
 
         return
       }
@@ -415,7 +431,8 @@ export const { use: useLanguage, provider: LanguageProvider } = createSimpleCont
     // Storage hydrating after mount, or another window picking a language.
     createEffect(
       on(
-        () => store.locale,
+        // Following the system, a stored language is only history: the system's is the one to show.
+        () => (store.system === false ? store.locale : detectLocale()),
         (next) => dispatch({ type: "locale.synced", locale: next, cached: dicts.get(next) }),
         { defer: true },
       ),
@@ -442,6 +459,13 @@ export const { use: useLanguage, provider: LanguageProvider } = createSimpleCont
       list,
       setLocale(next: Locale) {
         const target = normalizeLocale(next)
+        dispatch({ type: "locale.requested", locale: target, cached: dicts.get(target) })
+      },
+      /** The setting: the system's language, or one chosen. */
+      preference: (): LanguagePreference => (store.system === false ? store.locale : "system"),
+      setPreference(next: LanguagePreference) {
+        const target = next === "system" ? detectLocale() : normalizeLocale(next)
+        intent = next !== "system"
         dispatch({ type: "locale.requested", locale: target, cached: dicts.get(target) })
       },
       setDirection(next: Direction) {

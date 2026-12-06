@@ -1,7 +1,7 @@
 import { For, Show } from "solid-js"
 import { usePlugin } from "@opencode/plugin/gui"
 import type { AmbientDefinition } from "@opencode/gui-plugins/ambient/quiet"
-import { useLanguage } from "@/runtime/i18n/language"
+import { useLanguage, type LanguagePreference } from "@/runtime/i18n/language"
 import { Contribution } from "@/runtime/plugin/render"
 import { createAppearanceSettingsController } from "@/settings/general/controllers"
 import type { ReduceMotion } from "@/settings/model"
@@ -27,6 +27,14 @@ export type QuietFont = {
 export type QuietInterfaceProps = {
   title: string
   hint: string
+  /** The display language: the system's, or one chosen. */
+  language?: {
+    title: string
+    hint: string
+    options: readonly { value: LanguagePreference; label: string }[]
+    value: LanguagePreference
+    onChange: (value: LanguagePreference) => void
+  }
   motion: {
     title: string
     hint: string
@@ -48,6 +56,20 @@ export type QuietInterfaceProps = {
 export function QuietInterface(props: QuietInterfaceProps) {
   return (
     <Section quiet="interfaceSection" title={props.title} description={props.hint}>
+      <Show when={props.language}>
+        {(language) => (
+          <Row title={language().title} description={language().hint}>
+            <Select
+              label={language().title}
+              action="settings-language"
+              items={language().options}
+              value={language().value}
+              onChange={language().onChange}
+            />
+          </Row>
+        )}
+      </Show>
+
       <Row title={props.motion.title} description={props.motion.hint}>
         <Segmented
           label={props.motion.title}
@@ -93,7 +115,8 @@ export function QuietInterface(props: QuietInterfaceProps) {
 
 /** The real thing: the same stores upstream's Appearance page wrote to. */
 export function QuietInterfaceFeed() {
-  const t = useLanguage().t
+  const language = useLanguage()
+  const t = language.t
   const appearance = createAppearanceSettingsController()
 
   const motion = [
@@ -123,10 +146,30 @@ export function QuietInterfaceFeed() {
     onInput: set,
   })
 
+  // The two languages Molly is written in, and whatever else is already chosen (an older setting can name another).
+  const languages = (value: LanguagePreference) =>
+    [
+      { value: "system", label: t("quiet.settings.interface.language.system") },
+      { value: "en", label: language.label("en") },
+      { value: "ru", label: language.label("ru") },
+      ...(value === "system" || value === "en" || value === "ru" ? [] : [{ value, label: language.label(value) }]),
+    ] satisfies { value: LanguagePreference; label: string }[]
+
   return (
     <QuietInterface
       title={t("quiet.settings.interface.title")}
       hint={t("quiet.settings.interface.hint")}
+      language={{
+        title: t("settings.general.row.language.title"),
+        hint: t("settings.general.row.language.description"),
+        get options() {
+          return languages(language.preference())
+        },
+        get value() {
+          return language.preference()
+        },
+        onChange: language.setPreference,
+      }}
       motion={{
         title: t("settings.appearance.row.reduceMotion.title"),
         hint: t("settings.appearance.row.reduceMotion.description"),
