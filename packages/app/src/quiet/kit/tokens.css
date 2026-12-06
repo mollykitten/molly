@@ -1,0 +1,62 @@
+/* The Quiet kit's tokens. One scale for space, one for type, one for radii and control heights, a few named widths.
+ * Colors are the Quiet root's own tokens (`shell/tokens.css`: --bg, --panel, --line, --text, --muted, --ok, --del, --warn ...),
+ * the same values the theme mirrors as `--v2-quiet-*`; the kit adds no color of its own. No glows: depth is a hairline
+ * border and, for floating panels only, the root's `--lift` drop shadow.
+ *
+ * A screen never writes a pixel value of its own for space or type: it composes kit components (`kit/index.ts`), which read
+ * these. `kit/discipline.test.ts` fails when Settings or the setup do. */
+.q-root {
+  /* space: 4 8 12 16 24 32 48 */
+  --qk-s-1: 4px;
+  --qk-s-2: 8px;
+  --qk-s-3: 12px;
+  --qk-s-4: 16px;
+  --qk-s-5: 24px;
+  --qk-s-6: 32px;
+  --qk-s-7: 48px;
+
+  /* type: caption, small, body, heading, title, display */
+  --qk-text-caption: 12px;
+  --qk-text-small: 13px;
+  --qk-text-body: 14px;
+  --qk-text-heading: 15px;
+  --qk-text-title: 30px;
+  --qk-text-display: 40px;
+  --qk-leading-tight: 1.15;
+  --qk-leading-snug: 1.5;
+  --qk-leading-body: 1.55;
+  --qk-font-ui: "Inter", system-ui, sans-serif;
+  --qk-font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  /* radii */
+  --qk-radius-sm: 6px;
+  --qk-radius-md: 8px;
+  --qk-radius-lg: 10px;
+  --qk-radius-xl: 14px;
+  --qk-radius-pill: 999px;
+
+  /* control heights: a row control, a form control, a page-level action */
+  --qk-control-sm: 28px;
+  --qk-control-md: 32px;
+  --qk-control-lg: 40px;
+
+  /* layout: the page column of every Settings page and of the setup */
+  --qk-page-x: var(--qk-s-6);
+  --qk-page-top: var(--qk-s-4);
+  --qk-page-bottom: var(--qk-s-7);
+  --qk-column: 924px;
+  --qk-prose: 640px;
+  --qk-form: 460px;
+  /* the rhythm between the blocks of a page and inside a row (the artboards' 36 and 11) */
+  --qk-section-gap: 36px;
+  --qk-row-pad: 11px;
+
+  /* line, shadow, motion */
+  --qk-border: 1px solid var(--line);
+  --qk-border-soft: 1px solid var(--line-2);
+  --qk-shadow-pop: var(--lift);
+  --qk-ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --qk-press: 160ms;
+  --qk-focus: var(--link);
+  --qk-accent: var(--q-accent, var(--ok));
+}
