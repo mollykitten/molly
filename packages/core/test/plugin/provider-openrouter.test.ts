@@ -150,6 +150,70 @@ describe("OpenRouterPlugin", () => {
     ),
   )
 
+  it.effect("starts a new session on the first brain default that OpenRouter lists, and never on a Claude model", () =>
+    withEnv({ OPENROUTER_API_KEY: undefined }, () =>
+      Effect.gen(function* () {
+        const fixture = yield* discovery
+        yield* fixture.providers.transform((draft) => {
+          draft.models.update(Provider.ID.openrouter, Model.ID.make("z-ai/glm-5.4"), (model) => {
+            model.name = "GLM 5.4"
+          })
+          draft.models.update(Provider.ID.openrouter, Model.ID.make("moonshotai/kimi-k3.1-pro"), (model) => {
+            model.name = "Kimi K3.1 Pro"
+          })
+        })
+        fixture.remote.body = {
+          data: [{ id: "anthropic/claude-sonnet-4-6" }, { id: "z-ai/glm-5.4" }, { id: "moonshotai/kimi-k3.1-pro" }],
+        }
+        yield* keyCredential("sk-or-test")
+        yield* fixture.install
+        yield* drain
+
+        const chosen = yield* fixture.models.default()
+        expect(chosen?.providerID).toBe(Provider.ID.openrouter)
+        expect(chosen?.id).toBe(Model.ID.make("moonshotai/kimi-k3.1-pro"))
+      }),
+    ),
+  )
+
+  it.effect("takes the next brain default when the first one is not in the account's list", () =>
+    withEnv({ OPENROUTER_API_KEY: undefined }, () =>
+      Effect.gen(function* () {
+        const fixture = yield* discovery
+        yield* fixture.providers.transform((draft) => {
+          draft.models.update(Provider.ID.openrouter, Model.ID.make("z-ai/glm-5.4"), () => {})
+          draft.models.update(Provider.ID.openrouter, Model.ID.make("moonshotai/kimi-k3.1-pro"), () => {})
+        })
+        fixture.remote.body = { data: [{ id: "anthropic/claude-sonnet-4-6" }, { id: "z-ai/glm-5.4" }] }
+        yield* keyCredential("sk-or-test")
+        yield* fixture.install
+        yield* drain
+
+        expect((yield* fixture.models.default())?.id).toBe(Model.ID.make("z-ai/glm-5.4"))
+      }),
+    ),
+  )
+
+  it.effect("does not touch a default somebody already set", () =>
+    withEnv({ OPENROUTER_API_KEY: undefined }, () =>
+      Effect.gen(function* () {
+        const fixture = yield* discovery
+        yield* fixture.providers.transform((draft) => {
+          draft.models.update(Provider.ID.openrouter, Model.ID.make("moonshotai/kimi-k3.1-pro"), () => {})
+        })
+        yield* fixture.models.transform((editor) => {
+          editor.default.set(Provider.ID.openai, Model.ID.make("gpt-5"))
+        })
+        fixture.remote.body = { data: [{ id: "moonshotai/kimi-k3.1-pro" }] }
+        yield* keyCredential("sk-or-test")
+        yield* fixture.install
+        yield* drain
+
+        expect((yield* fixture.models.default())?.providerID).toBe(Provider.ID.openai)
+      }),
+    ),
+  )
+
   it.effect("does not fetch or poll when OpenRouter has no credentials", () =>
     withEnv({ OPENROUTER_API_KEY: undefined }, () =>
       Effect.gen(function* () {

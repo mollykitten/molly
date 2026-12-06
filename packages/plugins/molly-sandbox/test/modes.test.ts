@@ -283,6 +283,21 @@ describe("Auto", () => {
     }
   })
 
+  test("a spend cap or a refused model call is a question for the person, never a deny and never an allow", async () => {
+    // What the gate throws when a cap is reached (`ModelGate.RefusedError`) comes through `generate.text` as a rejection.
+    const refusal = (reason: string) => Object.assign(new Error(reason), { _tag: "RefusedError", reason })
+    for (const reason of [
+      "Spend cap reached ($10 of $10, session); background work is stopped.",
+      "Spend cap reached ($31 of $30, day). Raise the cap in your molly routing settings, or continue tomorrow.",
+      "This model is not allowed in this project.",
+    ]) {
+      const t = setup({ reviewer: async () => Promise.reject(refusal(reason)) })
+      t.mode("ses_1", "auto")
+      const event = await shell(t, "bun test")
+      expect(`${reason}: ${event.effect}`).toBe(`${reason}: ask`)
+    }
+  })
+
   test("the deterministic denials are never put to the reviewer, whatever it would say", async () => {
     const t = setup({ reviewer: routine })
     t.mode("ses_1", "auto")

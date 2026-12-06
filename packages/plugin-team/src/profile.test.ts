@@ -7,6 +7,7 @@ import { ProfileConfig } from "./profile-config.js"
 import { ProfileDefaults } from "./profile-defaults.js"
 import { ProfileRepair } from "./profile-repair.js"
 import { ProfileTrust } from "./profile-trust.js"
+import { TeamModels } from "./models.js"
 import { ModelProfile } from "./profile.js"
 
 const builtin = ModelProfile.fold([{ layer: "builtin", overlays: ProfileDefaults.builtin }])
@@ -90,6 +91,15 @@ describe("built-in profiles", () => {
       expect(ModelProfile.isNeutral(resolved), id).toBe(false)
       expect(resolved.guesses.length, id).toBeGreaterThan(0)
       expect(resolved.reason, id).toBeDefined()
+    }
+  })
+
+  test("every default model of a slot has a profile of its own, not the empty fallback", () => {
+    for (const ref of [...Object.values(TeamModels.defaults).flat(), ...TeamModels.brain]) {
+      const provider = ref.slice(0, ref.indexOf("/"))
+      const resolved = pick(provider, ref.slice(provider.length + 1))
+      expect(resolved, ref).toBeDefined()
+      expect(resolved?.id, ref).not.toBe(ModelProfile.FALLBACK_ID)
     }
   })
 

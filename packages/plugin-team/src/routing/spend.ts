@@ -125,6 +125,29 @@ export function evaluate(caps: Caps, windows: Windows, warnAt: number): Evaluati
   return { scopes, level, shown }
 }
 
+export interface Notice {
+  readonly scope: Scope
+  /** The warning amount that was passed. */
+  readonly amount: number
+  readonly spent: number
+}
+
+/**
+ * Scopes whose built-in warning amount (`Config.warnAbove`, only for scopes with no cap) has been passed. This never stops
+ * anything: `stoppedBy` only looks at `evaluate`, which sees caps.
+ */
+export function notices(warnAbove: Caps, windows: Pick<Windows, "spent">): ReadonlyArray<Notice> {
+  return SCOPES.flatMap((scope) => {
+    const amount = warnAbove[scope]
+    const spent = windows.spent[scope] ?? 0
+    return amount !== undefined && spent >= amount ? [{ scope, amount, spent }] : []
+  })
+}
+
+const WINDOW_TEXT = { session: "this session", day: "today", month: "this month" } as const
+/** "$5.40 spent today": the header text for a warning that is not a cap. */
+export const noticeText = (item: Pick<Notice, "scope" | "spent">) => `${money(item.spent)} spent ${WINDOW_TEXT[item.scope]}`
+
 /** The scope that stops a call: the first one at its limit, session before day before month. */
 export const stoppedBy = (evaluation: Evaluation): ScopeState | undefined =>
   SCOPES.map((scope) => evaluation.scopes.find((item) => item.scope === scope)).find((item) => item?.level === "stop")

@@ -14,6 +14,14 @@ export type Kind = (typeof KINDS)[number]
 export const SCOPES = ["session", "day", "month"] as const
 export type Scope = (typeof SCOPES)[number]
 
+/**
+ * Spend warnings on by default, in dollars: a scope with no cap of the user's gets a notice (the header turns amber, once a
+ * window a row in the transcript) when its spend passes these. They never stop a call; a hard cap is the user's own option
+ * (`caps`, `MOLLY_CAP_*`). Sized for the OpenRouter defaults of `TeamModels`: a long session on Kimi K3.1 Pro costs a few
+ * dollars, so $5 is "this one is getting long" and $20 in a day is "more than a usual day". There is no default for the month.
+ */
+export const DEFAULT_WARN_ABOVE: Caps = { session: 5, day: 20 }
+
 export const DEFAULT_WARN_AT = 0.8
 export const DEFAULT_JUDGE_FAILURES = 2
 export const DEFAULT_TOOL_FAILURES = 5
@@ -55,6 +63,8 @@ export interface Config {
     readonly auto: boolean
   }
   readonly caps: Caps
+  /** Where a scope with no cap warns instead, never stopping anything: `DEFAULT_WARN_ABOVE` for the scopes without a cap. */
+  readonly warnAbove: Caps
   /** Fraction of a cap at which the header warns. */
   readonly warnAt: number
   /** Models a project file may name. Only the global file sets this. */
@@ -66,6 +76,7 @@ export const DEFAULTS: Config = {
   off: [],
   escalation: { judgeFailures: DEFAULT_JUDGE_FAILURES, toolFailures: DEFAULT_TOOL_FAILURES, auto: false },
   caps: {},
+  warnAbove: DEFAULT_WARN_ABOVE,
   warnAt: DEFAULT_WARN_AT,
   allow: [],
 }
@@ -207,6 +218,9 @@ export function merge(global: Layer, project: Layer = {}): Config {
     const value = a === undefined ? b : b === undefined ? a : Math.min(a, b)
     if (value !== undefined) caps[scope] = value
   }
+  // A scope with a cap warns at the cap (`warnAt`); only a scope without one gets the default warning amount.
+  const warnAbove: { session?: number; day?: number; month?: number } = {}
+  for (const scope of SCOPES) if (caps[scope] === undefined && DEFAULT_WARN_ABOVE[scope] !== undefined) warnAbove[scope] = DEFAULT_WARN_ABOVE[scope]
   const judgeFailures = Math.max(
     global.escalation?.judgeFailures ?? DEFAULT_JUDGE_FAILURES,
     project.escalation?.judgeFailures ?? 0,
@@ -221,6 +235,7 @@ export function merge(global: Layer, project: Layer = {}): Config {
     off: [...new Set([...(global.off ?? []), ...(project.off ?? [])])],
     escalation: { ...(model ? { model } : {}), judgeFailures, toolFailures, auto: global.escalation?.auto ?? false },
     caps,
+    warnAbove,
     warnAt: global.warnAt ?? DEFAULT_WARN_AT,
     allow: global.allow ?? [],
   }

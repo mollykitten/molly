@@ -80,6 +80,16 @@ Nothing changes while the card is open. "Switch" switches the session's model. T
 
 ## Spend caps
 
+### Default warnings, no default caps
+
+Out of the box Molly stops **nothing** (`RoutingConfig.DEFAULT_WARN_ABOVE`). Where you set no cap for a scope (neither `caps` in your routing file nor `MOLLY_CAP_*`), it only **warns**: at **$5 in a session** and **$20 in a day**, none for the month. A warning turns the header amber ("$22 spent today") and, once per window, writes one line in the transcript ("$5.40 spent in this session"). It never refuses a call and never opens a card.
+
+The first warning a person ever sees explains itself once: "Spend warnings are on by default… set your own warnings or hard caps in Settings → Models." (the flag `spend-warnings-explained` in the ledger directory keeps it to once).
+
+The numbers are sized for the out-of-the-box OpenRouter models (`models-settings.md`, "Defaults out of the box"): a long brain session on Kimi K3.1 Pro ($0.25 in, $8.10 out per million tokens, mostly cached input) costs a few dollars, so $5 reads "this session is getting long", and $20 is more than a usual day. Why not a hard default: a cap that stops a person in the middle of a task, on a number they never chose, is worse than a warning they can ignore; a runaway loop is bounded by the judge and the tool-failure escalation, and a person who wants a stop sets one.
+
+A **hard cap is the user's own option**: `caps` in the routing file, `MOLLY_CAP_*`, or the cells on Settings → Models. A cap for a scope replaces the warning for that scope (the 80% amber and the 100% stop below apply to it). Existing settings are never rewritten: someone who already set caps keeps exactly those, and a project's `.molly/routing.json` can lower a cap and never raise it. Models that cost nothing per token (a subscription's) add nothing to the ledger, so nothing warns or stops for them.
+
 ### What is counted
 
 - **Session**: the cost of the session and everything under it (subagents, automation runs), from the usage the session already records (`session.usage.updated`). A session that began before the ledger did is counted from the moment the ledger first saw it.
@@ -94,7 +104,8 @@ The ledger is `$MOLLY_HOME/routing/ledger.jsonl`, append-only so several servers
 - **80%**: the header cost turns amber and reads "$1.00 of $1.20". Several caps: the header shows the one that is stopped, else the one closest to its limit, else the session's ("today" or "this month" is appended for the other two).
 - **100%**: new model calls in that scope are refused before they leave (`ModelGate`, checked for every session request, subagents included, and for `Generate.text`).
   - Your main turn, or a subagent's under it, raises a card: **Spend cap reached** `$2.03 of $2 this session` — [ Stop ] [ Raise the cap once ]. Stop is the filled default. "Raise the cap once" adds one more cap's worth for that window (this session, today, this month); reaching the new limit asks again. Parallel subagents hitting the same cap share one card, and ending the session with the card open releases the window. Raising one window can leave another past its limit (the day, the month): each is asked in turn before the call goes.
-  - Titles, compactions, the judge, learn reviews and automation runs **stop silently**: no card, one warning in the log, one line in the Team section. The judge treats a refused review like an unreachable reviewer ("not independently verified"), so work is never accepted unchecked.
+  - Titles, compactions, the judge, learn reviews and automation runs **stop without a card**, but not silently: one warning in the log, one line in the Team section, and one note in the session ("Background work stopped at the day cap: … Raise the cap in Settings → Models, or continue in the next window."), shown when you next open it. The judge treats a refused review like an unreachable reviewer ("not independently verified"), so work is never accepted unchecked.
+  - A refused or failed model call is never an approval. The Auto reviewer (`packages/plugins/molly-sandbox`) turns a refusal, a cap, a timeout or an answer it cannot read into a question to the person (`ask`), not into `allow` and not into `deny` (a test in `modes.test.ts` holds this).
 - The card is asked even when your permission rules allow everything, and it is denied when nobody is present to answer (an unattended run).
 - A refused call fails with the message "Spend cap reached (…). Raise the cap in your molly routing settings, or continue tomorrow." (`session error type: spend.cap`).
 

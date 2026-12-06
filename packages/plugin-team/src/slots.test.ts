@@ -86,10 +86,10 @@ describe("a slot choice in TeamModels", () => {
   })
 
   test("a chosen advisor model makes the advisor available where no default is connected", () => {
-    const facts = { slot: "advisor" as const, explicit: false, configured: false, available: new Set(["claude-agent/opus"]) }
+    const facts = { slot: "advisor" as const, explicit: false, configured: false, available: new Set(["openai/gpt-x"]) }
 
     expect(TeamModels.unavailable(facts)).toBe(true)
-    expect(TeamModels.unavailable({ ...facts, choice: "claude-agent/opus" })).toBe(false)
-    expect(TeamModels.unavailable({ ...facts, choice: "claude-agent/gone" })).toBe(true)
+    expect(TeamModels.unavailable({ ...facts, choice: "openai/gpt-x" })).toBe(false)
+    expect(TeamModels.unavailable({ ...facts, choice: "openai/gone" })).toBe(true)
   })
 })
