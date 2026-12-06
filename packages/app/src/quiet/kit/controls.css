@@ -112,7 +112,14 @@
   border-color: var(--warn);
 }
 
-/* ---- text field: underline, bare ---- */
+/* ---- text field: xl, underline, bare ---- */
+
+/* a notice's form field: the height of its actions, a rounder corner */
+.q-root .qk-field-input[data-size="xl"] {
+  min-height: var(--qk-control-xl);
+  padding: 0 var(--qk-s-4);
+  border-radius: var(--qk-radius-xl);
+}
 
 /* a dashed line under the text: a quick add at the foot of a list */
 .q-root .qk-field-input[data-variant="underline"] {

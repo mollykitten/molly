@@ -97,6 +97,8 @@ export function Notice(props: {
   /** In a hairline box instead of bare text. */
   boxed?: boolean
   preserveWhitespace?: boolean
+  /** A `line` that wraps instead of ending in an ellipsis (a reason that must be read whole). */
+  wrap?: boolean
   actions?: JSX.Element
   children?: JSX.Element
   quiet?: string
@@ -111,6 +113,7 @@ export function Notice(props: {
       data-variant={props.variant}
       data-boxed={props.boxed ? "" : undefined}
       data-preserve={props.preserveWhitespace ? "" : undefined}
+      data-wrap={props.wrap ? "" : undefined}
       data-quiet={props.quiet}
     >
       <Show when={props.icon}>
@@ -162,14 +165,14 @@ export function EmptyState(props: {
 /**
  * A box. Its default is the hairline card of the settings. `edge="ring"` draws the edge as a 1px shadow ring instead of a border (an
  * ask or an answer in the conversation); `tone` is the fill (`ask`, `panel`, `soft`) or, for `warn`, the edge; `radius` and
- * `padding` pick the larger corner and the roomy padding; `as` is the element (a card that is an item in a conversation is an
+ * `padding` pick the larger corner and the roomy padding (`none`: the card clips and its content brings its own, as a plan's row); `as` is the element (a card that is an item in a conversation is an
  * `article`); `state="failed"` rings it in the error colour; `aria-busy` says it waits for an answer.
  */
 export function Card(props: {
   tone?: "soft" | "warn" | "ask" | "panel"
   edge?: "ring"
   radius?: "xl" | "2xl"
-  padding?: "md"
+  padding?: "md" | "none"
   state?: "failed"
   as?: "div" | "article" | "section"
   width?: "form" | "prose"

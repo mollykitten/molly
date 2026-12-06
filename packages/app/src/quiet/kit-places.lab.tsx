@@ -1,0 +1,261 @@
+import { createSignal, onMount, type JSX } from "solid-js"
+import { createStore } from "solid-js/store"
+import { DialogLabRuntime } from "@/lab/dialog-runtime"
+import { Frame } from "./fixture/frame"
+import { homeNav, sessionNav } from "./fixture/mockup"
+import { sessionProject, sessionTitle } from "./fixture/session"
+import { safetyNav } from "./fixture/settings"
+import { GitHeader } from "./git/chip"
+import type { GitState } from "./git/state"
+import type { QuietPr } from "./git/view"
+import { QuietLocation } from "./location/place"
+import type { QuietLocationModel, QuietPlaceModel } from "./location/model"
+import { OptionList, SettingsPage, Stack, Text } from "./kit"
+
+// The places a person chooses from and the pull request's popover: the place chip with its popover (the kit's `Popover` panel
+// above the chip, `ChoiceList` rows that choose on a click, fields, the list of bases), the git chip of the top bar with its
+// popover (no pull request, a pull request with checks and reviews, the confirmation before a merge), and the option list.
+// One popover is open per story where the story opens it; the place chip opens on a click. `?globals=theme:dark|light`.
+
+export default {
+  title: "Quiet/Kit/Places",
+  id: "quiet-kit-places",
+  parameters: { layout: "fullscreen" },
+}
+
+const BRANCHES = ["main", "dev", "release-2", "fix/vpn-timeout", "feature/split-tunnel", "chore/deps"]
+
+function placeModel(overrides: Partial<QuietPlaceModel> & { withEnvironments?: boolean } = {}): QuietPlaceModel {
+  const [state, setState] = createStore<{ mode: QuietPlaceModel["mode"]; newBranch: string; base?: string; existing: string; env: string }>({
+    mode: overrides.mode ?? "folder",
+    newBranch: "",
+    base: undefined,
+    existing: "fix-vpn",
+    env: "local",
+  })
+
+  const rows = [
+    { id: "local", name: "Local", hint: "sota-client" },
+    { id: "env-1", name: "sota connect", hint: "Worktree · +2 folders" },
+    { id: "env-2", name: "lumea", hint: "Local" },
+  ]
+
+  // `mode` only seeds the state: spreading it over the model would replace the getter with its start value.
+  const { withEnvironments, mode: _start, ...rest } = overrides
+
+  return {
+    get label() {
+      return state.mode === "new" ? "New worktree" : state.mode === "existing" ? state.existing : "Current folder"
+    },
+    branch: "main",
+    get mode() {
+      return state.mode
+    },
+    copy: {
+      title: "Run in",
+      folder: "Current folder",
+      fresh: "New worktree",
+      existing: "Existing worktree",
+      branchLabel: "Branch",
+      branchPlaceholder: "Named from your task",
+      baseLabel: "From",
+      baseCurrent: "Current branch",
+      baseSearch: "Search branches",
+      baseEmpty: "No branches found",
+      baseLoading: "Loading branches",
+      existingEmpty: "No worktrees yet",
+      get problem() {
+        return /\s/.test(state.newBranch) ? "A branch name cannot have spaces." : undefined
+      },
+      trigger: "Where the session runs",
+    },
+    folderBranch: "main",
+    get newBranch() {
+      return state.newBranch
+    },
+    get base() {
+      return state.base
+    },
+    get existing() {
+      return [
+        { id: "fix-vpn", name: "fix-vpn", selected: state.mode === "existing" && state.existing === "fix-vpn" },
+        { id: "ssl-pinning", name: "ssl-pinning", selected: state.mode === "existing" && state.existing === "ssl-pinning" },
+      ]
+    },
+    runIn: true,
+    environments: withEnvironments
+      ? {
+          title: "Environment",
+          get rows() {
+            return rows.map((row) => ({ ...row, selected: row.id === state.env }))
+          },
+          onSelect: (id: string) => setState("env", id),
+          summary: "sota-client, kittencore, sing-box",
+          hasWorktree: true,
+          worktree: { label: "Worktree from dev", skipped: false, toggle: "Skip it", onToggle() {} },
+          save: { label: "Save as environment", namePlaceholder: "Name", suggested: "sota-client", confirm: "Save", cancel: "Cancel", busy: false, onSave() {} },
+          manage: { label: "Manage environments", onSelect() {} },
+        }
+      : undefined,
+    onFolder: () => setState("mode", "folder"),
+    onNew: () => setState("mode", "new"),
+    onExisting: (id) => setState({ mode: "existing", existing: id }),
+    onNewBranch: (name) => setState("newBranch", name),
+    branches: async (search) => {
+      await new Promise((done) => setTimeout(done, 200))
+
+      return BRANCHES.filter((branch) => branch.includes(search))
+    },
+    onBase: (branch) => setState("base", branch),
+    ...rest,
+  }
+}
+
+function PlaceLab(props: { environments?: boolean; mode?: QuietPlaceModel["mode"]; low?: boolean }) {
+  const model: QuietLocationModel = {
+    project: { name: "sota-client", onSelect() {} },
+    place: placeModel({ withEnvironments: props.environments, mode: props.mode }),
+  }
+
+  return (
+    <DialogLabRuntime>
+      <Frame screen="home" topbar={{ type: "label", text: "molly" }} nav={homeNav}>
+        <div style={{ display: "flex", "flex-direction": "column", "justify-content": "flex-end", height: "100%", padding: "24px" }}>
+          <div style={{ "padding-bottom": props.low ? "0px" : "120px" }}>
+            <QuietLocation model={model} />
+          </div>
+        </div>
+      </Frame>
+    </DialogLabRuntime>
+  )
+}
+
+/** The project chip and the place chip, closed. Click the place chip: the popover opens above it. */
+export const Place = { render: () => <PlaceLab /> }
+
+/** With "New worktree" chosen: the branch field, the base and its list. */
+export const PlaceNewWorktree = { render: () => <PlaceLab mode="new" /> }
+
+/** With saved environments: the picker, its summary, the worktree line, the branch, Save as and Manage. */
+export const PlaceEnvironments = { render: () => <PlaceLab environments /> }
+
+/** A chip low in a short window: the popover scrolls inside the room above it. */
+export const PlaceLow = { render: () => <PlaceLab environments mode="new" low /> }
+
+// ---- the git chip ----
+
+const PR: QuietPr = {
+  number: 57,
+  url: "https://github.com/molly/molly/pull/57",
+  host: "github",
+  state: "open",
+  ci: "failing",
+  failed: 2,
+  pending: 0,
+  merge: "mergeable",
+  review: undefined,
+  title: "Fix the tunnel drop when the network changes between Wi-Fi and LTE",
+  headSha: "abc123",
+  head: "fix/vpn-timeout",
+  base: "dev",
+  checks: [
+    { name: "build / android", state: "pass", link: "https://example.com/1" },
+    { name: "test / unit", state: "fail", link: "https://example.com/2" },
+    { name: "lint", state: "pending", link: "" },
+  ],
+  remarks: [
+    { author: "alina", verdict: "changes_requested", text: "Could you add a test for the empty case?" },
+    { author: "reviewer", verdict: undefined, text: "Looks good to me, one nit about the debounce." },
+  ],
+  comments: 2,
+  autoFix: false,
+  error: undefined,
+} as unknown as QuietPr
+
+function fakeGit(pr: QuietPr | undefined): GitState {
+  const [current, setCurrent] = createSignal(pr)
+
+  // SAFETY: the Lab fixture implements the methods the header calls and nothing else.
+  return {
+    pr: () => current(),
+    refresh: async () => {},
+    run: async () => {},
+    merge: async () => {},
+    bind: async () => setCurrent(PR),
+    unbind: async () => setCurrent(undefined),
+    setAutoFix: async (_id: string, value: boolean) => setCurrent((now) => (now ? { ...now, autoFix: value } : now)),
+  } as unknown as GitState
+}
+
+function GitLab(props: { pr?: QuietPr; confirm?: boolean }) {
+  const [ask, setAsk] = createSignal(0)
+  const git = fakeGit(props.pr)
+
+  onMount(() => props.confirm && queueMicrotask(() => setAsk(1)))
+
+  // One header, built once: JSX written inside the `topbar` object is re-evaluated on every read and would mount a header per read.
+  const header = <GitHeader sessionID="lab" git={git} branch={() => "fix/vpn-timeout"} place={() => undefined} mergeRequest={ask} openExternal={() => {}} />
+
+  return (
+    <DialogLabRuntime>
+      <Frame
+        screen="session"
+        topbar={{
+          type: "session",
+          title: sessionTitle,
+          project: sessionProject,
+          sandbox: true,
+          checks: "pending",
+          mode: "chat",
+          inspector: false,
+          git: header,
+        }}
+        nav={sessionNav}
+      >
+        <div />
+      </Frame>
+    </DialogLabRuntime>
+  )
+}
+
+/** A branch and no pull request: Commit, Create PR and linking one. Click the chip. */
+export const GitNoPr = { render: () => <GitLab /> }
+
+/** A pull request with its checks and reviews, the actions that fit, Auto-fix and the footer. Click the chip. */
+export const GitPr = { render: () => <GitLab pr={PR} /> }
+
+/** The popover opened on the confirmation before a merge (what the next-step box's Merge button does). */
+export const GitMergeConfirm = { render: () => <GitLab pr={{ ...PR, ci: "passing", failed: 0 }} confirm /> }
+
+// ---- the option list ----
+
+const shell = (title: string, children: () => JSX.Element) => (
+  <Frame screen="settings" page="appearance" topbar={{ type: "title", text: "Settings", suffix: "Places" }} nav={safetyNav}>
+    <SettingsPage page="places" title={title}>
+      {children()}
+    </SettingsPage>
+  </Frame>
+)
+
+/** An option list in a panel: a search field, a listbox, the chosen option, a note when empty. */
+export const Options = {
+  render: () => {
+    const [search, setSearch] = createSignal("")
+    const [chosen, setChosen] = createSignal("main")
+    const shown = () => BRANCHES.filter((branch) => branch.includes(search()))
+
+    return shell("Option list", () => (
+      <Stack gap={4}>
+        <Text tone="muted" size="small">
+          The base of a new worktree: search by name, pick one.
+        </Text>
+        <OptionList
+          label="Branches"
+          search={{ label: "Search branches", value: search(), onInput: setSearch }}
+          options={shown().map((branch) => ({ label: branch, mono: true, selected: chosen() === branch, onSelect: () => setChosen(branch) }))}
+          note={shown().length === 0 ? "No branches found" : undefined}
+        />
+      </Stack>
+    ))
+  },
+}

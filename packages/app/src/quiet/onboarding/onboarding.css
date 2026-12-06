@@ -23,7 +23,7 @@
 /* the strip the window is moved by; macOS draws its traffic lights in the left corner of it */
 .q-root .qob-drag {
   flex: none;
-  height: 40px;
+  height: var(--qk-control-lg);
 }
 
 .q-root .qob-frame {
@@ -155,10 +155,10 @@
 /* The card an existing person gets once (see hint.tsx): a corner of the window, the kit's Card on the shell. */
 .q-root.qob-hint {
   position: fixed;
-  right: 20px;
-  bottom: 20px;
+  right: var(--qk-s-4);
+  bottom: var(--qk-s-4);
   z-index: 30;
-  width: 340px;
+  width: var(--qk-panel-sm);
   height: auto;
   flex: none;
   overflow: visible;

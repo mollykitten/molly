@@ -5,7 +5,10 @@
  *
  * A screen never writes a pixel value of its own for space or type: it composes kit components (`kit/index.ts`), which read
  * these. `kit/discipline.test.ts` fails when Settings or the setup do. */
-.q-root {
+/* The desktop's startup splash is drawn before the app (and its root) exists; it takes the same scale and imports this file itself
+ * (`@opencode/app/quiet-tokens`). The colors are its own. */
+.q-root,
+[data-component="startup-splash"] {
   /* space: 4 8 12 16 24 32 48 */
   --qk-s-1: 4px;
   --qk-s-2: 8px;
@@ -15,11 +18,15 @@
   --qk-s-6: 32px;
   --qk-s-7: 48px;
 
-  /* type: caption, small, body, heading, title, display */
+  /* type: caption, small, body, heading (+ steps 2, 1, lead), title, display */
   --qk-text-caption: 12px;
   --qk-text-small: 13px;
   --qk-text-body: 14px;
   --qk-text-heading: 15px;
+  /* heading steps between body and title: a reply's h1 / h2, a notice title */
+  --qk-text-heading-2: 17px;
+  --qk-text-heading-1: 19px;
+  --qk-text-lead: 22px;
   --qk-text-title: 30px;
   --qk-text-display: 40px;
   --qk-leading-tight: 1.15;
@@ -49,6 +56,17 @@
   --qk-topbar-compact: 40px; /* the top bar on a board or a page */
   --qk-transcript: 720px;
   --qk-transcript-focus: 680px;
+  /* the transcript's rhythm, the artboards' own numbers (14 and 22 are not on the space scale, and the blocks of a reply add up
+     to more than the 4px the fidelity check allows if each is rounded): between the blocks of one reply, between turns, and
+     between turns in focus and beside a panel */
+  --qk-flow-gap: 14px;
+  --qk-turn-gap: 22px;
+  --qk-turn-gap-focus: 20px;
+  --qk-turn-gap-split: 18px;
+  /* where a disclosure's label starts: its 14px chevron and a 8px gap; what opens under it lines up with the label */
+  --qk-disclosure-indent: 22px;
+  /* the size of an icon beside text: a chevron, a chip's mark */
+  --qk-icon: 14px;
   --qk-nav-width: 264px;
   --qk-nav-width-narrow: 220px;
   --qk-rail-width: 60px;
@@ -70,6 +88,8 @@
   --qk-column: 924px;
   --qk-prose: 640px;
   --qk-form: 460px;
+  --qk-panel-sm: 340px; /* a card in the corner of the window (the setup's hint) */
+  --qk-stage: 380px; /* the live preview of Appearance */
   /* the rhythm between the blocks of a page and inside a row (the artboards' 36 and 11) */
   --qk-section-gap: 36px;
   --qk-row-pad: 11px;

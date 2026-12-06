@@ -87,20 +87,32 @@ export function Toggle(props: {
 
 export function Segmented<T extends string>(props: {
   label: string
-  items: readonly { value: T; label: string; quiet?: string }[]
+  /** `unavailable` keeps a choice in view but not in reach: `aria-disabled` and its `title` say why, the look stays. */
+  items: readonly { value: T; label: string; quiet?: string; title?: string; unavailable?: boolean }[]
   value: T
   disabled?: boolean
   size?: "sm"
+  /** Drops out of a narrow window's top bar (the parts that can wait). */
+  narrowHide?: boolean
   onChange: (value: T) => void
   quiet?: string
 }) {
   return (
-    <div role="group" aria-label={props.label} class="qk-segmented" data-size={props.size} data-quiet={props.quiet}>
+    <div
+      role="group"
+      aria-label={props.label}
+      class="qk-segmented"
+      data-size={props.size}
+      data-narrow-hide={props.narrowHide ? "" : undefined}
+      data-quiet={props.quiet}
+    >
       <For each={props.items}>
         {(item) => (
           <button
             type="button"
             aria-pressed={props.value === item.value}
+            aria-disabled={item.unavailable ? true : undefined}
+            title={item.title}
             disabled={props.disabled}
             data-quiet={item.quiet}
             onClick={() => props.value !== item.value && props.onChange(item.value)}
@@ -173,6 +185,8 @@ export type TextFieldProps = Omit<JSX.InputHTMLAttributes<HTMLInputElement>, "on
     /** `row` puts the label to the left of the field (only with `labelled`). */
     layout?: "row"
     width?: "sm" | "md" | "lg" | "fill"
+    /** `xl` is the 44px field of a notice's form (the clone address): taller, rounder, a little more air. */
+    size?: "xl"
     mono?: boolean
     /**
      * `box` is the filled field; `underline` a dashed line under the text (a quick add in a list); `bare` no chrome at all
@@ -183,6 +197,8 @@ export type TextFieldProps = Omit<JSX.InputHTMLAttributes<HTMLInputElement>, "on
     action?: string
     /** Enter, unless it ends an IME composition. The field keeps its text and focus; clear it from here if the entry is done. */
     onSubmit?: (value: string) => void
+    /** Shift+Enter submits too (default: it does not). */
+    submitOnShift?: boolean
     /** The edit is over: Enter (not an IME Enter) or blur, once per edit (Enter then the blur it causes counts once). */
     onCommit?: (value: string, how: "enter" | "blur") => void
     /** Escape: the edit is dropped; no commit follows from the blur. */
@@ -208,10 +224,12 @@ export function TextField(props: TextFieldProps) {
     "invalidTone",
     "layout",
     "width",
+    "size",
     "mono",
     "variant",
     "action",
     "onSubmit",
+    "submitOnShift",
     "onCommit",
     "onCancel",
     "onKeyDown",
@@ -240,7 +258,7 @@ export function TextField(props: TextFieldProps) {
       return
     }
 
-    if (!isSubmitKey(event)) return
+    if (!isSubmitKey(event, own.submitOnShift)) return
 
     own.onSubmit?.(event.currentTarget.value)
 
@@ -261,6 +279,7 @@ export function TextField(props: TextFieldProps) {
       aria-label={own.labelled ? undefined : own.label}
       aria-invalid={own.error ? "true" : undefined}
       data-width={own.width}
+      data-size={own.size}
       data-variant={own.variant}
       data-invalid-tone={own.error ? own.invalidTone : undefined}
       data-mono={own.mono ? "" : undefined}
@@ -432,8 +451,11 @@ export type ChoiceItem<T extends string> = {
   quiet?: string
   /** Hooks for scripts and tests: `{ action: "x" }` becomes `data-action="x"` on the row. */
   data?: Record<string, string | undefined>
-  /** What opens under the row while it is the chosen one (an input for "other", a list of folders). */
-  children?: JSX.Element
+  /**
+   * What opens under the row while it is the chosen one (an input for "other", a list of folders). A function is called only
+   * while the row is chosen, so what it builds (fields that take the focus when they appear) is not built for a closed row.
+   */
+  children?: JSX.Element | (() => JSX.Element)
 }
 
 /**
@@ -459,8 +481,9 @@ export function ChoiceList<T extends string>(props: {
     const step = event.key === "ArrowDown" || event.key === "ArrowRight" ? 1 : event.key === "ArrowUp" || event.key === "ArrowLeft" ? -1 : 0
     const edge = event.key === "Home" ? "first" : event.key === "End" ? "last" : undefined
 
-    // Only a key pressed on a choice moves it: the controls of a confirmation after the list keep their own arrows.
-    if ((!step && !edge) || !(event.target instanceof HTMLElement) || event.target.getAttribute("role") !== "radio") return
+    // Only a key pressed on a choice moves it: the controls of a confirmation after the list keep their own arrows, and a list
+    // nested under a choice (the worktrees under "Existing worktree") has moved its own focus already.
+    if (event.defaultPrevented || (!step && !edge) || !(event.target instanceof HTMLElement) || event.target.getAttribute("role") !== "radio") return
 
     event.preventDefault()
     const radios = Array.from(group?.children ?? []).filter((node): node is HTMLButtonElement => node.getAttribute("role") === "radio")
@@ -490,7 +513,7 @@ export function ChoiceList<T extends string>(props: {
               role="radio"
               class="qk-choice"
               aria-checked={props.value === item.value}
-              tabindex={props.value === item.value ? 0 : -1}
+              tabindex={props.value === item.value || (!props.items.some((one) => one.value === props.value) && item === props.items.find((one) => !one.disabled)) ? 0 : -1}
               disabled={item.disabled}
               {...dataAttributes(item.data)}
               data-mode={item.value}
@@ -509,7 +532,7 @@ export function ChoiceList<T extends string>(props: {
               </Show>
             </button>
             <Show when={props.value === item.value && item.children}>
-              <div class="qk-choice-body">{item.children}</div>
+              <div class="qk-choice-body">{typeof item.children === "function" ? item.children() : item.children}</div>
             </Show>
           </>
         )}

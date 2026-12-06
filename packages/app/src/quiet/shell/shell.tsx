@@ -4,11 +4,34 @@ import { createMediaQuery } from "@solid-primitives/media"
 import { createEffect, createSignal, For, Match, on, Show, Switch, type JSX } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import {
+  Button,
+  IconButton,
+  NavAction,
+  NavGroup,
+  NavItem,
+  NavMeta,
+  Scrim,
+  Segmented,
+  Sheet,
+  SideNav,
+  StatusDot,
+  StatusText,
+  TopBar,
+  TopBarEnd,
+  TopBarMuted,
+  TopBarNote,
+  TopBarSpacer,
+  TopBarStatus,
+  TopBarTitle,
+  TopBarWindow,
+  TreeItem,
+  TreeLeaf,
+  type StatusTone,
+} from "../kit"
+import {
   BranchIcon,
   CalendarIcon,
   ChatIcon,
-  ChevronDownIcon,
-  ChevronRightIcon,
   CircleCheckIcon,
   CircleIcon,
   GearIcon,
@@ -32,16 +55,23 @@ import {
 } from "./model"
 import "./tokens.css"
 import "./shell.css"
-import "./subsessions.css"
 import "../git/git.css"
 
 /** The key each rail button is tagged with for the fidelity suite. */
 const RAIL_KEYS = { new: "railNew", sessions: undefined, memory: "railMemory", inbox: "railInbox", automations: "railAutomations" } as const
 
+/** The Settings pages whose artboards (15 and 16) draw their sidebar rows at 36px; the others (09) at 38. */
+const SHORT_SETTINGS_ROWS: ReadonlySet<QuietSettingsPage | undefined> = new Set(["safety", "bench", "models"])
+
 /** The member of a discriminated union that has the given `type`, or nothing, for a `<Match when>`. */
 function narrow<T extends { type: string }, K extends T["type"]>(value: T, type: K): Extract<T, { type: K }> | undefined {
   // SAFETY: `value.type === type` is checked, and `type` is the discriminant of the member `Extract` selects.
   return value.type === type ? (value as Extract<T, { type: K }>) : undefined
+}
+
+/** A pull request's tone (what its checks and conflicts say) as the dot that draws it. */
+function prTone(tone: "ok" | "warn" | "bad" | "muted" | "accent"): StatusTone {
+  return tone === "bad" ? "failed" : tone
 }
 
 /**
@@ -79,25 +109,11 @@ export function QuietShell(props: {
   const navSheet = () => compact() && (props.nav.type === "home" || props.nav.type === "groups" || props.nav.type === "settings")
   // The session's inspector has its own toggle in its top bar; the other pages' aside gets one from the shell.
   const asideSheet = () => compact() && !!props.aside && props.screen !== "session" && props.screen !== "focus"
+  const navShown = () => navSheet() && navOpen()
+  const asideShown = () => asideSheet() && asideOpen()
   const closeSheets = () => (setNavOpen(false), setAsideOpen(false))
 
-  let root: HTMLDivElement | undefined
-
   createEffect(on(compact, (value) => value || closeSheets()))
-
-  // An opened sheet takes focus, so the keyboard starts inside it.
-  createEffect(
-    on(
-      () => [navOpen(), asideOpen()] as const,
-      ([nav, aside]) => {
-        if (!nav && !aside) return
-        queueMicrotask(() =>
-          root?.querySelector<HTMLElement>(nav ? "nav.q-nav a, nav.q-nav button" : ".q-aside-slot a, .q-aside-slot button")?.focus(),
-        )
-      },
-      { defer: true },
-    ),
-  )
   createEffect(on(() => props.screen, closeSheets, { defer: true }))
 
   // A choice in the navigation closes it, so the page it leads to is the one in sight.
@@ -124,15 +140,8 @@ export function QuietShell(props: {
       data-component="quiet-shell"
       data-quiet="root"
       data-narrow={compact() ? "" : undefined}
-      data-nav-open={navSheet() && navOpen() ? "" : undefined}
-      data-aside-open={asideSheet() && asideOpen() ? "" : undefined}
-      onKeyDown={(event) => {
-        if (event.key !== "Escape" || event.defaultPrevented || !(navOpen() || asideOpen())) return
-        closeSheets()
-        // The sheet that held focus is about to be hidden: hand it back to the button that opened it.
-        queueMicrotask(() => root?.querySelector<HTMLElement>('[data-quiet="navToggle"], [data-quiet="asideToggle"]')?.focus())
-      }}
-      ref={root}
+      data-nav-open={navShown() ? "" : undefined}
+      data-aside-open={asideShown() ? "" : undefined}
     >
       {props.background}
       <QuietTopbar
@@ -146,39 +155,29 @@ export function QuietShell(props: {
         }}
       />
       <div class="q-body">
-        <QuietNavigation nav={props.nav} actions={actions()} screen={props.screen} />
-        <main
-          class="q-main"
-          data-quiet="main"
-          data-split={props.split ? "" : undefined}
-          // Behind an open sheet the page is not there to tab into.
-          inert={compact() && (navOpen() || asideOpen()) ? true : undefined}
-        >
+        {/* A sheet holds the page behind it inert, takes focus, closes on Escape and hands focus back to its toggle. */}
+        <Sheet open={navShown()} onClose={closeSheets} docked={!navSheet()} side="left">
+          <QuietNavigation nav={props.nav} actions={actions()} screen={props.screen} page={props.page} />
+        </Sheet>
+        <main class="q-main" data-quiet="main" data-split={props.split ? "" : undefined}>
           {props.children}
         </main>
-        <Show when={props.aside}>{(aside) => <div class="q-aside-slot">{aside()}</div>}</Show>
-        <Show when={compact() && (navOpen() || asideOpen())}>
-          <button type="button" class="q-scrim" aria-label={language.t("quiet.sheet.close")} onClick={closeSheets} />
+        <Show when={props.aside}>
+          {(aside) => (
+            <Sheet open={asideShown()} onClose={closeSheets} docked={!compact()} side="right">
+              {aside()}
+            </Sheet>
+          )}
+        </Show>
+        <Show when={navShown() || asideShown()}>
+          <Scrim label={language.t("quiet.sheet.close")} onClick={closeSheets} />
         </Show>
       </div>
     </div>
   )
 }
 
-function WindowSpace(props: { emulate?: boolean }) {
-  // macOS draws its traffic lights here (12px, 8px apart); the bar reserves their room as the mockups do.
-  return (
-    <div class="q-window" aria-hidden="true" data-emulated={props.emulate ? "" : undefined}>
-      <Show when={props.emulate}>
-        <span />
-        <span />
-        <span />
-      </Show>
-    </div>
-  )
-}
-
-type Sheet = { open: boolean; toggle: () => void }
+type SheetToggle = { open: boolean; toggle: () => void }
 
 function QuietTopbar(props: {
   model: QuietTopbarModel
@@ -186,37 +185,39 @@ function QuietTopbar(props: {
   emulateWindow?: boolean
   draggable?: boolean
   /** The buttons that open the navigation and the aside as sheets, in a narrow window. */
-  sheets?: { nav?: Sheet; aside?: Sheet }
+  sheets?: { nav?: SheetToggle; aside?: SheetToggle }
 }) {
   const language = useLanguage()
+  const home = () => props.screen === "home"
 
   return (
-    <header
-      class="q-topbar"
-      data-kind={props.model.type}
-      data-quiet="topbar"
-      data-tauri-drag-region={props.draggable ? "" : undefined}
+    <TopBar
+      variant={props.model.type}
+      compact={home()}
+      roomy={home()}
+      mono={home()}
+      wrap={props.screen === "settings"}
+      draggable={props.draggable}
+      quiet="topbar"
     >
-      <WindowSpace emulate={props.emulateWindow} />
+      <TopBarWindow emulate={props.emulateWindow} />
       <Show when={props.sheets?.nav}>
         {(sheet) => (
-          <button
-            type="button"
-            class="q-icon-button"
-            data-quiet="navToggle"
-            aria-label={language.t(sheet().open ? "quiet.nav.hide" : "quiet.nav.show")}
-            aria-expanded={sheet().open}
+          <IconButton
+            quiet="navToggle"
+            label={language.t(sheet().open ? "quiet.nav.hide" : "quiet.nav.show")}
+            expanded={sheet().open}
             onClick={() => sheet().toggle()}
           >
             <MenuIcon size={18} />
-          </button>
+          </IconButton>
         )}
       </Show>
       <Switch>
         <Match when={narrow(props.model, "label")}>
           {(model) => (
             <>
-              <span class="q-grow" />
+              <TopBarSpacer />
               <span>{model().text}</span>
             </>
           )}
@@ -224,18 +225,16 @@ function QuietTopbar(props: {
         <Match when={narrow(props.model, "title")}>
           {(model) => (
             <>
-              <div class="q-topbar-title" data-quiet="headerTitle">
+              <TopBarTitle quiet="headerTitle">
                 {model().text}
-                <Show when={model().suffix}>
-                  {(suffix) => <span class="q-muted"> · {suffix()}</span>}
-                </Show>
-              </div>
+                <Show when={model().suffix}>{(suffix) => <TopBarMuted> · {suffix()}</TopBarMuted>}</Show>
+              </TopBarTitle>
               <Show when={!model().suffix}>
-                <Show when={model().action} fallback={<span aria-hidden="true" class="q-topbar-end" />}>
+                <Show when={model().action} fallback={<TopBarEnd />}>
                   {(action) => (
-                    <button type="button" class="q-topbar-action" data-quiet="newAutomation" onClick={() => action().onSelect()}>
+                    <Button variant="inverse" size="md" quiet="newAutomation" onClick={() => action().onSelect()}>
                       {action().label}
-                    </button>
+                    </Button>
                   )}
                 </Show>
               </Show>
@@ -245,189 +244,163 @@ function QuietTopbar(props: {
         <Match when={narrow(props.model, "board")}>
           {(model) => (
             <>
-              <span class="q-grow" />
+              <TopBarSpacer />
               <ModeSegment mode={model().mode} onMode={model().onMode} />
-              <span class="q-grow" />
+              <TopBarSpacer />
             </>
           )}
         </Match>
         <Match when={narrow(props.model, "page")}>
           {(model) => (
             <>
-              <div class="q-topbar-title" data-quiet="headerTitle">
-                {model().title} <span class="q-muted">· {model().suffix}</span>
-              </div>
+              <TopBarTitle quiet="headerTitle">
+                {model().title} <TopBarMuted>· {model().suffix}</TopBarMuted>
+              </TopBarTitle>
               <Show when={model().note}>
-                <span class="q-topbar-note" data-quiet="headerStatus">
-                  {model().note}
-                </span>
+                <TopBarNote quiet="headerStatus">{model().note}</TopBarNote>
               </Show>
             </>
           )}
         </Match>
         <Match when={narrow(props.model, "session")}>
-          {(m) => {
-            return (
-              <>
-                <div class="q-topbar-title" data-quiet="headerTitle">
-                  {m().title} <span class="q-muted">· {m().project}</span>
-                  <Show when={m().folders}>
-                    {(folders) => (
-                      <span class="q-muted" data-quiet="headerFolders" title={folders().names}>
-                        {" "}
-                        · +{folders().count}
+          {(m) => (
+            <>
+              <TopBarTitle quiet="headerTitle">
+                {m().title} <TopBarMuted>· {m().project}</TopBarMuted>
+                <Show when={m().folders}>
+                  {(folders) => (
+                    <TopBarMuted quiet="headerFolders" title={folders().names}>
+                      {" "}
+                      · +{folders().count}
+                    </TopBarMuted>
+                  )}
+                </Show>
+                <Show when={m().git}>{m().git}</Show>
+                <Show when={!m().git && m().place}>
+                  {(place) => (
+                    <TopBarMuted quiet="headerPlace" title={language.t("quiet.session.worktree", { name: place().name })}>
+                      {" "}
+                      ·{" "}
+                      <span class="q-topbar-branch">
+                        <BranchIcon size={12} />
+                        <span class="q-topbar-branch-name">{place().branch ?? place().name}</span>
                       </span>
-                    )}
-                  </Show>
-                  <Show when={m().git}>{m().git}</Show>
-                  <Show when={!m().git && m().place}>
-                    {(place) => (
-                      <span class="q-muted q-topbar-place" data-quiet="headerPlace" title={language.t("quiet.session.worktree", { name: place().name })}>
-                        · <BranchIcon size={12} /> <span class="q-mono">{place().branch ?? place().name}</span>
-                      </span>
-                    )}
-                  </Show>
-                </div>
-                <div class="q-topbar-status" data-quiet="headerStatus">
-                  <Show
-                    when={m().status}
-                    fallback={
-                      <>
-                        <Show when={m().sandbox}>
-                          <span class="q-status q-status--sandbox">
-                            <ShieldIcon size={14} />
-                            {language.t("quiet.status.sandbox")}
-                          </span>
-                        </Show>
-                        <Show when={m().checks !== "none"}>
-                          <span class="q-status" classList={{ "q-status--ok": m().checks === "passed" }}>
-                            <Show when={m().checks === "passed"} fallback={<CircleIcon size={14} />}>
-                              <CircleCheckIcon size={14} />
-                            </Show>
-                            {m().checks === "passed"
-                              ? language.t("quiet.status.checks.passed")
-                              : language.t("quiet.status.checks.pending")}
-                          </span>
-                        </Show>
-                      </>
-                    }
-                  >
-                    {m().status}
-                  </Show>
-                </div>
-                <ModeSegment mode={m().mode} onMode={m().onMode} />
-                <button
-                  type="button"
-                  class="q-icon-button"
-                  data-quiet="inspectorToggle"
-                  aria-label={m().inspector ? language.t("quiet.inspector.close") : language.t("quiet.inspector.open")}
-                  aria-pressed={m().inspector ? true : undefined}
-                  onClick={() => m().onInspector?.()}
+                    </TopBarMuted>
+                  )}
+                </Show>
+              </TopBarTitle>
+              <TopBarStatus quiet="headerStatus">
+                <Show
+                  when={m().status}
+                  fallback={
+                    <>
+                      <Show when={m().sandbox}>
+                        <StatusText tone="busy" icon={<ShieldIcon size={14} />}>
+                          {language.t("quiet.status.sandbox")}
+                        </StatusText>
+                      </Show>
+                      <Show when={m().checks !== "none"}>
+                        <StatusText
+                          size="small"
+                          tone={m().checks === "passed" ? "ok" : undefined}
+                          icon={m().checks === "passed" ? <CircleCheckIcon size={14} /> : <CircleIcon size={14} />}
+                        >
+                          {m().checks === "passed" ? language.t("quiet.status.checks.passed") : language.t("quiet.status.checks.pending")}
+                        </StatusText>
+                      </Show>
+                    </>
+                  }
                 >
-                  <InspectorIcon size={18} />
-                </button>
-              </>
-            )
-          }}
+                  {m().status}
+                </Show>
+              </TopBarStatus>
+              <ModeSegment mode={m().mode} onMode={m().onMode} narrowHide />
+              <IconButton
+                quiet="inspectorToggle"
+                label={m().inspector ? language.t("quiet.inspector.close") : language.t("quiet.inspector.open")}
+                pressed={m().inspector ? true : undefined}
+                onClick={() => m().onInspector?.()}
+              >
+                <InspectorIcon size={18} />
+              </IconButton>
+            </>
+          )}
         </Match>
       </Switch>
       <Show when={props.sheets?.aside}>
         {(sheet) => (
-          <button
-            type="button"
-            class="q-icon-button q-topbar-aside"
-            data-quiet="asideToggle"
-            aria-label={language.t(sheet().open ? "quiet.inspector.close" : "quiet.inspector.open")}
-            aria-expanded={sheet().open}
+          <IconButton
+            quiet="asideToggle"
+            label={language.t(sheet().open ? "quiet.inspector.close" : "quiet.inspector.open")}
+            expanded={sheet().open}
             onClick={() => sheet().toggle()}
           >
             <InspectorIcon size={18} />
-          </button>
+          </IconButton>
         )}
       </Show>
-    </header>
+    </TopBar>
   )
 }
 
-function ModeSegment(props: { mode: "chat" | "kanban"; onMode?: (mode: "chat" | "kanban") => void }) {
+function ModeSegment(props: { mode: "chat" | "kanban"; onMode?: (mode: "chat" | "kanban") => void; narrowHide?: boolean }) {
   const language = useLanguage()
 
   return (
-    <div role="group" aria-label={language.t("quiet.mode.label")} class="q-segment" data-quiet="segment">
-      <button type="button" aria-pressed={props.mode === "chat"} onClick={() => props.onMode?.("chat")}>
-        {language.t("quiet.mode.chat")}
-      </button>
-      <button
-        type="button"
-        aria-pressed={props.mode === "kanban"}
-        aria-disabled={props.onMode ? undefined : true}
-        title={props.onMode ? undefined : language.t("quiet.mode.kanbanSoon")}
-        onClick={() => props.onMode?.("kanban")}
-      >
-        {language.t("quiet.mode.kanban")}
-      </button>
-    </div>
+    <Segmented
+      quiet="segment"
+      label={language.t("quiet.mode.label")}
+      value={props.mode}
+      narrowHide={props.narrowHide}
+      onChange={(mode) => props.onMode?.(mode)}
+      items={[
+        { value: "chat", label: language.t("quiet.mode.chat") },
+        {
+          value: "kanban",
+          label: language.t("quiet.mode.kanban"),
+          // Without a handler the board is not built yet (a fixture): the choice shows, and says so.
+          unavailable: !props.onMode,
+          title: props.onMode ? undefined : language.t("quiet.mode.kanbanSoon"),
+        },
+      ]}
+    />
   )
 }
 
-function QuietNavigation(props: { nav: QuietNav; actions: QuietNavActions; screen: QuietScreen }) {
+function QuietNavigation(props: { nav: QuietNav; actions: QuietNavActions; screen: QuietScreen; page?: QuietSettingsPage }) {
   const language = useLanguage()
 
   return (
     <Switch>
       <Match when={narrow(props.nav, "home")}>
-        {(home) => {
-          return (
-            <nav class="q-nav q-nav--home" aria-label={language.t("quiet.nav.label")} data-quiet="sidebar">
-              <NewSessionButton onClick={props.actions.newSession} />
-              <div class="q-nav-group" data-quiet="projects">
-                <div class="q-nav-label">{language.t("quiet.nav.projects")}</div>
-                <For each={home().projects}>
-                  {(project) => (
-                    <a
-                      href="#"
-                      class="q-nav-row q-nav-row--project"
-                      onClick={(event) => {
-                        event.preventDefault()
-                        props.actions.openProject(project.key)
-                      }}
-                    >
-                      <span>{project.name}</span>
-                      <span class="q-nav-count">{project.count}</span>
-                    </a>
-                  )}
-                </For>
-              </div>
-              <div class="q-nav-group" data-quiet="recent">
-                <div class="q-nav-label">{language.t("quiet.nav.recent")}</div>
-                <For each={home().recent}>
-                  {(session) => (
-                    <a
-                      href="#"
-                      class="q-nav-row q-nav-row--recent"
-                      onClick={(event) => {
-                        event.preventDefault()
-                        props.actions.openSession(session.key)
-                      }}
-                    >
-                      {session.title}
-                    </a>
-                  )}
-                </For>
-              </div>
-              <SettingsButton onClick={() => props.actions.settings("appearance")} />
-            </nav>
-          )
-        }}
+        {(home) => (
+          <SideNav label={language.t("quiet.nav.label")} variant="home" quiet="sidebar">
+            <NewSessionButton onClick={props.actions.newSession} />
+            <NavGroup label={language.t("quiet.nav.projects")} quiet="projects">
+              <For each={home().projects}>
+                {(project) => (
+                  <NavItem trailing={<NavMeta>{project.count}</NavMeta>} onClick={() => props.actions.openProject(project.key)}>
+                    {project.name}
+                  </NavItem>
+                )}
+              </For>
+            </NavGroup>
+            <NavGroup label={language.t("quiet.nav.recent")} quiet="recent">
+              <For each={home().recent}>
+                {(session) => <NavItem onClick={() => props.actions.openSession(session.key)}>{session.title}</NavItem>}
+              </For>
+            </NavGroup>
+            <SettingsButton onClick={() => props.actions.settings("appearance")} />
+          </SideNav>
+        )}
       </Match>
       <Match when={narrow(props.nav, "groups")}>
         {(nav) => (
-          <nav class="q-nav q-nav--groups" aria-label={language.t("quiet.nav.label")} data-quiet="sidebar">
+          <SideNav label={language.t("quiet.nav.label")} variant="groups" quiet="sidebar">
             <NewSessionButton onClick={props.actions.newSession} />
             <For each={nav().groups}>
               {(group) => (
-                <div class="q-nav-group">
-                  <div class="q-nav-label">{group.name}</div>
+                <NavGroup label={group.name}>
                   {/* Keyed by session, so a fold or a status change updates a row instead of remounting it (and its focus). */}
                   <Key each={group.sessions} by={(session) => session.key}>
                     {(session) => (
@@ -439,36 +412,32 @@ function QuietNavigation(props: { nav: QuietNav; actions: QuietNavActions; scree
                       </Show>
                     )}
                   </Key>
-                </div>
+                </NavGroup>
               )}
             </For>
             <SettingsButton onClick={() => props.actions.settings("appearance")} />
-          </nav>
+          </SideNav>
         )}
       </Match>
       <Match when={narrow(props.nav, "none")}>{null}</Match>
       <Match when={narrow(props.nav, "rail")}>
         {(rail) => {
           const button = (key: QuietRailKey, label: string, icon: JSX.Element) => (
-            <button
-              type="button"
-              class="q-rail-button"
-              classList={{
-                "q-rail-button--on": !rail().full && (rail().active ?? "new") === key,
-                "q-rail-button--base": !!rail().full && key === "new",
-                "q-rail-button--current": !!rail().full && rail().active === key,
-              }}
-              aria-label={label}
-              aria-current={rail().full && rail().active === key ? "page" : undefined}
-              data-quiet={RAIL_KEYS[key]}
+            <IconButton
+              size={44}
+              label={label}
+              // The three-button rail marks the page it stands for; the five-button one has the base button and the current page.
+              filled={rail().full ? key === "new" : (rail().active ?? "new") === key}
+              current={!!rail().full && rail().active === key}
+              quiet={RAIL_KEYS[key]}
               onClick={() => props.actions.rail(key)}
             >
               {icon}
-            </button>
+            </IconButton>
           )
 
           return (
-            <nav class="q-nav q-nav--rail" aria-label={language.t("quiet.rail.label")} data-quiet="rail">
+            <SideNav label={language.t("quiet.rail.label")} variant="rail" quiet="rail">
               {button("new", language.t("quiet.rail.newSession"), <PlusIcon size={rail().full ? 18 : 17} width={rail().full ? 1.7 : undefined} />)}
               {button("sessions", language.t("quiet.rail.sessions"), <ChatIcon size={18} />)}
               {button("memory", language.t("quiet.rail.memory"), <MemoryIcon size={18} />)}
@@ -476,44 +445,32 @@ function QuietNavigation(props: { nav: QuietNav; actions: QuietNavActions; scree
                 {button("inbox", language.t("quiet.rail.inbox"), <InboxIcon size={18} />)}
                 {button("automations", language.t("quiet.rail.automations"), <CalendarIcon size={18} />)}
               </Show>
-              <button
-                type="button"
-                class="q-rail-button q-rail-button--settings"
-                aria-label={language.t("quiet.nav.settings")}
-                data-quiet="railSettings"
-                onClick={() => props.actions.settings("appearance")}
-              >
+              <IconButton size={44} foot label={language.t("quiet.nav.settings")} quiet="railSettings" onClick={() => props.actions.settings("appearance")}>
                 <GearIcon size={18} />
-              </button>
-            </nav>
+              </IconButton>
+            </SideNav>
           )
         }}
       </Match>
       <Match when={narrow(props.nav, "settings")}>
         {(nav) => (
-          <nav class="q-nav q-nav--settings" aria-label={language.t("quiet.settings.nav")} data-quiet="settingsNav">
+          <SideNav label={language.t("quiet.settings.nav")} variant="settings" quiet="settingsNav">
             <For each={nav().items}>
               {(item) => (
-                <a
-                  href="#"
-                  class="q-nav-row q-nav-row--setting"
-                  classList={{
-                    "q-nav-row--active": item.active,
-                    "q-nav-row--indent": item.indent,
-                    "q-nav-row--back": item.back,
-                  }}
-                  aria-current={item.active ? "page" : undefined}
-                  data-quiet={item.active ? "navActive" : undefined}
-                  onClick={(event) => {
-                    event.preventDefault()
-                    props.actions.settings(item.key)
-                  }}
+                <NavItem
+                  size={SHORT_SETTINGS_ROWS.has(props.page) ? "row" : "tall"}
+                  active={item.active}
+                  indent={item.indent}
+                  muted={item.back}
+                  foot={item.back}
+                  quiet={item.active ? "navActive" : undefined}
+                  onClick={() => props.actions.settings(item.key)}
                 >
                   {item.label}
-                </a>
+                </NavItem>
               )}
             </For>
-          </nav>
+          </SideNav>
         )}
       </Match>
     </Switch>
@@ -527,17 +484,17 @@ function ProgressMark(props: { progress: QuietPlanProgress | undefined }) {
   return (
     <Show when={props.progress}>
       {(progress) => (
-        <span
-          class="q-nav-progress q-muted q-mono"
-          data-quiet="planProgress"
-          data-live={progress().live ? "true" : "false"}
+        <NavMeta
+          quiet="planProgress"
+          // A plan the turn left open (it was interrupted) is quiet: it is not something the session is doing now.
+          dim={!progress().live}
           title={language.t(progress().live ? "quiet.plan.progress" : "quiet.plan.progress.left", {
             done: progress().done,
             total: progress().total,
           })}
         >
           {progress().done}/{progress().total}
-        </span>
+        </NavMeta>
       )}
     </Show>
   )
@@ -550,40 +507,43 @@ function PlaceMark(props: { place: string | undefined }) {
   return (
     <Show when={props.place}>
       {(place) => (
-        <span class="q-nav-place q-muted q-mono" data-quiet="sessionPlace" title={language.t("quiet.session.worktree", { name: place() })}>
-          <BranchIcon size={11} />
-          <span class="q-ellipsis">{place()}</span>
-        </span>
+        <NavMeta quiet="sessionPlace" icon={<BranchIcon size={11} />} clip title={language.t("quiet.session.worktree", { name: place() })}>
+          {place()}
+        </NavMeta>
       )}
     </Show>
   )
 }
 
-function SessionRow(props: { session: QuietSessionRow; actions: QuietNavActions; parent?: boolean }) {
+function SessionRow(props: { session: QuietSessionRow; actions: QuietNavActions }) {
+  const active = () => props.session.mark === "active"
+  const marked = () => !!(props.session.place || props.session.progress || props.session.pr)
+
   return (
-    <a
-      href="#"
-      class="q-nav-row q-nav-row--session"
-      classList={{ "q-nav-row--active": props.session.mark === "active", "q-nav-row--parent": props.parent }}
-      aria-current={props.session.mark === "active" ? "page" : undefined}
-      data-quiet={props.session.mark === "active" ? "activeSession" : undefined}
-      onClick={(event) => {
-        event.preventDefault()
-        props.actions.openSession(props.session.key)
-      }}
+    <NavItem
+      size="tall"
+      active={active()}
+      quiet={active() ? "activeSession" : undefined}
+      leading={<StatusDot tone={props.session.mark} />}
+      trailing={
+        marked() ? (
+          <>
+            <PlaceMark place={props.session.place} />
+            <ProgressMark progress={props.session.progress} />
+            <Show when={props.session.pr}>
+              {(pr) => (
+                <NavMeta quiet="sessionPr" label={pr().label}>
+                  <StatusDot tone={prTone(pr().tone)} size={7} />#{pr().number}
+                </NavMeta>
+              )}
+            </Show>
+          </>
+        ) : undefined
+      }
+      onClick={() => props.actions.openSession(props.session.key)}
     >
-      <span class="q-dot" data-mark={props.session.mark} aria-hidden="true" />
-      <span class="q-ellipsis">{props.session.title}</span>
-      <PlaceMark place={props.session.place} />
-      <ProgressMark progress={props.session.progress} />
-      <Show when={props.session.pr}>
-        {(pr) => (
-          <span class="q-nav-pr q-mono" data-quiet="sessionPr" data-tone={pr().tone} data-state={pr().state} title={pr().label} role="img" aria-label={pr().label}>
-            <span class="q-git-dot" data-tone={pr().tone} aria-hidden="true" />#{pr().number}
-          </span>
-        )}
-      </Show>
-    </a>
+      {props.session.title}
+    </NavItem>
   )
 }
 
@@ -605,81 +565,58 @@ function SessionBranch(props: { session: QuietSessionRow; rows: NonNullable<Quie
       : props.rows.filter((row, index) => index < SUB_VISIBLE || row.active || row.status === "waiting")
 
   const hidden = () => props.rows.length - shown().length
+  const more = () =>
+    hidden() > 0 || (expanded() && props.rows.length > SUB_VISIBLE)
+      ? {
+          label: expanded() ? language.t("quiet.subsessions.less") : language.t("quiet.subsessions.more", { count: hidden() }),
+          onClick: () => setExpanded(!expanded()),
+        }
+      : undefined
 
   return (
-    <div class="q-sub">
-      <div class="q-sub-head">
-        <SessionRow session={props.session} actions={props.actions} parent />
-        <div class="q-sub-controls">
-          <span class="q-sub-branch" role="img" aria-label={language.t("quiet.subsessions.branch")}>
-            <BranchIcon size={14} />
-          </span>
-          <Show when={folded()}>
-            <span
-              class="q-sub-count"
-              role="img"
-              aria-label={language.plural("quiet.subsessions.count", props.rows.length)}
-              data-waiting={asking() ? "" : undefined}
-            >
-              {props.rows.length}
-            </span>
-          </Show>
-          <button
-            type="button"
-            class="q-sub-toggle"
-            aria-expanded={!folded()}
-            aria-label={language.t(folded() ? "quiet.subsessions.expand" : "quiet.subsessions.collapse")}
-            onClick={() => props.actions.toggleChildren?.(props.session.key)}
-          >
-            {folded() ? <ChevronRightIcon size={14} /> : <ChevronDownIcon size={14} />}
-          </button>
-        </div>
-      </div>
-      <Show when={!folded()}>
-        <div class="q-sub-list" role="group" aria-label={language.t("quiet.subsessions.list", { title: props.session.title })}>
-          <Key each={shown()} by={(row) => row.key}>
-            {(row) => (
-              <div class="q-sub-item" classList={{ "q-sub-item--active": row().active }}>
-                <a
-                  href="#"
-                  class="q-sub-row"
-                  aria-current={row().active ? "page" : undefined}
-                  onClick={(event) => {
-                    event.preventDefault()
-                    props.actions.openSession(row().key)
-                  }}
-                >
-                  <span class="q-sub-dot" data-status={row().status} role="img" aria-label={language.t(`quiet.subsessions.status.${row().status}`)} />
-                  <span class="q-ellipsis">{row().title}</span>
+    <TreeItem
+      expanded={!folded()}
+      onToggle={() => props.actions.toggleChildren?.(props.session.key)}
+      toggleLabel={language.t(folded() ? "quiet.subsessions.expand" : "quiet.subsessions.collapse")}
+      branchLabel={language.t("quiet.subsessions.branch")}
+      count={{
+        value: props.rows.length,
+        label: language.plural("quiet.subsessions.count", props.rows.length),
+        waiting: asking(),
+      }}
+      groupLabel={language.t("quiet.subsessions.list", { title: props.session.title })}
+      more={more()}
+      head={<SessionRow session={props.session} actions={props.actions} />}
+    >
+      <Key each={shown()} by={(row) => row.key}>
+        {(row) => (
+          <TreeLeaf
+            active={row().active}
+            leading={<StatusDot tone={row().status} label={language.t(`quiet.subsessions.status.${row().status}`)} />}
+            trailing={
+              row().place || row().progress ? (
+                <>
                   <PlaceMark place={row().place} />
                   <ProgressMark progress={row().progress} />
-                </a>
-                <Show when={row().pr}>
-                  {(pr) => (
-                    <button
-                      type="button"
-                      class="q-sub-pr"
-                      aria-label={language.t("quiet.subsessions.pr", { number: pr().number })}
-                      onClick={() => props.actions.openExternal?.(pr().url)}
-                    >
-                      <Show when={pr().tone}>
-                        <span class="q-git-dot" data-tone={pr().tone} aria-hidden="true" />
-                      </Show>
-                      #{pr().number}
-                    </button>
-                  )}
-                </Show>
-              </div>
-            )}
-          </Key>
-          <Show when={hidden() > 0 || (expanded() && props.rows.length > SUB_VISIBLE)}>
-            <button type="button" class="q-sub-more" onClick={() => setExpanded(!expanded())}>
-              {expanded() ? language.t("quiet.subsessions.less") : language.t("quiet.subsessions.more", { count: hidden() })}
-            </button>
-          </Show>
-        </div>
-      </Show>
-    </div>
+                </>
+              ) : undefined
+            }
+            action={
+              <Show when={row().pr}>
+                {(pr) => (
+                  <NavAction label={language.t("quiet.subsessions.pr", { number: pr().number })} onClick={() => props.actions.openExternal?.(pr().url)}>
+                    <Show when={pr().tone}>{(tone) => <StatusDot tone={prTone(tone())} size={7} />}</Show>#{pr().number}
+                  </NavAction>
+                )}
+              </Show>
+            }
+            onClick={() => props.actions.openSession(row().key)}
+          >
+            {row().title}
+          </TreeLeaf>
+        )}
+      </Key>
+    </TreeItem>
   )
 }
 
@@ -688,10 +625,9 @@ function SettingsButton(props: { onClick: () => void }) {
   const language = useLanguage()
 
   return (
-    <button type="button" class="q-nav-settings" data-quiet="navSettings" onClick={() => props.onClick()}>
-      <GearIcon size={16} />
+    <NavItem as="button" foot leading={<GearIcon size={16} />} quiet="navSettings" onClick={() => props.onClick()}>
       {language.t("quiet.nav.settings")}
-    </button>
+    </NavItem>
   )
 }
 
@@ -699,9 +635,8 @@ function NewSessionButton(props: { onClick: () => void }) {
   const language = useLanguage()
 
   return (
-    <button type="button" class="q-new" data-quiet="newSession" onClick={() => props.onClick()}>
-      <PlusIcon size={16} />
+    <NavItem as="button" size="new" leading={<PlusIcon size={16} />} quiet="newSession" onClick={() => props.onClick()}>
       {language.t("quiet.nav.newSession")}
-    </button>
+    </NavItem>
   )
 }

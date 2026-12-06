@@ -118,8 +118,17 @@
   color: var(--warn);
 }
 
-.q-root .qk-text[data-tone="danger"] {
+.q-root .qk-text[data-tone="danger"],
+.q-root .qk-text[data-tone="del"] {
   color: var(--del);
+}
+
+.q-root .qk-text[data-tone="accent"] {
+  color: var(--qk-accent);
+}
+
+.q-root .qk-text[data-tone="faint"] {
+  color: var(--ph);
 }
 
 .q-root .qk-text[data-mono] {

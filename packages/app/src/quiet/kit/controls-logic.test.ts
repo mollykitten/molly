@@ -13,6 +13,8 @@ describe("isSubmitKey", () => {
 
   test("Shift+Enter and other keys do not", () => {
     expect(isSubmitKey({ key: "Enter", shiftKey: true })).toBe(false)
+    expect(isSubmitKey({ key: "Enter", shiftKey: true }, true)).toBe(true)
+    expect(isSubmitKey({ key: "Enter", shiftKey: true, isComposing: true }, true)).toBe(false)
     expect(isSubmitKey({ key: "a" })).toBe(false)
   })
 })

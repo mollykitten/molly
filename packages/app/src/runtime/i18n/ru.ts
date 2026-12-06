@@ -3048,4 +3048,5 @@ export const dict = {
     "Название сессии может повторять запрос. Выключите, чтобы видеть только событие.",
   "quiet.settings.notifications.sound.title": "Воспроизводить звук",
   "quiet.settings.notifications.sound.hint": "Короткий звук при каждом уведомлении. По умолчанию выключено.",
+  "quiet.session.shellOutput": "Вывод команды",
 }

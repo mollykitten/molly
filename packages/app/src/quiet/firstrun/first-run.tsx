@@ -1,5 +1,5 @@
 import { Predicate } from "effect"
-import { createSignal, onCleanup, onMount, Show } from "solid-js"
+import { createSignal, onCleanup, Show } from "solid-js"
 import { uuid } from "@opencode/util/uuid"
 import { useProjectStart } from "@/home/projects/start"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -7,6 +7,7 @@ import { usePlatform } from "@/runtime/platform/platform"
 import { useServers } from "@/runtime/server/registry"
 import { directoryPickerKind } from "@/workspaces/selection/policy"
 import { useDirectoryPicker } from "@/workspaces/selection/picker"
+import { Inline, LinkButton, Notice, Text, TextField } from "../kit"
 import { QuietNotice, type QuietNoticeAction } from "../notice/notice"
 import {
   INITIAL_FIRST_RUN,
@@ -81,35 +82,33 @@ export function QuietFirstRunView(props: { model: FirstRunModel }) {
               model().submit()
             }}
           >
-            <label>
-              {language.t("quiet.clone.address")}
-              <input
-                ref={(input) => onMount(() => input.focus())}
-                type="text"
-                inputmode="url"
-                autocomplete="off"
-                autocapitalize="off"
-                spellcheck={false}
-                placeholder={language.t("quiet.clone.placeholder")}
-                value={state().url}
-                disabled={state().status === "cloning"}
-                onInput={(event) => model().setUrl(event.currentTarget.value)}
-              />
-            </label>
-            <div class="q-notice-form-row">
-              <span>{language.t("quiet.clone.into")}</span>
-              <code>{state().parent ?? language.t("quiet.clone.noFolder")}</code>
-              <button type="button" disabled={state().status === "cloning"} onClick={() => model().chooseParent()}>
+            <TextField
+              label={language.t("quiet.clone.address")}
+              labelled
+              size="xl"
+              width="fill"
+              mono
+              autofocus
+              type="text"
+              inputmode="url"
+              autocapitalize="off"
+              placeholder={language.t("quiet.clone.placeholder")}
+              value={state().url}
+              disabled={state().status === "cloning"}
+              onInput={(url) => model().setUrl(url)}
+            />
+            <Inline class="q-notice-form-row" gap={3} justify="between">
+              <Text tone="muted" size="small">
+                {language.t("quiet.clone.into")}
+              </Text>
+              <Text class="q-notice-folder" tone={state().parent ? "muted" : "faint"} size="mono" clip>
+                {state().parent ?? language.t("quiet.clone.noFolder")}
+              </Text>
+              <LinkButton disabled={state().status === "cloning"} onClick={() => model().chooseParent()}>
                 {language.t("quiet.clone.choose")}
-              </button>
-            </div>
-            <Show when={error()}>
-              {(message) => (
-                <div class="q-notice-error" role="alert">
-                  {message()}
-                </div>
-              )}
-            </Show>
+              </LinkButton>
+            </Inline>
+            <Show when={error()}>{(message) => <Notice variant="filled" tone="danger">{message()}</Notice>}</Show>
           </form>
         </QuietNotice>
       )}

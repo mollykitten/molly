@@ -85,7 +85,7 @@ for (const scheme of ["light", "dark"]) {
   console.log(`-- real app, Settings grid, ${scheme}`)
 
   for (const name of PAGES) {
-    await page.locator(".q-nav--settings a", { hasText: new RegExp(`^${name}$`) }).click()
+    await page.locator("[data-quiet=settingsNav] a", { hasText: new RegExp(`^${name}$`) }).click()
     await page.waitForTimeout(3500)
     if (out) await page.screenshot({ path: join(out, `${name.toLowerCase()}.${scheme}.png`) })
 

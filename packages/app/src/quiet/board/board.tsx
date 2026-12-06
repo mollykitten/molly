@@ -1,5 +1,18 @@
-import { For, Index, Show } from "solid-js"
+import { createSignal, Index, Show } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
+import {
+  Button,
+  ColumnHeader,
+  EmptyState,
+  KanbanBoard,
+  KanbanCard,
+  KanbanColumn,
+  PageTitle,
+  Stack,
+  Tabs,
+  Text,
+  TextField,
+} from "../kit"
 import type { BoardCard, BoardColumn, BoardModel } from "./model"
 import "./board.css"
 
@@ -13,77 +26,68 @@ export function QuietBoard(props: { model: BoardModel }) {
   return (
     <>
       <section class="qb-intro" data-quiet="intro">
-        <div class="qb-heading">
-          <h1>{language.t("quiet.board.title")}</h1>
-          <div class="qb-summary">
+        <Stack gap={1}>
+          <PageTitle>{language.t("quiet.board.title")}</PageTitle>
+          <Text as="div" tone="muted">
             {language.t("quiet.board.working", { count: props.model.working })} ·{" "}
-            <span class="qb-strong">{language.t("quiet.board.waiting", { count: props.model.waiting })}</span> ·{" "}
+            <Text tone="strong">{language.t("quiet.board.waiting", { count: props.model.waiting })}</Text> ·{" "}
             {language.t("quiet.board.cost", { cost: props.model.cost })}
-          </div>
-        </div>
+          </Text>
+        </Stack>
         <div class="qb-tools">
-          <nav aria-label={language.t("quiet.board.projects")} class="qb-projects" data-quiet="projects">
-            <For each={props.model.projects}>
-              {(project) => (
-                <a
-                  href="#"
-                  class="qb-project"
-                  aria-current={project.active ? "page" : undefined}
-                  onClick={(event) => {
-                    event.preventDefault()
-                    props.model.onProject(project.key)
-                  }}
-                >
-                  {project.label}
-                </a>
-              )}
-            </For>
-          </nav>
-          <button type="button" class="qb-new" data-quiet="newTask" onClick={() => props.model.onNewTask()}>
+          <Tabs
+            variant="links"
+            label={language.t("quiet.board.projects")}
+            quiet="projects"
+            items={props.model.projects.map((project) => ({ value: project.key, label: project.label }))}
+            value={props.model.projects.find((project) => project.active)?.key ?? ""}
+            onChange={(key) => props.model.onProject(key)}
+          />
+          <Button variant="inverse" size="lg" class="qb-new" quiet="newTask" onClick={() => props.model.onNewTask()}>
             {language.t("quiet.board.newTask")}
-          </button>
+          </Button>
         </div>
       </section>
 
-      <div class="qb-columns" data-quiet="columns">
+      <KanbanBoard quiet="columns">
         <Index each={props.model.columns}>{(column, index) => <Column column={column()} index={index} />}</Index>
-      </div>
+      </KanbanBoard>
     </>
   )
 }
 
 function Column(props: { column: BoardColumn; index: number }) {
   const language = useLanguage()
-  const name = () => `quiet-board-add-${props.column.id}`
+  const [draft, setDraft] = createSignal("")
 
   return (
-    <section class="qb-column" data-column={props.column.id} data-quiet={`col${props.index}`}>
-      <div class="qb-column-head" data-quiet={`col${props.index}Head`}>
-        <h2 data-emphasis={props.column.emphasis}>{props.column.name}</h2>
-        <span class="qb-count">{props.column.count}</span>
-      </div>
+    <KanbanColumn id={props.column.id} tall quiet={`col${props.index}`}>
+      <ColumnHeader
+        title={props.column.name}
+        count={props.column.count}
+        emphasis={props.column.emphasis === "base" ? undefined : props.column.emphasis}
+        quiet={`col${props.index}Head`}
+      />
       <Show when={props.column.quickAdd}>
         {(add) => (
-          <div class="qb-add" data-quiet="quickAdd">
-            <label class="q-sr" for={name()}>
-              {add().label}
-            </label>
-            <input
-              id={name()}
-              type="text"
-              placeholder={add().placeholder}
-              autocomplete="off"
-              spellcheck={false}
-              onKeyDown={(event) => {
-                if (event.key !== "Enter" || event.isComposing) return
-                const text = event.currentTarget.value.trim()
+          <TextField
+            variant="underline"
+            width="fill"
+            class="qb-add"
+            quiet="quickAdd"
+            label={add().label}
+            placeholder={add().placeholder}
+            value={draft()}
+            onInput={setDraft}
+            submitOnShift
+            onSubmit={(value) => {
+              const text = value.trim()
 
-                if (!text) return
-                add().onAdd(text)
-                event.currentTarget.value = ""
-              }}
-            />
-          </div>
+              if (!text) return
+              add().onAdd(text)
+              setDraft("")
+            }}
+          />
         )}
       </Show>
       {/* By position, so a recount does not rebuild the cards or the quick-add field under the person's hands. */}
@@ -91,61 +95,46 @@ function Column(props: { column: BoardColumn; index: number }) {
         {(card, row) => <Card card={card()} waiting={props.column.id === "waiting"} id={`card${props.index}${row}`} />}
       </Index>
       <Show when={props.column.cards.length === 0 && !props.column.quickAdd}>
-        <div class="qb-empty">{language.t("quiet.board.empty")}</div>
+        <EmptyState>{language.t("quiet.board.empty")}</EmptyState>
       </Show>
-    </section>
+    </KanbanColumn>
   )
 }
 
 function Card(props: { card: BoardCard; waiting: boolean; id: string }) {
   return (
-    <article
-      class="qb-card"
-      classList={{ "qb-card--wait": props.waiting, "qb-card--dim": props.card.dim }}
-      data-quiet={props.id}
-    >
-      <h3>
-        <Show when={props.card.onOpen} fallback={props.card.title}>
-          {(open) => (
-            <a
-              href="#"
-              class="qb-title-link"
-              onClick={(event) => {
-                event.preventDefault()
-                open()()
-              }}
-            >
-              {props.card.title}
-            </a>
-          )}
-        </Show>
-      </h3>
-      <div class="qb-where">{props.card.where}</div>
-      <Show when={props.card.ask}>{(ask) => <p class="qb-ask">{ask()}</p>}</Show>
-      <div class="qb-state-line">
-        <span class="qb-state" data-tone={props.card.tone}>
-          {props.card.state}
-        </span>
-        <span class="qb-meta">{props.card.meta}</span>
-      </div>
-      <Show when={props.card.primary || props.card.open}>
-        <div class="qb-actions" data-quiet={`${props.id}Actions`}>
-          <Show when={props.card.primary}>
-            {(primary) => (
-              <button type="button" class="qb-primary" onClick={() => primary().onSelect()}>
-                {primary().label}
-              </button>
-            )}
-          </Show>
-          <Show when={props.card.open}>
-            {(open) => (
-              <button type="button" class="qb-text" onClick={() => open().onSelect()}>
-                {open().label}
-              </button>
-            )}
-          </Show>
-        </div>
-      </Show>
-    </article>
+    <KanbanCard
+      quiet={props.id}
+      title={props.card.title}
+      onOpen={props.card.onOpen}
+      where={props.card.where}
+      ask={props.card.ask}
+      state={props.card.state}
+      stateTone={props.card.tone === "muted" ? undefined : props.card.tone}
+      meta={props.card.meta}
+      tone={props.waiting ? "warn" : undefined}
+      dim={props.card.dim}
+      actionsQuiet={`${props.id}Actions`}
+      actions={
+        props.card.primary || props.card.open ? (
+          <>
+            <Show when={props.card.primary}>
+              {(primary) => (
+                <Button variant="inverse" onClick={() => primary().onSelect()}>
+                  {primary().label}
+                </Button>
+              )}
+            </Show>
+            <Show when={props.card.open}>
+              {(open) => (
+                <Button variant="ghost" onClick={() => open().onSelect()}>
+                  {open().label}
+                </Button>
+              )}
+            </Show>
+          </>
+        ) : undefined
+      }
+    />
   )
 }

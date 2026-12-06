@@ -1,5 +1,22 @@
 import { For, Show, type JSX } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
+import {
+  Button,
+  ColumnHeader,
+  EmptyState,
+  Inline,
+  KanbanBoard,
+  KanbanCard,
+  KanbanColumn,
+  LinkButton,
+  List,
+  Mono,
+  PageTitle,
+  Panel,
+  Stack,
+  StatusText,
+  Text,
+} from "../kit"
 import { CalendarIcon, CircleCrossIcon, CircleIcon, CirclePauseIcon, CircleRunIcon } from "../shell/icons"
 import type {
   AutomationRow,
@@ -28,124 +45,133 @@ export function QuietAutomations(props: { model: AutomationsModel }) {
 
   return (
     <>
-      <div class="qa-heading" data-quiet="heading">
-        <h1>{language.t("quiet.automations.title")}</h1>
-        <div class="qa-lead">
+      <Stack gap={2} quiet="heading">
+        <PageTitle>{language.t("quiet.automations.title")}</PageTitle>
+        <Text as="div" tone="muted">
           {language.t("quiet.automations.summary", { active: props.model.active, paused: props.model.paused })}
           <Show when={props.model.next}>
             {(next) => (
               <>
                 {" "}
                 {language.t("quiet.automations.next.before")}{" "}
-                <span class="qa-tn qa-strong">{next()}</span>
+                <Text tone="strong" class="qa-tn">
+                  {next()}
+                </Text>
                 {language.t("quiet.automations.next.after")}
               </>
             )}
           </Show>
-        </div>
-      </div>
+        </Text>
+      </Stack>
 
-      <section class="qa-list" data-quiet="list">
+      <List quiet="list">
         <For each={props.model.rows}>{(row, index) => <Row row={row} index={index()} />}</For>
-      </section>
+      </List>
 
-      <section class="qa-board" data-quiet="runs">
-        <div class="qa-board-head">
-          <h2>{language.t("quiet.automations.board.title")}</h2>
-          <div>{language.t("quiet.automations.board.hint")}</div>
-        </div>
-        <div class="qa-board-columns" data-quiet="runColumns">
+      <Stack gap={4} quiet="runs">
+        <Stack gap={1}>
+          <Text as="div" size="heading" role="heading" aria-level={2}>
+            {language.t("quiet.automations.board.title")}
+          </Text>
+          <Text as="div" size="small" tone="muted">
+            {language.t("quiet.automations.board.hint")}
+          </Text>
+        </Stack>
+        <KanbanBoard variant="wrap" quiet="runColumns">
           <For each={props.model.columns}>{(column, index) => <RunColumn column={column} index={index()} />}</For>
-        </div>
-      </section>
+        </KanbanBoard>
+      </Stack>
     </>
   )
 }
 
 function Row(props: { row: AutomationRow; index: number }) {
   return (
-    <div class="qa-row" data-quiet={`row${props.index}`}>
-      <div class="qa-row-name">
-        <span class="qa-row-title">{props.row.name}</span>
-        <span class="qa-row-where">{props.row.where}</span>
-      </div>
-      <div class="qa-row-status">
-        <span class="qa-status" data-tone={props.row.status.tone}>
-          {statusIcons[props.row.status.icon]()}
+    <li class="qa-row" data-quiet={`row${props.index}`}>
+      <Stack gap={1} class="qa-row-name">
+        <Text class="qa-row-title" tone="strong">
+          {props.row.name}
+        </Text>
+        <Mono tone="muted">{props.row.where}</Mono>
+      </Stack>
+      <Stack gap={1} class="qa-row-status">
+        <StatusText
+          tone={props.row.status.tone === "muted" ? undefined : props.row.status.tone}
+          icon={statusIcons[props.row.status.icon]()}
+        >
           {props.row.status.text}
-        </span>
-        <span class="qa-row-detail">{props.row.detail}</span>
-      </div>
-      <div class="qa-row-actions">
+        </StatusText>
+        <Text size="caption" tone="muted">
+          {props.row.detail}
+        </Text>
+      </Stack>
+      <Inline gap={4} class="qa-row-actions">
         <For each={props.row.actions}>
           {(action) => (
-            <a
-              href="#"
-              classList={{ "qa-muted": action.muted }}
-              onClick={(event) => {
-                event.preventDefault()
-                action.onSelect()
-              }}
-            >
+            <LinkButton tone={action.muted ? "muted" : undefined} onClick={() => action.onSelect()}>
               {action.label}
-            </a>
+            </LinkButton>
           )}
         </For>
-      </div>
-    </div>
+      </Inline>
+    </li>
   )
 }
 
 function RunColumn(props: { column: AutomationRunColumn; index: number }) {
   return (
-    <section class="qa-column" data-quiet={`runCol${props.index}`}>
-      <div class="qa-column-head">
-        <h3 data-emphasis={props.column.emphasis}>{props.column.name}</h3>
-        <span class="qa-count qa-tn">{props.column.count}</span>
-      </div>
-      <For each={props.column.cards}>{(card, row) => <RunCard card={card} waiting={props.column.id === "waiting"} id={`runCard${props.index}${row()}`} />}</For>
-    </section>
+    <KanbanColumn quiet={`runCol${props.index}`}>
+      <ColumnHeader
+        level={3}
+        compact
+        title={props.column.name}
+        count={props.column.count}
+        emphasis={props.column.emphasis === "strong" ? "strong" : undefined}
+      />
+      <For each={props.column.cards}>
+        {(card, row) => (
+          <RunCard card={card} waiting={props.column.id === "waiting"} id={`runCard${props.index}${row()}`} />
+        )}
+      </For>
+    </KanbanColumn>
   )
 }
 
 function RunCard(props: { card: AutomationRunCard; waiting: boolean; id: string }) {
   return (
-    <article class="qa-card" classList={{ "qa-card--wait": props.waiting }} data-quiet={props.id}>
-      <div class="qa-card-title">
-        <span class="qa-card-glyph">
-          <CalendarIcon size={14} width={1.8} />
-        </span>
-        <h4>{props.card.title}</h4>
-      </div>
-      <div class="qa-card-where">{props.card.where}</div>
-      <div class="qa-card-state">
-        <span class="qa-card-status" data-tone={props.card.tone}>
-          <Show when={props.card.icon === "fail"}>
-            <CircleCrossIcon size={12.5} />
-          </Show>
-          {props.card.state}
-        </span>
-        <span class="qa-card-meta">{props.card.meta}</span>
-      </div>
-      <Show when={props.card.primary || props.card.open}>
-        <div class="qa-card-actions">
-          <Show when={props.card.primary}>
-            {(primary) => (
-              <button type="button" class="qa-primary" onClick={() => primary().onSelect()}>
-                {primary().label}
-              </button>
-            )}
-          </Show>
-          <Show when={props.card.open}>
-            {(open) => (
-              <button type="button" class="qa-text" onClick={() => open().onSelect()}>
-                {open().label}
-              </button>
-            )}
-          </Show>
-        </div>
-      </Show>
-    </article>
+    <KanbanCard
+      level={4}
+      class="qa-run"
+      quiet={props.id}
+      title={props.card.title}
+      glyph={<CalendarIcon size={14} width={1.8} />}
+      where={props.card.where}
+      state={props.card.state}
+      stateTone={props.card.tone === "muted" ? undefined : props.card.tone}
+      stateIcon={props.card.icon === "fail" ? <CircleCrossIcon size={13} /> : undefined}
+      meta={props.card.meta}
+      tone={props.waiting ? "warn" : undefined}
+      actions={
+        props.card.primary || props.card.open ? (
+          <>
+            <Show when={props.card.primary}>
+              {(primary) => (
+                <Button variant="primary" onClick={() => primary().onSelect()}>
+                  {primary().label}
+                </Button>
+              )}
+            </Show>
+            <Show when={props.card.open}>
+              {(open) => (
+                <Button variant="ghost" onClick={() => open().onSelect()}>
+                  {open().label}
+                </Button>
+              )}
+            </Show>
+          </>
+        ) : undefined
+      }
+    />
   )
 }
 
@@ -154,36 +180,39 @@ export function QuietInbox(props: { model: InboxModel }) {
   const language = useLanguage()
 
   return (
-    <aside class="qa-inbox" aria-label={language.t("quiet.inbox.title")} data-quiet="inbox">
-      <div class="qa-inbox-head" data-quiet="inboxHead">
-        <div class="qa-inbox-title">
-          <h2>{language.t("quiet.inbox.title")}</h2>
-          <Show when={props.model.unread > 0}>
-            <span>{language.t("quiet.inbox.new", { count: props.model.unread })}</span>
-          </Show>
-        </div>
-        <div class="qa-inbox-lead">{language.t("quiet.inbox.lead")}</div>
-      </div>
-      <For each={props.model.items}>{(item, index) => <InboxItem item={item} index={index()} />}</For>
-      <Show when={props.model.items.length === 0}>
-        <div class="qa-inbox-empty">{language.t("quiet.inbox.empty")}</div>
-      </Show>
-      <div class="qa-inbox-foot" data-quiet="inboxFoot">
-        <span>{language.plural("quiet.inbox.count", props.model.items.length)}</span>
-        <Show when={props.model.items.length > 0}>
-          <a
-            href="#"
-            class="qa-muted"
-            onClick={(event) => {
-              event.preventDefault()
-              props.model.onDismissAll()
-            }}
-          >
-            {language.t("quiet.inbox.dismissAll")}
-          </a>
+    <div class="qa-inbox">
+      <Panel as="aside" label={language.t("quiet.inbox.title")} quiet="inbox">
+        <Stack gap={1} quiet="inboxHead">
+          <Inline justify="between" align="baseline">
+            <Text as="div" size="heading" role="heading" aria-level={2}>
+              {language.t("quiet.inbox.title")}
+            </Text>
+            <Show when={props.model.unread > 0}>
+              <Text size="caption" tone="muted">
+                {language.t("quiet.inbox.new", { count: props.model.unread })}
+              </Text>
+            </Show>
+          </Inline>
+          <Text as="div" size="small" tone="muted">
+            {language.t("quiet.inbox.lead")}
+          </Text>
+        </Stack>
+        <For each={props.model.items}>{(item, index) => <InboxItem item={item} index={index()} />}</For>
+        <Show when={props.model.items.length === 0}>
+          <EmptyState>{language.t("quiet.inbox.empty")}</EmptyState>
         </Show>
-      </div>
-    </aside>
+        <Inline justify="between" align="baseline" class="qa-inbox-foot" quiet="inboxFoot">
+          <Text size="small" tone="muted">
+            {language.plural("quiet.inbox.count", props.model.items.length)}
+          </Text>
+          <Show when={props.model.items.length > 0}>
+            <LinkButton tone="muted" onClick={() => props.model.onDismissAll()}>
+              {language.t("quiet.inbox.dismissAll")}
+            </LinkButton>
+          </Show>
+        </Inline>
+      </Panel>
+    </div>
   )
 }
 
@@ -191,48 +220,35 @@ function InboxItem(props: { item: InboxEntry; index: number }) {
   const language = useLanguage()
 
   return (
-    <div class="qa-item" data-unread={props.item.unread ? "" : undefined} data-quiet={`item${props.index}`}>
-      <div class="qa-item-head">
-        <span class="qa-item-title">{props.item.title}</span>
+    <Stack gap={2} class="qa-item" data-unread={props.item.unread ? "" : undefined} quiet={`item${props.index}`}>
+      <Inline justify="between" align="baseline" gap={2}>
+        <Text class="qa-item-title" tone={props.item.unread ? "strong" : "muted"}>
+          {props.item.title}
+        </Text>
         <Show when={props.item.badge}>
           {(badge) => (
-            <span class="qa-item-badge" data-tone={badge().tone}>
+            <Text size="caption" tone={badge().tone}>
               {badge().text}
-            </span>
+            </Text>
           )}
         </Show>
-      </div>
-      <div class="qa-item-source">{props.item.source}</div>
-      <div class="qa-item-body">{props.item.body}</div>
-      <div class="qa-item-actions">
+      </Inline>
+      <Mono tone="muted">{props.item.source}</Mono>
+      <Text as="div" size="small" tone="muted" class="qa-item-body">
+        {props.item.body}
+      </Text>
+      <Inline gap={4}>
         <Show when={props.item.open}>
-          {(open) => (
-            <a
-              href="#"
-              onClick={(event) => {
-                event.preventDefault()
-                open()()
-              }}
-            >
-              {language.t("quiet.inbox.open")}
-            </a>
-          )}
+          {(open) => <LinkButton onClick={() => open()()}>{language.t("quiet.inbox.open")}</LinkButton>}
         </Show>
         <Show when={props.item.dismiss}>
           {(dismiss) => (
-            <a
-              href="#"
-              class="qa-muted"
-              onClick={(event) => {
-                event.preventDefault()
-                dismiss()()
-              }}
-            >
+            <LinkButton tone="muted" onClick={() => dismiss()()}>
               {language.t("quiet.inbox.dismiss")}
-            </a>
+            </LinkButton>
           )}
         </Show>
-      </div>
-    </div>
+      </Inline>
+    </Stack>
   )
 }

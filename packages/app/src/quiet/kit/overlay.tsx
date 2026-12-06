@@ -64,6 +64,7 @@ export function Popover(props: PopoverProps) {
   let root: HTMLDivElement | undefined
   let pop: HTMLDivElement | undefined
   const [pos, setPos] = createSignal<Position>()
+  const [room, setRoom] = createSignal<number>()
 
   const anchored = () => props.anchor !== undefined
   const placement = () => pos()?.placement ?? props.placement ?? "bottom"
@@ -119,17 +120,19 @@ export function Popover(props: PopoverProps) {
 
     if (!rect || !pop) return
 
-    setPos(
-      computePosition({
-        anchor: rect,
-        size: { width: pop.offsetWidth, height: pop.offsetHeight },
-        viewport: { width: window.innerWidth, height: window.innerHeight },
-        placement: props.placement ?? "bottom",
-        align: props.align ?? "end",
-        gap: ANCHOR_GAP,
-        margin: ANCHOR_MARGIN,
-      }),
-    )
+    const next = computePosition({
+      anchor: rect,
+      size: { width: pop.offsetWidth, height: pop.offsetHeight },
+      viewport: { width: window.innerWidth, height: window.innerHeight },
+      placement: props.placement ?? "bottom",
+      align: props.align ?? "end",
+      gap: ANCHOR_GAP,
+      margin: ANCHOR_MARGIN,
+    })
+
+    setPos(next)
+    // A tall panel scrolls inside the room that is left on its side of the anchor, never past the window's edge.
+    setRoom(next.placement === "top" ? rect.top - ANCHOR_GAP - ANCHOR_MARGIN : window.innerHeight - rect.bottom - ANCHOR_GAP - ANCHOR_MARGIN)
   }
 
   createEffect(() => {
@@ -172,7 +175,12 @@ export function Popover(props: PopoverProps) {
       style={
         anchored()
           ? pos()
-            ? { left: `${pos()!.left}px`, top: pos()!.top === undefined ? undefined : `${pos()!.top}px`, bottom: pos()!.bottom === undefined ? undefined : `${pos()!.bottom}px` }
+            ? {
+                left: `${pos()!.left}px`,
+                top: pos()!.top === undefined ? undefined : `${pos()!.top}px`,
+                bottom: pos()!.bottom === undefined ? undefined : `${pos()!.bottom}px`,
+                "--qk-pop-room": room() === undefined ? undefined : `${Math.max(0, room()!)}px`,
+              }
             : { visibility: "hidden" }
           : undefined
       }
@@ -461,13 +469,17 @@ export function ChipTrigger(
     icon?: JSX.Element
     tail?: string
     tone?: "warn"
-    /** The popup is open (`aria-expanded`). */
+    /** The popup is open (`aria-expanded`); left out for a chip that opens a dialog of its own, which has no such state. */
     expanded?: boolean
     quiet?: string
     popup?: "menu" | "listbox" | "dialog"
+    /** The chip fills its cell and keeps the caret at the far end (a field-like trigger in a form row). */
+    fill?: boolean
+    /** The label is a branch, a path, an id: the mono face. */
+    mono?: boolean
   },
 ) {
-  const [own, rest] = splitProps(props, ["label", "icon", "tail", "tone", "expanded", "quiet", "popup"])
+  const [own, rest] = splitProps(props, ["label", "icon", "tail", "tone", "expanded", "quiet", "popup", "fill", "mono"])
 
   return (
     <button
@@ -477,8 +489,10 @@ export function ChipTrigger(
       data-variant="chip"
       data-tone={own.tone}
       data-quiet={own.quiet}
+      data-fill={own.fill ? "" : undefined}
+      data-mono={own.mono ? "" : undefined}
       aria-haspopup={own.popup ?? "menu"}
-      aria-expanded={own.expanded ?? false}
+      aria-expanded={own.expanded}
     >
       <Show when={own.icon}>
         <span class="qk-select-icon" aria-hidden="true">

@@ -31,6 +31,8 @@ import {
   Stack,
   Text,
   TextArea,
+  ToolRow,
+  ToolRows,
 } from "./kit"
 import type { ProgressItem } from "./kit/transcript"
 
@@ -69,7 +71,7 @@ function Plan(props: { open: boolean; onToggle: (open: boolean) => void }) {
   const current = planSteps[2]!
 
   return (
-    <Card as="section" tone="panel" radius="xl" aria-label="Plan" quiet="plan">
+    <Card as="section" tone="panel" radius="xl" padding="none" aria-label="Plan" quiet="plan">
       <div>
         <Collapsible
           variant="row"
@@ -118,16 +120,13 @@ function Everything() {
               <Show when={actions}>
                 {(item) => (
                   <Collapsible open={group()} onToggle={setGroup} quiet="toolGroup" triggerQuiet="toolSummary" label={item().label}>
-                    <Stack gap={1}>
-                      <For each={item().rows}>
-                        {(row) => (
-                          <Inline gap={4} quiet="toolRow">
-                            <Mono tone="muted">{row.label}</Mono>
-                            <Mono>{row.detail.map((part) => (typeof part === "string" ? part : part.text)).join("")}</Mono>
-                          </Inline>
-                        )}
-                      </For>
-                    </Stack>
+                    <For each={item().rows}>
+                      {(row) => (
+                        <ToolRow indent quiet="toolRow" label={row.label}>
+                          {row.detail.map((part) => (typeof part === "string" ? part : part.text)).join("")}
+                        </ToolRow>
+                      )}
+                    </For>
                   </Collapsible>
                 )}
               </Show>
@@ -274,7 +273,7 @@ function Everything() {
         <div style={column}>
           <Stack gap={4}>
             <Plan open={plan()} onToggle={setPlan} />
-            <Card as="section" tone="panel" radius="xl" aria-label="Plan, closed">
+            <Card as="section" tone="panel" radius="xl" padding="none" aria-label="Plan, closed">
               <div>
                 <Collapsible
                   variant="row"
@@ -326,6 +325,19 @@ function Everything() {
         </div>
       </Section>
 
+      <Section title="Tool rows" description="A label and what it was, in mono: indented under a disclosure, or results that follow one another and sit together.">
+        <div style={column}>
+          <Stack gap={4}>
+            <ToolRows>
+              <ToolRow label="design">write Hero.dc.html +14 −9</ToolRow>
+              <ToolRow label="design">check Hero.dc.html · 0 issues</ToolRow>
+              <ToolRow label="design">resolve comment 2 · button contrast 4.6:1, a detail long enough to wrap onto a second line in a narrow column</ToolRow>
+            </ToolRows>
+            <ToolRow label="test">flutter test · 46 passed</ToolRow>
+          </Stack>
+        </div>
+      </Section>
+
       <Section title="Notice" description="One quiet line for a note from another session, the decision Auto made; a filled error; text that keeps its line breaks.">
         <div style={column}>
           <Stack gap={3}>
@@ -337,6 +349,9 @@ function Everything() {
             </Notice>
             <Notice variant="line" tone="warning" quiet="permissionNote">
               Auto declined <Mono>rm -rf build</Mono>
+            </Notice>
+            <Notice variant="line" wrap tone="warning" quiet="permissionNote">
+              Auto declined: deleting a remote branch is outside this task, so it stays where it is until you say otherwise and approve the command yourself.
             </Notice>
             <Notice variant="filled" tone="danger" preserveWhitespace>
               {"Could not push.\n  remote: Permission denied"}

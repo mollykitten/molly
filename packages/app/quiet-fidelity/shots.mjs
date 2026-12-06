@@ -42,7 +42,7 @@ try {
 
     const height = await page.evaluate(() => {
       const main = document.querySelector(".q-main")
-      const top = document.querySelector(".q-topbar")
+      const top = document.querySelector('[data-quiet="topbar"]')
 
       return Math.ceil((main?.scrollHeight ?? 900) + (top?.getBoundingClientRect().height ?? 52) + 8)
     })

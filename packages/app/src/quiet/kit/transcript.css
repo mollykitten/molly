@@ -17,6 +17,7 @@
   overflow-x: auto;
   font-family: var(--qk-font-mono);
   font-size: var(--qk-text-small);
+  line-height: 1.8;
   white-space: nowrap;
 }
 
@@ -135,7 +136,8 @@
   padding-inline-end: var(--qk-s-2);
 }
 
-.q-root .qk-collapse[data-variant="bare"][data-open] .qk-collapse-trigger {
+/* in focus the artboard's summary is as wide as its words */
+.q-root[data-screen="focus"] .qk-collapse[data-variant="bare"] .qk-collapse-trigger {
   padding-inline-end: 0;
 }
 
@@ -190,6 +192,67 @@
   min-width: 0;
 }
 
+/* ---- tool row ---- */
+
+.q-root .qk-tool-row {
+  display: flex;
+  gap: var(--qk-s-3);
+  min-width: 0;
+  padding: 0;
+  font-family: var(--qk-font-mono);
+  font-size: var(--qk-text-mono);
+  line-height: var(--qk-leading-snug);
+}
+
+/* the rows of a group sit under the disclosure's label, a hair apart */
+.q-root .qk-tool-row[data-indent] {
+  padding: 3px 0 3px var(--qk-disclosure-indent);
+}
+
+.q-root .qk-tool-row[data-indent] + .qk-tool-row[data-indent] {
+  margin-top: 2px;
+}
+
+.q-root .qk-tool-label {
+  flex: 0 0 var(--qk-tool-label, 44px);
+  color: var(--muted);
+}
+
+.q-root .qk-tool-detail {
+  min-width: 0;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+/* beside a panel the labels are wider and the rows lean on each other */
+.q-root .q-main[data-split] .qk-tool-row {
+  --qk-tool-label: 56px;
+  padding-block: 3px;
+}
+
+/* the results of a run sit together, a hair apart beside a panel */
+.q-root .qk-tool-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qk-s-1);
+}
+
+.q-root .q-main[data-split] .qk-tool-rows {
+  gap: calc(var(--qk-s-1) / 2);
+}
+
+/* a card that is only a frame for a row that fills it (the plan): no padding, no gap, the row's focus ring stays inside */
+.q-root .qk-card[data-padding="none"] {
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+/* what a row disclosure opens under its trigger lines up with the trigger's own padding */
+.q-root .qk-collapse[data-variant="row"] .qk-collapse-body {
+  padding: 0 var(--qk-s-3) var(--qk-s-3);
+}
+
 /* ---- code block, diff ---- */
 
 .q-root .qk-card.qk-code {
@@ -199,7 +262,7 @@
   overflow: hidden;
   font-family: var(--qk-font-mono);
   font-size: var(--qk-text-mono);
-  line-height: 1.8;
+  line-height: 1.85;
 }
 
 .q-root .qk-code-head {
@@ -351,6 +414,8 @@
   padding: var(--qk-s-3) var(--qk-s-4);
   border-radius: var(--qk-radius-2xl);
   background: var(--panel);
+  /* a long unbroken string (a data block, a path) wraps inside the bubble instead of running out of it */
+  overflow-wrap: anywhere;
 }
 
 .q-root[data-screen="focus"] .qk-bubble {
@@ -362,6 +427,24 @@
   margin-top: var(--qk-s-1);
   font-size: var(--qk-text-caption);
   color: var(--muted);
+}
+
+/* ---- code in a quiet line (a command Auto allowed) ---- */
+
+.q-root .qk-notice code {
+  font-family: var(--qk-font-mono);
+  font-size: var(--qk-text-mono);
+  color: var(--text-3);
+}
+
+.q-root .qk-notice[data-variant="line"][data-wrap] .qk-notice-body {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+}
+
+.q-root .qk-notice[data-tone="warning"] code {
+  color: inherit;
 }
 
 /* ---- reduced motion ---- */

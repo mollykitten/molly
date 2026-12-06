@@ -38,6 +38,8 @@ export function ActionCard(props: {
   icon?: JSX.Element
   title?: JSX.Element
   meta?: JSX.Element
+  /** `data-quiet` of the title (icon and words). */
+  titleQuiet?: string
   /** Replaces the icon, title and meta head. */
   header?: JSX.Element
   children?: JSX.Element
@@ -67,7 +69,7 @@ export function ActionCard(props: {
         <div class="qk-action-head">
           {props.header ?? (
             <>
-              <span class="qk-action-title">
+              <span class="qk-action-title" data-quiet={props.titleQuiet}>
                 <Show when={props.icon}>
                   <span class="qk-action-icon" aria-hidden="true">
                     {props.icon}
@@ -193,6 +195,29 @@ export function CodeBlock(props: {
         </pre>
       </Show>
     </Card>
+  )
+}
+
+/**
+ * One line of what the agent did: a label of a few characters ("test", "edit") and what it was, in mono. `indent` lines it up
+ * under the label of the disclosure above it (the rows of a group of actions); without it the row is a line of its own in the
+ * reply (a result).
+ */
+export function ToolRow(props: { label: JSX.Element; children: JSX.Element; indent?: boolean; quiet?: string }) {
+  return (
+    <div class="qk-tool-row" data-indent={props.indent ? "" : undefined} data-quiet={props.quiet}>
+      <span class="qk-tool-label">{props.label}</span>
+      <span class="qk-tool-detail">{props.children}</span>
+    </div>
+  )
+}
+
+/** Results one after the other: they sit together as one block of the reply. */
+export function ToolRows(props: { children: JSX.Element; quiet?: string }) {
+  return (
+    <div class="qk-tool-rows" data-quiet={props.quiet}>
+      {props.children}
+    </div>
   )
 }
 

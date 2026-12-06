@@ -21,35 +21,7 @@ const KIT = "kit/"
  * Files under `quiet/` that are not on the kit yet. REMOVE WHEN MIGRATED: a path leaves this list when its screen is built from
  * the kit, never the other way round, and new code does not go here. A prefix ending in `/` is a folder.
  */
-const NOT_YET_MIGRATED: string[] = [
-  "automations/automations.css",
-  "automations/screen.tsx",
-  "board/board.css",
-  "board/board.tsx",
-  "composer.css",
-  "firstrun/first-run.tsx",
-  "git/chip.tsx",
-  "git/git.css",
-  "git/wrapup.tsx",
-  "location/location.css",
-  "location/place.tsx",
-  "notice/no-model.tsx",
-  "notice/notice.css",
-  "notice/notice.tsx",
-  "quiet.css",
-  "session/markdown.css",
-  "session/plan-card.css",
-  "session/plan.css",
-  "session/plan.tsx",
-  "session/real.css",
-  "session/session.css",
-  "session/subsessions.css",
-  "session/timeline.tsx",
-  "shell/shell.css",
-  "shell/shell.tsx",
-  "shell/subsessions.css",
-  "shell/tokens.css",
-]
+const NOT_YET_MIGRATED: string[] = []
 
 /** Screens outside `quiet/` that are held to the same rules (repo-relative). */
 const OUTSIDE = [

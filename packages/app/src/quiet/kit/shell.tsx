@@ -649,9 +649,11 @@ export function ColumnHeader(
 }
 
 /** Text with an icon and a tone: the state of a card or a row ("Running", "Failed"). */
-export function StatusText(props: Quiet & { tone?: "busy" | "accent" | "warn" | "del"; icon?: JSX.Element; children: JSX.Element }) {
+export function StatusText(
+  props: Quiet & { tone?: "busy" | "accent" | "warn" | "del" | "ok"; size?: "small"; icon?: JSX.Element; children: JSX.Element },
+) {
   return (
-    <span class="qk-status-text" data-tone={props.tone} data-quiet={props.quiet}>
+    <span class="qk-status-text" data-tone={props.tone} data-size={props.size} data-quiet={props.quiet}>
       <Show when={props.icon}>
         <span class="qk-status-icon" aria-hidden="true">
           {props.icon}

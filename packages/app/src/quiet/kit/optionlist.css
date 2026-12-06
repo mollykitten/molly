@@ -1,0 +1,39 @@
+/* The option list that sits in a panel: a hairline box on the page background, a search field above a scrolling list. Its rows
+ * are the kit's `.qk-option` (`kit.css`); this file only frames them. Colors are the Quiet root's tokens. */
+.q-root .qk-optionlist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qk-s-1);
+  min-width: 0;
+  padding: var(--qk-s-2);
+  border: 1px solid var(--line-3);
+  border-radius: var(--qk-radius-lg);
+  background: var(--bg);
+}
+
+.q-root .qk-optionlist-items {
+  display: flex;
+  flex-direction: column;
+  max-height: 160px;
+  overflow-y: auto;
+}
+
+.q-root .qk-optionlist .qk-option {
+  gap: var(--qk-s-2);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* a selected option reads as chosen by its color: the row fill is for hover */
+.q-root .qk-optionlist .qk-option[aria-selected="true"] {
+  background: transparent;
+  color: var(--ok);
+}
+
+.q-root .qk-optionlist .qk-option[aria-selected="true"]:hover {
+  background: var(--sel);
+}
+
+.q-root .qk-optionlist-note {
+  padding: var(--qk-s-1) var(--qk-s-2);
+}

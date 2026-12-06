@@ -94,23 +94,25 @@
   gap: 8px;
 }
 
+/* The chips of the row (attach, the project and the place, agent and mode) are one size: the kit's 32, the height the session's
+   toolbar uses. The row itself stays 40 (the send button), so the card does not move. */
 .q-root .q-home-composer [data-action="composer-attach"],
 .q-root .q-home-composer [data-slot="composer-controls"] button {
   width: auto;
-  height: 36px;
-  min-height: 36px;
-  padding: 0 12px;
+  height: var(--qk-control-md);
+  min-height: var(--qk-control-md);
+  padding: 0 var(--qk-s-3);
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--qk-radius-lg);
   background: transparent;
   color: var(--text-2);
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--qk-text-small);
   font-weight: 400;
 }
 
 .q-root .q-home-composer [data-action="composer-attach"] {
-  width: 36px;
+  width: var(--qk-control-md);
   padding: 0;
   color: var(--muted);
 }

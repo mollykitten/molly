@@ -1,67 +1,37 @@
-/* Screens 06 and 07 of the mockups, every number from QuietSession.dc.html and QuietInspector.dc.html. */
-
-.q-root .q-tone--muted {
-  color: var(--muted);
-}
-
-.q-root .q-tone--accent,
-.q-root .q-accent {
-  color: var(--q-accent, var(--ok));
-}
-
-.q-root .q-tone--del {
-  color: var(--del);
-}
-
-.q-root .q-mono {
-  font-family: "JetBrains Mono", monospace;
-}
+/* The session's page: the conversation's column and the composer under it. What a conversation is made of is the kit's
+ * (`kit/transcript.tsx`); this file keeps the column, the reply's rhythm and the real composer's dress. */
 
 .q-column {
   width: 100%;
-  max-width: 720px;
+  max-width: var(--qk-transcript);
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: var(--qk-turn-gap);
   flex: none;
 }
 
 .q-root[data-screen="focus"] .q-column {
-  max-width: 680px;
-  gap: 20px;
+  max-width: var(--qk-transcript-focus);
+  gap: var(--qk-turn-gap-focus);
 }
 
 .q-composer-wrap {
   margin: 0 auto;
-  padding-top: 24px;
+  padding-top: var(--qk-s-5);
   width: 100%;
-  max-width: 720px;
+  max-width: var(--qk-transcript);
   flex: none;
 }
 
 .q-root[data-screen="focus"] .q-composer-wrap {
-  max-width: 680px;
-}
-
-.q-root .q-bubble {
-  /* As in the mockup, where the bubble is content-box: max-width 520 plus 32 of padding. */
-  box-sizing: content-box;
-  align-self: flex-end;
-  max-width: 520px;
-  padding: 12px 16px;
-  border-radius: 18px;
-  background: var(--panel);
-}
-
-.q-root[data-screen="focus"] .q-bubble {
-  max-width: 480px;
+  max-width: var(--qk-transcript-focus);
 }
 
 .q-assistant {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--qk-flow-gap);
 }
 
 .q-root[data-screen="focus"] .q-assistant {
@@ -74,244 +44,13 @@
 }
 
 .q-code {
-  font-family: "JetBrains Mono", monospace;
-  font-size: 13px;
-  color: var(--q-accent, var(--ok));
+  font-family: var(--qk-font-mono);
+  font-size: var(--qk-text-small);
+  color: var(--qk-accent);
 }
 
-/* tool calls */
-
-.q-group {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-family: "JetBrains Mono", monospace;
-  font-size: 12.5px;
-  line-height: 1.5;
-}
-
-.q-group-toggle {
-  align-self: flex-start;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 32px;
-  padding: 0 8px 0 0;
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  font-family: "Inter", sans-serif;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.q-root[data-screen="focus"] .q-group-toggle {
-  padding: 0;
-}
-
-.q-row {
-  display: flex;
-  gap: 14px;
-}
-
-.q-row--action {
-  padding: 3px 0 3px 22px;
-}
-
-.q-row--result {
-  font-family: "JetBrains Mono", monospace;
-  font-size: 12.5px;
-}
-
-.q-row-label {
-  flex: 0 0 44px;
-  color: var(--muted);
-}
-
-.q-row-detail {
-  color: var(--text-2);
-}
-
-/* cards */
-
-.q-card {
-  border-radius: 14px;
-  background: var(--panel-2);
-  border: 1px solid var(--line-2);
-  padding: 12px 0;
-  font-family: "JetBrains Mono", monospace;
-  font-size: 12.5px;
-  line-height: 1.75;
-  overflow: hidden;
-}
-
-.q-card-title {
-  padding: 0 16px 8px;
-  font-family: "Inter", sans-serif;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.q-diff-line {
-  padding: 0 16px;
-  white-space: pre;
-}
-
-.q-diff-line[data-kind="add"] {
-  background: var(--add-bg);
-  color: var(--add-t);
-}
-
-.q-diff-line[data-kind="del"] {
-  background: var(--del-bg);
-  color: var(--del-t);
-}
-
-.q-diff-line[data-kind="ctx"] {
-  color: var(--muted);
-}
-
-.q-shell-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.q-shell-command {
-  min-width: 0;
-  flex: 1;
-  font-family: "JetBrains Mono", monospace;
-  font-size: 12.5px;
-  color: var(--text-2);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.q-shell-output {
-  margin: 0;
-  padding: 0 16px;
-  max-height: 240px;
-  overflow: auto;
-  font: inherit;
-  white-space: pre-wrap;
-  color: var(--muted);
-}
-
-/* approval */
-
-.q-approval {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 16px;
-  border-radius: 14px;
-  background: var(--ask);
-  box-shadow: 0 0 0 1px var(--ring);
-}
-
-.q-approval-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  font-size: 14px;
-}
-
-.q-approval-title {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--text);
-}
-
-.q-approval-meta {
-  font-family: "JetBrains Mono", monospace;
-  font-size: 11.5px;
-  color: var(--muted);
-}
-
-.q-approval-command {
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: var(--bg);
-  font-family: "JetBrains Mono", monospace;
-  font-size: 13px;
-  overflow-x: auto;
-  white-space: nowrap;
-}
-
-.q-approval-hint {
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--muted);
-}
-
-.q-approval-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.q-btn {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  min-height: 40px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 10px;
-  font-family: inherit;
-  font-size: 14px;
-  cursor: pointer;
-}
-
-.q-btn--primary {
-  padding: 0 16px;
-  font-weight: 500;
-  background: var(--q-accent, var(--ok));
-  color: var(--on-acc);
-}
-
-.q-approval[data-risky] .q-btn--primary {
-  background: transparent;
-  color: var(--text);
-  border: 1px solid var(--line);
-  font-weight: 400;
-}
-
-.q-approval[data-risky] .q-btn--ghost {
-  background: var(--q-accent, var(--ok));
-  color: var(--on-acc);
-  font-weight: 500;
-}
-
-.q-btn--outline {
-  border: 1px solid var(--line);
-  background: transparent;
-  color: var(--text);
-}
-
-.q-btn--ghost {
-  background: transparent;
-  color: var(--muted);
-}
-
-.q-waiting {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 13px;
-  color: var(--muted);
-}
-
-.q-waiting-icon {
-  display: inline-flex;
-  color: var(--q-accent, var(--ok));
-}
-
-/* the session composer: radius 18, two rows of 15px text, a 38px send button, 119px in all */
+/* The session composer: radius 18, two rows of 15px text, a send button, 120px in all. The markup is upstream's (the composer
+ * region): these rules dress it, so a few of them name its own `button`s. */
 
 .q-session-composer {
   position: relative;
@@ -321,10 +60,10 @@
 .q-root .q-session-composer [data-component="composer"] {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 12px 14px 10px;
+  gap: var(--qk-s-2);
+  padding: var(--qk-s-3) var(--qk-s-3) var(--qk-s-2);
   border: 1px solid var(--line);
-  border-radius: 18px;
+  border-radius: var(--qk-radius-2xl);
   background: var(--panel);
   box-shadow: none;
 }
@@ -335,8 +74,8 @@
 
 .q-root .q-session-composer [data-component="composer-editor"],
 .q-root .q-session-composer [data-component="composer-scroll"] > .pointer-events-none {
-  padding: 2px 4px;
-  font-size: 15px;
+  padding: 0 var(--qk-s-1);
+  font-size: var(--qk-text-heading);
   line-height: 1.5;
   font-weight: 400;
   color: var(--text);
@@ -347,9 +86,9 @@
 }
 
 .q-root .q-session-composer div:has(> [data-slot="composer-controls"]) {
-  height: 38px;
+  height: var(--qk-control-lg);
   padding: 0;
-  gap: 8px;
+  gap: var(--qk-s-2);
 }
 
 .q-root .q-session-composer [data-slot="composer-controls"] {
@@ -357,36 +96,37 @@
 }
 
 .q-root .q-session-composer [data-slot="composer-controls"] > div {
-  gap: 8px;
+  gap: var(--qk-s-2);
 }
 
+/* kit-allow: upstream's composer markup, these are its own buttons */
 .q-root .q-session-composer [data-action="composer-attach"],
 .q-root .q-session-composer [data-slot="composer-controls"] button {
   width: auto;
-  height: 32px;
-  min-height: 32px;
-  padding: 0 10px;
+  height: var(--qk-control-md);
+  min-height: var(--qk-control-md);
+  padding: 0 var(--qk-s-2);
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--qk-radius-md);
   background: transparent;
   color: var(--text-2);
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--qk-text-small);
   font-weight: 400;
 }
 
 .q-root .q-session-composer [data-action="composer-attach"] {
-  width: 32px;
+  width: var(--qk-control-md);
   padding: 0;
   color: var(--muted);
 }
 
 .q-root .q-session-composer [data-action="composer-submit"] {
-  width: 38px;
-  height: 38px;
-  padding: 10px;
+  width: var(--qk-control-lg);
+  height: var(--qk-control-lg);
+  padding: var(--qk-s-3);
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--qk-radius-lg);
   background: var(--raise);
   background-image: none;
   box-shadow: none;
@@ -394,27 +134,30 @@
 }
 
 .q-root .q-session-composer [data-action="composer-submit"] svg {
-  width: 17px;
-  height: 17px;
+  width: 100%;
+  height: 100%;
 }
 
+/* "64k of 200k · $0.41": the height of the send button, so it sits on the same line, to its left */
 .q-counter {
   position: absolute;
-  right: 60px;
-  bottom: 18px;
-  font-family: "JetBrains Mono", monospace;
-  font-size: 11.5px;
-  line-height: 20px;
+  right: calc(var(--qk-s-3) + var(--qk-control-lg) + var(--qk-s-2));
+  bottom: var(--qk-s-2);
+  display: flex;
+  align-items: center;
+  height: var(--qk-control-lg);
+  font-family: var(--qk-font-mono);
+  font-size: var(--qk-text-caption);
   color: var(--muted);
   pointer-events: none;
 }
 
-/* Attachments of the composer (a Design comment, a file): one 30px chip each, as in screen 11, above the text. */
+/* Attachments of the composer (a Design comment, a file): one chip each, as in screen 11, above the text. */
 
 .q-root .q-session-composer [data-slot="composer-content"] {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--qk-s-2);
 }
 
 .q-root .q-session-composer [data-component="composer-attachments"] {
@@ -424,7 +167,7 @@
 
 .q-root .q-session-composer [data-slot="composer-attachments-scroll"] {
   padding: 0;
-  gap: 8px;
+  gap: var(--qk-s-2);
 }
 
 .q-root .q-session-composer [data-slot="composer-attachments-fade-left"],
@@ -435,12 +178,12 @@
 .q-root .q-session-composer [data-slot="composer-attachments-scroll"] > .group {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  min-height: 32px;
-  padding: 0 6px 0 10px;
+  gap: var(--qk-s-2);
+  min-height: var(--qk-control-md);
+  padding: 0 var(--qk-s-2);
   border: 1px solid var(--line);
-  border-radius: 8px;
-  font-size: 12.5px;
+  border-radius: var(--qk-radius-md);
+  font-size: var(--qk-text-caption);
   line-height: 1.6;
   color: var(--text-2);
 }
@@ -470,62 +213,51 @@
 .q-root .q-session-composer [data-slot="attachment-card-subtitle"] {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--qk-s-2);
   color: inherit;
-  font-size: 12.5px;
+  font-size: var(--qk-text-caption);
 }
 
 .q-root .q-session-composer [data-slot="attachment-card-subtitle"] svg {
-  width: 14px;
-  height: 14px;
+  width: var(--qk-icon);
+  height: var(--qk-icon);
 }
 
+/* kit-allow: upstream's attachment chip, this is its own remove button */
 .q-root .q-session-composer [data-slot="composer-attachments-scroll"] > .group > button[aria-label] {
   position: static;
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
+  width: var(--qk-s-5);
+  height: var(--qk-s-5);
+  border-radius: var(--qk-radius-sm);
   background: transparent;
   outline: 0;
   opacity: 1;
   color: var(--muted);
 }
 
+/* kit-allow: upstream's attachment chip, this is its own remove button */
 .q-root .q-session-composer [data-slot="composer-attachments-scroll"] > .group > button[aria-label] svg {
-  width: 14px;
-  height: 14px;
+  width: var(--qk-icon);
+  height: var(--qk-icon);
   color: inherit;
 }
 
-/* Screen 11: the conversation column is narrower (24px edges), and tool rows sit together with a 2px gap. */
+/* Screen 11: the conversation column is narrower (24px edges) and its turns sit closer. */
 .q-main[data-split] .q-page {
-  padding: 16px 24px 24px;
+  padding: var(--qk-s-4) var(--qk-s-5) var(--qk-s-5);
 }
 
 .q-main[data-split] .q-column {
-  gap: 18px;
-}
-
-.q-main[data-split] .q-row--result {
-  padding: 3px 0;
-  line-height: 1.5;
-}
-
-.q-main[data-split] .q-row--result .q-row-label {
-  flex-basis: 56px;
-}
-
-.q-main[data-split] .q-row--result + .q-row--result {
-  margin-top: -16px;
+  gap: var(--qk-turn-gap-split);
 }
 
 /* A narrow column (the conversation beside the Design panel is about 350px) wraps the composer's row as the mockup's does:
- * the model controls and the counter on the first line, the send button alone on the second. */
+ * the model controls on the first line, the send button on the second, and the counter beside it. */
 @container (max-width: 380px) {
   .q-root .q-session-composer div:has(> [data-slot="composer-controls"]) {
     height: auto;
     flex-wrap: wrap;
-    row-gap: 8px;
+    row-gap: var(--qk-s-2);
   }
 
   .q-root .q-session-composer [data-slot="composer-actions"] {
@@ -534,9 +266,9 @@
     justify-content: flex-start;
   }
 
+  /* on the second line, at the right of the lone send button: on the first it ran over a long model name */
   .q-counter {
-    bottom: 63px;
-    right: 15px;
+    right: var(--qk-s-3);
   }
 }
 
@@ -547,8 +279,9 @@
   .q-root .q-counter {
     top: 100%;
     bottom: auto;
-    right: 8px;
-    margin-top: 2px;
+    right: var(--qk-s-2);
+    height: auto;
+    margin-top: var(--qk-s-1);
   }
 
   .q-root .q-session-composer [data-slot="composer-controls"] > div {
@@ -561,10 +294,12 @@
     min-width: 0;
   }
 
+  /* kit-allow: upstream's composer markup, these are its own buttons */
   .q-root .q-session-composer [data-slot="composer-controls"] button {
     max-width: 100%;
   }
 
+  /* kit-allow: upstream's composer markup, these are its own buttons */
   .q-root .q-session-composer [data-slot="composer-controls"] button > span {
     min-width: 0;
     overflow: hidden;

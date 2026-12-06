@@ -9,6 +9,7 @@
     "./desktop-menu": "./src/shell/commands/desktop-menu.ts",
     "./loopback": "./src/runtime/server/loopback.ts",
     "./quiet-mascot": "./src/quiet/kit/mascot.tsx",
+    "./quiet-tokens": "./src/quiet/kit/tokens.css",
     "./i18n/desktop-native": "./src/runtime/i18n/desktop-native.ts",
     "./vite": "./vite.js",
     "./index.css": "./src/index.css"

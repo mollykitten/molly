@@ -1,411 +1,90 @@
-/* Screen 14 of the mockups (QuietAutomations.dc.html), every number from its markup. */
+/* Screen 14 of the mockups (QuietAutomations.dc.html): only where the blocks sit on the page. Text, status, links, the run
+ * columns and cards and the inbox panel are the kit's (`kit/shell.tsx`, `kit/layout.tsx`, `kit/overlay.tsx`). */
 
 .q-root[data-screen="automations"] .q-main {
   flex: 999 1 600px;
-  padding: 12px 28px 32px;
-  gap: 28px;
+  padding: var(--qk-s-3) var(--qk-board-x) var(--qk-s-6);
+  gap: calc(var(--qk-s-5) + var(--qk-s-1));
   overflow-y: auto;
+}
+
+.q-root[data-screen="automations"] .q-main > * {
+  flex: none;
 }
 
 .q-root .qa-tn {
   font-variant-numeric: tabular-nums;
 }
 
-.q-root .qa-strong {
-  color: var(--text);
-}
-
-.q-root a.qa-muted {
-  color: var(--muted);
-}
-
-.qa-heading {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  flex: none;
-}
-
-.qa-heading h1 {
-  margin: 0;
-  font-weight: 600;
-  font-size: 30px;
-  line-height: 1.15;
-  letter-spacing: -0.03em;
-}
-
-.qa-lead {
-  color: var(--muted);
-  font-size: 14px;
-}
-
-.qa-list {
-  display: flex;
-  flex-direction: column;
-  flex: none;
-}
+/* the list of automations: a name, its state, its actions, on one line while they fit */
 
 .qa-row {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 4px 20px;
-  padding: 12px 0;
+  gap: var(--qk-s-1) var(--qk-s-5);
+  padding: var(--qk-s-3) 0;
 }
 
-.qa-row-name {
+.q-root .qa-row-name {
   flex: 1 1 280px;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
 }
 
-.qa-row-title {
-  font-size: 14.5px;
+.q-root .qa-row-title {
+  font-size: var(--qk-text-heading);
   font-weight: 500;
 }
 
-.qa-row-where {
-  font-family: "JetBrains Mono", monospace;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.qa-row-status {
+.q-root .qa-row-status {
   flex: 0 1 220px;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-size: 13px;
 }
 
-.qa-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--muted);
-}
-
-.qa-status[data-tone="busy"] {
-  color: var(--text-2);
-}
-
-.qa-status[data-tone="del"] {
-  color: var(--del);
-}
-
-.qa-row-detail {
-  color: var(--muted);
-  font-size: 12.5px;
-}
-
-.qa-row-actions {
+.q-root .qa-row-actions {
   flex: 0 0 auto;
-  display: flex;
-  gap: 14px;
 }
 
-.qa-row-actions a {
-  font-size: 13px;
+/* a run is a card of the board; the artboard's glyph sits on a line a little taller than the title (28 for its 20) */
+
+.q-root .qk-kcard.qa-run .qk-kcard-title {
+  min-height: calc(var(--qk-s-5) + var(--qk-s-1));
 }
 
-.qa-board {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  flex: none;
-}
-
-.qa-board-head {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.qa-board-head h2 {
-  margin: 0;
-  font-weight: 600;
-  font-size: 15px;
-  letter-spacing: -0.01em;
-}
-
-.qa-board-head > div {
-  font-size: 13px;
-  color: var(--muted);
-}
-
-.qa-board-columns {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 20px;
-}
-
-.qa-column {
-  flex: 1 1 210px;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.qa-column-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--line-2);
-}
-
-.qa-column-head h3 {
-  margin: 0;
-  font-size: 13.5px;
-  font-weight: 500;
-  color: var(--text-2);
-}
-
-.qa-column-head h3[data-emphasis="strong"] {
-  color: var(--text);
-}
-
-.qa-count {
-  font-family: "JetBrains Mono", monospace;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.qa-card {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 14px;
-  border-radius: 12px;
-  background: var(--card);
-  border: 1px solid var(--card-line);
-}
-
-.qa-card--wait {
-  background: var(--card-wait);
-  border-color: var(--card-wait-line);
-}
-
-.qa-card-title {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.qa-card-glyph {
-  flex: 0 0 auto;
-  padding-top: 3px;
-  color: var(--muted);
-}
-
-/* The artboard's glyph is an inline svg on a text line (27px tall); the app's reset makes svg a block. */
-.qa-card-glyph svg {
-  display: inline;
-}
-
-.qa-card-title h4 {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 1.4;
-}
-
-.qa-card-where {
-  font-family: "JetBrains Mono", monospace;
-  font-size: 11.5px;
-  color: var(--muted);
-}
-
-.qa-card-state {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 12.5px;
-}
-
-.qa-card-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--muted);
-}
-
-.qa-card-status[data-tone="busy"] {
-  color: var(--text-2);
-}
-
-.qa-card-status[data-tone="del"] {
-  color: var(--del);
-}
-
-.qa-card-meta {
-  font-family: "JetBrains Mono", monospace;
-  font-size: 11.5px;
-  color: var(--muted);
-}
-
-.qa-card-actions {
-  display: flex;
-  gap: 6px;
-  padding-top: 2px;
-}
-
-.qa-primary,
-.qa-text {
-  min-height: 34px;
-  border: 0;
-  border-radius: 10px;
-  font-family: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.qa-primary {
-  padding: 0 12px;
-  font-weight: 500;
-  background: var(--q-accent, var(--ok));
-  color: var(--on-acc);
-}
-
-.qa-text {
-  padding: 0 10px;
-  background: transparent;
-  color: var(--muted);
-}
-
-/* inbox */
+/* the inbox: a panel at the right of the page, as tall as the page */
 
 .qa-inbox {
+  display: flex;
+  flex-direction: column;
   flex: 1 1 380px;
   max-width: 460px;
   align-self: stretch;
-  margin: 4px 12px 12px 0;
-  padding: 22px 20px;
-  border-radius: 18px;
-  background: var(--panel-2);
-  border: 1px solid var(--line-3);
-  display: flex;
-  flex-direction: column;
-  gap: 22px;
   min-height: 0;
+  margin: var(--qk-s-1) var(--qk-s-3) var(--qk-s-3) 0;
+}
+
+.q-root .qa-inbox > .qk-panel {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: var(--qk-s-5);
+  min-height: 0;
+  padding: var(--qk-s-5) calc(var(--qk-s-4) + var(--qk-s-1));
   overflow-y: auto;
 }
 
-.qa-inbox-head {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.qa-inbox-title {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-}
-
-.qa-inbox-title h2 {
-  margin: 0;
-  font-weight: 600;
-  font-size: 15px;
-  letter-spacing: -0.01em;
-}
-
-.qa-inbox-title span {
-  font-size: 12.5px;
-  color: var(--muted);
-}
-
-.qa-inbox-lead {
-  font-size: 13px;
-  color: var(--muted);
-  line-height: 1.5;
-}
-
-.qa-inbox-empty {
-  font-size: 13.5px;
-  color: var(--muted);
-}
-
-.qa-item {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  padding: 2px 0;
-}
-
-.qa-item-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.qa-item-title {
-  font-size: 14px;
+.q-root .qa-item-title {
   font-weight: 400;
-  color: var(--muted);
 }
 
-.qa-item[data-unread] .qa-item-title {
+.q-root .qa-item[data-unread] .qa-item-title {
   font-weight: 500;
-  color: var(--text);
 }
 
-.qa-item-badge {
-  flex: 0 0 auto;
-  font-size: 12.5px;
-  color: var(--q-accent, var(--ok));
-}
-
-.qa-item-badge[data-tone="muted"] {
-  color: var(--muted);
-}
-
-.qa-item-source {
-  font-family: "JetBrains Mono", monospace;
-  font-size: 11.5px;
-  color: var(--muted);
-}
-
-.qa-item-body {
-  font-size: 13.5px;
-  line-height: 1.5;
-  color: var(--muted);
-}
-
-.qa-item[data-unread] .qa-item-body {
+.q-root .qa-item[data-unread] .qa-item-body {
   color: var(--text-3);
 }
 
-.qa-item-actions {
-  display: flex;
-  gap: 14px;
-  padding-top: 2px;
-}
-
-.qa-item-actions a {
-  font-size: 13px;
-}
-
-.qa-inbox-foot {
+.q-root .qa-inbox-foot {
   margin-top: auto;
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  padding-top: 10px;
+  padding-top: var(--qk-s-3);
   border-top: 1px solid var(--line-3);
-}
-
-.qa-inbox-foot span {
-  font-size: 13px;
-  color: var(--muted);
-}
-
-.qa-inbox-foot a {
-  font-size: 13px;
 }

@@ -60,7 +60,7 @@
 
 .q-root .qk-sidenav[data-variant="groups"] {
   padding: var(--qk-s-2) var(--qk-nav-pad-x) var(--qk-s-5);
-  gap: var(--qk-s-5);
+  gap: calc(var(--qk-s-5) - var(--qk-s-1));
 }
 
 .q-root .qk-sidenav[data-variant="settings"] {
@@ -82,7 +82,7 @@
 }
 
 .q-root .qk-nav-label {
-  padding: 0 var(--qk-s-3) var(--qk-s-2);
+  padding: 0 var(--qk-s-3) calc(var(--qk-s-2) - var(--qk-nav-gap));
   font-size: var(--qk-text-caption);
   color: var(--muted);
 }
@@ -659,6 +659,11 @@
   gap: var(--qk-s-1) var(--qk-s-4);
 }
 
+/* A mark of the bar keeps the artboards' 6px between its icon and its text. */
+.q-root .qk-topbar-status .qk-status-text {
+  gap: calc(var(--qk-s-2) - var(--qk-s-1) / 2);
+}
+
 .q-root .qk-topbar-spacer {
   flex: 1;
 }
@@ -790,7 +795,7 @@
 
 .q-root .qk-hero h1 {
   margin: 0;
-  font-size: var(--qk-hero-title, var(--qk-text-heading));
+  font-size: var(--qk-hero-title, var(--qk-text-lead));
   line-height: 1.25;
   font-weight: 600;
   letter-spacing: -0.02em;
@@ -941,7 +946,7 @@
 .q-root .qk-column {
   display: flex;
   flex-direction: column;
-  gap: var(--qk-s-3);
+  gap: var(--qk-s-2);
   min-width: 0;
 }
 
@@ -1001,6 +1006,10 @@
   flex: none;
 }
 
+.q-root .qk-status-text[data-size="small"] {
+  font-size: var(--qk-text-small);
+}
+
 .q-root .qk-status-text[data-tone="busy"] {
   color: var(--text-2);
 }
@@ -1015,6 +1024,10 @@
 
 .q-root .qk-status-text[data-tone="del"] {
   color: var(--del);
+}
+
+.q-root .qk-status-text[data-tone="ok"] {
+  color: var(--ok);
 }
 
 .q-root .qk-kcard {
@@ -1075,7 +1088,7 @@
 }
 
 .q-root .qk-kcard-ask {
-  margin: 0;
+  margin: calc(var(--qk-s-1) / 2) 0 0; /* the artboard's 2px above the ask */
   font-size: var(--qk-text-small);
   line-height: var(--qk-leading-snug);
   color: var(--text-2);

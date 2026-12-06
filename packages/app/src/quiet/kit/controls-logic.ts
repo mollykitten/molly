@@ -5,8 +5,12 @@
  * dead key) ends with Enter; treating that as a submit sends half a word. Some engines report the composition only as
  * `keyCode 229`, so both are checked.
  */
-export function isSubmitKey(event: { key: string; isComposing?: boolean; keyCode?: number; shiftKey?: boolean }) {
-  return event.key === "Enter" && !event.isComposing && event.keyCode !== 229 && !event.shiftKey
+export function isSubmitKey(
+  event: { key: string; isComposing?: boolean; keyCode?: number; shiftKey?: boolean },
+  /** A single-line field where Shift+Enter submits too (a quick-add that never took a newline). */
+  shift = false,
+) {
+  return event.key === "Enter" && !event.isComposing && event.keyCode !== 229 && (shift || !event.shiftKey)
 }
 
 /** The index of the next item that is not disabled, stepping `step` (1 or -1) from `from` and wrapping; -1 when none is left. */

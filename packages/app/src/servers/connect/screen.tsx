@@ -1,5 +1,5 @@
 import { lazy, Show, Suspense, type Component, type ComponentProps } from "solid-js"
-import { Mascot } from "@/quiet/kit"
+import { Button, Card, HeroNotice, Inline, LinkButton, Mono, Notice, Stack, Text, TextField } from "@/quiet/kit"
 import { QuietNoticeScreen } from "@/quiet/notice/notice"
 import { useLanguage } from "@/runtime/i18n/language"
 import { createServerConnectController } from "./controller"
@@ -28,19 +28,13 @@ export function ConnectServerForm(props: {
 
   return (
     <QuietNoticeScreen>
-    <main data-component="connect-server" aria-labelledby="server-connect-title">
-      <div class="server-connect-content">
-        <div class="server-connect-brand q-notice-mark" aria-hidden="true">
-          <Mascot still />
-        </div>
-        <header>
-          <h1 id="server-connect-title">{language.t("server.connect.title")}</h1>
-          <p>
-            {language.t(
-              view().draft.method === "link" ? "server.connect.description.pairing" : "server.connect.description",
-            )}
-          </p>
-        </header>
+      <HeroNotice
+        tone="info"
+        state="connect-server"
+        title={language.t("server.connect.title")}
+        body={language.t(method() === "link" ? "server.connect.description.pairing" : "server.connect.description")}
+        actions={[]}
+      >
         <Show
           when={!view().scanning}
           fallback={
@@ -54,117 +48,116 @@ export function ConnectServerForm(props: {
           }
         >
           <form
+            class="server-connect-form"
             onSubmit={(event) => {
               event.preventDefault()
               form.dispatch({ type: "submitted" })
             }}
           >
-            <Show
-              when={view().draft.method === "password"}
-              fallback={
-                <div class="server-connect-field">
-                  <label for="server-connect-link">{language.t("server.connect.link")}</label>
-                  <input
-                    id="server-connect-link"
+            <Stack gap={4}>
+              <Show
+                when={method() === "password"}
+                fallback={
+                  <TextField
                     name="link"
                     dir="ltr"
-                    type="text"
                     inputmode="url"
                     autocapitalize="off"
-                    spellcheck={false}
                     required
+                    mono
+                    size="xl"
+                    width="fill"
+                    labelled
+                    label={language.t("server.connect.link")}
                     placeholder={language.t("server.connect.link.placeholder")}
                     value={view().draft.link}
                     disabled={view().disabled}
                     aria-describedby={view().error ? "server-connect-error" : undefined}
-                    onInput={(event) =>
-                      form.dispatch({ type: "field.changed", field: "link", value: event.currentTarget.value })
-                    }
+                    onInput={(value) => form.dispatch({ type: "field.changed", field: "link", value })}
                   />
-                </div>
-              }
-            >
-              <div class="server-connect-field">
-                <label for="server-connect-url">{language.t("dialog.server.add.url")}</label>
-                <input
-                  id="server-connect-url"
+                }
+              >
+                <TextField
                   name="server"
                   dir="ltr"
-                  type="text"
                   inputmode="url"
                   autocomplete="url"
                   autocapitalize="off"
-                  spellcheck={false}
                   required
+                  mono
+                  size="xl"
+                  width="fill"
+                  labelled
+                  label={language.t("dialog.server.add.url")}
                   placeholder={language.t("dialog.server.add.placeholder")}
                   value={view().draft.url}
                   disabled={view().disabled}
                   aria-describedby={view().error ? "server-connect-error" : undefined}
-                  onInput={(event) =>
-                    form.dispatch({ type: "field.changed", field: "url", value: event.currentTarget.value })
-                  }
+                  onInput={(value) => form.dispatch({ type: "field.changed", field: "url", value })}
                 />
-              </div>
-              <div class="server-connect-field">
-                <label for="server-connect-password">{language.t("dialog.server.add.password")}</label>
-                <input
-                  id="server-connect-password"
+                <TextField
                   name="password"
                   type="password"
                   autocomplete="current-password"
+                  mono
+                  size="xl"
+                  width="fill"
+                  labelled
+                  label={language.t("dialog.server.add.password")}
+                  help={<span id="server-connect-password-hint">{language.t("server.connect.password.hint")}</span>}
+                  aria-describedby="server-connect-password-hint"
                   value={view().draft.password}
                   disabled={view().disabled}
-                  aria-describedby="server-connect-password-hint"
-                  onInput={(event) =>
-                    form.dispatch({ type: "field.changed", field: "password", value: event.currentTarget.value })
-                  }
+                  onInput={(value) => form.dispatch({ type: "field.changed", field: "password", value })}
                 />
-                <p id="server-connect-password-hint" class="server-connect-hint">
-                  {language.t("server.connect.password.hint")}
-                </p>
-              </div>
-            </Show>
-            <Show when={view().error}>
-              <p id="server-connect-error" class="server-connect-error" role="alert">
-                {view().error}
-              </p>
-            </Show>
-            <button type="submit" class="server-connect-action" data-kind="primary" disabled={!view().canSubmit}>
-              {language.t(view().busy ? "dialog.server.add.checking" : "server.connect.button")}
-            </button>
+              </Show>
+              <Show when={view().error}>
+                <div id="server-connect-error">
+                  <Notice tone="danger" variant="filled" role="alert">
+                    {view().error}
+                  </Notice>
+                </div>
+              </Show>
+              <Button type="submit" variant="inverse" shape="pill" size="xl" data-kind="primary" disabled={!view().canSubmit}>
+                {language.t(view().busy ? "dialog.server.add.checking" : "server.connect.button")}
+              </Button>
+            </Stack>
           </form>
           <Show when={view().showScan}>
-            <button
-              type="button"
-              class="server-connect-action"
-              disabled={!view().canScan}
-              onClick={() => form.dispatch({ type: "scan.started" })}
-            >
+            <Button shape="pill" size="xl" class="server-connect-scan" disabled={!view().canScan} onClick={() => form.dispatch({ type: "scan.started" })}>
               {language.t("server.connect.scan")}
-            </button>
+            </Button>
           </Show>
-          <Show when={view().cameraHint}>{(hint) => <p>{hint()}</p>}</Show>
-          <div class="server-connect-method" data-component="server-connect-method">
-            <span>
+          <Show when={view().cameraHint}>
+            {(hint) => (
+              <Text size="small" tone="muted" as="p">
+                {hint()}
+              </Text>
+            )}
+          </Show>
+          <Inline gap={1} wrap class="server-connect-method">
+            <Text size="small" tone="muted">
               {language.t(method() === "link" ? "server.connect.password.prompt" : "server.connect.link.prompt")}
-            </span>
-            <button
-              type="button"
+            </Text>
+            <LinkButton
               disabled={view().disabled}
               onClick={() => form.dispatch({ type: "method.changed", method: method() === "link" ? "password" : "link" })}
             >
               {language.t(method() === "link" ? "server.connect.password.use" : "server.connect.link.use")}
-            </button>
-          </div>
-          <Show when={view().draft.method === "link"}>
-            <footer>
-              <p>{language.t("server.connect.pair.link")}</p>
-              <code dir="ltr">opencode pair</code>
-            </footer>
+            </LinkButton>
+          </Inline>
+          <Show when={method() === "link"}>
+            <Stack gap={3} class="server-connect-pair">
+              <Text size="small" tone="muted" as="p">
+                {language.t("server.connect.pair.link")}
+              </Text>
+              <Card>
+                <Mono dir="ltr">opencode pair</Mono>
+              </Card>
+            </Stack>
           </Show>
         </Show>
-      </div>
-    </main>
+      </HeroNotice>
     </QuietNoticeScreen>
   )
 }

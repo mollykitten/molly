@@ -25,7 +25,7 @@ test("Home lists the project with its session count and the recent sessions", as
 
   const projects = page.locator('[data-quiet="projects"]')
   await expect(projects).toContainText(NAME)
-  await expect(projects.locator(".q-nav-count")).toHaveText("2")
+  await expect(projects.locator(".qk-nav-meta")).toHaveText("2")
 
   const recent = page.locator('[data-quiet="recent"]').getByRole("link")
   await expect(recent).toHaveText(sessions.map((item) => item.title).toReversed())

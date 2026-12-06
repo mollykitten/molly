@@ -1,21 +1,16 @@
-import { For, Show, type JSX } from "solid-js"
+import { type JSX } from "solid-js"
 import { useTheme } from "@opencode/ui/theme/context"
-import { Mascot } from "../kit"
+import { HeroNotice, type HeroAction } from "../kit"
 import "../shell/tokens.css"
 import "./notice.css"
 
-export type QuietNoticeAction = {
-  label: string
-  /** `primary` is the one thing to do next; there is at most one. */
-  kind?: "primary" | "secondary" | "text"
-  disabled?: boolean
-  onSelect: () => void
-}
+export type QuietNoticeAction = HeroAction
 
 /**
  * A state that is not a screen of its own: something went wrong, or nothing is set up yet. It says in one plain
  * sentence what happened and offers the next step, as text and hairlines on the Quiet background. Molly sits still;
- * she never reacts to the news. It fills whatever it is placed in.
+ * she never reacts to the news. It fills whatever it is placed in. Built from the kit's `HeroNotice`, which owns the
+ * cat, the title, the pill actions, the footnote and the report.
  */
 export function QuietNotice(props: {
   title: string
@@ -36,51 +31,7 @@ export function QuietNotice(props: {
   /** What the fidelity suite and the tests call this state. */
   state?: string
 }) {
-  return (
-    <section
-      class="q-notice"
-      data-large={props.large ? "" : undefined}
-      data-quiet="notice"
-      data-state={props.state}
-    >
-      <Show when={!props.plain}>
-        <div class="q-notice-mark" aria-hidden="true">
-          <Mascot still />
-        </div>
-      </Show>
-      <div class="q-notice-text" role={props.tone === "info" ? undefined : "alert"}>
-        <h1 data-quiet="noticeTitle">{props.title}</h1>
-        <p data-quiet="noticeBody">{props.body}</p>
-      </div>
-      {props.children}
-      <Show when={props.actions.length > 0}>
-        <div class="q-notice-actions" data-quiet="noticeActions">
-          <For each={props.actions}>
-            {(action) => (
-              <button
-                type="button"
-                data-kind={action.kind ?? "secondary"}
-                disabled={action.disabled}
-                onClick={() => action.onSelect()}
-              >
-                {action.label}
-              </button>
-            )}
-          </For>
-        </div>
-      </Show>
-      <Show when={props.footnote}>{(footnote) => <div class="q-notice-foot">{footnote()}</div>}</Show>
-      <Show when={props.details}>
-        {(details) => (
-          <details class="q-notice-details">
-            <summary>{details().label}</summary>
-            <Show when={details().note}>{(note) => <p>{note()}</p>}</Show>
-            <pre tabindex="0">{details().text}</pre>
-          </details>
-        )}
-      </Show>
-    </section>
-  )
+  return <HeroNotice {...props} />
 }
 
 /**

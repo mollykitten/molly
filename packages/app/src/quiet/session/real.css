@@ -31,11 +31,11 @@
 
 /* The side region is the inspector's card. */
 .q-root [data-slot="session-side-panel-presence"] {
-  padding: 4px 12px 12px 0;
+  padding: var(--qk-s-1) var(--qk-s-3) var(--qk-s-3) 0;
 }
 
 .q-root #review-panel {
-  border-radius: 18px;
+  border-radius: var(--qk-radius-2xl);
   background: var(--panel-2);
   border: 1px solid var(--line-3);
   box-shadow: none;
@@ -57,13 +57,8 @@
 
 @container (max-width: 440px) {
   .q-page {
-    padding: 16px 24px 24px;
+    padding: var(--qk-s-4) var(--qk-s-5) var(--qk-s-5);
   }
-}
-
-/* A long unbroken string in a message (a data block, a path) wraps inside the bubble instead of running out of it. */
-.q-bubble {
-  overflow-wrap: anywhere;
 }
 
 /* Narrow windows: the side panel is a sheet over the conversation. The Quiet top bar's inspector button opens and closes

@@ -126,6 +126,7 @@ function Everything() {
           <TextField label="Branch" labelled layout="row" value={rule()} onInput={setRule} error="Use lowercase letters, digits and dashes." />
           <TextField label="Branch" labelled layout="row" value={rule()} onInput={setRule} error="Use lowercase letters, digits and dashes." invalidTone="warn" />
           <TextField label="Name" labelled value="" onInput={() => {}} disabled placeholder="Disabled" />
+          <TextField label="Repository address" labelled size="xl" width="fill" mono value="https://github.com/mollykitten/molly.git" onInput={() => {}} help="size xl: the 44px field of a notice's form." />
           <Field label="Any control" layout="row" help="Field wraps whatever it is given.">
             <Toggle label="Any control" checked={small()} onChange={setSmall} size="sm" />
           </Field>

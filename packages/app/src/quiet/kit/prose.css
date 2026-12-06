@@ -32,7 +32,7 @@
 
   display: flex;
   flex-direction: column;
-  gap: var(--qk-s-4);
+  gap: var(--qk-flow-gap);
   font-family: inherit;
   font-size: inherit;
   line-height: inherit;
@@ -55,20 +55,23 @@
     line-height: 1.4;
   }
 
-  /* The scale has one heading size: the levels differ by weight and colour. */
-  h1,
+  /* h1 > h2 > h3 stay visibly apart and larger than the body text. */
+  h1 {
+    font-size: var(--qk-text-heading-1);
+  }
+
   h2 {
-    font-size: var(--qk-text-heading);
+    font-size: var(--qk-text-heading-2);
   }
 
   h3 {
-    font-size: var(--qk-text-body);
+    font-size: var(--qk-text-heading);
   }
 
   h4,
   h5,
   h6 {
-    font-size: var(--qk-text-body);
+    font-size: var(--qk-text-heading);
     color: var(--muted);
   }
 
