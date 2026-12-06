@@ -231,7 +231,7 @@ export const advisor: Role = {
   id: "advisor",
   name: "Advisor",
   description:
-    "Senior advisor (Kimi K3.1 Pro) with a compact brief: a second opinion on an architecture fork, heavy engineering (concurrency, performance, security, protocols, hard migrations), or a bug that survived two or three hypotheses, and a last look before a large task is declared done. Does not execute. Answers the brain only. Expensive: call only on those triggers.",
+    "Senior advisor (the strongest reasoning model connected, from another vendor than the brain) with a compact brief: a second opinion on an architecture fork, heavy engineering (concurrency, performance, security, protocols, hard migrations), or a bug that survived two or three hypotheses, and a last look before a large task is declared done. Does not execute. Answers the brain only. Expensive: call only on those triggers.",
   mode: "subagent",
   slot: "advisor",
   color: "#a855f7",

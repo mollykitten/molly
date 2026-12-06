@@ -32,11 +32,13 @@ A role's prompt is added to the base prompt (the agent `instructions` field), ne
 
 A role asks for a slot, not for a model. Defaults, in order of preference (`packages/plugin-team/src/models.ts`):
 
-| Slot | Default |
+| Slot | Default (OpenRouter, no Claude model) |
 |---|---|
-| `fast` | `anthropic/claude-haiku-5-5` |
-| `standard` | `anthropic/claude-sonnet-5-5` |
-| `advisor` | `openrouter/moonshotai/kimi-k3.1-pro` (OpenRouter's catalog id, checked against its public `/api/v1/models`), then `moonshotai/kimi-k3.1-pro`, then `lutheos/kimi-k3.1-pro-abliterated` |
+| `fast` | `openrouter/deepseek/deepseek-v4-flash`, then `openrouter/z-ai/glm-5.3-flash`, then `openrouter/minimax/minimax-m3.1-flash` |
+| `standard` | `openrouter/moonshotai/kimi-k3.1-pro`, then `openrouter/z-ai/glm-5.4`, then `openrouter/x-ai/grok-4.7` |
+| `advisor` | `openrouter/openai/gpt-6.2-sol`, then `openrouter/x-ai/grok-4.7`, then `openrouter/z-ai/glm-5.4` |
+
+Ids, prices and reasons are in `models-settings.md` ("Defaults out of the box"). Someone who connected Claude Agent and no OpenRouter gets the slots mapped to `claude-agent/haiku`, `claude-agent/sonnet` and `claude-agent/opus` after all of these; that mapping is not a default of the app.
 
 The user can put a model of their own before these, per slot, in `$MOLLY_HOME/team/slots.json` (`{ "fast": "claude-agent/haiku" }`; Settings → Models writes it, see `models-settings.md`). It is the user's file only and is used under the same rule as a default: only while that model is available. `agents.<role>.model` in config wins over both.
 

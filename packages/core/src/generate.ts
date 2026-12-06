@@ -29,6 +29,7 @@ import { ModelResolver } from "./model-resolver.js"
 import { Model } from "./model.js"
 import { ModelRetry } from "./model-retry.js"
 import { MollyBrand } from "./plugin/molly/brand.js"
+import { MollyPrivacy } from "./plugin/molly/privacy.js"
 import { SessionUsage } from "./session/usage.js"
 
 export interface TextInput {
@@ -165,6 +166,9 @@ export const layer = Layer.effect(
             // Gateways require session attribution even for a stateless call; no Session is stored.
             // molly: only OpenCode's own gateway wants it.
             http: { headers: MollyBrand.generateHeaders(resolved.ref.providerID, SessionID.create()) },
+            // molly: a helper call (the Auto reviewer, the shell classifier, the judge) reads commands and the user's
+            // messages, so OpenRouter is asked to use only endpoints that do not train on them. See MollyPrivacy.
+            providerOptions: MollyPrivacy.helperOptions(resolved.ref.providerID),
           }),
         )
         .pipe(

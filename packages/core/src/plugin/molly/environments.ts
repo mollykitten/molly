@@ -41,8 +41,12 @@ export const Plugin = define({
         Effect.map((output) => output.data),
         Effect.orElseSucceed(() => []),
       )
-      const refs = new Set(models.map((model) => `${model.providerID}/${model.id}`))
-      return (model: { readonly providerID: string; readonly id: string }) => refs.has(`${model.providerID}/${model.id}`)
+      const refs = new Map(models.map((model) => [`${model.providerID}/${model.id}`, model]))
+      const has = (model: { readonly providerID: string; readonly id: string }) => refs.has(`${model.providerID}/${model.id}`)
+      return Object.assign(has, {
+        variants: (model: { readonly providerID: string; readonly id: string }) =>
+          refs.get(`${model.providerID}/${model.id}`)?.variants.map((variant) => String(variant.id)),
+      })
     })
 
     const refuse = <E>(

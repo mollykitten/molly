@@ -118,12 +118,19 @@ export default Plugin.define({
               : undefined
           // A follow-up to a child of another role switches it to this one, which is a spawn as far as the model goes.
           const continuing = existing !== undefined && existing._tag === "Some" && existing.value.agent === role.id
+          // The advisor's built-in defaults skip the model of the session that asks: a second opinion from the same model is none.
+          const caller =
+            role.slot === "advisor"
+              ? yield* ctx.session.get({ sessionID: event.sessionID as Session.ID }).pipe(Effect.option)
+              : undefined
+          const exclude = caller !== undefined && caller._tag === "Some" && caller.value.model ? TeamModels.ref(caller.value.model) : undefined
           const facts = {
             slot: role.slot,
             explicit: (typeof input.model === "string" && input.model !== "") || continuing,
             configured: agent._tag === "Some" && agent.value.data.model !== undefined,
             available: yield* available(),
             choice: role.slot === undefined ? undefined : TeamSlots.load().value[role.slot],
+            exclude,
           }
           if (TeamModels.unavailable(facts)) {
             if (!advisorWarned) {
@@ -134,7 +141,8 @@ export default Plugin.define({
             }
             return yield* new Tool.Error({
               message:
-                "The advisor is unavailable: no model is configured for it and none of its defaults is connected. " +
+                "The advisor is unavailable: no model is configured for it and none of its defaults is connected (or the only one is your own model). " +
+                `${TeamModels.CONNECT_HINT} ` +
                 "Do not ask it again. Decide yourself, or ask the user one question if you truly cannot.",
             })
           }

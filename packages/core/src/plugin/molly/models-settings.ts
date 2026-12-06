@@ -94,6 +94,7 @@ export const Plugin = define({
       const warnings: string[] = []
       const known = yield* agents().pipe(Effect.orElseSucceed(() => []))
       const models = yield* available()
+      const setup = TeamModels.setup(models)
       const slotFile = TeamSlots.load()
       if (slotFile.warning) warnings.push(slotFile.warning)
       const globalText = peek(globalConfig())
@@ -167,6 +168,7 @@ export const Plugin = define({
             global: routing.user.caps?.[scope] ?? null,
             project: routing.project.caps?.[scope] ?? null,
             effective: routing.merged.caps[scope] ?? null,
+            warnAbove: routing.merged.warnAbove[scope] ?? null,
             spent: spent(scope),
           }),
         ),
@@ -203,6 +205,7 @@ export const Plugin = define({
           profiles: profiles.files.user,
           projectProfiles: profiles.files.project,
         },
+        setup: { provider: setup, hint: setup === "none" ? TeamModels.CONNECT_HINT : null },
         warnings,
       }
     })

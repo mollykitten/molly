@@ -4,15 +4,17 @@
 // One already connected is still listed, so it can be disconnected.
 export const offeredProvider = (id: string) => id !== "opencode" && id !== "opencode-go" && !id.startsWith("console")
 
+// OpenRouter is first: it is what Molly's built-in model defaults run on (`TeamModels.defaults`). Claude Agent, the Claude
+// subscription, is an option a person connects, so it comes next, not first.
 export const popularProviders = [
+  "openrouter",
+  "claude-agent",
   "opencode-go",
   "opencode",
   "google-ai-plan",
   "openai",
   "anthropic",
-  "claude-agent",
   "github-copilot",
   "google",
-  "openrouter",
   "vercel",
 ]

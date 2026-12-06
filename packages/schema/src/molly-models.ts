@@ -83,6 +83,11 @@ export const Cap = Schema.Struct({
   effective: Schema.NullOr(Schema.Number),
   /** Spent in this window, null for `session` (a session is counted while it runs, not here). */
   spent: Schema.NullOr(Schema.Number),
+  /**
+   * The built-in warning amount in dollars while `effective` is null: a notice at that spend, never a stop. Null when there is
+   * a cap or no default for the scope (the month).
+   */
+  warnAbove: Schema.optionalKey(Schema.NullOr(Schema.Number)),
 }).annotate({ identifier: "MollyModels.Cap" })
 export type Cap = typeof Cap.Type
 
@@ -144,6 +149,17 @@ export const View = Schema.Struct({
   caps: Schema.Array(Cap),
   profiles: Profiles,
   files: Files,
+  /**
+   * Where the models come from now: the provider the built-in defaults are served by (`openrouter`), Claude Agent only
+   * (slots map to Claude, which is not the app's default), some other provider, or nothing. `hint` is the one line to show
+   * while nothing the defaults can use is connected ("Connect OpenRouter ..."), null otherwise.
+   */
+  setup: Schema.optionalKey(
+    Schema.Struct({
+      provider: Schema.Literals(["openrouter", "claude-agent", "other", "none"]),
+      hint: Schema.NullOr(Schema.String),
+    }),
+  ),
   /** Notes about files that could not be read, so a typo does not pass as "nothing set". */
   warnings: Schema.Array(Schema.String),
 }).annotate({ identifier: "MollyModels.View" })

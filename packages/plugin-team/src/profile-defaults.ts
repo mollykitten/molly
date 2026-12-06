@@ -108,6 +108,24 @@ export const builtin: ReadonlyArray<Overlay> = [
     guesses: ["options", "prompt"],
   },
   {
+    id: "minimax-m",
+    match: ["*minimax-m*"],
+    label: "MiniMax M",
+    extends: "open-model",
+    reason:
+      "GUESS (all of it): MiniMax M3.1 Flash is a fallback of the `fast` slot, so it gets the shared open-model notes and key repair and nothing family-specific: no sampling options, no prompt line of its own, until a run shows a failure worth a line.",
+    guesses: ["prompt", "repair"],
+  },
+  {
+    id: "grok-4",
+    match: ["*grok-4*"],
+    label: "Grok 4",
+    extends: "open-model",
+    reason:
+      "GUESS (all of it): Grok 4.7 is a fallback of the `standard` and `advisor` slots, so it gets the shared open-model notes and key repair and nothing family-specific. Not measured; `bench/` is how it becomes a fact.",
+    guesses: ["prompt", "repair"],
+  },
+  {
     id: "deepseek-v4",
     match: ["*deepseek-v4*"],
     label: "DeepSeek V4",

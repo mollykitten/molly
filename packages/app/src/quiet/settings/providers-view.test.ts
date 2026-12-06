@@ -122,6 +122,32 @@ describe("providersView", () => {
     })
   })
 
+  test("warns, by name, about the Anthropic settings the shell sets for Claude Agent", () => {
+    const row = (metadata: Record<string, unknown>) =>
+      providersView({
+        integrations: [
+          integration({
+            id: "claude-agent",
+            methods: [{ id: "claude-login", type: "external", label: "Claude Code login" }],
+            connections: [{ type: "credential", id: "crd_c", label: "Claude", method: "external" }],
+            metadata,
+          }),
+        ],
+        models,
+      }).connected[0]!
+
+    expect(row({ billing: "subscription" }).warnings).toBeUndefined()
+    expect(row({ billing: "subscription", envNames: ["ANTHROPIC_BASE_URL"] }).warnings).toEqual([
+      { key: "dialog.provider.claudeAgent.envIgnored", names: "ANTHROPIC_BASE_URL" },
+    ])
+    expect(row({ billing: "api", envNames: ["ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL"], envUsed: true }).warnings).toEqual([
+      { key: "dialog.provider.claudeAgent.envUsed", names: "ANTHROPIC_API_KEY / ANTHROPIC_BASE_URL" },
+    ])
+    expect(row({ billing: "subscription", projectIgnored: ["baseURL"] }).warnings).toEqual([
+      { key: "dialog.provider.claudeAgent.projectIgnored", names: "baseURL" },
+    ])
+  })
+
   test("counts the providers that need a browser sign-in and names none of them", () => {
     const view = providersView({
       integrations: [

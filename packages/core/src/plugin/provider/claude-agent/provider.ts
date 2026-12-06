@@ -69,7 +69,10 @@ export const register = Effect.fn("ClaudeProvider.register")(function* (
     Stream.runForEach((state) =>
       Effect.gen(function* () {
         if (state.type !== "ready") return
-        const baseURL = (yield* connection(ctx)).ANTHROPIC_BASE_URL ?? io.env().ANTHROPIC_BASE_URL
+        const env = yield* connection(ctx)
+        // molly: a base URL in the shell counts only when the option passes it on to Claude
+        const shell = env[ClaudeQueryOptions.USE_ENVIRONMENT] === "1" ? io.env().ANTHROPIC_BASE_URL : undefined
+        const baseURL = env.ANTHROPIC_BASE_URL ?? shell
         // Another project folder may have saved IDs since this one loaded
         const stored = Schema.decodeUnknownOption(Catalog)(yield* ctx.storage.get(CATALOG_KEY))
         const next = {
@@ -141,6 +144,24 @@ function fromClaude(models: readonly ClaudeProbe.Model[], saved: readonly Catalo
     }
     if (offered) result.set(offered.id, { ...entry, id: offered.id })
     result.set(entry.id, offered ? { ...entry, hidden: true } : entry)
+  }
+  // molly: Claude Code lists a current model under its alias only (`sonnet`), and names the version it stands for in
+  // `resolvedModel` (`claude-sonnet-5-5`). That version is a model of its own to anything that holds its ID (a Claude
+  // Desktop preset, a config, an API user), and a chat can run it, so it is listed after the aliases, named by its ID.
+  // It comes from what Claude reports on every check, so the next version needs no change here, and the row of the version
+  // an alias has moved on from stays but is marked deprecated, like any ID Claude stops listing.
+  for (const model of listed) {
+    const id = model.resolvedModel
+    if (!id || result.has(id)) continue
+    const alias = result.get(model.value)
+    const contextWindow = alias?.contextWindow ?? saved.find((item) => item.id === id)?.contextWindow
+    result.set(id, {
+      id,
+      name: `${alias?.name ?? model.displayName} (${id})`,
+      efforts: alias?.efforts ?? model.supportedEffortLevels ?? [],
+      ...(contextWindow === undefined ? {} : { contextWindow }),
+      resolvedModel: id,
+    })
   }
   for (const model of saved) {
     if (!result.has(model.id)) result.set(model.id, { ...model, hidden: true })

@@ -1,7 +1,7 @@
 import { homedir } from "node:os"
 import path from "node:path"
 import { app } from "electron"
-import { MOLLY_IDENTITY, mollyConfigDir, mollyServiceEnv } from "../shared/molly-identity"
+import { dropHostSession, MOLLY_IDENTITY, mollyConfigDir, mollyServiceEnv } from "../shared/molly-identity"
 import { seedServiceConfig } from "./molly-service-config"
 
 // Makes the packaged app and the server it starts use `molly` directories (`mollyServiceEnv`), so Molly never reads or
@@ -10,6 +10,10 @@ import { seedServiceConfig } from "./molly-service-config"
 // `process.env` after the entry module ran). Unpackaged dev runs keep the documented isolation of `script/dev.ts` and
 // `OPENCODE_DESKTOP_TEST_ROOT`.
 export function applyMollyServiceEnv() {
+  // Packaged or not: a Molly started from inside a Claude Code or Claude Desktop session must not pass that session on to
+  // its service (and through it to Claude Agent). `ANTHROPIC_*` stays: the server decides what to do with it and warns.
+  dropHostSession(process.env)
+
   if (!app.isPackaged) return
   Object.assign(process.env, mollyServiceEnv())
 

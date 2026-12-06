@@ -189,6 +189,13 @@ function ConnectedRows(props: { line: ConnectedLine } & ProvidersProps) {
                       {t(props.line.billing!)}
                     </Text>
                   </Show>
+                  <For each={index() === 0 ? (props.line.warnings ?? []) : []}>
+                    {(warning) => (
+                      <Text size="small" tone="warn" quiet="providerEnvWarning">
+                        {t(warning.key, { names: warning.names })}
+                      </Text>
+                    )}
+                  </For>
                   <Show when={account().problem ?? (index() === 0 ? props.line.problem : undefined)}>
                     {(problem) => (
                       <Text size="small" tone="warn" role="alert">

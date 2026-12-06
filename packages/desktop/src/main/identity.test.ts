@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import path from "node:path"
 import { isCollidingDevShortcut, resolveIdentity } from "./identity"
-import { MOLLY_IDENTITY, mollyConfigDir, mollyServiceEnv, serverDirectoryName } from "../shared/molly-identity"
+import { dropHostSession, isHostSessionVariable, MOLLY_IDENTITY, mollyConfigDir, mollyServiceEnv, serverDirectoryName } from "../shared/molly-identity"
 
 test.each([
   {
@@ -121,4 +121,38 @@ test("the server's directory name is a plain name or opencode, the same rule as 
   expect(serverDirectoryName({ OPENCODE_DIR_NAME: "molly" })).toBe("molly")
 
   for (const value of ["", "..", ".", "../x", "a/b", ".hidden"]) expect(serverDirectoryName({ OPENCODE_DIR_NAME: value })).toBe("opencode")
+})
+
+test("the service does not inherit the Claude Code or Claude Desktop session Molly was started from", () => {
+  const env: Record<string, string | undefined> = {
+    PATH: "/usr/bin",
+    HOME: "/Users/me",
+    CLAUDE_CONFIG_DIR: "/Users/me/.claude-work",
+    CLAUDE_CODE_SESSION_ID: "s",
+    CLAUDE_CODE_MESSAGING_TOKEN: "t",
+    CLAUDE_CODE_ENTRYPOINT: "claude-desktop",
+    CLAUDE_AGENT_SDK_VERSION: "0.3.0",
+    CLAUDE_PID: "1",
+    CLAUDE_EFFORT: "max",
+    CLAUDE_PREVIEW_PORT: "3000",
+    CLAUDECODE: "1",
+    CLAUDE_CODE_USE_BEDROCK: "1",
+    ANTHROPIC_BASE_URL: "https://gateway.example",
+    ANTHROPIC_API_KEY: "sk",
+  }
+
+  expect(dropHostSession(env).toSorted()).toEqual([
+    "CLAUDECODE",
+    "CLAUDE_AGENT_SDK_VERSION",
+    "CLAUDE_CODE_ENTRYPOINT",
+    "CLAUDE_CODE_MESSAGING_TOKEN",
+    "CLAUDE_CODE_SESSION_ID",
+    "CLAUDE_EFFORT",
+    "CLAUDE_PID",
+    "CLAUDE_PREVIEW_PORT",
+  ])
+  // what the user set for their own tools, and the settings the server warns about, are left to the server
+  expect(Object.keys(env).toSorted()).toEqual(["ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CONFIG_DIR", "HOME", "PATH"])
+  expect(isHostSessionVariable("CLAUDE_CODE_SIMPLE")).toBe(true)
+  expect(isHostSessionVariable("CLAUDE_CONFIGURATION")).toBe(false)
 })

@@ -754,6 +754,13 @@ function ImportPanel(props: { actions: EnvironmentsActions; onBack: () => void }
                         <Mono tone="muted" class="qe-wrap">
                           {presetSummary(preset, summaryLabels(t))}
                         </Mono>
+                        <Show when={preset.account}>
+                          {(account) => (
+                            <Mono tone="muted" class="qe-wrap">
+                              {t("quiet.environments.import.account", { account: account() })}
+                            </Mono>
+                          )}
+                        </Show>
                         <Stack gap={1} quiet="presetFolders">
                           <Text size="small" tone="muted">
                             {t("quiet.environments.import.folders")}
@@ -771,6 +778,13 @@ function ImportPanel(props: { actions: EnvironmentsActions; onBack: () => void }
                             <Text size="small" tone="warn" quiet="presetProblem">
                               {problem()}
                             </Text>
+                          )}
+                        </Show>
+                        <Show when={preset.note}>
+                          {(note) => (
+                            <Mono tone="muted" class="qe-wrap" quiet="presetNote">
+                              {note()}
+                            </Mono>
                           )}
                         </Show>
                       </Stack>

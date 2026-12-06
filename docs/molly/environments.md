@@ -105,9 +105,36 @@ binding.
 
 Settings → Environments → Import from Claude reads (only when the button is pressed, only these two files)
 `~/Library/Application Support/Claude/ccd-session-presets.json` and `~/Library/Application Support/Claude-Home/ccd-session-presets.json`
-and lists the presets with checkboxes. `modelId` becomes `claude-agent/<modelId>` when that model is in the catalog, else
-empty; `effort` becomes `variant`. Nothing else of Claude's is read. Nothing is ticked when the list opens and each row shows
-its folders, because an imported environment's folders become writable for the agent.
+and lists the presets with checkboxes. Nothing else of Claude's is read. Nothing is ticked when the list opens and each row
+shows its folders, because an imported environment's folders become writable for the agent.
+
+What the files look like, and how they are read (`packages/core/src/plugin/molly/environments-claude.ts`):
+
+- **The real shape** is `{ "byAccount": { "<account uuid>": { "presets": [...], "builtIns": { "local": { "settings": {...} } },
+  "seededFromDraft": true } } }`. The presets of every account are merged. The older flat shapes (a top-level array, or
+  `{ "presets": [...] }`) are read too. A file with accounts but no presets is an empty list, not an error.
+- **A preset**: `id, name, createdAt, lastUsedAt, target { kind: "local", cwd, additionalFolders?, folderSettings? { [path]: {
+  worktree?, branch? } } }, settings { modelId?, effort?, worktree?, fastMode?, branch? }`. A preset with no `settings` of its
+  own takes its account's `builtIns.local.settings` (the defaults of Claude's built-in Local environment); with none of those
+  it imports with no model, no variant and no worktree.
+- **Claude and Claude-Home together**: the same preset in both files (same folder and name, ignoring case) is listed once,
+  the one from Claude first, but only when everything else is the same too (folders, model, effort, worktree). If it
+  differs, the second is not dropped silently: it is listed as left out, with the reason ("another preset with this name and
+  folder is listed, and this one differs"). Two accounts keep their own presets, each marked with its account (the first
+  8 characters of the id), when more than one account was read.
+- **The folder**: a main folder Molly may not work in (`~/.ssh` and the other protected places) is shown with the reason
+  and is not imported.
+- **The model** (`mapModel`), and what the row says about it:
+  - the same ID when the catalog has it (`[1m]` kept when the catalog has it with it): nothing to say;
+  - an ID with a version the catalog does not list becomes the alias of its family (`opus`, `sonnet`, `haiku`, `fable`),
+    with a note: "Model mapped to alias opus (was claude-opus-4-1)". A bare family name maps without a note;
+  - `[1m]` is never dropped silently: the note says the 1M-context form is not kept;
+  - `opusplan` is a mode of Claude Code, not Opus: no model, with a note. The same for any name that is not a model of
+    these families;
+  - nothing at all in the catalog: no model, with a note.
+- **The effort** becomes `variant`: itself when the model has that level, else the nearest level it has (the lower on a
+  tie), else none, with a note ("Effort xhigh mapped to high: the model has no xhigh"). The notes of a row are shown under
+  it as a muted line (`Preset.note`).
 
 ## Not done
 
