@@ -70,7 +70,8 @@ const measure = () =>
       lefts: rects.map((rect) => rect.left),
       gaps: rects.slice(1).map((rect, index) => rect.top - rects[index].bottom),
       controlRights: [...column.querySelectorAll(".qk-row > .qk-row-control")].map((el) => el.getBoundingClientRect().right),
-      tableRights: [...column.querySelectorAll(".qk-table[data-fill]")].map((el) => el.getBoundingClientRect().right),
+      // A table wider than the column scrolls inside its wrapper (`qk-table-wrap`); the wrapper is what fills the column.
+      tableRights: [...column.querySelectorAll(".qk-table[data-fill]")].map((el) => (el.closest(".qk-table-wrap") ?? el).getBoundingClientRect().right),
       rowPads: [...new Set([...column.querySelectorAll(".qk-row")].map((el) => getComputedStyle(el).paddingTop))],
       titleSize: title ? getComputedStyle(title).fontSize : undefined,
       bodySize: style.fontSize,
