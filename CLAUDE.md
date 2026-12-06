@@ -128,6 +128,14 @@ Quiet ("Тишина") screens are built from the kit, `packages/app/src/quiet/k
 - `packages/app/src/quiet/kit/discipline.test.ts` enforces this for all of `packages/app/src/quiet/`. Files that are not on the kit yet are listed in its `NOT_YET_MIGRATED` allowlist ("remove when migrated"); new code never goes there. A real exception is a `kit-allow: <reason>` comment on the line, and it shows up in review.
 - `packages/app/e2e/regression/quiet-settings-grid.spec.ts` measures the Settings grid (left edge, column, section rhythm, right edge of controls) in both themes; `quiet-fidelity/real-settings-grid.mjs` does the same on the real app.
 
+## Russian locale
+
+The UI is fully available in Russian (Settings → Appearance → Language: System, English, Русский). Rules and glossary are in `docs/molly/i18n-ru.md`.
+
+- A key added to `packages/app/src/runtime/i18n/en.ts` (or to the ui dictionary, or to one of Molly's own plugin catalogs) gets its Russian text in the same change, at the same position in `ru.ts`. Plurals need `.one`, `.few`, `.many` and `.other`.
+- `packages/app/src/runtime/i18n/parity.test.ts` (app and ui dictionaries) and `packages/gui-plugins/src/ru-parity.test.ts` (every plugin with an `i18n/ru.ts`, found by a glob) run the same checks from `packages/ui/src/i18n/parity-checks.ts`: they fail on a missing or extra key, on different `{{placeholders}}`, on "OpenCode" where English says Molly, on Title Case, and on a Russian text that is still English and not on the test's allowlist (with a reason). Upstream's own plugin catalogs have gaps and are listed in `UPSTREAM_GAPS` of the plugin test; a new plugin passes every check.
+- Other locales are upstream's and fall back to English for Molly's keys; do not touch them.
+
 ## Syncing with upstream
 
 Remotes: `origin` = `git@github.com:mollykitten/molly.git`, `upstream` = `https://github.com/anomalyco/opencode`. The default branch is `dev`, like upstream.

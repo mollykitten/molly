@@ -114,7 +114,7 @@ function storageEntries(input: SeedInput): [string, string, boolean][] {
         }
       : {}),
     ...(input.settings ? { "settings.v3": input.settings } : {}),
-    ...(input.locale ? { "opencode.global.dat:language": { locale: input.locale } } : {}),
+    ...(input.locale ? { "opencode.global.dat:language": { locale: input.locale, system: false } } : {}),
     ...(input.theme ? { "opencode-theme-id": input.theme.id, "opencode-color-scheme": input.theme.scheme } : {}),
     ...input.storage,
   }

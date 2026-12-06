@@ -1,3 +1,4 @@
+import { builtinCatalog } from "@opencode/plugin/gui/builtin"
 import { Schema } from "effect"
 import { Plugin, Store } from "@opencode/plugin/gui"
 import en from "./i18n/en"
@@ -10,5 +11,5 @@ export default Plugin.define({
     // user presses send. There is no Settings screen for it yet; the "Send Design comments automatically" command flips it.
     comments: Store.global(Schema.Struct({ autoSend: Schema.Boolean }), { autoSend: false }),
   },
-  i18n: { en },
+  i18n: builtinCatalog({ en, ru: () => import("./i18n/ru") }),
 })

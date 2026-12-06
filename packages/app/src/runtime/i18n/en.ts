@@ -636,7 +636,7 @@ export const dict = {
 
   "quiet.error.title": "Molly hit a problem",
   "quiet.error.body":
-    "Something went wrong in this window and it can't continue. Your sessions are kept by Molly's background service and aren't affected.",
+    "This window hit an error and can't continue. Your sessions live in Molly's background service and are not affected.",
   "quiet.error.status.body":
     "Molly's background service answered with an error (status {{status}}). Restart to try again; your sessions aren't affected.",
   "quiet.error.startup.title": "Molly couldn't start",
@@ -800,7 +800,8 @@ export const dict = {
   "quiet.settings.retry": "Try again",
   "quiet.settings.noAnswer": "the server did not answer yet",
   "quiet.settings.interface.title": "Interface",
-  "quiet.settings.interface.hint": "Fonts, zoom and motion of the app window.",
+  "quiet.settings.interface.hint": "Language, fonts, zoom and motion of the app window.",
+  "quiet.settings.interface.language.system": "System",
   "quiet.providers.title": "Providers",
   "quiet.providers.description": "The services your models run on. A key is stored by Molly on this computer and sent only to the provider it belongs to.",
   "quiet.providers.connected.title": "Connected",
@@ -879,7 +880,7 @@ export const dict = {
   "quiet.models.slots.noModel": "No model available",
   "quiet.models.slots.written": "Slot choices are saved in",
   "quiet.models.routing.title": "Routing",
-  "quiet.models.routing.description": "Routine calls can go to a cheap model. Your main turn always uses the model you picked, and a stronger one is offered, never imposed.",
+  "quiet.models.routing.description": "Routine calls can go to a cheap model. Your main turn always uses the model you picked. Molly can suggest a stronger one but does not switch on its own.",
   "quiet.models.routing.cheap.title": "Cheap model",
   "quiet.models.routing.cheap.hint": "Titles, summaries and small helper calls.",
   "quiet.models.routing.cheap.narrowed": "Titles, summaries and small helper calls. This project's routing file narrows it to {{model}}.",
@@ -948,7 +949,7 @@ export const dict = {
   "quiet.environments.list": "Environments",
   "quiet.environments.empty": "No environments yet. Local runs in the project's folder.",
   "quiet.environments.builtin": "Built in",
-  "quiet.environments.damaged": "The environments file could not be read, so nothing can be changed here until it is fixed by hand.",
+  "quiet.environments.damaged": "Molly could not read the environments file. Nothing can be changed here until you fix it by hand.",
   "quiet.environments.edit": "Edit",
   "quiet.environments.edit.label": "Edit {{name}}",
   "quiet.environments.duplicate": "Duplicate",

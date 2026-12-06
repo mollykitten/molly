@@ -1,4 +1,4 @@
-import { loadLocaleDict, normalizeLocale, type Locale, type Platform } from "@opencode/app/desktop"
+import { detectLocale, loadLocaleDict, normalizeLocale, type Locale, type Platform } from "@opencode/app/desktop"
 import { storedLocaleValue } from "./locale-value"
 
 // The stored language lives in the main process's SQLite store, behind the IPC port. A copy of the
@@ -28,7 +28,7 @@ export async function preloadStoredLocale(platform: Platform) {
 }
 
 export function storedLocale(raw: string | null | undefined): Locale | undefined {
-  const locale = storedLocaleValue(raw)
+  const locale = storedLocaleValue(raw, detectLocale())
 
   if (!locale) return
 
