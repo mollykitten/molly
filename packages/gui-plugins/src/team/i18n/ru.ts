@@ -5,7 +5,7 @@ export default {
   "menu.description": "Brain, его роли и advisor",
   "loading.title": "Чтение команды…",
   "error.title": "Команда недоступна",
-  "error.description": "Сервер не ответил. Повторите попытку чуть позже.",
+  "error.description": "Сервер не ответил. Попробуйте позже.",
   "error.retry": "Повторить",
   "brain.label": "Brain",
   "roles.label": "Роли",

@@ -40,6 +40,35 @@ covered by these rules.
 - Slot ids: `fast`, `standard`, `strong` (the ids are config values; the word "slot" is "слот").
 - Standard abbreviations: PR, CI, MCP, API, URL, SSH, CLI, ID, JSON, Git.
 
+## Tone
+
+The text should read like a person wrote it for a person, not like a translation or a form. Every Russian string went
+through a stop-slop pass with these rules; examples are real strings from `ru.ts` (before → after).
+
+1. **A verb, not a chain of nouns.** Say what happens instead of naming the process. "Выполнение проверки" is
+   "Проверка" or "Проверить". "Делегирование работы" → "Делегирует работу". "Не удалось выполнить компактизацию
+   сессии" → "Не удалось сжать сессию".
+2. **No officialese.** "осуществляется", "производится", "является", "данный" (for "this"), "в случае если", "при
+   помощи", "в рамках". "Файл не является корректным документом Office" → "Файл не соответствует формату Office".
+   "Данные подключения" and "учётные данные" are about data and stay.
+3. **One plain sentence per hint, nothing before the point.** No "обратите внимание", no "пожалуйста", no "стоит
+   отметить". "…Обратите внимание: Molly пока не поддерживает MCP-авторизацию." → "Molly пока не поддерживает
+   MCP-авторизацию."
+4. **An error says what happened and what to do, without apologies.** "Не удалось …", never "Произошла ошибка при …".
+   "Произошла ошибка при загрузке приложения" → "Не удалось загрузить приложение". Add the next step only when there
+   is one: "Не удалось прочитать файл сред. Изменить здесь ничего нельзя, пока вы не исправите его вручную".
+5. **Active voice, shorter first.** Drop "будет", "был", "осуществлён" when the verb can carry it on its own.
+   "Вход будет удалён" → "Вход удалится". "Скопировано!" → "Скопировано". No success adverbs ("успешно") and no
+   intensifiers ("полностью", "просто").
+6. **«Ваш» only when it separates one owner from another.** "Ждёт вашего решения" → "Ждёт решения", "Ваши профили
+   лежат в" → "Профили лежат в". Keep it where it contrasts with the project ("Навыки проекта приоритетнее ваших").
+7. **No rhythm tricks.** No "не X, а Y" for effect, no lists of three for balance, no dash in every sentence. A long
+   explanation becomes two short sentences: "Повторно открыть закрытую вкладку" → "Вернуть закрытую вкладку";
+   "Выполнится один раз, за пределами песочницы, в течение 10 минут. Правила продолжают действовать." → "Выполнится
+   один раз вне песочницы, в течение 10 минут. Правила действуют."
+
+The same rules apply to English `quiet.*` strings, which are the source: say it directly, one sentence per hint.
+
 ## Glossary
 
 One Russian form per term. When English has two words for one thing, Russian still has one.

@@ -118,8 +118,14 @@ const STAYS_ENGLISH: readonly Stays[] = [
     ],
   },
   {
-    reason: "OpenCode's own services keep their names (Go, Console)",
-    keys: ["dialog.model.group.go", "dialog.model.plan.go", "usage.section.go", "usage.section.console"],
+    reason: "OpenCode's own services keep their names (Go, Zen, Console)",
+    keys: [
+      "dialog.model.group.go",
+      "dialog.model.plan.go",
+      "usage.section.go",
+      "usage.section.console",
+      "provider.connect.opencode.name",
+    ],
   },
   {
     reason: "Tool names are identifiers in permission rules (`bash`, `glob`, ...), shown as they are written there",
