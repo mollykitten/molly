@@ -392,7 +392,7 @@
 }
 
 .q-root .qk-button:active:not(:disabled) {
-  transform: scale(0.97);
+  transform: scale(var(--qk-press-scale));
 }
 
 .q-root .qk-button:disabled {
@@ -501,7 +501,7 @@
 }
 
 .q-root .qk-segmented button:active:not(:disabled) {
-  transform: scale(0.97);
+  transform: scale(var(--qk-press-scale));
 }
 
 .q-root .qk-segmented button:disabled {
@@ -727,6 +727,19 @@
   color: var(--qk-accent);
 }
 
+.q-root .qk-badge[data-tone="muted"] {
+  border-color: transparent;
+  background: var(--soft);
+}
+
+.q-root .qk-badge-dot {
+  flex: none;
+  width: var(--qk-dot, 6px);
+  height: var(--qk-dot, 6px);
+  border-radius: var(--qk-radius-pill);
+  background: currentColor;
+}
+
 .q-root .qk-chip {
   display: inline-flex;
   align-items: center;
@@ -741,10 +754,49 @@
   cursor: pointer;
 }
 
+.q-root .qk-chip {
+  gap: var(--qk-s-2);
+  max-width: 100%;
+  white-space: nowrap;
+  transition:
+    transform var(--qk-press) var(--qk-ease),
+    background-color var(--qk-press) var(--qk-ease),
+    border-color var(--qk-press) var(--qk-ease);
+}
+
 .q-root .qk-chip[aria-pressed="true"] {
   border-color: transparent;
   background: var(--inv);
   color: var(--inv-t);
+}
+
+.q-root .qk-chip-icon {
+  display: inline-flex;
+  flex: none;
+}
+
+/* A chip that opens something is not a filter: it never turns solid, it takes the selection fill while its panel is open. */
+.q-root .qk-chip[data-variant="trigger"] {
+  color: var(--text);
+}
+
+.q-root .qk-chip[data-variant="trigger"][aria-expanded="true"] {
+  background: var(--sel);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .q-root .qk-chip[data-variant="trigger"]:hover:not(:disabled) {
+    background: var(--sel);
+  }
+}
+
+.q-root .qk-chip:active:not(:disabled) {
+  transform: scale(var(--qk-press-scale));
+}
+
+.q-root .qk-chip:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .q-root .qk-chip:focus-visible {
@@ -795,6 +847,53 @@
   background: var(--soft);
 }
 
+/* filled: the message sits on a tint (an error under a form); the warning and the note use the soft fill */
+.q-root .qk-notice[data-variant="filled"] {
+  padding: var(--qk-s-3) var(--qk-s-4);
+  border-radius: var(--qk-radius-lg);
+  background: var(--soft);
+}
+
+.q-root .qk-notice[data-variant="filled"][data-tone="danger"] {
+  background: var(--del-bg);
+  color: var(--del-t);
+}
+
+.q-root .qk-notice[data-preserve] .qk-notice-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* line: one line, min-height of a small control, the text ends in an ellipsis, the action stays at the right */
+.q-root .qk-notice[data-variant="line"] {
+  align-items: center;
+  gap: var(--qk-s-3);
+  min-height: var(--qk-control-sm);
+}
+
+.q-root .qk-notice[data-variant="line"] .qk-notice-icon {
+  padding-top: 0;
+}
+
+.q-root .qk-notice[data-variant="line"] .qk-notice-body {
+  display: block;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.q-root .qk-notice[data-variant="line"] .qk-notice-title {
+  margin-inline-end: var(--qk-s-2);
+  color: var(--text-3);
+}
+
+.q-root .qk-notice-action {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+
 .q-root .qk-empty {
   display: flex;
   flex-direction: column;
@@ -838,6 +937,39 @@
 
 .q-root .qk-card[data-tone="warn"] {
   border-color: var(--warn);
+}
+
+/* a card in the conversation: its fill is the tone, its corner the radius, its padding one step roomier */
+.q-root .qk-card[data-tone="ask"] {
+  --qk-card-ring: var(--ring);
+  background: var(--ask);
+}
+
+.q-root .qk-card[data-tone="panel"] {
+  border-color: var(--line-2);
+  background: var(--panel-2);
+}
+
+.q-root .qk-card[data-radius="xl"] {
+  border-radius: var(--qk-radius-xl);
+}
+
+.q-root .qk-card[data-radius="2xl"] {
+  border-radius: var(--qk-radius-2xl);
+}
+
+.q-root .qk-card[data-padding="md"] {
+  padding: var(--qk-s-4);
+}
+
+/* the edge as a shadow ring: it takes no room, so the content box is the border box */
+.q-root .qk-card[data-edge="ring"] {
+  border: 0;
+  box-shadow: 0 0 0 1px var(--qk-card-ring, var(--card-line));
+}
+
+.q-root .qk-card[data-state="failed"] {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--del) 45%, transparent);
 }
 
 .q-root .qk-list {
@@ -973,11 +1105,12 @@
 .q-root .qk-pop-root {
   position: relative;
   display: inline-flex;
+  -webkit-app-region: no-drag;
 }
 
 .q-root .qk-pop {
   position: absolute;
-  z-index: 3;
+  z-index: var(--qk-z-popover);
   top: 100%;
   margin-top: var(--qk-s-1);
   min-width: 160px;
@@ -990,6 +1123,7 @@
   box-shadow: var(--qk-shadow-pop);
   transform-origin: top right;
   animation: qk-pop 160ms var(--qk-ease);
+  -webkit-app-region: no-drag;
 }
 
 .q-root .qk-pop[data-align="end"] {
@@ -1004,7 +1138,7 @@
 @keyframes qk-pop {
   from {
     opacity: 0;
-    transform: scale(0.97);
+    transform: scale(var(--qk-press-scale));
   }
 }
 
@@ -1047,7 +1181,7 @@
 }
 
 .q-root .qk-select-trigger:active:not(:disabled) {
-  transform: scale(0.97);
+  transform: scale(var(--qk-press-scale));
 }
 
 .q-root .qk-select-trigger:disabled {
@@ -1136,7 +1270,7 @@
 .q-root .qk-scrim {
   position: fixed;
   inset: 0;
-  z-index: 20;
+  z-index: var(--qk-z-scrim);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1174,7 +1308,7 @@
 @keyframes qk-dialog {
   from {
     opacity: 0;
-    transform: scale(0.97);
+    transform: scale(var(--qk-press-scale));
   }
 }
 

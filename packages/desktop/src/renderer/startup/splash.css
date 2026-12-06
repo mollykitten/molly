@@ -1,6 +1,6 @@
 /* molly's splash: the Quiet palette (mockups/Quiet.dc.html). Dark by default, light under a light system theme, where the
  * accent is the darkened one the Quiet light theme uses. No glow, no shadow. The mascot keeps its own fixed cell
- * metrics (quiet/mascot/mascot.css); only its color is set here. */
+ * metrics (quiet/kit/mascot.css); only its color is set here. */
 [data-component="startup-splash"] {
   --splash-bg: #141311;
   --splash-accent: #9fe3c1;

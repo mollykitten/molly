@@ -1,0 +1,265 @@
+/* A reply's markdown in the Quiet voice (`Prose` in `transcript.tsx`). The shared Markdown component (session-ui) brings the
+ * structure and its own `--v2-*` look; under `.q-root` this file replaces that look with the Quiet tokens and nothing else: the
+ * reply keeps the column's font and size, blocks sit a step apart, links take the Quiet link colour, code is a mono card like
+ * the diff and shell cards. No glows, no shadows. It is `session/markdown.css` on the kit's scale. */
+
+.q-root .qk-prose {
+  min-width: 0;
+}
+
+.q-root .qk-prose [data-component="markdown"] {
+  --v2-text-text-base: var(--text);
+  --v2-text-text-muted: var(--muted);
+  --v2-text-text-accent: var(--link);
+  --v2-text-text-accent-hover: var(--link-h);
+  --v2-text-text-code-path: var(--ok);
+  --v2-border-border-base: var(--line);
+  --v2-border-border-muted: var(--line-2);
+  --v2-border-border-strong: var(--line);
+  --v2-border-border-focus: var(--ring);
+  --v2-background-bg-base: var(--bg);
+  --v2-background-bg-layer-01: var(--panel);
+  --v2-background-bg-layer-02: var(--panel-2);
+  --v2-background-bg-layer-03: var(--panel-2);
+  --v2-elevation-raised: none;
+  --v2-elevation-floating: none;
+  --color-background-stronger: var(--panel-2);
+  --text-base: var(--text);
+  --markdown-code-background: var(--panel-2);
+  --markdown-shell-code-background: var(--panel-2);
+  --markdown-shell-code-border: var(--line-2);
+  --markdown-shell-code-color: var(--text);
+
+  display: flex;
+  flex-direction: column;
+  gap: var(--qk-s-4);
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  color: var(--text);
+
+  /* The blocks of the reply are the flex items; their own margins would add to the gap. */
+  > * {
+    margin: 0;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    margin: var(--qk-s-2) 0 calc(-1 * var(--qk-s-1));
+    color: var(--text);
+    font-weight: 600;
+    line-height: 1.4;
+  }
+
+  /* The scale has one heading size: the levels differ by weight and colour. */
+  h1,
+  h2 {
+    font-size: var(--qk-text-heading);
+  }
+
+  h3 {
+    font-size: var(--qk-text-body);
+  }
+
+  h4,
+  h5,
+  h6 {
+    font-size: var(--qk-text-body);
+    color: var(--muted);
+  }
+
+  /* A heading right after the reply's start needs no room above it. */
+  > :first-child {
+    margin-top: 0;
+  }
+
+  p {
+    margin: 0;
+  }
+
+  strong,
+  b {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  /* Links: the colour is the only mark. The globe the component draws beside external links is chrome the mockups
+     do not have. */
+  a {
+    color: var(--link);
+    text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+    text-underline-offset: 3px;
+  }
+
+  a:hover {
+    color: var(--link-h);
+    text-decoration-color: currentColor;
+  }
+
+  a:focus-visible {
+    outline: 2px solid var(--qk-focus);
+    outline-offset: 2px;
+    border-radius: var(--qk-radius-sm);
+  }
+
+  /* A link to a sub-session (`[name](session:ses_...)`) opens that session in the app: a button that reads as a link.
+     A session the app does not list is plain text. The element is the shared component's, not ours. */
+  button[data-session-link] {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--link);
+    font: inherit;
+    text-align: start;
+    text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+
+  button[data-session-link]:hover {
+    color: var(--link-h);
+    text-decoration-color: currentColor;
+  }
+
+  button[data-session-link]:focus-visible {
+    outline: 2px solid var(--qk-focus);
+    outline-offset: 2px;
+    border-radius: var(--qk-radius-sm);
+  }
+
+  .markdown-link-favicon {
+    display: none;
+  }
+
+  ul,
+  ol {
+    margin: 0;
+    padding-inline-start: var(--qk-s-5);
+  }
+
+  li {
+    margin: 0 0 var(--qk-s-1);
+    padding-inline-start: var(--qk-s-1);
+  }
+
+  li:last-child {
+    margin-bottom: 0;
+  }
+
+  li::marker {
+    color: var(--muted);
+  }
+
+  li > ul,
+  li > ol {
+    margin: var(--qk-s-1) 0 0;
+  }
+
+  blockquote {
+    margin: 0;
+    padding-inline-start: var(--qk-s-4);
+    border-inline-start: 2px solid var(--line);
+    color: var(--muted);
+  }
+
+  hr {
+    height: 1px;
+    margin: var(--qk-s-2) 0;
+    border: 0;
+    background: var(--line);
+  }
+
+  /* Inline code reads like the conversation's code spans: mono, accent, no box. */
+  :not(pre) > code {
+    padding: 0;
+    border-radius: 0;
+    background: none;
+    font-family: var(--qk-font-mono);
+    font-size: var(--qk-text-small);
+    font-weight: 400;
+    color: var(--qk-accent);
+  }
+
+  a code {
+    color: inherit;
+  }
+
+  /* Code blocks are cards, like the diff and the shell output. */
+  [data-component="markdown-code"] {
+    border-radius: var(--qk-radius-xl);
+    background: var(--panel-2);
+    border: 1px solid var(--line-2);
+    overflow: hidden;
+  }
+
+  [data-component="markdown-code"] > pre {
+    margin: 0;
+    padding: var(--qk-s-3) var(--qk-s-4);
+    border: 0;
+    border-radius: 0;
+    background: transparent !important;
+    font-family: var(--qk-font-mono);
+    font-size: var(--qk-text-mono);
+    line-height: 1.8;
+  }
+
+  [data-component="markdown-code"] pre code,
+  :not(pre) > code {
+    font-variant-ligatures: none;
+  }
+
+  [data-component="markdown-code"] pre code {
+    font-family: inherit;
+    font-size: inherit;
+    line-height: inherit;
+  }
+
+  /* Tables: hairlines, no raised body. */
+  [data-component="markdown-table"] {
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--line-2);
+    border-radius: var(--qk-radius-xl);
+    background: var(--panel-2);
+    box-shadow: none;
+    overflow-x: auto;
+  }
+
+  table {
+    font-size: var(--qk-text-small);
+    line-height: var(--qk-leading-snug);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0;
+  }
+
+  tbody {
+    background: transparent;
+    box-shadow: none;
+    border-radius: 0;
+  }
+
+  th {
+    padding: var(--qk-s-2) var(--qk-s-4);
+    color: var(--muted);
+    font-weight: 500;
+    border-bottom: 1px solid var(--line-2);
+  }
+
+  td {
+    padding: var(--qk-s-2) var(--qk-s-4);
+  }
+
+  tbody tr:not(:last-child) td {
+    border-bottom: 1px solid var(--line-3);
+  }
+
+  tbody tr td {
+    border-radius: 0 !important;
+  }
+}

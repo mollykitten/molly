@@ -34,11 +34,34 @@
   --qk-radius-lg: 10px;
   --qk-radius-xl: 14px;
   --qk-radius-pill: 999px;
+  --qk-radius-2xl: 18px; /* panels, popovers, the inspector, a message bubble */
 
   /* control heights: a row control, a form control, a page-level action */
   --qk-control-sm: 28px;
   --qk-control-md: 32px;
   --qk-control-lg: 40px;
+  --qk-control-xl: 44px; /* the "new" button, a rail button, a notice form field */
+
+  /* shell geometry: sidebar rows, the top bar, the transcript column, the sidebar widths */
+  --qk-nav-row: 36px; /* project, recent, settings rows */
+  --qk-nav-row-tall: 38px; /* a session row */
+  --qk-topbar: 48px;
+  --qk-topbar-compact: 40px; /* the top bar on a board or a page */
+  --qk-transcript: 720px;
+  --qk-transcript-focus: 680px;
+  --qk-nav-width: 264px;
+  --qk-nav-width-narrow: 220px;
+  --qk-rail-width: 60px;
+
+  /* stacking: a scrim under a sheet under a popover under a toast */
+  --qk-z-scrim: 20;
+  --qk-z-sheet: 30;
+  --qk-z-popover: 60;
+  --qk-z-toast: 1000;
+
+  /* mono text is the caption size; a press scales to one value everywhere */
+  --qk-text-mono: var(--qk-text-caption);
+  --qk-press-scale: 0.97;
 
   /* layout: the page column of every Settings page and of the setup */
   --qk-page-x: var(--qk-s-6);

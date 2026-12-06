@@ -1,0 +1,1126 @@
+/* The shell components' looks: sidebar rows and groups, the tree of sub-sessions, status dots, icon buttons, the sheet and its
+ * scrim, the top bar, the full-screen notice, the board's column and card. Colors are the Quiet root's own (`--text`, `--muted`,
+ * `--sel`, `--line`, ...); nothing here glows or casts a shadow.
+ *
+ * Where a number is the artboards' own and the fidelity suite measures it (the 2px between rows, the 14px at a sidebar's side,
+ * the rail's 6px, the board's 28px), it is a named property below instead of a rounded token: a row's pitch drifting by two
+ * pixels per row would leave the 4px tolerance within a few rows. Every other measure is a token of `tokens.css`.
+ *
+ * Specificity: the Quiet root colors every `a` and its hover (`.q-root a:hover`, 0,2,1), so a link here is written `a.qk-...`
+ * and names its hover color itself. Font size is set in each component: the root's is 14 or 15 by screen. */
+
+.q-root {
+  --qk-nav-gap: 2px; /* rows of a list: the row's height and 2 */
+  --qk-nav-pad-x: 14px; /* a sidebar's side padding: 264 - 28 = the 236 row */
+  --qk-rail-gap: 6px; /* the rail's pitch is 50: a 44 button and 6 */
+  --qk-board-x: 28px; /* the board's side padding */
+  --qk-card-pad: 14px; /* a board card */
+  --qk-nav-width-session: 238px; /* the session screen's sidebar */
+  --qk-tree-indent: 14px; /* the hairline of a tree, under the parent's dot */
+  --qk-dot: 6px;
+  --qk-dot-lg: 7px;
+}
+
+/* ---- sidebar ---- */
+
+.q-root .qk-sidenav {
+  flex: 0 0 var(--q-nav-w, var(--qk-nav-width));
+  width: var(--q-nav-w, var(--qk-nav-width));
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  font-size: var(--qk-text-body);
+}
+
+.q-root .qk-sidenav[data-width="home"] {
+  flex-basis: var(--qk-nav-width);
+  width: var(--qk-nav-width);
+}
+
+.q-root .qk-sidenav[data-width="session"] {
+  flex-basis: var(--qk-nav-width-session);
+  width: var(--qk-nav-width-session);
+}
+
+.q-root .qk-sidenav[data-width="settings"] {
+  flex-basis: var(--qk-nav-width-narrow);
+  width: var(--qk-nav-width-narrow);
+}
+
+.q-root .qk-sidenav[data-width="rail"] {
+  flex-basis: var(--qk-rail-width);
+  width: var(--qk-rail-width);
+}
+
+.q-root .qk-sidenav[data-variant="home"] {
+  padding: var(--qk-s-3) var(--qk-nav-pad-x) var(--qk-s-5);
+  gap: calc(var(--qk-s-5) - var(--qk-s-1) / 2);
+}
+
+.q-root .qk-sidenav[data-variant="groups"] {
+  padding: var(--qk-s-2) var(--qk-nav-pad-x) var(--qk-s-5);
+  gap: var(--qk-s-5);
+}
+
+.q-root .qk-sidenav[data-variant="settings"] {
+  padding: var(--qk-s-2) var(--qk-nav-pad-x) var(--qk-s-5);
+  gap: var(--qk-nav-gap);
+}
+
+.q-root .qk-sidenav[data-variant="rail"] {
+  padding: var(--qk-s-2);
+  align-items: center;
+  gap: var(--qk-rail-gap);
+}
+
+.q-root .qk-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qk-nav-gap);
+  flex: none;
+}
+
+.q-root .qk-nav-label {
+  padding: 0 var(--qk-s-3) var(--qk-s-2);
+  font-size: var(--qk-text-caption);
+  color: var(--muted);
+}
+
+/* a row */
+
+/* `[data-size]` (always set) lifts this above the root's `a` color (0,2,1); the variants below are of the same weight and follow. */
+.q-root .qk-nav-item[data-size] {
+  display: flex;
+  align-items: center;
+  gap: var(--qk-s-2);
+  flex: none;
+  min-width: 0;
+  min-height: var(--qk-nav-row);
+  padding: 0 var(--qk-s-3);
+  border: 0;
+  border-radius: var(--qk-radius-md);
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--qk-text-body);
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.q-root .qk-nav-item[data-size="tall"] {
+  min-height: var(--qk-nav-row-tall);
+}
+
+.q-root .qk-nav-item[data-size="sub"] {
+  min-height: var(--qk-control-md);
+  padding: 0 var(--qk-s-2) 0 var(--qk-s-3);
+  color: var(--text-3);
+  font-size: var(--qk-text-small);
+}
+
+.q-root .qk-nav-item[data-size="new"] {
+  min-height: var(--qk-control-xl);
+  border-radius: var(--qk-radius-lg);
+  background: var(--nav-btn);
+  color: var(--text);
+  font-weight: 500;
+}
+
+.q-root .qk-nav-item[data-indent] {
+  padding-inline-start: calc(var(--qk-s-3) + var(--qk-s-4));
+}
+
+.q-root .qk-nav-item[data-foot] {
+  margin-top: auto;
+}
+
+.q-root .qk-nav-item[data-muted] {
+  color: var(--muted);
+}
+
+.q-root .qk-nav-item[data-active] {
+  background: var(--sel);
+  color: var(--text);
+}
+
+.q-root a.qk-nav-item:hover,
+.q-root button.qk-nav-item:hover:not(:disabled) {
+  background: var(--sel);
+  color: var(--text);
+}
+
+.q-root a.qk-nav-item[data-size="new"]:hover,
+.q-root button.qk-nav-item[data-size="new"]:hover:not(:disabled) {
+  background: var(--seg-on);
+}
+
+.q-root .qk-nav-item[aria-disabled="true"],
+.q-root .qk-nav-item:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.q-root .qk-nav-leading {
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+
+.q-root .qk-nav-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The marks at the end of a row sit together at its far side. */
+.q-root .qk-nav-trailing {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: var(--qk-s-2);
+  margin-inline-start: auto;
+  padding-inline-start: var(--qk-s-2);
+}
+
+.q-root .qk-nav-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--qk-s-1);
+  flex: none;
+  font-family: var(--qk-font-mono);
+  font-size: var(--qk-text-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.q-root .qk-nav-meta[data-plain] {
+  font-family: inherit;
+}
+
+.q-root .qk-nav-meta[data-dim] {
+  opacity: 0.55;
+}
+
+.q-root .qk-nav-meta[data-clip] {
+  max-width: 96px;
+}
+
+.q-root .qk-nav-meta[data-clip] .qk-nav-meta-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.q-root .qk-nav-meta-icon {
+  display: flex;
+  flex: none;
+}
+
+/* a small action beside a row */
+
+.q-root .qk-nav-action {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--qk-s-1);
+  flex: none;
+  height: 24px;
+  margin-inline-end: var(--qk-s-1);
+  padding: 0 var(--qk-s-2);
+  border: 0;
+  border-radius: var(--qk-radius-sm);
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--qk-font-mono);
+  font-size: var(--qk-text-mono);
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    color var(--qk-press) var(--qk-ease),
+    background-color var(--qk-press) var(--qk-ease),
+    transform var(--qk-press) var(--qk-ease);
+}
+
+.q-root .qk-nav-action:hover {
+  background: var(--sel);
+  color: var(--text);
+}
+
+.q-root .qk-nav-action:active {
+  transform: scale(var(--qk-press-scale));
+}
+
+/* ---- tree ---- */
+
+.q-root .qk-tree-head {
+  position: relative;
+}
+
+/* The head keeps the room the controls take, folded or not, so a title does not move when the chevron is used. */
+.q-root .qk-tree-head > .qk-nav-item {
+  padding-inline-end: calc(var(--qk-s-6) * 2);
+}
+
+.q-root .qk-tree-controls {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: var(--qk-s-1);
+  display: flex;
+  align-items: center;
+  gap: var(--qk-nav-gap);
+  pointer-events: none;
+  color: var(--muted);
+}
+
+.q-root .qk-tree-controls .qk-icon-button {
+  pointer-events: auto;
+}
+
+.q-root .qk-tree-branch {
+  display: flex;
+  align-items: center;
+}
+
+.q-root .qk-tree-count {
+  margin-inline-end: var(--qk-nav-gap);
+  font-family: var(--qk-font-mono);
+  font-size: var(--qk-text-mono);
+  line-height: 1;
+  color: var(--muted);
+}
+
+.q-root .qk-tree-count[data-waiting] {
+  color: var(--warn);
+}
+
+/* The children hang from a hairline under the parent's dot. */
+.q-root .qk-tree-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qk-nav-gap);
+  margin: var(--qk-nav-gap) 0 var(--qk-s-1) var(--qk-tree-indent);
+  border-inline-start: 1px solid var(--line);
+}
+
+.q-root .qk-tree-leaf {
+  display: flex;
+  align-items: center;
+  border-radius: var(--qk-radius-md);
+}
+
+.q-root .qk-tree-leaf:hover,
+.q-root .qk-tree-leaf[data-active] {
+  background: var(--sel);
+}
+
+/* The selection is the leaf's, not the link's. */
+.q-root .qk-tree-leaf a.qk-nav-item,
+.q-root .qk-tree-leaf a.qk-nav-item:hover {
+  flex: 1 1 auto;
+  background: transparent;
+}
+
+.q-root .qk-tree-leaf:hover a.qk-nav-item,
+.q-root .qk-tree-leaf[data-active] a.qk-nav-item {
+  color: var(--text);
+}
+
+.q-root .qk-tree-more {
+  align-self: flex-start;
+  min-height: var(--qk-control-sm);
+  margin-inline-start: var(--qk-s-3);
+  padding: 0 var(--qk-s-2);
+  border: 0;
+  border-radius: var(--qk-radius-md);
+  background: none;
+  color: var(--text-3);
+  font: inherit;
+  font-size: var(--qk-text-caption);
+  cursor: pointer;
+}
+
+.q-root .qk-tree-more:hover {
+  background: var(--sel);
+  color: var(--text);
+}
+
+/* ---- status dot ---- */
+
+.q-root .qk-dot {
+  --qk-dot-color: var(--muted);
+  display: inline-block;
+  flex: 0 0 var(--qk-dot);
+  width: var(--qk-dot);
+  height: var(--qk-dot);
+  border-radius: 50%;
+}
+
+.q-root .qk-dot[data-size="7"] {
+  flex-basis: var(--qk-dot-lg);
+  width: var(--qk-dot-lg);
+  height: var(--qk-dot-lg);
+}
+
+.q-root .qk-dot[data-tone="active"],
+.q-root .qk-dot[data-tone="working"] {
+  --qk-dot-color: var(--q-accent, var(--ok));
+}
+
+.q-root .qk-dot[data-tone="idle"] {
+  --qk-dot-color: var(--muted);
+}
+
+.q-root .qk-dot[data-tone="waiting"],
+.q-root .qk-dot[data-tone="warn"] {
+  --qk-dot-color: var(--warn);
+}
+
+.q-root .qk-dot[data-tone="failed"] {
+  --qk-dot-color: var(--del);
+}
+
+.q-root .qk-dot[data-tone="ok"] {
+  --qk-dot-color: var(--ok);
+}
+
+.q-root .qk-dot[data-tone="muted"] {
+  --qk-dot-color: var(--todo);
+}
+
+.q-root .qk-dot[data-tone="accent"] {
+  --qk-dot-color: var(--link);
+}
+
+.q-root .qk-dot[data-look="fill"] {
+  background: var(--qk-dot-color);
+}
+
+.q-root .qk-dot[data-look="ring"] {
+  border: 1px solid var(--qk-dot-color);
+  background: transparent;
+}
+
+/* An empty slot: the row keeps the room the dot would take. */
+.q-root .qk-dot[data-tone="none"] {
+  border: 0;
+  background: transparent;
+}
+
+/* Only a dot that is working moves: a soft breath of opacity, off for those who ask for less motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .q-root .qk-dot[data-pulse] {
+    animation: qk-breathe 1.4s ease-in-out infinite;
+  }
+}
+
+@keyframes qk-breathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.4;
+  }
+}
+
+/* ---- icon button ---- */
+
+.q-root .qk-icon-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--qk-radius-lg);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    color var(--qk-press) var(--qk-ease),
+    background-color var(--qk-press) var(--qk-ease),
+    transform var(--qk-press) var(--qk-ease);
+}
+
+.q-root .qk-icon-button[data-size="24"] {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--qk-radius-sm);
+}
+
+.q-root .qk-icon-button[data-size="28"] {
+  width: var(--qk-control-sm);
+  height: var(--qk-control-sm);
+  border-radius: var(--qk-radius-md);
+}
+
+.q-root .qk-icon-button[data-size="44"] {
+  width: var(--qk-control-xl);
+  height: var(--qk-control-xl);
+}
+
+.q-root .qk-icon-button[data-foot] {
+  margin-top: auto;
+}
+
+.q-root .qk-icon-button:hover:not(:disabled) {
+  background: var(--sel);
+  color: var(--text);
+}
+
+.q-root .qk-icon-button:active:not(:disabled) {
+  transform: scale(var(--qk-press-scale));
+}
+
+.q-root .qk-icon-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Three fills: a toggle that is on, the rail's base button, the page on screen. */
+.q-root .qk-icon-button[aria-pressed="true"] {
+  background: var(--seg);
+  color: var(--text);
+}
+
+.q-root .qk-icon-button[data-filled] {
+  background: var(--nav-btn);
+  color: var(--text);
+}
+
+.q-root .qk-icon-button[data-current] {
+  background: var(--sel);
+  color: var(--text);
+}
+
+/* ---- one focus ring for the shell's controls ---- */
+
+.q-root :is(.qk-nav-item, .qk-nav-action, .qk-tree-more, .qk-icon-button, .qk-sheet-scrim, .qk-kcard-link, .qk-linktabs a):focus-visible {
+  outline: 2px solid var(--qk-focus);
+  outline-offset: -2px;
+}
+
+/* ---- sheet and scrim ---- */
+
+.q-root .qk-sheet[data-docked] {
+  display: contents;
+}
+
+.q-root .qk-sheet:not([data-docked]) {
+  position: absolute;
+  z-index: var(--qk-z-sheet);
+  inset-block: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  background: var(--bg);
+  visibility: hidden;
+  transition:
+    transform 200ms var(--qk-ease),
+    visibility 0s linear 200ms;
+}
+
+.q-root .qk-sheet[data-side="left"]:not([data-docked]) {
+  inset-inline: 0 auto;
+  width: min(288px, 86%);
+  border-inline-end: 1px solid var(--line);
+  transform: translateX(-100%);
+}
+
+.q-root .qk-sheet[data-side="right"]:not([data-docked]) {
+  inset-inline: auto 0;
+  width: min(360px, 92%);
+  border-inline-start: 1px solid var(--line);
+  transform: translateX(100%);
+}
+
+.q-root .qk-sheet[data-open]:not([data-docked]) {
+  transform: none;
+  visibility: visible;
+  transition:
+    transform 200ms var(--qk-ease),
+    visibility 0s;
+}
+
+/* What a sheet holds fills it. */
+.q-root .qk-sheet:not([data-docked]) > * {
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: none;
+}
+
+.q-root .qk-sheet-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: var(--qk-z-scrim);
+  display: block;
+  padding: 0;
+  border: 0;
+  background: rgba(0, 0, 0, 0.35);
+  animation: qk-sheet-scrim-in 200ms ease-out both;
+}
+
+.q-root[data-th="light"] .qk-sheet-scrim {
+  background: rgba(30, 28, 25, 0.2);
+}
+
+@keyframes qk-sheet-scrim-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+/* ---- top bar ---- */
+
+.q-root .qk-topbar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--qk-s-3);
+  flex: none;
+  min-height: var(--qk-topbar);
+  padding: 0 var(--qk-s-4);
+  font-size: var(--qk-text-small);
+  color: var(--muted);
+}
+
+.q-root .qk-topbar[data-compact] {
+  min-height: var(--qk-topbar-compact);
+}
+
+.q-root .qk-topbar[data-roomy] {
+  gap: var(--qk-s-4);
+}
+
+.q-root .qk-topbar[data-mono] {
+  font-family: var(--qk-font-mono);
+  font-size: var(--qk-text-mono);
+}
+
+.q-root .qk-topbar[data-wrap] {
+  flex-wrap: wrap;
+}
+
+/* The bar's empty room moves the window; what can be clicked in it still can. */
+.q-root .qk-topbar[data-draggable] {
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+
+.q-root .qk-topbar[data-draggable] :is(button, a, input, select, textarea, summary, [role="group"], [data-no-drag]) {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+.q-root .qk-topbar-window {
+  display: flex;
+  gap: var(--qk-s-2);
+  flex: none;
+  width: 52px;
+}
+
+.q-root .qk-topbar-window > span {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--dot);
+}
+
+.q-root .qk-topbar-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: center;
+  color: var(--text-2);
+}
+
+.q-root .qk-topbar-muted {
+  color: var(--muted);
+}
+
+.q-root .qk-topbar-note {
+  font-size: var(--qk-text-caption);
+  color: var(--muted);
+}
+
+.q-root .qk-topbar-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--qk-s-1) var(--qk-s-4);
+}
+
+.q-root .qk-topbar-spacer {
+  flex: 1;
+}
+
+.q-root .qk-topbar-end {
+  flex: none;
+  width: 52px;
+}
+
+/* Narrow windows (the main window is at least 420px wide): the bar tightens, the title takes one line, the parts that can wait go. */
+@media (max-width: 767px) {
+  .q-root .qk-topbar {
+    gap: var(--qk-s-2);
+    min-width: 0;
+    padding: 0 var(--qk-s-2) 0 var(--qk-s-3);
+  }
+
+  .q-root .qk-topbar-window {
+    width: 40px;
+  }
+
+  .q-root .qk-topbar-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .q-root .qk-topbar [data-narrow-hide] {
+    display: none;
+  }
+
+  .q-root .qk-topbar-end {
+    width: 0;
+  }
+}
+
+/* ---- link tabs: a nav of links, the current one underlined ---- */
+
+.q-root nav.qk-linktabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--qk-s-1) var(--qk-s-4);
+}
+
+.q-root nav.qk-linktabs a {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--qk-s-1);
+  padding: var(--qk-s-2) 0;
+  border-bottom: 1px solid transparent;
+  color: var(--muted);
+  font-size: var(--qk-text-small);
+  text-decoration: none;
+}
+
+.q-root nav.qk-linktabs a:hover {
+  color: var(--text);
+}
+
+.q-root nav.qk-linktabs a[aria-current="page"] {
+  border-bottom-color: var(--text);
+  color: var(--text);
+}
+
+.q-root nav.qk-linktabs .qk-linktab-count {
+  font-family: var(--qk-font-mono);
+  font-size: var(--qk-text-mono);
+}
+
+/* ---- the full-screen notice ---- */
+
+.q-root .qk-hero {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 480px;
+  margin: auto;
+  padding: var(--qk-s-5) var(--qk-s-5) var(--qk-s-6);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--qk-s-5);
+  text-align: center;
+  animation: qk-hero-in 180ms var(--qk-ease) both;
+}
+
+/* A notice placed in a page (the shell's main) fills it and centres itself. */
+.q-root .q-main > .qk-hero,
+.q-root .q-host > .qk-hero {
+  flex: 1 1 0;
+  min-height: 0;
+  max-width: none;
+  margin: 0;
+  justify-content: center;
+  overflow-y: auto;
+}
+
+/* The cat at 0.6 so a notice fits a 420px window; the front door shows her whole. */
+.q-root .qk-hero-mark {
+  flex: none;
+  width: 151px;
+  height: 179px;
+  overflow: hidden;
+}
+
+.q-root .qk-hero[data-large] {
+  --qk-hero-title: var(--qk-text-title);
+}
+
+.q-root .qk-hero-mark pre {
+  transform: scale(0.6);
+  transform-origin: 0 0;
+}
+
+.q-root .qk-hero[data-large] .qk-hero-mark {
+  width: 251px;
+  height: 299px;
+}
+
+.q-root .qk-hero[data-large] .qk-hero-mark pre {
+  transform: none;
+}
+
+.q-root .qk-hero-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qk-s-2);
+  max-width: 420px;
+}
+
+.q-root .qk-hero h1 {
+  margin: 0;
+  font-size: var(--qk-hero-title, var(--qk-text-heading));
+  line-height: 1.25;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--text);
+  text-wrap: balance;
+}
+
+.q-root .qk-hero p {
+  margin: 0;
+  font-size: var(--qk-text-body);
+  line-height: var(--qk-leading-body);
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
+.q-root .qk-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--qk-s-2);
+}
+
+.q-root .qk-hero-foot {
+  font-family: var(--qk-font-mono);
+  font-size: var(--qk-text-mono);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.q-root .qk-hero-details {
+  width: 100%;
+  text-align: left;
+  font-size: var(--qk-text-small);
+  color: var(--muted);
+}
+
+.q-root .qk-hero-details summary {
+  cursor: pointer;
+  text-align: center;
+  list-style: none;
+}
+
+.q-root .qk-hero-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.q-root .qk-hero-details summary:hover {
+  color: var(--text);
+}
+
+.q-root .qk-hero-details summary:focus-visible {
+  outline: 2px solid var(--qk-focus);
+  outline-offset: 2px;
+}
+
+.q-root .qk-hero-details p {
+  margin: var(--qk-s-3) 0 var(--qk-s-2);
+  font-size: var(--qk-text-caption);
+}
+
+.q-root .qk-hero-details pre {
+  margin: var(--qk-s-3) 0 0;
+  padding: var(--qk-s-3);
+  max-height: 220px;
+  overflow: auto;
+  border: 1px solid var(--card-line);
+  border-radius: var(--qk-radius-xl);
+  background: var(--card);
+  color: var(--text-3);
+  font-family: var(--qk-font-mono);
+  font-size: var(--qk-text-mono);
+  line-height: var(--qk-leading-snug);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.q-root .qk-hero-details p + pre {
+  margin-top: 0;
+}
+
+@media (max-height: 760px) {
+  .q-root .qk-hero[data-large] .qk-hero-mark {
+    width: 151px;
+    height: 179px;
+  }
+
+  .q-root .qk-hero[data-large] .qk-hero-mark pre {
+    transform: scale(0.6);
+  }
+}
+
+@media (max-height: 560px) {
+  .q-root .qk-hero-mark {
+    display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .q-root .qk-hero {
+    padding: var(--qk-s-4) var(--qk-s-4) var(--qk-s-6);
+    gap: var(--qk-s-4);
+  }
+
+  .q-root .qk-hero-actions {
+    width: 100%;
+    flex-direction: column;
+  }
+
+  .q-root .qk-hero-actions .qk-button {
+    width: 100%;
+  }
+}
+
+@keyframes qk-hero-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ---- the board ---- */
+
+.q-root .qk-board {
+  position: relative;
+  flex: none;
+}
+
+.q-root .qk-board[data-variant="grid"] {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(232px, 1fr));
+  gap: var(--qk-s-5);
+  padding: var(--qk-s-1) var(--qk-board-x) var(--qk-s-6);
+  align-items: start;
+}
+
+.q-root .qk-board[data-variant="wrap"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--qk-s-5) - var(--qk-s-1));
+}
+
+.q-root .qk-column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qk-s-3);
+  min-width: 0;
+}
+
+.q-root .qk-board[data-variant="wrap"] .qk-column {
+  flex: 1 1 210px;
+}
+
+.q-root .qk-column[data-tall] {
+  min-height: 520px;
+}
+
+.q-root .qk-column-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding-bottom: var(--qk-s-3);
+  border-bottom: 1px solid var(--line-2);
+}
+
+.q-root .qk-column-head[data-compact] {
+  padding-bottom: var(--qk-s-2);
+}
+
+.q-root .qk-column-title {
+  margin: 0;
+  font-size: var(--qk-text-body);
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+.q-root .qk-column-title[data-emphasis="strong"] {
+  color: var(--text);
+}
+
+.q-root .qk-column-title[data-emphasis="muted"] {
+  color: var(--muted);
+}
+
+.q-root .qk-column-count {
+  font-family: var(--qk-font-mono);
+  font-size: var(--qk-text-mono);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.q-root .qk-status-text {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--qk-s-2);
+  color: var(--muted);
+  font-size: var(--qk-text-caption);
+  white-space: nowrap;
+}
+
+.q-root .qk-status-icon {
+  display: inline-flex;
+  flex: none;
+}
+
+.q-root .qk-status-text[data-tone="busy"] {
+  color: var(--text-2);
+}
+
+.q-root .qk-status-text[data-tone="accent"] {
+  color: var(--q-accent, var(--ok));
+}
+
+.q-root .qk-status-text[data-tone="warn"] {
+  color: var(--warn);
+}
+
+.q-root .qk-status-text[data-tone="del"] {
+  color: var(--del);
+}
+
+.q-root .qk-kcard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qk-s-2);
+  padding: var(--qk-card-pad);
+  border: 1px solid var(--card-line);
+  border-radius: var(--qk-radius-xl);
+  background: var(--card);
+}
+
+.q-root .qk-kcard[data-tone="warn"] {
+  border-color: var(--card-wait-line);
+  background: var(--card-wait);
+}
+
+.q-root .qk-kcard[data-dim] {
+  opacity: 0.55;
+}
+
+.q-root .qk-kcard-title {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--qk-s-2);
+}
+
+.q-root .qk-kcard-title :is(h3, h4) {
+  margin: 0;
+  font-size: var(--qk-text-body);
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: -0.005em;
+}
+
+.q-root .qk-kcard-glyph {
+  display: inline-flex;
+  flex: none;
+  padding-top: var(--qk-s-1);
+  color: var(--muted);
+}
+
+.q-root a.qk-kcard-link,
+.q-root a.qk-kcard-link:hover {
+  color: inherit;
+  text-decoration: none;
+}
+
+.q-root a.qk-kcard-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.q-root .qk-kcard-where {
+  font-family: var(--qk-font-mono);
+  font-size: var(--qk-text-mono);
+  color: var(--muted);
+}
+
+.q-root .qk-kcard-ask {
+  margin: 0;
+  font-size: var(--qk-text-small);
+  line-height: var(--qk-leading-snug);
+  color: var(--text-2);
+}
+
+.q-root .qk-kcard-state {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--qk-s-2);
+  font-size: var(--qk-text-caption);
+}
+
+.q-root .qk-kcard-meta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--qk-font-mono);
+  font-size: var(--qk-text-mono);
+  color: var(--muted);
+}
+
+.q-root .qk-kcard-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--qk-s-2);
+  padding-top: var(--qk-s-1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .q-root .qk-hero,
+  .q-root .qk-sheet-scrim {
+    animation: none;
+  }
+
+  .q-root .qk-sheet:not([data-docked]) {
+    transition: none;
+  }
+
+  .q-root :is(.qk-icon-button, .qk-nav-action) {
+    transition: none;
+  }
+
+  .q-root :is(.qk-icon-button, .qk-nav-action):active {
+    transform: none;
+  }
+}

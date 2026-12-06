@@ -1,3 +1,4 @@
+import { popularProviders } from "@/providers/catalog/order"
 import type { ProvidersView } from "../settings/providers-view"
 import type { FolderRow } from "./steps"
 
@@ -35,9 +36,16 @@ const claude = {
 
 const key = { type: "key" as const, fields: [] }
 
+const rank = (id: string) => {
+  const at = popularProviders.indexOf(id)
+
+  return at === -1 ? popularProviders.length : at
+}
+
 /** The providers list as the server would send it; Claude Agent moves to the connected ones once it is checked. */
 export const providersView = (claudeConnected: boolean): ProvidersView => ({
   connected: claudeConnected ? [claude, anthropic] : [anthropic],
+  // In the shared popularity order (OpenRouter first), as the page puts them for the real server's list.
   available: [
     ...(claudeConnected
       ? []
@@ -46,6 +54,6 @@ export const providersView = (claudeConnected: boolean): ProvidersView => ({
     { id: "google", name: "Google", popular: true, connect: key },
     { id: "openrouter", name: "OpenRouter", popular: true, connect: key },
     { id: "mistral", name: "Mistral", popular: false, connect: key },
-  ],
+  ].toSorted((a, b) => rank(a.id) - rank(b.id)),
   unsupported: 2,
 })

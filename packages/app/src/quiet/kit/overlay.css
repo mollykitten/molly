@@ -1,0 +1,231 @@
+/* The floating things beyond the basics in `kit.css`: where a popover goes (above, anchored by coordinates), the roomy panel
+ * surface, the chip trigger, an option with a line under it, the inline confirmation, and a dialog that sits in the app's own
+ * dialog stack. Imported by `overlay.tsx`, so it comes after `kit.css` and wins at equal weight. Colors are the Quiet root's
+ * tokens; depth is a hairline, and only a floating list or panel lifts (`--lift`, from `kit.css`). */
+/* an anchored panel is mounted in a wrapper that must not take a cell of the root's layout */
+.q-root .qk-portal {
+  display: contents;
+}
+
+/* ---- placement ---- */
+
+.q-root .qk-pop[data-placement="top"] {
+  top: auto;
+  bottom: 100%;
+  margin: 0 0 var(--qk-s-1);
+  transform-origin: bottom right;
+}
+
+.q-root .qk-pop[data-placement="top"][data-align="start"] {
+  transform-origin: bottom left;
+}
+
+/* hung from coordinates: `left` and `top` or `bottom` come from the component, clamped into the window */
+.q-root .qk-pop[data-anchored] {
+  position: fixed;
+  right: auto;
+  margin: 0;
+}
+
+.q-root .qk-pop[data-anchored][data-placement="bottom"] {
+  bottom: auto;
+}
+
+/* ---- the panel surface: a popover of the place, pull request and repository kind, and the block that looks like one ---- */
+
+.q-root :is(.qk-panel, .qk-pop[data-surface="panel"]) {
+  padding: var(--qk-s-4);
+  border: 1px solid var(--line-3);
+  border-radius: var(--qk-radius-2xl);
+  background: var(--panel-2);
+  box-shadow: none;
+  color: var(--text-2);
+  font-size: var(--qk-text-body);
+  line-height: var(--qk-leading-snug);
+}
+
+.q-root .qk-pop[data-surface="panel"] {
+  min-width: 0;
+  max-height: min(78vh, 660px);
+  overflow-y: auto;
+  outline: none;
+}
+
+.q-root .qk-pop[data-surface="panel"][data-width="340"] {
+  width: 340px;
+}
+
+.q-root .qk-pop[data-surface="panel"][data-width="380"] {
+  width: 380px;
+}
+
+.q-root .qk-pop[data-surface="panel"][data-width="auto"] {
+  width: max-content;
+}
+
+/* ---- narrow window: a list becomes a sheet at the bottom (opt-in, `sheet`) ---- */
+
+/* a media query cannot read a custom property: 767px is the window's narrow breakpoint, as in the shell */
+@media (max-width: 767px) {
+  .q-root .qk-pop[data-sheet] {
+    position: fixed;
+    inset: auto 0 0 0;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    max-height: 60vh;
+    margin: 0;
+    padding: var(--qk-s-2) var(--qk-s-2) var(--qk-s-4);
+    overflow-y: auto;
+    border-radius: var(--qk-radius-2xl) var(--qk-radius-2xl) 0 0;
+    transform-origin: bottom center;
+  }
+
+  .q-root .qk-pop[data-sheet] .qk-pop-stack {
+    min-width: 0;
+  }
+
+  .q-root .qk-pop[data-sheet] :is(.qk-option, .qk-menu-item) {
+    min-height: var(--qk-control-lg);
+  }
+}
+
+/* ---- trigger: a warning tone and the chip ---- */
+
+.q-root .qk-select-trigger[data-tone="warn"] {
+  color: var(--warn);
+}
+
+.q-root .qk-select-trigger[data-variant="chip"] {
+  max-width: 100%;
+  padding: 0 var(--qk-s-3);
+  border: var(--qk-border);
+  border-radius: var(--qk-radius-lg);
+  background: transparent;
+}
+
+.q-root .qk-select-trigger[data-variant="chip"][aria-expanded="true"] {
+  background: var(--sel);
+  color: var(--text);
+}
+
+.q-root .qk-select-trigger[data-variant="chip"][data-tone="warn"] {
+  border-color: var(--warn);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .q-root .qk-select-trigger[data-variant="chip"]:hover:not(:disabled) {
+    background: var(--sel);
+    color: var(--text);
+  }
+}
+
+.q-root .qk-select-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--muted);
+}
+
+.q-root :is(.qk-select-label, .qk-select-tail) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.q-root .qk-select-tail {
+  font-family: var(--qk-font-mono);
+  font-size: var(--qk-text-mono);
+  color: var(--muted);
+}
+
+/* ---- option: a line under the label, a warning tone ---- */
+
+/* the ring of a row sits inside it: the list clips what is outside (the shared ring rule is heavier than the one in kit.css) */
+.q-root .qk-pop :is(.qk-menu-item, .qk-option):focus-visible {
+  outline-offset: -2px;
+}
+
+.q-root :is(.qk-option, .qk-menu-item)[data-tone="warn"] {
+  color: var(--warn);
+}
+
+.q-root .qk-option-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.q-root .qk-option-desc {
+  max-width: 260px;
+  font-size: var(--qk-text-caption);
+  line-height: var(--qk-leading-snug);
+  color: var(--muted);
+  white-space: normal;
+}
+
+/* ---- dialog: a sentence under the title, and the panel inside the app's own dialog stack ---- */
+
+.q-root .qk-dialog-description {
+  margin: calc(-1 * var(--qk-s-2)) 0 0;
+  font-size: var(--qk-text-body);
+  line-height: var(--qk-leading-snug);
+  color: var(--text-2);
+}
+
+/* a dialog with no body (a title and buttons) does not keep a gap for it */
+.q-root .qk-dialog-body:empty {
+  display: none;
+}
+
+/* the stack's layer takes no pointer events; its backdrop, Escape and focus return are the stack's own */
+.q-root .qk-dialog[data-embedded] {
+  max-height: calc(100vh - 2 * var(--qk-s-5));
+  pointer-events: auto;
+}
+
+/* the Quiet scope of something mounted outside the root: it carries the tokens and draws nothing */
+.q-root.qk-scope {
+  display: contents;
+}
+
+/* ---- inline confirmation ---- */
+
+.q-root .qk-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qk-s-2);
+  padding: var(--qk-s-3) var(--qk-s-4);
+  border: var(--qk-border-soft);
+  border-radius: var(--qk-radius-xl);
+  background: var(--soft);
+  animation: qk-pop 160ms var(--qk-ease);
+}
+
+.q-root .qk-confirm-title {
+  margin: 0;
+  font-size: var(--qk-text-body);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.q-root :is(.qk-confirm-description, .qk-confirm-body) {
+  margin: 0;
+  font-size: var(--qk-text-small);
+  line-height: var(--qk-leading-snug);
+  color: var(--text-2);
+}
+
+.q-root .qk-confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--qk-s-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .q-root .qk-confirm {
+    animation: none;
+  }
+}

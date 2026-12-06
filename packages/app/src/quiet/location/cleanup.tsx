@@ -1,9 +1,8 @@
-import { createSignal, For, onCleanup, Show, type JSX } from "solid-js"
+import { createSignal, For, Show, type JSX } from "solid-js"
 import type { OpenCodeClient, SessionInfo } from "@opencode/client/promise"
 import { MollyWorktrees } from "@opencode/schema/molly-worktrees"
-import { Button } from "@opencode/ui/button"
-import { Dialog, DialogFooter, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
 import { useLanguage } from "@/runtime/i18n/language"
+import { Confirm, QuietScope } from "../kit"
 import {
   createdWorktrees,
   directoryLabel,
@@ -193,6 +192,9 @@ const ARM_DELAY_MS = 900
  * and when git refuses it the dialog names the folders that hold changes, says they would be lost and asks again, with a
  * different button that takes a moment to become live and with focus on Keep, before forcing. What stays, with the reason,
  * is listed too; with nothing to remove the dialog only says so.
+ *
+ * The kit's `Confirm`, as the panel of the app's dialog stack (`embedded`): the stack supplies the backdrop, Escape and the
+ * return of focus, and `QuietScope` carries the Quiet tokens to where the stack mounts it.
  */
 export function QuietWorktreeCleanup(props: {
   plan: CleanupPlan
@@ -202,10 +204,6 @@ export function QuietWorktreeCleanup(props: {
   const language = useLanguage()
   const [progress, setProgress] = createSignal<RemovalProgress>({ remaining: props.plan.offers, dirty: [], kept: props.plan.kept })
   const [busy, setBusy] = createSignal(false)
-  const [armed, setArmed] = createSignal(true)
-  let timer: ReturnType<typeof setTimeout> | undefined
-
-  onCleanup(() => clearTimeout(timer))
 
   const asking = () => progress().dirty.length > 0
   const names = () => progress().remaining.map((item) => item.name).join(", ")
@@ -213,65 +211,61 @@ export function QuietWorktreeCleanup(props: {
 
   const run = async () => {
     setBusy(true)
-    const before = asking()
-    const next = await removeRemaining(props.api, progress(), before)
+    const next = await removeRemaining(props.api, progress(), asking())
     setBusy(false)
 
     if (next.remaining.length === 0 && next.kept.length === 0 && progress().kept.length === 0) return props.close()
 
     setProgress({ ...next, kept: [...progress().kept, ...next.kept] })
-
-    // The same red button now means something else: put the focus where the safe answer is, and make the new meaning wait.
-    if (!before && next.dirty.length > 0) {
-      setArmed(false)
-      queueMicrotask(() => document.querySelector<HTMLElement>('[data-quiet="worktree-keep"]')?.focus())
-      timer = setTimeout(() => setArmed(true), ARM_DELAY_MS)
-    }
   }
 
   const only = () => progress().remaining.length === 0
 
   return (
-    <Dialog fit>
-      <DialogHeader hideClose>
-        <DialogTitleGroup
-          title={language.t(
-            only()
-              ? "quiet.worktree.kept.title"
-              : props.plan.offers.length === 1
-                ? "quiet.worktree.remove.title"
-                : "quiet.worktree.remove.title.many",
-          )}
-          description={
-            only()
-              ? undefined
-              : asking()
-                ? language.t("quiet.worktree.remove.dirty", { name: progress().dirty.map((item) => item.name).join(", ") })
-                : language.t(props.plan.offers.length === 1 ? "quiet.worktree.remove.body" : "quiet.worktree.remove.body.many", { name: names() })
-          }
-        />
-      </DialogHeader>
-      <Show when={lines().length > 0}>
-        <ul data-quiet="worktree-kept">
-          <For each={lines()}>{(line) => <li>{line}</li>}</For>
-        </ul>
-      </Show>
-      <Show when={progress().failure}>
-        <p role="alert" data-quiet="worktree-remove-error">
-          {language.t("quiet.worktree.remove.failed")}: {progress().failure}
-        </p>
-      </Show>
-      <DialogFooter>
-        <Button variant="ghost" autofocus disabled={busy()} data-quiet="worktree-keep" onClick={() => props.close()}>
-          {only() ? language.t("quiet.worktree.kept.ok") : language.t("quiet.worktree.remove.keep")}
-        </Button>
-        <Show when={!only()}>
-          <Button variant="danger" disabled={busy() || !armed()} data-quiet="worktree-remove" onClick={() => void run()}>
-            {asking() ? language.t("quiet.worktree.remove.force") : language.t("quiet.worktree.remove.confirm")}
-          </Button>
+    <QuietScope>
+      <Confirm
+        open
+        embedded
+        title={language.t(
+          only()
+            ? "quiet.worktree.kept.title"
+            : props.plan.offers.length === 1
+              ? "quiet.worktree.remove.title"
+              : "quiet.worktree.remove.title.many",
+        )}
+        description={
+          only()
+            ? undefined
+            : asking()
+              ? language.t("quiet.worktree.remove.dirty", { name: progress().dirty.map((item) => item.name).join(", ") })
+              : language.t(props.plan.offers.length === 1 ? "quiet.worktree.remove.body" : "quiet.worktree.remove.body.many", { name: names() })
+        }
+        single={only()}
+        danger
+        // The same red button now means something else: it waits, and the focus goes back to the safe answer.
+        armed={asking()}
+        armMs={ARM_DELAY_MS}
+        confirmDisabled={busy()}
+        cancelDisabled={busy()}
+        cancelLabel={only() ? language.t("quiet.worktree.kept.ok") : language.t("quiet.worktree.remove.keep")}
+        confirmLabel={asking() ? language.t("quiet.worktree.remove.force") : language.t("quiet.worktree.remove.confirm")}
+        cancelQuiet="worktree-keep"
+        confirmQuiet="worktree-remove"
+        onCancel={() => props.close()}
+        onConfirm={() => void run()}
+      >
+        <Show when={lines().length > 0}>
+          <ul data-quiet="worktree-kept">
+            <For each={lines()}>{(line) => <li>{line}</li>}</For>
+          </ul>
         </Show>
-      </DialogFooter>
-    </Dialog>
+        <Show when={progress().failure}>
+          <p role="alert" data-quiet="worktree-remove-error">
+            {language.t("quiet.worktree.remove.failed")}: {progress().failure}
+          </p>
+        </Show>
+      </Confirm>
+    </QuietScope>
   )
 }
 

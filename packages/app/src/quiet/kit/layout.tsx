@@ -40,8 +40,10 @@ export function Inline(
 
 export type TextProps = JSX.HTMLAttributes<HTMLSpanElement> &
   Quiet & {
-    size?: "caption" | "small" | "heading"
-    tone?: "strong" | "muted" | "ok" | "warn" | "danger"
+    /** `mono` is the mono face at the mono size (12): paths, ids, commands; `mono` the boolean keeps the current size. */
+    size?: "caption" | "small" | "heading" | "mono"
+    /** `accent` is the Quiet accent, `faint` quieter than `muted` (a placeholder-grade hint), `del` and `danger` the danger color. */
+    tone?: "strong" | "muted" | "faint" | "accent" | "ok" | "warn" | "danger" | "del"
     mono?: boolean
     /** One line with an ellipsis. */
     clip?: boolean
@@ -85,11 +87,11 @@ export function Mono(props: Omit<TextProps, "mono">) {
 }
 
 /** An inline action that reads as a link (a retry, a "show more"); a real button underneath. */
-export function LinkButton(props: JSX.ButtonHTMLAttributes<HTMLButtonElement> & Quiet) {
-  const [own, rest] = splitProps(props, ["quiet", "class", "children", "type"])
+export function LinkButton(props: JSX.ButtonHTMLAttributes<HTMLButtonElement> & Quiet & { tone?: "muted" }) {
+  const [own, rest] = splitProps(props, ["tone", "quiet", "class", "children", "type"])
 
   return (
-    <button {...rest} type={own.type ?? "button"} class={own.class ? `qk-link ${own.class}` : "qk-link"} data-quiet={own.quiet}>
+    <button {...rest} type={own.type ?? "button"} class={own.class ? `qk-link ${own.class}` : "qk-link"} data-tone={own.tone} data-quiet={own.quiet}>
       {own.children}
     </button>
   )

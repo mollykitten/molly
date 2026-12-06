@@ -35,7 +35,8 @@ try {
     page.on("pageerror", (error) => errors.push(error.message))
     await prepare(page, { theme })
     await page.goto(`${base}/?id=${story}&globals=theme:${theme}`)
-    await page.waitForSelector("[data-quiet='root']", { timeout: 20_000 })
+    // ROOT=none skips the shell-root wait for Lab states that are not a shell (notices, kit pages).
+    if (process.env.ROOT !== "none") await page.waitForSelector(process.env.ROOT ?? "[data-quiet='root']", { timeout: 20_000 })
     await page.waitForSelector(process.env.WAIT ?? ".qk-page", { timeout: 20_000 })
     await page.evaluate(() => document.fonts.ready)
 
