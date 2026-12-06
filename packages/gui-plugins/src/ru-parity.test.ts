@@ -1,55 +1,51 @@
+import { Glob } from "bun"
 import { describe, expect, test } from "bun:test"
+import { CHECKS, type Stays } from "@opencode/ui/i18n/parity-checks"
 
-// The plugins Molly adds on top of upstream's keep their Russian catalog in step with the English one, key for key and
-// {{placeholder}} for {{placeholder}} (the same rules as packages/app/src/runtime/i18n/parity.test.ts; docs/molly/i18n-ru.md).
-
-const PLUGINS = ["ambient", "team", "goal", "btw", "pairing", "sources", "design", "inspector", "microsoft-office"] as const
+// Every plugin that ships a Russian catalog keeps it in step with the English one, key for key and {{placeholder}} for
+// {{placeholder}}: the same checks as packages/app/src/runtime/i18n/parity.test.ts (docs/molly/i18n-ru.md). A plugin
+// with `i18n/ru.ts` is picked up here without being listed.
 
 type Catalog = Record<string, string>
 
-const placeholders = (value: string) =>
-  [...new Set([...value.matchAll(/{{\s*([^}\s]+)\s*}}/g)].map((match) => match[1]))].sort()
+const PLUGINS = [...new Glob("*/i18n/ru.ts").scanSync({ cwd: import.meta.dir })].map((file) => file.split("/")[0]).sort()
 
-function expected(english: Catalog) {
-  const keys = new Set<string>()
-
-  for (const key of Object.keys(english)) {
-    const match = key.match(/^(.*)\.(one|other)$/)
-
-    if (match && `${match[1]}.one` in english && `${match[1]}.other` in english)
-      for (const form of ["one", "few", "many", "other"]) keys.add(`${match[1]}.${form}`)
-    else keys.add(key)
-  }
-
-  return keys
+/** Catalog texts that stay English on purpose, per plugin. A text equal to the English one fails unless it is here. */
+const STAYS_ENGLISH: Record<string, readonly Stays[]> = {
+  ambient: [{ reason: "`build` is an agent id, shown as in the config", keys: ["preview.agent"] }],
+  btw: [{ reason: "`/btw` is the command as it is typed", keys: ["tab.title"] }],
+  inspector: [
+    { reason: "`main` is the branch name", keys: ["folders.main"] },
+    { reason: "PR is the standard abbreviation (docs/molly/i18n-ru.md)", keys: ["linked.pr"] },
+  ],
+  team: [{ reason: "Brain and Advisor are role names (docs/molly/i18n-ru.md)", keys: ["brain.label", "advisor.label"] }],
 }
 
+/**
+ * Catalogs that came with upstream (Molly did not write them): their Russian is upstream's and has gaps, keys missing
+ * and texts left in English. The two checks that gap-fill would fail are skipped for them, and only for them; a plugin
+ * that is not here passes every check. Shrink this list when upstream catches up or Molly takes a catalog over.
+ */
+const UPSTREAM_GAPS: Record<string, readonly string[]> = Object.fromEntries(
+  ["browser", "context", "debug", "details", "file", "review", "ssh", "terminal", "updater", "wsl"].map((name) => [
+    name,
+    ["every English key has a Russian one", "a key that is not translated", "the allowlist has no dead entries"],
+  ]),
+)
+
+describe("the plugins have a Russian catalog", () => {
+  test("found by the glob", () => {
+    expect(PLUGINS.length).toBeGreaterThan(0)
+  })
+})
+
 describe.each(PLUGINS)("%s: Russian catalog", (name) => {
-  test("has every English key and nothing else", async () => {
-    const english: Catalog = (await import(`./${name}/i18n/en`)).default
-    const russian: Catalog = (await import(`./${name}/i18n/ru`)).default
-    const want = expected(english)
+  for (const check of CHECKS.filter((item) => !UPSTREAM_GAPS[name]?.some((skipped) => item.name.startsWith(skipped)))) {
+    test(check.name, async () => {
+      const english: Catalog = (await import(`./${name}/i18n/en`)).default
+      const russian: Catalog = (await import(`./${name}/i18n/ru`)).default
 
-    expect([...want].filter((key) => !(key in russian))).toEqual([])
-    expect(Object.keys(russian).filter((key) => !want.has(key))).toEqual([])
-  })
-
-  test("keeps the {{placeholders}}", async () => {
-    const english: Catalog = (await import(`./${name}/i18n/en`)).default
-    const russian: Catalog = (await import(`./${name}/i18n/ru`)).default
-
-    const bad = Object.keys(russian).flatMap((key) => {
-      const base = key.replace(/\.(one|few|many|other)$/, "")
-      const plural = base !== key && `${base}.one` in english && `${base}.other` in english
-      const source = plural ? english[`${base}.${key.endsWith(".one") ? "one" : "other"}`] : english[key]
-      const wanted = placeholders(source ?? "")
-      const found = placeholders(russian[key])
-      // A Russian "one" may say "один" for "{{count}}"; it never names a placeholder English lacks.
-      const ok = key.endsWith(".one") && plural ? found.every((item) => wanted.includes(item)) : found.join() === wanted.join()
-
-      return ok ? [] : [`${key}: ${wanted.join()} / ${found.join()}`]
+      expect(check.run(english, russian, STAYS_ENGLISH[name] ?? [])).toEqual([])
     })
-
-    expect(bad).toEqual([])
-  })
+  }
 })

@@ -15,6 +15,7 @@ import {
 import { Persist, persisted } from "@/runtime/persistence/storage"
 import { Persistence } from "@/runtime/persistence/schema"
 import en from "@/runtime/i18n/en"
+import { chosenLocale, followsSystem } from "@/runtime/i18n/stored-language"
 import { dict } from "@opencode/ui/i18n/en"
 import {
   createDesktopNativeBundle,
@@ -203,7 +204,7 @@ export function loadLocaleDict(locale: Locale) {
   return loadDict(locale).then(() => undefined)
 }
 
-function detectLocale(): Locale {
+export function detectLocale(): Locale {
   // oxlint-disable-next-line anti-slop/no-runtime-typeof -- probing for a browser global
   if (typeof navigator !== "object") return "en"
 
@@ -232,7 +233,7 @@ function readStoredLocale() {
     if (Option.isNone(next)) return
 
     // Following the system, the stored language is not the one to start in.
-    return next.value.system === false ? next.value.locale : undefined
+    return chosenLocale(next.value, detectLocale())
   } catch {
     return
   }
@@ -263,6 +264,8 @@ export const { use: useLanguage, provider: LanguageProvider } = createSimpleCont
     })
 
     const stored = untrack(() => store.locale)
+    // A record from before the setting has no `system` field; `followsSystem` reads it as the user's language was.
+    const isSystem = () => followsSystem(store, detectLocale())
 
     const boot = createLanguageState({
       initial: stored,
@@ -307,7 +310,7 @@ export const { use: useLanguage, provider: LanguageProvider } = createSimpleCont
       }
 
       if (effect.type === "persist") {
-        const system = intent ?? untrack(() => store.system)
+        const system = intent ?? untrack(isSystem)
         intent = undefined
 
         batch(() => {
@@ -433,7 +436,7 @@ export const { use: useLanguage, provider: LanguageProvider } = createSimpleCont
     createEffect(
       on(
         // Following the system, a stored language is only history: the system's is the one to show.
-        () => (store.system === false ? store.locale : detectLocale()),
+        () => (isSystem() ? detectLocale() : store.locale),
         (next) => dispatch({ type: "locale.synced", locale: next, cached: dicts.get(next) }),
         { defer: true },
       ),
@@ -458,12 +461,8 @@ export const { use: useLanguage, provider: LanguageProvider } = createSimpleCont
       activitySummaryRich,
       rich,
       list,
-      setLocale(next: Locale) {
-        const target = normalizeLocale(next)
-        dispatch({ type: "locale.requested", locale: target, cached: dicts.get(target) })
-      },
       /** The setting: the system's language, or one chosen. */
-      preference: (): LanguagePreference => (store.system === false ? store.locale : "system"),
+      preference: (): LanguagePreference => (isSystem() ? "system" : store.locale),
       setPreference(next: LanguagePreference) {
         const target = next === "system" ? detectLocale() : normalizeLocale(next)
         intent = next === "system"

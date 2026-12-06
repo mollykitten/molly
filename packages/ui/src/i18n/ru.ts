@@ -72,8 +72,8 @@ export const dict = {
   "ui.sessionTurn.retry.retrying": "повтор",
   "ui.sessionTurn.retry.inSeconds": "через {{seconds}} с",
   "ui.sessionTurn.retry.attempt": "попытка №{{attempt}}",
-  "ui.sessionTurn.retry.attemptLine": "{{line}} - попытка №{{attempt}}",
-  "ui.sessionTurn.retry.geminiHot": "gemini сейчас перегружен",
+  "ui.sessionTurn.retry.attemptLine": "{{line}} — попытка №{{attempt}}",
+  "ui.sessionTurn.retry.geminiHot": "Gemini сейчас перегружен",
   "ui.sessionTurn.error.freeUsageExceeded": "Бесплатный лимит превышен",
   "ui.sessionTurn.error.addCredits": "Добавить кредиты",
 

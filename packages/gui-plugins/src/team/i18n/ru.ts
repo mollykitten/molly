@@ -3,7 +3,7 @@ export default {
   "command.title": "Открыть команду",
   "command.category": "Вид",
   "menu.description": "Brain, его роли и advisor",
-  "loading.title": "Чтение команды…",
+  "loading.title": "Загрузка команды…",
   "error.title": "Команда недоступна",
   "error.description": "Сервер не ответил. Попробуйте позже.",
   "error.retry": "Повторить",

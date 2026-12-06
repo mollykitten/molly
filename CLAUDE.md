@@ -133,7 +133,7 @@ Quiet ("Тишина") screens are built from the kit, `packages/app/src/quiet/k
 The UI is fully available in Russian (Settings → Appearance → Language: System, English, Русский). Rules and glossary are in `docs/molly/i18n-ru.md`.
 
 - A key added to `packages/app/src/runtime/i18n/en.ts` (or to the ui dictionary, or to one of Molly's own plugin catalogs) gets its Russian text in the same change, at the same position in `ru.ts`. Plurals need `.one`, `.few`, `.many` and `.other`.
-- `packages/app/src/runtime/i18n/parity.test.ts` (and `packages/gui-plugins/src/ru-parity.test.ts`) fail on a missing or extra key, on different `{{placeholders}}`, on "OpenCode" where English says Molly, on Title Case, and on a Russian text that is still English and not on the test's allowlist (with a reason).
+- `packages/app/src/runtime/i18n/parity.test.ts` (app and ui dictionaries) and `packages/gui-plugins/src/ru-parity.test.ts` (every plugin with an `i18n/ru.ts`, found by a glob) run the same checks from `packages/ui/src/i18n/parity-checks.ts`: they fail on a missing or extra key, on different `{{placeholders}}`, on "OpenCode" where English says Molly, on Title Case, and on a Russian text that is still English and not on the test's allowlist (with a reason). Upstream's own plugin catalogs have gaps and are listed in `UPSTREAM_GAPS` of the plugin test; a new plugin passes every check.
 - Other locales are upstream's and fall back to English for Molly's keys; do not touch them.
 
 ## Syncing with upstream

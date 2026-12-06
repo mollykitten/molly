@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { DESKTOP_NATIVE_LOCALES } from "./desktop-native"
 import { localizedListParts, richTemplateParts } from "./language"
+import { chosenLocale, followsSystem } from "./stored-language"
 
 describe("rich translations", () => {
   test("lets the translated phrase position a rich slot", () => {
@@ -31,5 +32,27 @@ describe("dictionaries", () => {
     )
 
     expect(nested).toEqual([])
+  })
+})
+
+describe("stored language records", () => {
+  test("a record from before the setting keeps a language that differs from the system's as a choice", () => {
+    expect(followsSystem({ locale: "ru" }, "en")).toBe(false)
+    expect(chosenLocale({ locale: "ru" }, "en")).toBe("ru")
+  })
+
+  test("a record from before the setting that equals the system's language follows the system", () => {
+    expect(followsSystem({ locale: "en" }, "en")).toBe(true)
+    expect(chosenLocale({ locale: "en" }, "en")).toBeUndefined()
+  })
+
+  test("an old English choice on a Russian system is still a choice", () => {
+    expect(chosenLocale({ locale: "en" }, "ru")).toBe("en")
+  })
+
+  test("the system field decides when it is there", () => {
+    expect(chosenLocale({ locale: "ru", system: false }, "ru")).toBe("ru")
+    expect(chosenLocale({ locale: "ru", system: true }, "en")).toBeUndefined()
+    expect(followsSystem({ locale: "en", system: false }, "en")).toBe(false)
   })
 })

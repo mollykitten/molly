@@ -1,6 +1,6 @@
 export default {
   title: "Инспектор",
-  "waiting.title": "Ждёт вас",
+  "waiting.title": "Ждёт решения",
   "changes.title": "Изменения",
   "changes.full": "Все изменения",
   "checks.title": "Проверки",

@@ -81,6 +81,8 @@ One Russian form per term. When English has two words for one thing, Russian sti
 | session | сессия | |
 | sub-session | вложенная сессия | |
 | agent | агент | |
+| harness (Molly itself) | среда для агентов; «настройки самой Molly» | the word "harness" does not appear in Russian text |
+| pair (a device) | сопрячь, сопряжение | one term for the feature: «Сопрячь устройство», «код сопряжения» |
 | subagent | субагент | the upstream term, kept where it is the tool's own word |
 | background task | фоновая задача | |
 | project | проект | |
