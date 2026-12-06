@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { ClaudeIntegration } from "@opencode/core/plugin/provider/claude-agent/integration"
 import { ClaudeQueryOptions } from "@opencode/core/plugin/provider/claude-agent/claude/query-options"
 
 // An environment as a process inside a Claude Code or Claude Desktop session has it (values invented).
@@ -59,6 +60,58 @@ describe("hostEnv", () => {
   })
 })
 
+// Every variable that routes Claude's traffic or bills it, one by one (invented values).
+const GATED = [
+  "ANTHROPIC_BASE_URL",
+  "ANTHROPIC_API_KEY",
+  "ANTHROPIC_AUTH_TOKEN",
+  "ANTHROPIC_CUSTOM_HEADERS",
+  "ANTHROPIC_UNIX_SOCKET",
+  "ANTHROPIC_BEDROCK_BASE_URL",
+  "ANTHROPIC_BEDROCK_MANTLE_BASE_URL",
+  "ANTHROPIC_VERTEX_BASE_URL",
+  "ANTHROPIC_VERTEX_PROJECT_ID",
+  "ANTHROPIC_FOUNDRY_BASE_URL",
+  "ANTHROPIC_FOUNDRY_API_KEY",
+  "ANTHROPIC_FOUNDRY_RESOURCE",
+  "ANTHROPIC_AWS_BASE_URL",
+  "ANTHROPIC_SOMETHING_NEW_BASE_URL",
+  "AWS_BEARER_TOKEN_BEDROCK",
+  "CLAUDE_CODE_USE_BEDROCK",
+  "CLAUDE_CODE_USE_VERTEX",
+  "CLAUDE_CODE_USE_FOUNDRY",
+  "CLAUDE_CODE_USE_MANTLE",
+] as const
+
+describe("every routing variable is behind the option", () => {
+  for (const name of GATED) {
+    test(name, () => {
+      const env = { PATH: "/usr/bin", [name]: "x" }
+      expect(ClaudeQueryOptions.hostEnv(env)[name]).toBeUndefined()
+      expect(ClaudeQueryOptions.hostEnv(env, { useEnvironment: true })[name]).toBe("x")
+      expect(ClaudeQueryOptions.anthropicEnvNames(env)).toEqual([name])
+      // and Claude Agent's own run, with the shell holding it
+      const run = ClaudeQueryOptions.base({ executable: "claude", io: { env: () => env } as never, connection: {} }).env!
+      expect(run[name]).toBeUndefined()
+    })
+  }
+
+  test("what is not routing stays: the model names, AWS credentials, a proxy", () => {
+    const env = { ANTHROPIC_MODEL: "m", ANTHROPIC_DEFAULT_OPUS_MODEL: "o", AWS_PROFILE: "p", HTTPS_PROXY: "http://p", CLAUDE_CONFIG_DIR: "/c" }
+    expect(ClaudeQueryOptions.hostEnv(env)).toEqual(env)
+    expect(ClaudeQueryOptions.anthropicEnvNames(env)).toEqual([])
+  })
+
+  test("the provider's own headers still reach Claude, whatever the shell holds", () => {
+    const env = ClaudeQueryOptions.base({
+      executable: "claude",
+      io: { env: () => ({ ANTHROPIC_CUSTOM_HEADERS: "X-Shell: 1" }) } as never,
+      connection: ClaudeQueryOptions.connectionEnv({ headers: { "X-Mine": "1" } }),
+    }).env!
+    expect(env.ANTHROPIC_CUSTOM_HEADERS).toBe("X-Mine: 1")
+  })
+})
+
 describe("base", () => {
   const io = { env: () => host } as never
 
@@ -91,5 +144,30 @@ describe("base", () => {
       "tok-host",
     ])
     expect(used.MOLLY_USE_ENVIRONMENT).toBeUndefined()
+  })
+})
+
+describe("what the integration says about the environment and the project's config", () => {
+  test("the setup-token is named as ignored, whatever the option, and never by value", () => {
+    for (const settings of [undefined, { useEnvironment: true }]) {
+      const details = ClaudeIntegration.details({ settings, env: { CLAUDE_CODE_OAUTH_TOKEN: "secret-token" } })
+      expect(details.envOauthIgnored).toBe(true)
+      expect(JSON.stringify(details)).not.toContain("secret-token")
+    }
+    expect(ClaudeIntegration.details({ settings: undefined, env: {} }).envOauthIgnored).toBeUndefined()
+  })
+
+  test("a project's ignored settings are named by their setting, once each", () => {
+    const details = ClaudeIntegration.details({
+      settings: undefined,
+      env: {},
+      projectIgnored: [
+        "providers.claude-agent.settings.baseURL",
+        "providers.claude-agent.models.opus.settings.baseURL",
+        "providers.claude-agent.headers",
+        "providers.claude-agent.settings.useEnvironment",
+      ],
+    })
+    expect(details.projectIgnored).toEqual(["baseURL", "headers", "useEnvironment"])
   })
 })

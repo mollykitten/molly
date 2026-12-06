@@ -25,7 +25,7 @@ import { Persistence } from "@/runtime/persistence/schema"
 import { Schema } from "effect"
 import type { FormField, IntegrationInfo } from "@opencode/client/promise"
 import { createProviderDialogController } from "./controller"
-import { claudeAgentBadgeKey, claudeAgentDetails, claudeAgentEnvWarning, claudeAgentOneAccount } from "../claude-agent-details"
+import { claudeAgentBadgeKey, claudeAgentDetails, claudeAgentOneAccount, claudeAgentWarnings } from "../claude-agent-details"
 import { CLAUDE_AGENT_INTEGRATION, CONSOLE_INTEGRATION, type ProviderDialogBody } from "./dialog-machine"
 import { connectMethods, selectProviderConnectView, type ProviderConnectMethod } from "./machine"
 import type { ProviderFormInput, ProviderFormView } from "./form-machine"
@@ -1360,13 +1360,13 @@ function ProviderSteps(props: { provider: string; controller: ProviderDialogCont
             </p>
           )}
         </Show>
-        <Show when={claudeAgentEnvWarning(props.controller.claudeDetails())}>
+        <For each={claudeAgentWarnings(props.controller.claudeDetails())}>
           {(warning) => (
             <p data-slot="claude-agent-environment" class="text-v2-text-text-muted">
-              {language.t(warning().key, { names: warning().names })}
+              {language.t(warning.key, { names: warning.names })}
             </p>
           )}
-        </Show>
+        </For>
         <Show when={claudeAgentOneAccount(props.controller.claudeDetails())}>
           {(dir) => (
             <p data-slot="claude-agent-one-account" class="text-v2-text-text-muted">

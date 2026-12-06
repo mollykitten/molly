@@ -44,17 +44,35 @@ const SESSION_PREFIXES = ["CLAUDE_CODE_", "CLAUDE_AGENT_SDK_", "CLAUDE_PREVIEW_"
 const SESSION_NAMES = ["CLAUDECODE", "CLAUDE_PID", "CLAUDE_EFFORT"] as const
 
 /**
- * What decides who is billed. They come from the shell only when the user turned on "Use my environment's Anthropic
- * settings" (the provider option `useEnvironment`); otherwise they are left out, so a base URL or key set for another tool
- * cannot take Claude Agent off the subscription. The cloud switches (`CLAUDE_CODE_USE_BEDROCK` and the like) go with them.
+ * What decides where Claude's traffic goes and who is billed. They come from the shell only when the user turned on "Use my
+ * environment's Anthropic settings" (the provider option `useEnvironment`); otherwise they are left out, so a base URL, a
+ * key or a gateway header set for another tool cannot take Claude Agent off the subscription or send the subscription's
+ * requests elsewhere. That is: the key, token and base URL; `ANTHROPIC_CUSTOM_HEADERS` (a gateway's token travels in it) and
+ * `ANTHROPIC_UNIX_SOCKET`; every other `ANTHROPIC_*BASE_URL` (Bedrock, Vertex, Foundry, AWS, Mantle); `ANTHROPIC_FOUNDRY_*`,
+ * `ANTHROPIC_BEDROCK_*`, `ANTHROPIC_VERTEX_*` and `ANTHROPIC_AWS_*` (keys, resources, projects); `AWS_BEARER_TOKEN_BEDROCK`;
+ * and the cloud switches `CLAUDE_CODE_USE_*`. docs/molly/claude-agent.md has the same list.
  */
-export const ANTHROPIC_ENV = ["ANTHROPIC_BASE_URL", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"] as const
+export const ANTHROPIC_ENV = [
+  "ANTHROPIC_BASE_URL",
+  "ANTHROPIC_API_KEY",
+  "ANTHROPIC_AUTH_TOKEN",
+  "ANTHROPIC_CUSTOM_HEADERS",
+  "ANTHROPIC_UNIX_SOCKET",
+  "AWS_BEARER_TOKEN_BEDROCK",
+] as const
+export const ANTHROPIC_ENV_PREFIXES = ["ANTHROPIC_FOUNDRY_", "ANTHROPIC_BEDROCK_", "ANTHROPIC_VERTEX_", "ANTHROPIC_AWS_"] as const
 const CLOUD_PREFIX = "CLAUDE_CODE_USE_"
 
 /** The provider option, carried from `connectionEnv` to `base` inside the connection (it is removed there). */
 export const USE_ENVIRONMENT = "MOLLY_USE_ENVIRONMENT"
 
 const isCloudSwitch = (name: string) => name.startsWith(CLOUD_PREFIX)
+/** Whether `name` decides where Claude's traffic goes or who is billed (see `ANTHROPIC_ENV`). */
+export const isAnthropicSetting = (name: string) =>
+  (ANTHROPIC_ENV as readonly string[]).includes(name) ||
+  ANTHROPIC_ENV_PREFIXES.some((prefix) => name.startsWith(prefix)) ||
+  (name.startsWith("ANTHROPIC_") && name.endsWith("BASE_URL")) ||
+  isCloudSwitch(name)
 const isSession = (name: string) =>
   (SESSION_NAMES as readonly string[]).includes(name) ||
   (SESSION_PREFIXES.some((prefix) => name.startsWith(prefix)) && !isCloudSwitch(name))
@@ -62,7 +80,7 @@ const isSession = (name: string) =>
 /** The names in `env` that `hostEnv` would keep out as Anthropic settings, for a warning. Empty values do not count. */
 export function anthropicEnvNames(env: Readonly<Record<string, string | undefined>>): string[] {
   return Object.keys(env)
-    .filter((name) => ((ANTHROPIC_ENV as readonly string[]).includes(name) || isCloudSwitch(name)) && !!env[name])
+    .filter((name) => isAnthropicSetting(name) && !!env[name])
     .sort()
 }
 
@@ -77,7 +95,7 @@ export function hostEnv(
   const result: Record<string, string | undefined> = {}
   for (const [name, value] of Object.entries(env)) {
     if (isSession(name)) continue
-    if (!options.useEnvironment && ((ANTHROPIC_ENV as readonly string[]).includes(name) || isCloudSwitch(name))) continue
+    if (!options.useEnvironment && isAnthropicSetting(name)) continue
     result[name] = value
   }
   return result

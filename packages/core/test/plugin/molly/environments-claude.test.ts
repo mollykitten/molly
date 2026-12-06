@@ -285,25 +285,120 @@ describe("the shape Claude Desktop writes (byAccount)", () => {
 
 describe("a preset's model", () => {
   const catalog = (...ids: string[]): ClaudePresets.KnownModel => (model) => model.providerID === "claude-agent" && ids.includes(model.id)
+  const agent = (id: string) => ({ providerID: "claude-agent", id })
 
-  test("the same ID when the catalog lists it", () => {
-    expect(ClaudePresets.mapModel("claude-opus-5-5", catalog("opus", "claude-opus-5-5"))).toEqual({ providerID: "claude-agent", id: "claude-opus-5-5" })
+  test("the same ID when the catalog lists it, with nothing to say", () => {
+    expect(ClaudePresets.mapModel("claude-opus-5-5", catalog("opus", "claude-opus-5-5"))).toEqual({ model: agent("claude-opus-5-5") })
+    expect(ClaudePresets.mapModel("opus", catalog("opus"))).toEqual({ model: agent("opus") })
+    expect(ClaudePresets.mapModel("claude-fable-5-2[1m]", catalog("claude-fable-5-2[1m]"))).toEqual({ model: agent("claude-fable-5-2[1m]") })
   })
 
-  test("the alias of its family when the ID is not listed", () => {
-    expect(ClaudePresets.mapModel("claude-opus-5-5", catalog("opus", "sonnet"))).toEqual({ providerID: "claude-agent", id: "opus" })
-    expect(ClaudePresets.mapModel("claude-haiku-4-5-20251001", catalog("haiku"))).toEqual({ providerID: "claude-agent", id: "haiku" })
-    expect(ClaudePresets.mapModel("claude-fable-5-2[1m]", catalog("fable"))).toEqual({ providerID: "claude-agent", id: "fable" })
-    expect(ClaudePresets.mapModel("claude-fable-5-2[1m]", catalog("claude-fable-5-2", "fable"))).toEqual({ providerID: "claude-agent", id: "claude-fable-5-2" })
+  test("an ID with a version that is not listed becomes the alias of its family, and the row says so", () => {
+    const mapped = ClaudePresets.mapModel("claude-opus-4-1", catalog("opus", "sonnet"))
+    expect(mapped.model).toEqual(agent("opus"))
+    expect(mapped.note).toBe("Model mapped to alias opus (was claude-opus-4-1).")
+    expect(ClaudePresets.mapModel("claude-haiku-4-5-20251001", catalog("haiku")).model).toEqual(agent("haiku"))
   })
 
-  test("none when neither is there, and the effort becomes the variant", () => {
-    expect(ClaudePresets.mapModel("claude-mystery-9", catalog("opus"))).toBeUndefined()
-    expect(ClaudePresets.mapModel("claude-opus-5-5", catalog())).toBeUndefined()
+  test("[1m] is never dropped without saying so", () => {
+    const withoutAlias = ClaudePresets.mapModel("claude-fable-5-2[1m]", catalog("claude-fable-5-2", "fable"))
+    expect(withoutAlias.model).toEqual(agent("claude-fable-5-2"))
+    expect(withoutAlias.note).toMatch(/\[1m\]/)
 
+    const toAlias = ClaudePresets.mapModel("claude-opus-4-1[1m]", catalog("opus"))
+    expect(toAlias.model).toEqual(agent("opus"))
+    expect(toAlias.note).toBe("Model mapped to alias opus (was claude-opus-4-1[1m]). The 1M-context form ([1m]) is not kept: Molly picks the context from the model.")
+
+    expect(ClaudePresets.mapModel("sonnet[1m]", catalog("sonnet")).note).toMatch(/\[1m\]/)
+  })
+
+  test("opusplan is a mode of Claude Code, not Opus: no model, with a note", () => {
+    const mapped = ClaudePresets.mapModel("opusplan", catalog("opus", "sonnet"))
+    expect(mapped.model).toBeUndefined()
+    expect(mapped.note).toMatch(/opusplan.*no equivalent/)
+    expect(ClaudePresets.mapModel("claude-mystery-9", catalog("opus")).model).toBeUndefined()
+  })
+
+  test("none, with a note, when the catalog has neither the ID nor the alias", () => {
+    expect(ClaudePresets.mapModel("claude-opus-5-5", catalog()).model).toBeUndefined()
+    expect(ClaudePresets.mapModel("claude-opus-5-5", catalog()).note).toMatch(/not in the Claude Agent catalog/)
+  })
+
+  test("effort becomes the variant, or the nearest level the model has, or nothing, with a note", () => {
+    expect(ClaudePresets.mapEffort("high", undefined)).toEqual({ variant: "high" })
+    expect(ClaudePresets.mapEffort("high", ["low", "high"])).toEqual({ variant: "high" })
+    expect(ClaudePresets.mapEffort("xhigh", ["low", "medium", "high"])).toEqual({ variant: "high", note: "Effort xhigh mapped to high: the model has no xhigh." })
+    expect(ClaudePresets.mapEffort("medium", ["low", "high"]).variant).toBe("low")
+    expect(ClaudePresets.mapEffort("high", []).variant).toBeUndefined()
+    expect(ClaudePresets.mapEffort("high", []).note).toMatch(/no effort levels/)
+    expect(ClaudePresets.mapEffort("turbo", ["low"]).variant).toBeUndefined()
+  })
+
+  test("the draft maps both against the catalog, and a preset's row carries the notes", () => {
     const found = ClaudePresets.parseFile(twoAccounts, "claude", "f", "/Users/x")
     const [, , docs] = found.presets
-    expect(ClaudePresets.draftOf(docs!, "Docs", catalog("opus")).settings).toMatchObject({ model: { providerID: "claude-agent", id: "opus" }, variant: "xhigh" })
+    const catalog: ClaudePresets.Catalog = Object.assign(
+      (model: { providerID: string; id: string }) => model.providerID === "claude-agent" && ["opus"].includes(model.id),
+      { variants: () => ["low", "high"] },
+    )
+    expect(ClaudePresets.draftOf(docs!, "Docs", catalog).settings).toMatchObject({ model: agent("opus"), variant: "high" })
+
+    const probe: Config.Context = { home: "/Users/x", mollyHome, probe: { isDirectory: () => true, hasGit: () => true, real: (folder) => folder } }
+    const [row] = ClaudePresets.rows({ presets: [docs!], unusable: [] }, Config.empty, probe, catalog).presets
+    expect(row!.note).toBe("Model mapped to alias opus (was claude-opus-5-5). Effort xhigh mapped to high: the model has no xhigh.")
+  })
+})
+
+describe("the same preset in two places", () => {
+  const body = (extra: Record<string, unknown> = {}) =>
+    JSON.stringify({ byAccount: { [ACCOUNT_A]: { presets: [realPreset("x", "API", "/Users/x/dev/api", extra)] } } })
+
+  test("the same in everything is one row; one that differs in its folders or model is named as left out, not dropped silently", () => {
+    const same = ClaudePresets.read("/Users/x", (file) => (file.includes("Claude-Home") ? body() : body()))
+    expect(same.presets).toHaveLength(1)
+    expect(same.unusable).toEqual([])
+
+    for (const extra of [
+      { settings: { modelId: "claude-sonnet-5-5", effort: "xhigh", worktree: false } },
+      { target: { kind: "local", cwd: "/Users/x/dev/api", additionalFolders: ["/Users/x/dev/web"] } },
+      { settings: { modelId: "claude-opus-5-5", effort: "xhigh", worktree: true } },
+    ]) {
+      const found = ClaudePresets.read("/Users/x", (file) => (file.includes("Claude-Home") ? body(extra) : body()))
+      expect(found.presets.map((item) => item.name)).toEqual(["API"])
+      expect(found.unusable).toHaveLength(1)
+      expect(found.unusable[0]).toMatchObject({ key: `claude-home:${ACCOUNT_A}:x`, name: "API" })
+      expect(found.unusable[0]!.reason).toMatch(/differs from it.*only the first can be imported/)
+    }
+  })
+
+  test("two accounts that each keep their own preset of one name and folder stay two rows", () => {
+    const text = JSON.stringify({
+      byAccount: {
+        [ACCOUNT_A]: { presets: [realPreset("a", "API", "/Users/x/dev/api")] },
+        [ACCOUNT_B]: { presets: [realPreset("b", "API", "/Users/x/dev/api", { settings: { modelId: "claude-haiku-5-5" } })] },
+      },
+    })
+    const found = ClaudePresets.read("/Users/x", (file) => (file.includes("Claude-Home") ? undefined : text))
+    expect(found.presets.map((item) => item.account)).toEqual([ACCOUNT_A, ACCOUNT_B])
+    expect(found.unusable).toEqual([])
+  })
+})
+
+describe("a folder a session may not work in", () => {
+  test("a preset whose main folder is protected (~/.ssh) is listed with the reason and is not imported", () => {
+    const ssh = path.join(home, ".ssh")
+    mkdirSync(ssh, { recursive: true })
+    const found: ClaudePresets.Found = {
+      presets: [{ key: "k", name: "Keys", cwd: ssh, additionalFolders: [], folderSettings: {}, worktree: false }],
+      unusable: [],
+    }
+    const [row] = ClaudePresets.rows(found, Config.empty, context, known).presets
+    expect(row!.problem).toMatch(/\.ssh/)
+
+    const result = ClaudePresets.importPresets(["k"], found, Config.empty, context, known)
+    expect(result.imported).toEqual([])
+    expect(result.skipped[0]).toMatchObject({ key: "k", name: "Keys" })
+    expect(result.skipped[0]!.reason).toMatch(/cannot work there/)
   })
 })
 
@@ -352,6 +447,7 @@ describe("importing", () => {
   test("the model becomes claude-agent/<modelId> only when the catalog has it, and effort becomes the variant", () => {
     expect(run(["claude:p1"]).imported[0]!.settings).toMatchObject({ model: { providerID: "claude-agent", id: "claude-opus-4" }, variant: "high" })
 
+    // claude-unreleased is no family of Claude Agent's: no model, and the effort stays as written
     const other = run(["claude:p5"]).imported[0]!.settings
     expect(other.model).toBeUndefined()
     expect(other.variant).toBe("low")

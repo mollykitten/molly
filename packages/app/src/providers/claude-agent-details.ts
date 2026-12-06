@@ -14,6 +14,10 @@ export type ClaudeAgentDetails = {
   readonly envNames: readonly string[]
   /** The option `useEnvironment` is on, so those settings are passed to Claude. */
   readonly envUsed: boolean
+  /** `CLAUDE_CODE_OAUTH_TOKEN` is set in the shell and is not used. */
+  readonly envOauthIgnored: boolean
+  /** Names a project's own config set for Claude Agent that the server did not read. */
+  readonly projectIgnored: readonly string[]
 }
 
 export function claudeAgentDetails(metadata: Record<string, unknown> | undefined): ClaudeAgentDetails {
@@ -21,9 +25,12 @@ export function claudeAgentDetails(metadata: Record<string, unknown> | undefined
   const dir = metadata?.configDir
   const ignored = metadata?.ignoredConfigDirs
   const names = metadata?.envNames
+  const project = metadata?.projectIgnored
   return {
     envNames: Array.isArray(names) ? names.filter((name): name is string => typeof name === "string" && name !== "") : [],
     envUsed: metadata?.envUsed === true,
+    envOauthIgnored: metadata?.envOauthIgnored === true,
+    projectIgnored: Array.isArray(project) ? project.filter((name): name is string => typeof name === "string" && name !== "") : [],
     ...(billing === "subscription" || billing === "api" ? { billing } : {}),
     ...(typeof dir === "string" && dir !== "" ? { configDir: dir } : {}),
     ignoredConfigDirs: typeof ignored === "number" && Number.isFinite(ignored) && ignored > 0 ? Math.floor(ignored) : 0,
@@ -43,16 +50,35 @@ export function claudeAgentOneAccount(details: ClaudeAgentDetails) {
   return details.configDir
 }
 
+export type ClaudeAgentWarning = {
+  readonly key:
+    | "dialog.provider.claudeAgent.envUsed"
+    | "dialog.provider.claudeAgent.envIgnored"
+    | "dialog.provider.claudeAgent.envOauth"
+    | "dialog.provider.claudeAgent.projectIgnored"
+  readonly names: string
+}
+
 /**
- * The warning about the shell's Anthropic settings: the key (and what the text says) depends on whether they reach Claude.
- * Passed on, the chats are billed to that key or gateway; left out (the default), Molly says it ignored them.
+ * The warnings about what reaches Claude Agent from outside Molly's own settings, in the order they are shown: the shell's
+ * Anthropic settings (passed on or not, which decides the text), a setup-token in the shell (never used), and settings a
+ * project's config tried to set (never read). Names only, never values.
  */
-export function claudeAgentEnvWarning(details: ClaudeAgentDetails) {
-  if (details.envNames.length === 0) return undefined
+export function claudeAgentWarnings(details: ClaudeAgentDetails): readonly ClaudeAgentWarning[] {
+  const warnings: ClaudeAgentWarning[] = []
 
-  const names = details.envNames.join(" / ")
+  if (details.envNames.length > 0) {
+    warnings.push({
+      key: details.envUsed ? "dialog.provider.claudeAgent.envUsed" : "dialog.provider.claudeAgent.envIgnored",
+      names: details.envNames.join(" / "),
+    })
+  }
 
-  return details.envUsed
-    ? ({ key: "dialog.provider.claudeAgent.envUsed", names } as const)
-    : ({ key: "dialog.provider.claudeAgent.envIgnored", names } as const)
+  if (details.envOauthIgnored) warnings.push({ key: "dialog.provider.claudeAgent.envOauth", names: "CLAUDE_CODE_OAUTH_TOKEN" })
+
+  if (details.projectIgnored.length > 0) {
+    warnings.push({ key: "dialog.provider.claudeAgent.projectIgnored", names: details.projectIgnored.join(" / ") })
+  }
+
+  return warnings
 }

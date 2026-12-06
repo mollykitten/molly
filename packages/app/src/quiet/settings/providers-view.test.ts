@@ -136,15 +136,16 @@ describe("providersView", () => {
         models,
       }).connected[0]!
 
-    expect(row({ billing: "subscription" }).envWarning).toBeUndefined()
-    expect(row({ billing: "subscription", envNames: ["ANTHROPIC_BASE_URL"] }).envWarning).toEqual({
-      key: "dialog.provider.claudeAgent.envIgnored",
-      names: "ANTHROPIC_BASE_URL",
-    })
-    expect(row({ billing: "api", envNames: ["ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL"], envUsed: true }).envWarning).toEqual({
-      key: "dialog.provider.claudeAgent.envUsed",
-      names: "ANTHROPIC_API_KEY / ANTHROPIC_BASE_URL",
-    })
+    expect(row({ billing: "subscription" }).warnings).toBeUndefined()
+    expect(row({ billing: "subscription", envNames: ["ANTHROPIC_BASE_URL"] }).warnings).toEqual([
+      { key: "dialog.provider.claudeAgent.envIgnored", names: "ANTHROPIC_BASE_URL" },
+    ])
+    expect(row({ billing: "api", envNames: ["ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL"], envUsed: true }).warnings).toEqual([
+      { key: "dialog.provider.claudeAgent.envUsed", names: "ANTHROPIC_API_KEY / ANTHROPIC_BASE_URL" },
+    ])
+    expect(row({ billing: "subscription", projectIgnored: ["baseURL"] }).warnings).toEqual([
+      { key: "dialog.provider.claudeAgent.projectIgnored", names: "baseURL" },
+    ])
   })
 
   test("counts the providers that need a browser sign-in and names none of them", () => {

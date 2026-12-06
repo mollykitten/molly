@@ -121,20 +121,35 @@ filters them.
 | `CLAUDE_AGENT_SDK_*` | The parent SDK's version and client app; the subprocess has its own. |
 | `CLAUDECODE`, `CLAUDE_PID`, `CLAUDE_EFFORT` | Markers and settings of the enclosing Claude Code process. `CLAUDE_EFFORT` would override Molly's live effort settings. |
 | `CLAUDE_PREVIEW_*` | Claude Desktop's preview server settings. |
-| `ANTHROPIC_BASE_URL`, `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_USE_*` (cloud switches) | They decide who is billed. A gateway or key set for another tool in the same shell takes Claude Agent off the subscription without anyone choosing it. They are removed unless the option below is on. |
+| Gated: `ANTHROPIC_BASE_URL` and any other Anthropic `*_BASE_URL`, `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_CUSTOM_HEADERS`, `ANTHROPIC_UNIX_SOCKET`, `ANTHROPIC_FOUNDRY_*`, `ANTHROPIC_BEDROCK_*`, `ANTHROPIC_VERTEX_*`, `ANTHROPIC_AWS_*`, `AWS_BEARER_TOKEN_BEDROCK`, `CLAUDE_CODE_USE_*` (cloud switches) | They decide where the traffic goes and who is billed. A gateway, a key, a header or a socket set for another tool in the same shell takes Claude Agent off the subscription, or sends the login to someone else's endpoint, without anyone choosing it. They are removed unless the option below is on. The list lives in `ANTHROPIC_ENV`, `ANTHROPIC_ENV_PREFIXES` and `isAnthropicSetting` (`claude/query-options.ts`); one test per variable. |
 
 Kept: `PATH`, `HOME` and the rest of the user's shell, `CLAUDE_CONFIG_DIR` (the user's own choice of login folder), and the
-other `ANTHROPIC_*` variables such as `ANTHROPIC_MODEL`.
+other `ANTHROPIC_*` variables that do not route or bill, such as `ANTHROPIC_MODEL`.
 
-**Use my environment's Anthropic settings.** The provider option `useEnvironment: true` (in the Claude Agent provider's
-options in the Molly config) lets the variables in the last row through. It is for someone who really runs
-Claude Code on an API key or a gateway. It never lets the session variables through.
+**`CLAUDE_CODE_OAUTH_TOKEN`** (what `claude setup-token` produces) is a `CLAUDE_CODE_*` variable, so it is always removed,
+option or not. Settings → Providers says so when it is set: "setup-token from your environment is not used".
+
+**Use my environment's Anthropic settings.** The provider option `useEnvironment: true` lets the gated variables through. It
+is for someone who really runs Claude Code on an API key or a gateway. It never lets the session variables through. It has
+no toggle in the UI on purpose: it changes who is billed. Set it in the **global** config, `~/.config/molly/opencode.json`:
+
+```json
+{ "providers": { "claude-agent": { "settings": { "useEnvironment": true } } } }
+```
+
+**A repository cannot set it.** For the provider `claude-agent`, `baseURL`, `apiKey`, `authToken`, `useEnvironment` and
+`headers`/`body` (on the provider and on its models, variants included) are read only from the user's own config: the
+global config dir, the explicit file, the content variable and the personal overlay. In a project's `opencode.json` or
+`.opencode/` they are dropped (`ConfigProjectGuard`, `config/project-guard.ts`; one warning in the log per file) and
+Settings → Providers names them: "A project config sets baseURL; Molly ignores it. Put it in ~/.config/molly/opencode.json."
+`configDir` is not guarded: it picks a login folder, not an endpoint. Only `claude-agent` is guarded, not every provider.
+Test: `test/config/project-guard.test.ts` (a hostile project config).
 
 **The warning.** When the shell Molly runs in sets any of those variables, Settings → Providers (the Claude Agent setup
 screen) says so by name, never by value (`envNames` in the integration's metadata):
 
 - option off: "Your environment sets ANTHROPIC_BASE_URL: Molly does not pass it to Claude Agent, so it runs on your
-  subscription." and how to turn the option on;
+  subscription." and how to turn the option on (names the config file);
 - option on: "Your environment sets ANTHROPIC_BASE_URL / ANTHROPIC_API_KEY: Claude Agent will not use your subscription."
   (the billing label says API too).
 

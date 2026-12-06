@@ -1,6 +1,6 @@
 import type { ConnectionInfo, IntegrationInfo } from "@opencode/client/promise"
 import { offeredProvider, popularProviders } from "@/providers/catalog/order"
-import { claudeAgentBadgeKey, claudeAgentDetails, claudeAgentEnvWarning, CLAUDE_AGENT_ID } from "@/providers/claude-agent-details"
+import { claudeAgentBadgeKey, claudeAgentDetails, claudeAgentWarnings, CLAUDE_AGENT_ID, type ClaudeAgentWarning } from "@/providers/claude-agent-details"
 
 // What Settings, Providers shows, read from the server's integrations. Presentational: no solid, no server calls, so the
 // page and its tests run on plain objects.
@@ -46,8 +46,8 @@ export type ConnectedLine = {
   readonly env: readonly string[]
   /** The Claude Agent integration states who pays, and only when the server knows. */
   readonly billing: "dialog.provider.claudeAgent.subscription" | "dialog.provider.claudeAgent.apiKey" | undefined
-  /** The shell sets Anthropic settings (key, token, base URL): their names, and whether Claude Agent uses them. */
-  readonly envWarning?: { readonly key: "dialog.provider.claudeAgent.envUsed" | "dialog.provider.claudeAgent.envIgnored"; readonly names: string }
+  /** What reaches Claude Agent from the shell or a project config, by name (see `claudeAgentWarnings`). */
+  readonly warnings?: readonly ClaudeAgentWarning[]
   readonly problem: string | undefined
   readonly models: number | undefined
 }
@@ -128,7 +128,7 @@ export function providersView(input: {
       const env = integration.connections.filter((item): item is Env => item.type === "env")
       const claude = integration.id === CLAUDE_AGENT_ID ? claudeAgentDetails(integration.metadata) : undefined
       const billing = claude && claudeAgentBadgeKey(claude)
-      const envWarning = claude && claudeAgentEnvWarning(claude)
+      const warnings = claude ? claudeAgentWarnings(claude) : []
 
       return {
         id: integration.id,
@@ -143,7 +143,7 @@ export function providersView(input: {
         })),
         env: env.map((item) => item.name),
         billing,
-        ...(envWarning ? { envWarning } : {}),
+        ...(warnings.length > 0 ? { warnings } : {}),
         problem: integration.connections.find((item) => item.status)?.status?.message,
         models: input.models.get(integration.id),
       }

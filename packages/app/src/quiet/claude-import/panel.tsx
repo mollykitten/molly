@@ -724,6 +724,13 @@ function PresetRow(props: { preset: Preset; ticked: boolean; busy: boolean; onTo
               </span>
             )}
           </Show>
+          <Show when={props.preset.note}>
+            {(note) => (
+              <Mono small tone="muted">
+                <span data-quiet="presetNote">{note()}</span>
+              </Mono>
+            )}
+          </Show>
         </span>
       </label>
     </li>

@@ -3,6 +3,7 @@ export * as ClaudePresets from "./environments-claude.js"
 import { lstatSync, readFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
+import { protectedPlace } from "@opencode/plugin-molly-sandbox/session-folders"
 import { MollyEnvironments } from "@opencode/schema/molly-environments"
 import { EnvironmentsConfig } from "./environments-config.js"
 
@@ -202,6 +203,20 @@ export function parseFile(content: string, source: SourceName, file: string, hom
   return { presets, unusable }
 }
 
+/** Everything in a preset that makes it the same one, apart from where it was found and its times. */
+function contentOf(preset: Parsed) {
+  return JSON.stringify([
+    preset.cwd,
+    preset.name.toLowerCase(),
+    preset.additionalFolders,
+    Object.entries(preset.folderSettings).toSorted(([a], [b]) => a.localeCompare(b)),
+    preset.modelId ?? null,
+    preset.effort ?? null,
+    preset.worktree,
+    preset.branch ?? null,
+  ])
+}
+
 /** A file's text, `undefined` when there is none. Anything that is not a regular file of a sane size is refused. */
 export function readFile(file: string): string | undefined {
   let info
@@ -228,7 +243,7 @@ export function read(
 ): Found {
   const presets: Parsed[] = []
   const unusable: Unusable[] = []
-  const seen = new Set<string>()
+  const seen = new Map<string, Parsed>()
 
   for (const { source, file } of sources(home)) {
     if (only && !only.has(source)) continue
@@ -242,12 +257,28 @@ export function read(
     if (content === undefined) continue
 
     const found = parseFile(content, source, file, home)
-    // The same preset is often in Claude and in Claude-Home (and under two accounts): listed once, by folder and name.
     for (const preset of found.presets) {
       const same = `${preset.cwd}\0${preset.name.toLowerCase()}`
-      if (seen.has(same)) continue
-      seen.add(same)
-      presets.push(preset)
+      const first = seen.get(same)
+      if (!first) {
+        seen.set(same, preset)
+        presets.push(preset)
+        continue
+      }
+      // The same preset is often in Claude and in Claude-Home (and under two accounts): listed once, when everything in it
+      // is the same. Two accounts may each keep their own "API" for one folder, so those stay two rows (the list names the
+      // account). In every other case a second preset of the same name and folder is not the same preset, and is said to be
+      // left out instead of silently dropped.
+      if (contentOf(first) === contentOf(preset)) continue
+      if (first.account !== undefined && preset.account !== undefined && first.account !== preset.account) {
+        presets.push(preset)
+        continue
+      }
+      unusable.push({
+        key: preset.key,
+        name: preset.name,
+        reason: `Another preset with this name and folder is listed (${first.key}), and this one differs from it in its folders, model, effort or worktree; only the first can be imported.`,
+      })
     }
     unusable.push(...found.unusable)
   }
@@ -271,54 +302,121 @@ export type KnownModel = (model: { readonly providerID: string; readonly id: str
 /** The families Claude Agent lists as aliases, which stay valid when a version is not listed by its own ID. */
 const FAMILIES = ["opus", "sonnet", "haiku", "fable"] as const
 
-/**
- * Claude's `modelId` as a Claude Agent model: the same ID when the catalog has it, else the alias of its family (`opus`,
- * `sonnet`, `haiku`, `fable`), else none. `[1m]` (the long-context form of an ID) is tried bare after the full ID.
- */
-export function mapModel(modelId: string, knownModel: KnownModel): { providerID: string; id: string } | undefined {
-  const lower = modelId.toLowerCase()
-  const candidates = [lower, lower.replace(/\[1m\]$/, "")]
-  const family = FAMILIES.find((name) => lower.includes(name))
-  if (family) candidates.push(family)
-  for (const id of candidates) {
-    const model = { providerID: PROVIDER_ID, id }
-    if (knownModel(model)) return model
-  }
-  return undefined
+/** The catalog the import asks. `variants` gives a model's effort levels, when it can. */
+export type Catalog = KnownModel & {
+  readonly variants?: (model: { readonly providerID: string; readonly id: string }) => ReadonlyArray<string> | undefined
 }
 
-/** What a preset would be saved as: Claude's `modelId` is a Claude Agent model (see `mapModel`), `effort` is the `variant`. */
-export function draftOf(preset: Parsed, name: string, knownModel: KnownModel): EnvironmentsConfig.Input {
+export interface Mapped {
+  readonly model?: { readonly providerID: string; readonly id: string }
+  /** What the user should know about how the model was mapped (or why it was not). */
+  readonly note?: string
+}
+
+/**
+ * Claude's `modelId` as a Claude Agent model:
+ * - the same ID when the catalog has it (a `[1m]` suffix is kept when the catalog has the ID with it);
+ * - else, for a family name alone (`opus`) the alias, and for an ID with a version (`claude-opus-4-1`) the alias of its
+ *   family with a note that says so;
+ * - `[1m]` (the 1M-context form) is never dropped without saying so;
+ * - a name that is not a model of these families (`opusplan`, which is a mode of Claude Code) has no equivalent: none, with a note.
+ */
+export function mapModel(modelId: string, knownModel: KnownModel): Mapped {
+  const lower = modelId.toLowerCase()
+  const long = lower.endsWith("[1m]")
+  const bare = lower.replace(/\[1m\]$/, "")
+  const ref = (id: string) => ({ providerID: PROVIDER_ID, id })
+
+  if (knownModel(ref(lower))) return { model: ref(lower) }
+
+  const versioned = /^claude-(opus|sonnet|haiku|fable)\b/.exec(bare)
+  const family = (FAMILIES as ReadonlyArray<string>).includes(bare) ? bare : versioned?.[1]
+  if (!family) return { note: `Model "${modelId}" has no equivalent in Claude Agent, so the environment has no model.` }
+
+  const dropped = long ? " The 1M-context form ([1m]) is not kept: Molly picks the context from the model." : ""
+  if (bare !== family && knownModel(ref(bare))) return { model: ref(bare), note: dropped ? `Model mapped to ${bare} (was ${modelId}).${dropped}` : undefined }
+  if (!knownModel(ref(family))) return { note: `Model "${modelId}" is not in the Claude Agent catalog, so the environment has no model.` }
+
+  // A bare family name is an alias already; a versioned ID that is not listed becomes the alias, and the row says so.
+  return bare === family && !long
+    ? { model: ref(family) }
+    : { model: ref(family), note: `Model mapped to alias ${family} (was ${modelId}).${dropped}` }
+}
+
+const EFFORTS = ["low", "medium", "high", "xhigh", "max"]
+
+/** Claude's `effort` as a level of the model: itself, else the nearest the model has (the lower on a tie), else none, with a note. */
+export function mapEffort(effort: string, levels: ReadonlyArray<string> | undefined): { variant?: string; note?: string } {
+  if (levels === undefined || levels.includes(effort)) return { variant: effort }
+  if (levels.length === 0) return { note: `Effort "${effort}" is not kept: the model has no effort levels.` }
+
+  const at = EFFORTS.indexOf(effort)
+  const known = levels.filter((level) => EFFORTS.includes(level))
+  if (at === -1 || known.length === 0) return { note: `Effort "${effort}" is not a level of the model, so it is not kept.` }
+
+  const nearest = known.toSorted((a, b) => Math.abs(EFFORTS.indexOf(a) - at) - Math.abs(EFFORTS.indexOf(b) - at) || EFFORTS.indexOf(a) - EFFORTS.indexOf(b))[0]!
+  return { variant: nearest, note: `Effort ${effort} mapped to ${nearest}: the model has no ${effort}.` }
+}
+
+interface Drafted {
+  readonly input: EnvironmentsConfig.Input
+  readonly notes: ReadonlyArray<string>
+}
+
+function draft(preset: Parsed, name: string, knownModel: Catalog): Drafted {
   // Claude may keep settings for a folder it no longer lists; they have nothing to apply to, so they are left behind.
   const folders = new Set([preset.cwd, ...preset.additionalFolders])
   const folderSettings = Object.fromEntries(Object.entries(preset.folderSettings).filter(([folder]) => folders.has(folder)))
-  const model = preset.modelId ? mapModel(preset.modelId, knownModel) : undefined
+  const mapped = preset.modelId ? mapModel(preset.modelId, knownModel) : {}
+  const notes: string[] = mapped.note ? [mapped.note] : []
+  let variant: string | undefined
+  if (preset.effort) {
+    const effort = mapEffort(preset.effort, mapped.model ? knownModel.variants?.(mapped.model) : undefined)
+    variant = effort.variant
+    if (effort.note) notes.push(effort.note)
+  }
   return {
-    name,
-    target: {
-      kind: "local",
-      cwd: preset.cwd,
-      additionalFolders: preset.additionalFolders,
-      folderSettings,
+    input: {
+      name,
+      target: {
+        kind: "local",
+        cwd: preset.cwd,
+        additionalFolders: preset.additionalFolders,
+        folderSettings,
+      },
+      settings: {
+        ...(mapped.model ? { model: mapped.model } : {}),
+        ...(variant ? { variant } : {}),
+        worktree: preset.worktree,
+        ...(preset.branch ? { branch: preset.branch } : {}),
+      },
     },
-    settings: {
-      ...(model ? { model } : {}),
-      ...(preset.effort ? { variant: preset.effort } : {}),
-      worktree: preset.worktree,
-      ...(preset.branch ? { branch: preset.branch } : {}),
-    },
+    notes,
   }
 }
 
+/** What a preset would be saved as: Claude's `modelId` is a Claude Agent model (see `mapModel`), `effort` a variant of it (`mapEffort`). */
+export function draftOf(preset: Parsed, name: string, knownModel: Catalog): EnvironmentsConfig.Input {
+  return draft(preset, name, knownModel).input
+}
+
+/** Why the main folder cannot be an imported environment's, by the rule the sandbox applies to extra folders (`~/.ssh`, system folders, ...). */
+function closedCwd(preset: Parsed, context: EnvironmentsConfig.Context) {
+  const closed = protectedPlace(preset.cwd, { home: context.home, data: context.mollyHome, env: context.env })
+  return closed ? `"${preset.cwd}" ${closed}, so a session cannot work there.` : undefined
+}
+
 /** The import dialog's rows. `problem` is what would stop the preset from importing as it is. */
-export function rows(found: Found, file: EnvironmentsConfig.File, context: EnvironmentsConfig.Context, knownModel: KnownModel): MollyEnvironments.Presets {
+export function rows(found: Found, file: EnvironmentsConfig.File, context: EnvironmentsConfig.Context, knownModel: Catalog): MollyEnvironments.Presets {
   const taken = EnvironmentsConfig.takenNames(file)
   // An account is named in the list only when there is more than one to tell apart.
   const several = new Set(found.presets.flatMap((preset) => (preset.account === undefined ? [] : [preset.account]))).size > 1
 
   return {
     presets: found.presets.map((preset): MollyEnvironments.Preset => {
-      const checked = EnvironmentsConfig.validate(draftOf(preset, EnvironmentsConfig.uniqueName(preset.name, taken), knownModel), file, context)
+      const drafted = draft(preset, EnvironmentsConfig.uniqueName(preset.name, taken), knownModel)
+      const checked = EnvironmentsConfig.validate(drafted.input, file, context)
+      const closed = closedCwd(preset, context)
       return {
         key: preset.key,
         name: preset.name,
@@ -327,7 +425,8 @@ export function rows(found: Found, file: EnvironmentsConfig.File, context: Envir
         worktree: preset.worktree,
         exists: context.probe.isDirectory(preset.cwd),
         ...(several && preset.account !== undefined ? { account: preset.account.slice(0, 8) } : {}),
-        ...(checked.ok ? {} : { problem: checked.message }),
+        ...(drafted.notes.length > 0 ? { note: drafted.notes.join(" ") } : {}),
+        ...(closed ? { problem: closed } : checked.ok ? {} : { problem: checked.message }),
       }
     }),
     skipped: found.unusable.map(({ name, reason }) => ({ name, reason })),
@@ -350,7 +449,7 @@ export function importPresets(
   found: Found,
   file: EnvironmentsConfig.File,
   context: EnvironmentsConfig.Context,
-  knownModel: KnownModel,
+  knownModel: Catalog,
   options: EnvironmentsConfig.Options = {},
 ): Imported {
   const now = options.now ?? Date.now()
@@ -369,6 +468,11 @@ export function importPresets(
 
     const name = EnvironmentsConfig.uniqueName(preset.name, taken)
     const created = preset.createdAt ?? now
+    const closed = closedCwd(preset, context)
+    if (closed) {
+      skipped.push({ key, name: preset.name, reason: closed })
+      continue
+    }
     const checked = EnvironmentsConfig.validate(draftOf(preset, name, knownModel), current, context, {
       ...options,
       now,
