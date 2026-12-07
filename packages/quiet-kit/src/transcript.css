@@ -304,6 +304,14 @@
   white-space: pre;
 }
 
+/* A wrapped line breaks anywhere, and its continuation lines up after the mark. */
+.q-root .qk-code-line[data-wrap] {
+  padding-left: calc(var(--qk-s-4) + 2ch);
+  text-indent: -2ch;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .q-root .qk-code-line[data-kind="add"] {
   background: var(--add-bg);
   color: var(--add-t);

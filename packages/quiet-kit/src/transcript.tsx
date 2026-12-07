@@ -227,13 +227,17 @@ export type DiffLine = { kind: "add" | "del" | "ctx"; text: string }
 
 const MARK = { add: "+ ", del: "− ", ctx: "  " } satisfies Record<DiffLine["kind"], string>
 
-/** The changes to one file: its name, then its lines, added ones on the green tint, removed ones on the red. */
-export function DiffCard(props: { file: JSX.Element; lines: readonly DiffLine[]; quiet?: string }) {
+/**
+ * The changes to one file: its name, then its lines, added ones on the green tint, removed ones on the red. `wrap` breaks a
+ * long line inside the card instead of cutting it at the edge: for a change the person approves, where every character of a
+ * line has to be seen.
+ */
+export function DiffCard(props: { file: JSX.Element; lines: readonly DiffLine[]; wrap?: boolean; quiet?: string }) {
   return (
     <CodeBlock title={props.file} quiet={props.quiet}>
       <For each={props.lines}>
         {(line) => (
-          <div class="qk-code-line" data-kind={line.kind}>
+          <div class="qk-code-line" data-kind={line.kind} data-wrap={props.wrap ? "" : undefined}>
             {MARK[line.kind]}
             {line.text}
           </div>

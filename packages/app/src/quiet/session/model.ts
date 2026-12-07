@@ -46,11 +46,13 @@ export type QuietSettingsApproval = {
   /** A text change: the file and its lines (all added for a new file). */
   diff?: { file: string; lines: readonly QuietDiffLine[] }
   server?: {
-    /** "Command" or "Address", and the command line or the address. */
+    /** "Command" or "Address". */
     targetLabel: string
-    target: string
-    /** `NAME=value` lines of the values the server gets that are not secrets. */
-    values: readonly string[]
+    /**
+     * The command line or the address, then `NAME=value` for each value that is not a secret, one per line. A change shows
+     * the old command removed and the new one added; a removal shows it removed.
+     */
+    lines: readonly QuietDiffLine[]
     /** What the fields are for, above them. */
     fieldsHint: string
     fields: readonly { name: string; placeholder: string }[]

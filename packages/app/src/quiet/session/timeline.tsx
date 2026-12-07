@@ -324,16 +324,12 @@ function QuietSettingsCard(props: { title: string; meta?: string; hint?: string;
     >
       <Stack gap={3}>
         <Text tone="strong">{s().summary}</Text>
-        <Show when={s().diff}>{(diff) => <DiffCard quiet="settingsDiff" file={<Mono>{diff().file}</Mono>} lines={diff().lines} />}</Show>
+        {/* Wrapped: every character of what would be written is on the card, none cut at its edge. */}
+        <Show when={s().diff}>{(diff) => <DiffCard quiet="settingsDiff" wrap file={<Mono>{diff().file}</Mono>} lines={diff().lines} />}</Show>
         <Show when={s().server}>
           {(server) => (
             <Stack gap={2}>
-              <Text size="small" tone="muted">
-                {server().targetLabel}
-              </Text>
-              <Inset code quiet="settingsTarget">
-                {[server().target, ...server().values].join("\n")}
-              </Inset>
+              <DiffCard quiet="settingsTarget" wrap file={server().targetLabel} lines={server().lines} />
               <Show when={server().fields.length > 0}>
                 <Text size="small" tone="muted">
                   {server().fieldsHint}

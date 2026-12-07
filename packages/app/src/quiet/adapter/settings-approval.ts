@@ -86,7 +86,22 @@ const summaryKey = (card: MollyExtensions.SettingsCard) => {
   }
 }
 
-const decodeFailure = Schema.decodeUnknownOption(Schema.Struct({ message: Schema.NonEmptyString }))
+/** A server's lines on the card: what it runs or calls (old and new when that changes), then its values that are not secrets. */
+export function serverLines(change: MollyExtensions.SettingsChange, server: MollyExtensions.SettingsServer): QuietDiffLine[] {
+  const values = server.values.map((value): QuietDiffLine => ({ kind: change === "mcp_remove" ? "del" : "add", text: `${value.name}=${value.value}` }))
+
+  if (change === "mcp_remove") return [{ kind: "del", text: server.target }, ...values]
+
+  const previous = server.previousTarget
+
+  if (previous === undefined) return [{ kind: "add", text: server.target }, ...values]
+
+  return previous === server.target
+    ? [{ kind: "ctx", text: server.target }, ...values]
+    : [{ kind: "del", text: previous }, { kind: "add", text: server.target }, ...values]
+}
+
+const decodeFailure =Schema.decodeUnknownOption(Schema.Struct({ message: Schema.NonEmptyString }))
 
 /** What a refused write says: an RPC error or an Error carries `message`; anything else is shown as it is. */
 const failure = (error: Parameters<typeof decodeFailure>[0]) =>
@@ -117,8 +132,7 @@ export function settingsApproval(input: {
     diff: file && card.after !== undefined ? { file, lines: settingsDiff(card.before ?? "", card.after) } : undefined,
     server: server && {
       targetLabel: t(server.transport === "stdio" ? "quiet.settingsApproval.command" : "quiet.settingsApproval.address"),
-      target: server.target,
-      values: server.values.map((value) => `${value.name}=${value.value}`),
+      lines: serverLines(card.change, server),
       fieldsHint: t("quiet.settingsApproval.fieldsHint"),
       fields: server.fields.map((field) => ({
         name: field.name,

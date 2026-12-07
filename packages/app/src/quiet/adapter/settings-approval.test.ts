@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import type { PermissionRequest } from "@opencode/client/promise"
 import type { MollyExtensions } from "@opencode/schema/molly-extensions"
 import { quietApproval, waitingAction } from "./approval"
-import { SETTINGS_PROPOSE, settingsDiff } from "./settings-approval"
+import { SETTINGS_PROPOSE, serverLines, settingsDiff } from "./settings-approval"
 
 const t = (key: string, params?: Record<string, string | number>) =>
   params ? `${key}:${Object.values(params).join(",")}` : key
@@ -40,8 +40,10 @@ describe("the settings card", () => {
     expect(model.secondary).toBeUndefined()
     expect(model.deny).toBeUndefined()
     expect(model.settings?.summary).toBe("quiet.settingsApproval.mcpAdd:docs")
-    expect(model.settings?.server?.target).toBe("npx -y docs-mcp")
-    expect(model.settings?.server?.values).toEqual(["REGION=eu"])
+    expect(model.settings?.server?.lines).toEqual([
+      { kind: "add", text: "npx -y docs-mcp" },
+      { kind: "add", text: "REGION=eu" },
+    ])
     expect(model.settings?.server?.fields).toEqual([{ name: "API_TOKEN", placeholder: "quiet.settingsApproval.value" }])
   })
 
@@ -126,6 +128,22 @@ describe("the settings card", () => {
 
   test("a request that is not a readable card is a plain permission", () => {
     expect(quietApproval({ request: request({ change: "nope" }), t, decide() {} }).settings).toBeUndefined()
+  })
+})
+
+describe("serverLines", () => {
+  const server = { transport: "http" as const, target: "https://new.test/mcp", values: [], fields: [] }
+
+  test("a changed address shows the old one removed and the new one added", () => {
+    expect(serverLines("mcp_save", { ...server, previousTarget: "https://old.test/mcp" })).toEqual([
+      { kind: "del", text: "https://old.test/mcp" },
+      { kind: "add", text: "https://new.test/mcp" },
+    ])
+  })
+
+  test("the same address stays a context line, and a removal is all removed", () => {
+    expect(serverLines("mcp_save", { ...server, previousTarget: "https://new.test/mcp" })).toEqual([{ kind: "ctx", text: "https://new.test/mcp" }])
+    expect(serverLines("mcp_remove", server)).toEqual([{ kind: "del", text: "https://new.test/mcp" }])
   })
 })
 
