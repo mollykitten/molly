@@ -271,7 +271,7 @@ export function registry() {
             }
             if (part.type !== "tool_use") continue
             const name = ToolNames.original(part.name, request.tools)
-            if (!name && (part.name.startsWith(ToolNames.PREFIX) || part.name.startsWith(ToolNames.LEGACY_PREFIX))) {
+            if (!name && part.name.startsWith(ToolNames.PREFIX)) {
               // A tool removed after this process started is still on its tool server; answer here so the turn goes on.
               live.pending.expect(part.id, part.name)
               live.pending.resolve(part.id, {

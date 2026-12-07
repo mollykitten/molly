@@ -1,6 +1,13 @@
-import { afterEach, beforeEach, describe, expect } from "bun:test"
-import { Effect } from "effect"
+import { afterEach, beforeEach, describe, expect, test } from "bun:test"
+import { DateTime, Effect } from "effect"
+import { Location } from "@opencode/core/location"
+import { Global } from "@opencode/util/global"
 import { TeamRoles } from "@molly/plugin-team/roles"
+import { description as sessionDescriptions } from "@molly/plugin-team/sessions"
+import { CodeModeTool } from "@opencode/core/codemode/tool"
+import { WRAP_UP_DESCRIPTION } from "@opencode/core/plugin/molly/git"
+import { MollyPromptPlugin } from "@opencode/core/plugin/molly/prompt"
+import { description as docsDescription } from "@opencode/core/plugin/molly/docs"
 import { MollyHome } from "@opencode/core/plugin/molly/home"
 import { ClaudeSystemPrompt } from "@opencode/core/plugin/provider/claude-agent/language-model/system-prompt"
 import { ToolNames } from "@opencode/core/plugin/provider/claude-agent/tools/names"
@@ -52,8 +59,33 @@ function problems(text: string) {
   return found
 }
 
-/** Stable text for a snapshot: the isolated home of this run becomes `$MOLLY_HOME`. */
-const stable = (text: string) => text.replaceAll(MollyHome.dir(), "$MOLLY_HOME")
+/**
+ * What core/date and core/environment put in the prompt for this run, and a stable text for a snapshot: the isolated
+ * home, folders, platform and date of this run become `$MOLLY_HOME`, `$WORKDIR`, `$PROJECT`, `$TMP`, `$PLATFORM`, `$DATE`.
+ */
+const environment = Effect.gen(function* () {
+  const location = yield* Location.Service
+  const global = yield* Global.Service
+  const date = (yield* DateTime.nowAsDate).toDateString()
+  const facts = {
+    date: `Today's date: ${date}`,
+    directory: `  Working directory: ${location.directory}`,
+    platform: `  Platform: ${process.platform}`,
+  }
+  // Longest first: one folder may start with another (the temporary folder and the working directory often do).
+  const names = [
+    [MollyHome.dir(), "$MOLLY_HOME"],
+    [location.directory, "$WORKDIR"],
+    [location.project.directory, "$PROJECT"],
+    [global.tmp, "$TMP"],
+  ].toSorted(([a], [b]) => b!.length - a!.length)
+  const stable = (text: string) =>
+    names
+      .reduce((acc, [path, name]) => acc.replaceAll(path!, name!), text)
+      .replaceAll(facts.date, "Today's date: $DATE")
+      .replaceAll(facts.platform, "  Platform: $PLATFORM")
+  return { facts, stable }
+})
 
 function claudePrompt(event: SessionHooks["context"]) {
   const system = ClaudeSystemPrompt.chat([{ role: "system", content: systemText(event) }])
@@ -92,6 +124,7 @@ describe("prompt layers", () => {
       const tools = Object.entries(event.tools).map(([name, tool]) => [name, tool.description ?? ""] as const)
       dump("openrouter.txt", [["system", system], ...tools.map(([name, text]) => [`tool ${name}`, text] as const)])
 
+      const { stable } = yield* environment
       expect(problems(system)).toEqual([])
       for (const [name, text] of tools) expect(problems(text), name).toEqual([])
       for (const id of TeamRoles.team) expect(system, id).toContain(`- ${id}: `)
@@ -130,6 +163,10 @@ describe("prompt layers", () => {
       expect(model(prompt)).toBe(model(systemText(open)))
       expect(prompt).toContain("- Provider ID: claude-agent")
       expect(prompt).toStartWith("# Who you are\n\nYou are Molly")
+      // The date, the working directory and the platform reach Claude: the claude program adds none of its own.
+      const { facts, stable } = yield* environment
+      for (const [name, fact] of Object.entries(facts)) expect(prompt, name).toContain(fact)
+      expect(stable(prompt)).toContain("<env>\n  Working directory: $WORKDIR\n")
       expect(problems(prompt)).toEqual([])
       for (const [name, text] of tools) expect(problems(text), name).toEqual([])
       for (const [name] of tools) expect(name).toStartWith("mcp__molly__")
@@ -140,4 +177,28 @@ describe("prompt layers", () => {
       expect(stable(prompt)).toMatchSnapshot()
     }),
   )
+
+  test("no tool description is cut at Claude's 2048-character limit", () => {
+    // Every description Molly writes herself; the subagent's is the one that may be cut, and only in its agent list.
+    const own: (readonly [string, string])[] = [
+      ...[...MollyPromptPlugin.toolSections].filter(([name]) => name !== "subagent"),
+      ["wrap_up", WRAP_UP_DESCRIPTION],
+      ["execute", CodeModeTool.description(false)],
+      ["execute (full)", CodeModeTool.description(true)],
+      ["molly_docs", docsDescription],
+      ...Object.entries(sessionDescriptions).map(([name, text]) => [`session_${name}`, text] as const),
+    ]
+    expect(own.map(([name]) => name)).toContain("shell")
+    for (const [name, text] of own) {
+      expect(text.length, name).toBeLessThanOrEqual(ToolNames.DESCRIPTION_LIMIT)
+      expect(ToolNames.description({ type: "function", name, description: text, inputSchema: {} }), name).toBe(text)
+    }
+    // The subagent's own text survives whole; only the list of agents may lose its tail.
+    const subagent = MollyPromptPlugin.toolSections.get("subagent") ?? ""
+    const agents = Array.from({ length: 40 }, (_, i) => `- agent-${i}: ${"a long summary of what this agent does ".repeat(3)}`)
+    const long = `${subagent}\n\nAvailable subagents:\n${agents.join("\n")}`
+    const cut = ToolNames.description({ type: "function", name: "subagent", description: long, inputSchema: {} })
+    expect(cut.length).toBeLessThanOrEqual(ToolNames.DESCRIPTION_LIMIT)
+    for (const line of subagent.split("\n").filter((line) => line.trim())) expect(cut, line).toContain(line)
+  })
 })

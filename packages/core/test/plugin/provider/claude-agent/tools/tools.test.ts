@@ -19,9 +19,10 @@ describe("tool bridge conversion", () => {
     }
     expect(names.size).toBe(tools.length)
     expect(ToolNames.original("Bash", tools)).toBeUndefined()
-    // molly: the server is `molly`; chats saved before the rename still name tools with the old prefix.
+    // molly: the server is `molly`. A resumed chat may still call a tool by its old `mcp__opencode__` name; Claude Code
+    // answers that call itself ("no such tool"), so Molly must not run it too.
     expect(ToolNames.PREFIX).toBe("mcp__molly__")
-    expect(ToolNames.original("mcp__opencode__read", tools)).toBe("read")
+    expect(ToolNames.original("mcp__opencode__read", tools)).toBeUndefined()
   })
 
   test("long subagent descriptions retain the actual agent list", () => {

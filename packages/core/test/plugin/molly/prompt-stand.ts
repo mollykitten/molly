@@ -3,6 +3,7 @@ import { join } from "node:path"
 import { SystemPart } from "@opencode/ai/effect"
 import { Agent } from "@opencode/core/agent"
 import { AgentInstructions } from "@opencode/core/instructions/agent"
+import { InstructionBuiltIns } from "@opencode/core/instructions/builtins"
 import { Instructions } from "@opencode/core/instructions/index"
 import { InstructionDiscovery } from "@opencode/core/instruction-discovery"
 import { Plugin } from "@opencode/core/plugin"
@@ -25,6 +26,7 @@ import TeamPlugin, { guard as TeamGuardPlugin } from "@molly/plugin-team"
 import type { SessionHooks } from "@opencode/plugin/effect/session"
 import { Model } from "@opencode/schema/model"
 import { Effect } from "effect"
+import { readInitial } from "../../lib/instructions"
 
 /**
  * A stand that builds the whole system prompt the way a session does (agent prompt, instructions with the skill
@@ -95,15 +97,10 @@ export const build = (input: {
     const hooks = yield* PluginHooks.Service
     const info = yield* input.agents.get(Agent.ID.make(input.agent ?? "molly"))
     if (!info) return yield* Effect.die(new Error(`no agent ${input.agent}`))
-    const list = AgentInstructions.make(info)
-    const values = Object.fromEntries(
-      (yield* Instructions.read(list)).flatMap((entry) =>
-        typeof entry.value === "object" && entry.value !== null && "active" in entry.value
-          ? [[entry.key, entry.value]]
-          : [],
-      ),
-    )
-    const rendered = Instructions.renderInitial(list, values as never)
+    // The date and the environment (core/date, core/environment) and the agent's own text, as a session reads them.
+    const text = (list: Instructions.List) => readInitial(list).pipe(Effect.map((initial) => initial.text))
+    const builtins = yield* text(yield* (yield* InstructionBuiltIns.Service).load())
+    const agent = yield* text(AgentInstructions.make(info))
     const user =
       input.user === undefined
         ? ""
@@ -114,7 +111,8 @@ export const build = (input: {
       model: Model.Ref.make({ providerID: Provider.ID.make(input.providerID), id: Model.ID.make(input.modelID) }),
       system: [
         SystemPart.make(info.system ?? SessionSystemPrompt.make(TOOLS)),
-        SystemPart.make([Instructions.join(rendered), yield* skillListing, user].filter(Boolean).join("\n\n")),
+        // The order of `session/context.ts`: skills, the user's instructions file, date and environment, then the agent.
+        SystemPart.make([yield* skillListing, user, builtins, agent].filter(Boolean).join("\n\n")),
       ].filter((part) => part.text.length > 0),
       messages: [],
       tools: Object.fromEntries(

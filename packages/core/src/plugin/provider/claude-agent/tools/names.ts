@@ -6,8 +6,6 @@ import type { LanguageModelV3FunctionTool } from "@ai-sdk/provider"
 // molly: the in-process tool server is named `molly`, so Claude reads Molly's tools as `mcp__molly__<tool>`.
 export const SERVER = "molly"
 export const PREFIX = `mcp__${SERVER}__`
-// The name before molly renamed the server. Chats saved then still have it in their history.
-export const LEGACY_PREFIX = "mcp__opencode__"
 
 export function short(name: string) {
   const limit = 64 - PREFIX.length
@@ -17,14 +15,10 @@ export function short(name: string) {
 }
 
 // Undefined for a tool we did not offer. Claude Code answers those calls itself, without our hooks or server.
+// molly: that includes the old `mcp__opencode__` names a resumed chat may still try. No server has that name any more,
+// so Claude Code answers "no such tool"; running the tool here as well would run it twice.
 export function original(name: string, tools: readonly LanguageModelV3FunctionTool[]) {
-  const bare = name.startsWith(PREFIX)
-    ? name.slice(PREFIX.length)
-    : name.startsWith(LEGACY_PREFIX)
-      ? name.slice(LEGACY_PREFIX.length)
-      : undefined
-  if (bare === undefined) return undefined
-  return tools.find((tool) => short(tool.name) === bare)?.name
+  return tools.find((tool) => PREFIX + short(tool.name) === name)?.name
 }
 
 // Claude Code cuts each MCP tool description at this many characters.
@@ -34,14 +28,15 @@ const AGENT_LINE = 110
 
 export function description(tool: LanguageModelV3FunctionTool) {
   const text = tool.description ?? ""
-  if (tool.name !== "subagent" || text.length <= DESCRIPTION_LIMIT) return text.slice(0, DESCRIPTION_LIMIT)
-  return subagent(text).slice(0, DESCRIPTION_LIMIT)
+  if (text.length <= DESCRIPTION_LIMIT) return text
+  return cut(tool.name === "subagent" ? subagent(text) : text)
 }
 
 /**
  * molly: the `subagent` description is long and its list of agents comes last, so a plain cut loses agents. For
- * Claude it is reordered: what the tool does, every agent on one short line, how a call runs (it does not block), the
- * parameters, then the rest, which may be cut.
+ * Claude it is rebuilt: what the tool does, the agents, how a call runs (it does not block), the parameters, then the
+ * rest. The tool's own text keeps every word; the agents get the room that is left, one short line each, and the ones
+ * that do not fit are still named by id.
  */
 function subagent(text: string) {
   const at = text.indexOf("Available subagents:")
@@ -60,16 +55,48 @@ function subagent(text: string) {
   const first = (title: string) => sections.filter((section) => section.startsWith(`### ${title}`))
   const ordered = [...first("How it runs"), ...first("Parameters")]
   const rest = sections.filter((section) => !ordered.includes(section))
-  const list = agents.length
-    ? ["Available subagents (pass the id as `agent`):", ...agents.map(clip)].join("\n")
-    : undefined
-  // A lead too long to leave room for the list goes after it.
-  const head = list && lead.length + list.length + 2 > DESCRIPTION_LIMIT ? [list, lead] : [lead, list]
-  return [...head, ...ordered, ...rest].filter(Boolean).join("\n\n")
+  const own = [lead, ...ordered, ...rest].filter(Boolean)
+  if (!agents.length) return own.join("\n\n")
+  const room = DESCRIPTION_LIMIT - own.join("\n\n").length - 2
+  // Text that is not Molly's and too long to leave the agents room: the agents go first and the rest may be cut.
+  if (room < LIST_HEADER.length + agents.length * AGENT_MIN)
+    return [agentList(agents, AGENT_LINE), lead, ...ordered, ...rest].filter(Boolean).join("\n\n")
+  return [lead, agentList(agents, room), ...ordered, ...rest].filter(Boolean).join("\n\n")
 }
 
-function clip(line: string) {
-  if (line.length <= AGENT_LINE) return line
-  const cut = line.slice(0, AGENT_LINE - 1)
+const LIST_HEADER = "Available subagents (pass the id as `agent`):"
+// The shortest line an agent gets before the ones that do not fit are named by id only.
+const AGENT_MIN = 48
+
+/**
+ * The agents in at most `room` characters: every agent on one line, as long as the room allows (up to `AGENT_LINE`),
+ * and when even short lines do not fit, the ones that are left are named by id.
+ */
+function agentList(agents: readonly string[], room: number) {
+  const width = Math.min(AGENT_LINE, Math.floor((room - LIST_HEADER.length) / agents.length) - 1)
+  const lines = [LIST_HEADER]
+  const id = (line: string) => line.slice(2).split(":")[0]!.trim()
+  for (const [index, agent] of agents.entries()) {
+    const line = clip(agent, Math.max(width, AGENT_MIN))
+    const others = agents.slice(index + 1).map(id)
+    const tail = others.length ? `\n- also: ${others.join(", ")}` : ""
+    if (lines.join("\n").length + 1 + line.length + tail.length > room) {
+      lines.push(`- also: ${agents.slice(index).map(id).join(", ")}`)
+      break
+    }
+    lines.push(line)
+  }
+  return lines.join("\n")
+}
+
+// Not a silent cut: the model is told the text stops early. Molly's own descriptions all fit (prompt-layers.test.ts).
+const CUT = "\n[Cut at the 2048-character limit for tool descriptions.]"
+function cut(text: string) {
+  return text.length <= DESCRIPTION_LIMIT ? text : text.slice(0, DESCRIPTION_LIMIT - CUT.length) + CUT
+}
+
+function clip(line: string, width = AGENT_LINE) {
+  if (line.length <= width) return line
+  const cut = line.slice(0, width - 1)
   return cut.slice(0, cut.lastIndexOf(" ")).replace(/[,;:.(]+$/, "") + "…"
 }

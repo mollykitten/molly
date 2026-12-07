@@ -50,7 +50,8 @@ describe("TeamRoles", () => {
 
   test("every subagent role carries the report contract; the brain explains it to roles", () => {
     for (const id of TeamRoles.team) expect(TeamRoles.byID(id)?.instructions).toContain(ReportContract.instructions)
-    expect(TeamRoles.brain.instructions).toContain("<background-result>")
+    // How a result arrives (<background-result>) is said once, in the subagent tool's description, not here.
+    expect(TeamRoles.brain.instructions).toContain("the first line is the verdict")
     expect(TeamRoles.brain.instructions).toContain("first line is the verdict")
   })
 
