@@ -3,7 +3,7 @@ export * as MollySettings from "./molly-settings.js"
 import { createHash } from "node:crypto"
 import path from "node:path"
 import type { MollyExtensions } from "@opencode/schema/molly-extensions"
-import { Schema } from "effect"
+import { Predicate, Schema } from "effect"
 import { SkillFile } from "../../config/plugin/skill-file.js"
 import { ClaudeSources } from "./claude-import-sources.js"
 import { ExtensionsStore } from "./extensions-store.js"
@@ -128,11 +128,59 @@ export function looksSecret(name: string | undefined, value: string): boolean {
   const text = value.trim()
   if (text === "") return false
   if (SECRET_PREFIX.test(text)) return true
+  // A credential inside one word: `Authorization: Bearer …`, `API_TOKEN=…`, `token abc…`.
+  if (/\b(bearer|basic|token)\s+\S{6,}/i.test(text)) return true
+  const pair = /^([A-Za-z_][\w-]*)\s*[:=]\s*\S/.exec(text)
+  if (pair && SECRET_NAME.test(pair[1]!)) return true
   if (/^[a-z][a-z0-9+.-]*:\/\/[^/?#]*@/i.test(text)) return true
   const pathLike = /^[~./]/.test(text) || /^[a-z][a-z0-9+.-]*:\/\//i.test(text)
   if (!pathLike && text.length >= 20 && /^[A-Za-z0-9_\-+=/.]+$/.test(text) && /[A-Za-z]/.test(text) && /\d/.test(text)) return true
   return text.length >= 32 && /^[A-Fa-f0-9]+$/.test(text)
 }
+
+const MASK = "•••"
+
+/** A command line with every word that looks like a secret hidden, on top of what the page hides. */
+function maskWords(words: readonly string[]): string {
+  return ExtensionsStore.maskedCommand(words.map((word) => (looksSecret(undefined, word) ? MASK : word))).text
+}
+
+/** An address without credentials, query, and any path segment that looks like a key (`/s/<key>/sse`). */
+function maskUrl(value: string): string {
+  const text = ExtensionsStore.redactUrl(value)
+  try {
+    const url = new URL(text)
+    const segments = url.pathname.split("/").map((segment) => {
+      let plain = segment
+      try {
+        plain = decodeURIComponent(segment)
+      } catch {}
+      return looksSecret(undefined, plain) ? MASK : segment
+    })
+    return `${url.origin}${segments.join("/")}`
+  } catch {
+    return text
+  }
+}
+
+/**
+ * A server of the user's own as the tool and a card may show it: the command or the address, with whatever looks like a
+ * secret hidden. Stricter than the page (which shows the user their own command): this text goes to the model.
+ */
+export function safeTarget(config: ExtensionsStore.McpStore["servers"][string]): string {
+  return config.type === "local" ? maskWords(config.command) : maskUrl(config.url)
+}
+
+/**
+ * Characters a card cannot show: format characters (zero-width, direction marks, tag characters) and controls other than
+ * a tab or a line break. Text that carries one is refused, so what the person reads is what is written.
+ */
+const HIDDEN = /[\p{Cf}\u{E0000}-\u{E007F}\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/u
+
+export const hasHidden = (text: string) => HIDDEN.test(text)
+
+const HIDDEN_REFUSAL =
+  "The change has characters a card cannot show (zero-width, direction or tag marks, control characters). Remove them, so the person sees everything that would be written."
 
 // --- what the tool sees -------------------------------------------------------------------------------------------
 
@@ -151,6 +199,13 @@ export interface World {
   /** The team's roles: never replaced by a file. */
   readonly roles: ReadonlySet<string>
   readonly instructions?: string
+  /** Why the global AGENTS.md is there but could not be read (a link, too large): it is then not proposed over. */
+  readonly instructionsRefused?: string
+  /**
+   * The name a skill folder or a role file has on disk when one matches `id` ignoring letter case (the disk may not tell
+   * them apart), whether or not it could be read; nothing when there is none.
+   */
+  readonly onDisk: (kind: "skill" | "agent", id: string) => string | undefined
   /** `kind:id` of the skills, agents and servers of `$MOLLY_HOME`, with their state against what the user approved. */
   readonly integrity: ReadonlyMap<string, { readonly state: MollyExtensions.IntegrityState; readonly digest: string }>
   readonly plugins: readonly string[]
@@ -169,7 +224,10 @@ export function show(world: World): string {
   lines.push("", "MCP servers:")
   if (world.mcp.length === 0) lines.push("- none")
   for (const row of world.mcp) {
-    const parts = [`${row.name} (${row.transport}, ${row.scope}, ${row.state}${row.switchedOff ? ", switched off" : ""})`, row.target]
+    const own = Object.hasOwn(world.store.servers, row.name) ? world.store.servers[row.name] : undefined
+    // The row's target is the page's (it hides `--token …`); the model gets the stricter one.
+    const target = own && row.editable ? safeTarget(own) : row.transport === "stdio" ? maskWords(row.target.split(" ")) : maskUrl(row.target)
+    const parts = [`${row.name} (${row.transport}, ${row.scope}, ${row.state}${row.switchedOff ? ", switched off" : ""})`, target]
     if (row.envNames.length) parts.push(`env: ${row.envNames.join(", ")}`)
     if (row.headerNames.length) parts.push(`headers: ${row.headerNames.join(", ")}`)
     if (row.editable) parts.push("yours: can be changed with propose")
@@ -185,7 +243,9 @@ export function show(world: World): string {
   lines.push("", `Plugins switched off: ${world.pluginsOff.length ? world.pluginsOff.join(", ") : "none"}`)
   const held = [...world.integrity].filter(([, entry]) => entry.state !== "approved").map(([key, entry]) => `${key} (${entry.state})`)
   if (held.length) lines.push(`Waiting for review in Settings > Extensions: ${held.join(", ")}`)
-  lines.push(`Global AGENTS.md: ${world.instructions === undefined ? "none" : `${Buffer.byteLength(world.instructions)} bytes`}`)
+  lines.push(
+    `Global AGENTS.md: ${world.instructionsRefused ? `there, but not read (${world.instructionsRefused})` : world.instructions === undefined ? "none" : `${Buffer.byteLength(world.instructions)} bytes`}`,
+  )
   return lines.join("\n")
 }
 
@@ -220,8 +280,20 @@ function waiting(world: World, kind: MollyExtensions.IntegrityKind, id: string):
 
 const textSize = (text: string) => Buffer.byteLength(text)
 
+/** Every string of a change, keys of its maps included. */
+const texts = (value: object): string[] =>
+  Object.entries(value).flatMap(([key, item]) => [
+    key,
+    // `Predicate.isObject` is false for an array, so arrays (args, headers) are walked on their own.
+    ...(Predicate.isString(item) ? [item] : Array.isArray(item) || Predicate.isObject(item) ? texts(item) : []),
+  ])
+
+/** A record's own entry: a name such as `constructor` is not one of its entries. */
+const entry = <T>(record: Readonly<Record<string, T>>, key: string): T | undefined => (Object.hasOwn(record, key) ? record[key] : undefined)
+
 /** Checks a change against Molly's settings as they are, and builds the card that shows it. Pure: it writes nothing. */
 export function plan(change: Change, world: World): Planned {
+  if (texts(change).some(hasHidden)) return refuse(HIDDEN_REFUSAL)
   switch (change.kind) {
     case "other":
       return refuse(`Not something molly_settings changes. ${OUT_OF_SCOPE[change.topic]}`)
@@ -229,10 +301,10 @@ export function plan(change: Change, world: World): Planned {
       return planServer(change.name, change.server, world)
     case "mcp_remove": {
       if (!ExtensionsStore.NAME.test(change.name)) return refuse("A server name has letters, digits, - and _ (up to 64).")
-      const config = world.store.servers[change.name]
+      const config = entry(world.store.servers, change.name)
       if (!config) return refuse(`"${change.name}" is not one of the servers Molly's settings hold, so it is not removed here. A server from a config file is edited in that file.`)
       return {
-        card: { change: "mcp_remove", subject: change.name, creates: false, server: serverView(config, []) },
+        card: { change: "mcp_remove", subject: change.name, creates: false, server: { ...serverView(config, []), target: safeTarget(config) } },
         apply: { op: "mcp_remove", name: change.name },
       }
     }
@@ -261,6 +333,8 @@ export function plan(change: Change, world: World): Planned {
     case "agent_save":
       return planAgent(change.id, change.content, world)
     case "instructions_save": {
+      if (world.instructionsRefused)
+        return refuse(`The global AGENTS.md is there but is not read (${world.instructionsRefused}), so it is not written over. The person edits it by hand.`)
       if (textSize(change.content) > MAX_CONTENT) return refuse(`The text is larger than ${MAX_CONTENT / 1024} KB. A card shows all of it, so it is not proposed.`)
       if (change.content === (world.instructions ?? "")) return refuse("The global AGENTS.md already says exactly this.")
       return {
@@ -273,15 +347,34 @@ export function plan(change: Change, world: World): Planned {
 
 function planServer(name: string, server: Extract<Change, { kind: "mcp_save" }>["server"], world: World): Planned {
   if (!ExtensionsStore.NAME.test(name)) return refuse("A server name has letters, digits, - and _ (up to 64).")
-  const existing = world.store.servers[name]
+  const existing = entry(world.store.servers, name)
   if (!existing && world.definedElsewhere(name)) return refuse(`"${name}" is defined in a config file or by the project. Pick another name, or edit that file.`)
   if (existing) {
     const held = waiting(world, "mcp", name)
     if (held) return refuse(held)
   }
-  const previous = new Set(
-    existing ? (existing.type === "local" ? Object.keys(existing.environment ?? {}) : Object.keys(existing.headers ?? {})) : [],
-  )
+
+  // A stored secret stays only for the same server: the same transport and the same command or address. A token is never
+  // carried to a new host or a new program by an empty field.
+  const previous = (config: ExtensionsStore.McpStore["servers"][string]) =>
+    new Set(
+      existing && existing.type === config.type && ExtensionsStore.approvalTarget(existing) === ExtensionsStore.approvalTarget(config)
+        ? Object.keys((existing.type === "local" ? existing.environment : existing.headers) ?? {})
+        : [],
+    )
+  const card = (config: ExtensionsStore.McpStore["servers"][string], fields: readonly Field[], shown: Readonly<Record<string, string>>) => {
+    const kept = previous(config)
+    const view = serverView(config, fields.map((field) => ({ ...field, keep: kept.has(field.name) })), shown)
+    return {
+      card: {
+        change: "mcp_save" as const,
+        subject: name,
+        creates: !existing,
+        server: existing ? { ...view, previousTarget: safeTarget(existing) } : view,
+      },
+      fields: view.fields,
+    }
+  }
 
   if (server.type === "stdio") {
     const words = [server.command, ...(server.args ?? [])]
@@ -289,19 +382,17 @@ function planServer(name: string, server: Extract<Change, { kind: "mcp_save" }>[
     if (ExtensionsStore.maskedCommand(words).hidden > 0 || words.some((word) => looksSecret(undefined, word)))
       return refuse("An argument looks like a secret. Put it in an environment variable and leave its value empty: the person types it on the card.")
     const env: Record<string, string> = {}
-    const fields: Field[] = []
+    const asked: Field[] = []
     for (const [key, value] of Object.entries(server.env ?? {})) {
-      if (value === "" || looksSecret(key, value)) fields.push({ name: key, kind: "env", keep: previous.has(key) })
+      if (value === "" || looksSecret(key, value)) asked.push({ name: key, kind: "env", keep: false })
       else env[key] = value
     }
     const input: MollyExtensions.McpInput = { type: "stdio", command: server.command, args: [...(server.args ?? [])], env }
     // The same check Settings runs; the card's fields are filled with a stand-in so their names are checked too.
-    const made = ExtensionsStore.fromInput({ ...input, env: { ...env, ...Object.fromEntries(fields.map((field) => [field.name, "x"])) } })
+    const made = ExtensionsStore.fromInput({ ...input, env: { ...env, ...Object.fromEntries(asked.map((field) => [field.name, "x"])) } })
     if ("problem" in made) return refuse(made.problem)
-    return {
-      card: { change: "mcp_save", subject: name, creates: !existing, server: serverView(made.config, fields, env) },
-      apply: { op: "mcp_save", name, server: input, fields },
-    }
+    const shown = card(made.config, asked, env)
+    return { card: shown.card, apply: { op: "mcp_save", name, server: input, fields: shown.fields } }
   }
 
   let url: URL
@@ -310,19 +401,20 @@ function planServer(name: string, server: Extract<Change, { kind: "mcp_save" }>[
   } catch {
     return refuse("The address is not a valid URL.")
   }
-  if (url.username || url.password || url.search || url.hash || looksSecret(undefined, url.pathname.split("/").at(-1) ?? ""))
+  if (url.username || url.password || url.search || url.hash || url.pathname.split("/").some((segment) => looksSecret(undefined, segment)))
     return refuse("The address carries what looks like a secret (a password, a query, a key in the path). Put the token in a header: list its name and the person types the value on the card.")
-  const fields: Field[] = (server.headers ?? []).map((header) => ({ name: header, kind: "header", keep: previous.has(header) }))
+  const asked: Field[] = (server.headers ?? []).map((header) => ({ name: header, kind: "header", keep: false }))
   const input: MollyExtensions.McpInput = { type: "http", url: url.toString(), headers: {} }
-  const made = ExtensionsStore.fromInput({ ...input, headers: Object.fromEntries(fields.map((field) => [field.name, "x"])) })
+  const made = ExtensionsStore.fromInput({ ...input, headers: Object.fromEntries(asked.map((field) => [field.name, "x"])) })
   if ("problem" in made) return refuse(made.problem)
-  return {
-    card: { change: "mcp_save", subject: name, creates: !existing, server: serverView(made.config, fields, {}) },
-    apply: { op: "mcp_save", name, server: input, fields },
-  }
+  const shown = card(made.config, asked, {})
+  return { card: shown.card, apply: { op: "mcp_save", name, server: input, fields: shown.fields } }
 }
 
-/** A server as a card shows it: the whole command (the person decides about it), the values that are not secret, and the fields to fill. */
+/**
+ * A server as a card shows it: the whole command the model proposed (checked for secrets above; the person decides about
+ * it), the values that are not secret, and the fields to fill.
+ */
 function serverView(config: ExtensionsStore.McpStore["servers"][string], fields: readonly Field[], shown: Readonly<Record<string, string>> = {}): MollyExtensions.SettingsServer {
   return {
     transport: config.type === "remote" ? "http" : "stdio",
@@ -336,7 +428,11 @@ function planSkill(id: string, content: string, world: World): Planned {
   if (!ID.test(id)) return refuse("A skill id has letters, digits, ., _ and - (up to 64), and starts with a letter or digit.")
   if (textSize(content) > MAX_CONTENT) return refuse(`SKILL.md is larger than ${MAX_CONTENT / 1024} KB. A card shows all of it, so it is not proposed.`)
   const own = world.ownSkills.has(id)
-  if (!own && world.skills.some((row) => row.id === id)) return refuse(`A skill called "${id}" comes from elsewhere (built in, a config file or a project). Pick another id.`)
+  if (!own && world.skills.some((row) => row.id.toLowerCase() === id.toLowerCase()))
+    return refuse(`A skill called "${id}" comes from elsewhere (built in, a config file or a project). Pick another id.`)
+  const disk = world.onDisk("skill", id)
+  if (disk !== undefined && disk !== id) return refuse(`Molly's folder has a skill "${disk}", which differs from "${id}" only in letter case. Use "${disk}" or another id.`)
+  if (!own && disk !== undefined) return refuse(`skills/${id} is there but cannot be read as a skill, so it is not written over. The person checks it in Settings > Extensions.`)
   const root = "/molly-skills"
   const parsed = SkillFile.parse(root, path.join(root, id, "SKILL.md"), content)
   if (parsed._tag !== "Parsed") return refuse("SKILL.md does not read as a skill: it needs front matter with a name and a description.")
@@ -363,9 +459,13 @@ function planSkill(id: string, content: string, world: World): Planned {
 
 function planAgent(id: string, content: string, world: World): Planned {
   if (!ClaudeSources.AGENT_NAME.test(id)) return refuse("A role id has letters, digits, ., _ and - (up to 64), and starts with a letter or digit.")
-  if (world.roles.has(id)) return refuse(`"${id}" is a role of the team. Its rules are Molly's, and its model is set in Settings > Team; it is not replaced by a file.`)
+  if ([...world.roles].some((role) => role.toLowerCase() === id.toLowerCase())) return refuse(`"${id}" is a role of the team. Its rules are Molly's, and its model is set in Settings > Team; it is not replaced by a file.`)
   const own = world.ownAgents.get(id)
-  if (own === undefined && world.agents.includes(id)) return refuse(`An agent called "${id}" is built in or comes from a config file. Pick another id.`)
+  if (own === undefined && world.agents.some((agent) => agent.toLowerCase() === id.toLowerCase()))
+    return refuse(`An agent called "${id}" is built in or comes from a config file. Pick another id.`)
+  const disk = world.onDisk("agent", id)
+  if (disk !== undefined && disk !== id) return refuse(`Molly's folder has a role "${disk}", which differs from "${id}" only in letter case. Use "${disk}" or another id.`)
+  if (own === undefined && disk !== undefined) return refuse(`agents/${id}.md is there but cannot be read, so it is not written over. The person checks it by hand.`)
   if (textSize(content) > MAX_CONTENT) return refuse(`The file is larger than ${MAX_CONTENT / 1024} KB. A card shows all of it, so it is not proposed.`)
   const markdown = ClaudeSources.parseMarkdown(content)
   if (!markdown || typeof markdown.data.description !== "string") return refuse("The file needs front matter with a description, then the prompt.")

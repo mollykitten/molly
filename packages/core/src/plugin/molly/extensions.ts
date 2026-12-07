@@ -1,6 +1,7 @@
 export * as MollyExtensionsPlugin from "./extensions.js"
 
 import { randomUUID } from "node:crypto"
+import { readdirSync } from "node:fs"
 import path from "node:path"
 import { define } from "@opencode/plugin/effect/plugin"
 import type { Document, Entry } from "@opencode/schema/config"
@@ -11,7 +12,7 @@ import { TeamRoles } from "@molly/plugin-team/roles"
 import { tilde } from "@molly/plugin-sandbox/user-config"
 import { FSUtil } from "@opencode/util/fs-util"
 import { Global } from "@opencode/util/global"
-import { Effect, Semaphore, Stream } from "effect"
+import { Effect, Result, Semaphore, Stream } from "effect"
 import { Config } from "../../config.js"
 import { Location } from "../../location.js"
 import { Mcp } from "../../mcp/index.js"
@@ -472,6 +473,13 @@ export const Plugin = define({
         ownAgents: new Map(ClaudeStore.readStoredAgents().map((agent) => [agent.id, agent.text] as const)),
         roles: new Set(agents.filter((id) => TeamRoles.byID(id) !== undefined)),
         ...(instructions.kind === "text" ? { instructions: instructions.text } : {}),
+        ...(instructions.kind === "refused" ? { instructionsRefused: instructions.reason } : {}),
+        onDisk: (kind, id) => {
+          const wanted = (kind === "skill" ? id : `${id}.md`).toLowerCase()
+          const names = Result.try(() => readdirSync(kind === "skill" ? MollyHome.skills() : MollyHome.agents()))
+          const found = Result.isSuccess(names) ? names.success.find((name) => name.toLowerCase() === wanted) : undefined
+          return found === undefined ? undefined : kind === "skill" ? found : found.slice(0, -".md".length)
+        },
         integrity: new Map(ExtensionDigest.check().map((entry) => [`${entry.item.kind}:${entry.item.id}`, { state: entry.state, digest: entry.item.tree.digest }] as const)),
         plugins,
         pluginsOff: disabled.plugins,
@@ -691,19 +699,27 @@ export const Plugin = define({
             const extra = Object.keys(values).find((name) => !proposal.fields.some((field) => field.name === name))
             if (extra !== undefined) return yield* Effect.fail(call.error("invalid", "A value was sent for a field the card does not have.", { reason: "field" }))
             if (hash !== proposal.hash) return yield* Effect.fail(call.error("stale", "The card changed since it was shown.", {}))
-            // Checked again against the settings as they are now: what the card showed must still be what would be written.
-            const world = yield* settingsWorld()
-            const planned = MollySettings.plan(proposal.change, world)
-            if ("refused" in planned || MollySettings.hash(planned.card, world) !== proposal.hash)
-              return yield* Effect.fail(call.error("stale", "The setting changed since the card was shown. Nothing was written.", {}))
+            // Taken before anything yields: the map is shared by every folder's plugin, each with its own lock, so a second
+            // Apply of the same card finds it taken.
             proposal.state = "applying"
-            const held = yield* applyProposal(planned.apply, values).pipe(
-              Effect.tapError(() => Effect.sync(() => (proposal.state = "pending"))),
-              Effect.mapError((error) => call.error("invalid", error.message, { reason: error.reason })),
+            return yield* Effect.gen(function* () {
+              // Checked again against the settings as they are now: what the card showed must still be what would be written.
+              const world = yield* settingsWorld()
+              const planned = MollySettings.plan(proposal.change, world)
+              if ("refused" in planned || MollySettings.hash(planned.card, world) !== proposal.hash)
+                return yield* Effect.fail(call.error("stale", "The setting changed since the card was shown. Nothing was written.", {}))
+              const held = yield* applyProposal(planned.apply, values).pipe(
+                Effect.mapError((error) => call.error("invalid", error.message, { reason: error.reason })),
+              )
+              proposal.state = "applied"
+              if (held) proposal.held = held
+              return {}
+            }).pipe(
+              // Anything short of a finished write (a refusal, a failure, an interruption) leaves the card to answer again.
+              Effect.onExit((exit) => Effect.sync(() => {
+                if (exit._tag === "Failure" && proposal.state === "applying") proposal.state = "pending"
+              })),
             )
-            proposal.state = "applied"
-            if (held) proposal.held = held
-            return {}
           }).pipe(Semaphore.withPermit(writing)),
       })
       .pipe(Effect.catchCause((cause) => Effect.logWarning("the molly extensions RPC is unavailable", { cause })))

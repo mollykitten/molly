@@ -252,6 +252,8 @@ export const SettingsServer = Schema.Struct({
   target: Schema.String,
   values: Schema.Array(Schema.Struct({ name: Schema.String, value: Schema.String })),
   fields: Schema.Array(SettingsField),
+  /** For a change of a server that is there: its command or address now, with what looks like a secret hidden. */
+  previousTarget: Schema.optionalKey(Schema.String),
 }).annotate({ identifier: "MollyExtensions.SettingsServer" })
 export type SettingsServer = typeof SettingsServer.Type
 
@@ -295,7 +297,7 @@ export const SettingsCard = Schema.Struct({
 export type SettingsCard = typeof SettingsCard.Type
 
 const Empty = Schema.Struct({})
-const invalid ={ invalid: Schema.toStandardSchemaV1(Schema.Struct({ reason: Schema.String })) }
+const invalid = { invalid: Schema.toStandardSchemaV1(Schema.Struct({ reason: Schema.String })) }
 
 export const Definition = Rpc.define({
   id: "molly.extensions",

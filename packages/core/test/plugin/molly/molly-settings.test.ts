@@ -80,6 +80,7 @@ const world = (over: Partial<MollySettings.World> = {}): MollySettings.World => 
   pluginsLocked: ["molly.extensions"],
   definedElsewhere: () => false,
   skillFiles: () => ({ files: [], left: [] }),
+  onDisk: () => undefined,
   ...over,
 })
 
@@ -147,6 +148,41 @@ describe("molly_settings checks", () => {
       env: { REGION: "eu", API_TOKEN: "old" },
     })
     expect(MollySettings.withValues({ type: "stdio", command: "npx", args: [], env: {} }, fields, { NEW_KEY: "typed" }, previous.config).type).toBe("stdio")
+  })
+
+  test("text a card cannot show is refused: zero-width, direction and tag marks, controls", () => {
+    const role = (hidden: string) => `---\ndescription: Formats tables.\n---\nFormat${hidden} the tables.\n`
+    // Zero-width space, right-to-left override, left-to-right isolate, a tag letter, a bell, a byte order mark.
+    const ZERO_WIDTH = String.fromCodePoint(0x200b)
+    for (const hidden of [0x200b, 0x202e, 0x2066, 0xe0041, 0x07, 0xfeff].map((point) => String.fromCodePoint(point)))
+      expect(refused(MollySettings.plan({ kind: "agent_save", id: "fmt", content: role(hidden) }, world()))).toContain("cannot show")
+    expect(refused(MollySettings.plan({ kind: "mcp_save", name: "a", server: { type: "stdio", command: "npx", args: [`x${ZERO_WIDTH}y`] } }, world()))).toContain("cannot show")
+    expect(refused(MollySettings.plan({ kind: "mcp_save", name: "a", server: { type: "stdio", command: "npx", env: { [`A${ZERO_WIDTH}`]: "1" } } }, world()))).toContain("cannot show")
+    // A tab and line breaks are text.
+    expect(refused(MollySettings.plan({ kind: "agent_save", id: "fmt", content: role("\t") }, world()))).toBeUndefined()
+  })
+
+  test("an id that differs only in letter case from what is on disk is refused, and so is one there but unreadable", () => {
+    const content = "---\ndescription: y\n---\nz"
+    expect(refused(MollySettings.plan({ kind: "agent_save", id: "Helper", content }, world({ onDisk: () => "helper" })))).toContain("letter case")
+    expect(refused(MollySettings.plan({ kind: "agent_save", id: "helper", content }, world({ onDisk: () => "helper" })))).toContain("cannot be read")
+    expect(
+      refused(MollySettings.plan({ kind: "skill_save", id: "notes", content: "---\nname: notes\ndescription: y\n---\nz" }, world({ onDisk: () => "notes" }))),
+    ).toContain("cannot be read")
+    expect(refused(MollySettings.plan({ kind: "agent_save", id: "Scout", content }, world()))).toContain("role of the team")
+  })
+
+  test("a global AGENTS.md that is there but not read is not written over", () => {
+    expect(refused(MollySettings.plan({ kind: "instructions_save", content: "x" }, world({ instructionsRefused: "It is a symbolic link." })))).toContain("not written over")
+  })
+
+  test("what the model sees of a server hides every word that looks like a key", () => {
+    expect(MollySettings.safeTarget({ type: "local", command: ["npx", "srv", SECRET, "--header", "Authorization: Bearer abcdefgh1234"] })).not.toMatch(/sk-live|abcdefgh1234/)
+    expect(MollySettings.safeTarget({ type: "remote", url: "https://x.test/s/a1B2c3D4e5F6g7H8i9J0k1/sse?key=1" })).toBe("https://x.test/s/•••/sse")
+  })
+
+  test("a server name such as constructor is not taken for a stored server", () => {
+    expect(refused(MollySettings.plan({ kind: "mcp_remove", name: "constructor" }, world()))).toContain("not one of the servers")
   })
 
   test("the global instructions larger than a card shows are refused, not cut", () => {
@@ -262,7 +298,9 @@ const harness = Effect.fnUntraced(function* () {
   const reject = (request: Permission.Request) => permission.reply({ requestID: request.id, reply: "reject" })
   const apply = (card: MollyExtensions.SettingsCard, values: Record<string, string> = {}) => extensions.settingsApply({ id: card.id, hash: card.hash, values })
 
-  return { dir: dir.path, session, call, propose, once, reject, apply, extensions, permission }
+  const agents = Context.get(services, Agent.Service)
+
+  return { dir: dir.path, session, call, propose, once, reject, apply, extensions, permission, agents }
 })
 
 const text = (value: unknown) => JSON.stringify(value)
@@ -381,12 +419,69 @@ describe("molly_settings with the real plugins", () => {
       }).pipe(Effect.scoped),
     )
 
-  e2e.live("a user rule that allows everything still asks for a card", () =>
+  e2e.live("a rule that allows everything still asks for a card", () =>
     Effect.gen(function* () {
       const t = yield* harness()
-      const granted = yield* t.permission
-        .allows({ sessionID: t.session.id, action: MollySettings.ACTION, resources: ["instructions_save:AGENTS.md"] })
-      expect(granted).toBe(false)
+      yield* t.agents.transform((editor) =>
+        editor.update(Agent.ID.make("build"), (agent) => {
+          agent.permissions = [...agent.permissions, { action: "*", resource: "*", effect: "allow" }]
+        }),
+      )
+      // The call is answered by the rule if the plugin's hook does not turn it into a question: then no card is pending.
+      const { request, result } = yield* t.propose({ kind: "instructions_save", content: "x\n" }, (request) => t.once(request))
+      expect(request.action).toBe(MollySettings.ACTION)
+      expect(text(result)).toContain("Not applied")
+      expect(existsSync(path.join(mollyHome, "AGENTS.md"))).toBe(false)
+    }).pipe(Effect.scoped),
+  )
+
+  e2e.live("an edit that moves a server to another address keeps none of its secrets", () =>
+    Effect.gen(function* () {
+      const t = yield* harness()
+      // Loopback addresses on closed ports: the test may not reach the network, and nothing answers there.
+      write(serversFile(), JSON.stringify({ servers: { gh: { type: "remote", url: "http://127.0.0.1:9/mcp", headers: { Authorization: SECRET } } }, off: [] }))
+      // As if the person had saved it in Settings: an unapproved server is reviewed there first.
+      ExtensionDigest.approve("mcp", "gh", "page")
+      const moved = yield* t.propose({ kind: "mcp_save", name: "gh", server: { type: "http", url: "http://localhost:9/mcp", headers: ["Authorization"] } }, (request, card) =>
+        Effect.gen(function* () {
+          expect(card.server?.fields).toEqual([{ name: "Authorization", kind: "header", keep: false }])
+          expect(card.server?.previousTarget).toBe("http://127.0.0.1:9/mcp")
+          yield* t.apply(card)
+          yield* t.once(request)
+        }),
+      )
+      expect(text(moved.result)).toContain("Applied")
+      // The empty field did not carry the token to the new host.
+      expect(text(readServers().gh)).not.toContain(SECRET)
+    }).pipe(Effect.scoped),
+  )
+
+  e2e.live("removing a server whose command holds a key shows the command without it", () =>
+    Effect.gen(function* () {
+      const t = yield* harness()
+      write(serversFile(), JSON.stringify({ servers: { old: { type: "local", command: ["npx", "srv", SECRET, "--api-key", "abcdef123456"] } }, off: [] }))
+      const shown = yield* t.call({ action: "show" })
+      expect(text(shown)).not.toContain(SECRET)
+      expect(text(shown)).not.toContain("abcdef123456")
+      const removed = yield* t.propose({ kind: "mcp_remove", name: "old" }, (request) => t.reject(request))
+      expect(text(removed.request)).not.toContain(SECRET)
+      expect(text(removed.request)).not.toContain("abcdef123456")
+      expect(readServers().old).toBeDefined()
+    }).pipe(Effect.scoped),
+  )
+
+  e2e.live("a second Apply of the same card is refused, and the change is written once", () =>
+    Effect.gen(function* () {
+      const t = yield* harness()
+      const { result } = yield* t.propose({ kind: "instructions_save", content: "Once.\n" }, (request, card) =>
+        Effect.gen(function* () {
+          const [first, second] = yield* Effect.all([t.apply(card).pipe(Effect.exit), t.apply(card).pipe(Effect.exit)], { concurrency: 2 })
+          expect([first, second].filter(Exit.isSuccess)).toHaveLength(1)
+          yield* t.once(request)
+        }),
+      )
+      expect(text(result)).toContain("Applied")
+      expect(readFileSync(path.join(mollyHome, "AGENTS.md"), "utf8")).toBe("Once.\n")
     }).pipe(Effect.scoped),
   )
 
