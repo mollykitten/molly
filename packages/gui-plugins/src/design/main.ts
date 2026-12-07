@@ -4,7 +4,7 @@ import type { Plugin } from "@opencode/plugin/gui/main"
 import { DesignExport, type ExportPage } from "./contract"
 import { build, target, type Renderer } from "./files"
 import { mergePdf, renderService } from "./render"
-import { free, placeFor, write } from "./save"
+import { free, freeFolderName, placeFor, write } from "./save"
 
 const FILTERS: Record<"png" | "pdf" | "html" | "zip", Electron.FileFilter> = {
   png: { name: "PNG", extensions: ["png"] },
@@ -62,8 +62,11 @@ const setup: Plugin.MainSetup = (ctx) => {
       const proposed = target(input.kind, input.title, input.boards)
       const window = electron.BrowserWindow.fromId(caller.window) ?? undefined
 
+      const dir = folder ?? electron.app.getPath("downloads")
+      const name = proposed.folder ? await freeFolderName(dir, proposed.name) : proposed.name
+
       const options: Electron.SaveDialogOptions = {
-        defaultPath: path.join(folder ?? electron.app.getPath("downloads"), proposed.name),
+        defaultPath: path.join(dir, name),
         filters: proposed.folder ? [] : [FILTERS[proposed.extension]],
         properties: ["createDirectory", "showOverwriteConfirmation"],
       }

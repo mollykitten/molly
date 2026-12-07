@@ -61,12 +61,26 @@ export async function free(place: Place) {
   return found === "none" || (place.replace && found === "other")
 }
 
-/** `Main.png`, then `Main 2.png`, `Main 3.png`, ... */
-export function numbered(name: string, n: number) {
+/** `Main.png`, then `Main 2.png`, `Main 3.png`, ...; a folder's name is counted whole (`v1.2 Menu 2`). */
+export function numbered(name: string, n: number, folder = false) {
   if (n < 2) return name
-  const ext = path.extname(name)
+  const ext = folder ? "" : path.extname(name)
 
   return `${name.slice(0, name.length - ext.length)} ${n}${ext}`
+}
+
+/**
+ * The name the Save dialog proposes for a folder export: the first one not in `dir`. Proposing a folder that exists
+ * opens the dialog inside it, and the export would land in a new "Untitled" folder there.
+ */
+export async function freeFolderName(dir: string, name: string) {
+  for (let n = 1; n < 1000; n++) {
+    const candidate = numbered(name, n, true)
+
+    if ((await kind(path.join(dir, candidate))) === "none") return candidate
+  }
+
+  return name
 }
 
 /** Creates `name` in `dir` under the first number nobody has taken. */

@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test"
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
-import { free, numbered, placeFor, write } from "./save"
+import { free, freeFolderName, numbered, placeFor, write } from "./save"
 
 const bytes = (text: string) => new TextEncoder().encode(text)
 
@@ -123,4 +123,15 @@ test("numbered keeps the extension and counts from 2", () => {
   expect(numbered("Main.png", 1)).toBe("Main.png")
   expect(numbered("Main.png", 2)).toBe("Main 2.png")
   expect(numbered("Option-B.png", 13)).toBe("Option-B 13.png")
+  expect(numbered("v1.2 Menu", 2, true)).toBe("v1.2 Menu 2")
+})
+
+test("a folder export proposes the first folder name not taken, so the dialog never opens inside an old export", async () => {
+  const dir = await scratch()
+
+  expect(await freeFolderName(dir, "Spring Menu")).toBe("Spring Menu")
+  await mkdir(path.join(dir, "Spring Menu"))
+  await writeFile(path.join(dir, "Spring Menu 2"), "a file")
+
+  expect(await freeFolderName(dir, "Spring Menu")).toBe("Spring Menu 3")
 })
