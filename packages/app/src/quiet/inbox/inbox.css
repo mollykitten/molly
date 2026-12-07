@@ -48,3 +48,13 @@
 .q-root .qi-body {
   display: block;
 }
+
+/* The heading takes the focus when the last row leaves; it is a landing place, not a control, so it draws no ring. */
+.qi-root .qk-page-title:focus {
+  outline: none;
+}
+
+/* A result with nothing to open is not a button, but it sits in the same list: it keeps the inset of the rows around it. */
+.qi-root .qi-row:not([data-interactive]) {
+  padding-inline: var(--qk-s-3);
+}

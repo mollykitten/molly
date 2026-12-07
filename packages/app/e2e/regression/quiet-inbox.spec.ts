@@ -9,7 +9,9 @@ import { mockWorkspace } from "../utils/workspace"
 // `changed` event, so a dismissed row stays until the next read; the test checks the call, not the list.
 
 const ROOT = "/Users/molly/dev"
+
 const directory = `${ROOT}/molly`
+
 const projectID = "proj_molly"
 
 const sessions = [

@@ -71,3 +71,13 @@ export const resultItems: InboxEntry[] = [
     dismiss: noop,
   },
 ]
+
+/** A result with nothing behind it to open: only Dismiss. */
+export const noticeItem: InboxEntry = {
+  key: "r3",
+  title: "Backup finished",
+  source: "Nightly backup · 03:00",
+  body: "",
+  unread: false,
+  dismiss: noop,
+}

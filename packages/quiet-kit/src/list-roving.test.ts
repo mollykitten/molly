@@ -35,10 +35,10 @@ const settled = () => new Promise((resolve) => setTimeout(resolve, 50))
 
 let dispose = () => {}
 
-function mount(root: HTMLElement) {
+function mount(root: HTMLElement, fallback?: () => HTMLElement | undefined) {
   createRoot((done) => {
     dispose = done
-    createListRoving(() => root)
+    createListRoving(() => root, { fallback })
   })
 }
 
@@ -109,5 +109,36 @@ describe("createListRoving", () => {
     second!.remove()
     await settled()
     expect(document.activeElement).toBe(first)
+  })
+
+  test("a row that leaves after the person clicked elsewhere leaves the focus alone", async () => {
+    const root = page([3])
+
+    mount(root)
+    const [first] = rows(root)
+    const button = root.querySelector("button")!
+
+    // Dismiss had the focus, then a click on empty space took it to the page.
+    button.focus()
+    button.blur()
+    await settled()
+    first!.remove()
+    await settled()
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  test("the last row that leaves with the focus hands it to the fallback", async () => {
+    const root = page([1])
+    const heading = document.createElement("h1")
+
+    root.prepend(heading)
+    mount(root, () => heading)
+    const [only] = rows(root)
+
+    only!.focus()
+    only!.remove()
+    await settled()
+    expect(document.activeElement).toBe(heading)
+    expect(heading.tabIndex).toBe(-1)
   })
 })

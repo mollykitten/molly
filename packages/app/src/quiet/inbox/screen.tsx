@@ -27,10 +27,11 @@ export function QuietInboxPage(props: { model: InboxScreenModel }) {
   const language = useLanguage()
   let root: HTMLDivElement | undefined
 
-  createListRoving(() => root)
+  // When the last row leaves with the focus, the page heading takes it rather than the body.
+  createListRoving(() => root, { fallback: () => root?.querySelector<HTMLElement>(".qk-page-title") ?? undefined })
 
   const count = (value: number) => (
-    <Text size="small" tone="muted" class="qi-count">
+    <Text size="small" tone="muted" class="qi-count" aria-label={language.plural("quiet.inboxScreen.count", value)}>
       {value}
     </Text>
   )
@@ -170,7 +171,8 @@ function ResultRow(props: { item: InboxEntry }) {
 
   return (
     <ListItem
-      roving
+      // A result with nothing to open is not a stop of the keyboard: its Dismiss button is.
+      roving={!!props.item.open}
       class="qi-row"
       quiet="inboxResult"
       data-read={props.item.unread ? undefined : ""}
@@ -210,7 +212,7 @@ function ResultRow(props: { item: InboxEntry }) {
           </Show>
         </Inline>
       }
-      onSelect={() => props.item.open?.()}
+      onSelect={props.item.open ? () => props.item.open?.() : undefined}
     />
   )
 }

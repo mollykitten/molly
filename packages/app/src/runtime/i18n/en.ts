@@ -1601,6 +1601,8 @@ export const dict = {
   "quiet.inboxScreen.state.input": "Question",
   "quiet.inboxScreen.state.working": "Running",
   "quiet.inboxScreen.runningFor": "for {{time}}",
+  "quiet.inboxScreen.count.one": "{{count}} session",
+  "quiet.inboxScreen.count.other": "{{count}} sessions",
   // The plan of a session, pinned under its last message.
   "quiet.plan.title": "Plan",
   "quiet.plan.count": "{{done}} of {{total}}",

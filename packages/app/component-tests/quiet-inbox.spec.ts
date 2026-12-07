@@ -86,3 +86,29 @@ test("Dismiss takes a result off without opening it, and the focus stays in the 
   await results.getByRole("button", { name: "Dismiss all" }).click()
   await expect(page.locator('[data-quiet="inboxResultsEmpty"]')).toBeVisible()
 })
+
+test("a row reads as its title line, and a section count says what it counts", async ({ mount, page }) => {
+  await mount("quiet-inbox--everything")
+
+  const waiting = page.locator('[data-quiet="inboxWaiting"]')
+  const first = waiting.locator(rows).first()
+  await expect(first).toHaveAccessibleName(/Move the billing worker to the new queue.*Needs approval/)
+  await expect(first).toHaveAccessibleDescription(/lumea/)
+  await expect(waiting.getByLabel("2 sessions")).toBeVisible()
+})
+
+test("a result with nothing to open is no stop, and the last row out hands the focus to the heading", async ({ mount, page }) => {
+  await mount("quiet-inbox--results")
+
+  const results = page.locator('[data-quiet="inboxResults"]')
+  await expect(results.locator('[data-quiet="inboxResult"]')).toHaveCount(2)
+  await expect(results.locator(rows)).toHaveCount(1)
+  await expect(results.locator('[data-quiet="inboxResult"]').nth(1)).not.toHaveAttribute("tabindex")
+
+  const only = results.locator(rows).first()
+  await only.focus()
+  await only.getByRole("button", { name: "Dismiss" }).focus()
+  await page.keyboard.press("Enter")
+  await expect(results.locator(rows)).toHaveCount(0)
+  await expect(page.getByRole("heading", { level: 1, name: "Inbox" })).toBeFocused()
+})

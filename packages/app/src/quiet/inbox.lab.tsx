@@ -2,12 +2,13 @@ import { createSignal } from "solid-js"
 import type { InboxEntry } from "./automations/model"
 import { Frame } from "./fixture/frame"
 import { automationsNav } from "./fixture/automations"
-import { resultItems, waitingRows, workingRows } from "./fixture/inbox"
+import { noticeItem, resultItems, waitingRows, workingRows } from "./fixture/inbox"
 import type { InboxScreenModel, InboxSessionRow } from "./inbox/model"
 import { QuietInboxPage } from "./inbox/screen"
 
-// The Inbox screen on sample content: nothing at all, only sessions that wait, and every section at once. In the last one the
-// rows are live: Open says which row it opened (`data-quiet="inboxOpened"`), and Dismiss takes a result off the list.
+// The Inbox screen on sample content: nothing at all, only sessions that wait, only results (one of them with nothing to open),
+// and every section at once. The rows are live: Open says which row it opened (`data-quiet="inboxOpened"`), and Dismiss takes
+// a result off the list.
 
 export default {
   title: "Quiet/Inbox",
@@ -27,7 +28,7 @@ function InboxStory(props: { waiting?: InboxSessionRow[]; working?: InboxSession
       unread: results().filter((item) => item.unread).length,
       items: results().map((item) => ({
         ...item,
-        open: () => setOpened(item.key),
+        open: item.open ? () => setOpened(item.key) : undefined,
         dismiss: () => setResults(results().filter((other) => other.key !== item.key)),
       })),
       onDismissAll: () => setResults([]),
@@ -58,3 +59,5 @@ export const Waiting = { render: () => <InboxStory waiting={waitingRows} /> }
 export const Everything = {
   render: () => <InboxStory waiting={waitingRows} working={workingRows} results={resultItems} />,
 }
+
+export const Results = { render: () => <InboxStory results={[resultItems[0]!, noticeItem]} /> }
