@@ -7,9 +7,9 @@ It is a plugin, `molly.links`, in `packages/core/src/plugin/molly/links*.ts`. It
 ## Using it
 
 ```
-/link ~/dev/sota-client --role client       link one repo
-/link ../kittencore --name core --role core --ref dev
-/link sota                                  link every repo of the group "sota"
+/link ~/dev/acme-web --role client          link one repo
+/link ../acme-api --name core --role core --ref dev
+/link acme                                  link every repo of the group "acme"
 /link status                                what is linked, and whether the file is approved
 /link trust <code>                          approve .molly/links.json as /link status showed it
 /unlink core                                remove by name, by path, by group, or "all"
@@ -26,8 +26,8 @@ Paths under your home are written as `~/...`, so the file can be shared between 
 ```json
 {
   "repos": [
-    { "path": "~/dev/sota-client", "name": "client", "role": "client", "ref": "main" },
-    { "path": "~/dev/kittencore", "role": "core" }
+    { "path": "~/dev/acme-web", "name": "client", "role": "client", "ref": "main" },
+    { "path": "~/dev/acme-api", "role": "core" }
   ]
 }
 ```
@@ -48,20 +48,20 @@ A file that cannot be read is an error, not an empty list. Nothing is linked fro
 ```json
 {
   "groups": {
-    "sota": [
-      { "path": "~/dev/sota-client", "role": "client" },
-      { "path": "~/dev/kittencore", "role": "core" },
-      { "path": "~/dev/lumea-app", "role": "crm" }
+    "acme": [
+      { "path": "~/dev/acme-web", "role": "client" },
+      { "path": "~/dev/acme-api", "role": "core" },
+      { "path": "~/dev/acme-crm", "role": "crm" }
     ]
   }
 }
 ```
 
-`/link sota` copies the group's repos into the project file, so what a project links is always visible in the project. Later edits to the group do not change projects that already linked it. A bare word is looked up as a group; a directory needs a path form (`./api`, `~/dev/api`).
+`/link acme` copies the group's repos into the project file, so what a project links is always visible in the project. Later edits to the group do not change projects that already linked it. A bare word is looked up as a group; a directory needs a path form (`./api`, `~/dev/api`).
 
 ## What agents see
 
-- **A reference per repo**, with a description such as `Linked repo client (client) at /Users/me/dev/sota-client, branch main. Read-only context.` The branch is read from `.git` (no git process); a detached HEAD shows as a short commit. It is refreshed when a prompt is sent, so a branch switch shows up on the next message. Because this is the standard reference list, it appears in the prompt as `<available_references>`.
+- **A reference per repo**, with a description such as `Linked repo client (client) at /Users/me/dev/acme-web, branch main. Read-only context.` The branch is read from `.git` (no git process); a detached HEAD shows as a short commit. It is refreshed when a prompt is sent, so a branch switch shows up on the next message. Because this is the standard reference list, it appears in the prompt as `<available_references>`.
 - **One rule for the brain (`molly`) and `scout`**, under 400 characters, added to the last system part while something is linked (`LinksConfig.GUIDANCE`; a test holds the length). Other agents see the reference list but not the rule. `base.md` is untouched.
 
 ## Permissions
@@ -132,7 +132,7 @@ No mockup has linked repos. They follow the UX map rules and the existing Quiet 
 
 ## Live check
 
-`script/molly-links-smoke.ts` drives the packaged app with a scripted model and throwaway repos (`serve`, then `script/molly-smoke-launch.sh <root>`, then `drive`; the root must not be under a temp directory). Result of the run for this branch (14 checks, all pass): `/link sota` writes and approves both repos; the prompt the model received lists both with role, path and branch and carries the rule; one `rg` over both repos and a `read` in one of them succeed with no permission card; a `write` into a linked repo raises a card with the "linked repo" text, and declining it writes nothing; a shell `echo x > <linked>/PWNED.txt` is blocked by the sandbox.
+`script/molly-links-smoke.ts` drives the packaged app with a scripted model and throwaway repos (`serve`, then `script/molly-smoke-launch.sh <root>`, then `drive`; the root must not be under a temp directory). Result of the run for this branch (14 checks, all pass): `/link acme` writes and approves both repos; the prompt the model received lists both with role, path and branch and carries the rule; one `rg` over both repos and a `read` in one of them succeed with no permission card; a `write` into a linked repo raises a card with the "linked repo" text, and declining it writes nothing; a shell `echo x > <linked>/PWNED.txt` is blocked by the sandbox.
 
 The run used a build made before the Code Mode mapping above; the brain's own rules allow its reads anyway, so the check did not depend on the hook for them. The mapping is covered by `links-hooks.test.ts`.
 

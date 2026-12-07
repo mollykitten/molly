@@ -131,15 +131,15 @@ Built with `OPENCODE_CHANNEL=latest OPENCODE_VERSION=0.2.0-routing`, launched th
 
 | Step | What the app showed |
 |---|---|
-| Turn 1 | the title came from `mock/cheap` ("Titled by mock/cheap (routing rule)" in Team), the turn from `mock/auto`; header "$0.50 of $1.20" ([picture](https://kitten.software/s/2OYHxl1mQHRan9NSWXuwVg)) |
-| Turn 2 | header "$1.00 of $1.20" in amber, 83% ([picture](https://kitten.software/s/Hg1yjANWENPGBcL-K4aDOQ)) |
+| Turn 1 | the title came from `mock/cheap` ("Titled by mock/cheap (routing rule)" in Team), the turn from `mock/auto`; header "$0.50 of $1.20" |
+| Turn 2 | header "$1.00 of $1.20" in amber, 83% |
 | Turn 3 | started below the cap, ended at $1.50 |
-| Turn 4 | the model was not called; the card "Spend cap reached, $1.50 of $1.20 this session" ([picture](https://kitten.software/s/QvNn8fwyCGMFWaM6hgTYHQ)) |
-| Raise the cap once | the turn ran, header "$2.00 of $2.40" ([picture](https://kitten.software/s/PSvjl7tvIqKEFZ_KEOmpLg)) |
-| Turn 6 | past the new limit, the card came back ([picture](https://kitten.software/s/YoQghXQrilFC-MrMCtgEwQ)); Stop ended the turn with the session error `spend.cap` and the mock never saw the prompt |
-| Team tab | Routing rules, the escalation rule, the three decisions, "This session $2.50 of $2.40 · stopped" ([picture](https://kitten.software/s/Wjm1QT9XGeZZeSZuLFeNDQ)) |
+| Turn 4 | the model was not called; the card "Spend cap reached, $1.50 of $1.20 this session" |
+| Raise the cap once | the turn ran, header "$2.00 of $2.40" |
+| Turn 6 | past the new limit, the card came back; Stop ended the turn with the session error `spend.cap` and the mock never saw the prompt |
+| Team tab | Routing rules, the escalation rule, the three decisions, "This session $2.50 of $2.40 · stopped" |
 
-The links are private and expire in 30 days. Not checked in the app: the escalation card (it needs the judge and a second scripted model; it is covered by `routing.test.ts` with the real judge and a mock reviewer), and an automation or learn review stopping at a cap (covered by tests).
+Each step was checked on screen; the screenshots were not kept. Not checked in the app: the escalation card (it needs the judge and a second scripted model; it is covered by `routing.test.ts` with the real judge and a mock reviewer), and an automation or learn review stopping at a cap (covered by tests).
 
 ## Known limits
 

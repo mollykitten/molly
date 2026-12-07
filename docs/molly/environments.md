@@ -15,12 +15,12 @@ it holds the defaults for a session started in a plain folder, with the choices 
   "builtIns": { "local": { "settings": { "worktree": false } } },
   "environments": [
     {
-      "id": "…", "name": "sota connect", "createdAt": 0, "lastUsedAt": 0,
+      "id": "…", "name": "acme", "createdAt": 0, "lastUsedAt": 0,
       "target": {
         "kind": "local",
-        "cwd": "~/dev/sota-client",
-        "additionalFolders": ["~/dev/kittencore", "~/dev/sing-box"],
-        "folderSettings": { "~/dev/kittencore": { "worktree": true, "branch": "main" } }
+        "cwd": "~/dev/acme-web",
+        "additionalFolders": ["~/dev/acme-api", "~/dev/acme-proxy"],
+        "folderSettings": { "~/dev/acme-api": { "worktree": true, "branch": "main" } }
       },
       "settings": { "model": { "providerID": "claude-agent", "id": "…" }, "variant": "high", "worktree": true, "branch": "dev" }
     }
