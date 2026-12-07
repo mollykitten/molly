@@ -1,6 +1,7 @@
 import type { Design } from "@molly/plugin-design/rpc"
 import { Schema } from "effect"
 import type { StageCommand, StageControl, StageState } from "./bridge"
+import type { SaveInput } from "./contract"
 import type { QuietDesignControl, QuietDesignExport, QuietDesignModel } from "./quiet"
 
 type Translate = (key: string, params?: Record<string, string | number>) => string
@@ -103,6 +104,16 @@ export function exportBoards(choice: ExportChoice, selected: string | undefined)
   if (choice.format === "html" || choice.format === "zip" || choice.scope === "all" || !selected) return undefined
 
   return [selected]
+}
+
+/** What the window asks main to save, from the popover's choice and the server's plan. */
+export function saveInput(choice: ExportChoice, plan: Pick<Design.ExportPlan, "title" | "boards" | "viewer">): SaveInput {
+  const request = { kind: choice.format, title: plan.title, boards: plan.boards, scale: Number(choice.scale), transparent: choice.transparent }
+
+  // The IPC decodes an absent viewer, never an undefined one.
+  if (plan.viewer === undefined) return request
+
+  return { ...request, viewer: plan.viewer }
 }
 
 /** The export popover's model: the choices that apply to the format, and what the format holds. */

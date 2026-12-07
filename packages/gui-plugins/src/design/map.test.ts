@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test"
 import { parseState, type StageCommand } from "./bridge"
-import { clock, controlOf, designModel, exportBoards, exportModel, stageBoard, type ExportChoice } from "./map"
+import { Schema } from "effect"
+import { SaveInput } from "./contract"
+import { clock, controlOf, designModel, exportBoards, exportModel, saveInput, stageBoard, type ExportChoice } from "./map"
 
 const t = (key: string, params?: Record<string, string | number>) => (params ? `${key}:${JSON.stringify(params)}` : key)
 
@@ -144,6 +146,17 @@ describe("export", () => {
     expect(exportBoards({ ...png, format: "zip" }, "Main.dc.html")).toBeUndefined()
     expect(exportBoards({ ...png, format: "html" }, "Main.dc.html")).toBeUndefined()
     expect(exportBoards(png, undefined)).toBeUndefined()
+  })
+
+  test("the save request decodes for main: a PNG has no viewer key, an HTML export carries it", () => {
+    const board = { key: "Main.dc.html", title: "Menu", width: 640, height: 400, flow: false, html: "<!doctype html>" }
+    const decode = Schema.decodeUnknownSync(SaveInput)
+    const request = saveInput(png, { title: "Spring", boards: [board] })
+    expect("viewer" in request).toBe(false)
+    expect(decode(request)).toEqual({ kind: "png", title: "Spring", boards: [board], scale: 2, transparent: false })
+    expect(decode(saveInput({ ...png, format: "html" }, { title: "Spring", boards: [board], viewer: "<html>" })).viewer).toBe("<html>")
+    // What the panel sent before: an explicit undefined viewer, which main refused.
+    expect(() => decode({ ...request, viewer: undefined })).toThrow()
   })
 
   test("the artboard on the stage is the first one while none is selected, as the header shows", () => {

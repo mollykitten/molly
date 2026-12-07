@@ -18,6 +18,20 @@ export const ExportKind = Schema.Literals(["png", "pdf", "html", "zip"])
 
 export type ExportKind = Schema.Schema.Type<typeof ExportKind>
 
+/** What the window hands main to save. An absent key stays absent: `viewer: undefined` does not decode. */
+export const SaveInput = Schema.Struct({
+  kind: ExportKind,
+  /** The canvas's title, the default file name. */
+  title: Schema.String,
+  boards: Schema.Array(ExportPage),
+  /** The standalone viewer, for `html` and `zip`. */
+  viewer: Schema.optionalKey(Schema.String),
+  scale: Schema.Finite,
+  transparent: Schema.Boolean,
+})
+
+export type SaveInput = Schema.Schema.Type<typeof SaveInput>
+
 /**
  * Renders Molly Design artboards in the main process (`render.ts`) and saves them. Rendering needs Electron, so it lives
  * in main; the window gets the documents from the server and hands them over.
@@ -43,16 +57,7 @@ export const DesignExport = Ipc.define({
      * artboards; one PDF with a page per artboard; the HTML viewer; or a ZIP of all three. Null when the user cancels.
      */
     save: {
-      input: Schema.Struct({
-        kind: ExportKind,
-        /** The canvas's title, the default file name. */
-        title: Schema.String,
-        boards: Schema.Array(ExportPage),
-        /** The standalone viewer, for `html` and `zip`. */
-        viewer: Schema.optionalKey(Schema.String),
-        scale: Schema.Finite,
-        transparent: Schema.Boolean,
-      }),
+      input: SaveInput,
       output: Schema.NullOr(
         Schema.Struct({
           /** What was written: a file, or the folder of several PNGs. */

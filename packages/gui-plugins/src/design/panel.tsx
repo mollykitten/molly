@@ -4,7 +4,7 @@ import { createKeyed, createLatest, usePlugin, type MountedSession } from "@open
 import { Button } from "@opencode/ui/button"
 import { command, parseState, type StageCommand, type StageState } from "./bridge"
 import { DesignExport } from "./contract"
-import { designModel, exportBoards, exportModel, stageBoard, type ExportChoice } from "./map"
+import { designModel, exportBoards, exportModel, saveInput, stageBoard, type ExportChoice } from "./map"
 import { QuietDesignPanel } from "./quiet"
 import type definition from "./index"
 
@@ -143,14 +143,7 @@ function QuietBody(props: { session: MountedSession; url: string; demo: boolean 
 
       if (plan.issues.length > 0) return void failed(plan.issues.slice(0, 3).join(" "))
 
-      const saved = await live.value.save({
-        kind: current.format,
-        title: plan.title,
-        boards: plan.boards,
-        viewer: plan.viewer,
-        scale: Number(current.scale),
-        transparent: current.transparent,
-      })
+      const saved = await live.value.save(saveInput(current, plan))
 
       if (!saved) return
       const desktop = ctx.desktop
