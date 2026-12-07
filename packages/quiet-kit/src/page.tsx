@@ -42,7 +42,8 @@ export function SettingsPage(props: SettingsPageProps) {
       data-quiet={own.quiet}
     >
       <Show when={own.title}>
-        <div class="qk-page-head">
+        {/* "intro": the key the fidelity scripts measure the page heading by, as the Settings pages had it before #51 */}
+        <div class="qk-page-head" data-quiet="intro">
           <div class="qk-page-intro">
             <PageTitle>{own.title}</PageTitle>
             <Show when={own.description}>

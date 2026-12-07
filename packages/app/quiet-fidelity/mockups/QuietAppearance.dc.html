@@ -38,6 +38,8 @@ a{color:#9FE3C1}a:hover{color:#CFF3E0}
 
 <div style="position: relative; display: flex; flex-wrap: wrap; flex: 1 1 auto; align-items: stretch">
 
+<!-- #89: the app's sidebar stays open beside Settings, 238 wide -->
+<div aria-hidden="true" style="flex: 0 0 238px"></div>
 <nav aria-label="Settings sections" style="flex: 1 1 220px; box-sizing: border-box; padding: 8px 14px 20px; display: flex; flex-direction: column; gap: 2px; font-size: 14px">
 <a href="#" style="display: flex; align-items: center; min-height: 38px; padding: 0 12px; border-radius: 8px; color: var(--text-2); text-decoration: none">Models</a>
 <a href="#" aria-current="page" style="display: flex; align-items: center; min-height: 38px; padding: 0 12px; border-radius: 8px; background: var(--sel); color: var(--text); text-decoration: none">Appearance</a>
@@ -47,86 +49,94 @@ a{color:#9FE3C1}a:hover{color:#CFF3E0}
 <a href="#" style="display: flex; align-items: center; min-height: 38px; padding: 0 12px; border-radius: 8px; color: var(--text-2); text-decoration: none">Keyboard shortcuts</a>
 </nav>
 
-<main style="flex: 999 1 760px; min-width: 0; box-sizing: border-box; padding: 20px 32px 40px; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 40px 48px">
+<!-- #51: one page frame for every Settings page (the kit's SettingsPage): the head spans the column, the controls and the preview sit under it; one 36 step between blocks, the section heads and steps of the kit. -->
+<main style="flex: 999 1 760px; min-width: 0; box-sizing: border-box; padding: 16px 32px 48px; display: flex; flex-direction: column; gap: 36px">
 
-<div style="flex: 1 1 340px; max-width: 420px; display: flex; flex-direction: column; gap: 30px">
-<div style="display: flex; flex-direction: column; gap: 6px">
-<h1 style="margin: 0; font-weight: 600; font-size: 28px; line-height: 1.15; letter-spacing: -0.025em">Appearance</h1>
+<div style="display: flex; flex-direction: column; gap: 6px; max-width: 640px">
+<h1 style="margin: 0; font-weight: 600; font-size: 30px; line-height: 1.15; letter-spacing: -0.025em">Appearance</h1>
 <p style="margin: 0; color: var(--muted)">Theme, live background and accent for all Molly windows. Changes apply immediately.</p>
 </div>
 
-<section aria-labelledby="ap-theme-h" style="display: flex; flex-direction: column; gap: 10px">
-<h2 id="ap-theme-h" style="margin: 0; font-weight: 600; font-size: 15px; letter-spacing: -0.01em">Theme</h2>
-<div role="group" aria-labelledby="ap-theme-h" style="align-self: flex-start; display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 11px; background: var(--seg)">
+<div style="display: flex; flex-wrap: wrap; align-items: flex-start; gap: 32px 48px">
+
+<div style="flex: 0 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 32px">
+<section aria-labelledby="ap-theme-h" style="display: flex; flex-direction: column; gap: 6px">
+<div style="padding-bottom: 4px"><h2 id="ap-theme-h" style="margin: 0; font-weight: 600; font-size: 15px; line-height: 1.55; letter-spacing: -0.01em">Theme</h2></div>
+<div role="group" aria-labelledby="ap-theme-h" style="align-self: flex-start; display: flex; padding: 3px; border-radius: 11px; background: var(--seg)">
 <sc-for list="{{themes}}" as="o" hint-placeholder-count="3">
-<button type="button" aria-pressed="{{o.pressed}}" onClick="{{o.pick}}" style="min-height: 38px; padding: 0 14px; border: 0; border-radius: 8px; background: {{o.bg}}; color: {{o.fg}}; font-family: inherit; font-size: 13.5px; cursor: pointer">{{o.label}}</button>
+<button type="button" aria-pressed="{{o.pressed}}" onClick="{{o.pick}}" style="min-height: 30px; padding: 0 12px; border: 0; border-radius: 8px; background: {{o.bg}}; color: {{o.fg}}; font-family: inherit; font-size: 13px; cursor: pointer">{{o.label}}</button>
 </sc-for>
 </div>
-<p style="margin: 0; font-size: 13px; color: var(--muted)">{{themeHint}}</p>
+<p style="margin: 0; font-size: 13px; line-height: 1.5; color: var(--muted)">{{themeHint}}</p>
 </section>
 
-<section aria-labelledby="ap-bg-h" style="display: flex; flex-direction: column; gap: 10px">
-<h2 id="ap-bg-h" style="margin: 0; font-weight: 600; font-size: 15px; letter-spacing: -0.01em">Background</h2>
-<div role="group" aria-labelledby="ap-bg-h" style="align-self: flex-start; display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 11px; background: var(--seg)">
+<section aria-labelledby="ap-bg-h" style="display: flex; flex-direction: column; gap: 6px">
+<div style="padding-bottom: 4px"><h2 id="ap-bg-h" style="margin: 0; font-weight: 600; font-size: 15px; line-height: 1.55; letter-spacing: -0.01em">Background</h2></div>
+<div role="group" aria-labelledby="ap-bg-h" style="align-self: flex-start; display: flex; padding: 3px; border-radius: 11px; background: var(--seg)">
 <sc-for list="{{creatures}}" as="o" hint-placeholder-count="3">
-<button type="button" aria-pressed="{{o.pressed}}" onClick="{{o.pick}}" style="min-height: 38px; padding: 0 14px; border: 0; border-radius: 8px; background: {{o.bg}}; color: {{o.fg}}; font-family: inherit; font-size: 13.5px; cursor: pointer">{{o.label}}</button>
+<button type="button" aria-pressed="{{o.pressed}}" onClick="{{o.pick}}" style="min-height: 30px; padding: 0 12px; border: 0; border-radius: 8px; background: {{o.bg}}; color: {{o.fg}}; font-family: inherit; font-size: 13px; cursor: pointer">{{o.label}}</button>
 </sc-for>
 </div>
-<p style="margin: 0; font-size: 13px; color: var(--muted)">{{creatureHint}}</p>
+<p style="margin: 0; font-size: 13px; line-height: 1.5; color: var(--muted)">{{creatureHint}}</p>
 </section>
 
 <section aria-labelledby="ap-acc-h" style="display: flex; flex-direction: column; gap: 6px">
-<h2 id="ap-acc-h" style="margin: 0; font-weight: 600; font-size: 15px; letter-spacing: -0.01em">Accent color</h2>
-<div role="group" aria-labelledby="ap-acc-h" style="display: flex; flex-wrap: wrap; align-items: center; gap: 0 2px; margin-left: -8px">
+<div style="padding-bottom: 4px"><h2 id="ap-acc-h" style="margin: 0; font-weight: 600; font-size: 15px; line-height: 1.55; letter-spacing: -0.01em">Accent color</h2></div>
+<div role="group" aria-labelledby="ap-acc-h" style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px">
 <sc-for list="{{swatches}}" as="s" hint-placeholder-count="4">
-<button type="button" aria-label="{{s.name}}" aria-pressed="{{s.pressed}}" onClick="{{s.pick}}" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer"><span aria-hidden="true" style="width: 26px; height: 26px; border-radius: 50%; background: {{s.color}}; box-shadow: {{s.ring}}"></span></button>
+<button type="button" aria-label="{{s.name}}" aria-pressed="{{s.pressed}}" onClick="{{s.pick}}" style="width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer"><span aria-hidden="true" style="width: 16px; height: 16px; border-radius: 50%; background: {{s.color}}; box-shadow: {{s.ring}}"></span></button>
 </sc-for>
-<label for="ap-custom" style="display: flex; align-items: center; gap: 10px; min-height: 44px; margin-left: 10px; color: var(--text-2); font-size: 13.5px; cursor: pointer"><input id="ap-custom" type="color" value="{{accentRaw}}" onInput="{{onCustom}}" onChange="{{onCustom}}" style="width: 28px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: transparent; box-shadow: {{customRing}}; cursor: pointer">Custom <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--muted)">{{accentRaw}}</span></label>
+<label for="ap-custom" style="display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 13px; cursor: pointer"><input id="ap-custom" type="color" value="{{accentRaw}}" onInput="{{onCustom}}" onChange="{{onCustom}}" style="width: 28px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: transparent; box-shadow: {{customRing}}; cursor: pointer">Custom <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--muted)">{{accentRaw}}</span></label>
 </div>
-<p style="margin: 0; font-size: 13px; color: var(--muted)">{{accentHint}}</p>
+<p style="margin: 0; font-size: 13px; line-height: 1.5; color: var(--muted)">{{accentHint}}</p>
 </section>
 
-<section aria-labelledby="ap-lvl-h" style="display: flex; flex-direction: column; gap: 14px">
-<h2 id="ap-lvl-h" style="margin: 0; font-weight: 600; font-size: 15px; letter-spacing: -0.01em">Brightness and density</h2>
-<div style="display: flex; flex-direction: column; gap: 2px">
+<section aria-labelledby="ap-lvl-h" style="display: flex; flex-direction: column; gap: 6px">
+<div style="padding-bottom: 4px"><h2 id="ap-lvl-h" style="margin: 0; font-weight: 600; font-size: 15px; line-height: 1.55; letter-spacing: -0.01em">Brightness and density</h2></div>
+<div style="display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; flex-direction: column; gap: 4px">
 <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px"><label for="ap-r-field" style="color: var(--text-2)">Field brightness</label><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--muted)">{{fieldTxt}}</span></div>
-<input id="ap-r-field" type="range" min="0" max="0.6" step="0.01" value="{{fieldVal}}" onInput="{{onField}}" onChange="{{onField}}" style="width: 100%; min-height: 30px; margin: 0; accent-color: {{accent}}; cursor: pointer">
+<input id="ap-r-field" type="range" min="0" max="0.6" step="0.01" value="{{fieldVal}}" onInput="{{onField}}" onChange="{{onField}}" style="width: 100%; height: 28px; margin: 0; accent-color: {{accent}}; cursor: pointer">
 </div>
-<div style="display: flex; flex-direction: column; gap: 2px">
+<div style="display: flex; flex-direction: column; gap: 4px">
 <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px"><label for="ap-r-density" style="color: var(--text-2)">Character density</label><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--muted)">{{densityTxt}}</span></div>
-<input id="ap-r-density" type="range" min="0" max="1" step="0.05" value="{{densityVal}}" onInput="{{onDensity}}" onChange="{{onDensity}}" style="width: 100%; min-height: 30px; margin: 0; accent-color: {{accent}}; cursor: pointer">
+<input id="ap-r-density" type="range" min="0" max="1" step="0.05" value="{{densityVal}}" onInput="{{onDensity}}" onChange="{{onDensity}}" style="width: 100%; height: 28px; margin: 0; accent-color: {{accent}}; cursor: pointer">
 </div>
-<div style="display: flex; flex-direction: column; gap: 2px">
+<div style="display: flex; flex-direction: column; gap: 4px">
 <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px"><label for="ap-r-cop" style="color: {{copLabel}}">Creature brightness</label><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--muted)">{{copTxt}}</span></div>
-<input id="ap-r-cop" type="range" min="0" max="1" step="0.02" value="{{copVal}}" disabled="{{copOff}}" onInput="{{onCop}}" onChange="{{onCop}}" style="width: 100%; min-height: 30px; margin: 0; accent-color: {{accent}}; cursor: pointer">
+<input id="ap-r-cop" type="range" min="0" max="1" step="0.02" value="{{copVal}}" disabled="{{copOff}}" onInput="{{onCop}}" onChange="{{onCop}}" style="width: 100%; height: 28px; margin: 0; accent-color: {{accent}}; cursor: pointer">
+</div>
+</div>
+<!-- #51: the reset line closes the levels section, as the kit's inline with its top step -->
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding-top: 12px">
+<button type="button" onClick="{{reset}}" style="height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--text); font-family: inherit; font-size: 13px; cursor: pointer">Reset to defaults</button>
+<span style="font-size: 13px; line-height: 1.5; color: var(--muted)">Dark theme, cats, mint</span>
 </div>
 </section>
-
-<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding-top: 18px; border-top: 1px solid var(--line)">
-<button type="button" onClick="{{reset}}" style="min-height: 38px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--text); font-family: inherit; font-size: 13.5px; cursor: pointer">Reset to defaults</button>
-<span style="font-size: 13px; color: var(--muted)">Dark theme, cats, mint</span>
-</div>
 </div>
 
-<section aria-labelledby="ap-prev-h" style="flex: 999 1 480px; min-width: 0; display: flex; flex-direction: column; gap: 12px">
+<section aria-labelledby="ap-prev-h" style="flex: 1 1 400px; min-width: 0; display: flex; flex-direction: column; gap: 12px">
 <h2 id="ap-prev-h" class="sr">Preview</h2>
-<div style="position: relative; height: 620px; border-radius: 16px; border: 1px solid var(--line); background: var(--bg); overflow: hidden">
+<!-- #51: the preview is the kit's stage, 380 tall (--qk-stage), with the composer drawn from the kit's controls -->
+<div style="position: relative; height: 380px; box-sizing: border-box; border-radius: 16px; border: 1px solid var(--line); background: var(--bg); overflow: hidden">
 <canvas id="ap-field" aria-hidden="true" style="position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none"></canvas>
-<div aria-hidden="true" style="position: relative; height: 100%; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 32px 32px 150px">
+<div aria-hidden="true" style="position: relative; height: 100%; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; padding: 32px 32px 152px">
 <div style="font-weight: 600; font-size: 30px; line-height: 1.1; letter-spacing: -0.035em; text-align: center">What are we doing today?</div>
-<div style="width: 100%; max-width: 460px; box-sizing: border-box; padding: 14px 14px 10px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--lift); display: flex; flex-direction: column; gap: 16px">
-<div style="padding: 2px 4px; font-size: 15px; color: var(--ph)">Describe a task, or drop a file or screenshot…</div>
-<div style="display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-2)">
-<span style="display: flex; align-items: center; min-height: 30px; padding: 0 10px; border: 1px solid var(--line); border-radius: 9px">sota-client ▾</span>
-<span style="display: flex; align-items: center; min-height: 30px; padding: 0 10px; border: 1px solid var(--line); border-radius: 9px">build ▾</span>
+<div style="width: 100%; max-width: 460px; box-sizing: border-box; padding: 12px 12px 8px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--lift); display: flex; flex-direction: column; gap: 16px">
+<div style="padding: 4px; font-size: 15px; line-height: 1.55; color: var(--ph)">Describe a task, or drop a file or screenshot…</div>
+<div style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-2)">
+<span style="display: flex; align-items: center; height: 28px; padding: 0 12px; border: 1px solid var(--line); border-radius: 9px">sota-client ▾</span>
+<span style="display: flex; align-items: center; height: 28px; padding: 0 12px; border: 1px solid var(--line); border-radius: 9px">build ▾</span>
 <span style="flex: 1"></span>
-<span style="width: 34px; height: 34px; display: flex; align-items: center; justify-content: center; border-radius: 11px; background: {{accent}}; color: var(--on-acc)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"></path><path d="M5 12l7-7 7 7"></path></svg></span>
+<span style="width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; border-radius: 11px; background: {{accent}}; color: var(--on-acc)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"></path><path d="M5 12l7-7 7 7"></path></svg></span>
 </div>
 </div>
 </div>
 </div>
-<p style="margin: 0; font-size: 13px; color: var(--muted)">{{previewNote}}</p>
+<p style="margin: 0; font-size: 13px; line-height: 1.5; color: var(--muted)">{{previewNote}}</p>
 </section>
+
+</div>
 
 </main>
 </div>
@@ -246,7 +256,7 @@ class Component extends DCLogic {
       customRing: isPreset ? 'none' : ring,
       onCustom: (e) => { const v = e && e.target ? e.target.value : e; if (/^#[0-9a-f]{6}$/i.test(String(v))) set('accent')(String(v).toUpperCase()); },
       accentHint: theme === 'light' ? 'On the light theme the accent is darkened to ' + accent + ', so the text stays readable.' : 'Color of the send button, links and the first tints of the creatures.',
-      fieldVal: c.field, fieldTxt: pct(c.field, 0.6), onField: (e) => set('field')(num(e)),
+      fieldVal: c.field, fieldTxt: c.field.toFixed(2), onField: (e) => set('field')(num(e)),
       densityVal: c.density, densityTxt: pct(c.density, 1), onDensity: (e) => set('density')(num(e)),
       copVal: c.creatureOpacity, copTxt: c.creature === 'none' ? 'no creatures' : pct(c.creatureOpacity, 1), onCop: (e) => set('creatureOpacity')(num(e)),
       copOff: c.creature === 'none', copLabel: c.creature === 'none' ? 'var(--muted)' : 'var(--text-2)',
