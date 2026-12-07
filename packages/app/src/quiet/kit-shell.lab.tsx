@@ -639,7 +639,7 @@ function Everything() {
       <Block title="Link tabs" note="a nav of links, the current one underlined.">
         <LinkTabs />
       </Block>
-      <Block title="Filter tabs" note="the filters beside a section's title: plain words, the current one in the text color.">
+      <Block title="Filter tabs" note="the filters beside a section's title: plain words, toggle buttons; the current one pressed, in the text color and underlined.">
         <FilterTabs />
       </Block>
       <Block title="Full-screen notice" note="a problem, the front door, no mascot.">

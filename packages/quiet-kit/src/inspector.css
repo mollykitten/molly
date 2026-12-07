@@ -4,7 +4,7 @@
 /* ---- the panel: a column of sections, the width of a panel, as tall as the column that holds it ---- */
 
 .q-root .qk-panel.qk-inspector {
-  --qk-leading-snug: var(--qk-leading-relaxed);
+  line-height: var(--qk-leading-relaxed);
   display: flex;
   flex: 0 0 var(--qk-panel-sm);
   flex-direction: column;
@@ -139,7 +139,7 @@
 .q-root .qk-row-button:not(:disabled):is(:hover, :focus-visible) .qk-row-button-title {
   text-decoration: underline;
   text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
-  text-underline-offset: 3px;
+  text-underline-offset: var(--qk-underline-offset);
 }
 
 .q-root .qk-row-button:focus-visible {

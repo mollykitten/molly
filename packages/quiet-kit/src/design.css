@@ -18,7 +18,6 @@
   font-family: var(--qk-font-ui);
   font-size: var(--qk-text-heading);
   line-height: var(--qk-leading-relaxed);
-  --qk-leading-snug: var(--qk-leading-relaxed);
 }
 
 .q-root .qk-workbench[data-card] {
@@ -149,8 +148,8 @@
 }
 
 .q-root .qk-comment-text {
-  /* a comment's text keeps lines of 1.5 inside the workbench's 1.6 */
-  line-height: 1.5;
+  /* a comment's text keeps the kit's snug lines inside the workbench's relaxed ones */
+  line-height: var(--qk-leading-snug);
   overflow-wrap: anywhere;
 }
 

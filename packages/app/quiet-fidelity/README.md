@@ -25,10 +25,14 @@ of by eye.
   listed key that matches its artboard fails, and what the page is made of (`structure.mjs`:
   headings, tables cell by cell, groups, actions, switches, fields, the text word by word, per root named in `structure`) must
   equal the artboard's after the `kitText` changes. Both lists go when the artboards are redrawn.
+  Cleanup after that redraw: the kit took some of the artboards' own measures as tokens off its spacing scale, so that 07, 10 and
+  11 hold without editing them. They live in `quiet-kit/src/tokens.css` (and `design.css` for the workbench's widths) and are
+  candidates to fold back into the scale (`--qk-s-*`) once the redrawn artboards use it: `--qk-aside-*`, `--qk-workbench-*`,
+  `--qk-comment-gap`, `--qk-record-*` and `--qk-foot-*`.
 - `overlay-keys.mjs`, `select-keys.mjs`: the keyboard of Select, Menu, popovers, Confirm and the BasePicker, driven in the Lab.
 - `behavior.mjs`: behavior of the components in a real browser (summaries toggle, approval answers, inspector, the
   Safety page's controls on a stateful fake, the Memory screen on a learner that lives in the page:
-  `quiet-memory--live`).
+  `quiet-memory--live`; the kit's filters, `FootLine`, and the sidebar's sections kept apart from the page's `Section`).
 - `layout-grid.mjs`: the grid of the transcript, the sidebar and the popovers on the Lab stories, both themes (one left edge, one
   flow gap between a reply's blocks, one row height, one inner edge in a popover). Settings has its own, `real-settings-grid.mjs`.
 - `real.mjs`: the real route tree in the running desktop app (Electron over CDP): the Quiet shell replaces upstream's

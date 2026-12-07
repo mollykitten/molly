@@ -6,7 +6,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  --qk-leading-snug: var(--qk-leading-relaxed);
+  line-height: var(--qk-leading-relaxed);
   gap: var(--qk-s-1) var(--qk-record-gap-x);
   padding: var(--qk-record-pad-y) 0;
 }
@@ -28,7 +28,6 @@
 
 .q-root .qk-record-description {
   font-size: var(--qk-text-body);
-  line-height: var(--qk-leading-snug);
   color: var(--text-3);
 }
 
@@ -110,7 +109,7 @@
 /* ---- card grid ---- */
 
 .q-root .qk-cardgrid {
-  --qk-leading-snug: var(--qk-leading-relaxed);
+  line-height: var(--qk-leading-relaxed);
   --qk-card-min: 320px;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(var(--qk-card-min), 1fr));
@@ -137,7 +136,7 @@
 }
 
 .q-root .qk-aside > .qk-panel {
-  --qk-leading-snug: var(--qk-leading-relaxed);
+  line-height: var(--qk-leading-relaxed);
   flex: 1 1 0;
   padding: var(--qk-aside-pad-y) var(--qk-aside-pad-x);
   min-height: 0;

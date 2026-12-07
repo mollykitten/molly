@@ -34,6 +34,8 @@
   --qk-leading-body: 1.55;
   /* the lines of the artboards drawn on a 15px root (the inspector, the side panels, a record row, the design workbench) */
   --qk-leading-relaxed: 1.6;
+  /* how far an underline that marks the current item sits below the text (a filter, a link in prose) */
+  --qk-underline-offset: 3px;
   --qk-font-ui: "Inter", system-ui, sans-serif;
   --qk-font-mono: "JetBrains Mono", ui-monospace, monospace;
 

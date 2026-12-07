@@ -379,6 +379,73 @@ for (const theme of ["dark", "light"]) {
   await context.close()
 }
 
+// Filters beside a section's title narrow a list in place: toggle buttons, one pressed, told apart by more than color.
+{
+  const page = await open("quiet-kit-shell--components")
+  const filters = page.locator('nav.qk-linktabs[data-variant="filters"]').first()
+  const items = filters.locator("button")
+  const pressed = async () => (await items.evaluateAll((nodes) => nodes.filter((n) => n.getAttribute("aria-pressed") === "true").map((n) => n.textContent)))
+  const cue = async (name) => items.filter({ hasText: name }).evaluate((node) => getComputedStyle(node).textDecorationLine)
+
+  expect((await filters.locator("a").count()) === 0 && (await items.count()) === 4, "filters: four toggle buttons, no links (they never change the address)")
+  expect((await pressed()).join("|") === "All", `filters: All starts pressed (${(await pressed()).join("|")})`)
+  await items.filter({ hasText: "Pinned" }).click()
+  expect((await pressed()).join("|") === "Pinned", `filters: a click makes Pinned the current filter (${(await pressed()).join("|")})`)
+  expect((await cue("Pinned")) === "underline" && (await cue("All")) === "none", "filters: the current one is underlined, the others are not (not by color alone)")
+}
+
+// The foot line: small muted text set a little apart from what it closes; `between` puts the link at the far end.
+{
+  const page = await open("quiet-kit-records--records")
+  const [plain, between] = [page.locator(".qk-footline").nth(0), page.locator(".qk-footline").nth(1)]
+  const style = await plain.evaluate((node) => {
+    const s = getComputedStyle(node)
+    const probe = document.createElement("i")
+    probe.style.cssText = "position:absolute;margin-left:var(--qk-foot-pad);font-size:var(--qk-text-small)"
+    node.append(probe)
+    const want = getComputedStyle(probe)
+    const out = { pad: s.paddingTop, wantPad: want.marginLeft, size: s.fontSize, wantSize: want.fontSize }
+    probe.remove()
+
+    return out
+  })
+  expect(style.pad === style.wantPad && style.size === style.wantSize, `footline: --qk-foot-pad above and small text (${JSON.stringify(style)})`)
+
+  const bottoms = await plain.locator(":scope > *").evaluateAll((nodes) => nodes.map((n) => Math.round(n.getBoundingClientRect().bottom)))
+  expect(new Set(bottoms).size === 1 && bottoms.length === 3, `footline: its three parts share one line (${bottoms.join(",")})`)
+
+  const ends = await between.evaluate((node) => ({
+    line: node.getBoundingClientRect(),
+    first: node.firstElementChild.getBoundingClientRect(),
+    last: node.lastElementChild.getBoundingClientRect(),
+  }))
+  expect(Math.abs(ends.first.left - ends.line.left) < 1 && Math.abs(ends.last.right - ends.line.right) < 1, "footline between: the summary starts the line and the link ends it")
+}
+
+// The sidebar's sections are `qk-nav-section*`: none of the page Section's styles reach them, and the page Section keeps its own.
+{
+  const page = await open("quiet-kit-sidebar--components")
+  expect((await page.locator(".qk-nav-section").count()) >= 2 && (await page.locator(".qk-section, .qk-section-head, .qk-section-title").count()) === 0, "nav section: the sidebar's sections carry no page-section class")
+
+  const centers = await page.locator('.qk-nav-section[data-quiet="menu"]').evaluate((node) => {
+    const mid = (el) => {
+      const r = el.getBoundingClientRect()
+
+      return r.top + r.height / 2
+    }
+
+    return { toggle: mid(node.querySelector(".qk-nav-section-toggle")), dots: mid(node.querySelector(".qk-nav-section-actions")) }
+  })
+  expect(Math.abs(centers.toggle - centers.dots) < 0.5, `nav section: the dots center on the toggle (${centers.toggle} vs ${centers.dots})`)
+
+  const records = await open("quiet-kit-records--records")
+  const section = await records.locator(".qk-section").first().evaluate((node) => ({
+    gap: getComputedStyle(node).rowGap,
+    ellipsis: getComputedStyle(node.querySelector(".qk-section-title") ?? node).textOverflow,
+  }))
+  expect(section.gap === "6px" && section.ellipsis !== "ellipsis", `page section: keeps its 6 gap and an uncut title (${JSON.stringify(section)})`)
+}
+
 await browser.close()
 process.exitCode = failures.length ? 1 : 0
 console.log(failures.length ? `${failures.length} checks failed` : "all behavior checks passed")

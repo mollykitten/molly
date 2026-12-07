@@ -202,6 +202,11 @@
   transition: opacity 100ms var(--qk-ease);
 }
 
+/* a section's head keeps its 4 below the toggle: the dots center on the toggle, not on the toggle and that 4 */
+.q-root .qk-nav-section-actions {
+  inset-block-end: var(--qk-s-1);
+}
+
 .q-root .qk-session[data-menu]:is(:hover, :focus-within, [data-open]) .qk-session-actions,
 .q-root .qk-nav-section:is(:hover, :focus-within, [data-open]) .qk-nav-section-actions {
   opacity: 1;

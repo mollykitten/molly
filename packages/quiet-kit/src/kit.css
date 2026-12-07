@@ -100,6 +100,13 @@
   color: var(--text-2);
 }
 
+/* The panels drawn on a 15px root set their own relaxed lines on the container (the inspector, a side panel, a record row, the card
+   grid, the design workbench): a Text or a timeline row inside them takes the container's lines instead of the snug default. A
+   comment's text keeps the snug lines on purpose (design.css). */
+.q-root :where(.qk-inspector, .qk-record, .qk-cardgrid, .qk-aside > .qk-panel, .qk-workbench) :is(.qk-text:not(.qk-comment-text), .qk-event) {
+  line-height: inherit;
+}
+
 .q-root .qk-text[data-size="caption"] {
   font-size: var(--qk-text-caption);
 }
