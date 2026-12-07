@@ -9,6 +9,11 @@ export function isolatedEnv(root: string, overrides: Record<string, string | und
   return {
     ...process.env,
     BUN_RUNTIME_TRANSPILER_CACHE_PATH: transpilerCache,
+    // Same as packages/core/script/test.ts: molly turns flags on and reviews finished subagent work by default, which
+    // adds model calls upstream's scripted tests do not expect (the ACP background-turn test waits for ever).
+    MOLLY_FLAG_DEFAULTS: "0",
+    MOLLY_JUDGE: "off",
+    MOLLY_PR_REVIEW: "off",
     HOME: root,
     OPENCODE_CLI_CONFIG_CONTENT: undefined,
     OPENCODE_CONFIG_CONTENT: "{}",
