@@ -22,7 +22,7 @@
     "serve": "vite preview",
     "test": "bun run test:unit && bun run test:browser",
     "test:unit": "bun test --conditions=browser --only-failures --isolate --preload ../ui/test/solid-jsx.ts --preload ./happydom.ts ./src",
-    "test:quiet": "node quiet-fidelity/compare.mjs && node quiet-fidelity/behavior.mjs && node quiet-fidelity/notices.mjs && node quiet-fidelity/overlay-keys.mjs && node quiet-fidelity/select-keys.mjs",
+    "test:quiet": "node quiet-fidelity/compare.mjs && node quiet-fidelity/behavior.mjs && node quiet-fidelity/notices.mjs && node quiet-fidelity/overlay-keys.mjs && node quiet-fidelity/select-keys.mjs && node quiet-fidelity/toast-behavior.mjs",
     "test:browser": "bun test --conditions=browser --isolate --preload ../ui/test/solid-jsx.ts --preload ./happydom.ts ./test-browser",
     "test:unit:watch": "bun test --conditions=browser --watch --isolate --preload ../ui/test/solid-jsx.ts --preload ./happydom.ts ./src",
     "test:e2e": "playwright test",

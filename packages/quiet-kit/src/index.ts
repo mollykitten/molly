@@ -21,6 +21,10 @@ export type { RowProps, SectionProps, SettingsPageProps } from "./page"
 
 export { Badge, Card, Chip, EmptyState, Footnote, List, ListItem, Notice, Table, Td, Th } from "./surfaces"
 
+export { ToastHost } from "./toast"
+
+export type { ToastHostProps } from "./toast"
+
 export { ChipTrigger, Confirm, Dialog, Menu, Panel, Popover, QuietScope, Select, showConfirm } from "./overlay"
 
 export type { AnchorRect, ConfirmProps, DialogHost, PopoverProps, SelectItem } from "./overlay"

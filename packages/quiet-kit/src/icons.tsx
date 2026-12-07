@@ -166,6 +166,8 @@ export const CircleCrossIcon = (props: Props) =>
     </>,
   )
 
+export const CloseIcon = (props: Props) => svg(props, 1.8, <path d="M6 6l12 12M18 6L6 18" />)
+
 export const CirclePauseIcon = (props: Props) =>
   svg(
     props,

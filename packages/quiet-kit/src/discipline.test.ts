@@ -35,6 +35,11 @@ const OUTSIDE = [
   "packages/desktop/src/renderer/startup/splash.tsx",
   "packages/app/src/servers/connect/screen.tsx",
   "packages/app/src/new-session/quiet",
+  // the toasts: the kit's own stack and the app's adapter to it, and the migration status, a custom toast that draws itself
+  "packages/quiet-kit/src/toast.css",
+  "packages/quiet-kit/src/toast.tsx",
+  "packages/app/src/shell/notifications/toast.tsx",
+  "packages/desktop/src/renderer/migration-status.tsx",
 ]
 
 /** The same, not on the kit yet (repo-relative). */
