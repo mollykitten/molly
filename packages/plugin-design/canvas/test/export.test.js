@@ -102,4 +102,8 @@ test('export names keep words and drop path characters', () => {
   assert.equal(exportName('  ..hidden '), 'hidden');
   assert.equal(exportName(''), 'Design');
   assert.equal(exportName('Меню весны'), 'Меню весны');
+  assert.equal(exportName('CON.dc.html'), 'CON_');
+  assert.equal(exportName('com1.draft'), 'com1.draft_');
+  assert.equal(exportName('Console'), 'Console');
+  assert.equal(exportName('Menu. '), 'Menu');
 });

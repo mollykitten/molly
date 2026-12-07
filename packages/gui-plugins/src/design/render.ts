@@ -97,7 +97,7 @@ function renderSession() {
 const clamp = (value: number) => Math.max(1, Math.min(MAX_SIDE, Math.round(value)))
 
 /** Opens a page in a hidden window and waits until the artboard mounted, its fonts loaded and its motion stopped. */
-async function open(page: RenderPage, options: RenderOptions & { scale: number; media: "screen" | "print" }) {
+async function open(page: RenderPage, options: RenderOptions & { scale: number; media: "screen" | "print"; own: Own }) {
   const width = clamp(page.width)
   const height = clamp(page.height)
   const id = crypto.randomUUID()
@@ -132,6 +132,12 @@ async function open(page: RenderPage, options: RenderOptions & { scale: number; 
 
     if (!win.isDestroyed()) win.destroy()
   }
+
+  options.own(() => {
+    // A page stuck in a loop never answers a close: its renderer is ended first.
+    if (!win.isDestroyed()) contents.forcefullyCrashRenderer()
+    close()
+  })
 
   try {
     contents.setWindowOpenHandler(() => ({ action: "deny" }))
@@ -201,10 +207,56 @@ async function settled(contents: Electron.WebContents, timeoutMs: number, signal
   }
 }
 
+/** What a render hands `bounded`: how to end its window when the render runs out of time or is cancelled. */
+type Own = (kill: () => void) => void
+
+/** Time a page gets to be captured or printed once it has settled. */
+const CAPTURE_MS = 30_000
+
+/**
+ * Runs one render under one deadline and the caller's signal. `loadURL`, `executeJavaScript` and `printToPDF` wait on
+ * the page, so a page that never settles (a loop in its script, a font that never answers) would hold the queue
+ * forever: when time runs out its window is ended and the render fails.
+ */
+export async function bounded<T>(options: RenderOptions, run: (own: Own) => Promise<T>): Promise<T> {
+  const kills: (() => void)[] = []
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let onAbort: (() => void) | undefined
+
+  const stop = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("The artboard did not finish rendering in time.")), (options.timeoutMs ?? 20_000) + CAPTURE_MS)
+    onAbort = () => reject(options.signal?.reason ?? new Error("The export was cancelled."))
+
+    if (options.signal?.aborted) onAbort()
+    else options.signal?.addEventListener("abort", onAbort, { once: true })
+  })
+
+  const work = run((kill) => kills.push(kill))
+
+  // Whichever loses the race settles later with nobody listening.
+  stop.catch(() => undefined)
+  work.catch(() => undefined)
+
+  try {
+    return await Promise.race([work, stop])
+  } catch (error) {
+    for (const kill of kills) kill()
+    throw error
+  } finally {
+    clearTimeout(timer)
+
+    if (onAbort) options.signal?.removeEventListener("abort", onAbort)
+  }
+}
+
 /** A PNG of one artboard, `scale` device pixels per CSS pixel. */
-export async function renderPng(page: RenderPage, options: RenderOptions = {}) {
+export function renderPng(page: RenderPage, options: RenderOptions = {}) {
+  return bounded(options, (own) => capturePng(page, options, own))
+}
+
+async function capturePng(page: RenderPage, options: RenderOptions, own: Own) {
   const scale = pngScale(page, options.scale)
-  const opened = await open(page, { ...options, scale, media: "screen" })
+  const opened = await open(page, { ...options, scale, media: "screen", own })
 
   try {
     // SAFETY: `Page.captureScreenshot` answers `{ data }`, the image in base64, in every CDP version Electron ships.
@@ -244,9 +296,13 @@ export function pdfPageSize(page: Pick<RenderPage, "width" | "height" | "paper">
 }
 
 /** A PDF of one artboard: one page of its size, or pages of its paper when it is a printed one. */
-export async function renderPdf(page: RenderPage, options: RenderOptions = {}) {
+export function renderPdf(page: RenderPage, options: RenderOptions = {}) {
+  return bounded(options, (own) => printPdf(page, options, own))
+}
+
+async function printPdf(page: RenderPage, options: RenderOptions, own: Own) {
   // A printed artboard is laid out for print, so its own `@media print` applies; a screen keeps the screen's look.
-  const opened = await open(page, { ...options, scale: 1, media: page.paper ? "print" : "screen" })
+  const opened = await open(page, { ...options, scale: 1, media: page.paper ? "print" : "screen", own })
 
   try {
     const data = await opened.contents.printToPDF({

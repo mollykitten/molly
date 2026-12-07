@@ -22,6 +22,9 @@ describe("export files", () => {
     expect(fileName("Main.dc.html")).toBe("Main")
     expect(fileName('a/b\\c:d*e?"f<g>h|i')).toBe("a b c d e f g h i")
     expect(fileName("...")).toBe("Design")
+    expect(fileName("NUL")).toBe("NUL_")
+    expect(fileName("lpt9.dc.html")).toBe("lpt9_")
+    expect(fileName("Menu..")).toBe("Menu")
     expect(fileName("Весеннее меню")).toBe("Весеннее меню")
   })
 

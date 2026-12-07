@@ -19,7 +19,10 @@ Code: the render documents in `packages/plugin-design/canvas/src/export.js` (wit
 | ZIP | A folder named after the canvas with a PNG of each artboard (at the chosen scale), the PDF and the HTML file. |
 
 The save dialog proposes the artboard's name for one PNG or PDF and the canvas title for the rest, in the folder of the
-last export (Downloads the first time). An artboard may show runtime errors while it renders; Molly still writes the
+last export (Downloads the first time). Names drop path characters and trailing dots, and a Windows device name (`CON`,
+`NUL`, `COM1`...) gets a `_`. When you type a name without the extension, Molly adds it and creates that file but never
+replaces one already there: the dialog asked about the name you typed. "This one" is the selected artboard, or the first
+while none is selected, as the panel's header shows. An artboard may show runtime errors while it renders; Molly still writes the
 file, and the toast names the first error.
 
 ### What needs the network
@@ -44,13 +47,16 @@ The desktop's main process loads that document into a hidden window:
   other request, and anything that is not `https`, `data:`, `blob:` or `about:blank`, is cancelled. The window never sees
   the Molly server, its port or its credentials.
 - Permissions, downloads, new windows and navigation are refused.
-- Before the capture the page waits for `document.fonts.ready` and its images to decode (8 s at most), then two frames;
-  finite animations jump to their end, infinite ones pause, the caret hides, and `prefers-reduced-motion` is on.
+- Before the capture the page waits for `document.fonts.ready` and its images to decode (8 s at most), then two frames
+  and the fonts once more (a first layout can ask for a face nobody requested yet); finite animations jump to their end, infinite ones pause, the caret hides, and `prefers-reduced-motion` is on.
 - PNG: `Page.captureScreenshot` at the artboard's size with the scale as device pixels (lowered for an artboard that
   would pass 16 384 device pixels on a side). PDF: `printToPDF` with the page size above, no margins, backgrounds on; the
   pages of several artboards are merged with `pdf-lib`.
 
-Main renders one artboard at a time and destroys each window when its render ends.
+Main renders one artboard at a time and destroys each window when its render ends. One render has 50 s in all: a page
+that never settles (a loop in its script, a font host that never answers) has its renderer ended and its window
+destroyed, the export fails, and the next one runs. Animations driven by `requestAnimationFrame` or timers keep running
+and are captured wherever they are.
 
 ## The agent: `design_export`
 
@@ -69,7 +75,8 @@ design_export({ board?: "Main" | "Main.dc.html" | "<title>", format?: "png" | "p
 
 The server cannot draw, so the tool goes through a desktop window: the plugin emits the `render` event with a request id,
 the first window that calls `job` for it takes the job (any other gets null), renders it in main and answers with
-`rendered`. If no window takes the job within 10 s the tool answers that it needs the Molly desktop app; a taken job that
+`rendered`. A file over 32 MB of base64 (about 24 MB) is answered with an error that asks for a smaller scale. If no
+window takes the job within 10 s the tool answers that it needs the Molly desktop app; a taken job that
 does not finish in 90 s is an error too. Only a window that shows a session of the same server listens for these events.
 A cancelled tool call ends its job.
 

@@ -4,6 +4,9 @@
 import type { ExportKind, ExportPage } from "./contract"
 import { zip } from "./zip"
 
+/** Names Windows keeps for devices, with any extension. */
+const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i
+
 /** A name that is safe as a file name on every system; the same rule as `exportName` of the canvas engine. */
 export function fileName(title: string, fallback = "Design") {
   const name = title
@@ -14,9 +17,10 @@ export function fileName(title: string, fallback = "Design") {
     .trim()
     .replace(/^\.+/, "")
     .slice(0, 80)
-    .trim()
+    .replace(/[\s.]+$/, "")
 
-  return name || fallback
+  // `CON.png` cannot be written on Windows.
+  return RESERVED.test(name) ? `${name}_` : name || fallback
 }
 
 /** What the save dialog proposes: a file with its extension, or a folder for several PNGs. */

@@ -4,7 +4,7 @@ import { createKeyed, createLatest, usePlugin, type MountedSession } from "@open
 import { Button } from "@opencode/ui/button"
 import { command, parseState, type StageCommand, type StageState } from "./bridge"
 import { DesignExport } from "./contract"
-import { designModel, exportBoards, exportModel, type ExportChoice } from "./map"
+import { designModel, exportBoards, exportModel, stageBoard, type ExportChoice } from "./map"
 import { QuietDesignPanel } from "./quiet"
 import type definition from "./index"
 
@@ -135,7 +135,7 @@ function QuietBody(props: { session: MountedSession; url: string; demo: boolean 
     try {
       const plan = await rpc().export(
         {
-          boards: exportBoards(current, stage()?.selected ?? undefined),
+          boards: exportBoards(current, stageBoard(stage())?.key),
           html: current.format === "html" || current.format === "zip",
         },
         location(),

@@ -100,6 +100,8 @@ const BOOT = `(function () {
     var limit = new Promise(function (resolve) { setTimeout(resolve, 8000); });
     Promise.race([Promise.all([fonts, images()]), limit])
       .then(frames)
+      // The first layout can ask for a face that was not requested yet: wait for the fonts once more.
+      .then(function () { return Promise.race([document.fonts ? document.fonts.ready : null, limit]); })
       .then(function () { freeze(); return frames(); })
       .then(function () {
         report.height = Math.ceil(document.documentElement.scrollHeight);
@@ -207,8 +209,9 @@ export function exportName(title) {
     .trim()
     .replace(/^\.+/, '')
     .slice(0, 80)
-    .trim();
-  return name || 'Design';
+    .replace(/[\s.]+$/, '');
+  // Windows keeps these names for devices, with any extension: `CON.png` cannot be written there.
+  return /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i.test(name) ? `${name}_` : name || 'Design';
 }
 
 /** Messages of a BuildError (or any error), for a tool result or a toast. */

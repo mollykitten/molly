@@ -72,13 +72,16 @@ const setup: Plugin.MainSetup = (ctx) => {
       if (pick.canceled || !pick.filePath) return null
 
       let chosen = pick.filePath
+      // The dialog asked about replacing the name as typed; a name the extension is added to afterwards was never asked
+      // about, so it is only created, never replaced.
+      const added = !proposed.folder && path.extname(chosen).toLowerCase() !== `.${proposed.extension}`
 
-      if (!proposed.folder && path.extname(chosen).toLowerCase() !== `.${proposed.extension}`) chosen += `.${proposed.extension}`
+      if (added) chosen += `.${proposed.extension}`
 
       const { output, errors } = await build(input, renderer(input.scale, input.transparent, caller.signal))
 
       if (output.type === "file") {
-        await writeFile(chosen, output.data)
+        await writeFile(chosen, output.data, { flag: added ? "wx" : "w" })
       } else {
         await mkdir(chosen, { recursive: true })
 

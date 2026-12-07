@@ -91,6 +91,13 @@ const SCALES = [
   { value: "2", label: "2×" },
 ] as const
 
+/** The artboard on the stage: the selected one, or the first while none is selected, as the panel's header shows it. */
+export function stageBoard(stage: StageState | undefined) {
+  const boards = stage?.boards ?? []
+
+  return boards.find((board) => board.key === stage?.selected) ?? boards[0]
+}
+
 /** The artboards an export asks the server for: none named means all of them. */
 export function exportBoards(choice: ExportChoice, selected: string | undefined) {
   if (choice.format === "html" || choice.format === "zip" || choice.scope === "all" || !selected) return undefined
@@ -157,7 +164,7 @@ export function designModel(input: {
 }): QuietDesignModel {
   const { t, stage, post } = input
   const boards = stage?.boards ?? []
-  const current = boards.find((board) => board.key === stage?.selected) ?? boards[0]
+  const current = stageBoard(stage)
   const open = input.threads.filter((thread) => thread.status !== "resolved").length
 
   return {

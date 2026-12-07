@@ -123,11 +123,16 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
           const answer = await live.value
             .render({ page: job.board, format: job.format, scale: job.scale, transparent: job.transparent })
             .then(
-              (result) => ({ requestID, data: result.data, scale: result.scale, errors: result.errors }),
+              (result) =>
+                // The server takes no more than this; a larger file is answered with why, not left to time out.
+                result.data.length > Design.MAX_RENDER_BASE64
+                  ? { requestID, error: `the file is too large to send back (${Math.round((result.data.length * 3) / 4 / 1024 / 1024)} MB); use a smaller scale` }
+                  : { requestID, data: result.data, scale: result.scale, errors: result.errors },
               (error: Error) => ({ requestID, error: error.message }),
             )
 
-          await rpc.rendered(answer, location)
+          // An answer the server refuses still ends the job, so the agent is not left waiting for the deadline.
+          await rpc.rendered(answer, location).catch((error: Error) => rpc.rendered({ requestID, error: error.message }, location))
         })().catch((error: Error) => console.error("[design] render for the agent failed", error))
       })
 

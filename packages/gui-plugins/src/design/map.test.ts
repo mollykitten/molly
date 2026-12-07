@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { parseState, type StageCommand } from "./bridge"
-import { clock, controlOf, designModel, exportBoards, exportModel, type ExportChoice } from "./map"
+import { clock, controlOf, designModel, exportBoards, exportModel, stageBoard, type ExportChoice } from "./map"
 
 const t = (key: string, params?: Record<string, string | number>) => (params ? `${key}:${JSON.stringify(params)}` : key)
 
@@ -144,6 +144,13 @@ describe("export", () => {
     expect(exportBoards({ ...png, format: "zip" }, "Main.dc.html")).toBeUndefined()
     expect(exportBoards({ ...png, format: "html" }, "Main.dc.html")).toBeUndefined()
     expect(exportBoards(png, undefined)).toBeUndefined()
+  })
+
+  test("the artboard on the stage is the first one while none is selected, as the header shows", () => {
+    const stage = { boards: [{ key: "a", title: "A" }, { key: "b", title: "B" }], selected: null, controls: [], interactive: false, playing: false, commenting: false }
+    expect(stageBoard(stage)?.key).toBe("a")
+    expect(stageBoard({ ...stage, selected: "b" })?.key).toBe("b")
+    expect(stageBoard(undefined)).toBeUndefined()
   })
 })
 

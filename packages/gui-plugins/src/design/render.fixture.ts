@@ -41,6 +41,15 @@ void electron.app.whenReady().then(async () => {
   const parts = await Promise.all(pages.map((page) => renderPdf(page).then((result) => result.data)))
   const all = await mergePdf(parts, "Fixture")
 
+  // A page whose script never returns: the render gives up on time and the next one still runs.
+  const started = Date.now()
+
+  const hung = await renderPng({ html: "<!doctype html><script>while (true) {}</script>", width: 100, height: 100, flow: false }, { timeoutMs: 500 })
+    .then(() => "rendered", (error: Error) => error.message)
+
+  const hungMs = Date.now() - started
+  const after = await renderPng(first, { scale: 1 })
+
   await writeFile(path.join(out, "board@2x.png"), png.data)
   await writeFile(path.join(out, "clear.png"), clear.data)
   await writeFile(path.join(out, "board.pdf"), one.data)
@@ -66,6 +75,8 @@ void electron.app.whenReady().then(async () => {
       clear: inspect(clear.data),
       pdf: { bytes: one.data.byteLength, pages: await pdfPages(one.data), head: Buffer.from(one.data.slice(0, 5)).toString() },
       all: { pages: await pdfPages(all) },
+      hung: { message: hung, ms: hungMs, windows: electron.BrowserWindow.getAllWindows().length },
+      after: inspect(after.data),
     })}\n`,
   )
   electron.app.quit()

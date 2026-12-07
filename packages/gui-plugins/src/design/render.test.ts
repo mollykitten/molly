@@ -38,6 +38,12 @@ test(
       expect(result.pdf.head).toBe("%PDF-")
       expect(result.pdf.pages).toEqual([[480, 300]])
 
+      // A page stuck in a loop fails after its deadline, its window is gone, and the next render still works.
+      expect(result.hung.message).toBe("The artboard did not finish rendering in time.")
+      expect(result.hung.ms).toBeLessThan(45_000)
+      expect(result.hung.windows).toBe(0)
+      expect(result.after).toMatchObject({ width: 640, height: 400 })
+
       // Both artboards, one page each, in canvas order.
       expect(result.all.pages).toEqual([
         [480, 300],
