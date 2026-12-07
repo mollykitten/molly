@@ -12,10 +12,13 @@ import { mockWorkspace, openDraft } from "../utils/workspace"
 test.use({ serviceWorkers: "block", viewport: { width: 1440, height: 900 } })
 
 const overlay = (page: Page) => page.locator('[data-quiet="onboarding"]')
+
 const step = (page: Page, name: string) => page.locator(`[data-quiet="onboarding"] [data-step="${name}"]`)
+
 const next = (page: Page) => page.locator('[data-quiet="onboardingNext"]')
 
 const openrouter = { id: "openrouter", name: "OpenRouter", methods: [{ type: "key" }], connections: [] }
+
 const openai = { id: "openai", name: "OpenAI", methods: [{ type: "key" }], connections: [] }
 
 async function open(
@@ -36,6 +39,7 @@ async function open(
     onRpc: (call) => imports.rpc(call) ?? extensions.rpc(call),
   })
   await page.goto("/")
+
   return { imports, extensions }
 }
 
@@ -96,6 +100,7 @@ test("the models step puts OpenRouter first with its key field open, and the key
 
   // The first block is OpenRouter's, before the other providers and before the Claude subscription.
   await expect(models.locator('[data-quiet="onboardingOpenRouter"]')).toHaveCount(1)
+
   const order = await models.evaluate((root) =>
     ["onboardingOpenRouter", "onboardingKeys", "onboardingClaude"].map((key) => {
       const block = root.querySelector(`[data-quiet="${key}"]`)
@@ -103,6 +108,7 @@ test("the models step puts OpenRouter first with its key field open, and the key
       return block ? Array.from(root.querySelectorAll("[data-quiet]")).indexOf(block) : -1
     }),
   )
+
   expect(order.every((index) => index >= 0)).toBe(true)
   expect(order).toEqual([...order].sort((a, b) => a - b))
 
@@ -172,6 +178,7 @@ test("the import step brings two agents, a skill and a server over; they are in 
   const servers = JSON.parse((await import("node:fs")).readFileSync(`${fixture.mollyHome}/mcp/servers.json`, "utf8"))
   expect(servers.servers.files).toMatchObject({ type: "local", environment: { API_KEY: "E2E-ENV-SECRET" } })
   const everything = JSON.stringify(imports.calls)
+
   for (const secret of fixture.secrets) expect(everything).not.toContain(secret)
 
   await next(page).click()

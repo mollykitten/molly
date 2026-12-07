@@ -2,6 +2,9 @@
 export type SettingsRootTab = "appearance" | "models" | "usage" | "environments" | "providers" | "forges" | "extensions" | "shortcuts" | "safety" | "bench" | "about"
 
 /** What Settings shows: one of its pages. */
+/** The providers a link may open the key form of: the ones Molly's own screens send a person to. */
+const CONNECTABLE = ["openrouter"]
+
 export type SettingsView = {
   type: "root"
   tab: SettingsRootTab
@@ -34,7 +37,7 @@ export function isRootTab(value: string): value is SettingsRootTab {
 export function parseSettingsView(search: string): SettingsView {
   const params = new URLSearchParams(search)
   const tab = params.get("tab")
-  const connect = params.get("connect")
+  const connect = CONNECTABLE.find((id) => id === params.get("connect"))
   const page = tab && isRootTab(tab) ? tab : "appearance"
 
   return page === "providers" && connect ? { type: "root", tab: page, connect } : { type: "root", tab: page }

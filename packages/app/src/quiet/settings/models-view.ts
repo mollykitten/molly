@@ -318,7 +318,6 @@ export function trustLine(profiles: MollyModels.Profiles): TrustLine {
   }
 }
 
-/** The actions the page calls. A write answers with the new view, so the page never edits its own copy. */
 /**
  * The hint at the top of the page: which line to show while OpenRouter, where Molly's defaults run, is not connected. The
  * server says where the models come from now (`setup.provider`); the lines are the window's own, so they follow its language.
@@ -334,6 +333,7 @@ export function setupHint(view: MollyModels.View): "none" | "claude" | "other" |
   return provider === "other" ? "other" : undefined
 }
 
+/** The actions the page calls. A write answers with the new view, so the page never edits its own copy. */
 export type ModelsActions = {
   setRole: (layer: MollyModels.Layer, role: string, model: string | null) => void
   setSlot: (slot: MollyModels.Slot, model: string | null) => void

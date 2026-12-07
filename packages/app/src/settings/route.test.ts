@@ -24,6 +24,8 @@ describe("settings route", () => {
     expect(parseSettingsView(new URL(settingsViewUrl(view), "http://localhost").search)).toEqual(view)
     expect(parseSettingsView("?tab=models&connect=openrouter")).toEqual({ type: "root", tab: "models" })
     expect(settingsViewUrl({ type: "root", tab: "models", connect: "openrouter" })).toBe("/settings?tab=models")
+    // A link cannot open the form of any other provider.
+    expect(parseSettingsView("?tab=providers&connect=openai")).toEqual({ type: "root", tab: "providers" })
   })
 
   // Settings has no such page any more, and a link, a restored route or a plugin may still name one.

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import type { ConnectedLine, ProvidersView } from "../settings/providers-view"
+import type { ConnectedLine, KeyField, ProvidersView } from "../settings/providers-view"
 import { initial, transition } from "./machine"
 import {
   chooseMode,
@@ -50,8 +50,8 @@ describe("withoutOwnBlocks", () => {
 })
 
 describe("the OpenRouter block", () => {
-  const field = { key: "region", title: "Region", required: true }
-  const offer = (fields: readonly (typeof field)[]) => [{ id: "openrouter", name: "OpenRouter", popular: true, connect: { type: "key" as const, fields } }]
+  const field: KeyField = { key: "region", title: "Region", required: true }
+  const offer = (fields: readonly KeyField[]) => [{ id: "openrouter", name: "OpenRouter", popular: true, connect: { type: "key" as const, fields } }]
 
   test("is a key form while the server offers OpenRouter and nothing is connected", () => {
     expect(openRouterStatus({ connected: [], available: offer([]), unsupported: 0 })).toEqual({ type: "key", fields: [] })
@@ -59,6 +59,14 @@ describe("the OpenRouter block", () => {
 
   test("is connected once the server lists it as connected, whatever else is on offer", () => {
     expect(openRouterStatus({ connected: [line({ id: "openrouter" })], available: offer([]), unsupported: 0 })).toEqual({ type: "connected" })
+  })
+
+  test("steps aside when its form needs a field the block does not draw, so Save is never stuck disabled", () => {
+    expect(openRouterStatus({ connected: [], available: offer([field]), unsupported: 0 })).toEqual({ type: "unavailable" })
+    expect(openRouterStatus({ connected: [], available: offer([{ ...field, default: "eu" }]), unsupported: 0 })).toEqual({
+      type: "key",
+      fields: [{ ...field, default: "eu" }],
+    })
   })
 
   test("has nothing to show when the server offers no key for it", () => {

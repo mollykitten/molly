@@ -42,7 +42,13 @@ export function openRouterStatus(view: ProvidersView): OpenRouterStatus {
 
   const line = view.available.find((item) => item.id === OPENROUTER)
 
-  return line?.connect.type === "key" ? { type: "key", fields: line.connect.fields } : { type: "unavailable" }
+  if (line?.connect.type !== "key") return { type: "unavailable" }
+
+  // The block draws only the key. A required field with no default would leave Save disabled for a reason the person cannot
+  // see, so the block steps aside and the list below (which draws every field) is where it connects.
+  const blocked = line.connect.fields.some((field) => field.required && !field.default)
+
+  return blocked ? { type: "unavailable" } : { type: "key", fields: line.connect.fields }
 }
 
 /** Whether the pasted key can be sent: the key and every required field of the server's form are filled. */
