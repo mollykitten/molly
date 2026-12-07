@@ -58,6 +58,9 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
+  /* One scroll area for the whole step, and only down: a step is one column that fits its width, so a stray sideways overflow
+   * (a 1px label once did it) must not draw a horizontal bar above the foot. */
+  overflow-x: hidden;
   overflow-y: auto;
   padding-block: var(--qk-s-4) var(--qk-s-6);
 }

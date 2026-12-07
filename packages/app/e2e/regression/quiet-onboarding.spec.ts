@@ -125,6 +125,51 @@ test("the models step puts OpenRouter first with its key field open, and the key
   expect(JSON.stringify(keys[0]?.body)).toContain("sk-or-test-0000")
 })
 
+test("no step draws a horizontal scrollbar, and each step has one scroll area, at a wide and a narrow window", async ({ page }) => {
+  await open(page, claudeFixture(), { integrations: [openai, openrouter] })
+  await expect(overlay(page)).toBeVisible()
+
+  const names = ["welcome", "models", "folders", "permissions", "theme", "import"]
+
+  for (const [width, height] of [
+    [1440, 900],
+    [640, 560],
+  ] as const) {
+    await page.setViewportSize({ width, height })
+
+    // back to the first step, then through all six
+    while (await page.locator('[data-quiet="onboardingBack"]').count()) await page.locator('[data-quiet="onboardingBack"]').click()
+
+    for (const [index, name] of names.entries()) {
+      await expect(step(page, name)).toBeVisible()
+      await page.waitForTimeout(300)
+
+      const report = await page.locator('[data-quiet="onboarding"]').evaluate((root) => {
+        const scrollers = [root, ...Array.from(root.querySelectorAll("*"))].filter((el) => {
+          const style = getComputedStyle(el)
+
+          return (style.overflowX === "auto" || style.overflowX === "scroll") && el.scrollWidth > el.clientWidth
+        })
+
+        const area = root.querySelector(".qob-scroll")
+        // a box that reaches past the right edge of the scroll area, even by a pixel, is what draws the bar when overflow is on
+        const limit = area ? area.getBoundingClientRect().right : 0
+        const past = area ? Array.from(area.querySelectorAll("*")).filter((el) => el.getBoundingClientRect().right > limit + 0.5 && el.getBoundingClientRect().width > 0) : []
+
+        return {
+          wide: scrollers.map((el) => `${el.tagName.toLowerCase()}.${String(el.className).split(" ")[0]}`),
+          past: past.map((el) => `${el.tagName.toLowerCase()}.${String(el.className).split(" ")[0]}`),
+          areas: root.querySelectorAll(".qob-scroll").length,
+        }
+      })
+
+      expect(report, `${width}x${height} ${name}`).toEqual({ wide: [], past: [], areas: 1 })
+
+      if (index < names.length - 1) await next(page).click()
+    }
+  }
+})
+
 test("scrolled to the end, the last line of the models step sits clear of the footer bar", async ({ page }) => {
   await page.setViewportSize({ width: 1000, height: 560 })
   await open(page, claudeFixture(), { integrations: [openai, openrouter] })

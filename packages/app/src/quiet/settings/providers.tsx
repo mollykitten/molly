@@ -1,6 +1,6 @@
 import { createSignal, For, Show } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
-import { Button, Card, EmptyState, Footnote, Inline, LinkButton, Mono, Notice, SecretField, Section, SettingsPage, Stack, Table, Td, Text, TextField, Th } from "@molly/quiet-kit"
+import { Button, Card, EmptyState, Footnote, Inline, LinkButton, Mono, Notice, SecretField, Section, SettingsPage, Stack, Table, Td, Text, TextField, Th, VisuallyHidden } from "@molly/quiet-kit"
 import { keyAnswer, keyReady, type AccountLine, type AvailableLine, type ConnectedLine, type ProvidersView } from "./providers-view"
 import "./providers.css"
 
@@ -74,7 +74,7 @@ export function QuietProviders(props: ProvidersProps) {
                 <Th>{t("quiet.providers.connection")}</Th>
                 <Th end>{t("quiet.providers.models")}</Th>
                 <Th end>
-                  <span class="providers-hidden-label">{t("quiet.providers.change")}</span>
+                  <VisuallyHidden>{t("quiet.providers.change")}</VisuallyHidden>
                 </Th>
               </tr>
             </thead>
@@ -111,7 +111,7 @@ export function QuietProviders(props: ProvidersProps) {
               <tr>
                 <Th>{t("quiet.providers.provider")}</Th>
                 <Th end>
-                  <span class="providers-hidden-label">{t("quiet.providers.change")}</span>
+                  <VisuallyHidden>{t("quiet.providers.change")}</VisuallyHidden>
                 </Th>
               </tr>
             </thead>
