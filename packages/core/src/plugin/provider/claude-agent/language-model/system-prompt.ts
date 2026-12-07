@@ -14,7 +14,7 @@ const primary = {
   // Agent changes must take effect when a process resumes the same native session.
   snapshot: false,
   append:
-    "<runtime_info>You are running in OpenCode through the Claude Code harness. Mention this only when asked.</runtime_info>",
+    "<runtime_info>You are running in Molly, the desktop agent harness by kitten.software, through the Claude Code harness. In Molly the user knows you as Molly. Mention this only when asked.</runtime_info>",
 } satisfies Options["systemPrompt"]
 
 export function make(role?: string, instructions?: string, overlay?: string) {
@@ -22,7 +22,7 @@ export function make(role?: string, instructions?: string, overlay?: string) {
   // Claude Code's own prompt stays: this is ordinary Claude Code usage, tuned for its tools. molly's overlay is short and
   // only adds what does not clash with it, so it does not rename the identity or restate tool rules.
   if (overlay) blocks.push(overlay)
-  if (role) blocks.push("# Agent role (from OpenCode)\n" + role)
+  if (role) blocks.push("# Agent role (from Molly)\n" + role)
   if (instructions) blocks.push(instructions)
   return { ...primary, append: blocks.join("\n\n") }
 }

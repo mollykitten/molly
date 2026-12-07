@@ -6,8 +6,7 @@ describe("Claude system prompt", () => {
     const system = ClaudeSystemPrompt.make("ROLE", "INSTRUCTIONS")
     expect(system.preset).toBe("claude_code")
     expect(system.append).toContain("<runtime_info>")
-    expect(system.append).toContain("# Agent role (from OpenCode)\nROLE")
-    expect(system.append).not.toContain("from Molly")
+    expect(system.append).toContain("# Agent role (from Molly)\nROLE")
   })
 
   test("molly's overlay goes after the runtime info and before the role and the instructions", () => {

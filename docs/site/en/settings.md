@@ -104,6 +104,23 @@ Bench sits under the **Developer** heading. It holds private tasks mined from yo
 
 The version, with a **Copy** button, links to the OpenCode license and third-party notices, and the **Setup** section. There **Import from Claude Code** brings in your setup, and **Run setup again** reopens the first-run setup.
 
+## Where settings are stored
+
+Molly keeps your own setup in `~/.molly`. Set `MOLLY_HOME` to move it. Settings is the place to change it: agents never write there, and Molly does not read her settings from `opencode.json`, `.opencode/` or `~/.config/opencode`.
+
+| Path in `~/.molly` | What it holds | Changed in |
+| --- | --- | --- |
+| `mcp/servers.json`, `mcp/trust.json` | MCP servers and the ones you approved | **Extensions** |
+| `skills/<id>/SKILL.md` | Skills | **Extensions** |
+| `agents/<id>.md` | Your own agents | **About → Import from Claude Code**, approved under **Extensions → Needs review** |
+| `extensions/approved.json`, `extensions/disabled.json` | What you approved and what is turned off | **Extensions** |
+| `AGENTS.md` | Instructions for every session | **About → Import from Claude Code** |
+| `sandbox/config.json` | The sandbox | **Safety** |
+| `team/slots.json`, `routing/` | Slots, routing and spend caps | **Models** |
+| `learned/` | What Molly learned | The **Memory** screen |
+
+Provider keys are not files: Molly keeps them in her database on this computer. A project can add its own settings in `.molly/*.json`, for example `.molly/verify.json`, and an MCP server a project declares loads only after you approve it.
+
 ## Keyboard shortcuts
 
 These are the defaults on macOS. Change any of them in **Settings → Shortcuts**, where the full list lives.

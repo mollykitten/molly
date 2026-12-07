@@ -4,7 +4,7 @@ Short answers to the questions that come up most. Each answer says what to do or
 
 ## Where does Molly keep its data and logs?
 
-Data lives in `~/.local/share/molly`, `~/.config/molly` and `~/Library/Application Support/ai.molly.desktop`. Window logs are in `~/Library/Application Support/ai.molly.desktop/logs/`, one folder per launch, and the server log is `~/.local/share/molly/log/opencode.log`. Start the app with `MOLLY_STARTUP_TRACE=1` to get the full set of window logs.
+Your own setup (instructions, agents, skills, MCP servers, the sandbox, team slots and what Molly learned) lives in `~/.molly`, or wherever `MOLLY_HOME` points. Change it in Settings, not by hand: see [Where settings are stored](settings.md#where-settings-are-stored). Sessions, provider keys and the rest of the server data live in `~/.local/share/molly`, `~/.config/molly` and `~/Library/Application Support/ai.molly.desktop`. Window logs are in `~/Library/Application Support/ai.molly.desktop/logs/`, one folder per launch, and the server log is `~/.local/share/molly/log/opencode.log`. Start the app with `MOLLY_STARTUP_TRACE=1` to get the full set of window logs.
 
 ## How do I run the setup again?
 

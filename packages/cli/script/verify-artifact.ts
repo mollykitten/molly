@@ -27,6 +27,27 @@ export async function verifyArtifact(target: string) {
   for (const file of files) await scan(file)
 }
 
+/** Fails unless some file of the artifact contains `marker`: a payload the build must have inlined. */
+export async function verifyContains(target: string, marker: string, what: string) {
+  for (const file of await artifactFiles(target)) if (await contains(file, marker)) return
+  throw new Error(`Artifact ${target} does not contain ${what} (marker ${marker})`)
+}
+
+async function contains(file: string, marker: string) {
+  let trailing = ""
+  const reader = Bun.file(file).stream().getReader()
+  while (true) {
+    const chunk = await reader.read()
+    if (chunk.done) return false
+    const text = trailing + Buffer.from(chunk.value).toString("latin1")
+    if (text.includes(marker)) {
+      await reader.cancel()
+      return true
+    }
+    trailing = text.slice(-(marker.length - 1))
+  }
+}
+
 export function verifySimulationGraph(inputs: Iterable<string>) {
   const modules = Array.from(inputs, (input) => input.replaceAll("\\", "/"))
   const required = [

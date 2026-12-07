@@ -8,7 +8,7 @@ import { verifySimulationGraph } from "./script/verify-artifact"
 
 const dir = import.meta.dirname
 
-function rawTextPlugin(modelsSnapshot?: string): Plugin {
+function rawTextPlugin(modelsSnapshot?: string, mollyDocs?: string): Plugin {
   return {
     name: "opencode:raw-text",
     // "pre" is load-bearing for .txt: Vite's built-in asset plugin claims
@@ -18,6 +18,8 @@ function rawTextPlugin(modelsSnapshot?: string): Plugin {
     enforce: "pre",
     async load(id) {
       if (modelsSnapshot && /models-dev[/\\]bundled\.[jt]s$/.test(id)) return modelsSnapshot
+      // molly: Molly Docs, collected at build time (core/script/molly-docs.ts).
+      if (mollyDocs && /plugin[/\\]molly[/\\]docs-bundle\.[jt]s$/.test(id)) return mollyDocs
       if (!id.endsWith(".md") && !id.endsWith(".txt")) return
       return `export default ${JSON.stringify(await readFile(id, "utf8"))}`
     },
@@ -251,6 +253,7 @@ export type NodeBuildInput = {
   readonly channel: string
   readonly highlights?: string
   readonly modelsSnapshot?: string
+  readonly mollyDocs?: string
   readonly assetHash: string
   readonly target: NodeTarget
 }
@@ -260,7 +263,7 @@ export function mainConfig(input: NodeBuildInput): UserConfig {
     root: dir,
     plugins: [
       appAssetsPlugin(),
-      rawTextPlugin(input.modelsSnapshot),
+      rawTextPlugin(input.modelsSnapshot, input.mollyDocs),
       runtimeRequirePlugin(),
       fffNodePlugin(),
       simulationGraphPlugin(),

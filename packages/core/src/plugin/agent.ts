@@ -16,7 +16,7 @@ Guidelines:
 
 Complete the user's search request efficiently and report your findings clearly.`
 
-const PROMPT_TITLE = `You name conversations so the user can find them later in a list of past sessions.
+export const PROMPT_TITLE = `You name conversations so the user can find them later in a list of past sessions.
 
 You will receive the first message of a conversation, or for an ongoing conversation its original request and recent messages. Reply with a title for it and nothing else: one line, no quotes, no trailing period, no label such as "Title:".
 
@@ -37,7 +37,7 @@ Examples:
 "Investigate https://github.com/acme/app/issues/412, don't make edits" -> Issue #412
 "hey" -> Greeting`
 
-const PROMPT_SUMMARY = `Summarize what was done in this conversation. Write like a pull request description.
+export const PROMPT_SUMMARY = `Summarize what was done in this conversation. Write like a pull request description.
 
 Rules:
 - 2-3 sentences max

@@ -77,7 +77,8 @@ const envFiles = [
   rule("read", "ask", "*.env.*"),
   rule("read", "allow", "*.env.example"),
 ]
-const reading = [rule("read", "allow"), rule("grep", "allow"), rule("glob", "allow"), ...envFiles]
+// `molly_docs` only reads the Molly Docs bundled with the app, so every read-only role may answer questions about Molly.
+const reading = [rule("read", "allow"), rule("grep", "allow"), rule("glob", "allow"), rule("molly_docs", "allow"), ...envFiles]
 // The roles work inside the brain's turn: no subagents, no questions to the user, and no sessions of their own.
 const noDelegation = [
   rule("subagent", "deny"),
