@@ -518,6 +518,8 @@ export type UsageLimitsBudgetModel = { providerID: ProviderID; modelID: string; 
 
 export type SessionGenerateResponse = { data: { text: string; tokens: TokenUsageInfo; cost: MoneyUSD } }
 
+export type SessionRevertPreview = { files: Array<RelativePath>; kept: Array<RelativePath> }
+
 export type FileSystemEntry = { path: RelativePath; type: "file" | "directory" }
 
 export type SessionRevert = {
@@ -3866,6 +3868,10 @@ export type SessionRevertStageInput = {
 }
 
 export type SessionRevertStageOutput = { data: SessionRevert }["data"]
+
+export type SessionRevertPreviewInput = { readonly sessionID: string; readonly messageID: string }
+
+export type SessionRevertPreviewOutput = { data: SessionRevertPreview }["data"]
 
 export type SessionRevertClearInput = { readonly sessionID: string }
 

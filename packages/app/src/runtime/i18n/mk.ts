@@ -816,8 +816,6 @@ export const dict = {
   "session.location.description": "Изберете друг директориум за да ја продолжите сесијата.",
   "session.location.choose": "Избери директориум",
   "session.location.worktree": "Избери работно дрво",
-  "session.rewind.toast.title": "Вратено",
-  "session.rewind.toast.undo": "Поништи",
   "session.location.moving": "Се преместува сесијата…",
   "session.location.moveFailed": "Сесијата не можеше да се премести",
   "server.thisComputer": "Овој компјутер",

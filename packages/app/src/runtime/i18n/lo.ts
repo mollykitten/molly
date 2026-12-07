@@ -801,8 +801,6 @@ export const dict = {
   "session.location.description": "ເລືອກໄດເລກະທໍລີອື່ນເພື່ອສືບຕໍ່ເຊດຊັນນີ້.",
   "session.location.choose": "ເລືອກໄດເລກະທໍລີ",
   "session.location.worktree": "ເລືອກ worktree",
-  "session.rewind.toast.title": "ຍ້ອນຄືນແລ້ວ",
-  "session.rewind.toast.undo": "ຍົກເລີກ",
   "session.location.moving": "ກຳລັງຍ້າຍເຊດຊັນ…",
   "session.location.moveFailed": "ຍ້າຍເຊດຊັນບໍ່ສຳເລັດ",
   "server.thisComputer": "ຄອມພິວເຕີນີ້",

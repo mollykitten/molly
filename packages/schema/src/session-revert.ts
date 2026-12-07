@@ -15,6 +15,15 @@ export const Revert = Schema.Struct({
   kept: Schema.Array(RelativePath).pipe(optional),
 }).annotate({ identifier: "Session.Revert" })
 
+/** What staging a revert to a message would do, without doing it. */
+export interface RevertPreview extends Schema.Schema.Type<typeof RevertPreview> {}
+export const RevertPreview = Schema.Struct({
+  /** The files the rewind puts back. */
+  files: Schema.Array(RelativePath),
+  /** The files it leaves as they are, because a sub-session working in the same folder changed them too. */
+  kept: Schema.Array(RelativePath),
+}).annotate({ identifier: "Session.RevertPreview" })
+
 const FileDiffV1 = Schema.Struct({
   path: Schema.String,
   status: Schema.Literals(["added", "modified", "deleted"]),

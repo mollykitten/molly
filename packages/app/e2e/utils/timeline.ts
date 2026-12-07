@@ -122,6 +122,7 @@ type TimelineServerInput = Partial<
     | "pageMessages"
     | "onRevertStage"
     | "revertResult"
+    | "revertPreview"
     | "onRevertClear"
     | "onRevertCommit"
     | "vcsDiff"

@@ -7,28 +7,47 @@ const say: RewindSay = {
 }
 
 test("the question says the conversation goes back and, when files changed, which and how many", () => {
-  const ask = rewindAsk({ files: ["a.ts", "b.ts"], working: false }, say)
+  const ask = rewindAsk({ files: ["a.ts", "b.ts"], kept: [], working: false }, say)
 
   expect(ask.title).toBe("quiet.rewind.title")
   expect(ask.description).toBe("quiet.rewind.conversation quiet.rewind.files.other quiet.rewind.scope")
-  expect(ask.files).toEqual(["a.ts", "b.ts"])
-  expect(ask.more).toBeUndefined()
+  expect(ask.back).toEqual({ caption: undefined, files: ["a.ts", "b.ts"], more: undefined })
+  expect(ask.stays.files).toEqual([])
+})
+
+test("files a sub-session changed too are counted and listed apart, under captions", () => {
+  const ask = rewindAsk({ files: ["a.ts"], kept: ["b.ts", "c.ts"], working: false }, say)
+
+  expect(ask.description).toBe(
+    "quiet.rewind.conversation quiet.rewind.files.one quiet.rewind.kept.other quiet.rewind.scope",
+  )
+  expect(ask.back).toEqual({ caption: "quiet.rewind.listBack", files: ["a.ts"], more: undefined })
+  expect(ask.stays).toEqual({ caption: "quiet.rewind.listKept", files: ["b.ts", "c.ts"], more: undefined })
+})
+
+test("when a sub-session changed every file, nothing goes back and the question says what stays", () => {
+  const ask = rewindAsk({ files: [], kept: ["b.ts"], working: false }, say)
+
+  expect(ask.description).toBe("quiet.rewind.conversation quiet.rewind.kept.one quiet.rewind.scope")
+  expect(ask.back.files).toEqual([])
+  expect(ask.stays.files).toEqual(["b.ts"])
 })
 
 test("with no file changes the question says only the conversation goes back", () => {
-  const ask = rewindAsk({ files: [], working: false }, say)
+  const ask = rewindAsk({ files: [], kept: [], working: false }, say)
 
   expect(ask.description).toBe("quiet.rewind.conversation quiet.rewind.noFiles")
-  expect(ask.files).toEqual([])
+  expect(ask.back.files).toEqual([])
+  expect(ask.stays.files).toEqual([])
 })
 
 test("a running session is said to stop first, and a long list is cut", () => {
   const files = ["1", "2", "3", "4", "5", "6", "7"]
-  const ask = rewindAsk({ files, working: true }, say)
+  const ask = rewindAsk({ files, kept: [], working: true }, say)
 
   expect(ask.description.endsWith("quiet.rewind.running")).toBe(true)
-  expect(ask.files).toEqual(["1", "2", "3", "4", "5"])
-  expect(ask.more).toBe('quiet.rewind.more {"count":2}')
+  expect(ask.back.files).toEqual(["1", "2", "3", "4", "5"])
+  expect(ask.back.more).toBe('quiet.rewind.more {"count":2}')
 })
 
 test("the line after a rewind counts the files put back, names the kept ones and says it is not final yet", () => {

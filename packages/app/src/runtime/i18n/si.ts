@@ -812,8 +812,6 @@ export const dict = {
   "session.location.description": "මෙම සැසිය දිගටම කරගෙන යාමට වෙනත් නාමාවලියක් තෝරන්න.",
   "session.location.choose": "නාමාවලිය තෝරන්න",
   "session.location.worktree": "වර්ක්ට්‍රී තෝරන්න",
-  "session.rewind.toast.title": "ප්‍රතිවර්තනය කර ඇත",
-  "session.rewind.toast.undo": "අහෝසි කරන්න",
   "session.location.moving": "සැසිය ගෙන යමින්…",
   "session.location.moveFailed": "සැසිය ගෙන යාමට අසමත් විය",
   "server.thisComputer": "මෙම පරිගණකය",

@@ -8,12 +8,14 @@ export type RewindTextKey =
   | "quiet.rewind.scope"
   | "quiet.rewind.running"
   | "quiet.rewind.more"
+  | "quiet.rewind.listBack"
+  | "quiet.rewind.listKept"
   | "quiet.rewound.title"
   | "quiet.rewound.noFiles"
   | "quiet.rewound.final"
 
 /** Keys with a `.one` / `.other` form (and `.few` / `.many` in Russian). */
-export type RewindPluralKey = "quiet.rewind.files" | "quiet.rewound.files" | "quiet.rewound.kept"
+export type RewindPluralKey = "quiet.rewind.files" | "quiet.rewind.kept" | "quiet.rewound.files" | "quiet.rewound.kept"
 
 export type RewindSay = {
   t: (key: RewindTextKey, params?: Record<string, string | number>) => string
@@ -23,37 +25,61 @@ export type RewindSay = {
 /** How many file names the question lists before it says "and N more". */
 export const LISTED_FILES = 5
 
-export type RewindAsk = {
-  title: string
-  /** One paragraph: what goes, what comes back, and what stays. */
-  description: string
-  /** The files that go back, as many as are listed, then "and N more". */
+export type RewindList = {
+  /** Set when two lists are shown, to tell them apart. */
+  caption?: string
+  /** As many names as are listed, then "and N more". */
   files: readonly string[]
   more?: string
 }
 
+export type RewindAsk = {
+  title: string
+  /** One paragraph: what goes, what comes back, and what stays. */
+  description: string
+  /** The files that go back. */
+  back: RewindList
+  /** The files that stay as they are because a sub-session changed them too. */
+  stays: RewindList
+}
+
+const list = (files: readonly string[], caption: string | undefined, say: RewindSay): RewindList => {
+  const left = files.length - LISTED_FILES
+
+  return {
+    caption,
+    files: files.slice(0, LISTED_FILES),
+    more: left > 0 ? say.t("quiet.rewind.more", { count: left }) : undefined,
+  }
+}
+
 /**
- * The question before a rewind. It says what goes back: the conversation always, the files when the later turns changed
- * some, and when none did it says so, so "only the conversation" is never a surprise. The client's list is an upper bound:
- * the server leaves a file alone when a sub-session in the same folder also changed it. The scope sentence says that, and
- * that nothing outside the session's folder is touched; the line after the rewind gives the exact counts.
+ * The question before a rewind. The server previews the plan, so the counts here are the ones the line after the rewind
+ * repeats: what goes back (the conversation always, the files the later turns changed), and what stays as it is because a
+ * sub-session working in the same folder changed it too. When no file is involved the question says so, so "only the
+ * conversation" is never a surprise.
  */
-export function rewindAsk(input: { files: readonly string[]; working: boolean }, say: RewindSay): RewindAsk {
+export function rewindAsk(
+  input: { files: readonly string[]; kept: readonly string[]; working: boolean },
+  say: RewindSay,
+): RewindAsk {
   const parts = [say.t("quiet.rewind.conversation")]
 
-  if (input.files.length) {
-    parts.push(say.plural("quiet.rewind.files", input.files.length, { count: input.files.length }))
-    parts.push(say.t("quiet.rewind.scope"))
-  } else parts.push(say.t("quiet.rewind.noFiles"))
+  if (input.files.length) parts.push(say.plural("quiet.rewind.files", input.files.length, { count: input.files.length }))
+
+  if (input.kept.length) parts.push(say.plural("quiet.rewind.kept", input.kept.length, { count: input.kept.length }))
+
+  if (input.files.length || input.kept.length) parts.push(say.t("quiet.rewind.scope"))
+  else parts.push(say.t("quiet.rewind.noFiles"))
 
   if (input.working) parts.push(say.t("quiet.rewind.running"))
-  const left = input.files.length - LISTED_FILES
+  const both = input.files.length > 0 && input.kept.length > 0
 
   return {
     title: say.t("quiet.rewind.title"),
     description: parts.join(" "),
-    files: input.files.slice(0, LISTED_FILES),
-    more: left > 0 ? say.t("quiet.rewind.more", { count: left }) : undefined,
+    back: list(input.files, both ? say.t("quiet.rewind.listBack") : undefined, say),
+    stays: list(input.kept, input.kept.length ? say.t("quiet.rewind.listKept") : undefined, say),
   }
 }
 

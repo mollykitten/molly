@@ -110,6 +110,8 @@ export interface MockServerConfig {
   onRevertStage?: (input: { sessionID: string; messageID: string; files: boolean }) => void
   /** What a stage reports, as the server does: the files it put back (`files`) and the ones it left alone (`kept`). Default: none. */
   revertResult?: (input: { sessionID: string; messageID: string; files: boolean }) => { files?: FileDiffInfo[]; kept?: string[] }
+  /** What `GET /api/session/:id/revert/preview` answers: the files the rewind puts back and the ones it keeps. Default: none. */
+  revertPreview?: (input: { sessionID: string; messageID: string }) => { files: string[]; kept: string[] }
   /** Records clearing a staged revert (an Undo, a redo) and committing it (the next prompt). */
   onRevertClear?: (input: { sessionID: string }) => void
   onRevertCommit?: (input: { sessionID: string }) => void
@@ -1622,6 +1624,13 @@ function mockHandlers(
             catch: (cause) => new MockBadRequest({ message: cause instanceof Error ? cause.message : String(cause) }),
           }).pipe(Effect.andThen(noContent))
         },
+        sessionRevertPreview: (ctx) =>
+          Effect.succeed({
+            data: config.revertPreview?.({ sessionID: ctx.params.sessionID, messageID: ctx.query.messageID }) ?? {
+              files: [],
+              kept: [],
+            },
+          }),
         sessionRevertClear: (ctx) =>
           Effect.sync(() => {
             const sessionID = ctx.params.sessionID

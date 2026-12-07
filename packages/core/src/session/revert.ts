@@ -62,6 +62,21 @@ export const stage = Effect.fn("SessionRevert.stage")(function* (input: {
   }).pipe(instances.provide(input.session))
 })
 
+/** The files a rewind to `messageID` would put back and the ones it would keep, with nothing changed. */
+export const preview = Effect.fn("SessionRevert.preview")(function* (input: {
+  session: SessionSchema.Info
+  messageID: SessionMessage.ID
+}) {
+  const database = yield* Database.Service
+  const { files, kept } = yield* plan(database.db, {
+    sessionID: input.session.id,
+    messageID: input.messageID,
+    directory: input.session.location.directory,
+  })
+
+  return { files: Array.from(files.keys()).sort(), kept: [...kept].sort() }
+})
+
 export const clear = Effect.fn("SessionRevert.clear")(function* (session: SessionSchema.Info) {
   const instances = yield* Instance.Service
   const bus = yield* Bus.Service

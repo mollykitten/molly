@@ -276,6 +276,12 @@ export type SessionRevertStageOperation<E = never> = (
   input: SessionRevertStageInput,
 ) => Effect.Effect<SessionRevertStageOutput, E>
 
+export type SessionRevertPreviewInput = { readonly sessionID: Session.ID; readonly messageID: SessionMessage.ID }
+export type SessionRevertPreviewOutput = Session.RevertPreview
+export type SessionRevertPreviewOperation<E = never> = (
+  input: SessionRevertPreviewInput,
+) => Effect.Effect<SessionRevertPreviewOutput, E>
+
 export type SessionRevertClearInput = { readonly sessionID: Session.ID }
 export type SessionRevertClearOutput = void
 export type SessionRevertClearOperation<E = never> = (
@@ -441,6 +447,7 @@ export interface SessionApi<E = never> {
   readonly compact: SessionCompactOperation<E>
   readonly revert: {
     readonly stage: SessionRevertStageOperation<E>
+    readonly preview: SessionRevertPreviewOperation<E>
     readonly clear: SessionRevertClearOperation<E>
     readonly commit: SessionRevertCommitOperation<E>
   }

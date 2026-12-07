@@ -479,6 +479,20 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
         }),
       )
       .handle(
+        "session.revert.preview",
+        Effect.fnUntraced(function* (ctx) {
+          return {
+            data: yield* session.revert
+              .preview({ sessionID: ctx.params.sessionID, messageID: ctx.query.messageID })
+              .pipe(
+                Effect.catchTag("Session.NotFoundError", missingSession),
+                Effect.catchTag("Session.MessageNotFoundError", missingMessage),
+                locationErrors,
+              ),
+          }
+        }),
+      )
+      .handle(
         "session.revert.clear",
         Effect.fnUntraced(function* (ctx) {
           yield* Effect.log("session.revert.clear", { sessionID: ctx.params.sessionID })

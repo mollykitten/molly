@@ -51,7 +51,9 @@ const secondReply = (files: string[]) => {
   return files.length ? { ...reply, snapshot: { start: "snap_shots", files } } : reply
 }
 
-const open = (page: Page, files: string[]) =>
+const files = ["src/parser.ts", "src/tokens.ts", "src/lexer.ts"]
+
+const open = (page: Page, changed: string[]) =>
   openSession(page, {
     name: "QuietRewind",
     provider: provider(model),
@@ -63,15 +65,15 @@ const open = (page: Page, files: string[]) =>
         time: { created, updated: created },
       },
     ],
-    pageMessages: () => ({ items: [first, firstReply, second, secondReply(files)] }),
+    pageMessages: () => ({ items: [first, firstReply, second, secondReply(changed)] }),
     sessionStatus: () => ({ [sessionID]: { type: "idle" } }),
+    // A sub-session of the same folder also changed the last file, so the question and the line after it say it stays.
+    revertPreview: () => ({ files: changed.slice(0, 2), kept: changed.slice(2) }),
     revertResult: () => ({
-      files: ["src/parser.ts", "src/tokens.ts"].map((file) => ({ file, status: "modified", additions: 3, deletions: 1, patch: "" })),
-      kept: ["src/shared.ts"],
+      files: changed.slice(0, 2).map((file) => ({ file, status: "modified", additions: 3, deletions: 1, patch: "" })),
+      kept: changed.slice(2),
     }),
   })
-
-const files = ["src/parser.ts", "src/tokens.ts", "src/lexer.ts"]
 
 for (const theme of ["light", "dark"] as const) {
   test(`rewind, ${theme}`, async ({ page }) => {

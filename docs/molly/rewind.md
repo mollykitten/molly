@@ -12,11 +12,14 @@ was the Quiet UI on top of them.
   controls) or in a sub-session, whose conversation belongs to its parent.
 - **The question.** It says what comes back:
   - the conversation after the message is removed and the message returns to the message field;
-  - the files that the later turns changed, counted and listed (up to five names, then "and N more"), and that only files
-    in this session's folder go back;
+  - the files that go back, counted and listed (up to five names, then "and N more"), and that only files in this
+    session's folder go back;
+  - the files that stay as they are because a sub-session of the same folder changed them too, counted and listed apart
+    under their own caption (the two lists are captioned only when both exist);
   - when no later turn recorded a file change, that only the conversation goes back and the files stay;
   - when the session is running, that Molly stops the current turn first.
-  The list is an upper bound (see Sub-sessions); the line after the rewind gives the exact counts.
+  The server previews the plan (`GET /api/session/:id/revert/preview?messageID=`, the same `SessionRevert.plan` that
+  stage runs, changing nothing), so the counts in the question are the ones the line after the rewind repeats.
 - **After.** The message and everything after it leave the conversation, the text of the message is in the composer, and
   a line stands where they were: "Rewound to your message", how many files were put back, how many stayed (and why), and
   "Your next message makes this final", with an Undo.
@@ -36,8 +39,7 @@ same line instead of upstream's toast, which said "Reverted" with a second Undo.
 A turn records the snapshot it started from and the files it changed (`snapshot.start`, `snapshot.files` of the assistant
 message). Staging a revert puts back each file that the turns after the boundary changed, from the earliest snapshot, and
 leaves every other file alone, so an edit you made to an unrelated file since stays. Paths are checked before anything is
-written (no `..`, no `.git`, nothing through a symbolic link). The client counts the files from the same records
-(`packages/app/src/session/rewind-scope.ts`), so the question can say what will go back before it asks the server.
+written (no `..`, no `.git`, nothing through a symbolic link). The preview endpoint runs the same plan without staging, so the question can say what will go back and what stays before it asks to go ahead.
 
 What is not covered, and the question's wording follows it ("no file changes are *recorded*"):
 
@@ -69,7 +71,7 @@ A rewind never touches the work of a sub-session.
   Cancel, the rewind itself (messages hidden, text in the composer, the line's counts), Undo with the earlier draft, the
   next message committing, and no action in a sub-session. The mock server publishes the revert events a real one does, so
   these prove the UI and the requests; the files on disk are the core test's.
-- Unit tests: `rewind-scope.test.ts`, `session-domain.test.ts`, `quiet/adapter/rewind.test.ts` (the wording).
+- Unit tests: `session-domain.test.ts`, `quiet/adapter/rewind.test.ts` (the wording).
 - Lab: "Quiet/Kit transcript", "Message with an action".
 
 Pictures for the pull request come from `quiet-rewind-shots.spec.ts` (`DD_SHOTS=<dir>`), the same way as the other Quiet

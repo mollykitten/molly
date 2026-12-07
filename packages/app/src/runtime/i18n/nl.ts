@@ -822,8 +822,6 @@ export const dict = {
   "session.location.description": "Kies een andere map om deze sessie voort te zetten.",
   "session.location.choose": "Map kiezen",
   "session.location.worktree": "Worktree kiezen",
-  "session.rewind.toast.title": "Teruggedraaid",
-  "session.rewind.toast.undo": "Ongedaan maken",
   "session.location.moving": "Sessie verplaatsen…",
   "session.location.moveFailed": "Kan sessie niet verplaatsen",
   "server.thisComputer": "Deze computer",

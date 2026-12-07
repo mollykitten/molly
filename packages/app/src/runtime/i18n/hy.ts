@@ -811,8 +811,6 @@ export const dict = {
   "session.location.description": "Ընտրեք այլ գրացուցակ՝ այս նիստը շարունակելու համար։",
   "session.location.choose": "Ընտրել գրացուցակ",
   "session.location.worktree": "Ընտրել աշխատանքային ծառ",
-  "session.rewind.toast.title": "Հետ է վերադարձվել",
-  "session.rewind.toast.undo": "Հետարկել",
   "session.location.moving": "Նիստը տեղափոխվում է…",
   "session.location.moveFailed": "Չհաջողվեց տեղափոխել նիստը",
   "server.thisComputer": "Այս համակարգիչը",

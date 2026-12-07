@@ -823,8 +823,6 @@ export const dict = {
   "session.location.description": "Изаберите други директоријум да бисте наставили ову сесију.",
   "session.location.choose": "Изаберите директоријум",
   "session.location.worktree": "Изаберите радно стабло",
-  "session.rewind.toast.title": "Враћено",
-  "session.rewind.toast.undo": "Поништи",
   "session.location.moving": "Премештање сесије…",
   "session.location.moveFailed": "Премештање сесије није успело",
   "server.thisComputer": "Овај рачунар",

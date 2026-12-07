@@ -812,8 +812,6 @@ export const dict = {
   "session.location.description": "ამ სესიის გასაგრძელებლად აირჩიეთ სხვა საქაღალდე.",
   "session.location.choose": "საქაღალდის არჩევა",
   "session.location.worktree": "სამუშაო ხის არჩევა",
-  "session.rewind.toast.title": "დაბრუნებულია",
-  "session.rewind.toast.undo": "გაუქმება",
   "session.location.moving": "სესია გადაიტანება…",
   "session.location.moveFailed": "სესიის გადატანა ვერ მოხერხდა",
   "server.thisComputer": "ეს კომპიუტერი",

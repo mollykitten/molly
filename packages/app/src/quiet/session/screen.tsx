@@ -4,7 +4,7 @@ import { createStore } from "solid-js/store"
 import type { MountedSession, SessionScreen } from "@opencode/plugin/gui"
 import { displayName } from "@opencode/ui/project-avatar"
 import { useDialog } from "@opencode/ui/context/dialog"
-import { Mono, showConfirm, Stack } from "@molly/quiet-kit"
+import { Mono, showConfirm, Stack, Text } from "@molly/quiet-kit"
 import { PluginSlot } from "@/runtime/plugin/render"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useData, useServer } from "@/runtime/server/current"
@@ -25,7 +25,7 @@ import { quietProposal } from "../adapter/proposals-map"
 import { statusOf } from "../adapter/subsessions"
 import { buildQuietTurns, type QuietTurnKey } from "../adapter/turns"
 import { rewindAsk, rewoundLines } from "../adapter/rewind"
-import { rewindFiles } from "@/session/rewind-scope"
+import { showToast } from "@/shell/notifications/toast"
 import { GitHeader } from "../git/chip"
 import { createdPrIn, wrapUpOf } from "../git/view"
 import { usePlatform } from "@/runtime/platform/platform"
@@ -293,11 +293,27 @@ export function QuietSessionPanel(props: {
   const dialog = useDialog()
   const say = { t: language.t, plural: language.plural }
 
-  const askRewind = (messageID: string) => {
-    const ask = rewindAsk(
-      { files: rewindFiles(session.history.messages(), messageID), working: session.data.working() },
-      say,
-    )
+  const filesOf = (caption: string | undefined, files: readonly string[], more: string | undefined) =>
+    files.length ? (
+      <Stack gap={1} quiet="rewindFiles">
+        {caption ? <Text size="small" tone="muted">{caption}</Text> : undefined}
+        {files.map((file) => (
+          <Mono clip>{file}</Mono>
+        ))}
+        {more ? <Mono tone="muted">{more}</Mono> : undefined}
+      </Stack>
+    ) : undefined
+
+  const askRewind = async (messageID: string) => {
+    const id = sessionID()
+
+    if (!id) return
+
+    // The server says which files go back and which stay, so the question and the line after the rewind give one count.
+    const preview = await serverSDK.api.session.revert.preview({ sessionID: id, messageID }).catch(() => undefined)
+
+    if (!preview) return showToast({ title: language.t("common.requestFailed") })
+    const ask = rewindAsk({ files: preview.files, kept: preview.kept, working: session.data.working() }, say)
 
     showConfirm(dialog, {
       title: ask.title,
@@ -306,14 +322,13 @@ export function QuietSessionPanel(props: {
       cancelLabel: language.t("common.cancel"),
       quiet: "rewindConfirm",
       confirmQuiet: "rewindConfirmButton",
-      children: ask.files.length ? (
-        <Stack gap={1} quiet="rewindFiles">
-          {ask.files.map((file) => (
-            <Mono clip>{file}</Mono>
-          ))}
-          {ask.more ? <Mono tone="muted">{ask.more}</Mono> : undefined}
-        </Stack>
-      ) : undefined,
+      children:
+        ask.back.files.length || ask.stays.files.length ? (
+          <Stack gap={3}>
+            {filesOf(ask.back.caption, ask.back.files, ask.back.more)}
+            {filesOf(ask.stays.caption, ask.stays.files, ask.stays.more)}
+          </Stack>
+        ) : undefined,
       onConfirm: () => props.rewind.to(messageID),
     })
   }

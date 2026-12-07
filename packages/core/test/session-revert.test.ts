@@ -195,6 +195,12 @@ describe("Session.revert files", () => {
           yield* step(sameFolder.id, before, after, ["shared.txt", "theirs.txt"])
           yield* step(elsewhere.id, before, after, ["mine.txt"])
 
+          // The preview says what the rewind will do and changes nothing.
+          const preview = yield* session.revert.preview({ sessionID: created.id, messageID: prompt.id })
+          expect(preview).toEqual({ files: rel("mine.txt"), kept: rel("shared.txt", "theirs.txt") })
+          expect(yield* Effect.promise(() => text("mine.txt"))).toBe("mine after\n")
+          expect((yield* session.get(created.id)).revert).toBeUndefined()
+
           const reverted = yield* session.revert.stage({ sessionID: created.id, messageID: prompt.id })
           expect(yield* Effect.promise(() => text("mine.txt"))).toBe("mine.txt before\n")
           expect(yield* Effect.promise(() => text("shared.txt"))).toBe("shared after\n")

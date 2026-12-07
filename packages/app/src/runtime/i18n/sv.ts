@@ -813,8 +813,6 @@ export const dict = {
   "session.location.description": "Välj en annan katalog för att fortsätta den här sessionen.",
   "session.location.choose": "Välj katalog",
   "session.location.worktree": "Välj worktree",
-  "session.rewind.toast.title": "Återställd",
-  "session.rewind.toast.undo": "Ångra",
   "session.location.moving": "Flyttar sessionen…",
   "session.location.moveFailed": "Det gick inte att flytta sessionen",
   "server.thisComputer": "Den här datorn",

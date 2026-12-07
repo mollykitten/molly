@@ -246,6 +246,7 @@ test.describe("rewind to a message", () => {
       pageMessages: () => ({ items: [first, firstReply, second, secondReply(files)] }),
       sessionStatus: () => ({ [sessionID]: { type: "idle" } }),
       onRevertStage: (request) => requests.stage.push({ messageID: request.messageID, files: request.files }),
+      revertPreview: () => ({ files, kept: input.result?.kept ?? [] }),
       // SAFETY: the case lists only the fields the rewound line reads; the mock forwards them as the server's file diffs.
       revertResult: () => ({ files: (input.result?.files ?? []) as never, kept: input.result?.kept }),
       onRevertClear: () => (requests.clear += 1),
@@ -277,6 +278,18 @@ test.describe("rewind to a message", () => {
     await expect(dialog(page)).toContainText("Only files in this session's folder go back.")
     await expect(page.locator('[data-quiet="rewindFiles"]')).toHaveText("src/parser.tssrc/tokens.ts")
     expect(requests.stage).toEqual([])
+  })
+
+  test("splits the files that go back from the ones a sub-session changed too", async ({ page }) => {
+    await rewindSession(page, { files: ["src/parser.ts"], result: { kept: ["src/shared.ts", "src/theirs.ts"] } })
+
+    await action(page, "Now rename").click()
+    await expect(dialog(page)).toContainText("1 file goes back to how it was before this message.")
+    await expect(dialog(page)).toContainText("2 files stay as they are: a sub-session changed them too.")
+    const lists = page.locator('[data-quiet="rewindFiles"]')
+    await expect(lists).toHaveCount(2)
+    await expect(lists.nth(0)).toHaveText("Go backsrc/parser.ts")
+    await expect(lists.nth(1)).toHaveText("Stay as they aresrc/shared.tssrc/theirs.ts")
   })
 
   test("says that only the conversation goes back when no file changed after the message", async ({ page }) => {

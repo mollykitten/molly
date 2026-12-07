@@ -55,6 +55,8 @@ import type {
   SessionCompactOutput,
   SessionRevertStageInput,
   SessionRevertStageOutput,
+  SessionRevertPreviewInput,
+  SessionRevertPreviewOutput,
   SessionRevertClearInput,
   SessionRevertClearOutput,
   SessionRevertCommitInput,
@@ -666,6 +668,17 @@ const EndpointSessionRevertStage = (raw: RawClient["server.session"]) => (input:
     ),
   )
 
+const EndpointSessionRevertPreview = (raw: RawClient["server.session"]) => (input: SessionRevertPreviewInput) =>
+  preserveEffect<SessionRevertPreviewOutput>()(
+    raw["session.revert.preview"]({
+      params: { sessionID: input["sessionID"] },
+      query: { messageID: input["messageID"] },
+    }).pipe(
+      Effect.mapError(mapClientError),
+      Effect.map((value) => value.data),
+    ),
+  )
+
 const EndpointSessionRevertClear = (raw: RawClient["server.session"]) => (input: SessionRevertClearInput) =>
   preserveEffect<SessionRevertClearOutput>()(
     raw["session.revert.clear"]({ params: { sessionID: input["sessionID"] } }).pipe(Effect.mapError(mapClientError)),
@@ -836,6 +849,7 @@ const adaptGroupSession = (raw: RawClient["server.session"]) => ({
   compact: EndpointSessionCompact(raw),
   revert: {
     stage: EndpointSessionRevertStage(raw),
+    preview: EndpointSessionRevertPreview(raw),
     clear: EndpointSessionRevertClear(raw),
     commit: EndpointSessionRevertCommit(raw),
   },
