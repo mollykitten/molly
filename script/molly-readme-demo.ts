@@ -100,9 +100,17 @@ const files: Record<string, string> = {
 }
 for (const [file, text] of Object.entries(files)) await Bun.write(path.join(project, file), text)
 
+// Git without the global and system config: a signing key, a hooks path or an `includeIf` there would make the demo
+// commit fail or wait on a pinentry prompt.
 const git = async (...args: string[]) => {
-  const proc = Bun.spawn(["git", ...args], { cwd: project, stdout: "ignore", stderr: "ignore" })
-  if ((await proc.exited) !== 0) throw new Error(`git ${args.join(" ")} failed`)
+  const proc = Bun.spawn(["git", "-c", "commit.gpgsign=false", ...args], {
+    cwd: project,
+    env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" },
+    stdout: "ignore",
+    stderr: "pipe",
+  })
+  if ((await proc.exited) !== 0)
+    throw new Error(`git ${args.join(" ")} failed: ${(await new Response(proc.stderr).text()).trim()}`)
 }
 await git("init", "-q", "-b", "main")
 await git("config", "user.name", "Acme Dev")
