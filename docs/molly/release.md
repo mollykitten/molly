@@ -157,6 +157,8 @@ To hand Molly to other people it goes out as a signed, notarized DMG, built by G
 
 ### One-time setup (you do this; the workflow cannot)
 
+**Already set up for Waveform?** Then steps 1–4 are done. A Developer ID certificate signs any app of the team, and one App Store Connect key notarizes all of them, so Molly uses the same `.p12`, its password and the same `.p8`. The secret names are the ones `mollykitten/waveform` uses (`APPLE_CERT_P12_BASE64`, `APPLE_CERT_PASSWORD`, `APPLE_API_KEY_P8_BASE64`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER_ID`). GitHub never shows a secret's value again, so they cannot be copied from one repository to the other: set them for Molly from the same files in steps 5 and 6.
+
 Everything below needs your Apple ID and your hands. Nobody else should handle the certificate, its password or the API key, and none of it goes into chat, an issue, a commit or a command line (a secret typed as an argument stays in your shell history). `gh secret set NAME` without `--body` asks for the value and hides it, or reads it from stdin.
 
 1. **Apple Developer Program.** Your membership is what makes the rest possible (<https://developer.apple.com/programs/>); Developer ID certificates and notarization need it.
@@ -178,11 +180,11 @@ gh api --method POST repos/mollykitten/molly/environments/molly-release/deployme
 6. **Add the five secrets to that environment**, each typed by you in a terminal:
 
 ```bash
-gh secret set MOLLY_MAC_CERT_P12_BASE64 --env molly-release --repo mollykitten/molly < <(base64 -i ~/path/to/molly-developer-id.p12)
-gh secret set MOLLY_MAC_CERT_PASSWORD --env molly-release --repo mollykitten/molly
-gh secret set MOLLY_ASC_KEY_P8_BASE64 --env molly-release --repo mollykitten/molly < <(base64 -i ~/path/to/AuthKey_KEYID.p8)
-gh secret set MOLLY_ASC_KEY_ID --env molly-release --repo mollykitten/molly
-gh secret set MOLLY_ASC_ISSUER_ID --env molly-release --repo mollykitten/molly
+gh secret set APPLE_CERT_P12_BASE64 --env molly-release --repo mollykitten/molly < <(base64 -i ~/path/to/developer-id.p12)
+gh secret set APPLE_CERT_PASSWORD --env molly-release --repo mollykitten/molly
+gh secret set APPLE_API_KEY_P8_BASE64 --env molly-release --repo mollykitten/molly < <(base64 -i ~/path/to/AuthKey_KEYID.p8)
+gh secret set APPLE_API_KEY_ID --env molly-release --repo mollykitten/molly
+gh secret set APPLE_API_ISSUER_ID --env molly-release --repo mollykitten/molly
 ```
 
 7. Keep the `.p12` and the `.p8` in your password manager, and delete the loose files from Downloads. The `.p8` cannot be downloaded again; the certificate can be exported again from the keychain.
