@@ -187,9 +187,12 @@
         stroke-linejoin="round"
       ></path>
     </symbol>
-    <symbol viewBox="0 0 24 24" fill="none" id="subq">
-      <path fill-rule="evenodd" clip-rule="evenodd" d="M11 3C6.582 3 3 6.582 3 11C3 15.418 6.582 19 11 19C12.849 19 14.551 18.373 15.906 17.32L19.293 20.707L20.707 19.293L17.32 15.906C18.373 14.551 19 12.849 19 11C19 6.582 15.418 3 11 3ZM11 5C7.686 5 5 7.686 5 11C5 14.314 7.686 17 11 17C14.314 17 17 14.314 17 11C17 7.686 14.314 5 11 5Z" fill="currentColor"/>
-      <path d="M8 10H14V12H8V10Z" fill="currentColor"/>
+    <symbol viewBox="0 0 48 48" fill="none" id="subq">
+      <rect width="16" height="16" fill="currentColor"/>
+      <rect x="16" y="16" width="16" height="16" fill="currentColor"/>
+      <rect x="32" width="16" height="16" fill="currentColor"/>
+      <rect y="32" width="16" height="16" fill="currentColor"/>
+      <rect x="32" y="32" width="16" height="16" fill="currentColor"/>
     </symbol>
     <symbol viewBox="0 0 24 24" fill="none" id="submodel">
       <path
@@ -601,9 +604,8 @@
         fill="currentColor"
       ></path>
     </symbol>
-    <symbol viewBox="0 0 24 24" fill="none" id="lutheos">
-      <path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.477 2 12C2 17.523 6.477 22 12 22C17.523 22 22 17.523 22 12C22 6.477 17.523 2 12 2ZM12 4C7.582 4 4 7.582 4 12C4 16.418 7.582 20 12 20C16.418 20 20 16.418 20 12C20 7.582 16.418 4 12 4Z" fill="currentColor"/>
-      <path d="M9 7H11V15H16V17H9V7Z" fill="currentColor"/>
+    <symbol viewBox="-29.3 -106.8 756.5 756.5" fill="none" id="lutheos">
+      <path d="M1 534L11 542L196 542L203 540L216 529L274 417L275 406L268 400L75 400L68 402L58 410L52 419L2 522ZM694 291L688 285L678 281L489 281L478 285L463 300L411 378L399 391L379 399L328 399L318 403L308 412L251 520L251 535L261 542L573 542L587 537L597 527L696 313L697 297ZM482 219L477 215L233 216L226 218L212 230L150 360L151 366L158 371L361 371L380 369L389 364L399 352L482 227ZM370 175L371 181L377 184L609 183L621 179L632 169L697 27L697 16L694 9L682 1L469 1L457 5L445 16Z" fill="currentColor"/>
     </symbol>
     <symbol viewBox="0 0 24 24" fill="none" id="lucidquery">
       <path

@@ -1,4 +1,4 @@
-import { AI, Message } from "@opencode/ai/effect"
+import { AI, Media, Message, TextPart } from "@opencode/ai/effect"
 import { RequestExecutor } from "@opencode/ai/route"
 import { Agent } from "@opencode/core/agent"
 import { Integration } from "@opencode/core/integration"
@@ -14,7 +14,7 @@ import { Session } from "@opencode/core/session"
 import { SessionModelRequest } from "@opencode/core/session/model-request"
 import { SessionModelTransport } from "@opencode/core/session/model-transport"
 import { describe, expect, test } from "bun:test"
-import { Effect, Layer, Schedule, Stream } from "effect"
+import { Effect, Layer, Schedule, Scope, Stream } from "effect"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { Socket } from "effect/socket"
 import { withEnv } from "../../fixture/env"
@@ -31,7 +31,12 @@ const sse = (...chunks: unknown[]) =>
     headers: { "content-type": "text/event-stream" },
   })
 
-const fixture = Effect.fn(function* (host: MollyHostedProviders.Host, listed: readonly string[]) {
+const fixture = Effect.fn(function* (
+  host: MollyHostedProviders.Host,
+  listed: readonly string[],
+  // Hooks registered before the plugin, the way built-in shaping runs ahead of it.
+  before?: (hooks: PluginHooks.Interface) => Effect.Effect<unknown, never, Scope.Scope>,
+) {
   const providerID = Provider.ID.make(host.id)
   const integrationID = Integration.ID.make(host.id)
   const requests: Request[] = []
@@ -51,6 +56,7 @@ const fixture = Effect.fn(function* (host: MollyHostedProviders.Host, listed: re
   const sessions = yield* Session.Service
   const location = yield* Location.Service
   const hooks = yield* PluginHooks.Service
+  if (before) yield* before(hooks)
   const plugin = yield* Plugin.Service
   const pluginHost = yield* PluginHost.make(plugin, "test")
   yield* MollyHostedProviders.Plugin.effect(pluginHost).pipe(Effect.provideService(HttpClient.HttpClient, http))
@@ -60,10 +66,17 @@ const fixture = Effect.fn(function* (host: MollyHostedProviders.Host, listed: re
   const listedModels = Effect.gen(function* () {
     const all = (yield* models.all()).filter((model) => model.providerID === providerID)
     const ids = all.map((model) => String(model.id)).toSorted()
-    if (ids.join() !== listed.filter((id) => !host.skip?.(id)).toSorted().join()) return yield* Effect.fail("pending")
+    if (
+      ids.join() !==
+      listed
+        .filter((id) => !host.skip?.(id))
+        .toSorted()
+        .join()
+    )
+      return yield* Effect.fail("pending")
     return all
   }).pipe(Effect.retry(polling))
-  const send = (modelID: string, options: { variant?: string } = {}) =>
+  const send = (modelID: string, options: { variant?: string; messages?: Message[] } = {}) =>
     Effect.gen(function* () {
       const model = yield* models.get(providerID, Model.ID.make(modelID))
       if (!model) throw new Error(`No model ${modelID}`)
@@ -78,7 +91,7 @@ const fixture = Effect.fn(function* (host: MollyHostedProviders.Host, listed: re
         agent: Agent.ID.make("build"),
         model: resolved,
         system: [],
-        messages: [Message.user("Hello")],
+        messages: options.messages ?? [Message.user("Hello")],
       })
       return yield* AI.stream(prepared.request, prepared.options).pipe(
         Stream.runCollect,
@@ -92,9 +105,9 @@ const fixture = Effect.fn(function* (host: MollyHostedProviders.Host, listed: re
 
 describe("MollyHostedProviders catalog", () => {
   test("lists the table while no /models list is loaded", () => {
-    expect(MollyHostedProviders.models(MollyHostedProviders.lutheos, undefined).map((model) => String(model.id))).toEqual(
-      Object.keys(MollyHostedProviders.lutheos.models),
-    )
+    expect(
+      MollyHostedProviders.models(MollyHostedProviders.lutheos, undefined).map((model) => String(model.id)),
+    ).toEqual(Object.keys(MollyHostedProviders.lutheos.models))
   })
 
   test("lays the table's metadata over /models ids and gives an unknown id cautious defaults", () => {
@@ -132,32 +145,25 @@ describe("MollyHostedProviders catalog", () => {
     ])
   })
 
-  test("strips the parameters SubQ rejects and refuses an image by URL", () => {
-    const sent = MollyHostedProviders.subqRequest({
-      model: "subq-savant-1.4",
-      messages: [{ role: "user", content: [{ type: "image_url", image_url: { url: "data:image/png;base64,AAA" } }] }],
-      temperature: 0.3,
-      logprobs: true,
-      top_logprobs: 2,
-      logit_bias: { 1: 1 },
-      functions: [],
-      function_call: "auto",
-      web_search_options: {},
-      audio: {},
-      reasoning_effort: "max",
+  test("removes the temperature SubQ rejects and spots an image sent by link", () => {
+    const options: Record<string, unknown> = { temperature: 0.3, maxTokens: 100 }
+    MollyHostedProviders.subqOptions(options)
+    expect(options).toEqual({ maxTokens: 100 })
+    const image = (url: string) => Message.user([{ type: "media", media: Media.url(url, { mediaType: "image/png" }) }])
+    expect(MollyHostedProviders.linksImage([image("https://example.test/cat.png")])).toBe(true)
+    expect(MollyHostedProviders.linksImage([image("data:image/png;base64,AAAA")])).toBe(false)
+    expect(MollyHostedProviders.linksImage([Message.user("Hello")])).toBe(false)
+  })
+
+  test("gives an unknown SubQ id cautious defaults", () => {
+    const [unknown] = MollyHostedProviders.models(MollyHostedProviders.subq, ["subq-savant-2.0"])
+    expect(unknown).toMatchObject({
+      name: "subq-savant-2.0",
+      limit: { context: 128_000, output: 16_000 },
+      cost: [],
+      capabilities: { temperature: false, input: ["text"] },
+      variants: [],
     })
-    expect(sent).toEqual({
-      type: "send",
-      body: {
-        model: "subq-savant-1.4",
-        messages: [{ role: "user", content: [{ type: "image_url", image_url: { url: "data:image/png;base64,AAA" } }] }],
-        reasoning_effort: "max",
-      },
-    })
-    const rejected = MollyHostedProviders.subqRequest({
-      messages: [{ role: "user", content: [{ type: "image_url", image_url: { url: "https://example.test/cat.png" } }] }],
-    })
-    expect(rejected).toMatchObject({ type: "reject", message: expect.stringContaining("Attach the image file") })
   })
 
   test("turns Lutheos 402 and 429 into plain text", () => {
@@ -226,16 +232,38 @@ describe("MollyHostedProviders with a fake account", () => {
           reason: { _tag: "QuotaExceeded", message: expect.stringContaining("Lutheos credits ran out") },
         })
 
+        // A real 429 arrives compressed, with the length of the compressed body.
+        const compressed = Bun.gzipSync(JSON.stringify({ error: { code: "api_key_concurrency_exceeded" } }))
         test.replies.push(
-          Response.json(
-            { error: { code: "api_key_concurrency_exceeded" } },
-            { status: 429, headers: { "retry-after": "7" } },
-          ),
+          new Response(compressed, {
+            status: 429,
+            headers: {
+              "content-type": "application/json",
+              "content-encoding": "gzip",
+              "content-length": String(compressed.byteLength),
+              "retry-after": "7",
+            },
+          }),
+        )
+        const seen: Headers[] = []
+        yield* test.hooks.register(
+          "session",
+          "http.response",
+          (event) =>
+            Effect.sync(() => {
+              seen.push(event.response.headers)
+            }),
+          { providerID: test.providerID },
         )
         const limited = yield* test.send("deepseek-v4.1-flash").pipe(Effect.flip)
         expect(limited).toMatchObject({
           reason: { _tag: "RateLimit", retryAfterMs: 7000, message: expect.stringContaining("Retrying in 7 s") },
         })
+        // The replacement keeps Retry-After and nothing that described the original body.
+        const [replaced] = seen
+        expect(replaced?.get("retry-after")).toBe("7")
+        expect(replaced?.get("content-encoding")).toBeNull()
+        expect(replaced?.get("content-length")).toBeNull()
       }),
     ),
   )
@@ -243,18 +271,19 @@ describe("MollyHostedProviders with a fake account", () => {
   it.live("SubQ drops the temperature, sends the effort and shows the reasoning field", () =>
     withEnv(env, () =>
       Effect.gen(function* () {
-        const test = yield* fixture(MollyHostedProviders.subq, ["subq-savant-1.4", "subq-snap-1.3"])
-        yield* test.listedModels
-        // Something upstream of the request still asks for a temperature.
-        yield* test.hooks.register(
-          "session",
-          "context",
-          (event) =>
-            Effect.sync(() => {
-              event.options.temperature = 0.7
-            }),
-          { providerID: test.providerID },
+        // Shaping that runs ahead of the plugin still asks for a temperature.
+        const test = yield* fixture(MollyHostedProviders.subq, ["subq-savant-1.4", "subq-snap-1.3"], (hooks) =>
+          hooks.register(
+            "session",
+            "context",
+            (event) =>
+              Effect.sync(() => {
+                event.options.temperature = 0.7
+              }),
+            { providerID: Provider.ID.make(MollyHostedProviders.subq.id) },
+          ),
         )
+        yield* test.listedModels
         test.replies.push(
           sse(
             { choices: [{ index: 0, delta: { role: "assistant", reasoning: "Thinking it over." } }] },
@@ -278,6 +307,58 @@ describe("MollyHostedProviders with a fake account", () => {
         const body = yield* Effect.promise(() => request!.json())
         expect(body).toMatchObject({ model: "subq-savant-1.4", reasoning_effort: "max" })
         expect(body).not.toHaveProperty("temperature")
+        // Not in SubQ's documentation, so not sent.
+        expect(body).not.toHaveProperty("stream_options")
+      }),
+    ),
+  )
+
+  it.live("SubQ refuses an image sent by link with a plain message and sends nothing", () =>
+    withEnv(env, () =>
+      Effect.gen(function* () {
+        const test = yield* fixture(MollyHostedProviders.subq, ["subq-savant-1.4"])
+        yield* test.listedModels
+        const linked = Message.user([
+          TextPart.make("What is in this picture?"),
+          { type: "media", media: Media.url("https://example.test/cat.png", { mediaType: "image/png" }) },
+        ])
+        const failure = yield* test.send("subq-savant-1.4", { messages: [linked] }).pipe(Effect.flip)
+        expect(failure).toMatchObject({
+          reason: { message: expect.stringContaining("Attach the image file instead of pasting its URL") },
+        })
+        expect(test.chat()).toHaveLength(0)
+
+        // The same image embedded as data goes through, and the refusal does not stick to the next request.
+        test.replies.push(sse({ choices: [{ index: 0, delta: { content: "A cat." }, finish_reason: "stop" }] }))
+        const embedded = Message.user([
+          TextPart.make("What is in this picture?"),
+          { type: "media", media: Media.base64("iVBORw0KGgo=", "image/png") },
+        ])
+        const events = yield* test.send("subq-savant-1.4", { messages: [embedded] })
+        expect(events).toContainEqual(expect.objectContaining({ type: "text-delta", text: "A cat." }))
+        const body = yield* Effect.promise(() => test.chat()[0]!.text())
+        expect(body).toContain("data:image/png;base64,iVBORw0KGgo=")
+      }),
+    ),
+  )
+
+  it.live("SubQ serves an id the table does not know with the fallback and no temperature", () =>
+    withEnv(env, () =>
+      Effect.gen(function* () {
+        const test = yield* fixture(MollyHostedProviders.subq, ["subq-savant-1.4", "subq-savant-2.0"])
+        const models = yield* test.listedModels
+        expect(models.find((model) => model.id === "subq-savant-2.0")).toMatchObject({
+          limit: { context: 128_000, output: 16_000 },
+          capabilities: { temperature: false, input: ["text"] },
+          cost: [],
+        })
+        test.replies.push(sse({ choices: [{ index: 0, delta: { content: "Hi." }, finish_reason: "stop" }] }))
+        const events = yield* test.send("subq-savant-2.0")
+        expect(events).toContainEqual(expect.objectContaining({ type: "text-delta", text: "Hi." }))
+        const body = yield* Effect.promise(() => test.chat()[0]!.json())
+        expect(body).toMatchObject({ model: "subq-savant-2.0" })
+        expect(body).not.toHaveProperty("temperature")
+        expect(body).not.toHaveProperty("reasoning_effort")
       }),
     ),
   )

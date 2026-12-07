@@ -1,6 +1,8 @@
 export * as MollyHostedProviders from "./hosted-providers.js"
 
+import type { Message } from "@opencode/ai/effect"
 import { define } from "@opencode/plugin/effect/plugin"
+import type { SessionRequest } from "@opencode/plugin/effect/session"
 import { Money } from "@opencode/schema/money"
 import { Effect, Option, Schema, Stream } from "effect"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
@@ -59,8 +61,6 @@ export const lutheos: Host = {
   name: "Lutheos",
   baseURL: "https://lutheos.com/v1",
   env: ["LUTHEOS_API_KEY"],
-  // Usage arrives in the stream only when the request asks for it.
-  compatibility: { streamUsage: true },
   fallback: { context: 128_000, output: 16_000 },
   models: {
     "kimi-k3.1-pro-abliterated": {
@@ -118,6 +118,9 @@ export const subq: Host = {
   baseURL: "https://api.subq.ai/v1",
   env: ["SUBQ_API_KEY"],
   fallback: { context: 128_000, output: 16_000, temperature: false },
+  // `stream_options.include_usage` is not in SubQ's documentation, so it is not sent; usage is read from the last
+  // chunk when SubQ sends it there anyway.
+  compatibility: { streamUsage: false },
   // `subq-snap-*` answers on the System One decision endpoint, not on chat completions.
   skip: (id) => id.startsWith("subq-snap"),
   models: {
@@ -179,44 +182,31 @@ export function models(host: Host, discovered: readonly string[] | undefined): M
   return ids.filter((id) => !host.skip?.(id)).map((id) => model(host, id))
 }
 
-// SubQ answers 400 to these instead of ignoring them, and the temperature is fixed.
-const subqUnsupported = [
-  "temperature",
-  "logprobs",
-  "top_logprobs",
-  "logit_bias",
-  "functions",
-  "function_call",
-  "web_search_options",
-  "audio",
-] as const
+// SubQ fixes the temperature at 1. The chat body the protocol builds carries no other field SubQ is known to reject.
+const subqUnsupported = ["temperature"] as const
 
-export type SubqRequest =
-  | { readonly type: "send"; readonly body: Record<string, unknown> }
-  | { readonly type: "reject"; readonly message: string }
+const subqMessage =
+  "SubQ reads images only as embedded data, not by link. Attach the image file instead of pasting its URL."
 
-/** Strips what SubQ rejects from a chat body. An image by URL fails: SubQ reads images only as data URIs. */
-export function subqRequest(body: Record<string, unknown>): SubqRequest {
-  const messages = Array.isArray(body.messages) ? body.messages : []
-  const external = messages.some(
+/** True when a message sends an image by link: SubQ reads images only as data URIs. */
+export function linksImage(messages: ReadonlyArray<Message>): boolean {
+  return messages.some(
     (message) =>
-      isRecord(message) &&
-      Array.isArray(message.content) &&
+      message.role === "user" &&
       message.content.some((part) => {
-        if (!isRecord(part) || part.type !== "image_url") return false
-        const url = isRecord(part.image_url) ? part.image_url.url : part.image_url
-        return typeof url === "string" && !url.startsWith("data:")
+        if (part.type !== "media" || part.media.kind !== "image" || part.media.source.type !== "url") return false
+        return !part.media.source.url.startsWith("data:")
       }),
   )
-  if (external)
-    return {
-      type: "reject",
-      message:
-        "SubQ reads images only as embedded data, not by link. Attach the image file instead of pasting its URL.",
-    }
-  const next = { ...body }
-  for (const key of subqUnsupported) delete next[key]
-  return { type: "send", body: next }
+}
+
+function subqImages(id: string) {
+  return (subq.models[id]?.input ?? subq.fallback.input ?? ["text"]).includes("image")
+}
+
+/** Removes the generation settings SubQ rejects from a request's options, before the body is built. */
+export function subqOptions(options: Record<string, unknown>) {
+  for (const key of subqUnsupported) delete options[key]
 }
 
 const ErrorBody = Schema.Struct({
@@ -249,7 +239,11 @@ export interface LutheosError {
 export function lutheosError(status: number, text: string, retryAfterHeader: string | null): LutheosError | undefined {
   const body = Option.getOrUndefined(decodeErrorBody(text))
   const error = body?.error
-  const code = [typeof error === "string" ? error : error?.code, typeof error === "object" ? error?.type : undefined, body?.code]
+  const code = [
+    typeof error === "string" ? error : error?.code,
+    typeof error === "object" ? error?.type : undefined,
+    body?.code,
+  ]
     .filter((value) => value !== undefined)
     .map(String)
   const has = (needle: string) => code.some((value) => value === needle) || text.includes(needle)
@@ -276,10 +270,6 @@ function seconds(header: string | null) {
   if (Number.isFinite(value)) return value
   const date = Date.parse(header)
   return Number.isNaN(date) ? undefined : Math.max(0, (date - Date.now()) / 1000)
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
 const ModelsResponse = Schema.Struct({ data: Schema.Array(Schema.Unknown) })
@@ -413,26 +403,36 @@ export const Plugin = define({
       }
     })
 
+    // What SubQ rejects is removed from the options before the body is built, so the body is never read back. An image
+    // by link cannot be dropped without losing it, so the request it is in is marked here and answered with a clear
+    // error below, before anything is sent. Keyed by Session and request kind, because a title can run beside a turn.
+    // Hooks run in registration order, so a plugin loaded after this one could still set a temperature; molly's own
+    // profiles skip it for a model whose capabilities say it takes none.
+    const subqID = Provider.ID.make(subq.id)
+    const linked = new Set<string>()
+    const shape = (kind: string) => (event: Pick<SessionRequest, "sessionID" | "model" | "options" | "messages">) =>
+      Effect.sync(() => {
+        subqOptions(event.options)
+        const key = `${event.sessionID}:${kind}`
+        // A model without image input gets a note in place of the image, so only an image model is refused.
+        if (subqImages(event.model.id) && linksImage(event.messages)) linked.add(key)
+        else linked.delete(key)
+      })
+    yield* ctx.session.hook("context", shape("primary"), { providerID: subqID })
+    yield* ctx.session.hook("compaction", shape("compaction"), { providerID: subqID })
+    yield* ctx.session.hook("generate", shape("generate"), { providerID: subqID })
+    yield* ctx.session.hook("title", shape("title"), { providerID: subqID })
     yield* ctx.session.hook(
       "http.request",
-      Effect.fn(function* (event) {
-        if (!event.request.url.endsWith("/chat/completions")) return
-        const text = yield* Effect.promise(() => event.request.clone().text())
-        const body = parseRecord(text)
-        if (!body) return
-        const result = subqRequest(body)
-        if (result.type === "reject") {
+      (event) =>
+        Effect.sync(() => {
+          if (!linked.delete(`${event.sessionID}:${event.kind}`)) return
           event.response = Response.json(
-            { error: { message: result.message, type: "invalid_request_error" } },
+            { error: { message: subqMessage, type: "invalid_request_error" } },
             { status: 400 },
           )
-          return
-        }
-        const headers = new Headers(event.request.headers)
-        headers.delete("content-length")
-        event.request = new Request(event.request, { headers, body: JSON.stringify(result.body) })
-      }),
-      { providerID: Provider.ID.make(subq.id) },
+        }),
+      { providerID: subqID },
     )
 
     yield* ctx.session.hook(
@@ -444,21 +444,12 @@ export const Plugin = define({
         const error = lutheosError(status, text, event.response.headers.get("retry-after"))
         if (!error) return
         yield* Effect.promise(() => event.response.body?.cancel() ?? Promise.resolve())
-        // A 402 is a quota error, shown once and not retried. A 429 keeps Retry-After, so the session waits and retries.
-        const headers = error.status === 429 ? new Headers(event.response.headers) : undefined
-        if (headers && error.retryAfter !== undefined) headers.set("retry-after", String(error.retryAfter))
+        // A 402 is a quota error, shown once and not retried. A 429 carries only Retry-After over, so the session waits
+        // and retries; the original length and encoding describe a body this one replaces.
+        const headers = error.retryAfter === undefined ? undefined : { "retry-after": String(error.retryAfter) }
         event.response = Response.json({ error: { message: error.message } }, { status: error.status, headers })
       }),
       { providerID: Provider.ID.make(lutheos.id) },
     )
   }),
 } satisfies PluginInternal.InternalPlugin)
-
-function parseRecord(text: string): Record<string, unknown> | undefined {
-  try {
-    const value: unknown = JSON.parse(text)
-    return isRecord(value) ? value : undefined
-  } catch {
-    return undefined
-  }
-}
