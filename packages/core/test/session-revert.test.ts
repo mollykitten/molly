@@ -3,7 +3,7 @@ import { describe, expect } from "bun:test"
 import fs from "fs/promises"
 import path from "path"
 import { eq } from "drizzle-orm"
-import { Effect } from "effect"
+import { Effect, Fiber, Stream } from "effect"
 import { Agent } from "@opencode/core/agent"
 import { Bus } from "@opencode/core/bus"
 import { Database } from "@opencode/core/database/database"
@@ -20,6 +20,7 @@ import { SessionInbox } from "@opencode/core/session/inbox"
 import { SessionMessage } from "@opencode/core/session/message"
 import { SessionProjector } from "@opencode/core/session/projector"
 import { SessionTable } from "@opencode/core/session/sql"
+import { ProjectTable } from "@opencode/core/project/sql"
 import { Snapshot } from "@opencode/core/snapshot"
 import { Money } from "@opencode/schema/money"
 import { LayerNode } from "@opencode/util/effect/layer-node"
@@ -197,7 +198,7 @@ describe("Session.revert files", () => {
 
           // The preview says what the rewind will do and changes nothing.
           const preview = yield* session.revert.preview({ sessionID: created.id, messageID: prompt.id })
-          expect(preview).toEqual({ files: rel("mine.txt"), kept: rel("shared.txt", "theirs.txt") })
+          expect(preview).toEqual({ files: rel("mine.txt"), kept: rel("shared.txt", "theirs.txt"), edited: [] })
           expect(yield* Effect.promise(() => text("mine.txt"))).toBe("mine after\n")
           expect((yield* session.get(created.id)).revert).toBeUndefined()
 
@@ -273,7 +274,7 @@ describe("Session.revert files", () => {
           const second = yield* snapshot.capture()
           if (!second) throw new Error("Child snapshot missing")
           yield* step(child.id, first, second, ["a.txt"])
-          yield* Effect.sleep("20 millis")
+          yield* Effect.sleep("100 millis")
 
           const prompt = yield* session.prompt({ sessionID: created.id, text: "Edit a.txt", resume: false })
           yield* SessionInbox.promote(database.db, bus, created.id, "steer")
@@ -286,6 +287,230 @@ describe("Session.revert files", () => {
           expect(yield* Effect.promise(() => text("a.txt"))).toBe("a by the child\n")
           expect(reverted.kept ?? []).toEqual([])
         }).pipe(Effect.provide(LocationServiceMap.Service.get(created.location)))
+      }),
+    { timeout: 15_000 },
+  )
+
+  /** A repository with `files`, a session in it, and helpers to run agent steps against it. */
+  const project = (files: Record<string, string>) =>
+    Effect.gen(function* () {
+      const tmp = yield* tmpdirScoped()
+      const directory = path.join(tmp.path, "project")
+      yield* Effect.promise(async () => {
+        await fs.mkdir(directory)
+        for (const [name, content] of Object.entries(files)) await Bun.write(path.join(directory, name), content)
+        await $`git init -q`.cwd(directory).quiet()
+        await $`git -c core.fsmonitor=false add .`.cwd(directory).quiet()
+      })
+      const session = yield* Session.Service
+      const database = yield* Database.Service
+      const bus = yield* Bus.Service
+      const created = yield* session.create({ location: { directory: AbsolutePath.make(directory) } })
+      const rel = (...names: string[]) => names.map((name) => RelativePath.make(name))
+      const text = (name: string) => Effect.promise(() => Bun.file(path.join(directory, name)).text())
+      const write = (name: string, content: string) => Effect.promise(() => Bun.write(path.join(directory, name), content))
+      const prompt = (sessionID: typeof created.id, content: string) =>
+        Effect.gen(function* () {
+          const message = yield* session.prompt({ sessionID, text: content, resume: false })
+          yield* SessionInbox.promote(database.db, bus, sessionID, "steer")
+          return message
+        })
+      const started = (sessionID: typeof created.id, before: Snapshot.ID) =>
+        Effect.gen(function* () {
+          const assistantMessageID = SessionMessage.ID.create()
+          yield* bus.publish(SessionEvent.Step.Started, {
+            sessionID,
+            assistantMessageID,
+            agent: Agent.defaultID,
+            model: { id: Model.ID.make("test-model"), providerID: Provider.ID.make("test-provider") },
+            snapshot: before,
+            started: 0,
+          })
+          return assistantMessageID
+        })
+      const ended = (
+        sessionID: typeof created.id,
+        assistantMessageID: SessionMessage.ID,
+        after: Snapshot.ID,
+        files: readonly string[],
+      ) =>
+        bus.publish(SessionEvent.Step.Ended, {
+          sessionID,
+          assistantMessageID,
+          finish: "stop",
+          cost: Money.USD.zero,
+          tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+          snapshot: after,
+          files: files as never,
+        })
+      const capture = Effect.gen(function* () {
+        const tree = yield* (yield* Snapshot.Service).capture()
+        if (!tree) throw new Error("Snapshot missing")
+        return tree
+      })
+      return { directory, session, database, bus, created, rel, text, write, prompt, started, ended, capture }
+    })
+
+  it.live(
+    "waits while a sub-session in the folder, at any depth, is still working",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* project({ "mine.txt": "mine before\n" })
+        const child = yield* h.session.create({ parentID: h.created.id })
+        const grandchild = yield* h.session.create({ parentID: child.id })
+        const prompt = yield* h.prompt(h.created.id, "Change mine.txt")
+
+        yield* Effect.gen(function* () {
+          yield* (yield* Plugin.Service).awaitActivation
+          const before = yield* h.capture
+          const own = yield* h.started(h.created.id, before)
+          // The grandchild started a step in the same folder and has not ended it.
+          const working = yield* h.started(grandchild.id, before)
+          yield* h.write("mine.txt", "mine after\n")
+          const after = yield* h.capture
+          yield* h.ended(h.created.id, own, after, ["mine.txt"])
+
+          const preview = yield* h.session.revert.preview({ sessionID: h.created.id, messageID: prompt.id })
+          expect(preview).toEqual({ files: [], kept: [], edited: [], blocked: { sessionID: grandchild.id } })
+          const refused = yield* h.session.revert.stage({ sessionID: h.created.id, messageID: prompt.id }).pipe(Effect.flip)
+          expect(refused).toMatchObject({ _tag: "Session.BusyError", sessionID: grandchild.id })
+          expect(yield* h.text("mine.txt")).toBe("mine after\n")
+          expect((yield* h.session.get(h.created.id)).revert).toBeUndefined()
+
+          // Once the grandchild's step ends, the rewind goes ahead and keeps what the grandchild changed.
+          yield* h.ended(grandchild.id, working, after, ["mine.txt"])
+          const later = yield* h.session.revert.preview({ sessionID: h.created.id, messageID: prompt.id })
+          expect(later).toEqual({ files: [], kept: h.rel("mine.txt"), edited: [] })
+        }).pipe(Effect.provide(LocationServiceMap.Service.get(h.created.location)))
+      }),
+    { timeout: 15_000 },
+  )
+
+  it.live(
+    "keeps a file the person edited by hand after the agent's turn",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* project({ "mine.txt": "mine before\n", "other.txt": "other before\n" })
+        const prompt = yield* h.prompt(h.created.id, "Change both")
+
+        yield* Effect.gen(function* () {
+          yield* (yield* Plugin.Service).awaitActivation
+          const before = yield* h.capture
+          const own = yield* h.started(h.created.id, before)
+          yield* h.write("mine.txt", "mine by the agent\n")
+          yield* h.write("other.txt", "other by the agent\n")
+          const after = yield* h.capture
+          yield* h.ended(h.created.id, own, after, ["mine.txt", "other.txt"])
+          // The person fixes one of them by hand once the turn is over.
+          yield* h.write("mine.txt", "mine by hand\n")
+
+          const preview = yield* h.session.revert.preview({ sessionID: h.created.id, messageID: prompt.id })
+          expect(preview).toEqual({ files: h.rel("other.txt"), kept: [], edited: h.rel("mine.txt") })
+
+          const reverted = yield* h.session.revert.stage({ sessionID: h.created.id, messageID: prompt.id })
+          expect(yield* h.text("mine.txt")).toBe("mine by hand\n")
+          expect(yield* h.text("other.txt")).toBe("other before\n")
+          expect(reverted.files?.map((file) => file.file)).toEqual(h.rel("other.txt"))
+          expect(reverted.edited).toEqual(h.rel("mine.txt"))
+
+          // Rewinding again to the same message neither loses the hand edit nor mistakes the restored file for one.
+          const again = yield* h.session.revert.stage({ sessionID: h.created.id, messageID: prompt.id })
+          expect(yield* h.text("mine.txt")).toBe("mine by hand\n")
+          expect(yield* h.text("other.txt")).toBe("other before\n")
+          expect(again.edited).toEqual(h.rel("mine.txt"))
+          expect(again.files?.map((file) => file.file)).toEqual(h.rel("other.txt"))
+        }).pipe(Effect.provide(LocationServiceMap.Service.get(h.created.location)))
+      }),
+    { timeout: 15_000 },
+  )
+
+  it.live(
+    "Undo leaves a file the person changed after the rewind, and says which",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* project({ "a.txt": "a before\n", "b.txt": "b before\n" })
+        const prompt = yield* h.prompt(h.created.id, "Change both")
+
+        yield* Effect.gen(function* () {
+          yield* (yield* Plugin.Service).awaitActivation
+          const before = yield* h.capture
+          const own = yield* h.started(h.created.id, before)
+          yield* h.write("a.txt", "a by the agent\n")
+          yield* h.write("b.txt", "b by the agent\n")
+          const after = yield* h.capture
+          yield* h.ended(h.created.id, own, after, ["a.txt", "b.txt"])
+
+          yield* h.session.revert.stage({ sessionID: h.created.id, messageID: prompt.id })
+          expect(yield* h.text("a.txt")).toBe("a before\n")
+          // The person keeps working on the rewound file, then changes their mind about the rewind.
+          yield* h.write("a.txt", "a before, and then some\n")
+
+          const cleared = yield* h.bus
+            .subscribe(SessionEvent.RevertEvent.Cleared)
+            .pipe(Stream.take(1), Stream.runCollect, Effect.forkScoped)
+          yield* h.session.revert.clear(h.created.id)
+          const events = yield* Fiber.join(cleared)
+          expect(yield* h.text("a.txt")).toBe("a before, and then some\n")
+          expect(yield* h.text("b.txt")).toBe("b by the agent\n")
+          expect(Array.from(events).map((event) => event.data.kept)).toEqual([h.rel("a.txt")])
+          expect((yield* h.session.get(h.created.id)).revert).toBeUndefined()
+        }).pipe(Effect.provide(LocationServiceMap.Service.get(h.created.location)))
+      }),
+    { timeout: 15_000 },
+  )
+
+  it.live(
+    "keeps a file for a sub-session working in a subfolder of the same project, but not for one in a worktree",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* project({ "mine.txt": "mine before\n" })
+        const nested = yield* h.session.create({ parentID: h.created.id })
+        const sandboxed = yield* h.session.create({ parentID: h.created.id })
+        // The project's root is the session's folder and the child works one level in; the other child sits in a
+        // worktree that the project lists as a sandbox, so nesting does not make it the same tree.
+        const worktree = path.join(h.directory, ".worktrees", "child")
+        yield* h.database.db
+          .update(SessionTable)
+          .set({ directory: path.join(h.directory, "pkg") })
+          .where(eq(SessionTable.id, nested.id))
+          .run()
+          .pipe(Effect.orDie)
+        yield* h.database.db
+          .update(SessionTable)
+          .set({ directory: worktree })
+          .where(eq(SessionTable.id, sandboxed.id))
+          .run()
+          .pipe(Effect.orDie)
+        yield* h.database.db
+          .update(ProjectTable)
+          .set({ sandboxes: [AbsolutePath.make(worktree)] })
+          .where(eq(ProjectTable.id, h.created.projectID))
+          .run()
+          .pipe(Effect.orDie)
+        const prompt = yield* h.prompt(h.created.id, "Change mine.txt")
+
+        yield* Effect.gen(function* () {
+          yield* (yield* Plugin.Service).awaitActivation
+          const before = yield* h.capture
+          yield* h.write("mine.txt", "mine after\n")
+          const after = yield* h.capture
+          const own = yield* h.started(h.created.id, before)
+          yield* h.ended(h.created.id, own, after, ["mine.txt"])
+          const theirs = yield* h.started(sandboxed.id, before)
+          yield* h.ended(sandboxed.id, theirs, after, ["mine.txt"])
+          expect(yield* h.session.revert.preview({ sessionID: h.created.id, messageID: prompt.id })).toEqual({
+            files: h.rel("mine.txt"),
+            kept: [],
+            edited: [],
+          })
+          const subfolder = yield* h.started(nested.id, before)
+          yield* h.ended(nested.id, subfolder, after, ["mine.txt"])
+          expect(yield* h.session.revert.preview({ sessionID: h.created.id, messageID: prompt.id })).toEqual({
+            files: [],
+            kept: h.rel("mine.txt"),
+            edited: [],
+          })
+        }).pipe(Effect.provide(LocationServiceMap.Service.get(h.created.location)))
       }),
     { timeout: 15_000 },
   )

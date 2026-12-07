@@ -14,12 +14,17 @@ was the Quiet UI on top of them.
   - the conversation after the message is removed and the message returns to the message field;
   - the files that go back, counted and listed (up to five names, then "and N more"), and that only files in this
     session's folder go back;
-  - the files that stay as they are because a sub-session of the same folder changed them too, counted and listed apart
-    under their own caption (the two lists are captioned only when both exist);
+  - the files that stay as they are because a sub-session of the same folder changed them too, and the files that stay
+    because you changed them by hand after the agent's turn, each counted and listed apart under a caption that says why
+    (the list of files that go back is captioned only when another list exists);
   - when no later turn recorded a file change, that only the conversation goes back and the files stay;
   - when the session is running, that Molly stops the current turn first.
-  The server previews the plan (`GET /api/session/:id/revert/preview?messageID=`, the same `SessionRevert.plan` that
-  stage runs, changing nothing), so the counts in the question are the ones the line after the rewind repeats.
+  The server previews the plan (`GET /api/session/:id/revert/preview?messageID=`, the same `SessionRevert.analyze` that
+  stage runs, changing nothing in the working copy), so the counts in the question are the ones the line after the rewind
+  repeats. The line counts the files the restore really changed, so if one was already as it was, the line says fewer;
+  it is the one that tells the truth.
+- **Blocked.** When a sub-session of the same folder is still working, there is no question: a message says which
+  sub-session it is and to wait for it or stop it, and the rewind does not start (see below).
 - **After.** The message and everything after it leave the conversation, the text of the message is in the composer, and
   a line stands where they were: "Rewound to your message", how many files were put back, how many stayed (and why), and
   "Your next message makes this final", with an Undo.
@@ -27,7 +32,8 @@ was the Quiet UI on top of them.
   files come back. A rewind made in this window also returns the draft you had before, so the message text is not left in
   the field to be sent twice; a rewind that came from elsewhere, or from before a reload, has no draft to return and Undo
   restores only the messages and the files. If you edited the returned text in the meantime, Undo leaves the field as you
-  typed it.
+  typed it. Likewise a file you changed after the rewind stays as you left it: Undo skips it, and a notice names the
+  files it left (the `kept` list of the `session.revert.cleared` event).
 - **Final.** Sending the next message commits the rewind: the server drops the rewound messages and their queued input,
   and the line goes.
 
@@ -47,29 +53,56 @@ What is not covered, and the question's wording follows it ("no file changes are
 - the extra folders of an environment, and any folder other than the session's own;
 - a session in a project with snapshots turned off.
 
+## Files you changed yourself
+
+A file whose working copy no longer matches the end of the last step that wrote it (`snapshot.end`) was edited by you after
+the agent's turn. A rewind would put back the tree from before the turn and lose that edit for good once the next message
+makes the rewind final, so the file stays as it is. It is reported as `revert.edited`, listed under "Stay as they are:
+changed after the agent's turn", and counted in the line after the rewind. The check compares trees (`snapshot.files`), so
+it costs one tree comparison per distinct step end.
+
+The server records the working copy right after the rewind put its files back (`revert.after`). Undo, and a repeated
+rewind of the same session, compare against it: a file that differs from it was changed since, so it is not overwritten.
+Undo names such files in a notice; a repeated rewind lists them under the same "changed after" caption. A revert recorded
+before `after` existed has no such tree and behaves as before.
+
+Both checks need snapshots: a project without them records no file changes, so there is nothing to put back or to protect.
+
 ## Sub-sessions and worktrees
 
-A rewind never touches the work of a sub-session.
+A rewind does not touch the work of a sub-session in the same tree, and it waits for one that is still writing.
 
 - **A sub-session in its own worktree** writes in another folder, which the parent's snapshots do not cover. Nothing of it
-  is put back.
-- **A sub-session in the same folder** can write while the parent's step runs, and a step's `files` is the tree's change
+  is put back. A worktree is one of the project's `sandboxes`; a folder inside one is its own tree even when it sits
+  inside the repository's folder.
+- **A sub-session in the same tree** can write while the parent's step runs, and a step's `files` is the tree's change
   from its start to its end, so the child's edits land in the parent's list. Restoring them would undo the child's work.
-  `SessionRevert.plan` collects the files that sub-sessions (any depth) of the same directory changed and leaves them out;
-  they are returned as `revert.kept` and the line after the rewind says how many stayed. The rule is by file, not by line,
-  so a file that both changed stays as it is, including the parent's own edit of it. That errs toward keeping work.
-  Only sub-session steps that ended at or after the rewound message count: a step that finished before it cannot have
-  written into the later turns. A step that has no file list (still running, or cut off before it recorded one) is not
-  known to the rule, so its edits inside the parent's range are put back. That is a limit of the snapshot data.
+  "The same tree" is nesting, not string equality: a child in a subfolder of the session's folder, or the session in a
+  subfolder of the child's, reaches the same files (paths are normalized, and compared without case on macOS and Windows).
+  `SessionRevert.plan` collects the files that sub-sessions (any depth) changed and leaves them out; they are returned as
+  `revert.kept` and the line after the rewind says how many stayed. The rule is by file, not by line, so a file that both
+  changed stays as it is, including the parent's own edit of it. That errs toward keeping work. Only sub-session steps that
+  ended at or after the rewound message count: a step that finished before it cannot have written into the later turns.
+- **A sub-session that is still working.** Its file list is written when its step ends, so until then its edits are not
+  known to the rule. A rewind therefore waits: when a descendant of the same tree is running, or its last step has no
+  `completed` time, or has a start snapshot and no file list, the preview answers `blocked` (with the sub-session's id and
+  title) and staging fails with `Session.BusyError` naming it. The UI shows the reason instead of the question. A step
+  left open by a crash is not closed by anything in the core, so such a sub-session keeps blocking the rewind until a later
+  step of it settles. That is a known limit of the rule as decided; a staleness bound on the open step would lift it.
 
 ## Tests
 
 - `packages/core/test/session-revert.test.ts`: a parent and two sub-sessions (same folder, own worktree) change files, and a sub-session that finished before the rewound message keeps nothing;
   staging puts back only the parent's, keeps the shared and the child's file, reports them in `kept`, and Undo restores the
-  parent's edit with nothing of the child's touched. It fails without the exclusion.
+  parent's edit with nothing of the child's touched. A grandchild with an open step blocks the preview and staging until
+  its step ends; a hand edit after the turn stays (also on a repeated rewind); Undo leaves a file changed after the rewind and
+  reports it on the event; a child in a subfolder counts, one in a sandbox does not.
+- `packages/server/test/session-revert.test.ts`: the preview route (files, unknown message, unknown session), `blocked`,
+  and the stage route answering `SessionBusyError` for the working sub-session.
 - `packages/app/e2e/regression/quiet-session.spec.ts` ("rewind to a message"): the question with and without files,
-  Cancel, the rewind itself (messages hidden, text in the composer, the line's counts), Undo with the earlier draft, the
-  next message committing, and no action in a sub-session. The mock server publishes the revert events a real one does, so
+  the split lists with hand edits, the message instead of the question when a sub-session is working, Cancel, the rewind
+  itself (messages hidden, text in the composer, the line's counts), Undo with the earlier draft and the notice for files
+  it left, the next message committing, and no action in a sub-session. The mock server publishes the revert events a real one does, so
   these prove the UI and the requests; the files on disk are the core test's.
 - Unit tests: `session-domain.test.ts`, `quiet/adapter/rewind.test.ts` (the wording).
 - Lab: "Quiet/Kit transcript", "Message with an action".

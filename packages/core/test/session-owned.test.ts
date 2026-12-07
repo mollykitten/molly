@@ -782,6 +782,11 @@ describe("SessionRevert operations", () => {
                 calls.push("capture")
                 return Snapshot.ID.make("captured-tree")
               }),
+            files: () =>
+              Effect.sync(() => {
+                calls.push("files")
+                return []
+              }),
             diff: () =>
               Effect.sync(() => {
                 calls.push("diff")
@@ -798,7 +803,7 @@ describe("SessionRevert operations", () => {
       yield* SessionInbox.promote(fixture.db, fixture.bus, sessionID, "steer")
       expect(calls).toEqual([])
       const session = yield* handle.get()
-      yield* SessionRevert.stage({ session, messageID: boundary.id, files: false }).pipe(
+      yield* SessionRevert.stage({ session, messageID: boundary.id, files: false, isActive: () => Effect.succeed(false) }).pipe(
         Effect.provideService(Instance.Service, fixture.instances),
       )
       expect(calls).toEqual(["capture", "capture", "diff"])
@@ -809,7 +814,8 @@ describe("SessionRevert operations", () => {
       const cleared = yield* handle.get()
       expect(cleared.revert).toBeUndefined()
       yield* SessionRevert.clear(cleared).pipe(Effect.provideService(Instance.Service, fixture.instances))
-      expect(calls).toEqual(["capture", "capture", "diff", "restore"])
+      // Undo looks at the working copy first, to leave alone a file changed since the rewind.
+      expect(calls).toEqual(["capture", "capture", "diff", "capture", "files", "restore"])
     }),
   )
 })

@@ -569,7 +569,7 @@ export const makeSessionGroup = <I extends HttpApiMiddleware.AnyId, S, FormI ext
             identifier: "session.revert.preview",
             summary: "Preview session revert",
             description:
-              "List the files a revert to a message would put back and the ones it would leave as they are, without changing anything.",
+              "List the files a revert to a message would put back and the ones it would leave as they are (changed by a sub-session or by hand after the turn), or say which sub-session is still working and so blocks it. Changes nothing in the working copy.",
           }),
         ),
     )

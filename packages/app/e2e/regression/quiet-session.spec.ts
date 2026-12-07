@@ -225,7 +225,16 @@ test.describe("rewind to a message", () => {
 
   type Requests = { stage: unknown[]; clear: number; commit: number; prompts: unknown[] }
 
-  async function rewindSession(page: Page, input: { files?: string[]; result?: { files?: unknown[]; kept?: string[] }; parent?: boolean } = {}) {
+  async function rewindSession(
+    page: Page,
+    input: {
+      files?: string[]
+      result?: { files?: unknown[]; kept?: string[]; edited?: string[] }
+      blocked?: { sessionID: string; title?: string }
+      clearKept?: string[]
+      parent?: boolean
+    } = {},
+  ) {
     const requests: Requests = { stage: [], clear: 0, commit: 0, prompts: [] }
     const files = input.files ?? ["src/parser.ts", "src/tokens.ts"]
 
@@ -246,10 +255,20 @@ test.describe("rewind to a message", () => {
       pageMessages: () => ({ items: [first, firstReply, second, secondReply(files)] }),
       sessionStatus: () => ({ [sessionID]: { type: "idle" } }),
       onRevertStage: (request) => requests.stage.push({ messageID: request.messageID, files: request.files }),
-      revertPreview: () => ({ files, kept: input.result?.kept ?? [] }),
+      revertPreview: () => ({
+        files,
+        kept: input.result?.kept ?? [],
+        edited: input.result?.edited ?? [],
+        blocked: input.blocked,
+      }),
       // SAFETY: the case lists only the fields the rewound line reads; the mock forwards them as the server's file diffs.
-      revertResult: () => ({ files: (input.result?.files ?? []) as never, kept: input.result?.kept }),
+      revertResult: () => ({
+        files: (input.result?.files ?? []) as never,
+        kept: input.result?.kept,
+        edited: input.result?.edited,
+      }),
       onRevertClear: () => (requests.clear += 1),
+      revertClearKept: () => input.clearKept ?? [],
       onRevertCommit: () => (requests.commit += 1),
       onPrompt: (prompt) => requests.prompts.push(prompt.body.text),
     })
@@ -289,7 +308,40 @@ test.describe("rewind to a message", () => {
     const lists = page.locator('[data-quiet="rewindFiles"]')
     await expect(lists).toHaveCount(2)
     await expect(lists.nth(0)).toHaveText("Go backsrc/parser.ts")
-    await expect(lists.nth(1)).toHaveText("Stay as they aresrc/shared.tssrc/theirs.ts")
+    await expect(lists.nth(1)).toHaveText("Stay as they are: a sub-session changed themsrc/shared.tssrc/theirs.ts")
+  })
+
+  test("lists the files the person changed after the agent's turn apart, and the line repeats them", async ({ page }) => {
+    const requests = await rewindSession(page, {
+      files: ["src/parser.ts"],
+      result: {
+        files: [{ file: "src/parser.ts", status: "modified", additions: 1, deletions: 1, patch: "" }],
+        edited: ["src/notes.md"],
+      },
+    })
+
+    await action(page, "Now rename").click()
+    await expect(dialog(page)).toContainText("1 file stays as it is: it changed after the agent's turn.")
+    const lists = page.locator('[data-quiet="rewindFiles"]')
+    await expect(lists).toHaveCount(2)
+    await expect(lists.nth(0)).toHaveText("Go backsrc/parser.ts")
+    await expect(lists.nth(1)).toHaveText("Stay as they are: changed after the agent's turnsrc/notes.md")
+
+    await dialog(page).getByRole("button", { name: "Rewind" }).click()
+    await expect.poll(() => requests.stage).toEqual([{ messageID: second.id, files: true }])
+    await expect(page.locator('[data-quiet="rewound"]')).toContainText("1 file stays as it is: it changed after the agent's turn.")
+  })
+
+  test("says why it cannot rewind while a sub-session is still working, and asks nothing", async ({ page }) => {
+    const requests = await rewindSession(page, { blocked: { sessionID: "ses_quiet_child", title: "Check the build" } })
+
+    await action(page, "Now rename").click()
+    await expect(page.getByText("Can't rewind yet")).toBeVisible()
+    await expect(
+      page.getByText("The sub-session “Check the build” is still working in this folder. Wait for it to finish or stop it, then rewind."),
+    ).toBeVisible()
+    await expect(dialog(page)).toHaveCount(0)
+    expect(requests.stage).toEqual([])
   })
 
   test("says that only the conversation goes back when no file changed after the message", async ({ page }) => {
@@ -351,6 +403,17 @@ test.describe("rewind to a message", () => {
     await expect(page.locator('[data-quiet="rewound"]')).toHaveCount(0)
     // Nothing of the rewound message is left to send twice: the composer has what it had before.
     await expect(editor(page)).toHaveText("half a thought")
+  })
+
+  test("Undo says which files it left alone because the person changed them after the rewind", async ({ page }) => {
+    const requests = await rewindSession(page, { clearKept: ["src/parser.ts"] })
+
+    await action(page, "Now rename").click()
+    await dialog(page).getByRole("button", { name: "Rewind" }).click()
+    await page.locator('[data-quiet="rewound"]').getByRole("button", { name: "Undo" }).click()
+    await expect.poll(() => requests.clear).toBe(1)
+    await expect(page.getByText("Rewind undone")).toBeVisible()
+    await expect(page.getByText("1 file stays as it is: you changed it after the rewind. src/parser.ts")).toBeVisible()
   })
 
   test("rewinding to the first message leaves the Rewound line and the text in the composer", async ({ page }) => {

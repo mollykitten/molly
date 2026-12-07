@@ -297,7 +297,10 @@ export interface Interface {
     readonly preview: (input: {
       sessionID: SessionSchema.ID
       messageID: SessionMessage.ID
-    }) => Effect.Effect<SessionSchema.RevertPreview, NotFoundError | MessageNotFoundError>
+    }) => Effect.Effect<
+      SessionSchema.RevertPreview,
+      NotFoundError | MessageNotFoundError | Snapshot.Error | FileSystem.DirectoryNotFoundError
+    >
     readonly clear: (
       sessionID: SessionSchema.ID,
     ) => Effect.Effect<void, NotFoundError | BusyError | Snapshot.Error | FileSystem.DirectoryNotFoundError>

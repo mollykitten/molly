@@ -108,12 +108,27 @@ export interface MockServerConfig {
   onMessage?: (input: { sessionID: string; messageID: string }) => void
   /** Records a revert stage (`POST /api/session/:id/revert/stage`); `files: false` is a conversation-only rewind. */
   onRevertStage?: (input: { sessionID: string; messageID: string; files: boolean }) => void
-  /** What a stage reports, as the server does: the files it put back (`files`) and the ones it left alone (`kept`). Default: none. */
-  revertResult?: (input: { sessionID: string; messageID: string; files: boolean }) => { files?: FileDiffInfo[]; kept?: string[] }
-  /** What `GET /api/session/:id/revert/preview` answers: the files the rewind puts back and the ones it keeps. Default: none. */
-  revertPreview?: (input: { sessionID: string; messageID: string }) => { files: string[]; kept: string[] }
+  /** What a stage reports, as the server does: the files it put back (`files`) and the ones it left alone (`kept`, `edited`). Default: none. */
+  revertResult?: (input: { sessionID: string; messageID: string; files: boolean }) => {
+    files?: FileDiffInfo[]
+    kept?: string[]
+    edited?: string[]
+  }
+  /**
+   * What `GET /api/session/:id/revert/preview` answers: the files the rewind puts back, the ones it keeps because a
+   * sub-session changed them (`kept`) or the person did after the agent's turn (`edited`), or the sub-session that blocks
+   * it. Default: none.
+   */
+  revertPreview?: (input: { sessionID: string; messageID: string }) => {
+    files: string[]
+    kept: string[]
+    edited?: string[]
+    blocked?: { sessionID: string; title?: string }
+  }
   /** Records clearing a staged revert (an Undo, a redo) and committing it (the next prompt). */
   onRevertClear?: (input: { sessionID: string }) => void
+  /** The files an Undo left alone because the person changed them after the rewind; they ride on the cleared event. */
+  revertClearKept?: (input: { sessionID: string }) => string[]
   onRevertCommit?: (input: { sessionID: string }) => void
   onSession?: (sessionID: string) => void
   events?: () => OpenCodeEvent[]
@@ -625,7 +640,7 @@ function requestDirectory(config: MockServerConfig, request: { url: string }) {
 }
 
 // The revert a staged rewind leaves on a seeded session, as the server reports it.
-type MockRevert = { messageID: string; snapshot: string; files?: FileDiffInfo[]; kept?: string[] }
+type MockRevert = { messageID: string; snapshot: string; files?: FileDiffInfo[]; kept?: string[]; edited?: string[] }
 
 function sessionRevert(config: MockServerConfig, sessionID: string) {
   // SAFETY: the only writer of `revert` on a seed is `setSessionRevert`, which stores a `MockRevert`.
@@ -1575,6 +1590,8 @@ function mockHandlers(
 
             if (files && result.kept?.length) revert.kept = result.kept
 
+            if (files && result.edited?.length) revert.edited = result.edited
+
             setSessionRevert(config, sessionID, revert)
             state.emit([
               {
@@ -1626,9 +1643,12 @@ function mockHandlers(
         },
         sessionRevertPreview: (ctx) =>
           Effect.succeed({
-            data: config.revertPreview?.({ sessionID: ctx.params.sessionID, messageID: ctx.query.messageID }) ?? {
-              files: [],
-              kept: [],
+            data: {
+              edited: [],
+              ...(config.revertPreview?.({ sessionID: ctx.params.sessionID, messageID: ctx.query.messageID }) ?? {
+                files: [],
+                kept: [],
+              }),
             },
           }),
         sessionRevertClear: (ctx) =>
@@ -1636,6 +1656,9 @@ function mockHandlers(
             const sessionID = ctx.params.sessionID
 
             config.onRevertClear?.({ sessionID })
+            const kept = config.revertClearKept?.({ sessionID })
+            const data = kept?.length ? { sessionID, kept } : { sessionID }
+
             setSessionRevert(config, sessionID, undefined)
             state.emit([
               {
@@ -1644,7 +1667,7 @@ function mockHandlers(
                 type: "session.revert.cleared",
                 durable: { aggregateID: sessionID, seq: 1, version: 1 },
                 location: { directory: requestDirectory(config, ctx.request) },
-                data: { sessionID },
+                data,
               },
             ])
           }).pipe(Effect.andThen(noContent)),

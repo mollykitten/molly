@@ -318,7 +318,12 @@ export const make = Effect.fn("Session.make")(function* () {
   ) {
     const session = yield* get(sessionID)
     if (yield* execution.isActive(sessionID)) return yield* new BusyError({ sessionID })
-    return yield* SessionRevert.stage({ session, messageID: input.messageID, files: input.files }).pipe(
+    return yield* SessionRevert.stage({
+      session,
+      messageID: input.messageID,
+      files: input.files,
+      isActive: execution.isActive,
+    }).pipe(
       Effect.provideService(Instance.Service, instances),
       Effect.provideService(Database.Service, database),
       Effect.provideService(Bus.Service, bus),
@@ -329,7 +334,8 @@ export const make = Effect.fn("Session.make")(function* () {
     input: { messageID: SessionMessage.ID },
   ) {
     const session = yield* get(sessionID)
-    return yield* SessionRevert.preview({ session, messageID: input.messageID }).pipe(
+    return yield* SessionRevert.preview({ session, messageID: input.messageID, isActive: execution.isActive }).pipe(
+      Effect.provideService(Instance.Service, instances),
       Effect.provideService(Database.Service, database),
     )
   })

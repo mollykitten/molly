@@ -24,7 +24,7 @@ import { createSubsessionProposals } from "../adapter/proposals"
 import { quietProposal } from "../adapter/proposals-map"
 import { statusOf } from "../adapter/subsessions"
 import { buildQuietTurns, type QuietTurnKey } from "../adapter/turns"
-import { rewindAsk, rewoundLines } from "../adapter/rewind"
+import { rewindAsk, rewindBlocked, rewoundLines, undoneNotice } from "../adapter/rewind"
 import { showToast } from "@/shell/notifications/toast"
 import { GitHeader } from "../git/chip"
 import { createdPrIn, wrapUpOf } from "../git/view"
@@ -313,7 +313,14 @@ export function QuietSessionPanel(props: {
     const preview = await serverSDK.api.session.revert.preview({ sessionID: id, messageID }).catch(() => undefined)
 
     if (!preview) return showToast({ title: language.t("common.requestFailed") })
-    const ask = rewindAsk({ files: preview.files, kept: preview.kept, working: session.data.working() }, say)
+
+    // A sub-session of the same folder that is still writing would have its file overwritten: no question, only why.
+    if (preview.blocked) return showToast({ ...rewindBlocked({ title: preview.blocked.title }, say), persistent: true })
+
+    const ask = rewindAsk(
+      { files: preview.files, kept: preview.kept, edited: preview.edited, working: session.data.working() },
+      say,
+    )
 
     showConfirm(dialog, {
       title: ask.title,
@@ -323,10 +330,11 @@ export function QuietSessionPanel(props: {
       quiet: "rewindConfirm",
       confirmQuiet: "rewindConfirmButton",
       children:
-        ask.back.files.length || ask.stays.files.length ? (
+        ask.back.files.length || ask.stays.files.length || ask.edited.files.length ? (
           <Stack gap={3}>
             {filesOf(ask.back.caption, ask.back.files, ask.back.more)}
             {filesOf(ask.stays.caption, ask.stays.files, ask.stays.more)}
+            {filesOf(ask.edited.caption, ask.edited.files, ask.edited.more)}
           </Stack>
         ) : undefined,
       onConfirm: () => props.rewind.to(messageID),
@@ -342,6 +350,14 @@ export function QuietSessionPanel(props: {
     return () => askRewind(messageID)
   }
 
+  // Undo leaves a file alone that the person changed after the rewind; the notice says which, since the Rewound line is gone.
+  onCleanup(
+    data.on("session.revert.cleared", (event) => {
+      if (event.data.sessionID !== sessionID() || !event.data.kept?.length) return
+      showToast({ ...undoneNotice(event.data.kept, say), persistent: true })
+    }),
+  )
+
   // The line a staged rewind leaves where the rewound messages were. The server state decides, so it also shows a rewind
   // that came from elsewhere or from before a reload.
   const rewound = createMemo<Extract<QuietBlock, { type: "rewound" }> | undefined>(() => {
@@ -353,7 +369,10 @@ export function QuietSessionPanel(props: {
       type: "rewound",
       model: {
         title: language.t("quiet.rewound.title"),
-        lines: rewoundLines({ files: revert.files?.length, kept: revert.kept?.length }, say),
+        lines: rewoundLines(
+          { files: revert.files?.length, kept: revert.kept?.length, edited: revert.edited?.length },
+          say,
+        ),
         undo: {
           label: language.t("quiet.rewound.undo"),
           busy: props.rewind.busy(),

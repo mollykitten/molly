@@ -123,6 +123,7 @@ type TimelineServerInput = Partial<
     | "onRevertStage"
     | "revertResult"
     | "revertPreview"
+    | "revertClearKept"
     | "onRevertClear"
     | "onRevertCommit"
     | "vcsDiff"

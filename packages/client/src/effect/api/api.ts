@@ -1409,7 +1409,7 @@ export type ExperimentalSessionLogOutput =
           readonly location?:
             | { readonly directory: AbsolutePath; readonly workspaceID?: Workspace.ID | undefined }
             | undefined
-          readonly data: { readonly sessionID: Session.ID }
+          readonly data: { readonly sessionID: Session.ID; readonly kept?: ReadonlyArray<RelativePath> | undefined }
         }
       | {
           readonly id: Event.ID

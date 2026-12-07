@@ -10,12 +10,24 @@ export type RewindTextKey =
   | "quiet.rewind.more"
   | "quiet.rewind.listBack"
   | "quiet.rewind.listKept"
+  | "quiet.rewind.listEdited"
+  | "quiet.rewind.blockedTitle"
+  | "quiet.rewind.blocked"
+  | "quiet.rewind.blockedNamed"
   | "quiet.rewound.title"
   | "quiet.rewound.noFiles"
   | "quiet.rewound.final"
+  | "quiet.undone.title"
 
 /** Keys with a `.one` / `.other` form (and `.few` / `.many` in Russian). */
-export type RewindPluralKey = "quiet.rewind.files" | "quiet.rewind.kept" | "quiet.rewound.files" | "quiet.rewound.kept"
+export type RewindPluralKey =
+  | "quiet.rewind.files"
+  | "quiet.rewind.kept"
+  | "quiet.rewind.edited"
+  | "quiet.rewound.files"
+  | "quiet.rewound.kept"
+  | "quiet.rewound.edited"
+  | "quiet.undone.kept"
 
 export type RewindSay = {
   t: (key: RewindTextKey, params?: Record<string, string | number>) => string
@@ -41,6 +53,8 @@ export type RewindAsk = {
   back: RewindList
   /** The files that stay as they are because a sub-session changed them too. */
   stays: RewindList
+  /** The files that stay as they are because the person changed them after the agent's turn. */
+  edited: RewindList
 }
 
 const list = (files: readonly string[], caption: string | undefined, say: RewindSay): RewindList => {
@@ -56,44 +70,78 @@ const list = (files: readonly string[], caption: string | undefined, say: Rewind
 /**
  * The question before a rewind. The server previews the plan, so the counts here are the ones the line after the rewind
  * repeats: what goes back (the conversation always, the files the later turns changed), and what stays as it is because a
- * sub-session working in the same folder changed it too. When no file is involved the question says so, so "only the
- * conversation" is never a surprise.
+ * sub-session working in the same folder changed it too or the person changed it after the agent's turn. When no file is
+ * involved the question says so, so "only the conversation" is never a surprise.
  */
 export function rewindAsk(
-  input: { files: readonly string[]; kept: readonly string[]; working: boolean },
+  input: { files: readonly string[]; kept: readonly string[]; edited: readonly string[]; working: boolean },
   say: RewindSay,
 ): RewindAsk {
   const parts = [say.t("quiet.rewind.conversation")]
+  const stays = input.kept.length + input.edited.length
 
   if (input.files.length) parts.push(say.plural("quiet.rewind.files", input.files.length, { count: input.files.length }))
 
   if (input.kept.length) parts.push(say.plural("quiet.rewind.kept", input.kept.length, { count: input.kept.length }))
 
-  if (input.files.length || input.kept.length) parts.push(say.t("quiet.rewind.scope"))
+  if (input.edited.length)
+    parts.push(say.plural("quiet.rewind.edited", input.edited.length, { count: input.edited.length }))
+
+  if (input.files.length || stays) parts.push(say.t("quiet.rewind.scope"))
   else parts.push(say.t("quiet.rewind.noFiles"))
 
   if (input.working) parts.push(say.t("quiet.rewind.running"))
-  const both = input.files.length > 0 && input.kept.length > 0
 
   return {
     title: say.t("quiet.rewind.title"),
     description: parts.join(" "),
-    back: list(input.files, both ? say.t("quiet.rewind.listBack") : undefined, say),
+    back: list(input.files, stays ? say.t("quiet.rewind.listBack") : undefined, say),
     stays: list(input.kept, input.kept.length ? say.t("quiet.rewind.listKept") : undefined, say),
+    edited: list(input.edited, input.edited.length ? say.t("quiet.rewind.listEdited") : undefined, say),
+  }
+}
+
+/** Why a rewind cannot start: a sub-session of the same folder is still writing files, and the person waits or stops it. */
+export function rewindBlocked(input: { title?: string }, say: RewindSay) {
+  return {
+    title: say.t("quiet.rewind.blockedTitle"),
+    description: input.title
+      ? say.t("quiet.rewind.blockedNamed", { name: input.title })
+      : say.t("quiet.rewind.blocked"),
   }
 }
 
 /**
  * The line a staged rewind leaves in the conversation: the files that were put back (or that none changed), the files left
- * as they are because a sub-session also changed them, and that a new message makes it final.
+ * as they are because a sub-session also changed them or the person did after the agent's turn, and that a new message
+ * makes it final.
  */
-export function rewoundLines(input: { files?: number; kept?: number }, say: RewindSay): readonly string[] {
+export function rewoundLines(
+  input: { files?: number; kept?: number; edited?: number },
+  say: RewindSay,
+): readonly string[] {
   const lines = [
     input.files ? say.plural("quiet.rewound.files", input.files, { count: input.files }) : say.t("quiet.rewound.noFiles"),
   ]
 
   if (input.kept) lines.push(say.plural("quiet.rewound.kept", input.kept, { count: input.kept }))
+
+  if (input.edited) lines.push(say.plural("quiet.rewound.edited", input.edited, { count: input.edited }))
   lines.push(say.t("quiet.rewound.final"))
 
   return lines
+}
+
+/** What Undo says when it left files alone because the person changed them after the rewind: how many, and which. */
+export function undoneNotice(kept: readonly string[], say: RewindSay) {
+  const left = kept.length - LISTED_FILES
+  const names = kept.slice(0, LISTED_FILES).join(", ")
+
+  return {
+    title: say.t("quiet.undone.title"),
+    description: [
+      say.plural("quiet.undone.kept", kept.length, { count: kept.length }),
+      left > 0 ? `${names} ${say.t("quiet.rewind.more", { count: left })}` : names,
+    ].join(" "),
+  }
 }
