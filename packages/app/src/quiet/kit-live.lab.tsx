@@ -1,5 +1,6 @@
 import { createSignal, onCleanup, onMount } from "solid-js"
 import {
+  ComposerFrame,
   Elapsed,
   IconButton,
   LiveLine,
@@ -26,6 +27,11 @@ export default {
 }
 
 const column = { "max-width": "var(--qk-transcript)", width: "100%" } as const
+
+// Upstream's composer card as the session dresses it: the frame breathes on its edge.
+const card = { border: "1px solid var(--line)", "border-radius": "18px", background: "var(--panel)", padding: "12px" } as const
+
+const field = { width: "100%", border: "0", outline: "0", resize: "none", background: "transparent", color: "var(--text)" } as const
 
 const box = { position: "relative", height: "48px", border: "1px solid var(--line)", "border-radius": "18px" } as const
 
@@ -102,17 +108,27 @@ function Everything() {
           </Stack>
         </div>
       </Section>
-      <Section title="Over the composer" description="Live with the stop key, then done with the turn's numbers.">
+      <Section title="Over the composer" description="Live with the stop key, then done with the turn's numbers; the composer's edge breathing while a turn runs, and idle.">
         <div style={column}>
           <Stack gap={3}>
-            <TurnStatus live action="Running bun test" announce="Working" meta={["148/214", "12 s", "↓ 1.4K"]} stop={{ key: "Esc", label: "stop" }} />
-            <TurnStatus live={false} action="Done" announce="Done" meta={["41 s", "↓ 1.8K"]} />
+            <TurnStatus live action="Running bun test" announce="Working" meta={["148/214", "12 s", "↓ 1.4k"]} stop={{ key: "Esc", label: "stop" }} />
+            <TurnStatus live={false} action="Done" announce="Done" meta={["41 s", "↓ 1.8k"]} />
             <div style={box}>
               <ProgressHairline active />
             </div>
             <div style={box}>
               <ProgressHairline active inset="card" />
             </div>
+            <ComposerFrame live>
+              <form data-component="composer" style={card}>
+                <textarea aria-label="Message" placeholder="A turn runs: the edge breathes" style={field} />
+              </form>
+            </ComposerFrame>
+            <ComposerFrame live={false}>
+              <form data-component="composer" style={card}>
+                <textarea aria-label="Message" placeholder="Idle: click in for the focus line" style={field} />
+              </form>
+            </ComposerFrame>
             <Elapsed from={started} format={(seconds) => `${seconds} s`} />
             <Swap />
           </Stack>

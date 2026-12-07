@@ -1455,6 +1455,7 @@ export const dict = {
   "quiet.status.failed": "Failed",
   "quiet.status.stop": "stop",
   "quiet.status.tokens": "Tokens written",
+  "quiet.status.written": "↓ {{count}}k",
   "quiet.session.shellOutput": "Command output",
   "quiet.reply.waiting": "Waiting for your reply",
   "quiet.rewind.action": "Rewind to here",

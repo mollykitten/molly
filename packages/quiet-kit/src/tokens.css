@@ -1,7 +1,7 @@
 /* The Quiet kit's tokens. One scale for space, one for type, one for radii and control heights, a few named widths.
  * Colors are the Quiet root's own tokens (`shell/tokens.css`: --bg, --panel, --line, --text, --muted, --ok, --del, --warn ...),
  * the same values the theme mirrors as `--v2-quiet-*`; the kit adds no color of its own. No glows: depth is a hairline
- * border and, for floating panels only, the root's `--lift` drop shadow.
+ * border and, for floating panels only, the root's `--lift` drop shadow. The one glow is the composer's edge while a turn runs.
  *
  * A screen never writes a pixel value of its own for space or type: it composes kit components (`index.ts`), which read
  * these. `discipline.test.ts` fails when a screen does. */
@@ -132,6 +132,14 @@
   --qk-motion-bar: 1.6s;
   --qk-ease-rise: cubic-bezier(0.2, 0.8, 0.2, 1);
   --qk-ease-bar: cubic-bezier(0.45, 0, 0.55, 1);
+  /* The composer's edge while a turn runs: it breathes from its line to a hint of the accent, with a faint glow (the live turn's
+   * mockup, "Тихий пульс"); with the focus in the field the line is stronger. The light theme needs more of the accent to show. */
+  --qk-motion-breath: 2.6s;
+  --qk-ease-breath: ease-in-out;
+  --qk-breath-spread: 3px;
+  --qk-breath-line: color-mix(in srgb, var(--qk-accent) 18%, var(--line));
+  --qk-breath-glow: color-mix(in srgb, var(--qk-accent) 5%, transparent);
+  --qk-edge-focus: color-mix(in srgb, var(--text) 22%, var(--line));
 
   /* stacking: a scrim under a sheet under a popover under a toast */
   --qk-z-scrim: 20;
@@ -164,4 +172,10 @@
   --qk-press: 160ms;
   --qk-focus: var(--link);
   --qk-accent: var(--q-accent, var(--ok));
+}
+
+/* The light theme's accent is darker and its page brighter: the breathing edge takes more of it. */
+.q-root[data-th="light"] {
+  --qk-breath-line: color-mix(in srgb, var(--qk-accent) 32%, var(--line));
+  --qk-breath-glow: color-mix(in srgb, var(--qk-accent) 9%, transparent);
 }

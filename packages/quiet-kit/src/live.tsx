@@ -249,6 +249,20 @@ export function ProgressHairline(props: { active: boolean; inset?: "card"; quiet
 }
 
 /**
+ * The frame round the composer's card. The card is upstream's form (`[data-component="composer"]`), the way a reply's markdown is
+ * upstream's under `Prose`: the frame dresses its edge. While `live` (a turn runs) the edge breathes from its line to a hint of
+ * the accent with a faint glow, and stands lit without the pulse under reduced motion. With the focus in the field the line
+ * is stronger, so the person sees where their keys go.
+ */
+export function ComposerFrame(props: { live: boolean; quiet?: string; children: JSX.Element }) {
+  return (
+    <div class="qk-composer-frame" data-live={props.live ? "" : undefined} data-quiet={props.quiet}>
+      {props.children}
+    </div>
+  )
+}
+
+/**
  * Whole seconds from `from` (epoch milliseconds) to `to`, or to now while `to` is not known: then it counts on, once a second.
  * `format` words it ("12 s"); the kit has no strings of its own.
  */
@@ -295,7 +309,7 @@ export function watchIconSwap(root: HTMLElement, selector: string, quiet?: strin
 
 /**
  * The line over the composer: what the agent does now (shimmering while `live`), then `meta` (a test run's count, the turn's
- * seconds, its tokens) in mono, and, while live, the key that stops it (`stop`: pass it only while that key does stop the turn).
+ * seconds, its tokens) in the same type with figures of one width, so a count that ticks does not shake the line, and, while live, the key that stops it (`stop`: pass it only while that key does stop the turn).
  * After the turn it says how it ended and keeps the turn's numbers.
  *
  * A screen reader hears `announce` alone, from a live region of its own: the phase of the turn (working, writing the reply, done),

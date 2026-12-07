@@ -1,5 +1,5 @@
 import { Show, createSignal, onCleanup, onMount, type JSX } from "solid-js"
-import { ProgressHairline, TurnStatus, watchIconSwap } from "@molly/quiet-kit"
+import { ComposerFrame, ProgressHairline, TurnStatus, thousands, watchIconSwap } from "@molly/quiet-kit"
 import { useLanguage } from "@/runtime/i18n/language"
 import { QuietTimeline, Seconds } from "./timeline"
 import type { QuietTurn, QuietTurnStatus } from "./model"
@@ -23,7 +23,6 @@ export function QuietSessionBody(props: {
   scrollRef?: (element: HTMLDivElement) => void
 }) {
   const language = useLanguage()
-  const compact = () => new Intl.NumberFormat(language.intl(), { notation: "compact", maximumFractionDigits: 1 })
   let card!: HTMLDivElement
   const [escStops, setEscStops] = createSignal(false)
 
@@ -73,21 +72,25 @@ export function QuietSessionBody(props: {
               meta={[
                 ...(status().progress ? [<span>{status().progress}</span>] : []),
                 <Seconds from={status().startedAt} to={status().endedAt} />,
-                <span title={language.t("quiet.status.tokens")}>↓ {compact().format(status().tokens)}</span>,
+                <span title={language.t("quiet.status.tokens")}>
+                  {language.t("quiet.status.written", { count: thousands(status().tokens, language.intl()) })}
+                </span>,
               ]}
               stop={escStops() ? { key: "Esc", label: language.t("quiet.status.stop") } : undefined}
             />
           )}
         </Show>
-        <div class="q-session-composer" data-quiet="composer" ref={card}>
-          <ProgressHairline quiet="composerEdge" inset="card" active={props.working ?? false} />
-          {props.composer}
-          <Show when={props.counter}>
-            <span class="q-counter" data-quiet="counter">
-              {props.counter}
-            </span>
-          </Show>
-        </div>
+        <ComposerFrame quiet="composerFrame" live={props.working ?? false}>
+          <div class="q-session-composer" data-quiet="composer" ref={card}>
+            <ProgressHairline quiet="composerEdge" inset="card" active={props.working ?? false} />
+            {props.composer}
+            <Show when={props.counter}>
+              <span class="q-counter" data-quiet="counter">
+                {props.counter}
+              </span>
+            </Show>
+          </div>
+        </ComposerFrame>
       </div>
     </div>
   )

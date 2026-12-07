@@ -114,3 +114,84 @@ test("a turn that just started thinks, and the composer says it can take more", 
   await expect(page.locator('[data-quiet="turnStatus"]')).toContainText("Thinking")
   await expect(page.locator('[data-quiet="composer"]')).toContainText("Molly is working. You can keep writing")
 })
+
+test("the composer's edge breathes while a turn runs, takes a stronger line on focus, and the line over it is one type", async ({
+  page,
+}) => {
+  const assistant = assistantMessage([read], { completed: false })
+  const timeline = await setupTimeline(page, { messages: [userMessage(), assistant] })
+
+  const frame = page.locator('[data-quiet="composerFrame"]')
+  const card = frame.locator('[data-component="composer"]')
+  const turn = page.locator('[data-quiet="turnStatus"]')
+
+  // While the turn runs, the card's edge breathes with the kit's animation.
+  await expect(frame).toHaveAttribute("data-live", "")
+  expect(await card.evaluate((element) => getComputedStyle(element).animationName)).toBe("qk-breath")
+
+  // The whole line is the interface type: the numbers keep one width, and only code, paths and commands are mono.
+  const fonts = await turn.evaluate((line) =>
+    [...line.querySelectorAll(".qk-turn-action, .qk-turn-meta")].map((part) => getComputedStyle(part).fontFamily),
+  )
+
+  expect(new Set(fonts).size).toBe(1)
+  expect(await turn.locator(".qk-turn-meta").first().evaluate((meta) => getComputedStyle(meta).fontVariantNumeric)).toBe(
+    "tabular-nums",
+  )
+
+  // The tokens read in thousands, as the mockup has them ("↓ 0.3k").
+  await expect(turn.locator(".qk-turn-meta").last()).toHaveText(/^↓ \d+(\.\d)?k$/)
+
+  // The turn ends: the edge stands still.
+  await timeline.send(messageUpdated(completedAssistantInfo(assistant)))
+  await timeline.send(status("idle"))
+  await expect(frame).not.toHaveAttribute("data-live", "")
+  expect(await card.evaluate((element) => getComputedStyle(element).animationName)).toBe("none")
+
+  // With the focus in the field the edge takes a stronger line, and gives it back when the focus leaves.
+  const edge = () => card.evaluate((element) => getComputedStyle(element).borderTopColor)
+
+  const line = await card.evaluate((element) => {
+    const probe = document.createElement("span")
+
+    probe.style.color = "var(--line)"
+    element.append(probe)
+    const color = getComputedStyle(probe).color
+
+    probe.remove()
+
+    return color
+  })
+
+  const blur = () =>
+    page.evaluate(() => {
+      const active = document.activeElement
+
+      if (active instanceof HTMLElement) active.blur()
+    })
+
+  await blur()
+  await expect.poll(edge).toBe(line)
+  await page.locator('[data-component="composer-editor"]').click()
+  await expect.poll(edge).not.toBe(line)
+  await blur()
+  await expect.poll(edge).toBe(line)
+})
+
+test("under reduced motion the edge stands lit while a turn runs, without the pulse", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await setupTimeline(page, { messages: [userMessage(), assistantMessage([read], { completed: false })] })
+
+  const card = page.locator('[data-quiet="composerFrame"] [data-component="composer"]')
+
+  await expect(page.locator('[data-quiet="composerFrame"]')).toHaveAttribute("data-live", "")
+
+  const style = await card.evaluate((element) => {
+    const computed = getComputedStyle(element)
+
+    return { animation: computed.animationName, shadow: computed.boxShadow }
+  })
+
+  expect(style.animation).toBe("none")
+  expect(style.shadow).not.toBe("none")
+})

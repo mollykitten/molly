@@ -44,6 +44,7 @@ export * from "./transcript"
 // --- the live turn ---
 export { Disclosure } from "./disclosure"
 export {
+  ComposerFrame,
   Elapsed,
   LiveLine,
   ProgressHairline,
@@ -55,7 +56,7 @@ export {
   TurnStatus,
   watchIconSwap,
 } from "./live"
-export { createSwapTracker, elapsedSeconds } from "./live-logic"
+export { createSwapTracker, elapsedSeconds, thousands } from "./live-logic"
 export type { StepStatus, TailLine } from "./live"
 
 // --- the sidebar of many sessions ---

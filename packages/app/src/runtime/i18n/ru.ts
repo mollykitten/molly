@@ -1209,6 +1209,7 @@ export const dict = {
   "quiet.status.failed": "Ошибка",
   "quiet.status.stop": "остановить",
   "quiet.status.tokens": "Написано токенов",
+  "quiet.status.written": "↓ {{count}}k",
   "quiet.reply.waiting": "Ждёт вашего ответа",
   "quiet.rewind.action": "Откатить сюда",
   "quiet.rewind.title": "Откатить к этому сообщению?",
