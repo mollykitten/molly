@@ -358,14 +358,33 @@ const WRITE_VERBS = new Set([
 const DEFAULTS_WRITES = /^-?(write|delete|import|rename|export)$/
 
 /**
+ * Whether `defaults` writes: judged by its subcommand, the first argument that is not an option (`-currentHost`, `-host <name>`),
+ * so a domain or key that happens to be called `delete` (`defaults read com.x delete`) is not one.
+ */
+function defaultsWrites(args: readonly string[]): boolean {
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]
+    if (DEFAULTS_WRITES.test(arg)) return true
+    if (arg === "-host") i++
+    else if (!arg.startsWith("-")) return false
+  }
+  return false
+}
+
+/** `plutil` writes in place (`-convert`, `-replace`, `-insert`, `-remove`, `-create`) or to `-o <file>` (`-o -` is stdout). */
+function plutilWrites(args: readonly string[]): boolean {
+  return args.some((arg, i) => /^-(convert|replace|insert|remove|create)$/.test(arg) || (arg === "-o" && args[i + 1] !== undefined && args[i + 1] !== "-"))
+}
+
+/**
  * Whether the command itself writes to the paths among its arguments. A redirect is not judged here: it writes to its own
  * target only (see `pathRules`), so `ls ~/Library 2>/dev/null` reads `~/Library` and writes nothing.
  */
 function verbWrites(name: string, args: string[]): boolean {
   if (WRITE_VERBS.has(name)) return true
-  if (name === "defaults") return args.some((arg) => DEFAULTS_WRITES.test(arg))
-  // Writers in place that are not plain write verbs: `plutil -convert|-replace|-insert|-remove|-create` and `ditto` (a copy).
-  if (name === "plutil") return args.some((arg) => /^-(convert|replace|insert|remove|create)$/.test(arg))
+  if (name === "defaults") return defaultsWrites(args)
+  // Writers that are not plain write verbs: `plutil` (in place or `-o <file>`) and `ditto` (a copy).
+  if (name === "plutil") return plutilWrites(args)
   if (name === "ditto" || (name === "xattr" && args.some((arg) => /^-[a-z]*[wdc]/.test(arg)))) return true
   if ((name === "sed" || name === "perl" || name === "ruby") && args.some((arg) => /^-[A-Za-z]*i/.test(arg))) return true
   if (name === "curl" && args.some((arg) => arg === "-o" || arg === "-O" || arg.startsWith("--output"))) return true
@@ -704,7 +723,7 @@ function danger(name: string, args: string[], wrapped: string[]): Verdict | unde
     (name === "crontab" && !(args.length === 1 && args[0] === "-l")) ||
     name === "at" ||
     name === "batch" ||
-    (name === "defaults" && args.some((arg) => DEFAULTS_WRITES.test(arg)))
+    (name === "defaults" && defaultsWrites(args))
   )
     return { effect: "ask", rule: "persistence", reason: `${name} changes what runs on this machine later and needs approval.` }
 }

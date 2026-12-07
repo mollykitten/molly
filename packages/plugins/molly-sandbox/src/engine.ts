@@ -1366,12 +1366,20 @@ export function createEngine(deps: Deps) {
       })
       return Promise.race([deps.reviewer!({ sessionID, model: config.auto.model, prompt, timeoutMs, signal: controller.signal }), timeout]).finally(() => clearTimeout(timer))
     }
-    const reviewed = await askReviewer(ask, { action: event.action, resources: (event.action === "shell" ? [c.raw] : event.resources).map(
-            (resource) =>
-              (typeof event.metadata?.method === "string" ? `${event.metadata.method.toUpperCase()} ` : "") +
-              resource.slice(0, REVIEW_ACTION_LIMIT) +
-              (fetchHeaders(event).length > 0 ? ` [headers: ${fetchHeaders(event).join(", ")}]` : ""),
-          ), cwd: c.rules.cwd ?? root, root, rule: c.verdict?.reason }, history)
+    const resources = (event.action === "shell" ? [c.raw] : event.resources).map(
+      (resource) =>
+        (typeof event.metadata?.method === "string" ? `${event.metadata.method.toUpperCase()} ` : "") +
+        resource.slice(0, REVIEW_ACTION_LIMIT) +
+        (fetchHeaders(event).length > 0 ? ` [headers: ${fetchHeaders(event).join(", ")}]` : ""),
+    )
+    // A folder request (`<dir>/*`) alone does not say what is read: the reviewer also sees the one path the core reads, or the
+    // shell command that reached the folder. Too long a command makes the whole action too long, which is a question to the person.
+    if (event.action === "external_directory") {
+      const read = onePathRead(event, event.resources.map((resource) => resource.replace(/[\\/]?\*+$/, "") || "/"))
+      if (read) resources.push(`reads only: ${read.slice(0, REVIEW_ACTION_LIMIT)}`)
+      if (c.call) resources.push(`shell command: ${c.raw.slice(0, REVIEW_ACTION_LIMIT)}`)
+    }
+    const reviewed = await askReviewer(ask, { action: event.action, resources, cwd: c.rules.cwd ?? root, root, rule: c.verdict?.reason }, history)
     const text = summary(event, c.raw)
     if (reviewed.decision === "allow") {
       state.count = 0

@@ -220,7 +220,8 @@ when the agent's own rules allow it). The person is asked only about this:
 | a request outside the closed list: `molly.routing.*` (money), MCP resource reads, any new action | no mode answers it |
 
 What a write rule flags is the target of a write: the target of `>`, `>>`, `&>`, `>&`, `tee`, `cp`, `mv`, `sed -i`, `defaults write|export|…`,
-`plutil -convert|-replace|…`, `ditto`, `xattr -w|-d|-c` and the like.
+`plutil -convert|-replace|…` or `plutil … -o <file>`, `ditto`, `xattr -w|-d|-c` and the like. `defaults` is judged by its subcommand (the first
+argument that is not an option), so `defaults read com.x delete` reads.
 `2>/dev/null`, `>/dev/null`, `2>&1`, `>&2` and `2>&-` write nothing, so the paths a command only reads are not judged as writes.
 
 **A search of a folder that holds credential locations** (`grep`, `glob` or a Code Mode listing of `~`, `~/Library` or `~/Library/Application Support`,
@@ -231,7 +232,8 @@ can search from the shell, where the profile keeps the credential locations unre
 read tool and Code Mode's `Bun.file` name the path they read (`metadata.read`, set by the core in `FileAccess.authorizeRead`), the engine
 checks that the path is the folder or directly inside it and is not a credential location, and the reviewer decides
 (`reads-in-credential-folder`). **A shell command** that reaches such a folder (`cd ~ && ls`, or a line the core could not parse, which
-reaches "any directory") runs under the profile, so it goes to the reviewer too. Anything else there (an edit or write of a file in `~`, a
+reaches "any directory") runs under the profile, so it goes to the reviewer too. The reviewer sees what is read, not only the folder: the
+action it judges has a `reads only: <path>` line, or a `shell command: <command>` line. Anything else there (an edit or write of a file in `~`, a
 `cd` tool call, a request without a mark) is still the person's. Manual and Bypass treat all of these as before (Manual asks, Bypass refuses).
 
 ## Sandbox modes

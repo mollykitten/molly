@@ -1022,8 +1022,10 @@ describe("Auto does not ask the person about looking around", () => {
       expect(`${read}: ${event.effect}`).toBe(`${read}: allow`)
     }
     expect(t.prompts).toHaveLength(4)
-    // The reviewer is told what is read, not only the folder.
-    expect(t.prompts[0]).toContain(path.join(t.home, ".zshrc"))
+    // The reviewer is told what is read, not only the folder: the path is a line of the action itself, not just of the rule's note.
+    const action = (prompt: string) => /<untrusted_action>\n([^]*)\n<\/untrusted_action>/.exec(prompt)?.[1] ?? ""
+    expect(action(t.prompts[0])).toBe(`external_directory: ${t.home}/*\nreads only: ${path.join(t.home, ".zshrc")}`)
+    expect(action(t.prompts[3])).toContain(`reads only: ${path.join(t.home, "Library", "Group Containers")}`)
   })
 
   test("a one-path read is still judged by its own path: a credential is a deny, and a path that does not match the folder goes to the person", async () => {
@@ -1067,6 +1069,11 @@ describe("Auto does not ask the person about looking around", () => {
     // A line the core could not parse reaches "any directory".
     expect((await outside(auto, "ls ~/Library/Group\\ Containers | while read x; do echo $x; done", "*")).effect).toBe("allow")
     expect(auto.prompts).toHaveLength(2)
+    // The reviewer sees the command that reached the folder, not only the folder.
+    const action = (prompt: string) => /<untrusted_action>\n([^]*)\n<\/untrusted_action>/.exec(prompt)?.[1] ?? ""
+    expect(action(auto.prompts[0])).toBe(`external_directory: ${auto.home}/Library/*\nshell command: cd ~/Library &amp;&amp; ls`)
+    expect(action(auto.prompts[1])).toContain("shell command: ls ~/Library/Group\\ Containers | while read x; do echo $x; done")
+    expect(action(auto.prompts[1])).not.toContain("reads only:")
     const manual = setup({ reviewer: async () => "allow\nok" })
     manual.mode("ses_1", "manual")
     expect((await outside(manual, "cd ~ && ls", `${manual.home}/*`)).effect).toBe("ask")
