@@ -3,15 +3,15 @@
   "title": "Memory saver ignores the user's choice when the server flag cannot be read",
   "category": "bugfix",
   "lang": "dart",
-  "repo": "~/dev/sota-client",
+  "repo": "~/dev/acme-app",
   "base": "1b351f5f39c51f15ef00d25f032b061b363061ba",
   "fix": "93be3dc54a87259e934c37a5950ae87776fe3f3f",
   "submodules": {
-    "kittencore": {
-      "repo": "~/dev/kittencore"
+    "acme-core": {
+      "repo": "~/dev/acme-core"
     },
-    "ninelives": {
-      "repo": "~/dev/ninelives"
+    "acme-kit": {
+      "repo": "~/dev/acme-kit"
     }
   },
   "setup": [

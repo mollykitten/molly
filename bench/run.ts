@@ -27,7 +27,7 @@ const USAGE = `molly bench
   bun bench/run.ts compare <runA> <runB> [--md]
   bun bench/run.ts scaffold --id <id> --repo <path> --fix <commit> --category <c> --lang <go|dart|ts>
                             --run "<check command>" [--cwd dir] [--overlay "path1,path2"] [--base <commit>]
-                            [--title "..."] [--submodule "kittencore=~/dev/kittencore,..."] [--setup "cmd;;cmd"]
+                            [--title "..."] [--submodule "acme-core=~/dev/acme-core,..."] [--setup "cmd;;cmd"]
 
 A run is a path, a timestamp directory under ~/.molly/bench/runs, "latest", or a label.
 Without --prompt-set the stock prompt is used; with it, the molly-prompt plugin and that prompt set load.

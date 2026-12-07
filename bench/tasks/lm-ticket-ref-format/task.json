@@ -3,7 +3,7 @@
   "title": "Use one ticket reference format everywhere",
   "category": "bugfix",
   "lang": "ts",
-  "repo": "~/dev/lumea-app",
+  "repo": "~/dev/acme-crm",
   "base": "994361d04b103192dbfc3ba385c42621a4331fa8",
   "fix": "6a332374f10045de01341fd4f88087de80368c22",
   "check": {

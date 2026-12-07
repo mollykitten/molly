@@ -3,7 +3,7 @@
   "title": "Keep the VPN server's own address out of the tun",
   "category": "multifile",
   "lang": "go",
-  "repo": "~/dev/kittencore",
+  "repo": "~/dev/acme-core",
   "base": "f0f0982377629d2a77bc60db693bf7b52735a110",
   "fix": "656421ebd2081a453e2e64458fb21a8c8bf22c86",
   "check": {

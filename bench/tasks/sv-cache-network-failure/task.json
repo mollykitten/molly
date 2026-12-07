@@ -3,15 +3,15 @@
   "title": "A network failure blocks media reloads for ten minutes",
   "category": "bugfix",
   "lang": "dart",
-  "repo": "~/dev/sota-client",
+  "repo": "~/dev/acme-app",
   "base": "4dd4d382641904d04228a1242e01f096ada7e790",
   "fix": "e5da2d01b88691b89ab4f02034a9ddd11a522271",
   "submodules": {
-    "kittencore": {
-      "repo": "~/dev/kittencore"
+    "acme-core": {
+      "repo": "~/dev/acme-core"
     },
-    "ninelives": {
-      "repo": "~/dev/ninelives"
+    "acme-kit": {
+      "repo": "~/dev/acme-kit"
     }
   },
   "setup": [

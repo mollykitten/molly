@@ -31,9 +31,9 @@ bun bench/run.ts validate                      # every task: fails on base, pass
 # stock prompt: nothing of molly's is loaded
 bun bench/run.ts run --model lutheos/deepseek-v4.1-flash --label stock
 
-# molly prompt: the molly-prompt plugin plus the prompt set in this directory
+# molly prompt: the molly-prompt plugin plus a prompt set (a directory with base.md, tools.md, compaction.md)
 bun bench/run.ts run --model lutheos/deepseek-v4.1-flash --label molly \
-  --prompt-set ~/.config/opencode/instructions/molly
+  --prompt-set <dir>
 
 # no model at all: snapshot + setup + check only. The score is the floor of an agent
 # that does nothing (only tasks that already pass at the base commit can score), and it
@@ -117,7 +117,7 @@ Pick a real commit that fixed something and shipped a test (or that has another 
 ```bash
 bun bench/run.ts scaffold \
   --id kc-some-fix --category bugfix --lang go \
-  --repo '~/dev/kittencore' --fix <fix-commit> \
+  --repo '~/dev/acme-core' --fix <fix-commit> \
   --cwd core --overlay core/config/x_test.go \
   --run "go test ./config/ -run 'TestSomething' -count=1" \
   --title "Short English title"

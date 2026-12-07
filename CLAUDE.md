@@ -1,6 +1,6 @@
 # molly
 
-molly is a desktop agent harness. It is a full fork of [OpenCode](https://github.com/anomalyco/opencode) (MIT, formerly `sst/opencode`): both the server and the desktop app. The repository is private (`mollykitten/molly`) and is a standalone repo, not a GitHub fork, because a fork of a public repo cannot be private.
+molly is a desktop agent harness. It is a full fork of [OpenCode](https://github.com/anomalyco/opencode) (MIT, formerly `sst/opencode`): both the server and the desktop app. The repository is public (`mollykitten/molly`, default branch `molly-base`). It is a standalone repo, not a GitHub fork: it was private while it was set up, and a fork of a public repo cannot be private.
 
 ## Goals
 

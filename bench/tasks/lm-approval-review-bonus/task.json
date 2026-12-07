@@ -3,7 +3,7 @@
   "title": "Review bonus approval: expired subscription allowed, five stars only",
   "category": "bugfix",
   "lang": "ts",
-  "repo": "~/dev/lumea-app",
+  "repo": "~/dev/acme-crm",
   "base": "c75c399e9cb29da205fda80d86b1487c5dff97a3",
   "fix": "6c58cccda8784607bfa26007bc735f08fbea2e2c",
   "check": {

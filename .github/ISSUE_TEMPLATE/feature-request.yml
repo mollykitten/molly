@@ -1,19 +1,28 @@
-name: 🚀 Feature Request
-description: Suggest an idea, feature, or enhancement
-title: "[FEATURE]:"
+name: Feature request
+description: Suggest a feature or a change to Molly
+title: "[FEATURE]: "
 
 body:
   - type: checkboxes
     id: verified
     attributes:
-      label: Feature hasn't been suggested before.
+      label: Not requested before
       options:
-        - label: I have verified this feature I'm about to request hasn't been suggested before.
+        - label: I searched the open and closed issues, and nobody has asked for this yet.
           required: true
 
   - type: textarea
+    id: problem
     attributes:
-      label: Describe the enhancement you want to request
-      description: What do you want to change or add? What are the benefits of implementing this? Try to be detailed so we can understand your request better :)
+      label: The problem
+      description: What do you want to do in Molly that you can't do now?
     validations:
       required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you propose
+      description: How should it work? Mention the screen or setting it belongs to, if you know.
+    validations:
+      required: false

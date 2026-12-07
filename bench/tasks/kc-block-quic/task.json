@@ -3,7 +3,7 @@
   "title": "Opt-in block_quic option rejecting UDP/443",
   "category": "feature",
   "lang": "go",
-  "repo": "~/dev/kittencore",
+  "repo": "~/dev/acme-core",
   "base": "b070694902fe091c02b00cccbdecac3a67f64258",
   "fix": "744a0de537bfbb435a9f992fedea4d60a3090f98",
   "check": {

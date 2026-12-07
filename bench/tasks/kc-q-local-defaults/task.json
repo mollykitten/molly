@@ -3,7 +3,7 @@
   "title": "Default local options and tun address of the Go core",
   "category": "question",
   "lang": "go",
-  "repo": "~/dev/kittencore",
+  "repo": "~/dev/acme-core",
   "base": "a411c7f9a62089703fca93b1878e5e6c1fd0550c",
   "check": {
     "type": "answer",

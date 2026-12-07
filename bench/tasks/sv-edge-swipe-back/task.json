@@ -3,15 +3,15 @@
   "title": "Swipe from the screen edge to go back",
   "category": "feature",
   "lang": "dart",
-  "repo": "~/dev/sota-client",
+  "repo": "~/dev/acme-app",
   "base": "f9070b231c25195dabdcfb412e8a178577c841fe",
   "fix": "578ace0f56e8e4faf5c127f0ecc150f7753faabe",
   "submodules": {
-    "kittencore": {
-      "repo": "~/dev/kittencore"
+    "acme-core": {
+      "repo": "~/dev/acme-core"
     },
-    "ninelives": {
-      "repo": "~/dev/ninelives"
+    "acme-kit": {
+      "repo": "~/dev/acme-kit"
     }
   },
   "setup": [

@@ -3,15 +3,15 @@
   "title": "Hourly host refresh cancels in-flight API calls",
   "category": "multifile",
   "lang": "dart",
-  "repo": "~/dev/sota-client",
+  "repo": "~/dev/acme-app",
   "base": "3c918dee953b6fdd5d5c2e726c2e48947ddd3287",
   "fix": "5b12e78209a1e25aaff3cd2edf0c1fa716f49a9f",
   "submodules": {
-    "kittencore": {
-      "repo": "~/dev/kittencore"
+    "acme-core": {
+      "repo": "~/dev/acme-core"
     },
-    "ninelives": {
-      "repo": "~/dev/ninelives"
+    "acme-kit": {
+      "repo": "~/dev/acme-kit"
     }
   },
   "setup": [

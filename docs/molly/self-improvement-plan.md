@@ -6,7 +6,7 @@ Status: research and design, no code written. Date: 2026-12-02. Branch: `molly-b
 
 Every claim carries one of three marks:
 
-- **[verified in source]**: I read the file named next to it. Hermes files were read from `NousResearch/hermes-agent` `main` over `gh api` (no clone). The last `main` SHA I saw was `866750ca8ddd` (committed 2026-12-02 16:31 UTC). The files were fetched a few minutes before that check, so line numbers can drift; paths are stable. molly files were read in `~/dev/molly` at `be34d99d02`.
+- **[verified in source]**: I read the file named next to it. Hermes files were read from `NousResearch/hermes-agent` `main` over `gh api` (no clone). The last `main` SHA I saw was `866750ca8ddd` (committed 2026-12-02 16:31 UTC). The files were fetched a few minutes before that check, so line numbers can drift; paths are stable. molly files were read in this repository at `be34d99d02`.
 - **[verified by sibling session]**: taken from the OpenCode research note `opencode-prompts-and-agents.md`, written against upstream commit `a29a810267`. Not re-read here.
 - **[assumption]**: inference, or something I did not run or open. These go to the open questions where they block a decision.
 
@@ -310,6 +310,6 @@ A user model beyond `user.md` (a Honcho-style inferred profile) is deliberately 
 
 Hermes (`github.com/NousResearch/hermes-agent`, `main`, SHA `866750ca8ddd` at last check): `README.md`; `AGENTS.md:16-24`; `agent/background_review.py`; `agent/review_signals.py`; `agent/turn_finalizer.py`; `agent/curator.py`; `agent/learn_prompt.py`; `agent/prompt_builder.py:196-261`; `agent/memory_provider.py`; `tools/memory_tool_store.py`; `tools/skill_manager_guards.py`; `tools/session_search_tool.py`; `hermes_cli/config_defaults.py`; `website/docs/user-guide/features/{memory,skills,curator,honcho}.md`; `run_agent.py:789-866`.
 
-molly (`~/dev/molly`, `be34d99d02`): `packages/core/src/plugin/home-memory.ts`; `packages/schema/src/config/flag.ts`; `packages/core/src/tool/plugin/session-search.ts`; `packages/core/src/config/plugin/skill.ts`, `skill-file.ts`; `packages/core/src/skill.ts`; `packages/schema/src/skill.ts`; `packages/plugin/src/effect/{plugin,session,skill,storage,rpc}.ts`; `packages/plugin/src/effect/README.md:100-150`; `packages/gui-plugins/AGENTS.md`.
+molly (this repository, `be34d99d02`): `packages/core/src/plugin/home-memory.ts`; `packages/schema/src/config/flag.ts`; `packages/core/src/tool/plugin/session-search.ts`; `packages/core/src/config/plugin/skill.ts`, `skill-file.ts`; `packages/core/src/skill.ts`; `packages/schema/src/skill.ts`; `packages/plugin/src/effect/{plugin,session,skill,storage,rpc}.ts`; `packages/plugin/src/effect/README.md:100-150`; `packages/gui-plugins/AGENTS.md`.
 
 Sibling note: `research/opencode-prompts-and-agents.md` (upstream `a29a810267`).

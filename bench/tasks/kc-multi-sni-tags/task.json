@@ -3,7 +3,7 @@
   "title": "Multi-SNI REALITY servers collide on outbound tags",
   "category": "bugfix",
   "lang": "go",
-  "repo": "~/dev/kittencore",
+  "repo": "~/dev/acme-core",
   "base": "8c4f824bdf731f517bb1ac0ebd03b692c8e88155",
   "fix": "2d32acf0f0840c2af2ada7be7e1499bff7bafd6e",
   "check": {

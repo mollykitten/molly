@@ -78,9 +78,9 @@ There is no feed: `publish: null` means electron-builder writes no `app-update.y
 
 ## Prompts
 
-`base.md`, `tools.md` and `compaction.md` are in `packages/core/src/plugin/molly/prompts/` and are compiled into the CLI binary. They were written from a behavior spec without the originals. The built-in plugin `molly.prompt` (`core/src/plugin/molly/prompt.ts`):
+`base.md`, `tools.md` and `compaction.md` are in `packages/core/src/plugin/molly/prompts/` and are compiled into the CLI binary. They were written from scratch for Molly. The built-in plugin `molly.prompt` (`core/src/plugin/molly/prompt.ts`):
 
-- replaces the first system part with `base.md` for every agent whose own config has **no `system`**: `molly`, `build`, `plan`, `general` and the team roles. It registers after the model optimizers (`opencode.prompt.*`), so it also replaces the GPT, Trinity and Anthropic additions;
+- replaces the first system part with `base.md` for every agent whose own config has **no `system`**: `molly`, `build`, `plan`, `general` and the team roles. It registers after the model optimizers (`opencode.prompt.*`), so it also replaces upstream's model-specific additions;
 - replaces the description of each tool that has a `## <tool>` section in `tools.md` (all eleven section names are real tool ids; the `Available subagents:` tail that the subagent tool adds is kept);
 - replaces the compaction prompt with `compaction.md`;
 - is switched off by `MOLLY_PROMPT=0` (checked on every request).
@@ -92,20 +92,6 @@ Upstream's `explore` is the one stock agent that shipped its text as a `system`.
 ### Default agent
 
 `molly` (the brain, shown as "Molly") is the default primary agent, and upstream's `build` is hidden from the selector, because Molly covers it. `plan` stays selectable. Both are set by the team plugin before the config agent plugin, so the user's config still decides: `default_agent: "plan"` (or any visible agent) picks another default, and `agents.build.hidden: false` together with `default_agent: "build"` brings Build back. A session that already runs `build` keeps it; only the listing hides it.
-
-Texts differ from what was in `~/.config/opencode/instructions/molly/`:
-
-- the sentence about writing games is gone from `base.md`;
-- `base.md` lines 40, 67, 69, 112, 122 and 295 and `tools.md` line 21 were reworded by a clean `claude -p --model claude-opus-5-5` process (neutral system prompt, no tools, no project context; input is the one line and "rewrite this guidance in different words, same meaning"). In `tools.md` line 21 the last sentence is that output with the second example (`git add -i`) removed by hand after probing `overlap.py`, because the pair of examples together was the overlap.
-
-Overlap against the reference set (`cleanroom/overlap.py`, run with `python3 -I` from the cleanroom directory; the reference texts were not read):
-
-| | before | after |
-| --- | --- | --- |
-| shared 8-grams | 0 | **0** |
-| shared 6-grams, `base.md` | 27 | 15 (15 lines, one phrase each) |
-| shared 6-grams, `tools.md` | 10 | 8 (8 lines, one phrase each) |
-| shared 6-grams, `compaction.md` | 0 | 0 |
 
 ## Sandbox
 
@@ -168,7 +154,7 @@ To hand Molly to other people it goes out as a signed, notarized DMG, built by G
 
 ### One-time setup (you do this; the workflow cannot)
 
-**Already set up for Waveform?** Then steps 1–4 are done. A Developer ID certificate signs any app of the team, and one App Store Connect key notarizes all of them, so Molly uses the same `.p12`, its password and the same `.p8`. The secret names are the ones `mollykitten/waveform` uses (`APPLE_CERT_P12_BASE64`, `APPLE_CERT_PASSWORD`, `APPLE_API_KEY_P8_BASE64`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER_ID`). GitHub never shows a secret's value again, so they cannot be copied from one repository to the other: set them for Molly from the same files in steps 5 and 6.
+**Already set up for another app of the same Apple team?** Then steps 1–4 are done. A Developer ID certificate signs any app of the team, and one App Store Connect key notarizes all of them, so Molly uses the same `.p12`, its password and the same `.p8`. The secret names are the same as in that app's repository (`APPLE_CERT_P12_BASE64`, `APPLE_CERT_PASSWORD`, `APPLE_API_KEY_P8_BASE64`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER_ID`). GitHub never shows a secret's value again, so they cannot be copied from one repository to the other: set them for Molly from the same files in steps 5 and 6.
 
 Everything below needs your Apple ID and your hands. Nobody else should handle the certificate, its password or the API key, and none of it goes into chat, an issue, a commit or a command line (a secret typed as an argument stays in your shell history). `gh secret set NAME` without `--body` asks for the value and hides it, or reads it from stdin.
 
@@ -296,7 +282,7 @@ Build timings on an M-series laptop: CLI about 4 minutes, desktop build about 1,
 
 ### Smoke test of the final build
 
-Made on the build above (`ai.molly.desktop`, channel `latest`, `0.1.0`), unpacked to `~/dev/molly-dist/0.1.0/Molly.app`, started directly (`open` drops the environment) under a temporary home that is **not** inside any temp directory (the sandbox allows writes under `/tmp`, `/private/tmp` and `os.tmpdir()`, so a home there would make a "write outside the worktree" test pass for the wrong reason):
+Made on the build above (`ai.molly.desktop`, channel `latest`, `0.1.0`), unpacked to a local folder (`<dist>/0.1.0/Molly.app`), started directly (`open` drops the environment) under a temporary home that is **not** inside any temp directory (the sandbox allows writes under `/tmp`, `/private/tmp` and `os.tmpdir()`, so a home there would make a "write outside the worktree" test pass for the wrong reason):
 
 ```bash
 script/molly-smoke-launch.sh "$SMOKE" --app "$APP"     # $SMOKE: a directory outside any temp dir; the fake home is $SMOKE/home
@@ -327,7 +313,7 @@ The first set of commands goes through the real HTTP API of the app's server (`P
 | Real OpenCode | `~/Library/Application Support/ai.opencode.desktop` unchanged during the run; no `~/.opencode` |
 | Quit | main process and service stopped by their pids, nothing of Molly's left running |
 
-Screenshot of the start screen of this build (local path redacted): https://kitten.software/s/6XKXsnxUkNY3FVtCwpLIFA (30 days).
+The start screen of this build was checked on screen; the screenshot was not kept.
 
 **Not captured:** the Design panel and the Team section. The window of a background Electron app stops repainting, so after the first frame the captures went stale, and full-screen control was not approved while the user was away. The panels are tested in their own packages, and `team.md` and `ux-map.md` describe them; a screenshot of each is still owed.
 

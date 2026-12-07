@@ -11,19 +11,20 @@ Closes #
 
 ### What does this PR do?
 
-Please provide a description of the issue, the changes you made to fix it, and why they work. It is expected that you understand why your changes work and if you do not understand why at least say as much so a maintainer knows how much to value the PR.
-
-**If you paste a large clearly AI generated description here your PR may be IGNORED or CLOSED!**
+What was wrong or missing, what you changed, and why the change fixes it. Keep it short and in your own words.
 
 ### How did you verify your code works?
 
+Commands you ran (tests, typecheck) and what you checked in the app.
+
 ### Screenshots / recordings
 
-_If this is a UI change, please include a screenshot or recording._
+For a UI change: before and after, in light and dark themes.
 
 ### Checklist
 
-- [ ] I have tested my changes locally
-- [ ] I have not included unrelated changes in this PR
-
-_If you do not follow this template your PR will be automatically rejected._
+- [ ] The pull request targets `molly-base`
+- [ ] I ran the tests and typecheck of the packages I changed
+- [ ] New UI strings have English and Russian texts
+- [ ] Docs in `docs/site/` changed in both languages, if any
+- [ ] No unrelated changes
