@@ -299,6 +299,12 @@ function Live(props: { live: QuietLive }) {
   )
 }
 
+const STEP_LABEL = {
+  running: "quiet.live.step.running",
+  failed: "quiet.live.step.failed",
+  done: "quiet.live.step.done",
+} as const satisfies Record<QuietStep["status"], string>
+
 /**
  * A run of tool calls: the steps done fold into one line, the step in progress (or thinking) runs under it, and the line opens
  * into the list. `Index`, not `For`: the steps are rebuilt on every streamed delta, and a remount would restart the spinner and
@@ -307,8 +313,7 @@ function Live(props: { live: QuietLive }) {
 function ActionsGroup(props: { block: Extract<QuietBlock, { type: "actions" }> }) {
   const language = useLanguage()
 
-  const label = (status: QuietStep["status"]) =>
-    language.t(status === "running" ? "quiet.live.step.running" : status === "failed" ? "quiet.live.step.failed" : "quiet.live.step.done")
+  const label = (status: QuietStep["status"]) => language.t(STEP_LABEL[status])
 
   return (
     <Steps

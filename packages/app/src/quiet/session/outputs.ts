@@ -1,3 +1,4 @@
+import { Predicate } from "effect"
 import { createEffect, createMemo, createSignal, onCleanup, type Accessor } from "solid-js"
 import type { SessionMessageInfo, ShellOutputInput, ShellOutputOutput } from "@opencode/client/promise"
 import { createShellFollower } from "@opencode/session-ui/tools/shell-output"
@@ -15,7 +16,7 @@ function runningShells(messages: readonly SessionMessageInfo[]) {
           if (part.type !== "tool" || !SHELL_TOOLS.has(part.name) || part.state.status !== "running") return []
           const shellID = part.state.metadata.shellID
 
-          return typeof shellID === "string" ? [{ toolID: part.id, shellID }] : []
+          return Predicate.isString(shellID) ? [{ toolID: part.id, shellID }] : []
         }),
   )
 }
@@ -51,6 +52,7 @@ export function createShellOutputs(input: {
 
     for (const item of now) {
       if (followers.has(item.toolID)) continue
+
       const follower = createShellFollower({
         id: item.shellID,
         directory: input.directory(),

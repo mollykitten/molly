@@ -325,6 +325,11 @@ describe("buildQuietTurns", () => {
     expect(steps.map((step) => step.note)).toEqual([{ text: "214/214 ✓" }, { text: "212/214 ✗", tone: "del" }])
   })
 
+  test("a test command whose output the reader does not know has no note", () => {
+    const run = tool("t1", "bash", { command: "bun test" }, { content: [{ type: "text", text: "ok" }], metadata: { exit: 0 } })
+    expect(actionsOf(blocksOf(build([assistant("a1", [run])]))).steps[0].note).toBeUndefined()
+  })
+
   test("web, agent and other tools", () => {
     const steps = actionsOf(
       blocksOf(
@@ -447,6 +452,7 @@ describe("the live turn", () => {
 
   test("a running command shows its last lines and a test run's progress", () => {
     const output = "bun test v1.4.4\n(pass) refresh\n(pass) expiry\n(fail) oauth"
+
     const group = actionsOf(
       blocksOf(
         build([assistant("a1", [running("t1", "bash", { command: "bun test" }, { shellID: "sh_1" })])], {

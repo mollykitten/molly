@@ -205,6 +205,7 @@ const READERS: readonly Reader[] = [
  */
 export function testProgress(command: string | undefined, output: string | undefined): TestProgress | undefined {
   const lines = output ? outputLines(output) : []
+
   const reader =
     READERS.find((item) => command !== undefined && item.command.test(command)) ??
     READERS.find((item) => lines.some((line) => item.banner.test(line)))

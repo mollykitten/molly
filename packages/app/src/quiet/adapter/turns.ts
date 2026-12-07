@@ -393,6 +393,9 @@ function progressNote(progress: TestProgress, status: QuietStep["status"]): Quie
 
   if (status === "running") return { text: count }
 
+  // A run that ended without a line the reader knows says nothing rather than "0 ✓".
+  if (progress.passed + progress.failed === 0) return undefined
+
   if (status === "failed" || progress.failed > 0) return { text: `${count} ✗`, tone: "del" }
 
   return { text: `${count} ✓` }
@@ -541,6 +544,7 @@ function assistantBlocks(messages: readonly Assistant[], input: QuietTurnsInput,
       }
 
       if (tools.length === 0) continue
+
       const id = tools[0].id
       const steps = tools.map((tool) => stepOf(tool, input))
       const group: Extract<QuietBlock, { type: "actions" }> = {
@@ -662,7 +666,7 @@ export function buildQuietTurns(input: QuietTurnsInput): QuietTurn[] {
 
   const flush = () => {
     if (!run.length) return
-    const blocks = assistantBlocks(run, input, run.includes(writing as Assistant))
+    const blocks = assistantBlocks(run, input, run.some((message) => message === writing))
 
     if (blocks.length) turns.push({ type: "assistant", id: run[0].id, blocks })
     run = []
@@ -798,6 +802,7 @@ export function buildTurnStatus(input: QuietTurnsInput): QuietTurnStatus | undef
 
   const parts = turn.flatMap((message) => message.content)
   const last = parts.at(-1)
+
   const running = parts.findLast(
     (part): part is Tool =>
       part.type === "tool" &&

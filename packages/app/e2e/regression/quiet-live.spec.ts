@@ -77,9 +77,13 @@ test("a turn shows its step in progress, folds the steps done, follows a test ru
   await timeline.send(partUpdated(reply))
   await timeline.send(partDelta(reply.id, "Fixed. The controller "))
   await timeline.send(partDelta(reply.id, "waits for the old core first."))
-  await expect(page.locator('[data-quiet="assistant"] [data-quiet="markdown"]').last()).toContainText(
-    "waits for the old core first.",
-  )
+  const text = page.locator('[data-quiet="assistant"] [data-quiet="markdown"]').last()
+  await expect(text).toContainText("waits for the old core first.")
+
+  // Only the words that just came in rise from a blur, with the kit's animation.
+  const entering = text.locator("[data-markdown-enter]")
+  await expect(entering.first()).toBeAttached()
+  expect(await entering.first().evaluate((element) => getComputedStyle(element).animationName)).toBe("qk-word-in")
 
   await timeline.send(messageUpdated(completedAssistantInfo(assistant)))
   await timeline.send(status("idle"))
@@ -87,6 +91,8 @@ test("a turn shows its step in progress, folds the steps done, follows a test ru
   await expect(turn.locator("kbd")).toHaveCount(0)
   await expect(page.locator('[data-quiet="composerEdge"]')).not.toHaveAttribute("data-active", "")
   await expect(summary).toContainText(/Done in \d+ s/)
+  // Stop gave its place back to Send, and the icon came in anew.
+  await expect(page.locator('[data-action="composer-submit"]')).toHaveAttribute("data-swap", "")
 })
 
 test("a turn that just started thinks, and the composer says it can take more", async ({ page }) => {

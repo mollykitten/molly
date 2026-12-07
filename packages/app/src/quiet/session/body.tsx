@@ -27,22 +27,23 @@ export function QuietSessionBody(props: {
   let card!: HTMLDivElement
 
   onMount(() => {
-    const submit = card.querySelector('[data-action="composer-submit"]')
-
-    submit?.setAttribute("data-quiet", "send")
+    card.querySelector('[data-action="composer-submit"]')?.setAttribute("data-quiet", "send")
 
     // Send turns into Stop when a turn starts, and back when it ends: the new icon comes in (`session.css`), the button stays.
-    if (submit) {
-      const swap = new MutationObserver(() => {
-        submit.removeAttribute("data-swap")
-        // A read of the layout between the two writes plays the animation again.
-        void submit.getBoundingClientRect()
-        submit.setAttribute("data-swap", "")
-      })
+    // The card is watched, not the button: the composer under it is rebuilt when the session changes.
+    const swap = new MutationObserver((records) => {
+      for (const record of records) {
+        if (!(record.target instanceof HTMLElement) || !record.target.matches('[data-action="composer-submit"]')) continue
 
-      swap.observe(submit, { attributes: true, attributeFilter: ["aria-label"] })
-      onCleanup(() => swap.disconnect())
-    }
+        record.target.removeAttribute("data-swap")
+        // A read of the layout between the two writes plays the animation again.
+        void record.target.getBoundingClientRect()
+        record.target.setAttribute("data-swap", "")
+      }
+    })
+
+    swap.observe(card, { subtree: true, attributes: true, attributeFilter: ["aria-label"] })
+    onCleanup(() => swap.disconnect())
 
     // Fixtures only: the chip the fidelity suite measures (a Design comment attached to the draft).
     card.querySelector('[data-slot="composer-attachments-scroll"] > .group')?.setAttribute("data-quiet", "attachment")
