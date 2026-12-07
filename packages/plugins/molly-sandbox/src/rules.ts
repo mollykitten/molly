@@ -186,8 +186,42 @@ export function resolveLiteral(resource: string, env: { home: string; cwd: strin
 function isProtected(env: RuleEnv, target: string): boolean {
   if (covers(env.protectedPaths, target)) return true
   const chain = linkChain(target)
-  const forms = [target, canonical(target), ...chain.paths, ...chain.paths.map(canonical)]
+  const forms = [target, canonical(target), through(target), ...chain.paths, ...chain.paths.map(canonical)]
   return forms.some((form) => within(env.keepOut ?? [], form) && !within(env.keepIn ?? [], form))
+}
+
+/**
+ * Where a write to `target` would land if every link on the way is followed by its text (`readlink`), a dangling one too: a link to
+ * a directory that does not exist yet (`<child>/dir -> P/newdir`) still names `P/newdir/new.txt`, which `canonical` cannot see because
+ * it stops at the first component that does not resolve. A path that loops through too many links stays as it was.
+ */
+function through(target: string): string {
+  const queue = path.resolve(target).split(path.sep).filter(Boolean)
+  let current: string = path.sep
+  let budget = 40
+  while (queue.length > 0) {
+    const name = queue.shift()!
+    if (name === ".") continue
+    if (name === "..") {
+      current = path.dirname(current)
+      continue
+    }
+    const next = path.join(current, name)
+    let destination: string | undefined
+    try {
+      if (lstatSync(next).isSymbolicLink()) destination = readlinkSync(next)
+    } catch {
+      // Nothing there (or unreadable): the rest of the path is taken as written.
+    }
+    if (destination === undefined) {
+      current = next
+      continue
+    }
+    if (--budget < 0) return path.resolve(target)
+    queue.unshift(...path.resolve(current, destination).split(path.sep).filter(Boolean))
+    current = path.sep
+  }
+  return current
 }
 
 /** Whether `form`, one form of a path, is under one of `list` (a folder by its name or by its real path). */

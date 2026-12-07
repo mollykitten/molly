@@ -1299,6 +1299,10 @@ run("an environment's extra folders", () => {
     symlinkSync(path.join(parent, "a.txt"), path.join(mine, "file-link"))
     symlinkSync(path.join(parent, ".worktrees"), path.join(mine, "wts"))
     symlinkSync(path.join(parent, "not-yet.txt"), path.join(mine, "dangling"))
+    // A link to a directory that does not exist yet, relative and absolute, and one that goes through another link.
+    symlinkSync(path.join(parent, "no-such-dir"), path.join(mine, "dangling-dir"))
+    symlinkSync("../../no-such-rel", path.join(mine, "dangling-rel"))
+    symlinkSync(path.join(mine, "dangling-dir"), path.join(mine, "dangling-chain"))
 
     const attacks = [
       "lnk/a.txt",
@@ -1313,6 +1317,10 @@ run("an environment's extra folders", () => {
       "wts/sibling/a.txt",
       "file-link",
       "dangling",
+      "dangling-dir/new.txt",
+      "dangling-dir/sub/deeper/new.txt",
+      "dangling-rel/new.txt",
+      "dangling-chain/new.txt",
     ]
     for (const mode of ["manual", "bypass", "auto"] as const) {
       const id = `ses_lnk_${mode}`
