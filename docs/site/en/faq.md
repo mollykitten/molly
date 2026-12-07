@@ -24,17 +24,11 @@ The built-in server runs as a background service and outlives the window, so you
 
 ## macOS refuses to open Molly
 
-The current builds are not signed yet, and macOS warns the first time you open the app. Choose **Open Anyway** in System Settings, or remove the quarantine flag in a terminal:
-
-```sh
-xattr -dr com.apple.quarantine /Applications/Molly.app
-```
-
-A `.sha256` file sits next to each download. Check it with `shasum -a 256 <file>.dmg`.
+Releases are signed and notarized, so macOS opens Molly after one confirmation. If it refuses, download the DMG again from [GitHub Releases](https://github.com/mollykitten/molly/releases/latest) and check it against the `.sha256` file next to it: see [Check the download](getting-started/install.md#check-the-download).
 
 ## Does Molly update itself?
 
-No. To update, download the new DMG and replace the app in Applications. On the next launch the new version replaces the old background service.
+No. To update, download the new DMG from [GitHub Releases](https://github.com/mollykitten/molly/releases/latest) and replace the app in Applications. [Release notes](release-notes.md) list what changed. On the next launch the new version replaces the old background service.
 
 ## Why is the first launch slow?
 
