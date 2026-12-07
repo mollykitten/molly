@@ -629,6 +629,7 @@ export const dict = {
   "toast.storage.writeFailed.title": "Some changes are not being saved",
   "toast.storage.writeFailed.description":
     "Browser storage is full or unavailable, so settings and layout changes may be lost when you reload.",
+  "toast.region.label": "Notifications",
 
   "error.page.description": "An error occurred while loading the application.",
   "error.page.description.localServerStartup": "An error occurred while starting the local server.",

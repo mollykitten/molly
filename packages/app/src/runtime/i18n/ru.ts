@@ -2220,6 +2220,7 @@ export const dict = {
   "toast.storage.writeFailed.title": "Некоторые изменения не сохраняются",
   "toast.storage.writeFailed.description":
     "Хранилище браузера заполнено или недоступно. Изменения настроек и макета могут пропасть после перезагрузки.",
+  "toast.region.label": "Уведомления",
   "notification.question.title": "Вопрос ждёт ответа",
   "notification.elicitation.title": "Нужен ввод",
   "home.project.missing.title": "Папка проекта не найдена",

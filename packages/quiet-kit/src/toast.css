@@ -1,0 +1,217 @@
+/* The toast stack (`toast.tsx`). A floating surface of the popover family (the panel fill, a hairline, the one lift shadow) that
+ * wraps a kit `Notice`. The stack grows up from the corner of the window, newest nearest to it; an arriving toast unfolds into
+ * its place while the ones above rise, a leaving one folds away while the ones above settle (one `grid-template-rows`
+ * transition on the slot, so the neighbours need no measuring). Space, type, radii and the stacking order are the kit's tokens;
+ * colors are the Quiet root's. Imported by `toast.tsx`, after `kit.css`. */
+
+/* ---- the stack ---- */
+
+.q-root .qk-toasts {
+  position: fixed;
+  z-index: var(--qk-z-toast);
+  inset-block-end: var(--qk-s-5);
+  inset-inline-end: var(--qk-s-5);
+  width: min(var(--qk-measure-toast), calc(100vw - 2 * var(--qk-s-4)));
+  /* the stack takes no clicks of its own: only a toast does, so the page shows through the gaps */
+  pointer-events: none;
+}
+
+.q-root .qk-toast-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (max-width: 600px) {
+  .q-root .qk-toasts {
+    inset-block-end: var(--qk-s-4);
+    inset-inline: var(--qk-s-4);
+    width: auto;
+  }
+}
+
+/* a toast past the visible few waits behind the others, without a place of its own */
+.q-root .qk-toast-slot:not([data-shown]):not([data-phase="leaving"]) {
+  display: none;
+}
+
+/* ---- the slot: its row folds from nothing to the toast's height and back ---- */
+
+.q-root .qk-toast-slot {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 260ms var(--qk-ease);
+}
+
+.q-root .qk-toast-slot[data-phase="open"] {
+  grid-template-rows: 1fr;
+}
+
+.q-root .qk-toast-slot[data-phase="leaving"] {
+  grid-template-rows: 0fr;
+  transition-duration: 180ms;
+}
+
+.q-root .qk-toast-clip {
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* once unfolded nothing clips the toast: its focus ring and its shadow reach out of the slot */
+.q-root .qk-toast-slot[data-phase="open"] .qk-toast-clip {
+  overflow: visible;
+}
+
+/* ---- the toast ---- */
+
+.q-root .qk-toast {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: var(--qk-s-2);
+  margin-block-start: var(--qk-s-2);
+  padding: var(--qk-s-3) var(--qk-s-3) var(--qk-s-3) var(--qk-s-4);
+  border: var(--qk-border);
+  border-radius: var(--qk-radius-lg);
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: var(--qk-shadow-pop);
+  pointer-events: auto;
+  outline: none;
+  -webkit-app-region: no-drag;
+  opacity: 0;
+  translate: 0 var(--qk-rise);
+  transition:
+    opacity 200ms var(--qk-ease),
+    translate 260ms var(--qk-ease);
+}
+
+.q-root .qk-toast-slot[data-phase="open"] .qk-toast {
+  opacity: 1;
+  translate: 0 0;
+}
+
+/* it goes quicker than it came, and settles a little instead of dropping away */
+.q-root .qk-toast-slot[data-phase="leaving"] .qk-toast {
+  opacity: 0;
+  translate: 0 var(--qk-rise-sm);
+  transition-duration: 140ms;
+}
+
+.q-root .qk-toast:focus-visible {
+  outline: 2px solid var(--qk-focus);
+  outline-offset: 2px;
+}
+
+/* a custom toast is its caller's content: the whole width, no close button */
+.q-root .qk-toast[data-custom] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* ---- a message: a notice in the toast ---- */
+
+/* the notice carries the tone for the screen reader (an error announces itself); the toast keeps the text quiet and tints only the mark */
+.q-root .qk-toast .qk-notice[data-tone] {
+  min-width: 0;
+  color: var(--muted);
+}
+
+.q-root .qk-toast .qk-notice-title {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.q-root .qk-toast .qk-notice-text {
+  overflow-wrap: anywhere;
+}
+
+.q-root .qk-toast .qk-notice-icon {
+  color: var(--muted);
+}
+
+.q-root .qk-toast[data-tone="success"] .qk-notice-icon {
+  color: var(--ok);
+}
+
+.q-root .qk-toast[data-tone="error"] .qk-notice-icon {
+  color: var(--del);
+}
+
+/* the loading mark sits in the same 16px box as the icons, so the text starts at one edge whatever the tone */
+.q-root .qk-toast-spin {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--qk-s-4);
+  height: var(--qk-s-4);
+}
+
+.q-root .qk-toast-close {
+  margin-block-start: calc(-1 * var(--qk-s-1) / 2);
+}
+
+/* ---- a custom toast's slots (`Toast.Content`, `.Title`, `.Icon` ... of `@opencode/ui/toast`) ---- */
+
+.q-root .qk-toast-custom {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qk-s-2);
+  min-width: 0;
+  font-size: var(--qk-text-small);
+  line-height: var(--qk-leading-snug);
+}
+
+.q-root .qk-toast-custom [data-slot="toast-v2-header"] {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--qk-s-3);
+  width: 100%;
+}
+
+.q-root .qk-toast-custom [data-slot="toast-v2-icon"] {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+}
+
+.q-root .qk-toast-custom [data-slot="toast-v2-content"] {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--qk-s-1);
+  min-width: 0;
+}
+
+.q-root .qk-toast-custom [data-slot="toast-v2-title"] {
+  color: var(--text);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.q-root .qk-toast-custom [data-slot="toast-v2-description"] {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.q-root .qk-toast-custom [data-slot="toast-v2-actions"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--qk-s-2);
+}
+
+/* ---- reduced motion: the toast appears and goes with no movement ---- */
+
+@media (prefers-reduced-motion: reduce) {
+  .q-root :is(.qk-toast-slot, .qk-toast) {
+    transition: none;
+  }
+}
+
+:root[data-motion="reduce"] .q-root :is(.qk-toast-slot, .qk-toast) {
+  transition: none;
+}
