@@ -1,7 +1,7 @@
 import type { Design } from "@molly/plugin-design/rpc"
 import { Schema } from "effect"
 import type { StageCommand, StageControl, StageState } from "./bridge"
-import type { QuietDesignControl, QuietDesignModel } from "./quiet"
+import type { QuietDesignControl, QuietDesignExport, QuietDesignModel } from "./quiet"
 
 type Translate = (key: string, params?: Record<string, string | number>) => string
 
@@ -68,6 +68,79 @@ export function clock(iso: string): string {
   return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })
 }
 
+export type ExportFormat = "png" | "pdf" | "html" | "zip"
+
+/** What the user picked in the export popover. */
+export type ExportChoice = {
+  readonly format: ExportFormat
+  readonly scope: "current" | "all"
+  readonly scale: "1" | "2"
+  readonly transparent: boolean
+}
+
+// File formats and scale factors read the same in every language.
+const FORMATS = [
+  { value: "png", label: "PNG" },
+  { value: "pdf", label: "PDF" },
+  { value: "html", label: "HTML" },
+  { value: "zip", label: "ZIP" },
+] as const
+
+const SCALES = [
+  { value: "1", label: "1×" },
+  { value: "2", label: "2×" },
+] as const
+
+/** The artboards an export asks the server for: none named means all of them. */
+export function exportBoards(choice: ExportChoice, selected: string | undefined) {
+  if (choice.format === "html" || choice.format === "zip" || choice.scope === "all" || !selected) return undefined
+
+  return [selected]
+}
+
+/** The export popover's model: the choices that apply to the format, and what the format holds. */
+export function exportModel(input: {
+  t: Translate
+  choice: ExportChoice
+  set: (change: Partial<ExportChoice>) => void
+  busy: boolean
+  run: () => void
+}): QuietDesignExport {
+  const { t, choice, set } = input
+  const perBoard = choice.format === "png" || choice.format === "pdf"
+
+  const note =
+    choice.format === "png"
+      ? t(choice.scope === "all" ? "export.note.png.all" : "export.note.png.current")
+      : t(`export.note.${choice.format}`)
+
+  return {
+    title: t("export.title"),
+    format: { label: t("export.format"), value: choice.format, options: FORMATS, onChange: (format) => set({ format }) },
+    scope: perBoard
+      ? {
+          label: t("export.scope"),
+          value: choice.scope,
+          options: [
+            { value: "current", label: t("export.scope.current") },
+            { value: "all", label: t("export.scope.all") },
+          ],
+          onChange: (scope) => set({ scope }),
+        }
+      : undefined,
+    scale:
+      choice.format === "png"
+        ? { label: t("export.scale"), value: choice.scale, options: SCALES, onChange: (scale) => set({ scale }) }
+        : undefined,
+    transparent:
+      choice.format === "png"
+        ? { label: t("export.transparent"), value: choice.transparent, onChange: (transparent) => set({ transparent }) }
+        : undefined,
+    note,
+    action: { label: t("export.save"), busy: input.busy, onSelect: input.run },
+  }
+}
+
 /**
  * The Quiet panel's model from what the viewer reports on its stage and what the server holds for the comments. Everything
  * the user reads comes through `t`; viewer and comment text is shown as text only.
@@ -79,6 +152,8 @@ export function designModel(input: {
   post: (command: StageCommand) => void
   send: (id: string) => void
   remove: (id: string) => void
+  /** The export popover, or why Share is off: export needs the desktop app and a canvas of the project. */
+  exporting?: QuietDesignExport | { unavailable: string }
 }): QuietDesignModel {
   const { t, stage, post } = input
   const boards = stage?.boards ?? []
@@ -100,7 +175,9 @@ export function designModel(input: {
       : stage?.interactive
         ? { label: t("play"), onSelect: () => post({ type: "play" }) }
         : { label: t("play"), disabled: true, title: t("play.disabled") },
-    share: { label: t("share"), disabled: true, title: t("share.soon") },
+    ...(input.exporting && "format" in input.exporting
+      ? { share: { label: t("share") }, exporting: input.exporting }
+      : { share: { label: t("share"), disabled: true, title: input.exporting?.unavailable ?? t("share.desktop") } }),
     tweaks: {
       title: t("tweaks.title"),
       empty: t("tweaks.empty"),

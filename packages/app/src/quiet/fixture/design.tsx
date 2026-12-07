@@ -45,6 +45,41 @@ export const designModel: QuietDesignModel = {
   version: { label: "Version 6" },
   play: { label: "Play" },
   share: { label: "Share" },
+  exporting: {
+    title: "Export",
+    format: {
+      label: "Format",
+      value: "png",
+      options: [
+        { value: "png", label: "PNG" },
+        { value: "pdf", label: "PDF" },
+        { value: "html", label: "HTML" },
+        { value: "zip", label: "ZIP" },
+      ],
+      onChange() {},
+    },
+    scope: {
+      label: "Artboards",
+      value: "current",
+      options: [
+        { value: "current", label: "This one" },
+        { value: "all", label: "All" },
+      ],
+      onChange() {},
+    },
+    scale: {
+      label: "Scale",
+      value: "2",
+      options: [
+        { value: "1", label: "1×" },
+        { value: "2", label: "2×" },
+      ],
+      onChange() {},
+    },
+    transparent: { label: "Transparent background", value: false, onChange() {} },
+    note: "A PNG of the artboard on the stage.",
+    action: { label: "Export…", busy: false, onSelect() {} },
+  },
   tweaks: {
     title: "Tweaks",
     empty: "Select an artboard to see its tweaks.",

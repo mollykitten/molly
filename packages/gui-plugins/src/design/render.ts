@@ -1,4 +1,5 @@
 import electron from "electron"
+import { Option, Schema } from "effect"
 
 // Renders Molly Design artboards to PNG and PDF in the main process. Each page is a self-contained document the server
 // built (the artboard with its runtime and its local assets inlined, `canvas/src/export.js`), loaded into a hidden window
@@ -38,13 +39,18 @@ export interface RenderReport {
 
 /** The document's host: never resolved by DNS (`.invalid`), answered from memory by the session's handler. */
 const HOST = "molly-design.invalid"
+
 const FONT_HOSTS = new Set(["fonts.googleapis.com", "fonts.gstatic.com"])
+
 const PARTITION = "molly-design-render"
+
 const MAX_SIDE = 8000
 /** Chromium will not composite a surface larger than this on a side, in device pixels. */
+
 const MAX_DEVICE_SIDE = 16_384
 
 const pages = new Map<string, string>()
+
 let prepared: Electron.Session | undefined
 
 /** The private session, set up once: in memory, no cache, its own network rules. */
@@ -95,6 +101,7 @@ async function open(page: RenderPage, options: RenderOptions & { scale: number; 
   const width = clamp(page.width)
   const height = clamp(page.height)
   const id = crypto.randomUUID()
+
   const win = new electron.BrowserWindow({
     show: false,
     width,
@@ -117,9 +124,12 @@ async function open(page: RenderPage, options: RenderOptions & { scale: number; 
       disableDialogs: true,
     },
   })
+
   const contents = win.webContents
+
   const close = () => {
     pages.delete(id)
+
     if (!win.isDestroyed()) win.destroy()
   }
 
@@ -144,6 +154,7 @@ async function open(page: RenderPage, options: RenderOptions & { scale: number; 
         { name: "prefers-color-scheme", value: "light" },
       ],
     })
+
     if (options.transparent)
       await cdp.sendCommand("Emulation.setDefaultBackgroundColorOverride", { color: { r: 0, g: 0, b: 0, a: 0 } })
     pages.set(id, page.html)
@@ -157,27 +168,33 @@ async function open(page: RenderPage, options: RenderOptions & { scale: number; 
   }
 }
 
+/** What the page's boot script reports on `window.__MOLLY_RENDER__`. The page is untrusted, so every field is checked. */
+const PageReport = Schema.Struct({
+  ready: Schema.optionalKey(Schema.Boolean),
+  errors: Schema.optionalKey(Schema.Array(Schema.Unknown)),
+  height: Schema.optionalKey(Schema.Finite),
+})
+
+const decodeReport = Schema.decodeUnknownOption(PageReport)
+
 /** Polls the document's own report (see `BOOT` in `canvas/src/export.js`) until it says ready. */
 async function settled(contents: Electron.WebContents, timeoutMs: number, signal?: AbortSignal): Promise<RenderReport> {
   const deadline = Date.now() + timeoutMs
 
   while (true) {
     if (signal?.aborted) throw signal.reason ?? new Error("The export was cancelled.")
+
     if (contents.isDestroyed()) throw new Error("The render window closed.")
 
-    const state: unknown = await contents
-      .executeJavaScript("(() => { const r = window.__MOLLY_RENDER__; return r ? JSON.stringify(r) : null })()", false)
+    // A JSON round trip inside the page, so only plain data crosses: no getters or proxies the artboard could plant.
+    const state = await contents
+      .executeJavaScript("(() => { const r = window.__MOLLY_RENDER__; return r ? JSON.parse(JSON.stringify(r)) : null })()", false)
       .catch(() => null)
 
-    if (typeof state === "string") {
-      const parsed = JSON.parse(state) as { ready?: boolean; errors?: unknown; height?: unknown }
+    const report = Option.getOrUndefined(decodeReport(state))
 
-      if (parsed.ready)
-        return {
-          errors: Array.isArray(parsed.errors) ? parsed.errors.slice(0, 20).map(String) : [],
-          contentHeight: typeof parsed.height === "number" && Number.isFinite(parsed.height) ? parsed.height : 0,
-        }
-    }
+    if (report?.ready)
+      return { errors: (report.errors ?? []).slice(0, 20).map(String), contentHeight: report.height ?? 0 }
 
     if (Date.now() > deadline) throw new Error("The artboard did not finish loading in time.")
     await new Promise((resolve) => setTimeout(resolve, 50))
@@ -190,6 +207,7 @@ export async function renderPng(page: RenderPage, options: RenderOptions = {}) {
   const opened = await open(page, { ...options, scale, media: "screen" })
 
   try {
+    // SAFETY: `Page.captureScreenshot` answers `{ data }`, the image in base64, in every CDP version Electron ships.
     const shot = (await opened.cdp.sendCommand("Page.captureScreenshot", {
       format: "png",
       clip: { x: 0, y: 0, width: opened.width, height: opened.height, scale: 1 },
@@ -217,6 +235,7 @@ const MICRONS = 25_400 / 96
 /** The size of a PDF page for an artboard, in inches, as `printToPDF` takes it. */
 export function pdfPageSize(page: Pick<RenderPage, "width" | "height" | "paper">): "A4" | "Letter" | { width: number; height: number } {
   if (page.paper === "a4") return "A4"
+
   if (page.paper === "letter") return "Letter"
   // Whole microns: Chromium rounds the page to them, and a fraction more would start a second, empty page.
   const inches = (px: number) => Math.floor(clamp(px) * MICRONS) / 25_400

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { parseState, type StageCommand } from "./bridge"
-import { clock, controlOf, designModel } from "./map"
+import { clock, controlOf, designModel, exportBoards, exportModel, type ExportChoice } from "./map"
 
 const t = (key: string, params?: Record<string, string | number>) => (params ? `${key}:${JSON.stringify(params)}` : key)
 
@@ -83,12 +83,19 @@ describe("designModel", () => {
     expect(model.comments.items[1]!.meta.startsWith("comments.imported")).toBe(true)
   })
 
-  test("Play is disabled until an interactive artboard is selected; Share waits for sharing", () => {
+  test("Play is disabled until an interactive artboard is selected; Share says why it is off", () => {
     const stage = { boards: [{ key: "a", title: "A" }], selected: "a", controls: [], interactive: false, playing: false, commenting: false }
     const base = { t, post: noop, send: noop, remove: noop, threads: [] }
     expect(designModel({ ...base, stage }).play.disabled).toBe(true)
     expect(designModel({ ...base, stage: { ...stage, interactive: true } }).play.disabled).toBeUndefined()
-    expect(designModel({ ...base, stage }).share.disabled).toBe(true)
+    const off = designModel({ ...base, stage })
+    expect(off.share).toEqual({ label: "share", disabled: true, title: "share.desktop" })
+    expect(off.exporting).toBeUndefined()
+    expect(designModel({ ...base, stage, exporting: { unavailable: "share.demo" } }).share.title).toBe("share.demo")
+    const exporting = exportModel({ t, choice: png, set: noop, busy: false, run: noop })
+    const on = designModel({ ...base, stage, exporting })
+    expect(on.share).toEqual({ label: "share" })
+    expect(on.exporting).toBe(exporting)
   })
 
   test("no stage yet: an empty board list and no tweaks", () => {
@@ -96,6 +103,47 @@ describe("designModel", () => {
     expect(model.boards.options).toEqual([])
     expect(model.boards.label).toBe("board.none")
     expect(model.tweaks.controls).toEqual([])
+  })
+})
+
+const png: ExportChoice = { format: "png", scope: "current", scale: "2", transparent: false }
+
+describe("export", () => {
+  test("PNG offers artboards, scale and the backdrop; PDF only the artboards; HTML and ZIP none of them", () => {
+    const shown = (choice: ExportChoice) => {
+      const model = exportModel({ t, choice, set: noop, busy: false, run: noop })
+
+      return [!!model.scope, !!model.scale, !!model.transparent, model.note]
+    }
+
+    expect(shown(png)).toEqual([true, true, true, "export.note.png.current"])
+    expect(shown({ ...png, scope: "all" })).toEqual([true, true, true, "export.note.png.all"])
+    expect(shown({ ...png, format: "pdf" })).toEqual([true, false, false, "export.note.pdf"])
+    expect(shown({ ...png, format: "html" })).toEqual([false, false, false, "export.note.html"])
+    expect(shown({ ...png, format: "zip" })).toEqual([false, false, false, "export.note.zip"])
+  })
+
+  test("each control changes only its own choice, and the button runs the export", () => {
+    const changes: Partial<ExportChoice>[] = []
+    let runs = 0
+    const model = exportModel({ t, choice: png, set: (change) => changes.push(change), busy: true, run: () => runs++ })
+    model.format.onChange("pdf")
+    model.scope!.onChange("all")
+    model.scale!.onChange("1")
+    model.transparent!.onChange(true)
+    model.action.onSelect()
+    expect(changes).toEqual([{ format: "pdf" }, { scope: "all" }, { scale: "1" }, { transparent: true }])
+    expect(runs).toBe(1)
+    expect(model.action).toMatchObject({ label: "export.save", busy: true })
+    expect(model.format.options.map((option) => option.label)).toEqual(["PNG", "PDF", "HTML", "ZIP"])
+  })
+
+  test("the server is asked for the artboard on the stage, or for all of them", () => {
+    expect(exportBoards(png, "Main.dc.html")).toEqual(["Main.dc.html"])
+    expect(exportBoards({ ...png, scope: "all" }, "Main.dc.html")).toBeUndefined()
+    expect(exportBoards({ ...png, format: "zip" }, "Main.dc.html")).toBeUndefined()
+    expect(exportBoards({ ...png, format: "html" }, "Main.dc.html")).toBeUndefined()
+    expect(exportBoards(png, undefined)).toBeUndefined()
   })
 })
 

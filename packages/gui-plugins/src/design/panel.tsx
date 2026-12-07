@@ -3,7 +3,8 @@ import { Design } from "@molly/plugin-design/rpc"
 import { createKeyed, createLatest, usePlugin, type MountedSession } from "@opencode/plugin/gui"
 import { Button } from "@opencode/ui/button"
 import { command, parseState, type StageCommand, type StageState } from "./bridge"
-import { designModel } from "./map"
+import { DesignExport } from "./contract"
+import { designModel, exportBoards, exportModel, type ExportChoice } from "./map"
 import { QuietDesignPanel } from "./quiet"
 import type definition from "./index"
 
@@ -117,6 +118,76 @@ function QuietBody(props: { session: MountedSession; url: string; demo: boolean 
   const rpc = () => props.session.server.client.rpc(Design.Definition)
   const location = () => ({ location: { directory: props.session.directory } })
 
+  // Export: the server gives the artboards' documents, main renders them and asks where to save.
+  const exporter = ctx.use(DesignExport)
+  const [choice, setChoice] = createSignal<ExportChoice>({ format: "png", scope: "current", scale: "2", transparent: false })
+  const [busy, setBusy] = createSignal(false)
+
+  const failed = (description: string) => ctx.toast.show({ title: ctx.t("export.failed"), description, variant: "error" })
+
+  const run = async () => {
+    const live = exporter()
+
+    if (live.status !== "active" || busy()) return
+    const current = choice()
+    setBusy(true)
+
+    try {
+      const plan = await rpc().export(
+        {
+          boards: exportBoards(current, stage()?.selected ?? undefined),
+          html: current.format === "html" || current.format === "zip",
+        },
+        location(),
+      )
+
+      if (plan.issues.length > 0) return void failed(plan.issues.slice(0, 3).join(" "))
+
+      const saved = await live.value.save({
+        kind: current.format,
+        title: plan.title,
+        boards: plan.boards,
+        viewer: plan.viewer,
+        scale: Number(current.scale),
+        transparent: current.transparent,
+      })
+
+      if (!saved) return
+      const desktop = ctx.desktop
+      const name = saved.path.split(/[\\/]/).pop() ?? saved.path
+      ctx.toast.show({
+        title: ctx.t("export.saved"),
+        description: saved.errors.length > 0 ? ctx.t("export.errors", { message: saved.errors[0]! }) : name,
+        variant: "success",
+        actions: desktop
+          ? [
+              {
+                label: desktop.os === "macos" ? ctx.t("export.reveal.finder") : ctx.t("export.reveal"),
+                run: () => void desktop.reveal(saved.path),
+              },
+            ]
+          : undefined,
+      })
+    } catch (error) {
+      failed(error instanceof Error ? error.message : String(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const exporting = () =>
+    props.demo
+      ? { unavailable: ctx.t("share.demo") }
+      : exporter().status !== "active"
+        ? { unavailable: ctx.t("share.desktop") }
+        : exportModel({
+            t: ctx.t,
+            choice: choice(),
+            set: (change) => setChoice((value) => ({ ...value, ...change })),
+            busy: busy(),
+            run: () => void run(),
+          })
+
   const model = () =>
     designModel({
       t: ctx.t,
@@ -125,6 +196,7 @@ function QuietBody(props: { session: MountedSession; url: string; demo: boolean 
       post,
       send: (id) => void rpc().send({ ids: [id] }, location()).then(refresh, refresh),
       remove: (id) => void rpc().remove({ id }, location()).then(refresh, refresh),
+      exporting: exporting(),
     })
 
   return (

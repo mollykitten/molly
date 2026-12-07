@@ -1,7 +1,33 @@
-import { Button, Chip, CommentItem, Inline, LinkButton, Mono, Section, Select, Slider, Stack, Swatch, Text, TextField, Toggle, Workbench } from "@molly/quiet-kit"
+import {
+  Button,
+  Chip,
+  CommentItem,
+  Footnote,
+  Inline,
+  LinkButton,
+  Mono,
+  Popover,
+  Section,
+  Segmented,
+  Select,
+  Slider,
+  Stack,
+  Swatch,
+  Text,
+  TextField,
+  Toggle,
+  Workbench,
+} from "@molly/quiet-kit"
 import { LayersIcon, PlayIcon, UploadIcon } from "@molly/quiet-kit/icons"
-import { For, Match, Show, Switch, type JSX } from "solid-js"
-import type { QuietDesignAction, QuietDesignComment, QuietDesignControl, QuietDesignModel } from "./model"
+import { createSignal, For, Match, Show, Switch, type JSX } from "solid-js"
+import type {
+  QuietDesignAction,
+  QuietDesignChoice,
+  QuietDesignComment,
+  QuietDesignControl,
+  QuietDesignExport,
+  QuietDesignModel,
+} from "./model"
 
 /** The member of a discriminated union that has the given `type`, or nothing, for a `<Match when>`. */
 function narrow<T extends { type: string }, K extends T["type"]>(value: T, type: K): Extract<T, { type: K }> | undefined {
@@ -107,6 +133,92 @@ function HeaderButton(props: { action: QuietDesignAction; icon: JSX.Element; kin
   )
 }
 
+function Choice<T extends string>(props: { choice: QuietDesignChoice<T>; quiet: string }) {
+  return (
+    <Stack gap={2}>
+      <Text size="small">{props.choice.label}</Text>
+      <Segmented
+        size="sm"
+        quiet={props.quiet}
+        label={props.choice.label}
+        items={props.choice.options}
+        value={props.choice.value}
+        onChange={(value) => props.choice.onChange(value)}
+      />
+    </Stack>
+  )
+}
+
+/** Share opens the export popover: format, artboards, scale and backdrop, and the button that asks where to save. */
+function ExportButton(props: { action: QuietDesignAction; model: QuietDesignExport; icon: JSX.Element }) {
+  const [open, setOpen] = createSignal(false)
+
+  return (
+    <Popover
+      open={open()}
+      onClose={() => setOpen(false)}
+      align="end"
+      surface="panel"
+      width={340}
+      role="dialog"
+      label={props.model.title}
+      quiet="designExport"
+      trigger={
+        <Button
+          variant="ghost"
+          icon={props.icon}
+          data-kind="share"
+          aria-haspopup="dialog"
+          aria-expanded={open()}
+          disabled={props.action.disabled}
+          loading={props.model.action.busy}
+          title={props.action.title}
+          onClick={() => setOpen((value) => !value)}
+        >
+          {props.action.label}
+        </Button>
+      }
+    >
+      <Section title={props.model.title} gap={3}>
+        <Stack gap={3}>
+          <Choice choice={props.model.format} quiet="designExportFormat" />
+          <Show when={props.model.scope}>{(scope) => <Choice choice={scope()} quiet="designExportScope" />}</Show>
+          <Show when={props.model.scale}>{(scale) => <Choice choice={scale()} quiet="designExportScale" />}</Show>
+          <Show when={props.model.transparent}>
+            {(transparent) => (
+              <Inline justify="between">
+                <Text size="small">{transparent().label}</Text>
+                <Toggle
+                  size="sm"
+                  label={transparent().label}
+                  checked={transparent().value}
+                  onChange={(value) => transparent().onChange(value)}
+                />
+              </Inline>
+            )}
+          </Show>
+          <Footnote>{props.model.note}</Footnote>
+          <Inline justify="end">
+            <Button
+              variant="primary"
+              quiet="designExportSave"
+              loading={props.model.action.busy}
+              disabled={props.model.action.disabled}
+              onClick={() => {
+                // The save dialog comes next; Share shows the work until the file is written.
+                setOpen(false)
+                props.model.action.onSelect()
+              }}
+            >
+              {props.model.action.label}
+            </Button>
+          </Inline>
+        </Stack>
+      </Section>
+    </Popover>
+  )
+}
+
 function Comment(props: { item: QuietDesignComment; sendLabel: string; deleteLabel: string; first?: boolean }) {
   const actions = () => props.item.status === "open" && (props.item.onSend || props.item.onDelete)
 
@@ -189,7 +301,12 @@ export function QuietDesignPanel(props: {
       actions={
         <>
           <HeaderButton action={props.model.play} icon={<PlayIcon size={14} />} kind="play" />
-          <HeaderButton action={props.model.share} icon={<UploadIcon size={14} />} kind="share" />
+          <Show
+            when={props.model.exporting}
+            fallback={<HeaderButton action={props.model.share} icon={<UploadIcon size={14} />} kind="share" />}
+          >
+            {(exporting) => <ExportButton action={props.model.share} model={exporting()} icon={<UploadIcon size={14} />} />}
+          </Show>
         </>
       }
       stage={props.stage}

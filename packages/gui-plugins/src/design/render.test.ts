@@ -3,6 +3,7 @@ import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { exportBoards } from "@molly/plugin-design/export"
+// oxlint-disable-next-line no-restricted-imports -- a test helper that runs an Electron fixture, not the browser plugin itself
 import { runElectronFixture } from "../browser/electron-run"
 
 const CANVAS = path.join(import.meta.dir, "../../../plugin-design/canvas")

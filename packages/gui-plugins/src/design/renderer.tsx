@@ -2,6 +2,7 @@ import { createSignal, lazy, onCleanup, Suspense } from "solid-js"
 import { Design } from "@molly/plugin-design/rpc"
 import { Command, createKeyed, MenuItem, Panel, type MountedSession, type PanelTab, type Plugin } from "@opencode/plugin/gui"
 import { onIdle } from "@opencode/plugin/gui/builtin"
+import { DesignExport } from "./contract"
 import type definition from "./index"
 
 const TAB = "main"
@@ -60,6 +61,9 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     },
   )
 
+  // Renders for the agent's `design_export` need main, so only a desktop window whose main entry runs answers them.
+  const exporter = ctx.use(DesignExport)
+
   // The agent started or took over a canvas in a session: show the tab there, and make an open tab follow it.
   createKeyed(
     () => ctx.sessions.current()?.server,
@@ -102,9 +106,35 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
         }
       })
 
+      // The agent asked to see an artboard: the first window to take the job renders it in main and sends the file back.
+      const stopRender = server.client.rpc(Design.Definition).events.on("render", (event) => {
+        const live = exporter()
+
+        if (live.status !== "active") return
+        const rpc = server.client.rpc(Design.Definition)
+        const location = { location: { directory: event.data.directory } }
+        const requestID = event.data.requestID
+
+        void (async () => {
+          const job = await rpc.job({ requestID }, location)
+
+          if (!job) return
+
+          const answer = await live.value
+            .render({ page: job.board, format: job.format, scale: job.scale, transparent: job.transparent })
+            .then(
+              (result) => ({ requestID, data: result.data, scale: result.scale, errors: result.errors }),
+              (error: Error) => ({ requestID, error: error.message }),
+            )
+
+          await rpc.rendered(answer, location)
+        })().catch((error: Error) => console.error("[design] render for the agent failed", error))
+      })
+
       onCleanup(() => {
         stop()
         stopComments()
+        stopRender()
       })
     },
   )

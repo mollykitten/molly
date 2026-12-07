@@ -47,6 +47,7 @@ void electron.app.whenReady().then(async () => {
   await writeFile(path.join(out, "all.pdf"), all)
 
   const { PDFDocument } = await import("pdf-lib")
+
   const pdfPages = async (data: Uint8Array) => {
     const doc = await PDFDocument.load(data)
 
