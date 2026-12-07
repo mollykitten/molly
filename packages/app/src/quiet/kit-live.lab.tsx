@@ -1,5 +1,7 @@
-import { createSignal } from "solid-js"
+import { createSignal, onCleanup, onMount } from "solid-js"
 import {
+  Elapsed,
+  IconButton,
   LiveLine,
   ProgressHairline,
   Section,
@@ -11,7 +13,9 @@ import {
   Steps,
   TailBox,
   TurnStatus,
+  watchIconSwap,
 } from "@molly/quiet-kit"
+import { ArrowUpIcon, CirclePauseIcon } from "@molly/quiet-kit/icons"
 import { Frame } from "./fixture/frame"
 import { safetyNav } from "./fixture/settings"
 
@@ -29,6 +33,24 @@ const lines = [
   { text: "tunnel_controller > restarts the core once", mark: "pass" as const },
   { text: "tunnel_controller > survives 20 network switches", mark: "fail" as const },
 ]
+
+const started = Date.now()
+
+/** Send that turns into Stop and back on a click: the kit plays the swap of its icon. */
+function Swap() {
+  const [stopping, setStopping] = createSignal(false)
+  let root!: HTMLDivElement
+
+  onMount(() => onCleanup(watchIconSwap(root, '[data-quiet="swapDemo"]')))
+
+  return (
+    <div ref={root}>
+      <IconButton quiet="swapDemo" label={stopping() ? "Stop" : "Send"} onClick={() => setStopping(!stopping())}>
+        {stopping() ? <CirclePauseIcon /> : <ArrowUpIcon />}
+      </IconButton>
+    </div>
+  )
+}
 
 function Everything() {
   const [open, setOpen] = createSignal(true)
@@ -88,6 +110,11 @@ function Everything() {
             <div style={box}>
               <ProgressHairline active />
             </div>
+            <div style={box}>
+              <ProgressHairline active inset="card" />
+            </div>
+            <Elapsed from={started} format={(seconds) => `${seconds} s`} />
+            <Swap />
           </Stack>
         </div>
       </Section>

@@ -1,5 +1,5 @@
 import { Show, onCleanup, onMount, type JSX } from "solid-js"
-import { ProgressHairline, TurnStatus } from "@molly/quiet-kit"
+import { ProgressHairline, TurnStatus, watchIconSwap } from "@molly/quiet-kit"
 import { useLanguage } from "@/runtime/i18n/language"
 import { QuietTimeline, Seconds } from "./timeline"
 import type { QuietTurn, QuietTurnStatus } from "./model"
@@ -27,30 +27,8 @@ export function QuietSessionBody(props: {
   let card!: HTMLDivElement
 
   onMount(() => {
-    // Send turns into Stop when a turn starts, and back when it ends: the new icon comes in (`session.css`). The card is
-    // watched, not the button: the composer may mount its button late or build a new one, so the label is compared, not the node.
-    let label: string | null | undefined
-    const sync = () => {
-      const submit = card.querySelector<HTMLElement>('[data-action="composer-submit"]')
-
-      if (!submit) return
-      submit.setAttribute("data-quiet", "send")
-      const next = submit.getAttribute("aria-label")
-
-      if (label !== undefined && next !== label) {
-        submit.removeAttribute("data-swap")
-        // A read of the layout between the two writes plays the animation again.
-        void submit.getBoundingClientRect()
-        submit.setAttribute("data-swap", "")
-      }
-
-      label = next
-    }
-
-    sync()
-    const swap = new MutationObserver(sync)
-    swap.observe(card, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-label"] })
-    onCleanup(() => swap.disconnect())
+    // Send turns into Stop when a turn starts, and back when it ends; the kit plays the swap of its icon.
+    onCleanup(watchIconSwap(card, '[data-action="composer-submit"]', "send"))
 
     // Fixtures only: the chip the fidelity suite measures (a Design comment attached to the draft).
     card.querySelector('[data-slot="composer-attachments-scroll"] > .group')?.setAttribute("data-quiet", "attachment")
@@ -79,7 +57,7 @@ export function QuietSessionBody(props: {
           )}
         </Show>
         <div class="q-session-composer" data-quiet="composer" ref={card}>
-          <ProgressHairline quiet="composerEdge" active={props.working ?? false} />
+          <ProgressHairline quiet="composerEdge" inset="card" active={props.working ?? false} />
           {props.composer}
           <Show when={props.counter}>
             <span class="q-counter" data-quiet="counter">

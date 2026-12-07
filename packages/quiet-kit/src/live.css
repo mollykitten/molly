@@ -87,20 +87,15 @@
   min-width: 0;
 }
 
-.q-root .qk-live-frame {
-  position: relative;
-  height: var(--qk-live-line);
-  overflow: hidden;
-}
-
+/* the line keeps its height and clips: a new step rises into it from below */
 .q-root .qk-live-step {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--qk-s-2);
+  position: relative;
+  display: block;
+  width: 100%;
+  height: var(--qk-live-line);
   min-width: 0;
   padding: 0;
+  overflow: hidden;
   border: 0;
   background: transparent;
   color: var(--text-3);
@@ -108,11 +103,20 @@
   font-size: var(--qk-text-body);
   font-weight: 500;
   text-align: start;
-  animation: qk-rise-in var(--qk-motion-rise) var(--qk-ease-rise) both;
 }
 
 .q-root button.qk-live-step {
   cursor: pointer;
+}
+
+.q-root .qk-live-rise {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--qk-s-2);
+  min-width: 0;
+  animation: qk-rise-in var(--qk-motion-rise) var(--qk-ease-rise) both;
 }
 
 .q-root .qk-live-target {
@@ -157,67 +161,32 @@
   min-width: 0;
 }
 
-.q-root .qk-steps-summary {
-  align-self: flex-start;
-  display: flex;
-  align-items: center;
-  gap: var(--qk-s-2);
-  height: var(--qk-step-row);
-  max-width: 100%;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
-  font-size: var(--qk-text-small);
-  font-weight: 500;
-  text-align: start;
-  cursor: pointer;
-}
-
-/* the summary rises in when the turn's first step is done, not when an old turn is drawn */
-.q-root .qk-steps[data-fresh] .qk-steps-summary {
+/* the summary is the kit's bare Collapsible (`transcript.css`); it rises in when the turn's first step is done, not when an
+   old turn is drawn */
+.q-root .qk-steps[data-fresh] > .qk-collapse > .qk-collapse-trigger {
   animation: qk-rise-in var(--qk-motion-rise) var(--qk-ease-rise) both;
 }
 
-.q-root .qk-steps-chevron {
-  display: inline-flex;
-  flex: none;
-  color: var(--ph);
-  transition: transform var(--qk-motion-fold) var(--qk-ease-rise);
-}
-
-.q-root .qk-steps[data-open] .qk-steps-chevron {
-  transform: rotate(90deg);
-}
-
-.q-root .qk-steps-label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 @media (hover: hover) and (pointer: fine) {
-  .q-root .qk-steps-summary:hover,
   .q-root button.qk-step-row:hover,
   .q-root button.qk-live-step:hover {
     color: var(--text);
   }
 }
 
-.q-root :is(.qk-steps-summary, button.qk-step-row, button.qk-live-step):focus-visible {
+.q-root :is(button.qk-step-row, button.qk-live-step):focus-visible {
   outline: 2px solid var(--qk-focus);
   outline-offset: 2px;
   border-radius: var(--qk-radius-sm);
 }
 
-.q-root .qk-steps-list {
+/* the list: a line down its left, the rows close together; it starts where the summary's gap to the live line would */
+.q-root .qk-steps > .qk-collapse > .qk-collapse-body {
   display: flex;
   flex-direction: column;
   gap: var(--qk-step-gap);
   min-width: 0;
-  margin-block-start: calc(var(--qk-step-gap) * -1);
+  margin-block-start: calc(var(--qk-s-2) - var(--qk-s-1) - var(--qk-step-gap));
   margin-inline-start: calc(var(--qk-icon-sm) / 2);
   padding-inline-start: var(--qk-s-4);
   border-inline-start: 1px solid var(--line-3);
@@ -392,6 +361,11 @@
   pointer-events: none;
 }
 
+/* on a card, the bar starts and ends where its rounded corners do */
+.q-root .qk-hairline-track[data-inset="card"] {
+  inset-inline: var(--qk-radius-2xl);
+}
+
 .q-root .qk-hairline {
   position: absolute;
   inset-inline-start: 0;
@@ -466,23 +440,24 @@
   font-size: var(--qk-text-kbd);
 }
 
-/* ---- a word of a reply that just streamed in ---- */
+/* ---- a button that changes its job in place (`watchIconSwap`): the new icon comes in, the button stays ---- */
 
-.q-root .qk-prose [data-component="markdown"] :is([data-markdown-word], code)[data-markdown-enter] {
-  animation: qk-word-in var(--qk-motion-word) ease-out both;
+.q-root [data-swap] svg {
+  animation: qk-icon-swap var(--qk-motion-fold) var(--qk-ease-rise) both;
 }
 
-@keyframes qk-word-in {
+@keyframes qk-icon-swap {
   from {
     opacity: 0;
-    filter: blur(var(--qk-blur-word));
+    transform: scale(var(--qk-swap-from));
+    filter: blur(var(--qk-blur-rise));
   }
 }
 
 /* ---- reduced motion ---- */
 
 @media (prefers-reduced-motion: reduce) {
-  :root:not([data-motion="full"]) .q-root :is(.qk-spinner svg, .qk-live-step, .qk-steps-summary, .qk-steps-list, .qk-step-detail, .qk-tail, .qk-tail-bar .qk-tail-fill, .qk-hairline, .qk-live-body, .qk-steps[data-fresh] .qk-steps-summary) {
+  :root:not([data-motion="full"]) .q-root :is(.qk-spinner svg, .qk-live-rise, .qk-steps > .qk-collapse > :is(.qk-collapse-trigger, .qk-collapse-body), .qk-step-detail, .qk-tail, .qk-tail-bar .qk-tail-fill, .qk-hairline, .qk-live-body, [data-swap] svg) {
     animation: none;
     transition: none;
   }
@@ -492,13 +467,9 @@
     background: none;
     color: var(--text-3);
   }
-
-  :root:not([data-motion="full"]) .q-root .qk-prose [data-component="markdown"] :is([data-markdown-word], code)[data-markdown-enter] {
-    animation: none;
-  }
 }
 
-:root[data-motion="reduce"] .q-root :is(.qk-spinner svg, .qk-live-step, .qk-steps-summary, .qk-steps-list, .qk-step-detail, .qk-tail, .qk-tail-bar .qk-tail-fill, .qk-hairline, .qk-live-body, .qk-steps[data-fresh] .qk-steps-summary) {
+:root[data-motion="reduce"] .q-root :is(.qk-spinner svg, .qk-live-rise, .qk-steps > .qk-collapse > :is(.qk-collapse-trigger, .qk-collapse-body), .qk-step-detail, .qk-tail, .qk-tail-bar .qk-tail-fill, .qk-hairline, .qk-live-body, [data-swap] svg) {
   animation: none;
   transition: none;
 }
@@ -507,8 +478,4 @@
   animation: none;
   background: none;
   color: var(--text-3);
-}
-
-:root[data-motion="reduce"] .q-root .qk-prose [data-component="markdown"] :is([data-markdown-word], code)[data-markdown-enter] {
-  animation: none;
 }

@@ -1,5 +1,5 @@
 import { Predicate } from "effect"
-import { createSignal, For, Index, Match, onCleanup, Show, Switch } from "solid-js"
+import { createSignal, For, Index, Match, Show, Switch } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import { ChatIcon, CircleDotIcon, GearIcon, MeterIcon, PlanIcon, TerminalIcon } from "@molly/quiet-kit/icons"
 import {
@@ -8,6 +8,7 @@ import {
   Button,
   CodeBlock,
   DiffCard,
+  Elapsed,
   IconButton,
   Inline,
   Inset,
@@ -238,24 +239,11 @@ export function QuietBlockView(props: { block: QuietBlock }) {
   )
 }
 
-/** A clock for the live turn: the current time, every second, while a part that counts seconds is on screen. */
-function useNow() {
-  const [now, setNow] = createSignal(Date.now())
-  const timer = setInterval(() => setNow(Date.now()), 1000)
-
-  onCleanup(() => clearInterval(timer))
-
-  return now
-}
-
 /** Whole seconds from `from` to `to`, or to now while `to` is not known, as "12 s". */
 export function Seconds(props: { from: number; to?: number }) {
   const language = useLanguage()
-  const now = useNow()
 
-  return (
-    <>{language.t("quiet.live.seconds", { seconds: Math.max(0, Math.floor(((props.to ?? now()) - props.from) / 1000)) })}</>
-  )
+  return <Elapsed from={props.from} to={props.to} format={(seconds) => language.t("quiet.live.seconds", { seconds })} />
 }
 
 function Tail(props: { tail: QuietTail; place: "live" | "list" }) {

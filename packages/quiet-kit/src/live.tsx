@@ -1,12 +1,16 @@
-import { createUniqueId, For, Show, type JSX } from "solid-js"
+import { createEffect, createSignal, For, onCleanup, Show, type JSX } from "solid-js"
+import { Disclosure } from "./disclosure"
 import { CheckIcon, ChevronRightIcon, CloseIcon } from "./icons"
+import { createSwapTracker, elapsedSeconds } from "./live-logic"
+import { Collapsible } from "./transcript"
 import "./live.css"
 
 // The live turn: what the agent does right now and what it has done. A spinner and a shimmering verb on the step in progress
 // (LiveLine), the steps done folded into one line that opens into the list (Steps, StepRow), the last lines of a long command
 // with a test run's progress (TailBox), the bar that runs along the composer's edge (ProgressHairline) and the status line over
-// the composer (TurnStatus). Looks in `live.css`, motion tokens in `tokens.css`; under reduced motion nothing moves and the
-// shimmer is plain text.
+// the composer (TurnStatus), the seconds of a step (Elapsed) and the Send/Stop swap (watchIconSwap). Every disclosure stands
+// on the kit's Disclosure; the summary is its Collapsible. Looks in `live.css`, motion tokens in `tokens.css`; under reduced
+// motion nothing moves and the shimmer is plain text.
 
 /** A ring that turns: work in progress. Decoration unless it is given a `label`. */
 export function Spinner(props: { size?: "sm" | "md"; label?: string }) {
@@ -48,56 +52,41 @@ export function LiveLine(props: {
   children?: JSX.Element
   quiet?: string
 }) {
-  const id = createUniqueId()
-
-  const line = () => (
-    <>
-      <Spinner />
-      <Shimmer>{props.verb}</Shimmer>
-      <Show when={props.target}>
-        <span class="qk-live-target">{props.target}</span>
-      </Show>
-      <Show when={props.expand}>
-        <span class="qk-live-chevron" data-open={props.expand?.open ? "" : undefined} aria-hidden="true">
-          <ChevronRightIcon size={12} />
-        </span>
-      </Show>
-    </>
-  )
-
   return (
     <div class="qk-live" data-quiet={props.quiet}>
-      <div class="qk-live-frame">
-        {/* Keyed by the step: a new one is a new element, which plays the rise; the same one updates in place. */}
-        <For each={[props.step]}>
-          {() => (
-            <Show when={props.expand} fallback={<div class="qk-live-step">{line()}</div>}>
-              {(expand) => (
-                <button
-                  type="button"
-                  class="qk-live-step"
-                  aria-expanded={expand().open}
-                  aria-controls={expand().open ? id : undefined}
-                  onClick={() => expand().onToggle()}
-                >
-                  {line()}
-                </button>
-              )}
-            </Show>
-          )}
-        </For>
-      </div>
-      <Show when={props.expand?.open && props.children}>
-        <div class="qk-live-body" id={id}>
-          {props.children}
-        </div>
-      </Show>
+      <Disclosure
+        expandable={!!props.expand}
+        open={!!props.expand?.open}
+        onToggle={() => props.expand?.onToggle()}
+        triggerClass="qk-live-step"
+        trigger={
+          // Keyed by the step: a new one is a new element, which plays the rise; the same one updates in place.
+          <For each={[props.step]}>
+            {() => (
+              <span class="qk-live-rise">
+                <Spinner />
+                <Shimmer>{props.verb}</Shimmer>
+                <Show when={props.target}>
+                  <span class="qk-live-target">{props.target}</span>
+                </Show>
+                <Show when={props.expand}>
+                  <span class="qk-live-chevron" data-open={props.expand?.open ? "" : undefined} aria-hidden="true">
+                    <ChevronRightIcon size={12} />
+                  </span>
+                </Show>
+              </span>
+            )}
+          </For>
+        }
+        bodyClass="qk-live-body"
+        body={props.children}
+      />
     </div>
   )
 }
 
 /**
- * The steps of a turn: the ones done folded into a `summary` line with a chevron (no border, no fill), which opens into the list
+ * The steps of a turn: the ones done folded into a `summary` line, the kit's bare Collapsible, which opens into the list
  * (`children`, StepRows). While the list is closed, `live` (the LiveLine of the step in progress and its tail) stands under the
  * summary. Without a summary (nothing done yet) only `live` shows.
  */
@@ -114,34 +103,19 @@ export function Steps(props: {
   summaryQuiet?: string
   listQuiet?: string
 }) {
-  const id = createUniqueId()
-
   return (
-    <div
-      class="qk-steps"
-      data-open={props.open ? "" : undefined}
-      data-fresh={props.fresh ? "" : undefined}
-      data-quiet={props.quiet}
-    >
+    <div class="qk-steps" data-fresh={props.fresh ? "" : undefined} data-quiet={props.quiet}>
       <Show when={props.summary}>
-        <button
-          type="button"
-          class="qk-steps-summary"
-          data-quiet={props.summaryQuiet}
-          aria-expanded={props.open}
-          aria-controls={props.open ? id : undefined}
-          onClick={() => props.onToggle?.(!props.open)}
+        <Collapsible
+          variant="bare"
+          open={props.open}
+          onToggle={props.onToggle}
+          label={props.summary}
+          triggerQuiet={props.summaryQuiet}
+          bodyQuiet={props.listQuiet}
         >
-          <span class="qk-steps-chevron" aria-hidden="true">
-            <ChevronRightIcon size={12} />
-          </span>
-          <span class="qk-steps-label">{props.summary}</span>
-        </button>
-      </Show>
-      <Show when={props.open && props.summary}>
-        <div class="qk-steps-list" id={id} data-quiet={props.listQuiet}>
           {props.children}
-        </div>
+        </Collapsible>
       </Show>
       <Show when={!(props.open && props.summary) && props.live}>{props.live}</Show>
     </div>
@@ -168,13 +142,8 @@ export function StepRow(props: {
   children?: JSX.Element
   quiet?: string
 }) {
-  const id = createUniqueId()
-
   const mark = () => (
-    <Show
-      when={props.status !== "running"}
-      fallback={<Spinner size="sm" label={props.statusLabel} />}
-    >
+    <Show when={props.status !== "running"} fallback={<Spinner size="sm" label={props.statusLabel} />}>
       <span
         class="qk-step-mark"
         data-status={props.status}
@@ -187,44 +156,33 @@ export function StepRow(props: {
     </Show>
   )
 
-  const content = () => (
-    <>
-      {mark()}
-      <span class="qk-step-verb">
-        <Shimmer active={props.status === "running"}>{props.verb}</Shimmer>
-      </span>
-      <Show when={props.target}>
-        <span class="qk-step-target">{props.target}</span>
-      </Show>
-      <Show when={props.note}>
-        <span class="qk-step-note" data-tone={props.noteTone}>
-          {props.note}
-        </span>
-      </Show>
-    </>
-  )
-
   return (
     <div class="qk-step" data-status={props.status} data-quiet={props.quiet}>
-      <Show when={props.expand} fallback={<div class="qk-step-row">{content()}</div>}>
-        {(expand) => (
-          <button
-            type="button"
-            class="qk-step-row"
-            aria-expanded={expand().open}
-            aria-controls={expand().open ? id : undefined}
-            onClick={() => expand().onToggle()}
-          >
-            {content()}
-          </button>
-        )}
-      </Show>
-      {props.children}
-      <Show when={props.expand?.open && props.detail}>
-        <div class="qk-step-detail" id={id}>
-          {props.detail}
-        </div>
-      </Show>
+      <Disclosure
+        expandable={!!props.expand}
+        open={!!props.expand?.open}
+        onToggle={() => props.expand?.onToggle()}
+        triggerClass="qk-step-row"
+        trigger={
+          <>
+            {mark()}
+            <span class="qk-step-verb">
+              <Shimmer active={props.status === "running"}>{props.verb}</Shimmer>
+            </span>
+            <Show when={props.target}>
+              <span class="qk-step-target">{props.target}</span>
+            </Show>
+            <Show when={props.note}>
+              <span class="qk-step-note" data-tone={props.noteTone}>
+                {props.note}
+              </span>
+            </Show>
+          </>
+        }
+        between={props.children}
+        bodyClass="qk-step-detail"
+        body={props.detail}
+      />
     </div>
   )
 }
@@ -278,14 +236,59 @@ export function TailBox(props: {
 
 /**
  * The bar that runs along the top edge of its box while `active`: work goes on, with no end to show. The box is its
- * positioned, clipping parent (the composer's card).
+ * positioned, clipping parent. `inset="card"` starts and ends it where a card's rounded corners do (the composer's card).
  */
-export function ProgressHairline(props: { active: boolean; quiet?: string }) {
+export function ProgressHairline(props: { active: boolean; inset?: "card"; quiet?: string }) {
   return (
-    <span class="qk-hairline-track" aria-hidden="true">
+    <span class="qk-hairline-track" data-inset={props.inset} aria-hidden="true">
       <span class="qk-hairline" data-active={props.active ? "" : undefined} data-quiet={props.quiet} />
     </span>
   )
+}
+
+/**
+ * Whole seconds from `from` (epoch milliseconds) to `to`, or to now while `to` is not known: then it counts on, once a second.
+ * `format` words it ("12 s"); the kit has no strings of its own.
+ */
+export function Elapsed(props: { from: number; to?: number; format: (seconds: number) => JSX.Element }) {
+  const [now, setNow] = createSignal(Date.now())
+
+  createEffect(() => {
+    if (props.to !== undefined) return
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+
+    onCleanup(() => clearInterval(timer))
+  })
+
+  return <>{props.format(elapsedSeconds(props.from, props.to ?? now()))}</>
+}
+
+/**
+ * A button under `root` that changes its job in place (Send turning into Stop, and back) plays the kit's swap: its new icon
+ * comes in from a blur and the button itself stays. It is found by `selector` on every change under `root`, since its owner
+ * may build it late or anew, and told apart by its `aria-label`. `quiet` names it (`data-quiet`) wherever it turns up.
+ * Returns the stop.
+ */
+export function watchIconSwap(root: HTMLElement, selector: string, quiet?: string) {
+  const swap = createSwapTracker()
+
+  const sync = () => {
+    const button = root.querySelector<HTMLElement>(selector)
+
+    if (button && quiet) button.setAttribute("data-quiet", quiet)
+
+    if (!swap.seen(button?.getAttribute("aria-label") ?? null) || !button) return
+    button.removeAttribute("data-swap")
+    // A read of the layout between the two writes plays the animation again.
+    void button.getBoundingClientRect()
+    button.setAttribute("data-swap", "")
+  }
+
+  sync()
+  const observer = new MutationObserver(sync)
+  observer.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-label"] })
+
+  return () => observer.disconnect()
 }
 
 /**

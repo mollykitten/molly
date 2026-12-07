@@ -365,6 +365,7 @@ test.describe("rewind to a message", () => {
   test("lists the background task that blocks a rewind, stops it on request and asks the question again", async ({ page }) => {
     let running = true
     const cancelled: string[] = []
+
     const requests = await rewindSession(page, {
       blocked: { sessionID: "ses_quiet_child", title: "Check the build", background: true },
       jobs: () =>

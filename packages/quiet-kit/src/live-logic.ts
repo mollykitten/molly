@@ -1,0 +1,25 @@
+// The logic of the live turn's pieces, apart from the DOM so it can be tested on its own (`live-logic.test.ts`).
+
+/** Whole seconds from `from` to `to` (epoch milliseconds), never below zero: a clock that runs a little behind reads 0. */
+export function elapsedSeconds(from: number, to: number) {
+  return Math.max(0, Math.floor((to - from) / 1000))
+}
+
+/**
+ * Whether a button that changes its job (Send turning into Stop) should play its swap. The first label seen is where it
+ * starts, not a change; after that every new label is one. `seen` takes the label now on screen (`null`: the button has none
+ * or is gone) and says whether it changed.
+ */
+export function createSwapTracker() {
+  let last: string | null | undefined
+
+  return {
+    seen(label: string | null) {
+      const changed = last !== undefined && label !== null && label !== last
+
+      if (label !== null) last = label
+
+      return changed
+    },
+  }
+}

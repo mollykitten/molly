@@ -319,6 +319,7 @@ export function QuietSessionPanel(props: {
   // until it stops, and nothing else in the window stops it: the question lists the tasks and offers to stop them.
   const askStop = async (messageID: string, blocked: { sessionID: string; title?: string; background?: boolean }) => {
     const why = rewindBlocked({ title: blocked.title, background: blocked.background }, say)
+
     const jobs = blocked.background
       ? await serverSDK.api.experimental.job
           .list({ sessionID: blocked.sessionID, status: "running" })

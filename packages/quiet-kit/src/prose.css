@@ -266,3 +266,26 @@
     border-radius: 0 !important;
   }
 }
+
+/* ---- a word of a reply that just streamed in ---- */
+
+.q-root .qk-prose [data-component="markdown"] :is([data-markdown-word], code)[data-markdown-enter] {
+  animation: qk-word-in var(--qk-motion-word) ease-out both;
+}
+
+@keyframes qk-word-in {
+  from {
+    opacity: 0;
+    filter: blur(var(--qk-blur-word));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) .q-root .qk-prose [data-component="markdown"] :is([data-markdown-word], code)[data-markdown-enter] {
+    animation: none;
+  }
+}
+
+:root[data-motion="reduce"] .q-root .qk-prose [data-component="markdown"] :is([data-markdown-word], code)[data-markdown-enter] {
+  animation: none;
+}

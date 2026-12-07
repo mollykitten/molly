@@ -122,6 +122,7 @@
   --qk-rise-live: 9px; /* how far a new step rises into its line */
   --qk-blur-rise: 2px;
   --qk-blur-word: 3px; /* a word that just streamed in */
+  --qk-swap-from: 0.6; /* the scale a swapped icon comes in from (Send turning into Stop) */
   --qk-motion-rise: 380ms;
   --qk-motion-open: 300ms; /* the list opening */
   --qk-motion-fold: 200ms; /* the chevron turning */

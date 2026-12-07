@@ -42,7 +42,20 @@ export * from "./shell"
 export * from "./transcript"
 
 // --- the live turn ---
-export { LiveLine, ProgressHairline, Shimmer, Spinner, StepRow, Steps, TailBox, TurnStatus } from "./live"
+export { Disclosure } from "./disclosure"
+export {
+  Elapsed,
+  LiveLine,
+  ProgressHairline,
+  Shimmer,
+  Spinner,
+  StepRow,
+  Steps,
+  TailBox,
+  TurnStatus,
+  watchIconSwap,
+} from "./live"
+export { createSwapTracker, elapsedSeconds } from "./live-logic"
 export type { StepStatus, TailLine } from "./live"
 
 // --- the sidebar of many sessions ---

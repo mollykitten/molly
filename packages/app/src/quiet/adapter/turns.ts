@@ -502,7 +502,7 @@ function stepsOf(tool: Tool, input: QuietTurnsInput): QuietStep[] {
   const settled = tool.state.status === "completed" || tool.state.status === "error"
 
   return calls.map((call, index) => {
-    // The decoded record is readonly; the state's input is the same JSON, typed mutable.
+    // SAFETY: the decoded record is JSON checked by its schema; only its readonly mark differs from the state's input type.
     const args = (call.input ?? {}) as Extract<Tool["state"], { status: "running" }>["input"]
     // A call the script left running when it ended did not finish.
     const status = call.status === "running" && settled ? "error" : call.status
@@ -597,6 +597,7 @@ function assistantBlocks(messages: readonly Assistant[], input: QuietTurnsInput,
 
       const id = tools[0].id
       const steps = tools.flatMap((tool) => stepsOf(tool, input))
+
       const group: Extract<QuietBlock, { type: "actions" }> = {
         type: "actions",
         id,
