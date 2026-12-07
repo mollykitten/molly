@@ -13,20 +13,21 @@ runs:
       if: runner.environment == 'self-hosted'
       shell: bash
       run: |
-        root="$RUNNER_TEMP/molly-ci"
+        # The folder name is short on purpose: the sandbox tests open unix sockets under $HOME, and a socket path is
+        # limited to about 100 bytes, which a long runner path plus a longer folder name exceeds.
+        root="$RUNNER_TEMP/mci"
         rm -rf "$root"
-        mkdir -p "$root"/{home,data,config,state,cache}
+        mkdir -p "$root"/{h,data,config,state,cache}
         {
-          echo "HOME=$root/home"
+          echo "HOME=$root/h"
           echo "XDG_DATA_HOME=$root/data"
           echo "XDG_CONFIG_HOME=$root/config"
           echo "XDG_STATE_HOME=$root/state"
           echo "XDG_CACHE_HOME=$root/cache"
-          # actions/setup-python's macOS installer falls back to /Users/runner/hostedtoolcache without this.
-          echo "AGENT_TOOLSDIRECTORY=$RUNNER_TOOL_CACHE"
           # The runner is permanent, so downloads are worth keeping between runs. They live in the runner's own tool
           # cache, never in the user's ~/.bun, ~/.npm or ~/Library/Caches.
           echo "BUN_INSTALL_CACHE_DIR=$RUNNER_TOOL_CACHE/molly-ci-cache/bun"
           echo "npm_config_cache=$RUNNER_TOOL_CACHE/molly-ci-cache/npm"
-          echo "PIP_CACHE_DIR=$RUNNER_TOOL_CACHE/molly-ci-cache/pip"
+          echo "UV_CACHE_DIR=$RUNNER_TOOL_CACHE/molly-ci-cache/uv"
+          echo "UV_PYTHON_INSTALL_DIR=$RUNNER_TOOL_CACHE/molly-ci-cache/uv-python"
         } >> "$GITHUB_ENV"
