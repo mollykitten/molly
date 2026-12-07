@@ -1,4 +1,14 @@
-import { cpSync, existsSync, readdirSync, readlinkSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs"
+import {
+  cpSync,
+  existsSync,
+  readdirSync,
+  readlinkSync,
+  renameSync,
+  rmdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs"
 import path from "node:path"
 import type { MollyChannel } from "../shared/molly-identity"
 
@@ -138,7 +148,9 @@ export function migrateUserData(input: MigrationInput): MigrationResult {
         return { status: "skipped", reason: "not-empty", from, to }
       }
 
-      rmSync(to, { recursive: true, force: true })
+      // Never a recursive delete of `to`: if another start filled it since the check, rmdir fails with ENOTEMPTY.
+      for (const name of IGNORED_WHEN_EMPTY) rmSync(path.join(to, name), { force: true })
+      rmdirSync(to)
     }
 
     renameSync(staging, to)

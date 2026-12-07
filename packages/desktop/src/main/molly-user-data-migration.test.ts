@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -209,6 +210,28 @@ test("channels do not cross: beta copies only the old beta directory", () => {
       '{"channel":"beta"}',
     )
     expect(existsSync(path.join(appData, "software.kitten.molly"))).toBe(false)
+  })
+})
+
+test("another start that fills the new directory during the copy keeps its files", () => {
+  withAppData((appData) => {
+    const { from, to } = paths(appData, "prod")
+    seedLegacy(from)
+    mkdirSync(to)
+    write(path.join(to, ".DS_Store"), "finder")
+
+    const result = migrateUserData({
+      from,
+      to,
+      copy: (source, target, filter) => {
+        cpSync(source, target, { recursive: true, filter, verbatimSymlinks: true })
+        write(path.join(to, "opencode.settings"), '{"theme":"other start"}')
+      },
+    })
+
+    expect(result).toEqual({ status: "skipped", reason: "not-empty", from, to })
+    expect(readFileSync(path.join(to, "opencode.settings"), "utf8")).toBe('{"theme":"other start"}')
+    expect(readdirSync(appData).sort()).toEqual([path.basename(from), path.basename(to)].sort())
   })
 })
 
