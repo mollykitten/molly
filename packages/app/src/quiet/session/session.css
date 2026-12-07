@@ -28,14 +28,11 @@
   max-width: var(--qk-transcript-focus);
 }
 
-.q-assistant {
-  display: flex;
-  flex-direction: column;
-  gap: var(--qk-flow-gap);
-}
-
-.q-root[data-screen="focus"] .q-assistant {
-  display: contents;
+/* The shell turns selection off for its chrome (`shell.tsx`); the conversation is content, so a drag that starts beside the
+ * column selects too. The kit keeps its controls out of a selection. */
+.q-scroll {
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 .q-p {

@@ -442,22 +442,36 @@ function resultBlocks(tool: Tool, kind: QuietStepKind, input: QuietTurnsInput, c
 /**
  * The progress of the commands that run now, by tool call id, followed across the reads of their output (`followProgress`): a
  * long run's window loses its start, and the counts carry on from what was read before. Read again only when the output
- * changed; a command's entry goes when it ends.
+ * changed; a command's entry goes when it ends. `start` is how the run's output began, to know a new run under the same call.
  */
-const followed = new Map<string, { output: string | undefined; state: FollowedProgress }>()
+const followed = new Map<string, { output: string | undefined; state: FollowedProgress; start: string }>()
 
 const FOLLOWED_LIMIT = 50
 
-function runningProgress(tool: Tool, command: string | undefined, output: string | undefined) {
-  const key = `${tool.id}\u0000${command ?? ""}`
+/** A running command's progress so far (`id` is its tool call's), carried across the reads of its output. Exported for tests. */
+export function runningProgress(id: string, command: string | undefined, output: string | undefined) {
+  const key = `${id}\u0000${command ?? ""}`
   const kept = followed.get(key)
 
   if (kept && kept.output === output) return kept.state.progress
-  // Output that does not go on from what was read (a fresh run under the same call) starts over.
-  const previous = kept && output !== undefined && kept.output !== undefined && output.length < kept.output.length && !kept.state.cut ? undefined : kept?.state
+
+  // A new run under the same call prints from the start again: its output begins the way the run's first read did, where the
+  // last read began elsewhere (the window had slid); or, while the window still holds the run's start, it neither begins like
+  // the last read nor holds its end. A window that slid, even when it came back a character shorter (it keeps surrogate pairs
+  // whole), holds the end of the last read, and goes on.
+  const again =
+    kept !== undefined &&
+    output !== undefined &&
+    !output.startsWith(kept.state.head) &&
+    ((kept.start !== "" && output.startsWith(kept.start)) || (!kept.state.cut && !output.includes(kept.state.seam)))
+
+  const previous = again ? undefined : kept?.state
+
   const state = followProgress(previous, command, output)
+  const start = previous === undefined || kept?.start === "" ? state.head : (kept?.start ?? state.head)
+
   followed.delete(key)
-  followed.set(key, { output, state })
+  followed.set(key, { output, state, start })
 
   // A command left running by a turn that never ended it is not read again; its entry goes with the oldest.
   if (followed.size > FOLLOWED_LIMIT) followed.delete(followed.keys().next().value!)
@@ -483,7 +497,7 @@ function stepOf(tool: Tool, input: QuietTurnsInput): QuietStep {
     const output = outputOf(tool, input)
     const command = commandOf(tool)
     const running = status === "running"
-    const progress = counted(running ? runningProgress(tool, command, output) : testProgress(command, output))
+    const progress = counted(running ? runningProgress(tool.id, command, output) : testProgress(command, output))
     const startedAt = tool.time.ran ?? tool.time.created
 
     if (!running) followed.delete(`${tool.id}\u0000${command ?? ""}`)

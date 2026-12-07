@@ -25,7 +25,7 @@ export { ToastHost } from "./toast"
 
 export type { ToastHostProps } from "./toast"
 
-export { ChipTrigger, Confirm, Dialog, Menu, Panel, Popover, QuietScope, Select, showConfirm } from "./overlay"
+export { ChipTrigger, Confirm, Dialog, Menu, Panel, Popover, QuietScope, Select, SelectionToolbar, showConfirm } from "./overlay"
 
 export type { AnchorRect, ConfirmProps, DialogHost, PopoverProps, SelectItem } from "./overlay"
 

@@ -221,6 +221,8 @@ function SessionScreenContent(props: {
         screen={props.screen}
         requests={composer.requests}
         rewind={composer.actions.rewind}
+        quote={{ available: composer.quote.available, add: (text) => composer.quote.add(text, []) }}
+        shell={() => composer.active()?.composer.mode() === "shell"}
         ready={messagesReady}
         sideOpen={sideVisible}
         toggleSide={region.toggle}

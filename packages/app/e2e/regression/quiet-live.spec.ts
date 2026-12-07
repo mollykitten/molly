@@ -61,6 +61,12 @@ test("a turn shows its step in progress, folds the steps done, follows a test ru
   // Escape stops the turn from the composer's field, and the line names the key only while it does.
   await page.locator('[data-component="composer-editor"]').click()
   await expect(turn.locator("kbd")).toHaveText("Esc")
+  // In shell mode Escape leaves the mode and stops nothing, so the line does not name the key; back to a message, it does.
+  await page.locator('[data-component="composer-editor"]').pressSequentially("!")
+  await expect(page.locator('[data-component="composer-scroll"]')).toContainText("Enter shell command")
+  await expect(turn.locator("kbd")).toHaveCount(0)
+  await page.keyboard.press("Backspace")
+  await expect(turn.locator("kbd")).toHaveText("Esc")
   await expect(page.locator('[data-quiet="composerEdge"]')).toHaveAttribute("data-active", "")
   // With nothing written, the send button is Stop while the turn runs.
   const submit = page.locator('[data-action="composer-submit"]')

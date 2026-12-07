@@ -6,7 +6,7 @@ import { safetyNav } from "./fixture/settings"
 import { markdownReply } from "./fixture/markdown"
 import { workingTurns } from "./fixture/session"
 import type { QuietBlock } from "./session/model"
-import { ChatIcon, MeterIcon, PlanIcon, TerminalIcon } from "@molly/quiet-kit/icons"
+import { ChatIcon, MeterIcon, PlanIcon, QuoteIcon, TerminalIcon } from "@molly/quiet-kit/icons"
 import {
   ActionCard,
   Badge,
@@ -16,6 +16,8 @@ import {
   Chip,
   CodeBlock,
   Collapsible,
+  CopyButton,
+  createMessageRoving,
   DiffCard,
   IconButton,
   Inline,
@@ -27,8 +29,10 @@ import {
   ProgressIcon,
   ProgressList,
   Prose,
+  Reply,
   RevertIcon,
   Section,
+  SelectionToolbar,
   SettingsPage,
   Stack,
   StepRow,
@@ -73,6 +77,78 @@ const planSteps: ProgressItem[] = [
 ]
 
 const column = { "max-width": "var(--qk-transcript)", width: "100%" } as const
+
+/** A copy button's state as the app holds it: copied for a moment after each press. */
+function useCopied() {
+  const [copied, setCopied] = createSignal(false)
+  let timer: ReturnType<typeof setTimeout> | undefined
+
+  return {
+    copied,
+    copy: () => {
+      clearTimeout(timer)
+      setCopied(true)
+      timer = setTimeout(() => setCopied(false), 1500)
+    },
+  }
+}
+
+function CopyQuoteStory() {
+  const ask = useCopied()
+  const first = useCopied()
+  const last = useCopied()
+  const [quoted, setQuoted] = createSignal<string>()
+  let scope: HTMLDivElement | undefined
+  // Tab lands on one message, the arrows and Home/End move between them.
+  createMessageRoving(() => scope)
+
+  const copy = (state: ReturnType<typeof useCopied>) => (
+    <CopyButton label="Copy message" doneLabel="Copied" copied={state.copied()} onCopy={state.copy} />
+  )
+
+  return (
+    <div ref={scope}>
+      <Stack gap={5}>
+        <Bubble quiet="userBubble" actionsQuiet="userBubbleActions" label="Your message" onCopy={ask.copy} actions={copy(ask)}>
+          Why does the tunnel crash on a network switch?
+        </Bubble>
+        <Reply quiet="assistant" actionsQuiet="replyActions" label="Molly's reply" onCopy={first.copy} actions={copy(first)}>
+          <Prose>
+            <p>The old core was still open when the new one started. Hover this reply for its button.</p>
+          </Prose>
+        </Reply>
+        <Reply quiet="assistant" actionsQuiet="replyActions" pinned label="Molly's reply" onCopy={last.copy} actions={copy(last)}>
+          <Prose>
+            <p>The controller now waits for the old core to close before it starts the new one. Select a few words here.</p>
+          </Prose>
+        </Reply>
+        <Show when={quoted()}>
+          {(text) => (
+            <Notice variant="line" wrap icon={<QuoteIcon size={14} />} title="Quoted">
+              {text()}
+            </Notice>
+          )}
+        </Show>
+      </Stack>
+      <SelectionToolbar scope={() => scope} label="Selected text" quiet="quoteBar">
+        {(text, done) => (
+          <Button
+            size="sm"
+            variant="ghost"
+            quiet="quoteButton"
+            icon={<QuoteIcon size={14} />}
+            onClick={() => {
+              setQuoted(text())
+              done()
+            }}
+          >
+            Quote
+          </Button>
+        )}
+      </SelectionToolbar>
+    </div>
+  )
+}
 
 function Plan(props: { open: boolean; onToggle: (open: boolean) => void }) {
   const current = planSteps[2]!
@@ -223,6 +299,15 @@ function Everything() {
               2 files put back. 1 file stays as it is: a sub-session changed it too. Your next message makes this final.
             </Notice>
           </Stack>
+        </div>
+      </Section>
+
+      <Section
+        title="Copy and quote"
+        description="Every message copies whole as markdown: its button (a copy icon that turns into a check for a moment) or ⌘C on the focused message. A reply's button hangs in the gap under it and shows on hover or focus; the last reply keeps it in sight. Select text in the reply below: a bar floats over the selection's last line with Quote."
+      >
+        <div style={column}>
+          <CopyQuoteStory />
         </div>
       </Section>
 

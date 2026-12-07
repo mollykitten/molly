@@ -1,7 +1,9 @@
 import { Match } from "effect"
-import { For, Show, type JSX } from "solid-js"
+import { createEffect, createSignal, For, on, onCleanup, onMount, Show, type JSX } from "solid-js"
 import { Dynamic } from "solid-js/web"
-import { ChevronRightIcon, CircleCheckIcon, CircleDotIcon, CircleIcon, CircleMinusIcon } from "./icons"
+import { CheckIcon, ChevronRightIcon, CircleCheckIcon, CircleDotIcon, CircleIcon, CircleMinusIcon, CopyIcon } from "./icons"
+import { copiesMessage, rovingStop, rovingTarget } from "./message-logic"
+import { IconButton } from "./shell"
 import { Disclosure } from "./disclosure"
 import { Card } from "./surfaces"
 import "./transcript.css"
@@ -301,10 +303,117 @@ export function ProgressList(props: { items: readonly ProgressItem[]; label?: st
 }
 
 /**
+ * The keyboard copy of a focused message: ⌘C with nothing selected copies the whole message (`onCopy`); with a selection, or
+ * from a field or a button inside the message, the browser copies as usual.
+ */
+function copyKey(onCopy: () => (() => void) | undefined) {
+  return (event: KeyboardEvent) => {
+    // Read on every press: a reply gets its copy only once it is written, after this handler is bound.
+    const copy = onCopy()
+
+    if (!copy) return
+
+    const selection = document.getSelection()
+
+    const state = { selectionEmpty: !selection || selection.isCollapsed, onMessage: event.target === event.currentTarget }
+
+    if (!copiesMessage(event, state)) return
+    event.preventDefault()
+    copy()
+  }
+}
+
+/**
+ * The messages of a column as one stop of the keyboard: Tab lands on one message (the one focused last, else the latest),
+ * ArrowUp and ArrowDown move between messages, Home and End go to the first and the last. A message is a `Bubble` or `Reply`
+ * with a `label`. The keys work on a message the keyboard brought the focus to, not inside it: a field, a button or a scrolling
+ * block in a message keeps its own, and a message focused by a click leaves the arrows to scroll the page. Call it from the
+ * component that owns the column.
+ */
+export function createMessageRoving(column: () => HTMLElement | undefined) {
+  onMount(() => {
+    const root = column()
+
+    if (!root) return
+    let current: HTMLElement | undefined
+    // The message the keyboard focused (Tab, the arrows), and whether a press is putting the focus where it lands.
+    let keyed: HTMLElement | undefined
+    let pressing = false
+    let frame = 0
+
+    const items = () => Array.from(root.querySelectorAll<HTMLElement>("[data-qk-message]"))
+
+    const settle = () => {
+      frame = 0
+      const all = items()
+      const stop = rovingStop(current ? all.indexOf(current) : -1, all.length)
+
+      all.forEach((item, index) => {
+        const tabIndex = index === stop ? 0 : -1
+
+        if (item.tabIndex !== tabIndex) item.tabIndex = tabIndex
+      })
+    }
+
+    // Messages come and go as the conversation grows: the stop is set again once per frame, not once per streamed word.
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(settle)
+    }
+
+    // A press focuses what it lands on in the same task; the flag clears after it. A press on the message that already has the
+    // focus moves no focus, and still hands the arrows back to the page.
+    const press = () => {
+      keyed = undefined
+      pressing = true
+      setTimeout(() => (pressing = false))
+    }
+
+    const focus = (event: FocusEvent) => {
+      const message = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-qk-message]") : null
+
+      keyed = message && message === event.target && !pressing ? message : undefined
+
+      if (!message || message === current || !root.contains(message)) return
+      current = message
+      settle()
+    }
+
+    const key = (event: KeyboardEvent) => {
+      const message = event.target
+
+      if (!(message instanceof HTMLElement) || message !== keyed) return
+      const all = items()
+      const next = rovingTarget(event, all.indexOf(message), all.length)
+
+      if (next === undefined) return
+      event.preventDefault()
+      all[next]!.focus()
+    }
+
+    const observer = typeof MutationObserver === "undefined" ? undefined : new MutationObserver(schedule)
+
+    // A message whose tabindex was set again from its props (a new label) is settled too.
+    observer?.observe(root, { childList: true, subtree: true, attributeFilter: ["tabindex"] })
+    root.addEventListener("pointerdown", press, true)
+    root.addEventListener("focusin", focus)
+    root.addEventListener("keydown", key)
+    settle()
+    onCleanup(() => {
+      observer?.disconnect()
+      cancelAnimationFrame(frame)
+      root.removeEventListener("pointerdown", press, true)
+      root.removeEventListener("focusin", focus)
+      root.removeEventListener("keydown", key)
+    })
+  })
+}
+
+/**
  * The person's message: a bubble at the end of the column, its text as typed. `via` names the button it came from.
- * `actions` are buttons of the message itself (rewind to it): they sit beside the bubble, out of sight until the pointer
- * is over the message or the focus is inside it, and always there on a screen that has no hover. A bubble with none keeps
- * the bare structure.
+ * `actions` are buttons of the message itself (copy it, rewind to it): they sit beside the bubble, out of sight until the
+ * pointer is over the message or the focus is inside it, and always there on a screen that has no hover. A bubble with none
+ * keeps the bare structure. `label` names the message for a screen reader ("Your message") and makes it one of the column's
+ * messages the keyboard moves between (`createMessageRoving`); `onCopy` lets ⌘C on the focused message copy it whole.
  */
 export function Bubble(props: {
   children: JSX.Element
@@ -313,9 +422,19 @@ export function Bubble(props: {
   viaQuiet?: string
   actions?: JSX.Element
   actionsQuiet?: string
+  label?: string
+  onCopy?: () => void
 }) {
   const bubble = () => (
-    <div class="qk-bubble" data-quiet={props.quiet}>
+    <div
+      class="qk-bubble"
+      data-quiet={props.quiet}
+      role={props.label ? "article" : undefined}
+      aria-label={props.label}
+      data-qk-message={props.label ? "" : undefined}
+      tabindex={props.label ? -1 : undefined}
+      onKeyDown={copyKey(() => props.onCopy)}
+    >
       {props.children}
       <Show when={props.via}>
         <span class="qk-bubble-via" data-quiet={props.viaQuiet}>
@@ -328,12 +447,77 @@ export function Bubble(props: {
   return (
     <Show when={props.actions} fallback={bubble()}>
       <div class="qk-bubble-row">
-        <div class="qk-bubble-actions" data-quiet={props.actionsQuiet}>
+        <div class="qk-bubble-actions qk-message-actions" data-quiet={props.actionsQuiet}>
           {props.actions}
         </div>
         {bubble()}
       </div>
     </Show>
+  )
+}
+
+/**
+ * The model's reply: its blocks one under another, and under the last one the reply's own buttons (copy it). They sit in the
+ * gap before the next turn, so they move nothing, and show while the pointer is over the reply or the focus is inside it;
+ * `pinned` keeps them there (the last reply of the conversation). `label` names the reply for a screen reader ("Molly's
+ * reply") and makes it one of the column's messages (`createMessageRoving`); `onCopy` lets ⌘C on the focused reply copy it
+ * whole. The root also carries `q-assistant`, the class the fidelity checks read.
+ */
+export function Reply(props: {
+  children: JSX.Element
+  actions?: JSX.Element
+  pinned?: boolean
+  label?: string
+  onCopy?: () => void
+  quiet?: string
+  actionsQuiet?: string
+}) {
+  return (
+    <div
+      class="qk-reply q-assistant"
+      data-quiet={props.quiet}
+      data-pinned={props.pinned ? "" : undefined}
+      role={props.label ? "article" : undefined}
+      aria-label={props.label}
+      data-qk-message={props.label ? "" : undefined}
+      tabindex={props.label ? -1 : undefined}
+      onKeyDown={copyKey(() => props.onCopy)}
+    >
+      {props.children}
+      <Show when={props.actions}>
+        <div class="qk-reply-actions qk-message-actions" data-quiet={props.actionsQuiet}>
+          {props.actions}
+        </div>
+      </Show>
+    </div>
+  )
+}
+
+/**
+ * The copy button of a message: a copy icon that turns into a check while `copied` (the caller holds that state, so ⌘C on the
+ * message can set it too). The new icon comes in with the kit's swap; the label and the tooltip say "Copied" meanwhile.
+ */
+export function CopyButton(props: {
+  label: string
+  doneLabel: string
+  copied: boolean
+  onCopy: () => void
+  size?: 24 | 28
+  quiet?: string
+}) {
+  const [swapped, setSwapped] = createSignal(false)
+  const label = () => (props.copied ? props.doneLabel : props.label)
+
+  createEffect(on(() => props.copied, () => setSwapped(true), { defer: true }))
+
+  return (
+    <IconButton quiet={props.quiet} size={props.size ?? 24} label={label()} title={label()} onClick={() => props.onCopy()}>
+      <span class="qk-copy-icon" data-swap={swapped() ? "" : undefined} data-copied={props.copied ? "" : undefined}>
+        <Show when={props.copied} fallback={<CopyIcon size={14} />}>
+          <CheckIcon size={14} />
+        </Show>
+      </span>
+    </IconButton>
   )
 }
 

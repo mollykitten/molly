@@ -7,6 +7,7 @@ import {
   Bubble,
   Button,
   CodeBlock,
+  CopyButton,
   DiffCard,
   Elapsed,
   IconButton,
@@ -16,6 +17,7 @@ import {
   LiveLine,
   Mono,
   Notice,
+  Reply,
   RevertIcon,
   SecretField,
   Stack,
@@ -41,6 +43,9 @@ import type {
   QuietTurn,
   Segment,
 } from "./model"
+import { createCopyFeedback, writeClipboard } from "@opencode/session-ui/copy"
+import { showToast } from "@/shell/notifications/toast"
+import { turnLive, turnText } from "./copy"
 import { QuietMarkdown } from "./markdown"
 import { codeSpans } from "./spans"
 import { QuietPlan } from "./plan"
@@ -82,60 +87,114 @@ function runsOf(blocks: readonly QuietBlock[]): Run[] {
 /**
  * The conversation: user bubbles and the assistant's blocks, in the mockups' column. `Index`, not `For`: the turns are
  * rebuilt on every streamed delta, and `For` keys by object, so it would mount every reply's Markdown again per token.
+ * Every message copies whole (its button, or ⌘C on the focused message); the last reply keeps its button in sight.
  */
 export function QuietTimeline(props: { turns: readonly QuietTurn[] }) {
   return (
     <Index each={props.turns}>
-      {(turn) => (
+      {(turn, index) => (
         <Switch>
-          <Match when={narrow(turn(), "user")}>
-            {(user) => (
-              <Bubble
-                quiet="userBubble"
-                via={user().via}
-                viaQuiet="userBubbleVia"
-                actionsQuiet="userBubbleActions"
-                actions={
-                  user().rewind ? (
-                    <IconButton
-                      quiet="rewindButton"
-                      size={28}
-                      label={user().rewind?.label ?? ""}
-                      title={user().rewind?.label}
-                      onClick={() => user().rewind?.onSelect()}
-                    >
-                      <RevertIcon size={14} />
-                    </IconButton>
-                  ) : undefined
-                }
-              >
-                {user().text}
-              </Bubble>
-            )}
-          </Match>
+          <Match when={narrow(turn(), "user")}>{(user) => <UserTurn turn={user()} />}</Match>
           <Match when={narrow(turn(), "assistant")}>
-            {(assistant) => (
-              <div class="q-assistant" data-quiet="assistant">
-                <Index each={runsOf(assistant().blocks)}>
-                  {(run) => (
-                    <Switch>
-                      <Match when={narrow(run(), "block")}>{(one) => <QuietBlockView block={one().block} />}</Match>
-                      <Match when={narrow(run(), "rows")}>
-                        {(many) => (
-                          <ToolRows>
-                            <Index each={many().rows}>{(row) => <QuietBlockView block={row()} />}</Index>
-                          </ToolRows>
-                        )}
-                      </Match>
-                    </Switch>
-                  )}
-                </Index>
-              </div>
-            )}
+            {(assistant) => <AssistantTurn turn={assistant()} last={index === props.turns.length - 1} />}
           </Match>
         </Switch>
       )}
     </Index>
+  )
+}
+
+/**
+ * The copy of one message: what its button and ⌘C put on the clipboard, and the check the button shows after. A copy the
+ * clipboard refused says so in a toast: without the check on the button, the person would paste whatever was there before.
+ */
+function createMessageCopy(text: () => string) {
+  const language = useLanguage()
+
+  const feedback = createCopyFeedback({
+    write: writeClipboard,
+    onError: () => showToast({ variant: "error", title: language.t("quiet.message.copyFailed") }),
+  })
+
+  return { copied: feedback.copied, copy: () => feedback.copy(text()) }
+}
+
+function MessageCopy(props: { copy: ReturnType<typeof createMessageCopy>; quiet: string; size?: 24 | 28 }) {
+  const language = useLanguage()
+
+  return (
+    <CopyButton
+      quiet={props.quiet}
+      size={props.size}
+      label={language.t("quiet.message.copy")}
+      doneLabel={language.t("quiet.message.copied")}
+      copied={props.copy.copied()}
+      onCopy={props.copy.copy}
+    />
+  )
+}
+
+function UserTurn(props: { turn: Extract<QuietTurn, { type: "user" }> }) {
+  const language = useLanguage()
+  const copy = createMessageCopy(() => turnText(props.turn))
+
+  return (
+    <Bubble
+      quiet="userBubble"
+      label={language.t("quiet.message.yours")}
+      via={props.turn.via}
+      viaQuiet="userBubbleVia"
+      actionsQuiet="userBubbleActions"
+      onCopy={copy.copy}
+      actions={
+        <>
+          <MessageCopy copy={copy} quiet="userCopy" size={28} />
+          <Show when={props.turn.rewind}>
+            {(rewind) => (
+              <IconButton quiet="rewindButton" size={28} label={rewind().label} title={rewind().label} onClick={() => rewind().onSelect()}>
+                <RevertIcon size={14} />
+              </IconButton>
+            )}
+          </Show>
+        </>
+      }
+    >
+      {props.turn.text}
+    </Bubble>
+  )
+}
+
+function AssistantTurn(props: { turn: Extract<QuietTurn, { type: "assistant" }>; last: boolean }) {
+  const language = useLanguage()
+  const text = () => turnText(props.turn)
+  const copy = createMessageCopy(text)
+  // A reply that is still written has nothing final to copy; one of steps alone has no text at all.
+  const copyable = () => !turnLive(props.turn) && text() !== ""
+
+  return (
+    <Reply
+      quiet="assistant"
+      actionsQuiet="replyActions"
+      pinned={props.last}
+      label={language.t("quiet.message.reply")}
+      onCopy={copyable() ? copy.copy : undefined}
+      actions={copyable() ? <MessageCopy copy={copy} quiet="replyCopy" /> : undefined}
+    >
+      <Index each={runsOf(props.turn.blocks)}>
+        {(run) => (
+          <Switch>
+            <Match when={narrow(run(), "block")}>{(one) => <QuietBlockView block={one().block} />}</Match>
+            <Match when={narrow(run(), "rows")}>
+              {(many) => (
+                <ToolRows>
+                  <Index each={many().rows}>{(row) => <QuietBlockView block={row()} />}</Index>
+                </ToolRows>
+              )}
+            </Match>
+          </Switch>
+        )}
+      </Index>
+    </Reply>
   )
 }
 

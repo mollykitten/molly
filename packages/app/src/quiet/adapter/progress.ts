@@ -238,6 +238,8 @@ export type FollowedProgress = {
   head: string
   /** The end of the output last read, up to its last full line: where the next read's new lines start. */
   seam: string
+  /** Where that seam ends in the output last read. The window only loses its start, so the seam ends here or earlier in the next. */
+  end: number
   /** The window lost the start of the run, so the counts go on from the new lines alone. */
   cut: boolean
   progress: TestProgress | undefined
@@ -248,9 +250,9 @@ const HEAD = 64
 const SEAM = 256
 
 function seamOf(output: string) {
-  const end = output.lastIndexOf("\n")
+  const end = output.lastIndexOf("\n") + 1
 
-  return end < 0 ? "" : output.slice(Math.max(0, end + 1 - SEAM), end + 1)
+  return { seam: output.slice(Math.max(0, end - SEAM), end), end }
 }
 
 /**
@@ -263,26 +265,28 @@ function seamOf(output: string) {
 export function followProgress(previous: FollowedProgress | undefined, command: string | undefined, output: string | undefined): FollowedProgress {
   const text = output ?? ""
   const head = text.slice(0, HEAD)
-  const seam = seamOf(text)
+  const { seam, end } = seamOf(text)
   const slid = previous !== undefined && previous.head !== "" && !text.startsWith(previous.head)
   const cut = (previous?.cut ?? false) || slid
   const before = previous?.progress
 
-  if (!cut) return { head, seam, cut, progress: testProgress(command, output) }
+  if (!cut) return { head, seam, end, cut, progress: testProgress(command, output) }
 
   const reader = READERS.find((item) => item.runner === before?.runner)
 
-  if (!before || !reader) return { head, seam, cut, progress: before }
-  // Where the previous read ended. Not found: more came between two reads than the window holds, and those lines are lost.
-  const at = previous?.seam ? text.indexOf(previous.seam) : -1
+  if (!before || !reader) return { head, seam, end, cut, progress: before }
+  // Where the previous read ended: its seam, at the place it ended or earlier, as the window only loses its start. The last such
+  // place, so output that repeats itself (a parametrized test's lines) never counts a line twice; at worst it misses a few.
+  // Not found: more came between two reads than the window holds, and those lines are lost.
+  const at = previous?.seam ? text.lastIndexOf(previous.seam, previous.end - previous.seam.length) : -1
 
-  if (at < 0) return { head, seam, cut, progress: before }
+  if (at < 0) return { head, seam, end, cut, progress: before }
   const fresh = text.slice(at + (previous?.seam.length ?? 0), text.lastIndexOf("\n") + 1)
   const added = readWith(reader, outputLines(fresh))
 
   // A summary in the new lines (it carries the total) says how the whole run went; cargo's totals are per test binary and add up.
   if (added.total !== undefined && reader.runner !== "cargo") {
-    return { head, seam, cut, progress: { ...added, passed: Math.max(added.passed, before.passed), failed: Math.max(added.failed, before.failed) } }
+    return { head, seam, end, cut, progress: { ...added, passed: Math.max(added.passed, before.passed), failed: Math.max(added.failed, before.failed) } }
   }
 
   const total = reader.runner === "cargo" && added.total !== undefined ? (before.total ?? 0) + added.total : before.total
@@ -290,6 +294,7 @@ export function followProgress(previous: FollowedProgress | undefined, command: 
   return {
     head,
     seam,
+    end,
     cut,
     progress: { runner: before.runner, passed: before.passed + added.passed, failed: before.failed + added.failed, total },
   }

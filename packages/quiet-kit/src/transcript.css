@@ -463,20 +463,81 @@
 .q-root .qk-bubble-actions {
   display: flex;
   flex: none;
+}
+
+/* a message's own buttons (copy, rewind): out of sight until the pointer is over the message or the focus is inside it */
+.q-root .qk-message-actions {
   opacity: 0;
   transition: opacity var(--qk-press) var(--qk-ease);
 }
 
-.q-root .qk-bubble-row:hover .qk-bubble-actions,
-.q-root .qk-bubble-row:focus-within .qk-bubble-actions {
+.q-root :is(.qk-bubble-row, .qk-reply):is(:hover, :focus-within) > .qk-message-actions,
+.q-root .qk-reply[data-pinned] > .qk-message-actions {
   opacity: 1;
 }
 
 /* no hover to wait for: the buttons are always there */
 @media (hover: none) {
-  .q-root .qk-bubble-actions {
+  .q-root .qk-message-actions {
     opacity: 1;
   }
+}
+
+/* a focused message (⌘C copies it whole) shows the ring only for the keyboard */
+.q-root :is(.qk-bubble, .qk-reply):focus {
+  outline: none;
+}
+
+.q-root :is(.qk-bubble, .qk-reply):focus-visible {
+  outline: 2px solid var(--qk-focus);
+  outline-offset: var(--qk-s-1);
+}
+
+/* ---- the model's reply ---- */
+
+.q-root .qk-reply {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--qk-flow-gap);
+  border-radius: var(--qk-radius-sm);
+}
+
+/* on the focus screen a reply's blocks keep the column's rhythm */
+.q-root[data-screen="focus"] .qk-reply {
+  gap: var(--qk-turn-gap-focus);
+}
+
+/* the buttons hang in the gap under the reply, and the gap between turns (18 to 22) is shorter than a button (24): a reply with
+   buttons adds the rest, so they never reach into the turn under it on any screen */
+.q-root .qk-reply:has(> .qk-reply-actions) {
+  margin-bottom: var(--qk-s-2);
+}
+
+/* the last reply has no turn under it to lend its gap: it keeps the room its pinned buttons need, so a conversation that follows
+   its end shows them */
+.q-root .qk-reply[data-pinned]:has(> .qk-reply-actions) {
+  margin-bottom: var(--qk-s-5);
+}
+
+/* the reply's buttons hang in the gap under it, so showing them moves nothing */
+.q-root .qk-reply-actions {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  display: flex;
+  gap: var(--qk-s-1);
+}
+
+/* the conversation is content: text in it selects (the app's shell turns selection off for its chrome); controls do not */
+.q-root :is(.qk-bubble, .qk-reply) {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.q-root :is(button, kbd, [role="button"], .qk-chip, .qk-message-actions) {
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 .q-root .qk-bubble-via {
@@ -514,4 +575,14 @@
   .q-root :is(.qk-collapse-trigger, .qk-collapse-chevron, .qk-progress-icon, .qk-chip) {
     transition: none;
   }
+}
+
+/* ---- the copy button of a message: the copy icon turns into a check (the kit's swap plays as it does) ---- */
+
+.q-root .qk-copy-icon {
+  display: inline-flex;
+}
+
+.q-root .qk-copy-icon[data-copied] {
+  color: var(--ok);
 }

@@ -6,6 +6,7 @@ import {
   buildTurnStatus,
   COUNTED_KEYS,
   permissionNote,
+  runningProgress,
   sessionNote,
   userText,
   type QuietTurnKey,
@@ -946,3 +947,33 @@ describe("a reply button of the next-step box", () => {
     expect(build([fromButton("d", { source: "molly.git.reply" })])[0]).toEqual({ type: "user", id: "d", text: "Skip it" })
   })
 })
+
+describe("runningProgress", () => {
+  const lines = ["bun test v1.4.4", ...Array.from({ length: 200 }, (_, index) => `(pass) tunnel > case ${String(index).padStart(3, "0")}`)]
+  const run = (count: number) => lines.slice(0, count).join("\n") + "\n"
+  /** The last `chars` characters of the output, as the follower keeps a long run's tail. */
+  const tail = (count: number, chars: number) => run(count).slice(-chars)
+
+  test("a window that slid while it came back a character shorter goes on counting, it is not a new run", () => {
+    const first = run(31)
+
+    expect(runningProgress("t-slide", "bun test", first)?.passed).toBe(30)
+    // Ten more passed, and the window lost its start while it kept one character less (a surrogate pair cut at its edge).
+    expect(runningProgress("t-slide", "bun test", tail(41, first.length - 1))?.passed).toBe(40)
+  })
+
+  test("output that begins again where the run began is a new run under the same call, also after the window was cut", () => {
+    const first = run(31)
+
+    runningProgress("t-again", "bun test", first)
+    expect(runningProgress("t-again", "bun test", tail(41, first.length))?.passed).toBe(40)
+    expect(runningProgress("t-again", "bun test", run(6))?.passed).toBe(5)
+  })
+
+  test("a new run that begins differently, read while the window still held the first run's start, starts over", () => {
+    runningProgress("t-other", "bun test", run(31))
+    expect(runningProgress("t-other", "bun test", "bun test v1.4.5\n\nother.test.ts:\n(fail) other > breaks\n")?.failed).toBe(1)
+    expect(runningProgress("t-other", "bun test", "bun test v1.4.5\n\nother.test.ts:\n(fail) other > breaks\n")?.passed).toBe(0)
+  })
+})
+

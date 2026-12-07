@@ -5,6 +5,7 @@ import { Dynamic, Portal } from "solid-js/web"
 import { Button } from "./controls"
 import { escapeOn, insideLayerAbove, pushLayer, type Layer } from "./layers"
 import { closeIfDismissable, computePosition, embeddedEscape, firstChoice, moveIndex, opensOnKey, startArm, type Placement, type Position } from "./overlay-logic"
+import { selectionAnchor, tabsIntoBar, visibleIn } from "./message-logic"
 import "./overlay.css"
 
 // Floating things. A popover and what is built on it (select, menu) closes on a press anywhere else and on Escape, and Escape
@@ -44,8 +45,11 @@ export type PopoverProps = {
    * the Quiet root as a fixed layer, clamped into the window, so a card that clips its overflow cannot cut it off.
    */
   anchor?: "trigger" | AnchorRect | (() => AnchorRect | undefined)
-  /** `menu` (default) is a small list; `panel` is the roomy surface of the place, pull request and repository popovers. */
-  surface?: "menu" | "panel"
+  /**
+   * `menu` (default) is a small list; `panel` is the roomy surface of the place, pull request and repository popovers; `bar` is a
+   * row of a button or two that is as wide as they are (the bar over a selection).
+   */
+  surface?: "menu" | "panel" | "bar"
   /** The width of a panel: 340, 380 or `"auto"`. */
   width?: 340 | 380 | "auto"
   role?: Role
@@ -205,6 +209,148 @@ export function Popover(props: PopoverProps) {
         </Show>
       </Show>
     </div>
+  )
+}
+
+/**
+ * A bar that floats over text the person selected inside `scope` (the conversation), for what can be done with it (quote it into
+ * the composer). It hangs above the selection's last line, shows once the drag ends (or as a keyboard selection changes), follows
+ * a scroll and leaves when the selection collapses, scrolls out of `scope`, or on Escape. `accept` narrows which selections count
+ * (the reply's text, not a button). A press on the bar keeps the selection. The bar is a popover anchored to the selection: it
+ * clamps into the window and flips under the line when there is no room above. Tab from the selection moves the focus into the
+ * bar; Escape or a press elsewhere closes it.
+ */
+export function SelectionToolbar(props: {
+  scope: () => HTMLElement | undefined
+  accept?: (range: Range) => boolean
+  label: string
+  quiet?: string
+  /** The bar's buttons; `text` is the selected text, `done` collapses the selection and hides the bar. */
+  children: (text: () => string, done: () => void) => JSX.Element
+}) {
+  const [range, setRange] = createSignal<Range>()
+  let dragging = false
+  let bar: HTMLDivElement | undefined
+  // Where the focus was before Tab took it into the bar: it goes back there when the bar closes without a quote.
+  let back: HTMLElement | undefined
+
+  const rects = () => Array.from(range()?.getClientRects() ?? [])
+  const anchor = () => selectionAnchor(rects())
+
+  const read = () => {
+    const root = props.scope()
+    const selection = document.getSelection()
+
+    if (!root || !selection || selection.isCollapsed || selection.rangeCount === 0) return setRange(undefined)
+
+    const next = selection.getRangeAt(0)
+    const inside = root.contains(next.commonAncestorContainer)
+
+    if (!inside || !next.toString().trim() || (props.accept && !props.accept(next))) return setRange(undefined)
+
+    setRange(next.cloneRange())
+  }
+
+  // The text as the browser copies it: line breaks between blocks, and nothing that does not select (a step's button). The
+  // bar keeps the selection alive, so it is still there when a button reads it.
+  const selectedText = () => {
+    const selection = document.getSelection()
+
+    return selection && !selection.isCollapsed ? selection.toString() : ""
+  }
+
+  const done = () => {
+    document.getSelection()?.removeAllRanges()
+    setRange(undefined)
+  }
+
+  onMount(() => {
+    const down = (event: PointerEvent) => {
+      if (event.button !== 0) return
+      dragging = true
+      setRange(undefined)
+    }
+
+    // A cancelled pointer (the system took the gesture, a touch turned into a scroll) ends the drag like a release, so the bar
+    // does not wait for a pointerup that never comes.
+    const up = () => {
+      if (!dragging) return
+      dragging = false
+      // The selection a click makes or clears settles after the pointer is up.
+      requestAnimationFrame(read)
+    }
+
+    // Tab from a selection goes to the bar, the way the keyboard reaches what the bar offers. Tab inside the bar, or with the
+    // focus in a field, is the browser's own.
+    const tab = (event: KeyboardEvent) => {
+      const active = document.activeElement
+      const root = props.scope()
+      const page = !active || active === document.body
+      const state = { open: !!range() && !!bar, inBar: !!bar?.contains(active), elsewhere: !page && !root?.contains(active) }
+
+      if (!bar || !tabsIntoBar(event, state)) return
+      const first = bar.querySelector<HTMLElement>("button:not(:disabled), [tabindex]:not([tabindex='-1'])")
+
+      if (!first) return
+      // From the page itself the focus comes back to the focusable block that holds the selection (a message).
+      const start = range()?.startContainer
+      const holder = (start instanceof Element ? start : start?.parentElement)?.closest<HTMLElement>("[tabindex]")
+      back = active instanceof HTMLElement && !page ? active : (holder ?? undefined)
+      event.preventDefault()
+      first.focus()
+    }
+
+    const change = () => !dragging && read()
+
+    const scroll = () => {
+      const root = props.scope()
+      const line = anchor()
+
+      if (root && line && !visibleIn(line, root.getBoundingClientRect())) setRange(undefined)
+    }
+
+    const root = props.scope()
+
+    root?.addEventListener("pointerdown", down)
+    root?.addEventListener("scroll", scroll, { passive: true })
+    document.addEventListener("pointerup", up)
+    document.addEventListener("pointercancel", up)
+    document.addEventListener("selectionchange", change)
+    document.addEventListener("keydown", tab, true)
+    onCleanup(() => {
+      root?.removeEventListener("pointerdown", down)
+      root?.removeEventListener("scroll", scroll)
+      document.removeEventListener("pointerup", up)
+      document.removeEventListener("pointercancel", up)
+      document.removeEventListener("selectionchange", change)
+      document.removeEventListener("keydown", tab, true)
+    })
+  })
+
+  return (
+    <Popover
+      open={range() !== undefined}
+      onClose={() => {
+        const restore = bar?.contains(document.activeElement) ? back : undefined
+
+        setRange(undefined)
+        restore?.focus({ preventScroll: true })
+      }}
+      trigger={null}
+      anchor={anchor}
+      placement="top"
+      align="end"
+      focus={false}
+      role="toolbar"
+      surface="bar"
+      label={props.label}
+      quiet={props.quiet}
+    >
+      {/* A press here must not move the selection the bar works on. */}
+      <div ref={bar} class="qk-selection-bar" onMouseDown={(event) => event.preventDefault()}>
+        {props.children(selectedText, done)}
+      </div>
+    </Popover>
   )
 }
 

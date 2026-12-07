@@ -240,3 +240,14 @@
     animation: none;
   }
 }
+
+/* ---- the bar over a selection (`SelectionToolbar`): one row of compact buttons, as wide as they are ---- */
+
+.q-root .qk-pop[data-surface="bar"] {
+  min-width: 0;
+}
+
+.q-root .qk-selection-bar {
+  display: flex;
+  gap: var(--qk-s-1);
+}
