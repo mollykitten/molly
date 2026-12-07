@@ -98,15 +98,26 @@ export function failure(host: MollyGit.Host, result: Result, verb: "read" | "mer
   const name = terms.tool
   if (result.code === "missing") return { kind: "missing", message: `\`${name}\` is not installed or not on the PATH.` }
   if (result.code === "timeout") return verb === "merge" ? unsure(host) : { kind: "timeout", message: `\`${name}\` did not answer in time.` }
+  if (result.code === "too-big") return { kind: "too-big", message: `\`${name}\` gave more than one answer may hold.` }
   const text = `${result.stderr}\n${result.stdout}`.toLowerCase()
-  // `gh pr diff` on a pull request of more than 300 files: "HTTP 406: Sorry, the diff exceeded the maximum number of files (300)."
-  if (result.code === "too-big" || /http 406|diff exceeded the maximum|\btoo_large\b/.test(text))
-    return { kind: "too-big", message: `The ${terms.change} is too large for \`${name}\` to give its diff.` }
   if (/auth login|not logged in|not authenticated|authentication|bad credentials|http 401|401 unauthorized|gh_token|glab auth login|invalid token/.test(text))
     return { kind: "auth", message: `\`${name}\` is not signed in. Run \`${name} auth login\` in a terminal.` }
   if (/could not resolve to a (pull request|repository)|http 404|404 not found|no pull requests? found|not found/.test(text))
     return { kind: "notfound", message: `That ${terms.change} or repository was not found, or this account cannot see it.` }
   return { kind: "failed", message: `\`${name}\` could not ${verb === "comment" ? "post a comment on" : verb} the ${terms.change} (exit ${result.code}).` }
+}
+
+/**
+ * What a failed diff read means. Only a diff read knows a 406 as "too large": the same status on a merge is GitLab's "cannot
+ * be merged", so `failure` itself never reads it that way.
+ */
+export function diffFailure(host: MollyGit.Host, result: Result): Failure {
+  const terms = MollyGit.terms(host)
+  const text = `${result.stderr}\n${result.stdout}`.toLowerCase()
+  // `gh pr diff` on a pull request of more than 300 files: "HTTP 406: Sorry, the diff exceeded the maximum number of files (300)."
+  if (result.code === "too-big" || /http 406|diff exceeded the maximum|\btoo_large\b/.test(text))
+    return { kind: "too-big", message: `The ${terms.change} is too large for \`${terms.tool}\` to give its diff.` }
+  return failure(host, result)
 }
 
 export const json = (text: string): unknown => {

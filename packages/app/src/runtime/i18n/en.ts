@@ -1693,7 +1693,7 @@ export const dict = {
   "quiet.git.review.skipped.no-model": "The review is idle: the model picked in Settings is not available now. Connect its provider again, or pick another model in Settings, under Models.",
   "quiet.git.review.skipped.cap": "The review is waiting because a spend cap is reached. It tries again in a few minutes.",
   "quiet.git.review.skipped.limit.cost": "The review skipped this diff: reading it would cost more than the limit for one review. Raise the limit in Settings, under Models, and press Review again.",
-  "quiet.git.review.skipped.limit.daily": "The review skipped this commit: the session had its {{limit}} reviews for today. It goes on by itself tomorrow, and Review again reads it now.",
+  "quiet.git.review.skipped.limit.daily": "The review skipped this commit: the session had its {{limit}} reviews in the last 24 hours. It goes on by itself when the oldest of them is a day old, and Review again reads it now.",
   "quiet.git.review.skipped.limit.size": "The forge does not give the diff of a pull request this large, so there is nothing to review. The review reads smaller pull requests.",
   "quiet.git.review.skipped.no-diff": "The review could not read the diff. Check the network and that the forge's command is signed in. It tries again in a few minutes.",
   "quiet.git.review.skipped.unreadable": "The reviewing model answered in a form that cannot be read. Press Review again, or wait for the next push.",

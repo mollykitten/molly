@@ -184,7 +184,9 @@ export const make = (transportOf: (run: ForgeRunner.Runner) => Transport = glab)
       // No answer is not "not merged": the request may have got through, so it says to check and the caller looks again.
       if (!res.ok && res.failure.kind === "timeout") return ForgeRunner.unsure("gitlab")
       switch (res.status) {
+        // 406 is what GitLab answers for a branch that cannot be merged (a conflict); older versions send 405.
         case 405:
+        case 406:
           return bad("GitLab says this merge request cannot be merged right now.")
         case 409:
           return bad("The merge request has a new commit since you looked. Look again.")

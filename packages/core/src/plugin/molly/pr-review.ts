@@ -87,11 +87,12 @@ export function budget(input: { readonly price: Price; readonly limit: number; r
  * `chars`. `partial` says the review read only the start.
  *
  * The credentials are hidden before any cut that could split one: the text is first taken at a line boundary (a credential
- * never spans lines) within what `JudgeDigest.redact` reads whole, and only the redacted text is cut to `chars`.
+ * never spans lines) within what `JudgeDigest.redact` reads whole, and only the redacted text is cut to `chars`. A diff with
+ * no line end in that window is never cut mid-line: nothing of it is taken.
  */
 export function fit(diff: string, chars: number): { readonly text: string; readonly partial: boolean } {
   const window = Math.min(MAX_DIFF_CHARS, JudgeDigest.REDACT_LIMIT)
-  const taken = diff.length <= window ? diff : diff.slice(0, Math.max(diff.lastIndexOf("\n", window), 0) || window)
+  const taken = diff.length <= window ? diff : diff.slice(0, Math.max(diff.lastIndexOf("\n", window), 0))
   const safe = JudgeDigest.escape(JudgeDigest.redact(taken))
   if (taken.length === diff.length && safe.length <= chars) return { text: safe, partial: false }
   const head = safe.slice(0, chars)
@@ -169,6 +170,9 @@ export const read = Effect.fn("PrReview.read")(function* (
   if (diff.text.trim() === "") return { status: "done", findings: [] } satisfies Outcome
 
   const sent = fit(diff.text, chars)
+  // A line longer than the window (a minified bundle, a base64 snapshot) leaves little more than the header: a call would read
+  // almost nothing and still cost a run.
+  if (sent.partial && sent.text.length < Math.min(chars, diff.text.length) / 2) return skipped("limit", "size")
   const label = `${model.providerID}/${model.id}`
   // The diff leaves for this provider, so the log says which one got it.
   yield* Effect.logInfo("sending a pull request diff for review", { providerID: model.providerID, modelID: model.id, characters: sent.text.length })
@@ -192,7 +196,10 @@ export const exclusive = <A, E, R>(effect: Effect.Effect<A, E, R>) => effect.pip
 export interface Request {
   readonly url: string
   readonly headSha: string
-  /** The person asked for this review: a commit that was reviewed is reviewed again, at once, and the daily limit does not hold it back. */
+  /**
+   * The person asked for this review: a commit that was reviewed is reviewed again, at once. The daily limit does not hold it
+   * back, and it does not count toward the limit either: the limit is for the reviews nobody asked for.
+   */
   readonly force?: boolean
 }
 
@@ -220,6 +227,8 @@ export const make = Effect.fnUntraced(function* (host: Host) {
   const seen = new Map<string, { readonly url: string; readonly headSha: string }>()
   const queue = yield* Queue.unbounded<string>()
   const reviewing = new Set<string>()
+  /** Sessions with a timer set for a request that is not due yet. */
+  const timers = new Set<string>()
   const debounce = host.debounceMs ?? DEBOUNCE_MS
 
   const settingsOf = (directory: string | undefined) => Effect.promise(() => PrReviewSettings.effective(directory))
@@ -247,6 +256,11 @@ export const make = Effect.fnUntraced(function* (host: Host) {
       // A new commit of a pull request the reviewer already watched is a push, and a push often comes with more; the first look
       // at a session's pull request (it was just tied, or the server just started) needs no wait.
       const pushed = last !== undefined && last.url === request.url && last.headSha !== request.headSha
+      // A click that still waits (the worker was busy) carries over to the newer commit of the same pull request: it runs at once.
+      if (waiting?.force && waiting.url === request.url) {
+        pending.set(sessionID, { ...request, force: true, due: now })
+        return yield* Queue.offer(queue, sessionID)
+      }
       pending.set(sessionID, { ...request, due: pushed || (waiting && !waiting.force) ? now + debounce : now })
       yield* Queue.offer(queue, sessionID)
     })
@@ -295,7 +309,7 @@ export const make = Effect.fnUntraced(function* (host: Host) {
       }),
     )
 
-  const finish = (sessionID: string, claimed: MollyReview.Entry, outcome: Outcome, prior: MollyReview.Review | undefined) =>
+  const finish = (sessionID: string, claimed: MollyReview.Entry, outcome: Outcome, prior: MollyReview.Review | undefined, force: boolean) =>
     exclusive(
       Effect.gen(function* () {
         const state = yield* load()
@@ -303,9 +317,9 @@ export const make = Effect.fnUntraced(function* (host: Host) {
         // The review was replaced (a newer commit began, the session was untied or deleted) while this one read.
         if (!entry || entry.review.url !== claimed.review.url || entry.review.headSha !== claimed.review.headSha || entry.review.startedAt !== claimed.review.startedAt) return false
         const now = yield* host.now
-        // A call is a run for the daily limit, whatever it gave.
+        // A call nobody asked for is a run for the daily limit, whatever it gave.
         const recent = MollyReview.recentRuns(entry.runs, now)
-        const runs = outcome.called ? [...recent, now].slice(-MollyReview.DAILY_LIMIT * 2) : recent
+        const runs = outcome.called && !force ? [...recent, now].slice(-MollyReview.DAILY_LIMIT * 2) : recent
         const counted = runs.length > 0 ? { runs } : {}
         const { runs: _old, ...rest } = entry
         if (outcome.status === "skipped" && prior) {
@@ -346,7 +360,7 @@ export const make = Effect.fnUntraced(function* (host: Host) {
         if ("capped" in taken) return
         const { claimed, prior } = taken
         const outcome = yield* read(host, { sessionID, ref: tied.ref, directory, settings })
-        if (yield* finish(sessionID, claimed, outcome, prior)) yield* host.changed
+        if (yield* finish(sessionID, claimed, outcome, prior, request.force === true)) yield* host.changed
       }).pipe(
         Effect.catchCause((cause) => Effect.logWarning("a pull request review failed", { cause })),
         Effect.ensuring(
@@ -368,8 +382,15 @@ export const make = Effect.fnUntraced(function* (host: Host) {
       if (reviewing.has(sessionID)) return
       const now = yield* Clock.currentTimeMillis
       if (request.due > now) {
-        // A timer of the worker's own, so it ends with the worker. A newer commit sets its own and this one finds it not due.
-        yield* Effect.sleep(Duration.millis(request.due - now)).pipe(Effect.andThen(Queue.offer(queue, sessionID)), Effect.forkChild)
+        // One timer per session, of the worker's own so it ends with the worker. A newer commit only moves `due` later: the timer
+        // that is set wakes first, finds the request not due, and sets the next one.
+        if (timers.has(sessionID)) return
+        timers.add(sessionID)
+        yield* Effect.sleep(Duration.millis(request.due - now)).pipe(
+          Effect.andThen(Effect.sync(() => timers.delete(sessionID))),
+          Effect.andThen(Queue.offer(queue, sessionID)),
+          Effect.forkChild,
+        )
         return
       }
       yield* handle(sessionID, request)

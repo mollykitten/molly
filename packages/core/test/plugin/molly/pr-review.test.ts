@@ -52,6 +52,8 @@ interface Mock {
   diff?: { text: string } | { failed: string; tooBig?: true }
   replies?: Array<string | "refused" | "fail">
   debounceMs?: number
+  /** A model call waits for this before it answers. */
+  hold?: Promise<void>
 }
 
 /** A host whose model is a script: it counts what would have been paid for and keeps what was sent. */
@@ -67,7 +69,8 @@ const host = (mock: Mock = {}, tied: { url: string; ref: MollyGit.Ref } | undefi
       const next = replies.shift() ?? GOOD
       if (next === "refused") return Effect.fail({ _tag: "ModelGate.RefusedError", reason: "Spend cap reached" })
       if (next === "fail") return Effect.fail(new Error("provider down"))
-      return Effect.succeed(next)
+      const held = mock.hold
+      return held ? Effect.promise(() => held).pipe(Effect.as(next)) : Effect.succeed(next)
     },
     directory: () => Effect.succeed("/tmp/project"),
     tied: () => Effect.succeed(tied),
@@ -190,6 +193,16 @@ describe("one review", () => {
     expect(seen.generate).toHaveLength(0)
     const review: MollyReview.Review = { url: REF.url, headSha: SHA, status: "skipped", reason: "limit", limit: "size", startedAt: 1, finishedAt: 1, findings: [] }
     expect(PrReviewStore.wanted({ sessionID: "ses_1", review, dismissed: [], posted: [] }, REF.url, SHA, 10 * PrReviewStore.RETRY_MS)).toBe(false)
+  })
+
+  test("a first line longer than one review may read is too large: no call reads a diff that is all header", async () => {
+    const minified = `diff --git a/dist/app.js b/dist/app.js\n+${"x".repeat(PrReview.MAX_DIFF_CHARS + 10)}\n`
+    const { host: h, seen } = host({ diff: { text: minified } })
+    const outcome = await run(PrReview.read(h, { ...input, settings: settings() }))
+    expect(outcome).toMatchObject({ status: "skipped", reason: "limit", limit: "size" })
+    expect(seen.generate).toHaveLength(0)
+    // With no line end at all the diff is never cut mid-line.
+    expect(PrReview.fit("x".repeat(PrReview.MAX_DIFF_CHARS + 10), 5_000)).toEqual({ text: "", partial: true })
   })
 
   test("no network: the diff cannot be read, nothing is sent to a model", async () => {
@@ -391,7 +404,8 @@ describe("the reviewer: when a review runs", () => {
   })
 
   test("a run of pushes is read once, at its last commit, after the wait; the same commit asked again does not push the wait back", async () => {
-    const s = await session({ debounceMs: 150 })
+    // Long enough that a slow machine does not run the review between the two pushes.
+    const s = await session({ debounceMs: 600 })
     // The first look at the session's pull request needs no wait.
     await run(s.reviewer.schedule("ses_1", { url: REF.url, headSha: SHA }))
     expect((await s.settle())?.review.headSha).toBe(SHA)
@@ -410,6 +424,25 @@ describe("the reviewer: when a review runs", () => {
     await run(s.reviewer.schedule("ses_1", { url: REF.url, headSha: "c".repeat(40), force: true }))
     await until(() => s.seen.generate.length === 3)
     expect(s.seen.generate).toHaveLength(3)
+    s.stop()
+  })
+
+  test("a click that waits while a review runs carries over to a newer commit and runs at once, not after the wait", async () => {
+    let release = () => {}
+    const hold = new Promise<void>((resolve) => (release = resolve))
+    // A wait far longer than the test may take: only a carried click can run the newer commit in time.
+    const s = await session({ debounceMs: 60_000, hold })
+    await run(s.reviewer.schedule("ses_1", { url: REF.url, headSha: SHA }))
+    await until(() => s.seen.generate.length === 1)
+    // While the first review reads: the person clicks, then a push comes before the click had its turn.
+    await run(s.reviewer.schedule("ses_1", { url: REF.url, headSha: SHA, force: true }))
+    await run(s.reviewer.schedule("ses_1", { url: REF.url, headSha: "e".repeat(40) }))
+    release()
+    await until(() => s.seen.generate.length === 2 && s.entry()?.review.status === "done" && s.entry()?.review.headSha === "e".repeat(40))
+    expect(s.seen.generate).toHaveLength(2)
+    expect(s.entry()?.review).toMatchObject({ status: "done", headSha: "e".repeat(40) })
+    // The first review was nobody's click and counts; the carried click does not.
+    expect(s.entry()?.runs).toHaveLength(1)
     s.stop()
   })
 
@@ -433,6 +466,8 @@ describe("the reviewer: when a review runs", () => {
     await until(() => s.seen.generate.length === 2 && s.entry()?.review.status === "done")
     expect(s.seen.generate).toHaveLength(2)
     expect(s.entry()?.review).toMatchObject({ status: "done", headSha: "d".repeat(40) })
+    // A review by hand does not use up the limit.
+    expect(s.entry()?.runs).toHaveLength(MollyReview.DAILY_LIMIT)
     // A daily skip is looked at again after a while: the day rolls over.
     const day: MollyReview.Review = { url: REF.url, headSha: SHA, status: "skipped", reason: "limit", limit: "daily", startedAt: 1, finishedAt: 1, findings: [] }
     expect(PrReviewStore.wanted({ sessionID: "ses_1", review: day, dismissed: [], posted: [] }, REF.url, SHA, 2 * PrReviewStore.RETRY_MS)).toBe(true)

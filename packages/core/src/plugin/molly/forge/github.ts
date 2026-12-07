@@ -48,7 +48,7 @@ const merge: ForgeProvider.Provider["merge"] = async (ref, method, sha, run, cwd
 
 const diff: ForgeProvider.Provider["diff"] = async (ref, run, cwd) => {
   const result = await run({ bin: "gh", args: ["pr", "diff", String(ref.number), "--repo", MollyGit.repoArg(ref), "--color", "never"], cwd })
-  return result.code === 0 ? { text: result.stdout } : ForgeRunner.failure("github", result)
+  return result.code === 0 ? { text: result.stdout } : ForgeRunner.diffFailure("github", result)
 }
 
 // The body goes in through standard input (`--body-file -`), so no length or character of it can pass for a flag.

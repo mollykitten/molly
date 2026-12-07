@@ -175,15 +175,25 @@ const clean = (value: unknown, limit: number): string => (typeof value === "stri
  * would break the comment's own (a code fence, bold) is dropped, and an HTML tag or entity stays text. Applied to every
  * finding before it is stored, whatever the forge is: the same finding may be posted to GitHub or to GitLab.
  */
+/**
+ * Drops code fences and bold. A fence opens a block that swallows the rest of the comment; bold is the comment's own mark for
+ * a title. A fence may be backticks and tildes mixed, and dropping one mark can join two others into a new one, so it repeats
+ * until nothing is left to drop.
+ */
+const dropMarks = (value: string): string => {
+  const next = value.replace(/[`~]{3,}|\*\*/g, "")
+
+  return next === value ? value : dropMarks(next)
+}
+
 export function plain(value: string): string {
   return (
-    value
-      .replace(/!?\[([^\]\n]{0,200})\]\([^)\n]{0,500}\)/g, "$1")
-      .replace(/\b(?:https?|ftp|ftps|mailto|file|data|javascript):\S+/gi, "(link removed)")
-      .replace(/\bwww\.\S+/gi, "(link removed)")
-      // A fence opens a block that swallows the rest of the comment; bold is the comment's own mark for a title.
-      .replace(/`{3,}|~{3,}/g, "")
-      .replace(/\*\*/g, "")
+    dropMarks(
+      value
+        .replace(/!?\[([^\]\n]{0,200})\]\([^)\n]{0,500}\)/g, "$1")
+        .replace(/\b(?:https?|ftp|ftps|mailto|file|data|javascript):\S+/gi, "(link removed)")
+        .replace(/\bwww\.\S+/gi, "(link removed)"),
+    )
       .replace(/@(?=[A-Za-z0-9_-])/g, "@\u200b")
       // `#12` and `owner/repo#12` make a cross-reference (a backlink in another repository); on GitLab `!12` is a merge
       // request, `~label` and `~"two words"` a label and `%milestone` a milestone.

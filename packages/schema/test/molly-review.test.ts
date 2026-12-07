@@ -75,6 +75,8 @@ describe("a hostile reply", () => {
     expect(found!.body).not.toMatch(/\*\*|```|~~~/)
     // Ordinary text keeps its meaning.
     expect(MollyReview.plain("50% of the time, ~/path and a!b")).toBe("50% of the time, ~/path and a!b")
+    // A fence of mixed marks, or one that dropping another mark would join, does not survive.
+    for (const tricky of ["`~~~` x", "~~*~~~*~ x", "``**` x", "*```* x"]) expect(MollyReview.plain(tricky)).not.toMatch(/[`~]{3}|\*\*/)
   })
 
   test("no line of the comment or of the Fix notes starts with a slash or an at sign", () => {
