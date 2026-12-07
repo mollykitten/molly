@@ -123,6 +123,9 @@ describe("design agent permissions", () => {
       expect(effectOf("skill", "molly-design")).toBe("allow")
       expect(effectOf("design_init", "*")).toBe("allow")
       expect(effectOf("edit", ".molly/design/canvas.json")).toBe("allow")
+      // design_export's default file, so a design agent can look at its own work without a prompt.
+      expect(effectOf("design_export", "*")).toBe("allow")
+      expect(effectOf("edit", ".molly/design/.state/exports/Main.png")).toBe("allow")
       expect(effectOf("edit", "src/design/x.ts")).toBe("deny")
     }),
   )

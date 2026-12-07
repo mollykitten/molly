@@ -16,7 +16,7 @@ export type Handler = "init" | "check" | "comments" | "resolve" | "view"
 
 export interface Definition {
   readonly name: string
-  readonly handler: Handler | "reference"
+  readonly handler: Handler | "reference" | "export"
   readonly description: string
   readonly input: JsonSchema.JsonSchema
 }
@@ -82,6 +82,35 @@ export const list: readonly Definition[] = [
     description:
       'What the user is looking at in the live viewer right now: visible and selected artboards and elements, render errors. Use it when they say "this one" or "the selected button". Returns "viewer not open" when nothing was reported. Example: design_view({})',
     input: schema({ root: ROOT }),
+  },
+  {
+    name: "design_export",
+    handler: "export",
+    description:
+      'Render one artboard to a PNG or PDF file through the Molly desktop app. A PNG comes back as a picture: use it to look at your work after design_check passes. Saves to path (relative to the project; default .molly/design/.state/exports/<artboard>.png). Needs the desktop app open on this computer. Example: design_export({"board": "Main.dc.html"}) or design_export({"board": "Poster", "format": "pdf", "path": "exports/poster.pdf"})',
+    input: schema({
+      root: ROOT,
+      board: {
+        type: "string",
+        description:
+          'The artboard: its file ("Main.dc.html") or its title. Default: the first artboard in canvas order.',
+      },
+      format: { type: "string", enum: ["png", "pdf"], description: '"png" (default) or "pdf".' },
+      scale: {
+        type: "number",
+        minimum: 0.25,
+        maximum: 4,
+        description: "PNG only: device pixels per CSS pixel, 1 (default) or 2 for a sharp picture.",
+      },
+      transparent: {
+        type: "boolean",
+        description: "PNG only: no white backdrop where the artboard paints nothing. Default false.",
+      },
+      path: {
+        type: "string",
+        description: "Where to save the file, relative to the project directory. The extension follows the format.",
+      },
+    }),
   },
   {
     name: "design_reference",
