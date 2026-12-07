@@ -12,30 +12,6 @@
       "w": 1440,
       "h": 40
     },
-    "sidebar": {
-      "x": 0,
-      "y": 40,
-      "w": 263.71875,
-      "h": 860
-    },
-    "newSession": {
-      "x": 14,
-      "y": 52,
-      "w": 235.71875,
-      "h": 44
-    },
-    "projects": {
-      "x": 14,
-      "y": 118,
-      "w": 235.71875,
-      "h": 176.59375
-    },
-    "recent": {
-      "x": 14,
-      "y": 316.59375,
-      "w": 235.71875,
-      "h": 214.59375
-    },
     "main": {
       "x": 263.71875,
       "y": 40,
@@ -83,6 +59,30 @@
       "y": 789.09375,
       "w": 565.796875,
       "h": 17.8125
+    }
+  },
+  "structure": {
+    "main": {
+      "headings": [
+        "What are we doing today?"
+      ],
+      "tables": [],
+      "groups": [],
+      "actions": [
+        "Attach a file",
+        "sota-client ▾",
+        "build ▾",
+        "opus 5.5 ▾",
+        "Send",
+        "↻ Continue: Android tunnel",
+        "Review MR !212",
+        "Triage Lumea tickets"
+      ],
+      "switches": 0,
+      "fields": [
+        "textbox"
+      ],
+      "text": "What are we doing today? Describe a task, or drop a file or screenshot… sota-client ▾ build ▾ opus 5.5 ▾ ↻ Continue: Android tunnel Review MR !212 Triage Lumea tickets opencode 1.19 · 5 models ready · local kimi-k3.1-abliterated · 23 skills in memory"
     }
   }
 }

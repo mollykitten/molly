@@ -70,6 +70,18 @@ export function TimelineRow(props: { time?: string; dim?: boolean; action?: JSX.
   )
 }
 
+/**
+ * The quiet line that closes a block: a summary in small muted text and its link, set a little apart from what it closes
+ * (Memory's review settings under the page, the snapshots under its history). `between` puts the link at the far end.
+ */
+export function FootLine(props: { justify?: "between"; quiet?: string; children?: JSX.Element }) {
+  return (
+    <div class="qk-footline" data-justify={props.justify} data-quiet={props.quiet}>
+      {props.children}
+    </div>
+  )
+}
+
 /** Cards that sit side by side while each keeps a readable width, and stack when the column is narrow. */
 export function CardGrid(props: { quiet?: string; children?: JSX.Element }) {
   return (

@@ -114,18 +114,18 @@ export function NavSection(
   const [open, setOpen] = createSignal(false)
 
   return (
-    <section class="qk-section" data-expanded={props.expanded ? "" : undefined} data-open={open() ? "" : undefined} data-quiet={props.quiet}>
-      <div class="qk-section-head">
+    <section class="qk-nav-section" data-expanded={props.expanded ? "" : undefined} data-open={open() ? "" : undefined} data-quiet={props.quiet}>
+      <div class="qk-nav-section-head">
         <Show
           when={props.edit}
           fallback={
-            <button type="button" class="qk-section-toggle" aria-expanded={props.expanded} onClick={() => props.onToggle()}>
-              <span class="qk-section-chevron" aria-hidden="true">
+            <button type="button" class="qk-nav-section-toggle" aria-expanded={props.expanded} onClick={() => props.onToggle()}>
+              <span class="qk-nav-section-chevron" aria-hidden="true">
                 <ChevronRightIcon size={12} />
               </span>
-              <span class="qk-section-label">{props.title}</span>
+              <span class="qk-nav-section-label">{props.title}</span>
               <Show when={props.count !== undefined && !props.expanded}>
-                <span class="qk-section-count">{props.count}</span>
+                <span class="qk-nav-section-count">{props.count}</span>
               </Show>
             </button>
           }
@@ -134,7 +134,7 @@ export function NavSection(
         </Show>
         <Show when={props.edit ? undefined : props.menu}>
           {(menu) => (
-            <div class="qk-section-actions">
+            <div class="qk-nav-section-actions">
               <Menu
                 label={menu().label}
                 anchor="trigger"
@@ -152,7 +152,7 @@ export function NavSection(
         </Show>
       </div>
       <Show when={props.expanded}>
-        <div class="qk-section-body" role="group" aria-label={props.listLabel ?? props.title}>
+        <div class="qk-nav-section-body" role="group" aria-label={props.listLabel ?? props.title}>
           {props.children}
         </div>
       </Show>

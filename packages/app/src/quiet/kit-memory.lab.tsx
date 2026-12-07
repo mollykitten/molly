@@ -1,4 +1,4 @@
-import { AsidePanel, Badge, Button, Card, CardGrid, Inline, LinkButton, RecordRow, Section, SettingsPage, Stack, Text, TextArea, TimelineRow } from "@molly/quiet-kit"
+import { AsidePanel, Badge, Button, Card, CardGrid, FootLine, Inline, LinkButton, RecordRow, Section, SettingsPage, Stack, Text, TextArea, TimelineRow } from "@molly/quiet-kit"
 import { Frame } from "./fixture/frame"
 import { safetyNav } from "./fixture/settings"
 
@@ -61,6 +61,23 @@ function Everything() {
             </Inline>
           </Stack>
         </RecordRow>
+      </Section>
+
+      <Section title="Rows with their own padding" description="Section gap 1: a list of records sits 4 apart, each row carrying its own 12 above and below." gap={1}>
+        <RecordRow title={<Text mono tone="strong">read-tests-before-edit</Text>} description="Read the tests of a file before editing it." meta="sota-client · used 6 times" />
+        <RecordRow title={<Text mono tone="strong">dart-format-on-save</Text>} description="Format only the files the change touches." meta="sota-client · used 2 times" />
+      </Section>
+
+      <Section title="Foot line" description="The quiet line that closes a block: a summary and its link, a little apart from what it closes.">
+        <FootLine>
+          <Text size="small">Review model</Text>
+          <Text size="small" tone="muted">Haiku 5.5</Text>
+          <LinkButton>Change</LinkButton>
+        </FootLine>
+        <FootLine justify="between">
+          <Text size="small" tone="muted">3 snapshots kept, newest before the last bulk approve</Text>
+          <LinkButton>Restore a snapshot</LinkButton>
+        </FootLine>
       </Section>
 
       <Section title="Timeline row" description="The time in its own column; a muted line is a reaction; an action sits at the end.">

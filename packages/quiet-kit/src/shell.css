@@ -675,7 +675,7 @@
 
 /* ---- one focus ring for the shell's controls ---- */
 
-.q-root :is(.qk-nav-item, .qk-nav-action, .qk-tree-more, .qk-icon-button, .qk-sheet-scrim, .qk-kcard-link, .qk-linktabs a):focus-visible {
+.q-root :is(.qk-nav-item, .qk-nav-action, .qk-tree-more, .qk-icon-button, .qk-sheet-scrim, .qk-kcard-link, .qk-linktabs :is(a, button)):focus-visible {
   outline: 2px solid var(--qk-focus);
   outline-offset: -2px;
 }
@@ -882,7 +882,7 @@
   gap: var(--qk-s-1) var(--qk-s-4);
 }
 
-.q-root nav.qk-linktabs a {
+.q-root nav.qk-linktabs :is(a, button) {
   display: inline-flex;
   align-items: baseline;
   gap: var(--qk-s-1);
@@ -893,13 +893,35 @@
   text-decoration: none;
 }
 
-.q-root nav.qk-linktabs a:hover {
+.q-root nav.qk-linktabs :is(a, button):hover {
   color: var(--text);
 }
 
 .q-root nav.qk-linktabs a[aria-current="page"] {
   border-bottom-color: var(--text);
   color: var(--text);
+}
+
+/* the filters beside a section's title: plain words 16 apart; the current one takes the text color and an underline that sits
+   below the line without moving it, so it is never told apart by color alone (WCAG 1.4.1) */
+.q-root nav.qk-linktabs[data-variant="filters"] {
+  gap: var(--qk-s-1) var(--qk-s-4);
+}
+
+.q-root nav.qk-linktabs[data-variant="filters"] button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  line-height: inherit;
+  cursor: pointer;
+}
+
+.q-root nav.qk-linktabs[data-variant="filters"] button[aria-pressed="true"] {
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: var(--qk-underline-offset);
 }
 
 .q-root nav.qk-linktabs .qk-linktab-count {

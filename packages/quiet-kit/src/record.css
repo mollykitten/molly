@@ -6,8 +6,9 @@
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--qk-s-1) var(--qk-s-5);
-  padding: var(--qk-row-pad) 0;
+  line-height: var(--qk-leading-relaxed);
+  gap: var(--qk-s-1) var(--qk-record-gap-x);
+  padding: var(--qk-record-pad-y) 0;
 }
 
 .q-root .qk-record-text {
@@ -15,7 +16,7 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--qk-s-1);
+  gap: var(--qk-record-text-gap);
 }
 
 .q-root .qk-record-title {
@@ -27,7 +28,6 @@
 
 .q-root .qk-record-description {
   font-size: var(--qk-text-body);
-  line-height: var(--qk-leading-snug);
   color: var(--text-3);
 }
 
@@ -89,9 +89,27 @@
   color: var(--muted);
 }
 
+/* ---- foot line ---- */
+
+.q-root .qk-footline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--qk-foot-gap) var(--qk-s-5);
+  padding-top: var(--qk-foot-pad);
+  font-size: var(--qk-text-small);
+  color: var(--muted);
+}
+
+.q-root .qk-footline[data-justify="between"] {
+  justify-content: space-between;
+  column-gap: var(--qk-foot-gap);
+}
+
 /* ---- card grid ---- */
 
 .q-root .qk-cardgrid {
+  line-height: var(--qk-leading-relaxed);
   --qk-card-min: 320px;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(var(--qk-card-min), 1fr));
@@ -118,7 +136,14 @@
 }
 
 .q-root .qk-aside > .qk-panel {
+  line-height: var(--qk-leading-relaxed);
   flex: 1 1 0;
+  padding: var(--qk-aside-pad-y) var(--qk-aside-pad-x);
   min-height: 0;
   overflow-y: auto;
+}
+
+/* a heading in a side panel sits right on its rows, as the inspector's, Memory's and the inbox's artboards draw it */
+.q-root .qk-aside > .qk-panel .qk-section-head {
+  padding-bottom: 0;
 }

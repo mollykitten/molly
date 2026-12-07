@@ -12,18 +12,6 @@
       "w": 1440,
       "h": 48
     },
-    "settingsNav": {
-      "x": 0,
-      "y": 48,
-      "w": 220.453125,
-      "h": 949.46875
-    },
-    "navActive": {
-      "x": 14,
-      "y": 96,
-      "w": 192.453125,
-      "h": 38
-    },
     "main": {
       "x": 220.453125,
       "y": 48,
@@ -89,6 +77,66 @@
       "y": 295.875,
       "w": 460,
       "h": 103.25
+    }
+  },
+  "above": {
+    "themeSection": 30,
+    "themeSegment": 10,
+    "backgroundSection": 30,
+    "accentSection": 30,
+    "levelsSection": 30,
+    "resetRow": 30,
+    "previewBox": 0,
+    "previewCard": 22
+  },
+  "structure": {
+    "main": {
+      "headings": [
+        "Appearance",
+        "Theme",
+        "Background",
+        "Accent color",
+        "Brightness and density"
+      ],
+      "tables": [],
+      "groups": [
+        {
+          "name": "Theme",
+          "options": [
+            "Dark",
+            "Light",
+            "Match system"
+          ]
+        },
+        {
+          "name": "Background",
+          "options": [
+            "Cats",
+            "Whales",
+            "No creatures"
+          ]
+        },
+        {
+          "name": "Accent color",
+          "options": [
+            "Mint",
+            "Peach",
+            "Lavender",
+            "Lemon"
+          ]
+        }
+      ],
+      "actions": [
+        "Reset to defaults"
+      ],
+      "switches": 0,
+      "fields": [
+        "input:color",
+        "input:range",
+        "input:range",
+        "input:range"
+      ],
+      "text": "Appearance Theme, live background and accent for all Molly windows. Changes apply immediately. Theme Dark Light Match system The background is more visible on dark, quieter on light. Background Cats Whales No creatures A cat and a kitten live at the bottom of the window: they play with yarn, sleep and stretch. Accent color Custom #9FE3C1 Color of the send button, links and the first tints of the creatures. Brightness and density Field brightness 18% Character density 45% Creature brightness 42% Reset to defaults Dark theme, cats, mint What are we doing today? Describe a task, or drop a file or screenshot… sota-client ▾ build ▾ This is how the background looks behind the start screen. Move the cursor over the preview and nearby characters light up; you can nudge the yarn."
     }
   }
 }

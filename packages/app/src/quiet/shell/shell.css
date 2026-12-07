@@ -125,7 +125,8 @@
   /* The artboard's 28 between the cat, the heading, the composer and the lines under it: neither 24 nor 32 keeps the
    * boxes of `compare.mjs` in its 4px, so it is the two steps it lies between. */
   gap: calc(var(--qk-s-5) + var(--qk-s-1));
-  padding: var(--qk-s-6);
+  /* The artboard's 40 above and 32 around: the top was lost to a single 32 when the screen moved to the kit (#53). */
+  padding: calc(var(--qk-s-6) + var(--qk-s-2)) var(--qk-s-6) var(--qk-s-6);
   overflow-y: auto;
 }
 

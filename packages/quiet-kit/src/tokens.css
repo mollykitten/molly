@@ -32,6 +32,10 @@
   --qk-leading-tight: 1.15;
   --qk-leading-snug: 1.5;
   --qk-leading-body: 1.55;
+  /* the lines of the artboards drawn on a 15px root (the inspector, the side panels, a record row, the design workbench) */
+  --qk-leading-relaxed: 1.6;
+  /* how far an underline that marks the current item sits below the text (a filter, a link in prose) */
+  --qk-underline-offset: 3px;
   --qk-font-ui: "Inter", system-ui, sans-serif;
   --qk-font-mono: "JetBrains Mono", ui-monospace, monospace;
 
@@ -161,6 +165,28 @@
   --qk-prose: 640px;
   --qk-form: 460px;
   --qk-panel-sm: 340px; /* a card in the corner of the window (the setup's hint) */
+  /* a side panel beside a page (the inspector, Memory's history, the inbox): the artboards' own 22 x 20 inset, off the 4 scale,
+     and in the inspector 20 between its sections and 10 between the rows of one */
+  --qk-aside-pad-y: 22px;
+  --qk-aside-pad-x: 20px;
+  --qk-aside-gap: 20px;
+  --qk-aside-row-gap: 10px;
+  /* a record row (Memory's skills, Automations' runs), as both artboards draw it: 12 above and below, 20 between its text and its
+     meta, 2 between its title and description, lines of 1.6 */
+  --qk-record-pad-y: 12px;
+  /* the design workbench, as its artboard and its own CSS before the kit drew it (#53): the column 18 above and below, 14 inside a
+     section */
+  --qk-workbench-pad-y: 18px;
+  --qk-workbench-section-gap: 14px;
+  --qk-workbench-head-gap-y: 6px; /* its header: 6 between wrapped lines, 14 between the title, the pickers and the actions */
+  --qk-workbench-head-gap-x: 14px;
+  --qk-comment-gap: 6px; /* a comment: 6 between its head, its text and its actions */
+  --qk-record-gap-x: 20px;
+  --qk-record-text-gap: 2px;
+  /* the line that closes a block (FootLine): 8 above it, 6 between its lines, as the history's foot in artboard 10 (its page
+     settings line draws 6 above) */
+  --qk-foot-pad: 8px;
+  --qk-foot-gap: 6px;
   --qk-stage: 380px; /* the live preview of Appearance */
   /* the rhythm between the blocks of a page and inside a row (the artboards' 36 and 11) */
   --qk-section-gap: 36px;

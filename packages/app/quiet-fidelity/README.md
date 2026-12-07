@@ -1,6 +1,7 @@
 # Quiet fidelity
 
-Measures the app against the Quiet mockups ("Molly: UI directions" canvas, screens 03, 06, 07, 09, 10, 11, 15, 16) instead of by eye.
+Measures the app against the Quiet mockups ("Molly: UI directions" canvas, screens 03, 06 to 11 and 14 to 16, numbered as in `docs/molly/ux-map.md`: 11 is Design mode, 14 Automations and inbox) instead
+of by eye.
 
 ## What is here
 
@@ -11,16 +12,27 @@ Measures the app against the Quiet mockups ("Molly: UI directions" canvas, scree
   `data-quiet="<key>"`.
 - `capture-mockups.mjs`: renders every artboard in Chrome (reduced motion, seeded `Math.random`, both themes) and writes
   `reference/<screen>.<theme>.json`. The window is 1440 wide; 06, 07, 09, 10 and 16 are taller than 900 and scroll as
-  documents, so their window is as tall as the document (1080, 1105, 997, 1040; 2093 for 16, whose content outgrows its
-  `min-height`; 15 is 960). The app is measured in the same window.
+  documents, so their window is as tall as the document (1083, 1105, 997, 1040; 2093 for 16, whose content outgrows its
+  `min-height`; 15 and 14 are 960). The app is measured in the same window.
 - `compare.mjs`: the app side. Opens the Lab states of `src/quiet/shell.lab.tsx` and
   `src/quiet/memory.lab.tsx` and `gui-plugins/src/ambient/appearance.lab.tsx` (the real components on the mockups' sample content), measures every
   key box and fails when one is more than 4px off the artboard in x, y, width or height. Writes the delta table
   (`out/deltas.md`), side-by-side images and diff overlays (`out/compare/`).
+  Settings 09, 15 and 16 are drawn before the kit's grid (#51), so they are measured by their column and blocks (`grid` in
+  `boxes.mjs`): a box from its block's edge, its y as the gap to the thing above it. On these and on 03, 06, 07, 08, 10 and
+  11, whose artboards are not edited either, what the kit or a later PR changed is listed per key in `kit` (reason and the value
+  the kit's tokens give, a `{ min, max }` range or a `{ like }` probe of the kit; nothing is left uncompared) and `kitText`; a
+  listed key that matches its artboard fails, and what the page is made of (`structure.mjs`:
+  headings, tables cell by cell, groups, actions, switches, fields, the text word by word, per root named in `structure`) must
+  equal the artboard's after the `kitText` changes. Both lists go when the artboards are redrawn.
+  Cleanup after that redraw: the kit took some of the artboards' own measures as tokens off its spacing scale, so that 07, 10 and
+  11 hold without editing them. They live in `quiet-kit/src/tokens.css` (and `design.css` for the workbench's widths) and are
+  candidates to fold back into the scale (`--qk-s-*`) once the redrawn artboards use it: `--qk-aside-*`, `--qk-workbench-*`,
+  `--qk-comment-gap`, `--qk-record-*` and `--qk-foot-*`.
 - `overlay-keys.mjs`, `select-keys.mjs`: the keyboard of Select, Menu, popovers, Confirm and the BasePicker, driven in the Lab.
 - `behavior.mjs`: behavior of the components in a real browser (summaries toggle, approval answers, inspector, the
   Safety page's controls on a stateful fake, the Memory screen on a learner that lives in the page:
-  `quiet-memory--live`).
+  `quiet-memory--live`; the kit's filters, `FootLine`, and the sidebar's sections kept apart from the page's `Section`).
 - `layout-grid.mjs`: the grid of the transcript, the sidebar and the popovers on the Lab stories, both themes (one left edge, one
   flow gap between a reply's blocks, one row height, one inner edge in a popover). Settings has its own, `real-settings-grid.mjs`.
 - `real.mjs`: the real route tree in the running desktop app (Electron over CDP): the Quiet shell replaces upstream's

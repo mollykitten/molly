@@ -36,12 +36,6 @@
       "w": 36,
       "h": 36
     },
-    "rail": {
-      "x": 0,
-      "y": 48,
-      "w": 60,
-      "h": 852
-    },
     "main": {
       "x": 60,
       "y": 48,
@@ -147,7 +141,7 @@
     "designCommentsTitle": {
       "x": 1193.71875,
       "y": 324.390625,
-      "w": 77.46875,
+      "w": 217.28125,
       "h": 24
     },
     "designComment1": {
@@ -161,6 +155,43 @@
       "y": 434.1875,
       "w": 110.28125,
       "h": 34
+    }
+  },
+  "structure": {
+    "main": {
+      "headings": [],
+      "tables": [],
+      "groups": [],
+      "actions": [
+        "×",
+        "build ▾",
+        "opus 5.5 ▾",
+        "Send"
+      ],
+      "switches": 0,
+      "fields": [
+        "textbox"
+      ],
+      "text": "Calm the hero down. One accent, a softer second button, and the headline smaller on phones. I cut the hero to one accent and softened the second button. The headline now drops one size below 600 px. Two boards changed, Pricing is untouched. design write Hero.dc.html +14 −9 design check Hero.dc.html · 0 issues design resolve comment 2 · button contrast 4.6:1 Comment 1 is still open. Select it in the canvas and send it when you are ready. Board: Hero, h1 × Reply or ask for a change… build ▾ opus 5.5 ▾ 64k of 200k · $0.41"
+    },
+    "panel": {
+      "headings": [
+        "Tweaks",
+        "Comments"
+      ],
+      "tables": [],
+      "groups": [],
+      "actions": [
+        "Hero ▾",
+        "Version 6 ▾",
+        "Play",
+        "Share",
+        "Send to agent",
+        "Delete"
+      ],
+      "switches": 0,
+      "fields": [],
+      "text": "Design Hero ▾ Version 6 ▾ Play Share Hero 1440 × 900 1 2 Pricing 1440 × 900 Footer 1440 × 240 Tweaks Accent Corner radius 14 px Density 0.35 Comments 1 open 1 You, 12:04 Not sent Make the headline smaller on mobile. Send to agent Delete 2 You, 11:52 Resolved Second button is too faint. Agent: raised the contrast to 4.6:1."
     }
   }
 }

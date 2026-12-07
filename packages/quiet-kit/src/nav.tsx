@@ -8,7 +8,10 @@ import "./shell.css"
 /**
  * Tabs. The default is a `tablist` of buttons that switch a panel in place. `variant="links"` is a `nav` of links, the current one
  * marked `aria-current="page"` and underlined: the tabs of a page that is somewhere else for each one (the board's projects). A
- * link goes to its `href`; without one it is a `#` anchor whose click only calls `onChange`.
+ * link goes to its `href`; without one it is a `#` anchor whose click only calls `onChange`. `variant="filters"` is the same `nav`
+ * set as plain words with no padding: the filters beside a section's title (Memory's skills). They narrow a list in place and never
+ * change the address, so each is a toggle button marked `aria-pressed`, not a link, and the current one is told apart by its text
+ * color and by an underline, never by color alone.
  */
 export function Tabs<T extends string>(props: {
   label: string
@@ -16,31 +19,57 @@ export function Tabs<T extends string>(props: {
   value: T
   onChange: (value: T) => void
   quiet?: string
-  variant?: "tabs" | "links"
+  variant?: "tabs" | "links" | "filters"
 }) {
   return (
-    <Show when={props.variant === "links"} fallback={<TabList {...props} />}>
-      <nav class="qk-linktabs" aria-label={props.label} data-quiet={props.quiet}>
-        <For each={props.items}>
-          {(item) => (
-            <a
-              href={item.href ?? "#"}
-              aria-current={props.value === item.value ? "page" : undefined}
-              data-quiet={item.quiet}
-              onClick={(event) => {
-                if (!item.href || item.href === "#") event.preventDefault()
-                props.onChange(item.value)
-              }}
-            >
-              {item.label}
-              <Show when={item.count !== undefined}>
-                <span class="qk-linktab-count">{item.count}</span>
-              </Show>
-            </a>
-          )}
-        </For>
+    <Show when={props.variant === "links" || props.variant === "filters"} fallback={<TabList {...props} />}>
+      <nav class="qk-linktabs" data-variant={props.variant} aria-label={props.label} data-quiet={props.quiet}>
+        <Show when={props.variant === "filters"} fallback={<LinkItems {...props} />}>
+          <For each={props.items}>
+            {(item) => (
+              <button
+                type="button"
+                aria-pressed={props.value === item.value}
+                data-quiet={item.quiet}
+                onClick={() => props.onChange(item.value)}
+              >
+                {item.label}
+                <Show when={item.count !== undefined}>
+                  <span class="qk-linktab-count">{item.count}</span>
+                </Show>
+              </button>
+            )}
+          </For>
+        </Show>
       </nav>
     </Show>
+  )
+}
+
+function LinkItems<T extends string>(props: {
+  items: readonly { value: T; label: JSX.Element; count?: number | string; quiet?: string; href?: string }[]
+  value: T
+  onChange: (value: T) => void
+}) {
+  return (
+    <For each={props.items}>
+      {(item) => (
+        <a
+          href={item.href ?? "#"}
+          aria-current={props.value === item.value ? "page" : undefined}
+          data-quiet={item.quiet}
+          onClick={(event) => {
+            if (!item.href || item.href === "#") event.preventDefault()
+            props.onChange(item.value)
+          }}
+        >
+          {item.label}
+          <Show when={item.count !== undefined}>
+            <span class="qk-linktab-count">{item.count}</span>
+          </Show>
+        </a>
+      )}
+    </For>
   )
 }
 

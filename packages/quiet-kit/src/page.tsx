@@ -42,7 +42,8 @@ export function SettingsPage(props: SettingsPageProps) {
       data-quiet={own.quiet}
     >
       <Show when={own.title}>
-        <div class="qk-page-head">
+        {/* "intro": the key the fidelity scripts measure the page heading by, as the Settings pages had it before #51 */}
+        <div class="qk-page-head" data-quiet="intro">
           <div class="qk-page-intro">
             <PageTitle>{own.title}</PageTitle>
             <Show when={own.description}>
@@ -66,8 +67,9 @@ export type SectionProps = {
   description?: JSX.Element
   /** The control at the right of the heading (a filter, a count). */
   aside?: JSX.Element
-  /** The space between the heading and the blocks below it: tight by default, `3` for a block of fields. */
-  gap?: 3
+  /** The space between the heading and the blocks below it: tight by default, `1` for a list of rows that carry their own
+   * padding (records), `3` for a block of fields. */
+  gap?: 1 | 3
   quiet?: string
   /** The `data-quiet` key of the heading line (title and aside), for the scripts that measure it. */
   headQuiet?: string

@@ -24,36 +24,6 @@
       "w": 99.609375,
       "h": 20
     },
-    "rail": {
-      "x": 0,
-      "y": 48,
-      "w": 60,
-      "h": 992
-    },
-    "railNew": {
-      "x": 8,
-      "y": 56,
-      "w": 44,
-      "h": 44
-    },
-    "railMemory": {
-      "x": 8,
-      "y": 156,
-      "w": 44,
-      "h": 44
-    },
-    "railInbox": {
-      "x": 8,
-      "y": 206,
-      "w": 44,
-      "h": 44
-    },
-    "railAutomations": {
-      "x": 8,
-      "y": 256,
-      "w": 44,
-      "h": 44
-    },
     "main": {
       "x": 60,
       "y": 48,
@@ -239,6 +209,68 @@
       "y": 362.171875,
       "w": 318.453125,
       "h": 76.390625
+    }
+  },
+  "structure": {
+    "main": {
+      "headings": [
+        "What Molly learned",
+        "Waiting for you",
+        "Skills"
+      ],
+      "tables": [],
+      "groups": [
+        {
+          "name": "Memory section",
+          "options": [
+            "Skills",
+            "Facts"
+          ]
+        }
+      ],
+      "actions": [
+        "Remember",
+        "Edit",
+        "Forget",
+        "Remember",
+        "Edit",
+        "Forget",
+        "All",
+        "New",
+        "Pinned",
+        "Rarely used",
+        "Edit",
+        "Unpin",
+        "Open",
+        "Unlock",
+        "Edit",
+        "Pin",
+        "Restore",
+        "Delete",
+        "Edit",
+        "Pin",
+        "Change"
+      ],
+      "switches": 0,
+      "fields": [],
+      "text": "What Molly learned 23 skills, 4 new this week, 61 facts, 18% fewer tokens per task Skills Facts Waiting for you 2 Remember a skill learn android-netswitch-race On a network change, wait for the old core to close first, then start the new one. From: Tunnel drops on network switch. Remember Edit Forget Remember a skill learn read-tests-before-edit In Dart projects, read the tests of a file before editing it. Seen in 6 of 9 sessions in sota-client. Remember Edit Forget Skills All New Pinned Rarely used flutter-test-first Pinned Run the nearest test file before and after a change in lib/. sota-client · used 14 times Edit Unpin sing-box-migration Locked Config keys that changed in sing-box 1.13 and how to map them. kittencore · used 9 times Open Unlock lumea-log-triage New Read a customer log bundle from newest to oldest and name the first failure. lumea-app · used 7 times Edit Pin dart-format-on-save Rolled back Format with dart format only on files the change touches. sota-client · used 2 times Restore Delete arm64-emulator-check Build only for android-arm64 and install the APK with adb install -r. sota-client · used 5 times Edit Pin Review model Haiku 5.5 Daily cap 200k tokens Never learn in 2 folders Change"
+    },
+    "history": {
+      "headings": [
+        "History"
+      ],
+      "tables": [],
+      "groups": [],
+      "actions": [
+        "Roll back",
+        "Roll back",
+        "Restore",
+        "Roll back",
+        "Restore a snapshot"
+      ],
+      "switches": 0,
+      "fields": [],
+      "text": "History From the ledger. Roll back one entry or restore a snapshot. 12:04 Added skill android-netswitch-race Roll back 11:58 Edited skill flutter-test-first Roll back Tue Pinned skill sing-box-migration Tue Rolled back: dart-format-on-save Restore Mon Added skill lumea-log-triage Roll back 3 snapshots kept, newest before the last bulk approve Restore a snapshot"
     }
   }
 }

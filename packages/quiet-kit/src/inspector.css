@@ -3,19 +3,36 @@
 
 /* ---- the panel: a column of sections, the width of a panel, as tall as the column that holds it ---- */
 
-.q-root .qk-inspector {
+.q-root .qk-panel.qk-inspector {
+  line-height: var(--qk-leading-relaxed);
   display: flex;
   flex: 0 0 var(--qk-panel-sm);
   flex-direction: column;
-  gap: var(--qk-s-5);
+  gap: var(--qk-aside-gap);
   align-self: stretch;
   width: var(--qk-panel-sm);
   min-height: 0;
   margin: var(--qk-s-1) var(--qk-s-3) var(--qk-s-3) 0;
-  padding: var(--qk-s-5) var(--qk-s-4);
+  padding: var(--qk-aside-pad-y) var(--qk-aside-pad-x);
   overflow-y: auto;
-  line-height: var(--qk-leading-body);
+  line-height: var(--qk-leading-relaxed);
 }
+
+/* a section: its heading, then its rows, the artboard's 10 apart; every line of the panel is 1.6 of its own size */
+.q-root .qk-inspector > .qk-section,
+.q-root .qk-inspector > .qk-section > .qk-stack {
+  gap: var(--qk-aside-row-gap);
+}
+
+/* a mark beside a row's text is as tall as itself: the row is the height of its text, as in the artboard */
+.q-root .qk-inspector .qk-progress-icon {
+  height: auto;
+}
+
+.q-root .qk-inspector > .qk-section > .qk-section-head {
+  padding-bottom: 0;
+}
+
 
 .q-root .qk-inspector > * {
   flex: none;
@@ -122,7 +139,7 @@
 .q-root .qk-row-button:not(:disabled):is(:hover, :focus-visible) .qk-row-button-title {
   text-decoration: underline;
   text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
-  text-underline-offset: 3px;
+  text-underline-offset: var(--qk-underline-offset);
 }
 
 .q-root .qk-row-button:focus-visible {
