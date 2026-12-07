@@ -174,11 +174,9 @@ describe("radioAfter", () => {
 })
 
 describe("hasBeenUsed", () => {
-  test("a window with a folder it has worked in is an existing person's; none is a new one", () => {
-    expect(hasBeenUsed({ projects: 0 })).toBe(false)
-    expect(hasBeenUsed({ projects: 1 })).toBe(true)
-    // the server says it has sessions: used, whatever the window has loaded yet
-    expect(hasBeenUsed({ projects: 0, existing: true })).toBe(true)
-    expect(hasBeenUsed({ projects: 0, existing: false })).toBe(false)
+  test("a server with sessions is an existing person's; one without is a new one", () => {
+    expect(hasBeenUsed({})).toBe(false)
+    expect(hasBeenUsed({ existing: false })).toBe(false)
+    expect(hasBeenUsed({ existing: true })).toBe(true)
   })
 })

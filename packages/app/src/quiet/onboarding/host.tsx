@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show } from "solid-js"
+import { createEffect, createMemo, createSignal, on, onCleanup, Show } from "solid-js"
 import { prefersReducedMotion } from "@opencode/ui/motion"
 import { useTheme } from "@opencode/ui/theme/context"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -7,7 +7,6 @@ import { windowDragEnabled } from "@/session/header/drag-area"
 import { serverPagesConnection } from "@/settings/servers/machine"
 import { SettingsServerDataScope } from "@/settings/server-scope"
 import { useSettingsSurface } from "@/settings/surface"
-import { useLayout } from "@/shell/state/layout"
 import { createClaudeImportData } from "../claude-import/data"
 import { openClaudeImport } from "../claude-import/open"
 import { claudeImportClient, type ClaudeImportApi, type OnboardingState } from "../claude-import/client"
@@ -22,14 +21,12 @@ import { QuietImportHint } from "./hint"
 import { applyDefaultMode } from "./modes"
 import { onboardingRequests } from "./open"
 import { FoldersStep, ModelsStep } from "./steps"
-import { hasBeenUsed, withoutOwnBlocks } from "./view"
+import { createFirstLook } from "./first-look"
+import { withoutOwnBlocks } from "./view"
 import { QuietOnboarding } from "./wizard"
 
 /** How long the setup takes to fade when it ends. */
 const FADE_MS = 180
-
-/** How long the first look waits for the window's layout before it asks anyway (the server's own `existing` answer still guards a returning person). */
-const LAYOUT_PATIENCE_MS = 4000
 
 function Status() {
   const t = useLanguage().t
@@ -111,7 +108,6 @@ export function QuietOnboardingHost() {
   const theme = useTheme()
   const { ctx } = useSettingsRpc()
   const settings = useSettingsSurface()
-  const layout = useLayout()
   const [shown, setShown] = createSignal(false)
   const [hint, setHint] = createSignal(false)
   const [closing, setClosing] = createSignal(false)
@@ -132,6 +128,8 @@ export function QuietOnboardingHost() {
 
   const open = () => {
     clearTimeout(timer)
+    // The card and the setup never stand together: the import is a step of the setup, so the card has no work left.
+    setHint(false)
     setState(initial(theme.colorScheme()))
     setClosing(false)
     setShown(true)
@@ -161,47 +159,32 @@ export function QuietOnboardingHost() {
   }
 
   // The first look of this window. A person who has used Molly before does not get the setup by itself: the server is told it is
-  // done, and a card offers the one thing new to them (bringing their Claude Code setup over). Anything that asks later (a
-  // reset from About, in this window or another) opens the setup whoever they are.
+  // done, and a card offers the one thing new to them (bringing their Claude Code setup over). A person who has just installed it
+  // gets the setup, whose last step is that import. Anything that asks later (a reset from About, in this window or another)
+  // opens the setup whoever they are.
   //
-  // On a fresh install the window and the server's background service start together, so the first calls fail in ways that are
-  // not "rpc.unavailable" (a refused connection, a reset, a timeout). Giving up on the first failure, with the look marked as
-  // taken, left the setup unopened until the window was reloaded: the look keeps asking until the server answers, and it is
-  // marked as taken only by an answer. The asking is bounded (a minute) and stops with the host or when another server
-  // context takes over: a server that stays silent for that long leaves the setup for the next start, and a later change the
-  // server announces (`onOnboardingChanged`) asks again from scratch. The layout is waited for only a few seconds, so a layout
-  // that never reports ready cannot hold the setup back either.
-  let decided = false
-  let firstAsk: AbortController | undefined
-  let askedFor: NonNullable<ReturnType<typeof client>> | undefined
-  const [patient, setPatient] = createSignal(false)
-
-  onMount(() => {
-    const wait = setTimeout(() => setPatient(true), LAYOUT_PATIENCE_MS)
-
-    onCleanup(() => clearTimeout(wait))
-  })
-
-  onCleanup(() => firstAsk?.abort())
-
-  const firstLook = (found: NonNullable<ReturnType<typeof client>>) => {
-    firstAsk?.abort()
-    firstAsk = new AbortController()
-    whenAnswered(() => found.onboarding(), { signal: firstAsk.signal }).then(
-      (answer) => {
-        // Another server context took over while this one was asking, or an earlier answer already decided.
-        if (decided || askedFor !== found) return
-
-        decided = true
-
-        if (answer.done || !hasBeenUsed({ projects: ctx()?.projects.used().length ?? 0, existing: answer.existing })) return apply(answer)
+  // The look needs the server's answer and nothing else: not the layout, not a timer. On a fresh install the window and the
+  // server's background service start together, so the first calls fail in ways that are not "rpc.unavailable" (a refused
+  // connection, a reset, a timeout); `whenAnswered` keeps asking until the server answers (bounded to a minute; after that the
+  // look asks again with a growing pause while the window lives), and the look is taken by an answer only. A later change the server announces (`onOnboardingChanged`) asks again from scratch.
+  createFirstLook({
+    client,
+    ask: (found, signal) => whenAnswered(() => found.onboarding(), { signal }),
+    decide: (look, found, answer) => {
+      if (look === "card") {
+        // The person opened the setup from About while the answer was on its way: the setup stays, and the server is not
+        // told it is done.
+        if (shown()) return
 
         void found.finishOnboarding().catch(() => undefined)
         setHint(true)
-      },
-      () => undefined,
-    )
-  }
+
+        return
+      }
+
+      apply(answer)
+    },
+  })
 
   createEffect(
     on(client, (found) => {
@@ -210,16 +193,6 @@ export function QuietOnboardingHost() {
       onCleanup(found.onOnboardingChanged(() => look(found)))
     }),
   )
-
-  // The projects of the window are known once its layout is restored; asking sooner would take a person who has used Molly for a new one.
-  createEffect(() => {
-    const found = client()
-
-    if (!found || decided || askedFor === found || !(layout.ready() || patient())) return
-
-    askedFor = found
-    firstLook(found)
-  })
 
   createEffect(
     on(

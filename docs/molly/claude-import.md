@@ -133,6 +133,13 @@ the server the setup is done and shows a card, "Bring your setup from Claude Cod
 for the card. "Run setup again" in About is still there. The import screen says what it does not bring over: custom commands,
 hooks, Claude settings, memory and history, and the plugins themselves (only the skills of plugins that are on).
 
+Sessions on the server are the only sign of a returning person. The window's own projects are not one: on a first start the
+desktop app creates and opens `~/Documents/Default Project` at once, so counting them gave every new install the card and no
+setup (0.4.0 to 0.5.0: the setup opened only after "Run setup again"). The first look (`createFirstLook` in
+`packages/app/src/quiet/onboarding/first-look.ts`) waits for the server's answer and nothing else, neither the layout nor a timer,
+and takes exactly one answer: a settings context that is replaced while it asks takes over, and a later one asks nothing. The
+card and the setup never stand together: the import is the setup's last step, and the setup opening hides the card.
+
 ## Details that matter
 
 - **A built-in agent is never replaced.** An agent with the name of a role of the team (`scout`, `code-reviewer`, `verifier`, …)
