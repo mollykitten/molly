@@ -70,11 +70,13 @@ export function createQuietInbox(deps: { inbox: SessionInbox; store: BoardStore;
   // The sessions waiting and at work have their own sections here, so the results list only what the automations brought.
   const results = createAutomationInbox({ store: deps.store, waiting: () => [], controller: deps.controller })
 
+  // Only the sessions hold the page in its loading line. The results come from the board store, which answers later or, with
+  // its plugin off or its call failed, never: their section shows once the store has answered, so the page never waits on it.
   const model = createMemo<InboxScreenModel>(() => ({
-    loading: deps.inbox.loading() || (deps.store.available() && !deps.store.ready()),
+    loading: deps.inbox.loading(),
     waiting: rows().waiting,
     working: rows().working,
-    results: deps.store.available() ? results() : undefined,
+    results: deps.store.available() && deps.store.ready() ? results() : undefined,
   }))
 
   return { model }
