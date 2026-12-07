@@ -44,8 +44,13 @@ export const stage = Effect.fn("SessionRevert.stage")(function* (input: Boundary
     for (const [file, tree] of next) restore.set(file, tree)
     if (restore.size) yield* snapshot.restore({ files: restore })
     const after = original ? ((yield* snapshot.capture()) ?? original) : undefined
+    // A file an earlier rewind put back and this one leaves as the person edited it still differs from `original`, and
+    // Undo owes it back, so it stays in the list; one the person changed after that rewind is theirs and is not listed.
+    const left = found.previous.filter((file) => found.edited.includes(file) && !found.changed.has(file))
     const files =
-      original && after ? yield* snapshot.diff({ from: original, to: after, paths: Array.from(next.keys()) }) : []
+      original && after
+        ? yield* snapshot.diff({ from: original, to: after, paths: Array.from(new Set([...next.keys(), ...left])) })
+        : []
     const edited = input.files === false ? [] : found.edited
     const revert = {
       messageID: input.messageID,
@@ -141,14 +146,20 @@ const analyze = Effect.fn("SessionRevert.analyze")(function* (
   // fell: after the last step, or in the gap between two steps (the next step then starts from the edited file, so
   // putting back the first step's start would lose it). A file an earlier rewind put back is compared with that rewind.
   const edited: RelativePath[] = []
-  const gaps = new Map<number, Set<RelativePath>>()
+  // A gap between two steps that cannot be compared, because the earlier step has no recorded end (a crash), is unknown, and an
+  // unknown gap keeps the file: leaving a file as it is costs the person one more click, putting back over a hand edit loses
+  // it. The gap after the last step is not treated so: a turn that is still running has no end yet, and a rewind stops it first.
+  const unknown = Symbol("unknown")
+  const gaps = new Map<number, Set<RelativePath> | typeof unknown>()
   const gap = Effect.fnUntraced(function* (index: number) {
     const cached = gaps.get(index)
     if (cached) return cached
+    const last = index + 1 >= found.steps.length
     const from = found.steps[index]?.end
-    const to = index + 1 < found.steps.length ? found.steps[index + 1]?.start : current
+    const to = last ? current : found.steps[index + 1]?.start
     // Equal trees are the usual case, a step starting where the last one ended, and need no comparison.
-    const changed = from && to && from !== to ? new Set(yield* snapshot.files({ from, to })) : new Set<RelativePath>()
+    const changed: Set<RelativePath> | typeof unknown =
+      !last && !from ? unknown : from && to && from !== to ? new Set(yield* snapshot.files({ from, to })) : new Set<RelativePath>()
     gaps.set(index, changed)
     return changed
   })
@@ -161,7 +172,8 @@ const analyze = Effect.fn("SessionRevert.analyze")(function* (
       continue
     }
     for (let index = step.first; index < found.steps.length - (restored ? 1 : 0); index++) {
-      if (!(yield* gap(index)).has(file)) continue
+      const between = yield* gap(index)
+      if (between !== unknown && !between.has(file)) continue
       edited.push(file)
       break
     }
@@ -190,6 +202,8 @@ interface Span {
 export interface Working {
   readonly sessionID: SessionSchema.ID
   readonly title?: string
+  /** Set when the session itself is idle and only a job it started in the background still runs, which the person can stop. */
+  readonly background?: true
 }
 
 const plan = Effect.fn("SessionRevert.plan")(function* (db: Database.Interface["db"], input: BoundaryInput) {
@@ -332,8 +346,15 @@ const childFiles = Effect.fn("SessionRevert.childFiles")(function* (
   for (const child of inFolder) {
     const step = last.get(child.id)
     const open = step !== undefined && step.completed === null && now - step.created < OPEN_STEP_MS
-    if (open || (yield* input.isActive(child.id)) || (input.hasBackground ? yield* input.hasBackground(child.id) : false))
-      return { touched, working: { sessionID: child.id, ...(child.title ? { title: child.title } : {}) } as Working | undefined }
+    const running = open || (yield* input.isActive(child.id))
+    const background = !running && input.hasBackground ? yield* input.hasBackground(child.id) : false
+    if (running || background)
+      return {
+        touched,
+        working: { sessionID: child.id, ...(child.title ? { title: child.title } : {}), ...(background ? { background: true as const } : {}) } as
+          | Working
+          | undefined,
+      }
   }
   return { touched, working: undefined as Working | undefined }
 })

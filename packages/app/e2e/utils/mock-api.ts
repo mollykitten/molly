@@ -250,7 +250,18 @@ const Group = HttpApiGroup.make("mock")
   .add(HttpApiEndpoint.get("websearchProviders", "/api/websearch/provider", { success: Json }))
   .add(HttpApiEndpoint.get("usageLimits", "/api/experimental/usage/limits", { success: Json }))
   .add(HttpApiEndpoint.get("flagList", "/api/experimental/flag", { success: Json }))
-  .add(HttpApiEndpoint.get("jobList", "/api/experimental/job", { success: Json }))
+  .add(
+    HttpApiEndpoint.get("jobList", "/api/experimental/job", {
+      query: Schema.Struct({ sessionID: Schema.optional(Schema.String) }),
+      success: Json,
+    }),
+  )
+  .add(
+    HttpApiEndpoint.post("jobCancel", "/api/experimental/job/:id/cancel", {
+      params: { id: Schema.String },
+      success: NoContent,
+    }),
+  )
   .add(
     HttpApiEndpoint.get("automationList", "/api/experimental/automation", {
       query: Schema.Struct({ sessionID: Schema.optional(Schema.String) }),

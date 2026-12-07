@@ -425,7 +425,7 @@ describe("Session.revert files", () => {
             files: [],
             kept: [],
             edited: [],
-            blocked: { sessionID: child.id },
+            blocked: { sessionID: child.id, background: true },
           })
           const refused = yield* h.session.revert.stage({ sessionID: h.created.id, messageID: prompt.id }).pipe(Effect.flip)
           expect(refused).toMatchObject({ _tag: "Session.BusyError", sessionID: child.id })
@@ -578,6 +578,42 @@ describe("Session.revert files", () => {
           const deeper = yield* h.session.revert.stage({ sessionID: h.created.id, messageID: first.id })
           expect(yield* h.text("x.txt")).toBe("x by hand\n")
           expect(deeper.edited).toEqual(h.rel("x.txt"))
+          // The file stays as the person left it, but Undo still owes the agent's last write back.
+          expect((deeper.files ?? []).map((file) => file.file)).toEqual(h.rel("x.txt"))
+          yield* h.session.revert.clear(h.created.id)
+          expect(yield* h.text("x.txt")).toBe("x by step 2\n")
+        }).pipe(Effect.provide(LocationServiceMap.Service.get(h.created.location)))
+      }),
+    { timeout: 15_000 },
+  )
+
+  it.live(
+    "leaves a file as it is when a step between its first step and the end has no recorded end",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* project({ "x.txt": "x before\n", "y.txt": "y before\n" })
+        const prompt = yield* h.prompt(h.created.id, "Change x and y")
+
+        yield* Effect.gen(function* () {
+          yield* (yield* Plugin.Service).awaitActivation
+          const one = yield* h.started(h.created.id, yield* h.capture)
+          yield* h.write("x.txt", "x by step 1\n")
+          yield* h.ended(h.created.id, one, yield* h.capture, ["x.txt"])
+          // The second step crashed: it has a start and nothing else, so what happened to x after it cannot be compared.
+          yield* h.started(h.created.id, yield* h.capture)
+          yield* h.write("x.txt", "x by hand\n")
+          const three = yield* h.started(h.created.id, yield* h.capture)
+          yield* h.write("y.txt", "y by step 3\n")
+          yield* h.ended(h.created.id, three, yield* h.capture, ["y.txt"])
+
+          expect(yield* h.session.revert.preview({ sessionID: h.created.id, messageID: prompt.id })).toEqual({
+            files: h.rel("y.txt"),
+            kept: [],
+            edited: h.rel("x.txt"),
+          })
+          yield* h.session.revert.stage({ sessionID: h.created.id, messageID: prompt.id })
+          expect(yield* h.text("x.txt")).toBe("x by hand\n")
+          expect(yield* h.text("y.txt")).toBe("y before\n")
         }).pipe(Effect.provide(LocationServiceMap.Service.get(h.created.location)))
       }),
     { timeout: 15_000 },

@@ -1170,6 +1170,12 @@ export const dict = {
   "quiet.rewind.blocked": "Вложенная сессия ещё работает в этой папке. Дождитесь её или остановите, затем откатите.",
   "quiet.rewind.blockedNamed":
     "Вложенная сессия «{{name}}» ещё работает в этой папке. Дождитесь её или остановите, затем откатите.",
+  "quiet.rewind.blockedBackground":
+    "Вложенная сессия закончила, но запущенная ею фоновая задача ещё работает в этой папке. Остановите её, затем откатите.",
+  "quiet.rewind.blockedBackgroundNamed":
+    "Вложенная сессия «{{name}}» закончила, но запущенная ею фоновая задача ещё работает в этой папке. Остановите её, затем откатите.",
+  "quiet.rewind.stopBackground": "Остановить задачи",
+  "quiet.rewind.listBackground": "Работает в фоне",
   "quiet.rewind.running": "Molly сначала остановит текущий ход.",
   "quiet.rewind.more": "и ещё {{count}}",
   "quiet.rewind.confirm": "Откатить",

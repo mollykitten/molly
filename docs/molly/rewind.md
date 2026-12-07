@@ -66,7 +66,9 @@ list. The check therefore compares the end of each step with the start of the ne
 the working copy (`snapshot.files`), and a file that appears in any of those gaps from its first step on is yours. An edit
 before the file's first step is safe: the restore target is that step's own start, which has the edit in it. The gaps are
 compared once per step and not per file, and two equal trees (the usual case, a step starting where the last one ended)
-cost nothing; a step with no recorded end (a crash) leaves its gap unchecked.
+cost nothing. A gap between two steps that cannot be compared, because the earlier step has no recorded end (a crash),
+is unknown, and an unknown gap keeps the file: one more click for the person against a hand edit lost. The gap after the
+last step is not treated so, since a turn that is still running has no end yet and a rewind stops it first.
 
 A file that an earlier rewind already put back is checked the same way, except for its last gap: the working copy there holds
 the restore, so that gap is compared with `revert.after` instead. A rewind to an earlier message after a rewind to a later
@@ -106,8 +108,12 @@ A rewind does not touch the work of a sub-session in the same tree, and it waits
   `SessionExecution.hasBackground(sessionID)` says whether such a job is running (a subagent is not one: it is a session of
   its own and is checked as one), and a descendant of the same tree that has one blocks the rewind exactly like a working
   sub-session does. A job that never ends, such as a dev server a sub-session left running, therefore blocks the rewind
-  until the job is stopped; the message names the sub-session, and stopping the job there lifts it. The session's own
-  background jobs are not checked.
+  until the job is stopped. The preview then says `blocked.background: true` (the sub-session itself is idle), and the window
+  lists the running jobs of that sub-session (the command of a shell, the title of the others, read from
+  `experimental.job.list`) with a "Stop the tasks" button that cancels them (`experimental.job.cancel`) and asks the rewind
+  question again. A sub-session whose own execution still runs gets the plain toast instead: wait for it or stop it from
+  its conversation. The session's own background jobs are not checked, on purpose: the rewind belongs to that session, and
+  the jobs it started are its own to keep or stop.
 
 ## Tests
 
@@ -115,7 +121,7 @@ A rewind does not touch the work of a sub-session in the same tree, and it waits
   staging puts back only the parent's, keeps the shared and the child's file, reports them in `kept`, and Undo restores the
   parent's edit with nothing of the child's touched. A grandchild with an open step blocks the preview and staging until
   its step ends, while a step left open long ago or one with no file list does not; a background job of a sub-session whose step is over blocks the preview and staging until the job ends; a hand edit after the turn stays (also on a repeated rewind), and so does one made between two steps of the agent; Undo leaves a file changed after the rewind and
-  reports it on the event; a child in a subfolder counts, one in a sandbox does not.
+  reports it on the event; Undo after a deeper rewind that left a hand-edited file still puts that file back to what it held before the first rewind (the agent's last write), and a gap between two steps with no recorded end keeps the file; a child in a subfolder counts, one in a sandbox does not.
 - `packages/core/test/session-execution.test.ts`: `hasBackground` is true only while a job the session runs in the background (not a subagent) is running.
 - `packages/server/test/session-revert.test.ts`: the preview route (files, unknown message, unknown session), `blocked`,
   and the stage route answering `SessionBusyError` for the working sub-session.

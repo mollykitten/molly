@@ -123,8 +123,12 @@ export interface MockServerConfig {
     files: string[]
     kept: string[]
     edited?: string[]
-    blocked?: { sessionID: string; title?: string }
+    blocked?: { sessionID: string; title?: string; background?: boolean }
   }
+  /** The running background jobs `GET /api/experimental/job` lists (filtered by `sessionID`); none by default. */
+  jobs?: () => unknown[]
+  /** Records `POST /api/experimental/job/:id/cancel`. */
+  onJobCancel?: (id: string) => void
   /** Records clearing a staged revert (an Undo, a redo) and committing it (the next prompt). */
   onRevertClear?: (input: { sessionID: string }) => void
   /** The files an Undo left alone because the person changed them after the rewind; they ride on the cleared event. */
@@ -1023,8 +1027,18 @@ function mockHandlers(
         // No scenario turns on a feature flag, so every flag is off.
         flagList: (ctx) =>
           Effect.sync(() => ({ location: location(config, requestDirectory(config, ctx.request)), data: {} })),
-        // No scenario runs background jobs (Code Mode scripts or subagent work), so none is running.
-        jobList: () => Effect.succeed({ data: [] }),
+        // Background jobs (Code Mode scripts, shells or subagent work): none is running unless a scenario lists some. The
+        // list is the running ones, so a cancelled job leaves it.
+        jobList: (ctx) =>
+          Effect.sync(() => ({
+            data: (config.jobs?.() ?? []).filter(
+              (job) => !ctx.query.sessionID || (job as { sessionID?: string }).sessionID === ctx.query.sessionID,
+            ) as never,
+          })),
+        jobCancel: (ctx) =>
+          Effect.sync(() => {
+            config.onJobCancel?.(ctx.params.id)
+          }).pipe(Effect.andThen(noContent)),
         automationList: (ctx) =>
           Effect.sync(() => {
             const list = config.automations ?? []
