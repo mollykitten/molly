@@ -13,6 +13,43 @@ import { Rpc } from "./rpc.js"
 export const Source = Schema.Literals(["molly", "claude"]).annotate({ identifier: "MollyPreview.Source" })
 export type Source = typeof Source.Type
 
+/**
+ * Something the page should say about the launch files. A code and its parts, never a sentence: the window words it in the
+ * person's language, and `PreviewConfig.describe` words it in English for the agent.
+ */
+export const ProblemCode = Schema.Literals([
+  "home",
+  "folder-link",
+  "unreadable",
+  "link",
+  "not-file",
+  "too-large",
+  "not-json",
+  "no-list",
+  "too-many",
+  "not-object",
+  "bad-name",
+  "twice",
+  "bad-executable",
+  "bad-args",
+  "bad-port",
+  "unsupported",
+  "shadowed",
+  "server-port",
+]).annotate({ identifier: "MollyPreview.ProblemCode" })
+export type ProblemCode = typeof ProblemCode.Type
+
+export const Problem = Schema.Struct({
+  code: ProblemCode,
+  /** The launch file it is about, relative to the project (`.molly/launch.json`). */
+  file: Schema.optionalKey(Schema.String),
+  /** The configuration it is about. */
+  name: Schema.optionalKey(Schema.String),
+  /** A number or a list the sentence needs (a size limit, a count, the keys that are ignored). */
+  detail: Schema.optionalKey(Schema.String),
+}).annotate({ identifier: "MollyPreview.Problem" })
+export type Problem = typeof Problem.Type
+
 /** One server a launch file declares, with the exact command Molly would run. */
 export const Config = Schema.Struct({
   name: Schema.String,
@@ -21,7 +58,7 @@ export const Config = Schema.Struct({
   port: Schema.Int,
   source: Source,
   /** Why it cannot be started (a reserved port, say). Set means the agent is refused. */
-  problem: Schema.optionalKey(Schema.String),
+  problem: Schema.optionalKey(Problem),
 }).annotate({ identifier: "MollyPreview.Config" })
 export type Config = typeof Config.Type
 
@@ -56,7 +93,7 @@ export const State = Schema.Struct({
   files: Schema.Array(Schema.Struct({ source: Source, path: Schema.String })),
   configs: Schema.Array(Config),
   /** Things the page should say about the files (unreadable, a symlink, an unsupported key, the folder is the home). */
-  problems: Schema.Array(Schema.String),
+  problems: Schema.Array(Problem),
   gate: Gate,
   /** What `approve` must send back: the hash of the configurations as shown. Absent without a file. */
   hash: Schema.optionalKey(Schema.String),

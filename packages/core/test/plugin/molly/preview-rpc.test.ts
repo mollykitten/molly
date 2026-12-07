@@ -22,6 +22,10 @@ import { Agent } from "@opencode/core/agent"
 import { Model } from "@opencode/core/model"
 import { Provider } from "@opencode/core/provider"
 import { Session } from "@opencode/core/session"
+import { Permission } from "@opencode/core/permission"
+import { MollyPreviewPlugin } from "@opencode/core/plugin/molly/preview"
+import { Shell } from "@opencode/core/shell"
+import { SERVER_PORTS_KEY } from "@molly/plugin-sandbox/boundary"
 import { SessionExecution } from "@opencode/core/session/execution"
 import { SessionRunnerModel } from "@opencode/core/session/runner/model"
 import { SessionStore } from "@opencode/core/session/store"
@@ -30,7 +34,7 @@ import { Tool } from "@opencode/core/tool"
 import { executeTool, toolIdentity } from "../../lib/tool"
 import { LayerNode } from "@opencode/util/effect/layer-node"
 import { Global } from "@opencode/util/global"
-import { Context, Effect, Layer } from "effect"
+import { Context, Effect, Fiber, Layer } from "effect"
 import { tempGlobalLayer } from "../../fixture/global"
 import { offlineModels } from "../../fixture/models"
 import { tmpdirScoped } from "../../fixture/tmpdir"
@@ -131,7 +135,9 @@ const harness = Effect.fnUntraced(function* (files: Record<string, string> = {})
       agent: Agent.ID.make("build"),
       model,
     })
-  return { dir: dir.path, rpc, tools, session }
+  const shell = Context.get(services, Shell.Service)
+  const permission = Context.get(services, Permission.Service)
+  return { dir: dir.path, rpc, tools, session, shell, permission }
 })
 
 const launch = (...configurations: unknown[]) => JSON.stringify({ version: "0.0.1", configurations })
@@ -217,6 +223,69 @@ describe("molly.preview over the real plugin host", () => {
     }),
   )
 
+  e2e.live("stop through the page refuses a shell that is not a preview server, and leaves it running", () =>
+    Effect.gen(function* () {
+      const h = yield* harness()
+      // Any command in the project, started the way the shell tool starts one: not a preview server.
+      const foreign = yield* h.shell.create({ command: "sleep 30", cwd: h.dir, metadata: { background: true } })
+      const refused = yield* h.rpc.stop({ id: foreign.id }).pipe(Effect.flip)
+      expect(refused).toMatchObject({ type: "unknown" })
+      expect((yield* h.shell.get(foreign.id)).status).toBe("running")
+      // Metadata that only looks like a preview's is a preview's: the marker is the whole test, and it is set by the
+      // plugin's own start. A shell with a different marker stays out.
+      const other = yield* h.shell.create({
+        command: "sleep 30",
+        cwd: h.dir,
+        metadata: { background: true, preview: { name: 1, port: "x" } },
+      })
+      expect(yield* h.rpc.stop({ id: other.id }).pipe(Effect.flip)).toMatchObject({ type: "unknown" })
+      expect((yield* h.shell.get(other.id)).status).toBe("running")
+      yield* h.shell.stop(foreign.id, "killed")
+      yield* h.shell.stop(other.id, "killed")
+    }),
+  )
+
+  e2e.live("a port of the Molly server is refused, in the list and at start", () =>
+    Effect.gen(function* () {
+      const reserved = PORT + 1
+      const ports = new Set<number>([reserved])
+      const key = globalThis as Record<symbol, unknown>
+      const before = key[SERVER_PORTS_KEY]
+      key[SERVER_PORTS_KEY] = ports
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          if (before === undefined) delete key[SERVER_PORTS_KEY]
+          else key[SERVER_PORTS_KEY] = before
+        }),
+      )
+      const h = yield* harness({
+        ".molly/launch.json": launch({ ...web, name: "api", port: reserved }),
+        ".claude/launch.json": "{",
+      })
+      const session = yield* h.session()
+      const state = yield* h.rpc.state({})
+      expect(state.configs[0]?.problem).toEqual({ code: "server-port" })
+      expect(state.problems).toEqual([{ code: "not-json", file: ".claude/launch.json" }])
+      yield* h.rpc.approve({ hash: state.hash! })
+      const call = (name: string, input: object) =>
+        executeTool(h.tools, {
+          sessionID: session.id,
+          ...toolIdentity,
+          call: { type: "tool-call", id: `c-${name}`, name, input },
+        })
+      const result = yield* call("preview_start", { name: "api" })
+      expect(result.status).toBe("error")
+      expect(result.error?.message ?? "").toContain("That port belongs to the Molly server.")
+      expect((yield* h.rpc.state({})).running).toEqual([])
+
+      // The agent's list words the same problems in English, as sentences and not as objects.
+      const listed = JSON.stringify((yield* call("preview_list", {})).content)
+      expect(listed).toContain("That port belongs to the Molly server.")
+      expect(listed).toContain(".claude/launch.json is not valid JSON.")
+      expect(listed).not.toContain("[object Object]")
+    }),
+  )
+
   e2e.live("the agent tools list the servers, and start refuses until the person approved the file", () =>
     Effect.gen(function* () {
       const h = yield* harness({ ".molly/launch.json": launch(web) })
@@ -292,6 +361,74 @@ describe("molly.preview over the real plugin host", () => {
       expect(JSON.stringify(again.content)).toContain("already running")
       const stopped = yield* h.rpc.stop({ id: state.running[0]!.id })
       expect(stopped.running.filter((item) => item.state === "starting" || item.state === "ready")).toEqual([])
+      expect(listening(PORT)).toBe(false)
+
+      // The person's Stop ends the shell with SIGTERM (143). It reads as stopped, not as a failure.
+      let row: MollyPreview.Running | undefined
+      for (let i = 0; i < 30 && !row; i++) {
+        row = (yield* h.rpc.state({})).running.find((item) => item.name === "web" && item.id === state.running[0]!.id)
+        if (!row) yield* Effect.sleep("100 millis")
+      }
+      expect(row).toMatchObject({ name: "web", port: PORT, state: "exited" })
+    }),
+  )
+
+  positive("an escape the person approved for the very command does not lift the sandbox of a preview server", () =>
+    Effect.gen(function* () {
+      const h = yield* harness({ ".molly/launch.json": launch(web) })
+      const session = yield* h.session()
+      const call = (id: string, name: string, input: object) =>
+        executeTool(h.tools, {
+          sessionID: session.id,
+          ...toolIdentity,
+          call: { type: "tool-call", id, name, input },
+        })
+      yield* h.rpc.approve({ hash: (yield* h.rpc.state({})).hash! })
+
+      // The agent asks to run the launch file's own command outside the sandbox, and the person says yes. The engine ties
+      // that escape to a pending `shell` tool call with the same command; a preview start is not one, so the escape never
+      // reaches it and the server still starts under the wrapper. (Were it to reach it, the plugin's own check refuses an
+      // unwrapped shell: see the sandbox-off test above.)
+      const command = `'python3' '-m' 'http.server' '${PORT}'`
+      const asking = yield* call("c-escape", "sandbox_escape", { command, reason: "test" }).pipe(Effect.forkScoped)
+      let request: Awaited<ReturnType<typeof h.permission.list> extends Effect.Effect<infer A> ? A : never>[number] | undefined
+      for (let i = 0; i < 50 && !request; i++) {
+        request = (yield* h.permission.list()).find((item) => item.action === "sandbox.escape")
+        if (!request) yield* Effect.sleep("100 millis")
+      }
+      expect(request?.resources).toEqual([command])
+      yield* h.permission.reply({ requestID: request!.id, reply: "once" })
+      expect(JSON.stringify((yield* Fiber.join(asking)).content)).toContain("Approved")
+
+      const started = yield* call("c-start", "preview_start", { name: "web" })
+      expect(started.status).toBe("completed")
+      const shells = yield* h.shell.list()
+      expect(shells).toHaveLength(1)
+      expect(MollyPreviewPlugin.isWrapper(shells[0]!.shell)).toBe(true)
+      yield* h.rpc.stop({ id: shells[0]!.id })
+      expect(listening(PORT)).toBe(false)
+    }),
+  )
+
+  positive("two starts of one name at once start one server: the second finds it already running", () =>
+    Effect.gen(function* () {
+      const h = yield* harness({ ".molly/launch.json": launch(web) })
+      const session = yield* h.session()
+      const call = (id: string) =>
+        executeTool(h.tools, {
+          sessionID: session.id,
+          ...toolIdentity,
+          call: { type: "tool-call", id, name: "preview_start", input: { name: "web" } },
+        })
+      yield* h.rpc.approve({ hash: (yield* h.rpc.state({})).hash! })
+      const [a, b] = yield* Effect.all([call("c-a"), call("c-b")], { concurrency: 2 })
+      expect([a.status, b.status]).toEqual(["completed", "completed"])
+      const texts = [a, b].map((item) => JSON.stringify(item.content))
+      expect(texts.filter((text) => text.includes("already running"))).toHaveLength(1)
+      expect(texts.filter((text) => text.includes("is up at"))).toHaveLength(1)
+      const live = (yield* h.rpc.state({})).running.filter((item) => item.state === "starting" || item.state === "ready")
+      expect(live).toHaveLength(1)
+      yield* h.rpc.stop({ id: live[0]!.id })
       expect(listening(PORT)).toBe(false)
     }),
   )

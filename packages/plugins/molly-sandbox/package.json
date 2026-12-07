@@ -14,6 +14,7 @@
     "./decisions": "./src/decisions.ts",
     "./log": "./src/log.ts",
     "./paths": "./src/paths.ts",
+    "./wrapper": "./src/wrapper.ts",
     "./boundary": "./src/boundary.ts",
     "./session-folders": "./src/session-folders.ts",
     "./session-mode": "./src/session-mode.ts",

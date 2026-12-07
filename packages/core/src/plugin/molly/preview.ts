@@ -9,6 +9,7 @@ import { define } from "@opencode/plugin/effect/plugin"
 import type { Context } from "@opencode/plugin/effect/plugin"
 import { MollyPreview } from "@opencode/schema/molly-preview"
 import { isServerPort } from "@molly/plugin-sandbox/boundary"
+import { mollyHome, wrapperBin } from "@molly/plugin-sandbox/paths"
 import { readSessionMode } from "@molly/plugin-sandbox/session-mode"
 import { Effect, Schema, Semaphore } from "effect"
 import { Location } from "../../location.js"
@@ -20,14 +21,28 @@ type ShellInfo = ShellSchema.Info
 import { JudgeTrust } from "./judge-trust.js"
 import { MollyHome } from "./home.js"
 import { PreviewConfig } from "./preview-config.js"
+import { PreviewRun } from "./preview-run.js"
 
 export const PLUGIN_ID = "molly.preview"
 
+/**
+ * Whether `shell` is one of the sandbox's own wrappers. The engine installs them under `wrapperBin(data)` with
+ * `data = mollyHome(env, home)`; this resolves the same two rules with the same arguments, so a data folder the engine and
+ * this plugin read differently cannot happen without `preview-wrapper.test.ts` failing.
+ */
+export const isWrapper = (
+  shell: string,
+  env: Record<string, string | undefined> = process.env,
+  home: string = os.homedir(),
+) => shell.startsWith(wrapperBin(mollyHome(env, home)) + path.sep)
+
 /** How long `preview.start` waits for the port to accept a connection before it says the server is still starting. */
 const START_WAIT_MS = 20_000
-/** How long the background check keeps looking, for a server that is slow to build. */
+/** How long the background check looks quickly, for a server that is slow to build; after that it keeps looking slowly. */
 const READY_WINDOW_MS = 120_000
 const POLL_MS = 400
+/** The pace of the check after the quick window: a server that needs minutes still gets its `ready` when the port rises. */
+const SLOW_POLL_MS = 3_000
 const LOG_TAIL = 8192
 /** The servers that ended and are still shown, so a crash does not vanish from the list. */
 const KEEP_ENDED = 8
@@ -131,8 +146,8 @@ export const Plugin = define({
       })
 
     const ports = () => ({ env: process.env, home: os.homedir() })
-    const problemOf = (entry: PreviewConfig.Entry) =>
-      isServerPort(entry.port, ports()) ? "That port belongs to the Molly server." : undefined
+    const problemOf = (entry: PreviewConfig.Entry): PreviewConfig.Problem | undefined =>
+      isServerPort(entry.port, ports()) ? { code: "server-port" } : undefined
 
     // --- what runs -------------------------------------------------------------------------------------------------
     type Tracked = {
@@ -141,17 +156,25 @@ export const Plugin = define({
       readonly session: string | undefined
       readonly startedAt: number
     }
-    /** The preview servers this process started or found running, by shell id. A server that ended stays for a while. */
+    /** The preview servers that run now, by shell id: the ones this process started. Dropped when the shell ends. */
     const tracked = new Map<string, Tracked>()
     const ready = new Set<string>()
-    const ended: { id: string; state: MollyPreview.RunState; exitCode: number | undefined }[] = []
-
-    const metaOf = (metadata: Record<string, unknown>): { name: string; port: number } | undefined => {
-      const value = metadata.preview
-      if (typeof value !== "object" || value === null) return undefined
-      const { name, port } = value as { name?: unknown; port?: unknown }
-      return typeof name === "string" && typeof port === "number" ? { name, port } : undefined
+    /** The servers that ended, newest first, with what the list needs to draw them (their `tracked` entry is gone). */
+    const ended: { id: string; state: MollyPreview.RunState; exitCode: number | undefined; meta: Tracked }[] = []
+    /**
+     * One start at a time per name: two calls for one name would pass the "already running" check together. The map holds one
+     * semaphore per configuration name of this project (at most 20 per file, so it stays small) and lives as long as the plugin.
+     */
+    const starting = new Map<string, Semaphore.Semaphore>()
+    const startLock = (name: string) => {
+      const known = starting.get(name)
+      if (known) return known
+      const created = Semaphore.makeUnsafe(1)
+      starting.set(name, created)
+      return created
     }
+
+    const metaOf = PreviewRun.metaOf
 
     const adopt = (info: ShellInfo): Tracked | undefined => {
       const known = tracked.get(info.id)
@@ -182,8 +205,7 @@ export const Plugin = define({
         })
       }
       for (const item of ended) {
-        const meta = tracked.get(item.id)
-        if (!meta) continue
+        const meta = item.meta
         rows.push({
           id: item.id,
           name: meta.name,
@@ -220,12 +242,7 @@ export const Plugin = define({
       } satisfies MollyPreview.State
     })
 
-    /** Stops a server and waits a moment for the shell to end, so the list the caller reads next does not show it. */
-    const halt = (id: string) =>
-      Effect.gen(function* () {
-        yield* shell.stop(id as never, "killed")
-        yield* shell.wait(id as never).pipe(Effect.timeout("3 seconds"))
-      }).pipe(Effect.ignore)
+    const halt = (id: string) => PreviewRun.halt(shell, id)
 
     // --- the page --------------------------------------------------------------------------------------------------
     const rpc = yield* ctx.rpc
@@ -257,7 +274,7 @@ export const Plugin = define({
     // --- starting and watching -------------------------------------------------------------------------------------
     /** Runs after the sandbox hook: refuses unless the shell is the sandbox's own wrapper, before anything is spawned. */
     const sandboxed = (invocation: { readonly shell: string }) =>
-      invocation.shell.startsWith(path.join(MollyHome.dir(), "sandbox", "bin") + path.sep)
+      isWrapper(invocation.shell)
         ? Effect.void
         : Effect.fail(
             new ToolFailure({
@@ -277,16 +294,29 @@ export const Plugin = define({
     const watch = (id: string, meta: Tracked) =>
       Effect.gen(function* () {
         const began = Date.now()
+        // Set by the exit fiber. Not `tracked.has(id)`: a concurrent `running()` can adopt an id again after it was dropped.
+        let over = false
         const exit = Effect.gen(function* () {
-          const info = yield* shell.wait(id as never)
-          const failed = info.exit !== undefined && info.exit !== 0
-          ended.unshift({ id, state: failed || !ready.has(id) ? "failed" : "exited", exitCode: info.exit })
-          ended.splice(KEEP_ENDED)
+          const info = yield* shell.wait(id as never).pipe(Effect.orElseSucceed(() => undefined))
+          over = true
+          // A shell that vanished without an exit (removed) leaves no row; one that ended is shown for a while.
+          if (info) {
+            ended.unshift({
+              id,
+              state: PreviewRun.endState(info, ready.has(id)),
+              exitCode: info.exit,
+              meta,
+            })
+            ended.splice(KEEP_ENDED)
+          }
           ready.delete(id)
+          tracked.delete(id)
           yield* notify()
         }).pipe(Effect.ignore)
         yield* Effect.forkIn(exit, scope)
-        while (Date.now() - began < READY_WINDOW_MS) {
+        // Quick at first, then slow: a server that builds for minutes still gets its `ready` when the port rises, and the
+        // loop ends only when the server does.
+        while (!over) {
           if (ready.has(id)) return
           if (yield* accepts(meta.port)) {
             ready.add(id)
@@ -297,8 +327,7 @@ export const Plugin = define({
                 .pipe(Effect.ignore)
             return
           }
-          if (ended.some((item) => item.id === id)) return
-          yield* Effect.sleep(POLL_MS)
+          yield* Effect.sleep(Date.now() - began < READY_WINDOW_MS ? POLL_MS : SLOW_POLL_MS)
         }
       }).pipe(Effect.ignore)
 
@@ -308,7 +337,9 @@ export const Plugin = define({
         const gate = yield* gateOf(found.entries)
         if (found.entries.length === 0)
           return yield* new ToolFailure({
-            message: found.problems[0] ?? "There is no .molly/launch.json or .claude/launch.json in this project.",
+            message: found.problems[0]
+              ? PreviewConfig.describe(found.problems[0])
+              : "There is no .molly/launch.json or .claude/launch.json in this project.",
           })
         if (gate.state !== "trusted")
           return yield* new ToolFailure({
@@ -322,15 +353,31 @@ export const Plugin = define({
         return entry
       })
 
-    const start = (input: typeof StartInput.Type, context: Parameters<typeof Permission.invocation>[0]) =>
+    type Invocation = Parameters<typeof Permission.invocation>[0]
+
+    /**
+     * One start per name at a time, from the "already running" check to the shell existing: two calls for the same name
+     * (two agents, or one agent twice) would both pass the check, and the second would find the port taken. The wait for the
+     * port is outside the lock; by then the shell is listed and the second call sees "already running".
+     */
+    const start = (input: typeof StartInput.Type, context: Invocation) =>
       Effect.gen(function* () {
         const entry = yield* configFor(input.name)
+        const begun = yield* spawn(entry, context).pipe(Semaphore.withPermit(startLock(entry.name)))
+        if ("content" in begun) return begun
+        return yield* awaitReady(entry, begun.info)
+      })
+
+    /** Everything up to the shell existing and being watched; or the answer, when there is nothing to start. */
+    const spawn = (entry: PreviewConfig.Entry, context: Invocation) =>
+      Effect.gen(function* () {
         const existing = (yield* running()).find(
           (item) => item.name === entry.name && (item.state === "starting" || item.state === "ready"),
         )
         if (existing) return { content: `"${entry.name}" is already running at ${existing.url} (${existing.state}).` }
         const problem = problemOf(entry)
-        if (problem) return yield* new ToolFailure({ message: `"${entry.name}" cannot start: ${problem}` })
+        if (problem)
+          return yield* new ToolFailure({ message: `"${entry.name}" cannot start: ${PreviewConfig.describe(problem)}` })
         if (readSessionMode({ sessionID: context.sessionID }) === "plan")
           return yield* new ToolFailure({
             message:
@@ -376,6 +423,11 @@ export const Plugin = define({
         const meta = adopt(info)!
         yield* Effect.forkIn(watch(info.id, meta), scope)
         yield* notify()
+        return { info }
+      })
+
+    const awaitReady = (entry: PreviewConfig.Entry, info: ShellInfo) =>
+      Effect.gen(function* () {
         const began = Date.now()
         while (Date.now() - began < START_WAIT_MS) {
           if (ready.has(info.id) || (yield* accepts(entry.port))) {
@@ -426,10 +478,10 @@ export const Plugin = define({
                 current.configs.length === 0 ? "No launch file." : `Launch files: ${current.gate}.`,
                 ...current.configs.map(
                   (item) =>
-                    `- ${item.name}: ${item.command} (port ${item.port}, ${item.source})${item.problem ? ` [${item.problem}]` : ""}`,
+                    `- ${item.name}: ${item.command} (port ${item.port}, ${item.source})${item.problem ? ` [${PreviewConfig.describe(item.problem)}]` : ""}`,
                 ),
                 ...current.running.map((item) => `- running ${item.name}: ${item.url} (${item.state})`),
-                ...current.problems,
+                ...current.problems.map((problem) => PreviewConfig.describe(problem)),
               ]
               return { content: lines.join("\n") }
             }),
@@ -469,7 +521,28 @@ export const Plugin = define({
       })
       .pipe(Effect.orDie)
 
-    // A dev server does not outlive Molly: when the plugin's scope closes (the server stops), the preview servers stop.
+    // A dev server does not outlive the Molly that started it. A preview shell that is already listed now was started by an
+    // earlier one (the daemon kept it through a planned restart, and the shell service took it back): nothing here tracks
+    // it, and no window would know to stop it, so it stops.
+    const stale = yield* PreviewRun.listed(shell).pipe(Effect.orElseSucceed(() => [] as string[]))
+    if (stale.length > 0)
+      yield* Effect.forkIn(
+        PreviewRun.sweep(shell, stale).pipe(
+          // `running()` adopted them into `tracked` for the moment they were listed; no watcher drops them when they end.
+          Effect.andThen(
+            Effect.sync(() => {
+              for (const id of stale) {
+                tracked.delete(id)
+                ready.delete(id)
+              }
+            }),
+          ),
+          Effect.andThen(notify()),
+        ),
+        scope,
+      )
+
+    // And the other way: when the plugin's scope closes (the server stops), the preview servers stop.
     yield* Effect.addFinalizer(() =>
       shell.list().pipe(
         Effect.flatMap((list) =>

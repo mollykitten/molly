@@ -6,6 +6,14 @@ import type { QuietInspectorModel, QuietServerRow } from "./model"
 
 const FILES = { molly: ".molly/launch.json", claude: ".claude/launch.json" } as const
 
+/** A problem of the launch files in the person's language. */
+export const problemText = (t: Translate, problem: MollyPreview.Problem): string =>
+  t(`servers.problem.${problem.code}`, {
+    file: problem.file ?? "",
+    name: problem.name ?? "",
+    detail: problem.detail ?? "",
+  })
+
 const row = (
   t: Translate,
   item: MollyPreview.Running,
@@ -64,14 +72,14 @@ export function quietServersSection(input: {
           command: config.command,
           port: t("servers.port", { port: config.port }),
           file: FILES[config.source],
-          problem: config.problem,
+          problem: config.problem ? problemText(t, config.problem) : undefined,
         })),
         approve: {
           label: t("servers.approval.approve"),
           onSelect: input.onApprove ? () => input.onApprove?.(hash) : undefined,
         },
       },
-      problems: state.problems,
+      problems: state.problems.map((problem) => problemText(t, problem)),
       items,
     }
   }
@@ -79,7 +87,7 @@ export function quietServersSection(input: {
   return {
     title,
     labels,
-    problems: state.problems,
+    problems: state.problems.map((problem) => problemText(t, problem)),
     items,
     empty: items.length === 0 && state.gate === "trusted" ? t("servers.empty") : undefined,
   }

@@ -53,7 +53,7 @@ const reserved: MollyPreview.Config = {
   command: "'node' 'server.js'",
   port: 14096,
   source: "claude",
-  problem: "That port belongs to the Molly server.",
+  problem: { code: "server-port" },
 }
 
 const run = (patch: Partial<MollyPreview.Running>): MollyPreview.Running => ({
@@ -121,7 +121,7 @@ export const Changed = {
         gate: "changed",
         hash: "b2",
         configs: [{ ...web, command: "'npm' 'run' 'dev' '--' '--port' '5173' '--host' '0.0.0.0'" }],
-        problems: [".claude/launch.json is a symbolic link, so Molly does not read it."],
+        problems: [{ code: "link", file: ".claude/launch.json" }],
       }),
     ),
 }

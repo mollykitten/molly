@@ -241,12 +241,23 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
         .stop({ id }, { location: { directory: session().directory } })
         .then(refreshServers, refreshServers)
 
+    /**
+     * The pane opens `http://localhost:<port>` where the server is (it browses through the server's network when the server
+     * is on another machine). The system browser does not: `localhost` there is this machine, which is the server only when
+     * the server is local. So for a remote server without a pane there is no Open button at all.
+     */
+    const reachable = () => {
+      const pane = browser()
+
+      return (pane.status === "active" && pane.value.canOpen(session())) || session().server.local
+    }
+
     const open = (url: string) => {
       const pane = browser()
 
       if (pane.status === "active" && pane.value.canOpen(session())) return pane.value.open(session(), url)
 
-      ctx.system.openExternal(url)
+      if (session().server.local) ctx.system.openExternal(url)
     }
 
     return createMemo(() => {
@@ -254,7 +265,13 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
 
       if (!latest || state.error || latest.sessionID !== session().id) return undefined
 
-      return quietServersSection({ t: ctx.t, state: latest.value, onApprove: approve, onOpen: open, onStop: stop })
+      return quietServersSection({
+        t: ctx.t,
+        state: latest.value,
+        onApprove: approve,
+        onOpen: reachable() ? open : undefined,
+        onStop: stop,
+      })
     })
   }
 

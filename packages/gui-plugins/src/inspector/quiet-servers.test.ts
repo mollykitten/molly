@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
-import type { MollyPreview } from "@opencode/schema/molly-preview"
+import { MollyPreview } from "@opencode/schema/molly-preview"
 import en from "./i18n/en"
+import ru from "./i18n/ru"
 import { quietServersSection } from "./quiet/servers"
 import { quietInspectorModel } from "./quiet/map"
 import type { Translate } from "./view"
@@ -107,9 +108,66 @@ describe("quietServersSection", () => {
       en["servers.empty"],
     )
 
-    const broken = quietServersSection({ t, state: state({ problems: [".molly/launch.json is not valid JSON."] }) })
+    const broken = quietServersSection({
+      t,
+      state: state({ problems: [{ code: "not-json", file: ".molly/launch.json" }] }),
+    })
+
     expect(broken?.problems).toEqual([".molly/launch.json is not valid JSON."])
     expect(broken?.approval).toBeUndefined()
+  })
+
+  test("problems arrive as codes and are worded by the window: every code has an English and a Russian sentence", () => {
+    for (const code of MollyPreview.ProblemCode.literals) {
+      const key = `servers.problem.${code}`
+
+      expect(key in en).toBe(true)
+      expect(key in ru).toBe(true)
+    }
+
+    const section = quietServersSection({
+      t,
+      state: state({
+        gate: "unapproved",
+        configs: [{ ...config, problem: { code: "server-port" } }],
+        hash: "abc",
+        problems: [{ code: "twice", file: ".molly/launch.json", name: "web" }],
+      }),
+    })
+
+    expect(section?.approval?.commands[0]?.problem).toBe("That port belongs to the Molly server.")
+    expect(section?.problems).toEqual([`.molly/launch.json: "web" appears twice. Molly keeps the first.`])
+  })
+
+  test("a server the person stopped reads as stopped, with no exit code; a crash keeps its code", () => {
+    const section = quietServersSection({
+      t,
+      state: state({
+        gate: "trusted",
+        configs: [config],
+        hash: "abc",
+        running: [
+          { ...running, id: "sh_3", state: "exited" },
+          { ...running, id: "sh_4", name: "docs", state: "failed", exitCode: 1 },
+        ],
+      }),
+    })
+
+    expect(section?.items.map((item) => [item.label, item.meta])).toEqual([
+      ["Stopped", "port 5199"],
+      ["Failed", "port 5199 · exit code 1"],
+    ])
+  })
+
+  test("with no way to reach the server's localhost there is no Open button", () => {
+    const section = quietServersSection({
+      t,
+      state: state({ gate: "trusted", configs: [config], hash: "abc", running: [running] }),
+      onStop: () => {},
+    })
+
+    expect(section?.items[0]?.onOpen).toBeUndefined()
+    expect(section?.items[0]?.onStop).toBeDefined()
   })
 
   test("the inspector model carries the section through", () => {
