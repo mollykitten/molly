@@ -52,6 +52,33 @@ function discoverWith(
   )
 }
 
+/** Runs `discover` for a project with the molly brand on or off; `home` is `global.home`, `userHome` the account's real one. */
+function discoverBranded(root: string, project: string, input: { brand: boolean; home: string; userHome: string }) {
+  const before = process.env.OPENCODE_BRAND
+  if (input.brand) process.env.OPENCODE_BRAND = "molly"
+  else delete process.env.OPENCODE_BRAND
+  return ConfigDiscovery.discover({ system: false }, { userHome: input.userHome }).pipe(
+    Effect.provide(
+      Layer.mergeAll(
+        AppNodeBuilder.build(FSUtil.node),
+        Global.layerWith({ config: path.join(root, "config"), home: input.home }),
+        Layer.succeed(
+          Location.Service,
+          Location.Service.of(
+            location({ directory: AbsolutePath.make(project) }, { projectDirectory: AbsolutePath.make(project) }),
+          ),
+        ),
+      ),
+    ),
+    Effect.ensuring(
+      Effect.sync(() => {
+        if (before === undefined) delete process.env.OPENCODE_BRAND
+        else process.env.OPENCODE_BRAND = before
+      }),
+    ),
+  )
+}
+
 describe("ConfigDiscovery.discover", () => {
   it.live("skips resolve and stat calls for absent ancestor candidates while keeping watch paths", () =>
     Effect.acquireDisposable(Effect.promise(() => tmpdir())).pipe(
@@ -143,6 +170,91 @@ describe("ConfigDiscovery.discover", () => {
             path: AbsolutePath.make(path.join(project, ".opencode")),
             present: true,
           })
+        }),
+      ),
+    ),
+  )
+  const personal = (root: string) => async () => {
+    // The account's real home holds the personal folders and a repo with its own `.claude`.
+    await fs.mkdir(path.join(root, "real", ".claude", "skills", "mine"), { recursive: true })
+    await fs.mkdir(path.join(root, "real", ".agents", "skills", "mine"), { recursive: true })
+    await fs.mkdir(path.join(root, "real", "work", "repo", ".claude", "skills", "repo-skill"), { recursive: true })
+    await fs.mkdir(path.join(root, "real", "work", "repo", ".agents"), { recursive: true })
+  }
+
+  it.live("molly: the real ~/.claude and ~/.agents are not read when global.home points elsewhere", () =>
+    Effect.acquireDisposable(Effect.promise(() => tmpdir())).pipe(
+      Effect.flatMap((tmp) =>
+        Effect.gen(function* () {
+          const root = yield* Effect.promise(() => fs.realpath(tmp.path))
+          yield* Effect.promise(personal(root))
+          const repo = path.join(root, "real", "work", "repo")
+          const sources = yield* discoverBranded(root, repo, {
+            brand: true,
+            home: path.join(root, "fake"),
+            userHome: path.join(root, "real"),
+          })
+          const real = path.join(root, "real")
+          // The sources list every place a folder may appear later, so check the two that matter by path.
+          expect(sources.claude).toContain(AbsolutePath.make(path.join(repo, ".claude")))
+          expect(sources.agents).toContain(AbsolutePath.make(path.join(repo, ".agents")))
+          for (const name of [".claude", ".agents"]) {
+            expect(sources.claude).not.toContain(AbsolutePath.make(path.join(real, name)))
+            expect(sources.agents).not.toContain(AbsolutePath.make(path.join(real, name)))
+          }
+        }),
+      ),
+    ),
+  )
+
+  it.live("molly: a project under the home keeps its own .claude and .agents, and ~/.agents is not a source", () =>
+    Effect.acquireDisposable(Effect.promise(() => tmpdir())).pipe(
+      Effect.flatMap((tmp) =>
+        Effect.gen(function* () {
+          const root = yield* Effect.promise(() => fs.realpath(tmp.path))
+          yield* Effect.promise(personal(root))
+          const home = path.join(root, "real")
+          const repo = path.join(home, "work", "repo")
+          const sources = yield* discoverBranded(root, repo, { brand: true, home, userHome: home })
+          expect(sources.claude).toContain(AbsolutePath.make(path.join(repo, ".claude")))
+          expect(sources.agents).toContain(AbsolutePath.make(path.join(repo, ".agents")))
+          for (const name of [".claude", ".agents"]) {
+            expect(sources.claude).not.toContain(AbsolutePath.make(path.join(home, name)))
+            expect(sources.agents).not.toContain(AbsolutePath.make(path.join(home, name)))
+          }
+        }),
+      ),
+    ),
+  )
+
+  it.live("molly: a project folder that is the home itself reads nothing from it", () =>
+    Effect.acquireDisposable(Effect.promise(() => tmpdir())).pipe(
+      Effect.flatMap((tmp) =>
+        Effect.gen(function* () {
+          const root = yield* Effect.promise(() => fs.realpath(tmp.path))
+          yield* Effect.promise(personal(root))
+          const home = path.join(root, "real")
+          const sources = yield* discoverBranded(root, home, { brand: true, home: path.join(root, "fake"), userHome: home })
+          for (const name of [".claude", ".agents"]) {
+            expect(sources.claude).not.toContain(AbsolutePath.make(path.join(home, name)))
+            expect(sources.agents).not.toContain(AbsolutePath.make(path.join(home, name)))
+          }
+        }),
+      ),
+    ),
+  )
+
+  it.live("upstream behavior stays: without the molly brand ~/.agents is a source", () =>
+    Effect.acquireDisposable(Effect.promise(() => tmpdir())).pipe(
+      Effect.flatMap((tmp) =>
+        Effect.gen(function* () {
+          const root = yield* Effect.promise(() => fs.realpath(tmp.path))
+          yield* Effect.promise(personal(root))
+          const home = path.join(root, "real")
+          const repo = path.join(home, "work", "repo")
+          const sources = yield* discoverBranded(root, repo, { brand: false, home, userHome: home })
+          expect(sources.agents).toContain(AbsolutePath.make(path.join(home, ".agents")))
+          expect(sources.claude).toContain(AbsolutePath.make(path.join(home, ".claude")))
         }),
       ),
     ),
