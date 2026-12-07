@@ -1,7 +1,7 @@
 // What a Settings page is made of, read the same way from an artboard and from the app, so that a page measured against the
 // kit's grid (boxes.mjs, `grid`) is still compared with its artboard where the grid does not reach: which headings it has and
-// in which order, its tables (header and cells), its groups of buttons (name and options), the other actions, the switches
-// and its text, word by word. A table is compared cell by cell, so a cell drawn as text on the artboard and as a button in
+// in which order, its tables (header and cells), its groups of buttons (name and options), the other actions, the switches,
+// the other fields and its text, word by word. A table is compared cell by cell, so a cell drawn as text on the artboard and as a button in
 // the app reads the same. Runs in the page (`page.evaluate(readStructure, root)`), so it uses nothing from outside the function.
 export function readStructure(rootSelector) {
   const root = document.querySelector(rootSelector)
@@ -33,6 +33,10 @@ export function readStructure(rootSelector) {
     // A link of the artboard and a button of the app are the same action; how each looks is measured by its box.
     actions: all("button, a[href]").filter((b) => !inGroup(b) && !inTable(b) && b.getAttribute("role") !== "switch").map(named),
     switches: all('[role="switch"], input[type="checkbox"]').length,
+    // The other fields, by kind and in order (a slider, a color, a number, a select, a text box).
+    fields: all('input:not([type="checkbox"]), select, textarea, [role="slider"], [role="combobox"]').map((el) =>
+      el.tagName === "INPUT" ? `input:${el.type}` : (el.getAttribute("role") ?? el.tagName.toLowerCase()),
+    ),
     // Every word the page shows, in order: where a line breaks is the layout's business, the words are the page's.
     text: (() => {
       const words = []

@@ -152,17 +152,18 @@ export const screens = {
     },
     // Remove `kit` and `kitText` after the artboards 09, 15 and 16 are redrawn (compare.mjs fails an entry the artboard already
     // matches, so the list cannot outlive the redraw). One key per line: what the kit or a later PR changed, and the value the
-    // kit's tokens give; `null` for a height made of the kit's parts, each of which is measured on its own.
+    // kit's tokens give (`artboard`: the artboard's own value, for a change of one part); `null`: not compared, held only by the
+    // check that the artboard does not match yet.
     kit: {
       column: { w: "min(100% - 2 * var(--qk-page-x), var(--qk-column))", reason: "#51: one column, 924 at most, 32 at the page's sides" },
-      leftColumn: { y: "var(--qk-section-gap)", h: null, reason: "#51: the page head spans the column; the controls start a section step under it, without the head" },
-      themeSection: { y: "0px", h: null, reason: "#51: the head left the column, so Theme starts it; a kit Section (head, Segmented, hint)" },
-      themeSegment: { w: null, h: null, reason: "#51: the kit's Segmented, 30 per option and 3 around (kit.css), 12 at each label's sides (the artboard 38 and 14)" },
-      backgroundSection: { h: null, reason: "#51: a kit Section with the kit's Segmented (see themeSegment)" },
-      accentSection: { h: null, reason: "#51: the kit's Swatch, --qk-control-md (the artboard 44)" },
-      levelsSection: { h: null, reason: "#51: the kit's Slider (--qk-control-sm) and the reset line inside the section" },
-      resetRow: { y: "6px", h: "calc(var(--qk-s-3) + var(--qk-control-md))", reason: "#51: the last line of the levels section (kit Section gap, 6 in kit.css), its top step and a kit Button" },
-      previewSection: { y: "var(--qk-section-gap)", w: "calc(100% - var(--qk-panel-sm) - var(--qk-s-7))", h: null, reason: "#51: beside the 340 controls, 48 apart, under the page head; the stage and its note" },
+      leftColumn: { y: "var(--qk-section-gap)", h: null, reason: "#51: the page head spans the column; the controls start a section step under it, without the head (h not compared)" },
+      themeSection: { y: "0px", h: null, reason: "#51: the head left the column, so Theme starts it; h not compared (kit Section head, Segmented and hint)" },
+      themeSegment: { w: null, h: null, reason: "#51: the kit's Segmented, 30 per option and 3 around in kit.css, no token (the artboard 38 and 14); not compared" },
+      backgroundSection: { h: null, reason: "#51: a kit Section with the kit's Segmented (see themeSegment); h not compared" },
+      accentSection: { h: "calc(artboard - 44px + var(--qk-control-md))", reason: "#51: the kit's Swatch, --qk-control-md (the artboard's 44)" },
+      levelsSection: { h: null, reason: "#51: the kit's Slider (--qk-control-sm) and the reset line inside the section; h not compared" },
+      resetRow: { y: "6px", h: "calc(var(--qk-s-3) + var(--qk-control-md))", reason: "#51: the last line of the levels section (Section gap, 6 in kit.css, no token), its top step and a kit Button" },
+      previewSection: { y: "var(--qk-section-gap)", w: "calc(100% - var(--qk-panel-sm) - var(--qk-s-7))", h: null, reason: "#51: beside the 340 controls, 48 apart, under the page head; h (stage and note) not compared, previewBox holds the stage" },
       previewBox: { h: "var(--qk-stage)", reason: "#51: the preview is the kit's stage" },
     },
     kitText: [
@@ -215,22 +216,23 @@ export const screens = {
     },
     // Remove `kit` and `kitText` after the artboards 09, 15 and 16 are redrawn (compare.mjs fails an entry the artboard already
     // matches, so the list cannot outlive the redraw). One key per line: what the kit or a later PR changed, and the value the
-    // kit's tokens give; `null` for a height made of the kit's parts, each of which is measured on its own.
+    // kit's tokens give (`artboard`: the artboard's own value, for a change of one part); `null`: not compared, held only by the
+    // check that the artboard does not match yet.
     kit: {
       column: { w: "min(100% - 2 * var(--qk-page-x), var(--qk-column))", reason: "#51: one column, 924 at most, 32 at the page's sides" },
-      sandboxSection: { h: null, reason: "#51: kit rows, notice and table; each measured on its own" },
+      sandboxSection: { h: null, reason: "#51: kit rows, notice and table; h not compared" },
       modeRow: { y: "var(--qk-s-3)", h: "calc(artboard - 12px + 2 * var(--qk-row-pad))", reason: "#51: a Section's lines 12 apart (the artboard 6); a Row has --qk-row-pad above and below (the artboard 8 and 4)" },
-      modeSegment: { w: null, reason: "#47: five modes instead of Off / Ask / On, as wide as their labels" },
+      modeSegment: { w: null, reason: "#47: five modes instead of Off / Ask / On, as wide as their labels; w not compared, the options are in the structure" },
       sandboxNotice: { y: "var(--qk-s-3)", h: "calc(2 * var(--qk-leading-snug) * var(--qk-text-small))", reason: "#51 and #77: 12 above; the notice adds the formatter sentence and takes two lines of small text" },
-      agentTable: { w: "100%", h: null, reason: "#51: a kit Table fills its section; the Mode column is a kit Button (--qk-control-sm)" },
-      rulesSection: { h: null, reason: "#51: kit rows, head and table; each measured on its own" },
+      agentTable: { w: "100%", h: null, reason: "#51: a kit Table fills its section; the Mode column is a kit Button (--qk-control-sm), h not compared" },
+      rulesSection: { h: null, reason: "#51: kit rows, head and table; h not compared" },
       decisionsHead: { y: "var(--qk-s-3)", h: "calc(var(--qk-control-sm) + var(--qk-s-1))", reason: "#51: 12 above; the filters are kit Chips beside the title, the head's 4 below" },
-      decisionsTable: { y: "var(--qk-s-3)", w: "var(--qk-measure-wide)", h: null, reason: "#51: 12 above; a wide kit Table and its row rhythm" },
+      decisionsTable: { y: "var(--qk-s-3)", w: "var(--qk-measure-wide)", h: null, reason: "#51: 12 above; a wide kit Table; h (its row rhythm) not compared" },
       decisionsFooter: { y: "var(--qk-s-3)", h: "calc(var(--qk-leading-snug) * var(--qk-text-small))", reason: "#51: 12 above; one line of the kit's small text" },
-      checksSection: { h: null, reason: "#51: kit rows, head, table and buttons; each measured on its own" },
-      checksSegment: { w: null, reason: "#51: the kit's Segmented, 12 at each label's sides, as wide as its labels" },
+      checksSection: { h: null, reason: "#51: kit rows, head, table and buttons; h not compared" },
+      checksSegment: { w: null, reason: "#51: the kit's Segmented, 12 at each label's sides; w not compared" },
       verifyHead: { y: "var(--qk-s-3)", reason: "#51: a Section's lines 12 apart (the artboard 6)" },
-      verifyTable: { y: "var(--qk-s-3)", h: null, reason: "#51: 12 above; the kit Table's row rhythm" },
+      verifyTable: { y: "var(--qk-s-3)", h: null, reason: "#51: 12 above; h (the kit Table's row rhythm) not compared" },
       verifyActions: { y: "var(--qk-s-3)", h: "var(--qk-control-lg)", reason: "#51: 12 above; kit Buttons without the artboard's 12 on top" },
       verifyNote: { y: "var(--qk-s-3)", h: "calc(var(--qk-leading-snug) * var(--qk-text-small))", reason: "#51: 12 above; one line of the kit's small text" },
     },
@@ -282,14 +284,15 @@ export const screens = {
     },
     // Remove `kit` and `kitText` after the artboards 09, 15 and 16 are redrawn (compare.mjs fails an entry the artboard already
     // matches, so the list cannot outlive the redraw). One key per line: what the kit or a later PR changed, and the value the
-    // kit's tokens give; `null` for a height made of the kit's parts, each of which is measured on its own.
+    // kit's tokens give (`artboard`: the artboard's own value, for a change of one part); `null`: not compared, held only by the
+    // check that the artboard does not match yet.
     kit: {
       column: { w: "min(100% - 2 * var(--qk-page-x), var(--qk-column))", reason: "#51: one column, 924 at most, 32 at the page's sides" },
-      runsSection: { y: "var(--qk-section-gap)", h: null, reason: "#51: blocks a section step apart (the artboard 30); its kit Table" },
-      runsTable: { h: null, reason: "#51: the kit Table's row rhythm" },
-      compareSection: { y: "var(--qk-section-gap)", h: null, reason: "#51: blocks a section step apart (the artboard 30); its kit Table" },
-      compareTable: { y: "6px", h: null, reason: "#51: a Section's default gap (6 in kit.css, the artboard 12); the kit Table's row rhythm" },
-      compareFooter: { y: "6px", reason: "#51: a Section's default gap (6 in kit.css, the artboard 12)" },
+      runsSection: { y: "var(--qk-section-gap)", h: null, reason: "#51: blocks a section step apart (the artboard 30); h (its kit Table) not compared" },
+      runsTable: { h: null, reason: "#51: h (the kit Table's row rhythm) not compared" },
+      compareSection: { y: "var(--qk-section-gap)", h: null, reason: "#51: blocks a section step apart (the artboard 30); h (its kit Table) not compared" },
+      compareTable: { y: "6px", h: null, reason: "#51: a Section's default gap (6 in kit.css, no token; the artboard 12); h (row rhythm) not compared" },
+      compareFooter: { y: "6px", reason: "#51: a Section's default gap (6 in kit.css, no token; the artboard 12)" },
     },
     kitText: [
       { mock: "Open a task to read both transcripts and the check log.", app: "Totals cover only the tasks both runs have.", reason: "#14: the note under the comparison says what its totals cover" },

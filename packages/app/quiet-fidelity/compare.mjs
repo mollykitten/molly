@@ -285,8 +285,8 @@ async function gridRows(page, name, theme, screen, reference, boxes, measure) {
       }
       // Listed: held to the kit's value, and the entry must still be needed (the artboard does not draw it yet).
       // `100%` in an expression is the width of what the box is placed in (its block, the column, or for the column `main`);
-      // `artboard` is the artboard's own value, for a change that only replaces part of it (a row's padding). `null`: a
-      // height made of the kit's parts, each of which is measured on its own; only the check below applies.
+      // `artboard` is the artboard's own value, for a change that only replaces part of it (a row's padding). `null`: not
+      // compared; only the check below (the artboard does not match yet) holds it.
       const expression = typeof listed[dim] === "string" ? listed[dim].replaceAll("artboard", `${q.mock[dim]}px`) : listed[dim]
       const width = q.width ?? appCol.w
       const expected = expression === null ? undefined : await page.evaluate(readLength, [expression, width])
