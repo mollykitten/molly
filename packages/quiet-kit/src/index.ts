@@ -58,6 +58,9 @@ export {
 } from "./live"
 export { createSwapTracker, elapsedSeconds, thousands } from "./live-logic"
 export type { StepStatus, TailLine } from "./live"
+export { createSmoothText, motionReduced } from "./stream"
+export { REVEAL, revealEnd, revealIdle, startReveal, stepReveal } from "./stream-logic"
+export type { Reveal } from "./stream-logic"
 
 // --- the sidebar of many sessions ---
 export {

@@ -1,0 +1,220 @@
+import { describe, expect, test } from "bun:test"
+import { REVEAL, revealEnd, revealIdle, startReveal, stepReveal, type Reveal } from "./stream-logic"
+
+const FRAME = 1000 / 60
+
+/** Steps the reveal frame by frame for `ms` with the same text; returns every state on the way. */
+function run(state: Reveal, text: string, ms: number) {
+  const states: Reveal[] = []
+  let current = state
+
+  for (let time = 0; time < ms; time += FRAME) {
+    current = stepReveal(current, text, FRAME)
+    states.push(current)
+  }
+
+  return states
+}
+
+/** The time in milliseconds until the reveal shows `length` characters. */
+function timeTo(states: Reveal[], length: number) {
+  const index = states.findIndex((state) => state.shown >= length)
+
+  return index < 0 ? Infinity : (index + 1) * FRAME
+}
+
+const words = (count: number) => Array.from({ length: count }, (_, index) => `word${index % 10}`).join(" ") + " "
+
+describe("stepReveal pace", () => {
+  test("a burst is not shown at once but in many steps", () => {
+    const text = words(100)
+    const states = run(startReveal(""), text, 2000)
+
+    expect(states[0].shown).toBeLessThan(text.length / 10)
+    expect(new Set(states.map((state) => state.shown)).size).toBeGreaterThan(20)
+  })
+
+  for (const size of [600, 5000, 30000]) {
+    test(`a single burst of ${size} characters is worked off within maxLag`, () => {
+      const text = words(Math.ceil(size / 6)).slice(0, size)
+      const states = run(startReveal(""), text, 3000)
+      const lastWord = text.lastIndexOf(" ") + 1
+
+      expect(timeTo(states, lastWord)).toBeLessThanOrEqual(REVEAL.maxLag)
+    })
+  }
+
+  test("bursts every 400 ms: the tail stays within maxLag of what arrived", () => {
+    const full = words(2000)
+    let state = startReveal("")
+    let received = 0
+    const arrivals: { at: number; length: number }[] = []
+    let worst = 0
+
+    for (let time = 0; time < 30_000; time += FRAME) {
+      if (time >= arrivals.length * 400 && received < full.length) {
+        received = Math.min(full.length, received + 300)
+        arrivals.push({ at: time, length: received })
+      }
+
+      state = stepReveal(state, full.slice(0, received), FRAME)
+
+      // The oldest arrival not yet shown up to its last whole word: how long it has waited.
+      for (const arrival of arrivals) {
+        const lastWord = full.lastIndexOf(" ", arrival.length - 1) + 1
+
+        if (state.shown < lastWord) {
+          worst = Math.max(worst, time - arrival.at)
+          break
+        }
+      }
+    }
+
+    expect(worst).toBeLessThanOrEqual(REVEAL.maxLag)
+    expect(state.shown).toBe(full.length)
+  })
+
+  test("a few words at the slowest pace still come in quickly", () => {
+    const states = run(startReveal("Hello"), "Hello there friend ", 1000)
+
+    expect(timeTo(states, "Hello there friend ".length)).toBeLessThan(300)
+  })
+
+  test("the shown part never shrinks while the text only grows", () => {
+    const full = words(300)
+    let state = startReveal("")
+    let last = 0
+
+    for (let length = 0; length <= full.length; length += 7) {
+      state = stepReveal(state, full.slice(0, length), FRAME)
+      expect(state.shown).toBeGreaterThanOrEqual(last)
+      last = state.shown
+    }
+  })
+})
+
+describe("stepReveal ends", () => {
+  test("the turn's end shows everything in the same step", () => {
+    const text = words(500) + "and the last wor"
+    const state = stepReveal(stepReveal(startReveal(""), text, FRAME), text, FRAME, false)
+
+    expect(state.shown).toBe(text.length)
+    expect(revealIdle(state)).toBe(true)
+  })
+
+  test("a rewrite falls back to what the two texts share", () => {
+    const old = "The answer is forty two, and that is final. "
+    const shown = { ...startReveal(old) }
+    const next = stepReveal(shown, "The answer is seven. ", FRAME)
+
+    expect(next.shown).toBeLessThanOrEqual("The answer is ".length)
+    expect(next.text.slice(0, next.shown)).toBe("The answer is seven. ".slice(0, next.shown))
+  })
+
+  test("the last word waits for its end, then shows once the text has been still for a moment", () => {
+    const text = "It waits for the old core first."
+    const states = run(startReveal("It waits for the old "), text, 1000)
+    const early = states.filter((state) => state.still < REVEAL.settle)
+
+    expect(Math.max(...early.map((state) => state.shown))).toBe("It waits for the old core ".length)
+    expect(states.at(-1)?.shown).toBe(text.length)
+    expect(revealIdle(states.at(-1)!)).toBe(true)
+  })
+
+  test("idle only once nothing would change", () => {
+    const text = "Half a wor"
+    let state = stepReveal(startReveal(""), text, FRAME)
+
+    while (state.position < text.length) state = stepReveal(state, text, FRAME)
+
+    expect(state.shown).toBeLessThan(text.length)
+    expect(revealIdle(state)).toBe(false)
+
+    state = stepReveal(state, text, REVEAL.settle)
+    expect(revealIdle(state)).toBe(true)
+  })
+})
+
+describe("revealEnd", () => {
+  test("never inside a word", () => {
+    const text = "Reading the tunnel code now"
+
+    for (let index = 0; index <= text.length; index++) {
+      const end = revealEnd(text, index, true)
+
+      expect(end === 0 || end === text.length || /\s/.test(text[end]) || /\s/.test(text[end - 1])).toBe(true)
+      expect(end).toBeLessThanOrEqual(index)
+    }
+  })
+
+  test("a long word goes by characters, without a jump", () => {
+    const long = "x".repeat(80)
+    const text = `see ${long} here`
+    const ends = Array.from({ length: text.length + 1 }, (_, index) => revealEnd(text, index, true))
+
+    for (let index = 1; index < ends.length; index++) expect(ends[index] - ends[index - 1]).toBeLessThanOrEqual(5)
+  })
+
+  test("text with no spaces goes by characters", () => {
+    const text = "это".repeat(30)
+
+    expect(revealEnd(text, 50, true)).toBe(50)
+  })
+
+  test("never splits an emoji or a surrogate pair", () => {
+    const text = "Cats " + "🐈‍⬛".repeat(20) + "👍🏽".repeat(10)
+
+    for (let index = 0; index <= text.length; index++) {
+      const end = revealEnd(text, index, true)
+      const shown = text.slice(0, end)
+
+      expect(shown.length === 0 || !/[\ud800-\udbff]$/.test(shown)).toBe(true)
+      expect(/‍$/.test(shown)).toBe(false)
+    }
+  })
+
+  test("a code fence's opening line comes whole or not at all", () => {
+    const text = "Here:\n```typescript\nconst a = 1\n"
+    const start = "Here:\n".length
+
+    for (let index = start + 1; index < start + "```typescript\n".length; index++) {
+      const end = revealEnd(text, index, true)
+      expect(end === start || end === start + "```typescript\n".length).toBe(true)
+    }
+  })
+
+  test("an unfinished fence line at the end is held, even once the tail has settled", () => {
+    const text = "Here:\n```da"
+
+    expect(revealEnd(text, text.length, true)).toBe("Here:\n".length)
+    expect(revealEnd(text, text.length, false)).toBe("Here:\n".length)
+  })
+
+  test("an unfinished table row at the end is held, even once the tail has settled", () => {
+    const text = "| file | change |\n|---|---|\n| src/a.ts | chan"
+
+    expect(revealEnd(text, text.length, false)).toBe("| file | change |\n|---|---|\n".length)
+  })
+
+  test("a table's head waits for its divider", () => {
+    const head = "Files:\n| file | change |\n"
+
+    expect(revealEnd(head, head.length, false)).toBe("Files:\n".length)
+    expect(revealEnd(head + "|--", head.length + 3, false)).toBe("Files:\n".length)
+
+    const table = head + "|---|---|\n| a | b |\n"
+
+    expect(revealEnd(table, head.length - 2, true)).toBe(head.length + "|---|---|\n".length)
+  })
+
+  test("a line that starts with a bar but has no divider under it shows whole", () => {
+    const text = "| not a table\nJust text after it "
+
+    expect(revealEnd(text, 5, true)).toBe("| not a table\n".length)
+  })
+
+  test("not live, the whole text may show", () => {
+    expect(revealEnd("Done here", 9, false)).toBe(9)
+    expect(revealEnd("Done here", 9, true)).toBe(5)
+  })
+})
