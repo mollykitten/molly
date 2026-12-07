@@ -19,6 +19,15 @@ const nodeRequire = createRequire(import.meta.url)
 
 const exec = promisify(execFile)
 
+// The part of @electron/get's ElectronDownloadRequestOptions that afterPack passes to downloadArtifact.
+type ElectronArtifact = {
+  version: string
+  artifactName: "electron"
+  platform: "darwin"
+  arch: string
+  checksums: Record<string, string>
+}
+
 // The Electron 42 packaging update briefly installed Linux launchers/icons under
 // "opencode-desktop". Keep that hidden desktop entry around so existing GNOME/KDE
 // pins still resolve after the canonical app id changes back to ai.opencode.desktop.
@@ -181,12 +190,17 @@ const getBase = (appId: string): Configuration => {
         const electronPackage = nodeRequire.resolve("electron/package.json")
         const electronDir = path.dirname(electronPackage)
         const version: string = JSON.parse(await readFile(electronPackage, "utf8")).version
+
         // electron depends on @electron/get, which bun keeps out of reach of this package, so resolve it from electron.
-        const get: { downloadArtifact: (details: Record<string, unknown>) => Promise<string> } = await import(
+        const get: { downloadArtifact: (details: ElectronArtifact) => Promise<string> } = await import(
           pathToFileURL(createRequire(electronPackage).resolve("@electron/get")).href
         )
+
         // The checksums shipped with the electron package are verified by @electron/get, as in electron's own install.js.
-        const checksums = JSON.parse(await readFile(path.join(electronDir, "checksums.json"), "utf8"))
+        const checksums: Record<string, string> = JSON.parse(
+          await readFile(path.join(electronDir, "checksums.json"), "utf8"),
+        )
+
         const zip = await get.downloadArtifact({
           version,
           artifactName: "electron",
@@ -194,6 +208,7 @@ const getBase = (appId: string): Configuration => {
           arch,
           checksums,
         })
+
         const extract = async (name: string, dest: string) => {
           const { stdout } = await exec("/usr/bin/unzip", ["-p", zip, name], { encoding: "buffer", maxBuffer: 1 << 28 })
 
