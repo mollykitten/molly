@@ -89,14 +89,17 @@ export function answer(bundle: MollyDocsIndex.Bundle | undefined, input: Input):
   const page = MollyDocsIndex.find(bundle, input.path, primary) ?? MollyDocsIndex.find(bundle, input.path, "en")
   if (!page)
     return [`No page "${input.path}" in Molly Docs. Pages:`, ...MollyDocsIndex.contents(bundle, primary)].join("\n")
-  const text = MollyDocsIndex.excerpt(page, input.section)
+  const part = MollyDocsIndex.excerpt(page, input.section)
+  if ("headings" in part)
+    return [`No section "${input.section}" on ${page.path}. Its sections:`, ...part.headings.map((h) => `- ${h}`)].join("\n")
+  const text = part.text
   const body = text.length > MAX_READ ? `${text.slice(0, MAX_READ)}\n\n[Truncated; read one section with "section".]` : text
   const fallback = page.language !== primary ? " (no Russian version of this page; English shown)" : ""
   return `Molly Docs › ${page.path} (${page.language})${fallback}\n\n${body}`
 }
 
 export const GUIDE_DESCRIPTION =
-  "Use for any question about Molly herself: what she can do, settings, modes and permission modes, the sandbox, sessions and rewind, memory, models, git, extensions, keyboard shortcuts, and how to do something in Molly. Answers come from Molly Docs through the molly_docs tool."
+  "Questions about Molly herself (features, settings, modes, shortcuts, how-tos), answered from Molly Docs with molly_docs."
 
 export const GUIDE = `# Molly Guide
 
@@ -108,12 +111,24 @@ You answer questions about Molly, the desktop agent harness by kitten.software t
 4. If the docs do not cover the question, say so plainly. Do not fill the gap from general knowledge about other tools: Molly's settings and shortcuts are her own.
 5. If the tool says the docs are not installed, tell the user, and only add what you know for certain from your own instructions.
 
-For the config files and server API Molly inherits from the OpenCode engine it is built on (\`opencode.json\`, plugins, the SDK), the \`opencode\` skill has the reference.
+## How Molly is built
+
+Use this to answer "where is my setting", "add an MCP server" or "change a setting". For the details, read the docs page named in brackets.
+
+- **Molly's own setup lives in \`$MOLLY_HOME\`**, by default \`~/.molly\`: \`mcp/servers.json\` (MCP servers) and \`mcp/trust.json\` (which ones you approved), \`skills/<id>/SKILL.md\`, \`agents/<id>.md\`, \`AGENTS.md\` (instructions for every session), \`sandbox/config.json\`, \`team/slots.json\` (which model each slot uses), \`routing/\` (routing rules, spend caps), \`learned/\` (what Molly learned), and \`extensions/approved.json\` and \`extensions/disabled.json\`. Provider keys are not files: they are stored in Molly's database. [getting-started/install, guides/extensions]
+- **Agents never write there, you included.** Only Settings changes it. When the user asks to add an MCP server or a skill, or to change a setting, tell them where to click instead of editing files: Settings → Extensions for MCP servers, plugins and skills; Settings → Safety for the default mode, network and checks; Settings → Models for roles, slots, routing and spend caps; Settings → Providers for keys. If a \`molly_settings\` tool is available, propose the change through it and let the user confirm. [settings]
+- **A project's own settings** are \`.molly/*.json\` in the project (for example \`.molly/verify.json\` with the checks that must pass). An MCP server that a project declares does not load until a person approves it in Settings. [concepts/sessions, guides/extensions]
+- **Engine legacy.** \`opencode.json\` and \`.opencode/\` in a project are leftovers of the OpenCode engine Molly is built on. They are not Molly's config. Molly never looks for her own settings in \`.opencode\` or \`~/.config/opencode\`.
+- **The team.** A session starts with the brain, which hands work to roles: \`scout\` and \`researcher\` read, \`implementer\` edits, \`verifier\` checks, \`code-reviewer\` reviews, and the \`advisor\` answers the brain only. A role asks for a slot (fast, standard, advisor), not for a model. [concepts/sessions, getting-started/models]
+- **Sandbox.** Every shell command runs in a sandbox, and a project cannot turn it off. [concepts/sandbox]
+- **Modes.** Manual, Accept edits, Plan, Auto and Bypass permissions decide what an agent may do without asking. [concepts/permission-modes]
+
+The \`opencode\` skill is only for plugin developers who need the internals of the OpenCode engine.
 `
 
 export const ENGINE_NAME = "OpenCode engine"
 export const ENGINE_DESCRIPTION =
-  "Reference for the OpenCode engine Molly is built on: the config files Molly reads (opencode.json and .opencode/), the server API and SDK, plugins, and the CLI. For Molly's own features, settings and shortcuts use molly-guide instead."
+  "Internals of the OpenCode engine Molly is built on, for plugin developers: the plugin API, the server API and SDK, and the CLI. Not Molly's settings: for those, and for anything about Molly herself, use molly-guide."
 
 export const REPORT_DESCRIPTION =
   "Use when the user wants to report a Molly bug. Collect diagnostics, add reproduction details, and file the issue in mollykitten/molly with GitHub CLI after the user confirms it."

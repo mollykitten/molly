@@ -27,6 +27,9 @@ import { Model } from "@opencode/schema/model"
 import { Effect } from "effect"
 import { testEffect } from "../../lib/effect"
 import { PluginTestLayer } from "../fixture"
+// The voice prompts live in the app, which sends them itself; core cannot depend on the app, so the test reads the
+// dependency-free spec module by path.
+import { delegatorInstructions, liveInstructions } from "../../../../app/src/voice/spec"
 
 /**
  * What the model sees about who it is. Every agent, on every model family the optimizer knows and on every request
@@ -60,6 +63,7 @@ const kinds = ["context", "compaction", "generate"] as const
 const ALLOWED = [
   /\bopencode\.jsonc?\b/gi,
   /\.opencode\//g,
+  /`\.opencode`/g,
   /~\/\.config\/opencode\b/g,
   /\bopencode:\/\//g,
   /\bskill:\/\/opencode\b/g,
@@ -248,6 +252,17 @@ describe("molly identity", () => {
       const text = JSON.stringify(checkpoint)
       expect(leaks(text)).toEqual([])
       expect(text).toContain("Molly")
+    }),
+  )
+
+  it.effect("the desktop voice prompts (GPT-Live and its delegator) say Molly", () =>
+    Effect.sync(() => {
+      const delegator = delegatorInstructions({ id: "ses_voice", title: "Voice" })
+      for (const text of [liveInstructions, delegator]) {
+        expect(leaks(text)).toEqual([])
+        expect(text).toContain("Molly")
+      }
+      expect(mockWhoAreYou([liveInstructions])).toStartWith("I am Molly")
     }),
   )
 })

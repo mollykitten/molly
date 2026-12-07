@@ -129,8 +129,11 @@ export function sections(page: Page): Section[] {
     if (text) result.push({ heading, text })
     buffer = []
   }
+  let fenced = false
   for (const line of page.text.split("\n")) {
-    const match = /^#{2,3}\s+(.+)$/.exec(line)
+    // A `## ` inside a fenced code block is code, not a heading.
+    if (/^\s*(```|~~~)/.test(line)) fenced = !fenced
+    const match = !fenced && /^#{2,3}\s+(.+)$/.exec(line)
     if (match) {
       flush()
       heading = match[1]!.trim()
@@ -209,22 +212,27 @@ export function normalize(input: string) {
 }
 
 export function find(bundle: Bundle, input: string, language: Language): Page | undefined {
+  // Only bundled pages are ever read, but a path that climbs, is encoded or names a drive is not a page name either.
+  if (/(^|[/\\])\.\.([/\\]|$)|%|\\|^[a-z]:/i.test(input.trim())) return undefined
   const wanted = normalize(input) || "index"
   const pages = bundle.pages.filter((page) => page.language === language)
-  const exact = pages.find((page) => page.path === wanted || page.path === `${wanted}/index`)
+  const key = (page: Page) => page.path.toLowerCase()
+  const exact = pages.find((page) => key(page) === wanted || key(page) === `${wanted}/index`)
   if (exact) return exact
   // A bare page name, when only one page has it.
-  const named = pages.filter((page) => page.path.split("/").at(-1) === wanted.split("/").at(-1))
+  const named = pages.filter((page) => key(page).split("/").at(-1) === wanted.split("/").at(-1))
   return named.length === 1 ? named[0] : undefined
 }
 
-/** A section of a page, by its heading; the whole page when no heading is given or none matches. */
-export function excerpt(page: Page, heading?: string) {
-  if (!heading) return page.text
+/** A section of a page by its heading, the whole page without one, or the page's headings when none matches. */
+export function excerpt(page: Page, heading?: string): { readonly text: string } | { readonly headings: string[] } {
+  if (!heading?.trim()) return { text: page.text }
   const wanted = heading.trim().toLowerCase()
-  const section = sections(page).find((item) => item.heading.toLowerCase() === wanted)
-    ?? sections(page).find((item) => item.heading.toLowerCase().includes(wanted))
-  return section?.text ?? page.text
+  const all = sections(page)
+  const section =
+    all.find((item) => item.heading.toLowerCase() === wanted) ??
+    all.find((item) => item.heading.toLowerCase().includes(wanted))
+  return section ? { text: section.text } : { headings: all.map((item) => item.heading) }
 }
 
 export function contents(bundle: Bundle, language: Language) {

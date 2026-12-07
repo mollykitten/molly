@@ -1,4 +1,7 @@
 import { describe, expect, test } from "bun:test"
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { Agent } from "@opencode/core/agent"
 import { Plugin } from "@opencode/core/plugin"
@@ -8,14 +11,15 @@ import { MollyDocsPlugin } from "@opencode/core/plugin/molly/docs"
 import { MollyDocsIndex } from "@opencode/core/plugin/molly/docs-index"
 import { bundled, sourceRoot } from "@opencode/core/plugin/molly/docs-bundle"
 import { SkillPlugin } from "@opencode/core/plugin/skill"
+import { Session } from "@opencode/core/session"
 import { Skill } from "@opencode/core/skill"
 import { Tool } from "@opencode/core/tool"
 import TeamPlugin from "@molly/plugin-team"
 import { TeamRoles } from "@molly/plugin-team/roles"
 import { Effect } from "effect"
-import { mollyDocsModule } from "../../../script/molly-docs"
+import { MOLLY_DOCS_MARKER, docsRequired, mollyDocsModule } from "../../../script/molly-docs"
 import { testEffect } from "../../lib/effect"
-import { toolDefinitions } from "../../lib/tool"
+import { executeTool, toolDefinitions, toolIdentity } from "../../lib/tool"
 import { PluginTestLayer } from "../fixture"
 
 const root = fileURLToPath(new URL("../../fixtures/molly-docs/", import.meta.url))
@@ -113,6 +117,28 @@ describe("molly_docs read", () => {
     expect(text).not.toContain("Every edit and command stops")
   })
 
+  test("a section that is not there lists the page's sections instead of the whole page", () => {
+    const text = ask({ action: "read", path: "concepts/permission-modes", section: "manual" })
+    expect(text).toContain('No section "manual" on concepts/permission-modes')
+    expect(text).toContain("- Auto")
+    expect(text).not.toContain("A permission mode decides")
+  })
+
+  test("a ## line inside a fenced block is code, not a heading", () => {
+    const page = docs.pages.find((item) => item.path === "concepts/permission-modes")!
+    expect(MollyDocsIndex.sections(page).map((item) => item.heading)).toEqual([
+      "Permission modes",
+      "Ask",
+      "Auto",
+      "Config",
+    ])
+  })
+
+  test("page paths match regardless of case on both sides", () => {
+    const upper = { pages: docs.pages.map((page) => (page.path === "settings" ? { ...page, path: "Settings" } : page)) }
+    expect(MollyDocsPlugin.answer(upper, { action: "read", path: "settings" })).toStartWith("Molly Docs › Settings (en)")
+  })
+
   test("picks the Russian page for Russian, and English where there is no Russian one", () => {
     expect(ask({ action: "read", path: "settings", language: "ru" })).toContain("Все настройки собраны в одном окне")
     const fallback = ask({ action: "read", path: "concepts/permission-modes", language: "ru" })
@@ -142,36 +168,73 @@ describe("molly_docs without docs", () => {
     expect(withDocs).toContain('"path":"guides/rewind"')
     const empty = mollyDocsModule(undefined)
     expect(empty).toContain("const bundle = null")
-    // The generated module evaluates to the same answers.
-    const load = async (source: string) =>
-      (await import(`data:text/javascript;base64,${Buffer.from(source).toString("base64")}`)) as {
-        bundled: () => MollyDocsIndex.Bundle | undefined
+    expect(withDocs).toContain(MOLLY_DOCS_MARKER)
+    // The generated module evaluates to the same answers. A temporary file, not a `data:` URL: a module this size is
+    // too long a name for some bun versions.
+    const directory = mkdtempSync(path.join(tmpdir(), "molly-docs-module-"))
+    try {
+      const load = async (name: string, source: string) => {
+        const file = path.join(directory, name)
+        writeFileSync(file, source)
+        return (await import(file)) as { bundled: () => MollyDocsIndex.Bundle | undefined }
       }
-    expect((await load(withDocs)).bundled()?.pages.length).toBe(docs.pages.length)
-    expect((await load(empty)).bundled()).toBeUndefined()
+      expect((await load("with.mjs", withDocs)).bundled()?.pages.length).toBe(docs.pages.length)
+      expect((await load("empty.mjs", empty)).bundled()).toBeUndefined()
+    } finally {
+      rmSync(directory, { recursive: true, force: true })
+    }
   })
 
-  test("running from source, the loader reads the repository's docs/site", () => {
+  test("only dev builds may go without the docs", () => {
+    expect(docsRequired("latest", {})).toBe(true)
+    expect(docsRequired("beta", {})).toBe(true)
+    expect(docsRequired("dev", {})).toBe(false)
+    expect(docsRequired("latest", { MOLLY_DOCS_OPTIONAL: "1" })).toBe(false)
+  })
+
+  test("running from source, the loader reads the repository's docs/site and finds pages in both languages", () => {
     expect(sourceRoot()).toEndWith("/docs/site/")
-    // Present once the user docs are merged; until then the build honestly has none.
-    const pages = bundled()
-    if (pages) expect(pages.pages.every((page) => page.language === "en" || page.language === "ru")).toBe(true)
+    const real = bundled()
+    expect(real).toBeDefined()
+    expect(real!.pages.some((page) => page.language === "en")).toBe(true)
+    expect(real!.pages.some((page) => page.language === "ru")).toBe(true)
+    const en = MollyDocsPlugin.answer(real, { action: "search", query: "how do I switch the interface language" })
+    expect(en).toContain("path: settings (en)")
+    const ru = MollyDocsPlugin.answer(real, { action: "search", query: "как включить песочницу" })
+    expect(ru).toContain("path: concepts/sandbox (ru)")
   })
 })
 
 const it = testEffect(PluginTestLayer)
 
+const startPlugins = (docsLoader: () => MollyDocsIndex.Bundle | undefined) =>
+  Effect.gen(function* () {
+    const plugins = yield* Plugin.Service
+    const pluginHost = yield* PluginHost.make(plugins, "test")
+    const start = (plugin: unknown) =>
+      (plugin as { effect: (ctx: typeof pluginHost) => Effect.Effect<unknown, never, never> }).effect(pluginHost)
+    yield* start(AgentPlugin.Plugin)
+    yield* start(SkillPlugin.Plugin)
+    yield* start(MollyDocsPlugin.makePlugin(docsLoader))
+    yield* start(TeamPlugin)
+  })
+
+const call = (input: Record<string, unknown>) =>
+  Effect.gen(function* () {
+    const registry = yield* Tool.Service
+    const result = yield* executeTool(registry, {
+      sessionID: Session.ID.make("ses_molly_docs"),
+      ...toolIdentity,
+      call: { type: "tool-call", id: "call-docs", name: "molly_docs", input },
+    })
+    expect(result.status).toBe("completed")
+    return (result.content ?? []).map((part) => ("text" in part ? part.text : "")).join("")
+  })
+
 describe("molly.docs plugin", () => {
   it.effect("registers molly_docs, molly-guide, and gives upstream's skills a Molly face", () =>
     Effect.gen(function* () {
-      const plugins = yield* Plugin.Service
-      const pluginHost = yield* PluginHost.make(plugins, "test")
-      const start = (plugin: unknown) =>
-        (plugin as { effect: (ctx: typeof pluginHost) => Effect.Effect<unknown, never, never> }).effect(pluginHost)
-      yield* start(AgentPlugin.Plugin)
-      yield* start(SkillPlugin.Plugin)
-      yield* start(MollyDocsPlugin.makePlugin(() => docs))
-      yield* start(TeamPlugin)
+      yield* startPlugins(() => docs)
 
       const skills = yield* Skill.Service
       const listed = yield* skills.list()
@@ -192,6 +255,28 @@ describe("molly.docs plugin", () => {
         const names = (yield* toolDefinitions(registry, info.permissions)).map((tool) => tool.name)
         expect(names, id).toContain("molly_docs")
       }
+    }),
+  )
+
+  it.effect("through the registered tool, paths outside the docs are no page at all", () =>
+    Effect.gen(function* () {
+      yield* startPlugins(() => docs)
+      expect(yield* call({ action: "read", path: "guides/rewind" })).toContain("Rewind takes a session back")
+      for (const path of ["../../etc/passwd", "/etc/passwd", "%2e%2e/%2e%2e/etc/passwd", "C:\\x", "../settings"]) {
+        const text = yield* call({ action: "read", path })
+        expect(text, path).toContain("No page")
+        expect(text, path).toContain("Pages:")
+      }
+    }),
+  )
+
+  it.effect("the tool is registered without docs and says they are not installed", () =>
+    Effect.gen(function* () {
+      yield* startPlugins(() => undefined)
+      const names = (yield* toolDefinitions(yield* Tool.Service)).map((tool) => tool.name)
+      expect(names).toContain("molly_docs")
+      expect(yield* call({ action: "search", query: "settings" })).toBe(MollyDocsPlugin.NOT_INSTALLED)
+      expect(yield* call({ action: "read", path: "settings" })).toBe(MollyDocsPlugin.NOT_INSTALLED)
     }),
   )
 })

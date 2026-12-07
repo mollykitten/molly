@@ -16,7 +16,7 @@ import { buildAppArchive } from "./app-assets"
 import { verifyArtifact } from "./verify-artifact"
 import { NativeArch } from "../../../script/native-arch"
 import { bundledModelsSnapshot, compiledModelsSnapshotModule } from "../../core/script/models-snapshot"
-import { bundledMollyDocs } from "../../core/script/molly-docs"
+import { MOLLY_DOCS_MARKER, bundledMollyDocs, docsRequired } from "../../core/script/molly-docs"
 
 const NODE_VERSION = "26.4.0"
 const dir = path.resolve(import.meta.dirname, "..")
@@ -66,7 +66,8 @@ if (!bundleOnly && targets.some((target) => target.platform === "darwin" && targ
 }
 const modelsSnapshot = compiledModelsSnapshotModule(await bundledModelsSnapshot())
 // molly: Molly Docs inlined, as in the Bun build.
-const mollyDocs = bundledMollyDocs()
+const mollyDocsNeeded = docsRequired(Script.channel)
+const mollyDocs = bundledMollyDocs({ required: mollyDocsNeeded })
 const appArchive = archivePath ? await Bun.file(archivePath).bytes() : await buildAppArchive(Script.channel, Script.version)
 if (!bundleOnly) await rm(outdir, { recursive: true, force: true })
 const builder =
@@ -84,6 +85,7 @@ async function assertTextImportsInlined(bundlePath: string) {
   const markers = [
     { marker: '"H4sI', source: "compiled models-dev snapshot" },
     { marker: "You are Molly, an AI agent in Molly", source: "system prompt text" },
+    ...(mollyDocsNeeded ? [{ marker: MOLLY_DOCS_MARKER, source: "Molly Docs bundle" }] : []),
     { marker: "/assets/snapshot", source: "models-dev snapshot inlined as asset URL", forbidden: true },
     { marker: '="/assets/', source: "text import inlined as asset URL", forbidden: true },
   ]
