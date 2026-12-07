@@ -1,6 +1,6 @@
 import { createSignal, onCleanup, onMount } from "solid-js"
 import { toaster } from "@opencode/ui/toast"
-import { Button, Confirm, Inline, Row, Section, SettingsPage, Stack as Column } from "@opencode/quiet-kit"
+import { Button, Confirm, Inline, Row, Section, SettingsPage, Stack as Column } from "@molly/quiet-kit"
 import { Frame } from "./fixture/frame"
 import { safetyNav } from "./fixture/settings"
 import { ToastRegion, showToast } from "@/shell/notifications/toast"
