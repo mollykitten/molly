@@ -32,6 +32,11 @@ export function gitHosts(env: Record<string, string | undefined> = process.env):
   return path.join(dir(env), "git", "hosts.json")
 }
 
+/** The PR review's settings and what it found (`settings.json`, `reviews.json`). Written only by the git plugin. Agents may never write here. */
+export function review(env: Record<string, string | undefined> = process.env): string {
+  return path.join(dir(env), "review")
+}
+
 /** The routing rules, spend ledger and caps live here. */
 export function routing(env: Record<string, string | undefined> = process.env): string {
   return path.join(dir(env), "routing")

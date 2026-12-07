@@ -68,3 +68,15 @@ export async function authState(host: MollyGit.Host, hostname: string, runner: R
 export async function knowsHost(host: MollyGit.Host, hostname: string, runner: Runner = run): Promise<boolean> {
   return (await authState(host, hostname, runner)) === "signed-in"
 }
+
+/** The diff of a pull request, as one unified text; read only. */
+export async function diff(ref: MollyGit.Ref, runner: Runner = run, cwd?: string): Promise<{ readonly text: string } | Failure> {
+  if (!refOk(ref)) return { kind: "failed", message: "That pull request's address does not look right." }
+  return ForgeRegistry.provider(ref.host).diff(ref, runner, cwd)
+}
+
+/** One comment on a pull request. Only a person's click reaches this. */
+export async function comment(ref: MollyGit.Ref, body: string, runner: Runner = run, cwd?: string): Promise<Result | Failure> {
+  if (!refOk(ref)) return { kind: "failed", message: "That pull request's address does not look right." }
+  return ForgeRegistry.provider(ref.host).comment(ref, body, runner, cwd)
+}

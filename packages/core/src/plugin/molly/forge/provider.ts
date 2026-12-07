@@ -24,6 +24,10 @@ export interface Provider {
   forBranch(remote: MollyGit.Remote, branch: string, run: ForgeRunner.Runner, cwd?: string): Promise<MollyGit.Ref | ForgeRunner.Failure | undefined>
   /** Merges with one strategy, pinned to `sha`; never auto-merge, never as an administrator, the branch left alone. */
   merge(ref: MollyGit.Ref, method: MollyGit.MergeMethod, sha: string, run: ForgeRunner.Runner, cwd?: string): Promise<ForgeRunner.Result | ForgeRunner.Failure>
+  /** The change's diff as one unified diff text, read and never written; what the review reads. */
+  diff(ref: MollyGit.Ref, run: ForgeRunner.Runner, cwd?: string): Promise<{ readonly text: string } | ForgeRunner.Failure>
+  /** One comment on the change, written by the person's own click (never by the window on its own). */
+  comment(ref: MollyGit.Ref, body: string, run: ForgeRunner.Runner, cwd?: string): Promise<ForgeRunner.Result | ForgeRunner.Failure>
   /** Whether the tool is signed in on `hostname`. */
   auth(hostname: string, run: ForgeRunner.Runner): Promise<AuthState>
 }

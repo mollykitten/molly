@@ -23,6 +23,8 @@ export interface Input {
   readonly cwd?: string
   /** Set after the quiet defaults and the scrubbed environment; only for values molly itself chose (`GITLAB_HOST`). An empty value removes the variable. */
   readonly env?: Readonly<Record<string, string>>
+  /** Written to the program's standard input and closed: a body too long or too odd for an argument (`gh pr comment --body-file -`). */
+  readonly stdin?: string
 }
 
 /** Runs one program. Replaced in tests, so no real host is asked. */
@@ -56,7 +58,7 @@ export function envOf(base: NodeJS.ProcessEnv, input: Pick<Input, "env">): NodeJ
 
 export const run: Runner = (input) =>
   new Promise((resolve) => {
-    execFile(
+    const child = execFile(
       input.bin,
       [...input.args],
       { cwd: input.cwd, timeout: TIMEOUT_MS, maxBuffer: MAX_BUFFER, windowsHide: true, env: envOf(process.env, input) },
@@ -68,6 +70,9 @@ export const run: Runner = (input) =>
         resolve({ code: typeof failure.code === "number" ? failure.code : 1, stdout: String(stdout ?? ""), stderr: String(stderr ?? "") })
       },
     )
+    // A program that exits before it reads its input closes the pipe: that is its answer, not an error of ours.
+    child.stdin?.on("error", () => undefined)
+    child.stdin?.end(input.stdin ?? "")
   })
 
 export type Failure = { readonly kind: "missing" | "auth" | "notfound" | "timeout" | "failed"; readonly message: string }
@@ -84,7 +89,7 @@ export const unsure = (host: MollyGit.Host): Failure => {
 }
 
 /** What a failed run means, in a sentence. The program's own words are not repeated: they are text from outside. */
-export function failure(host: MollyGit.Host, result: Result, verb: "read" | "merge" = "read"): Failure {
+export function failure(host: MollyGit.Host, result: Result, verb: "read" | "merge" | "comment" = "read"): Failure {
   const terms = MollyGit.terms(host)
   const name = terms.tool
   if (result.code === "missing") return { kind: "missing", message: `\`${name}\` is not installed or not on the PATH.` }
@@ -94,7 +99,7 @@ export function failure(host: MollyGit.Host, result: Result, verb: "read" | "mer
     return { kind: "auth", message: `\`${name}\` is not signed in. Run \`${name} auth login\` in a terminal.` }
   if (/could not resolve to a (pull request|repository)|http 404|404 not found|no pull requests? found|not found/.test(text))
     return { kind: "notfound", message: `That ${terms.change} or repository was not found, or this account cannot see it.` }
-  return { kind: "failed", message: `\`${name}\` could not ${verb} the ${terms.change} (exit ${result.code}).` }
+  return { kind: "failed", message: `\`${name}\` could not ${verb === "comment" ? "post a comment on" : verb} the ${terms.change} (exit ${result.code}).` }
 }
 
 export const json = (text: string): unknown => {

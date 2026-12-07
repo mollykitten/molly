@@ -1,8 +1,13 @@
 export * as MollyGitPlugin from "./git.js"
 
+import path from "node:path"
 import { isSessionID } from "@molly/plugin-sandbox/session-folders"
+import * as SandboxConfig from "@molly/plugin-sandbox/user-config"
 import { define } from "@opencode/plugin/effect/plugin"
+import { Model } from "@opencode/schema/model"
 import { MollyGit } from "@opencode/schema/molly-git"
+import { MollyReview } from "@opencode/schema/molly-review"
+import { Provider } from "@opencode/schema/provider"
 import { Clock, Effect, Schema, Semaphore, Stream } from "effect"
 import { Session } from "../../session.js"
 import { PlanTool } from "../../tool/plugin/plan.js"
@@ -10,6 +15,9 @@ import { GitCli } from "./git-cli.js"
 import { GitHosts } from "./git-hosts.js"
 import { GitStore } from "./git-store.js"
 import { MollyHome } from "./home.js"
+import { PrReview } from "./pr-review.js"
+import { PrReviewSettings } from "./pr-review-settings.js"
+import { PrReviewStore } from "./pr-review-store.js"
 
 export const PLUGIN_ID = "molly.git"
 
@@ -101,6 +109,13 @@ export const Plugin = define({
     // The hosts the person added. Read on every use, and anything that goes wrong reads as no hosts: trust is never more than what was written.
     const hostsNow = () => Effect.promise(() => GitHosts.loadSafe(MollyHome.gitHosts()))
 
+    const reviewFile = () => path.join(MollyHome.review(), "reviews.json")
+
+    const loadReviews = () => Effect.tryPromise(() => PrReviewStore.load(reviewFile())).pipe(Effect.orElseSucceed(() => PrReviewStore.empty))
+    const saveReviews = (state: PrReviewStore.State) => Effect.tryPromise(() => PrReviewStore.save(reviewFile(), state)).pipe(Effect.orDie)
+    // The findings being posted right now, so a double click posts once.
+    const posting = new Set<string>()
+
     const read = () => Effect.promise(() => GitStore.load(file()))
     const write = (state: GitStore.State) => Effect.tryPromise(() => GitStore.save(file(), state)).pipe(Effect.orDie)
 
@@ -126,6 +141,19 @@ export const Plugin = define({
       ),
       Effect.forkScoped,
     )
+
+    // What the review found for a session goes with the session, and with its tie when the person unlinks the pull request.
+    const dropReview = (sessionID: string) =>
+      PrReview.exclusive(
+        Effect.gen(function* () {
+          const state = yield* Effect.promise(() => PrReviewStore.load(reviewFile()))
+          if (!Object.hasOwn(state.entries, sessionID)) return
+          const { [sessionID]: _gone, ...entries } = state.entries
+          yield* Effect.promise(() => PrReviewStore.save(reviewFile(), { ...state, entries }))
+        }),
+      ).pipe(Effect.catchCause((cause) => Effect.logWarning("could not drop the review of a session", { cause })))
+
+    yield* ctx.event.subscribe({ types: ["session.deleted"] }).pipe(Stream.runForEach((event) => dropReview(String(event.data.sessionID))), Effect.forkScoped)
 
     // The permission hook: an agent's plain attempt at this RPC is refused with a reason. (A text check, not the boundary.)
     yield* ctx.permission.hook("evaluate", (event) =>
@@ -166,6 +194,49 @@ export const Plugin = define({
       })
     })
 
+    // The model the session's agent works with, so the reviewer can be another family.
+    const workerModel = (sessionID: string) =>
+      ctx.session.context({ sessionID: sessionID as never }).pipe(
+        Effect.map((messages) => {
+          const last = messages.findLast((message) => message.type === "assistant")
+          return last?.type === "assistant" ? { providerID: String(last.model.providerID), id: String(last.model.id) } : undefined
+        }),
+        Effect.orElseSucceed(() => undefined),
+      )
+
+    // The background review of a session's pull request (`pr-review.ts`). One worker for this plugin, started with it.
+    const reviewer = yield* PrReview.make({
+      now: Clock.currentTimeMillis,
+      models: ctx.model.list().pipe(
+        Effect.map((result) => result.data as ReadonlyArray<PrReview.Listed>),
+        Effect.orElseSucceed(() => [] as ReadonlyArray<PrReview.Listed>),
+      ),
+      generate: (prompt, model) =>
+        ctx.experimental.generate
+          .text({ prompt, model: Model.Ref.make({ providerID: Provider.ID.make(model.providerID), id: Model.ID.make(model.id) }) })
+          .pipe(Effect.map((reply) => reply.text)),
+      worker: workerModel,
+      directory: (sessionID) => directoryOf(sessionID).pipe(Effect.map((found) => (found._tag === "Some" ? found.value : undefined))),
+      tied: (sessionID) =>
+        read().pipe(
+          Effect.map((state) => {
+            const found = tie(state, sessionID)
+            return found ? { url: found.ref.url, ref: found.ref } : undefined
+          }),
+        ),
+      readDiff: (ref, directory) =>
+        Effect.promise(() => GitCli.diff(ref, GitCli.run, directory)).pipe(
+          Effect.map((result) => (GitCli.isFailure(result) ? { failed: result.message } : { text: result.text })),
+        ),
+      changed: Effect.suspend(() => publish),
+      file: reviewFile,
+    })
+    yield* reviewer.work.pipe(Effect.forkScoped)
+
+    // A pull request that is open (or a draft) is reviewed once for each head commit; the review asks the file whether this one was.
+    const askReview = (sessionID: string, snapshot: MollyGit.Snapshot | undefined) =>
+      snapshot && MollyGit.watching(snapshot.state) && snapshot.headSha ? reviewer.schedule(sessionID, { url: snapshot.ref.url, headSha: snapshot.headSha }) : Effect.void
+
     /** One look at a pull request and what follows from it, under the file's lock. */
     const look = Effect.fn("MollyGit.look")(function* (sessionID: string) {
       const before = yield* read()
@@ -195,6 +266,7 @@ export const Plugin = define({
           const next: GitStore.Entry = { ...kept, ref: fetched.snapshot.ref, snapshot: fetched.snapshot, tracked }
           const changed = GitStore.differs(current.snapshot, fetched.snapshot) || current.error !== undefined || events.length > 0
           yield* write({ ...state, bindings: { ...state.bindings, [sessionID]: next } })
+          yield* askReview(sessionID, fetched.snapshot)
           return { entry: next, events, changed }
         }),
       )
@@ -282,6 +354,7 @@ export const Plugin = define({
                   created: previous?.created ?? now,
                 }
                 yield* write({ ...cleared, bindings: { ...cleared.bindings, [sessionID]: entry } })
+                yield* askReview(sessionID, fetched.snapshot)
                 yield* publish
                 return GitStore.binding(sessionID, entry)
               }),
@@ -296,6 +369,7 @@ export const Plugin = define({
               if (!entry) return {}
               const { [sessionID]: _removed, ...rest } = state.bindings
               yield* write({ ...GitStore.withDismissed(state, sessionID, entry.ref.url, true), bindings: rest })
+              yield* dropReview(sessionID)
               yield* publish
               return {}
             }),
@@ -346,6 +420,94 @@ export const Plugin = define({
             const auth = yield* Effect.promise(() => GitCli.authState(MollyGit.hostOf(host.hostname, hosts), host.hostname))
             return { auth }
           }),
+
+        reviews: () =>
+          Effect.gen(function* () {
+            const state = yield* read()
+            const store = yield* loadReviews()
+            const reviews = Object.entries(store.entries).flatMap(([id, entry]) => {
+              const current = tie(state, id)
+              return current && current.ref.url === entry.review.url ? [entry] : []
+            })
+            return { reviews }
+          }),
+
+        reviewNow: ({ sessionID }, call) =>
+          Effect.gen(function* () {
+            const result = yield* look(sessionID)
+            if (!result) return yield* refuse(call, NO_PR)
+            const directory = yield* directoryOf(sessionID)
+            if (!(yield* reviewer.active(directory._tag === "Some" ? directory.value : undefined)))
+              return yield* refuse(call, "The review is off. Turn it on in Settings, under Models.")
+            const snapshot = result.entry.snapshot
+            if (!snapshot || !MollyGit.watching(snapshot.state)) return yield* refuse(call, "That pull request is finished, so there is nothing to review.")
+            if (!snapshot.headSha) return yield* refuse(call, "The pull request's last commit is not known yet. Look again.")
+            yield* reviewer.schedule(sessionID, { url: snapshot.ref.url, headSha: snapshot.headSha, force: true })
+            return {}
+          }),
+
+        reviewDismiss: ({ sessionID, ids }) =>
+          PrReview.exclusive(
+            Effect.gen(function* () {
+              const store = yield* loadReviews()
+              const entry = Object.hasOwn(store.entries, sessionID) ? store.entries[sessionID] : undefined
+              if (!entry) return {}
+              // Only a finding that is there can be dismissed, and the list of dismissed ones stays short.
+              const known = new Set(entry.review.findings.map((finding) => finding.id))
+              const dismissed = [...new Set([...entry.dismissed, ...ids.filter((id) => known.has(id))])].slice(-PrReviewStore.MAX_IDS)
+              yield* saveReviews({ ...store, entries: { ...store.entries, [sessionID]: { ...entry, dismissed } } })
+              yield* publish
+              return {}
+            }),
+          ),
+
+        reviewPost: ({ sessionID, ids, url, headSha }, call) =>
+          Effect.gen(function* () {
+            const state = yield* read()
+            const entry = tie(state, sessionID)
+            if (!entry) return yield* refuse(call, NO_PR)
+            // What the person saw is this pull request at this commit; anything else is a different question.
+            if (entry.ref.url !== url) return yield* refuse(call, "This session's pull request is not the one you were looking at. Look again.")
+            const stored = yield* loadReviews()
+            const review = Object.hasOwn(stored.entries, sessionID) ? stored.entries[sessionID] : undefined
+            if (!review || review.review.status !== "done" || review.review.url !== url || review.review.headSha !== headSha)
+              return yield* refuse(call, "Those findings are not of the latest commit. Look again.")
+            const chosen = review.review.findings.filter((finding) => ids.includes(finding.id) && !review.posted.includes(finding.id))
+            if (chosen.length === 0) return yield* refuse(call, "There is nothing left to post: the findings are posted already or gone.")
+            const marks = chosen.map((finding) => `${sessionID}:${finding.id}`)
+            if (marks.some((mark) => posting.has(mark))) return yield* refuse(call, "Those findings are being posted.")
+            for (const mark of marks) posting.add(mark)
+            return yield* Effect.gen(function* () {
+              // A fresh look right before, like the merge: the comment goes to the commit that was read, or to none.
+              const now = yield* Clock.currentTimeMillis
+              const fetched = yield* Effect.promise(() => GitCli.fetch(entry.ref, now))
+              if (!fetched.ok) return yield* refuse(call, fetched.failure.message)
+              if (fetched.snapshot.headSha !== headSha) return yield* refuse(call, "The pull request has a new commit since you looked. Look again.")
+              if (!MollyGit.watching(fetched.snapshot.state)) return yield* refuse(call, `It is already ${fetched.snapshot.state}.`)
+              const posted = yield* Effect.promise(() => GitCli.comment(fetched.snapshot.ref, MollyReview.commentBody(chosen, headSha)))
+              if (GitCli.isFailure(posted)) return yield* refuse(call, posted.message)
+              yield* PrReview.exclusive(
+                Effect.gen(function* () {
+                  const latest = yield* loadReviews()
+                  const current = Object.hasOwn(latest.entries, sessionID) ? latest.entries[sessionID] : undefined
+                  if (!current || current.review.headSha !== headSha) return
+                  const done = [...new Set([...current.posted, ...chosen.map((finding) => finding.id)])].slice(-PrReviewStore.MAX_IDS)
+                  yield* saveReviews({ ...latest, entries: { ...latest.entries, [sessionID]: { ...current, posted: done } } })
+                }),
+              )
+              yield* publish
+              return {}
+            }).pipe(Effect.ensuring(Effect.sync(() => marks.forEach((mark) => posting.delete(mark)))))
+          }),
+
+        reviewSettings: () => Effect.promise(() => PrReviewSettings.view(ctx.location.directory as string)),
+
+        setReviewSettings: (input, call) =>
+          Effect.try({ try: () => PrReviewSettings.update(input), catch: (error) => error }).pipe(
+            Effect.catch((error) => (error instanceof SandboxConfig.InvalidPatch ? Effect.fail(call.error("invalid", error.message, { message: error.message })) : Effect.die(error))),
+            Effect.andThen(Effect.promise(() => PrReviewSettings.view(ctx.location.directory as string))),
+            Effect.tap(() => publish),
+          ),
 
         find: ({ sessionID, branch }) =>
           Effect.gen(function* () {

@@ -59,6 +59,9 @@ afterAll(() => {
 const e2e = testEffect(Layer.empty)
 const nodes = LayerNode.group([Database.node, Bus.node, Job.node, Session.node, SessionExecution.node, LocationServiceMap.node, SessionStore.node, KV.node])
 
+// What the scripted model says to the review. Nothing here is paid for: the model is a test double.
+let llmReply = "fallback"
+
 const harness = Effect.fnUntraced(function* (files: Record<string, string> = {}) {
   // Each test starts from an empty molly home and an empty user home.
   rmSync(mollyHome, { recursive: true, force: true })
@@ -75,7 +78,7 @@ const harness = Effect.fnUntraced(function* (files: Record<string, string> = {})
   const location = Location.Ref.make({ directory: AbsolutePath.make(dir.path) })
   const scope = yield* Effect.scope
   const global = yield* Layer.buildWithScope(tempGlobalLayer, scope)
-  const llmContext = yield* Layer.buildWithScope(TestLLM.testLayer({ fallback: TestLLM.text("fallback", "fallback") }), scope)
+  const llmContext = yield* Layer.buildWithScope(TestLLM.testLayer({ fallback: TestLLM.text(llmReply, "fallback") }), scope)
   const context = yield* Layer.buildWithScope(
     AppNodeBuilder.build(nodes, [
       Database.node.replace(Database.configured({ path: ":memory:" })),
@@ -648,6 +651,164 @@ describe("molly.git over the real plugin host", () => {
       expect(yield* Effect.flip(h.rpc.merge({ sessionID: session.id, method: "rebase", url: MR, headSha: sha }))).toMatchObject({ type: "invalid", data: { message: expect.stringContaining("does not merge that way") } })
       yield* h.rpc.merge({ sessionID: session.id, method: "squash", url: MR, headSha: sha })
       expect(calls().filter((line) => line.includes("PUT"))).toHaveLength(1)
+    }),
+  )
+
+  // ---- the background review of the pull request ---------------------------------------------------------------------------
+
+  const reviewFile = () => path.join(mollyHome, "review", "reviews.json")
+  const HEAD = "9f2c1a7e5b0d4c33a1f8e6d2b7a90c4e1d5f6a38"
+  const seed = (sessionID: string, patch: Record<string, unknown> = {}, review: Record<string, unknown> = {}) => {
+    mkdirSync(path.dirname(reviewFile()), { recursive: true })
+    const entry = {
+      sessionID,
+      review: {
+        url: LINK,
+        headSha: HEAD,
+        status: "done",
+        model: "deepseek/deepseek-chat",
+        startedAt: 1,
+        finishedAt: 2,
+        findings: [
+          { id: "f1", severity: "important", file: "src/a.ts", line: 3, title: "Off by one", body: "The loop runs one step too far." },
+          { id: "f2", severity: "nit", title: "Name", body: "" },
+        ],
+        ...review,
+      },
+      dismissed: [],
+      posted: [],
+      ...patch,
+    }
+    writeFileSync(reviewFile(), JSON.stringify({ version: 1, entries: { [sessionID]: entry } }))
+  }
+  const withReviewOn = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    Effect.acquireUseRelease(
+      Effect.sync(() => {
+        const before = process.env.MOLLY_PR_REVIEW
+        delete process.env.MOLLY_PR_REVIEW
+        return before
+      }),
+      () => effect,
+      (before) => Effect.sync(() => (before === undefined ? delete process.env.MOLLY_PR_REVIEW : (process.env.MOLLY_PR_REVIEW = before))),
+    )
+
+  e2e.live("the review: a bound pull request is read once for its commit by a scripted model, and unlinking takes the review with it", () =>
+    withReviewOn(
+      Effect.gen(function* () {
+        reset()
+        llmReply = JSON.stringify({ findings: [{ severity: "important", file: "src/a.ts", line: 3, title: "Off by one", body: "The loop runs one step too far." }] })
+        copyFileSync(path.join(fixtures, "diff.txt"), path.join(state, "diff.txt"))
+        const h = yield* harness()
+        const session = yield* h.session()
+        yield* h.rpc.bind({ sessionID: session.id, target: LINK })
+        let found: readonly { review: { status: string; reason?: string; headSha: string; findings: readonly unknown[] } }[] = []
+        for (let tries = 0; tries < 200 && !found.some((entry) => entry.review.status !== "running"); tries++) {
+          yield* Effect.sleep("20 millis")
+          found = (yield* h.rpc.reviews({})).reviews
+        }
+        expect(found).toHaveLength(1)
+        expect(found[0]!.review).toMatchObject({ status: "done", headSha: HEAD, findings: [{ severity: "important", title: "Off by one" }] })
+        // The diff was read once, and nothing was written to the pull request.
+        expect(calls().filter((line) => line.includes("diff"))).toHaveLength(1)
+        expect(calls().some((line) => line.includes("comment"))).toBe(false)
+        // The window looks again at the same commit: no second review.
+        yield* h.rpc.refresh({ sessionID: session.id })
+        yield* Effect.sleep("100 millis")
+        expect(calls().filter((line) => line.includes("diff"))).toHaveLength(1)
+        // The person asks for it again.
+        yield* h.rpc.reviewNow({ sessionID: session.id })
+        for (let tries = 0; tries < 200 && calls().filter((line) => line.includes("diff")).length < 2; tries++) yield* Effect.sleep("20 millis")
+        expect(calls().filter((line) => line.includes("diff"))).toHaveLength(2)
+        // Unlinking the pull request takes its review with it.
+        yield* h.rpc.unbind({ sessionID: session.id })
+        expect((yield* h.rpc.reviews({})).reviews).toEqual([])
+        expect(JSON.parse(readFileSync(reviewFile(), "utf8")).entries).toEqual({})
+      }).pipe(Effect.ensuring(Effect.sync(() => (llmReply = "fallback")))),
+    ),
+  )
+
+  e2e.live("the review is off for every other test: binding stores nothing", () =>
+    Effect.gen(function* () {
+      reset()
+      rmSync(path.dirname(reviewFile()), { recursive: true, force: true })
+      const h = yield* harness()
+      const session = yield* h.session()
+      yield* h.rpc.bind({ sessionID: session.id, target: LINK })
+      yield* Effect.sleep("150 millis")
+      expect((yield* h.rpc.reviews({})).reviews).toEqual([])
+      expect(yield* h.rpc.reviewSettings({})).toMatchObject({ off: "environment", settings: { enabled: true } })
+      expect(yield* Effect.flip(h.rpc.reviewNow({ sessionID: session.id }))).toMatchObject({ type: "invalid", data: { message: expect.stringContaining("off") } })
+    }),
+  )
+
+  e2e.live("Post writes one comment for the chosen findings, only for the commit that was read, and never twice", () =>
+    Effect.gen(function* () {
+      reset()
+      const h = yield* harness()
+      const session = yield* h.session()
+      view({ isDraft: false })
+      yield* h.rpc.bind({ sessionID: session.id, target: LINK })
+      seed(session.id)
+      const post = (patch: Partial<{ ids: string[]; url: string; headSha: string }> = {}) =>
+        h.rpc.reviewPost({ sessionID: session.id, ids: ["f1"], url: LINK, headSha: HEAD, ...patch })
+      const none = () => calls().filter((line) => line.includes("comment")).length
+
+      // Another pull request, another commit, a finding that is not there, a session with nothing: refused before anything is sent.
+      expect(yield* Effect.flip(post({ url: "https://github.com/mollykitten/molly/pull/1" }))).toMatchObject({ type: "invalid" })
+      expect(yield* Effect.flip(post({ headSha: "e".repeat(40) }))).toMatchObject({ type: "invalid" })
+      expect(yield* Effect.flip(post({ ids: ["nope"] }))).toMatchObject({ type: "invalid" })
+      expect(yield* Effect.flip(h.rpc.reviewPost({ sessionID: "ses_nobody", ids: ["f1"], url: LINK, headSha: HEAD }))).toMatchObject({ type: "invalid" })
+      // The pull request moved on since the person looked.
+      view({ isDraft: false, headRefOid: "f".repeat(40) })
+      expect(yield* Effect.flip(post())).toMatchObject({ type: "invalid", data: { message: expect.stringContaining("new commit") } })
+      expect(none()).toBe(0)
+
+      view({ isDraft: false })
+      yield* post()
+      expect(none()).toBe(1)
+      const written = readFileSync(path.join(state, "comment.txt"), "utf8")
+      expect(written).toContain("Off by one")
+      expect(written).not.toContain("**Name**")
+      expect(written).toContain("automated reviewer")
+      expect((yield* h.rpc.reviews({})).reviews[0]).toMatchObject({ posted: ["f1"] })
+      // A second click on the same finding writes nothing.
+      expect(yield* Effect.flip(post())).toMatchObject({ type: "invalid" })
+      expect(none()).toBe(1)
+      // A comment the forge refuses is an error and the finding stays unposted.
+      put("comment.exit", "1")
+      expect(yield* Effect.flip(post({ ids: ["f2"] }))).toMatchObject({ type: "invalid" })
+      expect((yield* h.rpc.reviews({})).reviews[0]).toMatchObject({ posted: ["f1"] })
+    }),
+  )
+
+  e2e.live("Dismiss keeps a finding dismissed, and ignores an id that is not a finding", () =>
+    Effect.gen(function* () {
+      reset()
+      const h = yield* harness()
+      const session = yield* h.session()
+      yield* h.rpc.bind({ sessionID: session.id, target: LINK })
+      seed(session.id)
+      yield* h.rpc.reviewDismiss({ sessionID: session.id, ids: ["f2", "nope", "constructor"] })
+      expect((yield* h.rpc.reviews({})).reviews[0]).toMatchObject({ dismissed: ["f2"] })
+      // A review of a pull request the session is no longer tied to is not listed.
+      seed("ses_elsewhere")
+      expect((yield* h.rpc.reviews({})).reviews).toEqual([])
+    }),
+  )
+
+  e2e.live("the review's settings are the person's own file: bounded, never a Claude subscription, and the file stays readable", () =>
+    Effect.gen(function* () {
+      reset()
+      rmSync(path.join(mollyHome, "review"), { recursive: true, force: true })
+      const h = yield* harness()
+      expect(yield* Effect.flip(h.rpc.setReviewSettings({ maxCost: 100 }))).toMatchObject({ type: "invalid" })
+      expect(yield* Effect.flip(h.rpc.setReviewSettings({ maxCost: 0 }))).toMatchObject({ type: "invalid" })
+      expect(yield* Effect.flip(h.rpc.setReviewSettings({ model: "claude-agent/opus" }))).toMatchObject({ type: "invalid", data: { message: expect.stringContaining("subscription") } })
+      expect(yield* Effect.flip(h.rpc.setReviewSettings({ model: "nonsense" }))).toMatchObject({ type: "invalid" })
+      const set = yield* h.rpc.setReviewSettings({ enabled: false, model: "zai/glm-4.6", maxCost: 0.2 })
+      expect(set.settings).toEqual({ enabled: false, model: "zai/glm-4.6", maxCost: 0.2 })
+      expect((yield* h.rpc.setReviewSettings({ model: null })).settings).toEqual({ enabled: false, maxCost: 0.2 })
+      expect(JSON.parse(readFileSync(path.join(mollyHome, "review", "settings.json"), "utf8"))).toEqual({ enabled: false, maxCost: 0.2 })
     }),
   )
 

@@ -1,0 +1,11 @@
+diff --git a/src/a.ts b/src/a.ts
+index 1111111..2222222 100644
+--- a/src/a.ts
++++ b/src/a.ts
+@@ -1,3 +1,4 @@
+ export function total(items: number[]) {
+-  return items.reduce((sum, item) => sum + item, 0)
++  let sum = 0
++  for (let index = 0; index <= items.length; index++) sum += items[index]
++  return sum
+ }

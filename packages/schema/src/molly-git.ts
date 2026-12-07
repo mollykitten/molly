@@ -2,6 +2,7 @@ export * as MollyGit from "./molly-git.js"
 
 import { Schema } from "effect"
 import { MollyForges } from "./molly-forges.js"
+import { MollyReview } from "./molly-review.js"
 import type { Host } from "./molly-forges.js"
 import type { Terms } from "./molly-forge.js"
 import { Rpc } from "./rpc.js"
@@ -837,6 +838,57 @@ export const Definition = Rpc.define({
     checkHost: {
       input: Schema.toStandardSchemaV1(ForgeHost),
       output: Schema.toStandardSchemaV1(Schema.Struct({ auth: Schema.Literals(["signed-in", "signed-out", "missing"]) })),
+      errors: { invalid: Invalid },
+    },
+    /** Every session's review of its pull request (`MollyReview`): the findings and what the person did with them. Reads the file only. */
+    reviews: {
+      input: Schema.toStandardSchemaV1(Empty),
+      output: Schema.toStandardSchemaV1(Schema.Struct({ reviews: Schema.Array(MollyReview.Entry) })),
+    },
+    /** Reviews the pull request again now, at its current head commit, even if that commit was reviewed: the person asked. */
+    reviewNow: {
+      input: Schema.toStandardSchemaV1(Session),
+      output: Schema.toStandardSchemaV1(Empty),
+      errors: { invalid: Invalid },
+    },
+    /** The person dismisses findings. They stay dismissed for this pull request, whatever commit is pushed. */
+    reviewDismiss: {
+      input: Schema.toStandardSchemaV1(Schema.Struct({ sessionID: Schema.String, ids: Schema.Array(Schema.String) })),
+      output: Schema.toStandardSchemaV1(Empty),
+      errors: { invalid: Invalid },
+    },
+    /**
+     * Posts the chosen findings to the pull request as one comment. Only the person's click reaches this: an agent has no way to the RPC.
+     * Refused unless the pull request and the commit are the ones the findings were read at, like `merge`.
+     */
+    reviewPost: {
+      input: Schema.toStandardSchemaV1(
+        Schema.Struct({
+          sessionID: Schema.String,
+          ids: Schema.Array(Schema.String),
+          /** What the person saw: this pull request at this commit. */
+          url: Schema.String,
+          headSha: Schema.String,
+        }),
+      ),
+      output: Schema.toStandardSchemaV1(Empty),
+      errors: { invalid: Invalid },
+    },
+    /** The review settings and whether something above them turns the review off. */
+    reviewSettings: {
+      input: Schema.toStandardSchemaV1(Empty),
+      output: Schema.toStandardSchemaV1(MollyReview.SettingsView),
+    },
+    /** Changes the person's review settings: on or off, the model (`null` goes back to "choose"), the cost limit of one review. */
+    setReviewSettings: {
+      input: Schema.toStandardSchemaV1(
+        Schema.Struct({
+          enabled: Schema.optionalKey(Schema.Boolean),
+          model: Schema.optionalKey(Schema.NullOr(Schema.String)),
+          maxCost: Schema.optionalKey(Schema.Finite),
+        }),
+      ),
+      output: Schema.toStandardSchemaV1(MollyReview.SettingsView),
       errors: { invalid: Invalid },
     },
     /** The open pull request from a branch of the session's repository, if there is one: what the link field offers. A read. */
