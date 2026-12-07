@@ -45,8 +45,11 @@ export type PopoverProps = {
    * the Quiet root as a fixed layer, clamped into the window, so a card that clips its overflow cannot cut it off.
    */
   anchor?: "trigger" | AnchorRect | (() => AnchorRect | undefined)
-  /** `menu` (default) is a small list; `panel` is the roomy surface of the place, pull request and repository popovers. */
-  surface?: "menu" | "panel"
+  /**
+   * `menu` (default) is a small list; `panel` is the roomy surface of the place, pull request and repository popovers; `bar` is a
+   * row of a button or two that is as wide as they are (the bar over a selection).
+   */
+  surface?: "menu" | "panel" | "bar"
   /** The width of a panel: 340, 380 or `"auto"`. */
   width?: 340 | 380 | "auto"
   role?: Role
@@ -296,6 +299,7 @@ export function SelectionToolbar(props: {
       align="end"
       focus={false}
       role="toolbar"
+      surface="bar"
       label={props.label}
       quiet={props.quiet}
     >
