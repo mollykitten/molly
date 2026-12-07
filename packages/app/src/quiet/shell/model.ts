@@ -115,7 +115,8 @@ export type QuietSection = { key: string; name: string; server: string }
 export type QuietPlace = "inbox" | "automations" | "memory"
 
 /** The places in the sidebar: the one on screen, and how many sessions wait on the person (Inbox's count). */
-export type QuietPlaces = { active?: QuietPlace; waiting: number }
+/** `waiting`: the sessions that wait on the person; `running`: those at work. The strip counts both on Inbox. */
+export type QuietPlaces = { active?: QuietPlace; waiting: number; running?: number }
 
 /**
  * The sidebar's fold: `folded` shows the strip, `over` lays the open sidebar over the page (a window too narrow to keep it

@@ -797,6 +797,8 @@ export const dict = {
   "quiet.nav.inbox": "Inbox",
   "quiet.nav.inboxWaiting.one": "Inbox: {{count}} session needs you",
   "quiet.nav.inboxWaiting.other": "Inbox: {{count}} sessions need you",
+  "quiet.nav.inboxRunning.one": "{{count}} session running",
+  "quiet.nav.inboxRunning.other": "{{count}} sessions running",
   "quiet.nav.automations": "Automations",
   "quiet.nav.memory": "Memory",
   "quiet.nav.fold": "Fold sidebar",

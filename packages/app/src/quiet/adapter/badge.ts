@@ -7,3 +7,8 @@ import type { InboxStatus } from "@/shell/titlebar/inbox-model"
 export function waitingCount(entries: readonly { status: InboxStatus }[]) {
   return entries.filter((entry) => entry.status === "approval" || entry.status === "input").length
 }
+
+/** The sessions whose agent is at work: the folded sidebar counts them on Inbox beside the ones that wait. */
+export function runningCount(entries: readonly { status: InboxStatus }[]) {
+  return entries.filter((entry) => entry.status === "working").length
+}

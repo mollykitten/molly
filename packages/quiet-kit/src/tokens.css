@@ -71,6 +71,8 @@
   --qk-nav-width: 264px;
   --qk-nav-width-narrow: 220px;
   --qk-nav-icon: 16px; /* a sidebar row's icon: the folded strip is as wide as it and the paddings around it */
+  --qk-nav-count: 14px; /* the count on a strip icon (Inbox): its height and least width */
+  --qk-text-count: 10px; /* ... and its figures */
 
   /* measures: the widths a line of text, a table, a chip or a field keeps. A floor or a cap is a measure like any other, so a
      screen takes it from here (the guard checks min- and max- sizes too). */

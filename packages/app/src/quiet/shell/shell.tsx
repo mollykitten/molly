@@ -1,6 +1,6 @@
 import "../location/location.css"
 import { createMediaQuery } from "@solid-primitives/media"
-import { createEffect, createMemo, createSignal, For, Match, on, Show, Switch, type JSX } from "solid-js"
+import { createEffect, createSignal, For, Match, on, Show, Switch, type JSX } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import {
   Button,
@@ -13,7 +13,6 @@ import {
   Segmented,
   Sheet,
   SideNav,
-  StatusDot,
   StatusText,
   TopBar,
   TopBarEnd,
@@ -48,7 +47,6 @@ import {
   type QuietPlace,
   type QuietPlaces,
   type QuietScreen,
-  type QuietSessionRow,
   type QuietSettingsPage,
   type QuietTopbarModel,
 } from "./model"
@@ -63,9 +61,6 @@ const PLACES: readonly { key: QuietPlace; quiet: string; icon: () => JSX.Element
   { key: "automations", quiet: "navAutomations", icon: () => <CalendarIcon size={16} /> },
   { key: "memory", quiet: "navMemory", icon: () => <MemoryIcon size={16} /> },
 ]
-
-/** How many sessions the folded strip lists, as dots, of those that need the person or are working. */
-const STRIP_SESSIONS = 8
 
 /** The Settings pages whose artboards (15 and 16) draw their sidebar rows at 36px; the others (09) at 38. */
 const SHORT_SETTINGS_ROWS: ReadonlySet<QuietSettingsPage | undefined> = new Set(["safety", "bench", "models"])
@@ -417,13 +412,10 @@ function SettingsPages(props: { nav: QuietPagesNav; actions: QuietNavActions; pa
   )
 }
 
-/** A session's dot in the strip: a finished one is green, the rest take the tone of the same name. */
-const stripTone = (mark: QuietSessionRow["mark"]) => (mark === "done" ? "ok" : mark)
-
 /**
  * The one sidebar of every screen but Settings: a new session, the places beside the sessions, the sessions, and at its foot
- * the fold and Settings. Folded, it is a strip of the same rows' icons with their names on hover, Inbox's dot, and the
- * sessions that need the person or are working as dots.
+ * the fold and Settings. Folded, it is a strip of the same rows' icons with their names on hover; the sessions leave it, and
+ * Inbox counts on its icon those that wait on the person or are at work.
  */
 function AppSidebar(props: { nav: QuietAppNav; places?: QuietPlaces; fold: QuietFold; settings: boolean; actions: QuietNavActions }) {
   const language = useLanguage()
@@ -431,22 +423,17 @@ function AppSidebar(props: { nav: QuietAppNav; places?: QuietPlaces; fold: Quiet
   const strip = () => props.fold.folded && !props.fold.over
   const tip = (label: string) => (strip() ? label : undefined)
   const waiting = () => props.places?.waiting ?? 0
+  const running = () => props.places?.running ?? 0
 
-  // The session on screen first, then those that wait, fail, work or have news, once each, a few.
-  const dots = createMemo(() => {
-    const rows = new Map<string, QuietSessionRow>()
+  // Inbox's name in the strip says what its count holds: "Inbox: 1 session needs you, 2 sessions running".
+  const inboxSaid = () => {
+    const parts = [
+      waiting() > 0 ? language.plural("quiet.nav.inboxWaiting", waiting()) : undefined,
+      running() > 0 ? language.plural("quiet.nav.inboxRunning", running()) : undefined,
+    ].filter((part) => part !== undefined)
 
-    for (const group of props.nav.groups)
-      for (const row of group.sessions)
-        // A row with nothing to say has no dot to show: it stays in the open list.
-        if (row.mark !== "none") rows.set(row.key, row)
-
-    const rank = (row: QuietSessionRow) => ["active", "waiting", "failed", "working"].indexOf(row.mark)
-
-    return [...rows.values()]
-      .sort((a, b) => (rank(a) < 0 ? 9 : rank(a)) - (rank(b) < 0 ? 9 : rank(b)))
-      .slice(0, STRIP_SESSIONS)
-  })
+    return parts.length ? parts.join(", ") : language.t("quiet.nav.inbox")
+  }
 
   return (
     <SideNav
@@ -476,21 +463,24 @@ function AppSidebar(props: { nav: QuietAppNav; places?: QuietPlaces; fold: Quiet
         <For each={PLACES}>
           {(place) => {
             const label = () => language.t(`quiet.nav.${place.key}`)
-            const count = () => (place.key === "inbox" ? waiting() : 0)
-            // The strip shows the count only as a dot: its name says the number.
-            const said = () => (count() > 0 ? language.plural("quiet.nav.inboxWaiting", count()) : label())
+            const inbox = place.key === "inbox"
+            // Open, the row counts what waits on the person; the strip counts on the icon the sessions at work too.
+            const count = () => (inbox ? waiting() : 0)
+            const total = () => (inbox ? waiting() + running() : 0)
+            const said = () => (inbox ? inboxSaid() : label())
 
             return (
               <NavItem
                 as="button"
                 leading={place.icon()}
                 active={props.places?.active === place.key}
-                badge={count() > 0}
+                badge={total()}
+                badgeTone={waiting() > 0 ? "warn" : "accent"}
                 trailing={count() > 0 ? <NavMeta>{count()}</NavMeta> : undefined}
                 tip={tip(said())}
-                aria-label={strip() ? said() : undefined}
-                // Inbox opens the newest session that waits for the person: with none waiting there is nothing to open.
-                disabled={place.key === "inbox" && count() === 0}
+                aria-label={tip(said())}
+                // Inbox opens the newest session that waits for the person, else one at work: with neither there is nothing to open.
+                disabled={inbox && total() === 0}
                 quiet={place.quiet}
                 onClick={() => props.actions.place(place.key)}
               >
@@ -500,26 +490,7 @@ function AppSidebar(props: { nav: QuietAppNav; places?: QuietPlaces; fold: Quiet
           }}
         </For>
       </NavGroup>
-      <NavFold
-        quiet="navSessions"
-        open={<QuietSessionList nav={props.nav} actions={props.actions} />}
-        folded={
-          <For each={dots()}>
-            {(row) => (
-              <NavItem
-                leading={<StatusDot tone={stripTone(row.mark)} />}
-                active={row.mark === "active"}
-                tip={row.title}
-                aria-label={row.title}
-                quiet="stripSession"
-                onClick={() => props.actions.openSession(row.key)}
-              >
-                {row.title}
-              </NavItem>
-            )}
-          </For>
-        }
-      />
+      <NavFold quiet="navSessions" open={<QuietSessionList nav={props.nav} actions={props.actions} />} />
       <NavItem
         as="button"
         foot

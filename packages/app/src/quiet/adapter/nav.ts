@@ -341,11 +341,11 @@ export function createQuietNav() {
 
       if (key === "automations") navigate("/automations")
 
-      // Inbox opens the newest session that waits for an answer; with none waiting it does nothing.
+      // Inbox opens the newest session that waits for an answer, else the newest one at work; with neither it does nothing.
       if (key === "inbox") {
-        const waitingEntry = entries().find(waiting)
+        const next = entries().find(waiting) ?? entries().find((entry) => entry.status === "working")
 
-        if (waitingEntry) openSession(waitingEntry.key)
+        if (next) openSession(next.key)
       }
     },
     settings,

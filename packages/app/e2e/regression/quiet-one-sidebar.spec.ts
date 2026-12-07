@@ -154,6 +154,7 @@ test.describe("one sidebar", () => {
       await expect(sidebar(page), screen.name).toBeVisible()
       expect(await rowsOf(page), screen.name).toEqual(ROWS)
       await expect(page.locator('[data-quiet="rail"]'), screen.name).toHaveCount(0)
+
       // The board's five columns need 1560px beside the open sidebar: at 1440 it is the strip, and that is not saved.
       if (screen.name === "board") await expect(sidebar(page), screen.name).toHaveAttribute("data-folded", "")
       else await expect(sidebar(page), screen.name).not.toHaveAttribute("data-folded", "")
@@ -203,14 +204,22 @@ test.describe("one sidebar", () => {
     const strip = await slot(page).boundingBox()
 
     expect(strip!.width).toBeLessThan(80)
-    // The strip lists the sessions that need the person or are working, as dots.
-    await expect(sidebar(page).locator('[data-quiet="stripSession"]').first()).toBeVisible()
-    // Its rows say their names on hover.
-    await sidebar(page).locator('[data-quiet="navInbox"]').hover()
-    await expect(page.locator(".qk-tip")).toHaveText("Inbox")
+    // The sessions leave the strip: Inbox counts on its icon those that wait or are at work (one runs here), and says so.
+    await expect(sidebar(page).locator('[data-quiet="sessionList"], [data-quiet="stripSession"]')).toBeHidden()
+    const inbox = sidebar(page).locator('[data-quiet="navInbox"]')
+    await expect(inbox.locator(".qk-nav-count")).toHaveText("1")
+    await expect(inbox).toHaveAttribute("aria-label", "1 session running")
+    await inbox.hover()
+    await expect(page.locator(".qk-tip")).toHaveText("1 session running")
+    // The other rows say their names on hover.
+    await sidebar(page).locator('[data-quiet="navMemory"]').hover()
+    await expect(page.locator(".qk-tip")).toHaveText("Memory")
+    // With none waiting, Inbox opens the session at work.
+    await inbox.click()
+    await expectSessionTitle(page, sessions[1]!.title)
 
     await page.reload()
-    await expectSessionTitle(page, sessions[0]!.title)
+    await expectSessionTitle(page, sessions[1]!.title)
     await expect(sidebar(page)).toHaveAttribute("data-folded", "")
 
     await page.keyboard.press(process.platform === "darwin" ? "Meta+Backslash" : "Control+Backslash")

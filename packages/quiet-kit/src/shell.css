@@ -169,7 +169,7 @@
   position: relative;
 }
 
-.q-root .qk-sidenav[data-folded] .qk-nav-leading[data-badge]::after {
+.q-root .qk-sidenav[data-folded] .qk-nav-leading[data-badge="dot"]::after {
   content: "";
   position: absolute;
   top: calc(var(--qk-dot) / -2);
@@ -178,6 +178,34 @@
   height: var(--qk-dot);
   border-radius: 50%;
   background: var(--warn);
+}
+
+/* A count on the icon, in the strip only: the open sidebar says it at the end of the row. */
+.q-root .qk-nav-count {
+  display: none;
+  position: absolute;
+  top: calc(var(--qk-nav-count) / -2);
+  left: calc(var(--qk-nav-icon) - var(--qk-nav-count) / 3);
+  box-sizing: border-box;
+  min-width: var(--qk-nav-count);
+  height: var(--qk-nav-count);
+  padding: 0 var(--qk-s-1);
+  border-radius: var(--qk-radius-pill);
+  font-size: var(--qk-text-count);
+  font-weight: 600;
+  line-height: var(--qk-nav-count);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: var(--bg);
+  background: var(--warn);
+}
+
+.q-root .qk-nav-count[data-tone="accent"] {
+  background: var(--qk-accent);
+}
+
+.q-root .qk-sidenav[data-folded] .qk-nav-count {
+  display: block;
 }
 
 /* ---- the hint beside a row of the strip ---- */

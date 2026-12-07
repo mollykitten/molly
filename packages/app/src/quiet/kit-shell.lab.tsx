@@ -77,8 +77,8 @@ function Block(props: { title: string; note: string; children: JSX.Element }) {
   )
 }
 
-// The one sidebar, open or folded to its strip: the same rows, the strip showing only their icons with the names on hover, Inbox's
-// dot, and the sessions that need the person as dots.
+// The one sidebar, open or folded to its strip: the same rows, the strip showing only their icons with the names on hover. The
+// sessions leave the strip; Inbox counts on its icon those that wait or are at work.
 function AppNav(props: { label: string; folded?: boolean; over?: boolean; quiet?: string }) {
   const [expanded, setExpanded] = createSignal(true)
   const [more, setMore] = createSignal(false)
@@ -105,10 +105,10 @@ function AppNav(props: { label: string; folded?: boolean; over?: boolean; quiet?
         <NavItem
           as="button"
           leading={<InboxIcon size={16} />}
-          badge
+          badge={3}
           trailing={<NavMeta>2</NavMeta>}
-          tip={tip("Inbox: 2 waiting")}
-          aria-label={props.folded ? "Inbox" : undefined}
+          tip={tip("Inbox: 2 sessions need you, 1 session running")}
+          aria-label={props.folded ? "Inbox: 2 sessions need you, 1 session running" : undefined}
         >
           Inbox
         </NavItem>
@@ -192,16 +192,6 @@ function AppNav(props: { label: string; folded?: boolean; over?: boolean; quiet?
               <></>
             </TreeItem>
           </NavGroup>
-        }
-        folded={
-          <>
-            <NavItem active leading={<StatusDot tone="active" />} tip="Active session" aria-label="Active session">
-              Active session
-            </NavItem>
-            <NavItem leading={<StatusDot tone="waiting" />} tip="Waiting, with marks" aria-label="Waiting, with marks">
-              Waiting, with marks
-            </NavItem>
-          </>
         }
       />
       <NavItem

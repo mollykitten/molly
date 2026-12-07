@@ -43,8 +43,13 @@ export type NavItemProps = Quiet & {
   leading?: JSX.Element
   /** Marks at the end of the row (a count, a plan, a worktree, a pull request). Not for controls: those go beside the link. */
   trailing?: JSX.Element
-  /** A dot on the leading icon, seen when the sidebar is folded to its strip (the open sidebar says it in `trailing`). */
-  badge?: boolean
+  /**
+   * A mark on the leading icon, seen when the sidebar is folded to its strip (the open sidebar says it in `trailing`): `true` is a
+   * dot, a number is that count (none at 0).
+   */
+  badge?: boolean | number
+  /** The count's colour: `warn` when something waits on the person, `accent` when it is only work going on. */
+  badgeTone?: "warn" | "accent"
   /** The hint beside the row on hover and focus: the row's name, when the folded sidebar shows only its icon. */
   tip?: string
   title?: string
@@ -71,6 +76,7 @@ export function NavItem(props: NavItemProps) {
     "leading",
     "trailing",
     "badge",
+    "badgeTone",
     "tip",
     "quiet",
     "class",
@@ -80,6 +86,7 @@ export function NavItem(props: NavItemProps) {
   ])
 
   const link = () => (own.as ?? "a") === "a"
+  const badge = () => (own.badge === true ? "dot" : typeof own.badge === "number" && own.badge > 0 ? "count" : undefined)
 
   const row = (
     <Dynamic
@@ -105,8 +112,13 @@ export function NavItem(props: NavItemProps) {
       }}
     >
       <Show when={own.leading}>
-        <span class="qk-nav-leading" data-badge={own.badge ? "" : undefined}>
+        <span class="qk-nav-leading" data-badge={badge()}>
           {own.leading}
+          <Show when={badge() === "count"}>
+            <span class="qk-nav-count" data-tone={own.badgeTone ?? "warn"} aria-hidden="true">
+              {own.badge}
+            </span>
+          </Show>
         </span>
       </Show>
       <span class="qk-nav-text">{own.children}</span>
@@ -313,7 +325,7 @@ export function SideNav(
  * in the open sidebar, `folded` (the sessions that need the person, as dots) in the strip. Each fades as the other comes in, and
  * the rows above stay where they are.
  */
-export function NavFold(props: Quiet & { open: JSX.Element; folded: JSX.Element }) {
+export function NavFold(props: Quiet & { open: JSX.Element; /** What the strip shows in its place; nothing by default. */ folded?: JSX.Element }) {
   return (
     <div class="qk-nav-fold" data-quiet={props.quiet}>
       <div class="qk-nav-fold-open">{props.open}</div>

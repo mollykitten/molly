@@ -10,7 +10,7 @@ import { useLayout } from "@/shell/state/layout"
 import { useSettingsSurface } from "@/settings/surface"
 import { createAutomationsController } from "@/automations/model"
 import { createInboxIngest } from "../adapter/automations"
-import { waitingCount } from "../adapter/badge"
+import { runningCount, waitingCount } from "../adapter/badge"
 import { createQuietBoard } from "../adapter/board"
 import { createBoardStore } from "../adapter/board-store"
 import { createQuietNav } from "../adapter/nav"
@@ -71,7 +71,7 @@ export function QuietMain(props: { children: JSX.Element }) {
       : (page.topbar() ?? { type: "label", text: "molly" }),
   )
 
-  // Going anywhere else (a card opens its session, the rail opens the automations) leaves the board.
+  // Going anywhere else (a card opens its session, the sidebar opens the automations) leaves the board.
   createEffect(
     on(
       () => JSON.stringify(layout.route()),
@@ -92,11 +92,16 @@ export function QuietMain(props: { children: JSX.Element }) {
   })
 
   const waiting = createMemo(() => waitingCount(nav.inbox.entries()))
+  const running = createMemo(() => runningCount(nav.inbox.entries()))
 
   const places = createMemo<QuietPlaces>(() => {
     const current = screen()
 
-    return { active: current === "memory" || current === "automations" ? current : undefined, waiting: waiting() }
+    return {
+      active: current === "memory" || current === "automations" ? current : undefined,
+      waiting: waiting(),
+      running: running(),
+    }
   })
 
   // Something beside the page (the session's inspector, the inbox of Memory and Automations, the list of Settings pages)
