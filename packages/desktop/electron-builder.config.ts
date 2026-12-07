@@ -1,7 +1,9 @@
-import { copyFile, readdir, readFile, stat } from "node:fs/promises"
+import { execFile } from "node:child_process"
+import { copyFile, readdir, readFile, stat, writeFile } from "node:fs/promises"
 import { createRequire } from "node:module"
 import path from "node:path"
-import { fileURLToPath } from "node:url"
+import { fileURLToPath, pathToFileURL } from "node:url"
+import { promisify } from "node:util"
 
 import { Arch, type Configuration } from "electron-builder"
 import { NativeArch } from "../../script/native-arch"
@@ -14,6 +16,8 @@ import { MOLLY_IDENTITY, mollyAppId, mollyProductName } from "./src/shared/molly
 const packageDir = path.dirname(fileURLToPath(import.meta.url))
 
 const nodeRequire = createRequire(import.meta.url)
+
+const exec = promisify(execFile)
 
 // The Electron 42 packaging update briefly installed Linux launchers/icons under
 // "opencode-desktop". Keep that hidden desktop entry around so existing GNOME/KDE
@@ -166,20 +170,38 @@ const getBase = (appId: string): Configuration => {
         await copyFile(path.join(packageDir, "resources/icons/icon.icns"), path.join(resources, "icon.icns"))
 
       // electron-builder unpacks the Electron zip into appOutDir and then keeps only Electron.app on macOS, so the zip's
-      // LICENSE and LICENSES.chromium.html are not there. The electron package holds the same files (its postinstall
-      // unpacks the zip into dist/), so they are copied from it next to Molly's own license files. This runs before
-      // signing, so the signature covers them. Windows and Linux builds keep both files beside the executable.
+      // LICENSE and LICENSES.chromium.html are not there. They are read from the same zip, not from the electron
+      // package's dist/: dist/ only exists after that package's postinstall ran, which CI runners may skip, while the
+      // zip comes from the cache electron-builder itself fills (@electron/get), so it is there whenever the build is.
+      // This runs before signing, so the signature covers them. Windows and Linux builds keep both files beside the
+      // executable.
       const licenses = path.join(resources, "licenses")
 
       if (context.electronPlatformName === "darwin") {
-        const electronDir = path.dirname(nodeRequire.resolve("electron/package.json"))
-        const electronDist = path.join(electronDir, "dist")
-        const installed = (await readFile(path.join(electronDist, "version"), "utf8")).trim()
-        const wanted = JSON.parse(await readFile(path.join(electronDir, "package.json"), "utf8")).version
+        const electronPackage = nodeRequire.resolve("electron/package.json")
+        const electronDir = path.dirname(electronPackage)
+        const version: string = JSON.parse(await readFile(electronPackage, "utf8")).version
+        // electron depends on @electron/get, which bun keeps out of reach of this package, so resolve it from electron.
+        const get: { downloadArtifact: (details: Record<string, unknown>) => Promise<string> } = await import(
+          pathToFileURL(createRequire(electronPackage).resolve("@electron/get")).href
+        )
+        // The checksums shipped with the electron package are verified by @electron/get, as in electron's own install.js.
+        const checksums = JSON.parse(await readFile(path.join(electronDir, "checksums.json"), "utf8"))
+        const zip = await get.downloadArtifact({
+          version,
+          artifactName: "electron",
+          platform: "darwin",
+          arch,
+          checksums,
+        })
+        const extract = async (name: string, dest: string) => {
+          const { stdout } = await exec("/usr/bin/unzip", ["-p", zip, name], { encoding: "buffer", maxBuffer: 1 << 28 })
 
-        if (installed !== wanted) throw new Error(`The electron package is ${wanted} but its dist/ holds ${installed}`)
-        await copyFile(path.join(electronDist, "LICENSE"), path.join(licenses, "LICENSE.electron.txt"))
-        await copyFile(path.join(electronDist, "LICENSES.chromium.html"), path.join(licenses, "LICENSES.chromium.html"))
+          await writeFile(path.join(licenses, dest), stdout)
+        }
+
+        await extract("LICENSE", "LICENSE.electron.txt")
+        await extract("LICENSES.chromium.html", "LICENSES.chromium.html")
       }
 
       await verifyLicenses(licenses, context.electronPlatformName === "darwin")
