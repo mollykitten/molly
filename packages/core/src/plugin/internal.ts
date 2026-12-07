@@ -120,7 +120,9 @@ import { MollyPromptPlugin } from "./molly/prompt.js"
 import { MollyProfilesPlugin } from "./molly/profiles.js"
 import { FlagsLogPlugin } from "./molly/flags-log.js"
 import { LinksPlugin } from "./molly/links.js"
+import { Database } from "../database/database.js"
 import { BoardPlugin } from "./molly/board.js"
+import { SidebarPlugin } from "./molly/sidebar.js"
 import { JudgePlugin } from "./molly/judge.js"
 import { MollyModelsPlugin } from "./molly/models-settings.js"
 import { MollyWorktreesPlugin } from "./molly/worktrees.js"
@@ -161,6 +163,8 @@ const nodes = [
   Command.node,
   Config.node,
   Credential.node,
+  // molly: the sidebar plugin reads the state of the session search index and which results are archived.
+  Database.node,
   Bus.node,
   Environment.node,
   FileAccess.node,
@@ -254,6 +258,8 @@ const pre = [
   MollyGitPlugin.Plugin,
   // molly: the kanban's ideas and the automation inbox, behind the `molly.board` RPC.
   BoardPlugin.Plugin,
+  // molly: sidebar sections, pins, manual unread marks, bulk archive and the transcript search, behind the `molly.sidebar` RPC.
+  SidebarPlugin.Plugin,
   // molly: model routing by request kind, escalation the user accepts, and spend caps.
   RoutingPlugin.Plugin,
   // molly: subscription limits and spend for the model picker and Settings (`molly.usage` RPC).
