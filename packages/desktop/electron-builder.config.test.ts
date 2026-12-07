@@ -14,9 +14,9 @@ import { verifyPreviewBinding } from "./script/preview-binding"
 const { FileMatcher } = createRequire(import.meta.resolve("electron-builder"))("app-builder-lib/out/fileMatcher")
 
 const channels = [
-  { channel: "dev", appId: "ai.molly.desktop.dev", productName: "Molly Dev" },
-  { channel: "beta", appId: "ai.molly.desktop.beta", productName: "Molly Beta" },
-  { channel: "prod", appId: "ai.molly.desktop", productName: "Molly" },
+  { channel: "dev", appId: "software.kitten.molly.dev", productName: "Molly Dev" },
+  { channel: "beta", appId: "software.kitten.molly.beta", productName: "Molly Beta" },
+  { channel: "prod", appId: "software.kitten.molly", productName: "Molly" },
 ] as const
 
 function load(channel: string, target?: string): Configuration {
@@ -61,6 +61,8 @@ test.each(channels)("channel identity for $channel", ({ channel, appId, productN
   // that glob breaks integration (anomalyco/opencode#51867).
   expect(config.linux?.executableName).toBe(appId.replace(/\.desktop$/, ""))
   expect(config.linux?.executableName).not.toMatch(/\.desktop$/)
+  // Molly's ids have no `.desktop` tail, so the executable is the id itself: `software.kitten.molly[.beta|.dev]`.
+  expect(config.linux?.executableName).toBe(appId)
   // The installed `.desktop` filename still derives from `desktopName` so
   // window association (StartupWMClass/desktop file basename) is unchanged.
   expect(config.linux?.syncDesktopName).toBe(true)

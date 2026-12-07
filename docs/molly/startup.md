@@ -28,7 +28,7 @@ Upstream's own bench for the installed app, `packages/desktop/perf/startup.bench
 
 ## Timing marks: `MOLLY_STARTUP_TRACE=1`
 
-Start the app with `MOLLY_STARTUP_TRACE=1` (the bench does) and the logs name each point of the start. Nothing is sent anywhere; the lines stay in the app's log files, under `~/Library/Application Support/ai.molly.desktop[.beta]/logs/<launch>/` and the server's `~/.local/share/molly/log/opencode.log`.
+Start the app with `MOLLY_STARTUP_TRACE=1` (the bench does) and the logs name each point of the start. Nothing is sent anywhere; the lines stay in the app's log files, under `~/Library/Application Support/software.kitten.molly[.beta]/logs/<launch>/` and the server's `~/.local/share/molly/log/opencode.log`.
 
 | where          | what                                                                                                                                                                                                                                                                                                                       |
 | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

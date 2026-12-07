@@ -8,36 +8,36 @@ test.each([
     channel: "dev",
     packaged: true,
     appName: "Molly Dev",
-    appID: "ai.molly.desktop.dev",
-    appUserModelID: "ai.molly.desktop.dev",
+    appID: "software.kitten.molly.dev",
+    appUserModelID: "software.kitten.molly.dev",
   },
   {
     channel: "beta",
     packaged: true,
     appName: "Molly Beta",
-    appID: "ai.molly.desktop.beta",
-    appUserModelID: "ai.molly.desktop.beta",
+    appID: "software.kitten.molly.beta",
+    appUserModelID: "software.kitten.molly.beta",
   },
   {
     channel: "prod",
     packaged: true,
     appName: "Molly",
-    appID: "ai.molly.desktop",
-    appUserModelID: "ai.molly.desktop",
+    appID: "software.kitten.molly",
+    appUserModelID: "software.kitten.molly",
   },
   {
     channel: "local",
     packaged: false,
     appName: "Molly Dev",
-    appID: "ai.molly.desktop.dev",
-    appUserModelID: "ai.molly.desktop.local",
+    appID: "software.kitten.molly.dev",
+    appUserModelID: "software.kitten.molly.local",
   },
   {
     channel: "dev",
     packaged: false,
     appName: "Molly Dev",
-    appID: "ai.molly.desktop.dev",
-    appUserModelID: "ai.molly.desktop.local",
+    appID: "software.kitten.molly.dev",
+    appUserModelID: "software.kitten.molly.local",
   },
 ] as const)(
   "identity for $channel (packaged=$packaged) isolates unpackaged AUMID from installed channels",
@@ -46,24 +46,24 @@ test.each([
   },
 )
 
-const installedExe = "C:\\Users\\user\\AppData\\Local\\Programs\\ai.molly.desktop.dev\\Molly Dev.exe"
+const installedExe = "C:\\Users\\user\\AppData\\Local\\Programs\\software.kitten.molly.dev\\Molly Dev.exe"
 
 const devElectron = "D:\\repo\\node_modules\\electron\\dist\\electron.exe"
 
 test.each([
   {
     name: "unpackaged Electron.lnk claiming the installed dev AUMID",
-    shortcut: { appUserModelId: "ai.molly.desktop.dev", target: devElectron },
+    shortcut: { appUserModelId: "software.kitten.molly.dev", target: devElectron },
     expected: true,
   },
   {
     name: "case-insensitive AUMID match",
-    shortcut: { appUserModelId: "AI.Molly.Desktop.Dev", target: devElectron },
+    shortcut: { appUserModelId: "Software.Kitten.Molly.Dev", target: devElectron },
     expected: true,
   },
   {
     name: "unpackaged Electron.lnk with the isolated local AUMID",
-    shortcut: { appUserModelId: "ai.molly.desktop.local", target: devElectron },
+    shortcut: { appUserModelId: "software.kitten.molly.local", target: devElectron },
     expected: false,
   },
   {
@@ -78,11 +78,11 @@ test.each([
   },
   {
     name: "shortcut targeting the installed executable itself",
-    shortcut: { appUserModelId: "ai.molly.desktop.dev", target: installedExe.toLowerCase() },
+    shortcut: { appUserModelId: "software.kitten.molly.dev", target: installedExe.toLowerCase() },
     expected: false,
   },
 ])("isCollidingDevShortcut returns $expected for $name", ({ shortcut, expected }) => {
-  expect(isCollidingDevShortcut(shortcut, "ai.molly.desktop.dev", installedExe)).toBe(expected)
+  expect(isCollidingDevShortcut(shortcut, "software.kitten.molly.dev", installedExe)).toBe(expected)
 })
 
 test("molly never claims an OpenCode bundle id, user data directory or protocol", () => {
