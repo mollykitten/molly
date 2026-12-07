@@ -1,0 +1,99 @@
+# Molly user docs, Russian. Same paths as the English tree (zensical.en.toml).
+# Build both with ./build.sh; see README.md.
+
+[project]
+site_name = "Документация Molly"
+site_description = "Как установить и настроить Molly, десктопного агента от kitten.software, и как с ним работать."
+copyright = "Molly by kitten.software"
+docs_dir = "ru"
+site_dir = "build/ru"
+strict = true
+extra_css = ["assets/molly/molly.css"]
+extra_javascript = ["assets/molly/molly.js"]
+
+nav = [
+  { "Главная" = "index.md" },
+  { "Начало работы" = [
+    { "Установка" = "getting-started/install.md" },
+    { "Первый запуск" = "getting-started/first-run.md" },
+    { "Подключение модели" = "getting-started/models.md" },
+  ] },
+  { "Основы" = [
+    { "Сессии" = "concepts/sessions.md" },
+    { "Режимы разрешений" = "concepts/permission-modes.md" },
+    { "Песочница" = "concepts/sandbox.md" },
+  ] },
+  { "Руководства" = [
+    { "Git и pull requests" = "guides/git.md" },
+    { "Откат к сообщению" = "guides/rewind.md" },
+    { "Расширения" = "guides/extensions.md" },
+    { "Импорт из Claude Code" = "guides/claude-import.md" },
+    { "Molly Design" = "guides/design.md" },
+    { "Память" = "guides/memory.md" },
+    { "Лимиты и расходы" = "guides/usage.md" },
+  ] },
+  { "Настройки" = "settings.md" },
+  { "Вопросы и проблемы" = "faq.md" },
+]
+
+[project.theme]
+language = "ru"
+custom_dir = "theme"
+favicon = "assets/molly/favicon.svg"
+logo = "assets/molly/favicon.svg"
+font = false
+features = [
+  "content.code.copy",
+  "navigation.footer",
+  "navigation.indexes",
+  "navigation.instant",
+  "navigation.sections",
+  "navigation.top",
+  "navigation.tracking",
+  "search.highlight",
+  "toc.follow",
+]
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme)"
+toggle.icon = "lucide/sun-moon"
+toggle.name = "Светлая тема"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+primary = "custom"
+accent = "custom"
+toggle.icon = "lucide/sun"
+toggle.name = "Тёмная тема"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+primary = "custom"
+accent = "custom"
+toggle.icon = "lucide/moon"
+toggle.name = "Как в системе"
+
+[project.extra]
+alternate = [
+  { name = "English", link = "/en/", lang = "en" },
+  { name = "Русский", link = "/ru/", lang = "ru" },
+]
+
+[project.markdown_extensions]
+abbr = {}
+admonition = {}
+attr_list = {}
+def_list = {}
+md_in_html = {}
+toc.permalink = true
+toc.slugify.object = "pymdownx.slugs.slugify"
+toc.slugify.kwds.case = "lower"
+pymdownx.details = {}
+pymdownx.highlight.anchor_linenums = true
+pymdownx.inlinehilite = {}
+pymdownx.keys = {}
+pymdownx.superfences = {}
+pymdownx.tabbed.alternate_style = true
+pymdownx.smartsymbols = {}

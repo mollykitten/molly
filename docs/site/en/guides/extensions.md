@@ -1,0 +1,47 @@
+# Extensions
+
+**Settings → Extensions** lists the MCP servers agents can call, the plugins that run in Molly's server, and the skills agents can load, for the project chosen at the top of the page. To bring your setup from Claude Code, see [Import from Claude Code](claude-import.md).
+
+![Extensions with the Needs review section](../images/ext-digest-light.webp){ .shot .only-light }
+![Extensions with the Needs review section](../images/ext-digest-dark.webp){ .shot .only-dark }
+
+## MCP servers
+
+Each server shows its state (**Connected**, **Connecting**, **Disabled**, **Failed**, **Needs sign-in**, **Waiting for approval**), the number of tools and the file that defines it. You can add a server, switch it on or off, restart it, sign in to a remote one, read its error and tool list, and remove it (after a confirmation).
+
+The add form takes a name, the kind of server (command or URL), command, arguments, address, environment variables and headers. Values of variables and headers are saved in Molly's own folder and never shown again. Put secrets in a variable or a header, not in the arguments, because arguments are listed on the page.
+
+### Servers defined by a project
+
+A repository can define MCP servers in its `opencode.json`. Molly does not start them until you approve them. A banner says **This project defines MCP servers**, and the list **Servers this project would run** shows each command as written, the names of variables and headers, and which of your own servers it replaces. Press **Approve these servers** to start them.
+
+Approval covers exactly what you saw. Any edit to the definitions asks again, and you see **The project's MCP servers changed since you approved them**. Only you can approve: the agent has no way to do it.
+
+Approval does not cover a script that a command points to (`./scripts/mcp.sh` can change later) or the project's `plugins` list.
+
+## Plugins
+
+The list shows each plugin's source and state (**On**, **Failed**, **Off**). Working built-in plugins are behind **Show … built-in plugins**. Plugins that hold safety rules cannot be switched off and are marked **Always on**. A change applies when Molly starts next.
+
+## Skills
+
+Skills come in groups: **Project skills**, **Your skills**, **Built in**, **From MCP servers**. When two skills share an id, the page says which one wins (**Not used** with the path of the skill that replaces it) and project skills outrank yours. **Open in your editor** works on a local server. The switch **Offer … to agents** takes a skill out of the list every agent sees. It applies at once. **Filter skills** narrows the list.
+
+## Content check
+
+Molly does not load a skill, an agent or an MCP server of yours whose content differs from what you approved. The check covers what lives in Molly's own folder: things you imported from Claude Code, and servers you saved on this page. A project's own skills are not covered here.
+
+When something differs, a **Needs review** section appears above the servers. Each row shows the kind (Skill, Agent, MCP server), the status **Changed** or **Not approved**, a short fingerprint and **Review and approve**.
+
+1. Press **Review and approve**.
+2. Read **What differs**: files added, removed or changed. For a server it lists the command and arguments, working folder, address, options, and the names of variables and headers. **Approved** and **Now** show both fingerprints. Values are never shown: a value that changed is listed as changed.
+3. Press **Approve**. Molly approves the fingerprint you saw. If the content changes again while you look, you get **It changed again while you looked** and the new difference.
+
+Until then, a held server shows **Waiting for approval**. Approved items show **Approved** with a date and how: from an import, when you saved it, after a review, or when Molly first checked it.
+
+The first check in a Molly folder that has no approvals yet approves what is already there, and everything new after that needs your approval. If the file with your approvals is damaged or missing, nothing counts as approved until you review each item.
+
+A skill that cannot be fingerprinted, for example one with a link leaving its folder, is neither approved nor loaded, and the page names the reason.
+
+!!! note "What the check does not cover"
+    Files such as `node_modules` inside a skill, plugin code, servers added while Molly runs, and anything changed in Molly's folder before the first check.

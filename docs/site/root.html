@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Molly docs</title>
+<link rel="alternate" hreflang="en" href="en/">
+<link rel="alternate" hreflang="ru" href="ru/">
+<link rel="icon" href="en/assets/molly/favicon.svg" type="image/svg+xml">
+<script>
+  // Russian readers land on the Russian docs, everyone else on English.
+  var langs = navigator.languages || [navigator.language || "en"];
+  var ru = langs.some(function (l) { return /^ru\b/i.test(l); });
+  location.replace(ru ? "ru/" : "en/");
+</script>
+<style>
+  body { font: 16px/1.6 system-ui, sans-serif; background: #f6f3ee; color: #1e1c19; display: grid; place-items: center; min-height: 100dvh; margin: 0; }
+  a { color: #247c50; margin: 0 0.5em; }
+  @media (prefers-color-scheme: dark) { body { background: #141311; color: #eee9e2; } a { color: #9fe3c1; } }
+</style>
+</head>
+<body>
+<p><a href="en/">English</a> <a href="ru/" lang="ru">Русский</a></p>
+</body>
+</html>
