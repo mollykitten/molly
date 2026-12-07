@@ -4,7 +4,7 @@ import { Skill } from "@opencode/schema/skill"
 import { AbsolutePath } from "@opencode/schema/schema"
 import { Tool } from "@opencode/schema/tool"
 import { Effect } from "effect"
-import { isAbsolute, join, parse, relative } from "node:path"
+import { dirname, isAbsolute, join, parse, relative } from "node:path"
 import { createInstance } from "../canvas/plugin/instance.js"
 import { Design } from "./rpc.js"
 import { DesignSkill } from "./skill.js"
@@ -12,6 +12,8 @@ import { DesignTools } from "./tools.js"
 import { DesignAgent } from "./agent.js"
 import { Docs } from "./docs.js"
 import { Assets } from "./assets.js"
+import { DesignExport } from "./export.js"
+import { exportBoards, exportErrors, exportHtml } from "../canvas/src/export.js"
 
 /** Whether `file` is `dir` or lies under it, lexically. */
 const inside = (dir: string, file: string) => {
@@ -20,8 +22,9 @@ const inside = (dir: string, file: string) => {
 }
 const parsedRoot = (path: string) => parse(path).root
 const posix = (path: string) => path.replaceAll("\\", "/")
-/** The tools that write to the canvas folder. */
-const writes = (definition: DesignTools.Definition) => definition.handler === "init" || definition.handler === "resolve"
+/** The tools that write: to the canvas folder, or (`design_export`) the file they save. */
+const writes = (definition: DesignTools.Definition) =>
+  definition.handler === "init" || definition.handler === "resolve" || definition.handler === "export"
 
 const message = (error: unknown) => String((error as { message?: unknown } | undefined)?.message ?? error)
 
@@ -38,6 +41,9 @@ export default Plugin.define({
   effect: (ctx) =>
     Effect.gen(function* () {
       const directory = ctx.location.directory
+      // Render jobs of `design_export`, waiting for a desktop window to take them.
+      const renders = DesignExport.queue()
+      const support = Assets.viewerAssets.support
       const rpc = yield* ctx.rpc
         .register(Design.Definition, {
           comments: () => Effect.sync(() => ({ items: instance.threads().items })),
@@ -56,6 +62,37 @@ export default Plugin.define({
               const demo = await instance.demoViewer()
               return { viewerUrl: demo.url, root: null, demo: true }
             }).pipe(Effect.orDie),
+          export: (input: { boards?: readonly string[]; html?: boolean }) =>
+            Effect.promise(async (): Promise<Design.ExportPlan> => {
+              const target = await instance.viewerTarget()
+              if (!target) return { title: "", boards: [], issues: ["There is no canvas in this project yet."] }
+              try {
+                const plan = exportBoards({ canvasDir: target.root, support, boards: input.boards })
+                const viewer = input.html
+                  ? exportHtml({ canvasDir: target.root, assets: Assets.viewerAssets }).html
+                  : undefined
+                return {
+                  title: plan.title,
+                  boards: plan.boards,
+                  ...(viewer === undefined ? {} : { viewer }),
+                  issues: [],
+                }
+              } catch (error) {
+                return { title: "", boards: [], issues: exportErrors(error) }
+              }
+            }).pipe(Effect.orDie),
+          job: (input: { requestID: string }) => Effect.sync(() => renders.take(input.requestID)),
+          rendered: (input: {
+            requestID: string
+            data?: string
+            scale?: number
+            errors?: readonly string[]
+            error?: string
+          }) =>
+            Effect.sync(() => {
+              const { requestID, ...answer } = input
+              return { accepted: renders.answer(requestID, answer) }
+            }),
         })
         .pipe(Effect.orDie)
 
@@ -114,8 +151,9 @@ export default Plugin.define({
             metadata: { input: { root } },
           }
           // The file each tool reads or writes under the canvas folder, so a rule such as `.molly/design/**` matches it.
+          // `design_export` only reads the canvas; the file it writes is asked for on its own (`authorizeFile`).
           const file = join(root, definition.handler === "resolve" ? ".state/comments.json" : "canvas.json")
-          const action = writes(definition) ? "edit" : "read"
+          const action = writes(definition) && definition.handler !== "export" ? "edit" : "read"
           if (outside)
             yield* ctx.permission.assert({
               ...invocation,
@@ -125,6 +163,68 @@ export default Plugin.define({
             })
           const resource = outside ? posix(file) : posix(relative(directory, file))
           yield* ctx.permission.assert({ ...invocation, action, resources: [resource], save: outside ? [] : [resource] })
+        })
+
+      /** Asks for `edit` on a file a tool writes, and `external_directory` first when it is outside the project. */
+      const authorizeFile = (file: string, context: Tool.Context) =>
+        Effect.gen(function* () {
+          const project = ctx.location.project.directory
+          const outside = !inside(directory, file) && (project === parsedRoot(project) || !inside(project, file))
+          const invocation = {
+            sessionID: context.sessionID,
+            agent: context.agent,
+            source: { type: "tool" as const, messageID: context.messageID, id: context.id },
+            metadata: { input: { path: file } },
+          }
+          if (outside)
+            yield* ctx.permission.assert({
+              ...invocation,
+              action: "external_directory",
+              resources: [posix(join(dirname(file), "*"))],
+              save: [],
+            })
+          const resource = outside ? posix(file) : posix(relative(directory, file))
+          yield* ctx.permission.assert({
+            ...invocation,
+            action: "edit",
+            resources: [resource],
+            save: outside ? [] : [resource],
+          })
+        })
+
+      /** `design_export`: renders an artboard through a desktop window, after the permission for the file it writes. */
+      const exportTool = (args: Record<string, unknown>, root: string, context: Tool.Context) =>
+        Effect.gen(function* () {
+          const asked = DesignExport.prepare({ args, root, directory, support })
+          if (typeof asked === "string") return { content: asked }
+          yield* authorizeFile(asked.file, context)
+          // A link among the folders on the way sends the file elsewhere: that place is asked for too, and written.
+          // A project folder that is itself reached through a link (`/var` is `/private/var`) is not a detour.
+          const [real, home] = yield* Effect.promise(() =>
+            Promise.all([DesignExport.realTarget(asked.file), DesignExport.realTarget(join(directory, "x"))]),
+          )
+          const realDirectory = dirname(home)
+          const seen = inside(realDirectory, real) ? join(directory, relative(realDirectory, real)) : real
+          if (seen !== asked.file) yield* authorizeFile(seen, context)
+          const prepared = { ...asked, file: real }
+          // The signal ends a cancelled call's job, so a window that takes it late gets null.
+          return yield* Effect.promise(async (signal) => {
+            const outcome = await renders.request(
+              prepared.job,
+              (requestID) =>
+                Effect.runPromise(
+                  rpc.events
+                    .emit("render", {
+                      directory,
+                      requestID,
+                      ...(context.sessionID ? { sessionID: context.sessionID } : {}),
+                    })
+                    .pipe(Effect.ignore),
+                ),
+              signal,
+            )
+            return { content: await DesignExport.complete(prepared, outcome, realDirectory) }
+          })
         })
 
       yield* ctx.tool.transform((editor) => {
@@ -147,6 +247,18 @@ export default Plugin.define({
                 }).pipe(Effect.option)
                 // A root the tool would refuse anyway is answered by the tool, with its own sentence.
                 if (root._tag === "Some") yield* authorize(definition, root.value, context)
+                if (handler === "export") {
+                  if (root._tag === "None") {
+                    // The sentence `rootPath` throws, the same one the other design tools answer with.
+                    const refusal = Effect.try({ try: () => instance.rootPath(args), catch: (error) => error }).pipe(
+                      Effect.flip,
+                      Effect.option,
+                    )
+                    const error = yield* refusal
+                    return { content: `ERROR ${error._tag === "Some" ? message(error.value) : "no canvas folder"}` }
+                  }
+                  return yield* exportTool(args, root.value, context)
+                }
                 return yield* Effect.promise(async () => {
                   try {
                     return { content: await instance.handlers[handler](args, context) }

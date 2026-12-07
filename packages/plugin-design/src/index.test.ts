@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { Tool } from "@opencode/schema/tool"
 import { Effect } from "effect"
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync, realpathSync } from "node:fs"
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync, realpathSync, symlinkSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { fileURLToPath } from "node:url"
 import plugin from "./index.js"
 
 /** What the plugin registered and asked of the host, through a stub of the plugin context. */
@@ -15,7 +16,7 @@ function host(directory: string, input: { readonly deny?: (action: string) => bo
   const skills: any[] = []
   const asserts: { action: string; resources: readonly string[] }[] = []
   const events: { name: string; data: unknown }[] = []
-  const handlers: { state?: (input: object) => Effect.Effect<any> } = {}
+  const handlers: Record<string, ((input: any) => Effect.Effect<any>) | undefined> = {}
   const registration = { dispose: Effect.void }
   const ctx: any = {
     location: { directory, project: { directory } },
@@ -83,10 +84,11 @@ describe("molly.design plugin", () => {
   test("registers the design tools, with permissions that match what they touch, and the skill", async () => {
     const h = host(directory)
     await h.run(() => Effect.void)
-    expect([...h.tools.keys()].sort()).toEqual(["design_check", "design_comments", "design_init", "design_reference", "design_resolve", "design_view"])
+    expect([...h.tools.keys()].sort()).toEqual(["design_check", "design_comments", "design_export", "design_init", "design_reference", "design_resolve", "design_view"])
     expect(h.options.get("design_init")).toEqual({ codemode: false, permission: "edit" })
     expect(h.options.get("design_resolve")).toEqual({ codemode: false, permission: "edit" })
     expect(h.options.get("design_check")).toEqual({ codemode: false, permission: "read" })
+    expect(h.options.get("design_export")).toEqual({ codemode: false, permission: "edit" })
     expect(h.skills.map((skill) => String(skill.id))).toEqual(["molly-design"])
     expect(h.skills[0].content.startsWith("# Molly Design")).toBe(true)
     expect(h.hooks.has("execute.after")).toBe(true)
@@ -212,5 +214,172 @@ describe("molly.design plugin", () => {
     expect(out.root).toBe(join(directory, ".molly", "design"))
     // design_resolve asked for an edit of the canvas file, like the other writing tool
     expect(h.asserts.at(-1)).toEqual({ action: "edit", resources: [".molly/design/.state/comments.json"] })
+  })
+
+  describe("design_export", () => {
+    const PNG_1PX = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+    const canvas = () =>
+      cpSync(
+        fileURLToPath(new URL("../canvas/fixtures/spring-menu", import.meta.url)),
+        join(directory, ".molly", "design"),
+        { recursive: true },
+      )
+    /** A desktop window: waits for the `render` event, takes the job (a second window gets null) and sends a picture. */
+    const window = async (h: ReturnType<typeof host>, answer: (job: any) => object) => {
+      for (let i = 0; i < 200 && !h.events.some((event) => event.name === "render"); i++) await Bun.sleep(5)
+      const { requestID } = h.events.find((event) => event.name === "render")!.data as { requestID: string }
+      const job = await Effect.runPromise(h.handlers.job!({ requestID }))
+      const late = await Effect.runPromise(h.handlers.job!({ requestID }))
+      const reply = await Effect.runPromise(h.handlers.rendered!({ requestID, ...answer(job) }))
+      return { job, late, reply }
+    }
+
+    test("asks to read the canvas and to edit the file it writes, then hands the model the picture", async () => {
+      canvas()
+      const h = host(directory)
+      let seen: Awaited<ReturnType<typeof window>> | undefined
+      const result = await h.run(({ call }) =>
+        Effect.gen(function* () {
+          const [content] = yield* Effect.all(
+            [
+              call("design_export", { board: "Night", scale: 2 }),
+              Effect.promise(async () => void (seen = await window(h, () => ({ data: PNG_1PX })))),
+            ],
+            { concurrency: "unbounded" },
+          )
+          return content
+        }),
+      )
+      expect(seen!.job).toMatchObject({
+        format: "png",
+        scale: 2,
+        transparent: false,
+        board: { key: "Option-B.dc.html", title: "Night", width: 640, height: 400 },
+      })
+      expect(seen!.job.board.html).toContain("__MOLLY_RENDER__")
+      expect(seen!.late).toBeNull()
+      expect(seen!.reply).toEqual({ accepted: true })
+      expect(h.events.find((event) => event.name === "render")!.data).toMatchObject({ directory, sessionID: "ses_1" })
+      expect(h.asserts).toEqual([
+        { action: "read", resources: [".molly/design/canvas.json"] },
+        { action: "edit", resources: [".molly/design/.state/exports/Option-B.png"] },
+      ])
+      expect(
+        readFileSync(join(directory, ".molly", "design", ".state", "exports", "Option-B.png")).toString("base64"),
+      ).toBe(PNG_1PX)
+      const [text, picture] = result.content as any[]
+      expect(text.text).toStartWith(
+        'Saved .molly/design/.state/exports/Option-B.png: PNG of "Night" (Option-B.dc.html), 1280×800 px at 2×',
+      )
+      expect(picture).toEqual({
+        type: "file",
+        uri: `data:image/png;base64,${PNG_1PX}`,
+        mime: "image/png",
+        name: "Option-B.png",
+      })
+    })
+
+    test("a PDF goes where `path` says, with its extension, and comes back as text", async () => {
+      canvas()
+      const h = host(directory)
+      const result = await h.run(({ call }) =>
+        Effect.gen(function* () {
+          const [content] = yield* Effect.all(
+            [
+              call("design_export", { format: "pdf", path: "out/menu" }),
+              Effect.promise(() => window(h, () => ({ data: Buffer.from("%PDF-1.7").toString("base64") }))),
+            ],
+            { concurrency: "unbounded" },
+          )
+          return content
+        }),
+      )
+      expect(h.asserts.at(-1)).toEqual({ action: "edit", resources: ["out/menu.pdf"] })
+      expect(readFileSync(join(directory, "out", "menu.pdf"), "utf8")).toBe("%PDF-1.7")
+      expect(String(result.content)).toStartWith(
+        'Saved out/menu.pdf: PDF of "Menu" (Main.dc.html), one 640×400 px page',
+      )
+    })
+
+    test("a link on the way is asked for where it really goes, and a link in the file's place is not written through", async () => {
+      canvas()
+      const outside = realpathSync(mkdtempSync(join(tmpdir(), "molly-design-link-")))
+      mkdirSync(join(directory, ".molly", "design", ".state"), { recursive: true })
+      symlinkSync(outside, join(directory, ".molly", "design", ".state", "exports"))
+      const h = host(directory)
+      await h.run(({ call }) =>
+        Effect.all([call("design_export", {}), Effect.promise(() => window(h, () => ({ data: PNG_1PX })))], {
+          concurrency: "unbounded",
+        }),
+      )
+      expect(h.asserts.map((item) => item.action)).toEqual(["read", "edit", "external_directory", "edit"])
+      expect(h.asserts[3]!.resources).toEqual([join(outside, "Main.png")])
+      expect(existsSync(join(outside, "Main.png"))).toBe(true)
+
+      const target = join(outside, "target.png")
+      writeFileSync(target, "keep")
+      const file = join(directory, "out.png")
+      symlinkSync(target, file)
+      const linked = host(directory)
+      const result = await linked.run(({ call }) =>
+        Effect.gen(function* () {
+          const [content] = yield* Effect.all(
+            [call("design_export", { path: "out.png" }), Effect.promise(() => window(linked, () => ({ data: PNG_1PX })))],
+            { concurrency: "unbounded" },
+          )
+          return content
+        }),
+      )
+      expect(String(result.content)).toStartWith("ERROR the file could not be written:")
+      expect(readFileSync(target, "utf8")).toBe("keep")
+    })
+
+    test("a project opened through a link (`/var` is `/private/var`) is asked for once and named relative to itself", async () => {
+      canvas()
+      const alias = join(realpathSync(mkdtempSync(join(tmpdir(), "molly-design-alias-"))), "project")
+      symlinkSync(directory, alias)
+      const h = host(alias)
+      const result = await h.run(({ call }) =>
+        Effect.gen(function* () {
+          const [content] = yield* Effect.all([call("design_export", {}), Effect.promise(() => window(h, () => ({ data: PNG_1PX })))], {
+            concurrency: "unbounded",
+          })
+          return content
+        }),
+      )
+      expect(h.asserts.map((item) => item.action)).toEqual(["read", "edit"])
+      expect((result.content as any[])[0].text).toStartWith("Saved .molly/design/.state/exports/Main.png:")
+      expect(existsSync(join(directory, ".molly", "design", ".state", "exports", "Main.png"))).toBe(true)
+    })
+
+    test("a denied edit renders nothing; an unknown artboard is answered before any permission", async () => {
+      canvas()
+      const denying = host(directory, { deny: (action) => action === "edit" })
+      await expect(denying.run(({ call }) => call("design_export", {}))).rejects.toThrow()
+      expect(denying.events.some((event) => event.name === "render")).toBe(false)
+
+      const h = host(directory)
+      const result = await h.run(({ call }) => call("design_export", { board: "Nope" }))
+      expect(String(result.content)).toBe(
+        'ERROR no artboard "Nope". Artboards: Main.dc.html ("Menu"), Option-B.dc.html ("Night").',
+      )
+      expect(h.asserts.map((item) => item.action)).toEqual(["read"])
+    })
+
+    test("the window's failure is the tool's answer", async () => {
+      canvas()
+      const h = host(directory)
+      const result = await h.run(({ call }) =>
+        Effect.gen(function* () {
+          const [content] = yield* Effect.all(
+            [call("design_export", {}), Effect.promise(() => window(h, () => ({ error: "render timed out" })))],
+            { concurrency: "unbounded" },
+          )
+          return content
+        }),
+      )
+      expect(String(result.content)).toBe("ERROR the artboard could not be rendered: render timed out")
+      expect(existsSync(join(directory, ".molly", "design", ".state", "exports"))).toBe(false)
+    })
   })
 })

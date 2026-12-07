@@ -9,7 +9,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./rpc": "./src/rpc.ts",
-    "./agent": "./src/agent.ts"
+    "./agent": "./src/agent.ts",
+    "./export": "./canvas/src/export.js"
   },
   "scripts": {
     "typecheck": "bun check --no-script -p tsconfig.json",

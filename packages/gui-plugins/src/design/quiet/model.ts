@@ -27,6 +27,31 @@ export type QuietDesignComment = {
 
 export type QuietDesignAction = { label: string; disabled?: boolean; title?: string; onSelect?: () => void }
 
+/** A choice of a few values, shown as segments. */
+export type QuietDesignChoice<T extends string> = {
+  label: string
+  value: T
+  options: readonly { value: T; label: string }[]
+  onChange(value: T): void
+}
+
+/** The export popover under Share: what to save, and the button that asks where. */
+export type QuietDesignExport = {
+  /** The popover's heading, "Export". */
+  title: string
+  format: QuietDesignChoice<"png" | "pdf" | "html" | "zip">
+  /** This artboard or all of them; absent for HTML and ZIP, which always hold every artboard. */
+  scope?: QuietDesignChoice<"current" | "all">
+  /** PNG only. */
+  scale?: QuietDesignChoice<"1" | "2">
+  /** PNG only. */
+  transparent?: { label: string; value: boolean; onChange(value: boolean): void }
+  /** What the chosen format holds, in a sentence. */
+  note: string
+  /** "Export…"; busy while it renders and saves. */
+  action: { label: string; busy: boolean; disabled?: boolean; onSelect(): void }
+}
+
 export type QuietDesignModel = {
   /** The accessible name of the panel, "Design panel". */
   label: string
@@ -45,6 +70,8 @@ export type QuietDesignModel = {
   version?: { label: string }
   play: QuietDesignAction
   share: QuietDesignAction
+  /** The export popover that Share opens; absent where export is unavailable (the web), and Share stays disabled. */
+  exporting?: QuietDesignExport
   tweaks: { title: string; controls: readonly QuietDesignControl[]; empty: string }
   comments: {
     title: string

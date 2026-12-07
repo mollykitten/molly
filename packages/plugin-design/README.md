@@ -8,7 +8,10 @@ the `design_*` tools; the Design panel (`packages/gui-plugins/src/design`) shows
 - `src/agent.ts`: the `design` agent (a primary agent called Design). Its text is `instructions`, added to the base prompt,
   never a `system` prompt. Its rules close everything except reading, the skill, the `design_*` tools and `edit` under
   `.molly/design/` and `design/`; the shell and helpers are denied, and a guard puts the rules back after a global `allow`.
-- `src/rpc.ts`: the RPC the panel calls (`state`, `comments`, `send`, `remove`) and follows (`opened`, `comments`).
+- `src/rpc.ts`: the RPC the panel calls (`state`, `comments`, `send`, `remove`, `export`, `job`, `rendered`) and follows
+  (`opened`, `comments`, `render`).
+- `src/export.ts`: `design_export`, which renders an artboard through a desktop window. See
+  [docs/molly/design-export.md](../../docs/molly/design-export.md) for the formats, the render isolation and the network.
 - `canvas/`: the canvas engine in plain JS (format validator, design linter, live server, viewer). See PROVENANCE.md.
 - `skill/`: the skill and the pages `design_reference` serves.
 

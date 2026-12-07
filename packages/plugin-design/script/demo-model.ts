@@ -5,7 +5,8 @@
  *
  * It writes `<home>/config/opencode/opencode.json` (the provider points at this server), copies the demo board into
  * `<home>/project/.molly/design`, and answers like a model that designs: a request to design something gets `design_init`, a
- * write of the demo board and a closing message; a prompt that carries a canvas comment note gets `design_resolve`.
+ * write of the demo board and a closing message; a prompt that carries a canvas comment note gets `design_resolve`; a
+ * request to export gets `design_export` of the Main artboard (a PDF when the prompt says PDF, else a PNG at 2×).
  * Then it prints the environment to start the app with and keeps serving until it is stopped.
  */
 import { cp, mkdir } from "node:fs/promises"
@@ -29,7 +30,10 @@ type Reply = { text: string } | { tool: string; input: unknown }
 
 const decide = (messages: { role: string; content: unknown; tool_calls?: unknown }[]): Reply => {
   const flat = (content: unknown) => (typeof content === "string" ? content : JSON.stringify(content))
-  const lastUser = messages.findLastIndex((message) => message.role === "user")
+  // A tool result with media (design_export's PNG) comes back as a user message of images only; it is not the prompt.
+  const media = (content: unknown) =>
+    Array.isArray(content) && content.every((part: { type?: string; text?: string }) => part.type !== "text" || part.text?.startsWith("Attached media"))
+  const lastUser = messages.findLastIndex((message) => message.role === "user" && !media(message.content))
   const prompt = lastUser >= 0 ? flat(messages[lastUser]!.content) : ""
   const calls = messages.slice(lastUser + 1).filter((message) => message.role === "tool").length
   if (prompt.includes("The user made the following comment regarding")) {
@@ -37,6 +41,10 @@ const decide = (messages: { role: string; content: unknown; tool_calls?: unknown
     const data = block ? JSON.parse(block[1]!) : []
     if (calls === 0 && data[1]?.id) return { tool: "design_resolve", input: { root: data[0].canvas.root, items: [{ id: data[1].id, reply: "Raised the contrast to 4.6:1." }] } }
     return { text: "Done. The comment is resolved." }
+  }
+  if (/\bexport\b/i.test(prompt)) {
+    if (calls === 0) return { tool: "design_export", input: { board: "Main", format: /pdf/i.test(prompt) ? "pdf" : "png", scale: 2 } }
+    return { text: "Exported the Main artboard." }
   }
   if (/design|poster|menu|hero/i.test(prompt)) {
     if (calls === 0) return { tool: "design_init", input: {} }

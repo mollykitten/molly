@@ -1,3 +1,10 @@
 export { QuietDesignPanel } from "./view"
 
-export type { QuietDesignAction, QuietDesignComment, QuietDesignControl, QuietDesignModel } from "./model"
+export type {
+  QuietDesignAction,
+  QuietDesignChoice,
+  QuietDesignComment,
+  QuietDesignControl,
+  QuietDesignExport,
+  QuietDesignModel,
+} from "./model"
