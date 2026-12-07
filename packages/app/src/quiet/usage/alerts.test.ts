@@ -62,8 +62,22 @@ describe("the warnings a state owes", () => {
     expect(result.alerts.map((alert) => `${alert.provider}:${alert.window}:${alert.level}`)).toEqual(["claude-agent:five_hour:1", "claude-agent:seven_day:0", "openrouter:key:1"])
   })
 
-  test("a window with no share cannot warn", () => {
+  test("a warning with no share still warns, once, at the first level and without a percent", () => {
     const state = withRow(some(), 0, { provider: "claude-agent", state: "ready", windows: [{ provider: "claude-agent", window: "five_hour", unit: "fraction", status: "warning", source: "sdk-stream", updatedAt: NOW }] })
+    const first = alertsFor(state, {}, NOW)
+
+    expect(first.alerts.map((alert) => [alert.window, alert.level, alert.percent])).toEqual([["five_hour", 0, undefined]])
+    expect(alertsFor(state, first.seen, NOW).alerts).toEqual([])
+  })
+
+  test("a reached limit with no share warns at the second level", () => {
+    const state = withRow(some(), 0, { provider: "claude-agent", state: "ready", windows: [{ provider: "claude-agent", window: "five_hour", unit: "fraction", status: "rejected", source: "sdk-stream", updatedAt: NOW }] })
+
+    expect(alertsFor(state, {}, NOW).alerts.map((alert) => alert.level)).toEqual([1])
+  })
+
+  test("a window with neither a share nor a status cannot warn", () => {
+    const state = withRow(some(), 0, { provider: "claude-agent", state: "ready", windows: [{ provider: "claude-agent", window: "five_hour", unit: "fraction", source: "sdk-stream", updatedAt: NOW }] })
     expect(alertsFor(state, {}, NOW).alerts).toEqual([])
   })
 })

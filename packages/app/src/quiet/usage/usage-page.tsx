@@ -16,6 +16,7 @@ function UsageBody() {
       now={usage.now()}
       retry={() => void usage.refresh()}
       refresh={() => void usage.refresh()}
+      refreshing={usage.refreshing()}
       openModels={() => surface.open("models")}
     />
   )

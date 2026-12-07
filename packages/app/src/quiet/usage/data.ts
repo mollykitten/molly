@@ -22,6 +22,7 @@ export function createUsage(ctx: Accessor<Entry | undefined>, pollMs: number = P
   const [state, setState] = createSignal<UsageState>()
   const [failure, setFailure] = createSignal<string>()
   const [now, setNow] = createSignal(Date.now())
+  const [refreshing, setRefreshing] = createSignal(false)
 
   const client = createMemo(() => {
     const entry = ctx()
@@ -37,6 +38,12 @@ export function createUsage(ctx: Accessor<Entry | undefined>, pollMs: number = P
 
     if (!api) return
 
+    // One forced ask at a time: it reaches the provider's endpoint, so a second click while one is out does nothing.
+    if (force) {
+      if (refreshing()) return
+      setRefreshing(true)
+    }
+
     try {
       setState(await whenAvailable(() => (force ? api.refresh() : api.state())))
       setFailure(undefined)
@@ -44,6 +51,7 @@ export function createUsage(ctx: Accessor<Entry | undefined>, pollMs: number = P
       setFailure(messageOf(error))
     }
 
+    if (force) setRefreshing(false)
     setNow(Date.now())
   }
 
@@ -66,6 +74,8 @@ export function createUsage(ctx: Accessor<Entry | undefined>, pollMs: number = P
     state,
     failure,
     now,
+    /** True while a forced ask is out. */
+    refreshing,
     /** One provider's row, if the server has one. */
     row: (provider: string): UsageRow | undefined => state()?.rows.find((row) => row.provider === provider),
     /** Asks the key's endpoint again. */

@@ -14,12 +14,24 @@ describe("Claude limits from the SDK's rate_limit_event", () => {
     expect(UsageClaude.toMillis(1_796_000_000_000)).toBe(1_796_000_000_000)
   })
 
-  test("a share is a fraction; a number above 1 is read as a percent and clamped", () => {
-    expect(UsageClaude.toFraction(0.42)).toBe(0.42)
-    expect(UsageClaude.toFraction(42)).toBe(0.42)
-    expect(UsageClaude.toFraction(1)).toBe(1)
-    expect(UsageClaude.toFraction(250)).toBe(1)
-    expect(UsageClaude.toFraction(-1)).toBe(0)
+  test("a share is a fraction from 0 to 1 and nothing else: no guessing that a bigger number is a percent", () => {
+    expect([0, 0.42, 1].map(UsageClaude.toFraction)).toEqual([0, 0.42, 1])
+    expect([42, 1.5, -0.1, Number.NaN, Number.POSITIVE_INFINITY].map(UsageClaude.toFraction)).toEqual([undefined, undefined, undefined, undefined, undefined])
+  })
+
+  test("a share outside 0 to 1 is left out of the window and reported, and the window keeps its status and reset", () => {
+    const invalid: string[] = []
+    const [window] = UsageClaude.windowsFromEvent({ status: "allowed_warning", rateLimitType: "five_hour", utilization: 42, resetsAt: IN_HOURS(2) }, NOW, invalid)
+
+    expect(window).toMatchObject({ window: "five_hour", status: "warning", resetsAt: IN_HOURS(2) * 1000 })
+    expect(window?.used).toBeUndefined()
+    expect(invalid).toEqual(["five_hour: utilization 42 is not a fraction from 0 to 1, left out"])
+  })
+
+  test("an allowed_warning with no share is a warning window with no number", () => {
+    const windows = UsageClaude.windowsFromEvent({ status: "allowed_warning", rateLimitType: "seven_day" }, NOW)
+
+    expect(windows).toEqual([{ provider: "claude-agent", window: "seven_day", unit: "fraction", status: "warning", source: "sdk-stream", updatedAt: NOW }])
   })
 
   test("an event with a share, a reset and a window name becomes one window", () => {
@@ -96,6 +108,25 @@ describe("Claude limits from the SDK's rate_limit_event", () => {
     expect(row.windows[0]).toMatchObject({ used: 0.1, status: "warning" })
     // The same event again changes nothing.
     expect(limits.update({ status: "allowed_warning", rateLimitType: "five_hour", resetsAt: IN_HOURS(4) }, NOW + 1000)).toBe(false)
+  })
+
+  test("inside one window a share never goes down: a stale event from a parallel session is ignored", () => {
+    const limits = new UsageClaude.Limits()
+
+    limits.update({ status: "allowed", rateLimitType: "five_hour", utilization: 0.6, resetsAt: IN_HOURS(3) }, NOW)
+    expect(limits.update({ status: "allowed", rateLimitType: "five_hour", utilization: 0.4, resetsAt: IN_HOURS(3) }, NOW + 1000)).toBe(false)
+    expect(limits.row(NOW + 1000).windows[0]).toMatchObject({ used: 0.6 })
+    // A higher share still moves it up.
+    expect(limits.update({ status: "allowed", rateLimitType: "five_hour", utilization: 0.7, resetsAt: IN_HOURS(3) }, NOW + 2000)).toBe(true)
+    expect(limits.row(NOW + 2000).windows[0]).toMatchObject({ used: 0.7 })
+  })
+
+  test("a lower share in a window with a later reset time is the new window, not a stale event", () => {
+    const limits = new UsageClaude.Limits()
+
+    limits.update({ status: "allowed", rateLimitType: "five_hour", utilization: 0.9, resetsAt: IN_HOURS(1) }, NOW)
+    limits.update({ status: "allowed", rateLimitType: "five_hour", utilization: 0.1, resetsAt: IN_HOURS(6) }, NOW + 1000)
+    expect(limits.row(NOW + 1000).windows[0]).toMatchObject({ used: 0.1 })
   })
 
   test("a window that moved to a new reset time starts over instead of keeping the old share", () => {

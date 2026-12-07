@@ -12,6 +12,8 @@ export type UsageProps = {
   now: number
   retry(): void
   refresh(): void
+  /** True while a refresh is out; the button waits. */
+  refreshing?: boolean
   /** Opens Settings → Models, where the spend caps are. */
   openModels(): void
 }
@@ -57,7 +59,7 @@ export function QuietUsage(props: UsageProps) {
                     <Text size="small" tone="muted" mono>
                       {t("quiet.usage.updated", { time: clock.time(state().now) })}
                     </Text>
-                    <LinkButton quiet="usageRefresh" onClick={props.refresh}>
+                    <LinkButton quiet="usageRefresh" onClick={props.refresh} disabled={props.refreshing} aria-busy={props.refreshing ? "true" : undefined}>
                       {t("quiet.usage.refresh")}
                     </LinkButton>
                   </Inline>
@@ -73,7 +75,7 @@ export function QuietUsage(props: UsageProps) {
                             {t(`quiet.usage.source.${meter.source}`)}
                           </Text>
                         </Inline>
-                        <Meter quiet="usageBar" percent={meter.percent} level={meter.level} left={meter.left} right={meter.right} />
+                        <Meter quiet="usageBar" label={meter.title} valueText={meter.valueText} percent={meter.percent} level={meter.level} left={meter.left} right={meter.right} />
                       </Stack>
                     )}
                   </For>

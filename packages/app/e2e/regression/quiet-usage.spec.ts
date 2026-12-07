@@ -66,6 +66,19 @@ test("the bars turn amber from 80% and red from 95%", async ({ page }) => {
   await expect(fills.nth(1)).toHaveAttribute("data-level", "warn")
 })
 
+test("each bar is a named meter that says its level in words, not only in color", async ({ page }) => {
+  await openUsage(page, almostOut)
+  await settingsPage(page)
+  const meters = page.getByRole("meter")
+  await expect(meters).toHaveCount(3)
+  await expect(meters.nth(0)).toHaveAccessibleName("Claude · 5-hour window")
+  await expect(meters.nth(0)).toHaveAttribute("aria-valuenow", "96")
+  await expect(meters.nth(0)).toHaveAttribute("aria-valuemin", "0")
+  await expect(meters.nth(0)).toHaveAttribute("aria-valuemax", "100")
+  await expect(meters.nth(0)).toHaveAttribute("aria-valuetext", /almost out/)
+  await expect(meters.nth(1)).toHaveAttribute("aria-valuetext", /close to the limit/)
+})
+
 test("a window that reaches 80% warns once, even after a reload", async ({ page }) => {
   await openUsage(page, () => {
     const state = some()

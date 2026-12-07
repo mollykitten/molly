@@ -14,7 +14,8 @@ export type Alert = {
   readonly window: string
   /** `0` is the first warning level (80%), `1` the second (95%). */
   readonly level: number
-  readonly percent: number
+  /** The share in whole percent, or undefined when the source only said the window is close to its limit. */
+  readonly percent?: number | undefined
   readonly unit: "fraction" | "usd"
   readonly resetsAt?: number | undefined
 }
@@ -31,10 +32,17 @@ const keyOf = (window: { provider: string; window: string; resetsAt?: number }) 
 /** The highest warning level a share has reached, or -1. */
 export const reachedLevel = (share: number): number => MollyUsage.WARN_LEVELS.reduce((reached, level, index) => (share >= level ? index : reached), -1)
 
+/** The level a status alone puts a window at: a warning is the first level, a reached limit the second. */
+const statusReached = (status: string | undefined): number => {
+  if (status === "rejected") return 1
+
+  return status === "warning" ? 0 : -1
+}
+
 /**
  * The warnings this state owes, and what has been announced afterwards. A window that jumps over both levels in one step is
- * announced once, at the higher level, and both are remembered. Molly's own spend meters are not limits and never warn; a
- * window with no share (the source did not say) cannot.
+ * announced once, at the higher level, and both are remembered. Molly's own spend meters are not limits and never warn. A
+ * window's status counts as well as its share: a warning with no share still warns once, at the first level.
  */
 export function alertsFor(state: UsageState, seen: Seen, now: number) {
   const next = new Map(Object.entries(seen))
@@ -45,16 +53,22 @@ export function alertsFor(state: UsageState, seen: Seen, now: number) {
 
     for (const window of row.windows) {
       const share = shareOf(window)
-
-      if (share === undefined) continue
-
-      const level = reachedLevel(share)
+      const level = Math.max(share === undefined ? -1 : reachedLevel(share), statusReached(window.status))
       const key = keyOf(window)
 
       if (level < 0 || level <= (next.get(key) ?? -1)) continue
 
       next.set(key, level)
-      alerts.push({ key, provider: window.provider, window: window.window, level, percent: percentOf(share), unit: window.unit, resetsAt: window.resetsAt })
+
+      alerts.push({
+        key,
+        provider: window.provider,
+        window: window.window,
+        level,
+        percent: share === undefined ? undefined : percentOf(share),
+        unit: window.unit,
+        resetsAt: window.resetsAt,
+      })
     }
   }
 

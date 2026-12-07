@@ -236,3 +236,12 @@ describe("asking OpenRouter's key endpoint", () => {
   )
 })
 
+describe("the gap between two forced asks", () => {
+  e2e.live("lets the first through, holds the rest for the gap, then lets one more through", () =>
+    Effect.gen(function* () {
+      const gate = MollyUsagePlugin.throttle(10_000)
+
+      expect([gate(1_000), gate(1_001), gate(10_999), gate(11_000), gate(11_001)]).toEqual([true, false, false, true, false])
+    }),
+  )
+})

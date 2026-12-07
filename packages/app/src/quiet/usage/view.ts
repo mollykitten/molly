@@ -26,6 +26,38 @@ export function shareOf(window: UsageWindow): number | undefined {
   return clamp(window.used / window.limit)
 }
 
+/** What the source says about a window apart from its share: `rejected` is a limit that is reached, `warning` one that is close. */
+export function statusLevel(window: UsageWindow): Level {
+  if (window.status === "rejected") return "high"
+
+  return window.status === "warning" ? "warn" : "ok"
+}
+
+const LEVEL_RANK: Record<Level, number> = { ok: 0, warn: 1, high: 2 }
+
+/** The level of a window: the worse of what its share says and what its status says (a warning with no share still warns). */
+export function levelOfWindow(window: UsageWindow): Level {
+  const share = shareOf(window)
+  const byShare = share === undefined ? "ok" : levelOf(share)
+  const byStatus = statusLevel(window)
+
+  return LEVEL_RANK[byStatus] > LEVEL_RANK[byShare] ? byStatus : byShare
+}
+
+/**
+ * The bar of a window. A window that has a share draws it. One that only has a status draws what the status means: a reached
+ * limit is full, a close one stands at the first warning level.
+ */
+export function barShareOf(window: UsageWindow): number | undefined {
+  const share = shareOf(window)
+
+  if (share !== undefined) return share
+
+  if (window.status === "rejected") return 1
+
+  return window.status === "warning" ? MollyUsage.WARN_LEVELS[0] : undefined
+}
+
 // ---- time ------------------------------------------------------------------------------------------------------------------
 
 /** How the app writes a clock time and a day. `Intl` in the real window, a plain function in a test. */
@@ -115,7 +147,7 @@ export function primaryWindow(row: UsageRow): UsageWindow | undefined {
   let best: { window: UsageWindow; share: number } | undefined
 
   for (const window of row.windows) {
-    const share = shareOf(window)
+    const share = barShareOf(window)
 
     if (share === undefined) continue
 
@@ -162,9 +194,13 @@ export function lineOf(input: LineInput): string | undefined {
     return window.window === "month" ? t("quiet.usage.line.spentMonth", { amount: text }) : undefined
   }
 
+  if (window.status === "rejected") return t("quiet.usage.line.rejected", { window: windowLabel(window.window, t) })
+
   const share = shareOf(window)
 
-  if (share === undefined) return t("quiet.usage.line.unknown")
+  if (share === undefined) {
+    return window.status === "warning" ? t("quiet.usage.line.warning", { window: windowLabel(window.window, t) }) : t("quiet.usage.line.unknown")
+  }
 
   const reset = resetText(resetOf(window.resetsAt, now, input.clock), t)
 
@@ -180,22 +216,28 @@ export type MeterLine = {
   readonly title: string
   readonly percent: number
   readonly level: Level
+  /** The value in words for a screen reader: the amounts and, when the window is not fine, what the level means. */
+  readonly valueText: string
   readonly left: string
   readonly right: string
   readonly source: UsageWindow["source"]
 }
 
-/** One bar of the Settings page, or undefined for a window with no share (a spend-only meter has no bar). */
+/** One bar of the Settings page, or undefined for a window with nothing to draw (a spend-only meter has no bar). */
 export function meterOf(window: UsageWindow, now: number, t: Translate, clock: Clock, format: (amount: number) => string): MeterLine | undefined {
-  const share = shareOf(window)
+  const share = barShareOf(window)
 
   if (share === undefined) return undefined
   const reset = resetText(resetOf(window.resetsAt, now, clock), t)
+  const exact = shareOf(window) !== undefined
+  const level = levelOfWindow(window)
 
   const left =
     window.unit === "usd" && window.used !== undefined
       ? t("quiet.usage.meter.usedOf", { used: money(window.used, format), limit: money(window.limit ?? 0, format) })
-      : t("quiet.usage.meter.percent", { percent: percentOf(share) })
+      : exact
+        ? t("quiet.usage.meter.percent", { percent: percentOf(share) })
+        : t(window.status === "rejected" ? "quiet.usage.meter.rejected" : "quiet.usage.meter.warning")
 
   const right =
     window.unit === "usd" && window.remaining !== undefined
@@ -204,11 +246,19 @@ export function meterOf(window: UsageWindow, now: number, t: Translate, clock: C
         ? t("quiet.usage.meter.resets", { reset })
         : ""
 
+  const levelText =
+    window.status === "rejected"
+      ? t("quiet.usage.level.reached")
+      : level === "ok"
+        ? ""
+        : t(level === "high" ? "quiet.usage.level.high" : "quiet.usage.level.warn")
+
   return {
     key: `${window.provider}:${window.window}`,
     title: `${providerName(window.provider)} · ${windowLabel(window.window, t)}`,
     percent: percentOf(share),
-    level: levelOf(share),
+    level,
+    valueText: [left, right, levelText].filter((part, index, all) => part !== "" && all.findIndex((other) => other.toLowerCase() === part.toLowerCase()) === index).join(", "),
     left,
     right,
     source: window.source,
@@ -221,7 +271,7 @@ export const metersOf = (state: UsageState, now: number, t: Translate, clock: Cl
 
 /** The rows that have nothing to draw as a bar: unknown until a reply, or an error. */
 export const quietRows = (state: UsageState): UsageRow[] =>
-  state.rows.filter((row) => row.provider !== "molly" && (row.state !== "ready" || row.windows.every((window) => shareOf(window) === undefined)))
+  state.rows.filter((row) => row.provider !== "molly" && (row.state !== "ready" || row.windows.every((window) => barShareOf(window) === undefined)))
 
 // ---- the real formatters -----------------------------------------------------------------------------------------------------
 

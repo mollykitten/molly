@@ -15,7 +15,7 @@ export interface SdkRateLimitInfo {
   /** A Unix time. The SDK's types do not say seconds or milliseconds, see `toMillis`. */
   readonly resetsAt?: number
   readonly rateLimitType?: string
-  /** The share of the window that is used. The Python SDK's docs say 0.0 to 1.0, see `toFraction`. */
+  /** The share of the window that is used: a fraction from 0.0 to 1.0 (the Python SDK's docs say so; every recorded event is 0 to 1), see `toFraction`. */
   readonly utilization?: number
   /**
    * Not in the SDK's types, but in the events it sends (recorded in `packages/core/test/plugin/provider/claude-agent/
@@ -27,8 +27,12 @@ export interface SdkRateLimitInfo {
 /** A Unix time in seconds (the CLI's habit) or milliseconds, as milliseconds. Nothing below year 5138 is a second count in ms. */
 export const toMillis = (time: number): number => (time < 1e11 ? time * 1000 : time)
 
-/** A fraction from 0 to 1. A number above 1 is read as a percent, since 1.0 is the top of a fraction and 1 percent is rare. */
-export const toFraction = (utilization: number): number => Math.min(1, Math.max(0, utilization > 1 ? utilization / 100 : utilization))
+/**
+ * A share as a fraction from 0 to 1, or undefined when the number is not one. There is no guessing: a value above 1 is not
+ * taken for a percent (1 would read as 100% when it may be 1%), it is left out and the caller says so in the log. The format
+ * is fixed by the recorded sessions (`controls.jsonl` has 0.05) and tested on them.
+ */
+export const toFraction = (utilization: number): number | undefined => (Number.isFinite(utilization) && utilization >= 0 && utilization <= 1 ? utilization : undefined)
 
 const STATUS: Record<string, MollyUsage.Status> = { allowed: "ok", allowed_warning: "warning", rejected: "rejected" }
 
@@ -37,9 +41,22 @@ export const UNNAMED = "subscription"
 
 const finite = (value: unknown): number | undefined => (typeof value === "number" && Number.isFinite(value) ? value : undefined)
 
-const meter = (name: string, share: number | undefined, reset: number | undefined, status: MollyUsage.Status | undefined, now: number): MollyUsage.Window | undefined => {
-  const used = share !== undefined ? toFraction(share) : status === "rejected" ? 1 : undefined
+const meter = (
+  name: string,
+  share: number | undefined,
+  reset: number | undefined,
+  status: MollyUsage.Status | undefined,
+  now: number,
+  invalid: string[] | undefined,
+): MollyUsage.Window | undefined => {
+  const fraction = share === undefined ? undefined : toFraction(share)
+
+  if (share !== undefined && fraction === undefined) invalid?.push(`${name}: utilization ${share} is not a fraction from 0 to 1, left out`)
+
+  const used = fraction ?? (status === "rejected" ? 1 : undefined)
+
   if (used === undefined && reset === undefined && status !== "warning") return undefined
+
   return {
     provider: PROVIDER,
     window: name,
@@ -56,18 +73,20 @@ const meter = (name: string, share: number | undefined, reset: number | undefine
  * The windows one event tells about. The event's own `rateLimitType` window takes the event's status, share and reset;
  * `unifiedWindows` adds every window the CLI listed with its own share and reset. An event that says nothing a meter
  * could show (no share, no reset, an allowed status) tells nothing. A `rejected` event with no share is the limit
- * itself: 100%.
+ * itself: 100%. An `allowed_warning` with no share stays a window with the warning status and no number: the window shows
+ * "close to the limit" and warns once, without inventing a percent (`surpassedThreshold` is not read: its unit is not documented).
+ * A share that is not a fraction from 0 to 1 is left out, and `invalid` collects one line for it.
  */
-export function windowsFromEvent(info: SdkRateLimitInfo, now: number): MollyUsage.Window[] {
+export function windowsFromEvent(info: SdkRateLimitInfo, now: number, invalid?: string[]): MollyUsage.Window[] {
   const status = info.status === undefined ? undefined : STATUS[info.status]
   const named = info.rateLimitType && info.rateLimitType !== "" ? info.rateLimitType : UNNAMED
   const windows = new Map<string, MollyUsage.Window>()
-  const own = meter(named, finite(info.utilization), finite(info.resetsAt), status, now)
+  const own = meter(named, finite(info.utilization), finite(info.resetsAt), status, now, invalid)
   if (own) windows.set(named, own)
   for (const [name, entry] of Object.entries(info.unifiedWindows ?? {})) {
     if (!entry) continue
     // The event's status is about its own window; the others have shares only.
-    const listed = meter(name, finite(entry.utilization), finite(entry.resetsAt), name === named ? status : undefined, now)
+    const listed = meter(name, finite(entry.utilization), finite(entry.resetsAt), name === named ? status : undefined, now, invalid)
     if (listed) windows.set(name, { ...windows.get(name), ...listed })
   }
   return [...windows.values()]
@@ -81,20 +100,30 @@ export function windowsFromEvent(info: SdkRateLimitInfo, now: number): MollyUsag
 export class Limits {
   private readonly windows = new Map<string, MollyUsage.Window>()
 
-  /** Takes one event. Returns true when a window changed, so the caller can tell the windows. */
-  update(info: SdkRateLimitInfo, now: number): boolean {
+  /**
+   * Takes one event. Returns true when a window changed, so the caller can tell the windows. `invalid` collects the lines
+   * for values that were left out. Inside one window (the same reset time) a share never goes down: an older event from a
+   * parallel session must not make a meter fall back, so such an event is ignored for that window.
+   */
+  update(info: SdkRateLimitInfo, now: number, invalid?: string[]): boolean {
     let changed = false
-    for (const next of windowsFromEvent(info, now)) {
+
+    for (const next of windowsFromEvent(info, now, invalid)) {
       const before = this.windows.get(next.window)
       // A later event for the same window may say less (a status only): what it does not say stays from the one before,
       // unless the window itself has moved on to a new reset time.
       const sameWindow = before !== undefined && (next.resetsAt === undefined || before.resetsAt === undefined || next.resetsAt === before.resetsAt)
+
+      if (sameWindow && next.used !== undefined && before.used !== undefined && next.used < before.used) continue
+
       const merged: MollyUsage.Window = sameWindow ? { ...before, ...next, updatedAt: before.updatedAt } : next
       const different = !before || JSON.stringify(before) !== JSON.stringify(merged)
+
       // updatedAt moves only with a change: the same event again must not look like news.
       this.windows.set(next.window, different ? { ...merged, updatedAt: now } : before)
       changed ||= different
     }
+
     return changed
   }
 

@@ -23,9 +23,11 @@ export function QuietUsageAlerts() {
     showToast({
       variant: alert.level > 0 ? "error" : "default",
       title:
-        alert.window === "key"
-          ? t("quiet.usage.alert.key", { provider, percent: alert.percent })
-          : t("quiet.usage.alert.window", { provider, percent: alert.percent, window: windowLabel(alert.window, t) }),
+        alert.percent === undefined
+          ? t("quiet.usage.alert.close", { provider, window: windowLabel(alert.window, t) })
+          : alert.window === "key"
+            ? t("quiet.usage.alert.key", { provider, percent: alert.percent })
+            : t("quiet.usage.alert.window", { provider, percent: alert.percent, window: windowLabel(alert.window, t) }),
       description: reset ? t("quiet.usage.alert.reset", { reset }) : undefined,
       duration: 12_000,
       actions: [{ label: t("quiet.usage.title"), onClick: () => surface.open("usage") }],

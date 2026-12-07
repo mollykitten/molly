@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { dict } from "@/runtime/i18n/en"
 import { NOW, almostOut, keyError, noData, plenty, rejected, resetsSoon, some, withRow } from "../fixture/usage"
-import { levelOf, lineOf, metersOf, money, percentOf, providerName, quietRows, resetOf, resetText, shareOf, windowLabel, type Clock, type Translate } from "./view"
+import { barShareOf, levelOf, levelOfWindow, lineOf, metersOf, money, percentOf, providerName, quietRows, resetOf, resetText, shareOf, windowLabel, type Clock, type Translate } from "./view"
 
 // The English strings with their placeholders filled, the way the app's translator does it.
 const t: Translate = (key, params = {}) => {
@@ -111,7 +111,15 @@ describe("the line under a provider in the model picker", () => {
   test("a key without a limit says what it spent", () => {
     const base = some()
     const state = withRow(base, 1, { ...base.rows[1]!, windows: base.rows[1]!.windows.filter((window) => window.window !== "key") })
-    expect(line(state, "openrouter")).toBe("$1.50 spent today")
+    expect(line(state, "openrouter")).toBe("$1.50 spent today, UTC")
+  })
+
+  test("a window that only has a status still speaks: close to the limit, or reached", () => {
+    const base = noData()
+    const only = (status: "warning" | "rejected") => ({ ...base.rows[0]!, state: "ready" as const, windows: [{ provider: "claude-agent", window: "five_hour", unit: "fraction" as const, status, source: "sdk-stream" as const, updatedAt: NOW }] })
+
+    expect(line(withRow(base, 0, only("warning")), "claude-agent")).toBe("5-hour window: close to the limit")
+    expect(line(withRow(base, 0, only("rejected")), "claude-agent")).toBe("5-hour window: limit reached")
   })
 
   test("a key that could not be asked says so, without the reason", () => {
@@ -133,6 +141,34 @@ describe("the bars of the Settings page", () => {
     ])
     expect(bars[0]).toMatchObject({ title: "Claude · 5-hour window", left: "96% used", right: "Resets 16:00" })
     expect(bars[2]).toMatchObject({ title: "OpenRouter · Key limit", left: "$48.90 of $50.00 used", right: "$1.10 left" })
+  })
+
+  test("a window with only a status is a bar at its meaning, and says it in words", () => {
+    const base = noData()
+    const only = (status: "warning" | "rejected") => ({ ...base.rows[0]!, state: "ready" as const, windows: [{ provider: "claude-agent", window: "five_hour", unit: "fraction" as const, status, source: "sdk-stream" as const, updatedAt: NOW }] })
+    const warn = metersOf(withRow(base, 0, only("warning")), NOW, t, clock, dollars)[0]!
+    const full = metersOf(withRow(base, 0, only("rejected")), NOW, t, clock, dollars)[0]!
+
+    expect([warn.percent, warn.level, warn.left, warn.valueText]).toEqual([80, "warn", "Close to the limit", "Close to the limit"])
+    expect([full.percent, full.level, full.left, full.valueText]).toEqual([100, "high", "Limit reached", "Limit reached"])
+  })
+
+  test("the value text for a screen reader carries the level, not only the color", () => {
+    const bars = metersOf(almostOut(), NOW, t, clock, dollars)
+
+    expect(bars[0]!.valueText).toBe("96% used, Resets 16:00, almost out")
+    expect(bars[1]!.valueText).toContain("close to the limit")
+    expect(metersOf(plenty(), NOW, t, clock, dollars)[0]!.valueText).not.toMatch(/limit|out/)
+  })
+
+  test("the level is the worse of the share and the status", () => {
+    const window = { provider: "claude-agent", window: "five_hour", unit: "fraction" as const, used: 0.3, source: "sdk-stream" as const, updatedAt: NOW }
+
+    expect(levelOfWindow(window)).toBe("ok")
+    expect(levelOfWindow({ ...window, status: "warning" })).toBe("warn")
+    expect(levelOfWindow({ ...window, used: 0.97, status: "warning" })).toBe("high")
+    expect(levelOfWindow({ ...window, status: "rejected" })).toBe("high")
+    expect(barShareOf({ ...window, used: undefined })).toBeUndefined()
   })
 
   test("spend-only windows and Molly's own meters are not bars", () => {

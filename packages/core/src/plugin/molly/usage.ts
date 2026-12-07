@@ -23,6 +23,20 @@ const openrouterIntegration = Integration.ID.make("openrouter")
 const OPENROUTER_BASE = "https://openrouter.ai/api/v1"
 /** How long the answer about a key stays fresh. The page asks as often as it likes; the endpoint is asked at most this often. */
 export const KEY_TTL = Duration.minutes(1)
+/** The least time between two asks that skip the cache. */
+const FORCE_GAP_MS = 10_000
+
+/** Lets one in every `gap` ms through: true for the first ask and for the first after the gap, false in between. */
+export function throttle(gap: number) {
+  let last = Number.NEGATIVE_INFINITY
+
+  return (now: number): boolean => {
+    if (now - last < gap) return false
+    last = now
+
+    return true
+  }
+}
 
 /** The address the OpenRouter provider talks to: the user's own setting (a proxy, a mirror), else OpenRouter's. */
 export function resolveBaseURL(input: unknown): string | undefined {
@@ -81,6 +95,7 @@ export const Plugin = define({
   effect: Effect.fn(function* (ctx) {
     const cache = yield* SharedCache.Service
     const http = yield* HttpClient.HttpClient
+    const mayForce = throttle(FORCE_GAP_MS)
     const providers = yield* Provider.Service
     const config = yield* Effect.serviceOption(Config.Service)
     const ledger = new Ledger(path.join(MollyHome.routing(), "ledger.jsonl"))
@@ -138,7 +153,9 @@ export const Plugin = define({
     const rpc = yield* ctx.rpc
       .register(MollyUsage.Definition, {
         state: () => state(false).pipe(Effect.orDie),
-        refresh: () => state(true).pipe(Effect.orDie),
+        // An ask the user triggers, but not more often than every ten seconds: a held-down button must not become a request storm.
+        refresh: () =>
+          Effect.suspend(() => state(mayForce(Date.now()))).pipe(Effect.orDie),
       })
       .pipe(Effect.orDie)
     const notify = () => rpc.events.emit("changed", {}).pipe(Effect.ignore)
@@ -150,7 +167,11 @@ export const Plugin = define({
           const native = event.data.native as unknown
           const info = typeof native === "object" && native !== null ? (native as { rateLimit?: unknown }).rateLimit : undefined
           if (typeof info !== "object" || info === null) return
-          if (claude.update(info as UsageClaude.SdkRateLimitInfo, Date.now())) yield* notify()
+          const invalid: string[] = []
+          const changed = claude.update(info as UsageClaude.SdkRateLimitInfo, Date.now(), invalid)
+
+          for (const line of invalid) yield* Effect.logWarning("molly usage left out a value of Claude's rate limit event", { line })
+          if (changed) yield* notify()
         }).pipe(
           Effect.catchCause((cause) => Effect.logWarning("molly usage could not read a step's rate limit", { cause })),
         ),
