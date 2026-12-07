@@ -208,4 +208,37 @@ describe("sidebar search", () => {
       expect(few.results.length).toBe(3)
     }),
   )
+
+  it.effect("a full list of exactly 20 is not truncated; one more session makes it so", () =>
+    Effect.gen(function* () {
+      const { addSession, buildIndex, find } = yield* setup
+      yield* Effect.forEach(Array.from({ length: 20 }, (_, i) => i), (i) => addSession({ id: `s${i}`, title: `Walrus ${i}` }))
+      yield* buildIndex
+      const exact = yield* find({ query: "walrus" })
+      expect(exact.results.length).toBe(20)
+      expect(exact.truncated).toBe(false)
+      const cut = yield* find({ query: "walrus", limit: 19 })
+      expect(cut.results.length).toBe(19)
+      expect(cut.truncated).toBe(true)
+    }),
+  )
+
+  it.effect("input that is half typed or broken is searched as its words and never reads as an index that is off", () =>
+    Effect.gen(function* () {
+      const { addSession, addMessages, buildIndex, find } = yield* setup
+      yield* addSession({ id: "a", title: "Title x notes" })
+      yield* addMessages("a", [user("a1", "abc and more about title x")])
+      yield* buildIndex
+
+      for (const query of ['"abc', "abc AND", "AND abc", "title:x", "(abc", "x^2 abc", "abc OR OR x"]) {
+        const found = yield* find({ query })
+        expect(found.status).toBe("ready")
+      }
+      expect((yield* find({ query: '"abc' })).results.map((r) => r.sessionID)).toEqual(["ses_a"])
+      expect((yield* find({ query: "abc AND" })).results.map((r) => r.sessionID)).toEqual(["ses_a"])
+      expect((yield* find({ query: "title:x" })).results.map((r) => r.sessionID)).toEqual(["ses_a"])
+      // Nothing to search for: the operator alone.
+      expect(yield* find({ query: "NOT" })).toEqual({ status: "off", results: [], truncated: false })
+    }),
+  )
 })

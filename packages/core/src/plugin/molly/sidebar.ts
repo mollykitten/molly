@@ -9,7 +9,6 @@ import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { Database } from "../../database/database.js"
 import { Flag } from "../../flag.js"
-import { Session } from "../../session.js"
 import { SessionSearch } from "../../session/search.js"
 import { SessionSearchIndex } from "../../session/search-index.js"
 import { SessionTable } from "../../session/sql.js"
@@ -146,17 +145,19 @@ export const findIn = (deps: {
         : undefined
 
       const limit = Math.max(1, Math.min(LIMIT, Math.floor(input.limit ?? LIMIT)))
+      // One more than listed: a full list alone does not say there are more, an extra row does.
       const found = yield* search
         .search({
           query: expression,
-          limit,
+          limit: limit + 1,
           ...(input.directory === undefined ? {} : { directory: input.directory }),
           subagents: input.subagents ?? false,
         })
         .pipe(Effect.catchTag("SessionSearch.IndexUnavailableError", () => Effect.succeed(undefined)))
       if (!found) return { status: "off", results: [], truncated: false } satisfies MollySidebar.SearchOutput
 
-      const rows = found.results ?? []
+      const all = found.results ?? []
+      const rows = all.slice(0, limit)
       const archived =
         rows.length === 0
           ? new Set<string>()
@@ -194,23 +195,21 @@ export const findIn = (deps: {
             ranges: SidebarSearch.ranges(match.snippet, input.query),
           })),
         })),
-        truncated: rows.length >= limit,
+        truncated: all.length > limit,
       } satisfies MollySidebar.SearchOutput
     })
 }
 
-/** The most sessions a search lists: the cap of the index's own search. */
+/** The most sessions a search lists. The index's own cap is one more, so that a full list can tell whether there are others. */
 const LIMIT = MollySidebar.MAX_RESULTS
 
 /**
- * Molly's sidebar for many sessions: sections, pins and manual unread marks in one local file under `MOLLY_HOME`, a bulk
- * archive, and a search over the transcripts that Core's session search index answers (the index is upstream's; this adds
+ * Molly's sidebar for many sessions: sections, pins and manual unread marks in one local file under `MOLLY_HOME`, and a search over the transcripts that Core's session search index answers (the index is upstream's; this adds
  * nothing to it). Everything is behind the `molly.sidebar` RPC, for the window.
  */
 export const Plugin = define({
   id: PLUGIN_ID,
   effect: Effect.fn(function* (ctx) {
-    const sessions = yield* Session.Service
     const search = yield* SessionSearch.Service
     const flags = yield* Flag.Service
     const db = (yield* Database.Service).db
@@ -299,24 +298,6 @@ export const Plugin = define({
             Effect.flatMap(after),
             Effect.map((ok) => ({ ok })),
           ),
-        "session.archive": ({ sessionIDs }) =>
-          Effect.forEach(
-            sessionIDs.filter((id, index) => sessionIDs.indexOf(id) === index),
-            (sessionID) =>
-              sessions.archive(sessionID as never).pipe(
-                Effect.as({ sessionID, ok: true } satisfies MollySidebar.ArchiveOutcome),
-                Effect.catchCause((cause) =>
-                  Effect.logWarning("could not archive a session", { sessionID, cause }).pipe(
-                    Effect.as({
-                      sessionID,
-                      ok: false,
-                      message: "The session could not be archived.",
-                    } satisfies MollySidebar.ArchiveOutcome),
-                  ),
-                ),
-              ),
-            { concurrency: 1 },
-          ).pipe(Effect.map((outcomes) => ({ outcomes }))),
         search: (input) => find(input),
       })
       .pipe(Effect.orDie)

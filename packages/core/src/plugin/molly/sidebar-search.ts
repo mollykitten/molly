@@ -22,16 +22,35 @@ function words(value: string, folded: (text: string) => string) {
 /** The words a query asks for, as the index will read them. */
 export const terms = (query: string): ReadonlyArray<string> => words(query, light)
 
+/** The shortest word that is searched by prefix: a one-letter prefix matches half the index and says nothing. */
+const PREFIX_MIN = 2
+
 /**
- * What to hand to FTS5. A query the person wrote with quotes, `*` or an operator is theirs and goes through as it is.
- * A plain query matches sessions that hold every word, and the word being typed matches by prefix, so the results follow
- * the keystrokes. Undefined when the query has no word in it.
+ * Whether a query the person wrote with quotes, `*` or an operator is something FTS5 can run as it stands: quotes in
+ * pairs, no column filter (`title:x`), no group, no operator at either end or two in a row. Anything else is still half
+ * typed, and is searched as its plain words instead of failing.
+ */
+function wellFormed(query: string) {
+  if ((query.match(/"/g) ?? []).length % 2 !== 0) return false
+  if (/[:^()]/.test(query)) return false
+  const tokens = query.replace(/"[^"]*"/g, '""').split(/\s+/).filter((token) => token.length > 0)
+  const operator = (token: string | undefined) => token !== undefined && /^(?:AND|OR|NOT)$/.test(token)
+  if (operator(tokens[0]) || operator(tokens[tokens.length - 1])) return false
+  return !tokens.some((token, index) => operator(token) && operator(tokens[index + 1]))
+}
+
+/**
+ * What to hand to FTS5. A query the person wrote with quotes, `*` or an operator is theirs and goes through as it is when
+ * it is well formed. A plain query matches sessions that hold every word, and only the word being typed (the last one, at
+ * least two characters) matches by prefix, so the results follow the keystrokes while the finished words stay exact.
+ * Undefined when the query has no word in it.
  */
 export function expression(query: string): string | undefined {
   const trimmed = query.trim()
-  if (/["*]|\b(?:AND|OR|NOT)\b/.test(trimmed)) return trimmed
+  if (/["*]|\b(?:AND|OR|NOT)\b/.test(trimmed) && wellFormed(trimmed)) return trimmed
   const asked = terms(trimmed)
-  return asked.length === 0 ? undefined : asked.map((word) => `"${word}"*`).join(" ")
+  if (asked.length === 0) return undefined
+  return asked.map((word, index) => (index === asked.length - 1 && word.length >= PREFIX_MIN ? `"${word}"*` : `"${word}"`)).join(" ")
 }
 
 /** Strips common English inflection suffixes (and a doubled last consonant, as in `running`), the way the index's porter stemmer lets a word match its forms. */

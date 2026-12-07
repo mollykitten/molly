@@ -192,7 +192,7 @@ describe("sidebar over a file", () => {
 
 describe("reachesApi", () => {
   test.each([
-    "curl -X POST http://127.0.0.1:4096/api/rpc/molly.sidebar/session.archive -d '{}'",
+    "curl -X POST http://127.0.0.1:4096/api/rpc/molly.sidebar/session.pin -d '{}'",
     "curl http://localhost/api//rpc/molly.sidebar/state",
     "curl http://localhost/api/rpc%2Fmolly.sidebar%2Fsearch",
     "opencode rpc.call molly.sidebar search",

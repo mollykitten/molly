@@ -5,7 +5,7 @@ import { Rpc } from "./rpc.js"
 
 export const MAX_SECTIONS = 50
 export const MAX_NAME = 80
-/** Sessions one call may name: a bulk move, pin or archive. */
+/** Sessions one call may name: a bulk move or pin. */
 export const MAX_SESSIONS = 200
 export const MAX_QUERY = 200
 export const MAX_RESULTS = 20
@@ -90,14 +90,6 @@ export const SearchOutput = Schema.Struct({
 }).annotate({ identifier: "MollySidebar.SearchOutput" })
 export type SearchOutput = typeof SearchOutput.Type
 
-export const ArchiveOutcome = Schema.Struct({
-  sessionID: Schema.String,
-  ok: Schema.Boolean,
-  /** Why it was not archived: no such session, or the server refused. */
-  message: Schema.optionalKey(Schema.String),
-}).annotate({ identifier: "MollySidebar.ArchiveOutcome" })
-export type ArchiveOutcome = typeof ArchiveOutcome.Type
-
 const Empty = Schema.Struct({})
 const Ok = Schema.Struct({ ok: Schema.Boolean })
 const Invalid = Schema.toStandardSchemaV1(Schema.Struct({ message: Schema.String }))
@@ -147,14 +139,6 @@ export const Definition = Rpc.define({
     "session.unread": {
       input: Schema.toStandardSchemaV1(Schema.Struct({ sessionIDs: SessionIDs, unread: Schema.Boolean })),
       output: Schema.toStandardSchemaV1(Ok),
-    },
-    /**
-     * Archives each session in turn; one that fails does not stop the rest. A worktree a session made is not touched:
-     * the window decides, per worktree, whether to remove it. An archived session loses its pin and manual unread mark.
-     */
-    "session.archive": {
-      input: Schema.toStandardSchemaV1(Schema.Struct({ sessionIDs: SessionIDs })),
-      output: Schema.toStandardSchemaV1(Schema.Struct({ outcomes: Schema.Array(ArchiveOutcome) })),
     },
     search: { input: Schema.toStandardSchemaV1(Search), output: Schema.toStandardSchemaV1(SearchOutput) },
   },

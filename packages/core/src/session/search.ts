@@ -209,7 +209,8 @@ const searchSessions = Effect.fnUntraced(function* (
   const fallback = plainOrQuery(folded)
   if (!fallback) return { results: [] }
 
-  const limit = clamp(input.limit ?? 5, 1, 20)
+  // 21: a caller that lists 20 sessions asks for one more to know whether the list was cut (the sidebar search does).
+  const limit = clamp(input.limit ?? 5, 1, 21)
   const hitLimit = Math.min(400, Math.max(100, limit * 20))
   const filters = sessionConditions({
     sessionID: input.sessionID,

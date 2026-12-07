@@ -51,7 +51,6 @@ describe("Code Mode API policy", () => {
     // The sidebar: sections, pins and marks are the user's, and the search reads every session's transcript.
     ["POST", "/api/rpc/molly.sidebar/state"],
     ["POST", "/api/rpc/molly.sidebar/search"],
-    ["POST", "/api/rpc/molly.sidebar/session.archive"],
     ["POST", "/api/rpc/molly.sidebar/session.pin"],
     ["POST", "/api/rpc/molly.sidebar/section.create"],
     ["GET", "/api/rpc/molly.sidebar/events"],
