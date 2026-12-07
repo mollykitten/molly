@@ -116,7 +116,7 @@ export function migrateUserData(input: MigrationInput): MigrationResult {
 
     if (!isDirectory(from)) return { status: "skipped", reason: "no-legacy", from, to }
   } catch (thrown) {
-    return { status: "failed", from, to, error: describe(asError(thrown)) }
+    return { status: "failed", from, to, error: describe(thrown instanceof Error ? thrown : new Error(String(thrown))) }
   }
 
   const staging = `${to}.migrating-${input.pid ?? process.pid}`
@@ -157,7 +157,7 @@ export function migrateUserData(input: MigrationInput): MigrationResult {
 
     return { status: "copied", from, to, skipped, legacyRunning }
   } catch (thrown) {
-    const error = asError(thrown)
+    const error = thrown instanceof Error ? thrown : new Error(String(thrown))
 
     try {
       rmSync(staging, { recursive: true, force: true })
@@ -190,7 +190,7 @@ function holdsLock(dir: string) {
     return true
   } catch (thrown) {
     // EPERM: the process exists but belongs to someone else.
-    return isCode(asError(thrown), "EPERM")
+    return thrown instanceof Error && isCode(thrown, "EPERM")
   }
 }
 
@@ -206,10 +206,6 @@ function isCode(error: Error, code: string) {
 
 function describe(error: Error) {
   return error.message
-}
-
-function asError(thrown: unknown) {
-  return thrown instanceof Error ? thrown : new Error(String(thrown))
 }
 
 let last: MigrationResult | undefined
