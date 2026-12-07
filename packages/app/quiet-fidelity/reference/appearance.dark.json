@@ -3,7 +3,7 @@
   "theme": "dark",
   "viewport": {
     "width": 1440,
-    "height": 913
+    "height": 997
   },
   "boxes": {
     "topbar": {
@@ -13,70 +13,122 @@
       "h": 48
     },
     "main": {
-      "x": 458.21875,
+      "x": 220.453125,
       "y": 48,
-      "w": 981.78125,
-      "h": 865.25
+      "w": 1219.546875,
+      "h": 949.46875
     },
     "leftColumn": {
-      "x": 490.21875,
-      "y": 162.1875,
-      "w": 340,
-      "h": 703.0625
+      "x": 252.453125,
+      "y": 68,
+      "w": 340.28125,
+      "h": 889.46875
     },
     "themeSection": {
-      "x": 490.21875,
-      "y": 162.1875,
-      "w": 340,
-      "h": 114.25
+      "x": 252.453125,
+      "y": 179.5625,
+      "w": 340.28125,
+      "h": 127.53125
     },
     "themeSegment": {
-      "x": 490.21875,
-      "y": 195.4375,
-      "w": 223.40625,
-      "h": 36
-    },
-    "backgroundSection": {
-      "x": 490.21875,
-      "y": 308.4375,
-      "w": 340,
-      "h": 114.25
-    },
-    "accentSection": {
-      "x": 490.21875,
-      "y": 454.6875,
-      "w": 340,
-      "h": 110.25
-    },
-    "levelsSection": {
-      "x": 490.21875,
-      "y": 596.9375,
-      "w": 340,
-      "h": 268.3125
-    },
-    "resetRow": {
-      "x": 490.21875,
-      "y": 821.25,
-      "w": 340,
+      "x": 252.453125,
+      "y": 212.8125,
+      "w": 245,
       "h": 44
     },
+    "backgroundSection": {
+      "x": 252.453125,
+      "y": 337.09375,
+      "w": 340.28125,
+      "h": 127.53125
+    },
+    "accentSection": {
+      "x": 252.453125,
+      "y": 494.625,
+      "w": 340.28125,
+      "h": 119.53125
+    },
+    "levelsSection": {
+      "x": 252.453125,
+      "y": 644.15625,
+      "w": 340.28125,
+      "h": 226.3125
+    },
+    "resetRow": {
+      "x": 252.453125,
+      "y": 900.46875,
+      "w": 340.28125,
+      "h": 57
+    },
     "previewSection": {
-      "x": 878.21875,
-      "y": 162.1875,
-      "w": 529.78125,
-      "h": 431
+      "x": 640.734375,
+      "y": 68,
+      "w": 767.265625,
+      "h": 674.28125
     },
     "previewBox": {
-      "x": 878.21875,
-      "y": 162.1875,
-      "w": 529.78125,
-      "h": 380
+      "x": 640.734375,
+      "y": 68,
+      "w": 767.265625,
+      "h": 622
     },
     "previewCard": {
-      "x": 913.109375,
-      "y": 270.0625,
+      "x": 794.359375,
+      "y": 295.875,
       "w": 460,
-      "h": 101.25
+      "h": 103.25
     }
+  },
+  "above": {
+    "themeSection": 30,
+    "themeSegment": 10,
+    "backgroundSection": 30,
+    "accentSection": 30,
+    "levelsSection": 30,
+    "resetRow": 30,
+    "previewBox": 0,
+    "previewCard": 22
+  },
+  "structure": {
+    "headings": [
+      "Appearance",
+      "Theme",
+      "Background",
+      "Accent color",
+      "Brightness and density"
+    ],
+    "tables": [],
+    "groups": [
+      {
+        "name": "Theme",
+        "options": [
+          "Dark",
+          "Light",
+          "Match system"
+        ]
+      },
+      {
+        "name": "Background",
+        "options": [
+          "Cats",
+          "Whales",
+          "No creatures"
+        ]
+      },
+      {
+        "name": "Accent color",
+        "options": [
+          "Mint",
+          "Peach",
+          "Lavender",
+          "Lemon"
+        ]
+      }
+    ],
+    "actions": [
+      "Reset to defaults"
+    ],
+    "switches": 0,
+    "text": "Appearance Theme, live background and accent for all Molly windows. Changes apply immediately. Theme Dark Light Match system The background is more visible on dark, quieter on light. Background Cats Whales No creatures A cat and a kitten live at the bottom of the window: they play with yarn, sleep and stretch. Accent color Custom #9FE3C1 Color of the send button, links and the first tints of the creatures. Brightness and density Field brightness 18% Character density 45% Creature brightness 42% Reset to defaults Dark theme, cats, mint What are we doing today? Describe a task, or drop a file or screenshot… sota-client ▾ build ▾ This is how the background looks behind the start screen. Move the cursor over the preview and nearby characters light up; you can nudge the yarn."
   }
 }

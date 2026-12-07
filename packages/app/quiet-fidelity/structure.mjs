@@ -1,0 +1,81 @@
+// What a Settings page is made of, read the same way from an artboard and from the app, so that a page measured against the
+// kit's grid (boxes.mjs, `grid`) is still compared with its artboard where the grid does not reach: which headings it has and
+// in which order, its tables (header and cells), its groups of buttons (name and options), the other actions, the switches
+// and its text, word by word. A table is compared cell by cell, so a cell drawn as text on the artboard and as a button in
+// the app reads the same. Runs in the page (`page.evaluate(readStructure, root)`), so it uses nothing from outside the function.
+export function readStructure(rootSelector) {
+  const root = document.querySelector(rootSelector)
+  if (!root) return null
+  const text = (el) => (el.innerText ?? el.textContent ?? "").replace(/\s+/g, " ").trim()
+  const shown = (el) => el.getClientRects().length > 0 && !el.closest('.sr, .sr-only, [aria-hidden="true"]')
+  const all = (sel) => [...root.querySelectorAll(sel)].filter(shown)
+  const groups = all('[role="group"], [role="radiogroup"]')
+  const inGroup = (el) => groups.some((g) => g.contains(el))
+  const inTable = (el) => !!el.closest("table")
+  const named = (el) => text(el) || el.getAttribute("aria-label") || ""
+  const label = (el) =>
+    el.getAttribute("aria-label") ??
+    (el.getAttribute("aria-labelledby") ?? "")
+      .split(" ")
+      .map((id) => (id ? text(document.getElementById(id) ?? document.createElement("i")) : ""))
+      .join(" ")
+      .trim()
+  return {
+    headings: all("h1, h2, h3").map(text),
+    tables: all("table").map((table) => ({
+      head: [...table.querySelectorAll("thead th")].map(text),
+      rows: [...table.querySelectorAll("tbody tr")].map((row) => [...row.querySelectorAll("td, th")].map(text)),
+    })),
+    groups: groups.map((g) => ({
+      name: label(g),
+      options: [...g.querySelectorAll("button, [role='radio']")].filter(shown).map(named),
+    })),
+    // A link of the artboard and a button of the app are the same action; how each looks is measured by its box.
+    actions: all("button, a[href]").filter((b) => !inGroup(b) && !inTable(b) && b.getAttribute("role") !== "switch").map(named),
+    switches: all('[role="switch"], input[type="checkbox"]').length,
+    // Every word the page shows, in order: where a line breaks is the layout's business, the words are the page's.
+    text: (() => {
+      const words = []
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const parent = node.parentElement
+        if (!parent || parent.closest(".sr, .sr-only, script, style") || parent.getClientRects().length === 0) continue
+        words.push(...node.textContent.split(/\s+/).filter(Boolean))
+      }
+      return words.join(" ")
+    })(),
+  }
+}
+
+// The distance from the thing above a box to the box: the bottom of the nearest earlier sibling of the box or of one of its
+// ancestors, up to `stop` (the block the box sits in). A box's place in its block is measured by this gap, so that what changed
+// above it (a taller row) does not move every box under it.
+export function readAbove([selector, stopSelector]) {
+  const el = document.querySelector(selector)
+  const stop = document.querySelector(stopSelector)
+  if (!el || !stop) return null
+  let node = el
+  while (node && node !== stop) {
+    let prev = node.previousElementSibling
+    while (prev && (prev.getClientRects().length === 0 || prev.matches(".sr, .sr-only"))) prev = prev.previousElementSibling
+    if (prev) return el.getBoundingClientRect().top - prev.getBoundingClientRect().bottom
+    node = node.parentElement
+  }
+  return el.getBoundingClientRect().top - stop.getBoundingClientRect().top
+}
+
+// A length written with the kit's tokens (`calc(2 * var(--qk-row-pad) + 20px)`), in px, as the app's Quiet root resolves it.
+// `100%` is `width`, the page area it is measured in.
+export function readLength([expression, width]) {
+  const root = document.querySelector(".q-root")
+  if (!root) return null
+  const frame = document.createElement("div")
+  frame.style.cssText = `position: fixed; left: 0; top: 0; width: ${width}px; visibility: hidden`
+  const probe = document.createElement("div")
+  probe.style.cssText = `width: ${expression}; height: 0`
+  frame.append(probe)
+  root.append(frame)
+  const value = probe.getBoundingClientRect().width
+  frame.remove()
+  return value
+}

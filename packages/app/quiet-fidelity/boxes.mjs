@@ -133,29 +133,112 @@ export const screens = {
   appearance: {
     file: "QuietAppearance.dc.html",
     title: "09 appearance",
-    page: { ...bar, ...spans(["previewSection", "previewBox"]), ...centred(["previewCard"]) },
+    page: { ...bar, ...centred(["previewCard"]) },
+    // The kit's Settings grid (#51), which this artboard does not draw yet: see `kit` below and compare.mjs.
+    grid: {
+      column: ["leftColumn", "previewSection"],
+      // the app's page head (`intro`) is above both; the artboard draws the head inside the left column
+      blocks: [["leftColumn", "intro"], ["previewSection", "intro"]],
+      in: {
+        themeSection: "leftColumn",
+        themeSegment: "themeSection",
+        backgroundSection: "leftColumn",
+        accentSection: "leftColumn",
+        levelsSection: "leftColumn",
+        resetRow: "leftColumn",
+        previewBox: "previewSection",
+        previewCard: "previewBox",
+      },
+    },
+    // Remove `kit` and `kitText` after the artboards 09, 15 and 16 are redrawn (compare.mjs fails an entry the artboard already
+    // matches, so the list cannot outlive the redraw). One key per line: what the kit or a later PR changed, and the value the
+    // kit's tokens give; `null` for a height made of the kit's parts, each of which is measured on its own.
+    kit: {
+      column: { w: "min(100% - 2 * var(--qk-page-x), var(--qk-column))", reason: "#51: one column, 924 at most, 32 at the page's sides" },
+      leftColumn: { y: "var(--qk-section-gap)", h: null, reason: "#51: the page head spans the column; the controls start a section step under it, without the head" },
+      themeSection: { y: "0px", h: null, reason: "#51: the head left the column, so Theme starts it; a kit Section (head, Segmented, hint)" },
+      themeSegment: { w: null, h: null, reason: "#51: the kit's Segmented, 30 per option and 3 around (kit.css), 12 at each label's sides (the artboard 38 and 14)" },
+      backgroundSection: { h: null, reason: "#51: a kit Section with the kit's Segmented (see themeSegment)" },
+      accentSection: { h: null, reason: "#51: the kit's Swatch, --qk-control-md (the artboard 44)" },
+      levelsSection: { h: null, reason: "#51: the kit's Slider (--qk-control-sm) and the reset line inside the section" },
+      resetRow: { y: "6px", h: "calc(var(--qk-s-3) + var(--qk-control-md))", reason: "#51: the last line of the levels section (kit Section gap, 6 in kit.css), its top step and a kit Button" },
+      previewSection: { y: "var(--qk-section-gap)", w: "calc(100% - var(--qk-panel-sm) - var(--qk-s-7))", h: null, reason: "#51: beside the 340 controls, 48 apart, under the page head; the stage and its note" },
+      previewBox: { h: "var(--qk-stage)", reason: "#51: the preview is the kit's stage" },
+    },
+    kitText: [
+      { mock: { name: "Background", options: ["Cats", "Whales", "No creatures"] }, app: { name: "Background", options: ["Off", "Cats", "Whales", "No creatures"] }, reason: "#1: the live background can be turned off" },
+      { mock: "light. Background Cats", app: "light. Background Off Cats", reason: "#1: the live background can be turned off" },
+      { mock: "Field brightness 18%", app: "Field brightness 0.11", reason: "#1: field brightness reads as its value" },
+      { mock: "Dark theme, cats, mint", app: "Background off, mint accent", reason: "#1: the defaults the reset goes back to" },
+      { mock: "sota-client ▾", app: "project ▾", reason: "#1: the preview's composer shows a placeholder project" },
+    ],
     boxes: {
       topbar: ".qt > header",
       main: "main",
-      leftColumn: "main > div:nth-child(2) > div:nth-child(1)",
-      themeSection: "main > div:nth-child(2) > div:nth-child(1) > section:nth-of-type(1)",
-      themeSegment: 'main > div:nth-child(2) > div:nth-child(1) > section:nth-of-type(1) > [role="group"]',
-      backgroundSection: "main > div:nth-child(2) > div:nth-child(1) > section:nth-of-type(2)",
-      accentSection: "main > div:nth-child(2) > div:nth-child(1) > section:nth-of-type(3)",
-      levelsSection: "main > div:nth-child(2) > div:nth-child(1) > section:nth-of-type(4)",
-      // #51: the reset line is the last line of the levels section
-      resetRow: "main > div:nth-child(2) > div:nth-child(1) > section:nth-of-type(4) > div:last-child",
-      previewSection: "main > div:nth-child(2) > section",
-      previewBox: "main > div:nth-child(2) > section > div:nth-child(2)",
-      previewCard: "main > div:nth-child(2) > section > div:nth-child(2) > div > div:nth-child(2)",
+      leftColumn: "main > div:nth-child(1)",
+      themeSection: "main > div:nth-child(1) > section:nth-of-type(1)",
+      themeSegment: "main > div:nth-child(1) > section:nth-of-type(1) > div",
+      backgroundSection: "main > div:nth-child(1) > section:nth-of-type(2)",
+      accentSection: "main > div:nth-child(1) > section:nth-of-type(3)",
+      levelsSection: "main > div:nth-child(1) > section:nth-of-type(4)",
+      resetRow: "main > div:nth-child(1) > div:last-child",
+      previewSection: "main > section",
+      previewBox: "main > section > div:nth-child(2)",
+      previewCard: "main > section > div:nth-child(2) > div > div:nth-child(2)",
     },
   },
   // 16 and 15 share a nav and a top bar that differ from 09's, so their boxes start from the same selectors. The window
-  // is as tall as the artboard's document (2178 and 960), like the other tall screens.
+  // is as tall as the artboard's document (2093 and 960), like the other tall screens.
   safety: {
     file: "QuietSafety.dc.html",
     title: "16 safety",
     page: { ...bar },
+    // The kit's Settings grid (#51), which this artboard does not draw yet: see `kit` below and compare.mjs.
+    grid: {
+      column: ["intro", "intro"],
+      blocks: ["intro", "sandboxSection", "rulesSection", "checksSection"],
+      in: {
+        modeRow: "sandboxSection",
+        modeSegment: "sandboxSection",
+        networkSwitch: "sandboxSection",
+        sandboxNotice: "sandboxSection",
+        agentTable: "sandboxSection",
+        decisionsHead: "rulesSection",
+        decisionsTable: "rulesSection",
+        decisionsFooter: "rulesSection",
+        checksSegment: "checksSection",
+        verifyHead: "checksSection",
+        verifyTable: "checksSection",
+        verifyActions: "checksSection",
+        verifyNote: "checksSection",
+      },
+    },
+    // Remove `kit` and `kitText` after the artboards 09, 15 and 16 are redrawn (compare.mjs fails an entry the artboard already
+    // matches, so the list cannot outlive the redraw). One key per line: what the kit or a later PR changed, and the value the
+    // kit's tokens give; `null` for a height made of the kit's parts, each of which is measured on its own.
+    kit: {
+      column: { w: "min(100% - 2 * var(--qk-page-x), var(--qk-column))", reason: "#51: one column, 924 at most, 32 at the page's sides" },
+      sandboxSection: { h: null, reason: "#51: kit rows, notice and table; each measured on its own" },
+      modeRow: { y: "var(--qk-s-3)", h: "calc(artboard - 12px + 2 * var(--qk-row-pad))", reason: "#51: a Section's lines 12 apart (the artboard 6); a Row has --qk-row-pad above and below (the artboard 8 and 4)" },
+      modeSegment: { w: null, reason: "#47: five modes instead of Off / Ask / On, as wide as their labels" },
+      sandboxNotice: { y: "var(--qk-s-3)", h: "calc(2 * var(--qk-leading-snug) * var(--qk-text-small))", reason: "#51 and #77: 12 above; the notice adds the formatter sentence and takes two lines of small text" },
+      agentTable: { w: "100%", h: null, reason: "#51: a kit Table fills its section; the Mode column is a kit Button (--qk-control-sm)" },
+      rulesSection: { h: null, reason: "#51: kit rows, head and table; each measured on its own" },
+      decisionsHead: { y: "var(--qk-s-3)", h: "calc(var(--qk-control-sm) + var(--qk-s-1))", reason: "#51: 12 above; the filters are kit Chips beside the title, the head's 4 below" },
+      decisionsTable: { y: "var(--qk-s-3)", w: "var(--qk-measure-wide)", h: null, reason: "#51: 12 above; a wide kit Table and its row rhythm" },
+      decisionsFooter: { y: "var(--qk-s-3)", h: "calc(var(--qk-leading-snug) * var(--qk-text-small))", reason: "#51: 12 above; one line of the kit's small text" },
+      checksSection: { h: null, reason: "#51: kit rows, head, table and buttons; each measured on its own" },
+      checksSegment: { w: null, reason: "#51: the kit's Segmented, 12 at each label's sides, as wide as its labels" },
+      verifyHead: { y: "var(--qk-s-3)", reason: "#51: a Section's lines 12 apart (the artboard 6)" },
+      verifyTable: { y: "var(--qk-s-3)", h: null, reason: "#51: 12 above; the kit Table's row rhythm" },
+      verifyActions: { y: "var(--qk-s-3)", h: "var(--qk-control-lg)", reason: "#51: 12 above; kit Buttons without the artboard's 12 on top" },
+      verifyNote: { y: "var(--qk-s-3)", h: "calc(var(--qk-leading-snug) * var(--qk-text-small))", reason: "#51: 12 above; one line of the kit's small text" },
+    },
+    kitText: [
+      { mock: { name: "Sandbox mode", options: ["Off", "Ask", "On"] }, app: { name: "Default permission mode", options: ["Manual", "Accept edits", "Plan", "Auto", "Bypass permissions"] }, reason: "#47: five permission modes instead of the sandbox's Off / Ask / On" },
+      { mock: "Mode Ask: you can allow one command outside the sandbox. On: anything that would ask is denied, for agents with nobody to answer. Off Ask On", app: "Default mode The permission mode a new session starts in. The sandbox stays on in every mode. Manual Accept edits Plan Auto Bypass permissions", reason: "#47: five permission modes instead of the sandbox's Off / Ask / On" },
+      { mock: "The rules below still apply there.", app: "The rules below still apply there. Automatic formatting does not work there: a formatter runs only inside the sandbox.", reason: "#77: the formatter runs under the sandbox" },
+    ],
     boxes: {
       topbar: ".qt > header",
       headerTitle: "header > div:nth-child(2)",
@@ -163,7 +246,9 @@ export const screens = {
       intro: "main > div:nth-child(1)",
       sandboxSection: "main > section:nth-of-type(1)",
       modeRow: "main > section:nth-of-type(1) > div:nth-child(2)",
-      modeSegment: 'main [role="group"][aria-label="Default permission mode"]',
+      // The artboard draws the sandbox's Off / Ask / On; #47 made it the five permission modes ("Default mode"), so the
+      // artboard's group stands for the app's.
+      modeSegment: 'main [role="group"][aria-label="Sandbox mode"]',
       networkSwitch: "#sf-net",
       sandboxNotice: "main > section:nth-of-type(1) > div:nth-child(7)",
       agentTable: "main > section:nth-of-type(1) table",
@@ -182,11 +267,33 @@ export const screens = {
   bench: {
     file: "QuietBench.dc.html",
     title: "15 bench",
-    page: {
-      ...bar,
-      ...anchored(["newRun"]),
-      ...spans(["runsSection", "runsTable", "compareSection", "compareHead", "compareTable", "compareFooter"]),
+    page: { ...bar },
+    // The kit's Settings grid (#51), which this artboard does not draw yet: see `kit` below and compare.mjs.
+    grid: {
+      column: ["intro", "intro"],
+      blocks: ["intro", "runsSection", "compareSection"],
+      in: {
+        newRun: "intro",
+        runsTable: "runsSection",
+        compareHead: "compareSection",
+        compareTable: "compareSection",
+        compareFooter: "compareSection",
+      },
     },
+    // Remove `kit` and `kitText` after the artboards 09, 15 and 16 are redrawn (compare.mjs fails an entry the artboard already
+    // matches, so the list cannot outlive the redraw). One key per line: what the kit or a later PR changed, and the value the
+    // kit's tokens give; `null` for a height made of the kit's parts, each of which is measured on its own.
+    kit: {
+      column: { w: "min(100% - 2 * var(--qk-page-x), var(--qk-column))", reason: "#51: one column, 924 at most, 32 at the page's sides" },
+      runsSection: { y: "var(--qk-section-gap)", h: null, reason: "#51: blocks a section step apart (the artboard 30); its kit Table" },
+      runsTable: { h: null, reason: "#51: the kit Table's row rhythm" },
+      compareSection: { y: "var(--qk-section-gap)", h: null, reason: "#51: blocks a section step apart (the artboard 30); its kit Table" },
+      compareTable: { y: "6px", h: null, reason: "#51: a Section's default gap (6 in kit.css, the artboard 12); the kit Table's row rhythm" },
+      compareFooter: { y: "6px", reason: "#51: a Section's default gap (6 in kit.css, the artboard 12)" },
+    },
+    kitText: [
+      { mock: "Open a task to read both transcripts and the check log.", app: "Totals cover only the tasks both runs have.", reason: "#14: the note under the comparison says what its totals cover" },
+    ],
     boxes: {
       topbar: ".qt > header",
       headerTitle: "header > div:nth-child(2)",

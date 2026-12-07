@@ -13,6 +13,7 @@ import { chromium } from "@playwright/test"
 import { screens, themes, viewport } from "./boxes.mjs"
 import { serveMockups } from "./mockup-server.mjs"
 import { prepare } from "./prepare.mjs"
+import { readAbove, readStructure } from "./structure.mjs"
 
 const here = dirname(fileURLToPath(import.meta.url))
 const only = process.argv.slice(2)
@@ -58,9 +59,23 @@ try {
         boxes[key] = box
       }
 
+      // A screen measured against the kit's grid (boxes.mjs, `grid`) also keeps, per box, the gap to the thing above it in its
+      // block, and what the page is made of (structure.mjs).
+      const extra = {}
+      if (screen.grid) {
+        extra.above = {}
+        for (const [key, block] of Object.entries(screen.grid.in)) {
+          const gap = await page.evaluate(readAbove, [screen.boxes[key], screen.boxes[block]])
+          if (gap === null) throw new Error(`${name}/${theme}: no gap above ${key} in ${block}`)
+          extra.above[key] = gap
+        }
+        extra.structure = await page.evaluate(readStructure, "main")
+      }
+
       writeFileSync(
         join(here, "reference", `${name}.${theme}.json`),
-        JSON.stringify({ screen: screen.title, theme, viewport: { width: viewport.width, height }, boxes }, null, 2) + "\n",
+        JSON.stringify({ screen: screen.title, theme, viewport: { width: viewport.width, height }, boxes, ...extra }, null, 2) +
+          "\n",
       )
       await page.screenshot({ path: join(here, "out", "mock", `${name}.${theme}.png`), fullPage: false })
       await page.screenshot({

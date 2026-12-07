@@ -11,12 +11,17 @@ Measures the app against the Quiet mockups ("Molly: UI directions" canvas, scree
   `data-quiet="<key>"`.
 - `capture-mockups.mjs`: renders every artboard in Chrome (reduced motion, seeded `Math.random`, both themes) and writes
   `reference/<screen>.<theme>.json`. The window is 1440 wide; 06, 07, 09, 10 and 16 are taller than 900 and scroll as
-  documents, so their window is as tall as the document (1083, 1105, 913, 1040; 2178 for 16, whose content outgrows its
+  documents, so their window is as tall as the document (1083, 1105, 997, 1040; 2093 for 16, whose content outgrows its
   `min-height`; 15 and 14 are 960). The app is measured in the same window.
 - `compare.mjs`: the app side. Opens the Lab states of `src/quiet/shell.lab.tsx` and
   `src/quiet/memory.lab.tsx` and `gui-plugins/src/ambient/appearance.lab.tsx` (the real components on the mockups' sample content), measures every
   key box and fails when one is more than 4px off the artboard in x, y, width or height. Writes the delta table
   (`out/deltas.md`), side-by-side images and diff overlays (`out/compare/`).
+  Settings 09, 15 and 16 are drawn before the kit's grid (#51), so they are measured by their column and blocks (`grid` in
+  `boxes.mjs`): a box from its block's edge, its y as the gap to the thing above it. What the kit or a later PR changed is
+  listed per key in `kit` (reason and the value the kit's tokens give) and `kitText`; a listed key that matches its artboard
+  fails, and what the page is made of (`structure.mjs`: headings, tables cell by cell, groups, actions, switches, the text word
+  by word) must equal the artboard's. Both lists go when the artboards are redrawn.
 - `overlay-keys.mjs`, `select-keys.mjs`: the keyboard of Select, Menu, popovers, Confirm and the BasePicker, driven in the Lab.
 - `behavior.mjs`: behavior of the components in a real browser (summaries toggle, approval answers, inspector, the
   Safety page's controls on a stateful fake, the Memory screen on a learner that lives in the page:

@@ -3,7 +3,7 @@
   "theme": "dark",
   "viewport": {
     "width": 1440,
-    "height": 2178
+    "height": 2093
   },
   "boxes": {
     "topbar": {
@@ -19,112 +19,284 @@
       "h": 20.796875
     },
     "main": {
-      "x": 458,
+      "x": 220,
       "y": 48,
-      "w": 982,
-      "h": 2129.953125
+      "w": 980,
+      "h": 2045
     },
     "intro": {
-      "x": 490,
-      "y": 64,
-      "w": 918,
+      "x": 248,
+      "y": 60,
+      "w": 924,
       "h": 83.875
     },
     "sandboxSection": {
-      "x": 490,
-      "y": 183.875,
-      "w": 918,
-      "h": 704.28125
+      "x": 248,
+      "y": 179.875,
+      "w": 924,
+      "h": 635.375
     },
     "modeRow": {
-      "x": 490,
-      "y": 266.125,
-      "w": 918,
-      "h": 84.6875
+      "x": 248,
+      "y": 259.71875,
+      "w": 924,
+      "h": 75.390625
     },
     "modeSegment": {
-      "x": 982.203125,
-      "y": 290.46875,
-      "w": 425.796875,
+      "x": 1036.625,
+      "y": 281.40625,
+      "w": 135.375,
       "h": 36
     },
     "networkSwitch": {
-      "x": 1370,
-      "y": 384.40625,
+      "x": 1134,
+      "y": 363.046875,
       "w": 38,
       "h": 22
     },
     "sandboxNotice": {
-      "x": 490,
-      "y": 671.5625,
-      "w": 918,
-      "h": 39
+      "x": 248,
+      "y": 628.671875,
+      "w": 924,
+      "h": 28.796875
     },
     "agentTable": {
-      "x": 490,
-      "y": 722.5625,
-      "w": 918,
-      "h": 165.59375
+      "x": 248,
+      "y": 673.46875,
+      "w": 420,
+      "h": 141.78125
     },
     "rulesSection": {
-      "x": 490,
-      "y": 924.15625,
-      "w": 918,
-      "h": 565.9375
+      "x": 248,
+      "y": 851.25,
+      "w": 924,
+      "h": 578.765625
     },
     "decisionsHead": {
-      "x": 490,
-      "y": 1160.78125,
-      "w": 918,
-      "h": 32
+      "x": 248,
+      "y": 1074.875,
+      "w": 924,
+      "h": 46
     },
     "decisionsTable": {
-      "x": 490,
-      "y": 1204.78125,
-      "w": 760,
-      "h": 253.8125
+      "x": 248,
+      "y": 1126.875,
+      "w": 770.75,
+      "h": 268.34375
     },
     "decisionsFooter": {
-      "x": 490,
-      "y": 1470.59375,
-      "w": 918,
-      "h": 19.5
+      "x": 248,
+      "y": 1401.21875,
+      "w": 924,
+      "h": 28.796875
     },
     "checksSection": {
-      "x": 490,
-      "y": 1526.09375,
-      "w": 918,
-      "h": 603.859375
+      "x": 248,
+      "y": 1466.015625,
+      "w": 924,
+      "h": 586.984375
     },
     "checksSegment": {
-      "x": 1205.890625,
-      "y": 1622.9375,
-      "w": 202.109375,
+      "x": 974.671875,
+      "y": 1557.796875,
+      "w": 197.328125,
       "h": 36
     },
     "verifyHead": {
-      "x": 490,
-      "y": 1839.90625,
-      "w": 918,
-      "h": 53.84375
+      "x": 248,
+      "y": 1751.53125,
+      "w": 924,
+      "h": 54
     },
     "verifyTable": {
-      "x": 490,
-      "y": 1905.75,
+      "x": 248,
+      "y": 1811.53125,
       "w": 640,
-      "h": 140.703125
+      "h": 148.671875
     },
     "verifyActions": {
-      "x": 490,
-      "y": 2058.453125,
-      "w": 918,
-      "h": 40
+      "x": 248,
+      "y": 1966.203125,
+      "w": 924,
+      "h": 52
     },
     "verifyNote": {
-      "x": 490,
-      "y": 2110.453125,
-      "w": 918,
-      "h": 19.5
+      "x": 248,
+      "y": 2024.203125,
+      "w": 924,
+      "h": 28.796875
     }
+  },
+  "above": {
+    "modeRow": 6,
+    "modeSegment": -49.703125,
+    "networkSwitch": -32.953125,
+    "sandboxNotice": 6,
+    "agentTable": 16,
+    "decisionsHead": 6,
+    "decisionsTable": 6,
+    "decisionsFooter": 6,
+    "checksSegment": -39.953125,
+    "verifyHead": 6,
+    "verifyTable": 6,
+    "verifyActions": 6,
+    "verifyNote": 6
+  },
+  "structure": {
+    "headings": [
+      "Safety",
+      "Sandbox",
+      "Rules and decisions",
+      "Recent decisions",
+      "Checks",
+      "Verify profile"
+    ],
+    "tables": [
+      {
+        "head": [
+          "Agent",
+          "Mode",
+          "Network"
+        ],
+        "rows": [
+          [
+            "build",
+            "Ask",
+            "on"
+          ],
+          [
+            "implementer",
+            "On",
+            "off"
+          ],
+          [
+            "scout",
+            "On",
+            "off"
+          ]
+        ]
+      },
+      {
+        "head": [
+          "Time",
+          "Verdict",
+          "Rule",
+          "Command",
+          "Agent"
+        ],
+        "rows": [
+          [
+            "12:14",
+            "Asked",
+            "git-force-push",
+            "git push --force origin fix/tunnel-netswitch",
+            "build"
+          ],
+          [
+            "12:09",
+            "Denied",
+            "rm-outside-worktree",
+            "rm -rf ~/Library/Caches/old",
+            "implementer"
+          ],
+          [
+            "11:58",
+            "Escape allowed",
+            "sandbox-escape",
+            "git push -u origin fix/tunnel-netswitch",
+            "build"
+          ],
+          [
+            "11:41",
+            "Denied",
+            "curl-pipe-shell",
+            "curl https://get.example.sh | sh",
+            "scout"
+          ],
+          [
+            "11:20",
+            "Asked",
+            "package-publish",
+            "npm publish --access public",
+            "build"
+          ],
+          [
+            "10:52",
+            "Allowed",
+            "none",
+            "flutter test test/vpn/",
+            "build"
+          ]
+        ]
+      },
+      {
+        "head": [
+          "Name",
+          "Command",
+          "Needed",
+          "Time limit",
+          "Last run"
+        ],
+        "rows": [
+          [
+            "types",
+            "flutter analyze",
+            "required",
+            "300 s",
+            "Passed"
+          ],
+          [
+            "tests",
+            "flutter test",
+            "required",
+            "900 s",
+            "46 passed"
+          ],
+          [
+            "format",
+            "dart format --set-exit-if-changed .",
+            "optional",
+            "120 s",
+            "Failed, 2 files"
+          ]
+        ]
+      }
+    ],
+    "groups": [
+      {
+        "name": "Sandbox mode",
+        "options": [
+          "Off",
+          "Ask",
+          "On"
+        ]
+      },
+      {
+        "name": "Checks mode",
+        "options": [
+          "Executors",
+          "Always",
+          "Off"
+        ]
+      }
+    ],
+    "actions": [
+      "Edit",
+      "Edit",
+      "Edit",
+      "All",
+      "Asked",
+      "Denied",
+      "Escapes",
+      "Open the file",
+      "Edit",
+      "−",
+      "+",
+      "sota-client ▾",
+      "Add a command",
+      "Propose a profile"
+    ],
+    "switches": 3,
+    "text": "Safety What agents may run, and who confirms that work is done. Cards in the chat can allow one thing once. Only this page changes the rules. Sandbox Every shell command runs in a sandbox that can write only inside the session worktree, the temp folder and cache folders. Built in. A project config cannot turn it off. Mode Ask: you can allow one command outside the sandbox. On: anything that would ask is denied, for agents with nobody to answer. Off Ask On Network Commands can reach the network. Turning it off also blocks local servers. Keychain Commands cannot read the system keychain or connect to Docker and SSH agent sockets. Writable folders Worktree, temp folder, and caches: ~/.bun, ~/.pub-cache, ~/.gradle, DerivedData. Edit Never readable ~/.ssh, ~/.aws, ~/.gnupg, ~/.netrc, ~/.kube, browser profiles, and 6 more. Edit Linux and Windows are not sandboxed yet. The rules below still apply there. Agent Mode Network build Ask on implementer On off scout On off Rules and decisions A fixed rule table judges every permission request. It can only make a request stricter. Production hosts and a cheap model for gray cases are optional. Production hosts prod.example.com, *.corp-prod.net. A command or URL that names one is asked about. Edit Gray cases A cheap model looks at commands the rules cannot read, such as eval and base64 -d. Recent decisions All Asked Denied Escapes Time Verdict Rule Command Agent 12:14 Asked git-force-push git push --force origin fix/tunnel-netswitch build 12:09 Denied rm-outside-worktree rm -rf ~/Library/Caches/old implementer 11:58 Escape allowed sandbox-escape git push -u origin fix/tunnel-netswitch build 11:41 Denied curl-pipe-shell curl https://get.example.sh | sh scout 11:20 Asked package-publish npm publish --access public build 10:52 Allowed none flutter test test/vpn/ build Kept in ~/.molly/sandbox/decisions.jsonl Open the file Checks When a session finishes, a reviewer from another model family checks the work. The repository commands decide whether it may say done at all. Who is checked Executors: sessions started by another session. Always: every session, including the one you talk to. Executors Always Off Reviewer models glm-5.3, then deepseek-4.1-flash. Empty means the app picks a model from another family. Edit Rounds before asking you The work is sent back this many times, then the question comes to you. − 3 + Verify profile .molly/verify.json sota-client ▾ Name Command Needed Time limit Last run types flutter analyze required 300 s Passed tests flutter test required 900 s 46 passed format dart format --set-exit-if-changed . optional 120 s Failed, 2 files Add a command Propose a profile The proposal is shown first. Nothing is written until you save it. If this file changes while an agent works, the check stops and asks you."
   }
 }
