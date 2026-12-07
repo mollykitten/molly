@@ -488,6 +488,22 @@ describe("the reviewer: when a review runs", () => {
     expect(JSON.parse(readFileSync(PrReviewSettings.file(), "utf8"))).toMatchObject({ enabled: false })
   })
 
+  test("an unlink holds the session's recent runs and drops its notes; a deleted session leaves nothing", () => {
+    const now = 10 * MollyReview.DAY_MS
+    const review: MollyReview.Review = { url: REF.url, headSha: SHA, status: "done", startedAt: now - 5, finishedAt: now - 4, findings: [] }
+    const state: PrReviewStore.State = {
+      version: 1,
+      entries: { ses_1: { sessionID: "ses_1", review, dismissed: ["f1"], posted: [], runs: [now - 2 * MollyReview.DAY_MS, now - 10, now - 5] } },
+    }
+    const unlinked = PrReviewStore.drop(state, "ses_1", now, true)
+    expect(unlinked).toEqual({ version: 1, entries: {}, held: { ses_1: [now - 10, now - 5] } })
+    expect(PrReviewStore.runsOf(unlinked, "ses_1")).toEqual([now - 10, now - 5])
+    expect(PrReviewStore.release(unlinked, "ses_1")).toEqual({ version: 1, entries: {} })
+    // A deleted session: the entry and what an earlier unlink held both go.
+    expect(PrReviewStore.drop(unlinked, "ses_1", now, false)).toEqual({ version: 1, entries: {} })
+    expect(PrReviewStore.drop(state, "ses_1", now, false)).toEqual({ version: 1, entries: {} })
+  })
+
   test("a skipped review for a reason that may pass is tried again after a while, a final one is not", () => {
     const now = 10_000_000
     const base = { url: REF.url, headSha: SHA, startedAt: now - PrReviewStore.RETRY_MS - 1, finishedAt: now - PrReviewStore.RETRY_MS - 1, findings: [] }

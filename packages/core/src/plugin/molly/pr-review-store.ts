@@ -18,10 +18,39 @@ export const MAX_IDS = 200
 export const State = Schema.Struct({
   version: Schema.Literal(1),
   entries: Schema.Record(Schema.String, MollyReview.Entry),
+  /**
+   * The daily runs of a session whose pull request was unlinked, so unlinking and linking again does not reset the daily limit.
+   * The session's next review takes them back into its entry; a deleted session takes them with it.
+   */
+  held: Schema.optionalKey(Schema.Record(Schema.String, Schema.Array(Schema.Finite))),
 })
 export type State = typeof State.Type
 
 export const empty: State = { version: 1, entries: {} }
+
+/** The session's daily runs, from its entry or from what an unlink held. */
+export const runsOf = (state: State, sessionID: string): readonly number[] | undefined => state.entries[sessionID]?.runs ?? state.held?.[sessionID]
+
+/** The state without what was held for the session. */
+export function release(state: State, sessionID: string): State {
+  if (!state.held || !Object.hasOwn(state.held, sessionID)) return state
+  const { [sessionID]: _taken, ...held } = state.held
+  const { held: _all, ...rest } = state
+
+  return Object.keys(held).length > 0 ? { ...rest, held } : rest
+}
+
+/**
+ * Drops the session's review. An unlink (`keepRuns`) holds the session's recent runs, so the daily limit is not reset by
+ * linking the pull request again; a deleted session leaves nothing behind.
+ */
+export function drop(state: State, sessionID: string, now: number, keepRuns: boolean): State {
+  const runs = keepRuns ? MollyReview.recentRuns(runsOf(state, sessionID), now) : []
+  const { [sessionID]: _gone, ...entries } = state.entries
+  const released = release({ ...state, entries }, sessionID)
+
+  return runs.length > 0 ? { ...released, held: { ...released.held, [sessionID]: runs } } : released
+}
 
 const decode = Schema.decodeUnknownOption(State)
 
@@ -43,10 +72,15 @@ export async function load(file: string): Promise<State> {
 
 export async function save(file: string, state: State): Promise<void> {
   const ids = Object.keys(state.entries)
-  const kept =
+  const trimmed =
     ids.length <= MAX_ENTRIES
       ? state
       : { ...state, entries: Object.fromEntries(Object.entries(state.entries).sort((a, b) => (b[1].review.finishedAt ?? b[1].review.startedAt) - (a[1].review.finishedAt ?? a[1].review.startedAt)).slice(0, MAX_ENTRIES)) }
+  const held = Object.entries(trimmed.held ?? {})
+  const kept =
+    held.length <= MAX_ENTRIES
+      ? trimmed
+      : { ...trimmed, held: Object.fromEntries(held.sort((a, b) => Math.max(0, ...b[1]) - Math.max(0, ...a[1])).slice(0, MAX_ENTRIES)) }
   await mkdir(path.dirname(file), { recursive: true, mode: 0o700 })
   const temporary = `${file}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`
   try {

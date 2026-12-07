@@ -280,7 +280,9 @@ export const make = Effect.fnUntraced(function* (host: Host) {
         if (entry && entry.review.status === "running" && entry.review.url === request.url && entry.review.headSha === request.headSha && now - entry.review.startedAt <= PrReviewStore.STALE_MS) return undefined
         const same = entry?.review.url === request.url
         const sameCommit = same && entry.review.headSha === request.headSha
-        const runs = MollyReview.recentRuns(entry?.runs, now)
+        // The runs an unlink held come back into the entry, so linking the pull request again does not reset the limit.
+        const runs = MollyReview.recentRuns(PrReviewStore.runsOf(state, sessionID), now)
+        const rest = PrReviewStore.release(state, sessionID)
         const kept = { dismissed: same ? entry.dismissed : [], posted: same ? entry.posted : [], ...(runs.length > 0 ? { runs } : {}) }
         if (!request.force && runs.length >= MollyReview.DAILY_LIMIT) {
           const capped: MollyReview.Entry = {
@@ -288,7 +290,7 @@ export const make = Effect.fnUntraced(function* (host: Host) {
             review: { url: request.url, headSha: request.headSha, status: "skipped", reason: "limit", limit: "daily", startedAt: now, finishedAt: now, findings: [] },
             ...kept,
           }
-          yield* save({ ...state, entries: { ...state.entries, [sessionID]: capped } })
+          yield* save({ ...rest, entries: { ...rest.entries, [sessionID]: capped } })
           return { capped: true as const }
         }
         const claimed: MollyReview.Entry = {
@@ -303,7 +305,7 @@ export const make = Effect.fnUntraced(function* (host: Host) {
           },
           ...kept,
         }
-        yield* save({ ...state, entries: { ...state.entries, [sessionID]: claimed } })
+        yield* save({ ...rest, entries: { ...rest.entries, [sessionID]: claimed } })
         // What a finished review of this commit held, so "Review again" that cannot run does not throw the notes away.
         return { claimed, prior: sameCommit && entry.review.status === "done" ? entry.review : undefined }
       }),

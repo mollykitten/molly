@@ -722,10 +722,19 @@ describe("molly.git over the real plugin host", () => {
         yield* h.rpc.reviewNow({ sessionID: session.id })
         for (let tries = 0; tries < 200 && calls().filter((line) => line.includes("diff")).length < 2; tries++) yield* Effect.sleep("20 millis")
         expect(calls().filter((line) => line.includes("diff"))).toHaveLength(2)
-        // Unlinking the pull request takes its review with it.
+        // Unlinking the pull request takes its review with it, but not the daily runs: the automatic review was one, the click
+        // was not.
         yield* h.rpc.unbind({ sessionID: session.id })
         expect((yield* h.rpc.reviews({})).reviews).toEqual([])
-        expect(JSON.parse(readFileSync(reviewFile(), "utf8")).entries).toEqual({})
+        const unlinked = JSON.parse(readFileSync(reviewFile(), "utf8"))
+        expect(unlinked.entries).toEqual({})
+        expect(unlinked.held[session.id]).toHaveLength(1)
+        // Linking it again does not reset the daily limit: the held run comes back with the new review's own.
+        yield* h.rpc.bind({ sessionID: session.id, target: LINK })
+        const relinked = () => JSON.parse(readFileSync(reviewFile(), "utf8")) as { entries: Record<string, MollyReview.Entry>; held?: Record<string, number[]> }
+        for (let tries = 0; tries < 200 && relinked().entries[session.id]?.review.status !== "done"; tries++) yield* Effect.sleep("20 millis")
+        expect(relinked().entries[session.id]?.runs).toHaveLength(2)
+        expect(relinked().held).toBeUndefined()
       }).pipe(Effect.ensuring(Effect.sync(() => (llmReply = "fallback")))),
     ),
   )

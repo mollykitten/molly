@@ -142,18 +142,19 @@ export const Plugin = define({
       Effect.forkScoped,
     )
 
-    // What the review found for a session goes with the session, and with its tie when the person unlinks the pull request.
-    const dropReview = (sessionID: string) =>
+    // What the review found for a session goes with the session, and with its tie when the person unlinks the pull request. The
+    // daily runs stay on an unlink (linking again must not reset the limit) and go only with the session.
+    const dropReview = (sessionID: string, keepRuns: boolean) =>
       PrReview.exclusive(
         Effect.gen(function* () {
           const state = yield* Effect.promise(() => PrReviewStore.load(reviewFile()))
-          if (!Object.hasOwn(state.entries, sessionID)) return
-          const { [sessionID]: _gone, ...entries } = state.entries
-          yield* Effect.promise(() => PrReviewStore.save(reviewFile(), { ...state, entries }))
+          if (!Object.hasOwn(state.entries, sessionID) && !(state.held && Object.hasOwn(state.held, sessionID))) return
+          const now = yield* Clock.currentTimeMillis
+          yield* Effect.promise(() => PrReviewStore.save(reviewFile(), PrReviewStore.drop(state, sessionID, now, keepRuns)))
         }),
       ).pipe(Effect.catchCause((cause) => Effect.logWarning("could not drop the review of a session", { cause })))
 
-    yield* ctx.event.subscribe({ types: ["session.deleted"] }).pipe(Stream.runForEach((event) => dropReview(String(event.data.sessionID))), Effect.forkScoped)
+    yield* ctx.event.subscribe({ types: ["session.deleted"] }).pipe(Stream.runForEach((event) => dropReview(String(event.data.sessionID), false)), Effect.forkScoped)
 
     // The permission hook: an agent's plain attempt at this RPC is refused with a reason. (A text check, not the boundary.)
     yield* ctx.permission.hook("evaluate", (event) =>
@@ -362,7 +363,7 @@ export const Plugin = define({
               if (!entry) return {}
               const { [sessionID]: _removed, ...rest } = state.bindings
               yield* write({ ...GitStore.withDismissed(state, sessionID, entry.ref.url, true), bindings: rest })
-              yield* dropReview(sessionID)
+              yield* dropReview(sessionID, true)
               yield* publish
               return {}
             }),

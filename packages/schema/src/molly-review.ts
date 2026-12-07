@@ -170,12 +170,6 @@ const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f‎‏‪-‮⁦-�
 const clean = (value: unknown, limit: number): string => (typeof value === "string" ? value.replace(CONTROL, "").slice(0, limit) : "")
 
 /**
- * What a model wrote, made safe to show and to put in a comment: links and images become their text, an `@name` can no
- * longer notify somebody, a reference can no longer link another pull request, issue, label or milestone, Markdown that
- * would break the comment's own (a code fence, bold) is dropped, and an HTML tag or entity stays text. Applied to every
- * finding before it is stored, whatever the forge is: the same finding may be posted to GitHub or to GitLab.
- */
-/**
  * Drops code fences and bold. A fence opens a block that swallows the rest of the comment; bold is the comment's own mark for
  * a title. A fence may be backticks and tildes mixed, and dropping one mark can join two others into a new one, so it repeats
  * until nothing is left to drop.
@@ -186,6 +180,12 @@ const dropMarks = (value: string): string => {
   return next === value ? value : dropMarks(next)
 }
 
+/**
+ * What a model wrote, made safe to show and to put in a comment: links and images become their text, an `@name` can no
+ * longer notify somebody, a reference can no longer link another pull request, issue, label or milestone, Markdown that
+ * would break the comment's own (a code fence, bold) is dropped, and an HTML tag or entity stays text. Applied to every
+ * finding before it is stored, whatever the forge is: the same finding may be posted to GitHub or to GitLab.
+ */
 export function plain(value: string): string {
   return (
     dropMarks(
