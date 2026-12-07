@@ -432,15 +432,12 @@ describe.skipIf(!darwin)("FileBoundary: the file tools of a sub-session", () => 
           expect(readFileSync(path.join(parent, "a.txt"), "utf8")).toBe("parent a")
           const read = yield* writable.environment.files.read(writable.absolute)
           expect(new TextDecoder().decode(read.bytes)).toBe("parent a")
-          const plain = yield* access.authorizeRead(path.join(mine, "own.txt"), invocation(id))
-          expect(FileBoundary.isBounded(plain.environment)).toBe(false)
-          expect(FileBoundary.isBounded(writable.environment)).toBe(true)
         }).pipe(stack(mine)),
       )
     }),
   )
 
-  it.live("a bounded environment is marked, so a formatter does not run on what it wrote", () =>
+  it.live("a target resolved for a session names it, so a formatter runs under that session's profile", () =>
     withTempDir((tmp) => {
       const id = "ses_fb_formatter"
       const { home, mine } = setup(tmp.path, id)
@@ -450,8 +447,8 @@ describe.skipIf(!darwin)("FileBoundary: the file tools of a sub-session", () => 
           const access = yield* FileAccess.Service
           const bounded = yield* access.resolve({ path: path.join(mine, "a.ts"), kind: "file", session: id })
           const plain = yield* access.resolve({ path: path.join(mine, "a.ts"), kind: "file" })
-          expect(FileBoundary.isBounded(bounded.environment)).toBe(true)
-          expect(FileBoundary.isBounded(plain.environment)).toBe(false)
+          expect(bounded.session).toBe(id)
+          expect(plain.session).toBeUndefined()
         }).pipe(stack(mine)),
       )
     }),

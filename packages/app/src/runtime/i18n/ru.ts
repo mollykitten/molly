@@ -976,7 +976,8 @@ export const dict = {
   "quiet.safety.never.hint": "{{paths}}.",
   "quiet.safety.never.hintMore": "{{paths}} и ещё {{count}}.",
   "quiet.safety.edit": "Изменить",
-  "quiet.safety.unsupported": "Linux и Windows пока без песочницы. Правила ниже всё равно действуют.",
+  "quiet.safety.unsupported":
+    "Linux и Windows пока без песочницы. Правила ниже всё равно действуют. Автоформатирование там не работает: форматтер запускается только в песочнице.",
   "quiet.safety.agents.agent": "Агент",
   "quiet.safety.agents.mode": "Режим",
   "quiet.safety.agents.network": "Сеть",

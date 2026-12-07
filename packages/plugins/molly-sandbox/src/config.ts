@@ -368,6 +368,15 @@ export function resolve(config: Config, agent: string | undefined, home: string)
   }
 }
 
+/**
+ * The settings for every scope at once: the top level and each agent that has an override or a built-in default. For work done on
+ * a session's behalf that no agent's command owns (a formatter), where taking one agent's settings could be the widest of them.
+ */
+export function resolveEvery(config: Config, home: string): Resolved[] {
+  const agents = new Set([...Object.keys(config.agents), ...(config.modeExplicit ? [] : Object.keys(DEFAULT_AGENT_MODES))])
+  return [resolve(config, undefined, home), ...[...agents].map((agent) => resolve(config, agent, home))]
+}
+
 const RANK: Record<Mode, number> = { off: 0, ask: 1, on: 2 }
 
 /** The stricter of several resolved settings, used when a command can't be attributed to a single agent. */

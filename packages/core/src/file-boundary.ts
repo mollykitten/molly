@@ -46,15 +46,6 @@ ${MV} -f -h -- "$1" "$dest"
 `
 const HELPER_ENV = { LC_ALL: "C", PATH: "/usr/bin:/bin" }
 
-/** Environments whose writes run under a boundary, so what runs after a write (a formatter) knows it is not the session's own. */
-const bounded = new WeakSet<object>()
-export const isBounded = (environment: Environment.Interface): boolean => bounded.has(environment)
-/** Marks `environment` as one whose writes run under a boundary (`apply` does it; exposed for a test of what reads the mark). */
-export const mark = (environment: Environment.Interface): Environment.Interface => {
-  bounded.add(environment)
-  return environment
-}
-
 const REFUSED = /operation not permitted/i
 const refusal = (boundary: Boundary) =>
   `Writing there is closed by the sandbox: this session keeps out of ${boundary.keepOut.join(", ")}. ` +
@@ -134,5 +125,5 @@ export const guardFiles = (files: Files, spawner: ChildProcessSpawner["Service"]
 export const apply = (environment: Environment.Interface, sessionID: string, options: Options): Environment.Interface => {
   const boundary = boundaryOf(environment, sessionID, options)
   if (boundary === undefined) return environment
-  return mark({ ...environment, files: guardFiles(environment.files, environment.spawner, boundary) })
+  return { ...environment, files: guardFiles(environment.files, environment.spawner, boundary) }
 }

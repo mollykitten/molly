@@ -1249,7 +1249,8 @@ export const dict = {
   "quiet.safety.never.hint": "{{paths}}.",
   "quiet.safety.never.hintMore": "{{paths}}, and {{count}} more.",
   "quiet.safety.edit": "Edit",
-  "quiet.safety.unsupported": "Linux and Windows are not sandboxed yet. The rules below still apply there.",
+  "quiet.safety.unsupported":
+    "Linux and Windows are not sandboxed yet. The rules below still apply there. Automatic formatting does not work there: a formatter runs only inside the sandbox.",
   "quiet.safety.agents.agent": "Agent",
   "quiet.safety.agents.mode": "Mode",
   "quiet.safety.agents.network": "Network",

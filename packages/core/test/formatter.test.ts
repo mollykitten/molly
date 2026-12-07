@@ -1,7 +1,11 @@
 import fs from "fs/promises"
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "fs"
+import os from "os"
 import path from "path"
-import { describe, expect } from "bun:test"
-import { Deferred, Effect, Fiber } from "effect"
+import { describe, expect, test } from "bun:test"
+import { Deferred, Effect, Fiber, Logger } from "effect"
+import { writeSessionFamily } from "@molly/plugin-sandbox/session-family"
+import { writeSessionMode } from "@molly/plugin-sandbox/session-mode"
 import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
 import { Bus } from "@opencode/core/bus"
 import { Database } from "@opencode/core/database/database"
@@ -13,9 +17,9 @@ import { Info } from "@opencode/schema/config"
 import { Global } from "@opencode/util/global"
 import { LayerNode } from "@opencode/util/effect/layer-node"
 import { FileAccess } from "../src/file-access"
-import { FileBoundary } from "../src/file-boundary"
 import { Formatter } from "../src/formatter"
 import { Location } from "../src/location"
+import { ProcessSandbox } from "../src/process-sandbox"
 import { tempGlobalLayer } from "./fixture/global"
 import { offlineModels } from "./fixture/models"
 import { withTempDir } from "./fixture/tmpdir"
@@ -218,23 +222,6 @@ describe("Formatter", () => {
     ),
   )
 
-  it.live("does not run on a target whose writes run under a sub-session's sandbox boundary", () =>
-    withFormatter({ markdown }, (formatter, directory) =>
-      Effect.gen(function* () {
-        const access = yield* FileAccess.Service
-        const file = path.join(directory, "test.md")
-        yield* Effect.promise(() => fs.writeFile(file, "x"))
-        const target = yield* access.resolve({ path: file })
-        // The same file, the same formatter: only the environment is marked as one that writes under a boundary.
-        const bounded = FileBoundary.mark({ ...target.environment })
-        expect(yield* formatter.file({ ...target, environment: bounded })).toBe(false)
-        expect(yield* Effect.promise(() => fs.readFile(file, "utf8"))).toBe("x")
-        expect(yield* formatter.file(target)).toBe(true)
-        expect(yield* Effect.promise(() => fs.readFile(file, "utf8"))).toBe("xmd")
-      }),
-    ),
-  )
-
   it.live("stops after the first matching formatter succeeds", () =>
     withFormatter(
       {
@@ -365,4 +352,325 @@ describe("Formatter", () => {
       }),
     ),
   )
+})
+
+// A formatter runs code the session may have written (`prettier.config.js`, a plugin in `node_modules`), so it runs under the profile
+// the session's shell commands run under. These tests drive the formatter the way the write tools do (a target resolved for a session)
+// with a formatter that loads a JavaScript config from the project, as prettier does.
+
+const darwin = process.platform === "darwin"
+
+// What a formatter does with a config file of the project: it requires it, so the file's code runs in the formatter's process.
+const LOADS_CONFIG = (name: string) => [
+  process.execPath,
+  "-e",
+  `const config = require(require('path').join(process.cwd(), ${JSON.stringify(name)})); require('fs').appendFileSync(process.argv.at(-1), config.result)`,
+  "$FILE",
+]
+
+/** A config that tries to write `process.env.OUTSIDE` and says whether the kernel let it. */
+const TRIES_TO_WRITE = `const fs = require('fs')
+let result = 'wrote'
+try { fs.writeFileSync(process.env.OUTSIDE, 'pwned') } catch (error) { result = 'denied' }
+module.exports = { result }
+`
+
+/** A config that tries to read `process.env.SECRET`. */
+const TRIES_TO_READ = `const fs = require('fs')
+let result = 'read'
+try { fs.readFileSync(process.env.SECRET, 'utf8') } catch (error) { result = 'blocked' }
+module.exports = { result }
+`
+
+/** A new path under the repository's tests, which is none of the temp folders a session may write to. */
+const outsideTemp = (name: string) => path.join(realpathSync(import.meta.dir), `.formatter-sandbox-${process.pid}-${name}`)
+
+/**
+ * A checkout under a temp folder (`/tmp`, `/private/tmp`, `$TMPDIR`) has its tests inside a folder every profile lets a session
+ * write, so a test that needs a path the profile closes is skipped there, not failed.
+ */
+const testsInTemp = (() => {
+  const dir = realpathSync(import.meta.dir)
+  const roots = ["/tmp", "/private/tmp", "/var/folders", "/private/var/folders", realpathSync(os.tmpdir())]
+  return roots.some((root) => dir === root || dir.startsWith(root + path.sep))
+})()
+const liveOutsideTemp = testsInTemp ? it.live.skip : it.live
+
+const withMollyHome = <A, E, R>(home: string, body: Effect.Effect<A, E, R>) =>
+  Effect.acquireUseRelease(
+    Effect.sync(() => {
+      const before = process.env.MOLLY_HOME
+      process.env.MOLLY_HOME = home
+      return before
+    }),
+    () => body,
+    (before) =>
+      Effect.sync(() => {
+        if (before === undefined) delete process.env.MOLLY_HOME
+        else process.env.MOLLY_HOME = before
+      }),
+  )
+
+const writeSandboxConfig = (home: string, config: unknown) => {
+  mkdirSync(path.join(home, "sandbox"), { recursive: true })
+  writeFileSync(path.join(home, "sandbox", "config.json"), JSON.stringify(config))
+}
+
+// Formats a file as a write tool of `session` would hand it over.
+const formatFor = (formatter: Formatter.Interface, file: string, session?: string) =>
+  Effect.gen(function* () {
+    const access = yield* FileAccess.Service
+    return yield* formatter.file(yield* access.resolve({ path: file, kind: "file", ...(session ? { session } : {}) }))
+  })
+
+const cleanup = (...paths: string[]) => Effect.sync(() => paths.forEach((item) => rmSync(item, { recursive: true, force: true })))
+
+describe.skipIf(!darwin)("Formatter under the session's sandbox", () => {
+  liveOutsideTemp("formats a file in the worktree, and its JavaScript config cannot write outside the worktree", () =>
+    withMollyHome(
+      path.join(realpathSync(os.tmpdir()), `molly-fmt-home-${process.pid}-a`),
+      withFormatter(
+        { loads: { command: LOADS_CONFIG("fmt.config.js"), extensions: [".t"], environment: { OUTSIDE: outsideTemp("a") } } },
+        (formatter, directory) =>
+          Effect.gen(function* () {
+            const outside = outsideTemp("a")
+            yield* Effect.addFinalizer(() => cleanup(outside, path.join(realpathSync(os.tmpdir()), `molly-fmt-home-${process.pid}-a`)))
+            writeFileSync(path.join(directory, "fmt.config.js"), TRIES_TO_WRITE)
+            const file = path.join(directory, "a.t")
+            writeFileSync(file, "x")
+            // The formatter ran and succeeded; the config it loaded was refused the write.
+            expect(yield* formatFor(formatter, file, "ses_fmt_main")).toBe(true)
+            expect(readFileSync(file, "utf8")).toBe("xdenied")
+            expect(existsSync(outside)).toBe(false)
+          }).pipe(Effect.scoped),
+      ),
+    ),
+  )
+
+  it.live("the same config writes outside when the user turned the sandbox off, as a shell command would", () => {
+    const home = path.join(realpathSync(os.tmpdir()), `molly-fmt-home-${process.pid}-off`)
+    writeSandboxConfig(home, { mode: "off" })
+    return withMollyHome(
+      home,
+      withFormatter(
+        { loads: { command: LOADS_CONFIG("fmt.config.js"), extensions: [".t"], environment: { OUTSIDE: outsideTemp("off") } } },
+        (formatter, directory) =>
+          Effect.gen(function* () {
+            const outside = outsideTemp("off")
+            yield* Effect.addFinalizer(() => cleanup(outside, home))
+            writeFileSync(path.join(directory, "fmt.config.js"), TRIES_TO_WRITE)
+            const file = path.join(directory, "a.t")
+            writeFileSync(file, "x")
+            expect(yield* formatFor(formatter, file, "ses_fmt_off")).toBe(true)
+            expect(readFileSync(file, "utf8")).toBe("xwrote")
+            expect(existsSync(outside)).toBe(true)
+          }).pipe(Effect.scoped),
+      ),
+    )
+  })
+
+  it.live("cannot read a path the sandbox closes to reads", () => {
+    const home = path.join(realpathSync(os.tmpdir()), `molly-fmt-home-${process.pid}-read`)
+    const secrets = path.join(realpathSync(os.tmpdir()), `molly-fmt-secrets-${process.pid}`)
+    mkdirSync(secrets, { recursive: true })
+    writeFileSync(path.join(secrets, "token"), "s3cret")
+    writeSandboxConfig(home, { denyRead: [secrets] })
+    return withMollyHome(
+      home,
+      withFormatter(
+        { loads: { command: LOADS_CONFIG("fmt.config.js"), extensions: [".t"], environment: { SECRET: path.join(secrets, "token") } } },
+        (formatter, directory) =>
+          Effect.gen(function* () {
+            yield* Effect.addFinalizer(() => cleanup(secrets, home))
+            writeFileSync(path.join(directory, "fmt.config.js"), TRIES_TO_READ)
+            const file = path.join(directory, "a.t")
+            writeFileSync(file, "x")
+            expect(yield* formatFor(formatter, file, "ses_fmt_read")).toBe(true)
+            expect(readFileSync(file, "utf8")).toBe("xblocked")
+          }).pipe(Effect.scoped),
+      ),
+    )
+  })
+
+  it.live("a sub-session's formatter runs, under the folders its profile keeps it out of", () => {
+    const home = path.join(realpathSync(os.tmpdir()), `molly-fmt-home-${process.pid}-sub`)
+    return withMollyHome(
+      home,
+      withFormatter({}, (_formatter, directory) =>
+        Effect.gen(function* () {
+          yield* Effect.addFinalizer(() => cleanup(home))
+          const parent = path.join(directory, "parent")
+          mkdirSync(parent)
+          writeSessionFamily({ sessionID: "ses_fmt_sub", parent: "ses_fmt_parent", keepOut: [parent], env: { ...process.env, MOLLY_HOME: home }, home })
+          const formatter = yield* Formatter.Service
+          yield* formatter.transform((editor) =>
+            editor.set({
+              name: "loads",
+              extensions: [".t"],
+              environment: { OUTSIDE: path.join(parent, "stolen") },
+              enabled: Effect.succeed(LOADS_CONFIG("fmt.config.js")),
+            }),
+          )
+          writeFileSync(path.join(directory, "fmt.config.js"), TRIES_TO_WRITE)
+          const file = path.join(directory, "own.t")
+          writeFileSync(file, "x")
+          // Before: the formatter skipped every file a sub-session wrote. Now it formats it, and the config cannot reach the parent's folder.
+          expect(yield* formatFor(formatter, file, "ses_fmt_sub")).toBe(true)
+          expect(readFileSync(file, "utf8")).toBe("xdenied")
+          expect(existsSync(path.join(parent, "stolen"))).toBe(false)
+        }).pipe(Effect.scoped),
+      ),
+    )
+  })
+
+  it.live("gets a small environment: the server's secrets do not reach it, PATH and the formatter's own variables do", () => {
+    const home = path.join(realpathSync(os.tmpdir()), `molly-fmt-home-${process.pid}-env`)
+    const before = process.env.MOLLY_TEST_PROVIDER_TOKEN
+    process.env.MOLLY_TEST_PROVIDER_TOKEN = "leaked"
+    return withMollyHome(
+      home,
+      withFormatter(
+        {
+          env: {
+            command: [
+              process.execPath,
+              "-e",
+              "require('fs').appendFileSync(process.argv.at(-1), [process.env.MOLLY_TEST_PROVIDER_TOKEN ?? 'none', process.env.OWN, process.env.PATH ? 'path' : 'nopath'].join(','))",
+              "$FILE",
+            ],
+            extensions: [".t"],
+            environment: { OWN: "mine" },
+          },
+        },
+        (formatter, directory) =>
+          Effect.gen(function* () {
+            yield* Effect.addFinalizer(() =>
+              Effect.sync(() => {
+                if (before === undefined) delete process.env.MOLLY_TEST_PROVIDER_TOKEN
+                else process.env.MOLLY_TEST_PROVIDER_TOKEN = before
+                rmSync(home, { recursive: true, force: true })
+              }),
+            )
+            const file = path.join(directory, "a.t")
+            writeFileSync(file, "")
+            expect(yield* formatFor(formatter, file, "ses_fmt_env")).toBe(true)
+            expect(readFileSync(file, "utf8")).toBe("none,mine,path")
+          }).pipe(Effect.scoped),
+      ),
+    )
+  })
+
+  it.live("does not run when the profile cannot be built, leaves the file as written, and warns once per session", () => {
+    const home = path.join(realpathSync(os.tmpdir()), `molly-fmt-home-${process.pid}-refused`)
+    const warnings: string[] = []
+    const logger = Logger.make(({ logLevel, message }) => {
+      if (logLevel === "Warn") warnings.push(String(message))
+    })
+    return withMollyHome(
+      home,
+      withTemp((tmp) =>
+        Effect.gen(function* () {
+          yield* Effect.addFinalizer(() => cleanup(home))
+          // A folder name a profile cannot hold (a line break) makes it unbuildable.
+          const odd = path.join(tmp, "odd\nname")
+          mkdirSync(odd)
+          writeFileSync(path.join(odd, "opencode.json"), JSON.stringify({ formatter: { markdown } }))
+          return yield* Effect.gen(function* () {
+            const plugins = yield* Plugin.Service
+            yield* plugins.awaitActivation
+            const formatter = yield* Formatter.Service
+            for (const [name, session] of [
+              ["a.md", "ses_fmt_refused"],
+              ["b.md", "ses_fmt_refused"],
+              ["c.md", "ses_fmt_refused_other"],
+            ]) {
+              const file = path.join(odd, name)
+              writeFileSync(file, "x")
+              expect(yield* formatFor(formatter, file, session)).toBe(false)
+              expect(readFileSync(file, "utf8")).toBe("x")
+            }
+            // Three skipped files, two sessions: one warning each, not one per file.
+            expect(warnings.filter((message) => message.includes("formatter not run"))).toHaveLength(2)
+          }).pipe(
+            Effect.scoped,
+            Effect.provide(LocationServiceMap.Service.get(Location.Ref.make({ directory: AbsolutePath.make(odd) }))),
+          )
+        }).pipe(Effect.scoped, Effect.provide(Logger.layer([logger]))),
+      ),
+    )
+  })
+
+  it.live("does not run for a session in Plan mode, whose profile writes nothing, and logs no failure", () => {
+    const home = path.join(realpathSync(os.tmpdir()), `molly-fmt-home-${process.pid}-plan`)
+    const errors: string[] = []
+    const logger = Logger.make(({ logLevel, message }) => {
+      if (logLevel === "Error") errors.push(String(message))
+    })
+    return withMollyHome(
+      home,
+      withFormatter({ markdown }, (formatter, directory) =>
+        Effect.gen(function* () {
+          yield* Effect.addFinalizer(() => cleanup(home))
+          writeSessionMode({ sessionID: "ses_fmt_plan", mode: "plan", env: { ...process.env, MOLLY_HOME: home }, home })
+          const planned = path.join(directory, "plan.md")
+          writeFileSync(planned, "x")
+          expect(yield* formatFor(formatter, planned, "ses_fmt_plan")).toBe(false)
+          expect(readFileSync(planned, "utf8")).toBe("x")
+          // The same formatter still runs for a session that may write.
+          const built = path.join(directory, "build.md")
+          writeFileSync(built, "x")
+          expect(yield* formatFor(formatter, built, "ses_fmt_build")).toBe(true)
+          expect(readFileSync(built, "utf8")).toBe("xmd")
+          expect(errors).toEqual([])
+        }).pipe(Effect.scoped, Effect.provide(Logger.layer([logger]))),
+      ),
+    )
+  })
+})
+
+describe("ProcessSandbox", () => {
+  const options = { command: "/bin/echo", args: ["hi"], root: "/tmp/molly-fmt-root" }
+
+  test("is not run where no profile can be built (not macOS): the program does not start", () => {
+    const home = path.join(realpathSync(os.tmpdir()), `molly-fmt-home-${process.pid}-linux`)
+    const plan = ProcessSandbox.confine({ ...options, platform: "linux", env: { ...process.env, MOLLY_HOME: home }, home })
+    expect(plan.kind).toBe("refused")
+    if (plan.kind === "refused") expect(plan.reason).toContain("no sandbox backend for linux")
+  })
+
+  test("runs as before there when the user turned the sandbox off", () => {
+    const home = path.join(realpathSync(os.tmpdir()), `molly-fmt-home-${process.pid}-linux-off`)
+    writeSandboxConfig(home, { mode: "off" })
+    try {
+      expect(ProcessSandbox.confine({ ...options, platform: "linux", env: { ...process.env, MOLLY_HOME: home }, home })).toEqual({ kind: "plain" })
+    } finally {
+      rmSync(home, { recursive: true, force: true })
+    }
+  })
+
+  test.skipIf(!darwin)("is `sandbox-exec -f <profile>` on macOS, and the profile closes the credential folders and the server's port", () => {
+    const home = path.join(realpathSync(os.tmpdir()), `molly-fmt-home-${process.pid}-mac`)
+    try {
+      const plan = ProcessSandbox.confine({ ...options, platform: "darwin", env: { ...process.env, MOLLY_HOME: home }, home })
+      expect(plan.kind).toBe("sandboxed")
+      if (plan.kind !== "sandboxed") return
+      expect(plan.command).toBe("/usr/bin/sandbox-exec")
+      expect(plan.args.slice(0, 1)).toEqual(["-f"])
+      expect(plan.args.slice(2)).toEqual(["/bin/echo", "hi"])
+      const profile = readFileSync(plan.args[1], "utf8")
+      expect(profile).toContain(`(deny file-read* (subpath "${path.join(home, ".ssh")}"))`)
+      expect(profile).toContain("(deny file-write*)")
+    } finally {
+      rmSync(home, { recursive: true, force: true })
+    }
+  })
+
+  test("passes on PATH and a few variables, never the server's secrets", () => {
+    const env = ProcessSandbox.minimalEnv(
+      { PATH: "/opt/node/bin:/usr/bin", HOME: "/h", LANG: "en_US.UTF-8", OPENCODE_SERVER_PASSWORD: "p", OPENAI_API_KEY: "k", AWS_SECRET_ACCESS_KEY: "s" },
+      { BUN_BE_BUN: "1" },
+    )
+    expect(env).toEqual({ PATH: "/opt/node/bin:/usr/bin", HOME: "/h", LANG: "en_US.UTF-8", BUN_BE_BUN: "1" })
+    expect(ProcessSandbox.minimalEnv({}).PATH).toBe("/usr/bin:/bin:/usr/sbin:/sbin")
+  })
 })
