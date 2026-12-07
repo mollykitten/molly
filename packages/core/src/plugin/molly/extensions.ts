@@ -12,7 +12,7 @@ import { TeamRoles } from "@molly/plugin-team/roles"
 import { tilde } from "@molly/plugin-sandbox/user-config"
 import { FSUtil } from "@opencode/util/fs-util"
 import { Global } from "@opencode/util/global"
-import { Effect, Result, Semaphore, Stream } from "effect"
+import { Deferred, Effect, Exit, Result, Semaphore, Stream } from "effect"
 import { Config } from "../../config.js"
 import { Location } from "../../location.js"
 import { Mcp } from "../../mcp/index.js"
@@ -52,10 +52,14 @@ type Proposal = {
   readonly fields: readonly MollySettings.Field[]
   state: "pending" | "applying" | "applied"
   held?: MollyExtensions.IntegrityReason
+  /** Done when the Apply that is running finishes, either way: the tool waits on it before it says what happened. */
+  settled?: Deferred.Deferred<void>
 }
 const proposals = new Map<string, Proposal>()
 /** More waiting cards than anyone answers; past it a new proposal is refused, not an old one dropped. */
 const MAX_PROPOSALS = 64
+/** One session's share of them, so a session that proposes in a loop does not leave the others no room. */
+export const MAX_PROPOSALS_PER_SESSION = 4
 
 /**
  * The server side of Settings > Extensions (`MollyExtensions`, in `@opencode/schema`), and the gate that keeps a project's
@@ -493,7 +497,7 @@ export const Plugin = define({
     const applyProposal = Effect.fn("MollyExtensions.applyProposal")(function* (apply: MollySettings.Apply, typed: Readonly<Record<string, string>>) {
       switch (apply.op) {
         case "mcp_save": {
-          const server = MollySettings.withValues(apply.server, apply.fields, typed, ExtensionsStore.readMcp().servers[apply.name])
+          const server = MollySettings.withValues(apply.server, apply.fields, typed, ExtensionsStore.readMcp().servers[apply.name], apply.kept)
           return yield* saveServer(apply.name, server).pipe(
             Effect.as(undefined),
             Effect.catch((error) => (error.type === "blocked" ? Effect.succeed(error.reason) : Effect.fail(error))),
@@ -542,25 +546,40 @@ export const Plugin = define({
               const planned = MollySettings.plan(input.change, world)
               if ("refused" in planned) return yield* failure(planned.refused)
               if (proposals.size >= MAX_PROPOSALS) return yield* failure("Too many settings cards are waiting. Wait for the person to answer them.")
+              const own = [...proposals.values()].filter((item) => item.sessionID === context.sessionID).length
+              if (own >= MAX_PROPOSALS_PER_SESSION)
+                return yield* failure(`This session already has ${own} settings cards waiting. Wait for the person to answer them before proposing another.`)
               const id = randomUUID()
               const hash = MollySettings.hash(planned.card, world)
               const fields = planned.apply.op === "mcp_save" ? planned.apply.fields : []
               const proposal: Proposal = { sessionID: context.sessionID, change: input.change, hash, fields, state: "pending" }
               proposals.set(id, proposal)
               const card: MollyExtensions.SettingsCard = { ...planned.card, id, hash }
-              yield* ctx.permission
-                .assert({
-                  sessionID: context.sessionID,
-                  agent: context.agent,
-                  action: MollySettings.ACTION,
-                  resources: [`${planned.card.change}:${planned.card.subject}`],
-                  // No `save`: "always" is never offered for a settings card, and an answer is never remembered.
-                  metadata: { settings: card },
-                  source: { type: "tool", messageID: context.messageID, id: context.id },
-                })
-                .pipe(Effect.ensuring(Effect.sync(() => proposals.delete(id))))
+              const answered = yield* Effect.gen(function* () {
+                const exit = yield* ctx.permission
+                  .assert({
+                    sessionID: context.sessionID,
+                    agent: context.agent,
+                    action: MollySettings.ACTION,
+                    resources: [`${planned.card.change}:${planned.card.subject}`],
+                    // No `save`: "always" is never offered for a settings card, and an answer is never remembered.
+                    metadata: { settings: card },
+                    source: { type: "tool", messageID: context.messageID, id: context.id },
+                  })
+                  .pipe(Effect.exit)
+                // The card can close while its Apply is still writing (the request was cancelled, the answer failed): what
+                // the model is told comes from the proposal, never from how the card closed.
+                if (proposal.state === "applying" && proposal.settled) yield* Deferred.await(proposal.settled).pipe(Effect.timeoutOption("30 seconds"))
+                return exit
+              }).pipe(Effect.ensuring(Effect.sync(() => proposals.delete(id))))
               const what = `${planned.card.change.replace("_", " ")} ${planned.card.subject}`
+              if (proposal.state === "applying") {
+                const text = `Unknown: ${what}. The card closed while Apply was still writing, so the change may or may not be saved. Tell the person to check it in Settings > Extensions.`
+                return { output: { text }, content: text }
+              }
               if (proposal.state !== "applied") {
+                // A rejection or a failure of the card is the reply the model gets, as it is for any tool.
+                if (Exit.isFailure(answered)) return yield* Effect.failCause(answered.cause)
                 const text = `Not applied: ${what}. A settings change is written only by the Apply button on its card in the Molly window, and that did not happen. Nothing changed.`
                 return { output: { text }, content: text }
               }
@@ -702,6 +721,8 @@ export const Plugin = define({
             // Taken before anything yields: the map is shared by every folder's plugin, each with its own lock, so a second
             // Apply of the same card finds it taken.
             proposal.state = "applying"
+            const settled = Deferred.makeUnsafe<void>()
+            proposal.settled = settled
             return yield* Effect.gen(function* () {
               // Checked again against the settings as they are now: what the card showed must still be what would be written.
               const world = yield* settingsWorld()
@@ -716,9 +737,11 @@ export const Plugin = define({
               return {}
             }).pipe(
               // Anything short of a finished write (a refusal, a failure, an interruption) leaves the card to answer again.
-              Effect.onExit((exit) => Effect.sync(() => {
-                if (exit._tag === "Failure" && proposal.state === "applying") proposal.state = "pending"
-              })),
+              Effect.onExit((exit) =>
+                Effect.sync(() => {
+                  if (exit._tag === "Failure" && proposal.state === "applying") proposal.state = "pending"
+                }).pipe(Effect.andThen(Deferred.succeed(settled, undefined))),
+              ),
             )
           }).pipe(Semaphore.withPermit(writing)),
       })

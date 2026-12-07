@@ -20,6 +20,7 @@ import { Model } from "@opencode/core/model"
 import { Permission } from "@opencode/core/permission"
 import { Plugin } from "@opencode/core/plugin"
 import { ExtensionDigest } from "@opencode/core/plugin/molly/extension-digest"
+import { MollyExtensionsPlugin } from "@opencode/core/plugin/molly/extensions"
 import { ExtensionsStore } from "@opencode/core/plugin/molly/extensions-store"
 import { MollySettings } from "@opencode/core/plugin/molly/molly-settings"
 import { Provider } from "@opencode/core/provider"
@@ -150,6 +151,78 @@ describe("molly_settings checks", () => {
     expect(MollySettings.withValues({ type: "stdio", command: "npx", args: [], env: {} }, fields, { NEW_KEY: "typed" }, previous.config).type).toBe("stdio")
   })
 
+  describe("an edit of a server that is there", () => {
+    const stored = (server: ExtensionsStore.McpStore["servers"][string]) =>
+      world({
+        store: { servers: { docs: server }, off: [], kept: {}, problems: [] },
+        integrity: new Map([["mcp:docs", { state: "approved" as const, digest: "d" }]]),
+      })
+    const docs = { type: "local" as const, command: ["npx", "docs-mcp"], environment: { API_TOKEN: SECRET, REGION: "us" } }
+    const planned = (server: Extract<MollySettings.Change, { kind: "mcp_save" }>["server"], over = stored(docs)) => {
+      const result = MollySettings.plan({ kind: "mcp_save", name: "docs", server }, over)
+      if ("refused" in result) throw new Error(result.refused)
+      if (result.apply.op !== "mcp_save") throw new Error(result.apply.op)
+      return { card: result.card, apply: result.apply }
+    }
+
+    test("keeps a value it does not mention: the card lists its name, and applying copies it over", () => {
+      const { card, apply } = planned({ type: "stdio", command: "npx", args: ["docs-mcp"], env: { REGION: "eu" } })
+      expect(card.server?.kept).toEqual(["API_TOKEN"])
+      expect(card.server?.removed).toBeUndefined()
+      expect(JSON.stringify(card)).not.toContain(SECRET)
+      expect(MollySettings.withValues(apply.server, apply.fields, {}, docs, apply.kept)).toEqual({
+        type: "stdio",
+        command: "npx",
+        args: ["docs-mcp"],
+        env: { REGION: "eu", API_TOKEN: SECRET },
+      })
+    })
+
+    test("deletes a value only by name, and the card strikes that name out", () => {
+      const { card, apply } = planned({ type: "stdio", command: "npx", args: ["docs-mcp"], remove: ["API_TOKEN"] })
+      expect(card.server?.removed).toEqual(["API_TOKEN"])
+      expect(card.server?.kept).toEqual(["REGION"])
+      expect(MollySettings.withValues(apply.server, apply.fields, {}, docs, apply.kept)).toEqual({
+        type: "stdio",
+        command: "npx",
+        args: ["docs-mcp"],
+        env: { REGION: "us" },
+      })
+    })
+
+    test("a header it does not list stays too", () => {
+      const remote = { type: "remote" as const, url: "http://127.0.0.1:9/mcp", headers: { Authorization: SECRET, "X-Team": "core" } }
+      const { card, apply } = planned({ type: "http", url: "http://127.0.0.1:9/mcp", headers: ["X-Team"] }, stored(remote))
+      expect(card.server?.kept).toEqual(["Authorization"])
+      expect(MollySettings.withValues(apply.server, apply.fields, { "X-Team": "infra" }, remote, apply.kept)).toEqual({
+        type: "http",
+        url: "http://127.0.0.1:9/mcp",
+        headers: { Authorization: SECRET, "X-Team": "infra" },
+      })
+    })
+
+    test("a move to another command carries nothing, and the card names every value it drops", () => {
+      const { card, apply } = planned({ type: "stdio", command: "npx", args: ["other-mcp"], env: { REGION: "eu" } })
+      expect(card.server?.kept).toBeUndefined()
+      expect(card.server?.removed).toEqual(["API_TOKEN"])
+      expect(apply.kept).toEqual([])
+      expect(MollySettings.withValues(apply.server, apply.fields, {}, docs, apply.kept)).toEqual({
+        type: "stdio",
+        command: "npx",
+        args: ["other-mcp"],
+        env: { REGION: "eu" },
+      })
+    })
+
+    test("a name to delete that is not there, or that is also set, is refused", () => {
+      const plan = (server: Extract<MollySettings.Change, { kind: "mcp_save" }>["server"], over = stored(docs)) =>
+        refused(MollySettings.plan({ kind: "mcp_save", name: "docs", server }, over))
+      expect(plan({ type: "stdio", command: "npx", args: ["docs-mcp"], remove: ["NOPE"] })).toContain("nothing to delete")
+      expect(plan({ type: "stdio", command: "npx", args: ["docs-mcp"], env: { REGION: "eu" }, remove: ["REGION"] })).toContain("both set and deleted")
+      expect(plan({ type: "stdio", command: "npx", remove: ["X"] }, world())).toContain("no values to delete")
+    })
+  })
+
   test("text a card cannot show is refused: zero-width, direction and tag marks, controls", () => {
     const role = (hidden: string) => `---\ndescription: Formats tables.\n---\nFormat${hidden} the tables.\n`
     // Zero-width space, right-to-left override, left-to-right isolate, a tag letter, a bell, a byte order mark.
@@ -262,30 +335,36 @@ const harness = Effect.fnUntraced(function* () {
   const session = yield* sessions.create({ location: { directory: AbsolutePath.make(dir.path) }, title: "Settings", agent: Agent.ID.make("build"), model })
 
   let calls = 0
-  /** Calls the tool as `agent` of the session. */
-  const call = (input: unknown, agent = "build") =>
+  /** Calls the tool as `agent` of the session (the test's own session unless another is named). */
+  const call = (input: unknown, agent = "build", sessionID = session.id) =>
     executeTool(registry, {
-      sessionID: session.id,
+      sessionID,
       agent: Agent.ID.make(agent),
       messageID: SessionMessage.ID.make("msg_settings_test"),
       call: { type: "tool-call", id: `call-settings-${++calls}`, name: MollySettings.NAME, input },
     })
 
-  /** The card the call is waiting on. */
-  const waitCard = Effect.fnUntraced(function* () {
+  /** The cards a session's calls wait on, once there are `count` of them. */
+  const waitCards = Effect.fnUntraced(function* (count: number, sessionID = session.id) {
     for (let attempt = 0; attempt < 500; attempt++) {
-      const pending = yield* permission.forSession(session.id)
-      const request = pending.find((item) => item.action === MollySettings.ACTION)
-      if (request) return request
+      const pending = (yield* permission.forSession(sessionID)).filter((item) => item.action === MollySettings.ACTION)
+      if (pending.length >= count) return pending
       yield* Effect.sleep("10 millis")
     }
-    return yield* Effect.die(new Error("no settings card was asked"))
+    return yield* Effect.die(new Error(`fewer than ${count} settings cards were asked`))
   })
+  /** The card the call is waiting on. */
+  const waitCard = (sessionID = session.id) => waitCards(1, sessionID).pipe(Effect.map((pending) => pending[0]!))
 
   /** Proposes, then answers the card with `answer`, and returns the call's result and the card. */
-  const propose = Effect.fnUntraced(function* (change: unknown, answer: (request: Permission.Request, card: MollyExtensions.SettingsCard) => Effect.Effect<void, unknown>, agent = "build") {
-    const fiber = yield* call({ action: "propose", change }, agent).pipe(Effect.forkChild({ startImmediately: true }))
-    const request = yield* waitCard()
+  const propose = Effect.fnUntraced(function* (
+    change: unknown,
+    answer: (request: Permission.Request, card: MollyExtensions.SettingsCard) => Effect.Effect<void, unknown>,
+    agent = "build",
+    sessionID = session.id,
+  ) {
+    const fiber = yield* call({ action: "propose", change }, agent, sessionID).pipe(Effect.forkChild({ startImmediately: true }))
+    const request = yield* waitCard(sessionID)
     const card = (request.metadata as { settings: MollyExtensions.SettingsCard }).settings
     yield* answer(request, card)
     const exit = yield* Fiber.await(fiber)
@@ -300,7 +379,7 @@ const harness = Effect.fnUntraced(function* () {
 
   const agents = Context.get(services, Agent.Service)
 
-  return { dir: dir.path, session, call, propose, once, reject, apply, extensions, permission, agents }
+  return { dir: dir.path, session, sessions, call, waitCards, propose, once, reject, apply, extensions, permission, agents }
 })
 
 const text = (value: unknown) => JSON.stringify(value)
@@ -482,6 +561,93 @@ describe("molly_settings with the real plugins", () => {
       )
       expect(text(result)).toContain("Applied")
       expect(readFileSync(path.join(mollyHome, "AGENTS.md"), "utf8")).toBe("Once.\n")
+    }).pipe(Effect.scoped),
+  )
+
+  e2e.live("an edit that names one value keeps the stored token, and only a named delete removes it", () =>
+    Effect.gen(function* () {
+      const t = yield* harness()
+      write(serversFile(), JSON.stringify({ servers: { docs: { type: "local", command: ["npx", "docs-mcp"], environment: { API_TOKEN: SECRET, REGION: "us" } } }, off: [] }))
+      // As if the person had saved it in Settings: an unapproved server is reviewed there first.
+      ExtensionDigest.approve("mcp", "docs", "page")
+      const edited = yield* t.propose({ kind: "mcp_save", name: "docs", server: { type: "stdio", command: "npx", args: ["docs-mcp"], env: { REGION: "eu" } } }, (request, card) =>
+        Effect.gen(function* () {
+          expect(card.server?.kept).toEqual(["API_TOKEN"])
+          expect(card.server?.removed).toBeUndefined()
+          yield* t.apply(card)
+          yield* t.once(request)
+        }),
+      )
+      expect(text(edited.result)).toContain("Applied")
+      expect(readServers().docs.environment).toEqual({ REGION: "eu", API_TOKEN: SECRET })
+
+      const removed = yield* t.propose({ kind: "mcp_save", name: "docs", server: { type: "stdio", command: "npx", args: ["docs-mcp"], remove: ["API_TOKEN"] } }, (request, card) =>
+        Effect.gen(function* () {
+          expect(card.server?.removed).toEqual(["API_TOKEN"])
+          expect(card.server?.kept).toEqual(["REGION"])
+          yield* t.apply(card)
+          yield* t.once(request)
+        }),
+      )
+      expect(text(removed.result)).toContain("Applied")
+      expect(readServers().docs.environment).toEqual({ REGION: "eu" })
+    }).pipe(Effect.scoped),
+  )
+
+  e2e.live("a change Apply wrote is reported as applied even when the card then closes with a rejection", () =>
+    Effect.gen(function* () {
+      const t = yield* harness()
+      const { result } = yield* t.propose({ kind: "instructions_save", content: "Written.\n" }, (request, card) =>
+        Effect.gen(function* () {
+          yield* t.apply(card)
+          yield* t.reject(request)
+        }),
+      )
+      expect(text(result)).toContain("Applied")
+      expect(text(result)).not.toContain("Nothing changed")
+      expect(readFileSync(path.join(mollyHome, "AGENTS.md"), "utf8")).toBe("Written.\n")
+    }).pipe(Effect.scoped),
+  )
+
+  e2e.live("one session cannot hold more than its share of waiting cards; another session still can propose", () =>
+    Effect.gen(function* () {
+      const t = yield* harness()
+      const role = (id: string) => ({ kind: "agent_save", id, content: "---\ndescription: y\n---\nz" })
+      for (let index = 0; index < MollyExtensionsPlugin.MAX_PROPOSALS_PER_SESSION; index++)
+        yield* t.call({ action: "propose", change: role(`helper-${index}`) }).pipe(Effect.forkChild({ startImmediately: true }))
+      const waiting = yield* t.waitCards(MollyExtensionsPlugin.MAX_PROPOSALS_PER_SESSION)
+      const over = yield* t.call({ action: "propose", change: role("one-more") })
+      expect(over.status).toBe("error")
+      expect(text(over)).toContain("already has")
+
+      const other = yield* t.sessions.create({ location: { directory: AbsolutePath.make(t.dir) }, title: "Other" })
+      yield* t.call({ action: "propose", change: role("elsewhere") }, "build", other.id).pipe(Effect.forkChild({ startImmediately: true }))
+      const elsewhere = yield* t.waitCards(1, other.id)
+      // A rejection closes the session's other open requests too, so a later one may already be gone.
+      for (const request of [...waiting, ...elsewhere]) yield* t.reject(request).pipe(Effect.ignore)
+      expect(existsSync(path.join(mollyHome, "agents"))).toBe(false)
+    }).pipe(Effect.scoped),
+  )
+
+  e2e.live("a subagent's proposal is a card for the person; the child session itself has no way to apply it", () =>
+    Effect.gen(function* () {
+      const t = yield* harness()
+      const child = yield* t.sessions.create({ parentID: t.session.id, title: "Subagent" })
+      const change = { kind: "instructions_save", content: "From a subagent.\n" }
+      // The request belongs to the child session, so the window shows it in the parent's conversation (the session tree).
+      // A plain allow, which is all an answer from inside the child could be, writes nothing.
+      const allowed = yield* t.propose(change, (request) => t.once(request), "general", child.id)
+      expect(allowed.request.sessionID).toBe(child.id)
+      expect(text(allowed.result)).toContain("Not applied")
+      expect(existsSync(path.join(mollyHome, "AGENTS.md"))).toBe(false)
+      // The tool has show and propose only; there is no action that applies.
+      const self = yield* t.call({ action: "apply", id: allowed.card.id, hash: allowed.card.hash }, "general", child.id)
+      expect(self.status).toBe("error")
+      expect(existsSync(path.join(mollyHome, "AGENTS.md"))).toBe(false)
+      // Apply in the window, by the person, does write it.
+      const applied = yield* t.propose(change, (request, card) => Effect.andThen(t.apply(card), t.once(request)), "general", child.id)
+      expect(text(applied.result)).toContain("Applied")
+      expect(readFileSync(path.join(mollyHome, "AGENTS.md"), "utf8")).toBe("From a subagent.\n")
     }).pipe(Effect.scoped),
   )
 

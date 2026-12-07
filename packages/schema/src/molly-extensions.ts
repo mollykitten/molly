@@ -254,6 +254,10 @@ export const SettingsServer = Schema.Struct({
   fields: Schema.Array(SettingsField),
   /** For a change of a server that is there: its command or address now, with what looks like a secret hidden. */
   previousTarget: Schema.optionalKey(Schema.String),
+  /** Names of stored values the change does not mention: they stay as they are. Names only, a value is never shown. */
+  kept: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** Names of stored values the change deletes: asked for by name, or not carried to a new command or address. */
+  removed: Schema.optionalKey(Schema.Array(Schema.String)),
 }).annotate({ identifier: "MollyExtensions.SettingsServer" })
 export type SettingsServer = typeof SettingsServer.Type
 

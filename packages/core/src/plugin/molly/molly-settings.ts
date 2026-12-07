@@ -45,8 +45,11 @@ const StdioServer = Schema.Struct({
   env: Schema.optionalKey(
     Schema.Record(Schema.String, Schema.String).annotate({
       description:
-        "Environment variables. Give a value only when it is not a secret. Leave a secret empty: the person types it on the card. A value that looks like a secret is dropped and asked for too.",
+        "Environment variables to set. Give a value only when it is not a secret. Leave a secret empty: the person types it on the card. A value that looks like a secret is dropped and asked for too. On a server that is there, a variable you do not list keeps its value.",
     }),
+  ),
+  remove: Schema.optionalKey(
+    Schema.Array(Schema.String).annotate({ description: "Names of environment variables to delete from a server that is there." }),
   ),
 })
 
@@ -54,8 +57,11 @@ const HttpServer = Schema.Struct({
   type: Schema.Literal("http"),
   url: Schema.String.annotate({ description: "The server's address, without a token in it." }),
   headers: Schema.optionalKey(
-    Schema.Array(Schema.String).annotate({ description: "Header names only. The person types every value on the card." }),
+    Schema.Array(Schema.String).annotate({
+      description: "Header names to set, names only: the person types every value on the card. On a server that is there, a header you do not list keeps its value.",
+    }),
   ),
+  remove: Schema.optionalKey(Schema.Array(Schema.String).annotate({ description: "Names of headers to delete from a server that is there." })),
 })
 
 export const OUT_OF_SCOPE = {
@@ -110,6 +116,7 @@ export const description = [
   "They live in Molly's home folder, not in `.opencode`, and you cannot write them with file or shell tools.",
   "`show` lists them (never a secret value). `propose` puts one change on a card in this window: the person applies or rejects it, and only they can.",
   "Secrets are never yours to supply: leave an MCP environment value empty and list header names only, and the person types the values on the card.",
+  "When you change a server that is there, list only what changes: a value you do not list keeps what it has, and one is deleted only when you name it in `remove`.",
   "Not here (propose kind `other` says where): the permission mode, the sandbox, provider keys, a project's MCP approval, memory, the team's models.",
 ].join("\n")
 
@@ -255,7 +262,14 @@ export type Field = MollyExtensions.SettingsField
 
 /** What applying writes, once the person filled in the card. */
 export type Apply =
-  | { readonly op: "mcp_save"; readonly name: string; readonly server: MollyExtensions.McpInput; readonly fields: readonly Field[] }
+  | {
+      readonly op: "mcp_save"
+      readonly name: string
+      readonly server: MollyExtensions.McpInput
+      readonly fields: readonly Field[]
+      /** Stored values the change does not mention: copied over as they are. */
+      readonly kept: readonly string[]
+    }
   | { readonly op: "mcp_remove"; readonly name: string }
   | { readonly op: "mcp_enable" | "skill_enable" | "plugin_enable"; readonly id: string; readonly enabled: boolean }
   | { readonly op: "skill_save"; readonly id: string; readonly files: readonly ClaudeSources.SkillFile[] }
@@ -353,27 +367,32 @@ function planServer(name: string, server: Extract<Change, { kind: "mcp_save" }>[
     const held = waiting(world, "mcp", name)
     if (held) return refuse(held)
   }
+  const stored = existing ? Object.keys((existing.type === "local" ? existing.environment : existing.headers) ?? {}) : []
+  const remove = [...new Set(server.remove ?? [])]
+  const unknown = remove.find((key) => !stored.includes(key))
+  if (unknown !== undefined)
+    return refuse(existing ? `"${unknown}" is not set on the server ${name}, so there is nothing to delete.` : "A new server has no values to delete.")
 
-  // A stored secret stays only for the same server: the same transport and the same command or address. A token is never
-  // carried to a new host or a new program by an empty field.
-  const previous = (config: ExtensionsStore.McpStore["servers"][string]) =>
-    new Set(
-      existing && existing.type === config.type && ExtensionsStore.approvalTarget(existing) === ExtensionsStore.approvalTarget(config)
-        ? Object.keys((existing.type === "local" ? existing.environment : existing.headers) ?? {})
-        : [],
-    )
-  const card = (config: ExtensionsStore.McpStore["servers"][string], fields: readonly Field[], shown: Readonly<Record<string, string>>) => {
-    const kept = previous(config)
-    const view = serverView(config, fields.map((field) => ({ ...field, keep: kept.has(field.name) })), shown)
-    return {
-      card: {
-        change: "mcp_save" as const,
-        subject: name,
-        creates: !existing,
-        server: existing ? { ...view, previousTarget: safeTarget(existing) } : view,
-      },
-      fields: view.fields,
-    }
+  /**
+   * The card and what applying keeps. A value the change does not mention stays, and one is deleted only by name, so an
+   * edit never drops a token the card did not show. A stored value stays only for the same server, though: the same
+   * transport and the same command or address. Nothing is carried to a new host or a new program, and the card lists
+   * every name that is not.
+   */
+  const finish = (config: ExtensionsStore.McpStore["servers"][string], mentioned: readonly string[], fields: readonly Field[], shown: Readonly<Record<string, string>>) => {
+    const both = remove.find((key) => mentioned.includes(key))
+    if (both !== undefined) return { refused: `"${both}" is both set and deleted. Name it in one place.` }
+    const same = existing !== undefined && existing.type === config.type && ExtensionsStore.approvalTarget(existing) === ExtensionsStore.approvalTarget(config)
+    const carried = new Set(same ? stored : [])
+    const kept = stored.filter((key) => carried.has(key) && !mentioned.includes(key) && !remove.includes(key))
+    const removed = stored.filter((key) => !mentioned.includes(key) && !kept.includes(key))
+    const view = serverView(config, fields.map((field) => ({ ...field, keep: carried.has(field.name) })), shown)
+    let body: MollyExtensions.SettingsServer = view
+    if (existing) body = { ...body, previousTarget: safeTarget(existing) }
+    if (kept.length > 0) body = { ...body, kept }
+    if (removed.length > 0) body = { ...body, removed }
+
+    return { card: { change: "mcp_save" as const, subject: name, creates: !existing, server: body }, fields: view.fields, kept }
   }
 
   if (server.type === "stdio") {
@@ -391,8 +410,9 @@ function planServer(name: string, server: Extract<Change, { kind: "mcp_save" }>[
     // The same check Settings runs; the card's fields are filled with a stand-in so their names are checked too.
     const made = ExtensionsStore.fromInput({ ...input, env: { ...env, ...Object.fromEntries(asked.map((field) => [field.name, "x"])) } })
     if ("problem" in made) return refuse(made.problem)
-    const shown = card(made.config, asked, env)
-    return { card: shown.card, apply: { op: "mcp_save", name, server: input, fields: shown.fields } }
+    const shown = finish(made.config, Object.keys(server.env ?? {}), asked, env)
+    if (shown.refused !== undefined) return refuse(shown.refused)
+    return { card: shown.card, apply: { op: "mcp_save", name, server: input, fields: shown.fields, kept: shown.kept } }
   }
 
   let url: URL
@@ -403,12 +423,14 @@ function planServer(name: string, server: Extract<Change, { kind: "mcp_save" }>[
   }
   if (url.username || url.password || url.search || url.hash || url.pathname.split("/").some((segment) => looksSecret(undefined, segment)))
     return refuse("The address carries what looks like a secret (a password, a query, a key in the path). Put the token in a header: list its name and the person types the value on the card.")
-  const asked: Field[] = (server.headers ?? []).map((header) => ({ name: header, kind: "header", keep: false }))
+  const headers = [...new Set(server.headers ?? [])]
+  const asked: Field[] = headers.map((header) => ({ name: header, kind: "header", keep: false }))
   const input: MollyExtensions.McpInput = { type: "http", url: url.toString(), headers: {} }
   const made = ExtensionsStore.fromInput({ ...input, headers: Object.fromEntries(asked.map((field) => [field.name, "x"])) })
   if ("problem" in made) return refuse(made.problem)
-  const shown = card(made.config, asked, {})
-  return { card: shown.card, apply: { op: "mcp_save", name, server: input, fields: shown.fields } }
+  const shown = finish(made.config, headers, asked, {})
+  if (shown.refused !== undefined) return refuse(shown.refused)
+  return { card: shown.card, apply: { op: "mcp_save", name, server: input, fields: shown.fields, kept: shown.kept } }
 }
 
 /**
@@ -495,17 +517,19 @@ export function hash(card: MollyExtensions.SettingsCardBody, world: World): stri
 
 /**
  * The server to save: what the model proposed, with the values the person typed on the card. A field left empty keeps the
- * value the server had (when it had one); it is never read back to be shown. Values the person did not type are not
- * invented.
+ * value the server had (when it had one); it is never read back to be shown. The stored values the change did not mention
+ * (`kept`, which the card listed by name) are copied over. Values the person did not type are not invented.
  */
 export function withValues(
   server: MollyExtensions.McpInput,
   fields: readonly Field[],
   typed: Readonly<Record<string, string>>,
   previous: ExtensionsStore.McpStore["servers"][string] | undefined,
+  kept: readonly string[] = [],
 ): MollyExtensions.McpInput {
   const old: Record<string, string> = previous ? { ...(previous.type === "local" ? previous.environment : previous.headers) } : {}
   const values: Record<string, string> = {}
+  for (const key of kept) if (Object.hasOwn(old, key)) values[key] = old[key]!
   for (const field of fields) {
     const value = typed[field.name] ?? ""
     if (value !== "") values[field.name] = value
