@@ -65,6 +65,22 @@ const writtenOutsideExtensions = () => (existsSync(mollyHome) ? readdirSync(moll
 const e2e = testEffect(Layer.empty)
 const nodes = LayerNode.group([Database.node, Bus.node, Job.node, Session.node, SessionExecution.node, LocationServiceMap.node, SessionStore.node, KV.node])
 
+/** Set by a test to make the session list fail, as it can while the server is still starting. */
+const listing = { fails: false }
+const failingList = Session.node.replace(
+  Session.node.mapLayer((base) =>
+    Layer.effect(
+      Session.Service,
+      Effect.map(Session.Service, (sessions) =>
+        Session.Service.of({
+          ...sessions,
+          list: (input) => (listing.fails ? Effect.fail(new Session.InvalidListCursorError()) : sessions.list(input)),
+        }),
+      ),
+    ).pipe(Layer.provide(base)),
+  ),
+)
+
 const harness = Effect.fnUntraced(function* (files: Record<string, string> = {}) {
   // Each test starts from an empty molly home and an empty user home.
   rmSync(mollyHome, { recursive: true, force: true })
@@ -87,6 +103,7 @@ const harness = Effect.fnUntraced(function* (files: Record<string, string> = {})
       Database.node.replace(Database.configured({ path: ":memory:" })),
       Global.node.replace(Layer.succeedContext(global)),
       offlineModels,
+      failingList,
       LayerNodePlatform.aiClient.replace(Layer.succeedContext(llmContext as Context.Context<AI.Service>)),
       SessionRunnerModel.node.replace(
         Layer.succeed(
@@ -538,6 +555,21 @@ describe("molly.claude-import over the real plugin host", () => {
       const finished = yield* h.onboarding.finish({})
       expect(yield* h.onboarding.get({})).toEqual(finished)
       expect((yield* h.onboarding.get({})).existing).toBeUndefined()
+    }),
+  )
+
+  e2e.live("a session list that fails answers nothing, so a returning person is not taken for a new one", () =>
+    Effect.gen(function* () {
+      const h = yield* harness()
+      yield* h.session()
+      listing.fails = true
+      const failed = yield* h.onboarding.get({}).pipe(
+        Effect.exit,
+        Effect.ensuring(Effect.sync(() => (listing.fails = false))),
+      )
+      expect(failed._tag).toBe("Failure")
+      // asked again once the list works, the answer is the real one
+      expect(yield* h.onboarding.get({})).toEqual({ done: false, existing: true })
     }),
   )
 })

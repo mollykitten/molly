@@ -165,13 +165,17 @@ export function QuietOnboardingHost() {
   //
   // The look needs the server's answer and nothing else: not the layout, not a timer. On a fresh install the window and the
   // server's background service start together, so the first calls fail in ways that are not "rpc.unavailable" (a refused
-  // connection, a reset, a timeout); `whenAnswered` keeps asking until the server answers (bounded to a minute), and the look
-  // is taken by an answer only. A later change the server announces (`onOnboardingChanged`) asks again from scratch.
+  // connection, a reset, a timeout); `whenAnswered` keeps asking until the server answers (bounded to a minute; after that the
+  // look asks again with a growing pause while the window lives), and the look is taken by an answer only. A later change the server announces (`onOnboardingChanged`) asks again from scratch.
   createFirstLook({
     client,
     ask: (found, signal) => whenAnswered(() => found.onboarding(), { signal }),
     decide: (look, found, answer) => {
       if (look === "card") {
+        // The person opened the setup from About while the answer was on its way: the setup stays, and the server is not
+        // told it is done.
+        if (shown()) return
+
         void found.finishOnboarding().catch(() => undefined)
         setHint(true)
 

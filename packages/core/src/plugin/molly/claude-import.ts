@@ -201,14 +201,16 @@ export const Plugin = define({
     yield* ctx.rpc
       .register(MollyOnboarding.Definition, {
         // Not done, and sessions already exist: this Molly has been used. The window uses that to offer the import in a card
-        // instead of opening the setup under someone who works here already.
+        // instead of opening the setup under someone who works here already. The list has no filter, so it counts every
+        // session (archived, child, any directory). A list that fails answers nothing: "no sessions" would open the setup
+        // under a returning person whose server is still starting, so the call fails and the window asks again.
         get: () =>
           Effect.gen(function* () {
             const state = readOnboarding()
             if (state.done) return state
             const found = yield* sessions.list({ limit: 1 }).pipe(
               Effect.map((page) => page.data.length > 0),
-              Effect.orElseSucceed(() => false),
+              Effect.orDie,
             )
             return found ? { ...state, existing: true } : state
           }),

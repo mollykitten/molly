@@ -20,19 +20,43 @@ export function firstLookOf(answer: OnboardingState): FirstLook {
   return hasBeenUsed({ existing: answer.existing }) ? "card" : "setup"
 }
 
+/** The pause before the next ask after one that ended without an answer: 2 s, then twice as long each time, at most a minute. */
+export const retryDelay = (attempt: number) => Math.min(60_000, 2_000 * 2 ** Math.min(attempt, 5))
+
+/** Waits `ms`, or less when `signal` aborts. */
+const pauseFor = (ms: number, signal: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    if (signal.aborted) return resolve()
+
+    const done = () => {
+      clearTimeout(timer)
+      signal.removeEventListener("abort", done)
+      resolve()
+    }
+
+    const timer = setTimeout(done, ms)
+
+    signal.addEventListener("abort", done, { once: true })
+  })
+
 /**
- * Asks the server once for the first look, as soon as a server context exists, and hands the answer to `decide`. Nothing
- * else is waited for, so the look cannot depend on which of the window's parts is ready first (the settings context, the
+ * Asks the server for the first look, as soon as a server context exists, and hands the answer to `decide`. Nothing else
+ * is waited for, so the look cannot depend on which of the window's parts is ready first (the settings context, the
  * layout): the answer comes from the server alone. A context that is replaced while the ask is under way takes over the
- * look, and the answer of the earlier one is dropped; once an answer decided, a later context asks nothing. The ask
- * stops with the owner.
+ * look, and the answer of the earlier one is dropped; once an answer decided, a later context asks nothing.
+ *
+ * An ask that ends without an answer (the server stayed silent past `ask`'s own limit, or refused) is asked again after
+ * `retryDelay`, for as long as the window lives: a slow machine still gets its look without a restart. The asks stop with
+ * the owner, and an answer that arrives after that decides nothing.
  */
 export function createFirstLook<Client>(input: {
   readonly client: Accessor<Client | undefined>
   /** Asks until the server answers (it may take a while on a first start); rejects when `signal` aborts or the wait ends. */
   readonly ask: (client: Client, signal: AbortSignal) => Promise<OnboardingState>
   readonly decide: (look: FirstLook, client: Client, answer: OnboardingState) => void
+  readonly retryDelay?: (attempt: number) => number
 }) {
+  const delay = input.retryDelay ?? retryDelay
   let decided = false
   let asked: Client | undefined
   let pending: AbortController | undefined
@@ -50,16 +74,28 @@ export function createFirstLook<Client>(input: {
     const controller = new AbortController()
     pending = controller
 
-    void untrack(() => input.ask(found, controller.signal)).then(
-      (answer) => {
-        // Another context took over while this one was asking, or an earlier answer already decided.
-        if (decided || asked !== found) return
+    // Another context took over, the owner went away, or an earlier answer already decided.
+    const stale = () => decided || asked !== found || controller.signal.aborted
 
-        decided = true
-        input.decide(firstLookOf(answer), found, answer)
-      },
-      () => undefined,
-    )
+    const attempt = (count: number): void => {
+      void untrack(() => input.ask(found, controller.signal)).then(
+        (answer) => {
+          if (stale()) return
+
+          decided = true
+          input.decide(firstLookOf(answer), found, answer)
+        },
+        () => {
+          if (stale()) return
+
+          void pauseFor(delay(count), controller.signal).then(() => {
+            if (!stale()) attempt(count + 1)
+          })
+        },
+      )
+    }
+
+    attempt(0)
   })
 
   return { decided: () => decided }
