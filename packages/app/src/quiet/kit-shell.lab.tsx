@@ -505,7 +505,7 @@ function Boards() {
       title={`Task ${n}: wire the new shell`}
       onOpen={() => {}}
       where="molly · wave-two"
-      ask={n === 2 ? "Allow editing packages/app/src/quiet/kit?" : undefined}
+      ask={n === 2 ? "Allow editing packages/quiet-kit/src?" : undefined}
       state={n === 2 ? "Waiting for you" : "Working"}
       stateTone={n === 2 ? "warn" : "busy"}
       meta="12 min · $0.42"

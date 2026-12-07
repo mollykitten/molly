@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { readdirSync } from "node:fs"
 import { join, relative } from "node:path"
 import { scan } from "./guard"
+import { SKIP } from "./scope"
 
 // Quiet screens are built from the kit (`@opencode/quiet-kit`, `packages/quiet-kit/src/index.ts`) and from nothing else: no pixel margin, padding, gap, font size, radius,
 // width or height of their own, no hand-made button, switch or input, no inline `style` with a measure, no `qs-` classes (the
@@ -39,9 +40,6 @@ const OUTSIDE = [
 /** The same, not on the kit yet (repo-relative). */
 const NOT_YET_MIGRATED_OUTSIDE: string[] = []
 
-/** Pure data, state and server code, Lab stories and Lab sample data: no screen, nothing to check. */
-const SKIP = /(\.test\.tsx?|\.lab\.tsx|fixture\.tsx?|\.d\.ts)$/
-
 function files(dir: string, out: string[] = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const path = join(dir, entry.name)
@@ -75,6 +73,14 @@ function targets(): Target[] {
 export function disciplineHits() {
   return scan(targets().filter((target) => target.migrated))
 }
+
+describe("what the guard leaves out", () => {
+  test("tests, Lab stories, fixtures and declarations are not screens; a name that only ends like one is", () => {
+    for (const name of ["a.test.ts", "a.test.tsx", "a.lab.tsx", "changes.fixture.tsx", "a.fixture.ts", "a.d.ts"]) expect(SKIP.test(name)).toBe(true)
+
+    for (const name of ["prefixture.tsx", "view.tsx", "fixture.tsx", "view.css", "contest.tsx", "ab.lab.tsx.bak"]) expect(SKIP.test(name)).toBe(false)
+  })
+})
 
 describe("Quiet screens are built from the kit", () => {
   test("no raw spacing, hand-made controls, inline measures or qs- classes", () => {

@@ -2,9 +2,9 @@ import { Show, splitProps, type JSX } from "solid-js"
 import { Text } from "./layout"
 import "./diff.css"
 
-// The pieces of the Changes tab (what the agent changed, file by file) that no other screen has: the tab's frame with its bar, the
-// list of files beside the stack of file cards, a card whose header sticks while its diff scrolls under it, and the strips that ask
-// before a revert. Buttons, toggles and links in it are the kit's. The diff itself is drawn by a viewer the screen mounts in `ChangeBody`.
+// Pieces for a list of changed files: a frame with a bar, the list of files beside a stack of file cards, a card whose header sticks
+// while its diff scrolls under it, and strips that ask before an undo. Buttons, toggles and links in it are the kit's. The diff
+// itself is drawn by a viewer the screen mounts in `ChangeBody`.
 
 type Quiet = { quiet?: string }
 

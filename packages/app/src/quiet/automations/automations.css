@@ -1,5 +1,5 @@
 /* Screen 14 of the mockups (QuietAutomations.dc.html): only where the blocks sit on the page. Text, status, links, the run
- * columns and cards and the inbox panel are the kit's (`kit/shell.tsx`, `kit/layout.tsx`, `kit/overlay.tsx`). */
+ * columns and cards and the inbox panel are the kit's (`quiet-kit/src/shell.tsx`, `quiet-kit/src/layout.tsx`, `quiet-kit/src/overlay.tsx`). */
 
 .q-root[data-screen="automations"] .q-main {
   flex: 999 1 600px;

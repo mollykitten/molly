@@ -3,7 +3,7 @@ import { CircleCheckIcon, CircleDotIcon, CircleIcon } from "./icons"
 import { Text } from "./layout"
 import "./design.css"
 
-// The Design panel's own pieces: the workbench (a header, a stage and a column of sections) and a comment on the canvas. Its
+// A workbench panel's own pieces: the workbench (a header, a stage and a column of sections) and a comment on the canvas. Its
 // controls are the kit's (`Select`, `Button`, `Slider`, `Swatch`, `Chip`, `Toggle`, `TextField`), its sections the kit's `Section`.
 
 type Quiet = { quiet?: string }

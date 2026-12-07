@@ -1,4 +1,4 @@
-/* The session inspector's own pieces (`inspector.tsx`): the panel at the right of a session, its meter, and a row that is one button.
+/* The side panel's own pieces (`inspector.tsx`): the panel, its meter, and a row that is one button.
  * Tokens and the Quiet colors only. The panel's frame (border, corner, fill) is `.qk-panel` from `overlay.css`. */
 
 /* ---- the panel: a column of sections, the width of a panel, as tall as the column that holds it ---- */

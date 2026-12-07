@@ -3,7 +3,7 @@ import { Panel } from "./overlay"
 import "./record.css"
 
 // Records on a page that is read and edited in place: a row with a name, a line under it, its usage and its actions, and a
-// timeline of events. The Memory screen's skills, facts and history are made of these.
+// timeline of events.
 
 /**
  * A record in a list: the name (with its marks) over a line of text, the usage after it (mono, muted), the actions at the end, and
@@ -80,7 +80,7 @@ export function CardGrid(props: { quiet?: string; children?: JSX.Element }) {
 }
 
 /**
- * The panel at the right of a page, as tall as the page and scrolling inside itself (the Memory history, the Automations inbox):
+ * The panel at the right of a page, as tall as the page and scrolling inside itself:
  * the kit's panel surface in a column that takes about 360px and never more than a line's measure.
  */
 export function AsidePanel(props: { label: string; quiet?: string; children?: JSX.Element }) {

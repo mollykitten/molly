@@ -1,4 +1,4 @@
-/* The Changes tab (`diff.tsx`): its frame, the list of files, the cards of the stack. Tokens and the Quiet colors only; the buttons,
+/* The changed-files pieces (`diff.tsx`): the frame, the list of files, the cards of the stack. Tokens and the Quiet colors only; the buttons,
  * links and segmented controls inside it are the kit's own. */
 
 .q-root .qk-changes {

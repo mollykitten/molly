@@ -2,15 +2,15 @@ import { Show, splitProps, type JSX } from "solid-js"
 import "./overlay.css"
 import "./inspector.css"
 
-// The pieces of the session inspector (the panel at the right of a session) that no other screen has: the panel itself with its
-// width, a meter, and a row that is one button. Its sections are the kit's `Section`, its asks and learned skills are `Card`s.
+// A side panel made of stacked sections: the panel itself with its width, a meter (a labelled bar for a share of something), and a
+// row that is one button. Sections are the kit's `Section`, boxed items are `Card`s.
 
 type Quiet = { quiet?: string }
 
 /**
- * The inspector's aside: the look of a popover panel (`overlay.css`) at the width of a panel (340), as tall as its column, scrolling
- * inside. Its children are sections, one after the other with the space of a block between them. Hosts that put it in a card of
- * their own (the real session's side region) drop the frame with `.qk-inspector` from their stylesheet.
+ * An aside with the look of a popover panel (`overlay.css`) at the width of a panel (340), as tall as its column, scrolling inside.
+ * Its children are sections, one after the other with the space of a block between them. A parent that already draws a frame of
+ * its own can drop this one by overriding `.qk-inspector`.
  */
 export function InspectorPanel(props: Quiet & { label: string; children?: JSX.Element }) {
   return (
