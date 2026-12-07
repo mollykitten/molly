@@ -39,83 +39,83 @@
     "sidebar": {
       "x": 0,
       "y": 48,
-      "w": 237.8125,
+      "w": 240.671875,
       "h": 1032.4375
     },
     "newSession": {
       "x": 14,
       "y": 56,
-      "w": 209.8125,
+      "w": 212.671875,
       "h": 44
     },
     "main": {
-      "x": 237.8125,
+      "x": 240.671875,
       "y": 48,
-      "w": 1202.1875,
+      "w": 1199.328125,
       "h": 1032.4375
     },
     "column": {
-      "x": 478.90625,
+      "x": 480.328125,
       "y": 64,
       "w": 720,
       "h": 849.4375
     },
     "userBubble": {
-      "x": 646.90625,
+      "x": 648.328125,
       "y": 64,
       "w": 552,
       "h": 72
     },
     "assistant": {
-      "x": 478.90625,
+      "x": 480.328125,
       "y": 158,
       "w": 720,
       "h": 755.4375
     },
     "toolGroup": {
-      "x": 478.90625,
+      "x": 480.328125,
       "y": 220,
       "w": 720,
       "h": 139
     },
     "toolSummary": {
-      "x": 478.90625,
+      "x": 480.328125,
       "y": 220,
       "w": 116.171875,
       "h": 32
     },
     "diffCard": {
-      "x": 478.90625,
+      "x": 480.328125,
       "y": 373,
       "w": 720,
       "h": 273.75
     },
     "approval": {
-      "x": 478.90625,
+      "x": 480.328125,
       "y": 722.75,
       "w": 720,
       "h": 190.6875
     },
     "approvalActions": {
-      "x": 494.90625,
+      "x": 496.328125,
       "y": 857.4375,
       "w": 688,
       "h": 40
     },
     "composerWrap": {
-      "x": 478.90625,
+      "x": 480.328125,
       "y": 913.4375,
       "w": 720,
       "h": 143
     },
     "composer": {
-      "x": 478.90625,
+      "x": 480.328125,
       "y": 937.4375,
       "w": 720,
       "h": 119
     },
     "send": {
-      "x": 1145.90625,
+      "x": 1147.328125,
       "y": 1007.4375,
       "w": 38,
       "h": 38
@@ -139,7 +139,7 @@
       "fields": [
         "textbox"
       ],
-      "text": "Android tunnel drops when switching from Wi‑Fi → LTE. Logs are in Lumea ticket #4821, take a look and fix it. I looked at the customer's logs: the crash always happens 200–300 ms after a network change, while the old core hasn't closed yet. 4 actions · 9 s lumea ticket #4821 · 38 log lines read lib/vpn/tunnel_controller.dart find onConnectivityChanged · 3 places edit tunnel_controller.dart +6 −2 lib/vpn/tunnel_controller.dart void _onNetworkChanged(ConnectivityResult r) async { − await _core.stop(); − await _core.start(_config); + _debounce?.cancel(); + _debounce = Timer(400.ms, () async { + await _core.stop(); + await _core.onClosed.first; + await _core.start(_config); + }); } The new core now starts only after the old one's onClosed fires, and rapid switches are merged by a 400 ms debounce. I'd like to run the tests. Run a command build · sandbox on flutter test test/vpn/ Runs in the sandbox. Writes only in this worktree. Allow once Always for flutter test Deny Reply or ask a follow-up… build ▾ opus 5.5 ▾ 64k of 200k · $0.41"
+      "text": "Android tunnel drops when switching from Wi‑Fi → LTE. Logs are in Acme app ticket #4821, take a look and fix it. I looked at the customer's logs: the crash always happens 200–300 ms after a network change, while the old core hasn't closed yet. 4 actions · 9 s acme ticket #4821 · 38 log lines read lib/vpn/tunnel_controller.dart find onConnectivityChanged · 3 places edit tunnel_controller.dart +6 −2 lib/vpn/tunnel_controller.dart void _onNetworkChanged(ConnectivityResult r) async { − await _core.stop(); − await _core.start(_config); + _debounce?.cancel(); + _debounce = Timer(400.ms, () async { + await _core.stop(); + await _core.onClosed.first; + await _core.start(_config); + }); } The new core now starts only after the old one's onClosed fires, and rapid switches are merged by a 400 ms debounce. I'd like to run the tests. Run a command build · sandbox on flutter test test/vpn/ Runs in the sandbox. Writes only in this worktree. Allow once Always for flutter test Deny Reply or ask a follow-up… build ▾ opus 5.5 ▾ 64k of 200k · $0.41"
     }
   }
 }

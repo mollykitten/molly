@@ -159,7 +159,7 @@ function Search() {
                 title="Tunnel on network switch"
                 snippet="Pin the walrus section to the top of the sidebar."
                 snippetRanges={[[8, 14]]}
-                meta="sota-client · Archived"
+                meta="acme-kit · Archived"
                 dim
                 onClick={() => {}}
               />

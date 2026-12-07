@@ -54,8 +54,8 @@ export const screens = {
       statusLine: { y: "calc(artboard + 13px / 2)", w: "calc(artboard-value / 11.5 * var(--qk-text-mono))", reason: "#51: under the Mascot (see mascot); the kit's mono size, --qk-text-mono (the artboard 11.5)" },
     },
     kitText: [
-      { field: "main.actions", mock: ["Attach a file", "sota-client ▾", "build ▾", "opus 5.5 ▾", "Send", "↻ Continue: Android tunnel", "Review MR !212", "Triage Lumea tickets"], app: ["Add images and files", "opencode main ▾", "Build", "DeepSeek V4 Pro", "Send", "↻ Continue: Android tunnel", "Review MR !212", "Triage Lumea tickets"], reason: "#88: one place chip, the project and its worktree (the artboard's project chip); the real composer (#10): its attach button is \"Add images and files\", its agent picker shows the agent's name, the model is the Lab runtime's" },
-      { mock: "sota-client ▾ build ▾ opus 5.5 ▾", app: "opencode main ▾ build DeepSeek V4 Pro", reason: "#88 and #10: the place chip and the real composer (see main.actions)" },
+      { field: "main.actions", mock: ["Attach a file", "acme-kit ▾", "build ▾", "opus 5.5 ▾", "Send", "↻ Continue: Android tunnel", "Review MR !212", "Triage Acme app tickets"], app: ["Add images and files", "opencode main ▾", "Build", "DeepSeek V4 Pro", "Send", "↻ Continue: Android tunnel", "Review MR !212", "Triage Acme app tickets"], reason: "#88: one place chip, the project and its worktree (the artboard's project chip); the real composer (#10): its attach button is \"Add images and files\", its agent picker shows the agent's name, the model is the Lab runtime's" },
+      { mock: "acme-kit ▾ build ▾ opus 5.5 ▾", app: "opencode main ▾ build DeepSeek V4 Pro", reason: "#88 and #10: the place chip and the real composer (see main.actions)" },
     ],
     page: { ...bar, ...centred(["mascot", "heading", "composer", "textarea", "send", "quickActions", "statusLine"]) },
     boxes: {
@@ -84,7 +84,7 @@ export const screens = {
     },
     kitText: [
       { field: "main.actions", mock: ["4 actions · 9 s", "Allow once", "Always for flutter test", "Deny", "build ▾", "opus 5.5 ▾", "Send"], app: ["Copy message", "Done in 9 s · read 1 file · 2 searches · 1 edit", "Allow once", "Always for flutter test", "Deny", "Copy message", "Add images and files", "Build", "DeepSeek V4 Pro", "Send"], reason: "#92: the bubble and the reply each have a Copy message button; #84: the live turn's summary says how long it took and what it did; the real composer (#10): its attach button is \"Add images and files\", its agent picker shows the agent's name, the model is the Lab runtime's" },
-      { mock: "4 actions · 9 s lumea ticket #4821 · 38 log lines read lib/vpn/tunnel_controller.dart find onConnectivityChanged · 3 places edit tunnel_controller.dart +6 −2", app: "Done in 9 s · read 1 file · 2 searches · 1 edit Calling lumea ticket #4821 38 lines Reading lib/vpn/tunnel_controller.dart Searching “onConnectivityChanged” in lib 3 Editing lib/vpn/tunnel_controller.dart +6 −2", reason: "#84: the summary, and each step as a verb and its target (quiet.live.verb.*) with its count" },
+      { mock: "4 actions · 9 s acme ticket #4821 · 38 log lines read lib/vpn/tunnel_controller.dart find onConnectivityChanged · 3 places edit tunnel_controller.dart +6 −2", app: "Done in 9 s · read 1 file · 2 searches · 1 edit Calling acme-app ticket #4821 38 lines Reading lib/vpn/tunnel_controller.dart Searching “onConnectivityChanged” in lib 3 Editing lib/vpn/tunnel_controller.dart +6 −2", reason: "#84: the summary, and each step as a verb and its target (quiet.live.verb.*) with its count. The artboard's first step names its tool \"acme\", the server, not the project acme-app: the artboard gives a tool name a 44 wide column, which \"acme-app\" overflows and breaks at its hyphen" },
       { mock: "build ▾ opus 5.5 ▾", app: "build DeepSeek V4 Pro", reason: "#10: the real composer (see main.actions)" },
     ],
     boxes: {
@@ -255,7 +255,7 @@ export const screens = {
       { mock: "light. Background Cats", app: "light. Background Off Cats", reason: "#1: the live background can be turned off" },
       { mock: "Field brightness 18%", app: "Field brightness 0.11", reason: "#1: field brightness reads as its value" },
       { mock: "Dark theme, cats, mint", app: "Background off, mint accent", reason: "#1: the defaults the reset goes back to" },
-      { mock: "sota-client ▾", app: "project ▾", reason: "#1: the preview's composer shows a placeholder project" },
+      { mock: "acme-kit ▾", app: "project ▾", reason: "#1: the preview's composer shows a placeholder project" },
     ],
     boxes: {
       topbar: ".qt > header",
@@ -324,6 +324,10 @@ export const screens = {
       { mock: { name: "Sandbox mode", options: ["Off", "Ask", "On"] }, app: { name: "Default permission mode", options: ["Manual", "Accept edits", "Plan", "Auto", "Bypass permissions"] }, reason: "#47: five permission modes instead of the sandbox's Off / Ask / On" },
       { mock: "Mode Ask: you can allow one command outside the sandbox. On: anything that would ask is denied, for agents with nobody to answer. Off Ask On", app: "Default mode The permission mode a new session starts in. The sandbox stays on in every mode. Manual Accept edits Plan Auto Bypass permissions", reason: "#47: five permission modes instead of the sandbox's Off / Ask / On" },
       { mock: "The rules below still apply there.", app: "The rules below still apply there. Automatic formatting does not work there: a formatter runs only inside the sandbox.", reason: "#77: the formatter runs under the sandbox" },
+      { mock: "git push --force origin fix/tunnel-netswitch", app: "git push --force origin fix/netswitch", reason: "#107: the fixtures name this branch fix/netswitch everywhere, as the board's waiting card does to keep its branch line on one line (08); the artboard still says fix/tunnel-netswitch (the decisions table's cell)" },
+      { mock: "git push -u origin fix/tunnel-netswitch", app: "git push -u origin fix/netswitch", reason: "#107: the fixtures name this branch fix/netswitch everywhere, as the board's waiting card does to keep its branch line on one line (08); the artboard still says fix/tunnel-netswitch (the decisions table's cell)" },
+      { mock: "git-force-push git push --force origin fix/tunnel-netswitch", app: "git-force-push git push --force origin fix/netswitch", reason: "#107: the fixtures name this branch fix/netswitch everywhere, as the board's waiting card does to keep its branch line on one line (08); the artboard still says fix/tunnel-netswitch (the page's text)" },
+      { mock: "sandbox-escape git push -u origin fix/tunnel-netswitch", app: "sandbox-escape git push -u origin fix/netswitch", reason: "#107: the fixtures name this branch fix/netswitch everywhere, as the board's waiting card does to keep its branch line on one line (08); the artboard still says fix/tunnel-netswitch (the page's text)" },
     ],
     boxes: {
       topbar: ".qt > header",

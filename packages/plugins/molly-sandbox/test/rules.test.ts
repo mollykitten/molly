@@ -410,20 +410,20 @@ describe("MOLLY_HOME", () => {
 })
 
 describe("an environment's extra folders are worktrees too", () => {
-  const withExtra: RuleEnv = { ...env, extraRoots: ["/work/kittencore"] }
+  const withExtra: RuleEnv = { ...env, extraRoots: ["/work/acme-core"] }
   const verdict = (command: string, rule: RuleEnv) => classifyShell(command, rule)?.rule
 
   test("a recursive delete inside an extra folder is as fine as inside the worktree", () => {
-    expect(verdict("rm -rf /work/kittencore/build", env)).toBe("rm-outside-worktree")
-    expect(verdict("rm -rf /work/kittencore/build", withExtra)).toBeUndefined()
+    expect(verdict("rm -rf /work/acme-core/build", env)).toBe("rm-outside-worktree")
+    expect(verdict("rm -rf /work/acme-core/build", withExtra)).toBeUndefined()
   })
 
   test("the extra folder itself, like the worktree itself, may not be removed", () => {
-    expect(verdict("rm -rf /work/kittencore", withExtra)).toBe("rm-worktree-root")
+    expect(verdict("rm -rf /work/acme-core", withExtra)).toBe("rm-worktree-root")
   })
 
   test("a folder beside it is still outside", () => {
-    expect(verdict("rm -rf /work/kittencore-old", withExtra)).toBe("rm-outside-worktree")
+    expect(verdict("rm -rf /work/acme-core-old", withExtra)).toBe("rm-outside-worktree")
     expect(verdict("rm -rf /work", withExtra)).toBeDefined()
   })
 })

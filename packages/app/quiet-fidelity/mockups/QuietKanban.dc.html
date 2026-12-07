@@ -47,9 +47,9 @@ input::placeholder{color:var(--ph)}
 <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px">
 <nav aria-label="Projects" style="display: flex; flex-wrap: wrap; gap: 4px 16px">
 <a href="#" aria-current="page" style="padding: 8px 0; border-bottom: 1px solid var(--text); color: var(--text); text-decoration: none; font-size: 13.5px">All</a>
-<a href="#" style="padding: 8px 0; border-bottom: 1px solid transparent; color: var(--muted); text-decoration: none; font-size: 13.5px">sota-client</a>
-<a href="#" style="padding: 8px 0; border-bottom: 1px solid transparent; color: var(--muted); text-decoration: none; font-size: 13.5px">kittencore</a>
-<a href="#" style="padding: 8px 0; border-bottom: 1px solid transparent; color: var(--muted); text-decoration: none; font-size: 13.5px">lumea-app</a>
+<a href="#" style="padding: 8px 0; border-bottom: 1px solid transparent; color: var(--muted); text-decoration: none; font-size: 13.5px">acme-kit</a>
+<a href="#" style="padding: 8px 0; border-bottom: 1px solid transparent; color: var(--muted); text-decoration: none; font-size: 13.5px">acme-core</a>
+<a href="#" style="padding: 8px 0; border-bottom: 1px solid transparent; color: var(--muted); text-decoration: none; font-size: 13.5px">acme-app</a>
 </nav>
 <button type="button" style="min-height: 38px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--inv); color: var(--inv-t); font-family: inherit; font-size: 13.5px; font-weight: 500; cursor: pointer">New task</button>
 </div>
@@ -165,24 +165,24 @@ class Component extends DCLogic {
       columns: [
         { name: 'Ideas', count: '3', color: 'var(--text-2)', quickAdd: true, cards: [
           { ...base, title: 'A Quiet-style theme for the fork', where: 'harness', state: 'not started', meta: '' },
-          { ...base, title: 'Windows tray icons', where: 'sota-client', state: 'not started', meta: '' },
-          { ...base, title: 'Weekly ticket summary', where: 'lumea-app', state: 'scheduled, Fri', meta: '' }
+          { ...base, title: 'Windows tray icons', where: 'acme-kit', state: 'not started', meta: '' },
+          { ...base, title: 'Weekly ticket summary', where: 'acme-app', state: 'scheduled, Fri', meta: '' }
         ] },
         { name: 'In progress', count: '3', color: 'var(--text-2)', cards: [
-          { ...base, title: 'sing-box 1.13 migration', where: 'kittencore · migrate/sing-box', state: 'opus + 2 sonnet · step 3 of 5', meta: '18 min', stateColor: busy },
-          { ...base, title: 'Split tunneling for iOS', where: 'sota-client · worktree/ios', state: 'sonnet editing', meta: '9 min', stateColor: busy },
+          { ...base, title: 'acme-proxy 1.13 migration', where: 'acme-core · migrate/proxy', state: 'opus + 2 sonnet · step 3 of 5', meta: '18 min', stateColor: busy },
+          { ...base, title: 'Split tunneling for iOS', where: 'acme-kit · worktree/ios', state: 'sonnet editing', meta: '9 min', stateColor: busy },
           { ...base, title: 'New ASNs in the atlas', where: 'rkn-atlas', state: 'haiku searching', meta: '2 min', stateColor: busy }
         ] },
         { name: 'Waiting for you', count: '2', color: 'var(--text)', cards: [
-          { ...wait, title: 'Tunnel drops on network switch', where: 'sota-client · fix/tunnel-netswitch', ask: 'Tests are green. Build for arm64 and check on the emulator?', state: 'question', meta: '$0.47', primary: 'Build' },
+          { ...wait, title: 'Tunnel drops on network switch', where: 'acme-kit · fix/netswitch', ask: 'Tests are green. Build for arm64 and check on the emulator?', state: 'question', meta: '$0.47', primary: 'Build' },
           { ...wait, title: 'System prompt edit v15', where: 'Molly\'s memory', ask: 'Read the tests before editing, reply shorter.', state: 'needs approval', meta: '6 of 9 sessions', primary: 'Accept' }
         ] },
         { name: 'In review', count: '1', color: 'var(--text-2)', cards: [
-          { ...base, title: 'Split tunneling: shared rule format', where: 'sota-client · MR !212', state: '2 reviewer comments', meta: '+340 −88' }
+          { ...base, title: 'Split tunneling: shared rule format', where: 'acme-kit · MR !212', state: '2 reviewer comments', meta: '+340 −88' }
         ] },
         { name: 'Done', count: '4', color: 'var(--muted)', cards: [
-          { ...done, title: 'Shift ticket triage', where: 'lumea-app', state: 'haiku', meta: 'yesterday' },
-          { ...done, title: 'Update Flutter to 3.41', where: 'sota-client · MR !209', state: 'merged', meta: 'yesterday' }
+          { ...done, title: 'Shift ticket triage', where: 'acme-app', state: 'haiku', meta: 'yesterday' },
+          { ...done, title: 'Update Flutter to 3.41', where: 'acme-kit · MR !209', state: 'merged', meta: 'yesterday' }
         ] }
       ]
     };

@@ -26,8 +26,8 @@ export default {
 const topbar = { type: "title", text: "Settings", suffix: "Models" } as const
 
 const projects = [
-  { key: "/Users/me/dev/sota-client", name: "sota-client" },
-  { key: "/Users/me/dev/kittencore", name: "kittencore" },
+  { key: "/Users/me/dev/acme-kit", name: "acme-kit" },
+  { key: "/Users/me/dev/acme-core", name: "acme-core" },
 ]
 
 function Page(props: {

@@ -70,7 +70,7 @@ export const mcpRows: readonly MollyExtensions.McpRow[] = [
     state: "failed",
     error: "spawn linear-mcp ENOENT",
     transport: "stdio",
-    target: "linear-mcp --workspace sota",
+    target: "linear-mcp --workspace acme-kit",
     headerNames: [],
     envNames: ["LINEAR_API_KEY"],
     scope: "global",
@@ -102,7 +102,7 @@ export const mcpRows: readonly MollyExtensions.McpRow[] = [
     headerNames: [],
     envNames: ["DATABASE_URL"],
     scope: "project",
-    source: "~/dev/sota-client/opencode.json",
+    source: "~/dev/acme-kit/opencode.json",
     tools: [],
     toolTotal: 0,
     switchedOff: false,
@@ -113,7 +113,7 @@ export const mcpRows: readonly MollyExtensions.McpRow[] = [
 export const approvalWaiting: MollyExtensions.Approval = {
   state: "unapproved",
   hash: "9f2a41c07d3e8b65a1f0c44d2e7b9a3865c1d0f4e2a7b8c93d61f5a0e4b7c2d1",
-  files: ["~/dev/sota-client/opencode.json"],
+  files: ["~/dev/acme-kit/opencode.json"],
   servers: [
     {
       name: "repo-db",
@@ -121,7 +121,7 @@ export const approvalWaiting: MollyExtensions.Approval = {
       target: "./scripts/db-mcp.sh",
       headerNames: [],
       envNames: ["DATABASE_URL"],
-      file: "~/dev/sota-client/opencode.json",
+      file: "~/dev/acme-kit/opencode.json",
     },
     {
       name: "filesystem",
@@ -129,7 +129,7 @@ export const approvalWaiting: MollyExtensions.Approval = {
       target: "npx -y @modelcontextprotocol/server-filesystem /",
       headerNames: [],
       envNames: [],
-      file: "~/dev/sota-client/opencode.json",
+      file: "~/dev/acme-kit/opencode.json",
       replaces: "~/.molly/mcp/servers.json",
     },
   ],
@@ -152,8 +152,8 @@ export const skills: readonly MollyExtensions.SkillRow[] = [
     name: "deploy",
     description: "Ship the current branch to staging and wait for the smoke checks.",
     scope: "project",
-    path: "~/dev/sota-client/.claude/skills/deploy/SKILL.md",
-    file: "/Users/me/dev/sota-client/.claude/skills/deploy/SKILL.md",
+    path: "~/dev/acme-kit/.claude/skills/deploy/SKILL.md",
+    file: "/Users/me/dev/acme-kit/.claude/skills/deploy/SKILL.md",
     enabled: true,
     wins: true,
   },
@@ -166,7 +166,7 @@ export const skills: readonly MollyExtensions.SkillRow[] = [
     file: "/Users/me/.claude/skills/deploy/SKILL.md",
     enabled: true,
     wins: false,
-    shadowedBy: "~/dev/sota-client/.claude/skills/deploy/SKILL.md",
+    shadowedBy: "~/dev/acme-kit/.claude/skills/deploy/SKILL.md",
   },
   {
     id: "release-notes",
@@ -277,12 +277,12 @@ export const noActions: ExtensionsActions = {
 }
 
 export const extensionsProps = (fields: Partial<ExtensionsProps> = {}): ExtensionsProps => ({
-  directory: "/Users/me/dev/sota-client",
+  directory: "/Users/me/dev/acme-kit",
   projects: [
-    { key: "/Users/me/dev/sota-client", name: "sota-client" },
-    { key: "/Users/me/dev/kittencore", name: "kittencore" },
+    { key: "/Users/me/dev/acme-kit", name: "acme-kit" },
+    { key: "/Users/me/dev/acme-core", name: "acme-core" },
   ],
-  project: "/Users/me/dev/sota-client",
+  project: "/Users/me/dev/acme-kit",
   mcp: mcpLines(mcpRows),
   approval: approvalWaiting,
   problems: [],

@@ -25,7 +25,7 @@ function Everything() {
             </>
           }
           description="Run the failing test before the fix, then the whole file."
-          meta="sota-client · used 14 times"
+          meta="acme-kit · used 14 times"
           actions={
             <>
               <LinkButton>Edit</LinkButton>
@@ -47,14 +47,14 @@ function Everything() {
         <RecordRow
           title={
             <Text mono tone="strong">
-              sing-box-migration
+              acme-proxy-migration
             </Text>
           }
           description="An editor opens under the row, across its full width."
           actions={<LinkButton>Close</LinkButton>}
         >
           <Stack gap={2}>
-            <TextArea mono label="Text of the skill" rows={4} value={"---\nname: sing-box-migration\n---\nMove the config in two steps."} onInput={() => {}} />
+            <TextArea mono label="Text of the skill" rows={4} value={"---\nname: acme-proxy-migration\n---\nMove the config in two steps."} onInput={() => {}} />
             <Inline gap={2}>
               <Button variant="primary">Save</Button>
               <Button>Cancel</Button>
@@ -64,8 +64,8 @@ function Everything() {
       </Section>
 
       <Section title="Rows with their own padding" description="Section gap 1: a list of records sits 4 apart, each row carrying its own 12 above and below." gap={1}>
-        <RecordRow title={<Text mono tone="strong">read-tests-before-edit</Text>} description="Read the tests of a file before editing it." meta="sota-client · used 6 times" />
-        <RecordRow title={<Text mono tone="strong">dart-format-on-save</Text>} description="Format only the files the change touches." meta="sota-client · used 2 times" />
+        <RecordRow title={<Text mono tone="strong">read-tests-before-edit</Text>} description="Read the tests of a file before editing it." meta="acme-kit · used 6 times" />
+        <RecordRow title={<Text mono tone="strong">dart-format-on-save</Text>} description="Format only the files the change touches." meta="acme-kit · used 2 times" />
       </Section>
 
       <Section title="Foot line" description="The quiet line that closes a block: a summary and its link, a little apart from what it closes.">
@@ -84,7 +84,7 @@ function Everything() {
         <Stack gap={3}>
           <TimelineRow time="12:04">Remembered the skill flutter-test-first</TimelineRow>
           <TimelineRow time="11:58" action={<LinkButton>Undo</LinkButton>}>
-            Added a fact to the store sota-client
+            Added a fact to the store acme-kit
           </TimelineRow>
           <TimelineRow time="Tue" dim>
             Rolled back android-netswitch-race

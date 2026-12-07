@@ -20,7 +20,7 @@ const model = { id: "quiet-model", name: "Quiet Model" }
 
 const ROOT = `C:/OpenCode/${NAME}`
 
-const PROJECTS = ["molly", "sota-client", "kittencore", "lumea-app"]
+const PROJECTS = ["molly", "acme-kit", "acme-core", "acme-app"]
 
 const id = (index: number) => `ses_sb_${String(index).padStart(3, "0")}`
 

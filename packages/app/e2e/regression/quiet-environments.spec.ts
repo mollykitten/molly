@@ -17,7 +17,7 @@ const core = "C:/OpenCode/Core"
 
 const environment = {
   id: "env-1",
-  name: "sota connect",
+  name: "acme-kit connect",
   createdAt: 1,
   lastUsedAt: 2,
   target: {
@@ -47,12 +47,14 @@ function environments(overrides: { folders?: string[] } = {}) {
     if (method === "bind") {
       calls.bind.push(input)
 
+      // SAFETY: the app calls bind with `{ environmentID, folders }`, folders a list of paths (BindInput of molly.environments).
       return { folders: (input as { folders: string[] }).folders }
     }
 
     if (method === "save") {
       calls.save.push(input)
 
+      // SAFETY: the app calls save with `{ environment }`, the environment as an object without its id and times (SaveInput).
       return { ...(input as { environment: object }).environment, id: "env-2", createdAt: 3, lastUsedAt: 3 }
     }
 
@@ -72,11 +74,12 @@ function environments(overrides: { folders?: string[] } = {}) {
 
 const submit = (page: Page) => page.locator('[data-action="composer-submit"]')
 
-// Two repositories, two worktrees: the base the request starts from tells them apart.
-const answer = (input: unknown) => {
-  const body = input as { branch?: string }
+// The worktree request the app posts: the base branch, the new branch and the worktree's name.
+type WorktreeRequest = { branch?: string; newBranch?: string; name?: string }
 
-  return { status: 200, body: { directory: body.branch === "dev" ? "C:/wt/sota" : "C:/wt/core" } }
+// Two repositories, two worktrees: the base the request starts from tells them apart.
+const answer = (body: WorktreeRequest) => {
+  return { status: 200, body: { directory: body.branch === "dev" ? "C:/wt/acme-kit" : "C:/wt/core" } }
 }
 
 test("the picker lists the saved environments with their repository, and the chip names the one chosen", async ({ page }) => {
@@ -88,26 +91,26 @@ test("the picker lists the saved environments with their repository, and the chi
 
   const rows = newSessionPlace(page).locator('[data-quiet="env-row"]')
   await expect(rows).toHaveCount(1)
-  await expect(rows.nth(0)).toContainText("sota connect")
+  await expect(rows.nth(0)).toContainText("acme-kit connect")
   await expect(rows.nth(0)).toContainText("Envs · Worktree · +1 folder")
   await expect(rows.nth(0)).toHaveAttribute("aria-checked", "false")
 
   await rows.nth(0).click()
   await expect(newSessionPlace(page)).toHaveCount(0)
-  await expect(newSessionWorktree(page)).toContainText("sota connect")
+  await expect(newSessionWorktree(page)).toContainText("acme-kit connect")
 
   // Choosing a folder again leaves the environment and brings back the worktree choices.
   await newSessionWorktree(page).click()
   await expect(newSessionPlace(page).getByRole("radio", { name: "New worktree" })).toHaveCount(0)
   await newSessionPlace(page).locator('[data-quiet="place-recent"]').first().click()
-  await expect(newSessionWorktree(page)).not.toContainText("sota connect")
+  await expect(newSessionWorktree(page)).not.toContainText("acme-kit connect")
   await newSessionWorktree(page).click()
   await expect(newSessionPlace(page).getByRole("radio", { name: "New worktree" })).toBeVisible()
 })
 
 test("starting in an environment makes a worktree in each folder that asks for one, with one branch, and binds the extra folder", async ({ page }) => {
   const fake = environments()
-  const worktrees: { branch?: string; newBranch?: string; name?: string }[] = []
+  const worktrees: WorktreeRequest[] = []
   const creates: { location?: { directory?: string } }[] = []
 
   const draft = await openDraft(page, {
@@ -116,10 +119,13 @@ test("starting in an environment makes a worktree in each folder that asks for o
     rpc: fake.rpc,
     branches: () => [],
     onWorktreeCreate: (input) => {
-      worktrees.push(input as (typeof worktrees)[number])
+      // SAFETY: the app posts the worktree request as a JSON object whose branch, newBranch and name are strings when present.
+      const body = input as WorktreeRequest
+      worktrees.push(body)
 
-      return answer(input)
+      return answer(body)
     },
+    // SAFETY: the session create body carries its location as an object with the directory string.
     onSessionCreate: (body) => void creates.push(body as (typeof creates)[number]),
   })
 
@@ -137,7 +143,7 @@ test("starting in an environment makes a worktree in each folder that asks for o
   expect(fake.calls.bind[0]).toMatchObject({ environmentID: "env-1", folders: ["C:/wt/core"] })
 
   await expect.poll(() => creates.length).toBe(1)
-  expect(creates[0]).toMatchObject({ location: { directory: "C:/wt/sota" } })
+  expect(creates[0]).toMatchObject({ location: { directory: "C:/wt/acme-kit" } })
   await expect.poll(() => fake.calls.touch.length).toBe(1)
 })
 
@@ -154,8 +160,10 @@ test("the chosen environment shows one line for its worktree, and skipping it st
     onWorktreeCreate: (input) => {
       worktrees.push(input)
 
-      return answer(input)
+      // SAFETY: the app posts the worktree request as a JSON object whose branch, newBranch and name are strings when present.
+      return answer(input as WorktreeRequest)
     },
+    // SAFETY: the session create body carries its location as an object with the directory string.
     onSessionCreate: (body) => void creates.push(body as (typeof creates)[number]),
   })
 
@@ -185,7 +193,7 @@ test("the chosen environment shows one line for its worktree, and skipping it st
 
 test("a typed branch name is used for every worktree of the environment", async ({ page }) => {
   const fake = environments()
-  const worktrees: { newBranch?: string }[] = []
+  const worktrees: WorktreeRequest[] = []
 
   const draft = await openDraft(page, {
     name: "Envs",
@@ -193,9 +201,11 @@ test("a typed branch name is used for every worktree of the environment", async 
     rpc: fake.rpc,
     branches: () => [],
     onWorktreeCreate: (input) => {
-      worktrees.push(input as (typeof worktrees)[number])
+      // SAFETY: the app posts the worktree request as a JSON object whose branch, newBranch and name are strings when present.
+      const body = input as WorktreeRequest
+      worktrees.push(body)
 
-      return answer(input)
+      return answer(body)
     },
   })
 
@@ -249,16 +259,16 @@ test("archiving offers every worktree the start recorded, not just the first", a
     directory: root,
     rpc: (call: { rpcID: string; method: string; input: unknown }) =>
       call.rpcID === "molly.worktrees" ? clean : fake.rpc(call),
-    project: { sandboxes: ["C:/wt/sota", "C:/wt/core"] },
-    worktrees: [{ directory: root }, { directory: "C:/wt/sota", strategy: "git" }, { directory: "C:/wt/core", strategy: "git" }],
+    project: { sandboxes: ["C:/wt/acme-kit", "C:/wt/core"] },
+    worktrees: [{ directory: root }, { directory: "C:/wt/acme-kit", strategy: "git" }, { directory: "C:/wt/core", strategy: "git" }],
     sessions: [
       {
         id: "ses_trees",
         title: "In two worktrees",
-        directory: "C:/wt/sota",
+        directory: "C:/wt/acme-kit",
         metadata: {
           "molly.worktrees": [
-            { directory: "C:/wt/sota", branch: "molly/fix" },
+            { directory: "C:/wt/acme-kit", branch: "molly/fix" },
             { directory: "C:/wt/core", branch: "molly/fix" },
           ],
         },
@@ -273,10 +283,10 @@ test("archiving offers every worktree the start recorded, not just the first", a
   await page.keyboard.press("ControlOrMeta+Shift+s")
 
   await expect(page.getByText("Remove this session's worktrees?")).toBeVisible()
-  await expect(page.getByText(/sota, core/)).toBeVisible()
+  await expect(page.getByText(/acme-kit, core/)).toBeVisible()
   await page.locator('[data-quiet="worktree-remove"]').click()
 
   await expect.poll(() => removed.length).toBe(2)
-  expect(removed.map((item) => item.directory).toSorted()).toEqual(["C:/wt/core", "C:/wt/sota"])
+  expect(removed.map((item) => item.directory).toSorted()).toEqual(["C:/wt/acme-kit", "C:/wt/core"])
   expect(removed.every((item) => item.force === false)).toBe(true)
 })

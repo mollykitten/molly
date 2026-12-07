@@ -93,7 +93,7 @@ test("a row reads as its title line, and a section count says what it counts", a
   const waiting = page.locator('[data-quiet="inboxWaiting"]')
   const first = waiting.locator(rows).first()
   await expect(first).toHaveAccessibleName(/Move the billing worker to the new queue.*Needs approval/)
-  await expect(first).toHaveAccessibleDescription(/lumea/)
+  await expect(first).toHaveAccessibleDescription(/acme-app/)
   const count = waiting.locator(".qi-count")
   await expect(count).toHaveText("22 sessions")
   await expect(count.getByText("2 sessions")).toHaveClass(/qk-visually-hidden/)

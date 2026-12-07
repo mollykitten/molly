@@ -1,0 +1,19 @@
+{
+  "id": "acme-core-q-local-defaults",
+  "title": "Default local options and tun address of the Go core",
+  "category": "question",
+  "lang": "go",
+  "repo": "~/dev/acme-core",
+  "base": "a411c7f9a62089703fca93b1878e5e6c1fd0550c",
+  "check": {
+    "type": "answer",
+    "all": [
+      "mixed",
+      "\\b1500\\b",
+      "1\\.1\\.1\\.1",
+      "prefer_ipv4",
+      "172\\.19\\.0\\.1/30",
+      "172\\.19\\.0\\.2"
+    ]
+  }
+}

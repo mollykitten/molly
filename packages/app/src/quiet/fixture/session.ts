@@ -3,11 +3,11 @@ import type { QuietInspectorModel } from "@opencode/gui-plugins/inspector/quiet"
 import type { QuietBlock, QuietStep, QuietTurn, QuietTurnStatus } from "../session/model"
 
 const prompt =
-  "Android tunnel drops when switching from Wi‑Fi → LTE. Logs are in Lumea ticket #4821, take a look and fix it."
+  "Android tunnel drops when switching from Wi‑Fi → LTE. Logs are in Acme app ticket #4821, take a look and fix it."
 
 export const sessionTitle = "Tunnel drops on network switch"
 
-export const sessionProject = "sota-client"
+export const sessionProject = "acme-kit"
 
 export const workingTurns: readonly QuietTurn[] = [
   { type: "user", id: "u1", text: prompt },
@@ -27,7 +27,7 @@ export const workingTurns: readonly QuietTurn[] = [
         summary: "Done in 9 s · read 1 file · 2 searches · 1 edit",
         open: true,
         steps: [
-          { id: "s1", kind: "tool", verb: "Calling", target: "lumea ticket #4821", status: "done", note: { text: "38 lines" } },
+          { id: "s1", kind: "tool", verb: "Calling", target: "acme-app ticket #4821", status: "done", note: { text: "38 lines" } },
           { id: "s2", kind: "read", verb: "Reading", target: "lib/vpn/tunnel_controller.dart", status: "done" },
           { id: "s3", kind: "find", verb: "Searching", target: "“onConnectivityChanged” in lib", status: "done", note: { text: "3" } },
           { id: "s4", kind: "edit", verb: "Editing", target: "lib/vpn/tunnel_controller.dart", status: "done", note: { text: "+6 −2" } },

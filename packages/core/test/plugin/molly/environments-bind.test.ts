@@ -28,7 +28,7 @@ const repo = (name: string) => {
 }
 
 const environment = () => ({
-  name: "sota",
+  name: "acme-kit",
   target: { kind: "local" as const, cwd: main, additionalFolders: [extra], folderSettings: {} },
 })
 

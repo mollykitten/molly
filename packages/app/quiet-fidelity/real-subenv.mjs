@@ -63,7 +63,7 @@ const main = repo("sub-main")
 const core = repo("sub-core")
 const box = folder("sub-box")
 const tag = Date.now().toString(36).slice(-4)
-const NAME = `sota ${tag}`
+const NAME = `acme-kit ${tag}`
 
 // 2. The scripted model: the first turn of "Start a worker" calls session_start, with a worktree of its own.
 const mock = spawn("node", [join(here, "../../../script/molly-mock-model.mjs"), process.env.MOCK_PORT ?? "4011"], {

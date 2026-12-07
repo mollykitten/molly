@@ -1,0 +1,30 @@
+{
+  "id": "acme-kit-edge-swipe-back",
+  "title": "Swipe from the screen edge to go back",
+  "category": "feature",
+  "lang": "dart",
+  "repo": "~/dev/acme-app",
+  "base": "f9070b231c25195dabdcfb412e8a178577c841fe",
+  "fix": "578ace0f56e8e4faf5c127f0ecc150f7753faabe",
+  "submodules": {
+    "acme-core": {
+      "repo": "~/dev/acme-core"
+    },
+    "acme-kit": {
+      "repo": "~/dev/acme-kit"
+    }
+  },
+  "setup": [
+    "flutter pub get --offline"
+  ],
+  "check": {
+    "type": "command",
+    "run": "flutter test test/core/widgets/edge_swipe_back_test.dart",
+    "overlay": [
+      {
+        "path": "test/core/widgets/edge_swipe_back_test.dart",
+        "sha256": "8adb38119c1d7b805ef4968e1867fbbcb0b338a66f97ffcf86e8ebcb469f783c"
+      }
+    ]
+  }
+}

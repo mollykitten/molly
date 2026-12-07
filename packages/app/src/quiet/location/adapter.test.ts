@@ -12,7 +12,7 @@ const molly: PromptProject = {
   worktrees: [{ directory: "/dev/molly-wt" }],
 }
 
-const sota: PromptProject = { id: "p-sota", worktree: "/dev/sota-client", vcs: "git", worktrees: [{ directory: "/dev/sota-fix" }] }
+const acmeKit: PromptProject = { id: "p-acme-kit", worktree: "/dev/acme-kit", vcs: "git", worktrees: [{ directory: "/dev/acme-kit-fix" }] }
 
 const environment = (id: string, cwd: string, extra: string[] = []): MollyEnvironments.Environment => ({
   id,
@@ -42,7 +42,7 @@ function setup(input: { directory?: string; selection?: string; environments?: M
 
     const place = quietPlaceModel({
       project: molly,
-      projects: () => [molly, sota],
+      projects: () => [molly, acmeKit],
       directory: () => input.directory ?? "/dev/molly",
       workspace,
       newBranch: () => "",
@@ -80,20 +80,20 @@ describe("the place chip", () => {
 
   test("a folder in another project moves the draft there, on its own checkout", () => {
     const { place, moves, dispose } = setup({ selection: "create" })
-    const row = place.recent.find((item) => item.name === "sota-client")!
+    const row = place.recent.find((item) => item.name === "acme-kit")!
 
     place.onRecent(row.id)
-    expect(moves).toEqual([["/dev/sota-client", undefined, "main"]])
+    expect(moves).toEqual([["/dev/acme-kit", undefined, "main"]])
     dispose()
   })
 
   test("a worktree of another project moves the draft to that project, running in the worktree", () => {
     const { place, moves, dispose } = setup()
-    const row = place.recent.find((item) => item.name === "sota-fix")!
+    const row = place.recent.find((item) => item.name === "acme-kit-fix")!
 
-    expect(row.hint).toBe("quiet.place.worktreeOf(sota-client)")
+    expect(row.hint).toBe("quiet.place.worktreeOf(acme-kit)")
     place.onRecent(row.id)
-    expect(moves).toEqual([["/dev/sota-client", undefined, "/dev/sota-fix"]])
+    expect(moves).toEqual([["/dev/acme-kit", undefined, "/dev/acme-kit-fix"]])
     dispose()
   })
 
@@ -128,10 +128,10 @@ describe("the place chip", () => {
   })
 
   test("choosing a folder leaves a chosen environment", () => {
-    const { place, env, setEnv, dispose } = setup({ environments: [environment("work", "/dev/sota-client")] })
+    const { place, env, setEnv, dispose } = setup({ environments: [environment("work", "/dev/acme-kit")] })
 
     setEnv("work")
-    expect([place.mode, place.label, place.tail]).toEqual(["environment", "work", "sota-client"])
+    expect([place.mode, place.label, place.tail]).toEqual(["environment", "work", "acme-kit"])
     expect(place.recent.some((row) => row.selected)).toBe(false)
     place.onRecent(place.recent[0]!.id)
     expect(env()).toBe("local")
@@ -139,11 +139,11 @@ describe("the place chip", () => {
   })
 
   test("an environment names the repository of its main folder, and of extra folders in other ones", () => {
-    const { place, setEnv, dispose } = setup({ environments: [environment("vpn", "/dev/sota-client", ["/dev/molly/docs", "/opt/sing-box"])] })
+    const { place, setEnv, dispose } = setup({ environments: [environment("vpn", "/dev/acme-kit", ["/dev/molly/docs", "/opt/acme-proxy"])] })
 
-    expect(place.environments?.rows.map((row) => row.hint)).toEqual(["sota-client · quiet.env.hint.local · quiet.env.folders.many(2)"])
+    expect(place.environments?.rows.map((row) => row.hint)).toEqual(["acme-kit · quiet.env.hint.local · quiet.env.folders.many(2)"])
     setEnv("vpn")
-    expect(place.environments?.summary).toBe("sota-client, docs (molly), sing-box")
+    expect(place.environments?.summary).toBe("acme-kit, docs (molly), acme-proxy")
     dispose()
   })
 

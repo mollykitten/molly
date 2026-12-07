@@ -6,7 +6,7 @@ import type { QuietTurn } from "../session/model"
 
 export const designTitle = "Landing hero"
 
-export const designProject = "lumea-app"
+export const designProject = "acme-app"
 
 export const designTurns: readonly QuietTurn[] = [
   { type: "user", id: "u1", text: "Calm the hero down. One accent, a softer second button, and the headline smaller on phones." },

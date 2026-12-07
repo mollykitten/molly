@@ -1,0 +1,38 @@
+{
+  "id": "acme-kit-cache-network-failure",
+  "title": "A network failure blocks media reloads for ten minutes",
+  "category": "bugfix",
+  "lang": "dart",
+  "repo": "~/dev/acme-app",
+  "base": "4dd4d382641904d04228a1242e01f096ada7e790",
+  "fix": "e5da2d01b88691b89ab4f02034a9ddd11a522271",
+  "submodules": {
+    "acme-core": {
+      "repo": "~/dev/acme-core"
+    },
+    "acme-kit": {
+      "repo": "~/dev/acme-kit"
+    }
+  },
+  "setup": [
+    "flutter pub get --offline"
+  ],
+  "check": {
+    "type": "command",
+    "run": "flutter test test/core/cache/media_bytes_cache_test.dart test/core/cache/media_prefetcher_test.dart test/core/widgets/cached_media_image_test.dart",
+    "overlay": [
+      {
+        "path": "test/core/cache/media_bytes_cache_test.dart",
+        "sha256": "7b3ab8888224821301e941eb7648d2b8b6e4a3c2585dba1d5e913c5987335ffa"
+      },
+      {
+        "path": "test/core/cache/media_prefetcher_test.dart",
+        "sha256": "cb1da5651fb75a3fd13690aa528d735cc9897692f7e072eb005e962ae67aeaa0"
+      },
+      {
+        "path": "test/core/widgets/cached_media_image_test.dart",
+        "sha256": "be3b95d93291f1fad191bb872233428f05fb54282191ec5414df3a30e99f210c"
+      }
+    ]
+  }
+}

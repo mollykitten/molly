@@ -1049,7 +1049,7 @@ export const dict = {
   "quiet.environments.editor.localHint": "The built-in environment runs in the project's folder. Only its worktree, model and effort can change.",
   "quiet.environments.name.title": "Name",
   "quiet.environments.name.hint": "How the environment is listed when you start a session.",
-  "quiet.environments.name.placeholder": "Sota client",
+  "quiet.environments.name.placeholder": "Acme kit",
   "quiet.environments.folder.title": "Main folder",
   "quiet.environments.folder.hint": "Where the session works.",
   "quiet.environments.folder.none": "No folder chosen",

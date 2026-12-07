@@ -8,9 +8,9 @@ const molly = {
   worktrees: [{ directory: "/Users/a/dev/molly/.claude/worktrees/picker" }, { directory: "/Users/a/dev/molly" }],
 }
 
-const sota = { worktree: "/Users/a/dev/work/sota-client" }
+const acmeKit = { worktree: "/Users/a/dev/work/acme-kit" }
 
-const core = { name: "sota-core", worktree: "/Users/a/dev/sota-core" }
+const core = { name: "acme-kit-core", worktree: "/Users/a/dev/acme-kit-core" }
 
 const worktreeOf = (repo: string) => `Worktree of ${repo}`
 
@@ -25,10 +25,10 @@ describe("names and places", () => {
 
 describe("repoOf", () => {
   test("the project whose checkout or worktree holds the folder, the deepest one", () => {
-    expect(repoOf("/Users/a/dev/molly/packages/app", [molly, sota])).toBe(molly)
-    expect(repoOf("/Users/a/dev/molly/.claude/worktrees/picker/src", [molly, sota])).toBe(molly)
-    expect(repoOf("/Users/a/dev/work/sota-client", [molly, sota])).toBe(sota)
-    expect(repoOf("/Users/a/elsewhere", [molly, sota])).toBeUndefined()
+    expect(repoOf("/Users/a/dev/molly/packages/app", [molly, acmeKit])).toBe(molly)
+    expect(repoOf("/Users/a/dev/molly/.claude/worktrees/picker/src", [molly, acmeKit])).toBe(molly)
+    expect(repoOf("/Users/a/dev/work/acme-kit", [molly, acmeKit])).toBe(acmeKit)
+    expect(repoOf("/Users/a/elsewhere", [molly, acmeKit])).toBeUndefined()
 
     const nested = { name: "inner", worktree: "/Users/a/dev/molly/vendor/inner" }
 
@@ -38,12 +38,12 @@ describe("repoOf", () => {
 
 describe("recentPlaces", () => {
   test("each project, then its worktrees; the hint is the whole path, cut at its start; the root is not listed twice", () => {
-    const rows = recentPlaces({ projects: [molly, sota], worktreeOf })
+    const rows = recentPlaces({ projects: [molly, acmeKit], worktreeOf })
 
     expect(rows.map((row) => [row.name, row.hint, row.clip, row.worktree])).toEqual([
+      ["acme-kit", "~/dev/work/acme-kit", "start", undefined],
       ["molly", "~/dev/molly", "start", undefined],
       ["picker", "Worktree of molly", "end", "/Users/a/dev/molly/.claude/worktrees/picker"],
-      ["sota-client", "~/dev/work/sota-client", "start", undefined],
     ])
   })
 
@@ -74,15 +74,15 @@ describe("recentPlaces", () => {
   })
 
   test("the row of the folder the session runs in is chosen, on its server only", () => {
-    const here = recentPlaces({ projects: [molly, sota], worktreeOf, current: { directory: "/Users/a/dev/molly/.claude/worktrees/picker" } })
+    const here = recentPlaces({ projects: [molly, acmeKit], worktreeOf, current: { directory: "/Users/a/dev/molly/.claude/worktrees/picker" } })
 
     expect(here.filter((row) => row.selected).map((row) => row.name)).toEqual(["picker"])
 
-    const remote = { ...sota, server: { key: "remote", name: "devbox" } }
-    const rows = recentPlaces({ projects: [remote], worktreeOf, current: { directory: sota.worktree } })
+    const remote = { ...acmeKit, server: { key: "remote", name: "devbox" } }
+    const rows = recentPlaces({ projects: [remote], worktreeOf, current: { directory: acmeKit.worktree } })
 
     expect(rows[0]).toMatchObject({ hint: "devbox", selected: false })
-    expect(recentPlaces({ projects: [remote], worktreeOf, current: { server: "remote", directory: sota.worktree } })[0]?.selected).toBe(true)
+    expect(recentPlaces({ projects: [remote], worktreeOf, current: { server: "remote", directory: acmeKit.worktree } })[0]?.selected).toBe(true)
   })
 
   test("nothing is chosen while the place is a new worktree or an environment", () => {
@@ -90,15 +90,15 @@ describe("recentPlaces", () => {
   })
 
   test("the same checkout on two servers is two rows", () => {
-    const rows = recentPlaces({ projects: [{ ...sota, server: { key: "a", name: "A" } }, { ...sota, server: { key: "b", name: "B" } }], worktreeOf })
+    const rows = recentPlaces({ projects: [{ ...acmeKit, server: { key: "a", name: "A" } }, { ...acmeKit, server: { key: "b", name: "B" } }], worktreeOf })
 
     expect(rows.map((row) => row.hint)).toEqual(["A", "B"])
   })
 
   test("a search keeps rows by name or hint; without one only the first few show", () => {
-    const rows = recentPlaces({ projects: [molly, sota, core], worktreeOf })
+    const rows = recentPlaces({ projects: [molly, acmeKit, core], worktreeOf })
 
-    expect(searchPlaces(rows, "SOTA").map((row) => row.name)).toEqual(["sota-client", "sota-core"])
+    expect(searchPlaces(rows, "ACME-KIT").map((row) => row.name)).toEqual(["acme-kit", "acme-kit-core"])
     expect(searchPlaces(rows, "worktree of").map((row) => row.name)).toEqual(["picker"])
 
     const many = Array.from({ length: 12 }, (_, n) => ({ name: `p${n}`, hint: "~/dev" }))
@@ -110,22 +110,22 @@ describe("recentPlaces", () => {
 
 describe("an environment's repositories", () => {
   const repo = (path: string) => {
-    const found = repoOf<PlaceProject>(path, [molly, sota, core])
+    const found = repoOf<PlaceProject>(path, [molly, acmeKit, core])
 
     return found ? projectName(found) : undefined
   }
 
   test("the main folder's repository, and the other ones of the extra folders", () => {
-    expect(environmentRepos({ cwd: "/Users/a/dev/work/sota-client", additionalFolders: ["/Users/a/dev/sota-core/kittencore", "/Users/a/dev/sota-core/vpn", "/Users/a/dev/work/sota-client/ios"] }, repo)).toEqual({
-      main: "sota-client",
-      extras: ["sota-core"],
+    expect(environmentRepos({ cwd: "/Users/a/dev/work/acme-kit", additionalFolders: ["/Users/a/dev/acme-kit-core/acme-core", "/Users/a/dev/acme-kit-core/vpn", "/Users/a/dev/work/acme-kit/ios"] }, repo)).toEqual({
+      main: "acme-kit",
+      extras: ["acme-kit-core"],
     })
-    expect(environmentRepos({ cwd: "/tmp/scratch", additionalFolders: ["/opt/sing-box"] }, repo)).toEqual({ main: "scratch", extras: ["sing-box"] })
+    expect(environmentRepos({ cwd: "/tmp/scratch", additionalFolders: ["/opt/acme-proxy"] }, repo)).toEqual({ main: "scratch", extras: ["acme-proxy"] })
   })
 
   test("the folders in a line, each with its repository when that is named otherwise", () => {
-    expect(foldersLine({ cwd: "/Users/a/dev/work/sota-client", additionalFolders: ["/Users/a/dev/sota-core/kittencore", "/opt/sing-box"] }, repo)).toBe(
-      "sota-client, kittencore (sota-core), sing-box",
+    expect(foldersLine({ cwd: "/Users/a/dev/work/acme-kit", additionalFolders: ["/Users/a/dev/acme-kit-core/acme-core", "/opt/acme-proxy"] }, repo)).toBe(
+      "acme-kit, acme-core (acme-kit-core), acme-proxy",
     )
   })
 })

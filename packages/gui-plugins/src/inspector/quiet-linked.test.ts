@@ -108,16 +108,16 @@ describe("the inspector model", () => {
       family: family({
         parent: linked({ sessionID: "ses_parent", name: "parent", title: "Fix VPN" }),
         environment: {
-          name: "Sota client",
+          name: "Acme kit",
           shared: false,
-          folders: [{ origin: "/wt/kittencore", directory: "/wt/kittencore-2", branch: "molly/x", own: true }],
+          folders: [{ origin: "/wt/acme-core", directory: "/wt/acme-core-2", branch: "molly/x", own: true }],
           skipped: [{ directory: "/Users/me/notes/", reason: "x" }],
         },
       }),
     })
 
     expect(own?.environment?.details).toEqual([
-      { label: "Environment", value: "Sota client" },
+      { label: "Environment", value: "Acme kit" },
       { label: "Worktrees", value: "Its own" },
     ])
     expect(own?.environment?.skipped).toBe("Not copied, not a git repository: notes")

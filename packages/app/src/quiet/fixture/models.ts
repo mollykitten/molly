@@ -67,7 +67,7 @@ const STANDARD = ["openrouter/moonshotai/kimi-k3.1-pro", "openrouter/z-ai/glm-5.
 const ADVISOR = ["openrouter/openai/gpt-6.2-sol", "openrouter/x-ai/grok-4.7", "openrouter/z-ai/glm-5.4"]
 
 export const modelsView: MollyModels.View = {
-  directory: "/Users/me/dev/sota-client",
+  directory: "/Users/me/dev/acme-kit",
   roles: [
     role("molly", "brain", null, { model: null, source: "inherited" }),
     role("scout", "role", "fast", { model: "claude-agent/haiku", source: "config", global: "claude-agent/haiku" }),
@@ -159,11 +159,11 @@ export const modelsView: MollyModels.View = {
   files: {
     home: "/Users/me",
     globalConfig: "/Users/me/.config/molly/opencode.jsonc",
-    projectConfig: "/Users/me/dev/sota-client/opencode.jsonc",
+    projectConfig: "/Users/me/dev/acme-kit/opencode.jsonc",
     routing: "/Users/me/.molly/routing/settings.json",
     slots: "/Users/me/.molly/team/slots.json",
     profiles: "/Users/me/.molly/profiles.json",
-    projectProfiles: "/Users/me/dev/sota-client/.molly/profiles.json",
+    projectProfiles: "/Users/me/dev/acme-kit/.molly/profiles.json",
   },
   setup: { provider: "openrouter", hint: null },
   warnings: [],

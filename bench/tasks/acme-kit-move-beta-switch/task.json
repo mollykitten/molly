@@ -1,0 +1,30 @@
+{
+  "id": "acme-kit-move-beta-switch",
+  "title": "Move the beta versions switch to Advanced settings",
+  "category": "refactor",
+  "lang": "dart",
+  "repo": "~/dev/acme-app",
+  "base": "78cd38cc4d51c3e332104a75033ca2ca352bfacf",
+  "fix": "b125276ad451a36e3dd94f7942c477e4aa4c0954",
+  "submodules": {
+    "acme-core": {
+      "repo": "~/dev/acme-core"
+    },
+    "acme-kit": {
+      "repo": "~/dev/acme-kit"
+    }
+  },
+  "setup": [
+    "flutter pub get --offline"
+  ],
+  "check": {
+    "type": "command",
+    "run": "flutter test test/features/settings/advanced_settings_screen_test.dart",
+    "overlay": [
+      {
+        "path": "test/features/settings/advanced_settings_screen_test.dart",
+        "sha256": "b63bb918e3bf1d02740873c4ca8d6aebf6367c02a73e33f9fd14b2c875551005"
+      }
+    ]
+  }
+}

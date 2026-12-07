@@ -15,4 +15,4 @@ Notes on how the included tasks cope with the environment:
 
 - **Dart:** `acme-app` pins `acme-core` and `acme-kit` as submodules that are not initialised in the original checkout. The runner exports them at the pinned commit from the local repositories `~/dev/acme-core` and `~/dev/acme-kit`; if a pinned commit is missing there, the task fails in setup.
 - **TypeScript:** `acme-crm` has no `node_modules` in a snapshot. Checks run `bun test`, which maps `vitest` imports to its own runner, so only tests of pure logic (or logic with local mocks) qualify.
-- **Test-writing tasks** (`*-write-tests-*`) carry no fix commit. Their checks measure coverage (Go, Dart) or kill source mutations (`lm-write-tests-url-safety`, whose `check.run` therefore contains a few short `sed` patterns of the module under test).
+- **Test-writing tasks** (`*-write-tests-*`) carry no fix commit. Their checks measure coverage (Go, Dart) or kill source mutations (`acme-app-write-tests-url-safety`, whose `check.run` therefore contains a few short `sed` patterns of the module under test).

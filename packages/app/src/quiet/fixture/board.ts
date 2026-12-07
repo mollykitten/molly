@@ -27,9 +27,9 @@ export const board: BoardModel = {
   cost: "$3.12",
   projects: [
     { key: "all", label: "All", active: true },
-    { key: "sota-client", label: "sota-client", active: false },
-    { key: "kittencore", label: "kittencore", active: false },
-    { key: "lumea-app", label: "lumea-app", active: false },
+    { key: "acme-kit", label: "acme-kit", active: false },
+    { key: "acme-core", label: "acme-core", active: false },
+    { key: "acme-app", label: "acme-app", active: false },
   ],
   onProject: noop,
   onNewTask: noop,
@@ -42,8 +42,8 @@ export const board: BoardModel = {
       quickAdd: { label: "New task", placeholder: "Add…", onAdd: noop },
       cards: [
         idle("A Quiet-style theme for the fork", "harness"),
-        idle("Windows tray icons", "sota-client"),
-        idle("Weekly ticket summary", "lumea-app", "scheduled, Fri"),
+        idle("Windows tray icons", "acme-kit"),
+        idle("Weekly ticket summary", "acme-app", "scheduled, Fri"),
       ],
     },
     {
@@ -52,8 +52,8 @@ export const board: BoardModel = {
       count: 3,
       emphasis: "base",
       cards: [
-        busy("sing-box 1.13 migration", "kittencore · migrate/sing-box", "opus + 2 sonnet · step 3 of 5", "18 min"),
-        busy("Split tunneling for iOS", "sota-client · worktree/ios", "sonnet editing", "9 min"),
+        busy("acme-proxy 1.13 migration", "acme-core · migrate/proxy", "opus + 2 sonnet · step 3 of 5", "18 min"),
+        busy("Split tunneling for iOS", "acme-kit · worktree/ios", "sonnet editing", "9 min"),
         busy("New ASNs in the atlas", "rkn-atlas", "haiku searching", "2 min"),
       ],
     },
@@ -66,7 +66,7 @@ export const board: BoardModel = {
         {
           key: "tunnel",
           title: "Tunnel drops on network switch",
-          where: "sota-client · fix/tunnel-netswitch",
+          where: "acme-kit · fix/netswitch",
           ask: "Tests are green. Build for arm64 and check on the emulator?",
           state: "question",
           tone: "accent",
@@ -96,7 +96,7 @@ export const board: BoardModel = {
         {
           key: "split",
           title: "Split tunneling: shared rule format",
-          where: "sota-client · MR !212",
+          where: "acme-kit · MR !212",
           state: "2 reviewer comments",
           tone: "muted",
           meta: "+340 −88",
@@ -109,11 +109,11 @@ export const board: BoardModel = {
       count: 4,
       emphasis: "muted",
       cards: [
-        { key: "triage", title: "Shift ticket triage", where: "lumea-app", state: "haiku", tone: "muted", meta: "yesterday", dim: true },
+        { key: "triage", title: "Shift ticket triage", where: "acme-app", state: "haiku", tone: "muted", meta: "yesterday", dim: true },
         {
           key: "flutter",
           title: "Update Flutter to 3.41",
-          where: "sota-client · MR !209",
+          where: "acme-kit · MR !209",
           state: "merged",
           tone: "muted",
           meta: "yesterday",

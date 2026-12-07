@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { damagedList, docs, emptyList, environment, kittencore, list, models, presets, sotaClient } from "./fixture"
+import { damagedList, docs, emptyList, environment, acmeCore, list, models, presets, acmeKit } from "./fixture"
 import {
   blankForm,
   checkForm,
@@ -36,7 +36,7 @@ describe("environmentRows", () => {
 
     expect(rows.map((row) => [row.id, row.builtin])).toEqual([
       ["local", true],
-      ["env-sota", false],
+      ["env-acme-kit", false],
       ["env-kitten", false],
       ["env-docs", false],
     ])
@@ -48,14 +48,14 @@ describe("environmentRows", () => {
     const rows = environmentRows(list)
 
     expect(rowSummary(rows[0]!, labels)).toBe("the project's folder · Local")
-    expect(rowSummary(rows[1]!, labels)).toBe("~/dev/sota-client · +2 folders · Worktree")
-    expect(rowSummary(rows[2]!, labels)).toBe("~/dev/kittencore · +1 folder · Local")
+    expect(rowSummary(rows[1]!, labels)).toBe("~/dev/acme-kit · +2 folders · Worktree")
+    expect(rowSummary(rows[2]!, labels)).toBe("~/dev/acme-core · +1 folder · Local")
     expect(rowSummary(rows[3]!, labels)).toBe("~/dev/molly-docs · Worktree")
     expect(rowSummary({ ...rows[0]!, worktree: true }, labels)).toBe("the project's folder · Worktree")
   })
 
   test("a preset reads the same way", () => {
-    expect(presetSummary(presets.presets[0]!, labels)).toBe("~/dev/sota-client · +1 folder · Worktree")
+    expect(presetSummary(presets.presets[0]!, labels)).toBe("~/dev/acme-kit · +1 folder · Worktree")
   })
 })
 
@@ -76,25 +76,25 @@ describe("copyName", () => {
 })
 
 describe("duplicateOf", () => {
-  const copy = duplicateOf(sotaClient, list)
+  const copy = duplicateOf(acmeKit, list)
 
   test("has no id, a free name, and the same folders and settings", () => {
     expect(copy.id).toBeUndefined()
-    expect(copy.name).toBe("Sota client copy")
-    expect(copy.target).toEqual(sotaClient.target)
-    expect(copy.settings).toEqual(sotaClient.settings)
+    expect(copy.name).toBe("Acme kit copy")
+    expect(copy.target).toEqual(acmeKit.target)
+    expect(copy.settings).toEqual(acmeKit.settings)
   })
 
   test("shares nothing with the original", () => {
-    expect(copy.target.additionalFolders).not.toBe(sotaClient.target.additionalFolders)
-    expect(copy.target.folderSettings).not.toBe(sotaClient.target.folderSettings)
-    expect(copy.settings).not.toBe(sotaClient.settings)
+    expect(copy.target.additionalFolders).not.toBe(acmeKit.target.additionalFolders)
+    expect(copy.target.folderSettings).not.toBe(acmeKit.target.folderSettings)
+    expect(copy.settings).not.toBe(acmeKit.settings)
   })
 
   test("a second copy takes the next free name", () => {
-    const taken = { ...list, environments: [...list.environments, environment({ id: "c", name: "Sota client copy" })] }
+    const taken = { ...list, environments: [...list.environments, environment({ id: "c", name: "Acme kit copy" })] }
 
-    expect(duplicateOf(sotaClient, taken).name).toBe("Sota client copy 2")
+    expect(duplicateOf(acmeKit, taken).name).toBe("Acme kit copy 2")
   })
 })
 
@@ -115,7 +115,7 @@ describe("models", () => {
   })
 
   test("another model keeps the effort only if it has it", () => {
-    const form = formFromEnvironment(sotaClient)
+    const form = formFromEnvironment(acmeKit)
 
     expect(form.variant).toBe("high")
     expect(withModel(form, "anthropic/claude-sonnet-5-5", models).variant).toBe("high")
@@ -126,27 +126,27 @@ describe("models", () => {
 
 describe("the editor form", () => {
   test("an environment becomes a form and back as it was", () => {
-    expect(inputFromForm(formFromEnvironment(sotaClient))).toEqual({
-      id: "env-sota",
-      name: "Sota client",
-      target: sotaClient.target,
-      settings: sotaClient.settings,
+    expect(inputFromForm(formFromEnvironment(acmeKit))).toEqual({
+      id: "env-acme-kit",
+      name: "Acme kit",
+      target: acmeKit.target,
+      settings: acmeKit.settings,
     })
-    expect(inputFromForm(formFromEnvironment(kittencore))).toEqual({
+    expect(inputFromForm(formFromEnvironment(acmeCore))).toEqual({
       id: "env-kitten",
-      name: "KittenCore",
-      target: kittencore.target,
-      settings: kittencore.settings,
+      name: "Acme core",
+      target: acmeCore.target,
+      settings: acmeCore.settings,
     })
   })
 
   test("the form shows the main folder's worktree and base from the settings, an extra folder's from its folder settings", () => {
-    const form = formFromEnvironment(sotaClient)
+    const form = formFromEnvironment(acmeKit)
 
-    expect(form.main).toEqual({ path: "~/dev/sota-client", worktree: true, branch: "dev" })
+    expect(form.main).toEqual({ path: "~/dev/acme-kit", worktree: true, branch: "dev" })
     expect(form.extra).toEqual([
-      { path: "~/dev/kittencore", worktree: true, branch: "main" },
-      { path: "~/dev/sing-box", worktree: false, branch: "" },
+      { path: "~/dev/acme-core", worktree: true, branch: "main" },
+      { path: "~/dev/acme-proxy", worktree: false, branch: "" },
     ])
     expect(form.model).toBe("anthropic/claude-opus-5-5")
     expect(form.variant).toBe("high")
@@ -196,7 +196,7 @@ describe("the editor form", () => {
   })
 
   test("the agent a file names survives an edit, and an unchanged form changes nothing", () => {
-    const form = formFromEnvironment(sotaClient)
+    const form = formFromEnvironment(acmeKit)
 
     expect(inputFromForm({ ...form, name: "Renamed" }).settings.agent).toBe("molly")
     expect(inputFromForm({ ...form, model: null, variant: null }).settings).toEqual({ agent: "molly", worktree: true, branch: "dev" })
@@ -217,7 +217,7 @@ describe("checkForm", () => {
 
   test("a good form has no problem", () => {
     expect(checkForm(good)).toBeUndefined()
-    expect(checkForm(formFromEnvironment(sotaClient))).toBeUndefined()
+    expect(checkForm(formFromEnvironment(acmeKit))).toBeUndefined()
     expect(checkForm(formFromEnvironment(docs))).toBeUndefined()
   })
 
@@ -277,7 +277,7 @@ describe("import selection", () => {
   test("the outcome counts the imported and names what was left out", () => {
     expect(
       importOutcome({
-        imported: [sotaClient],
+        imported: [acmeKit],
         skipped: [{ key: "claude:old", name: "Old prototype", reason: "The folder is gone." }],
       }),
     ).toEqual({ imported: 1, skipped: [{ name: "Old prototype", reason: "The folder is gone." }] })

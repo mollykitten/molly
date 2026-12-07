@@ -54,7 +54,7 @@ export type SkillModel = {
   description: string
   /** A rolled-back skill is drawn dimmed. */
   dim?: boolean
-  /** "sota-client · used 14 times". */
+  /** "acme-kit · used 14 times". */
   usage?: string
   actions: readonly Link[]
   panel?: Editor

@@ -6,7 +6,7 @@ const words = { done: (name: string) => `${name}: done`, time: (ms: number) => `
 const run = (patch: Partial<RunObservation> = {}): RunObservation => ({
   id: "aut_1",
   name: "Shift ticket triage",
-  project: "lumea-app",
+  project: "acme-app",
   runCount: 4,
   lastRunAt: 1000,
   lastOutcome: "fired",
@@ -23,7 +23,7 @@ describe("runsToIngest", () => {
         key: "aut_1:4",
         title: "14 handled, 2 need a reply",
         source: "Shift ticket triage · t1000",
-        project: "lumea-app",
+        project: "acme-app",
         body: "Two clients wrote again after the first answer.",
         time: 1000,
       },

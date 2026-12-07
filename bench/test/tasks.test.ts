@@ -45,11 +45,11 @@ describe("validateTask", () => {
 })
 
 describe("selectTasks", () => {
-  const tasks = [makeTask({ id: "kc-a" }), makeTask({ id: "kc-b" }), makeTask({ id: "lm-a" })]
+  const tasks = [makeTask({ id: "acme-core-a" }), makeTask({ id: "acme-core-b" }), makeTask({ id: "acme-app-a" })]
   test("all, ids and prefix patterns", () => {
     expect(selectTasks(tasks, undefined)).toHaveLength(3)
-    expect(selectTasks(tasks, "kc-*").map((t) => t.id)).toEqual(["kc-a", "kc-b"])
-    expect(selectTasks(tasks, "lm-a,kc-b").map((t) => t.id)).toEqual(["kc-b", "lm-a"])
+    expect(selectTasks(tasks, "acme-core-*").map((t) => t.id)).toEqual(["acme-core-a", "acme-core-b"])
+    expect(selectTasks(tasks, "acme-app-a,acme-core-b").map((t) => t.id)).toEqual(["acme-core-b", "acme-app-a"])
   })
   test("an unknown pattern is an error, not an empty run", () => {
     expect(() => selectTasks(tasks, "nope")).toThrow('no task matches "nope"')

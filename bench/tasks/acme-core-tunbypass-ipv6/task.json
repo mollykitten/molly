@@ -1,0 +1,20 @@
+{
+  "id": "acme-core-tunbypass-ipv6",
+  "title": "Kill switch bypass opens IPv6 without an IPv6 tun",
+  "category": "bugfix",
+  "lang": "go",
+  "repo": "~/dev/acme-core",
+  "base": "40653d341dc8d5e0f1c5c01ef166349cd8ce392b",
+  "fix": "3df9c2cde4a7cd58ebc88c31138ff68358f769c3",
+  "check": {
+    "type": "command",
+    "cwd": "core",
+    "run": "go test ./config/ -run 'TestTunBypass' -count=1",
+    "overlay": [
+      {
+        "path": "core/config/bypass_test.go",
+        "sha256": "a2369af855234f36c1e3fd3a25f1705b818fd96ceb16a0c9408bae280fcba9b6"
+      }
+    ]
+  }
+}

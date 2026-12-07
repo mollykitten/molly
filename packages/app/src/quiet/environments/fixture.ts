@@ -8,29 +8,29 @@ import type { ModelChoice } from "./view"
 export const environment = (input: Partial<Environment> & Pick<Environment, "id" | "name">): Environment => ({
   createdAt: 1_700_000_000_000,
   lastUsedAt: 1_700_000_000_000,
-  target: { kind: "local", cwd: "~/dev/sota-client", additionalFolders: [], folderSettings: {} },
+  target: { kind: "local", cwd: "~/dev/acme-kit", additionalFolders: [], folderSettings: {} },
   settings: { worktree: false },
   ...input,
 })
 
-export const sotaClient = environment({
-  id: "env-sota",
-  name: "Sota client",
+export const acmeKit = environment({
+  id: "env-acme-kit",
+  name: "Acme kit",
   lastUsedAt: 1_700_000_900_000,
   target: {
     kind: "local",
-    cwd: "~/dev/sota-client",
-    additionalFolders: ["~/dev/kittencore", "~/dev/sing-box"],
-    folderSettings: { "~/dev/kittencore": { worktree: true, branch: "main" } },
+    cwd: "~/dev/acme-kit",
+    additionalFolders: ["~/dev/acme-core", "~/dev/acme-proxy"],
+    folderSettings: { "~/dev/acme-core": { worktree: true, branch: "main" } },
   },
   settings: { worktree: true, branch: "dev", model: { providerID: "anthropic", id: "claude-opus-5-5" }, variant: "high", agent: "molly" },
 })
 
-export const kittencore = environment({
+export const acmeCore = environment({
   id: "env-kitten",
-  name: "KittenCore",
+  name: "Acme core",
   lastUsedAt: 1_700_000_500_000,
-  target: { kind: "local", cwd: "~/dev/kittencore", additionalFolders: ["~/dev/sing-box"], folderSettings: {} },
+  target: { kind: "local", cwd: "~/dev/acme-core", additionalFolders: ["~/dev/acme-proxy"], folderSettings: {} },
 })
 
 export const docs = environment({
@@ -41,7 +41,7 @@ export const docs = environment({
 })
 
 export const list: List = {
-  environments: [sotaClient, kittencore, docs],
+  environments: [acmeKit, acmeCore, docs],
   local: { id: "local", name: "Local", settings: { worktree: false } },
   branchPrefix: "molly",
 }
@@ -55,7 +55,7 @@ export const damagedList: List = {
 
 export const presets: Presets = {
   presets: [
-    { key: "claude:work", name: "Work", cwd: "~/dev/sota-client", additionalFolders: ["~/dev/kittencore"], worktree: true, exists: true },
+    { key: "claude:work", name: "Work", cwd: "~/dev/acme-kit", additionalFolders: ["~/dev/acme-core"], worktree: true, exists: true },
     { key: "claude:docs", name: "Docs site", cwd: "~/dev/molly-docs", additionalFolders: [], worktree: false, exists: true },
     {
       key: "claude:old",

@@ -1,0 +1,24 @@
+{
+  "id": "acme-core-block-quic",
+  "title": "Opt-in block_quic option rejecting UDP/443",
+  "category": "feature",
+  "lang": "go",
+  "repo": "~/dev/acme-core",
+  "base": "b070694902fe091c02b00cccbdecac3a67f64258",
+  "fix": "744a0de537bfbb435a9f992fedea4d60a3090f98",
+  "check": {
+    "type": "command",
+    "cwd": "core",
+    "run": "go test ./config/ -run 'BlockQUIC' -count=1",
+    "overlay": [
+      {
+        "path": "core/config/route_test.go",
+        "sha256": "e5b8e7a1b4233e2011dc1952fdcfcac08d4a4717f86db0289b1e104dcb8a23c8"
+      },
+      {
+        "path": "core/config/legacy_net_test.go",
+        "sha256": "7e18bb91a6f93a311ca015c1dcc40735adb79083370a6575c62ecc95439e36fa"
+      }
+    ]
+  }
+}

@@ -49,9 +49,9 @@
       "h": 40
     },
     "quickActions": {
-      "x": 595.484375,
+      "x": 585.078125,
       "y": 713.09375,
-      "w": 512.75,
+      "w": 533.546875,
       "h": 40
     },
     "statusLine": {
@@ -70,19 +70,19 @@
       "groups": [],
       "actions": [
         "Attach a file",
-        "sota-client ▾",
+        "acme-kit ▾",
         "build ▾",
         "opus 5.5 ▾",
         "Send",
         "↻ Continue: Android tunnel",
         "Review MR !212",
-        "Triage Lumea tickets"
+        "Triage Acme app tickets"
       ],
       "switches": 0,
       "fields": [
         "textbox"
       ],
-      "text": "What are we doing today? Describe a task, or drop a file or screenshot… sota-client ▾ build ▾ opus 5.5 ▾ ↻ Continue: Android tunnel Review MR !212 Triage Lumea tickets opencode 1.19 · 5 models ready · local kimi-k3.1-abliterated · 23 skills in memory"
+      "text": "What are we doing today? Describe a task, or drop a file or screenshot… acme-kit ▾ build ▾ opus 5.5 ▾ ↻ Continue: Android tunnel Review MR !212 Triage Acme app tickets opencode 1.19 · 5 models ready · local kimi-k3.1-abliterated · 23 skills in memory"
     }
   }
 }

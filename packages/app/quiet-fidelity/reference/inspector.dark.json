@@ -142,7 +142,7 @@
       "fields": [
         "textbox"
       ],
-      "text": "Android tunnel drops when switching from Wi‑Fi → LTE. Logs are in Lumea ticket #4821, take a look and fix it. Found the cause and fixed the controller · 4 actions test flutter test test/vpn/ · 46 passed Done. The tests are green, including the new netswitch_test.dart : it switches the network 20 times in a row and checks that exactly one core stays alive. Still to do: check on the emulator. Start an arm64 build? Waiting for your reply Reply or ask a follow-up… build ▾ opus 5.5 ▾"
+      "text": "Android tunnel drops when switching from Wi‑Fi → LTE. Logs are in Acme app ticket #4821, take a look and fix it. Found the cause and fixed the controller · 4 actions test flutter test test/vpn/ · 46 passed Done. The tests are green, including the new netswitch_test.dart : it switches the network 20 times in a row and checks that exactly one core stays alive. Still to do: check on the emulator. Start an arm64 build? Waiting for your reply Reply or ask a follow-up… build ▾ opus 5.5 ▾"
     },
     "inspector": {
       "headings": [

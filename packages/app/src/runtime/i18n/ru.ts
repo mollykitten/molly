@@ -754,7 +754,7 @@ export const dict = {
     "Встроенная среда работает в папке проекта. Менять можно только worktree, модель и уровень усилий.",
   "quiet.environments.name.title": "Название",
   "quiet.environments.name.hint": "Так среда называется в списке при запуске сессии.",
-  "quiet.environments.name.placeholder": "Sota client",
+  "quiet.environments.name.placeholder": "Acme kit",
   "quiet.environments.folder.title": "Основная папка",
   "quiet.environments.folder.hint": "Где работает сессия.",
   "quiet.environments.folder.none": "Папка не выбрана",

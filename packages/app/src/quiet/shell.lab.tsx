@@ -269,9 +269,9 @@ const labEnvironment = (id: string, name: string, cwd: string, extra: string[], 
 
 const labEnvironments: MollyEnvironments.List = {
   environments: [
-    labEnvironment("env-1", "sota connect", "/Users/me/dev/sota-client", ["/Users/me/dev/kittencore", "/Users/me/dev/sing-box"], true),
-    labEnvironment("env-2", "lumea", "/Users/me/dev/lumea-app", [], false),
-    labEnvironment("env-3", "atlas + core", "/Users/me/dev/rkn-atlas", ["/Users/me/dev/kittencore"], true),
+    labEnvironment("env-1", "acme-kit connect", "/Users/me/dev/acme-kit", ["/Users/me/dev/acme-core", "/Users/me/dev/acme-proxy"], true),
+    labEnvironment("env-2", "acme-app", "/Users/me/dev/acme-app", [], false),
+    labEnvironment("env-3", "atlas + core", "/Users/me/dev/rkn-atlas", ["/Users/me/dev/acme-core"], true),
   ],
   local: { id: "local", name: "Local", settings: { worktree: false } },
   branchPrefix: "molly",
@@ -476,9 +476,9 @@ export const Inspector = {
 // Linked repos have no mockup, so the fidelity suite does not measure this state: the Inspector fixture plus a header
 // chip with its popover and a Repos section, one repo needing attention.
 const linkedRepos: readonly QuietRepo[] = [
-  { name: "sota-client", role: "client", branch: "main", path: "/Users/me/dev/sota-client" },
-  { name: "kittencore", role: "core", branch: "dev", path: "/Users/me/dev/kittencore" },
-  { name: "lumea-app", role: "crm", path: "/Users/me/dev/lumea-app", note: "Folder not found" },
+  { name: "acme-kit", role: "client", branch: "main", path: "/Users/me/dev/acme-kit" },
+  { name: "acme-core", role: "core", branch: "dev", path: "/Users/me/dev/acme-core" },
+  { name: "acme-app", role: "crm", path: "/Users/me/dev/acme-app", note: "Folder not found" },
 ]
 
 export const LinkedRepos = {
@@ -551,7 +551,7 @@ export const LinkedReposControls = {
                   attention: true,
                   items: withUnlink,
                   link: { label: "Link a repo", onSelect() {} },
-                  error: 'Linked kittencore, but .molly/links.json also held entries you have not approved, so nothing in it is used yet. Check them with /link status, then run /link trust.',
+                  error: 'Linked acme-core, but .molly/links.json also held entries you have not approved, so nothing in it is used yet. Check them with /link status, then run /link trust.',
                 }}
               />
             ),

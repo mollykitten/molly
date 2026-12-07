@@ -51,5 +51,5 @@ export const Selecting = { render: () => <Screen selecting selected={["s0", "s4"
 
 /** Every project folded, the Later section folded: the whole list is a screenful of headings. */
 export const Folded = {
-  render: () => <Screen folded={["pinned", "local\nmolly", "local\nsota-client", "local\nkittencore", "local\nlumea-app"]} />,
+  render: () => <Screen folded={["pinned", "local\nmolly", "local\nacme-kit", "local\nacme-core", "local\nacme-app"]} />,
 }

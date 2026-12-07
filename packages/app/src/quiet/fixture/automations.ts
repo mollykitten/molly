@@ -15,7 +15,7 @@ export const automations: AutomationsModel = {
     {
       key: "triage",
       name: "Shift ticket triage",
-      where: "every weekday 09:00 · lumea-app",
+      where: "every weekday 09:00 · acme-app",
       status: { icon: "run", tone: "busy", text: "Running, 2 min" },
       detail: "Haiku 5.5 · started 09:00",
       actions: [action("Stop", true)],
@@ -23,7 +23,7 @@ export const automations: AutomationsModel = {
     {
       key: "summary",
       name: "Weekly ticket summary",
-      where: "at Fri 17:00 · lumea-app",
+      where: "at Fri 17:00 · acme-app",
       status: { icon: "idle", tone: "muted", text: "Scheduled, Fri" },
       detail: "Last run Fri 17:00, 1 summary",
       actions: [action("Run now"), action("Pause", true)],
@@ -31,7 +31,7 @@ export const automations: AutomationsModel = {
     {
       key: "deps",
       name: "Nightly dependency check",
-      where: "cron 0 3 * * * · sota-client",
+      where: "cron 0 3 * * * · acme-kit",
       status: { icon: "fail", tone: "del", text: "Failed" },
       detail: "Timed out after 15 min. Waiting for you.",
       actions: [action("Run again"), action("Open", true)],
@@ -39,7 +39,7 @@ export const automations: AutomationsModel = {
     {
       key: "mr",
       name: "Review new merge requests",
-      where: "on event: MR opened · sota-client",
+      where: "on event: MR opened · acme-kit",
       status: { icon: "idle", tone: "muted", text: "Waiting for an event" },
       detail: "Reviewed !212 yesterday",
       actions: [action("Pause", true)],
@@ -47,7 +47,7 @@ export const automations: AutomationsModel = {
     {
       key: "notes",
       name: "Monthly release notes",
-      where: "every month, day 1 · kittencore",
+      where: "every month, day 1 · acme-core",
       status: { icon: "pause", tone: "muted", text: "Paused" },
       detail: "Last run Nov 1",
       actions: [action("Resume")],
@@ -60,7 +60,7 @@ export const automations: AutomationsModel = {
       count: 1,
       emphasis: "base",
       cards: [
-        { key: "summary", title: "Weekly ticket summary", where: "lumea-app", state: "Scheduled, Fri", tone: "muted", meta: "every Fri 17:00" },
+        { key: "summary", title: "Weekly ticket summary", where: "acme-app", state: "Scheduled, Fri", tone: "muted", meta: "every Fri 17:00" },
       ],
     },
     {
@@ -68,7 +68,7 @@ export const automations: AutomationsModel = {
       name: "In progress",
       count: 1,
       emphasis: "base",
-      cards: [{ key: "triage", title: "Shift ticket triage", where: "lumea-app", state: "Haiku searching", tone: "busy", meta: "2 min" }],
+      cards: [{ key: "triage", title: "Shift ticket triage", where: "acme-app", state: "Haiku searching", tone: "busy", meta: "2 min" }],
     },
     {
       id: "waiting",
@@ -79,7 +79,7 @@ export const automations: AutomationsModel = {
         {
           key: "deps",
           title: "Nightly dependency check",
-          where: "sota-client",
+          where: "acme-kit",
           state: "Failed, timed out",
           tone: "del",
           icon: "fail",
@@ -100,7 +100,7 @@ export const inbox: InboxModel = {
       key: "triage",
       title: "Ticket triage: 14 handled, 2 need a reply",
       source: "Shift ticket triage · 09:12",
-      body: "Two clients wrote again after the first answer. Both tickets are marked in Lumea.",
+      body: "Two clients wrote again after the first answer. Both tickets are marked in Acme app.",
       badge: { text: "New", tone: "accent" },
       unread: true,
       open: noop,
@@ -120,7 +120,7 @@ export const inbox: InboxModel = {
       key: "notes",
       title: "Release notes for 1.8.11",
       source: "Monthly release notes · Nov 1",
-      body: "Nothing was posted. The draft is saved in kittencore.",
+      body: "Nothing was posted. The draft is in acme-core.",
       unread: false,
       open: noop,
       dismiss: noop,

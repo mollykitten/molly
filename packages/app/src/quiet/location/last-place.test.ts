@@ -85,7 +85,7 @@ describe("where the next draft opens", () => {
   })
 
   test("a project asked for wins, and keeps the last worktree and environment only when it is the same folder", () => {
-    expect(nextDraftPlace({ asked: { server: "local", directory: "/dev/sota" }, last, known })).toEqual({ server: "local", directory: "/dev/sota" })
+    expect(nextDraftPlace({ asked: { server: "local", directory: "/dev/acme-kit" }, last, known })).toEqual({ server: "local", directory: "/dev/acme-kit" })
     expect(nextDraftPlace({ asked: { server: "local", directory: "/dev/molly/" }, last, known })).toEqual({ ...last, directory: "/dev/molly/" })
     expect(nextDraftPlace({ asked: { server: "remote", directory: "/dev/molly" }, last, known })).toEqual({ server: "remote", directory: "/dev/molly" })
   })
@@ -93,8 +93,8 @@ describe("where the next draft opens", () => {
 
 describe("the next draft with two servers, where B answers later", () => {
   const last = { server: "B", directory: "/dev/molly", worktree: "/dev/molly-wt" }
-  const fallback = { server: "A", directory: "/dev/sota" }
-  const a = { key: "A", loaded: true, knows: (directory: string) => directory === "/dev/sota" }
+  const fallback = { server: "A", directory: "/dev/acme-kit" }
+  const a = { key: "A", loaded: true, knows: (directory: string) => directory === "/dev/acme-kit" }
   const loadingB = { key: "B", loaded: false, knows: () => false }
   const readyB = { key: "B", loaded: true, knows: (directory: string) => directory === "/dev/molly" }
 
@@ -139,12 +139,12 @@ describe("the next draft with two servers, where B answers later", () => {
 })
 
 describe("a draft the fallback opened", () => {
-  const opened = { server: "A", directory: "/dev/sota" }
+  const opened = { server: "A", directory: "/dev/acme-kit" }
 
   test("does not write its place until the user moves it, then writes like any draft", () => {
     markFallbackDraft("draft-1", opened)
     expect(keepsFallback("draft-1", { ...opened, environment: "local" })).toBe(true)
-    expect(keepsFallback("draft-1", { ...opened, worktree: "/dev/sota-wt" })).toBe(false)
+    expect(keepsFallback("draft-1", { ...opened, worktree: "/dev/acme-kit-wt" })).toBe(false)
     // The mark is gone: going back to the first folder is a choice too.
     expect(keepsFallback("draft-1", opened)).toBe(false)
   })

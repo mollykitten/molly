@@ -478,7 +478,7 @@ function LinkTabs() {
       items={[
         { value: "all", label: "All projects" },
         { value: "molly", label: "molly", count: 4 },
-        { value: "sota", label: "sota-connect" },
+        { value: "acme-kit", label: "acme-kit-connect" },
       ]}
     />
   )
