@@ -51,6 +51,17 @@ test("Providers sends a pasted key to the provider it belongs to, once", async (
   expect(JSON.stringify(keys[0]?.body)).toContain("sk-test-0000")
 })
 
+test("a link from Models opens OpenRouter's key form on Providers, and only OpenRouter's", async ({ page }) => {
+  const offered = [{ id: "openrouter", name: "OpenRouter", methods: [{ type: "key" }], connections: [] }, ...integrations]
+  await mockWorkspace(page, { name: "QuietSettings", sessions: [], provider: provider(), integrations: offered })
+  await page.goto("/settings?tab=providers&connect=openrouter")
+  await expect(page.getByLabel("OpenRouter API key", { exact: true })).toBeVisible()
+
+  await page.goto("/settings?tab=providers&connect=openai")
+  await expect(page.locator('[data-quiet="availableRow"]').first()).toBeVisible()
+  await expect(page.getByLabel("OpenAI API key", { exact: true })).toHaveCount(0)
+})
+
 test("Providers rejects a key the server refuses and shows its message", async ({ page }) => {
   await openPage(page, "Providers", { integrations, onConnectKey: () => ({ error: "That key is not valid." }) })
 

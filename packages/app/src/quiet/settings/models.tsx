@@ -8,6 +8,7 @@ import {
   parseCap,
   profileLines,
   roleLines,
+  setupHint,
   slotLines,
   tilde,
   trustLine,
@@ -132,6 +133,23 @@ export function QuietModels(props: ModelsProps) {
 
   return (
     <SettingsPage page="models" title={t("quiet.models.title")} description={t("quiet.models.description")}>
+      <Show when={setupHint(props.view, props.models.length)}>
+        {(hint) => (
+          <Notice
+            boxed
+            quiet="modelsSetup"
+            title={t("quiet.models.setup.title")}
+            actions={
+              <Button size="sm" variant="primary" quiet="modelsSetupAction" onClick={props.actions.connectOpenRouter}>
+                {t("quiet.models.setup.action")}
+              </Button>
+            }
+          >
+            {t(`quiet.models.setup.${hint()}`)}
+          </Notice>
+        )}
+      </Show>
+
       <Section
         quiet="rolesSection"
         title={t("quiet.models.roles.title")}

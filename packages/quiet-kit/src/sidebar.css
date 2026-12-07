@@ -131,7 +131,9 @@
   transform: rotate(90deg);
 }
 
-.q-root .qk-section-title {
+/* The sidebar's own label. It was `qk-section-title`, which the page's Section (kit.css) also uses, and the ellipsis cut that
+   one's description in the middle of a word. */
+.q-root .qk-section-label {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

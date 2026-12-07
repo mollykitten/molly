@@ -12,10 +12,20 @@ import { mockWorkspace, openDraft } from "../utils/workspace"
 test.use({ serviceWorkers: "block", viewport: { width: 1440, height: 900 } })
 
 const overlay = (page: Page) => page.locator('[data-quiet="onboarding"]')
+
 const step = (page: Page, name: string) => page.locator(`[data-quiet="onboarding"] [data-step="${name}"]`)
+
 const next = (page: Page) => page.locator('[data-quiet="onboardingNext"]')
 
-async function open(page: Page, fixture: ClaudeFixture, options: { done?: boolean } = {}) {
+const openrouter = { id: "openrouter", name: "OpenRouter", methods: [{ type: "key" }], connections: [] }
+
+const openai = { id: "openai", name: "OpenAI", methods: [{ type: "key" }], connections: [] }
+
+async function open(
+  page: Page,
+  fixture: ClaudeFixture,
+  options: { done?: boolean; integrations?: unknown[]; onConnectKey?: (input: { integrationID: string; body: unknown }) => void } = {},
+) {
   const imports = fakeClaudeImport(fixture, options)
   const extensions = fakeExtensions()
   await mockWorkspace(page, {
@@ -24,9 +34,12 @@ async function open(page: Page, fixture: ClaudeFixture, options: { done?: boolea
     // A fresh install has used no project, so the answer cannot be taken for a returning person's whenever it arrives.
     seed: { usedProjects: {}, tabs: [] },
     provider: provider(),
+    integrations: options.integrations,
+    onConnectKey: options.onConnectKey,
     onRpc: (call) => imports.rpc(call) ?? extensions.rpc(call),
   })
   await page.goto("/")
+
   return { imports, extensions }
 }
 
@@ -77,6 +90,73 @@ test("the setup goes through six steps, every one can be skipped or gone back fr
   expect(imports.calls.some((call) => call.method === "scan")).toBe(false)
 })
 
+test("the models step puts OpenRouter first with its key field open, and the key goes to OpenRouter and nowhere else", async ({ page }) => {
+  const keys: { integrationID: string; body: unknown }[] = []
+  await open(page, claudeFixture(), { integrations: [openai, openrouter], onConnectKey: (input) => void keys.push(input) })
+
+  await next(page).click()
+  const models = step(page, "models")
+  await expect(models).toBeVisible()
+
+  // The first block is OpenRouter's, before the other providers and before the Claude subscription.
+  await expect(models.locator('[data-quiet="onboardingOpenRouter"]')).toHaveCount(1)
+
+  const order = await models.evaluate((root) =>
+    ["onboardingOpenRouter", "onboardingKeys", "onboardingClaude"].map((key) => {
+      const block = root.querySelector(`[data-quiet="${key}"]`)
+
+      return block ? Array.from(root.querySelectorAll("[data-quiet]")).indexOf(block) : -1
+    }),
+  )
+
+  expect(order.every((index) => index >= 0)).toBe(true)
+  expect(order).toEqual([...order].sort((a, b) => a - b))
+
+  // No second OpenRouter in the list below; OpenAI is there.
+  await expect(models.locator('[data-quiet="onboardingKeys"] [data-provider="openrouter"]')).toHaveCount(0)
+  await expect(models.locator('[data-quiet="onboardingKeys"] [data-provider="openai"]')).toHaveCount(1)
+
+  await expect(page.locator('[data-quiet="onboardingOpenRouterSave"]')).toBeDisabled()
+  await page.locator('[data-quiet="onboardingOpenRouterKey"]').fill("sk-or-test-0000")
+  await page.locator('[data-quiet="onboardingOpenRouterSave"]').click()
+
+  await expect.poll(() => keys).toHaveLength(1)
+  expect(keys[0]?.integrationID).toBe("openrouter")
+  expect(JSON.stringify(keys[0]?.body)).toContain("sk-or-test-0000")
+})
+
+test("scrolled to the end, the last line of the models step sits clear of the footer bar", async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 560 })
+  await open(page, claudeFixture(), { integrations: [openai, openrouter] })
+
+  await next(page).click()
+  await expect(step(page, "models")).toBeVisible()
+
+  const gap = await page.locator('[data-quiet="onboarding"] .qob-scroll').evaluate((scroll) => {
+    scroll.scrollTop = scroll.scrollHeight
+
+    const foot = document.querySelector('[data-quiet="onboarding"] .qob-foot')
+    const last = scroll.querySelector('[data-step="models"]')?.lastElementChild
+
+    if (!foot || !last) return undefined
+
+    return Math.round(foot.getBoundingClientRect().top - last.getBoundingClientRect().bottom)
+  })
+
+  // The last block ends above the footer with room to spare (the scroll area's padding), not underneath it.
+  expect(gap).toBeGreaterThanOrEqual(16)
+})
+
+test("a key OpenRouter refuses shows the server's reason in the block", async ({ page }) => {
+  await open(page, claudeFixture(), { integrations: [openrouter], onConnectKey: () => ({ error: "That key is not valid." }) })
+
+  await next(page).click()
+  await page.locator('[data-quiet="onboardingOpenRouterKey"]').fill("sk-or-wrong")
+  await page.locator('[data-quiet="onboardingOpenRouterSave"]').click()
+
+  await expect(page.locator('[data-quiet="onboardingOpenRouterError"]')).toContainText("That key is not valid.")
+})
+
 test("the import step brings two agents, a skill and a server over; they are in Molly, and Settings lists them", async ({ page }) => {
   const fixture = claudeFixture()
   const { imports, extensions } = await open(page, fixture)
@@ -120,6 +200,7 @@ test("the import step brings two agents, a skill and a server over; they are in 
   const servers = JSON.parse((await import("node:fs")).readFileSync(`${fixture.mollyHome}/mcp/servers.json`, "utf8"))
   expect(servers.servers.files).toMatchObject({ type: "local", environment: { API_KEY: "E2E-ENV-SECRET" } })
   const everything = JSON.stringify(imports.calls)
+
   for (const secret of fixture.secrets) expect(everything).not.toContain(secret)
 
   await next(page).click()

@@ -571,6 +571,13 @@ export const dict = {
   "quiet.models.title": "Модели",
   "quiet.models.description":
     "Какая модель за что отвечает: роли и слоты, откуда они берут модели, маршрутизация рутинных вызовов, лимиты расходов и профили моделей.",
+  "quiet.models.setup.title": "Подключите OpenRouter",
+  "quiet.models.setup.none": "Моделей у Molly пока нет. Одного ключа OpenRouter хватает на brain, команду и advisor.",
+  "quiet.models.setup.claude":
+    "Подключён только Claude Agent. Добавьте ключ OpenRouter, и Molly заполнит слоты своими моделями по умолчанию.",
+  "quiet.models.setup.other":
+    "Один ключ OpenRouter добавит модели Molly по умолчанию для brain, команды и advisor к вашим.",
+  "quiet.models.setup.action": "Добавить ключ",
   "quiet.models.filter": "Фильтр моделей",
   "quiet.models.none": "Подходящих моделей нет",
   "quiet.models.openFile": "Открыть файл",
@@ -895,9 +902,13 @@ export const dict = {
   "quiet.onboarding.models.claude.connected": "Claude Agent подключён",
   "quiet.onboarding.models.claude.missing": "Пока не подключено",
   "quiet.onboarding.models.claude.note": "Molly никогда не читает учётные данные Claude: вход остаётся за Claude Code.",
-  "quiet.onboarding.models.keys.title": "OpenRouter (рекомендуется)",
+  "quiet.onboarding.models.openrouter.title": "OpenRouter (рекомендуется)",
+  "quiet.onboarding.models.openrouter.hint":
+    "Одного ключа хватает на brain, команду и advisor. Ключ: openrouter.ai/keys.",
+  "quiet.onboarding.models.openrouter.connected": "OpenRouter подключён. Molly берёт модели оттуда.",
+  "quiet.onboarding.models.keys.title": "Другие провайдеры",
   "quiet.onboarding.models.keys.hint":
-    "Хватит одного ключа OpenRouter: Molly подберёт по нему модели для brain, команды и advisor. Подойдёт и любой другой провайдер с ключом, его модели появятся в списке моделей.",
+    "Необязательно. OpenAI, Google и другие подключаются своими ключами.",
   "quiet.onboarding.folders.hint":
     "Molly работает внутри папок. Добавьте те, которыми пользуетесь чаще всего: каждая станет проектом.",
   "quiet.onboarding.folders.add": "Добавить папку…",

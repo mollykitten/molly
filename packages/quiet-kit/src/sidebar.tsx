@@ -123,7 +123,7 @@ export function NavSection(
               <span class="qk-section-chevron" aria-hidden="true">
                 <ChevronRightIcon size={12} />
               </span>
-              <span class="qk-section-title">{props.title}</span>
+              <span class="qk-section-label">{props.title}</span>
               <Show when={props.count !== undefined && !props.expanded}>
                 <span class="qk-section-count">{props.count}</span>
               </Show>

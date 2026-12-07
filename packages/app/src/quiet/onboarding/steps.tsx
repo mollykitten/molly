@@ -1,9 +1,9 @@
 import { createMemo, createSignal, For, onCleanup, Show, type JSX } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import { writeClipboard } from "../notice/clipboard"
-import { Button, Card, ChoiceList, EmptyState, Inline, List, ListItem, Mascot, Mono, Notice, PageTitle, Section, Segmented, SettingsPage, Stack, Text } from "@molly/quiet-kit"
+import { Button, Card, ChoiceList, EmptyState, Inline, List, ListItem, Mascot, Mono, Notice, PageTitle, SecretField, Section, Segmented, SettingsPage, Stack, Text } from "@molly/quiet-kit"
 import { MODES, type Mode, type Step, type Theme } from "./machine"
-import { CLAUDE_LOGIN_COMMAND, chooseMode, type ClaudeStatus, type ModeChoice } from "./view"
+import { CLAUDE_LOGIN_COMMAND, chooseMode, openRouterReady, type ClaudeStatus, type ModeChoice, type OpenRouterStatus } from "./view"
 import "./onboarding.css"
 
 // The bodies of the six steps. Each is a view of what it is given: the host hands over the server's data, the Lab hands over
@@ -47,6 +47,14 @@ export function WelcomeStep() {
 }
 
 export type ModelsStepProps = {
+  /** The OpenRouter block, first on the step; nothing until the server has said whether it is connected. */
+  openrouter: OpenRouterStatus | undefined
+  /** The key is being sent. */
+  saving: boolean
+  /** The server's reason a key was refused. */
+  keyError: string | undefined
+  /** Sends the key. Resolves true when the server accepted it. */
+  onSaveKey: (key: string) => Promise<boolean>
   /** What the server says about Claude Agent; nothing until it has said it. */
   claude: ClaudeStatus | undefined
   /** A check or a connect is under way. */
@@ -76,6 +84,29 @@ export function ModelsStep(props: ModelsStepProps) {
   return (
     <SettingsPage embedded class="qob-step" data-step="models">
       <StepTitle step="models" />
+
+      <Show when={props.openrouter && props.openrouter.type !== "unavailable" ? props.openrouter : undefined}>
+        {(status) => (
+          <Section
+            gap={3}
+            title={t("quiet.onboarding.models.openrouter.title")}
+            description={status().type === "connected" ? undefined : t("quiet.onboarding.models.openrouter.hint")}
+            quiet="onboardingOpenRouter"
+            data-status={status().type}
+          >
+            <Show
+              when={keyForm(status())}
+              fallback={
+                <Text size="small" tone="ok" role="status" quiet="onboardingOpenRouterStatus">
+                  {t("quiet.onboarding.models.openrouter.connected")}
+                </Text>
+              }
+            >
+              {(form) => <OpenRouterKey fields={form().fields} saving={props.saving} error={props.keyError} onSave={props.onSaveKey} />}
+            </Show>
+          </Section>
+        )}
+      </Show>
 
       <Section
         gap={3}
@@ -128,6 +159,56 @@ export function ModelsStep(props: ModelsStepProps) {
         </Text>
       </Section>
     </SettingsPage>
+  )
+}
+
+const keyForm = (status: OpenRouterStatus) => (status.type === "key" ? status : undefined)
+
+function OpenRouterKey(props: {
+  fields: Extract<OpenRouterStatus, { type: "key" }>["fields"]
+  saving: boolean
+  error: string | undefined
+  onSave: (key: string) => Promise<boolean>
+}) {
+  const t = useLanguage().t
+  const [key, setKey] = createSignal("")
+
+  const ready = () => openRouterReady(props.fields, key())
+
+  const save = async () => {
+    if (!ready() || props.saving) return
+
+    // Cleared once the server has it, so a saved key does not sit in the field.
+    if (await props.onSave(key())) setKey("")
+  }
+
+  return (
+    <form onSubmit={(event) => (event.preventDefault(), void save())}>
+      <Card width="form">
+        <SecretField
+          labelled
+          width="fill"
+          quiet="onboardingOpenRouterKey"
+          label={t("quiet.providers.key.label", { provider: "OpenRouter" })}
+          showLabel={t("quiet.providers.key.show")}
+          hideLabel={t("quiet.providers.key.hide")}
+          value={key()}
+          onInput={setKey}
+        />
+        <Inline gap={2}>
+          <Button type="submit" variant="primary" quiet="onboardingOpenRouterSave" disabled={!ready()} loading={props.saving}>
+            {t("quiet.providers.key.save")}
+          </Button>
+        </Inline>
+        <Show when={props.error}>
+          {(message) => (
+            <Notice tone="danger" quiet="onboardingOpenRouterError">
+              {message()}
+            </Notice>
+          )}
+        </Show>
+      </Card>
+    </form>
   )
 }
 

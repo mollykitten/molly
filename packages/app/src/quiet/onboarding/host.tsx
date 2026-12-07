@@ -22,7 +22,7 @@ import { QuietImportHint } from "./hint"
 import { applyDefaultMode } from "./modes"
 import { onboardingRequests } from "./open"
 import { FoldersStep, ModelsStep } from "./steps"
-import { hasBeenUsed, withoutClaudeOffer } from "./view"
+import { hasBeenUsed, withoutOwnBlocks } from "./view"
 import { QuietOnboarding } from "./wizard"
 
 /** How long the setup takes to fade when it ends. */
@@ -44,12 +44,16 @@ function ModelsInScope() {
 
   return (
     <ModelsStep
+      openrouter={data.ready() ? data.openrouter() : undefined}
+      saving={data.savingKey}
+      keyError={data.keyError}
+      onSaveKey={data.saveKey}
       claude={data.ready() ? data.claude() : undefined}
       checking={data.checking}
       onCheck={data.check}
       keys={
         <Show when={data.ready()} fallback={<Status />}>
-          <QuietProviders embedded {...data.providers()} view={withoutClaudeOffer(data.providers().view)} />
+          <QuietProviders embedded {...data.providers()} view={withoutOwnBlocks(data.providers().view)} />
         </Show>
       }
     />
@@ -70,7 +74,7 @@ function ModelsBody() {
     <Show
       when={reachable()}
       keyed
-      fallback={<ModelsStep claude={undefined} checking={false} onCheck={() => {}} keys={<Status />} />}
+      fallback={<ModelsStep openrouter={undefined} saving={false} keyError={undefined} onSaveKey={async () => false} claude={undefined} checking={false} onCheck={() => {}} keys={<Status />} />}
     >
       {(server) => (
         <SettingsServerDataScope server={server}>

@@ -6,7 +6,7 @@ import { useProviderAccountActions } from "@/settings/providers/account-actions"
 import { messageOf, useSettingsRpc } from "../settings/data"
 import { createProvidersData } from "../settings/providers-data"
 import type { FolderRow } from "./steps"
-import { CLAUDE_AGENT, claudeStatus } from "./view"
+import { CLAUDE_AGENT, OPENROUTER, claudeStatus, openRouterAnswer, openRouterStatus } from "./view"
 
 /**
  * What the models step shows and does, on the server's integrations (inside the data scope of the server, as the Providers
@@ -20,6 +20,7 @@ export function createModelsStepData() {
   const [checking, setChecking] = createSignal(false)
 
   const claude = createMemo(() => claudeStatus(providers.props().view))
+  const openrouter = createMemo(() => openRouterStatus(providers.props().view))
 
   const check = async () => {
     if (checking()) return
@@ -39,10 +40,29 @@ export function createModelsStepData() {
     }
   }
 
+  // The key goes to the server and nowhere else; the page keeps it only in the field until this resolves.
+  const saveKey = async (key: string) => {
+    const status = openrouter()
+
+    if (status.type !== "key") return false
+
+    return providers.props().actions.connectKey(OPENROUTER, key.trim(), openRouterAnswer(status.fields))
+  }
+
   return {
     ready: providers.ready,
     providers: providers.props,
     claude,
+    openrouter,
+    get savingKey() {
+      return providers.props().busy === OPENROUTER
+    },
+    get keyError() {
+      const failure = providers.props().error
+
+      return failure?.id === OPENROUTER ? failure.message : undefined
+    },
+    saveKey,
     get checking() {
       return checking() || !!providers.props().busy
     },

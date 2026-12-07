@@ -21,6 +21,8 @@ export type ProvidersProps = {
   busy: string | undefined
   error: { id: string; message: string } | undefined
   actions: ProvidersActions
+  /** A provider whose key form is open when the page appears (a link from Models for OpenRouter). */
+  connect?: string
   /** Inside the setup's models step: no title and no page padding, the step owns the column. */
   embedded?: boolean
 }
@@ -32,7 +34,7 @@ export type ProvidersProps = {
  */
 export function QuietProviders(props: ProvidersProps) {
   const t = useLanguage().t
-  const [opened, setOpened] = createSignal<string>()
+  const [opened, setOpened] = createSignal<string | undefined>(props.connect)
   const [filter, setFilter] = createSignal("")
   const [expanded, setExpanded] = createSignal(false)
 

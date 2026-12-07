@@ -17,6 +17,17 @@ describe("settings route", () => {
     })
   })
 
+  test("Providers can name a provider whose key form opens, and no other page keeps it", () => {
+    const view: SettingsView = { type: "root", tab: "providers", connect: "openrouter" }
+
+    expect(settingsViewUrl(view)).toBe("/settings?tab=providers&connect=openrouter")
+    expect(parseSettingsView(new URL(settingsViewUrl(view), "http://localhost").search)).toEqual(view)
+    expect(parseSettingsView("?tab=models&connect=openrouter")).toEqual({ type: "root", tab: "models" })
+    expect(settingsViewUrl({ type: "root", tab: "models", connect: "openrouter" })).toBe("/settings?tab=models")
+    // A link cannot open the form of any other provider.
+    expect(parseSettingsView("?tab=providers&connect=openai")).toEqual({ type: "root", tab: "providers" })
+  })
+
   // Settings has no such page any more, and a link, a restored route or a plugin may still name one.
   test("a link to a page that is gone opens Appearance", () => {
     const gone = ["general", "notifications", "projects", "workspaces", "servers", "experimental"]
