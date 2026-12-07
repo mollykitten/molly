@@ -218,7 +218,9 @@ jobs:
   release:
     needs: build
     if: ${{ github.event_name == 'push' || inputs.draft_release }}
-    runs-on: ubuntu-24.04
+    # MOLLY_CI_RUNNER (repository variable, JSON list of labels) picks the runner; unset keeps the hosted one. The steps
+    # below run on Linux and on macOS.
+    runs-on: ${{ fromJSON(vars.MOLLY_CI_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 15
     permissions:
       contents: write
@@ -231,8 +233,12 @@ jobs:
       - name: Check out the notes template
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
-          sparse-checkout: docs/molly
+          sparse-checkout: |
+            docs/molly
+            .github/actions/isolate-runner
           sparse-checkout-cone-mode: true
+
+      - uses: ./.github/actions/isolate-runner
 
       - name: Download
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -243,7 +249,7 @@ jobs:
       - name: Draft release
         run: |
           cd dmg
-          sha256sum -c ./*.dmg.sha256
+          shasum -a 256 -c ./*.dmg.sha256
           dmg="$(basename ./*.dmg)"
           sha="$(cut -d ' ' -f 1 "$dmg.sha256")"
           cd ..

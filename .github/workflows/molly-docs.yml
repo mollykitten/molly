@@ -19,13 +19,16 @@ concurrency:
 jobs:
   build:
     name: docs site build
-    runs-on: ubuntu-24.04
+    # MOLLY_CI_RUNNER (repository variable, JSON list of labels) picks the runner; unset keeps the hosted one.
+    runs-on: ${{ fromJSON(vars.MOLLY_CI_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 10
     defaults:
       run:
         working-directory: docs/site
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      - uses: ./.github/actions/isolate-runner
 
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:

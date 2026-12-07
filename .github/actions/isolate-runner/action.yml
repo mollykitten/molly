@@ -1,0 +1,30 @@
+name: "Isolate runner"
+description: "On a self-hosted runner, point HOME, the XDG folders and the package caches at throwaway or tool-cache folders, so a job never touches the machine owner's own files"
+runs:
+  using: composite
+  steps:
+    # Molly: the self-hosted runner is somebody's own Mac with an installed Molly (service on port 47474, data in
+    # ~/.local/share/molly, ~/.config/molly, ~/Library/Application Support/ai.molly.desktop*). `oven-sh/setup-bun`
+    # symlinks its Bun into $HOME/.bun/bin, and `git config --global` writes $HOME/.gitconfig, so HOME moves too, not
+    # only the XDG folders. Hosted runners are thrown away after the job and need none of this.
+    #
+    # Put this step right after checkout and before any setup step. Later steps read the values from GITHUB_ENV.
+    - name: Isolate HOME and XDG folders
+      if: runner.environment == 'self-hosted'
+      shell: bash
+      run: |
+        root="$RUNNER_TEMP/molly-ci"
+        rm -rf "$root"
+        mkdir -p "$root"/{home,data,config,state,cache}
+        {
+          echo "HOME=$root/home"
+          echo "XDG_DATA_HOME=$root/data"
+          echo "XDG_CONFIG_HOME=$root/config"
+          echo "XDG_STATE_HOME=$root/state"
+          echo "XDG_CACHE_HOME=$root/cache"
+          # The runner is permanent, so downloads are worth keeping between runs. They live in the runner's own tool
+          # cache, never in the user's ~/.bun, ~/.npm or ~/Library/Caches.
+          echo "BUN_INSTALL_CACHE_DIR=$RUNNER_TOOL_CACHE/molly-ci-cache/bun"
+          echo "npm_config_cache=$RUNNER_TOOL_CACHE/molly-ci-cache/npm"
+          echo "PIP_CACHE_DIR=$RUNNER_TOOL_CACHE/molly-ci-cache/pip"
+        } >> "$GITHUB_ENV"
