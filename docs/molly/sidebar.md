@@ -1,0 +1,35 @@
+# A sidebar for many sessions
+
+Roadmap item 9, server part. Code: `packages/core/src/plugin/molly/sidebar*.ts`, the RPC in `packages/schema/src/molly-sidebar.ts` (`molly.sidebar`). The window part is a separate change.
+
+## What lives where
+
+| Thing | Where | Why there |
+| --- | --- | --- |
+| Sections (name, order, folded), which session is in which section, pins, manual unread marks | `$MOLLY_HOME/sidebar/state.json`, written whole and atomically under one lock | The same shape as the board and the git plugin. Session rows are upstream's; a Molly column on them would be an upstream edit and a migration. A file also keeps pins and sections out of `session export` and out of an agent's reach (agents may never write under `$MOLLY_HOME`). |
+| The full-text index of transcripts | Upstream's `session_search` (FTS5, triggers on `session_v2`, `session_message`, `session_part`) behind the `sqlite_fts` flag, which Molly turns on | Already incremental: SQLite updates it on every write, and `SessionSearchBuild` reads old history once in the background. This change adds nothing to it. |
+| Archive | The existing `session.archived` event | The bulk call archives one by one and reports each. |
+| Unread because an agent finished | The window's notifications and `session.time.idle` against `session.time.viewed`, as before | The sidebar's mark must agree with the Dock badge, so there is no second store. The file's `unread` is only the person's "mark as unread". |
+
+A session that is deleted leaves no trace in the file. An archived session keeps its section (un-archiving puts it back) and loses its pin and unread mark.
+
+## The RPC
+
+`state`, `section.create | rename | collapse | remove | reorder`, `session.move | pin | unread | archive`, `search`, and the `changed` event. Calls that name sessions take up to 200 ids. A new route stays closed to Code Mode (`api-policy.test.ts` pins it) and a shell command that names the RPC is refused for an agent (`reachesApi`, text only; the boundary is that the API is out of an agent's reach).
+
+### Bulk archive
+
+Archives each session in turn and returns `{ sessionID, ok, message? }` for each, so one failure does not stop the rest. It never touches a worktree: the window asks per worktree, as it does for a single archive (`session-worktrees.md`).
+
+### Search
+
+`search({ query, limit?, directory?, subagents? })` answers `{ status, progress?, results, truncated }`.
+
+- **Query.** A plain query matches sessions that hold every word, and the last word matches by prefix, so results follow the keystrokes. A query with quotes, `*` or `AND`/`OR`/`NOT` goes to FTS5 as written. Accents are left to the index's tokenizer: it strips Latin accents only, so the query keeps Cyrillic `й` as it is.
+- **Results.** Up to 20 sessions (upstream's cap), up to 3 matches each, ranked by bm25. Each match has the message id to open (none for a title match), a snippet around the hit, and `ranges`: where the matched words are in the snippet. Ranges use the index's own folds (case, accents, extra letters) and a stem prefix, so `running` marks `runs`, and `resume` marks `Résumé`. Offsets are always in the original text.
+- **Status.** `ready`; `building` with `progress` 0 to 1 while the index still reads history (results are what it holds so far); `off` when the flag is off, the build failed, SQLite has no FTS5, or the build has not made its first write.
+- **Known limits.** The list is capped at 20 sessions and says so with `truncated`; there is no paging. Archived sessions are searched and marked `archived`; the window decides whether to show them. Assistant text is indexed once the message is finished. Tool output is not indexed.
+
+### Speed
+
+`packages/core/test/plugin/molly/sidebar-search-speed.test.ts` seeds 250 sessions with 12 messages each (about 1.5 KB a message, a small shared vocabulary so that every query matches every session, which is the slow case), builds the index and times the whole handler: the match, the message rows, the snippets, the highlight ranges and the archived lookup. `SIDEBAR_PERF_SESSIONS` changes the size. The test fails when p95 is 100 ms or more.
