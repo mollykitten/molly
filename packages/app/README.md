@@ -68,6 +68,14 @@ Environment options:
 - `PLAYWRIGHT_SERVER_HOST` / `PLAYWRIGHT_SERVER_PORT` (dev fixture API address, default: `127.0.0.1:4096`; built runs use the app's origin, matching production)
 - `PLAYWRIGHT_PORT` (managed dev or static server port, default: `3000`)
 - `PLAYWRIGHT_BASE_URL` (use an externally managed app instead of starting a server; otherwise defaults to `http://127.0.0.1:<PLAYWRIGHT_PORT>`)
+- `PLAYWRIGHT_CHANNEL=chrome` (drive the installed Google Chrome instead of the downloaded Chromium; no browser download)
+- `PLAYWRIGHT_CHROME_PATH` (the Chrome binary for that channel when it is not in a standard place)
+- `PLAYWRIGHT_VIDEO=off` (no video recording; the machine has no ffmpeg that Playwright accepts)
+
+With the Chrome channel, `e2e/utils/quiet-chrome.sh` starts Chrome with its output sent to `/dev/null`. Without it a run
+passes and then hangs at worker stop until Playwright's 5-minute child timeout kills the worker (exit code 1): Chrome's
+updater and crash handler start as children of launchd and inherit the browser's stdout and stderr, so the pipes never
+close and Playwright's `browser.close()` never returns.
 
 ## Server mode
 

@@ -28,15 +28,20 @@ test(
     const lines = (message: string, tab?: string) => result.lines.filter((line) => line.message === message && (!tab || line.data.tab === tab))
 
     // A forced crash: one line, although the debugger, the process and the debugger's detach each reported it.
-    expect(result.crashed.signals.filter((signal) => signal.startsWith("render-process-gone"))).toEqual(["render-process-gone crashed " + result.crashed.ends[0]?.exitCode])
-    expect(result.crashed.ends).toMatchObject([{ cause: "renderer-gone", reason: "crashed" }])
+    // `forcefullyCrashRenderer()` is documented to raise `reason=killed || reason=crashed`; Electron 44 on macOS 27 gives
+    // `killed` (exit code 2) where earlier systems gave `crashed`, so the test takes the documented pair and follows
+    // whichever one the pane reported, https://www.electronjs.org/docs/latest/api/web-contents#contentsforcefullycrashrenderer
+    const crashReason = result.crashed.ends[0]?.reason
+    expect(crashReason === "crashed" || crashReason === "killed").toBe(true)
+    expect(result.crashed.signals.filter((signal) => signal.startsWith("render-process-gone"))).toEqual(["render-process-gone " + crashReason + " " + result.crashed.ends[0]?.exitCode])
+    expect(result.crashed.ends).toMatchObject([{ cause: "renderer-gone", reason: crashReason }])
     const crashed = lines("browser page ended", "tab_11111111-1111-1111-1111-111111111111")
     expect(crashed.length).toBe(1)
     expect(crashed[0]).toMatchObject({
       level: "error",
       data: {
         cause: "renderer-gone",
-        reason: "crashed",
+        reason: crashReason,
         exitCode: result.crashed.ends[0]?.exitCode,
         origin: result.origin,
         agentDriven: true,
@@ -52,7 +57,7 @@ test(
     expect(crashed[0]?.data.openMs).toBeGreaterThanOrEqual(0)
 
     if (result.platform === "win32") expect(crashed[0]?.data.exitCodeHex).toMatch(/^0x[0-9A-F]{8}$/)
-    expect(result.crashed.failure).toContain("This tab's page process ended: it crashed (exit code " + result.crashed.ends[0]?.exitCode)
+    expect(result.crashed.failure).toContain("This tab's page process ended: " + (crashReason === "killed" ? "it was killed" : "it crashed") + " (exit code " + result.crashed.ends[0]?.exitCode)
     expect(result.crashed.failure).toContain("browser.reload({tabID})")
 
     // A kill from outside: the line carries whatever reason and exit code Electron gave, which differ by system.
