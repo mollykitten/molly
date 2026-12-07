@@ -783,6 +783,20 @@ export const Automations = {
       screen="automations"
       topbar={{ type: "title", text: "Automations", action: { label: "New automation", onSelect() {} } }}
       nav={automationsNav}
+      aside={<QuietInbox model={inbox} />}
+    >
+      <QuietAutomations model={automations} status={{ type: "ready" }} />
+    </Frame>
+  ),
+}
+
+// The panel with its way to the Inbox screen. Its own story: the fidelity suite measures `Automations` against the artboard.
+export const AutomationsInboxLink = {
+  render: () => (
+    <Frame
+      screen="automations"
+      topbar={{ type: "title", text: "Automations", action: { label: "New automation", onSelect() {} } }}
+      nav={automationsNav}
       aside={<QuietInbox model={inbox} onOpenInbox={() => {}} />}
     >
       <QuietAutomations model={automations} status={{ type: "ready" }} />
@@ -803,7 +817,7 @@ function AutomationsStates(props: { status: AutomationsStatus; model?: Automatio
       screen="automations"
       topbar={{ type: "title", text: "Automations", action: { label: "New automation", onSelect() {} } }}
       nav={automationsNav}
-      aside={<QuietInbox model={inbox} onOpenInbox={() => {}} />}
+      aside={<QuietInbox model={inbox} />}
     >
       <QuietAutomations model={props.model ?? noAutomations} status={props.status} />
     </Frame>
