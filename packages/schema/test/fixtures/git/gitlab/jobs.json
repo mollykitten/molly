@@ -1,0 +1,7 @@
+[
+  { "id": 5001, "name": "lint", "stage": "test", "status": "success", "allow_failure": false, "web_url": "https://git.corp.example/group/sub/repo/-/jobs/5001" },
+  { "id": 5002, "name": "unit", "stage": "test", "status": "failed", "allow_failure": false, "failure_reason": "script_failure", "web_url": "https://git.corp.example/group/sub/repo/-/jobs/5002" },
+  { "id": 5003, "name": "e2e", "stage": "test", "status": "failed", "allow_failure": true, "failure_reason": "script_failure", "web_url": "https://git.corp.example/group/sub/repo/-/jobs/5003" },
+  { "id": 5004, "name": "build", "stage": "build", "status": "running", "allow_failure": false, "web_url": "https://git.corp.example/group/sub/repo/-/jobs/5004" },
+  { "id": 5005, "name": "deploy", "stage": "deploy", "status": "manual", "allow_failure": true, "web_url": "https://git.corp.example/group/sub/repo/-/jobs/5005" }
+]

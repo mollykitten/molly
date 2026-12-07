@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import type { MollyGit } from "@opencode/schema/molly-git"
-import { available, chipOf, commands, createdPrIn, live, markTone, needsWork, prOf, wrapUpOf, type Key } from "./view"
+import { ALL_METHODS, available, chipOf, commands, createdPrIn, live, markTone, needsWork, prOf, wording, wrapUpOf } from "./view"
 
 const ref: MollyGit.Ref = { host: "github", hostname: "github.com", repo: "o/r", number: 57, url: "https://github.com/o/r/pull/57" }
 
@@ -26,7 +26,7 @@ const binding = (patch: Partial<MollyGit.Snapshot> = {}, ci: Partial<MollyGit.Sn
   autoFix: false,
 })
 
-const t = (key: Key, params?: Record<string, string | number>) => `${key}${params ? JSON.stringify(params) : ""}`
+const t = (key: string, params?: Record<string, string | number>) => `${key}${params ? JSON.stringify(params) : ""}`
 
 describe("chip", () => {
   test("an open pull request with passing CI says only that", () => {
@@ -69,6 +69,19 @@ describe("chip", () => {
     expect(skipped.ci).toMatchObject({ kind: "skipped", tone: "warn", text: "quiet.git.ci.skipped" })
     expect(markTone(prOf(binding({}, { state: "skipped", passed: 0 })))).toBe("warn")
     expect(available(prOf(binding({}, { state: "skipped", passed: 0 }))).has("merge")).toBe(false)
+  })
+
+  test("a GitLab merge request whose pipeline has only manual jobs can still be merged when GitLab says it is mergeable; GitHub's cannot", () => {
+    const gitlab: MollyGit.Ref = { host: "gitlab", hostname: "git.corp.example", repo: "g/r", number: 5, url: "https://git.corp.example/g/r/-/merge_requests/5" }
+    const manual = prOf({ sessionID: "ses_1", ref: gitlab, snapshot: { ...snapshot({}, { state: "skipped", passed: 0 }), ref: gitlab }, autoFix: false })
+    expect(available(manual).has("merge")).toBe(true)
+    expect(available({ ...manual, merge: "blocked" }).has("merge")).toBe(false)
+    expect(available({ ...manual, ci: "failing" }).has("merge")).toBe(false)
+  })
+
+  test("a part of the checks or comments is said to be a part", () => {
+    expect(prOf(binding()).partial).toBe(false)
+    expect(prOf(binding({ partial: true })).partial).toBe(true)
   })
 
   test("a failed look keeps the last snapshot and carries the reason", () => {
@@ -251,5 +264,53 @@ describe("the pull request an agent opened", () => {
         assistant(shell("gh pr create", "https://github.com/o/r/pull/1"), shell("gh pr create", "https://github.com/o/r/pull/2")),
       ])?.number,
     ).toBe(2)
+  })
+})
+
+describe("a merge request on GitLab", () => {
+  const glRef: MollyGit.Ref = { host: "gitlab", hostname: "git.example.com:8443", repo: "g/s/r", number: 212, url: "https://git.example.com:8443/g/s/r/-/merge_requests/212" }
+
+  const gitlab = (patch: Partial<MollyGit.Snapshot> = {}): MollyGit.Binding => ({
+    sessionID: "ses_1",
+    ref: glRef,
+    snapshot: { ...snapshot({ ref: glRef }), ...patch },
+    autoFix: false,
+  })
+
+  test("the chip says !212 and GitHub's stays #57", () => {
+    expect(prOf(gitlab()).mark).toBe("!212")
+    expect(chipOf(prOf(gitlab()), (key) => key).label).toBe("!212")
+    expect(prOf({ sessionID: "ses_1", ref, autoFix: false }).mark).toBe("#57")
+  })
+
+  test("the words are GitLab's own for the keys that differ and GitHub's key for everything else", () => {
+    expect(wording("quiet.git.checks", "gitlab")).toBe("quiet.git.checks.gitlab")
+    expect(wording("quiet.git.ci.passing", "gitlab")).toBe("quiet.git.ci.passing.gitlab")
+    expect(wording("quiet.git.checks", "github")).toBe("quiet.git.checks")
+    expect(wording("quiet.git.action.fix_ci", "gitlab")).toBe("quiet.git.action.fix_ci")
+  })
+
+  test("a resolved thread is nothing left to answer; open ones are, and so is a request for changes", () => {
+    expect(available(prOf(gitlab({ comments: 3, threads: { open: 0, total: 3 } }))).has("address_comments")).toBe(false)
+    expect(available(prOf(gitlab({ comments: 3, threads: { open: 1, total: 3 } }))).has("address_comments")).toBe(true)
+    expect(available(prOf(gitlab({ comments: 0, review: "changes_requested" }))).has("address_comments")).toBe(true)
+    // GitHub has no threads here: any comment counts, as before.
+    expect(available(prOf(binding({ comments: 2 }))).has("address_comments")).toBe(true)
+  })
+
+  test("the merge dialog offers what the project allows, all three where the forge says nothing", () => {
+    expect(prOf(gitlab()).mergeMethods).toEqual(ALL_METHODS)
+    expect(prOf(gitlab({ mergePlan: { methods: ["merge"] } })).mergeMethods).toEqual(["merge"])
+    expect(prOf(gitlab({ mergePlan: { methods: ["squash", "merge"], reason: "approvals" } })).blockReason).toBe("approvals")
+  })
+
+  test("failed job ids come from the checks that failed and have an id", () => {
+    const checks: MollyGit.Check[] = [
+      { name: "unit", group: "test", id: "5002", state: "fail", link: "" },
+      { name: "lint", group: "test", id: "5001", state: "pass", link: "" },
+      { name: "no id", state: "fail", link: "" },
+    ]
+
+    expect(prOf(gitlab({ ci: { state: "failing", failed: 2, pending: 0, passed: 1, checks } })).failedJobs).toEqual(["5002"])
   })
 })

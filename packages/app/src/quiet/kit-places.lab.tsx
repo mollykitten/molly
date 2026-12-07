@@ -10,7 +10,8 @@ import { GitHeader, type GitControls } from "./git/chip"
 import type { QuietPr } from "./git/view"
 import { QuietLocation } from "./location/place"
 import type { QuietLocationModel, QuietPlaceModel } from "./location/model"
-import { OptionList, SettingsPage, Stack, Text } from "@molly/quiet-kit"
+import { Inline, OptionList, SettingsPage, Stack, Text } from "@molly/quiet-kit"
+import { ForgeIcon } from "@molly/quiet-kit/icons"
 
 // The places a person chooses from and the pull request's popover: the place chip with its popover (the kit's `Popover` panel
 // above the chip, `ChoiceList` rows that choose on a click, fields, the list of bases), the git chip of the top bar with its
@@ -152,6 +153,7 @@ const PR: QuietPr = {
   number: 57,
   url: "https://github.com/molly/molly/pull/57",
   host: "github",
+  mark: "#57",
   state: "open",
   ci: "failing",
   failed: 2,
@@ -172,15 +174,59 @@ const PR: QuietPr = {
     { author: "reviewer", kind: "comment", verdict: undefined, at: "2026-12-01T09:30:00Z", text: "Looks good to me, one nit about the debounce." },
   ],
   comments: 2,
+  threads: undefined,
+  approvals: undefined,
+  mergeMethods: ["squash", "merge", "rebase"],
+  blockReason: undefined,
+  failedJobs: [],
+  partial: false,
   autoFix: false,
   error: undefined,
 }
 
-function fakeGit(pr: QuietPr | undefined): GitControls {
+/** A merge request on a self-hosted GitLab: a failing pipeline by stage, open threads, approvals and the methods the project allows. */
+const MR: QuietPr = {
+  number: 212,
+  url: "https://gitlab.example.com:8443/team/tunnel/-/merge_requests/212",
+  host: "gitlab",
+  mark: "!212",
+  state: "open",
+  ci: "failing",
+  failed: 1,
+  pending: 1,
+  merge: "blocked",
+  review: undefined,
+  title: "Keep the tunnel up when the network changes between Wi-Fi and LTE",
+  headSha: "def456",
+  head: "fix/vpn-timeout",
+  base: "main",
+  checks: [
+    { name: "assemble", group: "build", id: "9001", state: "pass", link: "https://gitlab.example.com:8443/team/tunnel/-/jobs/9001" },
+    { name: "unit", group: "test", id: "9002", state: "fail", link: "https://gitlab.example.com:8443/team/tunnel/-/jobs/9002" },
+    { name: "lint", group: "test", id: "9003", state: "pending", link: "" },
+  ],
+  remarks: [
+    { author: "alina", kind: "review", verdict: undefined, at: "2026-12-01T09:00:00Z", text: "Could you add a test for the empty case?", resolved: false, inline: true },
+    { author: "reviewer", kind: "comment", verdict: undefined, at: "2026-12-01T09:30:00Z", text: "The debounce looks fine to me now.", resolved: true, inline: true },
+  ],
+  comments: 2,
+  threads: { open: 1, total: 2 },
+  approvals: { required: 2, given: 1 },
+  mergeMethods: ["squash", "merge"],
+  blockReason: "ci",
+  failedJobs: ["9002"],
+  partial: false,
+  autoFix: false,
+  error: undefined,
+}
+
+function fakeGit(pr: QuietPr | undefined, problem?: { readonly forge: "github" | "gitlab" }): GitControls {
   const [current, setCurrent] = createSignal(pr)
 
   return {
     pr: () => current(),
+    detect: async () => (problem ? { problem: { kind: "port" as const, ...problem } } : {}),
+    find: async () => undefined,
     refresh: async () => ({ changed: false, failed: false }),
     run: async () => {},
     merge: async () => {},
@@ -196,9 +242,9 @@ function fakeGit(pr: QuietPr | undefined): GitControls {
   }
 }
 
-function GitLab(props: { pr?: QuietPr; confirm?: boolean }) {
+function GitLab(props: { pr?: QuietPr; confirm?: boolean; problem?: { readonly forge: "github" | "gitlab" } }) {
   const [ask, setAsk] = createSignal(0)
-  const git = fakeGit(props.pr)
+  const git = fakeGit(props.pr, props.problem)
 
   onMount(() => props.confirm && queueMicrotask(() => setAsk(1)))
 
@@ -230,11 +276,20 @@ function GitLab(props: { pr?: QuietPr; confirm?: boolean }) {
 /** A branch and no pull request: Commit, Create PR and linking one. Click the chip. */
 export const GitNoPr = { render: () => <GitLab /> }
 
+/** A remote on a port of a GitHub host: molly cannot follow it and says so above the link field. Click the chip. */
+export const GitRemotePort = { render: () => <GitLab problem={{ forge: "github" }} /> }
+
 /** A pull request with its checks and reviews, the actions that fit, Auto-fix and the footer. Click the chip. */
 export const GitPr = { render: () => <GitLab pr={PR} /> }
 
 /** The popover opened on the confirmation before a merge (what the next-step box's Merge button does). */
 export const GitMergeConfirm = { render: () => <GitLab pr={{ ...PR, ci: "passing", failed: 0 }} confirm /> }
+
+/** A merge request on GitLab: the fox mark, "!212", the pipeline by stage, open threads and approvals. Click the chip. */
+export const GitMr = { render: () => <GitLab pr={MR} /> }
+
+/** The confirmation before merging a merge request: only the methods the project allows. */
+export const GitMrMergeConfirm = { render: () => <GitLab pr={{ ...MR, ci: "passing", failed: 0, pending: 0, merge: "mergeable", blockReason: undefined, threads: { open: 0, total: 2 }, approvals: { required: 2, given: 2 } }} confirm /> }
 
 // ---- the option list ----
 
@@ -267,4 +322,23 @@ export const Options = {
       </Stack>
     ))
   },
+}
+
+/** The two marks of the forge a change lives on, at the sizes of the chip (13), the popover header (14) and a button (16). `?globals=theme:dark|light` for both themes. */
+export const ForgeIcons = {
+  render: () =>
+    shell("Forge icons", () => (
+      <Stack gap={4}>
+        {(["pull-request", "fox"] as const).map((icon) => (
+          <Inline gap={4} align="baseline">
+            <Text tone="muted" size="small">
+              {icon === "fox" ? "fox (GitLab)" : "pull-request (GitHub)"}
+            </Text>
+            <ForgeIcon icon={icon} size={13} />
+            <ForgeIcon icon={icon} size={14} />
+            <ForgeIcon icon={icon} size={16} />
+          </Inline>
+        ))}
+      </Stack>
+    )),
 }

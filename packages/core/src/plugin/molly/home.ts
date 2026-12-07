@@ -27,6 +27,11 @@ export function git(env: Record<string, string | undefined> = process.env): stri
   return path.join(dir(env), "git", "prs.json")
 }
 
+/** The self-hosted forge hosts the person added in Settings (one file, written only by the git plugin). Agents may never write here. */
+export function gitHosts(env: Record<string, string | undefined> = process.env): string {
+  return path.join(dir(env), "git", "hosts.json")
+}
+
 /** The routing rules, spend ledger and caps live here. */
 export function routing(env: Record<string, string | undefined> = process.env): string {
   return path.join(dir(env), "routing")

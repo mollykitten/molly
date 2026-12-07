@@ -285,6 +285,17 @@ export function Th(props: { children?: JSX.Element; end?: boolean }) {
   )
 }
 
+/** A row of a table. `wrap` is for a row under another row that holds a command, a reason or a form: its text wraps inside the table instead of stretching it. */
+export function Tr(props: JSX.HTMLAttributes<HTMLTableRowElement> & { wrap?: boolean; quiet?: string }) {
+  const [own, rest] = splitProps(props, ["wrap", "quiet", "children"])
+
+  return (
+    <tr {...rest} data-wrap={own.wrap ? "" : undefined} data-quiet={own.quiet}>
+      {own.children}
+    </tr>
+  )
+}
+
 export function Td(props: { children?: JSX.Element; end?: boolean; tone?: "muted" | "strong" | "ok" | "danger" | "warn"; colspan?: number; quiet?: string }) {
   return (
     <td data-end={props.end ? "" : undefined} data-tone={props.tone} colSpan={props.colspan} data-quiet={props.quiet}>

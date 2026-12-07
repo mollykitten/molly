@@ -139,6 +139,10 @@ One Russian form per term. When English has two words for one thing, Russian sti
 | push | отправить (push) | button "Отправить"; the command name `git push` stays |
 | pull request | pull request | stays Latin and does not decline in titles; abbreviation PR in tight spots |
 | draft (PR) | черновик | |
+| merge request (GitLab) | merge request | stays Latin like pull request; abbreviation MR, number `!212` |
+| pipeline | пайплайн | GitLab's name for the run of CI; it replaces "проверки" in GitLab's popover |
+| job (CI) | джоба | one job of a pipeline; plural джобы |
+| discussion (GitLab) | обсуждение | a resolvable thread of comments |
 | merge (verb) | слить | state "Слит" |
 | rebase | rebase | |
 | conflict | конфликт | |
@@ -146,6 +150,8 @@ One Russian form per term. When English has two words for one thing, Russian sti
 | clone | клонировать | |
 | CI | CI | |
 | checks | проверки | |
+| forge (GitHub, GitLab) | хостинг Git | the Settings page is "Хостинги Git"; `merge request` stays Latin like `pull request` |
+| host (a forge's server) | хост | "Хосты", "Добавить хост" |
 
 ### Permissions and safety
 

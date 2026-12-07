@@ -1,0 +1,20 @@
+{
+  "id": 4412,
+  "iid": 212,
+  "project_id": 88,
+  "title": "Fix the tunnel restart",
+  "state": "opened",
+  "draft": false,
+  "sha": "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567",
+  "source_branch": "fix-tunnel",
+  "target_branch": "main",
+  "source_project_id": 88,
+  "target_project_id": 88,
+  "author": { "id": 7, "username": "alina", "name": "Alina" },
+  "merge_status": "can_be_merged",
+  "detailed_merge_status": "ci_must_pass",
+  "has_conflicts": false,
+  "user_notes_count": 4,
+  "web_url": "https://git.corp.example/group/sub/repo/-/merge_requests/212",
+  "head_pipeline": { "id": 9001, "iid": 311, "status": "failed", "sha": "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567", "web_url": "https://git.corp.example/group/sub/repo/-/pipelines/9001" }
+}

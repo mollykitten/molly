@@ -1,6 +1,6 @@
 import { afterAll, describe, expect } from "bun:test"
 import { execFileSync } from "node:child_process"
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { LanguageModel } from "@opencode/ai/effect"
@@ -147,17 +147,26 @@ const reset = () => {
   process.env.PATH = `${bin}${path.delimiter}${savedPath}`
   put("view.json", fixture("gh-view.json"))
   put("checks.json", fixture("gh-checks.pending.json"))
+  cpSync(path.join(fixtures, "gitlab"), path.join(state, "gitlab"), { recursive: true })
+  rmSync(path.join(mollyHome, "git", "hosts.json"), { force: true })
   writeFileSync(path.join(state, "calls.log"), "")
 }
 
 /** The session's folder becomes a git repository whose `origin` is `url`. */
 const withOrigin = (dir: string, url: string) => {
   execFileSync("git", ["init", "-q", dir])
-  execFileSync("git", ["-C", dir, "remote", "add", "origin", url])
+  // Again on the same folder: the address is replaced.
+  try {
+    execFileSync("git", ["-C", dir, "remote", "add", "origin", url], { stdio: "pipe" })
+  } catch {
+    execFileSync("git", ["-C", dir, "remote", "set-url", "origin", url])
+  }
 }
 
 const gitFile = () => path.join(mollyHome, "git", "prs.json")
 const LINK = "https://github.com/mollykitten/molly/pull/57"
+const MR = "https://git.corp.example/group/sub/repo/-/merge_requests/212"
+const hostsFile = () => path.join(mollyHome, "git", "hosts.json")
 
 describe("molly.git over the real plugin host", () => {
   e2e.live("bind ties a session to a pull request it has seen, and list reads the file without running anything", () =>
@@ -512,4 +521,134 @@ describe("molly.git over the real plugin host", () => {
       expect(tool?.description).toContain("you never merge")
     }),
   )
+
+  e2e.live("self-hosted hosts: added by the person, kept in a file of their own, public ones are built in, a bad name is refused", () =>
+    Effect.gen(function* () {
+      reset()
+      const h = yield* harness()
+      expect(yield* h.rpc.hosts({})).toEqual({ hosts: [] })
+      expect(yield* h.rpc.addHost({ hostname: "Git.Corp.Example:8443", forge: "gitlab" })).toEqual({ hosts: [{ hostname: "git.corp.example:8443", forge: "gitlab" }] })
+      // The same name again changes its forge instead of listing it twice, and `08443` is `8443`.
+      expect((yield* h.rpc.addHost({ hostname: "git.corp.example:08443", forge: "gitlab" })).hosts).toEqual([{ hostname: "git.corp.example:8443", forge: "gitlab" }])
+      expect((yield* h.rpc.addHost({ hostname: "ghe.corp.example", forge: "github" })).hosts).toEqual([
+        { hostname: "git.corp.example:8443", forge: "gitlab" },
+        { hostname: "ghe.corp.example", forge: "github" },
+      ])
+      expect((yield* h.rpc.addHost({ hostname: "ghe.corp.example", forge: "gitlab" })).hosts.at(-1)).toEqual({ hostname: "ghe.corp.example", forge: "gitlab" })
+      expect(JSON.parse(readFileSync(hostsFile(), "utf8"))).toEqual({ version: 1, hosts: [{ hostname: "git.corp.example:8443", forge: "gitlab" }, { hostname: "ghe.corp.example", forge: "gitlab" }] })
+      for (const bad of ["gitlab.com", "GitHub.com:443", "bad host", "-x.example", "git.corp.example:99999", ""])
+        expect(yield* Effect.flip(h.rpc.addHost({ hostname: bad, forge: "gitlab" }))).toMatchObject({ type: "invalid" })
+      // GitHub's `gh` takes a bare name: a GitHub host with a port cannot be called, so it is refused here, not listed to fail later.
+      expect(yield* Effect.flip(h.rpc.addHost({ hostname: "ghe.corp.example:8443", forge: "github" }))).toMatchObject({ type: "invalid" })
+      expect((yield* h.rpc.removeHost({ hostname: "ghe.corp.example" })).hosts).toEqual([{ hostname: "git.corp.example:8443", forge: "gitlab" }])
+      expect((yield* h.rpc.removeHost({ hostname: "GIT.corp.example:08443" })).hosts).toEqual([])
+      expect((yield* h.rpc.removeHost({ hostname: "never.added.example" })).hosts).toEqual([])
+      // The limit counts a name once, however it is spelt: `08443` is the entry that is there, not a new one.
+      for (let index = 0; index < MollyGit.MAX_FORGE_HOSTS - 1; index++) yield* h.rpc.addHost({ hostname: `h${index}.corp.example`, forge: "gitlab" })
+      yield* h.rpc.addHost({ hostname: "last.corp.example:8443", forge: "gitlab" })
+      expect((yield* h.rpc.addHost({ hostname: "LAST.corp.example:08443", forge: "gitlab" })).hosts.length).toBe(MollyGit.MAX_FORGE_HOSTS)
+      expect(yield* Effect.flip(h.rpc.addHost({ hostname: "one.more.example", forge: "gitlab" }))).toMatchObject({ type: "invalid" })
+    }),
+  )
+
+  e2e.live("a GitHub remote on a port is not lost quietly: detect finds no remote and says why", () =>
+    Effect.gen(function* () {
+      reset()
+      const h = yield* harness()
+      const session = yield* h.session()
+      withOrigin(h.dir, "https://ghe.corp.example:8443/o/r.git")
+      expect(yield* h.rpc.detect({ sessionID: session.id })).toEqual({ problem: { kind: "port", forge: "github" } })
+      withOrigin(h.dir, "https://github.com/o/r.git")
+      expect(yield* h.rpc.detect({ sessionID: session.id })).toEqual({ remote: { host: "github", hostname: "github.com", repo: "o/r" } })
+    }),
+  )
+
+  e2e.live("checkHost runs the forge's tool only for a host in the list or a public one, and reads no secret", () =>
+    Effect.gen(function* () {
+      reset()
+      const h = yield* harness()
+      expect(yield* Effect.flip(h.rpc.checkHost({ hostname: "git.corp.example", forge: "gitlab" }))).toMatchObject({ type: "invalid" })
+      expect(calls()).toEqual([])
+      yield* h.rpc.addHost({ hostname: "git.corp.example", forge: "gitlab" })
+      expect(yield* h.rpc.checkHost({ hostname: "git.corp.example", forge: "gitlab" })).toEqual({ auth: "signed-in" })
+      put("auth.fail", "")
+      expect(yield* h.rpc.checkHost({ hostname: "git.corp.example", forge: "gitlab" })).toEqual({ auth: "signed-out" })
+      expect(yield* h.rpc.checkHost({ hostname: "gitlab.com", forge: "gitlab" })).toEqual({ auth: "signed-out" })
+      // The tool is the list's, not the caller's word: a GitLab host asked about as GitHub is still asked through `glab`, which is the
+      // only fake that sees GITLAB_HOST.
+      expect(yield* h.rpc.checkHost({ hostname: "git.corp.example", forge: "github" })).toEqual({ auth: "signed-out" })
+    }),
+  )
+
+  e2e.live("a merge request on a host the person added is linked and looked at; the agent's own is tied on it, and not on a host that is not in the list", () =>
+    Effect.gen(function* () {
+      reset()
+      const h = yield* harness()
+      const session = yield* h.session()
+      withOrigin(h.dir, "git@git.corp.example:group/sub/repo.git")
+      // Not in the list: an agent's tie is refused, the person's link needs glab signed in there (it is, in this fake).
+      expect(yield* Effect.flip(h.rpc.bind({ sessionID: session.id, target: MR, branch: "fix-tunnel" }))).toMatchObject({
+        type: "invalid",
+        data: { message: expect.stringContaining("Only a person") },
+      })
+      yield* h.rpc.addHost({ hostname: "git.corp.example", forge: "gitlab" })
+      expect((yield* h.rpc.detect({ sessionID: session.id })).remote).toEqual({ host: "gitlab", hostname: "git.corp.example", repo: "group/sub/repo" })
+      const bound = yield* h.rpc.bind({ sessionID: session.id, target: MR, branch: "fix-tunnel" })
+      expect(bound).toMatchObject({ ref: { host: "gitlab", number: 212, repo: "group/sub/repo" }, snapshot: { ci: { state: "failing" }, threads: { open: 1, total: 2 } } })
+      // The forge of a configured host is the one the person said: a GitHub-shaped link there is refused.
+      yield* h.rpc.unbind({ sessionID: session.id })
+      expect(yield* Effect.flip(h.rpc.bind({ sessionID: session.id, target: "https://git.corp.example/group/sub/repo/pull/5" }))).toMatchObject({ type: "invalid" })
+      // A number alone is read against the remote, on the right forge.
+      expect(yield* h.rpc.bind({ sessionID: session.id, target: "!212".replace("!", "") })).toMatchObject({ ref: { host: "gitlab", number: 212 } })
+    }),
+  )
+
+  e2e.live("a host taken out of the list unties the sessions that were tied on it, and leaves the ones on a public host", () =>
+    Effect.gen(function* () {
+      reset()
+      const h = yield* harness()
+      const session = yield* h.session()
+      yield* h.rpc.addHost({ hostname: "git.corp.example", forge: "gitlab" })
+      expect(yield* h.rpc.bind({ sessionID: session.id, target: MR })).toMatchObject({ ref: { hostname: "git.corp.example" } })
+      expect((yield* h.rpc.list({})).bindings).toHaveLength(1)
+      yield* h.rpc.removeHost({ hostname: "git.corp.example" })
+      expect((yield* h.rpc.list({})).bindings).toEqual([])
+    }),
+  )
+
+  e2e.live("find offers the open merge request of a branch only where molly may ask on its own", () =>
+    Effect.gen(function* () {
+      reset()
+      const h = yield* harness()
+      const session = yield* h.session()
+      withOrigin(h.dir, "git@git.corp.example:group/sub/repo.git")
+      expect(yield* h.rpc.find({ sessionID: session.id, branch: "fix-tunnel" })).toEqual({})
+      expect(calls()).toEqual([])
+      yield* h.rpc.addHost({ hostname: "git.corp.example", forge: "gitlab" })
+      expect(yield* h.rpc.find({ sessionID: session.id, branch: "fix-tunnel" })).toMatchObject({ ref: { host: "gitlab", number: 212 } })
+      expect(yield* h.rpc.find({ sessionID: session.id, branch: "--head" })).toEqual({})
+    }),
+  )
+
+  e2e.live("the merge of a GitLab merge request goes only through what the project allows, with the commit the person confirmed", () =>
+    Effect.gen(function* () {
+      reset()
+      const h = yield* harness()
+      const session = yield* h.session()
+      yield* h.rpc.addHost({ hostname: "git.corp.example", forge: "gitlab" })
+      put("gitlab/mr.json", JSON.stringify({ ...JSON.parse(readFileSync(path.join(fixtures, "gitlab", "mr.json"), "utf8")), detailed_merge_status: "mergeable", head_pipeline: { id: 9001, status: "success" } }))
+      put("gitlab/jobs.json", JSON.stringify([{ id: 5001, name: "lint", stage: "test", status: "success" }]))
+      const bound = yield* h.rpc.bind({ sessionID: session.id, target: MR })
+      expect(bound.snapshot).toMatchObject({ merge: "mergeable", ci: { state: "passing" } })
+      const sha = bound.snapshot!.headSha
+      // A look at a different commit is refused before anything is sent.
+      expect(yield* Effect.flip(h.rpc.merge({ sessionID: session.id, method: "squash", url: MR, headSha: "ffffffffffffffffffffffffffffffffffffffff" }))).toMatchObject({ type: "invalid" })
+      expect(calls().some((line) => line.includes("PUT"))).toBe(false)
+      // "rebase" is not a way this project merges.
+      expect(yield* Effect.flip(h.rpc.merge({ sessionID: session.id, method: "rebase", url: MR, headSha: sha }))).toMatchObject({ type: "invalid", data: { message: expect.stringContaining("does not merge that way") } })
+      yield* h.rpc.merge({ sessionID: session.id, method: "squash", url: MR, headSha: sha })
+      expect(calls().filter((line) => line.includes("PUT"))).toHaveLength(1)
+    }),
+  )
+
 })

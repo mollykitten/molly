@@ -80,6 +80,15 @@
 
 /* ---- text ---- */
 
+.q-root .qk-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .q-root .qk-text {
   margin: 0;
   font-size: var(--qk-text-body);
@@ -1086,6 +1095,10 @@
 .q-root .qk-table td:last-child,
 .q-root .qk-table th:last-child {
   padding-right: 0;
+}
+
+.q-root .qk-table tr[data-wrap] td {
+  white-space: normal;
 }
 
 .q-root .qk-table td[data-tone="muted"] {

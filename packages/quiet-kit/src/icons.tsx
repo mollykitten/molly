@@ -230,3 +230,26 @@ export const UploadIcon = (props: Props) =>
       <path d="M5 13v5a2 2 0 002 2h10a2 2 0 002-2v-5" />
     </>,
   )
+
+/** The two marks of the forge a change lives on: `pull-request` (two nodes and a line, GitHub's) and `fox` (GitLab's head). The caller passes the literal; the kit knows no forge. */
+export type ForgeIconKind = "pull-request" | "fox"
+
+export const ForgeIcon = (props: Props & { icon: ForgeIconKind }) =>
+  svg(
+    props,
+    1.8,
+    <>
+      {props.icon === "fox" ? (
+        <path d="M12 21.2 3.2 14.6 2 10.6 5 3.4 8 10.4h8l3-7 3 7.2-1.2 4z" />
+      ) : (
+        <>
+          <circle cx="6.5" cy="5.5" r="2.2" />
+          <circle cx="6.5" cy="18.5" r="2.2" />
+          <circle cx="17.5" cy="18.5" r="2.2" />
+          <path d="M6.5 7.7v8.6" />
+          <path d="M17.5 16.3V10a3 3 0 0 0-3-3H11" />
+          <path d="m13 4-2.5 3L13 10" />
+        </>
+      )}
+    </>,
+  )
