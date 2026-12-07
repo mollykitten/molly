@@ -225,7 +225,7 @@ MIT and the licenses of what Molly bundles require their texts to travel with th
 | --- | --- | --- |
 | `LICENSE` | Molly and OpenCode, MIT | the repository's `LICENSE` |
 | `THIRD_PARTY_NOTICES.txt` | the curated notices (OpenMono, Nerd Fonts, BetterOffice, the Office preview fonts, the Rust crates of the Office engines), the Bun runtime, then every npm package with name, version, license and license text | `packages/desktop/script/notices.ts`, run by `script/build.ts` |
-| `LICENSE.electron.txt`, `LICENSES.chromium.html` | Electron and Chromium | the Electron zip; `afterPack` copies them in |
+| `LICENSE.electron.txt`, `LICENSES.chromium.html` | Electron and Chromium | the Electron zip; `afterPack` extracts them from the cached Electron zip (via `@electron/get`; the electron package's `dist/` is not needed) |
 
 `electron-builder` does **not** put Electron's two files into a macOS `.app` (the zip keeps them beside `Electron.app` and only the `.app` is packed), which is why `afterPack` copies them. Windows and Linux builds keep them beside the executable. The files are written before packing and copied by `extraResources`, so they are inside the app before it is signed. They are excluded from the asar.
 
