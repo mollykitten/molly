@@ -246,6 +246,7 @@ export const Plugin = define({
         digest: ExtensionDigest.short(entry.item.tree.digest),
         ...(entry.state === "changed" && entry.approved ? { approvedDigest: ExtensionDigest.short(entry.approved.digest) } : {}),
         ...(entry.approved ? { approvedAt: entry.approved.approvedAt, how: entry.approved.how } : {}),
+        ...(entry.reason ? { reason: entry.reason } : {}),
       }))
 
     /** Loads the registry of a kind again, so what is loaded is what the disk and the approvals say now. */
@@ -410,8 +411,10 @@ export const Plugin = define({
                     digest: entry.item.tree.digest,
                     ...(entry.state === "changed" && entry.approved ? { approvedDigest: ExtensionDigest.short(entry.approved.digest) } : {}),
                     ...(entry.approved ? { approvedAt: entry.approved.approvedAt, how: entry.approved.how } : {}),
-                    changes: entry.state === "approved" ? [] : ExtensionDigest.diff(entry.approved?.parts, entry.item.tree.parts),
+                    // What cannot be pinned has no parts to list: the reason says what to fix.
+                    changes: entry.state === "approved" || entry.item.blocked ? [] : ExtensionDigest.diff(entry.approved?.parts, entry.item.tree.parts),
                     ...(entry.item.config ? { target: ExtensionsStore.target(entry.item.config) } : {}),
+                    ...(entry.reason ? { reason: entry.reason } : {}),
                   })
                 : Effect.fail(call.error("unknown", `There is no ${kind} called "${id}".`, {})),
             ),
@@ -424,7 +427,9 @@ export const Plugin = define({
               return yield* Effect.fail(
                 done.reason === "stale"
                   ? call.error("stale", "The content changed since it was shown.", {})
-                  : call.error("unknown", `There is no ${kind} called "${id}".`, {}),
+                  : done.reason === "blocked"
+                    ? call.error("blocked", "Its content cannot be pinned, so there is nothing to approve.", {})
+                    : call.error("unknown", `There is no ${kind} called "${id}".`, {}),
               )
             yield* reloadKind(kind)
           }).pipe(Semaphore.withPermit(writing), Effect.andThen(overview)),

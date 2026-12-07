@@ -273,6 +273,27 @@ test("Extensions holds a skill whose files changed after it was approved, and lo
   expect(fake.calls.find((call) => call.method === "integrityApprove")?.input).toEqual({ kind: "skill", id: "deploy-notes", digest: fullDigest })
 })
 
+test("Extensions says why an extension is held, and offers no approval when there is nothing to approve", async ({ page }) => {
+  const fake = fakeExtensions({
+    skills: [],
+    integrity: [
+      { kind: "skill", id: "deploy", state: "new", digest: "unpinned", reason: "link" },
+      { kind: "agent", id: "finder", state: "new", digest: "d3027b8e51fa", reason: "registry" },
+    ],
+  })
+
+  await openPage(page, "Extensions", { onRpc: fake.rpc })
+
+  const blocked = page.locator('[data-quiet="integrityRow"][data-kind="skill"][data-id="deploy"]')
+  await expect(blocked.locator('[data-quiet="integrityReason"]')).toContainText("link that leaves its folder")
+  await expect(blocked.getByRole("button", { name: "Review and approve", exact: true })).toHaveCount(0)
+  await expect(blocked).not.toContainText("Digest")
+
+  const damaged = page.locator('[data-quiet="integrityRow"][data-kind="agent"][data-id="finder"]')
+  await expect(damaged.locator('[data-quiet="integrityReason"]')).toContainText("damaged or missing")
+  await expect(damaged.getByRole("button", { name: "Review and approve", exact: true })).toBeVisible()
+})
+
 test("Extensions leaves a server whose definition changed waiting, and its review names a variable, never a value", async ({ page }) => {
   const fake = fakeExtensions({
     servers: [

@@ -32,6 +32,7 @@ import {
 } from "@molly/quiet-kit"
 import {
   formReady,
+  canApprove,
   heldRows,
   integrityOf,
   partLabel,
@@ -207,6 +208,7 @@ function IntegritySection(props: ExtensionsProps) {
                       data-kind={row.kind}
                       data-id={row.id}
                       data-state={row.state}
+                      data-reason={row.reason}
                       title={<Mono>{row.id}</Mono>}
                       meta={
                         <Badge tone="warn" quiet="integrityState">
@@ -214,12 +216,25 @@ function IntegritySection(props: ExtensionsProps) {
                         </Badge>
                       }
                       description={
-                        <Text size="small" tone="muted">
-                          {t(`quiet.extensions.integrity.kind.${row.kind}`)} · {t("quiet.extensions.integrity.digest")} <Mono>{row.digest}</Mono>
-                        </Text>
+                        <Stack gap={1}>
+                          <Text size="small" tone="muted">
+                            {t(`quiet.extensions.integrity.kind.${row.kind}`)}
+                            <Show when={canApprove(row.reason)}>
+                              {" "}
+                              · {t("quiet.extensions.integrity.digest")} <Mono>{row.digest}</Mono>
+                            </Show>
+                          </Text>
+                          <Show when={row.reason}>
+                            {(reason) => (
+                              <Text size="small" tone="muted" quiet="integrityReason" data-reason={reason()}>
+                                {t(`quiet.extensions.integrity.reason.${reason()}`)}
+                              </Text>
+                            )}
+                          </Show>
+                        </Stack>
                       }
                       actions={
-                        <Show when={!open()}>
+                        <Show when={!open() && canApprove(row.reason)}>
                           <Button
                             size="sm"
                             variant="ghost"
@@ -272,6 +287,13 @@ function IntegrityReviewCard(props: ExtensionsProps & { review: MollyExtensions.
 
   return (
     <Stack gap={3} quiet="integrityReview" data-kind={props.review.kind} data-id={props.review.id}>
+      <Show when={props.review.reason}>
+        {(reason) => (
+          <Text size="small" tone="muted" quiet="integrityReason" data-reason={reason()}>
+            {t(`quiet.extensions.integrity.reason.${reason()}`)}
+          </Text>
+        )}
+      </Show>
       <Inline gap={4} wrap align="baseline">
         <Text size="small" tone="muted">
           {t("quiet.extensions.integrity.approvedVersion")}{" "}
@@ -323,9 +345,11 @@ function IntegrityReviewCard(props: ExtensionsProps & { review: MollyExtensions.
         </Text>
       </Show>
       <Inline gap={2}>
-        <Button variant="primary" data-action="integrity-approve" disabled={props.busy !== undefined} onClick={() => props.actions.approveIntegrity(props.review)}>
-          {t("quiet.extensions.integrity.approve")}
-        </Button>
+        <Show when={canApprove(props.review.reason)}>
+          <Button variant="primary" data-action="integrity-approve" disabled={props.busy !== undefined} onClick={() => props.actions.approveIntegrity(props.review)}>
+            {t("quiet.extensions.integrity.approve")}
+          </Button>
+        </Show>
         <Button variant="ghost" data-action="integrity-close" onClick={props.actions.closeReview}>
           {t("quiet.extensions.integrity.close")}
         </Button>

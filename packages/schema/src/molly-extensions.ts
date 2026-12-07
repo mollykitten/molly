@@ -149,6 +149,19 @@ export type IntegrityState = typeof IntegrityState.Type
 export const IntegrityHow = Schema.Literals(["import", "page", "review", "adopted"]).annotate({ identifier: "MollyExtensions.IntegrityHow" })
 export type IntegrityHow = typeof IntegrityHow.Type
 
+/**
+ * Why an extension is held, when "changed" or "not approved" does not say it all. `registry`: the file with the approvals
+ * is damaged or gone, so nothing counts as approved until each item is reviewed. `link`: a skill holds a symbolic link
+ * that leaves its folder (or loops), so its content cannot be pinned. `path`: two of a skill's files have one name once
+ * it is normalized. `keyUnavailable`: the key the server fingerprints are made with cannot be read or created.
+ * `keyChanged`: that key is not the one the approvals were made with, so every server differs. The first three after
+ * `registry` cannot be approved from the page; the rest can.
+ */
+export const IntegrityReason = Schema.Literals(["registry", "link", "path", "keyUnavailable", "keyChanged"]).annotate({
+  identifier: "MollyExtensions.IntegrityReason",
+})
+export type IntegrityReason = typeof IntegrityReason.Type
+
 /** One extension and whether it is the one the user approved. Digests are shortened (12 hex characters); the full one stays on the server. */
 export const IntegrityRow = Schema.Struct({
   kind: IntegrityKind,
@@ -160,6 +173,7 @@ export const IntegrityRow = Schema.Struct({
   approvedDigest: Schema.optionalKey(Schema.String),
   approvedAt: Schema.optionalKey(Schema.Number),
   how: Schema.optionalKey(IntegrityHow),
+  reason: Schema.optionalKey(IntegrityReason),
 }).annotate({ identifier: "MollyExtensions.IntegrityRow" })
 export type IntegrityRow = typeof IntegrityRow.Type
 
@@ -185,6 +199,7 @@ export const IntegrityReview = Schema.Struct({
   changes: Schema.Array(IntegrityChange),
   /** A server's command or address as the page prints it (secret-looking values hidden). */
   target: Schema.optionalKey(Schema.String),
+  reason: Schema.optionalKey(IntegrityReason),
 }).annotate({ identifier: "MollyExtensions.IntegrityReview" })
 export type IntegrityReview = typeof IntegrityReview.Type
 
@@ -289,6 +304,8 @@ export const Definition = Rpc.define({
       errors: {
         stale: Schema.toStandardSchemaV1(Schema.Struct({})),
         unknown: Schema.toStandardSchemaV1(Schema.Struct({})),
+        /** Its content cannot be pinned (`link`, `path`, `keyUnavailable`), so there is nothing to approve. */
+        blocked: Schema.toStandardSchemaV1(Schema.Struct({})),
       },
     },
     /** Switches a plugin on or off. It applies when the server starts next. */

@@ -155,9 +155,14 @@ export function heldRows(rows: readonly MollyExtensions.IntegrityRow[]): MollyEx
     .toSorted((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || a.id.localeCompare(b.id))
 }
 
-/** The row of one extension, for the digest a skill's or a server's details show. */
+/** The row of one extension, for the digest a skill's or a server's details show. A skill kept as a file `<id>.md` is the unit `<id>.md`. */
 export function integrityOf(rows: readonly MollyExtensions.IntegrityRow[], kind: MollyExtensions.IntegrityKind, id: string) {
-  return rows.find((row) => row.kind === kind && row.id === id)
+  return rows.find((row) => row.kind === kind && row.id === id) ?? (kind === "skill" ? rows.find((row) => row.kind === kind && row.id === `${id}.md`) : undefined)
+}
+
+/** Whether there is anything to approve: a skill that cannot be pinned (a link out of its folder, clashing names) or a missing key has not. */
+export function canApprove(reason: MollyExtensions.IntegrityReason | undefined): boolean {
+  return reason !== "link" && reason !== "path" && reason !== "keyUnavailable"
 }
 
 /** How one part of a changed extension reads: a file by its path, or a server's part by a word (and the name of a variable or header). */

@@ -206,6 +206,14 @@ export const integrityHeld: readonly MollyExtensions.IntegrityRow[] = [
   { kind: "mcp", id: "playwright", state: "changed", digest: "6e18c3a70d52", approvedDigest: "a2d7580c1e6f", approvedAt: AGO, how: "import" },
 ]
 
+/** What cannot be approved from the page (a link out of a skill's folder), and an agent held because the file with the approvals is damaged. */
+export const integrityBlocked: readonly MollyExtensions.IntegrityRow[] = [
+  ...integrityApproved.filter((row) => row.id !== "playwright"),
+  { kind: "skill", id: "deploy-notes", state: "new", digest: "unpinned", reason: "link" },
+  { kind: "agent", id: "finder", state: "new", digest: "d3027b8e51fa", reason: "registry" },
+  { kind: "mcp", id: "playwright", state: "changed", digest: "6e18c3a70d52", approvedDigest: "a2d7580c1e6f", approvedAt: AGO, how: "import", reason: "keyChanged" },
+]
+
 export const reviewSkill: MollyExtensions.IntegrityReview = {
   kind: "skill",
   id: "deploy-notes",

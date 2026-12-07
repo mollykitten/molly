@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import type { MollyExtensions } from "@opencode/schema/molly-extensions"
-import { formReady, heldRows, integrityOf, mcpLines, partLabel, pluginGroups, pluginLines, serverInput, skillGroups, splitArgs, type PluginLine, type ServerPlugin } from "./extensions-view"
+import { canApprove, formReady, heldRows, integrityOf, mcpLines, partLabel, pluginGroups, pluginLines, serverInput, skillGroups, splitArgs, type PluginLine, type ServerPlugin } from "./extensions-view"
 
 const row = (fields: Partial<MollyExtensions.McpRow> & { name: string }): MollyExtensions.McpRow => ({
   state: "connected",
@@ -214,5 +214,18 @@ describe("partLabel", () => {
     expect(partLabel("mcp", "command")).toEqual({ key: "command" })
     expect(partLabel("mcp", "env:NODE_OPTIONS")).toEqual({ key: "env", name: "NODE_OPTIONS" })
     expect(partLabel("mcp", "header:Authorization")).toEqual({ key: "header", name: "Authorization" })
+  })
+})
+
+describe("canApprove", () => {
+  test("a link out of a skill, clashing names and a missing key leave nothing to approve; the rest can be approved", () => {
+    expect([canApprove("link"), canApprove("path"), canApprove("keyUnavailable")]).toEqual([false, false, false])
+    expect([canApprove("registry"), canApprove("keyChanged"), canApprove(undefined)]).toEqual([true, true, true])
+  })
+
+  test("a skill kept as a file is found by its skill id", () => {
+    const rows: MollyExtensions.IntegrityRow[] = [{ kind: "skill", id: "notes.md", state: "approved", digest: "aaaaaaaaaaaa" }]
+    expect(integrityOf(rows, "skill", "notes")?.id).toBe("notes.md")
+    expect(integrityOf(rows, "agent", "notes")).toBeUndefined()
   })
 })

@@ -1,5 +1,5 @@
 import { Frame } from "./fixture/frame"
-import { approvalNone, extensionsNav, extensionsProps, integrityHeld, mcpRows, reviewServer, reviewSkill, shortcutsNav } from "./fixture/extensions"
+import { approvalNone, extensionsNav, extensionsProps, integrityBlocked, integrityHeld, mcpRows, reviewServer, reviewSkill, shortcutsNav } from "./fixture/extensions"
 import { QuietExtensions } from "./settings/extensions"
 import { mcpLines } from "./settings/extensions-view"
 import { QuietShortcuts, type ShortcutsProps } from "./settings/shortcuts"
@@ -36,6 +36,21 @@ export const ExtensionsApproved = {
         {...extensionsProps({
           approval: approvalNone,
           mcp: mcpLines(mcpRows.map((row) => (row.state === "waiting" ? { ...row, state: "connected" as const, tools: [{ name: "query" }] } : row))),
+        })}
+      />
+    </Frame>
+  ),
+}
+
+/** What leaves nothing to approve (a link out of a skill's folder), and the reasons that say why an item is held. */
+export const ExtensionsBlocked = {
+  render: () => (
+    <Frame screen="settings" page="extensions" topbar={extensionsTopbar} nav={extensionsNav}>
+      <QuietExtensions
+        {...extensionsProps({
+          approval: approvalNone,
+          integrity: integrityBlocked,
+          mcp: mcpLines(mcpRows.map((row) => (row.name === "playwright" ? { ...row, state: "waiting" as const } : row))),
         })}
       />
     </Frame>

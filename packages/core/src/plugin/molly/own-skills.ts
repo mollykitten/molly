@@ -8,6 +8,7 @@ import { SkillFile } from "../../config/plugin/skill-file.js"
 import { SkillScan } from "../../config/plugin/skill-scan.js"
 import type { Skill } from "../../skill.js"
 import { ClaudeSources } from "./claude-import-sources.js"
+import { ExtensionDigest } from "./extension-digest.js"
 import { MollyHome } from "./home.js"
 
 /**
@@ -36,8 +37,9 @@ export const refresh = Effect.fn("MollyOwnSkills.refresh")(function* () {
 })
 
 /**
- * The folder (or loose `<id>.md`) of `$MOLLY_HOME/skills` a skill file is in: what the digest and the approval are for. A
- * skill nested deeper belongs to the folder at the top.
+ * The unit of `$MOLLY_HOME/skills` a skill file is in: what the digest and the approval are for (see
+ * `ExtensionDigest.skillUnit`, the one rule both sides use). A skill nested deeper belongs to the folder at the top, a loose
+ * `<id>.md` is a unit of its own name, and `SKILL.md` at the top is the unit `SKILL.md`.
  */
 export function unitOf(skill: Pick<Skill.Info, "path">): string {
   let root = MollyHome.skills()
@@ -46,6 +48,5 @@ export function unitOf(skill: Pick<Skill.Info, "path">): string {
   } catch {
     // the folder is not there: the path is compared as it is
   }
-  const first = path.relative(root, skill.path).split(path.sep)[0] ?? ""
-  return first.endsWith(".md") && first !== "SKILL.md" ? first.slice(0, -3) : first
+  return ExtensionDigest.skillUnit(path.relative(root, skill.path))
 }

@@ -1,5 +1,5 @@
 import { afterAll, describe, expect } from "bun:test"
-import { existsSync, mkdirSync, readdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { LanguageModel } from "@opencode/ai/effect"
@@ -319,6 +319,33 @@ describe("molly.claude-import over the real plugin host", () => {
       expect((yield* h.extensions.overview({})).mcp.find((row) => row.name === "files")?.state).not.toBe("waiting")
       // The approval says it was a review.
       expect(ExtensionDigest.check(["skill"], "deploy")[0]?.approved?.how).toBe("review")
+
+      // A SKILL.md at the top of the skills folder is a unit of its own and is held like any other. The scan names such a skill
+      // after the folder, so a gate that looked for the file's name would have let it through.
+      writeFileSync(path.join(mollyHome, "skills", "SKILL.md"), skillText("top"))
+      expect((yield* states())["skill:SKILL.md"]).toBe("new")
+      expect(yield* ownSkills()).not.toContain("skills")
+      const top = yield* h.extensions.integrityReview({ kind: "skill", id: "SKILL.md" })
+      yield* h.extensions.integrityApprove({ kind: "skill", id: "SKILL.md", digest: top.digest })
+      expect(yield* ownSkills()).toContain("skills")
+      // Edited, it is held again; removed, the folder's other skills are scanned again.
+      writeFileSync(path.join(mollyHome, "skills", "SKILL.md"), skillText("top-edited"))
+      expect((yield* states())["skill:SKILL.md"]).toBe("changed")
+      rmSync(path.join(mollyHome, "skills", "SKILL.md"))
+      yield* states()
+      expect(yield* ownSkills()).toContain("deploy")
+
+      // A link out of a skill's folder leaves it held, with the reason, and the page can approve nothing for it.
+      writeFileSync(path.join(tmp, "outside.txt"), "x")
+      symlinkSync(path.join(tmp, "outside.txt"), path.join(mollyHome, "skills", "deploy", "out.txt"))
+      const linked = (yield* h.extensions.overview({})).integrity.find((row) => row.id === "deploy")
+      expect([linked?.state, linked?.reason]).toEqual(["new", "link"])
+      expect(yield* ownSkills()).not.toContain("deploy")
+      const refused = yield* h.extensions.integrityApprove({ kind: "skill", id: "deploy", digest: "sha256:0" }).pipe(Effect.flip)
+      expect("type" in refused ? refused.type : undefined).toBe("blocked")
+      rmSync(path.join(mollyHome, "skills", "deploy", "out.txt"))
+      expect((yield* states())["skill:deploy"]).toBe("approved")
+      expect(yield* ownSkills()).toContain("deploy")
 
       // An agent file put in by hand is new, not loaded, and not adopted.
       writeFileSync(path.join(mollyHome, "agents", "sneaky.md"), agentText("sneaky"))

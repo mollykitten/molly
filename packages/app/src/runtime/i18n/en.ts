@@ -2823,6 +2823,11 @@ export const dict = {
   "quiet.extensions.integrity.how.review": "after a review",
   "quiet.extensions.integrity.how.adopted": "when Molly first checked it",
   "quiet.extensions.integrity.approvedOn": "Approved {{date}}, {{how}}",
+  "quiet.extensions.integrity.reason.registry": "The file with your approvals is damaged or missing, so nothing counts as approved until you review it.",
+  "quiet.extensions.integrity.reason.link": "A file in this skill is a link that leaves its folder or loops back, so Molly cannot pin its content. Remove the link to use the skill.",
+  "quiet.extensions.integrity.reason.path": "Two files of this skill have the same name once it is normalized. Rename one of them.",
+  "quiet.extensions.integrity.reason.keyUnavailable": "Molly cannot read or create the key it fingerprints servers with. Check that the Molly folder can be written.",
+  "quiet.extensions.integrity.reason.keyChanged": "The key Molly fingerprints servers with is not the one your approvals were made with, so every server shows as changed. Review each one.",
   "quiet.extensions.integrity.stale": "It changed again while you looked. Here is what differs now.",
 
   "usage.error": "Usage limits couldn't be loaded.",

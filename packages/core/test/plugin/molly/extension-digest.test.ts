@@ -35,6 +35,12 @@ const local = (command: string[], environment?: Record<string, string>) => new M
 const servers = (map: Record<string, Mcp.ServerConfig>) => ExtensionsStore.writeMcp({ kept: {}, servers: map, off: [] })
 
 const bytes = (path: string, text: string) => ({ path, bytes: Buffer.from(text) })
+/** The files of a folder, for a test that expects it to be pinnable. */
+const files = (directory: string) => {
+  const walked = ExtensionDigest.readTree(directory)
+  if (!walked || "blocked" in walked) throw new Error(`not pinnable: ${JSON.stringify(walked)}`)
+  return walked.files
+}
 
 describe("treeDigest", () => {
   test("is the same whatever order the files come in", () => {
@@ -62,12 +68,6 @@ describe("treeDigest", () => {
     expect(ExtensionDigest.treeDigest([bytes("a\\b.md", "1")]).digest).toBe(ExtensionDigest.treeDigest([bytes("a/b.md", "1")]).digest)
   })
 
-  test("a link counts as its target text, apart from a file with that text", () => {
-    const link = ExtensionDigest.treeDigest([{ path: "x", link: "../y" }]).digest
-    expect(link).not.toBe(ExtensionDigest.treeDigest([bytes("x", "../y")]).digest)
-    expect(link).not.toBe(ExtensionDigest.treeDigest([{ path: "x", link: "../z" }]).digest)
-  })
-
   test("a path called __proto__ is a part like any other", () => {
     const tree = ExtensionDigest.treeDigest([bytes("__proto__", "1")])
     expect(Object.keys(tree.parts)).toEqual(["__proto__"])
@@ -81,16 +81,16 @@ describe("readTree", () => {
   test("ignores modification times: touching a file does not change the digest", () => {
     mkdirSync(dir(), { recursive: true })
     writeFileSync(path.join(dir(), "SKILL.md"), "hello")
-    const before = ExtensionDigest.treeDigest(ExtensionDigest.readTree(dir())!).digest
+    const before = ExtensionDigest.treeDigest(files(dir())).digest
     utimesSync(path.join(dir(), "SKILL.md"), new Date(2001, 1, 1), new Date(2002, 2, 2))
-    expect(ExtensionDigest.treeDigest(ExtensionDigest.readTree(dir())!).digest).toBe(before)
+    expect(ExtensionDigest.treeDigest(files(dir())).digest).toBe(before)
   })
 
   test("reads the folder in any directory order and nested", () => {
     mkdirSync(path.join(dir(), "z", "deep"), { recursive: true })
     writeFileSync(path.join(dir(), "z", "deep", "f.txt"), "1")
     writeFileSync(path.join(dir(), "a.txt"), "2")
-    const tree = ExtensionDigest.treeDigest(ExtensionDigest.readTree(dir())!)
+    const tree = ExtensionDigest.treeDigest(files(dir()))
     expect(Object.keys(tree.parts).sort()).toEqual(["a.txt", "z/deep/f.txt"])
   })
 
@@ -101,21 +101,70 @@ describe("readTree", () => {
     writeFileSync(path.join(dir(), ".DS_Store"), "1")
     writeFileSync(path.join(dir(), ".git", "HEAD"), "1")
     writeFileSync(path.join(dir(), "node_modules", "p", "i.js"), "1")
-    const plain = ExtensionDigest.treeDigest(ExtensionDigest.readTree(dir())!).digest
+    const plain = ExtensionDigest.treeDigest(files(dir())).digest
     writeFileSync(path.join(dir(), ".env"), "A=1")
-    const withHidden = ExtensionDigest.treeDigest(ExtensionDigest.readTree(dir())!)
+    const withHidden = ExtensionDigest.treeDigest(files(dir()))
     expect(withHidden.digest).not.toBe(plain)
     expect(Object.keys(withHidden.parts).sort()).toEqual([".env", "SKILL.md"])
   })
 
-  test("records a link without following it", () => {
+  test("a link inside the folder counts as the content it points to", () => {
+    mkdirSync(path.join(dir(), "docs"), { recursive: true })
+    writeFileSync(path.join(dir(), "docs", "real.md"), "one")
+    symlinkSync("docs/real.md", path.join(dir(), "l.md"))
+    const first = ExtensionDigest.treeDigest(files(dir()))
+    expect(Object.keys(first.parts).sort()).toEqual(["docs/real.md", "l.md"])
+    // What the link points to is what a skill scan reads, so a change there is a change of the skill.
+    writeFileSync(path.join(dir(), "docs", "real.md"), "two")
+    expect(ExtensionDigest.treeDigest(files(dir())).digest).not.toBe(first.digest)
+    // The link pointing elsewhere inside the folder, with other content, changes it too.
+    writeFileSync(path.join(dir(), "docs", "other.md"), "one")
+    writeFileSync(path.join(dir(), "docs", "real.md"), "one")
+    const before = ExtensionDigest.treeDigest(files(dir())).digest
+    rmSync(path.join(dir(), "l.md"))
+    symlinkSync("docs/other.md", path.join(dir(), "l.md"))
+    expect(ExtensionDigest.treeDigest(files(dir())).digest).toBe(before)
+    writeFileSync(path.join(dir(), "docs", "other.md"), "three")
+    expect(ExtensionDigest.treeDigest(files(dir())).digest).not.toBe(before)
+  })
+
+  test("a link inside the folder to a folder is walked, and its files are in the digest", () => {
+    mkdirSync(path.join(dir(), "real"), { recursive: true })
+    writeFileSync(path.join(dir(), "real", "a.txt"), "1")
+    symlinkSync("real", path.join(dir(), "alias"))
+    expect(Object.keys(ExtensionDigest.treeDigest(files(dir())).parts).sort()).toEqual(["alias/a.txt", "real/a.txt"])
+  })
+
+  test("a link that leaves the folder blocks it, and what the target holds does not matter", () => {
     mkdirSync(dir(), { recursive: true })
     writeFileSync(path.join(root, "outside.txt"), "one")
     symlinkSync(path.join(root, "outside.txt"), path.join(dir(), "l"))
-    const first = ExtensionDigest.treeDigest(ExtensionDigest.readTree(dir())!).digest
-    writeFileSync(path.join(root, "outside.txt"), "two")
-    // The target's content is not the folder's: only what the link says.
-    expect(ExtensionDigest.treeDigest(ExtensionDigest.readTree(dir())!).digest).toBe(first)
+    expect(ExtensionDigest.readTree(dir())).toEqual({ blocked: "link" })
+    // A relative link out of the folder, to a folder, too.
+    rmSync(path.join(dir(), "l"))
+    symlinkSync("..", path.join(dir(), "up"))
+    expect(ExtensionDigest.readTree(dir())).toEqual({ blocked: "link" })
+  })
+
+  test("a dangling link and a link that loops block it", () => {
+    mkdirSync(path.join(dir(), "a"), { recursive: true })
+    symlinkSync("missing.txt", path.join(dir(), "dangling"))
+    expect(ExtensionDigest.readTree(dir())).toEqual({ blocked: "link" })
+    rmSync(path.join(dir(), "dangling"))
+    symlinkSync("..", path.join(dir(), "a", "back"))
+    expect(ExtensionDigest.readTree(dir())).toEqual({ blocked: "link" })
+    rmSync(path.join(dir(), "a", "back"))
+    symlinkSync("a", path.join(dir(), "a", "self"))
+    expect(ExtensionDigest.readTree(dir())).toEqual({ blocked: "link" })
+  })
+
+  test("two files with one name once normalized block it (where the file system keeps both)", () => {
+    mkdirSync(dir(), { recursive: true })
+    writeFileSync(path.join(dir(), "caf\u00e9.md"), "1")
+    writeFileSync(path.join(dir(), "cafe\u0301.md"), "2")
+    // APFS treats the two spellings as one file, so there is nothing to collide there.
+    if (readdirSync(dir()).length < 2) return
+    expect(ExtensionDigest.readTree(dir())).toEqual({ blocked: "path" })
   })
 
   test("a folder that cannot be read is undefined", () => {
@@ -285,11 +334,129 @@ describe("the registry", () => {
     expect(readdirSync(path.dirname(ExtensionDigest.registryFile())).some((name) => name.includes(".broken-"))).toBe(true)
   })
 
-  test("a loose <id>.md in the skills folder is a skill; a hidden folder is not", () => {
+  test("a damaged registry approves nothing, and approving one item does not approve the rest", () => {
+    skill("one", { "SKILL.md": "A" })
+    skill("two", { "SKILL.md": "B" })
+    ExtensionDigest.check()
+    writeFileSync(ExtensionDigest.registryFile(), "{ not json")
+    // Something put there while it was damaged is not adopted, and nothing that was approved counts any more.
+    skill("three", { "SKILL.md": "C" })
+    expect(ExtensionDigest.check().map((entry) => [entry.item.id, entry.state, entry.reason])).toEqual([
+      ["one", "new", "registry"],
+      ["three", "new", "registry"],
+      ["two", "new", "registry"],
+    ])
+    expect(ExtensionDigest.approve("skill", "one", "review")).toMatchObject({ ok: true })
+    const by = Object.fromEntries(ExtensionDigest.check().map((entry) => [entry.item.id, entry.state]))
+    expect(by).toEqual({ one: "approved", three: "new", two: "new" })
+  })
+
+  test("a registry that is gone after the adoption is not adopted over", () => {
+    skill("one", { "SKILL.md": "A" })
+    ExtensionDigest.check()
+    expect(existsSync(path.join(path.dirname(ExtensionDigest.registryFile()), "adopted"))).toBe(true)
+    rmSync(ExtensionDigest.registryFile())
+    skill("two", { "SKILL.md": "B" })
+    expect(ExtensionDigest.check().map((entry) => [entry.item.id, entry.state, entry.reason])).toEqual([
+      ["one", "new", "registry"],
+      ["two", "new", "registry"],
+    ])
+    expect(existsSync(ExtensionDigest.registryFile())).toBe(false)
+    expect(ExtensionDigest.approve("skill", "two", "review")).toMatchObject({ ok: true })
+    expect(Object.fromEntries(ExtensionDigest.check().map((entry) => [entry.item.id, entry.state]))).toEqual({ one: "new", two: "approved" })
+  })
+
+  test("a damaged registry on a home that has no record of an adoption is not adopted over either", () => {
+    skill("one", { "SKILL.md": "A" })
+    skill("two", { "SKILL.md": "B" })
+    mkdirSync(path.dirname(ExtensionDigest.registryFile()), { recursive: true })
+    writeFileSync(ExtensionDigest.registryFile(), "{ not json")
+    expect(ExtensionDigest.approve("skill", "one", "review")).toMatchObject({ ok: true })
+    expect(Object.fromEntries(ExtensionDigest.check().map((entry) => [entry.item.id, entry.state]))).toEqual({ one: "approved", two: "new" })
+  })
+
+  test("the adoption happens once: the record is in the registry and beside it", () => {
+    skill("one", { "SKILL.md": "A" })
+    ExtensionDigest.check()
+    const written = JSON.parse(readFileSync(ExtensionDigest.registryFile(), "utf8")) as { version: number; adoptedAt: number }
+    expect(written.version).toBe(1)
+    expect(typeof written.adoptedAt).toBe("number")
+    // An approval later keeps the time of the adoption.
+    skill("two", { "SKILL.md": "B" })
+    ExtensionDigest.approve("skill", "two", "import")
+    expect((JSON.parse(readFileSync(ExtensionDigest.registryFile(), "utf8")) as { adoptedAt: number }).adoptedAt).toBe(written.adoptedAt)
+  })
+
+  test("one function maps a path to its unit: the folder, the file, and SKILL.md at the top are three different things", () => {
+    expect(ExtensionDigest.skillUnit("foo/SKILL.md")).toBe("foo")
+    expect(ExtensionDigest.skillUnit("foo/a/b/SKILL.md")).toBe("foo")
+    expect(ExtensionDigest.skillUnit("foo.md")).toBe("foo.md")
+    expect(ExtensionDigest.skillUnit("SKILL.md")).toBe("SKILL.md")
+    skill("foo", { "SKILL.md": "folder" })
+    writeFileSync(path.join(home, "skills", "foo.md"), "file")
+    writeFileSync(path.join(home, "skills", "SKILL.md"), "top")
+    // Every unit the digest finds is one the gate on loading would name for a skill file in it.
+    const units = ExtensionDigest.inspect(["skill"]).map((item) => item.id)
+    expect(units).toEqual(["SKILL.md", "foo", "foo.md"])
+    for (const file of ["SKILL.md", "foo/SKILL.md", "foo.md"]) expect(units).toContain(ExtensionDigest.skillUnit(file))
+  })
+
+  test("a skill with a link out of its folder is never approved, and never passes the gate", () => {
+    skill("one", { "SKILL.md": "A" })
+    ExtensionDigest.check()
+    writeFileSync(path.join(root, "outside.txt"), "x")
+    symlinkSync(path.join(root, "outside.txt"), path.join(home, "skills", "one", "out.txt"))
+    const entry = ExtensionDigest.check()[0]!
+    expect([entry.state, entry.reason]).toEqual(["new", "link"])
+    expect(ExtensionDigest.approve("skill", "one", "review")).toEqual({ ok: false, reason: "blocked" })
+    expect(ExtensionDigest.gate("skill", [{ id: "one" }], (item) => item.id).allowed).toEqual([])
+    // The target changing changes nothing about the answer, and neither does removing the link: it is approved again.
+    writeFileSync(path.join(root, "outside.txt"), "y")
+    expect(ExtensionDigest.check()[0]?.state).toBe("new")
+    rmSync(path.join(home, "skills", "one", "out.txt"))
+    expect(ExtensionDigest.check()[0]?.state).toBe("approved")
+  })
+
+  test("a link at the top of the skills folder is a skill that cannot be pinned", () => {
+    skill("real", { "SKILL.md": "A" })
+    ExtensionDigest.check()
+    symlinkSync(path.join(home, "skills", "real"), path.join(home, "skills", "alias"))
+    const by = Object.fromEntries(ExtensionDigest.check().map((entry) => [entry.item.id, [entry.state, entry.reason]]))
+    expect(by).toEqual({ alias: ["new", "link"], real: ["approved", undefined] })
+  })
+
+  test("when the key cannot be made no server is approved, and the reason is the key", () => {
+    servers({ s: local(["x"], { A: "1" }) })
+    mkdirSync(ExtensionDigest.keyFile(), { recursive: true })
+    const entry = ExtensionDigest.check(["mcp"])[0]!
+    expect([entry.state, entry.reason]).toEqual(["new", "keyUnavailable"])
+    expect(ExtensionDigest.mcpAllowed("s")).toBe(false)
+    expect(ExtensionDigest.approve("mcp", "s", "page")).toEqual({ ok: false, reason: "blocked" })
+  })
+
+  test("a key that was lost or replaced shows every server as changed, with that reason, and approving fixes it", () => {
+    servers({ s: local(["x"], { A: "1" }), t: local(["y"]) })
+    ExtensionDigest.check()
+    rmSync(ExtensionDigest.keyFile())
+    ExtensionDigest.forgetKey()
+    const checked = ExtensionDigest.check(["mcp"])
+    expect(checked.map((entry) => [entry.item.id, entry.state, entry.reason])).toEqual([
+      ["s", "changed", "keyChanged"],
+      ["t", "changed", "keyChanged"],
+    ])
+    expect(ExtensionDigest.mcpAllowed("s")).toBe(false)
+    ExtensionDigest.approve("mcp", "s", "review")
+    expect(ExtensionDigest.check(["mcp"]).map((entry) => [entry.item.id, entry.state])).toEqual([
+      ["s", "approved"],
+      ["t", "changed"],
+    ])
+  })
+
+  test("a loose <id>.md in the skills folder is a skill of its own name; a hidden folder is not", () => {
     mkdirSync(path.join(home, "skills", ".half.1.new"), { recursive: true })
     writeFileSync(path.join(home, "skills", ".half.1.new", "SKILL.md"), "x")
     writeFileSync(path.join(home, "skills", "loose.md"), "x")
-    expect(ExtensionDigest.inspect(["skill"]).map((item) => item.id)).toEqual(["loose"])
+    expect(ExtensionDigest.inspect(["skill"]).map((item) => item.id)).toEqual(["loose.md"])
   })
 
   test("the registry file is not created by a read of an empty home", () => {
