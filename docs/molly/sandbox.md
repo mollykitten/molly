@@ -142,7 +142,7 @@ A sub-session the user can answer on (PR #39, started by `session_start`) is an 
 marker in its metadata that names its parent (a subagent by its parent link). A session with a mode of its own and a parent gets the
 narrower of the two (Plan, Manual, Accept edits, Auto, Bypass, narrowest first), so a sub-session never runs wider than the session that started it.
 A sub-session that shares its parent's folders starts with a Plan mode file of its own. The parent's mode is read from the server's own
-record of the family (`$MOLLY_HOME/sandbox/family/<sessionID>.json`, below), never from metadata, and the answer is cached per session. A
+record of the family (`$MOLLY_HOME/sandbox/family/<sessionID>.json`, below), never from metadata. Only the id of a session's parent is remembered between calls (it never changes); the modes themselves are read from their files at every call, so a parent that goes back to Plan narrows its children at once. A
 parent that cannot be read at all (archived, deleted) leaves the child in `manual`, not in the configured default: a child never widens
 because its parent went away.
 
@@ -397,21 +397,40 @@ worktree cannot rewrite the state of another, the profile of a session whose roo
 writes to: the main worktree's own `HEAD`, `index`, `ORIG_HEAD`, `FETCH_HEAD`, `MERGE_*`, `CHERRY_PICK_HEAD`, `REVERT_HEAD`,
 `BISECT_*`, `rebase-merge`, `rebase-apply`, `sequencer` and `logs/HEAD` (with their `.lock` files); the whole admin directory of every
 other worktree (`<common>/worktrees/<other>`, so its `HEAD` and `index`); and the loose ref and reflog of each branch another worktree
-has checked out (`refs/heads/<branch>`, `logs/refs/heads/<branch>`). Its own admin directory, `objects`, the other refs, `logs` and
-`packed-refs` stay writable. This is the case for **every** session in a linked worktree, not only a sub-session: it applies to the
-worktrees of PR #37 and of environments just the same, in every mode, including the escape profile of Bypass and Auto. The reach
-is read when the profile is built, so a worktree made after a command began is not in that command's profile.
-(`packages/plugins/molly-sandbox/test/sandbox.integration.test.ts` builds a real `git worktree add` topology and checks the denials.)
+has checked out (`refs/heads/<branch>`, `logs/refs/heads/<branch>`). The names are matched whatever their case (the filesystem does not
+tell `HEAD` from `head`), and a branch or worktree name SBPL cannot carry (a quote, say) matches any one character there, wider and never narrower.
+A name that cannot be matched at all closes `refs/heads` whole, with a line on stderr. The directories those files sit in are closed as
+nodes, so they cannot be renamed, moved away, replaced or removed: the common directory itself, `refs`, `refs/heads`, `refs/tags`,
+`objects`, `logs`, `logs/refs`, `logs/refs/heads`, and the directory of a slash branch (`refs/heads/feature` for `feature/x`). A rule
+on the file alone is walked around by `mv .git/refs/heads .git/refs/heads.old` and a fresh directory. Its own admin directory,
+`objects`, the other refs, `logs` and `packed-refs` stay writable. This is the case for **every** session in a linked worktree, not only a
+sub-session: it applies to the worktrees of PR #37 and of environments just the same, in every mode, including the escape profile of
+Bypass and Auto. The reach is read when the profile is built, so a worktree made after a command began is not in that command's profile.
+(`packages/plugins/molly-sandbox/test/sandbox.integration.test.ts` builds real `git worktree add` topologies, with a slash branch, and
+checks the denials and that a commit, `branch` and `branch -D` of the session's own branch still work.)
 
 **A sub-session with worktrees of its own keeps out of the parent's folders in every mode.** The server records the child's family in
 `$MOLLY_HOME/sandbox/family/<sessionID>.json` (`session-family.ts`): the parent's id and the *keep-out* list, which is the parent's
-directory, the extra folders of the parent's environment and the linked repositories the parent approved. It is written once, before the
-child exists, from the server's records and not from session metadata, in a folder agents cannot write. The engine adds the keep-out
-list to the denied writes of both profiles, **the escape profile of Bypass and Auto too** (which otherwise writes anywhere), and to the
-paths the file tools refuse (`edit`, `write`, `patch`). A repository's own `.git` directory in a keep-out folder is left out of the
-list, because the child's commits go to the shared common directory; the rules above close what is dangerous there. Bypass or Auto on
-the parent does not widen the child's reach: the child's own mode is clamped to the parent's, and the keep-out holds in whichever mode.
-A child that shares its parent's folders has no keep-out (it works there, in Plan).
+directory, the extra folders of the parent's environment and the linked repositories the parent approved (at most 64; a longer list
+refuses the start, it is never cut). It is written once, before the child exists, from the server's records and not from session metadata,
+in a folder agents cannot write. The engine closes each folder to writes in both profiles, **the escape profile of Bypass and Auto too**
+(which otherwise writes anywhere), and the file tools (`edit`, `write`, `patch`) refuse it:
+
+- A folder is closed whole, `.git` included: a hook or a `config` written into a linked repository of the parent's runs outside the
+  sandbox at the next `git status` of the user's. The one exception is a folder whose `.git` directory is the repository one of the
+  child's own worktrees belongs to (the parent's main folder, when the child has a worktree of it): its commits go to that shared
+  directory, so `.git` stays reachable there and the rules above close what is dangerous in it (`hooks`, `config`, `HEAD`, `index`, the
+  other worktrees' branches, the directories as nodes).
+- A worktree of the child's that sits inside a closed folder (a project that keeps its worktrees in `.worktrees`) is opened again, and only that
+  root, not its neighbours: the profile opens it right after the closing, before the protections of the writable folders, so those still apply in it.
+  The file tools keep out of the folder but for the same roots.
+- The closing is placed before the protections of the writable folders and is plain `subpath` rules where it can be (a regex only for the
+  carve-out of a shared `.git`), so the order of the profile does not depend on how many rules the protections add.
+- A family record that is there but cannot be read (damaged, too large, more than 64 folders) is not "no record". The session is held in
+  Manual mode whatever its own mode file says, and everything is closed but its own folders and the temp folders (`/` is the keep-out).
+
+Bypass or Auto on the parent does not widen the child's reach: the child's own mode is clamped to the parent's, and the keep-out holds in
+whichever mode. A child that shares its parent's folders has no keep-out (it works there, in Plan).
 
 **Archive keeps what holds a sub-session.** Archiving a recorded sub-session leaves its binding, mode file, family record and links entry
 alone; deleting it removes them. A sub-session whose worktree was removed in the archive dialog, and which is then un-archived, gets
@@ -423,11 +442,17 @@ What the sandbox does **not** stop. Read this before trusting it with an agent.
 
 **Escapes the sandbox can't close**
 
-- **Branches that exist only in `packed-refs`, and shared objects and refs.** A session in a linked worktree cannot rewrite the loose ref of a
-  branch another worktree has checked out, but `packed-refs` must stay writable (a commit takes `packed-refs.lock`), and a file rule cannot tell one
-  line of that file from another. A branch of another worktree that lives only there (after `git pack-refs`) can still be changed or deleted with
-  `git update-ref`. The same goes for any ref that no worktree has checked out and for the object store: a child can add objects and move other
-  branches. What is closed is another worktree's own `HEAD`, `index` and admin directory, and the checked-out branch as a loose ref.
+- **`packed-refs`, other refs and the object store, in a linked worktree.** A session in a linked worktree cannot rewrite the loose ref of a
+  branch another worktree has checked out, nor move the directories around it, but git keeps `packed-refs` in one file it rewrites in place, and a
+  file rule cannot tell one line of it from another. A branch of another worktree that lives only there can be moved with one line written
+  straight into the file (or `git update-ref`), and `git gc --auto` packs refs by itself. Closing `packed-refs` and `packed-refs.lock` was tried: a
+  commit then prints `Unable to create '.../packed-refs.lock'`, and `git branch -D`, `git tag -d`, `git gc` and `git pack-refs` fail in the
+  session's own worktree. The price is too high and the file is left writable. The same goes for refs no worktree has checked out and for the
+  object store: a child can add objects and move other branches. What is closed is another worktree's own `HEAD`, `index` and admin directory,
+  and the checked-out branch as a loose ref.
+- **In a linked worktree's session some git housekeeping is refused.** `git gc`, `pack-refs` and `maintenance` can print "cannot lock ref" or
+  fail on `config` (the profile keeps `config` and `hooks` closed), and `git branch -d` fails when it needs the repository's `config`. Commits,
+  branches, `fetch` and `gc --auto` work.
 - **Environment of other processes.** A sandboxed command can read the environment of other processes of the same user
   (except Apple platform binaries) with `sysctl(KERN_PROCARGS2)`, for example `/usr/bin/python3` with `ctypes`. Reproduced
   here against a non-platform process. Four profile rules were tried (`sysctl-read` of `kern.procargs2` and `kern.proc*`,

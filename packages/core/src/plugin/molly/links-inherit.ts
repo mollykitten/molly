@@ -23,7 +23,9 @@ export const file = (env: Record<string, string | undefined> = process.env) => p
 
 /** A file that cannot be read as entries is moved aside, not overwritten: the next write would destroy the evidence. */
 const quarantine = (target: string, reason: string) => {
-  const aside = `${target}.bak`
+  // Never onto an earlier one: a second damage must not erase the evidence of the first.
+  let aside = `${target}.bak.${Date.now()}`
+  while (fs.existsSync(aside)) aside += "_"
   try {
     fs.renameSync(target, aside)
     process.stderr.write(`molly: ${target} ${reason}; moved to ${aside}\n`)

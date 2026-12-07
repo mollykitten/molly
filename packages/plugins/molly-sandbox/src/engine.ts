@@ -281,27 +281,40 @@ export function createEngine(deps: Deps) {
     }
   }
 
+  /** A name as a regex that ignores case: the filesystem does, so `.git/head` is `.git/HEAD`. */
+  const ci = (text: string) => text.replace(/[A-Za-z]/g, (letter) => `[${letter.toLowerCase()}${letter.toUpperCase()}]`)
+
   /**
-   * What a session in a linked worktree may not touch of the repository it shares with others: the main worktree's own state
-   * (`HEAD`, `index`, the in-progress merge or rebase files, `logs/HEAD`), every other worktree's admin directory, the branch
-   * each of them has checked out (as a loose ref). It keeps what a commit needs: its own admin directory, `objects`, the rest of
-   * `refs`, `logs` and `packed-refs` (a commit takes its lock). A branch that only exists in `packed-refs` stays reachable by
-   * `git update-ref -d`; a file rule cannot tell one line of that file from another (docs/molly/sandbox.md).
+   * A name as a regex for the profile. A name SBPL cannot carry in a regex (a quote, a backslash or a caret, which git allows in a
+   * branch name or a folder) matches any one character there instead: wider than the name, never narrower. `undefined` for one
+   * that cannot be matched at all (a control character).
    */
-  function linkedRegexes(dir: string): string[] {
+  const looseRegex = (name: string): string | undefined => {
+    try {
+      return name
+        .split(/["\\^]/)
+        .map((part) => ci(pathRegex(part)))
+        .join(".")
+    } catch {
+      return undefined
+    }
+  }
+
+  /**
+   * What the other worktrees of a repository stand on, seen from a linked worktree `dir`: the shared (common) directory, the
+   * admin directory of every other worktree, and the branches checked out anywhere. `undefined` for a main worktree (its
+   * common directory is its own), a submodule or no repository.
+   */
+  function linkedFacts(dir: string): { common: string; others: string[]; branches: string[] } | undefined {
     const layout = linkedLayout(dir)
-    if (!layout) return []
-    const ci = (text: string) => text.replace(/[A-Za-z]/g, (letter) => `[${letter.toLowerCase()}${letter.toUpperCase()}]`)
-    const common = pathRegex(layout.common)
-    const rules = [
-      `^${common}/(HEAD|index|ORIG_HEAD|FETCH_HEAD|AUTO_MERGE|MERGE_[A-Z_]+|CHERRY_PICK_HEAD|REVERT_HEAD|BISECT_[A-Z_]+|rebase-merge|rebase-apply|sequencer|logs/HEAD)([.]lock)?(/|$)`,
-    ]
+    if (!layout) return undefined
+    const others: string[] = []
     const heads = [path.join(layout.common, "HEAD")]
     try {
       for (const name of readdirSync(path.join(layout.common, "worktrees"))) {
         const other = path.join(layout.common, "worktrees", name)
         if (canonical(other) === layout.admin) continue
-        rules.push(`^${common}/worktrees/${ci(pathRegex(name))}(/|$)`)
+        others.push(other)
         heads.push(path.join(other, "HEAD"))
       }
     } catch {
@@ -313,32 +326,116 @@ export function createEngine(deps: Deps) {
         const branch = /^ref:\s*refs\/heads\/(.+)$/m.exec(readFileSync(head, "utf8"))?.[1]?.trim()
         if (branch) branches.add(branch)
       } catch {
-        // a worktree with no readable HEAD: its admin directory is closed above
+        // a worktree with no readable HEAD: its admin directory is closed anyway
       }
     }
-    for (const branch of branches) rules.push(`^${common}/(logs/)?refs/heads/${ci(pathRegex(branch))}([.]lock)?(/|$)`)
+    return { common: layout.common, others, branches: [...branches] }
+  }
+
+  /**
+   * What a session in a linked worktree may not touch of the repository it shares with others: the main worktree's own state
+   * (`HEAD`, `index`, the in-progress merge or rebase files, `logs/HEAD`), every other worktree's admin directory, the branch
+   * each of them has checked out (as a loose ref, and its reflog). It keeps what a commit needs: its own admin directory,
+   * `objects`, the rest of `refs`, `logs` and `packed-refs` (a commit takes its lock). The directories those sit in are closed as
+   * nodes by `linkedNodes`: a file rule alone is walked around by renaming a directory (`mv refs/heads refs/heads.old`).
+   * A branch that only exists in `packed-refs` stays reachable: git rewrites that file in place and a file rule cannot tell
+   * one line of it from another (docs/molly/sandbox.md).
+   */
+  function linkedRegexes(dir: string): string[] {
+    const facts = linkedFacts(dir)
+    if (!facts) return []
+    const common = pathRegex(facts.common)
+    const state = ["HEAD", "index", "ORIG_HEAD", "FETCH_HEAD", "AUTO_MERGE", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply", "sequencer", "logs/HEAD"].map(ci)
+    const rules = [`^${common}/(${state.join("|")}|${ci("MERGE_")}[A-Za-z_]+|${ci("BISECT_")}[A-Za-z_]+)([.]${ci("lock")})?(/|$)`]
+    for (const other of facts.others) {
+      const name = looseRegex(path.basename(other))
+      rules.push(`^${common}/${ci("worktrees")}/${name ?? "[^/]+"}(/|$)`)
+      if (name === undefined) process.stderr.write(`molly-sandbox: a worktree of ${facts.common} has a name a profile cannot hold; every worktree entry of it is closed\n`)
+    }
+    let exotic = false
+    for (const branch of facts.branches) {
+      const body = looseRegex(branch)
+      if (body === undefined) {
+        exotic = true
+        continue
+      }
+      rules.push(`^${common}/(${ci("logs")}/)?${ci("refs")}/${ci("heads")}/${body}([.]${ci("lock")})?(/|$)`)
+    }
+    if (exotic) {
+      // A branch that cannot be named in a rule: the whole branch namespace is closed rather than a hole left in it.
+      process.stderr.write(`molly-sandbox: a branch checked out in a worktree of ${facts.common} cannot be named in a profile; its refs/heads are closed\n`)
+      rules.push(`^${common}/(${ci("logs")}/)?${ci("refs")}/${ci("heads")}(/|$)`)
+    }
     return rules
   }
 
   /**
-   * The places a sub-session with worktrees of its own keeps out of in every mode (`session-family.ts`): everything of the
-   * parent's folder except a repository's own `.git` directory, which the child's commits need (and whose protected parts
-   * `linkedRegexes` closes). A folder whose `.git` is a file is closed whole.
+   * The directories of a shared git directory that hold the protected files, closed as nodes: not created over, renamed, moved
+   * away or removed. Without this `mv .git/refs/heads .git/refs/heads.old`, a fresh directory and a `packed-refs` of one's own
+   * move a branch another worktree stands on, and `mv .git/refs` takes the whole repository apart. What is inside stays as
+   * `linkedRegexes` has it.
    */
-  function keepOutRegexes(sessionID: string | undefined): string[] {
-    const family = sessionID === undefined ? undefined : readSessionFamily({ sessionID, env, home })
-    return (family?.keepOut ?? []).flatMap((dir) => {
-      const base = pathRegex(dir)
-      let dotGitIsDirectory = false
-      try {
-        dotGitIsDirectory = statSync(path.join(dir, ".git")).isDirectory()
-      } catch {
-        // no repository: the folder is closed whole
+  function linkedNodes(dir: string): string[] {
+    const facts = linkedFacts(dir)
+    if (!facts) return []
+    const nodes = ["refs", "refs/heads", "refs/tags", "objects", "logs", "logs/refs", "logs/refs/heads"].map((item) => path.join(facts.common, item))
+    // The directories a slash branch lives in: `refs/heads/feature` for `feature/x`.
+    for (const branch of facts.branches) {
+      const parts = branch.split("/")
+      for (let index = 1; index < parts.length; index++) {
+        const parent = parts.slice(0, index).join("/")
+        nodes.push(path.join(facts.common, "refs", "heads", parent), path.join(facts.common, "logs", "refs", "heads", parent))
       }
-      return dotGitIsDirectory
-        ? [`^${base}/([^.]|[.]([^g]|$)|[.]g([^i]|$)|[.]gi([^t]|$)|[.]git[^/])`, `^${base}/[.]git$`]
-        : [`^${base}(/|$)`]
-    })
+    }
+    return nodes
+  }
+
+  /**
+   * What a sub-session with worktrees of its own keeps out of in every mode (`session-family.ts`), and where it is let back in.
+   * `deny` closes a folder whole. A folder whose `.git` directory is the very repository one of the session's own worktrees
+   * belongs to is closed but for that directory (the child's commits go there; `linkedRegexes` and `linkedNodes` close what is
+   * dangerous in it): that is `regex`. A folder of an independent repository, a linked one or an extra folder, is closed
+   * whole with its `.git`: a hook or a `config` written there runs outside the sandbox. `reallow` is the session's own roots
+   * that sit inside a closed folder (a worktree kept in a `.worktrees` of the parent's project), the one thing opened again.
+   * A family record that cannot be read closes everything.
+   */
+  function keepOutFor(sessionID: string | undefined, roots: string[]): { dirs: string[]; deny: string[]; regex: string[]; nodes: string[]; reallow: string[] } {
+    const family = sessionID === undefined ? undefined : readSessionFamily({ sessionID, env, home })
+    if (!family) return { dirs: [], deny: [], regex: [], nodes: [], reallow: [] }
+    const dirs = family.damaged ? [path.parse(root).root] : [...family.keepOut]
+    const commons = new Set(
+      roots.flatMap((item) => {
+        const layout = linkedLayout(item)
+        if (layout) return [layout.common]
+        try {
+          return statSync(path.join(item, ".git")).isDirectory() ? [canonical(path.join(item, ".git"))] : []
+        } catch {
+          return []
+        }
+      }),
+    )
+    const deny: string[] = []
+    const regex: string[] = []
+    const nodes: string[] = []
+    for (const dir of dirs) {
+      let shared = false
+      try {
+        shared = statSync(path.join(dir, ".git")).isDirectory() && commons.has(canonical(path.join(dir, ".git")))
+      } catch {
+        // no repository there
+      }
+      const base = shared ? looseRegex(dir) : undefined
+      if (base === undefined) {
+        deny.push(dir)
+        continue
+      }
+      nodes.push(dir, path.join(dir, ".git"))
+      regex.push(`^${base}/([^.]|[.]([^g]|$)|[.]g([^i]|$)|[.]gi([^t]|$)|[.]git[^/])`)
+    }
+    const reallow = roots.filter((item) => dirs.some((dir) => dir !== item && isWithin(item, dir)))
+    // The damaged record closes the temp folders too, which a command needs and the plain profile always gives it.
+    if (family.damaged) reallow.push(...tmpDirs())
+    return { dirs, deny, regex, nodes, reallow }
   }
 
   /**
@@ -428,6 +525,8 @@ export function createEngine(deps: Deps) {
       // The registries of linked worktrees and submodules: renaming them away and a planted copy in, with a
       // `commondir` or config of the attacker's choosing, would run outside the sandbox.
       ...roots.flatMap(git).flatMap((dir) => [path.join(dir, "worktrees"), path.join(dir, "modules")]),
+      // The directories the protected refs sit in: a rename of one walks around a rule on the file.
+      ...roots.flatMap(linkedNodes),
     ].map(canonical)
   }
 
@@ -453,8 +552,9 @@ export function createEngine(deps: Deps) {
 
   function ruleEnv(config: Config, resolved: Resolved, cwd: string, extras: string[], sessionID?: string): RuleEnv {
     const all = [root, ...extras]
-    // The file tools keep out of the parent's folders in every mode, as the shell's profile does.
-    const keepOut = sessionID === undefined ? [] : (readSessionFamily({ sessionID, env, home })?.keepOut ?? [])
+    // The file tools keep out of the parent's folders in every mode, as the shell's profile does (the whole folder: they have no use
+    // for a `.git`), but for the session's own roots inside one.
+    const kept = keepOutFor(sessionID, all)
     return {
       home,
       root,
@@ -462,7 +562,9 @@ export function createEngine(deps: Deps) {
       cwd,
       tmpDirs: tmpDirs(),
       credentialPaths: [...resolved.denyRead, ...harnessPaths()].map(canonical),
-      protectedPaths: [...protectedPaths(all), ...keepOut],
+      protectedPaths: protectedPaths(all),
+      keepOut: kept.dirs,
+      keepIn: kept.reallow,
       projectConfig: projectConfig(all),
       prodHosts: config.classifier.prodHosts,
       prodEffect: config.classifier.prodEffect,
@@ -547,14 +649,16 @@ export function createEngine(deps: Deps) {
           // paths, the ssh agent and the other sockets, and the keychain stay closed; the server's port too. (An escape the person
           // approves at the card has no profile at all.)
           const escapeRoots = [root, ...extraRoots(owner.sessionID)]
+          const escapeKeep = keepOutFor(owner.sessionID, escapeRoots)
           const guarded = [data, ...harnessPaths()]
           const profile = buildProfile({
             writable: ["/"],
             homeDeny: { dir: home, reallow: [...escapeRoots, ...tmpDirs(), ...escapeRoots.flatMap(git)] },
             denyRead: [...settings.denyRead, ...guarded],
             denyWrite: [...protectedPaths(escapeRoots), ...projectConfig(escapeRoots), ...settings.denyWrite, ...settings.denyRead, ...guarded],
-            denyNodes: protectedNodes(escapeRoots),
-            denyWriteRegex: [...gitRegexes(escapeRoots), ...codeLoadingRegexes(escapeRoots), ...keepOutRegexes(owner.sessionID)],
+            denyNodes: [...protectedNodes(escapeRoots), ...escapeKeep.nodes],
+            denyWriteRegex: [...gitRegexes(escapeRoots), ...codeLoadingRegexes(escapeRoots)],
+            keepOut: escapeKeep,
             network: true,
             allowKeychain: false,
             denyPorts: serverPorts({ env, home }),
@@ -618,6 +722,7 @@ export function createEngine(deps: Deps) {
           }
         }
         const roots = [root, ...extras]
+        const keep = keepOutFor(sessionID, roots)
         const writable = [...roots, ...tmpDirs(), ...settings.writable, ...roots.flatMap(git)]
         // Plan mode: nothing may be written and nothing may leave the machine, whatever the command is. Without an attributed call
         // the session's own mode file decides (a parent's mode needs the call; an unreadable one is not read as "not Plan").
@@ -628,8 +733,9 @@ export function createEngine(deps: Deps) {
           denyRead: [...settings.denyRead, ...harnessPaths()],
           // A path nobody may read is not one a command may write either (`>> ~/.ssh/authorized_keys`).
           denyWrite: [...protectedPaths(roots), ...projectConfig(roots), ...settings.denyWrite, ...settings.denyRead, ...harnessPaths()],
-          denyNodes: protectedNodes(roots),
-          denyWriteRegex: [...gitRegexes(roots), ...codeLoadingRegexes(roots), ...keepOutRegexes(owner?.sessionID ?? invocation.sessionID)],
+          denyNodes: [...protectedNodes(roots), ...keep.nodes],
+          denyWriteRegex: [...gitRegexes(roots), ...codeLoadingRegexes(roots)],
+          keepOut: keep,
           network: plan ? false : settings.network,
           allowKeychain: config.allowKeychain,
           // molly: the server's own port is closed to every command, whatever the network setting says.
@@ -944,6 +1050,8 @@ export function createEngine(deps: Deps) {
     // A chain that is too long, or a parent that cannot be read, is not a reason to fall back to a looser mode than the
     // session's own: a session in Plan stays in Plan.
     const unknown: PermissionMode = own ? narrower(own, "manual") : "manual"
+    // A sub-session whose record cannot be read is held to Manual, whatever its own file or its parent says.
+    if (readSessionFamily({ sessionID, env, home })?.damaged) return unknown
     if (depth >= 4) return unknown
     let parent: string | undefined
     try {

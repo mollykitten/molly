@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { LinksInherit } from "@opencode/core/plugin/molly/links-inherit"
@@ -34,11 +34,15 @@ describe("LinksInherit", () => {
     mkdirSync(path.dirname(file), { recursive: true })
     writeFileSync(file, "{ not json")
     expect(LinksInherit.parentOf("/child", env)).toBeUndefined()
-    expect(readFileSync(`${file}.bak`, "utf8")).toBe("{ not json")
+    const asides = () => readdirSync(path.dirname(file)).filter((name) => name.startsWith("inherit.json.bak."))
+    expect(asides()).toHaveLength(1)
+    expect(readFileSync(path.join(path.dirname(file), asides()[0]!), "utf8")).toBe("{ not json")
     LinksInherit.set({ child: "/child", parent: "/parent" }, env)
     expect(LinksInherit.parentOf("/child", env)).toBe("/parent")
-    // The evidence is still there after the write.
-    expect(readFileSync(`${file}.bak`, "utf8")).toBe("{ not json")
+    // The evidence is still there after the write, and a second damage does not erase it.
+    writeFileSync(file, "{ again")
+    LinksInherit.parentOf("/child", env)
+    expect(asides().map((name) => readFileSync(path.join(path.dirname(file), name), "utf8")).toSorted()).toEqual(["{ again", "{ not json"])
   })
 
   test("an oversized file is moved aside too", () => {
@@ -46,7 +50,7 @@ describe("LinksInherit", () => {
     mkdirSync(path.dirname(file), { recursive: true })
     writeFileSync(file, " ".repeat(300 * 1024))
     LinksInherit.set({ child: "/child", parent: "/parent" }, env)
-    expect(existsSync(`${file}.bak`)).toBe(true)
+    expect(readdirSync(path.dirname(file)).some((name) => name.startsWith("inherit.json.bak."))).toBe(true)
     expect(LinksInherit.parentOf("/child", env)).toBe("/parent")
   })
 

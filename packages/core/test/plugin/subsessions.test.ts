@@ -999,7 +999,7 @@ describe("sub-sessions", () => {
       expect(link.worktree).toBe(false)
       expect(link.directory).toBe(h.location.directory)
       expect(readSessionMode({ sessionID: worker.id })).toBe("plan")
-      expect(readSessionFamily({ sessionID: worker.id })).toEqual({ parent: h.brain.id, keepOut: [] })
+      expect(readSessionFamily({ sessionID: worker.id })).toEqual({ parent: h.brain.id, keepOut: [], damaged: false })
       // Archive and un-archive leave the Plan child in Plan: the mode file is not the archive's to remove.
       yield* h.sessions.archive(worker.id)
       yield* Effect.promise(() => Bun.sleep(300))

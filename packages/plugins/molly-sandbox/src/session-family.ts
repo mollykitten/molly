@@ -22,33 +22,43 @@ export const sessionFamilyFile = (data: string, sessionID: string): string | und
   SESSION_ID.test(sessionID) ? path.join(data, "sandbox", "family", `${sessionID}.json`) : undefined
 
 export interface Family {
-  /** The session that started this one. */
-  readonly parent: string
+  /** The session that started this one; `undefined` when the record is damaged. */
+  readonly parent: string | undefined
   /** Absolute real paths this session may not write, in any mode. */
   readonly keepOut: readonly string[]
+  /**
+   * The record exists but cannot be read (a truncated or rewritten file, one with too many paths). A session that was recorded
+   * as a sub-session is not let go because its record broke: the sandbox keeps it in Manual mode and closes every place but its
+   * own folders.
+   */
+  readonly damaged: boolean
 }
 
 type Input = { sessionID: string; env?: Record<string, string | undefined>; home?: string }
 
-/** The family of a session, or `undefined` for a session that is nobody's recorded sub-session (or a file that is damaged). */
+const DAMAGED: Family = { parent: undefined, keepOut: [], damaged: true }
+
+/**
+ * The family of a session. `undefined`: there is no record (a session that is nobody's recorded sub-session). A record that is
+ * there but cannot be read is a damaged family, never "no record".
+ */
 export function readSessionFamily(input: Input): Family | undefined {
   const file = sessionFamilyFile(mollyHome(input.env ?? process.env, input.home ?? os.homedir()), input.sessionID)
   if (!file) return undefined
 
   try {
-    if (statSync(file).size > MAX_BYTES) return undefined
+    if (!existsSync(file)) return undefined
+    if (statSync(file).size > MAX_BYTES) return DAMAGED
     const value: unknown = JSON.parse(readFileSync(file, "utf8"))
-    if (typeof value !== "object" || value === null) return undefined
+    if (typeof value !== "object" || value === null) return DAMAGED
     const { parent, keepOut } = value as { parent?: unknown; keepOut?: unknown }
-    if (typeof parent !== "string" || !SESSION_ID.test(parent)) return undefined
-    const listed = Array.isArray(keepOut) ? keepOut : []
+    if (typeof parent !== "string" || !SESSION_ID.test(parent)) return DAMAGED
+    if (!Array.isArray(keepOut) || keepOut.length > MAX_PATHS) return DAMAGED
+    if (!keepOut.every((item) => typeof item === "string" && path.isAbsolute(item))) return DAMAGED
 
-    return {
-      parent,
-      keepOut: listed.filter((item): item is string => typeof item === "string" && path.isAbsolute(item)).slice(0, MAX_PATHS).map(canonical),
-    }
+    return { parent, keepOut: keepOut.map((item: string) => canonical(item)), damaged: false }
   } catch {
-    return undefined
+    return DAMAGED
   }
 }
 
@@ -62,7 +72,9 @@ export function writeSessionFamily(input: Input & { parent: string; keepOut: rea
   if (!SESSION_ID.test(input.parent)) throw new Error(`"${input.parent}" is not a session id`)
   if (existsSync(file)) return
 
-  const keepOut = [...new Set(input.keepOut.filter((item) => path.isAbsolute(item)).map(canonical))].slice(0, MAX_PATHS)
+  const keepOut = [...new Set(input.keepOut.filter((item) => path.isAbsolute(item)).map(canonical))]
+  // Cutting the list would leave places of the parent open: a start that has more than this is refused.
+  if (keepOut.length > MAX_PATHS) throw new Error(`a sub-session keeps out of at most ${MAX_PATHS} folders of its parent; this one has ${keepOut.length}`)
   mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 })
   const temp = `${file}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`
   writeFileSync(temp, `${JSON.stringify({ version: 1, parent: input.parent, keepOut }, null, 2)}\n`, { mode: 0o600 })

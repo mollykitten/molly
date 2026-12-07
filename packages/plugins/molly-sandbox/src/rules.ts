@@ -24,6 +24,9 @@ export interface RuleEnv {
   credentialPaths: string[]
   /** Paths that make the sandbox or the harness itself: writes are denied. */
   protectedPaths: string[]
+  /** Folders a sub-session keeps out of in every mode (its parent's), except `keepIn`, its own roots inside them. */
+  keepOut?: string[]
+  keepIn?: string[]
   /** Project configuration the agent can edit but that loads code outside the sandbox later: `edit` asks. */
   projectConfig: string[]
   prodHosts: string[]
@@ -175,6 +178,12 @@ export function resolveLiteral(resource: string, env: { home: string; cwd: strin
 }
 
 /** Whether `target` is under one of `list`, by name or by real path (a symlink in the worktree can point anywhere). */
+/** Whether a path is one the session is held out of: a protected one, or one in a folder it keeps out of and not in its own. */
+function isProtected(env: RuleEnv, target: string): boolean {
+  if (covers(env.protectedPaths, target)) return true
+  return covers(env.keepOut ?? [], target) && !covers(env.keepIn ?? [], target)
+}
+
 function covers(list: string[], target: string): boolean {
   const targets = [target, canonical(target)]
   return list.some((entry) => {
@@ -602,7 +611,7 @@ function pathRules(segment: Segment, name: string, args: string[], env: RuleEnv)
         rule: "credential-file",
         reason: `${resolved} holds credentials; commands may not read or change it.`,
       }
-    if (writing && (covers(env.protectedPaths, resolved) || covers(env.projectConfig, resolved)))
+    if (writing && (isProtected(env, resolved) || covers(env.projectConfig, resolved)))
       return {
         effect: "deny",
         rule: "protected-config",
@@ -727,7 +736,7 @@ export function classifyPaths(action: string, resources: readonly string[], env:
       return { effect: "deny", rule: "credential-file", reason: `${resolved} holds credentials; it may not be read or changed.` }
     if (action !== "edit") continue
     if (
-      covers(env.protectedPaths, resolved) ||
+      isProtected(env, resolved) ||
       GIT_INTERNALS_NAME.test(resource) ||
       GIT_INTERNALS_NAME.test(resolved) ||
       // A symlink or a `..` can name the same file differently: judge the real path too.
@@ -845,7 +854,7 @@ function plainFileInside(resolved: string, followLast: boolean, env: RuleEnv): b
     if (CODE_LOADING_NAME.test(candidate) || CODE_LOADING_NAME.test(real)) return false
     if (!roots.some((root) => real !== root && isWithin(real, root))) return false
     if (isCredential(candidate, env) || isCredential(real, env)) return false
-    if (covers(env.protectedPaths, candidate) || covers(env.protectedPaths, real)) return false
+    if (isProtected(env, candidate) || isProtected(env, real)) return false
     if (covers(env.projectConfig, candidate) || covers(env.projectConfig, real)) return false
     if (GIT_INTERNALS_NAME.test(candidate) || GIT_INTERNALS_NAME.test(real) || PROJECT_CONFIG_NAME.test(candidate)) return false
   }

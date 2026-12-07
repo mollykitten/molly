@@ -15,6 +15,12 @@ export interface ProfileInput {
   denyNodes?: readonly string[]
   /** Regular expressions (SBPL syntax, full path) for writes to deny. Build them with `pathRegex`. */
   denyWriteRegex?: readonly string[]
+  /**
+   * Folders closed to writes in every mode (a sub-session's parent's): `deny` whole, `regex` for those closed but for a `.git`, and
+   * `reallow`, the session's own folders inside them, opened again. Placed before the protections of the writable folders, so
+   * those still apply inside `reallow`. Ignored when `readOnly`, where nothing is writable anyway.
+   */
+  keepOut?: { readonly deny: readonly string[]; readonly regex: readonly string[]; readonly reallow: readonly string[] }
   network: boolean
   /** Lets commands talk to `securityd`, which serves the keychain. Off by default: file-read denies don't cover it. */
   allowKeychain?: boolean
@@ -111,6 +117,17 @@ export function buildProfile(input: ProfileInput): string {
     lines.push(`(deny file-write* (regex #"^${pathRegex(home)}/[.]") (regex #"^${pathRegex(home)}/Library(/|$)"))`)
     const reallow = dedupe(input.homeDeny.reallow)
     if (reallow.length > 0) lines.push(`(allow file-write* ${reallow.map(subpath).join(" ")})`)
+  }
+  const keep = input.readOnly ? undefined : input.keepOut
+  if (keep) {
+    const closed = dedupe(keep.deny)
+    if (closed.length > 0) lines.push(`(deny file-write* ${closed.map(subpath).join(" ")})`)
+    for (const body of keep.regex) {
+      if (body.includes('"')) throw new Error(`Regular expression contains a quote: ${body}`)
+      lines.push(`(deny file-write* (regex #"${body}"))`)
+    }
+    const reopened = dedupe(keep.reallow)
+    if (reopened.length > 0 && (closed.length > 0 || keep.regex.length > 0)) lines.push(`(allow file-write* ${reopened.map(subpath).join(" ")})`)
   }
   const denyWrite = dedupe(input.denyWrite)
   if (denyWrite.length > 0)
