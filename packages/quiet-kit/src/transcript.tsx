@@ -326,8 +326,9 @@ function copyKey(onCopy: () => (() => void) | undefined) {
 /**
  * The messages of a column as one stop of the keyboard: Tab lands on one message (the one focused last, else the latest),
  * ArrowUp and ArrowDown move between messages, Home and End go to the first and the last. A message is a `Bubble` or `Reply`
- * with a `label`. The keys work on the message itself, not inside it: a field, a button or a scrolling block in a message keeps
- * its own. Call it from the component that owns the column.
+ * with a `label`. The keys work on a message the keyboard brought the focus to, not inside it: a field, a button or a scrolling
+ * block in a message keeps its own, and a message focused by a click leaves the arrows to scroll the page. Call it from the
+ * component that owns the column.
  */
 export function createMessageRoving(column: () => HTMLElement | undefined) {
   onMount(() => {
@@ -335,6 +336,9 @@ export function createMessageRoving(column: () => HTMLElement | undefined) {
 
     if (!root) return
     let current: HTMLElement | undefined
+    // The message the keyboard focused (Tab, the arrows), and whether a press is putting the focus where it lands.
+    let keyed: HTMLElement | undefined
+    let pressing = false
     let frame = 0
 
     const items = () => Array.from(root.querySelectorAll<HTMLElement>("[data-qk-message]"))
@@ -356,8 +360,18 @@ export function createMessageRoving(column: () => HTMLElement | undefined) {
       if (!frame) frame = requestAnimationFrame(settle)
     }
 
+    // A press focuses what it lands on in the same task; the flag clears after it. A press on the message that already has the
+    // focus moves no focus, and still hands the arrows back to the page.
+    const press = () => {
+      keyed = undefined
+      pressing = true
+      setTimeout(() => (pressing = false))
+    }
+
     const focus = (event: FocusEvent) => {
       const message = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-qk-message]") : null
+
+      keyed = message && message === event.target && !pressing ? message : undefined
 
       if (!message || message === current || !root.contains(message)) return
       current = message
@@ -367,7 +381,7 @@ export function createMessageRoving(column: () => HTMLElement | undefined) {
     const key = (event: KeyboardEvent) => {
       const message = event.target
 
-      if (!(message instanceof HTMLElement) || !message.hasAttribute("data-qk-message")) return
+      if (!(message instanceof HTMLElement) || message !== keyed) return
       const all = items()
       const next = rovingTarget(event, all.indexOf(message), all.length)
 
@@ -380,12 +394,14 @@ export function createMessageRoving(column: () => HTMLElement | undefined) {
 
     // A message whose tabindex was set again from its props (a new label) is settled too.
     observer?.observe(root, { childList: true, subtree: true, attributeFilter: ["tabindex"] })
+    root.addEventListener("pointerdown", press, true)
     root.addEventListener("focusin", focus)
     root.addEventListener("keydown", key)
     settle()
     onCleanup(() => {
       observer?.disconnect()
       cancelAnimationFrame(frame)
+      root.removeEventListener("pointerdown", press, true)
       root.removeEventListener("focusin", focus)
       root.removeEventListener("keydown", key)
     })

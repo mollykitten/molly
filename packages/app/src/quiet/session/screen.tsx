@@ -576,6 +576,8 @@ export function QuietSessionPanel(props: {
       title: language.t("command.session.quote.selection"),
       category: language.t("command.category.session"),
       keybind: "mod+shift+e",
+      // A key for the selection in front of the person: the palette's field would take that selection away first.
+      hidden: true,
       disabled: !props.quote?.available(),
       onSelect: () => {
         const text = selectedQuote()

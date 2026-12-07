@@ -5,7 +5,7 @@ import { Dynamic, Portal } from "solid-js/web"
 import { Button } from "./controls"
 import { escapeOn, insideLayerAbove, pushLayer, type Layer } from "./layers"
 import { closeIfDismissable, computePosition, embeddedEscape, firstChoice, moveIndex, opensOnKey, startArm, type Placement, type Position } from "./overlay-logic"
-import { selectionAnchor, visibleIn } from "./message-logic"
+import { selectionAnchor, tabsIntoBar, visibleIn } from "./message-logic"
 import "./overlay.css"
 
 // Floating things. A popover and what is built on it (select, menu) closes on a press anywhere else and on Escape, and Escape
@@ -231,6 +231,8 @@ export function SelectionToolbar(props: {
   const [range, setRange] = createSignal<Range>()
   let dragging = false
   let bar: HTMLDivElement | undefined
+  // Where the focus was before Tab took it into the bar: it goes back there when the bar closes without a quote.
+  let back: HTMLElement | undefined
 
   const rects = () => Array.from(range()?.getClientRects() ?? [])
   const anchor = () => selectionAnchor(rects())
@@ -281,14 +283,19 @@ export function SelectionToolbar(props: {
     // Tab from a selection goes to the bar, the way the keyboard reaches what the bar offers. Tab inside the bar, or with the
     // focus in a field, is the browser's own.
     const tab = (event: KeyboardEvent) => {
-      if (event.key !== "Tab" || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || !range() || !bar) return
       const active = document.activeElement
       const root = props.scope()
+      const page = !active || active === document.body
+      const state = { open: !!range() && !!bar, inBar: !!bar?.contains(active), elsewhere: !page && !root?.contains(active) }
 
-      if (bar.contains(active) || (active && active !== document.body && !root?.contains(active))) return
+      if (!bar || !tabsIntoBar(event, state)) return
       const first = bar.querySelector<HTMLElement>("button:not(:disabled), [tabindex]:not([tabindex='-1'])")
 
       if (!first) return
+      // From the page itself the focus comes back to the focusable block that holds the selection (a message).
+      const start = range()?.startContainer
+      const holder = (start instanceof Element ? start : start?.parentElement)?.closest<HTMLElement>("[tabindex]")
+      back = active instanceof HTMLElement && !page ? active : (holder ?? undefined)
       event.preventDefault()
       first.focus()
     }
@@ -323,7 +330,12 @@ export function SelectionToolbar(props: {
   return (
     <Popover
       open={range() !== undefined}
-      onClose={() => setRange(undefined)}
+      onClose={() => {
+        const restore = bar?.contains(document.activeElement) ? back : undefined
+
+        setRange(undefined)
+        restore?.focus({ preventScroll: true })
+      }}
       trigger={null}
       anchor={anchor}
       placement="top"

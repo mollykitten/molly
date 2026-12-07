@@ -73,3 +73,13 @@ export function rovingStop(current: number, count: number): number | undefined {
 
   return current >= 0 && current < count ? current : count - 1
 }
+
+/**
+ * Whether Tab moves the focus from a selection into its open bar: plain Tab only, while the bar is open, and only from the
+ * page or the conversation (`elsewhere`: a field or a control outside it keeps its own Tab), not from inside the bar.
+ */
+export function tabsIntoBar(event: Key, state: { open: boolean; inBar: boolean; elsewhere: boolean }): boolean {
+  if (event.key !== "Tab" || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return false
+
+  return state.open && !state.inBar && !state.elsewhere
+}

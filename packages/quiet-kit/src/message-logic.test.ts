@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { copiesMessage, rovingStop, rovingTarget, selectionAnchor, visibleIn } from "./message-logic"
+import { copiesMessage, rovingStop, rovingTarget, selectionAnchor, tabsIntoBar, visibleIn } from "./message-logic"
 
 const key = (key: string, mods: Partial<{ metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean }> = {}) => ({
   key,
@@ -108,5 +108,27 @@ describe("rovingStop", () => {
 
   test("an empty column has none", () => {
     expect(rovingStop(-1, 0)).toBeUndefined()
+  })
+})
+
+describe("tabsIntoBar", () => {
+  const open = { open: true, inBar: false, elsewhere: false }
+
+  test("plain Tab from the page or the conversation goes into the open bar", () => {
+    expect(tabsIntoBar(key("Tab"), open)).toBe(true)
+  })
+
+  test("Shift+Tab, a modifier and another key stay the browser's", () => {
+    expect(tabsIntoBar(key("Tab", { shiftKey: true }), open)).toBe(false)
+    expect(tabsIntoBar(key("Tab", { altKey: true }), open)).toBe(false)
+    expect(tabsIntoBar(key("Tab", { ctrlKey: true }), open)).toBe(false)
+    expect(tabsIntoBar(key("Tab", { metaKey: true }), open)).toBe(false)
+    expect(tabsIntoBar(key("Enter"), open)).toBe(false)
+  })
+
+  test("a closed bar, Tab inside it, or the focus in a field elsewhere leave Tab alone", () => {
+    expect(tabsIntoBar(key("Tab"), { ...open, open: false })).toBe(false)
+    expect(tabsIntoBar(key("Tab"), { ...open, inBar: true })).toBe(false)
+    expect(tabsIntoBar(key("Tab"), { ...open, elsewhere: true })).toBe(false)
   })
 })

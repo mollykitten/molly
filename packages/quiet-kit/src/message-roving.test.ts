@@ -86,3 +86,33 @@ describe("createMessageRoving", () => {
     expect(stops(root)).toEqual([0, -1, -1])
   })
 })
+
+describe("createMessageRoving, a message the pointer focused", () => {
+  test("leaves the arrows to the page", () => {
+    const root = column(3)
+
+    mount(root)
+    const [, second] = messages(root)
+
+    second!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }))
+    second!.focus()
+    expect(press(second!, "ArrowDown")).toBe(true)
+    expect(document.activeElement).toBe(second)
+    // It still holds the stop, so Tab comes back to it.
+    expect(stops(root)).toEqual([-1, 0, -1])
+  })
+
+  test("a press on the message the keyboard focused hands the arrows back to the page", () => {
+    const root = column(3)
+
+    mount(root)
+    const [, second, third] = messages(root)
+
+    third!.focus()
+    press(third!, "ArrowUp")
+    expect(document.activeElement).toBe(second)
+    second!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }))
+    expect(press(second!, "ArrowUp")).toBe(true)
+    expect(document.activeElement).toBe(second)
+  })
+})

@@ -376,6 +376,16 @@ test("the Quote bar closes on Escape and on a press elsewhere", async ({ page })
   // Escape closes the bar and leaves the selection to the person.
   expect(await page.evaluate(() => String(getSelection()))).toBe(selected)
 
+  // From the bar, Escape gives the focus back to the reply it came from.
+  await page.evaluate(() => getSelection()?.removeAllRanges())
+  await selectIn(page, "old core")
+  await expect(quote).toBeVisible()
+  await page.keyboard.press("Tab")
+  await expect(quote).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(quote).toHaveCount(0)
+  await expect(page.locator('[data-quiet="assistant"]')).toBeFocused()
+
   // A press inside a selection would drag the selected text, so the next selection starts from none.
   await page.evaluate(() => getSelection()?.removeAllRanges())
   await selectIn(page, "old core")
@@ -412,6 +422,12 @@ test("the messages are one stop of Tab, named, and the arrows move between them"
   await page.keyboard.press("Home")
   await expect(bubble).toBeFocused()
   await page.keyboard.press("ArrowDown")
+  await expect(reply).toBeFocused()
+
+  // A click focuses the message too, but leaves the arrows to scroll the page.
+  await page.locator('[data-quiet="assistant"] .q-md p').first().click()
+  await expect(reply).toBeFocused()
+  await page.keyboard.press("ArrowUp")
   await expect(reply).toBeFocused()
 
   // ⌘C still copies the focused message.
@@ -502,4 +518,9 @@ test("a reply's copy button stays out of the turn under it, on the session scree
 
   await page.setViewportSize({ width: 720, height: 800 })
   expect(await room(), "narrow").toBeGreaterThanOrEqual(0)
+
+  // The split screen (a panel beside the conversation) sets the turns closest: 18.
+  await page.evaluate(() => document.querySelector('[data-quiet="main"]')?.setAttribute("data-split", ""))
+  await expect(page.locator('[data-quiet="column"]')).toHaveCSS("row-gap", "18px")
+  expect(await room(), "split").toBeGreaterThanOrEqual(0)
 })
