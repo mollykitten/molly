@@ -6,11 +6,11 @@ import { scan } from "./guard"
 // Quiet screens are built from the kit (`kit/index.ts`) and from nothing else: no pixel margin, padding, gap, font size, radius,
 // width or height of their own, no hand-made button, switch or input, no inline `style` with a measure, no `qs-` classes (the
 // old per-page vocabulary). The rules and the parsers (PostCSS for CSS, a whole-file scan for TSX) live in `guard.ts`, and
-// `guard.test.ts` proves each rule. A real exception is a `kit-allow: <reason>` comment on the line or the one above; it shows up
-// in review.
+// `guard.test.ts` proves each rule. A real exception is a `kit-allow: <reason>` comment on the hit's own line, or on comment-only
+// lines directly above it (a trailing comment covers only its own declaration); it shows up in review.
 //
 // Scope: everything under `quiet/` except the kit itself, plus the screens outside it that Quiet draws: the ambient plugin, the
-// startup splash and the server connect screen (`OUTSIDE`). `fixture/` (Lab sample data and the Lab host frame) and `*.lab.tsx`
+// startup splash, the server connect screen and the Quiet home screen (`OUTSIDE`). `fixture/` (Lab sample data and the Lab host frame) and `*.lab.tsx`
 // are excluded on purpose: they are test scaffolding, not a screen.
 
 const quiet = join(import.meta.dir, "..")
@@ -31,6 +31,7 @@ const OUTSIDE = [
   "packages/desktop/src/renderer/startup/splash.css",
   "packages/desktop/src/renderer/startup/splash.tsx",
   "packages/app/src/servers/connect/screen.tsx",
+  "packages/app/src/new-session/quiet",
 ]
 
 /** The same, not on the kit yet (repo-relative). */

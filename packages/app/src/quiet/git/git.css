@@ -19,7 +19,7 @@
 }
 
 .q-root .q-git-branch {
-  max-width: 180px;
+  max-width: var(--qk-chip-max-mid);
   color: var(--text-2);
 }
 

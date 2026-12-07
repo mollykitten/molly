@@ -67,9 +67,37 @@
   --qk-disclosure-indent: 22px;
   /* the size of an icon beside text: a chevron, a chip's mark */
   --qk-icon: 14px;
+  --qk-icon-lg: 18px; /* the glyph of a filled send button */
   --qk-nav-width: 264px;
   --qk-nav-width-narrow: 220px;
   --qk-rail-width: 60px;
+
+  /* measures: the widths a line of text, a table, a chip or a field keeps. A floor or a cap is a measure like any other, so a
+     screen takes it from here (the guard checks min- and max- sizes too). */
+  --qk-measure-notice: 420px; /* a notice's text, a form field in a settings row */
+  --qk-measure-line: 460px; /* a note or a hint under a heading */
+  --qk-measure-title: 540px; /* the title of a session in the top bar */
+  --qk-measure-field: 340px;
+  --qk-measure-wide: 760px; /* a setup step, a wide table */
+  --qk-table-min: 640px; /* below this a table scrolls inside its wrapper */
+  --qk-table-min-narrow: 560px;
+  --qk-chip-max: 260px; /* a chip's label, longest first: the place, the branch, the repository */
+  --qk-chip-max-mid: 180px;
+  --qk-chip-max-sm: 150px;
+  --qk-cell-max: 220px; /* a table cell that cuts its text */
+  --qk-list-max: 220px; /* a list that scrolls in place */
+  --qk-key-min: 72px; /* a key cap */
+  --qk-row-min: 76px; /* the composer's text area */
+  --qk-bar-min: 49px; /* a bar with a bottom rule */
+  /* the lines of text that are not the body's 1.55: a display title, a short label */
+  --qk-line-sm: 16px;
+  --qk-line-lg: 24px;
+  --qk-text-input: 16px; /* the composer's text: 16, so a touch screen does not zoom in on focus */
+  --qk-tracking-display: -0.035em;
+  --qk-splash-gap: 22px; /* the startup splash: between its mark and its word (the artboard's own, not the 24 step) */
+  /* how far a thing rises as it appears: a step, a block */
+  --qk-rise-sm: 4px;
+  --qk-rise: 6px;
 
   /* stacking: a scrim under a sheet under a popover under a toast */
   --qk-z-scrim: 20;

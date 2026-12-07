@@ -12,12 +12,12 @@
 }
 
 .q-root .q-loc .qk-select-trigger[data-variant="chip"] {
-  max-width: 260px;
+  max-width: var(--qk-chip-max);
 }
 
 .q-root .q-loc-hint {
   display: inline-block;
-  max-width: 150px;
+  max-width: var(--qk-chip-max-sm);
   vertical-align: bottom;
 }
 

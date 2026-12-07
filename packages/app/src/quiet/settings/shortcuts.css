@@ -3,7 +3,7 @@
  * underneath, so the focus ring, the press and the disabled state are the kit's. */
 
 .q-root .qk-button.shortcuts-keycap {
-  min-width: 72px;
+  min-width: var(--qk-key-min);
   background: var(--seg);
   font-family: var(--qk-font-mono);
   font-size: var(--qk-text-caption);

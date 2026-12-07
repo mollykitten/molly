@@ -93,7 +93,7 @@
 /* Screen 11: the conversation keeps a column of its own and the Design panel takes the rest (flex 1 1 400px, max 540px). */
 .q-main[data-split] {
   flex: 1 1 400px;
-  max-width: 540px;
+  max-width: var(--qk-measure-title);
 }
 
 /* The page inside owns its padding and layout (.q-home, .q-page); only settings leaves them to the block it holds. */

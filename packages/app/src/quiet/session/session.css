@@ -69,7 +69,7 @@
 }
 
 .q-root .q-session-composer [data-component="composer-scroll"] {
-  min-height: 49px;
+  min-height: var(--qk-bar-min);
 }
 
 .q-root .q-session-composer [data-component="composer-editor"],

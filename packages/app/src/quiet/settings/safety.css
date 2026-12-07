@@ -2,15 +2,15 @@
  * the columns squeeze; figures line up; a command is cut at a width. */
 
 .q-root table[data-quiet="agentTable"] {
-  min-width: 420px;
+  min-width: var(--qk-measure-notice);
 }
 
 .q-root table[data-quiet="decisionsTable"] {
-  min-width: 760px;
+  min-width: var(--qk-measure-wide);
 }
 
 .q-root table[data-quiet="verifyTable"] {
-  min-width: 640px;
+  min-width: var(--qk-table-min);
 }
 
 .q-root :is(table[data-quiet="agentTable"], table[data-quiet="decisionsTable"], table[data-quiet="verifyTable"]) {
@@ -19,6 +19,6 @@
 
 .q-root [data-quiet="decisionCommand"] {
   display: inline-block;
-  max-width: 340px;
+  max-width: var(--qk-measure-field);
   vertical-align: bottom;
 }

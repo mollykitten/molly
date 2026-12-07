@@ -7,15 +7,15 @@
 }
 
 .q-root .qk-table:has(> colgroup[data-kind="mcp"]) {
-  min-width: 640px;
+  min-width: var(--qk-table-min);
 }
 
 .q-root .qk-table:has(> colgroup[data-kind="plugins"]) {
-  min-width: 560px;
+  min-width: var(--qk-table-min-narrow);
 }
 
 .q-root .qk-table:has(> colgroup[data-kind="skills"]) {
-  min-width: 640px;
+  min-width: var(--qk-table-min);
 }
 
 .q-root colgroup[data-kind="mcp"] col:nth-child(1) { width: 15%; }
@@ -63,7 +63,7 @@
 }
 
 .q-root .ext-tools {
-  max-height: 220px;
+  max-height: var(--qk-list-max);
   margin-top: var(--qk-s-1);
   overflow: auto;
 }

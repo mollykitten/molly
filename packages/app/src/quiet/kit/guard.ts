@@ -7,23 +7,50 @@ import postcss from "postcss"
 // checked like any other. TSX/JSX is read as one text (comments masked, line numbers kept): multi-line tags, `style={{ ... }}`
 // objects and `<Dynamic component="button">` are found as a whole, not by a line at a time.
 //
-// A real exception is allowed in place with a `kit-allow: <reason>` comment on the line of the declaration, tag or rule, or on
-// the line above. Every hit's `rule` starts with a short id, a colon, and the explanation: `raw-px: ...`.
+// A real exception is a `kit-allow: <reason>` comment (the reason is required). It covers one thing:
+//   - TSX: a comment on the hit's own line, or a comment-only line (or block of them) directly above it. A comment that trails
+//     code on the line above does not reach down: it belongs to that line.
+//   - CSS: a comment on its own line covers the next declaration, or the next rule's head and what sits on that line (a one-line
+//     rule); a comment that trails a declaration covers that declaration, and one after a `}` covers that rule and its last
+//     declaration on the same line.
+// Every hit's `rule` starts with a short id, a colon, and the explanation: `raw-px: ...`.
 
 export type Hit = { file: string; line: number; rule: string; text: string }
 
-/** A `kit-allow:` comment on this line or the one above (index is zero-based). */
-export const allowed = (lines: string[], index: number) => /kit-allow:/.test(lines[index] ?? "") || /kit-allow:/.test(lines[index - 1] ?? "")
+const MARK = /kit-allow:\s*(?!\*\/)\S/
+
+/** A line that is only a comment (`// ...`, `/* ... *\/`, `{/* ... *\/}`, or the inside of a block comment). */
+const COMMENT_ONLY = /^\s*(?:\{\s*)?(?:\/\*|\/\/|\*)/
+
+/** A `kit-allow: <reason>` on this line (1-based), or on the comment-only lines directly above it. */
+export function allowedAt(lines: string[], line: number) {
+  if (MARK.test(lines[line - 1] ?? "")) return true
+
+  for (let above = line - 2; above >= 0 && COMMENT_ONLY.test(lines[above] ?? ""); above--) if (MARK.test(lines[above] ?? "")) return true
+
+  return false
+}
+
+/** The same with a zero-based index. */
+export const allowed = (lines: string[], index: number) => allowedAt(lines, index + 1)
 
 const CONTROLS = new Set(["button", "input", "select", "textarea"])
 
 // -- measures ---------------------------------------------------------------------------------------------------------
 
-/** Properties whose value must come from the scale: space, type size, radius, offsets. `font` is the shorthand with a size. */
-const SCALED_PROP = /^(margin(-[a-z]+)*|padding(-[a-z]+)*|gap|row-gap|column-gap|font-size|font|border(-[a-z]+)*-radius|inset(-[a-z]+)*|top|right|bottom|left)$/
+/**
+ * Properties whose value must come from the scale: space, type size and line, radius, offsets. `font` is the shorthand with a size.
+ * Not covered, on purpose: the `border` and `outline` shorthands (a hairline), `transition` and `animation` (time, not space),
+ * `background-size`, `aspect-ratio`, `filter` and `backdrop-filter` blurs, and values in `%`, `vw`, `vh` or `ch` (they scale
+ * with their container or the window, not with the kit's px scale).
+ */
+const SCALED_PROP = /^(margin(-[a-z]+)*|padding(-[a-z]+)*|gap|row-gap|column-gap|font-size|font|line-height|letter-spacing|border(-[a-z]+)*-radius|inset(-[a-z]+)*|top|right|bottom|left)$/
 
-/** Sizes: a literal width or height is the kit's job; `min-`/`max-` are not covered in CSS (a floor or a cap is not a layout). */
-const SIZE_PROP = /^(width|height)$/
+/**
+ * Sizes and drawing measures: a literal width or height (a floor or a cap too), a grid track, a basis, a translate, a shadow, a
+ * border or outline width is the kit's job. Up to 2px is a hairline (a divider, a ring, a 1px border box), not a measure.
+ */
+const SIZE_PROP = /^((min-|max-)?(width|height)|flex-basis|grid-template(-columns|-rows)?|transform|translate|box-shadow|border(-[a-z]+)*-width|outline-width|outline-offset)$/
 
 /** Inline `style` is stricter: any of the above, plus min and max sizes, is a measure by its key alone. */
 const INLINE_MEASURE_PROP = /^(margin(-[a-z]+)*|padding(-[a-z]+)*|gap|row-gap|column-gap|font-size|font|border(-[a-z]+)*-radius|inset(-[a-z]+)*|top|right|bottom|left|(min-|max-)?(width|height))$/
@@ -168,9 +195,7 @@ export function cssHits(file: string, text: string): Hit[] {
   const lines = text.split("\n")
   const hits: Hit[] = []
 
-  const add = (line: number, rule: string) => {
-    if (!allowed(lines, line - 1)) hits.push({ file, line, rule, text: clip((lines[line - 1] ?? "").trim()) })
-  }
+  const add = (line: number, rule: string) => hits.push({ file, line, rule, text: clip((lines[line - 1] ?? "").trim()) })
 
   let root: postcss.Root
 
@@ -185,11 +210,50 @@ export function cssHits(file: string, text: string): Hit[] {
     return hits
   }
 
+  // Which nodes a `kit-allow: <reason>` comment covers (see the header).
+  const covered = new Set<postcss.ChildNode>()
+  const coveredDecls = new Set<postcss.Declaration>()
+
+  const startLine = (node: postcss.ChildNode) => node.source?.start?.line ?? 1
+  const endLine = (node: postcss.ChildNode) => node.source?.end?.line ?? startLine(node)
+
+  root.walkComments((comment) => {
+    if (!MARK.test(comment.text)) return
+
+    const parent = comment.parent
+    const siblings = parent?.nodes ?? []
+    const at = siblings.indexOf(comment)
+    const before = siblings.slice(0, at).reverse().find((node) => node.type !== "comment")
+    const own = !before || endLine(before) < startLine(comment)
+
+    if (!own && before) {
+      covered.add(before)
+
+      if (before.type === "rule") {
+        const last = [...(before.nodes ?? [])].reverse().find((node) => node.type === "decl")
+
+        if (last && last.type === "decl" && endLine(last) === startLine(comment)) coveredDecls.add(last)
+      }
+
+      return
+    }
+
+    const next = siblings.slice(at + 1).find((node) => node.type !== "comment")
+
+    if (!next) return
+
+    covered.add(next)
+
+    if (next.type === "rule") for (const node of next.nodes ?? []) if (node.type === "decl" && startLine(node) === startLine(next)) coveredDecls.add(node)
+  })
+
+  const isCovered = (node: postcss.ChildNode) => covered.has(node) || (node.type === "decl" && coveredDecls.has(node))
+
   root.walkDecls((decl) => {
     const prop = decl.prop.toLowerCase()
     const line = decl.source?.start?.line ?? 1
 
-    if (prop.startsWith("--")) return
+    if (prop.startsWith("--") || isCovered(decl)) return
 
     if (SCALED_PROP.test(prop)) {
       const found = lengths(decl.value)
@@ -199,7 +263,7 @@ export function cssHits(file: string, text: string): Hit[] {
       // A hairline (a divider, a 1px border box) is a drawing detail, not a measure.
       const found = lengths(decl.value).filter((l) => !(l.unit === "px" && l.n <= 2))
 
-      if (found.length) add(line, `raw-px: ${prop} uses ${raw(decl.value)}: size with a kit control, layout or token (var(--qk-control-*)), px up to 2 is a hairline`)
+      if (found.length) add(line, `raw-px: ${prop} uses ${raw(decl.value)}: size with a kit control, layout or token (var(--qk-control-*), var(--qk-measure-*)); px up to 2 is a hairline`)
     }
   })
 
@@ -208,6 +272,8 @@ export function cssHits(file: string, text: string): Hit[] {
 
     // SAFETY: `parent.type === "atrule"` is checked first in this condition, so the parent is an `AtRule` node.
     if (parent?.type === "atrule" && /keyframes$/i.test((parent as postcss.AtRule).name)) return
+
+    if (isCovered(rule)) return
 
     const line = rule.source?.start?.line ?? 1
     const controls = selectorTypes(rule.selector).filter((type) => CONTROLS.has(type))
@@ -496,7 +562,7 @@ export function tsxHits(file: string, text: string): Hit[] {
     const line = lineOf(index)
     const key = `${line}:${rule}`
 
-    if (seen.has(key) || allowed(lines, line - 1) || extraLines.some((extra) => allowed(lines, extra - 1))) return
+    if (seen.has(key) || allowedAt(lines, line) || extraLines.some((extra) => allowedAt(lines, extra))) return
 
     seen.add(key)
     hits.push({ file, line, rule, text: clip((lines[line - 1] ?? "").trim()) })

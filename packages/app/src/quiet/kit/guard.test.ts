@@ -70,8 +70,9 @@ describe("guard: CSS declarations", () => {
     expect(css(".a { height: var(--qk-control-md) }")).toHaveLength(0)
   })
 
-  test("min and max sizes are not measures in CSS", () => {
-    expect(css(".a { min-width: 240px; max-height: 480px }")).toHaveLength(0)
+  test("min and max sizes are measures in CSS", () => {
+    expect(css(".a { min-width: 240px; max-height: 480px }")).toHaveLength(2)
+    expect(css(".a { min-width: var(--qk-key-min); max-width: 100%; max-height: none }")).toHaveLength(0)
   })
 
   test("values that carry no literal length pass", () => {
@@ -94,8 +95,24 @@ describe("guard: CSS declarations", () => {
     expect(css(":root { --qk-s-1: 4px; --x: 13px }")).toHaveLength(0)
   })
 
-  test("other properties are not measured", () => {
-    expect(css(".a { border: 1px solid red; outline: 2px solid; box-shadow: 0 4px 8px red; line-height: 18px }")).toHaveLength(0)
+  test("line height, tracking, a shift, a basis, grid tracks, a shadow and a border width are measured too", () => {
+    expect(css(".a { line-height: 18px }")).toHaveLength(1)
+    expect(css(".a { letter-spacing: -0.02em }")).toHaveLength(1)
+    expect(css(".a { transform: translateY(6px) }")).toHaveLength(1)
+    expect(css(".a { flex-basis: 120px }")).toHaveLength(1)
+    expect(css(".a { grid-template-columns: 200px 1fr }")).toHaveLength(1)
+    expect(css(".a { box-shadow: 0 4px 8px red }")).toHaveLength(1)
+    expect(css(".a { border-width: 3px }")).toHaveLength(1)
+  })
+
+  test("unitless line height, a hairline, a scale and flexible tracks pass", () => {
+    expect(css(".a { line-height: 1.4; transform: scale(0.98) }")).toHaveLength(0)
+    expect(css(".a { box-shadow: 0 0 0 1px red; border: 1px solid red; outline: 2px solid }")).toHaveLength(0)
+    expect(css(".a { grid-template-columns: repeat(2, 1fr) }")).toHaveLength(0)
+  })
+
+  test("the shorthands border and outline are the deliberate exception", () => {
+    expect(css(".a { border: 4px solid red; outline: 6px solid }")).toHaveLength(0)
   })
 
   test("declarations inside at-rules are checked", () => {
@@ -176,6 +193,28 @@ describe("guard: kit-allow and parse errors in CSS", () => {
     expect(hits[0]?.line).toBe(1)
   })
 
+  test("a trailing comment covers its own declaration, not the next line or the other declarations", () => {
+    expect(css(".a {\n  margin-top: 5px; /* kit-allow: one */\n  margin-left: 5px;\n}")).toHaveLength(1)
+    expect(css(".a {\n  margin-top: 5px; /* kit-allow: one */\n  margin-left: 5px;\n}")[0]?.line).toBe(3)
+    expect(css(".a { margin-top: 5px; margin-left: 5px; /* kit-allow: one */ }")).toHaveLength(1)
+    expect(css(".a { margin-top: 5px; /* kit-allow: one */ margin-left: 5px }")).toHaveLength(1)
+  })
+
+  test("a comment after the closing brace covers the last declaration of that one-line rule only", () => {
+    expect(css(".a { padding: 5px; margin: 3px } /* kit-allow: legacy */")).toHaveLength(1)
+    expect(css(".a { padding: 5px } /* kit-allow: legacy */\n.b { padding: 5px }")).toHaveLength(1)
+  })
+
+  test("a comment above a rule covers its head line, not the declarations on later lines", () => {
+    expect(css("/* kit-allow: x */\n.a {\n  padding: 5px;\n}")).toHaveLength(1)
+    expect(css("/* kit-allow: x */\nbutton {\n  color: red;\n}")).toHaveLength(0)
+  })
+
+  test("an empty kit-allow does not excuse anything", () => {
+    expect(css(".a {\n  /* kit-allow: */\n  margin-top: 5px;\n}")).toHaveLength(1)
+    expect(css(".a { padding: 5px } /* kit-allow:  */")).toHaveLength(1)
+  })
+
   test("a parse error is not excused by kit-allow", () => {
     expect(css("/* kit-allow: x */\n.a {\n  padding: 4px;\n")).toHaveLength(1)
   })
@@ -245,6 +284,12 @@ describe("guard: raw elements in TSX", () => {
     expect(tsx('<input type="file" /> {/* kit-allow: a native file picker */}')).toHaveLength(0)
     expect(tsx("// kit-allow: a canvas\nconst b = document.createElement(\"button\")")).toHaveLength(0)
     expect(tsx("// kit-allow: one\n<button>a</button>\n<button>b</button>")).toHaveLength(1)
+    // A trailing comment belongs to its own line: it does not excuse the next element.
+    expect(tsx('<input type="file" /> {/* kit-allow: a native file picker */}\n<button>b</button>')).toHaveLength(1)
+    expect(tsx("<input type=\"file\" /> {/* kit-allow: a native file picker */}\n<button>b</button>")[0]?.line).toBe(2)
+    // The reason is required.
+    expect(tsx("// kit-allow:\n<button>a</button>")).toHaveLength(1)
+    expect(tsx("{/* kit-allow: */}\n<button>a</button>")).toHaveLength(1)
   })
 })
 
@@ -355,11 +400,24 @@ describe("guard: qs- classes in TSX", () => {
 })
 
 describe("guard: allowed and scan", () => {
-  test("allowed looks at the line and the one above", () => {
+  test("allowed looks at the line, and at comment-only lines above it", () => {
     expect(allowed(["a", "kit-allow: x", "b"], 1)).toBe(true)
-    expect(allowed(["a", "kit-allow: x", "b"], 2)).toBe(true)
-    expect(allowed(["a", "kit-allow: x", "b", "c"], 3)).toBe(false)
+    expect(allowed(["a", "// kit-allow: x", "b"], 2)).toBe(true)
+    expect(allowed(["a", "{/* kit-allow: x */}", "b"], 2)).toBe(true)
+    expect(allowed(["/* kit-allow: x", " * more", " */", "b"], 3)).toBe(true)
+    expect(allowed(["a", "// kit-allow: x", "b", "c"], 3)).toBe(false)
     expect(allowed([], 0)).toBe(false)
+  })
+
+  test("a comment that trails code does not reach the next line", () => {
+    expect(allowed(["<input /> {/* kit-allow: x */}", "<button />"], 1)).toBe(false)
+    expect(allowed(["const a = 1 // kit-allow: x", "const b = 2"], 1)).toBe(false)
+  })
+
+  test("a kit-allow without a reason is not one", () => {
+    expect(allowed(["// kit-allow:", "b"], 1)).toBe(false)
+    expect(allowed(["// kit-allow:   ", "b"], 1)).toBe(false)
+    expect(allowed(["// kit-allow: why", "b"], 1)).toBe(true)
   })
 
   test("scan reads css and tsx files and names them by rel", () => {

@@ -22,7 +22,7 @@
 /* The clone form between the sentence and the actions: the address, the folder it goes into, and what went wrong. */
 .q-root .q-notice-form {
   width: 100%;
-  max-width: 420px;
+  max-width: var(--qk-measure-notice);
   display: flex;
   flex-direction: column;
   gap: var(--qk-s-3);

@@ -218,7 +218,7 @@ function Environments(props: { place: QuietPlaceModel; environments: QuietEnviro
       <Show
         when={naming()}
         fallback={
-          <Inline gap={3} wrap class="q-loc-links">
+          <Inline gap={3} wrap>
             <LinkButton
               tone="muted"
               quiet="env-save"
@@ -250,7 +250,7 @@ function Environments(props: { place: QuietPlaceModel; environments: QuietEnviro
             autoselect
             onSubmit={save}
           />
-          <Inline gap={3} wrap class="q-loc-links">
+          <Inline gap={3} wrap>
             <LinkButton tone="muted" quiet="env-save-confirm" disabled={props.environments.save.busy || name().trim() === ""} onClick={save}>
               {props.environments.save.confirm}
             </LinkButton>

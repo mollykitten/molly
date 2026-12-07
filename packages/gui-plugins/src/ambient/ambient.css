@@ -44,7 +44,7 @@
   font-size: var(--qk-text-title);
   font-weight: 600;
   line-height: 1.1;
-  letter-spacing: -0.035em;
+  letter-spacing: var(--qk-tracking-display);
   text-align: center;
 }
 

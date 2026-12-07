@@ -14,7 +14,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: var(--qk-s-5);
+  gap: var(--qk-splash-gap);
   width: 100vw;
   height: 100dvh;
   background: var(--splash-bg);
@@ -28,7 +28,7 @@
 [data-component="startup-splash"] [data-slot="splash-wordmark"] {
   font-family: "JetBrains Mono", ui-monospace, monospace;
   font-size: var(--qk-text-caption);
-  line-height: 16px;
+  line-height: var(--qk-line-sm);
   font-weight: 400;
   letter-spacing: var(--splash-tracking);
   /* The tracking trails the last letter; pull it back so the word sits on the cat's axis. */

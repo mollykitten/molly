@@ -13,20 +13,20 @@
 
 .q-root .qk-table[data-quiet="rolesTable"],
 .q-root .qk-table[data-quiet="capsTable"] {
-  min-width: 640px;
+  min-width: var(--qk-table-min);
 }
 
 .q-root .qk-table[data-quiet="profilesTable"] {
-  min-width: 760px;
+  min-width: var(--qk-measure-wide);
 }
 
 /* profiles: what a profile matches stays short, the settings it sets may wrap */
 
 .q-root [data-quiet="profileMatches"] {
-  max-width: 220px;
+  max-width: var(--qk-cell-max);
 }
 
 .q-root [data-quiet="profileSets"] {
-  max-width: 460px;
+  max-width: var(--qk-measure-line);
   white-space: normal;
 }
