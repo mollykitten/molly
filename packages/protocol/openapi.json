@@ -3011,6 +3011,102 @@
         }
       }
     },
+    "/api/session/{sessionID}/revert/preview": {
+      "get": {
+        "tags": ["session"],
+        "operationId": "session.revert.preview",
+        "parameters": [
+          {
+            "name": "sessionID",
+            "in": "path",
+            "schema": {
+              "$ref": "#/components/schemas/Session.ID"
+            },
+            "required": true
+          },
+          {
+            "name": "messageID",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/Session.Message.ID"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Session.RevertPreview"
+                    }
+                  },
+                  "required": ["data"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "MessageNotFoundError | SessionNotFoundError | LocationNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/MessageNotFoundErrorEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SessionNotFoundErrorEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/LocationNotFoundErrorEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "UnknownError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnknownErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "List the files a revert to a message would put back and the ones it would leave as they are (changed by a sub-session or by hand after the turn), or say which sub-session is still working and so blocks it. Changes nothing in the working copy.",
+        "summary": "Preview session revert"
+      }
+    },
     "/api/session/{sessionID}/revert": {
       "delete": {
         "tags": ["session"],
@@ -28276,9 +28372,65 @@
             "items": {
               "$ref": "#/components/schemas/FileDiff.Info"
             }
+          },
+          "kept": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RelativePath"
+            }
+          },
+          "edited": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RelativePath"
+            }
+          },
+          "after": {
+            "$ref": "#/components/schemas/Snapshot.ID"
           }
         },
         "required": ["messageID"],
+        "additionalProperties": false
+      },
+      "Session.RevertPreview": {
+        "type": "object",
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RelativePath"
+            }
+          },
+          "kept": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RelativePath"
+            }
+          },
+          "edited": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RelativePath"
+            }
+          },
+          "blocked": {
+            "type": "object",
+            "properties": {
+              "sessionID": {
+                "$ref": "#/components/schemas/Session.ID"
+              },
+              "title": {
+                "type": "string"
+              },
+              "background": {
+                "type": "boolean"
+              }
+            },
+            "required": ["sessionID"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["files", "kept", "edited"],
         "additionalProperties": false
       },
       "Session.StructuredError": {
@@ -30211,6 +30363,9 @@
             "$ref": "#/components/schemas/AbsolutePath"
           },
           "branch": {
+            "type": "string"
+          },
+          "newBranch": {
             "type": "string"
           },
           "directory": {
@@ -33251,6 +33406,12 @@
             "properties": {
               "sessionID": {
                 "$ref": "#/components/schemas/Session.ID"
+              },
+              "kept": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RelativePath"
+                }
               }
             },
             "required": ["sessionID"],

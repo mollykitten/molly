@@ -23,7 +23,8 @@ export const Step = Schema.Struct({
 }).annotate({ identifier: "Plan.Step" })
 export type Step = typeof Step.Type
 
-export type Plan = ReadonlyArray<Step>
+type Steps = ReadonlyArray<Step>
+export type Plan = Steps
 
 export const MIN_STEPS = 1
 export const MAX_STEPS = 12
@@ -66,12 +67,12 @@ export const Input = Schema.Struct({
 }).annotate({ identifier: "Plan.Input" })
 export type Input = typeof Input.Type
 
-export type Result = { readonly ok: true; readonly plan: Plan } | { readonly ok: false; readonly error: string }
+export type Result = { readonly ok: true; readonly plan: Steps } | { readonly ok: false; readonly error: string }
 
 const fail = (error: string): Result => ({ ok: false, error })
 
 /** A plan after one edit: nothing is left in progress while a step waits, and the first waiting step takes over otherwise. */
-function settle(steps: Plan): Plan {
+function settle(steps: Steps): Steps {
   const active = steps.findIndex((step) => step.status === "in_progress")
   if (active >= 0) return steps
   const next = steps.findIndex((step) => step.status === "pending")
@@ -101,13 +102,13 @@ function replace(items: NonNullable<Input["items"]>): Result {
   return { ok: true, plan: settle(steps) }
 }
 
-function validIndex(plan: Plan, number: unknown): number | undefined {
+function validIndex(plan: Steps, number: unknown): number | undefined {
   if (typeof number !== "number" || !Number.isInteger(number) || number < 1 || number > plan.length) return undefined
   return number - 1
 }
 
 /** One edit of a plan. A rejected edit leaves the plan as it was and says why in a sentence the agent can act on. */
-export function apply(plan: Plan, input: Input): Result {
+export function apply(plan: Steps, input: Input): Result {
   const forms = [input.items !== undefined, input.advance !== undefined, input.done !== undefined || input.start !== undefined]
   if (forms.filter(Boolean).length !== 1)
     return fail("Send either items (the whole plan), or advance, or done and start. Not a mix, and not nothing.")
@@ -152,18 +153,18 @@ export function apply(plan: Plan, input: Input): Result {
  * The plan at the end of a turn: every step still open is closed, as `completed` or, when the turn ended before the work
  * was done, as `skipped`, so a plan never claims more than happened.
  */
-export function finish(plan: Plan, options: { readonly incomplete: "complete" | "skip" }): Plan {
+export function finish(plan: Steps, options: { readonly incomplete: "complete" | "skip" }): Steps {
   const closed: Status = options.incomplete === "skip" ? "skipped" : "completed"
   return plan.map((step) => (step.status === "completed" || step.status === "skipped" ? step : withStatus(step, closed)))
 }
 
 /** A plan with a step that is waiting or under way. */
-export const isOpen = (plan: Plan) => plan.some((step) => step.status === "pending" || step.status === "in_progress")
+export const isOpen = (plan: Steps) => plan.some((step) => step.status === "pending" || step.status === "in_progress")
 
-export const current = (plan: Plan): Step | undefined => plan.find((step) => step.status === "in_progress")
+export const current = (plan: Steps): Step | undefined => plan.find((step) => step.status === "in_progress")
 
 /** How far along a plan is: `done` of `total`, and the step in progress. */
-export function progress(plan: Plan) {
+export function progress(plan: Steps) {
   return {
     done: plan.filter((step) => step.status === "completed").length,
     total: plan.length,
@@ -178,7 +179,7 @@ const isStatus = (value: unknown): value is Status =>
   value === "pending" || value === "in_progress" || value === "completed" || value === "skipped"
 
 /** A plan as the open JSON of tool metadata or session metadata holds it; anything that is not a plan reads as none. */
-export function parse(value: unknown): Plan {
+export function parse(value: unknown): Steps {
   if (!Array.isArray(value)) return []
   return value.flatMap((item): Step[] => {
     if (!isRecord(item) || typeof item.content !== "string" || !item.content.trim()) return []
@@ -188,7 +189,7 @@ export function parse(value: unknown): Plan {
 }
 
 /** A session's stored plan: `metadata` is the session's metadata; the record counts only if it names `sessionID` as its own. */
-export function read(session: { readonly id: string; readonly metadata?: Readonly<Record<string, unknown>> }): Plan {
+export function read(session: { readonly id: string; readonly metadata?: Readonly<Record<string, unknown>> }): Steps {
   const record = session.metadata?.[KEY]
   if (!isRecord(record) || record.sessionID !== session.id) return []
   return parse(record.steps)
@@ -197,7 +198,7 @@ export function read(session: { readonly id: string; readonly metadata?: Readonl
 /** The metadata of a session with `plan` stored in it; an empty plan removes the record. */
 export function write(
   session: { readonly id: string; readonly metadata?: Readonly<Record<string, unknown>> },
-  plan: Plan,
+  plan: Steps,
 ): SessionMetadata {
   const { [KEY]: _previous, ...rest } = session.metadata ?? {}
   // SAFETY: the metadata held only JSON, and a plan is strings only, with no undefined fields.
@@ -206,7 +207,7 @@ export function write(
 }
 
 /** One line for the agent: how far the plan is and what is in progress. */
-export function summarize(plan: Plan): string {
+export function summarize(plan: Steps): string {
   const { done, total, current } = progress(plan)
   if (total === 0) return "No plan."
   const skipped = plan.filter((step) => step.status === "skipped").length

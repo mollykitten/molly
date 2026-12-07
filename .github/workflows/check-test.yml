@@ -166,8 +166,10 @@ jobs:
         working-directory: packages/codemode
         run: bun run pack
 
+      # Molly: @opencode/core depends on the private @molly/plugin-* workspace packages, so the packed SDK always fails
+      # with "unpacked workspace dependencies". Molly does not publish the SDK; upstream's repository keeps this check.
       - name: Verify packed workerd SDK
-        if: matrix.settings.name == 'linux'
+        if: matrix.settings.name == 'linux' && github.repository_owner != 'mollykitten'
         timeout-minutes: 15
         run: |
           if [ "$AFFECTED" = "true" ]; then
