@@ -115,7 +115,7 @@ try {
             const wide = [...document.querySelectorAll("body *")].filter((el) => {
               const style = getComputedStyle(el)
               if (style.visibility === "hidden" || style.display === "none" || style.position === "fixed") return false
-              if (el.closest("pre, [data-component='quiet-mascot'], .q-notice-mark")) return false
+              if (el.closest("pre, [data-component='quiet-mascot'], .qk-hero-mark")) return false
               if (clipped(el)) return false
               const r = el.getBoundingClientRect()
               return r.width > 0 && (r.right > vw + 1 || r.left < -1)
@@ -141,7 +141,7 @@ try {
               for (let node = walker.nextNode(); node; node = walker.nextNode()) {
                 const owner = node.parentElement
                 if (!owner || !node.textContent.trim()) continue
-                if (owner.closest("pre[data-component='quiet-mascot'], .q-notice-mark, script, style, [aria-hidden='true']")) continue
+                if (owner.closest("pre[data-component='quiet-mascot'], .qk-hero-mark, script, style, [aria-hidden='true']")) continue
                 // Behind an open sheet the page is covered (and inert).
                 if (sheetOpen && owner.closest(".q-main")) continue
                 const style = getComputedStyle(owner)
@@ -190,7 +190,7 @@ try {
             }
 
             if (connect) {
-              const page = document.querySelector('[data-component="connect-server"]')
+              const page = document.querySelector('[data-state="connect-server"]')
               if (!page) problems.push("no connect page")
               else {
                 if (!page.querySelector("h1")?.textContent?.trim()) problems.push("no title")
@@ -209,14 +209,14 @@ try {
             }
 
             if (segment) {
-              const seg = document.querySelector(".q-segment")
+              const seg = document.querySelector('[data-quiet="segment"]')
               if (!seg || getComputedStyle(seg).display === "none") problems.push("the board's Chat/Kanban segment is hidden")
             }
 
             if (aside) {
               const toggle = document.querySelector('[data-quiet="asideToggle"]')
               if (!toggle) problems.push("no aside toggle at this width")
-              const slot = document.querySelector(".q-aside-slot")
+              const slot = document.querySelector('.qk-sheet[data-side="right"]')
               const open = !!slot && getComputedStyle(slot).visibility === "visible"
               if (openAside && !open) problems.push("the aside did not open")
               if (!openAside && open) problems.push("the aside is open at rest")
@@ -229,7 +229,7 @@ try {
             if (narrowOnly && !segment && !aside && !layout) {
               const toggle = document.querySelector('[data-quiet="navToggle"]')
               if (!toggle) problems.push("no navigation toggle at this width")
-              const nav = document.querySelector("nav.q-nav:not(.q-nav--rail)")
+              const nav = document.querySelector('nav.qk-sidenav:not([data-variant="rail"])')
               const open = !!nav && getComputedStyle(nav).visibility === "visible"
               if (openNav && !open) problems.push("the navigation did not open")
               if (!openNav && open) problems.push("the navigation is open at rest")

@@ -16,6 +16,7 @@ describe("whenAvailable", () => {
         calls++
 
         if (calls === 1) throw internal
+
         if (calls === 2) throw new TypeError("fetch failed")
 
         return "ready"
@@ -77,8 +78,10 @@ describe("whenAvailable", () => {
   })
 })
 
+const internal = () => Object.fromEntries([["_tag", "RpcInternalError"], ["type", "rpc.internal"], ["message", "Unknown error"]])
+
 describe("whenAnswered", () => {
-  test("asks again after any failure until the server answers", async () => {
+  test("asks again after a dropped connection, an internal error or an unavailable RPC until the server answers", async () => {
     let calls = 0
 
     const value = await whenAnswered(
@@ -86,7 +89,10 @@ describe("whenAnswered", () => {
         calls++
 
         if (calls === 1) throw new TypeError("Failed to fetch")
-        if (calls === 2) throw rpcError("internal", "starting")
+
+        if (calls === 2) throw internal()
+
+        if (calls === 3) throw unavailable
 
         return "ready"
       },
@@ -94,7 +100,23 @@ describe("whenAnswered", () => {
     )
 
     expect(value).toBe("ready")
-    expect(calls).toBe(3)
+    expect(calls).toBe(4)
+  })
+
+  test("stops at once on an answer the RPC itself defines, as whenAvailable does", async () => {
+    let calls = 0
+    const other = rpcError("invalid", "no")
+
+    const failed = whenAnswered(
+      async () => {
+        calls++
+        throw other
+      },
+      { delayMs: 1, maxDelayMs: 2 },
+    )
+
+    await expect(failed).rejects.toBe(other)
+    expect(calls).toBe(1)
   })
 
   test("gives up at the limit with the last failure", async () => {
@@ -110,5 +132,76 @@ describe("whenAnswered", () => {
     )
 
     await expect(failed).rejects.toBe(last)
+  })
+
+  test("makes no further call after the limit, however long the last pause was", async () => {
+    let clock = 0
+    let calls = 0
+
+    const failed = whenAnswered(
+      async () => {
+        calls++
+        clock += 30
+        throw new Error("down")
+      },
+      { limitMs: 25, delayMs: 1, maxDelayMs: 1, now: () => clock },
+    )
+
+    await expect(failed).rejects.toThrow("down")
+    expect(calls).toBe(1)
+  })
+
+  test("is cancelled by its signal: the pause ends and no further call is made", async () => {
+    const controller = new AbortController()
+    let calls = 0
+
+    // A pause of a minute: only the signal can end this in time.
+    const asked = whenAnswered(
+      async () => {
+        calls++
+        throw new TypeError("Failed to fetch")
+      },
+      { delayMs: 60_000, maxDelayMs: 60_000, signal: controller.signal },
+    )
+
+    await Bun.sleep(5)
+    controller.abort(new Error("gone"))
+
+    await expect(asked).rejects.toThrow("gone")
+    expect(calls).toBe(1)
+  })
+
+  test("does not call at all when the signal is already aborted", async () => {
+    const controller = new AbortController()
+    let calls = 0
+
+    controller.abort(new Error("gone"))
+
+    const asked = whenAnswered(
+      async () => {
+        calls++
+
+        return "late"
+      },
+      { signal: controller.signal },
+    )
+
+    await expect(asked).rejects.toThrow("gone")
+    expect(calls).toBe(0)
+  })
+
+  test("drops an answer that arrives after the signal aborted", async () => {
+    const controller = new AbortController()
+
+    const asked = whenAnswered(
+      async () => {
+        controller.abort(new Error("gone"))
+
+        return "late"
+      },
+      { signal: controller.signal },
+    )
+
+    await expect(asked).rejects.toThrow("gone")
   })
 })

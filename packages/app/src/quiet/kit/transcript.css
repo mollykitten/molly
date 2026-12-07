@@ -1,0 +1,460 @@
+/* The conversation's pieces (`transcript.tsx`): the ask card, the disclosure, code and diffs, the progress list, the bubble.
+ * Tokens from `tokens.css`, colours from the Quiet root. No glow, no shadow but the 1px ring that is a card's edge. */
+
+/* ---- inset ---- */
+
+.q-root .qk-inset {
+  min-width: 0;
+  padding: var(--qk-s-3);
+  border-radius: var(--qk-radius-lg);
+  background: var(--bg);
+  font-size: var(--qk-text-body);
+  line-height: var(--qk-leading-snug);
+}
+
+.q-root .qk-inset[data-code] {
+  padding-block: var(--qk-s-2);
+  overflow-x: auto;
+  font-family: var(--qk-font-mono);
+  font-size: var(--qk-text-small);
+  line-height: 1.8;
+  white-space: nowrap;
+}
+
+/* ---- action card ---- */
+
+.q-root .qk-card.qk-action {
+  min-width: 0;
+}
+
+.q-root .qk-action[data-animate] {
+  animation: qk-action-in 180ms var(--qk-ease);
+}
+
+@keyframes qk-action-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--qk-s-1));
+  }
+}
+
+.q-root .qk-action-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--qk-s-3);
+  font-size: var(--qk-text-body);
+}
+
+.q-root .qk-action-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--qk-s-2);
+  min-width: 0;
+  color: var(--text);
+}
+
+.q-root .qk-action-icon {
+  display: inline-flex;
+  flex: none;
+}
+
+.q-root .qk-action-meta {
+  font-family: var(--qk-font-mono);
+  font-size: var(--qk-text-mono);
+  color: var(--muted);
+}
+
+.q-root .qk-action-hint {
+  font-size: var(--qk-text-small);
+  line-height: var(--qk-leading-snug);
+  color: var(--muted);
+}
+
+.q-root .qk-action-error {
+  font-size: var(--qk-text-small);
+  line-height: var(--qk-leading-snug);
+  color: var(--del);
+  overflow-wrap: anywhere;
+}
+
+.q-root .qk-action-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--qk-s-2);
+}
+
+/* a long answer ("Always for flutter test") ends in an ellipsis instead of spilling out of the card */
+.q-root .qk-action-actions .qk-button {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* risky: the safe answer is the filled one, the usual one is an outline */
+.q-root .qk-action[data-risky] .qk-button[data-variant="primary"],
+.q-root .qk-action[data-risky] .qk-button[data-variant="primary"]:hover:not(:disabled) {
+  border-color: var(--line);
+  background: transparent;
+  color: var(--text);
+  font-weight: 400;
+}
+
+.q-root .qk-action[data-risky] .qk-button[data-variant="ghost"],
+.q-root .qk-action[data-risky] .qk-button[data-variant="ghost"]:hover:not(:disabled) {
+  background: var(--qk-accent);
+  color: var(--on-acc);
+  font-weight: 500;
+}
+
+/* ---- collapsible ---- */
+
+.q-root .qk-collapse {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qk-s-1);
+  min-width: 0;
+}
+
+.q-root .qk-collapse-trigger {
+  display: flex;
+  align-items: center;
+  gap: var(--qk-s-2);
+  min-height: var(--qk-control-md);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--qk-text-small);
+  text-align: start;
+  cursor: pointer;
+}
+
+.q-root .qk-collapse[data-variant="bare"] .qk-collapse-trigger {
+  align-self: flex-start;
+  padding-inline-end: var(--qk-s-2);
+}
+
+/* in focus the artboard's summary is as wide as its words */
+.q-root[data-screen="focus"] .qk-collapse[data-variant="bare"] .qk-collapse-trigger {
+  padding-inline-end: 0;
+}
+
+.q-root .qk-collapse[data-variant="row"] .qk-collapse-trigger {
+  width: 100%;
+  min-height: var(--qk-control-lg);
+  padding-inline: var(--qk-s-3);
+  gap: var(--qk-s-2);
+  color: var(--text-2);
+  font-size: var(--qk-text-body);
+  line-height: var(--qk-leading-snug);
+  transition: color 120ms var(--qk-ease);
+}
+
+.q-root .qk-collapse-label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.q-root .qk-collapse[data-variant="bare"] .qk-collapse-label {
+  flex: none;
+}
+
+.q-root .qk-collapse-chevron {
+  display: inline-flex;
+  flex: none;
+  color: var(--muted);
+  transition: transform 120ms var(--qk-ease);
+}
+
+.q-root .qk-collapse[data-open] .qk-collapse-chevron {
+  transform: rotate(90deg);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .q-root .qk-collapse-trigger:hover {
+    color: var(--text);
+  }
+}
+
+.q-root .qk-collapse-trigger:focus-visible {
+  outline: 2px solid var(--qk-focus);
+  outline-offset: 2px;
+}
+
+/* the row fills a box that clips its children: the ring goes inside */
+.q-root .qk-collapse[data-variant="row"] .qk-collapse-trigger:focus-visible {
+  outline-offset: -2px;
+}
+
+.q-root .qk-collapse-body {
+  min-width: 0;
+}
+
+/* ---- tool row ---- */
+
+.q-root .qk-tool-row {
+  display: flex;
+  gap: var(--qk-s-3);
+  min-width: 0;
+  padding: 0;
+  font-family: var(--qk-font-mono);
+  font-size: var(--qk-text-mono);
+  line-height: var(--qk-leading-snug);
+}
+
+/* the rows of a group sit under the disclosure's label, a hair apart */
+.q-root .qk-tool-row[data-indent] {
+  padding: 3px 0 3px var(--qk-disclosure-indent);
+}
+
+.q-root .qk-tool-row[data-indent] + .qk-tool-row[data-indent] {
+  margin-top: 2px;
+}
+
+.q-root .qk-tool-label {
+  flex: 0 0 var(--qk-tool-label, 44px);
+  color: var(--muted);
+}
+
+.q-root .qk-tool-detail {
+  min-width: 0;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+/* beside a panel the labels are wider and the rows lean on each other */
+.q-root .q-main[data-split] .qk-tool-row {
+  --qk-tool-label: 56px;
+  padding-block: 3px;
+}
+
+/* the results of a run sit together, a hair apart beside a panel */
+.q-root .qk-tool-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qk-s-1);
+}
+
+.q-root .q-main[data-split] .qk-tool-rows {
+  gap: calc(var(--qk-s-1) / 2);
+}
+
+/* a card that is only a frame for a row that fills it (the plan): no padding, no gap, the row's focus ring stays inside */
+.q-root .qk-card[data-padding="none"] {
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+/* what a row disclosure opens under its trigger lines up with the trigger's own padding */
+.q-root .qk-collapse[data-variant="row"] .qk-collapse-body {
+  padding: 0 var(--qk-s-3) var(--qk-s-3);
+}
+
+/* ---- code block, diff ---- */
+
+.q-root .qk-card.qk-code {
+  --qk-code-max: 240px;
+  gap: 0;
+  padding: var(--qk-s-3) 0;
+  overflow: hidden;
+  font-family: var(--qk-font-mono);
+  font-size: var(--qk-text-mono);
+  line-height: 1.85;
+}
+
+.q-root .qk-code-head {
+  display: flex;
+  align-items: center;
+  gap: var(--qk-s-2);
+  padding: 0 var(--qk-s-4) var(--qk-s-2);
+  font-family: var(--qk-font-ui);
+  font-size: var(--qk-text-caption);
+  line-height: var(--qk-leading-snug);
+  color: var(--muted);
+}
+
+.q-root .qk-code-icon {
+  display: inline-flex;
+  flex: none;
+}
+
+.q-root .qk-code-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.q-root .qk-code-title[data-mono] {
+  overflow: hidden;
+  font-family: var(--qk-font-mono);
+  font-size: var(--qk-text-mono);
+  color: var(--text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.q-root .qk-code-status {
+  flex: none;
+}
+
+.q-root .qk-code-line {
+  padding: 0 var(--qk-s-4);
+  white-space: pre;
+}
+
+.q-root .qk-code-line[data-kind="add"] {
+  background: var(--add-bg);
+  color: var(--add-t);
+}
+
+.q-root .qk-code-line[data-kind="del"] {
+  background: var(--del-bg);
+  color: var(--del-t);
+}
+
+.q-root .qk-code-line[data-kind="ctx"] {
+  color: var(--muted);
+}
+
+.q-root .qk-code-output {
+  max-height: var(--qk-code-max);
+  margin: 0;
+  padding: 0 var(--qk-s-4);
+  overflow: auto;
+  font: inherit;
+  white-space: pre-wrap;
+  color: var(--muted);
+}
+
+.q-root .qk-code-output:focus-visible {
+  outline: 2px solid var(--qk-focus);
+  outline-offset: -2px;
+}
+
+/* ---- progress list ---- */
+
+.q-root .qk-progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qk-s-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.q-root .qk-progress-step {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--qk-s-2);
+  padding: var(--qk-s-1) 0;
+  font-size: var(--qk-text-body);
+  line-height: var(--qk-leading-snug);
+  color: var(--muted);
+}
+
+.q-root .qk-progress-step[data-status="in_progress"] {
+  color: var(--text);
+}
+
+.q-root .qk-progress-step[data-status="pending"],
+.q-root .qk-progress-step[data-status="skipped"] {
+  color: var(--ph);
+}
+
+.q-root .qk-progress-step[data-status="skipped"] .qk-progress-text {
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+.q-root .qk-progress-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* one text line high, so the mark sits on the first line of a step that wraps */
+.q-root .qk-progress-icon,
+.q-root .qk-progress-trailing {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: calc(var(--qk-text-body) * var(--qk-leading-snug));
+}
+
+.q-root .qk-progress-icon {
+  color: var(--todo);
+  transition: color 150ms var(--qk-ease);
+}
+
+.q-root .qk-progress-icon[data-status="in_progress"] {
+  color: var(--qk-accent);
+}
+
+.q-root .qk-progress-icon[data-status="completed"] {
+  color: var(--muted);
+}
+
+.q-root .qk-progress-count {
+  flex: none;
+  font-family: var(--qk-font-mono);
+  font-size: var(--qk-text-mono);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- bubble ---- */
+
+.q-root .qk-bubble {
+  /* content-box on purpose: the artboard's bubble is a 520 measure plus its padding */
+  box-sizing: content-box;
+  align-self: flex-end;
+  max-width: var(--qk-bubble, 520px);
+  padding: var(--qk-s-3) var(--qk-s-4);
+  border-radius: var(--qk-radius-2xl);
+  background: var(--panel);
+  /* a long unbroken string (a data block, a path) wraps inside the bubble instead of running out of it */
+  overflow-wrap: anywhere;
+}
+
+.q-root[data-screen="focus"] .qk-bubble {
+  --qk-bubble: 480px;
+}
+
+.q-root .qk-bubble-via {
+  display: block;
+  margin-top: var(--qk-s-1);
+  font-size: var(--qk-text-caption);
+  color: var(--muted);
+}
+
+/* ---- code in a quiet line (a command Auto allowed) ---- */
+
+.q-root .qk-notice code {
+  font-family: var(--qk-font-mono);
+  font-size: var(--qk-text-mono);
+  color: var(--text-3);
+}
+
+.q-root .qk-notice[data-variant="line"][data-wrap] .qk-notice-body {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+}
+
+.q-root .qk-notice[data-tone="warning"] code {
+  color: inherit;
+}
+
+/* ---- reduced motion ---- */
+
+@media (prefers-reduced-motion: reduce) {
+  .q-root .qk-action[data-animate] {
+    animation: none;
+  }
+
+  .q-root :is(.qk-collapse-trigger, .qk-collapse-chevron, .qk-progress-icon, .qk-chip) {
+    transition: none;
+  }
+}

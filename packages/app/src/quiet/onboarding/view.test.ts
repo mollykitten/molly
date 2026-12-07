@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import type { ConnectedLine, ProvidersView } from "../settings/providers-view"
 import { initial, transition } from "./machine"
-import { chooseMode, claudeStatus, dotState, hasBeenUsed, radioAfter, trapTarget } from "./view"
+import { chooseMode, claudeStatus, dotState, hasBeenUsed, radioAfter, trapTarget, withoutClaudeOffer } from "./view"
 
 const line = (input: Partial<ConnectedLine> & Pick<ConnectedLine, "id">): ConnectedLine => ({
   name: input.id,
@@ -14,6 +14,29 @@ const line = (input: Partial<ConnectedLine> & Pick<ConnectedLine, "id">): Connec
 })
 
 const view = (connected: ConnectedLine[]): ProvidersView => ({ connected, available: [], unsupported: 0 })
+
+describe("withoutClaudeOffer", () => {
+  const key = { type: "key" as const, fields: [] }
+
+  const available = [
+    { id: "openrouter", name: "OpenRouter", popular: true, connect: key },
+    { id: "claude-agent", name: "Claude Agent", popular: true, connect: { type: "external" as const, methodID: "login" } },
+    { id: "openai", name: "OpenAI", popular: true, connect: key },
+  ]
+
+  test("drops Claude Agent from the ones to connect and keeps the order of the rest", () => {
+    const result = withoutClaudeOffer({ connected: [], available, unsupported: 3 })
+
+    expect(result.available.map((item) => item.id)).toEqual(["openrouter", "openai"])
+    expect(result.unsupported).toBe(3)
+  })
+
+  test("leaves the connected ones alone, so a connected Claude Agent can still be disconnected", () => {
+    const connected = [line({ id: "claude-agent" })]
+
+    expect(withoutClaudeOffer({ connected, available, unsupported: 0 }).connected).toBe(connected)
+  })
+})
 
 describe("claudeStatus", () => {
   test("Claude Agent is missing until the server lists it as connected", () => {

@@ -22,7 +22,7 @@ import { QuietImportHint } from "./hint"
 import { applyDefaultMode } from "./modes"
 import { onboardingRequests } from "./open"
 import { FoldersStep, ModelsStep } from "./steps"
-import { hasBeenUsed } from "./view"
+import { hasBeenUsed, withoutClaudeOffer } from "./view"
 import { QuietOnboarding } from "./wizard"
 
 /** How long the setup takes to fade when it ends. */
@@ -49,7 +49,7 @@ function ModelsInScope() {
       onCheck={data.check}
       keys={
         <Show when={data.ready()} fallback={<Status />}>
-          <QuietProviders embedded {...data.providers()} />
+          <QuietProviders embedded {...data.providers()} view={withoutClaudeOffer(data.providers().view)} />
         </Show>
       }
     />
@@ -145,8 +145,15 @@ export function QuietOnboardingHost() {
     if (!shown()) open()
   }
 
+  // The asks stop when the host goes away, and an ask for a change replaces the one still under way.
+  let looking: AbortController | undefined
+
+  onCleanup(() => looking?.abort())
+
   const look = (found: NonNullable<ReturnType<typeof client>>) => {
-    whenAnswered(() => found.onboarding()).then(apply, () => undefined)
+    looking?.abort()
+    looking = new AbortController()
+    whenAnswered(() => found.onboarding(), { signal: looking.signal }).then(apply, () => undefined)
   }
 
   // The first look of this window. A person who has used Molly before does not get the setup by itself: the server is told it is
@@ -156,9 +163,12 @@ export function QuietOnboardingHost() {
   // On a fresh install the window and the server's background service start together, so the first calls fail in ways that are
   // not "rpc.unavailable" (a refused connection, a reset, a timeout). Giving up on the first failure, with the look marked as
   // taken, left the setup unopened until the window was reloaded: the look keeps asking until the server answers, and it is
-  // marked as taken only by an answer. The layout is waited for only a few seconds, so a layout that never reports ready
-  // cannot hold the setup back either.
+  // marked as taken only by an answer. The asking is bounded (a minute) and stops with the host or when another server
+  // context takes over: a server that stays silent for that long leaves the setup for the next start, and a later change the
+  // server announces (`onOnboardingChanged`) asks again from scratch. The layout is waited for only a few seconds, so a layout
+  // that never reports ready cannot hold the setup back either.
   let decided = false
+  let firstAsk: AbortController | undefined
   let askedFor: NonNullable<ReturnType<typeof client>> | undefined
   const [patient, setPatient] = createSignal(false)
 
@@ -168,8 +178,12 @@ export function QuietOnboardingHost() {
     onCleanup(() => clearTimeout(wait))
   })
 
+  onCleanup(() => firstAsk?.abort())
+
   const firstLook = (found: NonNullable<ReturnType<typeof client>>) => {
-    whenAnswered(() => found.onboarding()).then(
+    firstAsk?.abort()
+    firstAsk = new AbortController()
+    whenAnswered(() => found.onboarding(), { signal: firstAsk.signal }).then(
       (answer) => {
         // Another server context took over while this one was asking, or an earlier answer already decided.
         if (decided || askedFor !== found) return

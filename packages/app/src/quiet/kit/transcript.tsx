@@ -1,0 +1,323 @@
+import { Match } from "effect"
+import { createUniqueId, For, Show, type JSX } from "solid-js"
+import { Dynamic } from "solid-js/web"
+import { ChevronRightIcon, CircleCheckIcon, CircleDotIcon, CircleIcon, CircleMinusIcon } from "../shell/icons"
+import { Card } from "./surfaces"
+import "./transcript.css"
+import "./prose.css"
+
+// The pieces of a conversation: an ask with its answers (ActionCard), a disclosure (Collapsible), code and diffs (CodeBlock,
+// DiffCard), a progress list, the person's message (Bubble) and the model's markdown (Prose). Looks are in `transcript.css` and
+// `prose.css`. A screen keeps its `data-quiet` hooks through the `quiet` props.
+
+/** A sunken block inside a card: the command of an approval, the body of a plan. `code` makes it one line of mono that scrolls. */
+export function Inset(props: { children?: JSX.Element; code?: boolean; quiet?: string }) {
+  return (
+    <div class="qk-inset" data-code={props.code ? "" : undefined} data-quiet={props.quiet}>
+      {props.children}
+    </div>
+  )
+}
+
+/**
+ * A question put to the person with its answers: the approval of a command, a session the brain proposes, the plan to approve.
+ * The head carries an icon, a title and a mono `meta`; the body is `children`; then a `hint`, an `error` (announced) and, last, the
+ * `actions` (Buttons). `risky` turns the look round: the safe answer is the filled one and the usual one steps back. `busy` marks
+ * the card as waiting (`aria-busy`); `state="failed"` rings it in the error colour. It comes in with a short rise, none under
+ * reduced motion.
+ */
+export function ActionCard(props: {
+  as?: "article" | "section"
+  quiet?: string
+  label?: string
+  /** `ask` is the tinted card of a request, `card` the plain one of a next step. */
+  tone?: "ask" | "card"
+  risky?: boolean
+  busy?: boolean
+  state?: "failed"
+  animate?: boolean
+  icon?: JSX.Element
+  title?: JSX.Element
+  meta?: JSX.Element
+  /** `data-quiet` of the title (icon and words). */
+  titleQuiet?: string
+  /** Replaces the icon, title and meta head. */
+  header?: JSX.Element
+  children?: JSX.Element
+  hint?: JSX.Element
+  hintQuiet?: string
+  error?: JSX.Element
+  errorQuiet?: string
+  actions?: JSX.Element
+  actionsQuiet?: string
+}) {
+  return (
+    <Dynamic
+      component={props.as ?? "article"}
+      class="qk-card qk-action"
+      data-tone={props.tone === "card" ? undefined : "ask"}
+      data-edge="ring"
+      data-radius="xl"
+      data-padding="md"
+      data-state={props.state}
+      data-risky={props.risky ? "" : undefined}
+      data-animate={props.animate === false ? undefined : ""}
+      data-quiet={props.quiet}
+      aria-label={props.label}
+      aria-busy={props.busy}
+    >
+      <Show when={props.header ?? (props.icon || props.title || props.meta)}>
+        <div class="qk-action-head">
+          {props.header ?? (
+            <>
+              <span class="qk-action-title" data-quiet={props.titleQuiet}>
+                <Show when={props.icon}>
+                  <span class="qk-action-icon" aria-hidden="true">
+                    {props.icon}
+                  </span>
+                </Show>
+                {props.title}
+              </span>
+              <Show when={props.meta}>
+                <span class="qk-action-meta">{props.meta}</span>
+              </Show>
+            </>
+          )}
+        </div>
+      </Show>
+      {props.children}
+      <Show when={props.hint}>
+        <div class="qk-action-hint" data-quiet={props.hintQuiet}>
+          {props.hint}
+        </div>
+      </Show>
+      <Show when={props.error}>
+        <div class="qk-action-error" role="alert" data-quiet={props.errorQuiet}>
+          {props.error}
+        </div>
+      </Show>
+      <Show when={props.actions}>
+        <div class="qk-action-actions" data-quiet={props.actionsQuiet}>
+          {props.actions}
+        </div>
+      </Show>
+    </Dynamic>
+  )
+}
+
+/**
+ * A trigger with a chevron and what it opens under it. `open` is controlled; the trigger carries `aria-expanded` (and
+ * `aria-controls` while the body is there). `bare` is a line of text with the chevron before it (the summary of a group of
+ * tool calls); `row` is the whole width of its box with the chevron at the end and an optional `trailing` mark before it (a
+ * plan's "3 of 6"). Its focus ring is the kit's.
+ */
+export function Collapsible(props: {
+  open: boolean
+  onToggle?: (open: boolean) => void
+  variant?: "bare" | "row"
+  label: JSX.Element
+  trailing?: JSX.Element
+  children?: JSX.Element
+  /** `data-quiet` of the whole block. */
+  quiet?: string
+  /** `data-quiet` of the trigger. */
+  triggerQuiet?: string
+}) {
+  const id = createUniqueId()
+  const variant = () => props.variant ?? "bare"
+
+  const chevron = () => (
+    <span class="qk-collapse-chevron" aria-hidden="true">
+      <ChevronRightIcon size={14} />
+    </span>
+  )
+
+  return (
+    <div class="qk-collapse" data-variant={variant()} data-open={props.open ? "" : undefined} data-quiet={props.quiet}>
+      <button
+        type="button"
+        class="qk-collapse-trigger"
+        data-quiet={props.triggerQuiet}
+        aria-expanded={props.open}
+        aria-controls={props.open ? id : undefined}
+        onClick={() => props.onToggle?.(!props.open)}
+      >
+        <Show when={variant() === "bare"}>{chevron()}</Show>
+        <span class="qk-collapse-label">{props.label}</span>
+        {props.trailing}
+        <Show when={variant() === "row"}>{chevron()}</Show>
+      </button>
+      <Show when={props.open}>
+        <div class="qk-collapse-body" id={id}>
+          {props.children}
+        </div>
+      </Show>
+    </div>
+  )
+}
+
+/**
+ * Code in a hairline card: a head (an icon, a title, a status) and a body in mono. With `output` the body is text that keeps its
+ * line breaks and scrolls past a height; with children it is whatever the caller sets (lines of a diff).
+ */
+export function CodeBlock(props: {
+  title?: JSX.Element
+  /** The title is a command or a path: mono, one line that ends in an ellipsis. */
+  mono?: boolean
+  icon?: JSX.Element
+  status?: JSX.Element
+  output?: string
+  /** Name of the scrolling body, for the keyboard and for readers. */
+  outputLabel?: string
+  children?: JSX.Element
+  quiet?: string
+}) {
+  return (
+    <Card tone="panel" radius="xl" class="qk-code" quiet={props.quiet}>
+      <Show when={props.title || props.icon || props.status}>
+        <div class="qk-code-head">
+          <Show when={props.icon}>
+            <span class="qk-code-icon" aria-hidden="true">
+              {props.icon}
+            </span>
+          </Show>
+          <span class="qk-code-title" data-mono={props.mono ? "" : undefined}>
+            {props.title}
+          </span>
+          <Show when={props.status}>
+            <span class="qk-code-status">{props.status}</span>
+          </Show>
+        </div>
+      </Show>
+      {props.children}
+      <Show when={props.output}>
+        {/* The output can be long: it scrolls, so it has to take the keyboard too. */}
+        <pre class="qk-code-output" tabindex="0" aria-label={props.outputLabel}>
+          {props.output}
+        </pre>
+      </Show>
+    </Card>
+  )
+}
+
+/**
+ * One line of what the agent did: a label of a few characters ("test", "edit") and what it was, in mono. `indent` lines it up
+ * under the label of the disclosure above it (the rows of a group of actions); without it the row is a line of its own in the
+ * reply (a result).
+ */
+export function ToolRow(props: { label: JSX.Element; children: JSX.Element; indent?: boolean; quiet?: string }) {
+  return (
+    <div class="qk-tool-row" data-indent={props.indent ? "" : undefined} data-quiet={props.quiet}>
+      <span class="qk-tool-label">{props.label}</span>
+      <span class="qk-tool-detail">{props.children}</span>
+    </div>
+  )
+}
+
+/** Results one after the other: they sit together as one block of the reply. */
+export function ToolRows(props: { children: JSX.Element; quiet?: string }) {
+  return (
+    <div class="qk-tool-rows" data-quiet={props.quiet}>
+      {props.children}
+    </div>
+  )
+}
+
+export type DiffLine = { kind: "add" | "del" | "ctx"; text: string }
+
+const MARK = { add: "+ ", del: "− ", ctx: "  " } satisfies Record<DiffLine["kind"], string>
+
+/** The changes to one file: its name, then its lines, added ones on the green tint, removed ones on the red. */
+export function DiffCard(props: { file: JSX.Element; lines: readonly DiffLine[]; quiet?: string }) {
+  return (
+    <CodeBlock title={props.file} quiet={props.quiet}>
+      <For each={props.lines}>
+        {(line) => (
+          <div class="qk-code-line" data-kind={line.kind}>
+            {MARK[line.kind]}
+            {line.text}
+          </div>
+        )}
+      </For>
+    </CodeBlock>
+  )
+}
+
+export type ProgressStatus = "pending" | "in_progress" | "completed" | "skipped"
+
+/** The mark of a step. With `label` it is an image that says its state ("Done"); without, it is decoration. */
+export function ProgressIcon(props: { status: ProgressStatus; label?: string }) {
+  return (
+    <span class="qk-progress-icon" data-status={props.status} role={props.label ? "img" : undefined} aria-label={props.label}>
+      {Match.value(props.status).pipe(
+        Match.when("completed", () => <CircleCheckIcon size={14} />),
+        Match.when("in_progress", () => <CircleDotIcon size={14} />),
+        Match.when("skipped", () => <CircleMinusIcon size={14} />),
+        Match.orElse(() => <CircleIcon size={14} />),
+      )}
+    </span>
+  )
+}
+
+/** The summary of a progress list ("3 of 6"): mono, so the digits do not jump. */
+export function ProgressCount(props: { children: JSX.Element; quiet?: string }) {
+  return (
+    <span class="qk-progress-count" data-quiet={props.quiet}>
+      {props.children}
+    </span>
+  )
+}
+
+export type ProgressItem = {
+  text: JSX.Element
+  status: ProgressStatus
+  /** What the mark says to a reader: "Done", "In progress". */
+  label?: string
+  /** A mark at the end of the step (a child session's dot). */
+  trailing?: JSX.Element
+}
+
+/** Steps with their state. The step in progress is the brightest, finished ones step back, waiting ones are dimmer, skipped ones are struck through. */
+export function ProgressList(props: { items: readonly ProgressItem[]; label?: string; quiet?: string }) {
+  return (
+    <ol class="qk-progress" aria-label={props.label} data-quiet={props.quiet}>
+      <For each={props.items}>
+        {(item) => (
+          <li class="qk-progress-step" data-status={item.status}>
+            <ProgressIcon status={item.status} label={item.label} />
+            <span class="qk-progress-text">{item.text}</span>
+            <Show when={item.trailing}>
+              <span class="qk-progress-trailing">{item.trailing}</span>
+            </Show>
+          </li>
+        )}
+      </For>
+    </ol>
+  )
+}
+
+/** The person's message: a bubble at the end of the column, its text as typed. `via` names the button it came from. */
+export function Bubble(props: { children: JSX.Element; via?: JSX.Element; quiet?: string; viaQuiet?: string }) {
+  return (
+    <div class="qk-bubble" data-quiet={props.quiet}>
+      {props.children}
+      <Show when={props.via}>
+        <span class="qk-bubble-via" data-quiet={props.viaQuiet}>
+          {props.via}
+        </span>
+      </Show>
+    </div>
+  )
+}
+
+/**
+ * The model's markdown in the Quiet voice. It dresses whatever the shared Markdown component draws inside it (`children`): the
+ * root carries `qk-prose` for the kit and `q-md`, the class the fidelity checks and e2e specs read.
+ */
+export function Prose(props: { children?: JSX.Element; quiet?: string }) {
+  return (
+    <div class="qk-prose q-md" data-quiet={props.quiet}>
+      {props.children}
+    </div>
+  )
+}

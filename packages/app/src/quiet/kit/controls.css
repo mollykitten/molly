@@ -1,0 +1,275 @@
+/* The controls' variants and the newer controls (`controls.tsx`, `layout.tsx`): button rounding and sizes, the text area, the
+ * field variants, the small toggle, the choice list's extras. Loaded after `kit.css`, from tokens and the Quiet colors only. */
+
+/* ---- button: inverse, pill, xl, icon, clip ---- */
+
+.q-root .qk-button[data-size="xl"] {
+  min-height: var(--qk-control-xl);
+  padding: 0 var(--qk-s-4);
+  border-radius: var(--qk-radius-xl);
+  font-size: var(--qk-text-body);
+}
+
+/* the page's one filled action: the inverse surface and its ink (the top bar's button, a notice's primary) */
+.q-root .qk-button[data-variant="inverse"] {
+  border-color: var(--inv);
+  background: var(--inv);
+  color: var(--inv-t);
+  font-weight: 500;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .q-root .qk-button[data-variant="inverse"]:hover:not(:disabled) {
+    opacity: 0.88;
+  }
+}
+
+/* a notice's rounded button: the pill surface, fully rounded; ghost is its quiet "text" kind */
+.q-root .qk-button[data-rounding="pill"] {
+  padding-inline: var(--qk-s-4);
+  border-radius: var(--qk-radius-pill);
+}
+
+.q-root .qk-button[data-rounding="pill"][data-variant="secondary"] {
+  background: var(--pill);
+  color: var(--text-2);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .q-root .qk-button[data-rounding="pill"][data-variant="secondary"]:hover:not(:disabled) {
+    background: var(--pill);
+    border-color: var(--dash);
+  }
+}
+
+.q-root .qk-button-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+
+.q-root .qk-button[data-clip] {
+  min-width: 0;
+  max-width: 100%;
+  flex: 0 1 auto;
+}
+
+.q-root .qk-button-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- text and link variants ---- */
+
+.q-root .qk-text[data-size="mono"] {
+  font-family: var(--qk-font-mono);
+  font-size: var(--qk-text-mono);
+}
+
+.q-root .qk-text[data-tone="accent"] {
+  color: var(--qk-accent);
+}
+
+.q-root .qk-text[data-tone="faint"] {
+  color: var(--ph);
+}
+
+.q-root .qk-text[data-tone="del"] {
+  color: var(--del);
+}
+
+.q-root .qk-link[data-tone="muted"] {
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.q-root .qk-link[data-plain] {
+  text-decoration: none;
+}
+
+.q-root .qk-link[data-tone="muted"]:hover {
+  color: var(--text);
+}
+
+/* ---- field: row layout, warning tone ---- */
+
+.q-root .qk-field[data-layout="row"] {
+  display: grid;
+  grid-template-columns: var(--qk-field-label, 136px) minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--qk-s-3);
+  row-gap: var(--qk-s-1);
+}
+
+.q-root .qk-field[data-layout="row"] > :not(.qk-field-label) {
+  grid-column: 2;
+}
+
+.q-root .qk-field[data-invalid-tone="warn"] .qk-field-error {
+  color: var(--warn);
+}
+
+.q-root :is(.qk-field-input, .qk-textarea)[aria-invalid="true"][data-invalid-tone="warn"],
+.q-root .qk-field[data-invalid-tone="warn"] :is(.qk-field-input, .qk-textarea)[aria-invalid="true"] {
+  border-color: var(--warn);
+}
+
+/* ---- text field: xl, underline, bare ---- */
+
+/* a notice's form field: the height of its actions, a rounder corner */
+.q-root .qk-field-input[data-size="xl"] {
+  min-height: var(--qk-control-xl);
+  padding: 0 var(--qk-s-4);
+  border-radius: var(--qk-radius-xl);
+}
+
+/* a dashed line under the text: a quick add at the foot of a list */
+.q-root .qk-field-input[data-variant="underline"] {
+  padding: 0 var(--qk-s-1);
+  border-width: 0 0 1px;
+  border-style: dashed;
+  border-color: var(--dash);
+  border-radius: 0;
+  background: transparent;
+}
+
+.q-root .qk-field-input[data-variant="underline"]:focus-visible {
+  outline: none;
+  border-bottom-style: solid;
+  border-bottom-color: var(--qk-focus);
+}
+
+/* no chrome: the text itself, edited where it stands (a rename); it takes the size and weight of the text around it */
+.q-root .qk-field-input[data-variant="bare"] {
+  width: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--qk-radius-sm);
+  background: transparent;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+}
+
+.q-root .qk-field-input[data-variant="bare"][aria-invalid="true"] {
+  outline: 1px solid var(--del);
+  outline-offset: 2px;
+}
+
+/* ---- toggle: small ---- */
+
+.q-root .qk-toggle[data-size="sm"] {
+  width: 34px;
+  height: 20px;
+  border-radius: var(--qk-radius-pill);
+}
+
+.q-root .qk-toggle[data-size="sm"] > span {
+  width: 14px;
+  height: 14px;
+}
+
+.q-root .qk-toggle[data-size="sm"][aria-checked="true"] > span {
+  transform: translateX(14px);
+}
+
+/* ---- text area ---- */
+
+.q-root .qk-textarea {
+  --qk-textarea-min: 72px;
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--qk-textarea-min);
+  padding: var(--qk-s-3);
+  border: 1px solid var(--line);
+  border-radius: var(--qk-radius-lg);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--qk-text-body);
+  line-height: var(--qk-leading-snug);
+}
+
+.q-root .qk-textarea[data-min="sm"] {
+  --qk-textarea-min: 56px;
+}
+
+.q-root .qk-textarea[data-min="lg"] {
+  --qk-textarea-min: 120px;
+}
+
+.q-root .qk-textarea[data-resize="vertical"] {
+  resize: vertical;
+}
+
+.q-root .qk-textarea[data-resize="none"] {
+  resize: none;
+}
+
+.q-root .qk-textarea::placeholder {
+  color: var(--ph);
+}
+
+.q-root .qk-textarea[aria-invalid="true"] {
+  border-color: var(--del);
+}
+
+.q-root .qk-textarea:disabled {
+  opacity: 0.5;
+}
+
+/* ---- one focus ring for the controls above ---- */
+
+.q-root .qk-textarea:focus-visible {
+  outline: 2px solid var(--qk-focus);
+  outline-offset: 2px;
+}
+
+/* ---- choice list: dense, hint, nested body ---- */
+
+.q-root .qk-choices[data-dense] {
+  gap: 0;
+}
+
+.q-root .qk-choices[data-dense] .qk-choice {
+  padding: var(--qk-s-2) var(--qk-s-3);
+  gap: var(--qk-s-3);
+}
+
+.q-root .qk-choice:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.q-root .qk-choice .qk-row-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.q-root .qk-choice-hint {
+  flex: none;
+  align-self: center;
+  margin-left: auto;
+  padding-left: var(--qk-s-3);
+  color: var(--muted);
+  font-size: var(--qk-text-caption);
+}
+
+/* under the chosen row, aligned with its text: row padding + mark + gap */
+.q-root .qk-choice-body {
+  padding: var(--qk-s-1) var(--qk-s-3) var(--qk-s-2) calc(var(--qk-s-3) + 1px + 16px + var(--qk-s-3) + 2px);
+  min-width: 0;
+}
+
+/* ---- reduced motion ---- */
+
+@media (prefers-reduced-motion: reduce) {
+  .q-root .qk-button,
+  .q-root .qk-toggle > span {
+    transition: none;
+  }
+}

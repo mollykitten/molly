@@ -1,9 +1,10 @@
-/* The Quiet shell, every number taken from the mockups' markup (Quiet.dc.html, QuietSession.dc.html,
- * QuietInspector.dc.html, QuietAppearance.dc.html). Per-screen values are real differences between the artboards. */
+/* The Quiet shell's frame: the screen's type size, the room each sidebar takes, the body (navigation, page, aside) and the
+ * pages that sit in it. Everything that is a control, a row, a sheet or a bar is the kit's (`kit/shell.css`); numbers here are
+ * the mockups' own (Quiet.dc.html, QuietSession.dc.html, QuietInspector.dc.html, QuietAppearance.dc.html), as tokens. */
 
 .q-root[data-screen="home"],
 .q-root[data-screen="settings"] {
-  font-size: 14px;
+  font-size: var(--qk-text-body);
   line-height: 1.55;
 }
 
@@ -11,46 +12,40 @@
 .q-root[data-screen="focus"],
 .q-root[data-screen="automations"],
 .q-root[data-screen="memory"] {
-  font-size: 15px;
+  font-size: var(--qk-text-heading);
   line-height: 1.6;
 }
 
 /* 08 sets 14px / 1.5 on its root; it is a page of its own with no navigation. */
 .q-root[data-screen="board"] {
-  font-size: 14px;
+  font-size: var(--qk-text-body);
   line-height: 1.5;
 }
 
+/* The sidebar's width by screen (`SideNav` reads `--q-nav-w`): the artboards' 264, 238, 220 and the rail's 60. */
 .q-root {
-  --q-nav-w: 264px;
+  --q-nav-w: var(--qk-nav-width);
   /* The root paints --bg and is positioned: without its own stacking context the live background canvas
    * (z-index: -1, the `stage.background` slot) falls behind that paint and is never seen. */
   isolation: isolate;
 }
 
 .q-root[data-screen="session"] {
-  --q-nav-w: 238px;
+  --q-nav-w: var(--qk-nav-width-session);
 }
 
 .q-root[data-screen="focus"],
-.q-root[data-screen="automations"] {
-  --q-nav-w: 60px;
-}
-
+.q-root[data-screen="automations"],
 .q-root[data-screen="memory"] {
-  --q-nav-w: 60px;
+  --q-nav-w: var(--qk-rail-width);
 }
 
 .q-root[data-screen="settings"] {
-  --q-nav-w: 220px;
+  --q-nav-w: var(--qk-nav-width-narrow);
 }
 
 .q-root .q-muted {
   color: var(--muted);
-}
-
-.q-root .q-grow {
-  flex: 1;
 }
 
 .q-root .q-ellipsis {
@@ -60,142 +55,20 @@
   white-space: nowrap;
 }
 
-/* top bar */
-
-.q-topbar {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 48px;
-  padding: 0 16px;
-  font-size: 13px;
-  color: var(--muted);
-  flex: none;
-}
-
-.q-root[data-screen="home"] .q-topbar {
-  gap: 16px;
-  min-height: 40px;
-  font-family: "JetBrains Mono", monospace;
-  font-size: 12px;
-}
-
-/* One bar for every Settings page (the artboards drew 09 with a 16px gap and 15/16 with 12px; the kit takes one). */
-.q-root[data-screen="settings"] .q-topbar {
-  gap: var(--qk-s-3);
-  flex-wrap: wrap;
-}
-
-.q-window {
-  display: flex;
-  gap: 8px;
-  width: 52px;
-  flex: none;
-}
-
-.q-window > span {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--dot);
-}
-
-.q-topbar-title {
-  flex: 1 1 auto;
-  min-width: 0;
-  text-align: center;
-  color: var(--text-2);
-}
-
-.q-topbar-note {
-  font-size: 12.5px;
-  color: var(--muted);
-}
-
-.q-topbar-end {
-  width: 52px;
-  flex: none;
-}
-
-/* 14: the title bar's own button, the one filled action of the page. */
-.q-topbar-action {
-  flex: none;
-  min-height: 34px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 10px;
-  background: var(--inv);
-  color: var(--inv-t);
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.q-topbar-status {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 16px;
-}
-
-.q-status {
+/* The branch of a session's worktree in the top bar: its mark and its name, side by side. */
+.q-root .q-topbar-branch {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  color: var(--muted);
+  gap: var(--qk-s-1);
+  margin-inline-start: var(--qk-s-1);
 }
 
-.q-status--sandbox {
-  font-size: 12.5px;
-  color: var(--text-2);
+.q-root .q-topbar-branch svg {
+  flex: none;
 }
 
-.q-status--ok {
-  color: var(--ok);
-}
-
-.q-segment {
-  display: flex;
-  padding: 3px;
-  border-radius: 10px;
-  background: var(--seg);
-}
-
-.q-segment button {
-  min-height: 30px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--muted);
-  font-family: inherit;
-  font-size: 12.5px;
-  cursor: pointer;
-}
-
-.q-segment button[aria-pressed="true"] {
-  background: var(--seg-on);
-  color: var(--text);
-}
-
-.q-icon-button {
-  width: 36px;
-  height: 36px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-}
-
-.q-icon-button[aria-pressed="true"] {
-  background: var(--seg);
-  color: var(--text);
+.q-root .q-topbar-branch-name {
+  font-family: var(--qk-font-mono);
 }
 
 /* body */
@@ -220,7 +93,7 @@
 /* Screen 11: the conversation keeps a column of its own and the Design panel takes the rest (flex 1 1 400px, max 540px). */
 .q-main[data-split] {
   flex: 1 1 400px;
-  max-width: 540px;
+  max-width: var(--qk-measure-title);
 }
 
 /* The page inside owns its padding and layout (.q-home, .q-page); only settings leaves them to the block it holds. */
@@ -258,8 +131,10 @@
   align-items: center;
   /* `safe`: a page taller than the window starts at its top instead of cutting it off. */
   justify-content: safe center;
-  gap: 28px;
-  padding: 40px 32px 32px;
+  /* The artboard's 28 between the cat, the heading, the composer and the lines under it: neither 24 nor 32 keeps the
+   * boxes of `compare.mjs` in its 4px, so it is the two steps it lies between. */
+  gap: calc(var(--qk-s-5) + var(--qk-s-1));
+  padding: var(--qk-s-6);
   overflow-y: auto;
 }
 
@@ -269,7 +144,7 @@
   flex: 1 1 0;
   min-height: 0;
   min-width: 0;
-  padding: 16px 32px 24px;
+  padding: var(--qk-s-4) var(--qk-s-6) var(--qk-s-5);
 }
 
 .q-scroll {
@@ -285,198 +160,6 @@
   padding: 0;
 }
 
-/* navigation */
-
-.q-nav {
-  flex: 0 0 var(--q-nav-w);
-  width: var(--q-nav-w);
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  overflow-y: auto;
-}
-
-.q-nav--home {
-  padding: 12px 14px 20px;
-  gap: 22px;
-}
-
-.q-nav--groups {
-  padding: 8px 14px 20px;
-  gap: 20px;
-  font-size: 14px;
-}
-
-.q-nav--settings {
-  padding: 8px 14px 20px;
-  gap: 2px;
-  font-size: 14px;
-}
-
-.q-nav--rail {
-  padding: 8px;
-  align-items: center;
-  gap: 6px;
-}
-
-.q-new {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 10px;
-  background: var(--nav-btn);
-  color: var(--text);
-  font-family: "Inter", sans-serif;
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-  flex: none;
-}
-
-.q-nav--groups .q-new {
-  font-family: inherit;
-}
-
-.q-nav-group {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  flex: none;
-}
-
-.q-nav-label {
-  padding: 0 12px 6px;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.q-root a.q-nav-row {
-  color: var(--text-2);
-  text-decoration: none;
-  border-radius: 8px;
-  padding: 0 12px;
-}
-
-.q-nav-row--project {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 36px;
-}
-
-.q-nav-count {
-  font-family: "JetBrains Mono", monospace;
-  font-size: 11px;
-  color: var(--muted);
-}
-
-.q-nav-row--recent {
-  display: block;
-  min-height: 36px;
-  line-height: 36px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.q-nav-row--session {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 38px;
-}
-
-.q-nav-row--setting {
-  display: flex;
-  align-items: center;
-  min-height: 38px;
-}
-
-.q-root[data-page="safety"] .q-nav-row--setting,
-.q-root[data-page="bench"] .q-nav-row--setting,
-.q-root[data-page="models"] .q-nav-row--setting {
-  min-height: 36px;
-}
-
-.q-root a.q-nav-row--indent {
-  padding-left: 28px;
-}
-
-/* The way out of settings: set apart at the foot of the list, quieter than the pages. */
-.q-root a.q-nav-row--back {
-  margin-top: auto;
-  color: var(--muted);
-}
-
-.q-root a.q-nav-row--active {
-  background: var(--sel);
-  color: var(--text);
-}
-
-.q-dot {
-  flex: 0 0 6px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-}
-
-.q-dot[data-mark="active"] {
-  background: var(--q-accent, var(--ok));
-}
-
-.q-dot[data-mark="waiting"] {
-  border: 1px solid var(--warn);
-}
-
-.q-rail-button {
-  width: 44px;
-  height: 44px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  border-radius: 12px;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-  flex: none;
-}
-
-/* Settings at the foot of the sidebar and of the rail. */
-.q-nav-settings {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex: none;
-  min-height: 36px;
-  margin-top: auto;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text-2);
-  font: inherit;
-  font-size: 14px;
-  cursor: pointer;
-}
-
-.q-nav-settings:hover {
-  background: var(--sel);
-  color: var(--text);
-}
-
-.q-rail-button--settings {
-  margin-top: auto;
-}
-
-.q-rail-button--on {
-  background: var(--nav-btn);
-  color: var(--text);
-}
-
 /* The Memory screen (QuietMemory.dc.html): the page owns its padding, gap and scroll (.qm-page), the history is the aside. */
 
 /* The artboard breaks lines greedily; the app's pretty wrapping would move words between lines. */
@@ -489,171 +172,19 @@
   overflow: hidden;
 }
 
-.q-rail-button--base {
-  background: var(--nav-btn);
-  color: var(--text);
-}
-
-.q-rail-button--current {
-  background: var(--sel);
-  color: var(--text);
-}
-
-.q-root[data-screen="memory"] .q-rail-button {
-  transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
-}
-
-.q-root[data-screen="memory"] .q-rail-button:active {
-  transform: scale(0.97);
-}
-
-.q-root[data-screen="memory"] .q-rail-button:focus-visible {
-  outline: 2px solid var(--link);
-  outline-offset: 2px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .q-root[data-screen="memory"] .q-rail-button {
-    transition: none;
-  }
-}
-
-/* Narrow windows (the main window is at least 420px wide). Below 768px the wide navigation and the aside are sheets over
- * the page: closed they take no room, open they slide over it, with a scrim that closes them. The 60px rail stays. */
-.q-aside-slot {
-  display: contents;
-}
-
-.q-scrim {
-  display: none;
-}
-
+/* Narrow windows (the main window is at least 420px wide): the navigation and the aside are the kit's sheets (`Sheet`), the
+ * pages that set their own side padding keep 16px at the window's edge. */
 @media (max-width: 767px) {
-  .q-root .q-window {
-    width: 40px;
-  }
-
-  .q-root .q-topbar {
-    gap: 8px;
-    padding: 0 8px 0 12px;
-    min-width: 0;
-  }
-
-  .q-root .q-topbar-title {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  /* The session bar keeps its title and inspector button; the board's segment is its only control, so it stays. */
-  .q-root .q-topbar-status,
-  .q-root .q-topbar-note,
-  .q-root .q-topbar[data-kind="session"] .q-segment {
-    display: none;
-  }
-
-  .q-root .q-topbar-end {
-    width: 0;
-  }
-
-  .q-root .q-nav:not(.q-nav--rail) {
-    position: absolute;
-    z-index: 30;
-    inset: 0 auto 0 0;
-    flex: none;
-    width: min(288px, 86%);
-    background: var(--bg);
-    border-inline-end: 1px solid var(--line);
-    transform: translateX(-100%);
-    visibility: hidden;
-    transition:
-      transform 200ms cubic-bezier(0.23, 1, 0.32, 1),
-      visibility 0s linear 200ms;
-  }
-
-  .q-root[data-nav-open] .q-nav:not(.q-nav--rail) {
-    transform: none;
-    visibility: visible;
-    transition:
-      transform 200ms cubic-bezier(0.23, 1, 0.32, 1),
-      visibility 0s;
-  }
-
-  .q-root .q-aside-slot {
-    display: block;
-    position: absolute;
-    z-index: 30;
-    inset: 0 0 0 auto;
-    width: min(360px, 92%);
-    overflow-y: auto;
-    background: var(--bg);
-    border-inline-start: 1px solid var(--line);
-    transform: translateX(100%);
-    visibility: hidden;
-    transition:
-      transform 200ms cubic-bezier(0.23, 1, 0.32, 1),
-      visibility 0s linear 200ms;
-  }
-
-  .q-root[data-aside-open] .q-aside-slot {
-    transform: none;
-    visibility: visible;
-    transition:
-      transform 200ms cubic-bezier(0.23, 1, 0.32, 1),
-      visibility 0s;
-  }
-
-  .q-root .q-aside-slot > * {
-    width: 100%;
-    max-width: none;
-  }
-
-  .q-root .q-scrim {
-    display: block;
-    position: absolute;
-    inset: 0;
-    z-index: 20;
-    border: 0;
-    padding: 0;
-    background: rgba(0, 0, 0, 0.35);
-    animation: q-scrim-in 200ms ease-out both;
-  }
-
-  .q-root[data-th="light"] .q-scrim {
-    background: rgba(30, 28, 25, 0.2);
-  }
-
-  /* The pages that set their own side padding keep 16px at the window's edge. */
   .q-root .q-page,
   .q-root[data-screen="settings"] .qk-page:not([data-embedded]) {
     padding-inline: var(--qk-s-4);
   }
 
   .q-root .q-home {
-    padding: 24px 16px 24px;
+    padding: var(--qk-s-5) var(--qk-s-4);
   }
 
   .q-root h1.q-hero {
-    font-size: 30px;
-  }
-}
-
-@keyframes q-scrim-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .q-root .q-nav:not(.q-nav--rail),
-  .q-root .q-aside-slot {
-    transition: none;
-  }
-
-  .q-root .q-scrim {
-    animation: none;
+    font-size: var(--qk-text-title);
   }
 }

@@ -3,9 +3,9 @@
   margin: 0;
   font-family: "Inter", sans-serif;
   font-weight: 600;
-  font-size: 40px;
+  font-size: var(--qk-text-display);
   line-height: 1.1;
-  letter-spacing: -0.035em;
+  letter-spacing: var(--qk-tracking-display);
   text-align: center;
   color: var(--text);
 }
@@ -16,7 +16,7 @@
 
 .q-root .q-home-composer {
   width: 100%;
-  max-width: 720px;
+  max-width: var(--qk-transcript);
   flex: none;
 }
 
@@ -24,54 +24,47 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 10px;
-  max-width: 720px;
+  gap: var(--qk-s-3);
+  max-width: var(--qk-transcript);
   flex: none;
 }
 
-.q-root .q-quick button {
-  min-height: 40px;
-  padding: 0 16px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--pill);
-  color: var(--text-2);
-  font-family: inherit;
-  font-size: 13px;
-  cursor: pointer;
+.q-root .q-quick > .qk-button {
+  font-size: var(--qk-text-small);
 }
 
 .q-root .q-status-line {
-  margin-top: 8px;
+  margin-top: var(--qk-s-2);
   flex: none;
   font-family: "JetBrains Mono", monospace;
-  font-size: 11.5px;
+  font-size: var(--qk-text-caption);
   color: var(--muted);
   text-align: center;
 }
 
 /* The composer card of the mockup: radius 20, 3 rows of 16px text, a 36px chip row, a 40px accent send button.
-   The composer is upstream's; only its look changes here. 158px in all: 2 + 16 + 76 + 12 + 40 + 12. */
+   The composer is upstream's; only its look changes here. 158px in all: 2 + 16 + 76 + 12 + 40 + 12. The radius is the kit's 18
+   (the mockup's 20). */
 .q-root .q-home-composer [data-component="composer"] {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 16px 16px 12px;
+  gap: var(--qk-s-3);
+  padding: var(--qk-s-4) var(--qk-s-4) var(--qk-s-3);
   border: 1px solid var(--line);
-  border-radius: 20px;
+  border-radius: var(--qk-radius-2xl);
   background: var(--panel);
   box-shadow: var(--lift);
 }
 
 .q-root .q-home-composer [data-component="composer-scroll"] {
-  min-height: 76px;
+  min-height: var(--qk-row-min);
 }
 
 .q-root .q-home-composer [data-component="composer-editor"],
 .q-root .q-home-composer [data-component="composer-scroll"] > .pointer-events-none {
-  padding: 2px 4px;
-  font-size: 16px;
-  line-height: 24px;
+  padding: calc(var(--qk-s-1) / 2) var(--qk-s-1);
+  font-size: var(--qk-text-input);
+  line-height: var(--qk-line-lg);
   font-weight: 400;
   color: var(--text);
 }
@@ -81,9 +74,9 @@
 }
 
 .q-root .q-home-composer div:has(> [data-slot="composer-controls"]) {
-  height: 40px;
+  height: var(--qk-control-lg);
   padding: 0;
-  gap: 8px;
+  gap: var(--qk-s-2);
 }
 
 .q-root .q-home-composer [data-slot="composer-controls"] {
@@ -91,26 +84,28 @@
 }
 
 .q-root .q-home-composer [data-slot="composer-controls"] > div {
-  gap: 8px;
+  gap: var(--qk-s-2);
 }
 
+/* The chips of the row (attach, the project and the place, agent and mode) are one size: the kit's 32, the height the session's
+   toolbar uses. The row itself stays 40 (the send button), so the card does not move. */
 .q-root .q-home-composer [data-action="composer-attach"],
-.q-root .q-home-composer [data-slot="composer-controls"] button {
+.q-root .q-home-composer [data-slot="composer-controls"] :is([data-component$="button-v2"], .qk-select-trigger) {
   width: auto;
-  height: 36px;
-  min-height: 36px;
-  padding: 0 12px;
+  height: var(--qk-control-md);
+  min-height: var(--qk-control-md);
+  padding: 0 var(--qk-s-3);
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--qk-radius-lg);
   background: transparent;
   color: var(--text-2);
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--qk-text-small);
   font-weight: 400;
 }
 
 .q-root .q-home-composer [data-action="composer-attach"] {
-  width: 36px;
+  width: var(--qk-control-md);
   padding: 0;
   color: var(--muted);
 }
@@ -120,17 +115,17 @@
   margin-inline-start: auto;
 }
 
-.q-root .q-home-composer [data-slot="composer-controls"] > div > :nth-child(3) button {
+.q-root .q-home-composer [data-slot="composer-controls"] > div > :nth-child(3) :is([data-component$="button-v2"], .qk-select-trigger) {
   border-color: transparent;
   color: var(--muted);
 }
 
 .q-root .q-home-composer [data-action="composer-submit"] {
-  width: 40px;
-  height: 40px;
-  padding: 10px;
+  width: var(--qk-control-lg);
+  height: var(--qk-control-lg);
+  padding: var(--qk-s-2);
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--qk-radius-xl);
   background: var(--q-accent, var(--ok));
   background-image: none;
   box-shadow: none;
@@ -138,8 +133,8 @@
 }
 
 .q-root .q-home-composer [data-action="composer-submit"] svg {
-  width: 18px;
-  height: 18px;
+  width: var(--qk-icon-lg);
+  height: var(--qk-icon-lg);
 }
 
 .q-root h1.q-hero {
@@ -158,11 +153,11 @@
     min-width: 0;
   }
 
-  .q-root .q-home-composer [data-slot="composer-controls"] button {
+  .q-root .q-home-composer [data-slot="composer-controls"] :is([data-component$="button-v2"], .qk-select-trigger) {
     max-width: 100%;
   }
 
-  .q-root .q-home-composer [data-slot="composer-controls"] button > span {
+  .q-root .q-home-composer [data-slot="composer-controls"] :is([data-component$="button-v2"], .qk-select-trigger) > span {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;

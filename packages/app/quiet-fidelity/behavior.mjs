@@ -27,9 +27,9 @@ const open = async (id, theme = "dark") => {
 {
   const page = await open("quiet-shell--session")
   expect((await page.locator('[data-quiet="toolSummary"]').innerText()) === "4 actions · 9 s", "06: the group's summary reads '4 actions · 9 s'")
-  expect((await page.locator(".q-row--action").count()) === 4, "06: four action rows")
-  expect((await page.locator(".q-diff-line").count()) === 10, "06: ten diff lines")
-  expect((await page.locator(".q-approval-actions button").allInnerTexts()).join("|") === "Allow once|Always for flutter test|Deny", "06: the approval card's three answers")
+  expect((await page.locator('[data-quiet="toolRow"]').count()) === 4, "06: four action rows")
+  expect((await page.locator('[data-quiet="diffCard"] .qk-code-line').count()) === 10, "06: ten diff lines")
+  expect((await page.locator('[data-quiet="approvalActions"] button').allInnerTexts()).join("|") === "Allow once|Always for flutter test|Deny", "06: the approval card's three answers")
   expect((await page.locator('[data-quiet="approval"]').getAttribute("data-risky")) === null, "06: a plain command is not marked risky")
   expect((await page.locator('[data-quiet="inspectorToggle"]').getAttribute("aria-label")) === "Open inspector", "06: the inspector toggle is labelled")
 }
@@ -37,7 +37,7 @@ const open = async (id, theme = "dark") => {
 {
   const page = await open("quiet-shell--inspector")
   expect((await page.locator('[data-quiet="toolSummary"]').getAttribute("aria-expanded")) === "false", "07: the summary starts collapsed")
-  expect((await page.locator(".q-row--action").count()) === 0, "07: a collapsed group has no rows")
+  expect((await page.locator('[data-quiet="toolRow"]').count()) === 0, "07: a collapsed group has no rows")
   expect((await page.locator('[data-quiet="replyWait"]').innerText()).includes("Waiting for your reply"), "07: waits for the reply")
   const sections = await page.locator(".q-inspector > section").count()
   expect(sections === 7, `07: seven inspector sections (${sections})`)
@@ -47,14 +47,14 @@ const open = async (id, theme = "dark") => {
 {
   const page = await open("quiet-shell--real-edit-and-test")
   await page.locator('[data-quiet="toolSummary"]').first().click()
-  expect((await page.locator(".q-row--action").count()) > 0, "real messages: clicking a summary expands its rows")
+  expect((await page.locator('[data-quiet="toolRow"]').count()) > 0, "real messages: clicking a summary expands its rows")
   expect((await page.locator('[data-quiet="shellCard"]').count()) === 1, "real messages: the shell run is a card")
   expect((await page.locator('[data-quiet="diffCard"]').count()) === 1, "real messages: the edit is a diff card")
 }
 
 {
   const page = await open("quiet-shell--real-permission")
-  expect((await page.locator('[data-quiet="approval"] .q-approval-command').innerText()).includes("npm publish"), "real request: the command is on the approval card")
+  expect((await page.locator('[data-quiet="approval"] [data-quiet="approvalCommand"]').innerText()).includes("npm publish"), "real request: the command is on the approval card")
 }
 
 {

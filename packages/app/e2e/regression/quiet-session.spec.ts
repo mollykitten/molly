@@ -99,7 +99,7 @@ test("folds the tool calls of a reply into one summary and keeps the shell outpu
 
   const group = page.locator('[data-quiet="toolGroup"]')
   const summary = group.locator('[data-quiet="toolSummary"]')
-  const rows = group.locator(".q-row--action")
+  const rows = group.locator('[data-quiet="toolRow"]')
   await expect(summary).toContainText("1 action")
   await expect(summary).toHaveAttribute("aria-expanded", "false")
   await expect(rows).toHaveCount(0)

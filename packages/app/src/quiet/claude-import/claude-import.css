@@ -62,6 +62,6 @@
 @keyframes qci-arrive {
   from {
     opacity: 0;
-    transform: translateY(4px);
+    transform: translateY(var(--qk-rise-sm));
   }
 }

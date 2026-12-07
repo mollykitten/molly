@@ -1344,6 +1344,7 @@ export const dict = {
   "quiet.actions.countTime.one": "{{count}} action · {{seconds}} s",
   "quiet.actions.summary.other": "{{summary}} · {{count}} actions",
   "quiet.actions.summary.one": "{{summary}} · {{count}} action",
+  "quiet.session.shellOutput": "Command output",
   "quiet.reply.waiting": "Waiting for your reply",
   "quiet.mode.kanbanSoon": "Kanban is not built yet",
   "quiet.plan.done": "Done",

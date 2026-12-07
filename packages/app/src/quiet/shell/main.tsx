@@ -14,13 +14,12 @@ import { createQuietBoard } from "../adapter/board"
 import { createBoardStore } from "../adapter/board-store"
 import { createQuietNav } from "../adapter/nav"
 import { QuietBoard } from "../board/board"
+import { TOPBAR_HEIGHT } from "../kit"
 import { QuietOnboardingHost } from "../onboarding/host"
 import { QuietDataContext } from "./data"
 import { createQuietLayout, QuietLayoutContext } from "./layout"
 import type { QuietNav, QuietScreen, QuietTopbarModel } from "./model"
 import { QuietShell } from "./shell"
-
-const TOPBAR_HEIGHT = { home: 40, session: 48, focus: 48, settings: 48, memory: 48, board: 48, automations: 48 } as const
 
 /**
  * molly's shell for the Quiet theme, in place of upstream's titlebar, sidebar and frame: the navigation and the top
@@ -121,7 +120,7 @@ export function QuietMain(props: { children: JSX.Element }) {
   createEffect(() => {
     if (platform.platform !== "desktop" || platform.os !== "macos") return
     const zoom = platform.webviewZoom?.() ?? 1
-    const y = ((TOPBAR_HEIGHT[screen()] - 12) / 2) * zoom
+    const y = (((screen() === "home" ? TOPBAR_HEIGHT.compact : TOPBAR_HEIGHT.regular) - 12) / 2) * zoom
     // Upstream's titlebar places them too, when it mounts; this runs after it.
     const timer = setTimeout(() => void platform.setTrafficLightsPosition?.({ x: 16 * zoom, y }), 0)
     onCleanup(() => clearTimeout(timer))

@@ -56,9 +56,9 @@ await page.waitForTimeout(2500)
 await page.screenshot({ path: join(out, `board.${scheme}.png`) })
 
 const columns = await page.evaluate(() =>
-  [...document.querySelectorAll(".qb-column")].map((column) => ({
+  [...document.querySelectorAll("[data-column]")].map((column) => ({
     column: column.getAttribute("data-column"),
-    count: column.querySelector(".qb-count")?.textContent,
+    count: column.querySelector(".qk-column-count")?.textContent,
     cards: [...column.querySelectorAll("article")].map((card) => card.innerText.replaceAll("\n", " | ")),
   })),
 )

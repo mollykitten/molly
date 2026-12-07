@@ -1,34 +1,104 @@
 import { Show, splitProps, type JSX } from "solid-js"
+import { Dynamic } from "solid-js/web"
 import { Text } from "./layout"
 
 // Containers and states: badge and chip, notice, empty state, card, list, table.
 
 type Quiet = { quiet?: string }
 
-export function Badge(props: { tone?: "ok" | "warn" | "danger" | "accent"; children: JSX.Element; quiet?: string; title?: string }) {
+export function Badge(props: {
+  tone?: "ok" | "warn" | "danger" | "accent" | "muted"
+  /** A small filled circle in the text colour before the label (a state, not a count). */
+  dot?: boolean
+  children?: JSX.Element
+  quiet?: string
+  title?: string
+}) {
   return (
     <span class="qk-badge" data-tone={props.tone} data-quiet={props.quiet} title={props.title}>
+      <Show when={props.dot}>
+        <span class="qk-badge-dot" aria-hidden="true" />
+      </Show>
       {props.children}
     </span>
   )
 }
 
-/** A filter that is on or off. */
-export function Chip(props: { pressed: boolean; onChange: (pressed: boolean) => void; children: JSX.Element; quiet?: string }) {
+type ChipCommon = { children: JSX.Element; quiet?: string; icon?: JSX.Element; title?: string; disabled?: boolean; "aria-label"?: string }
+
+/**
+ * A pill. With `pressed` and `onChange` it is a filter that is on or off. Without `pressed` it is a trigger: it opens something
+ * (`expanded` says whether it is open now, `haspopup` what kind of thing) and runs `onClick`.
+ */
+export function Chip(
+  props: ChipCommon &
+    (
+      | { pressed: boolean; onChange: (pressed: boolean) => void }
+      | { pressed?: undefined; onClick?: (event: MouseEvent) => void; expanded?: boolean; haspopup?: "menu" | "listbox" | "dialog" | boolean; ref?: (element: HTMLButtonElement) => void }
+    ),
+) {
   return (
-    <button type="button" class="qk-chip" aria-pressed={props.pressed} data-quiet={props.quiet} onClick={() => props.onChange(!props.pressed)}>
-      {props.children}
-    </button>
+    <Show
+      when={props.pressed !== undefined}
+      fallback={
+        <button
+          type="button"
+          class="qk-chip"
+          data-variant="trigger"
+          ref={(element) => "ref" in props && props.ref?.(element)}
+          aria-expanded={"expanded" in props ? props.expanded : undefined}
+          aria-haspopup={"haspopup" in props ? props.haspopup : undefined}
+          aria-label={props["aria-label"]}
+          title={props.title}
+          disabled={props.disabled}
+          data-quiet={props.quiet}
+          onClick={(event) => "onClick" in props && props.onClick?.(event)}
+        >
+          <Show when={props.icon}>
+            <span class="qk-chip-icon" aria-hidden="true">
+              {props.icon}
+            </span>
+          </Show>
+          {props.children}
+        </button>
+      }
+    >
+      <button
+        type="button"
+        class="qk-chip"
+        aria-pressed={props.pressed}
+        aria-label={props["aria-label"]}
+        title={props.title}
+        disabled={props.disabled}
+        data-quiet={props.quiet}
+        onClick={() => "onChange" in props && props.onChange(!props.pressed)}
+      >
+        <Show when={props.icon}>
+          <span class="qk-chip-icon" aria-hidden="true">
+            {props.icon}
+          </span>
+        </Show>
+        {props.children}
+      </button>
+    </Show>
   )
 }
 
-/** A message in the page: information (muted), a warning, or an error. Errors announce themselves (`role="alert"`). */
+/**
+ * A message in the page: information (muted), a warning, or an error. Errors announce themselves (`role="alert"`).
+ * `variant="line"` is one quiet line (icon, label, text that ends in an ellipsis, the action at the right); `variant="filled"`
+ * puts the message on a tinted fill (the error of a form). `preserveWhitespace` keeps the line breaks of a log.
+ */
 export function Notice(props: {
   tone?: "info" | "warning" | "danger"
+  variant?: "line" | "filled"
   icon?: JSX.Element
   title?: JSX.Element
   /** In a hairline box instead of bare text. */
   boxed?: boolean
+  preserveWhitespace?: boolean
+  /** A `line` that wraps instead of ending in an ellipsis (a reason that must be read whole). */
+  wrap?: boolean
   actions?: JSX.Element
   children?: JSX.Element
   quiet?: string
@@ -40,7 +110,10 @@ export function Notice(props: {
       class={props.class ? `qk-notice ${props.class}` : "qk-notice"}
       role={props.role ?? (props.tone === "danger" ? "alert" : "status")}
       data-tone={props.tone ?? "info"}
+      data-variant={props.variant}
       data-boxed={props.boxed ? "" : undefined}
+      data-preserve={props.preserveWhitespace ? "" : undefined}
+      data-wrap={props.wrap ? "" : undefined}
       data-quiet={props.quiet}
     >
       <Show when={props.icon}>
@@ -53,14 +126,17 @@ export function Notice(props: {
           <span class="qk-notice-title">{props.title}</span>
         </Show>
         <Show when={props.children}>
-          <span>{props.children}</span>
+          <span class="qk-notice-text">{props.children}</span>
         </Show>
-        <Show when={props.actions}>
+        <Show when={props.actions && props.variant !== "line"}>
           <span class="qk-inline" data-gap="3">
             {props.actions}
           </span>
         </Show>
       </span>
+      <Show when={props.actions && props.variant === "line"}>
+        <span class="qk-notice-action">{props.actions}</span>
+      </Show>
     </div>
   )
 }
@@ -86,18 +162,44 @@ export function EmptyState(props: {
   )
 }
 
+/**
+ * A box. Its default is the hairline card of the settings. `edge="ring"` draws the edge as a 1px shadow ring instead of a border (an
+ * ask or an answer in the conversation); `tone` is the fill (`ask`, `panel`, `soft`) or, for `warn`, the edge; `radius` and
+ * `padding` pick the larger corner and the roomy padding (`none`: the card clips and its content brings its own, as a plan's row); `as` is the element (a card that is an item in a conversation is an
+ * `article`); `state="failed"` rings it in the error colour; `aria-busy` says it waits for an answer.
+ */
 export function Card(props: {
-  tone?: "soft" | "warn"
+  tone?: "soft" | "warn" | "ask" | "panel"
+  edge?: "ring"
+  radius?: "xl" | "2xl"
+  padding?: "md" | "none"
+  state?: "failed"
+  as?: "div" | "article" | "section"
   width?: "form" | "prose"
   children?: JSX.Element
   quiet?: string
-  role?: string
+  role?: JSX.HTMLAttributes<HTMLDivElement>["role"]
+  class?: string
   "aria-label"?: string
+  "aria-busy"?: boolean
 }) {
   return (
-    <div class="qk-card" data-tone={props.tone} data-width={props.width} data-quiet={props.quiet} role={props.role as JSX.HTMLAttributes<HTMLDivElement>["role"]} aria-label={props["aria-label"]}>
+    <Dynamic
+      component={props.as ?? "div"}
+      class={props.class ? `qk-card ${props.class}` : "qk-card"}
+      data-tone={props.tone}
+      data-edge={props.edge}
+      data-radius={props.radius}
+      data-padding={props.padding}
+      data-state={props.state}
+      data-width={props.width}
+      data-quiet={props.quiet}
+      role={props.role}
+      aria-label={props["aria-label"]}
+      aria-busy={props["aria-busy"]}
+    >
       {props.children}
-    </div>
+    </Dynamic>
   )
 }
 

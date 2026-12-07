@@ -10,7 +10,7 @@ import {
   type AmbientContext,
   type Mode,
 } from "@opencode/gui-plugins/ambient/quiet"
-import { Button, Inline, Mono, Section, Segmented, Stack, Text } from "../kit"
+import { Button, ColorField, Inline, Mono, Section, Segmented, Slider, Stack, Swatch, Text } from "../kit"
 import "./appearance.css"
 
 /**
@@ -44,20 +44,15 @@ export function QuietAppearanceBlock(props: { ctx: AmbientContext }) {
         </label>
         <Mono tone="muted">{text(look.value[key])}</Mono>
       </Inline>
-      {/* kit-allow: the kit has no slider (KIT-GAP: Slider), so the range is the native one, styled by class in appearance.css */}
-      <input
+      <Slider
         id={`ambient-${key}`}
-        class="aq-range"
-        type="range"
-        min={0}
+        label={ctx.t(`${key}.title`)}
+        valueText={text(look.value[key])}
         max={max}
         step={step}
         value={look.value[key]}
         disabled={key === "creatureOpacity" && mode() === "none"}
-        onInput={(event) => {
-          const value = event.currentTarget.valueAsNumber
-          look.update((draft) => void (draft[key] = value))
-        }}
+        onInput={(value) => look.update((draft) => void (draft[key] = value))}
       />
     </Stack>
   )
@@ -100,26 +95,21 @@ export function QuietAppearanceBlock(props: { ctx: AmbientContext }) {
           <Inline gap={1} wrap role="group" aria-label={ctx.t("accent.title")}>
             <For each={accents}>
               {(item) => (
-                <Button
-                  variant="ghost"
-                  aria-label={ctx.t(`accent.${item.id}`)}
-                  aria-pressed={preset()?.id === item.id}
+                <Swatch
+                  color={AsciiField.readableAccent(item.value, ctx.appearance.mode())}
+                  label={ctx.t(`accent.${item.id}`)}
+                  pressed={preset()?.id === item.id}
                   onClick={() => pickAccent(item.value)}
-                >
-                  <span class="aq-dot" aria-hidden="true" style={{ background: AsciiField.readableAccent(item.value, ctx.appearance.mode()) }} />
-                </Button>
+                />
               )}
             </For>
             <Inline gap={2}>
-              {/* kit-allow: the kit has no color picker (KIT-GAP: ColorField), so this is the native one, styled by class in appearance.css */}
-              <input
+              <ColorField
                 id="ambient-custom"
-                class="aq-color"
-                type="color"
-                aria-label={ctx.t("accent.picker")}
-                data-selected={preset() ? undefined : ""}
+                label={ctx.t("accent.picker")}
+                selected={!preset()}
                 value={look.value.accent.toLowerCase()}
-                onInput={(event) => pickAccent(event.currentTarget.value.toUpperCase())}
+                onInput={(value) => pickAccent(value.toUpperCase())}
               />
               <label for="ambient-custom" class="aq-custom">
                 <Text size="small">{ctx.t("accent.custom")}</Text> <Mono tone="muted">{raw()}</Mono>

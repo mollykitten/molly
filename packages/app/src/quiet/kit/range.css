@@ -1,0 +1,151 @@
+/* The slider, the color field and the swatch (`range.tsx`). From tokens and the Quiet colors only. */
+
+/* ---- slider ---- */
+
+.q-root .qk-slider {
+  --qk-slider-track: var(--qk-s-1);
+  --qk-slider-thumb: var(--qk-s-4);
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--qk-control-sm);
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.q-root .qk-slider::-webkit-slider-runnable-track {
+  height: var(--qk-slider-track);
+  border-radius: var(--qk-radius-pill);
+  background: linear-gradient(to right, var(--qk-accent) var(--qk-fill), var(--line) var(--qk-fill));
+}
+
+.q-root .qk-slider::-webkit-slider-thumb {
+  width: var(--qk-slider-thumb);
+  height: var(--qk-slider-thumb);
+  margin-top: calc((var(--qk-slider-track) - var(--qk-slider-thumb)) / 2);
+  border: 2px solid var(--bg);
+  border-radius: 50%;
+  background: var(--qk-accent);
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.q-root .qk-slider::-moz-range-track {
+  height: var(--qk-slider-track);
+  border-radius: var(--qk-radius-pill);
+  background: var(--line);
+}
+
+.q-root .qk-slider::-moz-range-progress {
+  height: var(--qk-slider-track);
+  border-radius: var(--qk-radius-pill);
+  background: var(--qk-accent);
+}
+
+.q-root .qk-slider::-moz-range-thumb {
+  box-sizing: border-box;
+  width: var(--qk-slider-thumb);
+  height: var(--qk-slider-thumb);
+  border: 2px solid var(--bg);
+  border-radius: 50%;
+  background: var(--qk-accent);
+}
+
+.q-root .qk-slider:focus-visible {
+  outline: 2px solid var(--qk-focus);
+  outline-offset: 2px;
+}
+
+.q-root .qk-slider:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* ---- color field ---- */
+
+.q-root .qk-color {
+  flex: none;
+  box-sizing: border-box;
+  width: var(--qk-control-sm);
+  height: var(--qk-control-sm);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.q-root .qk-color::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.q-root .qk-color::-webkit-color-swatch {
+  border: 0;
+  border-radius: 50%;
+}
+
+.q-root .qk-color::-moz-color-swatch {
+  border: 0;
+  border-radius: 50%;
+}
+
+.q-root .qk-color[data-selected] {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+.q-root .qk-color:focus-visible {
+  outline: 2px solid var(--qk-focus);
+  outline-offset: 2px;
+}
+
+.q-root .qk-color:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* ---- swatch ---- */
+
+.q-root .qk-swatch {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--qk-control-md);
+  height: var(--qk-control-md);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+
+.q-root .qk-swatch > span {
+  display: block;
+  width: var(--qk-s-4);
+  height: var(--qk-s-4);
+  border-radius: 50%;
+  background: var(--qk-swatch);
+}
+
+.q-root .qk-swatch[aria-pressed="true"] > span {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+.q-root .qk-swatch:focus-visible {
+  outline: 2px solid var(--qk-focus);
+  outline-offset: 0;
+}
+
+.q-root .qk-swatch:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

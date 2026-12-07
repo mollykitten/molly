@@ -1,0 +1,127 @@
+// The grid of the rest of Quiet, next to the Settings grid (`real-settings-grid.mjs`): the transcript, the sidebar and the
+// popovers, measured on the Lab stories in both themes. All of them are built from the kit, so the numbers must agree:
+//
+//   transcript  every block of a reply starts at one left edge and the blocks sit one flow gap apart (`--qk-flow-gap`)
+//   sidebar     the rows of one list share a left edge and one height
+//   popovers    the options of a popover start at one inner edge, are one height, and the popover stays inside the window
+//
+//   LAB_URL=http://127.0.0.1:6418 node quiet-fidelity/layout-grid.mjs     (Lab running, see README.md)
+//   OUT=<dir>  also writes a picture of every measured story in every theme.
+import { mkdirSync } from "node:fs"
+import { join } from "node:path"
+import { chromium } from "@playwright/test"
+import { prepare } from "./prepare.mjs"
+
+const base = process.env.LAB_URL ?? "http://127.0.0.1:6418"
+const out = process.env.OUT
+if (out) mkdirSync(out, { recursive: true })
+
+const TOLERANCE = 1
+const near = (a, b) => Math.abs(a - b) <= TOLERANCE
+const failures = []
+const expect = (ok, message) => {
+  console.log(`${ok ? "ok  " : "FAIL"} ${message}`)
+  if (!ok) failures.push(message)
+}
+
+const browser = await chromium.launch({ channel: "chrome" })
+
+for (const theme of ["light", "dark"]) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce", deviceScaleFactor: 1 })
+  const page = await context.newPage()
+  await prepare(page, { theme })
+
+  const open = async (id) => {
+    await page.goto(`${base}/?id=${id}&globals=theme:${theme}`)
+    await page.locator(".q-root").first().waitFor({ timeout: 30000 })
+    await page.waitForTimeout(900)
+  }
+  const shot = (name) => (out ? page.screenshot({ path: join(out, `${name}.${theme}.png`) }) : undefined)
+
+  // ---- transcript ----
+  await open("quiet-shell--session")
+  await shot("grid-transcript")
+  const transcript = await page.evaluate(() => {
+    const card = document.querySelector(".q-assistant .qk-card")
+    const column = card?.parentElement
+
+    if (!column) return undefined
+
+    const kids = [...column.children].filter((el) => el.getBoundingClientRect().height > 0)
+    const rects = kids.map((el) => el.getBoundingClientRect())
+
+    return {
+      blocks: kids.length,
+      lefts: rects.map((rect) => rect.left),
+      gaps: rects.slice(1).map((rect, index) => rect.top - rects[index].bottom),
+      flow: parseFloat(getComputedStyle(column).rowGap),
+      body: getComputedStyle(column).fontSize,
+    }
+  })
+
+  expect(!!transcript && transcript.blocks > 2, `${theme} transcript: a reply of kit blocks (${transcript?.blocks})`)
+  if (transcript) {
+    expect(transcript.lefts.every((x) => near(x, transcript.lefts[0])), `${theme} transcript: every block starts at one left edge (${transcript.lefts[0].toFixed(1)})`)
+    expect(transcript.gaps.every((gap) => near(gap, transcript.flow)), `${theme} transcript: the blocks sit one flow gap apart, ${transcript.flow}px (${transcript.gaps.map((gap) => gap.toFixed(1)).join(", ")})`)
+  }
+
+  // ---- reply headings ----
+  await open("quiet-kit-transcript--transcript")
+  await shot("grid-headings")
+  const heads = await page.evaluate(() => {
+    const prose = document.querySelector('[data-quiet="markdownHeadings"]')
+    const size = (selector) => parseFloat(getComputedStyle(prose.querySelector(selector)).fontSize)
+
+    return { h1: size("h1"), h2: size("h2"), h3: size("h3"), body: size("p") }
+  })
+
+  expect(heads.h1 > heads.h2 && heads.h2 > heads.h3 && heads.h3 > heads.body, `${theme} headings: h1 > h2 > h3 > body (${heads.h1}, ${heads.h2}, ${heads.h3}, ${heads.body})`)
+
+  // ---- sidebar ----
+  await open("quiet-shell--session")
+  const side = await page.evaluate(() => {
+    const items = [...document.querySelectorAll(".qk-sidenav .qk-nav-group .qk-nav-item")].filter((el) => el.getBoundingClientRect().height > 0)
+    const rects = items.map((el) => el.getBoundingClientRect())
+
+    return { rows: items.length, lefts: rects.map((rect) => rect.left), heights: rects.map((rect) => rect.height), width: document.querySelector(".qk-sidenav")?.getBoundingClientRect().width }
+  })
+
+  expect(side.rows > 2, `${theme} sidebar: a list of rows (${side.rows})`)
+  expect(side.lefts.every((x) => near(x, side.lefts[0])), `${theme} sidebar: every row starts at one left edge (${side.lefts[0]?.toFixed(1)})`)
+  expect(side.heights.every((h) => near(h, side.heights[0])), `${theme} sidebar: every row is one height (${side.heights.map((h) => h.toFixed(0)).join(", ")})`)
+
+  // ---- popovers ----
+  await open("quiet-kit-places--place")
+  await page.locator('[data-action="prompt-worktree"]').click()
+  await page.locator('[data-quiet="place-popover"]').waitFor()
+  await page.waitForTimeout(400)
+  await shot("grid-popover-place")
+
+  const popover = await page.evaluate(() => {
+    const pop = document.querySelector('[data-quiet="place-popover"]')
+    const box = pop.getBoundingClientRect()
+    const options = [...pop.querySelectorAll('[role="option"], [role="radio"], .qk-choice')].map((el) => el.getBoundingClientRect())
+
+    return {
+      options: options.length,
+      lefts: options.map((rect) => rect.left - box.left),
+      heights: options.map((rect) => rect.height),
+      inside: box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight,
+    }
+  })
+
+  expect(popover.options > 1, `${theme} popover: a list of options (${popover.options})`)
+  expect(popover.lefts.every((x) => near(x, popover.lefts[0])), `${theme} popover: every option starts at one inner edge (${popover.lefts[0]?.toFixed(1)})`)
+  expect(popover.heights.every((h) => near(h, popover.heights[0])), `${theme} popover: every option is one height (${popover.heights.map((h) => h.toFixed(0)).join(", ")})`)
+  expect(popover.inside, `${theme} popover: inside the window`)
+
+  await context.close()
+}
+
+await browser.close()
+
+if (failures.length) {
+  console.log(`\n${failures.length} failed`)
+  process.exit(1)
+}
+console.log("\nall ok")

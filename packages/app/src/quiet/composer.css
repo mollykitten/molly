@@ -36,5 +36,5 @@
 
 /* The composer card already pads its rows; the question sits flush with the text. */
 .q-root :is(.q-home-composer, .q-session-composer) [data-slot="composer-bypass-confirm"] {
-  padding: 0 4px;
+  padding: 0 var(--qk-s-1);
 }

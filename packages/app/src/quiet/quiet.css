@@ -3,20 +3,20 @@
 html:root {
   /* The user's message: a 18px bubble on the panel color. */
   [data-component="user-message"] [data-slot="user-message-text"] {
-    border-radius: 18px;
+    border-radius: var(--qk-radius-2xl, 18px);
     background: var(--v2-background-bg-layer-01);
-    padding: 12px 16px;
+    padding: var(--qk-s-3, 12px) var(--qk-s-4, 16px);
   }
 
   /* Tool rows in the mono face, like `read  lib/vpn/tunnel_controller.dart`. */
   [data-component="tool-trigger"] {
     font-family: var(--v2-font-family-code, var(--font-family-mono));
-    font-size: 12.5px;
+    font-size: var(--qk-text-caption, 12px);
   }
 
   /* Diff and shell blocks: a 14px card with a hairline border. */
   :is([data-component="apply-patch-tool"], [data-component="bash-output"]) {
-    border-radius: 14px;
+    border-radius: var(--qk-radius-xl, 14px);
     border: 1px solid var(--v2-quiet-line, var(--v2-border-border-base));
     background: var(--v2-quiet-soft, var(--v2-background-bg-layer-01));
     /* `clip`, not `hidden`: a card that scrolls its content would stop the file headers inside it from sticking. */
@@ -25,7 +25,7 @@ html:root {
 
   /* The composer of a working session: radius 18, panel fill, hairline border, no shadow. */
   [data-component="session-composer-lane"] [data-component="composer"] {
-    border-radius: 18px;
+    border-radius: var(--qk-radius-2xl, 18px);
     border: 1px solid var(--v2-quiet-line, var(--v2-border-border-base));
     background: var(--v2-background-bg-layer-01);
     box-shadow: none;

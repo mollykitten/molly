@@ -1,3 +1,4 @@
+import { Match } from "effect"
 import { splitProps, type JSX } from "solid-js"
 
 // Layout and text primitives. A screen spaces things with these (`gap` is a step of the space scale, 1 to 6: 4 8 12 16 24 32),
@@ -40,8 +41,10 @@ export function Inline(
 
 export type TextProps = JSX.HTMLAttributes<HTMLSpanElement> &
   Quiet & {
-    size?: "caption" | "small" | "heading"
-    tone?: "strong" | "muted" | "ok" | "warn" | "danger"
+    /** `mono` is the mono face at the mono size (12): paths, ids, commands; `mono` the boolean keeps the current size. */
+    size?: "caption" | "small" | "heading" | "mono"
+    /** `accent` is the Quiet accent, `faint` quieter than `muted` (a placeholder-grade hint), `del` and `danger` the danger color. */
+    tone?: "strong" | "muted" | "faint" | "accent" | "ok" | "warn" | "danger" | "del"
     mono?: boolean
     /** One line with an ellipsis. */
     clip?: boolean
@@ -51,6 +54,7 @@ export type TextProps = JSX.HTMLAttributes<HTMLSpanElement> &
 /** Text in a step of the type scale and a tone of the Quiet palette. */
 export function Text(props: TextProps) {
   const [own, rest] = splitProps(props, ["size", "tone", "mono", "clip", "as", "quiet", "class", "children"])
+
   const common = () => ({
     class: own.class ? `qk-text ${own.class}` : "qk-text",
     "data-size": own.size,
@@ -60,20 +64,26 @@ export function Text(props: TextProps) {
     "data-quiet": own.quiet,
   })
 
+  // SAFETY: `rest` is what is left of the span attributes after `splitProps`; for `as="div"` and `as="p"` the same
+  // global attributes and event handlers apply to the element they land on, and the element-specific handler types only differ in `currentTarget`.
   return (
     <>
-      {own.as === "div" ? (
-        <div {...(rest as JSX.HTMLAttributes<HTMLDivElement>)} {...common()}>
-          {own.children}
-        </div>
-      ) : own.as === "p" ? (
-        <p {...(rest as JSX.HTMLAttributes<HTMLParagraphElement>)} {...common()}>
-          {own.children}
-        </p>
-      ) : (
-        <span {...rest} {...common()}>
-          {own.children}
-        </span>
+      {Match.value(own.as).pipe(
+        Match.when("div", () => (
+          <div {...(rest as JSX.HTMLAttributes<HTMLDivElement>)} {...common()}>
+            {own.children}
+          </div>
+        )),
+        Match.when("p", () => (
+          <p {...(rest as JSX.HTMLAttributes<HTMLParagraphElement>)} {...common()}>
+            {own.children}
+          </p>
+        )),
+        Match.orElse(() => (
+          <span {...rest} {...common()}>
+            {own.children}
+          </span>
+        )),
       )}
     </>
   )
@@ -84,12 +94,15 @@ export function Mono(props: Omit<TextProps, "mono">) {
   return <Text {...props} mono />
 }
 
-/** An inline action that reads as a link (a retry, a "show more"); a real button underneath. */
-export function LinkButton(props: JSX.ButtonHTMLAttributes<HTMLButtonElement> & Quiet) {
-  const [own, rest] = splitProps(props, ["quiet", "class", "children", "type"])
+/**
+ * An inline action that reads as a link (a retry, a "show more"); a real button underneath. `plain` drops the underline for
+ * a row of actions beside a line of text (Run now, Open), where the position says it is an action.
+ */
+export function LinkButton(props: JSX.ButtonHTMLAttributes<HTMLButtonElement> & Quiet & { tone?: "muted"; plain?: boolean }) {
+  const [own, rest] = splitProps(props, ["tone", "plain", "quiet", "class", "children", "type"])
 
   return (
-    <button {...rest} type={own.type ?? "button"} class={own.class ? `qk-link ${own.class}` : "qk-link"} data-quiet={own.quiet}>
+    <button {...rest} type={own.type ?? "button"} class={own.class ? `qk-link ${own.class}` : "qk-link"} data-tone={own.tone} data-plain={own.plain ? "" : undefined} data-quiet={own.quiet}>
       {own.children}
     </button>
   )

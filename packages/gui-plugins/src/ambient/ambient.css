@@ -12,9 +12,9 @@
  * screen. The controls around it are the app's kit (`app/src/quiet/settings/appearance-block.tsx`). */
 [data-slot="appearance-stage"] {
   position: relative;
-  height: 380px;
+  height: var(--qk-stage);
   border: 1px solid var(--v2-quiet-line, var(--v2-border-border-base));
-  border-radius: 16px;
+  border-radius: var(--qk-radius-2xl);
   background: var(--v2-background-bg-base);
   color: var(--v2-text-text-base);
   overflow: hidden;
@@ -36,62 +36,62 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 22px;
-  padding: 32px 32px 150px;
+  gap: var(--qk-s-5);
+  padding: var(--qk-s-6) var(--qk-s-6) calc(var(--qk-s-7) * 3 + var(--qk-s-2));
 }
 
 [data-slot="appearance-mini-heading"] {
-  font-size: 30px;
+  font-size: var(--qk-text-title);
   font-weight: 600;
   line-height: 1.1;
-  letter-spacing: -0.035em;
+  letter-spacing: var(--qk-tracking-display);
   text-align: center;
 }
 
 [data-slot="appearance-mini-composer"] {
   width: 100%;
-  max-width: 460px;
+  max-width: var(--qk-form);
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 14px 14px 10px;
+  gap: var(--qk-s-4);
+  padding: var(--qk-s-3) var(--qk-s-3) var(--qk-s-2);
   border: 1px solid var(--v2-quiet-line, var(--v2-border-border-base));
-  border-radius: 18px;
+  border-radius: var(--qk-radius-2xl);
   background: var(--v2-background-bg-layer-01);
 }
 
 [data-slot="appearance-mini-placeholder"] {
-  padding: 2px 4px;
-  font-size: 15px;
+  padding: var(--qk-s-1);
+  font-size: var(--qk-text-heading);
   color: var(--v2-quiet-placeholder, var(--v2-text-text-faint));
 }
 
 [data-slot="appearance-mini-row"] {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 12.5px;
+  gap: var(--qk-s-2);
+  font-size: var(--qk-text-caption);
   color: var(--v2-quiet-text-2, var(--v2-text-text-base));
 
   > span:not([data-slot="appearance-mini-send"]) {
     display: flex;
     align-items: center;
-    min-height: 30px;
-    padding: 0 10px;
+    min-height: var(--qk-control-sm);
+    padding: 0 var(--qk-s-3);
     border: 1px solid var(--v2-quiet-line, var(--v2-border-border-base));
-    border-radius: 9px;
+    border-radius: var(--qk-radius-md);
   }
 }
 
 [data-slot="appearance-mini-send"] {
   margin-inline-start: auto;
-  width: 34px;
-  height: 34px;
+  width: var(--qk-control-md);
+  height: var(--qk-control-md);
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 11px;
+  border-radius: var(--qk-radius-lg);
   background: var(--v2-text-text-accent);
   color: var(--v2-quiet-on-accent, var(--v2-text-text-inverse));
 }

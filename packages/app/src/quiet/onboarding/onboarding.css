@@ -23,7 +23,7 @@
 /* the strip the window is moved by; macOS draws its traffic lights in the left corner of it */
 .q-root .qob-drag {
   flex: none;
-  height: 40px;
+  height: var(--qk-control-lg);
 }
 
 .q-root .qob-frame {
@@ -33,7 +33,7 @@
   flex-direction: column;
   box-sizing: border-box;
   width: 100%;
-  max-width: 760px;
+  max-width: var(--qk-measure-wide);
   margin-inline: auto;
   padding-inline: var(--qk-s-5);
 }
@@ -94,7 +94,7 @@
 }
 
 .q-root .qob-step .qob-welcome-body {
-  max-width: 460px;
+  max-width: var(--qk-measure-line);
   margin-top: var(--qk-s-3);
   font-size: var(--qk-text-heading);
   line-height: var(--qk-leading-body);
@@ -131,7 +131,7 @@
 @keyframes qob-step-in {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(var(--qk-rise));
   }
 }
 
@@ -155,10 +155,10 @@
 /* The card an existing person gets once (see hint.tsx): a corner of the window, the kit's Card on the shell. */
 .q-root.qob-hint {
   position: fixed;
-  right: 20px;
-  bottom: 20px;
+  right: var(--qk-s-4);
+  bottom: var(--qk-s-4);
   z-index: 30;
-  width: 340px;
+  width: var(--qk-panel-sm);
   height: auto;
   flex: none;
   overflow: visible;

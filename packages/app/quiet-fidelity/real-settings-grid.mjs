@@ -70,7 +70,15 @@ const measure = () =>
       lefts: rects.map((rect) => rect.left),
       gaps: rects.slice(1).map((rect, index) => rect.top - rects[index].bottom),
       controlRights: [...column.querySelectorAll(".qk-row > .qk-row-control")].map((el) => el.getBoundingClientRect().right),
-      tableRights: [...column.querySelectorAll(".qk-table[data-fill]")].map((el) => el.getBoundingClientRect().right),
+      // A table wider than the column scrolls inside its wrapper (`qk-table-wrap`): the wrapper ends at the column's right edge
+      // and the table is at least as wide as it.
+      tableWraps: [...column.querySelectorAll(".qk-table[data-fill]")].map((el) => (el.closest(".qk-table-wrap") ?? el).getBoundingClientRect().right),
+      tableGaps: [...column.querySelectorAll(".qk-table[data-fill]")].map((el) => {
+        const wrap = (el.closest(".qk-table-wrap") ?? el).getBoundingClientRect()
+        const table = el.getBoundingClientRect()
+
+        return { left: table.left - wrap.left, short: wrap.right - table.right }
+      }),
       rowPads: [...new Set([...column.querySelectorAll(".qk-row")].map((el) => getComputedStyle(el).paddingTop))],
       titleSize: title ? getComputedStyle(title).fontSize : undefined,
       bodySize: style.fontSize,
@@ -85,7 +93,7 @@ for (const scheme of ["light", "dark"]) {
   console.log(`-- real app, Settings grid, ${scheme}`)
 
   for (const name of PAGES) {
-    await page.locator(".q-nav--settings a", { hasText: new RegExp(`^${name}$`) }).click()
+    await page.locator("[data-quiet=settingsNav] a", { hasText: new RegExp(`^${name}$`) }).click()
     await page.waitForTimeout(3500)
     if (out) await page.screenshot({ path: join(out, `${name.toLowerCase()}.${scheme}.png`) })
 
@@ -100,7 +108,8 @@ for (const scheme of ["light", "dark"]) {
     expect(found.lefts.every((x) => near(x, found.left)), `${scheme} ${name}: every block starts at the column's left edge (${found.left.toFixed(1)})`)
     expect(found.gaps.every((gap) => near(gap, 36)), `${scheme} ${name}: the blocks are 36px apart (${found.gaps.map((gap) => gap.toFixed(1)).join(", ")})`)
     expect(found.controlRights.every((x) => near(x, found.right)), `${scheme} ${name}: every row's control ends at the column's right edge (${found.right.toFixed(1)})`)
-    expect(found.tableRights.every((x) => near(x, found.right)), `${scheme} ${name}: a table fills the column`)
+    expect(found.tableWraps.every((x) => near(x, found.right)), `${scheme} ${name}: a table's wrapper ends at the column's right edge`)
+    expect(found.tableGaps.every((gap) => near(gap.left, 0) && gap.short <= TOLERANCE), `${scheme} ${name}: a table starts at the left edge and fills its wrapper`)
     expect(found.rowPads.every((pad) => pad === "11px"), `${scheme} ${name}: one row padding (${found.rowPads.join(", ")})`)
     expect(found.legacy === 0, `${scheme} ${name}: no qs- class left in the column (${found.legacy})`)
   }

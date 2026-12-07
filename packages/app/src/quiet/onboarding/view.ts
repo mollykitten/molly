@@ -26,6 +26,15 @@ export function claudeStatus(view: ProvidersView): ClaudeStatus {
   return problem ? { type: "problem", message: problem } : { type: "connected" }
 }
 
+/**
+ * The providers list of the models step, without Claude Agent among the ones to connect: the step has its own Claude block
+ * (the sign-in command, "Check again", the status), so offering it a second time in the list is the same thing twice. A
+ * connected Claude Agent stays in the connected table, where it can be disconnected.
+ */
+export function withoutClaudeOffer(view: ProvidersView): ProvidersView {
+  return { ...view, available: view.available.filter((line) => line.id !== CLAUDE_AGENT) }
+}
+
 export type ModeChoice = {
   /** The mode now chosen. */
   readonly mode: Mode

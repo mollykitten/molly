@@ -148,7 +148,7 @@ for (const value of ["light", "dark"]) {
   // Settings: Default mode, the sandbox switch, the Auto reviewer slot.
   await page.keyboard.press("Meta+,")
   await page.waitForTimeout(2000)
-  const nav = (name) => page.locator(".q-nav--settings a", { hasText: new RegExp(`^${name}$`) })
+  const nav = (name) => page.locator("[data-quiet=settingsNav] a", { hasText: new RegExp(`^${name}$`) })
   await nav("Safety").click()
   await page.waitForTimeout(3000)
   const labels = await page.evaluate(() => [...document.querySelectorAll('[data-quiet="modeSegment"] button')].map((button) => button.textContent?.trim()))

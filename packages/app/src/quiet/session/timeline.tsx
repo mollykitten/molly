@@ -1,10 +1,28 @@
 import { Predicate } from "effect"
 import { createSignal, For, Index, Match, Show, Switch } from "solid-js"
-import { ChatIcon, CircleDotIcon, ChevronDownIcon, ChevronRightIcon, MeterIcon, PlanIcon, TerminalIcon } from "../shell/icons"
+import { useLanguage } from "@/runtime/i18n/language"
+import { ChatIcon, CircleDotIcon, MeterIcon, PlanIcon, TerminalIcon } from "../shell/icons"
+import {
+  ActionCard,
+  Bubble,
+  Button,
+  CodeBlock,
+  Collapsible,
+  DiffCard,
+  Inline,
+  Inset,
+  LinkButton,
+  Mono,
+  Notice,
+  Stack,
+  Text,
+  TextArea,
+  ToolRow,
+  ToolRows,
+} from "../kit"
 import type {
   QuietApprovalModel,
   QuietBlock,
-  QuietDiffLine,
   QuietPlanApproval,
   QuietPlanApprovalOutcome,
   QuietProposalModel,
@@ -15,12 +33,6 @@ import { QuietMarkdown } from "./markdown"
 import { codeSpans } from "./spans"
 import { QuietPlan } from "./plan"
 import { QuietWrapUp } from "../git/wrapup"
-import "./session.css"
-import "./subsessions.css"
-import "./plan.css"
-import "./plan-card.css"
-
-const DIFF_MARK = { add: "+ ", del: "− ", ctx: "  " } satisfies Record<QuietDiffLine["kind"], string>
 
 /** The member of a discriminated union that has the given `type`, or nothing, for a `<Match when>`. */
 function narrow<T extends { type: string }, K extends T["type"]>(value: T, type: K): Extract<T, { type: K }> | undefined {
@@ -31,15 +43,28 @@ function narrow<T extends { type: string }, K extends T["type"]>(value: T, type:
 function Segments(props: { value: readonly Segment[] }) {
   return (
     <For each={props.value}>
-      {(segment) =>
-        Predicate.isString(segment) ? (
-          <>{segment}</>
-        ) : (
-          <span class={`q-tone q-tone--${segment.tone}`}>{segment.text}</span>
-        )
-      }
+      {(segment) => (Predicate.isString(segment) ? <>{segment}</> : <Mono tone={segment.tone}>{segment.text}</Mono>)}
     </For>
   )
+}
+
+type Row = Extract<QuietBlock, { type: "row" }>
+
+/** What a reply draws: one block, or results that follow one another (they sit together). */
+type Run = { type: "block"; block: QuietBlock } | { type: "rows"; rows: readonly Row[] }
+
+function runsOf(blocks: readonly QuietBlock[]): Run[] {
+  const runs: Run[] = []
+
+  for (const block of blocks) {
+    const last = runs[runs.length - 1]
+
+    if (block.type !== "row") runs.push({ type: "block", block })
+    else if (last?.type === "rows") runs[runs.length - 1] = { type: "rows", rows: [...last.rows, block] }
+    else runs.push({ type: "rows", rows: [block] })
+  }
+
+  return runs
 }
 
 /**
@@ -53,22 +78,28 @@ export function QuietTimeline(props: { turns: readonly QuietTurn[] }) {
         <Switch>
           <Match when={narrow(turn(), "user")}>
             {(user) => (
-              <div class="q-bubble" data-quiet="userBubble">
+              <Bubble quiet="userBubble" via={user().via} viaQuiet="userBubbleVia">
                 {user().text}
-                <Show when={user().via}>
-                  {(via) => (
-                    <span class="q-bubble-via" data-quiet="userBubbleVia">
-                      {via()}
-                    </span>
-                  )}
-                </Show>
-              </div>
+              </Bubble>
             )}
           </Match>
           <Match when={narrow(turn(), "assistant")}>
             {(assistant) => (
               <div class="q-assistant" data-quiet="assistant">
-                <Index each={assistant().blocks}>{(block) => <QuietBlockView block={block()} />}</Index>
+                <Index each={runsOf(assistant().blocks)}>
+                  {(run) => (
+                    <Switch>
+                      <Match when={narrow(run(), "block")}>{(one) => <QuietBlockView block={one().block} />}</Match>
+                      <Match when={narrow(run(), "rows")}>
+                        {(many) => (
+                          <ToolRows>
+                            <Index each={many().rows}>{(row) => <QuietBlockView block={row()} />}</Index>
+                          </ToolRows>
+                        )}
+                      </Match>
+                    </Switch>
+                  )}
+                </Index>
               </div>
             )}
           </Match>
@@ -79,6 +110,8 @@ export function QuietTimeline(props: { turns: readonly QuietTurn[] }) {
 }
 
 export function QuietBlockView(props: { block: QuietBlock }) {
+  const language = useLanguage()
+
   return (
     <Switch>
       <Match when={narrow(props.block, "text")}>
@@ -94,43 +127,25 @@ export function QuietBlockView(props: { block: QuietBlock }) {
       <Match when={narrow(props.block, "actions")}>{(block) => <ActionsGroup block={block()} />}</Match>
       <Match when={narrow(props.block, "row")}>
         {(row) => (
-          <div class="q-row q-row--result" data-quiet="resultRow">
-            <span class="q-row-label">{row().label}</span>
-            <span class="q-row-detail">
-              <Segments value={row().detail} />
-            </span>
-          </div>
+          <ToolRow quiet="resultRow" label={row().label}>
+            <Segments value={row().detail} />
+          </ToolRow>
         )}
       </Match>
       <Match when={narrow(props.block, "diff")}>
-        {(diff) => (
-          <div class="q-card q-diff" data-quiet="diffCard">
-            <div class="q-card-title">{diff().file}</div>
-            <For each={diff().lines}>
-              {(line) => (
-                <div class="q-diff-line" data-kind={line.kind}>
-                  {DIFF_MARK[line.kind]}
-                  {line.text}
-                </div>
-              )}
-            </For>
-          </div>
-        )}
+        {(diff) => <DiffCard quiet="diffCard" file={diff().file} lines={diff().lines} />}
       </Match>
       <Match when={narrow(props.block, "shell")}>
         {(shell) => (
-          <div class="q-card q-shell" data-quiet="shellCard">
-            <div class="q-card-title q-shell-head">
-              <TerminalIcon size={14} />
-              <span class="q-shell-command">{shell().command}</span>
-              <Show when={shell().status}>
-                <span class="q-shell-status">{shell().status}</span>
-              </Show>
-            </div>
-            <Show when={shell().output}>
-              <pre class="q-shell-output">{shell().output}</pre>
-            </Show>
-          </div>
+          <CodeBlock
+            quiet="shellCard"
+            mono
+            icon={<TerminalIcon size={14} />}
+            title={shell().command}
+            status={shell().status}
+            output={shell().output}
+            outputLabel={language.t("quiet.session.shellOutput")}
+          />
         )}
       </Match>
       <Match when={narrow(props.block, "approval")}>{(block) => <QuietApproval model={block().model} />}</Match>
@@ -138,40 +153,37 @@ export function QuietBlockView(props: { block: QuietBlock }) {
       <Match when={narrow(props.block, "wrapup")}>{(block) => <QuietWrapUp model={block().model} />}</Match>
       <Match when={narrow(props.block, "note")}>
         {(note) => (
-          <div class="q-note" data-quiet="sessionNote">
-            <span class="q-note-icon">
-              <ChatIcon size={14} />
-            </span>
-            <span class="q-note-text">
-              <span class="q-note-label">{note().label}</span>
-              {note().text}
-            </span>
-            <Show when={note().open}>
-              {(open) => (
-                <button type="button" class="q-note-open" onClick={() => open().onSelect?.()}>
-                  {open().label}
-                </button>
-              )}
-            </Show>
-          </div>
+          <Notice
+            variant="line"
+            quiet="sessionNote"
+            icon={<ChatIcon size={14} />}
+            title={note().label}
+            actions={
+              note().open ? <LinkButton onClick={() => note().open?.onSelect?.()}>{note().open?.label}</LinkButton> : undefined
+            }
+          >
+            {note().text}
+          </Notice>
         )}
       </Match>
       <Match when={narrow(props.block, "decision")}>
         {(decision) => (
-          <div class="q-decision" data-quiet="permissionNote" data-tone={decision().tone}>
+          <Notice variant="line" wrap quiet="permissionNote" tone={decision().tone === "deny" ? "warning" : "info"}>
             <For each={codeSpans(decision().text)}>{(span) => (span.code ? <code>{span.text}</code> : span.text)}</For>
-          </div>
+          </Notice>
         )}
       </Match>
       <Match when={narrow(props.block, "plan")}>{(block) => <QuietPlan model={block().model} />}</Match>
       <Match when={narrow(props.block, "waiting")}>
         {(block) => (
-          <div class="q-waiting" data-quiet="replyWait">
-            <span class="q-waiting-icon">
+          <Inline gap={3} quiet="replyWait">
+            <Text tone="accent">
               <CircleDotIcon size={14} />
-            </span>
-            {block().label}
-          </div>
+            </Text>
+            <Text size="small" tone="muted">
+              {block().label}
+            </Text>
+          </Inline>
         )}
       </Match>
     </Switch>
@@ -180,32 +192,21 @@ export function QuietBlockView(props: { block: QuietBlock }) {
 
 function ActionsGroup(props: { block: Extract<QuietBlock, { type: "actions" }> }) {
   return (
-    <div class="q-group" data-quiet="toolGroup">
-      <button
-        type="button"
-        class="q-group-toggle"
-        data-quiet="toolSummary"
-        aria-expanded={props.block.open}
-        onClick={() => props.block.onToggle?.()}
-      >
-        <Show when={props.block.open} fallback={<ChevronRightIcon size={14} />}>
-          <ChevronDownIcon size={14} />
-        </Show>
-        {props.block.label}
-      </button>
-      <Show when={props.block.open}>
-        <For each={props.block.rows}>
-          {(row) => (
-            <div class="q-row q-row--action">
-              <span class="q-row-label">{row.label}</span>
-              <span class="q-row-detail">
-                <Segments value={row.detail} />
-              </span>
-            </div>
-          )}
-        </For>
-      </Show>
-    </div>
+    <Collapsible
+      quiet="toolGroup"
+      triggerQuiet="toolSummary"
+      open={props.block.open}
+      onToggle={() => props.block.onToggle?.()}
+      label={props.block.label}
+    >
+      <For each={props.block.rows}>
+        {(row) => (
+          <ToolRow indent quiet="toolRow" label={row.label}>
+            <Segments value={row.detail} />
+          </ToolRow>
+        )}
+      </For>
+    </Collapsible>
   )
 }
 
@@ -226,49 +227,53 @@ function QuietApprovalCard(props: { model: QuietApprovalModel }) {
   const m = () => props.model
 
   return (
-    <article class="q-approval" data-quiet="approval" data-risky={m().risky ? "" : undefined}>
-      <div class="q-approval-head">
-        <span class="q-approval-title">
-          <Switch fallback={<TerminalIcon size={16} />}>
-            <Match when={m().icon === "meter"}>
-              <MeterIcon size={16} />
-            </Match>
-            <Match when={m().icon === "session"}>
-              <ChatIcon size={16} />
-            </Match>
-          </Switch>
-          {m().title}
-        </span>
-        <Show when={m().meta}>
-          <span class="q-approval-meta">{m().meta}</span>
-        </Show>
-      </div>
+    <ActionCard
+      quiet="approval"
+      titleQuiet="approvalTitle"
+      risky={m().risky}
+      animate={false}
+      icon={
+        <Switch fallback={<TerminalIcon size={16} />}>
+          <Match when={m().icon === "meter"}>
+            <MeterIcon size={16} />
+          </Match>
+          <Match when={m().icon === "session"}>
+            <ChatIcon size={16} />
+          </Match>
+        </Switch>
+      }
+      title={m().title}
+      meta={m().meta}
+      hint={m().hint}
+      actionsQuiet="approvalActions"
+      actions={
+        <>
+          <Button variant="primary" size="lg" onClick={() => m().primary.onSelect?.()}>
+            {m().primary.label}
+          </Button>
+          <Show when={m().secondary}>
+            {(secondary) => (
+              <Button size="lg" onClick={() => secondary().onSelect?.()}>
+                {secondary().label}
+              </Button>
+            )}
+          </Show>
+          <Show when={m().deny}>
+            {(deny) => (
+              <Button variant="ghost" size="lg" onClick={() => deny().onSelect?.()}>
+                {deny().label}
+              </Button>
+            )}
+          </Show>
+        </>
+      }
+    >
       <Show when={m().command}>
-        <div class="q-approval-command">{m().command}</div>
+        <Inset code quiet="approvalCommand">
+          {m().command}
+        </Inset>
       </Show>
-      <Show when={m().hint}>
-        <div class="q-approval-hint">{m().hint}</div>
-      </Show>
-      <div class="q-approval-actions" data-quiet="approvalActions">
-        <button type="button" class="q-btn q-btn--primary" onClick={() => m().primary.onSelect?.()}>
-          {m().primary.label}
-        </button>
-        <Show when={m().secondary}>
-          {(secondary) => (
-            <button type="button" class="q-btn q-btn--outline" onClick={() => secondary().onSelect?.()}>
-              {secondary().label}
-            </button>
-          )}
-        </Show>
-        <Show when={m().deny}>
-          {(deny) => (
-            <button type="button" class="q-btn q-btn--ghost" onClick={() => deny().onSelect?.()}>
-              {deny().label}
-            </button>
-          )}
-        </Show>
-      </div>
-    </article>
+    </ActionCard>
   )
 }
 
@@ -281,41 +286,43 @@ export function QuietProposal(props: { model: QuietProposalModel }) {
   const busy = () => m().state === "starting"
 
   return (
-    <article class="q-approval q-proposal" data-quiet="proposal" data-state={m().state} aria-busy={busy()}>
-      <div class="q-approval-head">
-        <span class="q-approval-title">
-          <ChatIcon size={16} />
-          {m().title}
-        </span>
-        <Show when={m().meta}>
-          <span class="q-approval-meta">{m().meta}</span>
-        </Show>
-      </div>
-      <div class="q-proposal-body">
-        <div class="q-proposal-name">{m().name}</div>
+    <ActionCard
+      quiet="proposal"
+      animate={false}
+      busy={busy()}
+      state={m().state === "failed" ? "failed" : undefined}
+      icon={<ChatIcon size={16} />}
+      title={m().title}
+      meta={m().meta}
+      error={m().error}
+      actionsQuiet="proposalActions"
+      actions={
+        <>
+          <Button variant="primary" size="lg" disabled={busy()} onClick={() => m().start.onSelect?.()}>
+            {m().start.label}
+          </Button>
+          <Button variant="ghost" size="lg" disabled={busy()} onClick={() => m().dismiss.onSelect?.()}>
+            {m().dismiss.label}
+          </Button>
+        </>
+      }
+    >
+      <Stack gap={1}>
+        <Text size="heading" tone="strong">
+          {m().name}
+        </Text>
         <Show when={m().brief}>
-          <div class="q-proposal-brief" title={m().briefFull}>
+          <Text clip tone="muted" title={m().briefFull}>
             {m().brief}
-          </div>
+          </Text>
         </Show>
         <Show when={m().params}>
-          <div class="q-approval-hint">{m().params}</div>
+          <Text size="small" tone="muted">
+            {m().params}
+          </Text>
         </Show>
-      </div>
-      <Show when={m().error}>
-        <div class="q-proposal-error" role="alert">
-          {m().error}
-        </div>
-      </Show>
-      <div class="q-approval-actions" data-quiet="proposalActions">
-        <button type="button" class="q-btn q-btn--primary" disabled={busy()} onClick={() => m().start.onSelect?.()}>
-          {m().start.label}
-        </button>
-        <button type="button" class="q-btn q-btn--ghost" disabled={busy()} onClick={() => m().dismiss.onSelect?.()}>
-          {m().dismiss.label}
-        </button>
-      </div>
-    </article>
+      </Stack>
+    </ActionCard>
   )
 }
 
@@ -347,29 +354,56 @@ function QuietPlanCard(props: { title: string; plan: QuietPlanApproval }) {
   const send = () => void run(() => props.plan.keep.onSend(feedback()))
 
   return (
-    <article class="q-approval q-plancard" data-quiet="planCard" aria-busy={disabled()}>
-      <div class="q-approval-head">
-        <span class="q-approval-title">
-          <PlanIcon size={16} />
-          {props.title}
-        </span>
-      </div>
+    <ActionCard
+      quiet="planCard"
+      titleQuiet="approvalTitle"
+      animate={false}
+      busy={disabled()}
+      icon={<PlanIcon size={16} />}
+      title={props.title}
+      error={error()}
+      errorQuiet="planCardError"
+      actionsQuiet="planActions"
+      actions={
+        <>
+          <Button variant="primary" size="lg" disabled={disabled()} onClick={() => void run(props.plan.acceptEdits.onSelect)}>
+            {props.plan.acceptEdits.label}
+          </Button>
+          <Button size="lg" disabled={disabled()} onClick={() => void run(props.plan.manual.onSelect)}>
+            {props.plan.manual.label}
+          </Button>
+          <Show
+            when={open()}
+            fallback={
+              <Button variant="ghost" size="lg" aria-expanded="false" disabled={disabled()} onClick={() => setOpen(true)}>
+                {props.plan.keep.label}
+              </Button>
+            }
+          >
+            <Button variant="ghost" size="lg" aria-expanded="true" disabled={disabled()} onClick={send}>
+              {props.plan.keep.send}
+            </Button>
+          </Show>
+        </>
+      }
+    >
       <Show when={props.plan.text.trim()}>
-        <div class="q-plancard-body" data-quiet="planCardBody">
+        <Inset quiet="planCardBody">
           <QuietMarkdown block={{ type: "markdown", id: `plan:${props.plan.id}`, text: props.plan.text, streaming: false }} />
-        </div>
+        </Inset>
       </Show>
       <Show when={open()}>
-        <textarea
-          class="q-plancard-feedback"
-          data-quiet="planFeedback"
+        <TextArea
+          quiet="planFeedback"
+          label={props.plan.keep.placeholder}
+          labelled={false}
           rows={3}
-          aria-label={props.plan.keep.placeholder}
           placeholder={props.plan.keep.placeholder}
-          value={feedback()}
+          spellcheck={true}
           disabled={disabled()}
-          ref={(element) => queueMicrotask(() => element.focus())}
-          onInput={(event) => setFeedback(event.currentTarget.value)}
+          autofocus
+          value={feedback()}
+          onInput={setFeedback}
           onKeyDown={(event) => {
             if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
               event.preventDefault()
@@ -378,41 +412,6 @@ function QuietPlanCard(props: { title: string; plan: QuietPlanApproval }) {
           }}
         />
       </Show>
-      <Show when={error()}>
-        <div class="q-plancard-error" role="alert" data-quiet="planCardError">
-          {error()}
-        </div>
-      </Show>
-      <div class="q-approval-actions" data-quiet="planActions">
-        <button
-          type="button"
-          class="q-btn q-btn--primary"
-          disabled={disabled()}
-          onClick={() => void run(props.plan.acceptEdits.onSelect)}
-        >
-          {props.plan.acceptEdits.label}
-        </button>
-        <button
-          type="button"
-          class="q-btn q-btn--outline"
-          disabled={disabled()}
-          onClick={() => void run(props.plan.manual.onSelect)}
-        >
-          {props.plan.manual.label}
-        </button>
-        <Show
-          when={open()}
-          fallback={
-            <button type="button" class="q-btn q-btn--ghost" aria-expanded="false" disabled={disabled()} onClick={() => setOpen(true)}>
-              {props.plan.keep.label}
-            </button>
-          }
-        >
-          <button type="button" class="q-btn q-btn--ghost" aria-expanded="true" disabled={disabled()} onClick={send}>
-            {props.plan.keep.send}
-          </button>
-        </Show>
-      </div>
-    </article>
+    </ActionCard>
   )
 }

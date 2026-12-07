@@ -268,10 +268,10 @@ test("a model's answers in Auto mode are quiet lines in the transcript; a declin
   const lines = page.locator('[data-quiet="permissionNote"]')
   await expect(lines).toHaveCount(2)
   await expect(lines.nth(0)).toHaveText("Auto allowed git status")
-  await expect(lines.nth(0)).toHaveAttribute("data-tone", "allow")
+  await expect(lines.nth(0)).toHaveAttribute("data-tone", "info")
   await expect(lines.nth(0).locator("code")).toHaveText("git status")
   await expect(lines.nth(1)).toHaveText("Auto declined: deleting a remote branch is outside this task")
-  await expect(lines.nth(1)).toHaveAttribute("data-tone", "deny")
+  await expect(lines.nth(1)).toHaveAttribute("data-tone", "warning")
 
   // They are lines, not cards: nothing to press, no Open button.
   await expect(lines.getByRole("button")).toHaveCount(0)
@@ -333,7 +333,7 @@ async function askPlan(page: Page, options: { failSet?: boolean } = {}) {
 test("a plan is a card with the plan as markdown and three answers, and none of them is Always", async ({ page }) => {
   const { card, fake, log } = await askPlan(page)
 
-  await expect(card.locator(".q-approval-title")).toHaveText("Plan")
+  await expect(card.locator('[data-quiet="approvalTitle"]')).toHaveText("Plan")
   await expect(card.locator('[data-quiet="planCardBody"] h1')).toHaveText("Refactor the parser")
   await expect(card.locator('[data-quiet="planCardBody"] strong')).toHaveText("lexer")
   await expect(card.locator('[data-quiet="planCardBody"] li')).toHaveText(["move the tokens", "add tests"])

@@ -17,9 +17,12 @@ Measures the app against the Quiet mockups ("Molly: UI directions" canvas, scree
   `src/quiet/memory.lab.tsx` and `gui-plugins/src/ambient/appearance.lab.tsx` (the real components on the mockups' sample content), measures every
   key box and fails when one is more than 4px off the artboard in x, y, width or height. Writes the delta table
   (`out/deltas.md`), side-by-side images and diff overlays (`out/compare/`).
+- `overlay-keys.mjs`, `select-keys.mjs`: the keyboard of Select, Menu, popovers, Confirm and the BasePicker, driven in the Lab.
 - `behavior.mjs`: behavior of the components in a real browser (summaries toggle, approval answers, inspector, the
   Safety page's controls on a stateful fake, the Memory screen on a learner that lives in the page:
   `quiet-memory--live`).
+- `layout-grid.mjs`: the grid of the transcript, the sidebar and the popovers on the Lab stories, both themes (one left edge, one
+  flow gap between a reply's blocks, one row height, one inner edge in a popover). Settings has its own, `real-settings-grid.mjs`.
 - `real.mjs`: the real route tree in the running desktop app (Electron over CDP): the Quiet shell replaces upstream's
   chrome, the sizes that do not depend on content match, a stale stored theme starts on Quiet, and Settings under Quiet
   (navigation, Safety and Bench on the server's data, Escape). `SEEDED=1` when the app runs on a seeded `MOLLY_HOME`.
@@ -47,7 +50,7 @@ export PATH=~/.local/share/bun-1.4.4/node_modules/.bin:$PATH
 bun run --cwd packages/lab dev --port 6417 --strictPort &       # the Lab
 cd packages/app
 node quiet-fidelity/capture-mockups.mjs                          # reference boxes, when the mockups change
-LAB_URL=http://127.0.0.1:6417 bun run test:quiet                 # compare.mjs + behavior.mjs
+LAB_URL=http://127.0.0.1:6417 bun run test:quiet                 # compare, behavior, notices, overlay-keys, select-keys
 ```
 
 The real-app check needs the desktop app with isolated directories and a debugging port:

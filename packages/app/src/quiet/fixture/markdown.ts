@@ -38,6 +38,9 @@ const reply = [
   "- Then: check the notice text",
 ].join("\n")
 
+/** The reply as plain markdown, for the kit's Lab. */
+export const markdownReply = reply
+
 const assistant = (id: string, text: string, created: number) => ({
   id,
   type: "assistant",

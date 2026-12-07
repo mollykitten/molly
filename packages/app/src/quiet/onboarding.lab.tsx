@@ -8,7 +8,7 @@ import { QuietProviders } from "./settings/providers"
 import { folders as sampleFolders, picked, providersView } from "./onboarding/fixture"
 import { initial, STEPS, transition, type Event, type State, type Step } from "./onboarding/machine"
 import { FoldersStep, ModelsStep } from "./onboarding/steps"
-import type { ClaudeStatus } from "./onboarding/view"
+import { withoutClaudeOffer, type ClaudeStatus } from "./onboarding/view"
 import { QuietOnboarding } from "./onboarding/wizard"
 
 // The first-run setup on invented content: no server, the real screens. `?globals=theme:dark|light` picks the scheme. Every
@@ -64,7 +64,7 @@ function Page(props: { step: Step; claude?: ClaudeStatus; folders?: boolean; imp
             claude={claude()}
             checking={checking()}
             onCheck={check}
-            keys={<QuietProviders embedded view={view()} busy={undefined} error={undefined} actions={providerActions} />}
+            keys={<QuietProviders embedded view={withoutClaudeOffer(view())} busy={undefined} error={undefined} actions={providerActions} />}
           />
         )}
         folders={() => (

@@ -5,7 +5,10 @@
  *
  * A screen never writes a pixel value of its own for space or type: it composes kit components (`kit/index.ts`), which read
  * these. `kit/discipline.test.ts` fails when Settings or the setup do. */
-.q-root {
+/* The desktop's startup splash is drawn before the app (and its root) exists; it takes the same scale and imports this file itself
+ * (`@opencode/app/quiet-tokens`). The colors are its own. */
+.q-root,
+[data-component="startup-splash"] {
   /* space: 4 8 12 16 24 32 48 */
   --qk-s-1: 4px;
   --qk-s-2: 8px;
@@ -15,11 +18,15 @@
   --qk-s-6: 32px;
   --qk-s-7: 48px;
 
-  /* type: caption, small, body, heading, title, display */
+  /* type: caption, small, body, heading (+ steps 2, 1, lead), title, display */
   --qk-text-caption: 12px;
   --qk-text-small: 13px;
   --qk-text-body: 14px;
   --qk-text-heading: 15px;
+  /* heading steps between body and title: a reply's h1 / h2, a notice title */
+  --qk-text-heading-2: 17px;
+  --qk-text-heading-1: 19px;
+  --qk-text-lead: 22px;
   --qk-text-title: 30px;
   --qk-text-display: 40px;
   --qk-leading-tight: 1.15;
@@ -34,11 +41,73 @@
   --qk-radius-lg: 10px;
   --qk-radius-xl: 14px;
   --qk-radius-pill: 999px;
+  --qk-radius-2xl: 18px; /* panels, popovers, the inspector, a message bubble */
 
   /* control heights: a row control, a form control, a page-level action */
   --qk-control-sm: 28px;
   --qk-control-md: 32px;
   --qk-control-lg: 40px;
+  --qk-control-xl: 44px; /* the "new" button, a rail button, a notice form field */
+
+  /* shell geometry: sidebar rows, the top bar, the transcript column, the sidebar widths */
+  --qk-nav-row: 36px; /* project, recent, settings rows */
+  --qk-nav-row-tall: 38px; /* a session row */
+  --qk-topbar: 48px;
+  --qk-topbar-compact: 40px; /* the top bar on a board or a page */
+  --qk-transcript: 720px;
+  --qk-transcript-focus: 680px;
+  /* the transcript's rhythm, the artboards' own numbers (14 and 22 are not on the space scale, and the blocks of a reply add up
+     to more than the 4px the fidelity check allows if each is rounded): between the blocks of one reply, between turns, and
+     between turns in focus and beside a panel */
+  --qk-flow-gap: 14px;
+  --qk-turn-gap: 22px;
+  --qk-turn-gap-focus: 20px;
+  --qk-turn-gap-split: 18px;
+  /* where a disclosure's label starts: its 14px chevron and a 8px gap; what opens under it lines up with the label */
+  --qk-disclosure-indent: 22px;
+  /* the size of an icon beside text: a chevron, a chip's mark */
+  --qk-icon: 14px;
+  --qk-icon-lg: 18px; /* the glyph of a filled send button */
+  --qk-nav-width: 264px;
+  --qk-nav-width-narrow: 220px;
+  --qk-rail-width: 60px;
+
+  /* measures: the widths a line of text, a table, a chip or a field keeps. A floor or a cap is a measure like any other, so a
+     screen takes it from here (the guard checks min- and max- sizes too). */
+  --qk-measure-notice: 420px; /* a notice's text, a form field in a settings row */
+  --qk-measure-line: 460px; /* a note or a hint under a heading */
+  --qk-measure-title: 540px; /* the title of a session in the top bar */
+  --qk-measure-field: 340px;
+  --qk-measure-wide: 760px; /* a setup step, a wide table */
+  --qk-table-min: 640px; /* below this a table scrolls inside its wrapper */
+  --qk-table-min-narrow: 560px;
+  --qk-chip-max: 260px; /* a chip's label, longest first: the place, the branch, the repository */
+  --qk-chip-max-mid: 180px;
+  --qk-chip-max-sm: 150px;
+  --qk-cell-max: 220px; /* a table cell that cuts its text */
+  --qk-list-max: 220px; /* a list that scrolls in place */
+  --qk-key-min: 72px; /* a key cap */
+  --qk-row-min: 76px; /* the composer's text area */
+  --qk-bar-min: 49px; /* a bar with a bottom rule */
+  /* the lines of text that are not the body's 1.55: a display title, a short label */
+  --qk-line-sm: 16px;
+  --qk-line-lg: 24px;
+  --qk-text-input: 16px; /* the composer's text: 16, so a touch screen does not zoom in on focus */
+  --qk-tracking-display: -0.035em;
+  --qk-splash-gap: 22px; /* the startup splash: between its mark and its word (the artboard's own, not the 24 step) */
+  /* how far a thing rises as it appears: a step, a block */
+  --qk-rise-sm: 4px;
+  --qk-rise: 6px;
+
+  /* stacking: a scrim under a sheet under a popover under a toast */
+  --qk-z-scrim: 20;
+  --qk-z-sheet: 30;
+  --qk-z-popover: 60;
+  --qk-z-toast: 1000;
+
+  /* mono text is the caption size; a press scales to one value everywhere */
+  --qk-text-mono: var(--qk-text-caption);
+  --qk-press-scale: 0.97;
 
   /* layout: the page column of every Settings page and of the setup */
   --qk-page-x: var(--qk-s-6);
@@ -47,6 +116,8 @@
   --qk-column: 924px;
   --qk-prose: 640px;
   --qk-form: 460px;
+  --qk-panel-sm: 340px; /* a card in the corner of the window (the setup's hint) */
+  --qk-stage: 380px; /* the live preview of Appearance */
   /* the rhythm between the blocks of a page and inside a row (the artboards' 36 and 11) */
   --qk-section-gap: 36px;
   --qk-row-pad: 11px;

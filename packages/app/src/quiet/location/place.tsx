@@ -1,5 +1,5 @@
-import { createEffect, createSignal, For, on, onCleanup, Show } from "solid-js"
-import { Portal } from "solid-js/web"
+import { createEffect, createSignal, on, onCleanup, Show } from "solid-js"
+import { ChipTrigger, ChoiceList, Field, Inline, LinkButton, OptionList, Popover, Stack, Text, TextField } from "../kit"
 import type { QuietEnvironmentsModel, QuietLocationModel, QuietPlaceModel } from "./model"
 import { BranchIcon } from "./icons"
 import "./location.css"
@@ -12,177 +12,146 @@ const SEARCH_DELAY_MS = 150
  */
 export function QuietLocation(props: { model: QuietLocationModel }) {
   return (
-    <div class="q-loc" data-quiet="location">
-      <button
-        type="button"
-        class="q-loc-chip"
-        data-action="prompt-project"
-        aria-haspopup="dialog"
-        onClick={() => props.model.project.onSelect()}
-      >
-        <span class="q-ellipsis">{props.model.project.name}</span> <span class="q-loc-caret">▾</span>
-      </button>
+    <Inline gap={2} class="q-loc" quiet="location">
+      <ChipTrigger label={props.model.project.name} popup="dialog" data-action="prompt-project" onClick={() => props.model.project.onSelect()} />
       <Show when={props.model.place}>{(place) => <QuietPlace place={place()} />}</Show>
-    </div>
+    </Inline>
   )
 }
 
 function QuietPlace(props: { place: QuietPlaceModel }) {
   const [open, setOpen] = createSignal(false)
   const [picking, setPicking] = createSignal(false)
-  const [rect, setRect] = createSignal<{ left: number; bottom: number }>({ left: 0, bottom: 0 })
-  let root: HTMLDivElement | undefined
-  let trigger: HTMLButtonElement | undefined
-  let pop: HTMLDivElement | undefined
-
-  // The composer card clips what overflows it, so the popover is mounted in the Quiet root and placed from the chip.
-  const place = () => {
-    const box = trigger?.getBoundingClientRect()
-
-    if (box) setRect({ left: box.left, bottom: window.innerHeight - box.top + 8 })
-  }
-
-  const inside = (node: unknown) => node instanceof Node && (!!root?.contains(node) || !!pop?.contains(node))
 
   const close = (focus = true) => {
     if (!open()) return
     setOpen(false)
     setPicking(false)
+
     if (focus) props.place.onDone?.()
   }
 
-  // A pointer press anywhere else closes it without moving focus: the press is going somewhere.
-  createEffect(() => {
-    if (!open()) return
+  const choose = (mode: "folder" | "new" | "existing") => {
+    if (mode === "folder") {
+      props.place.onFolder()
+      close()
+    } else if (mode === "new") props.place.onNew()
+    else {
+      const first = props.place.existing.find((item) => item.selected) ?? props.place.existing[0]
 
-    const away = (event: PointerEvent) => !inside(event.target) && close(false)
-
-    place()
-    document.addEventListener("pointerdown", away)
-    window.addEventListener("resize", place)
-    onCleanup(() => {
-      document.removeEventListener("pointerdown", away)
-      window.removeEventListener("resize", place)
-    })
-  })
-
-  const keydown = (event: KeyboardEvent) => {
-    if (event.key !== "Escape" || !open()) return
-    // The start screen must not treat this Escape as its own.
-    event.preventDefault()
-    event.stopPropagation()
-    if (picking()) return setPicking(false)
-    close(false)
-    trigger?.focus()
+      if (first) props.place.onExisting(first.id)
+    }
   }
 
-  const focusout = (event: FocusEvent) => {
-    const next = event.relatedTarget
-
-    if (open() && next instanceof Node && !inside(next)) close(false)
-  }
+  const mode = () => (props.place.mode === "environment" ? undefined : props.place.mode)
 
   return (
-    <div class="q-loc-place" ref={root} onKeyDown={keydown} onFocusOut={focusout}>
-      <button
-        ref={trigger}
-        type="button"
-        class="q-loc-chip"
-        data-action="prompt-worktree"
-        data-mode={props.place.mode}
-        aria-haspopup="dialog"
-        aria-expanded={open()}
-        aria-label={props.place.copy.trigger}
-        onClick={() => {
-          if (!open()) props.place.environments?.onOpen?.()
-          open() ? close(false) : setOpen(true)
-        }}
-      >
-        <BranchIcon size={13} />
-        <span class="q-ellipsis">{props.place.label}</span>
-        <Show when={props.place.branch}>
-          <span class="q-mono q-muted q-ellipsis">{props.place.branch}</span>
+    // The composer card clips what overflows it, so the popover hangs from the chip's box in the Quiet root.
+    // A press elsewhere closes it without moving focus (the press is going somewhere); Escape closes the list of bases first.
+    <Popover
+      open={open()}
+      onClose={() => close(false)}
+      anchor="trigger"
+      placement="top"
+      align="start"
+      surface="panel"
+      width={340}
+      role="dialog"
+      label={props.place.copy.title}
+      quiet="place-popover"
+      closeOnBlur
+      onEscape={() => {
+        if (!picking()) return
+
+        setPicking(false)
+
+        return true
+      }}
+      trigger={
+        <ChipTrigger
+          label={props.place.label}
+          tail={props.place.branch}
+          icon={<BranchIcon size={13} />}
+          popup="dialog"
+          expanded={open()}
+          aria-label={props.place.copy.trigger}
+          data-action="prompt-worktree"
+          data-mode={props.place.mode}
+          onClick={() => {
+            if (!open()) props.place.environments?.onOpen?.()
+            open() ? close(false) : setOpen(true)
+          }}
+        />
+      }
+    >
+      <Stack gap={3}>
+        <Show when={props.place.environments}>
+          {(environments) => <Environments place={props.place} environments={environments()} close={() => close()} />}
         </Show>
-        <span class="q-loc-caret">▾</span>
-      </button>
-      <Show when={open()}>
-        <Portal mount={trigger?.closest<HTMLElement>(".q-root") ?? document.body}>
-          <div
-            ref={pop}
-            class="q-loc-pop"
-            role="dialog"
-            tabindex="-1"
-            aria-label={props.place.copy.title}
-            data-quiet="place-popover"
-            style={{ left: `${rect().left}px`, bottom: `${rect().bottom}px` }}
-            onKeyDown={keydown}
-            onFocusOut={focusout}
-          >
-            <Show when={props.place.environments}>
-              {(environments) => <Environments place={props.place} environments={environments()} close={() => close()} />}
-            </Show>
-            <Show when={props.place.mode !== "environment" && props.place.runIn}>
-            <h2>{props.place.copy.title}</h2>
-            <div role="radiogroup" aria-label={props.place.copy.title} class="q-loc-options">
-              <Option
-                mode="folder"
-                checked={props.place.mode === "folder"}
-                label={props.place.copy.folder}
-                hint={props.place.folderBranch}
-                onSelect={() => {
-                  props.place.onFolder()
-                  close()
-                }}
-              />
-              <Option
-                mode="new"
-                checked={props.place.mode === "new"}
-                label={props.place.copy.fresh}
-                onSelect={() => props.place.onNew()}
-              />
-              <Show when={props.place.mode === "new"}>
-                <NewWorktree place={props.place} picking={picking()} setPicking={setPicking} onDone={() => close()} />
-              </Show>
-              <Option
-                mode="existing"
-                checked={props.place.mode === "existing"}
-                label={props.place.copy.existing}
-                disabled={props.place.existing.length === 0}
-                onSelect={() => {
-                  const first = props.place.existing.find((item) => item.selected) ?? props.place.existing[0]
-                  if (first) props.place.onExisting(first.id)
-                }}
-              />
-              <Show when={props.place.mode === "existing"}>
-                <div class="q-loc-sub" role="group" aria-label={props.place.copy.existing}>
-                  <For
-                    each={props.place.existing}
-                    fallback={<p class="q-loc-note">{props.place.copy.existingEmpty}</p>}
-                  >
-                    {(item) => (
-                      <button
-                        type="button"
-                        class="q-loc-row"
-                        role="radio"
-                        aria-checked={item.selected}
-                        data-quiet="existing-worktree"
-                        onClick={() => {
-                          props.place.onExisting(item.id)
-                          close()
-                        }}
-                      >
-                        <span class="q-ellipsis q-mono">{item.name}</span>
-                      </button>
-                    )}
-                  </For>
-                </div>
-              </Show>
-            </div>
-            </Show>
-          </div>
-        </Portal>
-      </Show>
-    </div>
+        <Show when={props.place.mode !== "environment" && props.place.runIn}>
+          <Text as="div" size="heading" role="heading" aria-level={2}>
+            {props.place.copy.title}
+          </Text>
+          <ChoiceList
+            label={props.place.copy.title}
+            dense
+            activation="click"
+            value={mode() ?? "folder"}
+            onChange={choose}
+            items={[
+              {
+                value: "folder",
+                title: props.place.copy.folder,
+                hint: props.place.folderBranch ? (
+                  <Text mono clip class="q-loc-hint">
+                    {props.place.folderBranch}
+                  </Text>
+                ) : undefined,
+                quiet: "place-folder",
+              },
+              {
+                value: "new",
+                title: props.place.copy.fresh,
+                quiet: "place-new",
+                children: () => <NewWorktree place={props.place} picking={picking()} setPicking={setPicking} onDone={() => close()} />,
+              },
+              {
+                value: "existing",
+                title: props.place.copy.existing,
+                disabled: props.place.existing.length === 0,
+                quiet: "place-existing",
+                children: () => <ExistingWorktrees place={props.place} onDone={() => close()} />,
+              },
+            ]}
+          />
+        </Show>
+      </Stack>
+    </Popover>
+  )
+}
+
+function ExistingWorktrees(props: { place: QuietPlaceModel; onDone: () => void }) {
+  return (
+    <Show
+      when={props.place.existing.length > 0}
+      fallback={
+        <Text as="p" size="caption" tone="muted">
+          {props.place.copy.existingEmpty}
+        </Text>
+      }
+    >
+      <ChoiceList
+        label={props.place.copy.existing}
+        dense
+        activation="click"
+        value={props.place.existing.find((item) => item.selected)?.id ?? ""}
+        onChange={(id) => {
+          props.place.onExisting(id)
+          props.onDone()
+        }}
+        items={props.place.existing.map((item) => ({ value: item.id, title: item.name, quiet: "existing-worktree" }))}
+      />
+    </Show>
   )
 }
 
@@ -197,170 +166,127 @@ function Environments(props: { place: QuietPlaceModel; environments: QuietEnviro
   }
 
   return (
-    <section class="q-loc-env" data-quiet="env-section">
-      <h2>{props.environments.title}</h2>
-      <div role="radiogroup" aria-label={props.environments.title} class="q-loc-options">
-        <For each={props.environments.rows}>
-          {(row) => (
-            <button
-              type="button"
-              class="q-loc-option"
-              role="radio"
-              aria-checked={row.selected}
-              data-quiet="env-row"
-              data-env={row.id}
-              onClick={() => {
-                props.environments.onSelect(row.id)
-                // Local goes on to its own choices below; a saved environment is the whole choice.
-                if (row.id !== "local") props.close()
-              }}
-            >
-              <span class="q-loc-dot" aria-hidden="true" />
-              <span class="q-ellipsis">{row.name}</span>
-              <span class="q-muted q-ellipsis q-loc-hint">{row.hint}</span>
-            </button>
-          )}
-        </For>
-      </div>
+    <Stack gap={2} class="q-loc-env" quiet="env-section">
+      <Text as="div" size="heading" role="heading" aria-level={2}>
+        {props.environments.title}
+      </Text>
+      <ChoiceList
+        label={props.environments.title}
+        dense
+        activation="click"
+        value={props.environments.rows.find((row) => row.selected)?.id ?? ""}
+        onChange={(id) => {
+          props.environments.onSelect(id)
+
+          // Local goes on to its own choices below; a saved environment is the whole choice.
+          if (id !== "local") props.close()
+        }}
+        items={props.environments.rows.map((row) => ({
+          value: row.id,
+          title: row.name,
+          hint: (
+            <Text size="caption" tone="muted" clip class="q-loc-hint">
+              {row.hint}
+            </Text>
+          ),
+          quiet: "env-row",
+          data: { env: row.id },
+        }))}
+      />
       <Show when={props.environments.summary}>
-        <p class="q-loc-note q-mono" data-quiet="env-summary">
+        <Text as="p" size="mono" tone="muted" class="q-loc-note" quiet="env-summary">
           {props.environments.summary}
-        </p>
+        </Text>
       </Show>
       <Show when={props.environments.worktree}>
         {(worktree) => (
-          <div class="q-loc-note" data-quiet="env-worktree" data-skipped={worktree().skipped ? "" : undefined}>
-            <span class="q-mono">{worktree().label}</span>{" "}
-            <button type="button" class="q-loc-link" data-quiet="env-worktree-toggle" onClick={() => worktree().onToggle()}>
+          <Inline gap={2} wrap class="q-loc-note" quiet="env-worktree" data-skipped={worktree().skipped ? "" : undefined}>
+            <Text size="mono" tone="muted">
+              {worktree().label}
+            </Text>
+            <LinkButton tone="muted" quiet="env-worktree-toggle" onClick={() => worktree().onToggle()}>
               {worktree().toggle}
-            </button>
-          </div>
+            </LinkButton>
+          </Inline>
         )}
       </Show>
       <Show when={props.environments.hasWorktree}>
-        <div class="q-loc-sub">
+        <Stack gap={2} class="q-loc-sub">
           <BranchField place={props.place} onDone={props.close} />
-        </div>
+        </Stack>
       </Show>
       <Show
         when={naming()}
         fallback={
-          <div class="q-loc-links">
-            <button
-              type="button"
-              class="q-loc-link"
-              data-quiet="env-save"
+          <Inline gap={3} wrap>
+            <LinkButton
+              tone="muted"
+              quiet="env-save"
               onClick={() => {
                 setName(props.environments.save.suggested)
                 setNaming(true)
               }}
             >
               {props.environments.save.label}
-            </button>
-            <button type="button" class="q-loc-link" data-quiet="env-manage" onClick={() => props.environments.manage.onSelect()}>
+            </LinkButton>
+            <LinkButton tone="muted" quiet="env-manage" onClick={() => props.environments.manage.onSelect()}>
               {props.environments.manage.label}
-            </button>
-          </div>
+            </LinkButton>
+          </Inline>
         }
       >
-        <div class="q-loc-sub" data-quiet="env-save-form">
-          <label class="q-loc-field">
-            <span>{props.environments.save.namePlaceholder}</span>
-            <input
-              data-quiet="env-name"
-              type="text"
-              spellcheck={false}
-              autocomplete="off"
-              value={name()}
-              ref={(input) => queueMicrotask(() => input.select())}
-              aria-invalid={props.environments.save.error ? "true" : undefined}
-              onInput={(event) => setName(event.currentTarget.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault()
-                  save()
-                }
-              }}
-            />
-          </label>
-          <Show when={props.environments.save.error}>
-            <p class="q-loc-problem" role="alert" data-quiet="env-save-error">
-              {props.environments.save.error}
-            </p>
-          </Show>
-          <div class="q-loc-links">
-            <button type="button" class="q-loc-link" data-quiet="env-save-confirm" disabled={props.environments.save.busy || name().trim() === ""} onClick={save}>
+        <Stack gap={2} class="q-loc-sub" quiet="env-save-form">
+          <TextField
+            labelled
+            layout="row"
+            width="fill"
+            label={props.environments.save.namePlaceholder}
+            quiet="env-name"
+            value={name()}
+            onInput={setName}
+            error={props.environments.save.error}
+            invalidTone="warn"
+            autofocus
+            autoselect
+            onSubmit={save}
+          />
+          <Inline gap={3} wrap>
+            <LinkButton tone="muted" quiet="env-save-confirm" disabled={props.environments.save.busy || name().trim() === ""} onClick={save}>
               {props.environments.save.confirm}
-            </button>
-            <button type="button" class="q-loc-link" disabled={props.environments.save.busy} onClick={() => setNaming(false)}>
+            </LinkButton>
+            <LinkButton tone="muted" disabled={props.environments.save.busy} onClick={() => setNaming(false)}>
               {props.environments.save.cancel}
-            </button>
-          </div>
-        </div>
+            </LinkButton>
+          </Inline>
+        </Stack>
       </Show>
-    </section>
+    </Stack>
   )
 }
 
-/** The branch name typed for a worktree; empty means it comes from the task. */
+/** The branch name typed for a worktree; empty means it comes from the task. A name that git refuses is told, not blocked. */
+function BranchRow(props: { place: QuietPlaceModel; onDone: () => void }) {
+  return (
+    <TextField
+      labelled
+      layout="row"
+      width="fill"
+      mono
+      label={props.place.copy.branchLabel}
+      quiet="place-branch"
+      autocapitalize="off"
+      placeholder={props.place.copy.branchPlaceholder}
+      value={props.place.newBranch}
+      error={props.place.copy.problem}
+      invalidTone="warn"
+      onInput={(value) => props.place.onNewBranch(value)}
+      onSubmit={() => !props.place.copy.problem && props.onDone()}
+    />
+  )
+}
+
 function BranchField(props: { place: QuietPlaceModel; onDone: () => void }) {
-  return (
-    <>
-      <label class="q-loc-field">
-        <span>{props.place.copy.branchLabel}</span>
-        <input
-          class="q-mono"
-          data-quiet="place-branch"
-          type="text"
-          spellcheck={false}
-          autocomplete="off"
-          autocapitalize="off"
-          placeholder={props.place.copy.branchPlaceholder}
-          value={props.place.newBranch}
-          aria-invalid={props.place.copy.problem ? "true" : undefined}
-          onInput={(event) => props.place.onNewBranch(event.currentTarget.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !props.place.copy.problem) {
-              event.preventDefault()
-              props.onDone()
-            }
-          }}
-        />
-      </label>
-      <Show when={props.place.copy.problem}>
-        <p class="q-loc-problem" role="alert">
-          {props.place.copy.problem}
-        </p>
-      </Show>
-    </>
-  )
-}
-
-function Option(props: {
-  mode: string
-  checked: boolean
-  label: string
-  hint?: string
-  disabled?: boolean
-  onSelect: () => void
-}) {
-  return (
-    <button
-      type="button"
-      class="q-loc-option"
-      role="radio"
-      aria-checked={props.checked}
-      disabled={props.disabled}
-      data-quiet={`place-${props.mode}`}
-      onClick={() => props.onSelect()}
-    >
-      <span class="q-loc-dot" aria-hidden="true" />
-      <span class="q-ellipsis">{props.label}</span>
-      <Show when={props.hint}>
-        <span class="q-mono q-muted q-ellipsis q-loc-hint">{props.hint}</span>
-      </Show>
-    </button>
-  )
+  return <BranchRow place={props.place} onDone={props.onDone} />
 }
 
 function NewWorktree(props: {
@@ -370,47 +296,19 @@ function NewWorktree(props: {
   onDone: () => void
 }) {
   return (
-    <div class="q-loc-sub" data-quiet="place-new-fields">
-      <label class="q-loc-field">
-        <span>{props.place.copy.branchLabel}</span>
-        <input
-          class="q-mono"
-          data-quiet="place-branch"
-          type="text"
-          spellcheck={false}
-          autocomplete="off"
-          autocapitalize="off"
-          placeholder={props.place.copy.branchPlaceholder}
-          value={props.place.newBranch}
-          aria-invalid={props.place.copy.problem ? "true" : undefined}
-          onInput={(event) => props.place.onNewBranch(event.currentTarget.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !props.place.copy.problem) {
-              event.preventDefault()
-              props.onDone()
-            }
-          }}
-        />
-      </label>
-      <Show when={props.place.copy.problem}>
-        <p class="q-loc-problem" role="alert">
-          {props.place.copy.problem}
-        </p>
-      </Show>
-      <div class="q-loc-field">
-        <span>{props.place.copy.baseLabel}</span>
-        <button
-          type="button"
-          class="q-loc-base q-mono"
-          data-quiet="place-base"
-          aria-haspopup="listbox"
-          aria-expanded={props.picking}
+    <Stack gap={2} quiet="place-new-fields">
+      <BranchRow place={props.place} onDone={props.onDone} />
+      <Field layout="row" label={props.place.copy.baseLabel}>
+        <ChipTrigger
+          fill
+          mono
+          label={props.place.base ?? props.place.copy.baseCurrent}
+          popup="listbox"
+          expanded={props.picking}
+          quiet="place-base"
           onClick={() => props.setPicking(!props.picking)}
-        >
-          <span class="q-ellipsis">{props.place.base ?? props.place.copy.baseCurrent}</span>{" "}
-          <span class="q-loc-caret">▾</span>
-        </button>
-      </div>
+        />
+      </Field>
       <Show when={props.picking}>
         <BasePicker
           place={props.place}
@@ -420,7 +318,7 @@ function NewWorktree(props: {
           }}
         />
       </Show>
-    </div>
+    </Stack>
   )
 }
 
@@ -449,51 +347,18 @@ function BasePicker(props: { place: QuietPlaceModel; onPick: (branch: string | u
     }),
   )
 
+  const options = () => [
+    ...(search() ? [] : [{ label: props.place.copy.baseCurrent, selected: props.place.base === undefined, onSelect: () => props.onPick(undefined) }]),
+    ...state().items.map((branch) => ({ label: branch, mono: true, selected: props.place.base === branch, onSelect: () => props.onPick(branch) })),
+  ]
+
   return (
-    <div class="q-loc-list" data-quiet="place-base-list">
-      <input
-        class="q-loc-filter"
-        type="text"
-        spellcheck={false}
-        autocomplete="off"
-        placeholder={props.place.copy.baseSearch}
-        aria-label={props.place.copy.baseSearch}
-        ref={(input) => queueMicrotask(() => input.focus())}
-        value={search()}
-        onInput={(event) => setSearch(event.currentTarget.value)}
-      />
-      <div role="listbox" class="q-loc-items">
-        <Show when={!search()}>
-          <button
-            type="button"
-            role="option"
-            class="q-loc-row"
-            aria-selected={props.place.base === undefined}
-            onClick={() => props.onPick(undefined)}
-          >
-            <span class="q-ellipsis">{props.place.copy.baseCurrent}</span>
-          </button>
-        </Show>
-        <For each={state().items}>
-          {(branch) => (
-            <button
-              type="button"
-              role="option"
-              class="q-loc-row"
-              aria-selected={props.place.base === branch}
-              onClick={() => props.onPick(branch)}
-            >
-              <span class="q-ellipsis q-mono">{branch}</span>
-            </button>
-          )}
-        </For>
-        <Show when={!state().loading && state().items.length === 0}>
-          <p class="q-loc-note">{props.place.copy.baseEmpty}</p>
-        </Show>
-        <Show when={state().loading && state().items.length === 0}>
-          <p class="q-loc-note">{props.place.copy.baseLoading}</p>
-        </Show>
-      </div>
-    </div>
+    <OptionList
+      quiet="place-base-list"
+      label={props.place.copy.baseLabel}
+      search={{ label: props.place.copy.baseSearch, value: search(), onInput: setSearch }}
+      options={options()}
+      note={!state().loading && state().items.length === 0 ? props.place.copy.baseEmpty : state().loading && state().items.length === 0 ? props.place.copy.baseLoading : undefined}
+    />
   )
 }

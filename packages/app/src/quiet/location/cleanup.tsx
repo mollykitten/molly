@@ -1,9 +1,8 @@
-import { createSignal, For, onCleanup, Show, type JSX } from "solid-js"
+import { createSignal, For, Show, type JSX } from "solid-js"
 import type { OpenCodeClient, SessionInfo } from "@opencode/client/promise"
 import { MollyWorktrees } from "@opencode/schema/molly-worktrees"
-import { Button } from "@opencode/ui/button"
-import { Dialog, DialogFooter, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
 import { useLanguage } from "@/runtime/i18n/language"
+import { Confirm, QuietScope } from "../kit"
 import {
   createdWorktrees,
   directoryLabel,
@@ -17,6 +16,14 @@ import {
 
 type Api = Pick<OpenCodeClient, "project" | "session" | "worktree" | "location" | "rpc">
 
+/** What the removal dialog asks of the server: a look at a worktree, and its removal. */
+export type CleanupApi = {
+  readonly worktree: Pick<Api["worktree"], "remove">
+  readonly rpc: (definition: typeof MollyWorktrees.Definition) => {
+    readonly inspect: (input: { directory: string }, options: { location: { directory: string } }) => Promise<Inspection>
+  }
+}
+
 /** A worktree the session was started in, that may be offered for removal. */
 export type WorktreeCleanup = { projectID: string; directory: string; name: string; branch?: string }
 
@@ -26,6 +33,14 @@ export type Kept = {
   name: string
   reasons: readonly (Exclude<Verdict, { removable: true }>["reasons"][number] | { readonly type: "unchecked" })[]
 }
+
+/** The dictionary keys `keptLines` reads: one per reason a worktree stays. */
+export type KeptKey =
+  | "quiet.worktree.kept.ignored"
+  | "quiet.worktree.kept.unmerged"
+  | "quiet.worktree.kept.detached"
+  | "quiet.worktree.kept.branch"
+  | "quiet.worktree.kept.unchecked"
 
 export type CleanupPlan = { offers: WorktreeCleanup[]; kept: Kept[] }
 
@@ -55,7 +70,7 @@ async function liveDirectories(api: Pick<Api, "session">, projectID: string, ign
   throw new Error("too many sessions to check")
 }
 
-const inspect = (api: Pick<Api, "rpc">, directory: string): Promise<Inspection> =>
+const inspect = (api: Pick<CleanupApi, "rpc">, directory: string): Promise<Inspection> =>
   api.rpc(MollyWorktrees.Definition).inspect({ directory }, { location: { directory } })
 
 /**
@@ -100,7 +115,7 @@ export async function worktreesToOffer(api: Api, session: Pick<SessionInfo, "id"
 }
 
 /** Removes the worktree without `--force`; the server refuses a tree with uncommitted work and the outcome says so. */
-export async function removeWorktree(api: Pick<Api, "worktree">, target: WorktreeCleanup, force: boolean): Promise<RemovalOutcome> {
+export async function removeWorktree(api: Pick<CleanupApi, "worktree">, target: WorktreeCleanup, force: boolean): Promise<RemovalOutcome> {
   try {
     await api.worktree.remove({ projectID: target.projectID, directory: target.directory, force })
 
@@ -129,7 +144,7 @@ export type RemovalProgress = {
  * plainly. A refusal or a failure on one never stops the rest, and nothing that was not asked about is forced.
  */
 export async function removeRemaining(
-  api: Pick<Api, "worktree" | "rpc">,
+  api: CleanupApi,
   progress: Pick<RemovalProgress, "remaining" | "dirty">,
   force: boolean,
 ): Promise<RemovalProgress> {
@@ -163,7 +178,7 @@ export async function removeRemaining(
 }
 
 /** One line for a worktree that stays: what it holds that a removal would lose. */
-export function keptLines(t: (key: string, params?: Record<string, string | number>) => string, kept: readonly Kept[]): string[] {
+export function keptLines(t: (key: KeptKey, params?: Record<string, string | number>) => string, kept: readonly Kept[]): string[] {
   return kept.flatMap((item) =>
     item.reasons.map((reason) => {
       if (reason.type === "ignored")
@@ -193,85 +208,80 @@ const ARM_DELAY_MS = 900
  * and when git refuses it the dialog names the folders that hold changes, says they would be lost and asks again, with a
  * different button that takes a moment to become live and with focus on Keep, before forcing. What stays, with the reason,
  * is listed too; with nothing to remove the dialog only says so.
+ *
+ * The kit's `Confirm`, as the panel of the app's dialog stack (`embedded`): the stack supplies the backdrop, Escape and the
+ * return of focus, and `QuietScope` carries the Quiet tokens to where the stack mounts it.
  */
 export function QuietWorktreeCleanup(props: {
   plan: CleanupPlan
-  api: Pick<Api, "worktree" | "rpc">
+  api: CleanupApi
   close: () => void
 }) {
   const language = useLanguage()
   const [progress, setProgress] = createSignal<RemovalProgress>({ remaining: props.plan.offers, dirty: [], kept: props.plan.kept })
   const [busy, setBusy] = createSignal(false)
-  const [armed, setArmed] = createSignal(true)
-  let timer: ReturnType<typeof setTimeout> | undefined
-
-  onCleanup(() => clearTimeout(timer))
 
   const asking = () => progress().dirty.length > 0
   const names = () => progress().remaining.map((item) => item.name).join(", ")
-  const lines = () => keptLines((key, params) => language.t(key as Parameters<typeof language.t>[0], params), progress().kept)
+  const lines = () => keptLines((key, params) => language.t(key, params), progress().kept)
 
   const run = async () => {
     setBusy(true)
-    const before = asking()
-    const next = await removeRemaining(props.api, progress(), before)
+    const next = await removeRemaining(props.api, progress(), asking())
     setBusy(false)
 
     if (next.remaining.length === 0 && next.kept.length === 0 && progress().kept.length === 0) return props.close()
 
     setProgress({ ...next, kept: [...progress().kept, ...next.kept] })
-
-    // The same red button now means something else: put the focus where the safe answer is, and make the new meaning wait.
-    if (!before && next.dirty.length > 0) {
-      setArmed(false)
-      queueMicrotask(() => document.querySelector<HTMLElement>('[data-quiet="worktree-keep"]')?.focus())
-      timer = setTimeout(() => setArmed(true), ARM_DELAY_MS)
-    }
   }
 
   const only = () => progress().remaining.length === 0
 
   return (
-    <Dialog fit>
-      <DialogHeader hideClose>
-        <DialogTitleGroup
-          title={language.t(
-            only()
-              ? "quiet.worktree.kept.title"
-              : props.plan.offers.length === 1
-                ? "quiet.worktree.remove.title"
-                : "quiet.worktree.remove.title.many",
-          )}
-          description={
-            only()
-              ? undefined
-              : asking()
-                ? language.t("quiet.worktree.remove.dirty", { name: progress().dirty.map((item) => item.name).join(", ") })
-                : language.t(props.plan.offers.length === 1 ? "quiet.worktree.remove.body" : "quiet.worktree.remove.body.many", { name: names() })
-          }
-        />
-      </DialogHeader>
-      <Show when={lines().length > 0}>
-        <ul data-quiet="worktree-kept">
-          <For each={lines()}>{(line) => <li>{line}</li>}</For>
-        </ul>
-      </Show>
-      <Show when={progress().failure}>
-        <p role="alert" data-quiet="worktree-remove-error">
-          {language.t("quiet.worktree.remove.failed")}: {progress().failure}
-        </p>
-      </Show>
-      <DialogFooter>
-        <Button variant="ghost" autofocus disabled={busy()} data-quiet="worktree-keep" onClick={() => props.close()}>
-          {only() ? language.t("quiet.worktree.kept.ok") : language.t("quiet.worktree.remove.keep")}
-        </Button>
-        <Show when={!only()}>
-          <Button variant="danger" disabled={busy() || !armed()} data-quiet="worktree-remove" onClick={() => void run()}>
-            {asking() ? language.t("quiet.worktree.remove.force") : language.t("quiet.worktree.remove.confirm")}
-          </Button>
+    <QuietScope>
+      <Confirm
+        open
+        embedded
+        title={language.t(
+          only()
+            ? "quiet.worktree.kept.title"
+            : props.plan.offers.length === 1
+              ? "quiet.worktree.remove.title"
+              : "quiet.worktree.remove.title.many",
+        )}
+        description={
+          only()
+            ? undefined
+            : asking()
+              ? language.t("quiet.worktree.remove.dirty", { name: progress().dirty.map((item) => item.name).join(", ") })
+              : language.t(props.plan.offers.length === 1 ? "quiet.worktree.remove.body" : "quiet.worktree.remove.body.many", { name: names() })
+        }
+        single={only()}
+        danger
+        // The same red button now means something else: it waits, and the focus goes back to the safe answer.
+        armed={asking()}
+        armMs={ARM_DELAY_MS}
+        confirmDisabled={busy()}
+        cancelDisabled={busy()}
+        cancelLabel={only() ? language.t("quiet.worktree.kept.ok") : language.t("quiet.worktree.remove.keep")}
+        confirmLabel={asking() ? language.t("quiet.worktree.remove.force") : language.t("quiet.worktree.remove.confirm")}
+        cancelQuiet="worktree-keep"
+        confirmQuiet="worktree-remove"
+        onCancel={() => props.close()}
+        onConfirm={() => void run()}
+      >
+        <Show when={lines().length > 0}>
+          <ul data-quiet="worktree-kept">
+            <For each={lines()}>{(line) => <li>{line}</li>}</For>
+          </ul>
         </Show>
-      </DialogFooter>
-    </Dialog>
+        <Show when={progress().failure}>
+          <p role="alert" data-quiet="worktree-remove-error">
+            {language.t("quiet.worktree.remove.failed")}: {progress().failure}
+          </p>
+        </Show>
+      </Confirm>
+    </QuietScope>
   )
 }
 
@@ -279,7 +289,7 @@ export function QuietWorktreeCleanup(props: {
 export async function offerWorktrees(
   api: Api,
   session: Pick<SessionInfo, "id" | "projectID" | "location" | "metadata">,
-  dialog: { show: (element: () => JSX.Element) => unknown; close: () => void },
+  dialog: { show: (element: () => JSX.Element) => void; close: () => void },
 ) {
   const plan = await worktreesToOffer(api, session)
 

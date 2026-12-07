@@ -100,7 +100,7 @@
   background: var(--bg);
   color: var(--text);
   font-family: "Inter", system-ui, sans-serif;
-  font-size: 14px;
+  font-size: var(--qk-text-body);
   line-height: 1.55;
   font-weight: 400;
   letter-spacing: normal;
@@ -133,13 +133,17 @@
   white-space: nowrap;
 }
 
-.q-root textarea::placeholder {
+/* The placeholder of every field in the Quiet root, the kit's and the upstream ones the kit does not draw. */
+.q-root ::placeholder {
   color: var(--ph);
 }
 
+/* One ring, the kit's focus color. The kit's own controls set their ring where they are drawn; this is the floor for the
+ * upstream buttons, inputs and links that live inside the Quiet root (the composer, the tool rows, a plugin's panel). */
+/* kit-allow: it styles the upstream controls the kit does not draw, by element, so none of them is left without a ring */
 .q-root button:focus-visible,
 .q-root input:focus-visible,
 .q-root a:focus-visible {
-  outline: 2px solid var(--text);
+  outline: 2px solid var(--qk-focus);
   outline-offset: 2px;
 }

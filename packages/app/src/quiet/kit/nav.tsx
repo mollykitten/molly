@@ -1,8 +1,50 @@
+import { Match } from "effect"
 import { For, Show, type JSX } from "solid-js"
+
+import "./shell.css"
 
 // Navigation inside a screen: tabs, and the stepper of the setup.
 
+/**
+ * Tabs. The default is a `tablist` of buttons that switch a panel in place. `variant="links"` is a `nav` of links, the current one
+ * marked `aria-current="page"` and underlined: the tabs of a page that is somewhere else for each one (the board's projects). A
+ * link goes to its `href`; without one it is a `#` anchor whose click only calls `onChange`.
+ */
 export function Tabs<T extends string>(props: {
+  label: string
+  items: readonly { value: T; label: JSX.Element; count?: number | string; quiet?: string; href?: string }[]
+  value: T
+  onChange: (value: T) => void
+  quiet?: string
+  variant?: "tabs" | "links"
+}) {
+  return (
+    <Show when={props.variant === "links"} fallback={<TabList {...props} />}>
+      <nav class="qk-linktabs" aria-label={props.label} data-quiet={props.quiet}>
+        <For each={props.items}>
+          {(item) => (
+            <a
+              href={item.href ?? "#"}
+              aria-current={props.value === item.value ? "page" : undefined}
+              data-quiet={item.quiet}
+              onClick={(event) => {
+                if (!item.href || item.href === "#") event.preventDefault()
+                props.onChange(item.value)
+              }}
+            >
+              {item.label}
+              <Show when={item.count !== undefined}>
+                <span class="qk-linktab-count">{item.count}</span>
+              </Show>
+            </a>
+          )}
+        </For>
+      </nav>
+    </Show>
+  )
+}
+
+function TabList<T extends string>(props: {
   label: string
   items: readonly { value: T; label: JSX.Element; count?: number | string; quiet?: string }[]
   value: T
@@ -14,10 +56,15 @@ export function Tabs<T extends string>(props: {
 
     if (!keys.includes(event.key)) return
 
+    // SAFETY: this handler is bound to the tablist `div` below, so `currentTarget` is that element.
     const list = Array.from((event.currentTarget as HTMLElement).querySelectorAll<HTMLButtonElement>("[role='tab']"))
     const at = list.findIndex((tab) => tab === document.activeElement)
-    const next =
-      event.key === "Home" ? 0 : event.key === "End" ? list.length - 1 : (at + (event.key === "ArrowRight" ? 1 : -1) + list.length) % list.length
+
+    const next = Match.value(event.key).pipe(
+      Match.when("Home", () => 0),
+      Match.when("End", () => list.length - 1),
+      Match.orElse(() => (at + (event.key === "ArrowRight" ? 1 : -1) + list.length) % list.length),
+    )
 
     event.preventDefault()
     list[next]?.focus()

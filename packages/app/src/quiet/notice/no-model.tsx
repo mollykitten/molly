@@ -1,3 +1,4 @@
+import { Button, Card, Text } from "../kit"
 import { useLanguage } from "@/runtime/i18n/language"
 import "../shell/tokens.css"
 import "./notice.css"
@@ -10,14 +11,18 @@ export function QuietNoModel(props: { onConnect: () => void }) {
   const language = useLanguage()
 
   return (
-    <div class="q-nomodel" role="status" data-quiet="noModel">
+    <Card class="q-nomodel" radius="2xl" role="status" quiet="noModel">
       <div class="q-nomodel-text">
-        <strong>{language.t("quiet.noModel.title")}</strong>
-        <span>{language.t("quiet.noModel.body")}</span>
+        <Text tone="strong" class="q-nomodel-title">
+          {language.t("quiet.noModel.title")}
+        </Text>
+        <Text tone="muted" size="small">
+          {language.t("quiet.noModel.body")}
+        </Text>
       </div>
-      <button type="button" data-quiet="noModelConnect" onClick={() => props.onConnect()}>
+      <Button size="lg" rounding="pill" variant="inverse" quiet="noModelConnect" onClick={() => props.onConnect()}>
         {language.t("quiet.noModel.connect")}
-      </button>
-    </div>
+      </Button>
+    </Card>
   )
 }

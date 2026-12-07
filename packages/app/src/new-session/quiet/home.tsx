@@ -1,6 +1,6 @@
 import { For, Show, onMount, type JSX } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
-import { Mascot } from "@/quiet/kit"
+import { Button, Mascot } from "@/quiet/kit"
 import "@/quiet/composer.css"
 import "./home.css"
 
@@ -44,9 +44,9 @@ export function QuietHome(props: {
         <div class="q-quick" data-quiet="quickActions">
           <For each={props.quickActions}>
             {(action) => (
-              <button type="button" onClick={() => action.onSelect?.()}>
+              <Button rounding="pill" size="lg" onClick={() => action.onSelect?.()}>
                 {action.label}
-              </button>
+              </Button>
             )}
           </For>
         </div>
