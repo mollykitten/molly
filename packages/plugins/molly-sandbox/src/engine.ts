@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
-import { existsSync, readFileSync, statSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { globMatch, load, narrower, resolve, strictest, type Config, type Mode, type PermissionMode, type Resolved } from "./config.js"
@@ -11,6 +11,7 @@ import { harnessPaths as boundaryHarnessPaths, serverPorts } from "./boundary.js
 import { canonical, expandHome, isWithin, mollyHome } from "./paths.js"
 import { EXTRA_RETRY_MS, EXTRA_TIMEOUT_MS, ROOT_RETRY_MS, ROOT_TIMEOUT_MS, SLOW_PAUSE_MS, revParseGitDirs, type RevParse } from "./git-dirs.js"
 import { buildProfile, pathRegex } from "./profile.js"
+import { readSessionFamily } from "./session-family.js"
 import { readSessionFolders } from "./session-folders.js"
 import { gitCodeLoading } from "./git-touch.js"
 import { classifyHosts, classifyPaths, classifyShell, isCodeLoadingPath, isEditInsideSession, isGray, isReadOnlyShell, isSimpleFileCommand, resolveLiteral, type RuleEnv, type Verdict } from "./rules.js"
@@ -239,6 +240,9 @@ export function createEngine(deps: Deps) {
     return found
   }
 
+  /** Who started a session never changes, so a lookup that succeeded is kept; a failed one is asked again. */
+  const parents = new Map<string, string | undefined>()
+
   /** When an extra folder's `git rev-parse` last timed out: the other extra folders skip it for a while (see `git-dirs.ts`). */
   let slowAt = -Infinity
 
@@ -260,6 +264,84 @@ export function createEngine(deps: Deps) {
   }
 
   /**
+   * A linked worktree's own admin directory and the repository's shared (common) directory, read from the `.git` file with no
+   * git run; `undefined` for a main worktree (its common directory is its own), a submodule or no repository.
+   */
+  function linkedLayout(dir: string): { admin: string; common: string } | undefined {
+    try {
+      const dot = path.join(dir, ".git")
+      if (!statSync(dot).isFile()) return undefined
+      const target = /^gitdir:\s*(.+)$/m.exec(readFileSync(dot, "utf8"))?.[1]?.trim()
+      if (!target) return undefined
+      const admin = canonical(path.resolve(dir, target))
+      const common = readFileSync(path.join(admin, "commondir"), "utf8").trim()
+      return { admin, common: canonical(path.resolve(admin, common)) }
+    } catch {
+      return undefined
+    }
+  }
+
+  /**
+   * What a session in a linked worktree may not touch of the repository it shares with others: the main worktree's own state
+   * (`HEAD`, `index`, the in-progress merge or rebase files, `logs/HEAD`), every other worktree's admin directory, the branch
+   * each of them has checked out (as a loose ref). It keeps what a commit needs: its own admin directory, `objects`, the rest of
+   * `refs`, `logs` and `packed-refs` (a commit takes its lock). A branch that only exists in `packed-refs` stays reachable by
+   * `git update-ref -d`; a file rule cannot tell one line of that file from another (docs/molly/sandbox.md).
+   */
+  function linkedRegexes(dir: string): string[] {
+    const layout = linkedLayout(dir)
+    if (!layout) return []
+    const ci = (text: string) => text.replace(/[A-Za-z]/g, (letter) => `[${letter.toLowerCase()}${letter.toUpperCase()}]`)
+    const common = pathRegex(layout.common)
+    const rules = [
+      `^${common}/(HEAD|index|ORIG_HEAD|FETCH_HEAD|AUTO_MERGE|MERGE_[A-Z_]+|CHERRY_PICK_HEAD|REVERT_HEAD|BISECT_[A-Z_]+|rebase-merge|rebase-apply|sequencer|logs/HEAD)([.]lock)?(/|$)`,
+    ]
+    const heads = [path.join(layout.common, "HEAD")]
+    try {
+      for (const name of readdirSync(path.join(layout.common, "worktrees"))) {
+        const other = path.join(layout.common, "worktrees", name)
+        if (canonical(other) === layout.admin) continue
+        rules.push(`^${common}/worktrees/${ci(pathRegex(name))}(/|$)`)
+        heads.push(path.join(other, "HEAD"))
+      }
+    } catch {
+      // no other worktree
+    }
+    const branches = new Set<string>()
+    for (const head of heads) {
+      try {
+        const branch = /^ref:\s*refs\/heads\/(.+)$/m.exec(readFileSync(head, "utf8"))?.[1]?.trim()
+        if (branch) branches.add(branch)
+      } catch {
+        // a worktree with no readable HEAD: its admin directory is closed above
+      }
+    }
+    for (const branch of branches) rules.push(`^${common}/(logs/)?refs/heads/${ci(pathRegex(branch))}([.]lock)?(/|$)`)
+    return rules
+  }
+
+  /**
+   * The places a sub-session with worktrees of its own keeps out of in every mode (`session-family.ts`): everything of the
+   * parent's folder except a repository's own `.git` directory, which the child's commits need (and whose protected parts
+   * `linkedRegexes` closes). A folder whose `.git` is a file is closed whole.
+   */
+  function keepOutRegexes(sessionID: string | undefined): string[] {
+    const family = sessionID === undefined ? undefined : readSessionFamily({ sessionID, env, home })
+    return (family?.keepOut ?? []).flatMap((dir) => {
+      const base = pathRegex(dir)
+      let dotGitIsDirectory = false
+      try {
+        dotGitIsDirectory = statSync(path.join(dir, ".git")).isDirectory()
+      } catch {
+        // no repository: the folder is closed whole
+      }
+      return dotGitIsDirectory
+        ? [`^${base}/([^.]|[.]([^g]|$)|[.]g([^i]|$)|[.]gi([^t]|$)|[.]git[^/])`, `^${base}/[.]git$`]
+        : [`^${base}(/|$)`]
+    })
+  }
+
+  /**
    * Writes to other worktrees' admin directories, to submodule configs and to any nested `.git` inside the worktree,
    * where a `core.fsmonitor` or hook would run later outside the sandbox.
    */
@@ -267,6 +349,7 @@ export function createEngine(deps: Deps) {
     return roots.flatMap((root) => {
       const dirs = git(root)
       return [
+        ...linkedRegexes(root),
         ...dirs.flatMap((dir) => [
           `^${pathRegex(dir)}/worktrees/[^/]+/(commondir|gitdir|config|config[.]worktree|hooks)(/|$)`,
           `^${pathRegex(dir)}/modules/.+/(config|config[.]worktree|hooks)(/|$)`,
@@ -368,8 +451,10 @@ export function createEngine(deps: Deps) {
     }
   }
 
-  function ruleEnv(config: Config, resolved: Resolved, cwd: string, extras: string[]): RuleEnv {
+  function ruleEnv(config: Config, resolved: Resolved, cwd: string, extras: string[], sessionID?: string): RuleEnv {
     const all = [root, ...extras]
+    // The file tools keep out of the parent's folders in every mode, as the shell's profile does.
+    const keepOut = sessionID === undefined ? [] : (readSessionFamily({ sessionID, env, home })?.keepOut ?? [])
     return {
       home,
       root,
@@ -377,7 +462,7 @@ export function createEngine(deps: Deps) {
       cwd,
       tmpDirs: tmpDirs(),
       credentialPaths: [...resolved.denyRead, ...harnessPaths()].map(canonical),
-      protectedPaths: protectedPaths(all),
+      protectedPaths: [...protectedPaths(all), ...keepOut],
       projectConfig: projectConfig(all),
       prodHosts: config.classifier.prodHosts,
       prodEffect: config.classifier.prodEffect,
@@ -469,7 +554,7 @@ export function createEngine(deps: Deps) {
             denyRead: [...settings.denyRead, ...guarded],
             denyWrite: [...protectedPaths(escapeRoots), ...projectConfig(escapeRoots), ...settings.denyWrite, ...settings.denyRead, ...guarded],
             denyNodes: protectedNodes(escapeRoots),
-            denyWriteRegex: [...gitRegexes(escapeRoots), ...codeLoadingRegexes(escapeRoots)],
+            denyWriteRegex: [...gitRegexes(escapeRoots), ...codeLoadingRegexes(escapeRoots), ...keepOutRegexes(owner.sessionID)],
             network: true,
             allowKeychain: false,
             denyPorts: serverPorts({ env, home }),
@@ -516,7 +601,22 @@ export function createEngine(deps: Deps) {
       try {
         const real = path.isAbsolute(invocation.shell) ? invocation.shell : which(invocation.shell, env)
         // An environment's extra folders are writable like the worktree, with the same protections around each of them.
-        const extras = extraRoots(owner?.sessionID ?? invocation.sessionID)
+        const sessionID = owner?.sessionID ?? invocation.sessionID
+        const extras = extraRoots(sessionID)
+        // A sub-session whose worktree was taken back (when it was archived, say) has nowhere to work: say so, instead of
+        // running the command in a folder that is not there or in the parent's.
+        if (sessionID !== undefined && readSessionFamily({ sessionID, env, home })) {
+          const missing = readSessionFolders({ sessionID, env, home }).rejected.map((item) => item.path)
+          if (!existsSync(root)) missing.unshift(root)
+          if (missing.length > 0) {
+            refuse(
+              invocation,
+              `A worktree of this sub-session is gone (${missing.join(", ")}), probably removed when it was archived. Start a new sub-session; this one cannot run commands.`,
+              owner,
+            )
+            return
+          }
+        }
         const roots = [root, ...extras]
         const writable = [...roots, ...tmpDirs(), ...settings.writable, ...roots.flatMap(git)]
         // Plan mode: nothing may be written and nothing may leave the machine, whatever the command is. Without an attributed call
@@ -529,7 +629,7 @@ export function createEngine(deps: Deps) {
           // A path nobody may read is not one a command may write either (`>> ~/.ssh/authorized_keys`).
           denyWrite: [...protectedPaths(roots), ...projectConfig(roots), ...settings.denyWrite, ...settings.denyRead, ...harnessPaths()],
           denyNodes: protectedNodes(roots),
-          denyWriteRegex: [...gitRegexes(roots), ...codeLoadingRegexes(roots)],
+          denyWriteRegex: [...gitRegexes(roots), ...codeLoadingRegexes(roots), ...keepOutRegexes(owner?.sessionID ?? invocation.sessionID)],
           network: plan ? false : settings.network,
           allowKeychain: config.allowKeychain,
           // molly: the server's own port is closed to every command, whatever the network setting says.
@@ -705,7 +805,7 @@ export function createEngine(deps: Deps) {
       const agent = event.agent ?? call?.agent
       const resolved = resolve(config, agent, home)
       const cwd = call?.workdir ? path.resolve(root, expandHome(call.workdir, home)) : root
-      const rules = ruleEnv(config, resolved, cwd, extraRoots(event.sessionID))
+      const rules = ruleEnv(config, resolved, cwd, extraRoots(event.sessionID), event.sessionID)
 
       let verdict: Verdict | undefined
       let source: Decision["source"] = "rule"
@@ -821,12 +921,25 @@ export function createEngine(deps: Deps) {
   }
 
 
+  async function parentOf(sessionID: string): Promise<string | undefined> {
+    // The server's own record of a sub-session first: the session's metadata, which it can rewrite, is only for the rest.
+    const recorded = readSessionFamily({ sessionID, env, home })?.parent
+    if (recorded !== undefined) return recorded
+    if (parents.has(sessionID)) return parents.get(sessionID)
+    const found = await deps.parent?.(sessionID)
+    if (parents.size > 2000) parents.clear()
+    parents.set(sessionID, found)
+    return found
+  }
+
   /**
-   * The permission mode of a session: its own, else its parent's (a subagent follows the session that started it), else
-   * the default. A session that has a mode of its own and a parent gets the narrower of the two, so a sub-session never
-   * runs wider than the session that started it, and a parent that goes back to Plan narrows its children at once.
+   * The permission mode a session has by what is written: its own, else its parent's (a subagent follows the session that
+   * started it). A session with a mode of its own and a parent gets the narrower of the two, so a sub-session never runs
+   * wider than the session that started it, and a parent that goes back to Plan narrows its children at once. `undefined`:
+   * nothing is written anywhere up the chain, and the default applies. A sub-session the server recorded whose parent has no
+   * mode (an archived parent loses its file) is Manual, not the default.
    */
-  async function modeOf(sessionID: string, config: Config, depth = 0): Promise<PermissionMode> {
+  async function writtenMode(sessionID: string, config: Config, depth: number): Promise<PermissionMode | undefined> {
     const own = readSessionMode({ sessionID, env, home })
     // A chain that is too long, or a parent that cannot be read, is not a reason to fall back to a looser mode than the
     // session's own: a session in Plan stays in Plan.
@@ -834,13 +947,19 @@ export function createEngine(deps: Deps) {
     if (depth >= 4) return unknown
     let parent: string | undefined
     try {
-      parent = await deps.parent?.(sessionID)
+      parent = await parentOf(sessionID)
     } catch {
       return unknown
     }
-    if (parent === undefined) return own ?? config.defaultPermissionMode
-    const inherited = await modeOf(parent, config, depth + 1)
-    return own ? narrower(own, inherited) : inherited
+    if (parent === undefined) return own
+    const inherited = await writtenMode(parent, config, depth + 1)
+    const recorded = readSessionFamily({ sessionID, env, home }) !== undefined
+    const effective = inherited ?? (recorded ? "manual" : config.defaultPermissionMode)
+    return own ? narrower(own, effective) : effective
+  }
+
+  async function modeOf(sessionID: string, config: Config): Promise<PermissionMode> {
+    return (await writtenMode(sessionID, config, 0)) ?? config.defaultPermissionMode
   }
 
   /** Plan mode: the reason a request is refused, or undefined when the session is not in Plan mode or the request only reads. */

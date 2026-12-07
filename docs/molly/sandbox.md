@@ -141,7 +141,10 @@ questions stay questions, and what a classifier rule flagged is a `deny` with th
 A sub-session the user can answer on (PR #39, started by `session_start`) is an ordinary agent: it follows the starting session's mode, found by the
 marker in its metadata that names its parent (a subagent by its parent link). A session with a mode of its own and a parent gets the
 narrower of the two (Plan, Manual, Accept edits, Auto, Bypass, narrowest first), so a sub-session never runs wider than the session that started it.
-A sub-session that shares its parent's folders starts with a Plan mode file of its own.
+A sub-session that shares its parent's folders starts with a Plan mode file of its own. The parent's mode is read from the server's own
+record of the family (`$MOLLY_HOME/sandbox/family/<sessionID>.json`, below), never from metadata, and the answer is cached per session. A
+parent that cannot be read at all (archived, deleted) leaves the child in `manual`, not in the configured default: a child never widens
+because its parent went away.
 
 **Who can change a mode.** Only the user, from the window. The mode of a session is the file
 `$MOLLY_HOME/sandbox/modes/<sessionID>.json`, written by the `setPermissionMode` method of the `molly.sandbox` RPC. It is
@@ -386,12 +389,45 @@ The plugin is **built in and guarded** in molly (see "Enabling it"). The core ed
 automation shell action in `automation/shell.ts`, which used to reset the shell after the hooks and so ran every
 automation outside the sandbox.
 
+### Linked worktrees and sub-sessions
+
+**Other worktrees of the repository (every session in a linked worktree).** A linked worktree shares the repository's common
+directory, and a commit needs most of it writable (`objects`, `refs`, `logs`, `packed-refs` and its lock). So that a session in one
+worktree cannot rewrite the state of another, the profile of a session whose root is a linked worktree (`.git` is a file) also denies
+writes to: the main worktree's own `HEAD`, `index`, `ORIG_HEAD`, `FETCH_HEAD`, `MERGE_*`, `CHERRY_PICK_HEAD`, `REVERT_HEAD`,
+`BISECT_*`, `rebase-merge`, `rebase-apply`, `sequencer` and `logs/HEAD` (with their `.lock` files); the whole admin directory of every
+other worktree (`<common>/worktrees/<other>`, so its `HEAD` and `index`); and the loose ref and reflog of each branch another worktree
+has checked out (`refs/heads/<branch>`, `logs/refs/heads/<branch>`). Its own admin directory, `objects`, the other refs, `logs` and
+`packed-refs` stay writable. This is the case for **every** session in a linked worktree, not only a sub-session: it applies to the
+worktrees of PR #37 and of environments just the same, in every mode, including the escape profile of Bypass and Auto. The reach
+is read when the profile is built, so a worktree made after a command began is not in that command's profile.
+(`packages/plugins/molly-sandbox/test/sandbox.integration.test.ts` builds a real `git worktree add` topology and checks the denials.)
+
+**A sub-session with worktrees of its own keeps out of the parent's folders in every mode.** The server records the child's family in
+`$MOLLY_HOME/sandbox/family/<sessionID>.json` (`session-family.ts`): the parent's id and the *keep-out* list, which is the parent's
+directory, the extra folders of the parent's environment and the linked repositories the parent approved. It is written once, before the
+child exists, from the server's records and not from session metadata, in a folder agents cannot write. The engine adds the keep-out
+list to the denied writes of both profiles, **the escape profile of Bypass and Auto too** (which otherwise writes anywhere), and to the
+paths the file tools refuse (`edit`, `write`, `patch`). A repository's own `.git` directory in a keep-out folder is left out of the
+list, because the child's commits go to the shared common directory; the rules above close what is dangerous there. Bypass or Auto on
+the parent does not widen the child's reach: the child's own mode is clamped to the parent's, and the keep-out holds in whichever mode.
+A child that shares its parent's folders has no keep-out (it works there, in Plan).
+
+**Archive keeps what holds a sub-session.** Archiving a recorded sub-session leaves its binding, mode file, family record and links entry
+alone; deleting it removes them. A sub-session whose worktree was removed in the archive dialog, and which is then un-archived, gets
+a refusal for shell commands ("A worktree of this sub-session is gone ...") rather than writing somewhere else.
+
 ## Known gaps
 
 What the sandbox does **not** stop. Read this before trusting it with an agent.
 
 **Escapes the sandbox can't close**
 
+- **Branches that exist only in `packed-refs`, and shared objects and refs.** A session in a linked worktree cannot rewrite the loose ref of a
+  branch another worktree has checked out, but `packed-refs` must stay writable (a commit takes `packed-refs.lock`), and a file rule cannot tell one
+  line of that file from another. A branch of another worktree that lives only there (after `git pack-refs`) can still be changed or deleted with
+  `git update-ref`. The same goes for any ref that no worktree has checked out and for the object store: a child can add objects and move other
+  branches. What is closed is another worktree's own `HEAD`, `index` and admin directory, and the checked-out branch as a loose ref.
 - **Environment of other processes.** A sandboxed command can read the environment of other processes of the same user
   (except Apple platform binaries) with `sysctl(KERN_PROCARGS2)`, for example `/usr/bin/python3` with `ctypes`. Reproduced
   here against a non-platform process. Four profile rules were tried (`sysctl-read` of `kern.procargs2` and `kern.proc*`,

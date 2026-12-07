@@ -23,16 +23,22 @@ import { SubsessionWorktree } from "./worktree.js"
 export interface Host {
   /** The extra folders the parent may write, as its binding lists them. */
   readonly folders: (parentID: string) => Effect.Effect<readonly string[]>
-  /** The project a folder belongs to, or nothing when it is in none. */
-  readonly project: (directory: string) => Effect.Effect<string | undefined>
+  /** The project a folder belongs to, or nothing when it is in none. Fails when the registry cannot be asked: that is not "no repository". */
+  readonly project: (directory: string) => Effect.Effect<string | undefined, string>
   /** Records the folders a session may write besides its own worktree. Fails with the reason the sandbox refused one. */
   readonly bind: (sessionID: string, folders: readonly string[]) => Effect.Effect<void, string>
+  /**
+   * Records who started the session, in the server's own file (never the session's metadata, which it can rewrite), and, when it
+   * has worktrees of its own (`keepOut`), the parent's folders it must keep out of in every mode: the parent's directory, its
+   * extra folders and its linked repositories.
+   */
+  readonly family: (input: { readonly sessionID: string; readonly parentID: string; readonly parentDirectory: string; readonly keepOut: boolean }) => Effect.Effect<void, string>
   /** Starts the session in a mode of its own. */
   readonly mode: (sessionID: string, mode: "plan") => Effect.Effect<void, string>
   /** The session works in a worktree of its own: the parent's linked repositories, as the user approved them, are its too. */
   readonly inherit: (input: { readonly child: string; readonly parent: string }) => Effect.Effect<void, string>
   /**
-   * Takes back everything written for a session: its binding, its mode and, when it has a worktree of its own (`directory`), its
+   * Takes back everything written for a session: its binding, its mode, its family and, when it has a worktree of its own (`directory`), its
    * links entry. A session in its parent's folder has no entry of its own, and the parent's must stay. Never fails.
    */
   readonly release: (input: { readonly sessionID: string; readonly directory?: string }) => Effect.Effect<void>
@@ -115,6 +121,7 @@ export const prepare = (input: {
       const bound = Effect.gen(function* () {
         if (origins.length > 0) yield* host.bind(input.sessionID, origins)
         yield* host.mode(input.sessionID, "plan")
+        yield* host.family({ sessionID: input.sessionID, parentID: input.parent.id, parentDirectory: input.parent.directory, keepOut: false })
         return { ...NONE, folders, plan: true } satisfies Prepared
       })
 
@@ -128,24 +135,33 @@ export const prepare = (input: {
 
     const work = Effect.gen(function* () {
       for (const origin of origins) {
-        const projectID = yield* host.project(origin)
+        const projectID = yield* host.project(origin).pipe(Effect.mapError((message) => `Could not tell which project ${origin} belongs to: ${message}`))
         if (projectID === undefined) {
           skipped.push({ directory: origin, reason: NOT_GIT })
           continue
         }
+        // The main child branch's name is used in this repository only when it is free there: a branch that exists is no name for a new one.
+        const taken =
+          input.branch === undefined
+            ? false
+            : yield* SubsessionWorktree.runGit(origin, ["show-ref", "--verify", "--quiet", `refs/heads/${input.branch}`]).pipe(
+                Effect.as(true),
+                Effect.orElseSucceed(() => false),
+              )
         const worktree = yield* SubsessionWorktree.create(input.worktrees(projectID), {
           projectID,
           from: origin,
           name: input.name,
           // The same branch name in every repository when it is free, as a start in an environment does. A second folder of
           // one repository gets a name of its own: a branch is checked out in one worktree only.
-          ...(input.branch && !used.has(projectID) ? { branch: input.branch } : {}),
+          ...(input.branch && !taken && !used.has(projectID) ? { branch: input.branch } : {}),
         }).pipe(Effect.mapError((error) => `Could not make a worktree for ${origin}: ${String(error)}`))
         used.add(projectID)
         made.push({ origin, directory: worktree.directory, branch: worktree.branch, projectID })
         folders.push({ origin, directory: worktree.directory, branch: worktree.branch, own: true })
       }
       if (folders.length > 0) yield* host.bind(input.sessionID, folders.map((folder) => folder.directory))
+      yield* host.family({ sessionID: input.sessionID, parentID: input.parent.id, parentDirectory: input.parent.directory, keepOut: true })
       yield* host.inherit({ child: input.directory, parent: input.parent.directory })
       return { folders, skipped, made, plan: false } satisfies Prepared
     })

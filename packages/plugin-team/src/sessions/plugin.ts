@@ -710,10 +710,12 @@ export const make = <R = never>(environment?: Effect.Effect<SubsessionEnvironmen
         yield* emit(parent.id)
       })
 
-      // A sub-session that is archived or deleted keeps no folders, no mode and no inherited links (the environments plugin
-      // drops the first two for every session; the links entry is this plugin's own).
+      // A sub-session that is deleted keeps no folders, no mode, no family and no inherited links. Archiving takes none of them
+      // away: an un-archived child must find its binding, its Plan mode and its keep-out list as they were (the environments
+      // plugin leaves a recorded sub-session's files alone on archive for the same reason). A worktree taken back in the archive
+      // dialog is noticed by the sandbox, which then refuses the child's commands and says why.
       if (host) {
-        yield* ctx.event.subscribe({ types: ["session.archived", "session.deleted"] as const }).pipe(
+        yield* ctx.event.subscribe({ types: ["session.deleted"] as const }).pipe(
           Stream.runForEach((event) =>
             Effect.gen(function* () {
               const sessionID = String(event.data.sessionID)

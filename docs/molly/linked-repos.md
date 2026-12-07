@@ -147,4 +147,6 @@ The header chip, its popover and the Repos section were looked at in the Lab (`q
 A sub-session in a worktree of its own has the parent's linked repos, read only, with the approval the user gave the parent. The server
 records which directory it borrows them from (`$MOLLY_HOME/links/inherit.json`), and the plugin reads the parent's file and trust
 for that directory. The approval stays with the parent: approving from the child does nothing, and a `.molly/links.json` in the child's
-worktree is ignored.
+worktree is ignored. `inherit.json` that cannot be read, or is over 256 KB, is moved to `inherit.json.bak` (with a line on stderr) and
+not overwritten. A new entry never pushes a live child's out: past 256 entries only those of a worktree that no longer exists are dropped,
+and a file that live children fill refuses the start with a message.

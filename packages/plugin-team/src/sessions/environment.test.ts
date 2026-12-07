@@ -1,17 +1,21 @@
 import { describe, expect, test } from "bun:test"
+import { execFileSync } from "node:child_process"
+import { mkdtempSync, realpathSync } from "node:fs"
+import os from "node:os"
+import path from "node:path"
 import { Effect } from "effect"
 import { SubsessionEnvironment as Environment } from "./environment.js"
 import { SubsessionLink as Link } from "./link.js"
 
 /** A host and a worktree API that only write down what they were asked, so the rules run with no disk and no git. */
-function setup(input: { folders?: readonly string[]; projects?: Record<string, string>; failOn?: string; refuseBind?: string; dieOn?: "mode" | "inherit" } = {}) {
+function setup(input: { folders?: readonly string[]; projects?: Record<string, string>; failOn?: string; refuseBind?: string; dieOn?: "mode" | "inherit"; registryDown?: string } = {}) {
   const calls: string[] = []
   const bound = new Map<string, readonly string[]>()
   const removed: string[] = []
   const made: string[] = []
   const host: Environment.Host = {
     folders: () => Effect.succeed(input.folders ?? []),
-    project: (directory) => Effect.succeed(input.projects?.[directory]),
+    project: (directory) => (directory === input.registryDown ? Effect.fail("registry busy") : Effect.succeed(input.projects?.[directory])),
     bind: (sessionID, folders) =>
       input.refuseBind
         ? Effect.fail(input.refuseBind)
@@ -19,6 +23,7 @@ function setup(input: { folders?: readonly string[]; projects?: Record<string, s
             calls.push(`bind ${sessionID}`)
             bound.set(sessionID, folders)
           }),
+    family: (value) => Effect.sync(() => void calls.push(`family ${value.sessionID} <- ${value.parentID}${value.keepOut ? " keepOut" : ""}`)),
     mode: (sessionID, mode) => (input.dieOn === "mode" ? Effect.die("disk full") : Effect.sync(() => void calls.push(`mode ${sessionID} ${mode}`))),
     inherit: (value) => (input.dieOn === "inherit" ? Effect.die("disk full") : Effect.sync(() => void calls.push(`inherit ${value.child} <- ${value.parent}`))),
     release: (value) => Effect.sync(() => void calls.push(`release ${value.sessionID}`)),
@@ -108,6 +113,36 @@ describe("a sub-session's own copy of the parent's environment", () => {
     expect(t.made).toHaveLength(1)
   })
 
+  test("a registry that cannot be asked fails the start: the folder is not passed off as no repository", async () => {
+    const t = setup({ folders: ["/a", "/b"], projects: { "/a": "prj_a", "/b": "prj_b" }, registryDown: "/b" })
+    const result = await t.prepare()
+    expect(result._tag).toBe("Failure")
+    if (result._tag === "Failure") expect(String(result.failure)).toContain("registry busy")
+    expect(t.removed).toEqual(t.made)
+  })
+
+  test("the main branch name is not used in a repository that already has a branch of that name", async () => {
+    const repo = realpathSync(mkdtempSync(path.join(os.tmpdir(), "sub-branch-")))
+    const git = (...args: string[]) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", "-C", repo, ...args])
+    git("init", "-q", "-b", "main")
+    git("commit", "--allow-empty", "-qm", "init")
+    git("branch", "molly/fix-aaaa")
+    const t = setup({ folders: [repo], projects: { [repo]: "prj_lib" } })
+    const result = await t.prepare()
+    if (result._tag !== "Success") throw new Error("expected success")
+    expect(result.success.folders[0]?.branch).not.toBe("molly/fix-aaaa")
+    expect(result.success.folders[0]?.branch).toMatch(/^molly\/fix-/)
+  })
+
+  test("the family is recorded for both kinds, and only an own copy keeps the parent's folders out", async () => {
+    const own = setup({ folders: ["/a"], projects: { "/a": "prj_a" } })
+    await own.prepare()
+    expect(own.calls).toContain("family ses_child <- ses_parent keepOut")
+    const shared = setup({ folders: ["/a"] })
+    await shared.prepare({ shared: true })
+    expect(shared.calls).toContain("family ses_child <- ses_parent")
+  })
+
   test("a defect after the worktrees were made (a file that cannot be written) takes them back all the same", async () => {
     const t = setup({ folders: ["/data/worktree/prj_lib/p"], projects: { "/data/worktree/prj_lib/p": "prj_lib" }, dieOn: "inherit" })
     const result = await t.attempt()
@@ -122,7 +157,7 @@ describe("a sub-session's own copy of the parent's environment", () => {
     if (result._tag !== "Success") throw new Error("expected success")
     expect(result.success.folders).toEqual([])
     expect(t.bound.size).toBe(0)
-    expect(t.calls).toEqual(["inherit /data/worktree/prj_app/fix <- /work/app"])
+    expect(t.calls).toEqual(["family ses_child <- ses_parent keepOut", "inherit /data/worktree/prj_app/fix <- /work/app"])
   })
 })
 
@@ -134,7 +169,7 @@ describe("a sub-session that shares the parent's folders", () => {
     expect(result.success.plan).toBe(true)
     expect(result.success.made).toEqual([])
     expect(result.success.folders).toEqual([{ origin: "/data/worktree/prj_lib/p", directory: "/data/worktree/prj_lib/p", own: false }])
-    expect(t.calls).toEqual(["bind ses_child", "mode ses_child plan"])
+    expect(t.calls).toEqual(["bind ses_child", "mode ses_child plan", "family ses_child <- ses_parent"])
     expect(t.made).toEqual([])
   })
 
@@ -150,7 +185,7 @@ describe("a sub-session that shares the parent's folders", () => {
     const result = await t.prepare({ shared: true, directory: "/work/app" })
     if (result._tag !== "Success") throw new Error("expected success")
     expect(result.success.plan).toBe(true)
-    expect(t.calls).toEqual(["mode ses_child plan"])
+    expect(t.calls).toEqual(["mode ses_child plan", "family ses_child <- ses_parent"])
   })
 })
 

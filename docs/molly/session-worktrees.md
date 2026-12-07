@@ -51,4 +51,6 @@ saved.
 ## Sub-sessions
 
 A sub-session records every worktree its start made in `molly.worktrees`, the main one and one per extra folder of its environment,
-so its archive dialog offers each of them with the check above. See [team.md](team.md).
+so its archive dialog offers each of them with the check above. See [team.md](team.md). Every session in a linked worktree, a
+sub-session's or one made here, is also kept from rewriting the other worktrees' `HEAD`, `index` and checked-out branches (see "Linked
+worktrees and sub-sessions" in [sandbox.md](sandbox.md)).

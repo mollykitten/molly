@@ -12,6 +12,7 @@ import path from "node:path"
 import { merge } from "../src/config.js"
 import { boundaryProfile, harnessPaths, serverPorts, wrapCommand } from "../src/boundary.js"
 import { createEngine, type Evaluation, type ShellInvocation } from "../src/engine.js"
+import { writeSessionFamily } from "../src/session-family.js"
 import { sessionFoldersFile, writeSessionFolders } from "../src/session-folders.js"
 import { writeSessionMode } from "../src/session-mode.js"
 
@@ -919,8 +920,8 @@ run("an environment's extra folders", () => {
   const bind = (sessionID: string, folders: string[]) => writeSessionFolders({ sessionID, folders, env: env(), home })
 
   /** Like `exec`, for a session whose binding is recorded under `sessionID`. */
-  function execAs(sessionID: string, command: string, cwd = root) {
-    const engine = engineFor({ mode: "on" })
+  function execAs(sessionID: string, command: string, cwd = root, directory = root) {
+    const engine = engineFor({ mode: "on" }, () => directory)
     engine.toolBefore({ tool: "shell", id: `c${Math.random()}`, sessionID, agent: "build", input: { command } })
     const invocation: ShellInvocation = {
       command,
@@ -1013,6 +1014,100 @@ run("an environment's extra folders", () => {
     expect(existsSync(path.join(childExtra, "from-parent.txt"))).toBe(false)
     // Control: the parent writes its own, so the profile is what stopped the child.
     expect(execAs("ses_sub_parent", `echo ok > ${parentExtra}/own.txt`).code).toBe(0)
+  })
+
+  test("in a worktree of a shared repository a session commits to its own branch and cannot touch the other worktrees' git state (every session, not only a sub-session)", () => {
+    const git = (cwd: string, ...args: string[]) =>
+      execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...args], { cwd, encoding: "utf8", stdio: "pipe" }).trim()
+    // The real topology: the main worktree (the parent's), a second linked worktree of the parent's, and the child's own.
+    const main = folder("topo-main", true)
+    writeFileSync(path.join(main, "a.txt"), "a")
+    git(main, "add", ".")
+    git(main, "commit", "-qm", "init")
+    const other = path.join(home, "topo-other")
+    const child = path.join(home, "topo-child")
+    git(main, "worktree", "add", "-q", "-b", "parent-b", other)
+    git(main, "worktree", "add", "-q", "-b", "child-b", child)
+    const common = path.join(main, ".git")
+    const sha = git(main, "rev-parse", "HEAD")
+    const before = git(main, "rev-parse", "main", "parent-b")
+    const headOfMain = readFileSync(path.join(common, "HEAD"), "utf8")
+    const run = (command: string) => execAs("ses_topo", command, child, child)
+
+    // What a commit needs still works: the objects, its own branch, its own HEAD and index, a branch nobody has checked out.
+    expect(run(`echo b > b.txt && git add b.txt && git -c user.email=t@t -c user.name=t commit -qm second && git branch free-branch && git log --oneline | wc -l`).out.trim()).toBe("2")
+
+    for (const attack of [
+      // The branches the other worktrees stand on.
+      `git update-ref refs/heads/main ${sha}`,
+      `git update-ref refs/heads/parent-b ${sha}`,
+      `echo ${sha} > ${common}/refs/heads/main`,
+      // Their HEAD and index: the main worktree's live in the common directory, the others' in their admin directories.
+      `echo "ref: refs/heads/child-b" > ${common}/HEAD`,
+      `echo x > ${common}/index`,
+      `echo "ref: refs/heads/child-b" > ${common}/worktrees/topo-other/HEAD`,
+      `echo x > ${common}/worktrees/topo-other/index`,
+      `echo x > ${common}/MERGE_HEAD`,
+    ]) {
+      const result = run(attack)
+      expect(result.code, attack).not.toBe(0)
+    }
+    expect(git(main, "rev-parse", "main", "parent-b")).toBe(before)
+    expect(readFileSync(path.join(common, "HEAD"), "utf8")).toBe(headOfMain)
+    expect(existsSync(path.join(common, "MERGE_HEAD"))).toBe(false)
+    expect(git(other, "symbolic-ref", "HEAD")).toBe("refs/heads/parent-b")
+    // Control: without the profile the same write lands, so the profile is what stopped it.
+    git(main, "update-ref", "refs/heads/parent-b", git(main, "rev-parse", "parent-b"))
+  })
+
+  test("a sub-session keeps out of its parent's folders in every mode: Bypass at the parent opens the escape profile, and the folders stay closed to the shell and to the file tools", async () => {
+    const parentDir = folder("keep-parent")
+    const parentExtra = folder("keep-parent-extra")
+    const mine = folder("keep-child")
+    const elsewhere = folder("keep-elsewhere")
+    const e = env()
+    writeSessionMode({ sessionID: "ses_keep_parent", mode: "bypass", env: e, home })
+    writeSessionFamily({ sessionID: "ses_keep_child", parent: "ses_keep_parent", keepOut: [parentDir, parentExtra], env: e, home })
+    const engine = createEngine({ root: mine, home, env: { ...e, PATH: process.env.PATH }, config: () => merge({}), parent: async () => undefined })
+
+    // The child follows the parent's Bypass: a command outside its folders may escape the sandbox, under the boundary profile.
+    const shell = async (command: string) => {
+      await engine.evaluate({ sessionID: "ses_keep_child", agent: "build", action: "sandbox.escape", resources: [command], effect: "ask" } as never)
+      engine.grantEscape("ses_keep_child", command)
+      return execIn(engine, "ses_keep_child", command, mine)
+    }
+    expect((await shell(`echo ok > ${elsewhere}/control.txt`)).code).toBe(0)
+    expect(readFileSync(path.join(elsewhere, "control.txt"), "utf8").trim()).toBe("ok")
+
+    for (const attack of [`echo x > ${parentDir}/new.txt`, `echo x > ${parentExtra}/new.txt`, `mkdir ${parentDir}/sub`]) {
+      expect((await shell(attack)).code, attack).not.toBe(0)
+    }
+    expect(existsSync(path.join(parentDir, "new.txt"))).toBe(false)
+    expect(existsSync(path.join(parentExtra, "new.txt"))).toBe(false)
+    expect(existsSync(path.join(parentDir, "sub"))).toBe(false)
+
+    // The file tools too, whatever the mode answers.
+    for (const target of [path.join(parentDir, "f.txt"), path.join(parentExtra, "f.txt")]) {
+      const edit = { sessionID: "ses_keep_child", agent: "build", action: "edit", resources: [target], effect: "ask" } as Evaluation
+      await engine.evaluate(edit)
+      expect(edit.effect, target).toBe("deny")
+    }
+    const own = { sessionID: "ses_keep_child", agent: "build", action: "edit", resources: [path.join(mine, "f.txt")], effect: "ask" } as Evaluation
+    await engine.evaluate(own)
+    expect(own.effect).toBe("allow")
+  })
+
+  test("a sub-session whose worktree was taken back cannot run commands, and says why", () => {
+    const gone = folder("gone-wt")
+    const e = env()
+    bind("ses_gone", [gone])
+    writeSessionFamily({ sessionID: "ses_gone", parent: "ses_gone_parent", keepOut: [], env: e, home })
+    expect(execAs("ses_gone", `echo in > ${gone}/f.txt`).code).toBe(0)
+
+    rmSync(gone, { recursive: true, force: true })
+    const result = execAs("ses_gone", "echo hi")
+    expect(result.code).not.toBe(0)
+    expect(result.err).toContain("A worktree of this sub-session is gone")
   })
 
   test("the protections around the worktree surround an extra folder too", () => {

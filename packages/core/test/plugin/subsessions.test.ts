@@ -27,6 +27,7 @@ import { SessionStore } from "@opencode/core/session/store"
 import { Tool } from "@opencode/core/tool"
 import { Money } from "@opencode/schema/money"
 import { readSessionFolders, writeSessionFolders } from "@molly/plugin-sandbox/session-folders"
+import { readSessionFamily } from "@molly/plugin-sandbox/session-family"
 import { readSessionMode } from "@molly/plugin-sandbox/session-mode"
 import { canonical } from "@molly/plugin-sandbox/paths"
 import { Subsessions } from "@molly/plugin-team/sessions/rpc"
@@ -945,6 +946,12 @@ describe("sub-sessions", () => {
       // The parent's own binding is untouched, and the child is in no special mode.
       expect(readSessionFolders({ sessionID: h.brain.id }).folders).toContain(canonical(extra))
       expect(readSessionMode({ sessionID: worker.id })).toBeUndefined()
+      // The server records who the parent is and which folders the child keeps out of in every mode: the parent's directory
+      // and its extra folders, from the server's own records and not from the session's metadata.
+      const family = readSessionFamily({ sessionID: worker.id })
+      expect(family?.parent).toBe(h.brain.id)
+      expect(family?.keepOut).toEqual(expect.arrayContaining([canonical(h.location.directory), canonical(extra), canonical(notes)]))
+      expect(family?.keepOut).not.toContain(canonical(folder.directory))
 
       // Every worktree it made is recorded for the archive dialog, which offers those and only those.
       const recorded = (worker.metadata as Record<string, unknown>)["molly.worktrees"] as { directory: string; branch: string }[]
@@ -954,11 +961,24 @@ describe("sub-sessions", () => {
       // The brain is told what it got.
       expect(JSON.stringify(yield* h.sessions.context(h.brain.id))).toContain("a worktree of its own for each extra folder")
 
-      // Deleting the child takes its binding and its links back; the worktrees are the archive dialog's to offer.
+      // Archiving keeps what the child is held to: the dialog may remove its worktrees, but a session that comes back is
+      // still bound to them, still kept out of the parent's folders and still sharing its links.
+      yield* h.sessions.archive(worker.id)
+      yield* Effect.promise(() => Bun.sleep(300))
+      expect(readSessionFolders({ sessionID: worker.id }).folders).toEqual([canonical(folder.directory)])
+      expect(readSessionFamily({ sessionID: worker.id })?.keepOut).toContain(canonical(extra))
+      expect(LinksInherit.parentOf(link.directory)).toBe(h.location.directory)
+      yield* h.sessions.unarchive(worker.id)
+      yield* Effect.promise(() => Bun.sleep(300))
+      expect(readSessionFolders({ sessionID: worker.id }).folders).toEqual([canonical(folder.directory)])
+      expect(readSessionFamily({ sessionID: worker.id })?.parent).toBe(h.brain.id)
+
+      // Deleting the child takes its binding, its family record and its links back; the worktrees are the archive dialog's to offer.
       yield* h.sessions.remove(worker.id)
       yield* eventually(() =>
         Effect.sync(() => {
           expect(readSessionFolders({ sessionID: worker.id }).folders).toEqual([])
+          expect(readSessionFamily({ sessionID: worker.id })).toBeUndefined()
           expect(LinksInherit.parentOf(link.directory)).toBeUndefined()
         }),
       )
@@ -979,6 +999,15 @@ describe("sub-sessions", () => {
       expect(link.worktree).toBe(false)
       expect(link.directory).toBe(h.location.directory)
       expect(readSessionMode({ sessionID: worker.id })).toBe("plan")
+      expect(readSessionFamily({ sessionID: worker.id })).toEqual({ parent: h.brain.id, keepOut: [] })
+      // Archive and un-archive leave the Plan child in Plan: the mode file is not the archive's to remove.
+      yield* h.sessions.archive(worker.id)
+      yield* Effect.promise(() => Bun.sleep(300))
+      expect(readSessionMode({ sessionID: worker.id })).toBe("plan")
+      yield* h.sessions.unarchive(worker.id)
+      yield* Effect.promise(() => Bun.sleep(300))
+      expect(readSessionMode({ sessionID: worker.id })).toBe("plan")
+      expect(readSessionFolders({ sessionID: worker.id }).folders).toEqual([canonical(extra)])
       expect(link.environment?.folders.map((item) => [canonical(item.directory), item.own])).toEqual([[canonical(extra), false]])
       // Nothing was made, so nothing is recorded for removal and no branch was added to the extra repository.
       expect((worker.metadata as Record<string, unknown>)["molly.worktrees"]).toBeUndefined()

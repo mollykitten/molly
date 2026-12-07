@@ -122,14 +122,22 @@ describe("the inspector model", () => {
     ])
     expect(own?.environment?.skipped).toBe("Not copied, not a git repository: notes")
 
-    const shared = quietLinkedSection({
-      t,
-      hadChildren: false,
-      family: family({ parent: linked({ name: "parent" }), environment: { name: null, shared: true, folders: [], skipped: [] } }),
-    })
+    // A child that shares the parent's folders: what the text says of them follows the mode the child has now.
+    const sharedIn = (permission?: Parameters<typeof quietLinkedSection>[0]["permission"]) =>
+      quietLinkedSection({
+        t,
+        hadChildren: false,
+        permission,
+        family: family({ parent: linked({ name: "parent" }), environment: { name: null, shared: true, folders: [], skipped: [] } }),
+      })
 
-    expect(shared?.environment?.details).toEqual([{ label: "Worktrees", value: "The parent's, read only" }])
-    expect(shared?.environment?.skipped).toBeUndefined()
+    expect(sharedIn("plan")?.environment?.details).toEqual([{ label: "Worktrees", value: "The parent's, read only" }])
+    expect(sharedIn("plan")?.environment?.skipped).toBeUndefined()
+    // After the user changed it, the text no longer claims "read only".
+    expect(sharedIn("bypass")?.environment?.details).toEqual([{ label: "Worktrees", value: "The parent's, in bypass permissions mode" }])
+    expect(sharedIn("manual")?.environment?.details).toEqual([{ label: "Worktrees", value: "The parent's, in manual mode" }])
+    // Until the mode is known it says whose folders they are and nothing about writing.
+    expect(sharedIn()?.environment?.details).toEqual([{ label: "Worktrees", value: "The parent's" }])
   })
 
   test("a sub-session that took nothing to show, and a session that is nobody's child, show no environment", () => {

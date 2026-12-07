@@ -1,11 +1,13 @@
 export * as MollySubsessionEnvironment from "./subsession-environment.js"
 
 import { readSessionFolders, removeSessionFolders, writeSessionFolders } from "@molly/plugin-sandbox/session-folders"
+import { removeSessionFamily, writeSessionFamily } from "@molly/plugin-sandbox/session-family"
 import { removeSessionMode, writeSessionMode } from "@molly/plugin-sandbox/session-mode"
 import type { SubsessionEnvironment } from "@molly/plugin-team/sessions/environment"
 import { Effect, Semaphore } from "effect"
 import { Project } from "../../project.js"
 import { AbsolutePath } from "../../schema.js"
+import { LinksConfig } from "./links-config.js"
 import { LinksInherit } from "./links-inherit.js"
 
 /**
@@ -29,7 +31,8 @@ export const host: Effect.Effect<SubsessionEnvironment.Host, never, Project.Serv
       // Registered as a project, as opening the folder in the window does: a worktree is made against a known project.
       project.resolve(AbsolutePath.make(directory)).pipe(
         Effect.map((resolved) => (resolved.vcs === undefined ? undefined : String(resolved.id))),
-        Effect.orElseSucceed(() => undefined),
+        // A registry that cannot answer is not "no repository": the start fails instead of leaving the folder out.
+        Effect.mapError((error) => String(error)),
       ),
 
     bind: (sessionID, folders) =>
@@ -44,6 +47,19 @@ export const host: Effect.Effect<SubsessionEnvironment.Host, never, Project.Serv
         ),
       ),
 
+    family: (input) =>
+      Effect.try({
+        try: () => {
+          // The parent's own folders, which an own-worktree child keeps out of in every mode: its directory, its environment's
+          // extra folders and the linked repositories it approved. Read here, from the server's own records.
+          const keepOut = input.keepOut
+            ? [input.parentDirectory, ...readSessionFolders({ sessionID: input.parentID }).folders, ...LinksConfig.load({ directory: input.parentDirectory }).active.map((item) => item.path)]
+            : []
+          writeSessionFamily({ sessionID: input.sessionID, parent: input.parentID, keepOut })
+        },
+        catch: (error) => String(error),
+      }),
+
     // A file that cannot be written is a failure the start takes back, not a defect that leaves the rest behind.
     mode: (sessionID, mode) => Effect.try({ try: () => writeSessionMode({ sessionID, mode }), catch: (error) => String(error) }),
 
@@ -55,6 +71,7 @@ export const host: Effect.Effect<SubsessionEnvironment.Host, never, Project.Serv
         Effect.try(() => {
           removeSessionFolders({ sessionID: input.sessionID })
           removeSessionMode({ sessionID: input.sessionID })
+          removeSessionFamily({ sessionID: input.sessionID })
           if (input.directory !== undefined) LinksInherit.remove(input.directory)
         }).pipe(Effect.ignore),
       ),

@@ -6,6 +6,7 @@ import { merge, type Config, type PermissionMode } from "../src/config.js"
 import { createEngine, type Evaluation } from "../src/engine.js"
 import { buildHistory, escape, parse, prompt, type History } from "../src/reviewer.js"
 import { reachesPermissionModeApi } from "../src/rules.js"
+import { writeSessionFamily } from "../src/session-family.js"
 import { nextMode, readSessionMode, sessionModeFile, writeSessionMode } from "../src/session-mode.js"
 import { applyPatch, view } from "../src/user-config.js"
 
@@ -1005,6 +1006,22 @@ describe("the mode of a session", () => {
     const deep = setup({ parent: async (id) => `${id}x` })
     deep.mode("a", "plan")
     expect(await deep.engine.permissionMode("a")).toBe("plan")
+  })
+
+  test("a sub-session the server recorded follows the recorded parent, not what its metadata says, and is Manual when the parent has no mode", async () => {
+    // The session's own metadata says its parent is `liar`; the server's record says `p`.
+    const t = setup({ config: { permissions: { defaultMode: "bypass" } }, parent: async (id) => (id === "c" ? "liar" : undefined) })
+    writeSessionFamily({ sessionID: "c", parent: "p", keepOut: [], env: t.env, home: t.home })
+    t.mode("liar", "bypass")
+    t.mode("p", "acceptEdits")
+    expect(await t.engine.permissionMode("c")).toBe("acceptEdits")
+    // A parent with no mode (an archived one loses its file) is not the default for a recorded sub-session.
+    const archived = setup({ config: { permissions: { defaultMode: "bypass" } } })
+    writeSessionFamily({ sessionID: "c", parent: "gone", keepOut: [], env: archived.env, home: archived.home })
+    expect(await archived.engine.permissionMode("c")).toBe("manual")
+    // ...while a session nobody recorded as a sub-session follows the default, as before.
+    const plain = setup({ config: { permissions: { defaultMode: "bypass" } }, parent: async (id) => (id === "c" ? "gone" : undefined) })
+    expect(await plain.engine.permissionMode("c")).toBe("bypass")
   })
 
   test("a damaged or oversized file is no mode", () => {
