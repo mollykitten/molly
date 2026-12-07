@@ -5,6 +5,7 @@ import { FSUtil } from "@opencode/util/fs-util"
 import { Global } from "@opencode/util/global"
 import { Array, Context, Effect, Layer, Schema } from "effect"
 import path from "path"
+import { FileBoundary } from "./file-boundary.js"
 import { Environments } from "./environment/environments.js"
 import { Environment } from "./environment/index.js"
 import { EnvironmentPath } from "./environment/path.js"
@@ -25,6 +26,11 @@ export const ResolveInput = Schema.Struct({
   kind: Kind.pipe(Schema.optional),
   /** The directory and machine the text was written in, for a path derived from an existing target. */
   base: Environment.Place.pipe(Schema.optional),
+  /**
+   * The session that will write the target. A sub-session that keeps out of its parent's folders gets a target whose writes run
+   * under a sandbox profile (`FileBoundary`), so the kernel, not the path text, decides where they may land.
+   */
+  session: Schema.String.pipe(Schema.optional),
 })
 export type ResolveInput = typeof ResolveInput.Type
 
@@ -242,6 +248,12 @@ const layer = Layer.effect(
     })
 
     const resolve = Effect.fn("FileAccess.resolve")(function* (input: ResolveInput) {
+      const target = yield* resolveTarget(input)
+      if (input.session === undefined || target.environment !== environment) return target
+      return { ...target, environment: FileBoundary.apply(environment, input.session, { root: location.directory }) } satisfies Target
+    })
+
+    const resolveTarget = Effect.fn("FileAccess.resolveTarget")(function* (input: ResolveInput) {
       const enabled = yield* flags.enabled("machines")
       const workingDirectory = yield* currentWorkingDirectory
       const located = yield* place(input.path, input.base, enabled, workingDirectory)

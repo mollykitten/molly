@@ -444,23 +444,37 @@ a refusal for shell commands ("A worktree of this sub-session is gone ...") rath
 
 What the sandbox does **not** stop. Read this before trusting it with an agent.
 
-**The file tools are a hint, not a boundary**
+**The file tools of a sub-session: a kernel boundary on macOS, a path check elsewhere**
 
-- `edit`, `write` and `patch` run in the server's process, outside the profile. What stops a sub-session's file tool from writing into the
-  parent's folder is a check of the path string (`rules.ts`: every form of the path, its links followed). That is a hint that catches
-  honest mistakes and the attacks listed above; it is not a boundary, because the check and the write are two steps.
-- **A race between the check and the write (TOCTOU).** A background process of the child (a shell command that is still running, a
-  watcher) can swap a directory for a link into the parent between the check and the write. The window is widest in Manual mode, where the
-  call waits on the card until it is approved and the path was checked before. Nothing in the tool re-checks the path at the write.
-- **`remove` and `move` of `patch` go through intermediate links too.** A path the patch deletes or renames is checked like an edit's,
-  and the same race applies to every component of it.
-- **An escape the person approved on the card runs without a profile**, by design: it is the way out of the sandbox, and the card
-  says so. (An escape a permission mode granted still runs under the boundary profile, on macOS.)
-- **Linux and Windows.** There is no backend. With `mode` `ask` or `on` the shell is refused rather than run unprotected, but an escape a
-  mode granted (Bypass, Auto) is not run under any profile there: `engine.ts` returns before the boundary profile when the platform is not
-  macOS, so that command runs unsandboxed. On those systems the keep-out of a sub-session holds for the file tools' path check only.
-- A reliable boundary for the file tools of a sub-session (the write done by a helper under a `sandbox-exec` profile) is planned as
-  its own change.
+- **macOS.** Writes of `edit`, `write`, `patch` (create, update, delete, move) and of Code Mode's `Bun.write("path", …)` on a
+  sub-session's environment go through a helper that runs under `sandbox-exec` with a minimal profile (`file-boundary.ts` in the sandbox
+  plugin builds it, `core/src/file-boundary.ts` runs it): `allow default`, `deny file-write*` on the keep-out folders, `allow file-write*` on the
+  child's own roots inside them. The kernel decides by the real path at the moment of the call, so a link swapped in after the check, a
+  link in the middle of the path or a rename race writes nothing. The path check of `rules.ts` still runs first and gives the readable
+  refusal; the kernel is what holds if the check is wrong. Reads stay on the native filesystem. The parent session and ordinary sessions
+  (no family record) are not wrapped and write natively.
+- The family record that cannot be read puts the helper in fail-closed mode: everything is denied but the child's own roots and the temp
+  directories, the same as the shell.
+- **Cost.** About 16 ms per write end to end (`sandbox-exec` adds about 5 ms, the rest is the shell helper) against 0.3 ms natively, only in sub-sessions
+  and only on the write. A long-lived helper per profile was not needed.
+- **Gaps that remain:**
+  - **A hard link made before the profile existed.** Seatbelt cannot create a link to a denied file inside the profile, but a hard link
+    that already exists (for instance `mine/hl` made from outside to `parent/a.txt`) is the same file and is writable through any name.
+    The path check does not see it either. Do not hard-link the parent's files into a child's folder.
+  - **Other writers.** Writers that do not resolve their target through `FileWrite` or the patch tool still run in the server process and
+    rely on the path check: Code Mode's `Bun.file(path).write()`, `.delete()` and `.writer()` (the handle is opened by the read path), image and
+    video generation. Making them session-aware is a follow-up.
+  - **Formatters** run in the server process, unsandboxed, after an edit (see below).
+  - **An escape the person approved on the card runs without a profile**, by design: it is the way out of the sandbox, and the card
+    says so. (An escape a permission mode granted still runs under the boundary profile, on macOS.)
+  - **Linux and Windows.** There is no backend. With `mode` `ask` or `on` the shell is refused rather than run unprotected, but an escape a
+    mode granted (Bypass, Auto) is not run under any profile there: `engine.ts` returns before the boundary profile when the platform is not
+    macOS, so that command runs unsandboxed. The file tools there fall back to the path check, which is a hint (the check and the write are two
+    steps, so a background process of the child can swap a directory for a link between them, widest in Manual mode while a card waits).
+- **Formatters.** Automatic formatting is off by default. When a user turns it on, the formatter runs in the server process, not under the
+  profile. A formatter whose config is JavaScript (`prettier.config.js`, `.prettierrc.js`, a `prettier` key that loads a plugin) executes
+  that file, and the agent can write it with `edit` without a card in modes that auto-approve edits. That is code the agent chose running
+  unsandboxed. Run the formatter under the session's profile, or do not auto-format in a project whose formatter config executes code.
 
 **Escapes the sandbox can't close**
 
@@ -503,9 +517,10 @@ What the sandbox does **not** stop. Read this before trusting it with an agent.
   matching path in what the command would change (a tripwire, not a boundary: it reads git's own listing before the command runs).
   When the profile refuses a write inside a command that still exits 0 (`git checkout`, `git reset`), the tool result carries the sandbox note
   instead of looking like a success.
-- **The file tools are not sandboxed.** `edit`, `write`, `patch`, `read` and Code Mode's `Bun.write` run inside the core
+- **The file tools of the main session are not sandboxed.** `edit`, `write`, `patch`, `read` and Code Mode's `Bun.write` run inside the core
   process. Only the upstream permission rules and this classifier (credential paths, `.opencode`, git hooks/config, home
-  dotfiles, real paths through symlinks) guard them. An agent allowed to `edit` anywhere can edit anything the user can.
+  dotfiles, real paths through symlinks) guard them. An agent allowed to `edit` anywhere can edit anything the user can. The writes of a
+  sub-session's file tools are the exception on macOS: they run under a profile (see Known gaps above).
 - **A repository moved into the worktree.** `git init /tmp/x && git -C /tmp/x config core.fsmonitor '…' && mv /tmp/x
   <worktree>/planted` succeeds: the rename is one operation on a directory, and its `.git/config` is not checked. A git
   that later runs with its working directory inside `planted/` outside the sandbox (an IDE scanning for nested repositories,
