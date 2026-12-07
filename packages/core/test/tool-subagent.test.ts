@@ -105,6 +105,7 @@ const executionNode = makeGlobalNode({
       return SessionExecution.Service.of({
         active: Effect.succeed(new Set()),
         isActive: () => Effect.succeed(false),
+        hasBackground: () => Effect.succeed(false),
         resume: complete,
         wake: () => Effect.void,
         interrupt: () => Effect.succeed(false),
@@ -991,6 +992,7 @@ describe("SubagentJob cancellation", () => {
       const execution = SessionExecution.Service.of({
         active: Effect.succeed(new Set<Session.ID>()),
         isActive: () => Effect.succeed(false),
+        hasBackground: () => Effect.succeed(false),
         resume: (sessionID) =>
           Effect.sync(() => claimed.add(sessionID)).pipe(
             Effect.andThen(

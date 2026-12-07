@@ -323,6 +323,7 @@ export const make = Effect.fn("Session.make")(function* () {
       messageID: input.messageID,
       files: input.files,
       isActive: execution.isActive,
+      hasBackground: execution.hasBackground,
     }).pipe(
       Effect.provideService(Instance.Service, instances),
       Effect.provideService(Database.Service, database),
@@ -334,7 +335,12 @@ export const make = Effect.fn("Session.make")(function* () {
     input: { messageID: SessionMessage.ID },
   ) {
     const session = yield* get(sessionID)
-    return yield* SessionRevert.preview({ session, messageID: input.messageID, isActive: execution.isActive }).pipe(
+    return yield* SessionRevert.preview({
+      session,
+      messageID: input.messageID,
+      isActive: execution.isActive,
+      hasBackground: execution.hasBackground,
+    }).pipe(
       Effect.provideService(Instance.Service, instances),
       Effect.provideService(Database.Service, database),
     )

@@ -33,6 +33,7 @@ it.live("previews a revert and refuses to stage it while a sub-session of the sa
         return SessionExecution.Service.of({
           active: Effect.succeed(new Set()),
           isActive: () => Effect.succeed(false),
+          hasBackground: () => Effect.succeed(false),
           resume: () => Effect.void,
           wake: (sessionID) =>
             Effect.gen(function* () {

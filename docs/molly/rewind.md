@@ -55,11 +55,18 @@ What is not covered, and the question's wording follows it ("no file changes are
 
 ## Files you changed yourself
 
-A file whose working copy no longer matches the end of the last step that wrote it (`snapshot.end`) was edited by you after
-the agent's turn. A rewind would put back the tree from before the turn and lose that edit for good once the next message
-makes the rewind final, so the file stays as it is. It is reported as `revert.edited`, listed under "Stay as they are:
-changed after the agent's turn", and counted in the line after the rewind. The check compares trees (`snapshot.files`), so
-it costs one tree comparison per distinct step end.
+A file the agent's steps touched and that you changed after the first of them began was edited by you, and a rewind would
+put back the tree from before the turn and lose that edit for good once the next message makes the rewind final, so the
+file stays as it is. It is reported as `revert.edited`, listed under "Stay as they are: changed after the agent's turn", and
+counted in the line after the rewind.
+
+Your edit can fall anywhere after the file's first step: after the last step, or in the gap between two steps. A step starts
+from the working copy as it is, so an edit made between steps ends up in the next step's start tree and in no step's file
+list. The check therefore compares the end of each step with the start of the next one, and the end of the last step with
+the working copy (`snapshot.files`), and a file that appears in any of those gaps from its first step on is yours. An edit
+before the file's first step is safe: the restore target is that step's own start, which has the edit in it. The gaps are
+compared once per step and not per file, and two equal trees (the usual case, a step starting where the last one ended)
+cost nothing; a step with no recorded end (a crash) leaves its gap unchecked.
 
 The server records the working copy right after the rewind put its files back (`revert.after`). Undo, and a repeated
 rewind of the same session, compare against it: a file that differs from it was changed since, so it is not overwritten.
@@ -89,14 +96,22 @@ A rewind does not touch the work of a sub-session in the same tree, and it waits
   and title) and staging fails with `Session.BusyError` naming it. The UI shows the reason instead of the question. Two
   cases do not block, because waiting would never end: a step a crash left open for longer than that, and a step that ended
   without a file list (its snapshot failed). Their edits are then unknown to the rule, a limit of the snapshot data.
+- **A background job of a sub-session.** A shell, a codemode script or a generation that a sub-session started in the
+  background keeps writing after its execution and its step are over, and the file list of that step does not know about it.
+  `SessionExecution.hasBackground(sessionID)` says whether such a job is running (a subagent is not one: it is a session of
+  its own and is checked as one), and a descendant of the same tree that has one blocks the rewind exactly like a working
+  sub-session does. A job that never ends, such as a dev server a sub-session left running, therefore blocks the rewind
+  until the job is stopped; the message names the sub-session, and stopping the job there lifts it. The session's own
+  background jobs are not checked.
 
 ## Tests
 
 - `packages/core/test/session-revert.test.ts`: a parent and two sub-sessions (same folder, own worktree) change files, and a sub-session that finished before the rewound message keeps nothing;
   staging puts back only the parent's, keeps the shared and the child's file, reports them in `kept`, and Undo restores the
   parent's edit with nothing of the child's touched. A grandchild with an open step blocks the preview and staging until
-  its step ends, while a step left open long ago or one with no file list does not; a hand edit after the turn stays (also on a repeated rewind); Undo leaves a file changed after the rewind and
+  its step ends, while a step left open long ago or one with no file list does not; a background job of a sub-session whose step is over blocks the preview and staging until the job ends; a hand edit after the turn stays (also on a repeated rewind), and so does one made between two steps of the agent; Undo leaves a file changed after the rewind and
   reports it on the event; a child in a subfolder counts, one in a sandbox does not.
+- `packages/core/test/session-execution.test.ts`: `hasBackground` is true only while a job the session runs in the background (not a subagent) is running.
 - `packages/server/test/session-revert.test.ts`: the preview route (files, unknown message, unknown session), `blocked`,
   and the stage route answering `SessionBusyError` for the working sub-session.
 - `packages/app/e2e/regression/quiet-session.spec.ts` ("rewind to a message"): the question with and without files,
