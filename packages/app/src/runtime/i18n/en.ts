@@ -1423,6 +1423,12 @@ export const dict = {
   "quiet.rewind.blocked": "A sub-session is still working in this folder. Wait for it to finish or stop it, then rewind.",
   "quiet.rewind.blockedNamed":
     "The sub-session “{{name}}” is still working in this folder. Wait for it to finish or stop it, then rewind.",
+  "quiet.rewind.blockedBackground":
+    "A sub-session is done, but a task it started in the background still runs in this folder. Stop it, then rewind.",
+  "quiet.rewind.blockedBackgroundNamed":
+    "The sub-session “{{name}}” is done, but a task it started in the background still runs in this folder. Stop it, then rewind.",
+  "quiet.rewind.stopBackground": "Stop the tasks",
+  "quiet.rewind.listBackground": "Running in the background",
   "quiet.rewind.running": "Molly stops the current turn first.",
   "quiet.rewind.more": "and {{count}} more",
   "quiet.rewind.confirm": "Rewind",

@@ -23,6 +23,11 @@ export interface Interface {
   readonly active: Effect.Effect<ReadonlySet<SessionSchema.ID>>
   /** Checks process-local ownership, including interruption cleanup and terminal settlement. */
   readonly isActive: (sessionID: SessionSchema.ID) => Effect.Effect<boolean>
+  /**
+   * Whether a job the Session started in the background (a shell, a codemode script, a generation) is still running.
+   * It keeps writing after the execution and its step are over. A subagent is not counted: it is a Session of its own.
+   */
+  readonly hasBackground?: (sessionID: SessionSchema.ID) => Effect.Effect<boolean>
   /** Starts execution while idle or joins the active execution. */
   readonly resume: (sessionID: SessionSchema.ID) => Effect.Effect<void, SessionRunner.RunError>
   /** Registers newly recorded work. Repeated wakeups may coalesce. */
@@ -188,6 +193,10 @@ export const layer = Layer.effect(
     return Service.of({
       active: coordinator.active,
       isActive: coordinator.isActive,
+      hasBackground: (sessionID) =>
+        jobs.runningBackground.pipe(
+          Effect.map((running) => running.some((job) => job.kind !== "subagent" && job.sessionID === sessionID)),
+        ),
       interrupt: (sessionID, options) =>
         Effect.gen(function* () {
           // The user stops pending doorbells along with the current execution. Serialize

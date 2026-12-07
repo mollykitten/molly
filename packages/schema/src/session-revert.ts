@@ -30,7 +30,12 @@ export const RevertPreview = Schema.Struct({
   /** The files it leaves as they are, because the person changed them after the agent's turn. */
   edited: Schema.Array(RelativePath),
   /** Set when a rewind cannot start: a sub-session working in the same folder is still writing files. */
-  blocked: Schema.Struct({ sessionID: SessionID, title: Schema.String.pipe(optional) }).pipe(optional),
+  blocked: Schema.Struct({
+    sessionID: SessionID,
+    title: Schema.String.pipe(optional),
+    /** True when that sub-session is idle and only a job it started in the background is still running; `job.cancel` stops it. */
+    background: Schema.Boolean.pipe(optional),
+  }).pipe(optional),
 }).annotate({ identifier: "Session.RevertPreview" })
 
 const FileDiffV1 = Schema.Struct({

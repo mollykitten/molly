@@ -230,7 +230,9 @@ test.describe("rewind to a message", () => {
     input: {
       files?: string[]
       result?: { files?: unknown[]; kept?: string[]; edited?: string[] }
-      blocked?: { sessionID: string; title?: string }
+      blocked?: { sessionID: string; title?: string; background?: boolean }
+      jobs?: () => unknown[]
+      onJobCancel?: (id: string) => void
       clearKept?: string[]
       parent?: boolean
     } = {},
@@ -267,6 +269,8 @@ test.describe("rewind to a message", () => {
         kept: input.result?.kept,
         edited: input.result?.edited,
       }),
+      jobs: input.jobs,
+      onJobCancel: input.onJobCancel,
       onRevertClear: () => (requests.clear += 1),
       revertClearKept: () => input.clearKept ?? [],
       onRevertCommit: () => (requests.commit += 1),
@@ -341,6 +345,42 @@ test.describe("rewind to a message", () => {
       page.getByText("The sub-session “Check the build” is still working in this folder. Wait for it to finish or stop it, then rewind."),
     ).toBeVisible()
     await expect(dialog(page)).toHaveCount(0)
+    expect(requests.stage).toEqual([])
+  })
+
+  test("lists the background task that blocks a rewind, stops it on request and asks the question again", async ({ page }) => {
+    let running = true
+    const cancelled: string[] = []
+    const requests = await rewindSession(page, {
+      blocked: { sessionID: "ses_quiet_child", title: "Check the build", background: true },
+      jobs: () =>
+        running
+          ? [
+              {
+                kind: "shell",
+                id: "job_dev",
+                sessionID: "ses_quiet_child",
+                status: "running",
+                time: { started: 1 },
+                shellID: "shell_dev",
+                command: "bun run dev",
+              },
+            ]
+          : [],
+      onJobCancel: (id) => {
+        cancelled.push(id)
+        running = false
+      },
+    })
+
+    await action(page, "Now rename").click()
+    const stop = page.getByRole("dialog", { name: "Can't rewind yet" })
+    await expect(stop).toContainText("The sub-session “Check the build” is done, but a task it started in the background still runs in this folder.")
+    await expect(page.locator('[data-quiet="rewindFiles"]')).toHaveText("Running in the backgroundbun run dev")
+    expect(cancelled).toEqual([])
+
+    await stop.getByRole("button", { name: "Stop the tasks" }).click()
+    await expect.poll(() => cancelled).toEqual(["job_dev"])
     expect(requests.stage).toEqual([])
   })
 

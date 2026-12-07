@@ -522,7 +522,7 @@ export type SessionRevertPreview = {
   files: Array<RelativePath>
   kept: Array<RelativePath>
   edited: Array<RelativePath>
-  blocked?: { sessionID: SessionID; title?: string }
+  blocked?: { sessionID: SessionID; title?: string; background?: boolean }
 }
 
 export type FileSystemEntry = { path: RelativePath; type: "file" | "directory" }

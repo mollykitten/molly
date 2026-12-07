@@ -304,6 +304,40 @@ export function QuietSessionPanel(props: {
       </Stack>
     ) : undefined
 
+  // A sub-session that is done but left a task running in the background (a dev server, a watcher) keeps the rewind blocked
+  // until it stops, and nothing else in the window stops it: the question lists the tasks and offers to stop them.
+  const askStop = async (messageID: string, blocked: { sessionID: string; title?: string; background?: boolean }) => {
+    const why = rewindBlocked({ title: blocked.title, background: blocked.background }, say)
+    const jobs = blocked.background
+      ? await serverSDK.api.experimental.job
+          .list({ sessionID: blocked.sessionID, status: "running" })
+          .then((list) => list.filter((job) => job.kind !== "subagent"))
+          .catch(() => [])
+      : []
+
+    if (!why.stop || !jobs.length) return showToast({ title: why.title, description: why.description, duration: 10_000 })
+
+    showConfirm(dialog, {
+      title: why.title,
+      description: why.description,
+      confirmLabel: why.stop,
+      cancelLabel: language.t("common.cancel"),
+      quiet: "rewindStopBackground",
+      confirmQuiet: "rewindStopBackgroundButton",
+      children: filesOf(
+        why.caption,
+        jobs.map((job) => (job.kind === "shell" ? job.command : (job.title ?? job.kind))),
+        undefined,
+      ),
+      onConfirm: async () => {
+        const stopped = await Promise.all(jobs.map((job) => serverSDK.api.experimental.job.cancel({ id: job.id }).then(() => true, () => false)))
+
+        if (stopped.includes(false)) showToast({ title: language.t("common.requestFailed") })
+        else void askRewind(messageID)
+      },
+    })
+  }
+
   const askRewind = async (messageID: string) => {
     const id = sessionID()
 
@@ -315,7 +349,7 @@ export function QuietSessionPanel(props: {
     if (!preview) return showToast({ title: language.t("common.requestFailed") })
 
     // A sub-session of the same folder that is still writing would have its file overwritten: no question, only why.
-    if (preview.blocked) return showToast({ ...rewindBlocked({ title: preview.blocked.title }, say), duration: 10_000 })
+    if (preview.blocked) return askStop(messageID, preview.blocked)
 
     const ask = rewindAsk(
       { files: preview.files, kept: preview.kept, edited: preview.edited, working: session.data.working() },

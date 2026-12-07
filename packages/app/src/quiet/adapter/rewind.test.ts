@@ -87,6 +87,16 @@ test("a rewind a working sub-session blocks says which one, or that one is worki
   expect(rewindBlocked({}, say)).toEqual({ title: "quiet.rewind.blockedTitle", description: "quiet.rewind.blocked" })
 })
 
+test("a rewind a background task blocks says so and names the button that stops it", () => {
+  expect(rewindBlocked({ title: "Check the build", background: true }, say)).toEqual({
+    title: "quiet.rewind.blockedTitle",
+    description: 'quiet.rewind.blockedBackgroundNamed {"name":"Check the build"}',
+    stop: "quiet.rewind.stopBackground",
+    caption: "quiet.rewind.listBackground",
+  })
+  expect(rewindBlocked({ background: true }, say).description).toBe("quiet.rewind.blockedBackground")
+})
+
 test("the line after a rewind also counts the files that changed after the agent's turn", () => {
   expect(rewoundLines({ files: 1, edited: 1 }, say)).toEqual([
     "quiet.rewound.files.one",

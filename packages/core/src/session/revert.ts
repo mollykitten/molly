@@ -21,6 +21,8 @@ interface BoundaryInput {
   readonly messageID: SessionMessage.ID
   /** Whether a session is running right now; a sub-session that is can still write files. */
   readonly isActive: (sessionID: SessionSchema.ID) => Effect.Effect<boolean>
+  /** Whether a background job of a session (shell, codemode script, generation) is still running, after its step is over. */
+  readonly hasBackground?: (sessionID: SessionSchema.ID) => Effect.Effect<boolean>
 }
 
 export const stage = Effect.fn("SessionRevert.stage")(function* (input: BoundaryInput & { files?: boolean }) {
@@ -35,14 +37,20 @@ export const stage = Effect.fn("SessionRevert.stage")(function* (input: Boundary
     if (found.blocked && input.files !== false) return yield* new BusyError({ sessionID: found.blocked.sessionID })
     const original = input.session.revert?.snapshot ?? found.current
     const restore = new Map<RelativePath, Snapshot.ID>()
-    // Putting an earlier rewind back first: a file the person changed since is not ours to overwrite.
-    if (original) for (const file of found.previous) if (!found.changed.has(file)) restore.set(file, original)
+    // Putting an earlier rewind back first: a file the person changed since, or edited between two steps, is not ours to overwrite.
+    if (original)
+      for (const file of found.previous) if (!found.changed.has(file) && !found.edited.includes(file)) restore.set(file, original)
     const next = input.files === false ? new Map<RelativePath, Snapshot.ID>() : found.files
     for (const [file, tree] of next) restore.set(file, tree)
     if (restore.size) yield* snapshot.restore({ files: restore })
     const after = original ? ((yield* snapshot.capture()) ?? original) : undefined
+    // A file an earlier rewind put back and this one leaves as the person edited it still differs from `original`, and
+    // Undo owes it back, so it stays in the list; one the person changed after that rewind is theirs and is not listed.
+    const left = found.previous.filter((file) => found.edited.includes(file) && !found.changed.has(file))
     const files =
-      original && after ? yield* snapshot.diff({ from: original, to: after, paths: Array.from(next.keys()) }) : []
+      original && after
+        ? yield* snapshot.diff({ from: original, to: after, paths: Array.from(new Set([...next.keys(), ...left])) })
+        : []
     const edited = input.files === false ? [] : found.edited
     const revert = {
       messageID: input.messageID,
@@ -134,23 +142,42 @@ const analyze = Effect.fn("SessionRevert.analyze")(function* (
   const none = { files: new Map<RelativePath, Snapshot.ID>(), kept: found.kept, edited: [] as RelativePath[] }
   if (found.blocked) return { ...none, blocked: found.blocked, previous, current, changed }
 
-  // A file whose working copy no longer matches the end of the last step that wrote it was edited by the person
-  // after the agent's turn: it stays. A file an earlier rewind put back is compared with that rewind instead.
+  // A file the person changed after the agent's step began touching it was edited by hand and stays, wherever the edit
+  // fell: after the last step, or in the gap between two steps (the next step then starts from the edited file, so
+  // putting back the first step's start would lose it). A file an earlier rewind put back is compared with that rewind.
   const edited: RelativePath[] = []
-  const byEnd = new Map<Snapshot.ID, RelativePath[]>()
+  // A gap between two steps that cannot be compared, because the earlier step has no recorded end (a crash), is unknown, and an
+  // unknown gap keeps the file: leaving a file as it is costs the person one more click, putting back over a hand edit loses
+  // it. The gap after the last step is not treated so: a turn that is still running has no end yet, and a rewind stops it first.
+  const unknown = Symbol("unknown")
+  const gaps = new Map<number, Set<RelativePath> | typeof unknown>()
+  const gap = Effect.fnUntraced(function* (index: number) {
+    const cached = gaps.get(index)
+    if (cached) return cached
+    const last = index + 1 >= found.steps.length
+    const from = found.steps[index]?.end
+    const to = last ? current : found.steps[index + 1]?.start
+    // Equal trees are the usual case, a step starting where the last one ended, and need no comparison.
+    const changed: Set<RelativePath> | typeof unknown =
+      !last && !from ? unknown : from && to && from !== to ? new Set(yield* snapshot.files({ from, to })) : new Set<RelativePath>()
+    gaps.set(index, changed)
+    return changed
+  })
   for (const [file, step] of found.files) {
-    if (previous.includes(file)) {
-      if (prior?.after && changed.has(file)) edited.push(file)
+    // A file an earlier rewind put back has its last gap spoiled by that rewind (the working copy holds the restore), so it is
+    // compared with the rewind instead; the gaps between steps are the steps' own and still tell an edit made between them.
+    const restored = previous.includes(file)
+    if (restored && prior?.after && changed.has(file)) {
+      edited.push(file)
       continue
     }
-    if (!step.end || !current) continue
-    byEnd.set(step.end, [...(byEnd.get(step.end) ?? []), file])
-  }
-  if (current)
-    for (const [end, names] of byEnd) {
-      const differs = new Set(yield* snapshot.files({ from: end, to: current }))
-      for (const file of names) if (differs.has(file)) edited.push(file)
+    for (let index = step.first; index < found.steps.length - (restored ? 1 : 0); index++) {
+      const between = yield* gap(index)
+      if (between !== unknown && !between.has(file)) continue
+      edited.push(file)
+      break
     }
+  }
 
   const files = new Map<RelativePath, Snapshot.ID>()
   for (const [file, step] of found.files) if (!edited.includes(file)) files.set(file, step.start)
@@ -162,13 +189,21 @@ const OPEN_STEP_MS = 15 * 60 * 1000
 
 interface Step {
   readonly start: Snapshot.ID
-  /** The tree when the last step that touched the file ended, to tell a later edit by the person. */
+  /** The position in `steps` of the first step that touched the file, where the person's edits start to count. */
+  readonly first: number
+}
+
+/** An agent step after the rewound message: the tree when it began and, if it got that far, when it ended. */
+interface Span {
+  readonly start: Snapshot.ID
   readonly end?: Snapshot.ID
 }
 
 export interface Working {
   readonly sessionID: SessionSchema.ID
   readonly title?: string
+  /** Set when the session itself is idle and only a job it started in the background still runs, which the person can stop. */
+  readonly background?: true
 }
 
 const plan = Effect.fn("SessionRevert.plan")(function* (db: Database.Interface["db"], input: BoundaryInput) {
@@ -195,25 +230,27 @@ const plan = Effect.fn("SessionRevert.plan")(function* (db: Database.Interface["
     .all()
     .pipe(Effect.orDie)
   const files = new Map<RelativePath, Step>()
+  const steps: Span[] = []
   for (const row of rows) {
     const message = SessionHistory.decodeMessageRowSync(row)
     if (message.type !== "assistant" || !message.snapshot?.start) continue
+    const first = steps.push({ start: message.snapshot.start, end: message.snapshot.end }) - 1
     for (const file of message.snapshot.files ?? [])
-      files.set(file, { start: files.get(file)?.start ?? message.snapshot.start, end: message.snapshot.end })
+      files.set(file, files.get(file) ?? { start: message.snapshot.start, first })
   }
   // A step's files are the tree's change from its start to its end, so a sub-session that works in this same folder
   // while the step runs leaves its edits in the list. Putting those back would undo the child's work, which a rewind
   // never touches: they stay as they are and are reported as kept. A child in its own worktree writes elsewhere.
   const kept: RelativePath[] = []
-  if (!files.size) return { files, kept, blocked: undefined as Working | undefined }
+  if (!files.size) return { files, steps, kept, blocked: undefined as Working | undefined }
   const theirs = yield* childFiles(db, input, since)
-  if (theirs.working) return { files, kept, blocked: theirs.working }
+  if (theirs.working) return { files, steps, kept, blocked: theirs.working }
   for (const file of Array.from(files.keys())) {
     if (!theirs.touched.has(file)) continue
     files.delete(file)
     kept.push(file)
   }
-  return { files, kept, blocked: undefined as Working | undefined }
+  return { files, steps, kept, blocked: undefined as Working | undefined }
 })
 
 const fold = (value: string) => {
@@ -302,15 +339,22 @@ const childFiles = Effect.fn("SessionRevert.childFiles")(function* (
     if (row.listed) for (const file of JSON.parse(row.listed) as string[]) touched.add(RelativePath.make(file))
   }
 
-  // A child is still writing while its execution runs. Its last step with no end time covers a runner that has not said
+  // A child is still writing while its execution runs, or while a job it started in the background does. Its last step with no end time covers a runner that has not said
   // so yet, but a step a crash left open never ends, so it counts only while it is recent. A step that ended without a
   // file list (the snapshot failed) is unknown and does not block: waiting would never end.
   const now = yield* Clock.currentTimeMillis
   for (const child of inFolder) {
     const step = last.get(child.id)
     const open = step !== undefined && step.completed === null && now - step.created < OPEN_STEP_MS
-    if (open || (yield* input.isActive(child.id)))
-      return { touched, working: { sessionID: child.id, ...(child.title ? { title: child.title } : {}) } as Working | undefined }
+    const running = open || (yield* input.isActive(child.id))
+    const background = !running && input.hasBackground ? yield* input.hasBackground(child.id) : false
+    if (running || background)
+      return {
+        touched,
+        working: { sessionID: child.id, ...(child.title ? { title: child.title } : {}), ...(background ? { background: true as const } : {}) } as
+          | Working
+          | undefined,
+      }
   }
   return { touched, working: undefined as Working | undefined }
 })

@@ -127,6 +127,39 @@ describe("SessionExecution lifecycle", () => {
     }),
   )
 
+  it.effect("reports a job a session runs in the background, until it ends, and not a subagent", () =>
+    Effect.gen(function* () {
+      const database = yield* Database.Service
+      const owner = Session.ID.make("ses_background_owner")
+      const other = Session.ID.make("ses_background_other")
+      yield* seedSessions(database, [owner, other])
+      const scope = yield* Scope.make()
+      yield* Effect.addFinalizer(() => Scope.close(scope, Exit.void))
+      const jobs = yield* Job.make.pipe(Scope.provide(scope))
+      const context = yield* buildExecution(scope, () => Effect.void, undefined, jobs)
+      const execution = Context.get(context, SessionExecution.Service)
+      const hasBackground = execution.hasBackground ?? (() => Effect.die("hasBackground is missing"))
+
+      expect(yield* hasBackground(owner)).toBe(false)
+      const latch = yield* Deferred.make<void>()
+      yield* jobs.start({
+        id: "sh_background_writer",
+        type: "shell",
+        recovery: { kind: "shell", sessionID: owner, shellID: "sh_background_writer", command: "sleep 60" },
+        run: Deferred.await(latch).pipe(Effect.as("done")),
+      })
+      // A job still in the foreground is the step's own work, not a background one.
+      expect(yield* hasBackground(owner)).toBe(false)
+      yield* jobs.background("sh_background_writer")
+      expect(yield* hasBackground(owner)).toBe(true)
+      expect(yield* hasBackground(other)).toBe(false)
+
+      yield* Deferred.succeed(latch, undefined)
+      yield* jobs.wait({ id: "sh_background_writer" })
+      expect(yield* hasBackground(owner)).toBe(false)
+    }),
+  )
+
   it.effect("claims at execution start, releases on completion, and preserves through teardown", () =>
     Effect.gen(function* () {
       const database = yield* Database.Service

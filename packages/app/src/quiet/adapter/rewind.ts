@@ -14,6 +14,10 @@ export type RewindTextKey =
   | "quiet.rewind.blockedTitle"
   | "quiet.rewind.blocked"
   | "quiet.rewind.blockedNamed"
+  | "quiet.rewind.blockedBackground"
+  | "quiet.rewind.blockedBackgroundNamed"
+  | "quiet.rewind.stopBackground"
+  | "quiet.rewind.listBackground"
   | "quiet.rewound.title"
   | "quiet.rewound.noFiles"
   | "quiet.rewound.final"
@@ -101,8 +105,20 @@ export function rewindAsk(
   }
 }
 
-/** Why a rewind cannot start: a sub-session of the same folder is still writing files, and the person waits or stops it. */
-export function rewindBlocked(input: { title?: string }, say: RewindSay) {
+/**
+ * Why a rewind cannot start: a sub-session of the same folder is still writing files. With `background` the sub-session itself
+ * is done and a task it started keeps running, which the person can stop (`stop` is the label of that button).
+ */
+export function rewindBlocked(input: { title?: string; background?: boolean }, say: RewindSay) {
+  if (input.background)
+    return {
+      title: say.t("quiet.rewind.blockedTitle"),
+      description: input.title
+        ? say.t("quiet.rewind.blockedBackgroundNamed", { name: input.title })
+        : say.t("quiet.rewind.blockedBackground"),
+      stop: say.t("quiet.rewind.stopBackground"),
+      caption: say.t("quiet.rewind.listBackground"),
+    }
   return {
     title: say.t("quiet.rewind.blockedTitle"),
     description: input.title

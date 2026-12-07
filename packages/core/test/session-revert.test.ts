@@ -3,7 +3,7 @@ import { describe, expect } from "bun:test"
 import fs from "fs/promises"
 import path from "path"
 import { eq } from "drizzle-orm"
-import { Effect, Fiber, Stream } from "effect"
+import { Effect, Fiber, Layer, Stream } from "effect"
 import { Agent } from "@opencode/core/agent"
 import { Bus } from "@opencode/core/bus"
 import { Database } from "@opencode/core/database/database"
@@ -30,13 +30,28 @@ import { offlineModels } from "./fixture/models"
 import { tmpdirScoped } from "./fixture/tmpdir"
 import { testEffect } from "./lib/effect"
 
+/** The sessions whose background jobs (shell, codemode script) a test pretends are still running. */
+const background = new Set<string>()
+const execution = Layer.succeed(
+  SessionExecution.Service,
+  SessionExecution.Service.of({
+    active: Effect.succeed(new Set()),
+    isActive: () => Effect.succeed(false),
+    hasBackground: (sessionID) => Effect.sync(() => background.has(sessionID)),
+    resume: () => Effect.void,
+    wake: () => Effect.void,
+    interrupt: () => Effect.succeed(false),
+    awaitIdle: () => Effect.void,
+  }),
+)
+
 const it = testEffect(
   AppNodeBuilder.build(
     LayerNode.group([Database.node, Bus.node, SessionProjector.node, SessionInbox.node, Session.node, LocationServiceMap.node]),
     [
       Bus.node.replace(Bus.configured({ persist: true })),
       Global.node.replace(tempGlobalLayer),
-      SessionExecution.node.replace(SessionExecution.noopLayer),
+      SessionExecution.node.replace(execution),
       offlineModels,
     ],
   ),
@@ -387,6 +402,47 @@ describe("Session.revert files", () => {
   )
 
   it.live(
+    "waits for a background job of a sub-session whose step is over, and goes ahead when the job ends",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* project({ "mine.txt": "mine before\n" })
+        const child = yield* h.session.create({ parentID: h.created.id })
+        const prompt = yield* h.prompt(h.created.id, "Change mine.txt")
+
+        yield* Effect.gen(function* () {
+          yield* (yield* Plugin.Service).awaitActivation
+          const before = yield* h.capture
+          const own = yield* h.started(h.created.id, before)
+          const step = yield* h.started(child.id, before)
+          yield* h.write("mine.txt", "mine after\n")
+          const after = yield* h.capture
+          yield* h.ended(h.created.id, own, after, ["mine.txt"])
+          // The child's step and execution are over, but a shell it started in the background still runs.
+          yield* h.ended(child.id, step, after, [])
+          background.add(child.id)
+
+          expect(yield* h.session.revert.preview({ sessionID: h.created.id, messageID: prompt.id })).toEqual({
+            files: [],
+            kept: [],
+            edited: [],
+            blocked: { sessionID: child.id, background: true },
+          })
+          const refused = yield* h.session.revert.stage({ sessionID: h.created.id, messageID: prompt.id }).pipe(Effect.flip)
+          expect(refused).toMatchObject({ _tag: "Session.BusyError", sessionID: child.id })
+          expect(yield* h.text("mine.txt")).toBe("mine after\n")
+
+          background.delete(child.id)
+          expect(yield* h.session.revert.preview({ sessionID: h.created.id, messageID: prompt.id })).toEqual({
+            files: h.rel("mine.txt"),
+            kept: [],
+            edited: [],
+          })
+        }).pipe(Effect.ensuring(Effect.sync(() => background.clear())), Effect.provide(LocationServiceMap.Service.get(h.created.location)))
+      }),
+    { timeout: 15_000 },
+  )
+
+  it.live(
     "does not wait for a sub-session whose step a crash left open long ago, or whose step recorded no file list",
     () =>
       Effect.gen(function* () {
@@ -456,6 +512,108 @@ describe("Session.revert files", () => {
           expect(yield* h.text("other.txt")).toBe("other before\n")
           expect(again.edited).toEqual(h.rel("mine.txt"))
           expect(again.files?.map((file) => file.file)).toEqual(h.rel("other.txt"))
+        }).pipe(Effect.provide(LocationServiceMap.Service.get(h.created.location)))
+      }),
+    { timeout: 15_000 },
+  )
+
+  it.live(
+    "keeps a file the person edited by hand between two steps of the agent",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* project({ "a.txt": "a before\n", "b.txt": "b before\n", "c.txt": "c before\n" })
+        const prompt = yield* h.prompt(h.created.id, "Change a few files in two steps")
+
+        yield* Effect.gen(function* () {
+          yield* (yield* Plugin.Service).awaitActivation
+          const first = yield* h.started(h.created.id, yield* h.capture)
+          yield* h.write("a.txt", "a by step 1\n")
+          yield* h.write("b.txt", "b by step 1\n")
+          yield* h.write("c.txt", "c by step 1\n")
+          yield* h.ended(h.created.id, first, yield* h.capture, ["a.txt", "b.txt", "c.txt"])
+          // The person edits two of them between the steps; the second step starts from those edits.
+          yield* h.write("a.txt", "a by hand\n")
+          yield* h.write("b.txt", "b by hand\n")
+          const second = yield* h.started(h.created.id, yield* h.capture)
+          yield* h.write("a.txt", "a by hand, then step 2\n")
+          yield* h.write("c.txt", "c by step 2\n")
+          yield* h.ended(h.created.id, second, yield* h.capture, ["a.txt", "c.txt"])
+
+          // `a` was edited by hand between the steps and touched again, `b` only edited; `c` is the agent's alone.
+          expect(yield* h.session.revert.preview({ sessionID: h.created.id, messageID: prompt.id })).toEqual({
+            files: h.rel("c.txt"),
+            kept: [],
+            edited: h.rel("a.txt", "b.txt"),
+          })
+          yield* h.session.revert.stage({ sessionID: h.created.id, messageID: prompt.id })
+          expect(yield* h.text("a.txt")).toBe("a by hand, then step 2\n")
+          expect(yield* h.text("b.txt")).toBe("b by hand\n")
+          expect(yield* h.text("c.txt")).toBe("c before\n")
+        }).pipe(Effect.provide(LocationServiceMap.Service.get(h.created.location)))
+      }),
+    { timeout: 15_000 },
+  )
+
+  it.live(
+    "keeps an edit made between two steps when a rewind to the earlier message follows a rewind to the later one",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* project({ "x.txt": "x before\n" })
+        const first = yield* h.prompt(h.created.id, "Change x")
+
+        yield* Effect.gen(function* () {
+          yield* (yield* Plugin.Service).awaitActivation
+          const one = yield* h.started(h.created.id, yield* h.capture)
+          yield* h.write("x.txt", "x by step 1\n")
+          yield* h.ended(h.created.id, one, yield* h.capture, ["x.txt"])
+          yield* h.write("x.txt", "x by hand\n")
+          const second = yield* h.prompt(h.created.id, "Change x again")
+          const two = yield* h.started(h.created.id, yield* h.capture)
+          yield* h.write("x.txt", "x by step 2\n")
+          yield* h.ended(h.created.id, two, yield* h.capture, ["x.txt"])
+
+          // Rewinding to the second message puts x back to what the hand edit left; going on to the first must not undo that edit.
+          yield* h.session.revert.stage({ sessionID: h.created.id, messageID: second.id })
+          expect(yield* h.text("x.txt")).toBe("x by hand\n")
+          const deeper = yield* h.session.revert.stage({ sessionID: h.created.id, messageID: first.id })
+          expect(yield* h.text("x.txt")).toBe("x by hand\n")
+          expect(deeper.edited).toEqual(h.rel("x.txt"))
+          // The file stays as the person left it, but Undo still owes the agent's last write back.
+          expect((deeper.files ?? []).map((file) => file.file)).toEqual(h.rel("x.txt"))
+          yield* h.session.revert.clear(h.created.id)
+          expect(yield* h.text("x.txt")).toBe("x by step 2\n")
+        }).pipe(Effect.provide(LocationServiceMap.Service.get(h.created.location)))
+      }),
+    { timeout: 15_000 },
+  )
+
+  it.live(
+    "leaves a file as it is when a step between its first step and the end has no recorded end",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* project({ "x.txt": "x before\n", "y.txt": "y before\n" })
+        const prompt = yield* h.prompt(h.created.id, "Change x and y")
+
+        yield* Effect.gen(function* () {
+          yield* (yield* Plugin.Service).awaitActivation
+          const one = yield* h.started(h.created.id, yield* h.capture)
+          yield* h.write("x.txt", "x by step 1\n")
+          yield* h.ended(h.created.id, one, yield* h.capture, ["x.txt"])
+          // The second step crashed: it has a start and nothing else, so what happened to x after it cannot be compared.
+          yield* h.started(h.created.id, yield* h.capture)
+          yield* h.write("x.txt", "x by hand\n")
+          const three = yield* h.started(h.created.id, yield* h.capture)
+          yield* h.write("y.txt", "y by step 3\n")
+          yield* h.ended(h.created.id, three, yield* h.capture, ["y.txt"])
+
+          expect(yield* h.session.revert.preview({ sessionID: h.created.id, messageID: prompt.id })).toEqual({
+            files: h.rel("y.txt"),
+            kept: [],
+            edited: h.rel("x.txt"),
+          })
+          yield* h.session.revert.stage({ sessionID: h.created.id, messageID: prompt.id })
+          expect(yield* h.text("x.txt")).toBe("x by hand\n")
+          expect(yield* h.text("y.txt")).toBe("y before\n")
         }).pipe(Effect.provide(LocationServiceMap.Service.get(h.created.location)))
       }),
     { timeout: 15_000 },
