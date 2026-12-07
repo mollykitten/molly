@@ -43,8 +43,8 @@ import {
 // Keep the immutable result opaque so Solid Query does not recursively unwrap every session.
 const selectSessions = (sessions: SessionInfo[]) => () => sessions
 
-// Root sessions fetched per server.
-const INDEX_LIMIT = 50
+// Root sessions fetched per server. The Quiet sidebar lists them in sections and searches them, so the limit covers a long history.
+const INDEX_LIMIT = 200
 
 // The index excludes archived sessions, so a view that lists them loads the newest archived ones separately.
 const ARCHIVED_LIMIT = 50
@@ -510,7 +510,8 @@ export function createSessionInbox(options: { archived?: boolean } = {}) {
       entry.ctx.notification.session.markRead(entry.session.id)
     },
     rename: (entry: InboxEntry, title: string) => rename(entry.server, entry.session, title),
-    archive: (entry: InboxEntry) =>
+    /** Archives one session; resolves true when the server did it. A failure shows its toast and resolves false. */
+    archive: (entry: InboxEntry): Promise<boolean> =>
       entry.ctx.sdk.api.session
         .update({ sessionID: entry.session.id, archived: true })
         .then(() => {
@@ -521,8 +522,14 @@ export function createSessionInbox(options: { archived?: boolean } = {}) {
             directory: entry.session.location.directory,
             sessionIDs: [entry.session.id],
           })
+
+          return true
         })
-        .catch(requestFailed),
+        .catch((cause) => {
+          requestFailed(cause)
+
+          return false
+        }),
     unarchive: (entry: InboxEntry) =>
       entry.ctx.sdk.api.session
         .update({ sessionID: entry.session.id, archived: false })

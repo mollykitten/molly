@@ -41,6 +41,22 @@ export * from "./shell"
 
 export * from "./transcript"
 
+// --- the sidebar of many sessions ---
+export {
+  Highlight,
+  NavMore,
+  NavNote,
+  NavResults,
+  NavScroll,
+  NavSearch,
+  NavSection,
+  NavTools,
+  SearchResult,
+  SelectionBar,
+  SessionItem,
+} from "./sidebar"
+export type { Range } from "./sidebar"
+
 // Additions for the plugin screens (inspector, memory, design, changes), one block each; a block holds only that screen's exports.
 // --- inspector ---
 export { InspectorPanel, Meter, RowButton } from "./inspector"

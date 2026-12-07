@@ -8,7 +8,11 @@ export type QuietScreen = "home" | "session" | "focus" | "settings" | "memory" |
 /** The settings page on screen. The artboards differ in type size, padding and the top bar's gap, so the shell needs it. */
 export type QuietSettingsPage = "appearance" | "models" | "usage" | "environments" | "providers" | "forges" | "extensions" | "shortcuts" | "safety" | "bench" | "about"
 
-export type QuietMark = "active" | "waiting" | "none"
+/**
+ * What a session's dot says, the first that is true: it asks the user (`waiting`), it failed (`failed`), it works (`working`,
+ * breathing), it is the one on screen (`active`), it finished while nobody looked (`done`). Otherwise `none`.
+ */
+export type QuietMark = "active" | "waiting" | "working" | "failed" | "done" | "none"
 
 /** The state of a sub-session, as its sidebar dot draws it. */
 export type QuietChildStatus = "working" | "idle" | "waiting" | "failed"
@@ -46,7 +50,66 @@ export type QuietSessionRow = {
   /** The sub-sessions it started; a row without any is drawn as it always was. */
   children?: readonly QuietChildRow[]
   collapsed?: boolean
+  /** Something is new since the person looked (a finished turn, or their own mark): the title is heavier and a dot ends the row. */
+  unread?: boolean
+  /** In the Pinned section; the menu offers "Unpin". */
+  pinned?: boolean
+  /** The key of the section it sits in (the menu offers "Remove from section"). */
+  section?: string
+  /** The server it lives on: a session moves only to the sections of its own server. */
+  server?: string
+  /** In select mode: chosen. */
+  selected?: boolean
+  /** The sidebar file names this session (a pin, a section) and the server has none: the row says so and offers to let it go. */
+  missing?: boolean
 }
+
+/**
+ * A group of rows under a heading. `project` is what the sidebar always had; `pinned` is the person's pins, first; `section` is a
+ * named group the person made (it renames, folds and is removed from its menu).
+ */
+export type QuietNavGroup = {
+  key: string
+  name: string
+  sessions: readonly QuietSessionRow[]
+  kind?: "pinned" | "section" | "project"
+  /** Folded: the rows are hidden and the heading shows their count. */
+  collapsed?: boolean
+  /** How many rows the group holds; `sessions` may show fewer. */
+  total?: number
+  /** Rows behind "Show N more". With `expanded` the button says "Show less". */
+  hidden?: number
+  expanded?: boolean
+}
+
+export type QuietSearchRow = {
+  /** The session (the sidebar's row key), and the message to land on; absent for a match in the title. */
+  key: string
+  messageID?: string
+  title: string
+  titleRanges: readonly (readonly [number, number])[]
+  snippet?: string
+  snippetRanges?: readonly (readonly [number, number])[]
+  /** The project's name and when the match is from. */
+  project: string
+  time: number
+  archived: boolean
+}
+
+/**
+ * What the search field shows. `idle` has no query; `searching` is waiting for an answer (the last results stay until it comes);
+ * `building` means the index is still reading history (`progress` 0 to 1); `off` means this server has no index.
+ */
+export type QuietSearch = {
+  query: string
+  status: "idle" | "searching" | "ready" | "building" | "off" | "failed"
+  progress?: number
+  results: readonly QuietSearchRow[]
+  /** There may be more sessions that match than are listed. */
+  truncated: boolean
+}
+
+export type QuietSection = { key: string; name: string; server: string }
 
 export type QuietRailKey = "new" | "sessions" | "memory" | "inbox" | "automations"
 
@@ -56,7 +119,19 @@ export type QuietNav =
       projects: readonly { key: string; name: string; count: number }[]
       recent: readonly { key: string; title: string }[]
     }
-  | { type: "groups"; groups: readonly { key: string; name: string; sessions: readonly QuietSessionRow[] }[] }
+  | {
+      type: "groups"
+      groups: readonly QuietNavGroup[]
+      /** The sidebar of many sessions. Without these the sidebar is the plain list it always was. */
+      search?: QuietSearch
+      /** The sections a session can move to, in their order. */
+      sections?: readonly QuietSection[]
+      /**
+       * Select mode: rows are checkboxes and a bar offers what to do with the chosen ones. `pinned` is whether all of them are pinned
+       * (the bar then offers "Unpin"); `server` is the one server they are all on, whose sections the bar can move them to.
+       */
+      selecting?: { count: number; pinned: boolean; server?: string }
+    }
   | {
       type: "rail"
       active?: QuietRailKey
@@ -79,6 +154,33 @@ export type QuietNav =
     }
 
 
+/** What the sidebar of many sessions can do. Every row is named by its `key`, a section by its `key` (server and id). */
+export type QuietSidebarActions = {
+  setQuery: (query: string) => void
+  openResult: (row: QuietSearchRow) => void
+  /** Folds or unfolds a group (a section's fold is kept on the server, a project's in this window). */
+  toggleGroup: (key: string) => void
+  /** "Show N more" and "Show less". */
+  expandGroup: (key: string) => void
+  pin: (key: string, pinned: boolean) => void
+  unread: (key: string, unread: boolean) => void
+  /** Puts a session in a section, or in none. */
+  move: (key: string, section: string | undefined) => void
+  archive: (key: string) => void
+  createSection: (name: string) => void
+  renameSection: (key: string, name: string) => void
+  removeSection: (key: string) => void
+  /** Select mode. */
+  select: {
+    start: () => void
+    cancel: () => void
+    toggle: (key: string) => void
+    pin: () => void
+    move: (section: string | undefined) => void
+    archive: () => void
+  }
+}
+
 export type QuietNavActions = {
   newSession: () => void
   openSession: (key: string) => void
@@ -89,6 +191,7 @@ export type QuietNavActions = {
   toggleChildren?: (key: string) => void
   /** Opens a link (a pull request) outside the app. */
   openExternal?: (url: string) => void
+  sidebar?: QuietSidebarActions
 }
 
 export const noNavActions: QuietNavActions = {
