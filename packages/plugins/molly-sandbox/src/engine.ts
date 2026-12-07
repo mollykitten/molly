@@ -900,7 +900,26 @@ export function createEngine(deps: Deps) {
 
   async function classify(event: Evaluation) {
       const config = loadConfig()
-      if (event.effect === "deny") return
+      if (event.effect === "deny") {
+        // A refusal that came from a permission rule before the sandbox looked at the request: nothing to add to it, but it is a Deny
+        // the log must show next to the Allow and the Ask. The core asks up to four times; one line per request.
+        const key = `${event.source?.id ?? event.sessionID}\0${event.action}\0${event.resources.join("\n")}\0deny`
+        if (!logged.has(key)) {
+          logged.add(key)
+          log({
+            kind: "permission",
+            effect: "deny",
+            reason: event.message ?? "Refused by a permission rule before the sandbox looked at the request.",
+            rule: "permission-rule",
+            action: event.action,
+            resources: event.resources,
+            sessionID: event.sessionID,
+            agent: event.agent,
+            source: "rule",
+          })
+        }
+        return
+      }
       // The escape and the credential and git checks for file tools belong to the sandbox, not to the optional
       // classifier: switching the classifier off does not switch them off.
       const hardOnly = !config.classifier.enabled

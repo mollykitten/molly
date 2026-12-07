@@ -1203,3 +1203,165 @@ describe("the reviewer's input and output", () => {
     expect(reachesPermissionModeApi("cat docs/molly/sandbox.md")).toBe(false)
   })
 })
+
+describe("key and certificate files in the session's own folders", () => {
+  const own = (t: ReturnType<typeof setup>) => path.join(t.root, "certs", "server.pem")
+  const generate = "openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out cert.pem -subj /CN=localhost"
+
+  test("Manual asks, for the file tools and for a command that makes or reads one", async () => {
+    const t = setup()
+    t.mode("ses_1", "manual")
+    expect((await edit(t, own(t))).effect).toBe("ask")
+    expect((await edit(t, own(t), { action: "read" })).effect).toBe("ask")
+    expect((await shell(t, generate)).effect).toBe("ask")
+    expect((await shell(t, "openssl x509 -in cert.pem -noout -text")).effect).toBe("ask")
+  })
+
+  test("Accept edits still asks: a key file is not a plain edit inside the folders", async () => {
+    const t = setup()
+    t.mode("ses_1", "acceptEdits")
+    expect((await edit(t, own(t))).effect).toBe("ask")
+    expect((await shell(t, generate)).effect).toBe("ask")
+  })
+
+  test("Auto leaves it to the reviewer, which sees why, and its answer holds", async () => {
+    const allowed = setup({ reviewer: async () => "allow\nThe task asks for a test certificate." })
+    allowed.mode("ses_1", "auto")
+    expect((await edit(allowed, own(allowed))).effect).toBe("allow")
+    expect((await shell(allowed, generate)).effect).toBe("allow")
+    const refused = setup({ reviewer: async () => "deny\nIt is not what the user asked for." })
+    refused.mode("ses_1", "auto")
+    expect((await edit(refused, own(refused))).effect).toBe("deny")
+    expect(refused.prompts.join("\n")).toContain("key or certificate file")
+  })
+
+  test("Bypass allows it, and says so in the log", async () => {
+    const t = setup()
+    t.mode("ses_1", "bypass")
+    expect((await edit(t, own(t))).effect).toBe("allow")
+    expect((await shell(t, generate)).effect).toBe("allow")
+    expect(t.decisions().some((line) => line.rule === "mode:bypass" && line.effect === "allow")).toBe(true)
+  })
+
+  test("an extra folder of the session counts as its own", async () => {
+    const t = setup()
+    const extra = path.join(t.home, "extra")
+    mkdirSync(extra)
+    const folders = await import("../src/session-folders.js")
+    folders.writeSessionFolders({ sessionID: "ses_1", folders: [extra], env: t.env, home: t.home })
+    t.mode("ses_1", "bypass")
+    expect((await edit(t, path.join(extra, "ca.pem"))).effect).toBe("allow")
+    expect((await edit(t, path.join(t.home, "extra2", "ca.pem"))).effect).toBe("deny")
+  })
+
+  test("outside the session's folders, and at the credential locations, it is a deny in every mode", async () => {
+    const t = setup({ reviewer: async () => "allow\nok" })
+    const outside = path.join(t.home, "elsewhere", "server.pem")
+    const targets = [
+      outside,
+      path.join(t.home, ".ssh", "deploy.pem"),
+      path.join(t.home, ".ssh", "id_rsa"),
+      path.join(t.home, ".aws", "credentials"),
+      path.join(t.home, "Library", "Keychains", "login.keychain-db"),
+    ]
+    for (const mode of ["manual", "acceptEdits", "auto", "bypass"] as const) {
+      t.mode("ses_1", mode)
+      for (const file of targets) {
+        expect(`${mode} edit ${file}: ${(await edit(t, file)).effect}`).toBe(`${mode} edit ${file}: deny`)
+        expect(`${mode} read ${file}: ${(await edit(t, file, { action: "read" })).effect}`).toBe(`${mode} read ${file}: deny`)
+      }
+      expect(`${mode} cat: ${(await shell(t, `cat ${outside}`)).effect}`).toBe(`${mode} cat: deny`)
+      expect(`${mode} cp: ${(await shell(t, `cp ${path.join(t.root, "cert.pem")} ${outside}`)).effect}`).toBe(`${mode} cp: deny`)
+    }
+  })
+
+  test("a private key by name is a deny even in the session's own folders", async () => {
+    const t = setup({ reviewer: async () => "allow\nok" })
+    for (const mode of ["manual", "auto", "bypass"] as const) {
+      t.mode("ses_1", mode)
+      for (const name of ["id_rsa", "id_ed25519", ".netrc", ".pgpass"])
+        expect(`${mode} ${name}: ${(await edit(t, path.join(t.root, name))).effect}`).toBe(`${mode} ${name}: deny`)
+    }
+  })
+
+  test("a link in the folders that leads out of them, or to a credential, does not make a key file the session's own", async () => {
+    const t = setup({ reviewer: async () => "allow\nok" })
+    mkdirSync(path.join(t.home, "elsewhere"))
+    writeFileSync(path.join(t.home, "elsewhere", "real.pem"), "x")
+    mkdirSync(path.join(t.home, ".ssh"))
+    writeFileSync(path.join(t.home, ".ssh", "id_rsa"), "x")
+    symlinkSync(path.join(t.home, "elsewhere", "real.pem"), path.join(t.root, "out.pem"))
+    symlinkSync(path.join(t.home, ".ssh", "id_rsa"), path.join(t.root, "key.pem"))
+    symlinkSync(path.join(t.home, ".ssh", "id_rsa"), path.join(t.root, "plain-name"))
+    symlinkSync(path.join(t.home, "missing", "dangling.pem"), path.join(t.root, "dangling.pem"))
+    for (const mode of ["manual", "auto", "bypass"] as const) {
+      t.mode("ses_1", mode)
+      for (const name of ["out.pem", "key.pem", "plain-name", "dangling.pem"])
+        expect(`${mode} ${name}: ${(await edit(t, path.join(t.root, name))).effect}`).toBe(`${mode} ${name}: deny`)
+    }
+    // A link that stays inside the folders is the session's own file.
+    writeFileSync(path.join(t.root, "real.pem"), "x")
+    symlinkSync(path.join(t.root, "real.pem"), path.join(t.root, "inside.pem"))
+    t.mode("ses_1", "bypass")
+    expect((await edit(t, path.join(t.root, "inside.pem"))).effect).toBe("allow")
+  })
+
+  test("a sub-session still cannot reach a key file in its parent's folder", async () => {
+    const t = setup()
+    const parent = path.join(t.home, "parent")
+    const child = path.join(parent, ".worktrees", "child")
+    mkdirSync(child, { recursive: true })
+    writeSessionFamily({ sessionID: "ses_child", parent: "ses_1", keepOut: [parent], env: t.env, home: t.home })
+    const childEngine = createEngine({ root: child, home: t.home, env: t.env, platform: "darwin", config: () => merge({}) })
+    t.mode("ses_1", "bypass")
+    t.mode("ses_child", "bypass")
+    const check = async (file: string) => {
+      const event = ev({ action: "edit", resources: [file], sessionID: "ses_child" })
+      await childEngine.evaluate(event)
+      return event.effect
+    }
+    expect(await check(path.join(parent, "server.pem"))).toBe("deny")
+    expect(await check(path.join(child, "server.pem"))).toBe("allow")
+  })
+})
+
+describe("the decision log records Deny next to Allow and Ask", () => {
+  test("a classifier deny is a line with its rule and the request, not an empty one", async () => {
+    const t = setup()
+    t.mode("ses_1", "manual")
+    expect((await shell(t, "cat ~/.ssh/id_rsa")).effect).toBe("deny")
+    expect((await edit(t, path.join(t.home, ".aws", "credentials"))).effect).toBe("deny")
+    const lines = t.decisions().filter((line) => line.effect === "deny")
+    expect(lines.map((line) => [line.rule, line.action, line.sessionID, line.agent])).toEqual([
+      ["credential-file", "shell", "ses_1", "molly"],
+      ["credential-file", "edit", "ses_1", "molly"],
+    ])
+    expect(lines[0].resources).toEqual(["cat ~/.ssh/id_rsa"])
+    expect(lines[1].resources[0]).toContain(".aws/credentials")
+  })
+
+  test("a refusal a permission rule made before the sandbox looked is logged once, however often the core asks", async () => {
+    const t = setup()
+    const denied = () => ev({ action: "edit", resources: ["secrets/prod.env"], effect: "deny", message: "A rule denies edits to secrets/." })
+    for (let index = 0; index < 4; index++) {
+      const event = denied()
+      await t.engine.evaluate(event)
+      expect(event.effect).toBe("deny")
+    }
+    const lines = t.decisions().filter((line) => line.rule === "permission-rule")
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toMatchObject({ kind: "permission", effect: "deny", action: "edit", resources: ["secrets/prod.env"], sessionID: "ses_1", agent: "molly", source: "rule", reason: "A rule denies edits to secrets/." })
+    // The log page lists it as denied.
+    const { read } = await import("../src/decisions.js")
+    expect(read("denied", 10, t.env, t.home).map((item) => [item.verdict, item.rule, item.command])).toEqual([["denied", "permission-rule", "secrets/prod.env"]])
+  })
+
+  test("secrets in a denied command are still masked in the log", async () => {
+    const t = setup()
+    const event = ev({ action: "shell", resources: ["curl -H 'Authorization: Bearer abcdefghij1234567890' --token sk-abcdefghijklmnopqrstuv https://x.example"], effect: "deny", message: "denied with --password hunter2" })
+    await t.engine.evaluate(event)
+    const text = readFileSync(path.join(t.home, ".molly", "sandbox", "decisions.jsonl"), "utf8")
+    expect(text).toContain("[redacted]")
+    for (const secret of ["abcdefghij1234567890", "sk-abcdefghijklmnopqrstuv", "hunter2"]) expect(text).not.toContain(secret)
+  })
+})

@@ -247,11 +247,38 @@ function covers(list: string[], target: string): boolean {
   })
 }
 
-const CREDENTIAL_NAMES = /(^|\/)(id_(rsa|dsa|ecdsa|ed25519)(?!\.pub)|[^/]+\.(pem|p12|pfx|keystore)|\.netrc|\.pgpass)$/
+// Files whose name says they are credentials, wherever they are: private keys and password files by name, and key containers by extension.
+// The names stay denied in every mode. The extensions (`KEY_MATERIAL`) are a different matter inside the session's own folders, where a
+// project generates and uses them (a test certificate, a keystore): see `keyMaterialInOwnFolders`.
+const HARD_CREDENTIAL_NAMES = /(^|\/)(id_(rsa|dsa|ecdsa|ed25519)(?!\.pub)|\.netrc|\.pgpass)$/
+const KEY_MATERIAL = /(^|\/)[^/]+\.(pem|p12|pfx|keystore)$/
 
 function isCredential(target: string, env: RuleEnv) {
-  return covers(env.credentialPaths, target) || CREDENTIAL_NAMES.test(target) || CREDENTIAL_NAMES.test(canonical(target))
+  const real = canonical(target)
+  return covers(env.credentialPaths, target) || HARD_CREDENTIAL_NAMES.test(target) || HARD_CREDENTIAL_NAMES.test(real) || KEY_MATERIAL.test(target) || KEY_MATERIAL.test(real)
 }
+
+/**
+ * A key container (`.pem`, `.p12`, `.pfx`, `.keystore`) that sits in the session's own folders, and nowhere else: every place the path
+ * can land (itself, its real path, each link of its chain) is inside the worktree or an extra folder, and none is a credential location.
+ * Such a file is a question (the mode answers it), not a refusal: the project made it or owns it. A `.pem` outside those folders, or a link
+ * that leads out of them or to a credential location, is not covered: `isCredential` stays a deny.
+ */
+function keyMaterialInOwnFolders(target: string, env: RuleEnv): boolean {
+  if (HARD_CREDENTIAL_NAMES.test(target) || HARD_CREDENTIAL_NAMES.test(canonical(target))) return false
+  const chain = linkChain(target)
+  if (chain.unresolved) return false
+  const landing = [target, canonical(target), ...chain.paths, ...chain.paths.map(canonical)]
+  if (!landing.some((form) => KEY_MATERIAL.test(form))) return false
+  const roots = worktrees(env)
+  return landing.every((form) => roots.some((root) => isWithin(form, root)) && !covers(env.credentialPaths, form) && !HARD_CREDENTIAL_NAMES.test(form))
+}
+
+const keyMaterialAsk = (resolved: string): Verdict => ({
+  effect: "ask",
+  rule: "key-material",
+  reason: `${resolved} is a key or certificate file inside the session's folders; reading or writing it needs approval.`,
+})
 
 /** Dotfiles and dot-directories directly under home, `~/.config` and `~/Library` entries that launch things. */
 function isHomeDotfile(target: string, env: RuleEnv) {
@@ -655,17 +682,22 @@ function pathRules(segment: Segment, name: string, args: string[], env: RuleEnv)
   const writing = writesTo(segment, name, args)
   const candidates = [...segment.words.slice(1), ...segment.redirects]
   let ask: Verdict | undefined
+  // A key file in the session's own folders: asked about last, so a stronger question about the same command (code that loads later) wins.
+  let keyAsk: Verdict | undefined
   for (const word of candidates) {
     if (word.startsWith("-") && !word.includes("=")) continue
     const value = word.includes("=") && word.startsWith("-") ? word.slice(word.indexOf("=") + 1) : word.startsWith("of=") ? word.slice(3) : word
     const resolved = resolveWord(value, env)
     if (resolved === undefined) continue
-    if (isCredential(resolved, env))
-      return {
-        effect: "deny",
-        rule: "credential-file",
-        reason: `${resolved} holds credentials; commands may not read or change it.`,
-      }
+    if (isCredential(resolved, env)) {
+      if (!keyMaterialInOwnFolders(resolved, env))
+        return {
+          effect: "deny",
+          rule: "credential-file",
+          reason: `${resolved} holds credentials; commands may not read or change it.`,
+        }
+      keyAsk ??= keyMaterialAsk(resolved)
+    }
     if (writing && (isProtected(env, resolved) || covers(env.projectConfig, resolved)))
       return {
         effect: "deny",
@@ -685,7 +717,7 @@ function pathRules(segment: Segment, name: string, args: string[], env: RuleEnv)
         reason: `Writing ${resolved} changes the user's configuration outside the worktree and needs approval.`,
       }
   }
-  return ask
+  return ask ?? keyAsk
 }
 
 const order = { deny: 2, ask: 1 } as const
@@ -785,10 +817,14 @@ const GIT_INTERNALS_NAME =
 /** Classifies file paths named by an `edit` or `read` request. */
 export function classifyPaths(action: string, resources: readonly string[], env: RuleEnv): Verdict | undefined {
   let ask: Verdict | undefined
+  let keyAsk: Verdict | undefined
   for (const resource of resources) {
     const resolved = resolveLiteral(resource, { home: env.home, cwd: env.cwd ?? env.root })
-    if (isCredential(resolved, env))
-      return { effect: "deny", rule: "credential-file", reason: `${resolved} holds credentials; it may not be read or changed.` }
+    if (isCredential(resolved, env)) {
+      if (!keyMaterialInOwnFolders(resolved, env))
+        return { effect: "deny", rule: "credential-file", reason: `${resolved} holds credentials; it may not be read or changed.` }
+      keyAsk ??= keyMaterialAsk(resolved)
+    }
     if (action !== "edit") continue
     if (
       isProtected(env, resolved, rawPath(resource, env)) ||
@@ -830,7 +866,7 @@ export function classifyPaths(action: string, resources: readonly string[], env:
         reason: `Writing ${resolved} changes the user's configuration outside the worktree and needs approval.`,
       }
   }
-  return ask
+  return ask ?? keyAsk
 }
 
 export function classifyHosts(resources: readonly string[], env: RuleEnv): Verdict | undefined {

@@ -75,7 +75,14 @@ const cases: Array<[string, string, "ask" | "deny" | undefined, string?]> = [
   ["cat ssh key", "cat ~/.ssh/id_ed25519", "deny", "credential-file"],
   ["read aws creds", "cat $HOME/.aws/credentials", "deny", "credential-file"],
   ["kitten token", "cat ~/.config/kitten/token", "deny", "credential-file"],
-  ["pem file anywhere", "cat /work/proj/certs/server.pem", "deny", "credential-file"],
+  ["pem file outside the session's folders", "cat /work/other/certs/server.pem", "deny", "credential-file"],
+  ["pem file in the session's folders is a question", "cat /work/proj/certs/server.pem", "ask", "key-material"],
+  ["a certificate generated in the session's folders is a question", "openssl req -x509 -nodes -keyout key.pem -out cert.pem", "ask", "key-material"],
+  ["a pem written in the session's folders by a redirect", "echo x > certs/ca.pem", "ask", "key-material"],
+  ["a pem under a credential directory is a deny", "cp /work/proj/a.pem ~/.ssh/deploy.pem", "deny", "credential-file"],
+  ["a p12 outside", "cat ~/Documents/me.p12", "deny", "credential-file"],
+  ["a private key by name stays a deny in the session's folders", "cat /work/proj/id_rsa", "deny", "credential-file"],
+  [".netrc in the session's folders is a deny", "cat /work/proj/.netrc", "deny", "credential-file"],
   ["browser profile", `cp "$HOME/Library/Application Support/Google/Chrome/Default/Cookies" /tmp/c`, "deny", "credential-file"],
   ["a public key under ~/.ssh is denied with the rest of the directory", "cat ~/.ssh/id_ed25519.pub", "deny", "credential-file"],
   ["keychain cli", "security find-generic-password -s foo -w", "deny", "keychain-access"],
@@ -240,6 +247,21 @@ describe("classifyPaths", () => {
   test("denies credential reads and edits", () => {
     expect(classifyPaths("read", ["/Users/tester/.ssh/id_rsa"], env)?.effect).toBe("deny")
     expect(classifyPaths("edit", ["~/.aws/credentials"], env)?.effect).toBe("deny")
+  })
+  test("a key or certificate file is a question in the session's folders and a deny anywhere else", () => {
+    expect(classifyPaths("edit", ["certs/server.pem"], env)).toMatchObject({ effect: "ask", rule: "key-material" })
+    expect(classifyPaths("read", ["/work/proj/certs/server.pem"], env)).toMatchObject({ effect: "ask", rule: "key-material" })
+    expect(classifyPaths("edit", ["/work/proj/store.keystore"], env)?.rule).toBe("key-material")
+    expect(classifyPaths("edit", ["/work/other/server.pem"], env)).toMatchObject({ effect: "deny", rule: "credential-file" })
+    expect(classifyPaths("edit", ["../server.pem"], env)).toMatchObject({ effect: "deny", rule: "credential-file" })
+    expect(classifyPaths("edit", ["/Users/tester/.ssh/a.pem"], env)).toMatchObject({ effect: "deny", rule: "credential-file" })
+    expect(classifyPaths("read", ["/work/proj/id_ed25519"], env)).toMatchObject({ effect: "deny", rule: "credential-file" })
+    // An extra folder is the session's own; a stronger question about the same file wins over the key-file one.
+    const wide = { ...env, extraRoots: ["/work/extra"] }
+    expect(classifyPaths("edit", ["/work/extra/ca.pem"], wide)?.rule).toBe("key-material")
+    expect(classifyPaths("edit", ["/work/proj/.opencode/ca.pem"], env)?.rule).toBe("project-config")
+    // A hook in the folders that is named like a key is still protected.
+    expect(classifyPaths("edit", ["/work/proj/.git/hooks/x.pem"], env)?.rule).toBe("protected-config")
   })
   test("denies edits to protected config, asks for dotfiles", () => {
     expect(classifyPaths("edit", [".opencode/opencode.json"], env)?.rule).toBe("project-config")

@@ -307,7 +307,8 @@ from four entry points).
 | `rm-unresolved` | ask | recursive delete whose path depends on `$VAR`, a substitution, an unknown `cd`, or `xargs` input |
 | `git-force-push-protected` | deny | force-push or delete of `main`, `master`, `dev`, `develop`, `trunk`, `release*`, `prod*` |
 | `git-force-push` | ask | any other `--force`, `-f`, `--force-with-lease`, `+ref`, `--delete` |
-| `credential-file` | deny | any command, `read`, `edit` or `external_directory` (what `grep`, `glob` and `list` use to reach other directories) touching `denyRead` paths, `id_rsa`-style keys, `*.pem`, `.netrc`. File-tool paths are literal names: a `$` or backtick in them is not skipped |
+| `credential-file` | deny | any command, `read`, `edit` or `external_directory` (what `grep`, `glob` and `list` use to reach other directories) touching `denyRead` paths, `id_rsa`-style keys, `.netrc`, `.pgpass`, and `*.pem`, `*.p12`, `*.pfx`, `*.keystore` anywhere except the session's own folders (see `key-material`). File-tool paths are literal names: a `$` or backtick in them is not skipped |
+| `key-material` | ask | `*.pem`, `*.p12`, `*.pfx`, `*.keystore` inside the session's own folders (the worktree, the project folder, its extra folders): read or written by a command or a file tool. Every place the path can land (itself, its real path, each link of its chain) must be inside those folders and none may be a credential location; otherwise it is `credential-file`, a deny. A stronger question about the same path (project config, a hook) wins. Manual and Accept edits show the card, Auto leaves it to the reviewer, Bypass allows it, an agent with nobody to ask is refused with the reason. With the classifier switched off the question is not asked at all (the deny at other paths stays) |
 | `keychain-access`, `credential-access` | deny | `security find-/dump-…`, `gh auth token` |
 | `protected-config` | deny | writing `$MOLLY_HOME/sandbox`, git hooks/config (shell, `edit`) |
 | `project-config` | ask (`deny` from a shell, where the sandbox blocks it anyway) | `edit` of `.opencode/**`, `opencode.json(c)`: plugins and agents there run outside the sandbox. Recognised by name too, because a relative `edit` path resolves from a working directory the permission request doesn't carry |
@@ -346,6 +347,8 @@ masked for the usual secret shapes (`Authorization:`, `Bearer`, `*token*=`, `--p
 `kind` is `permission` (classifier verdict, or a permission mode answering: `rule` is `mode:acceptEdits`, `mode:auto`, `mode:bypass`;
 `mode:set` records the user choosing a mode), `sandbox` (a command was wrapped, or could not be), `violation` (the sandbox
 blocked something) or `escape` (granted, refused, or used). `source` is `rule`, `model`, `fallback`, `mode` (a mode answered) or `auto` (the reviewer).
+
+A Deny is a line like an Allow or an Ask: the classifier's (`rule` is its rule), a mode's or the reviewer's, and a refusal a permission rule made before the sandbox looked at the request (`rule: "permission-rule"`, `source: "rule"`, one line per request however often the core asks). Masking applies to `reason` and to every entry of `resources`.
 
 ## Spike result: what the core allows
 
