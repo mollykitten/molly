@@ -7,6 +7,7 @@ import { homeNav, sessionNav } from "./fixture/mockup"
 import { sessionProject, sessionTitle } from "./fixture/session"
 import { safetyNav } from "./fixture/settings"
 import { GitHeader, type GitControls } from "./git/chip"
+import type { MollyReview } from "@opencode/schema/molly-review"
 import type { QuietPr } from "./git/view"
 import { QuietLocation } from "./location/place"
 import type { QuietLocationModel, QuietPlaceModel } from "./location/model"
@@ -220,8 +221,9 @@ const MR: QuietPr = {
   error: undefined,
 }
 
-function fakeGit(pr: QuietPr | undefined, problem?: { readonly forge: "github" | "gitlab" }): GitControls {
+function fakeGit(pr: QuietPr | undefined, problem?: { readonly forge: "github" | "gitlab" }, review?: MollyReview.Entry): GitControls {
   const [current, setCurrent] = createSignal(pr)
+  const [entry, setEntry] = createSignal(review)
 
   return {
     pr: () => current(),
@@ -239,12 +241,21 @@ function fakeGit(pr: QuietPr | undefined, problem?: { readonly forge: "github" |
     setAutoFix: async (_id: string, value: boolean) => {
       setCurrent((now) => (now ? { ...now, autoFix: value } : now))
     },
+    review: () => entry(),
+    reviewNow: async () => {},
+    reviewDismiss: async (_id: string, ids: readonly string[]) => {
+      setEntry((now) => (now ? { ...now, dismissed: [...now.dismissed, ...ids] } : now))
+    },
+    reviewPost: async (_id: string, ids: readonly string[]) => {
+      setEntry((now) => (now ? { ...now, posted: [...now.posted, ...ids] } : now))
+    },
+    reviewFix: () => {},
   }
 }
 
-function GitLab(props: { pr?: QuietPr; confirm?: boolean; problem?: { readonly forge: "github" | "gitlab" } }) {
+function GitLab(props: { pr?: QuietPr; confirm?: boolean; problem?: { readonly forge: "github" | "gitlab" }; review?: MollyReview.Entry; open?: boolean }) {
   const [ask, setAsk] = createSignal(0)
-  const git = fakeGit(props.pr, props.problem)
+  const git = fakeGit(props.pr, props.problem, props.review)
 
   onMount(() => props.confirm && queueMicrotask(() => setAsk(1)))
 
@@ -290,6 +301,37 @@ export const GitMr = { render: () => <GitLab pr={MR} /> }
 
 /** The confirmation before merging a merge request: only the methods the project allows. */
 export const GitMrMergeConfirm = { render: () => <GitLab pr={{ ...MR, ci: "passing", failed: 0, pending: 0, merge: "mergeable", blockReason: undefined, threads: { open: 0, total: 2 }, approvals: { required: 2, given: 2 } }} confirm /> }
+
+// ---- the background review of the pull request ----
+
+const reviewEntry = (patch: Partial<MollyReview.Review>, rest: Partial<MollyReview.Entry> = {}): MollyReview.Entry => ({
+  sessionID: "lab",
+  review: { url: PR.url, headSha: "abc123def456", status: "done", model: "deepseek/deepseek-chat", startedAt: 1, finishedAt: 2, findings: [], ...patch },
+  dismissed: [],
+  posted: [],
+  ...rest,
+})
+
+const NOTES: MollyReview.Finding[] = [
+  { id: "f1", severity: "important", file: "src/tunnel/reconnect.ts", line: 48, title: "The retry loop never stops when the network stays down", body: "attempts is reset on every failure, so the backoff stays at its first step and the loop retries for ever." },
+  { id: "f2", severity: "important", file: "src/tunnel/state.ts", line: 12, title: "A switch between Wi-Fi and LTE drops the open session", body: "The old socket is closed before the new one is ready, so the next packet is lost." },
+  { id: "f3", severity: "nit", file: "src/tunnel/log.ts", title: "The debug line names the user's address", body: "" },
+]
+
+/** The review found notes: a count in the chip, the notes with their ticks, Fix, Post and Dismiss. Click the chip. */
+export const GitReviewFound = { render: () => <GitLab pr={{ ...PR, headSha: "abc123def456" }} review={reviewEntry({ findings: NOTES })} /> }
+
+/** The review is reading the last commit. */
+export const GitReviewRunning = { render: () => <GitLab pr={{ ...PR, headSha: "abc123def456" }} review={reviewEntry({ status: "running", model: undefined })} /> }
+
+/** The review read the changes and found nothing. */
+export const GitReviewClean = { render: () => <GitLab pr={{ ...PR, headSha: "abc123def456" }} review={reviewEntry({})} /> }
+
+/** The review did not run, and says why in a sentence: no model of another family is connected. */
+export const GitReviewSkipped = { render: () => <GitLab pr={{ ...PR, headSha: "abc123def456" }} review={reviewEntry({ status: "skipped", reason: "no-model", model: undefined })} /> }
+
+/** A commit was pushed after the review read: the notes are of the earlier one, so posting waits. */
+export const GitReviewStale = { render: () => <GitLab pr={PR} review={reviewEntry({ findings: NOTES, partial: true }, { posted: ["f3"] })} /> }
 
 // ---- the option list ----
 

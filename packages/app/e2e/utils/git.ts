@@ -5,6 +5,7 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { Option, Schema } from "effect"
 import { MollyGit } from "@opencode/schema/molly-git"
+import type { MollyReview } from "@opencode/schema/molly-review"
 
 // A fake `gh` for the Quiet git specs: nothing here reaches GitHub. The binary and its fixtures are the ones the core tests
 // use (`packages/schema/test/fixtures/git`), put first on a PATH of the test's own. The app's e2e harness answers the API with
@@ -29,6 +30,7 @@ const Call = Schema.Struct({
   branch: Schema.optionalKey(Schema.String),
   url: Schema.optionalKey(Schema.String),
   headSha: Schema.optionalKey(Schema.String),
+  ids: Schema.optionalKey(Schema.Array(Schema.String)),
 })
 
 const decodeCall = Schema.decodeUnknownOption(Call)
@@ -38,6 +40,7 @@ type Answer =
   | { readonly bindings: readonly MollyGit.Binding[] }
   | { readonly remote: MollyGit.Remote }
   | MollyGit.Binding
+  | { readonly reviews: readonly MollyReview.Entry[] }
   | { readonly binding: MollyGit.Binding; readonly events: readonly MollyGit.Event[] }
   | Record<string, never>
   | undefined
@@ -67,6 +70,9 @@ export function fakeGit() {
   const entries = new Map<string, Entry>()
   // The pull requests a session was untied from: the agent's own command does not tie them again.
   const dismissed = new Map<string, Set<string>>()
+  // The background review of each session's pull request: what the spec puts there with `review()`, and what the person does to it.
+  const reviews = new Map<string, MollyReview.Entry>()
+  const reviewed: { method: string; ids: readonly string[] }[] = []
   const remote: MollyGit.Remote = { host: "github", hostname: "github.com", repo: "mollykitten/molly" }
 
   const gh = (args: readonly string[]) => spawnSync("gh", [...args], { env, encoding: "utf8" })
@@ -115,6 +121,36 @@ export function fakeGit() {
     if (method === "list") return { bindings: [...entries].map(([sessionID, entry]) => binding(sessionID, entry)) }
 
     if (method === "detect") return { remote }
+
+    if (method === "reviews") return { reviews: [...reviews.values()] }
+
+    if (method === "reviewNow") {
+      reviewed.push({ method, ids: [] })
+
+      return {}
+    }
+
+    if (method === "reviewDismiss") {
+      const found = reviews.get(id)
+      const ids = body.ids ?? []
+      reviewed.push({ method, ids })
+
+      if (found) reviews.set(id, { ...found, dismissed: [...new Set([...found.dismissed, ...ids])] })
+
+      return {}
+    }
+
+    if (method === "reviewPost") {
+      const found = reviews.get(id)
+      const ids = body.ids ?? []
+      reviewed.push({ method, ids })
+
+      // Like the server: only what the person saw (this pull request, this commit) is written.
+      if (!found || found.review.url !== body.url || found.review.headSha !== body.headSha) return refuse("not what you confirmed")
+      reviews.set(id, { ...found, posted: [...new Set([...found.posted, ...ids])] })
+
+      return {}
+    }
 
     if (method === "bind") {
       const resolved = MollyGit.resolveTarget(body.target ?? "", remote)
@@ -189,6 +225,28 @@ export function fakeGit() {
 
   return {
     rpc,
+    /** The session's pull request has this review: the notes of the commit it read (the fixture's head by default). */
+    review(input: { sessionID: string; findings?: readonly MollyReview.Finding[]; status?: MollyReview.Status; reason?: MollyReview.Reason; headSha?: string; model?: string }) {
+      reviews.set(input.sessionID, {
+        sessionID: input.sessionID,
+        review: {
+          url: entries.get(input.sessionID)?.ref.url ?? "",
+          headSha: input.headSha ?? entries.get(input.sessionID)?.snapshot?.headSha ?? "",
+          status: input.status ?? "done",
+          reason: input.reason,
+          model: input.model ?? "openai/gpt-quiet",
+          startedAt: 1,
+          finishedAt: 2,
+          findings: input.findings ?? [],
+        },
+        dismissed: [],
+        posted: [],
+      })
+    },
+    /** What the person did to the review, in order: `reviewNow`, `reviewDismiss` and `reviewPost` with the ids. */
+    reviewed: () => [...reviewed],
+    /** What the server holds of the session's review now. */
+    reviewEntry: (sessionID: string) => reviews.get(sessionID),
     /** The next look finds the checks in this state (a new head commit makes a failure news again). */
     ci(scenario: CiScenario, head?: string) {
       put("checks.json", fixture(`gh-checks.${scenario}.json`))

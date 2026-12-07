@@ -1,9 +1,11 @@
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js"
 import type { MollyModels } from "@opencode/schema/molly-models"
+import { MollyReview } from "@opencode/schema/molly-review"
 import { useLanguage } from "@/runtime/i18n/language"
 import { WarningIcon } from "@molly/quiet-kit/icons"
 import {
   capLines,
+  isClaudeAgent,
   money,
   parseCap,
   profileLines,
@@ -16,6 +18,7 @@ import {
   type ModelOption,
   type ModelsProps,
   type ProfileSet,
+  type ReviewSettingsProps,
   type RoleLine,
   type SlotLine,
 } from "./models-view"
@@ -42,6 +45,9 @@ import {
   Toggle,
 } from "@molly/quiet-kit"
 import "./models.css"
+
+/** What a review may cost when the field is left empty: the server's own default. */
+const DEFAULT_REVIEW_LIMIT = MollyReview.DEFAULT_MAX_COST
 
 const BILLING = {
   subscription: "dialog.provider.claudeAgent.subscription",
@@ -321,6 +327,8 @@ export function QuietModels(props: ModelsProps) {
         <Footnote quiet="capsFooter">{t("quiet.models.caps.rule")}</Footnote>
       </Section>
 
+      <Show when={props.review}>{(review) => <ReviewSection review={review()} models={props.models} busy={props.busy} />}</Show>
+
       <ProfilesSection {...props} />
 
       <Show when={props.error || props.view.warnings.length > 0}>
@@ -336,6 +344,63 @@ export function QuietModels(props: ModelsProps) {
         </Stack>
       </Show>
     </SettingsPage>
+  )
+}
+
+/**
+ * Settings, Models, pull request review: on or off, the model that reads, and what one review may cost. The model is never a Claude
+ * subscription (the server refuses it too), so the picker does not list one. The repository's own file can only switch it off,
+ * and the page says so when it does.
+ */
+function ReviewSection(props: { review: ReviewSettingsProps; models: readonly ModelOption[]; busy?: boolean }) {
+  const t = useLanguage().t
+  const settings = () => props.review.view.settings
+  const options = () => props.models.filter((item) => !isClaudeAgent(item.value))
+
+  return (
+    <Section quiet="reviewSection" title={t("quiet.models.review.title")} description={t("quiet.models.review.description")}>
+      <Show when={props.review.view.off}>
+        {(off) => (
+          <Notice tone="warning" icon={<WarningIcon size={14} />} quiet="reviewOff">
+            {t(`quiet.models.review.off.${off()}`)}
+          </Notice>
+        )}
+      </Show>
+      <Row title={t("quiet.models.review.enabled.title")} description={t("quiet.models.review.enabled.hint")}>
+        <Toggle
+          label={t("quiet.models.review.enabled.title")}
+          checked={settings().enabled}
+          disabled={props.busy}
+          onChange={(enabled) => props.review.set({ enabled })}
+          quiet="reviewSwitch"
+        />
+      </Row>
+      <Row title={t("quiet.models.review.model.title")} description={t("quiet.models.review.model.hint")}>
+        <ModelPicker
+          label={t("quiet.models.review.model.title")}
+          button={settings().model ?? t("quiet.models.review.model.auto")}
+          mono={settings().model !== undefined}
+          value={settings().model ?? null}
+          options={options()}
+          clear={t("quiet.models.review.model.auto")}
+          disabled={props.busy}
+          onChange={(model) => props.review.set({ model })}
+          quiet="reviewPicker"
+        />
+      </Row>
+      <Row title={t("quiet.models.review.limit.title")} description={t("quiet.models.review.limit.hint")}>
+        <CapCell
+          label={t("quiet.models.review.limit.title")}
+          layer="global"
+          value={settings().maxCost}
+          ceiling={null}
+          disabled={props.busy}
+          invalid={t("quiet.models.review.limit.invalid")}
+          // An empty field goes back to the default.
+          onSave={(amount) => props.review.set({ maxCost: amount ?? DEFAULT_REVIEW_LIMIT })}
+        />
+      </Row>
+    </Section>
   )
 }
 
@@ -444,6 +509,8 @@ function CapCell(props: {
   value: number | null
   ceiling: number | null
   disabled?: boolean
+  /** What the field says when the text is not an amount; a cap's own sentence by default. */
+  invalid?: string
   onSave: (amount: number | null) => void
 }) {
   const t = useLanguage().t
@@ -516,7 +583,7 @@ function CapCell(props: {
             <Text size="small" tone="warn" role="alert" quiet="capError">
               {reason() === "widen"
                 ? t("quiet.models.caps.widen", { cap: money(props.ceiling ?? 0) })
-                : t("quiet.models.caps.invalid")}
+                : (props.invalid ?? t("quiet.models.caps.invalid"))}
             </Text>
           )}
         </Show>

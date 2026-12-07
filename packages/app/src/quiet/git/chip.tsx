@@ -5,7 +5,8 @@ import { Button, Chip, ChoiceList, Confirm, Inline, LinkButton, List, Mono, Noti
 import { ForgeIcon } from "@molly/quiet-kit/icons"
 import { BranchIcon } from "../location/icons"
 import type { GitState } from "./state"
-import { available, chipOf, live, wording, type Part, type QuietPr, type Tone } from "./view"
+import { ReviewGroup } from "./review"
+import { available, chipOf, live, reviewOf, wording, type Part, type QuietPr, type ReviewModel, type Tone } from "./view"
 import "./git.css"
 
 /** A tone of the pull request as the kit's status dot knows it. */
@@ -16,7 +17,9 @@ function Dot(props: { tone: Tone }) {
 }
 
 /** What the header and the details of a pull request call on the state: a look, an action, a link, a merge, the Auto-fix switch. */
-export type GitControls = Pick<GitState, "pr" | "refresh" | "merge" | "bind" | "unbind" | "setAutoFix" | "detect" | "find"> & {
+export type GitControls = Pick<GitState, "pr" | "refresh" | "merge" | "bind" | "unbind" | "setAutoFix" | "detect" | "find" | "review" | "reviewNow" | "reviewDismiss" | "reviewPost"> & {
+  /** Sends the chosen notes to the agent as the person's own message; the popover never reads what the send returns. */
+  reviewFix: (...params: Parameters<GitState["reviewFix"]>) => void
   /** Sends the action's message; the header never reads what the send returns. */
   run: (...params: Parameters<GitState["run"]>) => void
 }
@@ -46,6 +49,15 @@ export function GitHeader(props: {
   const t = (key: string, params?: Record<string, string | number>) => language.t(key as Parameters<typeof language.t>[0], params)
 
   const pr = () => props.git.pr(props.sessionID)
+
+  // What the background review found for this pull request's last commit, when there is a review.
+  const review = () => {
+    const current = pr()
+
+    return current ? reviewOf(props.git.review(props.sessionID), current, t) : undefined
+  }
+
+  const plural = (count: number) => language.plural("quiet.git.review.count", count)
   const [open, setOpen] = createSignal(false)
   const [confirming, setConfirming] = createSignal(false)
   const [method, setMethod] = createSignal<MollyGit.MergeMethod>("squash")
@@ -207,7 +219,7 @@ export function GitHeader(props: {
                     <Show when={props.branch()}>
                       <span class="q-git-sep" aria-hidden="true" />
                     </Show>
-                    <ChipBody pr={current()} t={t} />
+                    <ChipBody pr={current()} t={t} review={review()} plural={plural} />
                   </>
                 )}
               </Show>
@@ -278,6 +290,8 @@ export function GitHeader(props: {
                   sessionID={props.sessionID}
                   git={props.git}
                   t={t}
+                  review={review()}
+                  plural={plural}
                   method={method()}
                   setMethod={setMethod}
                   confirming={confirming()}
@@ -315,8 +329,20 @@ function Tag(props: { part: Part; kind: string }) {
   )
 }
 
-function ChipBody(props: { pr: QuietPr; t: (key: string, params?: Record<string, string | number>) => string }) {
+function ChipBody(props: {
+  pr: QuietPr
+  t: (key: string, params?: Record<string, string | number>) => string
+  review: ReviewModel | undefined
+  plural: (count: number) => string
+}) {
   const chip = () => chipOf(props.pr, (key, params) => props.t(key, params))
+
+  // The notes the review left and nobody has dismissed: a count next to the pull request, never a verdict.
+  const notes = (): Part | undefined => {
+    const review = props.review
+
+    return review && review.state === "found" ? { tone: review.important > 0 ? "bad" : "muted", text: props.plural(review.items.length) } : undefined
+  }
 
   return (
     <>
@@ -325,6 +351,7 @@ function ChipBody(props: { pr: QuietPr; t: (key: string, params?: Record<string,
       <Tag part={chip().state} kind="state" />
       <Show when={chip().ci}>{(ci) => <Tag part={ci()} kind="ci" />}</Show>
       <Show when={chip().merge}>{(merge) => <Tag part={merge()} kind="merge" />}</Show>
+      <Show when={notes()}>{(part) => <Tag part={part()} kind="review" />}</Show>
     </>
   )
 }
@@ -334,6 +361,8 @@ function Details(props: {
   sessionID: string
   git: GitControls
   t: (key: string, params?: Record<string, string | number>) => string
+  review: ReviewModel | undefined
+  plural: (count: number) => string
   method: MollyGit.MergeMethod
   setMethod: (method: MollyGit.MergeMethod) => void
   confirming: boolean
@@ -506,6 +535,10 @@ function Details(props: {
                   </For>
                 </List>
               </Stack>
+            </Show>
+
+            <Show when={props.review}>
+              {(review) => <ReviewGroup sessionID={props.sessionID} pr={props.pr} review={review()} git={props.git} t={props.t} plural={props.plural} close={props.close} />}
             </Show>
 
             <Show when={live(props.pr)}>

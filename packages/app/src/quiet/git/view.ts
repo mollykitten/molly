@@ -1,5 +1,6 @@
 import { Option, Schema } from "effect"
 import { MollyGit } from "@opencode/schema/molly-git"
+import { MollyReview } from "@opencode/schema/molly-review"
 
 // What the window draws for a session's pull request, from what the server holds (`MollyGit.Binding`): the chip, its
 // details, the sidebar mark, which actions make sense, and the next-step box from the agent's `wrap_up`. Pure: no Solid, no
@@ -134,6 +135,67 @@ export function chipOf(pr: QuietPr, t: T): Chip {
   if (!live(pr)) return { label: pr.mark, state, ci: undefined, merge: undefined }
 
   return { label: pr.mark, state, ci: ciPart(pr, t), merge: mergePart(pr, t) }
+}
+
+// ---- the background review of the pull request --------------------------------------------------------------------------
+
+export type ReviewItem = {
+  readonly id: string
+  readonly severity: MollyReview.Severity
+  /** `file:line`, or the file, or nothing. */
+  readonly place: string | undefined
+  readonly title: string
+  readonly body: string
+  /** Already posted to the pull request. */
+  readonly posted: boolean
+}
+
+export type ReviewModel = {
+  /** `running`: reading now. `found`: there are notes. `clean`: it read the changes and found nothing. `skipped`: it did not read, and `hint` says why. */
+  readonly state: "running" | "found" | "clean" | "skipped"
+  /** The notes the person has not dismissed. */
+  readonly items: readonly ReviewItem[]
+  readonly important: number
+  /** The commit it read, short. */
+  readonly sha: string
+  /** The pull request has a newer commit than the one the review read: a new review is on its way, and posting waits for it. */
+  readonly stale: boolean
+  readonly model: string | undefined
+  readonly partial: boolean
+  /** Why nothing was read, in a sentence, when it was not. */
+  readonly hint: string | undefined
+}
+
+const place = (finding: MollyReview.Finding): string | undefined => (finding.file ? `${finding.file}${finding.line ? `:${finding.line}` : ""}` : undefined)
+
+/**
+ * What the pull request's panel shows of its review. Nothing for a session with no review (the review is off, or the pull request
+ * is not yet seen), and nothing for a pull request that is not live: a finished one has nothing left to fix.
+ */
+export function reviewOf(entry: MollyReview.Entry | undefined, pr: QuietPr, t: T): ReviewModel | undefined {
+  if (!entry || entry.review.url !== pr.url || !live(pr)) return undefined
+  const review = entry.review
+  const sha = review.headSha.slice(0, 7)
+  const stale = pr.headSha !== "" && review.headSha !== pr.headSha
+  const common = { sha, stale, model: review.model, partial: review.partial === true }
+
+  if (review.status === "running") return { ...common, state: "running", items: [], important: 0, hint: undefined }
+
+  if (review.status === "skipped")
+    return { ...common, state: "skipped", items: [], important: 0, hint: t(`quiet.git.review.skipped.${review.reason ?? "error"}`) }
+
+  const items = MollyReview.open(entry).map((finding) => ({
+    id: finding.id,
+    severity: finding.severity,
+    place: place(finding),
+    title: finding.title,
+    body: finding.body,
+    posted: entry.posted.includes(finding.id),
+  }))
+
+  const important = items.filter((item) => item.severity === "important").length
+
+  return { ...common, state: items.length > 0 ? "found" : "clean", items, important, hint: undefined }
 }
 
 /** What the sidebar mark tints by: the worst thing about the pull request, or its own state. */
