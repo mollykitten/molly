@@ -1,10 +1,13 @@
 export * as MollyExtensionsPlugin from "./extensions.js"
 
+import { randomUUID } from "node:crypto"
 import path from "node:path"
 import { define } from "@opencode/plugin/effect/plugin"
 import type { Document, Entry } from "@opencode/schema/config"
 import type { Mcp as McpSchema } from "@opencode/schema/mcp"
 import { MollyExtensions } from "@opencode/schema/molly-extensions"
+import { Tool } from "@opencode/schema/tool"
+import { TeamRoles } from "@molly/plugin-team/roles"
 import { tilde } from "@molly/plugin-sandbox/user-config"
 import { FSUtil } from "@opencode/util/fs-util"
 import { Global } from "@opencode/util/global"
@@ -15,16 +18,43 @@ import { Mcp } from "../../mcp/index.js"
 import { Skill } from "../../skill.js"
 import { SkillFile } from "../../config/plugin/skill-file.js"
 import { SkillScan } from "../../config/plugin/skill-scan.js"
+import { ClaudeSources } from "./claude-import-sources.js"
+import { ClaudeStore } from "./claude-import-store.js"
 import { ExtensionDigest } from "./extension-digest.js"
 import { ExtensionsStore } from "./extensions-store.js"
 import { JudgeTrust } from "./judge-trust.js"
 import { MollyHome } from "./home.js"
+import { MollySettings } from "./molly-settings.js"
 import { OwnSkills } from "./own-skills.js"
 
 export const PLUGIN_ID = "molly.extensions"
 
 /** The most tools one server lists on the page; a server with more says how many. */
 const MAX_TOOLS = 200
+
+/** A write the page or a settings card asked for, refused: the message is the person's to read. */
+type Invalid = { readonly type: "invalid"; readonly message: string; readonly reason: string }
+/** A server saved whose content cannot be pinned: it waits for review. */
+type Blocked = { readonly type: "blocked"; readonly message: string; readonly reason: MollyExtensions.IntegrityReason }
+
+const invalid = (message: string, reason: string): Invalid => ({ type: "invalid", message, reason })
+
+/**
+ * `molly_settings` proposals waiting for their card, by id. One per process, not per folder: the window that answers the
+ * card may run in another folder's instance of this plugin than the session that proposed. An entry lives only while its
+ * tool call waits; only `settingsApply` marks one applied.
+ */
+type Proposal = {
+  readonly sessionID: string
+  readonly change: MollySettings.Change
+  readonly hash: string
+  readonly fields: readonly MollySettings.Field[]
+  state: "pending" | "applying" | "applied"
+  held?: MollyExtensions.IntegrityReason
+}
+const proposals = new Map<string, Proposal>()
+/** More waiting cards than anyone answers; past it a new proposal is refused, not an old one dropped. */
+const MAX_PROPOSALS = 64
 
 /**
  * The server side of Settings > Extensions (`MollyExtensions`, in `@opencode/schema`), and the gate that keeps a project's
@@ -302,12 +332,10 @@ export const Plugin = define({
     })
 
     /** A write to one of the user's files. A damaged one is refused with its own words, never written over. */
-    const persist = <E>(call: { readonly error: (type: "invalid", message: string, data: { readonly reason: string }) => E }, run: () => void) =>
+    const persist = (run: () => void) =>
       Effect.try({ try: run, catch: (error) => error }).pipe(
         Effect.catch((error) =>
-          error instanceof ExtensionsStore.DamagedStore
-            ? Effect.fail(call.error("invalid", error.message, { reason: "damaged" }))
-            : Effect.die(error),
+          error instanceof ExtensionsStore.DamagedStore ? Effect.fail(invalid(error.message, "damaged")) : Effect.die(error),
         ),
       )
 
@@ -316,71 +344,259 @@ export const Plugin = define({
       return rows.find((row) => row.name === name)
     })
 
+    // --- the writes: the page's RPC and a settings card both go through these, under the same lock ----------------------
+    // The caller holds `writing`.
+
+    const saveServer = Effect.fn("MollyExtensions.saveServer")(function* (name: string, server: MollyExtensions.McpInput) {
+      const trimmed = name.trim()
+      if (!ExtensionsStore.NAME.test(trimmed)) return yield* Effect.fail(invalid("A name has letters, digits, - and _ (up to 64).", "name"))
+      const made = ExtensionsStore.fromInput(server)
+      if ("problem" in made) return yield* Effect.fail(invalid(made.problem, made.problem))
+      const store = ExtensionsStore.readMcp()
+      const entries = yield* config.entries()
+      // A name the user's config files already define is theirs to edit by hand; the page does not shadow it.
+      if (!(trimmed in store.servers) && gate(entries).project.has(trimmed) && gate(entries).state !== "trusted")
+        return yield* Effect.fail(invalid(`The project defines a server called "${trimmed}" that waits for your approval. Pick another name.`, "exists"))
+      if (!(trimmed in store.servers) && ExtensionsStore.definedBy(entries, () => true).has(trimmed))
+        return yield* Effect.fail(invalid(`"${trimmed}" is defined in a config file. Pick another name, or edit that file.`, "exists"))
+      yield* persist(() =>
+        ExtensionsStore.writeMcp({
+          kept: store.kept,
+          servers: { ...store.servers, [trimmed]: made.config },
+          off: store.off.filter((item) => item !== trimmed),
+        }),
+      )
+      // The user typed this definition and pressed save (or applied the card that showed it): that is the approval. Content
+      // that cannot be pinned is not approved, so the server stays held; say so instead of a plain "saved".
+      const approved = yield* Effect.try({ try: () => ExtensionDigest.approve("mcp", trimmed, "page"), catch: (error) => error }).pipe(Effect.orDie)
+      yield* mcp.reload()
+      if (!approved.ok)
+        return yield* Effect.fail<Blocked>({
+          type: "blocked",
+          message: "The server was saved, but its content cannot be pinned, so it waits for review and does not connect yet.",
+          reason: ExtensionDigest.heldReason("mcp", trimmed) ?? "keyUnavailable",
+        })
+    })
+
+    const removeServer = Effect.fn("MollyExtensions.removeServer")(function* (name: string) {
+      const store = ExtensionsStore.readMcp()
+      if (!(name in store.servers)) return yield* Effect.fail(invalid(`"${name}" is not one of your servers.`, "unknown"))
+      const { [name]: _removed, ...rest } = store.servers
+      yield* persist(() => ExtensionsStore.writeMcp({ kept: store.kept, servers: rest, off: store.off.filter((item) => item !== name) }))
+      yield* persist(() => ExtensionDigest.forget("mcp", name))
+      yield* mcp.reload()
+    })
+
+    const setServerEnabled = Effect.fn("MollyExtensions.setServerEnabled")(function* (name: string, enabled: boolean) {
+      const row = yield* known(name)
+      if (!row) return yield* Effect.fail(invalid(`There is no server called "${name}".`, "unknown"))
+      const store = ExtensionsStore.readMcp()
+      const off = new Set(store.off)
+      if (enabled) off.delete(name)
+      else off.add(name)
+      yield* persist(() => ExtensionsStore.writeMcp({ kept: store.kept, servers: store.servers, off: [...off] }))
+      yield* mcp.reload()
+      // A server switched off at runtime stays off until connected; switching it on connects it now.
+      if (enabled && row.state !== "waiting") yield* mcp.connect(name).pipe(Effect.ignore)
+      if (!enabled) yield* mcp.disconnect(name).pipe(Effect.ignore)
+    })
+
+    const setPluginEnabled = Effect.fn("MollyExtensions.setPluginEnabled")(function* (id: string, enabled: boolean) {
+      if (guarded.has(id))
+        return yield* Effect.fail(invalid("This plugin keeps safety rules in force, or is the one behind this page, and cannot be switched off.", "locked"))
+      if (!/^[A-Za-z0-9@._/:-]{1,200}$/.test(id)) return yield* Effect.fail(invalid("That is not a plugin id.", "id"))
+      const disabled = ExtensionsStore.readDisabled()
+      const plugins = new Set(disabled.plugins)
+      if (enabled) plugins.delete(id)
+      else plugins.add(id)
+      yield* persist(() => ExtensionsStore.writeDisabled({ plugins: [...plugins], skills: disabled.skills }))
+    })
+
+    const setSkillEnabled = Effect.fn("MollyExtensions.setSkillEnabled")(function* (id: string, enabled: boolean) {
+      const rows = yield* skillRows(yield* config.entries())
+      if (!rows.some((row) => row.id === id)) return yield* Effect.fail(invalid(`There is no skill called "${id}".`, "unknown"))
+      const disabled = ExtensionsStore.readDisabled()
+      const list = new Set(disabled.skills)
+      if (enabled) list.delete(id)
+      else list.add(id)
+      yield* persist(() => ExtensionsStore.writeDisabled({ plugins: disabled.plugins, skills: [...list] }))
+      yield* skills.reload()
+    })
+
+    /**
+     * A skill, a role or the global instructions, written the way an import the user confirmed writes them (the import
+     * store's writers), then approved as what the card showed, and loaded again. The global instructions are not pinned,
+     * like an imported `CLAUDE.md`.
+     */
+    const writeText = Effect.fn("MollyExtensions.writeText")(function* (
+      apply: Extract<MollySettings.Apply, { op: "skill_save" | "agent_save" | "instructions_save" }>,
+    ) {
+      if (apply.op === "instructions_save") {
+        yield* Effect.try({ try: () => ClaudeStore.writeInstructions(apply.text, "write"), catch: () => invalid("The global AGENTS.md could not be written.", "write") })
+        return undefined
+      }
+      const kind = apply.op === "skill_save" ? "skill" : "agent"
+      yield* Effect.try({
+        try: () => (apply.op === "skill_save" ? ClaudeStore.writeSkillFolder(apply.id, apply.files) : ClaudeStore.writeAgentFile(apply.id, apply.text)),
+        // A failed write names a path; the message stays out of the reply.
+        catch: () => invalid(`The ${kind} could not be written.`, "write"),
+      })
+      const approved = yield* Effect.try({ try: () => ExtensionDigest.approve(kind, apply.id, "page"), catch: (error) => error }).pipe(Effect.orDie)
+      yield* reloadKind(kind)
+      return approved.ok ? undefined : ExtensionDigest.heldReason(kind, apply.id) ?? "keyUnavailable"
+    })
+
+    // --- molly_settings -------------------------------------------------------------------------------------------
+
+    /** Molly's settings as they are now, for checking a proposal: the same rows the page shows, and the files of `$MOLLY_HOME`. */
+    const settingsWorld = Effect.fn("MollyExtensions.settingsWorld")(function* (): Effect.fn.Return<MollySettings.World> {
+      const entries = yield* config.entries()
+      const current = gate(entries)
+      const defined = ExtensionsStore.definedBy(entries, () => true)
+      const agents = yield* ctx.agent.list().pipe(
+        Effect.map((output) => output.data.map((agent) => String(agent.id))),
+        Effect.orElseSucceed(() => [] as string[]),
+      )
+      const plugins = yield* ctx.plugin.list().pipe(
+        Effect.map((output) => output.data.map((plugin) => String(plugin.id))),
+        Effect.orElseSucceed(() => [] as string[]),
+      )
+      const instructions = ClaudeSources.readRegular(MollyHome.instructions(), ClaudeSources.MAX_TEXT * 4)
+      const disabled = ExtensionsStore.readDisabled()
+      return {
+        mcp: yield* mcpRows(entries),
+        store: ExtensionsStore.readMcp(),
+        skills: yield* skillRows(entries),
+        ownSkills: new Set(ClaudeStore.readStoredSkills().keys()),
+        agents,
+        ownAgents: new Map(ClaudeStore.readStoredAgents().map((agent) => [agent.id, agent.text] as const)),
+        roles: new Set(agents.filter((id) => TeamRoles.byID(id) !== undefined)),
+        ...(instructions.kind === "text" ? { instructions: instructions.text } : {}),
+        integrity: new Map(ExtensionDigest.check().map((entry) => [`${entry.item.kind}:${entry.item.id}`, { state: entry.state, digest: entry.item.tree.digest }] as const)),
+        plugins,
+        pluginsOff: disabled.plugins,
+        pluginsLocked: [...guarded],
+        definedElsewhere: (name) => (current.project.has(name) && current.state !== "trusted") || defined.has(name),
+        skillFiles: (id) => ClaudeSources.readSkillFolder(path.join(MollyHome.skills(), id)),
+      }
+    })
+
+    /** Writes a proposal as its card showed it, with the values the person typed. The caller holds `writing`. */
+    const applyProposal = Effect.fn("MollyExtensions.applyProposal")(function* (apply: MollySettings.Apply, typed: Readonly<Record<string, string>>) {
+      switch (apply.op) {
+        case "mcp_save": {
+          const server = MollySettings.withValues(apply.server, apply.fields, typed, ExtensionsStore.readMcp().servers[apply.name])
+          return yield* saveServer(apply.name, server).pipe(
+            Effect.as(undefined),
+            Effect.catch((error) => (error.type === "blocked" ? Effect.succeed(error.reason) : Effect.fail(error))),
+          )
+        }
+        case "mcp_remove":
+          return yield* removeServer(apply.name).pipe(Effect.as(undefined))
+        case "mcp_enable":
+          return yield* setServerEnabled(apply.id, apply.enabled).pipe(Effect.as(undefined))
+        case "skill_enable":
+          return yield* setSkillEnabled(apply.id, apply.enabled).pipe(Effect.as(undefined))
+        case "plugin_enable":
+          return yield* setPluginEnabled(apply.id, apply.enabled).pipe(Effect.as(undefined))
+        default:
+          return yield* writeText(apply)
+      }
+    })
+
+    // A proposal is always a question to a person: no allow rule, no permission mode and no reviewer answers it. A deny
+    // (a role closed to everything, the user's own rule) stays a deny.
+    yield* ctx.permission.hook("evaluate", (event) =>
+      Effect.sync(() => {
+        if (event.action !== MollySettings.ACTION || event.effect === "deny") return
+        event.effect = "ask"
+      }),
+    )
+
+    const failure = (message: string) => new Tool.Error({ message })
+
+    yield* ctx.tool
+      .transform((editor) => {
+        editor.add({
+          name: MollySettings.NAME,
+          options: { codemode: false },
+          description: MollySettings.description,
+          input: MollySettings.Input,
+          output: MollySettings.Output,
+          execute: (input, context) =>
+            Effect.gen(function* () {
+              const world = yield* settingsWorld()
+              if (input.action === "show") {
+                const text = MollySettings.show(world)
+                return { output: { text }, content: text }
+              }
+              if (!input.change) return yield* failure("propose needs a change.")
+              const planned = MollySettings.plan(input.change, world)
+              if ("refused" in planned) return yield* failure(planned.refused)
+              if (proposals.size >= MAX_PROPOSALS) return yield* failure("Too many settings cards are waiting. Wait for the person to answer them.")
+              const id = randomUUID()
+              const hash = MollySettings.hash(planned.card, world)
+              const fields = planned.apply.op === "mcp_save" ? planned.apply.fields : []
+              const proposal: Proposal = { sessionID: context.sessionID, change: input.change, hash, fields, state: "pending" }
+              proposals.set(id, proposal)
+              const card: MollyExtensions.SettingsCard = { ...planned.card, id, hash }
+              yield* ctx.permission
+                .assert({
+                  sessionID: context.sessionID,
+                  agent: context.agent,
+                  action: MollySettings.ACTION,
+                  resources: [`${planned.card.change}:${planned.card.subject}`],
+                  // No `save`: "always" is never offered for a settings card, and an answer is never remembered.
+                  metadata: { settings: card },
+                  source: { type: "tool", messageID: context.messageID, id: context.id },
+                })
+                .pipe(Effect.ensuring(Effect.sync(() => proposals.delete(id))))
+              const what = `${planned.card.change.replace("_", " ")} ${planned.card.subject}`
+              if (proposal.state !== "applied") {
+                const text = `Not applied: ${what}. A settings change is written only by the Apply button on its card in the Molly window, and that did not happen. Nothing changed.`
+                return { output: { text }, content: text }
+              }
+              // The card may have been answered from another folder's window: this session's registries load the change too.
+              if (planned.apply.op === "skill_save" || planned.apply.op === "skill_enable") yield* reloadKind("skill")
+              if (planned.apply.op === "agent_save") yield* reloadKind("agent")
+              if (planned.apply.op.startsWith("mcp_")) yield* reloadKind("mcp")
+              const text = proposal.held
+                ? `Applied: ${what}. Its content cannot be pinned (${proposal.held}), so it waits for review in Settings > Extensions and is not loaded yet.`
+                : `Applied: ${what}.`
+              return { output: { text }, content: text }
+            }),
+        })
+      })
+      .pipe(Effect.orDie)
+
     yield* ctx.rpc
       .register(MollyExtensions.Definition, {
         overview: () => overview(),
 
         mcpSave: ({ name, server }, call) =>
-          Effect.gen(function* () {
-            const trimmed = name.trim()
-            // `persist` fails with `invalid` only; this method has a second error, so hand it just that one.
-            const failing = { error: (_type: "invalid", message: string, data: { readonly reason: string }) => call.error("invalid", message, data) }
-            if (!ExtensionsStore.NAME.test(trimmed))
-              return yield* Effect.fail(call.error("invalid", "A name has letters, digits, - and _ (up to 64).", { reason: "name" }))
-            const made = ExtensionsStore.fromInput(server)
-            if ("problem" in made) return yield* Effect.fail(call.error("invalid", made.problem, { reason: made.problem }))
-            const store = ExtensionsStore.readMcp()
-            const entries = yield* config.entries()
-            // A name the user's config files already define is theirs to edit by hand; the page does not shadow it.
-            if (!(trimmed in store.servers) && gate(entries).project.has(trimmed) && gate(entries).state !== "trusted")
-              return yield* Effect.fail(
-                call.error("invalid", `The project defines a server called "${trimmed}" that waits for your approval. Pick another name.`, { reason: "exists" }),
-              )
-            if (!(trimmed in store.servers) && ExtensionsStore.definedBy(entries, () => true).has(trimmed))
-              return yield* Effect.fail(
-                call.error("invalid", `"${trimmed}" is defined in a config file. Pick another name, or edit that file.`, { reason: "exists" }),
-              )
-            yield* persist(failing, () => ExtensionsStore.writeMcp({ kept: store.kept,
-                  servers: { ...store.servers, [trimmed]: made.config },
-                  off: store.off.filter((item) => item !== trimmed),
-                }))
-            // The user typed this definition and pressed save: that is the approval. Content that cannot be pinned is not
-            // approved, so the server stays held; say so instead of letting the page show a plain "saved".
-            const approved = yield* Effect.try({ try: () => ExtensionDigest.approve("mcp", trimmed, "page"), catch: (error) => error }).pipe(Effect.orDie)
-            yield* mcp.reload()
-            if (!approved.ok)
-              return yield* Effect.fail(
-                call.error("blocked", "The server was saved, but its content cannot be pinned, so it waits for review and does not connect yet.", {
-                  reason: ExtensionDigest.heldReason("mcp", trimmed) ?? "keyUnavailable",
-                }),
-              )
-          }).pipe(Semaphore.withPermit(writing), Effect.andThen(overview)),
+          saveServer(name, server).pipe(
+            Effect.mapError((error) =>
+              error.type === "blocked"
+                ? call.error("blocked", error.message, { reason: error.reason })
+                : call.error("invalid", error.message, { reason: error.reason }),
+            ),
+            Semaphore.withPermit(writing),
+            Effect.andThen(overview),
+          ),
 
         mcpRemove: ({ name }, call) =>
-          Effect.gen(function* () {
-            const store = ExtensionsStore.readMcp()
-            if (!(name in store.servers))
-              return yield* Effect.fail(call.error("invalid", `"${name}" is not one of your servers.`, { reason: "unknown" }))
-            const { [name]: _removed, ...rest } = store.servers
-            yield* persist(call, () => ExtensionsStore.writeMcp({ kept: store.kept, servers: rest, off: store.off.filter((item) => item !== name) }))
-            yield* persist(call, () => ExtensionDigest.forget("mcp", name))
-            yield* mcp.reload()
-          }).pipe(Semaphore.withPermit(writing), Effect.andThen(overview)),
+          removeServer(name).pipe(
+            Effect.mapError((error) => call.error("invalid", error.message, { reason: error.reason })),
+            Semaphore.withPermit(writing),
+            Effect.andThen(overview),
+          ),
 
         mcpSetEnabled: ({ name, enabled }, call) =>
-          Effect.gen(function* () {
-            const row = yield* known(name)
-            if (!row) return yield* Effect.fail(call.error("invalid", `There is no server called "${name}".`, { reason: "unknown" }))
-            const store = ExtensionsStore.readMcp()
-            const off = new Set(store.off)
-            if (enabled) off.delete(name)
-            else off.add(name)
-            yield* persist(call, () => ExtensionsStore.writeMcp({ kept: store.kept, servers: store.servers, off: [...off] }))
-            yield* mcp.reload()
-            // A server switched off at runtime stays off until connected; switching it on connects it now.
-            if (enabled && row.state !== "waiting") yield* mcp.connect(name).pipe(Effect.ignore)
-            if (!enabled) yield* mcp.disconnect(name).pipe(Effect.ignore)
-          }).pipe(Semaphore.withPermit(writing), Effect.andThen(overview)),
+          setServerEnabled(name, enabled).pipe(
+            Effect.mapError((error) => call.error("invalid", error.message, { reason: error.reason })),
+            Semaphore.withPermit(writing),
+            Effect.andThen(overview),
+          ),
 
         mcpRestart: ({ name }, call) =>
           Effect.gen(function* () {
@@ -445,17 +661,11 @@ export const Plugin = define({
           }).pipe(Semaphore.withPermit(writing), Effect.andThen(overview)),
 
         pluginSetEnabled: ({ id, enabled }, call) =>
-          Effect.gen(function* () {
-            if (guarded.has(id))
-              return yield* Effect.fail(call.error("invalid", "This plugin keeps safety rules in force, or is the one behind this page, and cannot be switched off.", { reason: "locked" }))
-            if (!/^[A-Za-z0-9@._/:-]{1,200}$/.test(id))
-              return yield* Effect.fail(call.error("invalid", "That is not a plugin id.", { reason: "id" }))
-            const disabled = ExtensionsStore.readDisabled()
-            const plugins = new Set(disabled.plugins)
-            if (enabled) plugins.delete(id)
-            else plugins.add(id)
-            yield* persist(call, () => ExtensionsStore.writeDisabled({ plugins: [...plugins], skills: disabled.skills }))
-          }).pipe(Semaphore.withPermit(writing), Effect.andThen(overview)),
+          setPluginEnabled(id, enabled).pipe(
+            Effect.mapError((error) => call.error("invalid", error.message, { reason: error.reason })),
+            Semaphore.withPermit(writing),
+            Effect.andThen(overview),
+          ),
 
         repairStore: ({ file }, call) =>
           Effect.gen(function* () {
@@ -467,17 +677,34 @@ export const Plugin = define({
           }).pipe(Semaphore.withPermit(writing), Effect.andThen(overview)),
 
         skillSetEnabled: ({ id, enabled }, call) =>
+          setSkillEnabled(id, enabled).pipe(
+            Effect.mapError((error) => call.error("invalid", error.message, { reason: error.reason })),
+            Semaphore.withPermit(writing),
+            Effect.andThen(overview),
+          ),
+
+        settingsApply: ({ id, hash, values }, call) =>
           Effect.gen(function* () {
-            const rows = yield* skillRows(yield* config.entries())
-            if (!rows.some((row) => row.id === id))
-              return yield* Effect.fail(call.error("invalid", `There is no skill called "${id}".`, { reason: "unknown" }))
-            const disabled = ExtensionsStore.readDisabled()
-            const list = new Set(disabled.skills)
-            if (enabled) list.delete(id)
-            else list.add(id)
-            yield* persist(call, () => ExtensionsStore.writeDisabled({ plugins: disabled.plugins, skills: [...list] }))
-            yield* skills.reload()
-          }).pipe(Semaphore.withPermit(writing), Effect.andThen(overview)),
+            const proposal = proposals.get(id)
+            if (!proposal || proposal.state !== "pending") return yield* Effect.fail(call.error("unknown", "There is no settings card waiting with that id.", {}))
+            // Only the card's own fields are taken; a value for anything else is refused, never written.
+            const extra = Object.keys(values).find((name) => !proposal.fields.some((field) => field.name === name))
+            if (extra !== undefined) return yield* Effect.fail(call.error("invalid", "A value was sent for a field the card does not have.", { reason: "field" }))
+            if (hash !== proposal.hash) return yield* Effect.fail(call.error("stale", "The card changed since it was shown.", {}))
+            // Checked again against the settings as they are now: what the card showed must still be what would be written.
+            const world = yield* settingsWorld()
+            const planned = MollySettings.plan(proposal.change, world)
+            if ("refused" in planned || MollySettings.hash(planned.card, world) !== proposal.hash)
+              return yield* Effect.fail(call.error("stale", "The setting changed since the card was shown. Nothing was written.", {}))
+            proposal.state = "applying"
+            const held = yield* applyProposal(planned.apply, values).pipe(
+              Effect.tapError(() => Effect.sync(() => (proposal.state = "pending"))),
+              Effect.mapError((error) => call.error("invalid", error.message, { reason: error.reason })),
+            )
+            proposal.state = "applied"
+            if (held) proposal.held = held
+            return {}
+          }).pipe(Semaphore.withPermit(writing)),
       })
       .pipe(Effect.catchCause((cause) => Effect.logWarning("the molly extensions RPC is unavailable", { cause })))
   }),

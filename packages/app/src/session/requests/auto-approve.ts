@@ -20,6 +20,9 @@ import {
 
 const repliedLimit = 1000
 
+/** Permission actions only a person answers: never approved by this switch. `molly.settings` is `molly_settings`' card. */
+export const HUMAN_ONLY: ReadonlySet<string> = new Set(["molly.settings"])
+
 // Auto-approves permission requests on one server connection for the projects
 // the client-local settings cover: the app-wide default, unless a project overrides it.
 export function createPermissionAutoApprover(input: { sdk: ServerSDK; data: Data }) {
@@ -263,6 +266,8 @@ export function createPermissionAutoApprover(input: { sdk: ServerSDK; data: Data
   }
 
   function approve(permission: PermissionRequest, projectID = input.data.session.get(permission.sessionID)?.projectID) {
+    // Some questions are a person's alone: a change to Molly's own settings (`molly_settings`). This switch never answers them.
+    if (HUMAN_ONLY.has(permission.action)) return
     if (!covers(projectID)) return
     dispatch(permission.id, { type: "approve", sessionID: permission.sessionID, projectID, runId: uuid() })
   }
