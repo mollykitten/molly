@@ -108,7 +108,7 @@ Settings → Safety → Default mode (`permissions.defaultMode` in the user's fi
 | **Manual** (default) | nothing: every question goes to the user, as before | all of it |
 | **Accept edits** | an `edit`, `write` or `patch` whose paths are plain files inside the session's folders (worktree and extra folders of its environment), and shell lines made only of `mkdir`, `touch`, `mv`, `cp` and `rm` (neither recursive: `cp -r` follows links inside the folder) of plain paths there | everything else, including a path the user wrote an `ask` rule for, anything a classifier rule flagged, symlinks leading out, the inside of `.git`, `.husky`, `.githooks`, `.envrc`, `.vscode` task files, `.opencode`, `opencode.json(c)`, another machine's paths (`host:/…`, or after a `cd` there), globs, variables, braces, `~user`, backslashes, redirects, wrappers, `./rm`-style programs: a word that is not plain path characters is not a simple command |
 | **Plan** | nothing: it only reads. Edits, any command that is not a known reading one, escapes and browser/machine actions are refused; the agent explores, then calls `submit_plan` and the user approves it | a question the rules left open stays a question |
-| **Auto** | a reviewer model decides allow, deny or ask (below) | what it is unsure about, harness configuration and dotfiles, a search that would read credential folders, a sandbox escape, a fetch that sends data (`POST` …: the tool names the method, not the body), an action too long to read in full, and what happens after N declines in a turn |
+| **Auto** | a reviewer model decides allow, deny or ask (below); a search of a folder that holds credential locations is refused with the way out | what it is unsure about, a write to harness configuration, dotfiles, hooks or what starts a process outside the profile, a sandbox escape, a fetch that sends data (`POST` …: the tool names the method, not the body), an action too long to read in full, and what happens after N declines in a turn. The full list is under "What Auto asks the person" |
 | **Bypass permissions** | every question: `allow`, and `sandbox_escape` is granted without a card | harness configuration, anything that starts a process outside the profile (`open -a`, `osascript`, `launchctl`, `crontab`, `at`, `sudo`), hook and IDE task files (`.husky`, `.githooks`, `.envrc`, `.vscode`), dotfiles (`~/.zshrc`, `~/.config/…`, `~/Library/LaunchAgents/…`, which include the config's `plugins`/`agents` directories the server loads at its next start) and credential-folder searches are refused with the reason (there is nobody to ask) |
 
 **What holds in every mode, Bypass included.** The classifier's `deny` rules (`curl | sh`, recursive delete outside the
@@ -119,7 +119,7 @@ is a plugin RPC route, which is not on it), the approval gates that are not perm
 sub-session proposals of #39, the folder checks of #41), and the closed list of what a mode may answer at all: `shell`,
 `edit`, `read`, `external_directory`, `webfetch`, `websearch`, `sandbox.escape`, `skill`, `subagent`, `browser`. Anything else
 (`molly.routing.cap` and `molly.routing.escalate`, which move money, MCP resource reads, an action added tomorrow) stays a question.
-Harness-config rules (`project-config`, `reaches-credentials`, `dotfile-write`) and the rules for what starts a process outside the profile (`launch-app`, `persistence`, `sudo`: LaunchServices, launchd, cron and `at` run outside the sandbox and could read the server's registration and secret) are never answered by a model or an accepted edit; the same goes for an edit of a hook or IDE task file. With `classifier.enabled: false` those soft rules are off like all the others, so nothing is flagged and a mode answers only the plain upstream questions.
+Harness-config rules (`project-config`, `reaches-credentials`, `dotfile-write`) and the rules for what starts a process outside the profile (`launch-app`, `persistence`, `sudo`: LaunchServices, launchd, cron and `at` run outside the sandbox and could read the server's registration and secret) are never answered by a model or an accepted edit; the same goes for an edit of a hook or IDE task file. (Two exceptions in Auto, which ask nobody: a search under `reaches-credentials` is refused with the way out, and a read of one path in such a folder, `reads-in-credential-folder`, goes to the reviewer; see "What Auto asks the person".) With `classifier.enabled: false` those soft rules are off like all the others, so nothing is flagged and a mode answers only the plain upstream questions.
 
 **The reviewer reads the action as it is** (not masked like the log; only cut at 1800 characters, past which it is a question), and an action that cannot be read in full is not judged by its start. A model request that runs past `timeoutMs` is cancelled.
 
@@ -201,6 +201,40 @@ as a question.
 - **Shown.** Every decision is a line in `decisions.jsonl` (`rule: "mode:auto"`, `source: "auto"`) and a quiet line in the
   transcript: "Auto allowed `…`" and "Auto declined: reason" (a `synthetic` message with `metadata.source = "molly.permission"`).
   Accept edits and Bypass log their answers too (`source: "mode"`); only Auto writes to the transcript.
+
+#### What Auto asks the person
+
+Looking around is not a question: reading and listing files and folders outside the project (`ls`, `cat`, `rg`, `strings`,
+`stat`, `defaults read`, `launchctl list`, `crontab -l`, with or without `2>/dev/null` and `2>&1`), the read tool on a file or a
+folder anywhere but a credential location. The rules have no opinion on those, so what is left goes to the reviewer (or runs,
+when the agent's own rules allow it). The person is asked only about this:
+
+| what | why a model does not answer it |
+|---|---|
+| a write to a home dotfile or `~/Library` (`dotfile-write`), to project configuration (`project-config`), to a hook or IDE task file (`code-loading-file`), through a symlink that cannot be followed (`unresolved-link`) | the server or a later unsandboxed process loads it and runs code outside the sandbox |
+| `open -a`, `osascript`, `shortcuts` (`launch-app`); `launchctl` other than `list`/`print`/…, `crontab` other than `-l`, `at`, `defaults write`/`delete`/`import`/`rename` (`persistence`); `sudo` | the process starts outside the profile and could read the server's registration and secret |
+| `sandbox_escape` | leaving the sandbox is the person's call |
+| a `webfetch` that sends data (a method other than `GET`/`HEAD`) or carries headers beyond the plain ones | the body or a header is where a secret leaves, and the reviewer cannot see it |
+| an action longer than 1800 characters, or after `maxDenials` declines in a row (or 20 in a turn) | the reviewer cannot read it in full, or keeps saying no |
+| the reviewer answers `ask`, fails, times out or is missing | fails closed |
+| a request outside the closed list: `molly.routing.*` (money), MCP resource reads, any new action | no mode answers it |
+
+What a write rule flags is the target of a write: the target of `>`, `>>`, `&>`, `>&`, `tee`, `cp`, `mv`, `sed -i`, `defaults write|export|…`,
+`plutil -convert|-replace|…` or `plutil … -o <file>`, `ditto`, `xattr -w|-d|-c` and the like. `defaults` is judged by its subcommand (the first
+argument that is not an option), so `defaults read com.x delete` reads.
+`2>/dev/null`, `>/dev/null`, `2>&1`, `>&2` and `2>&-` write nothing, so the paths a command only reads are not judged as writes.
+
+**A search of a folder that holds credential locations** (`grep`, `glob` or a Code Mode listing of `~`, `~/Library` or `~/Library/Application Support`,
+where `~/.ssh`, the keychains and browser profiles live: `reaches-credentials`) runs in the server process, outside the sandbox, and would
+read them. The core marks those requests (`metadata.search`, set in `grep.ts`, `glob.ts` and Code Mode's `Glob`). Auto does not let a
+model allow such a search and does not ask the person either: it is refused with the reason, "name a narrower directory", and the agent
+can search from the shell, where the profile keeps the credential locations unreadable. **Reading one path there** is not a search: the
+read tool and Code Mode's `Bun.file` name the path they read (`metadata.read`, set by the core in `FileAccess.authorizeRead`), the engine
+checks that the path is the folder or directly inside it and is not a credential location, and the reviewer decides
+(`reads-in-credential-folder`). **A shell command** that reaches such a folder (`cd ~ && ls`, or a line the core could not parse, which
+reaches "any directory") runs under the profile, so it goes to the reviewer too. The reviewer sees what is read, not only the folder: the
+action it judges has a `reads only: <path>` line, or a `shell command: <command>` line. Anything else there (an edit or write of a file in `~`, a
+`cd` tool call, a request without a mark) is still the person's. Manual and Bypass treat all of these as before (Manual asks, Bypass refuses).
 
 ## Sandbox modes
 
@@ -314,11 +348,13 @@ from four entry points).
 | `project-config` | ask (`deny` from a shell, where the sandbox blocks it anyway) | `edit` of `.opencode/**`, `opencode.json(c)`: plugins and agents there run outside the sandbox. Recognised by name too, because a relative `edit` path resolves from a working directory the permission request doesn't carry |
 | `launch-app` | ask | `open -a`, `open x.app`, `osascript`: LaunchServices runs code outside the sandbox |
 | `sandbox-escape` | ask (`deny` in `on`) | the `sandbox_escape` request itself, even when an agent's rules would allow it |
-| `dotfile-write` | ask | writing `~/.zshrc`, `~/.config/…`, `~/Library/LaunchAgents/…` and other home dotfiles |
+| `dotfile-write` | ask | writing `~/.zshrc`, `~/.config/…`, `~/Library/LaunchAgents/…` and other home dotfiles: the target of a redirect or of a writing command (`tee`, `cp`, `sed -i`, …), not a path a command only reads (`ls ~/Library 2>/dev/null`) |
+| `reaches-credentials` | ask (Auto: deny with the way out for a search; Bypass: deny) | an `external_directory` request for a folder that contains a credential location, such as `~` or `~/Library`: a search (`grep`, `glob`, a Code Mode listing), an edit there, a `cd` |
+| `reads-in-credential-folder` | ask (Auto: the reviewer; Bypass: deny) | the same folders, for a read of one path (`metadata.read`) or a sandboxed shell command |
 | `package-publish` | ask | `npm/pnpm/yarn/bun publish`, `cargo publish`, `twine upload`, `dart pub publish`, `docker push`, … |
 | `prod-host` | `prodEffect` | a command or `webfetch` URL naming a host from `prodHosts` |
 | `disk-destroy` | deny | `mkfs`, `diskutil erase*`, `dd of=/dev/…` |
-| `sudo`, `persistence` | ask | `sudo`, `launchctl`, `crontab`, `defaults write` |
+| `sudo`, `persistence` | ask | `sudo`; `launchctl` but its reading subcommands (`list`, `print`, `print-disabled`, `blame`, `version`, …); `crontab` but `crontab -l`; `at`, `batch`; `defaults write`, `delete`, `import`, `rename` (`defaults read` reads) |
 
 The rules look through `sh -c '…'`, `eval`, `$(…)` and backticks, follow `cd` within a command line, handle `find -exec rm`
 and `xargs rm`, compare real paths (so `/tmp` equals `/private/tmp` and a symlink in the worktree can't point a write at
