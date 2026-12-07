@@ -14,10 +14,24 @@ import type {
   TitlebarTheme,
 } from "../shared/ipc-contract"
 
+/**
+ * Whether the app is holding back from replacing an older background service. `active` is null when the service did not
+ * say how many sessions run; `reason` and `differs` are null while nothing is held.
+ */
+export type ServiceHold = {
+  held: boolean
+  active: number | null
+  reason: "busy" | "unknown" | null
+  differs: "version" | "settings" | "current" | null
+}
+
 export type ElectronAPI = {
   awaitInitialization(): Promise<ServerReadyData>
   reconnectService(signal?: AbortSignal): Promise<ServerReadyData>
   onSidecarChanged(cb: (data: ServerReadyData) => void): () => void
+  getServiceHold(): Promise<ServiceHold>
+  onServiceHold(cb: (hold: ServiceHold) => void): () => void
+  restartService(): Promise<void>
   onSystemResumed(cb: () => void): () => void
   takeDeepLinks(): Promise<string[]>
   isFirstLaunchOnboardingPending(): Promise<boolean>

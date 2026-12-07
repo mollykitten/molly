@@ -77,6 +77,29 @@ test("adds configured environment variables with native promises", async () => {
   expect(await Bun.file(registration + ".environment").text()).toBe("configured")
 })
 
+test("keeps a service of another version running when beforeReplace rejects", async () => {
+  await using fixture = await serviceFixture()
+  const registration = fixture.registration
+  fixture.spawn("graceful")
+  await fixture.waitForFile()
+  const seen: unknown[] = []
+
+  await expect(
+    ensure({
+      file: registration,
+      version: "other",
+      command: fixture.command("graceful"),
+      beforeReplace: async (info) => {
+        seen.push(info.version)
+        throw new Error("busy")
+      },
+    }),
+  ).rejects.toThrow("busy")
+
+  expect(seen).toEqual(["test"])
+  expect(await Service.discover({ file: registration, version: "test" })).toBeDefined()
+})
+
 test("passes the prepared handoff to the replacement server", async () => {
   await using fixture = await serviceFixture()
   const registration = fixture.registration
@@ -235,6 +258,25 @@ test("evicts an unresponsive registered service before starting its replacement"
   expect(await existing.exited).toBe(stoppedExitCode)
   expect(replacement.pid).not.toBe(original.pid)
   expect(endpoint.url).toBe(replacement.url)
+})
+
+test("does not stop an unresponsive registered service when recovery is turned off", async () => {
+  await using fixture = await serviceFixture()
+  const registration = fixture.registration
+  const existing = fixture.spawn("hanging")
+  await fixture.waitForFile()
+
+  // A contender still starts (it cannot take over while the old process holds the service's lock and port), but the
+  // process that did not answer is never signalled: it may be busy with a turn.
+  await ensure({
+    file: registration,
+    version: "test",
+    command: fixture.command("delayed", "10"),
+    recoverUnresponsive: false,
+  })
+  fixture.track((await Bun.file(registration).json()).pid)
+
+  expect(existing.exitCode).toBeNull()
 })
 
 test("recovers when the starting service it waits for is stopped", async () => {

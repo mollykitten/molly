@@ -20,5 +20,5 @@
   },
   "references": [{ "path": "../app" }],
   "include": ["src", "perf", "package.json"],
-  "exclude": ["src/**/*.test.ts"]
+  "exclude": ["src/**/*.test.ts", "perf/**/*.test.ts"]
 }

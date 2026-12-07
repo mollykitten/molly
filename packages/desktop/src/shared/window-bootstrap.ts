@@ -9,6 +9,8 @@ export type WindowBootstrap = {
   firstLaunchPending?: boolean
   /** The app runs packaged (`app.isPackaged`), as plugins' `App.packaged` reports in both processes. */
   packaged?: boolean
+  /** `MOLLY_STARTUP_TRACE=1` was set for the app: the renderer writes its start marks into `renderer.log`. */
+  startupTrace?: boolean
 }
 
 const prefix = "--opencode-window="

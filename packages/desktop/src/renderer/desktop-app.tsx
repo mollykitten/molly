@@ -8,6 +8,7 @@ import {
   PlatformProvider,
   preloadRoute,
   ServerConnection,
+  startupMark,
   useCommand,
   useCurrentRoute,
   useLanguage,
@@ -44,6 +45,7 @@ import {
   type StartupEffect,
   type StartupEvent,
 } from "./startup/machine"
+import { ServiceHoldNotice } from "./startup/service-hold"
 import { LoadingSplash } from "./startup/splash"
 import { getLastActiveUrl } from "./window/route-storage"
 import { DesktopMemoryRouter } from "./window/router"
@@ -70,6 +72,9 @@ export function DesktopApp(props: { api: ElectronAPI; version: string }) {
     firstLaunch: bootstrap.firstLaunchPending,
   })
 
+  // The resolved scheme of the app, for the hold notice that shows over a window which is already open.
+  const [mode, setMode] = createSignal<"light" | "dark">("dark")
+
   const router = (routerProps: BaseRouterProps) => (
     <DesktopMemoryRouter
       {...routerProps}
@@ -84,7 +89,10 @@ export function DesktopApp(props: { api: ElectronAPI; version: string }) {
     const pluginServers = usePluginServers()
 
     createEffect(() => {
-      if (pluginServers.ready()) startup.dispatch({ type: "plugin-servers.ready" })
+      if (pluginServers.ready()) {
+        startupMark("plugin-servers.ready")
+        startup.dispatch({ type: "plugin-servers.ready" })
+      }
     })
 
     // The shell only unmounts before the window when the error boundary above it catches an error.
@@ -153,8 +161,9 @@ export function DesktopApp(props: { api: ElectronAPI; version: string }) {
       <AppBaseProviders
         locale={selectStartupLocale(startup.state())}
         onNativeTranslations={(bundle) => void props.api.setNativeTranslations(bundle).catch(() => undefined)}
-        onThemeApplied={(mode, scheme) => {
-          void props.api.setTitlebar({ mode, scheme })
+        onThemeApplied={(next, scheme) => {
+          setMode(next)
+          void props.api.setTitlebar({ mode: next, scheme })
           startup.dispatch({ type: "theme.applied" })
         }}
       >
@@ -177,7 +186,12 @@ export function DesktopApp(props: { api: ElectronAPI; version: string }) {
               onDrawStart={() => startup.dispatch({ type: "drawing.started" })}
               onDrawEnd={() => startup.dispatch({ type: "drawing.ended" })}
             />
+            <ServiceHoldNotice api={props.api} surface="splash" />
           </div>
+        </Show>
+        {/* A reconnect of a window that is already open waits for an older service too, under no splash. */}
+        <Show when={!selectOverlayMounted(startup.state())}>
+          <ServiceHoldNotice api={props.api} surface="app" mode={mode()} />
         </Show>
       </AppBaseProviders>
     </PlatformProvider>
@@ -259,11 +273,41 @@ function createStartupDriver(input: {
 
     timers.forEach(clearTimeout)
     timers.clear()
+    armed = effect.type === "start-timer" ? effect : undefined
 
-    if (effect.type === "start-timer")
-      timers.add(setTimeout(() => dispatch({ type: `${effect.timer}.timed-out` }), effect.timeoutMs))
+    if (effect.type === "start-timer") arm(effect)
   }
 
+  // While main holds back from replacing an older service (it may be running a turn), the window is not stuck: the wait
+  // for the service restarts, and it runs a full period again once the hold ends.
+  const arm = (effect: Extract<StartupEffect, { type: "start-timer" }>) =>
+    timers.add(
+      setTimeout(() => {
+        if (effect.timer === "sidecar" && held) return run(effect)
+
+        dispatch({ type: `${effect.timer}.timed-out` })
+      }, effect.timeoutMs),
+    )
+
+  let held = false
+  let armed: Extract<StartupEffect, { type: "start-timer" }> | undefined
+
+  const holdChanged = (next: boolean) => {
+    const released = held && !next
+
+    held = next
+
+    if (!released || armed?.timer !== "sidecar") return
+    timers.forEach(clearTimeout)
+    timers.clear()
+    arm(armed)
+  }
+
+  onCleanup(input.api.onServiceHold((hold) => holdChanged(hold.held)))
+  void input.api.getServiceHold().then(
+    (hold) => holdChanged(hold.held),
+    () => undefined,
+  )
   onCleanup(input.api.onSidecarChanged((data) => dispatch({ type: "sidecar.changed", data })))
   onCleanup(() => dispatch({ type: "disposed" }))
 

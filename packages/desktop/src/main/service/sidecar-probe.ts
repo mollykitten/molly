@@ -2,9 +2,9 @@ import { readFileSync } from "node:fs"
 import path from "node:path"
 import { app } from "electron"
 import type { Endpoint } from "@opencode/client/service"
-import { envFingerprint } from "@opencode/client/service-env"
 import { mollyServiceEnv } from "../../shared/molly-identity"
 import { CHANNEL } from "../constants"
+import { meetsRequirement, serviceRequirement } from "./cli-version"
 
 // The main thread idles between showing the first window and evaluating the main bundle, waiting
 // for the renderer's asset requests. That slot is long enough to find out whether a compatible
@@ -15,13 +15,27 @@ let probe: Promise<Endpoint | undefined> | undefined
 
 export function startSidecarProbe() {
   if (!app.isPackaged) return
-  const bundled = CHANNEL === "beta" ? undefined : bundledVersion()
+  const bundled = bundledVersion()
 
-  if (bundled === "") return
-  // molly: a service must also run with the privacy settings this app will give it (`mollyServiceEnv`, applied only
-  // after this probe), or it is not compatible and `ensure` replaces it.
-  const version = bundled === undefined ? undefined : bundled + envFingerprint(mollyServiceEnv())
-  probe = import("@opencode/client/service").then(({ Service }) => Service.discover({ version })).catch(() => undefined)
+  // A release needs the bundled CLI's version; a Beta takes any version (see `serviceRequirement`).
+  if (bundled === "" && CHANNEL !== "beta") return
+
+  // The test `ensure` applies, on the settings this app will give the service: `mollyServiceEnv`, which a packaged app
+  // writes into `process.env` (`applyMollyServiceEnv`, again in `prepare` after the login-shell environment is merged
+  // over it) once the bundle runs, which is after this probe. The same two keys end up there, so the fingerprint is the
+  // same. A service that does not meet the test is not adopted here: the connect that follows waits for it with the
+  // notice showing.
+  const requirement = serviceRequirement({
+    channel: CHANNEL,
+    isolated: false,
+    mode: "initial",
+    version: bundled,
+    env: mollyServiceEnv(),
+  })
+
+  probe = import("@opencode/client/service")
+    .then(({ Service }) => Service.discover({ version: (registered) => meetsRequirement(requirement, registered) }))
+    .catch(() => undefined)
 }
 
 /** The probe's result, once: a later connect must not adopt a service that may have exited since boot. */

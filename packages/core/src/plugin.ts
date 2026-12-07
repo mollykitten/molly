@@ -77,7 +77,7 @@ const layer = Layer.effect(
         })
       })
       const host = yield* PluginHost.make({ list }, plugin.id).pipe(Effect.provideContext(hostContext))
-      const exit = yield* Effect.suspend(() => plugin.effect(host)).pipe(
+      const exit = yield* Effect.suspend(() => timedSetup(plugin.id, plugin.effect(host))).pipe(
         grouped,
         inherit,
         Effect.updateContext((context: Context.Context<never>) =>
@@ -311,6 +311,24 @@ function slotInfo(slot: Slot): Plugin.Info {
     // Built-in and SDK plugins are server parts; a package lists its own parts.
     features: slot.plugin.features ?? { server: true },
   }
+}
+
+// molly: `MOLLY_STARTUP_TRACE=1` logs how long each plugin's setup took ("plugin setup"), in boot order, so the cost
+// of every built-in shows in the server log next to "cli starting". Off by default; nothing leaves the log file.
+const traceStartup = process.env.MOLLY_STARTUP_TRACE === "1"
+
+function timedSetup<A, E, R>(id: string, setup: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> {
+  if (!traceStartup) return setup
+
+  return Effect.suspend(() => {
+    const started = performance.now()
+
+    return setup.pipe(
+      Effect.ensuring(
+        Effect.suspend(() => Effect.logInfo("plugin setup", { "plugin.id": id, ms: Math.round(performance.now() - started) })),
+      ),
+    )
+  })
 }
 
 export const node: LayerNode.Provider<Service, PersistentPty.UnavailableError, typeof Node.tags.values.location> =

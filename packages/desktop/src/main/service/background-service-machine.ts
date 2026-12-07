@@ -256,7 +256,8 @@ function unchanged(state: State): Transition {
 export const make = Effect.fn("BackgroundServiceMachine.make")(function* (input: {
   /** The compatible service the entry module found, if any. */
   readonly probe: Effect.Effect<Data | undefined, unknown>
-  readonly ensure: (mode: ConnectMode) => Effect.Effect<Data, unknown>
+  /** `signal` fires when a newer attempt supersedes this one or the machine is disposed: nothing may be stopped after it. */
+  readonly ensure: (mode: ConnectMode, signal: AbortSignal) => Effect.Effect<Data, unknown>
   /** Called when the active service changes. */
   readonly publish: (data: Data) => void
 }) {
@@ -264,6 +265,21 @@ export const make = Effect.fn("BackgroundServiceMachine.make")(function* (input:
   const run = yield* FiberSet.runtime(fibers)()
   const initial = initialTransition()
   const current = { state: initial.state }
+  // One signal per attempt. A verification of the probed service that is still waiting when the window asks to reconnect
+  // must not go on to stop the service under that reconnect, and none may go on after the machine is disposed.
+  const attempts = new Set<AbortController>()
+
+  const begin = () => {
+    const controller = new AbortController()
+    attempts.add(controller)
+
+    return controller
+  }
+
+  const supersede = () => {
+    attempts.forEach((controller) => controller.abort())
+    attempts.clear()
+  }
 
   const dispatch = (event: Event) => {
     const next = transition(current.state, event)
@@ -296,8 +312,14 @@ export const make = Effect.fn("BackgroundServiceMachine.make")(function* (input:
     if (command.type === "connect") {
       const attempt = command.attempt
 
+      // A new connect makes every earlier attempt stale, a verification that is still waiting included.
+      supersede()
+      const controller = begin()
+
       const connect = (mode: ConnectMode) =>
-        input.ensure(mode).pipe(Effect.map((data): Event => ({ type: "connect.succeeded", attempt, data })))
+        input
+          .ensure(mode, controller.signal)
+          .pipe(Effect.map((data): Event => ({ type: "connect.succeeded", attempt, data })))
 
       return void report(
         command.mode === "reconnect"
@@ -314,9 +336,10 @@ export const make = Effect.fn("BackgroundServiceMachine.make")(function* (input:
 
     if (command.type === "verify") {
       const attempt = command.attempt
+      const controller = begin()
 
       return void report(
-        input.ensure("initial").pipe(Effect.map((data): Event => ({ type: "verify.succeeded", attempt, data }))),
+        input.ensure("initial", controller.signal).pipe(Effect.map((data): Event => ({ type: "verify.succeeded", attempt, data }))),
         (error) => ({ type: "verify.failed", attempt, error }),
       )
     }
@@ -341,7 +364,10 @@ export const make = Effect.fn("BackgroundServiceMachine.make")(function* (input:
       return Effect.sync(() => dispatch({ type: "waiter.cancelled", reply }))
     })
 
-  const dispose = Effect.sync(() => dispatch({ type: "disposed" }))
+  const dispose = Effect.sync(() => {
+    dispatch({ type: "disposed" })
+    supersede()
+  })
 
   yield* Effect.addFinalizer(() => dispose)
   initial.commands.forEach(perform)

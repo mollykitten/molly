@@ -13,6 +13,8 @@ type WindowBootstrapOptions = {
 // answers its shell gate would otherwise ask for over IPC. A fresh install has no onboarding
 // decision yet; the renderer asks once the layers have made one.
 export function windowBootstrap(id: string, options?: WindowBootstrapOptions): WindowBootstrap {
+  const trace = process.env.MOLLY_STARTUP_TRACE === "1" ? { startupTrace: true } : {}
+
   if (options?.kind === "settings") {
     return {
       id,
@@ -20,6 +22,7 @@ export function windowBootstrap(id: string, options?: WindowBootstrapOptions): W
       initialUrl: options.initialUrl,
       firstLaunchPending: false,
       packaged: app.isPackaged,
+      ...trace,
     }
   }
 
@@ -29,6 +32,7 @@ export function windowBootstrap(id: string, options?: WindowBootstrapOptions): W
     id,
     firstLaunchPending: Predicate.isBoolean(complete) ? !complete : undefined,
     packaged: app.isPackaged,
+    ...trace,
   }
 }
 

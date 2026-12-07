@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { envFingerprint, withoutEnvFingerprint } from "../src/service-env"
+import { envFingerprint, fingerprintOf, withoutEnvFingerprint } from "../src/service-env"
 
 test("only the two privacy settings that are set make a fingerprint, in a stable order", () => {
   expect(envFingerprint({})).toBe("")
@@ -12,4 +12,9 @@ test("only the two privacy settings that are set make a fingerprint, in a stable
 test("the CLI's own version is what is left without the fingerprint", () => {
   expect(withoutEnvFingerprint("2.0.32+brand-molly.disable-free-models-1")).toBe("2.0.32")
   expect(withoutEnvFingerprint("0.0.0-beta-2")).toBe("0.0.0-beta-2")
+})
+
+test("a registered version's fingerprint is its build metadata, empty when it has none", () => {
+  expect(fingerprintOf("2.0.32+brand-molly.disable-free-models-1")).toBe("+brand-molly.disable-free-models-1")
+  expect(fingerprintOf("2.0.32")).toBe("")
 })

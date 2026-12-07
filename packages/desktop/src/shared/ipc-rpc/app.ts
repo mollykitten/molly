@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
+import { ServiceHoldFields } from "./events"
 
 const ServerReadyData = Schema.Struct({
   url: Schema.String,
@@ -8,6 +9,15 @@ const ServerReadyData = Schema.Struct({
 export const AppAwaitInitialization = Rpc.make("AppAwaitInitialization", { success: ServerReadyData })
 
 export const AppReconnectService = Rpc.make("AppReconnectService", { success: ServerReadyData })
+
+// Whether the app is holding back from replacing an older background service (see the `ServiceHold` event), for a
+// window that opens while it does.
+export const AppServiceHold = Rpc.make("AppServiceHold", {
+  success: Schema.Struct(ServiceHoldFields),
+})
+
+// The user chose to stop the older background service now, ending a turn that is running in it.
+export const AppRestartService = Rpc.make("AppRestartService")
 
 // The waiting deep links, if this renderer is the first to take them. Renderers take once on startup and again on each
 // DeepLinkReceived.
@@ -99,6 +109,8 @@ export const AppRelaunch = Rpc.make("AppRelaunch")
 export const AppRpcs = RpcGroup.make(
   AppAwaitInitialization,
   AppReconnectService,
+  AppServiceHold,
+  AppRestartService,
   AppTakeDeepLinks,
   AppIsFirstLaunchOnboardingPending,
   AppFinishFirstLaunchOnboarding,
