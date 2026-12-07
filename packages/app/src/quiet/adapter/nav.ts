@@ -341,12 +341,7 @@ export function createQuietNav() {
 
       if (key === "automations") navigate("/automations")
 
-      // Inbox opens the newest session that waits for an answer, else the newest one at work; with neither it does nothing.
-      if (key === "inbox") {
-        const next = entries().find(waiting) ?? entries().find((entry) => entry.status === "working")
-
-        if (next) openSession(next.key)
-      }
+      if (key === "inbox") navigate("/inbox")
     },
     settings,
     toggleChildren,

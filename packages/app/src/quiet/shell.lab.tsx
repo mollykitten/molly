@@ -790,6 +790,20 @@ export const Automations = {
   ),
 }
 
+// The panel with its way to the Inbox screen. Its own story: the fidelity suite measures `Automations` against the artboard.
+export const AutomationsInboxLink = {
+  render: () => (
+    <Frame
+      screen="automations"
+      topbar={{ type: "title", text: "Automations", action: { label: "New automation", onSelect() {} } }}
+      nav={automationsNav}
+      aside={<QuietInbox model={inbox} onOpenInbox={() => {}} />}
+    >
+      <QuietAutomations model={automations} status={{ type: "ready" }} />
+    </Frame>
+  ),
+}
+
 const noAutomations = { ...automations, active: 0, paused: 0, next: undefined, rows: [], columns: [] }
 
 const loadError = (retry: () => void, busy = false) => ({

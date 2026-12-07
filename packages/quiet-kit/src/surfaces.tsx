@@ -1,6 +1,7 @@
-import { Show, splitProps, type JSX } from "solid-js"
+import { createUniqueId, onCleanup, onMount, Show, splitProps, type JSX } from "solid-js"
 import { Dynamic } from "solid-js/web"
 import { Text } from "./layout"
+import { rovingStop, rovingTarget } from "./message-logic"
 
 // Containers and states: badge and chip, notice, empty state, card, list, table.
 
@@ -211,6 +212,15 @@ export function List(props: { divided?: boolean; label?: string; children?: JSX.
   )
 }
 
+/** A control inside an item keeps its own click and keys: they do not also select the item. */
+const INNER_CONTROL = "button, a[href], input, select, textarea, [role='button'], [contenteditable='true']"
+
+const fromInnerControl = (event: Event) => {
+  const target = event.target
+
+  return target instanceof Element && target !== event.currentTarget && !!target.closest(INNER_CONTROL)
+}
+
 export function ListItem(
   props: Omit<JSX.LiHTMLAttributes<HTMLLIElement>, "title" | "onSelect"> &
     Quiet & {
@@ -222,33 +232,52 @@ export function ListItem(
       actions?: JSX.Element
       selected?: boolean
       disabled?: boolean
-      /** Makes the whole item a button. */
+      /** Makes the whole item a button. A button or a link in `actions` keeps its own click. */
       onSelect?: () => void
+      /** One of the rows the keyboard moves between (`createListRoving`): the list, not the item, owns its Tab stop. */
+      roving?: boolean
       /** Extra content under the text (details that open). */
       children?: JSX.Element
     },
 ) {
-  const [own, rest] = splitProps(props, ["title", "description", "meta", "actions", "selected", "disabled", "onSelect", "quiet", "class", "children"])
+  const [own, rest] = splitProps(props, ["title", "description", "meta", "actions", "selected", "disabled", "onSelect", "roving", "quiet", "class", "children"])
+  // A focusable row stays a list item (a `button` role would break the list), so a reader names it by its title line (title
+  // and badges) and reads the description after it.
+  const titleId = createUniqueId()
+  const descriptionId = createUniqueId()
 
   return (
     <li
+      aria-labelledby={own.onSelect && !rest["aria-label"] ? titleId : undefined}
+      aria-describedby={own.onSelect && own.description ? descriptionId : undefined}
+      aria-current={own.onSelect && own.selected ? "true" : undefined}
+      aria-disabled={own.onSelect && own.disabled ? "true" : undefined}
       {...rest}
       class={own.class ? `qk-list-item ${own.class}` : "qk-list-item"}
       data-interactive={own.onSelect ? "" : undefined}
       data-selected={own.selected ? "" : undefined}
       data-disabled={own.disabled ? "" : undefined}
+      data-qk-roving={own.roving && own.onSelect ? "" : undefined}
       data-quiet={own.quiet}
-      tabindex={own.onSelect ? 0 : undefined}
-      onClick={() => !own.disabled && own.onSelect?.()}
-      onKeyDown={(event) => own.onSelect && (event.key === "Enter" || event.key === " ") && (event.preventDefault(), own.onSelect())}
+      tabindex={own.onSelect ? (own.roving ? -1 : 0) : undefined}
+      onClick={(event) => !own.disabled && !fromInnerControl(event) && own.onSelect?.()}
+      onKeyDown={(event) =>
+        own.onSelect &&
+        !own.disabled &&
+        event.target === event.currentTarget &&
+        (event.key === "Enter" || event.key === " ") &&
+        (event.preventDefault(), own.onSelect())
+      }
     >
       <div class="qk-list-item-text">
-        <span class="qk-list-item-title">
+        <span class="qk-list-item-title" id={titleId}>
           {own.title}
           {own.meta}
         </span>
         <Show when={own.description}>
-          <span class="qk-list-item-description">{own.description}</span>
+          <span class="qk-list-item-description" id={descriptionId}>
+            {own.description}
+          </span>
         </Show>
         {own.children}
       </div>
@@ -257,6 +286,144 @@ export function ListItem(
       </Show>
     </li>
   )
+}
+
+/**
+ * The rows of a page as one stop of the keyboard, the way `createMessageRoving` makes a conversation one: Tab lands on one row
+ * (the one focused last, else the first), ArrowUp and ArrowDown or K and J move between rows, Home and End go to the first and
+ * the last, and Enter opens the row (`ListItem` with `onSelect`). A row is a `ListItem` with `roving`; the rows may sit in
+ * several lists under `root`, and the keys go from one list into the next. A button in a row keeps its own keys. When the
+ * focused row leaves (it was answered, dismissed), the focus goes to the row that took its place, or to `fallback` (the page
+ * heading, say) when no row is left. It moves only when the focus left with the row: a person who clicked elsewhere keeps it
+ * where they put it. Call it from the component that owns the page.
+ */
+export function createListRoving(
+  root: () => HTMLElement | undefined,
+  options: {
+    /** Takes the focus when the last row leaves with it. It is made focusable from script (`tabindex="-1"`) if it is not. */
+    fallback?: () => HTMLElement | undefined
+  } = {},
+) {
+  onMount(() => {
+    const element = root()
+
+    if (!element) return
+    let current: HTMLElement | undefined
+    let index = -1
+    // The element in the list that holds the focus (a row, a button in one, a button in a row that is no stop). Empty once the
+    // person moved the focus out. `place` is where it sits among the rows: the index of its row, or the number of rows before it.
+    let owner: Element | undefined
+    let place = -1
+    let frame = 0
+
+    const items = () => Array.from(element.querySelectorAll<HTMLElement>("[data-qk-roving]"))
+
+    const placeOf = (node: Element, all: HTMLElement[]) => {
+      const row = node.closest<HTMLElement>("[data-qk-roving]")
+
+      if (row) return all.indexOf(row)
+
+      return all.filter((item) => item.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING).length
+    }
+
+    const stops = (all: HTMLElement[]) => {
+      const stop = rovingStop(current ? all.indexOf(current) : -1, all.length, "first")
+
+      all.forEach((item, at) => {
+        const tabIndex = at === stop ? 0 : -1
+
+        if (item.tabIndex !== tabIndex) item.tabIndex = tabIndex
+      })
+    }
+
+    const settle = () => {
+      frame = 0
+      const all = items()
+
+      if (current && !current.isConnected) {
+        const next = all[Math.min(index, all.length - 1)]
+
+        current = next
+        index = next ? all.indexOf(next) : -1
+      }
+
+      if (owner?.isConnected) place = placeOf(owner, all)
+      // The focus went away with what was removed (a row, or the button of a row that is no stop) and nobody put it anywhere
+      // else: the row in that place takes it, else the one before, else the fallback.
+      else if (owner) {
+        owner = undefined
+        if (document.activeElement && document.activeElement !== document.body) return void stops(all)
+        const next = all[Math.min(place, all.length - 1)]
+        const target = next ?? options.fallback?.()
+
+        if (target && !next && !target.hasAttribute("tabindex")) target.tabIndex = -1
+        target?.focus()
+      }
+
+      stops(all)
+    }
+
+    // Rows come and go with live data: the stop is set again once per frame, not once per update.
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(settle)
+    }
+
+    const focus = (event: FocusEvent) => {
+      const row = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-qk-roving]") : null
+
+      owner = event.target instanceof Element ? event.target : undefined
+      if (owner) place = placeOf(owner, items())
+      if (!row || row === current || !element.contains(row)) return
+      current = row
+      index = items().indexOf(row)
+      settle()
+    }
+
+    const blur = (event: FocusEvent) => {
+      const left = event.target
+
+      // Focus that moves inside the list is taken by `focus` above; focus that moves out of it is the person's choice.
+      if (event.relatedTarget instanceof Node) {
+        if (!element.contains(event.relatedTarget)) owner = undefined
+
+        return
+      }
+
+      // No new target: a click on empty space, or a row that was removed with the focus. Only the first leaves the element
+      // on the page, and a removal finishes before the microtask runs.
+      queueMicrotask(() => {
+        if (owner === left && left instanceof Node && left.isConnected) owner = undefined
+      })
+    }
+
+    const key = (event: KeyboardEvent) => {
+      const row = event.target
+
+      if (!(row instanceof HTMLElement) || !row.hasAttribute("data-qk-roving")) return
+      const all = items()
+      const next = rovingTarget(event, all.indexOf(row), all.length, { letters: true })
+
+      if (next === undefined) return
+      event.preventDefault()
+      all[next]!.focus()
+      all[next]!.scrollIntoView({ block: "nearest" })
+    }
+
+    const observer = typeof MutationObserver === "undefined" ? undefined : new MutationObserver(schedule)
+
+    observer?.observe(element, { childList: true, subtree: true, attributeFilter: ["tabindex"] })
+    element.addEventListener("focusin", focus)
+    element.addEventListener("focusout", blur)
+    element.addEventListener("keydown", key)
+    settle()
+    onCleanup(() => {
+      observer?.disconnect()
+      cancelAnimationFrame(frame)
+      element.removeEventListener("focusin", focus)
+      element.removeEventListener("focusout", blur)
+      element.removeEventListener("keydown", key)
+    })
+  })
 }
 
 /** A table that scrolls sideways before it squeezes; `fill` makes it the width of the column. */

@@ -3,7 +3,7 @@ import type { JSX } from "solid-js"
 // View models of the Quiet shell. The components take these and nothing else, so the same markup runs on real data
 // (adapters in `adapter/`) and on the fixtures that seed the mockups' sample content (`fixture/`).
 
-export type QuietScreen = "home" | "session" | "focus" | "settings" | "memory" | "board" | "automations"
+export type QuietScreen = "home" | "session" | "focus" | "settings" | "memory" | "board" | "automations" | "inbox"
 
 /** The settings page on screen. The artboards differ in type size, padding and the top bar's gap, so the shell needs it. */
 export type QuietSettingsPage = "appearance" | "models" | "usage" | "environments" | "providers" | "forges" | "extensions" | "shortcuts" | "safety" | "bench" | "about"

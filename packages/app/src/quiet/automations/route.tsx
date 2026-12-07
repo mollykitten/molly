@@ -1,3 +1,4 @@
+import { useNavigate } from "@solidjs/router"
 import { Show } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import { createQuietAutomations } from "../adapter/automations"
@@ -12,6 +13,7 @@ import { QuietAutomations, QuietInbox } from "./screen"
 export function QuietAutomationsRoute() {
   const language = useLanguage()
   const data = useQuietData()
+  const navigate = useNavigate()
 
   return (
     <Show when={data}>
@@ -44,6 +46,7 @@ export function QuietAutomationsRoute() {
               },
               onDismissAll: () => automations.inbox().onDismissAll(),
             }}
+            onOpenInbox={() => navigate("/inbox")}
           />
         )
 

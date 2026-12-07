@@ -98,13 +98,13 @@ export function QuietMain(props: { children: JSX.Element }) {
     const current = screen()
 
     return {
-      active: current === "memory" || current === "automations" ? current : undefined,
+      active: current === "memory" || current === "automations" || current === "inbox" ? current : undefined,
       waiting: waiting(),
       running: running(),
     }
   })
 
-  // Something beside the page (the session's inspector, the inbox of Memory and Automations, the list of Settings pages)
+  // Something beside the page (the session's inspector, the history of Memory, the inbox of Automations, the list of Settings pages)
   // and the board's five columns need a wider window to keep the sidebar open.
   const fold = createSidebarFold({
     need: () => (boardOpen() ? "board" : screen() === "focus" || !!pages() || !!page.aside() ? "beside" : "page"),
@@ -148,7 +148,7 @@ export function QuietMain(props: { children: JSX.Element }) {
 
   return (
     <QuietLayoutContext.Provider value={page}>
-      <QuietDataContext.Provider value={{ store, waiting: board.waiting, controller: automations }}>
+      <QuietDataContext.Provider value={{ store, waiting: board.waiting, controller: automations, inbox: nav.inbox }}>
         <QuietShell
           theme={theme.mode()}
           screen={screen()}

@@ -1,4 +1,4 @@
-import { createSignal } from "solid-js"
+import { createSignal, For } from "solid-js"
 import { Frame } from "./fixture/frame"
 import { safetyNav } from "./fixture/settings"
 import {
@@ -9,6 +9,7 @@ import {
   Chip,
   ChoiceList,
   Confirm,
+  createListRoving,
   Dialog,
   EmptyState,
   Footnote,
@@ -219,6 +220,7 @@ function Everything() {
           <ListItem title="Selectable" description="The whole row is a button." onSelect={() => {}} selected />
           <ListItem title="Disabled" description="Half opacity." disabled />
         </List>
+        <RovingRows />
         <EmptyState title="Nothing here yet">Add one to see it listed.</EmptyState>
         <EmptyState tone="error" action={<LinkButton>Retry</LinkButton>}>
           Could not load.
@@ -343,6 +345,38 @@ function Everything() {
         </Row>
       </RowGroup>
     </SettingsPage>
+  )
+}
+
+/** Rows the keyboard moves between: one Tab stop, the arrows or J and K, Enter opens; Dismiss keeps its own click. */
+function RovingRows() {
+  let root: HTMLDivElement | undefined
+  const [rows, setRows] = createSignal(["Fix the flaky login test", "Bump the parser", "Write the release notes"])
+  const [opened, setOpened] = createSignal("")
+
+  createListRoving(() => root)
+
+  return (
+    <div ref={root} data-quiet="rovingRows">
+      <List divided label="Rows">
+        <For each={rows()}>
+          {(row) => (
+          <ListItem
+            roving
+            title={row}
+            description="Enter opens it."
+            onSelect={() => setOpened(row)}
+            actions={
+              <LinkButton tone="muted" onClick={() => setRows(rows().filter((item) => item !== row))}>
+                Dismiss
+              </LinkButton>
+            }
+          />
+          )}
+        </For>
+      </List>
+      <Footnote quiet="rovingOpened">{opened() ? `Opened: ${opened()}` : "Nothing opened"}</Footnote>
+    </div>
   )
 }
 

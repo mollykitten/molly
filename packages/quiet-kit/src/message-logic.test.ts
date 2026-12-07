@@ -94,11 +94,24 @@ describe("rovingTarget", () => {
     expect(rovingTarget(key("ArrowDown"), -1, 3)).toBe(1)
     expect(rovingTarget(key("End"), -1, 3)).toBe(2)
   })
+
+  test("J and K move a list of rows, not a conversation", () => {
+    expect(rovingTarget(key("j"), 1, 4, { letters: true })).toBe(2)
+    expect(rovingTarget(key("k"), 1, 4, { letters: true })).toBe(0)
+    expect(rovingTarget(key("j"), 1, 4)).toBeUndefined()
+    expect(rovingTarget(key("J", { shiftKey: true }), 1, 4, { letters: true })).toBeUndefined()
+    expect(rovingTarget(key("j", { metaKey: true }), 1, 4, { letters: true })).toBeUndefined()
+  })
 })
 
 describe("rovingStop", () => {
   test("the focused message keeps the stop while it is there", () => {
     expect(rovingStop(1, 4)).toBe(1)
+  })
+
+  test("a list read from the top gives it to the first row", () => {
+    expect(rovingStop(-1, 4, "first")).toBe(0)
+    expect(rovingStop(2, 4, "first")).toBe(2)
   })
 
   test("otherwise the latest message has it", () => {
