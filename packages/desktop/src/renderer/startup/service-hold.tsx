@@ -6,6 +6,11 @@ type HoldApi = Pick<ElectronAPI, "getServiceHold" | "onServiceHold" | "restartSe
 // The kit and its stylesheet load only when the notice is shown, which is rare: a start is not slower for it.
 const ServiceHoldView = lazy(() => import("./service-hold-view"))
 
+/** The splash's own scheme: the system's (see `splash.css`). */
+function systemMode() {
+  return window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"
+}
+
 /**
  * Shown while main holds back from replacing a background service that may still be running a turn: over the splash at
  * start, over the window when a reconnect waits. The app continues by itself once that turn ends; the button stops the
@@ -14,7 +19,7 @@ const ServiceHoldView = lazy(() => import("./service-hold-view"))
 export function ServiceHoldNotice(props: {
   api: HoldApi
   surface: "splash" | "app"
-  /** The app's resolved scheme; the splash is always dark. */
+  /** The app's resolved scheme; the splash follows the system theme. */
   mode?: "light" | "dark"
 }) {
   const [hold, setHold] = createSignal<ServiceHold>()
@@ -29,7 +34,7 @@ export function ServiceHoldNotice(props: {
       <ServiceHoldView
         hold={hold}
         surface={props.surface}
-        mode={props.surface === "splash" ? "dark" : (props.mode ?? "dark")}
+        mode={props.surface === "splash" ? systemMode() : (props.mode ?? "dark")}
         restart={props.api.restartService}
       />
     </Show>

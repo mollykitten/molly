@@ -41,7 +41,7 @@ export default function ServiceHoldView(props: {
         {language.t(`quiet.serviceHold.body.${reason()}.${differs()}`)}
         <Show when={active() !== null}>
           <Text as="div" size="caption" tone="muted">
-            {language.t("quiet.serviceHold.active", { count: active() ?? 0 })}
+            {language.plural("quiet.serviceHold.active", active() ?? 0)}
           </Text>
         </Show>
         <Text as="div" size="caption" tone="muted">

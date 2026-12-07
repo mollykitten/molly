@@ -1,12 +1,22 @@
 /* The notice that sits under the splash's cat (or over an open window) while the app waits for an older service to finish
  * a turn. The kit's looks are scoped to `.q-root`, whose colors the app's shell defines only once it mounts, which is
- * after the splash; so on the splash the few the notice uses are set here, in the splash's own dark. In an open window
+ * after the splash; so on the splash the few the notice uses are set here, in the splash's own dark and light. In an open window
  * the shell's tokens are loaded and `data-th` picks them. */
 .q-root[data-component="startup-hold"][data-surface="splash"] {
   --text: #eee9e2;
   --muted: #a8a196;
   --line: #2e2a26;
   --sel: #22201c;
+}
+
+/* The splash follows the system theme (splash.css); so does the notice on it. */
+@media (prefers-color-scheme: light) {
+  .q-root[data-component="startup-hold"][data-surface="splash"] {
+    --text: #1e1c19;
+    --muted: #6e675d;
+    --line: #e4ded5;
+    --sel: #ece7df;
+  }
 }
 
 .q-root[data-component="startup-hold"] {
