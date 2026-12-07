@@ -1571,6 +1571,8 @@ export const dict = {
   "quiet.automations.error.notice": "The list could not be refreshed. This is the last list Molly got.",
   "quiet.automations.error.retry": "Try again",
   "quiet.automations.error.details": "Details",
+  "quiet.automations.offline.title": "No connection to the server",
+  "quiet.automations.offline.body": "Automations will show up here when Molly reaches the server again.",
   "quiet.automations.result.done": "{{name}}: done",
   "quiet.inbox.title": "Inbox",
   "quiet.inbox.new": "{{count}} new",

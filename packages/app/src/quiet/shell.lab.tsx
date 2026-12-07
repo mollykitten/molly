@@ -812,6 +812,8 @@ function AutomationsStates(props: { status: AutomationsStatus; model?: Automatio
 
 export const AutomationsLoading = { render: () => <AutomationsStates status={{ type: "loading" }} /> }
 
+export const AutomationsOffline = { render: () => <AutomationsStates status={{ type: "offline" }} /> }
+
 export const AutomationsEmpty = { render: () => <AutomationsStates status={{ type: "ready" }} /> }
 
 // The list failed: Try again shows the loading line, then the list, the way the screen does once the server answers.

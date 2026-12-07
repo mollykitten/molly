@@ -46,31 +46,42 @@ const statusIcons: Record<AutomationStatusIcon, () => JSX.Element> = {
  */
 export function QuietAutomations(props: { model: AutomationsModel; status: AutomationsStatus }) {
   const language = useLanguage()
-  const failure = () => (props.status.type === "loading" ? undefined : props.status.failure)
+
+  const failure = () =>
+    props.status.type === "error" || props.status.type === "ready" ? props.status.failure : undefined
 
   return (
     <>
       <Stack gap={2} quiet="heading">
         <PageTitle>{language.t("quiet.automations.title")}</PageTitle>
-        <Text as="div" tone="muted">
-          {language.t("quiet.automations.summary", { active: props.model.active, paused: props.model.paused })}
-          <Show when={props.model.next}>
-            {(next) => (
-              <>
-                {" "}
-                {language.t("quiet.automations.next.before")}{" "}
-                <Text tone="strong" class="qa-tn">
-                  {next()}
-                </Text>
-                {language.t("quiet.automations.next.after")}
-              </>
-            )}
-          </Show>
-        </Text>
+        {/* Counts of a list that is not there would read as zeros. */}
+        <Show when={props.status.type === "ready"}>
+          <Text as="div" tone="muted">
+            {language.t("quiet.automations.summary", { active: props.model.active, paused: props.model.paused })}
+            <Show when={props.model.next}>
+              {(next) => (
+                <>
+                  {" "}
+                  {language.t("quiet.automations.next.before")}{" "}
+                  <Text tone="strong" class="qa-tn">
+                    {next()}
+                  </Text>
+                  {language.t("quiet.automations.next.after")}
+                </>
+              )}
+            </Show>
+          </Text>
+        </Show>
       </Stack>
 
       <Show when={props.status.type === "error" && failure()}>
         {(failed) => <AutomationsLoadError failure={failed()} />}
+      </Show>
+
+      <Show when={props.status.type === "offline"}>
+        <EmptyState title={language.t("quiet.automations.offline.title")} quiet="automationsOffline">
+          {language.t("quiet.automations.offline.body")}
+        </EmptyState>
       </Show>
 
       <Show when={props.status.type === "loading"}>
@@ -314,7 +325,11 @@ function InboxItem(props: { item: InboxEntry; index: number }) {
       </Text>
       <Inline gap={4}>
         <Show when={props.item.open}>
-          {(open) => <LinkButton plain onClick={() => open()()}>{language.t("quiet.inbox.open")}</LinkButton>}
+          {(open) => (
+            <LinkButton plain onClick={() => open()()}>
+              {language.t("quiet.inbox.open")}
+            </LinkButton>
+          )}
         </Show>
         <Show when={props.item.dismiss}>
           {(dismiss) => (

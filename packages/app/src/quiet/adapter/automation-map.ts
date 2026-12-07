@@ -216,11 +216,12 @@ export function failureDetail(error: Error): string {
 }
 
 /**
- * What the screen shows while it has no list to draw. An error wins over loading, and with rows already in hand it
+ * What the screen shows while it has no list to draw. An error wins over loading and over no connection, and with rows already in hand it
  * is a notice beside them, not a replacement: a failed refresh must not empty the screen.
  */
 export function automationsStatus(input: {
   loading: boolean
+  offline: boolean
   error: Error | undefined
   retrying: boolean
   rows: number
@@ -231,6 +232,8 @@ export function automationsStatus(input: {
 
     return input.rows ? { type: "ready", failure } : { type: "error", failure }
   }
+
+  if (input.offline) return { type: "offline" }
 
   return input.loading ? { type: "loading" } : { type: "ready" }
 }

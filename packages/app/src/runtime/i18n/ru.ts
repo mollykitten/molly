@@ -1336,6 +1336,8 @@ export const dict = {
   "quiet.automations.error.notice": "Список не обновился. Показан последний, который получила Molly.",
   "quiet.automations.error.retry": "Повторить",
   "quiet.automations.error.details": "Подробности",
+  "quiet.automations.offline.title": "Нет связи с сервером",
+  "quiet.automations.offline.body": "Автоматизации появятся здесь, когда Molly снова достучится до сервера.",
   "quiet.automations.result.done": "{{name}}: готово",
   "quiet.inbox.title": "Входящие",
   "quiet.inbox.new": "Новых: {{count}}",

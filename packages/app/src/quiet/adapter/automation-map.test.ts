@@ -160,11 +160,16 @@ describe("boardAutomation", () => {
 describe("automationsStatus", () => {
   const retry = () => {}
 
-  const base = { loading: false, error: undefined, retrying: false, rows: 0, retry }
+  const base = { loading: false, offline: false, error: undefined, retrying: false, rows: 0, retry }
 
   test("loads, then is ready", () => {
     expect(automationsStatus({ ...base, loading: true })).toEqual({ type: "loading" })
     expect(automationsStatus(base)).toEqual({ type: "ready" })
+  })
+
+  test("no server to reach is its own state, not loading and not an error", () => {
+    expect(automationsStatus({ ...base, offline: true })).toEqual({ type: "offline" })
+    expect(automationsStatus({ ...base, offline: true, error: new Error("x") }).type).toBe("error")
   })
 
   test("a failure with nothing to show is an error, with the reason as text", () => {

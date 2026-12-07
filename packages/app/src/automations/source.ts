@@ -1,9 +1,10 @@
 import type { AutomationInfo } from "@opencode/client/promise"
 import { createSimpleContext } from "@opencode/ui/context"
 import { useQueries } from "@tanstack/solid-query"
-import { createEffect, createMemo, on } from "solid-js"
+import { createEffect, createMemo, on, untrack } from "solid-js"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { useGlobal } from "@/runtime/server/runtime"
+import { firstError, listLoading, listRetrying, serverLink } from "./list-state"
 import { useLayout } from "@/shell/state/layout"
 import { useTabs } from "@/shell/tabs/tabs"
 
@@ -118,26 +119,37 @@ export const { use: useAutomationSource, provider: AutomationSourceProvider } = 
       }),
     )
 
-    // The first failed list of a connected server. `failed` above is the narrower check (only servers offered
-    // /automation); the screen must also say when the list could not be read, so it reads this one.
-    const failure = createMemo(() => {
-      for (const query of queries) if (query.isError) return query.error
-    })
+    const queryList = () => [...queries]
 
-    // One line in the app log per failure, with the cause, so a screen that says "could not load" has a trail.
+    // `failed` above is the narrower check (only servers offered /automation); the screen must also say when the list
+    // could not be read, so it reads the first error of any connected server.
+    const failure = createMemo(() => firstError(queryList()))
+    const message = createMemo(() => failure()?.message)
+
+    // One line in the app log per failure, with the cause, so a screen that says "could not load" has a trail. A poll that
+    // fails again with the same message is the same failure and stays quiet.
     createEffect(
-      on(failure, (error) => {
-        if (error) console.error("[automations] list failed", error)
+      on(message, (text) => {
+        if (text !== undefined) console.error("[automations] list failed", untrack(failure))
+      }),
+    )
+
+    const link = createMemo(() =>
+      serverLink({
+        connected: connections().length,
+        health: servers.visible.map((conn) => global.servers.health[ServerConnection.key(conn)]),
+        queries: queryList(),
       }),
     )
 
     return {
       enabled,
       entries,
-      // A server that is still connecting has no query yet: that is loading too, not an empty list.
-      loading: () => !connections().length || queries.some((query) => query.isPending),
+      // Only a server on its way counts: no server to wait for is `link() === "offline"`, not an endless load.
+      loading: () => link() === "connecting" || (link() === "ready" && listLoading(queryList())),
+      link,
       error: failure,
-      retrying: () => queries.some((query) => query.isError && query.isFetching),
+      retrying: () => listRetrying(queryList()),
       retry: () => {
         for (const query of queries) if (query.isError) void query.refetch()
       },

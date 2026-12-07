@@ -10,10 +10,20 @@ test("loading shows a loading line, not the empty state", async ({ mount, page }
   await expect(page.locator('[data-quiet="automationsEmpty"]')).toHaveCount(0)
 })
 
+test("no connection is a calm state: no spinner, no error, no counts", async ({ mount, page }) => {
+  await mount("quiet-shell--automations-offline")
+
+  await expect(page.locator('[data-quiet="automationsOffline"]')).toContainText("No connection to the server")
+  await expect(page.locator('[data-quiet="automationsLoading"]')).toHaveCount(0)
+  await expect(page.locator('[data-quiet="automationsError"]')).toHaveCount(0)
+  await expect(page.locator('[data-quiet="heading"]')).not.toContainText("active")
+})
+
 test("no automations shows the empty state", async ({ mount, page }) => {
   await mount("quiet-shell--automations-empty")
 
   await expect(page.locator('[data-quiet="automationsEmpty"]')).toContainText("No automations yet")
+  await expect(page.locator('[data-quiet="heading"]')).toContainText("0 active, 0 paused")
   await expect(page.locator('[data-quiet="automationsError"]')).toHaveCount(0)
 })
 
@@ -23,6 +33,8 @@ test("a failed list shows the error, keeps the reason behind Details and tries a
   const error = page.locator('[data-quiet="automationsError"]')
   await expect(error).toContainText("Could not load automations")
   await expect(error).not.toContainText("ConnectionRefused")
+  // Counts of a list that is not there would read as zeros.
+  await expect(page.locator('[data-quiet="heading"]')).not.toContainText("active")
 
   await error.getByRole("button", { name: "Details" }).click()
   await expect(error).toContainText("ConnectionRefused")

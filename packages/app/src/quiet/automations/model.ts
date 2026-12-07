@@ -58,13 +58,15 @@ export type AutomationsModel = {
   columns: readonly AutomationRunColumn[]
 }
 
-/** Why the list may not be on screen: still loading, or it could not be read (with what to show and how to try again). */
-/** `detail` is the technical text, empty when there is none. */
+/** A list that could not be read: the technical text (empty when there is none) and how to try again. */
 export type AutomationsFailure = { detail: string; retry: { onSelect: () => void; busy: boolean } }
 
-/** `error` has nothing to show; `ready` may still carry a failure of a later refresh, shown beside the rows it kept. */
+/**
+ * Why the list may not be on screen. `loading` waits for a server that is on its way; `offline` has no server to reach (a calm
+ * state, not an error); `error` has nothing to show; `ready` may still carry a failure of a later refresh, shown beside the rows it kept. */
 export type AutomationsStatus =
   | { type: "loading" }
+  | { type: "offline" }
   | { type: "error"; failure: AutomationsFailure }
   | { type: "ready"; failure?: AutomationsFailure }
 

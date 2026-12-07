@@ -142,6 +142,7 @@ export function createQuietAutomations(deps: {
   const status = createMemo<AutomationsStatus>(() =>
     automationsStatus({
       loading: source.loading(),
+      offline: source.link() === "offline",
       error: source.error(),
       retrying: source.retrying(),
       rows: source.entries().length,
