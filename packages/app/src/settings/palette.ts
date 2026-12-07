@@ -7,6 +7,7 @@ import { useSettingsSurface } from "./surface"
 const pages = [
   { tab: "appearance", title: "quiet.settings.nav.appearance" },
   { tab: "models", title: "quiet.settings.nav.models" },
+  { tab: "usage", title: "quiet.settings.nav.usage" },
   { tab: "environments", title: "quiet.settings.nav.environments" },
   { tab: "providers", title: "quiet.settings.nav.providers" },
   { tab: "forges", title: "quiet.settings.nav.forges" },

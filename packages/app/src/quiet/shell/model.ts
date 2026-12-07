@@ -6,7 +6,7 @@ import type { JSX } from "solid-js"
 export type QuietScreen = "home" | "session" | "focus" | "settings" | "memory" | "board" | "automations"
 
 /** The settings page on screen. The artboards differ in type size, padding and the top bar's gap, so the shell needs it. */
-export type QuietSettingsPage = "appearance" | "models" | "environments" | "providers" | "forges" | "extensions" | "shortcuts" | "safety" | "bench" | "about"
+export type QuietSettingsPage = "appearance" | "models" | "usage" | "environments" | "providers" | "forges" | "extensions" | "shortcuts" | "safety" | "bench" | "about"
 
 export type QuietMark = "active" | "waiting" | "none"
 

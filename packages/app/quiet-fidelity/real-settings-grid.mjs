@@ -25,7 +25,7 @@ const expect = (ok, message) => {
   if (!ok) failures.push(message)
 }
 
-const PAGES = ["Appearance", "Models", "Environments", "Providers", "Extensions", "Shortcuts", "Safety", "Bench", "About"]
+const PAGES = ["Appearance", "Models", "Usage", "Environments", "Providers", "Extensions", "Shortcuts", "Safety", "Bench", "About"]
 const TOLERANCE = 1
 
 const reload = async (scheme) => {

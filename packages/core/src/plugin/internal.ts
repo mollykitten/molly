@@ -130,6 +130,7 @@ import { MollyGitPlugin } from "./molly/git.js"
 import { MollySettingsPlugin } from "./molly/settings.js"
 import { MollyExtensionsPlugin } from "./molly/extensions.js"
 import { RoutingPlugin } from "./molly/routing.js"
+import { MollyUsagePlugin } from "./molly/usage.js"
 import { ModelsDevPlugin } from "./models-dev.js"
 import { McpCodeModeDefaultsPlugin } from "./mcp-codemode-defaults.js"
 import { ProviderPlugins } from "./provider.js"
@@ -255,6 +256,8 @@ const pre = [
   BoardPlugin.Plugin,
   // molly: model routing by request kind, escalation the user accepts, and spend caps.
   RoutingPlugin.Plugin,
+  // molly: subscription limits and spend for the model picker and Settings (`molly.usage` RPC).
+  MollyUsagePlugin.Plugin,
   FlagsLogPlugin.Plugin,
   SkillPlugin.Plugin,
   VcsHgPlugin.Plugin,

@@ -13,6 +13,7 @@ import { ExtensionsPage } from "./extensions-page"
 import { EnvironmentsPage } from "../environments/environments-page"
 import { ClaudeImportPage } from "../claude-import/claude-import-page"
 import { closeClaudeImport, isClaudeImportOpen } from "../claude-import/open"
+import { UsagePage } from "../usage/usage-page"
 import { ProvidersPage } from "./providers-page"
 import { ForgesPage } from "./forges-page"
 import { ShortcutsPage } from "./shortcuts-page"
@@ -24,6 +25,7 @@ import { EmptyState, LinkButton, SettingsPage } from "@molly/quiet-kit"
 const SUFFIX = {
   appearance: undefined,
   models: "quiet.settings.nav.models",
+  usage: "quiet.settings.nav.usage",
   environments: "quiet.settings.nav.environments",
   providers: "quiet.settings.nav.providers",
   forges: "quiet.settings.nav.forges",
@@ -82,6 +84,9 @@ export function QuietSettingsScreen() {
         </Match>
         <Match when={page() === "models"}>
           <ModelsPage />
+        </Match>
+        <Match when={page() === "usage"}>
+          <UsagePage />
         </Match>
         <Match when={page() === "environments"}>
           <EnvironmentsPage />
