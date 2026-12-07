@@ -84,8 +84,12 @@ for (const scheme of ["dark", "light"]) {
 
   // 2. The viewer loads and reports its boards to the panel.
   await until(() => viewer() && viewer().evaluate(() => !!window.DesignViewer?.state?.data), "the viewer shows the canvas")
-  await until(() => page.locator(".q-dz-select select option").count(), "the panel lists the boards")
-  const options = await page.locator(".q-dz-select select option").allTextContents()
+  // The board picker is the kit's Select: its list opens under the trigger.
+  await until(() => page.locator('[data-quiet="designBoard"]').count(), "the panel has a board picker")
+  await page.locator('[data-quiet="designBoard"]').click()
+  await until(() => page.locator('[role="listbox"] [role="option"]').count(), "the panel lists the boards")
+  const options = await page.locator('[role="listbox"] [role="option"]').allTextContents()
+  await page.keyboard.press("Escape")
   expect(options.length >= 1, `${scheme}: the board picker lists the canvas's boards (${options.join(", ")})`)
   await page.waitForTimeout(800)
   await shot(`${scheme}-1-panel`)
@@ -120,17 +124,17 @@ for (const scheme of ["dark", "light"]) {
     const chip = (await page.locator('[data-component="attachment-card"]').first().innerText()).replace(/\s+/g, " ")
     expect(/Main|Spring|menu/i.test(chip) || chip.length > 0, `dark: the composer holds a chip for the comment (${chip})`)
     await page.waitForTimeout(1200)
-    const status = await page.locator(".q-dz-comment-head .q-dz-status").first().innerText()
+    const status = await page.locator(".qk-comment-head .qk-comment-status").first().innerText()
     expect(/not sent/i.test(status), `dark: the comment is still "Not sent" until the user sends (${status})`)
     await shot("dark-3-chip")
     void before
 
     // 5. The user presses send; the scripted model answers with design_resolve; the thread shows the reply.
     await page.locator('[data-action="composer-submit"]').click()
-    await until(() => page.locator(".q-dz-reply").count(), "the agent's reply shows in the thread", 60000)
-    const reply = await page.locator(".q-dz-reply").first().innerText()
+    await until(() => page.locator(".qk-comment-reply").count(), "the agent's reply shows in the thread", 60000)
+    const reply = await page.locator(".qk-comment-reply").first().innerText()
     expect(/Raised the contrast/.test(reply), `dark: the agent's reply is in the comment thread (${reply})`)
-    expect(/resolved/i.test(await page.locator(".q-dz-comment-head .q-dz-status").first().innerText()), "dark: the thread is resolved")
+    expect(/resolved/i.test(await page.locator(".qk-comment-head .qk-comment-status").first().innerText()), "dark: the thread is resolved")
     await shot("dark-4-reply")
   }
 

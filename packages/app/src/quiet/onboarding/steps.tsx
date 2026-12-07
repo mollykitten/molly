@@ -201,6 +201,7 @@ export type PermissionsStepProps = {
 export function PermissionsStep(props: PermissionsStepProps) {
   const t = useLanguage().t
   const [pending, setPending] = createSignal<Mode>()
+
   const press = (pressed: Mode) => {
     const next = chooseMode({ mode: props.mode, pending: pending() } satisfies ModeChoice, pressed)
 

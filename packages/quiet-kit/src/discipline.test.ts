@@ -9,7 +9,7 @@ import { scan } from "./guard"
 // `guard.test.ts` proves each rule. A real exception is a `kit-allow: <reason>` comment on the hit's own line, or on comment-only
 // lines directly above it (a trailing comment covers only its own declaration); it shows up in review.
 //
-// Scope: everything under `quiet/` except the kit itself, plus the screens outside it that Quiet draws: the ambient plugin, the
+// Scope: everything under `quiet/` except the kit itself, plus the screens outside it that Quiet draws: the plugin screens in `gui-plugins` (inspector, Changes, Design, Memory, ambient), the
 // startup splash, the server connect screen and the Quiet home screen (`OUTSIDE`). `fixture/` (Lab sample data and the Lab host frame) and `*.lab.tsx`
 // are excluded on purpose: they are test scaffolding, not a screen.
 
@@ -26,6 +26,10 @@ const NOT_YET_MIGRATED: string[] = []
 /** Screens outside `quiet/` that are held to the same rules (repo-relative). */
 const OUTSIDE = [
   "packages/gui-plugins/src/ambient",
+  "packages/gui-plugins/src/inspector/quiet",
+  "packages/gui-plugins/src/review/quiet",
+  "packages/gui-plugins/src/design/quiet",
+  "packages/gui-plugins/src/memory/quiet",
   "packages/desktop/src/renderer/startup/splash.css",
   "packages/desktop/src/renderer/startup/splash.tsx",
   "packages/app/src/servers/connect/screen.tsx",
@@ -36,7 +40,7 @@ const OUTSIDE = [
 const NOT_YET_MIGRATED_OUTSIDE: string[] = []
 
 /** Pure data, state and server code, Lab stories and Lab sample data: no screen, nothing to check. */
-const SKIP = /(\.test\.tsx?|\.lab\.tsx|fixture\.ts|\.d\.ts)$/
+const SKIP = /(\.test\.tsx?|\.lab\.tsx|fixture\.tsx?|\.d\.ts)$/
 
 function files(dir: string, out: string[] = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {

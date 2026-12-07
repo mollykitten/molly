@@ -41,7 +41,7 @@
   box-shadow: none;
 }
 
-.q-root #review-panel .q-inspector {
+.q-root #review-panel .qk-inspector {
   width: auto;
   flex: 1 1 auto;
   margin: 0;

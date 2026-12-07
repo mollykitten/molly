@@ -3,7 +3,6 @@ import { render } from "solid-js/web"
 import type { ChangeMode } from "../model"
 import { QuietChangeCard } from "./card"
 import { QuietChanges } from "./changes"
-import styles from "./changes.css?inline"
 import { isLargeChange, quietChangeFiles, quietChangeTotals, quietScopes } from "./map"
 
 declare global {
@@ -29,10 +28,10 @@ const TOKENS = `
 export function mountChanges(input: { files: number; changesPerFile?: number }) {
   const host = document.createElement("div")
   host.dataset.testid = "changes-fixture"
-  host.className = "q-fixture"
+  host.className = "q-root q-fixture"
   host.style.cssText = "position: fixed; inset: 20px auto auto 20px; width: 920px; height: 560px; z-index: 1000; background: #1a1816"
   const style = document.createElement("style")
-  style.textContent = `${TOKENS}\n${styles}`
+  style.textContent = TOKENS
   document.head.append(style)
   document.body.append(host)
 

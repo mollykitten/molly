@@ -89,7 +89,7 @@ export function Toggle(props: {
 export function Segmented<T extends string>(props: {
   label: string
   /** `unavailable` keeps a choice in view but not in reach: `aria-disabled` and its `title` say why, the look stays. */
-  items: readonly { value: T; label: string; quiet?: string; title?: string; unavailable?: boolean }[]
+  items: readonly { value: T; label: string; quiet?: string; title?: string; unavailable?: boolean; icon?: JSX.Element }[]
   value: T
   disabled?: boolean
   size?: "sm"
@@ -113,12 +113,14 @@ export function Segmented<T extends string>(props: {
             type="button"
             aria-pressed={props.value === item.value}
             aria-disabled={item.unavailable ? true : undefined}
+            aria-label={item.icon ? item.label : undefined}
             title={item.title}
             disabled={props.disabled}
+            data-icon={item.icon ? "" : undefined}
             data-quiet={item.quiet}
             onClick={() => props.value !== item.value && props.onChange(item.value)}
           >
-            {item.label}
+            {item.icon ?? item.label}
           </button>
         )}
       </For>
@@ -349,6 +351,8 @@ export type TextAreaProps = Omit<JSX.TextareaHTMLAttributes<HTMLTextAreaElement>
     invalid?: boolean
     invalidTone?: "warn"
     layout?: "row"
+    /** The mono face at the caption size: text that is code or markup (a skill's file). */
+    mono?: boolean
     /** Visible lines; the box is never shorter than `minHeight`. */
     rows?: number
     /** The least height: `sm` 56, `md` 72 (a plan's feedback box), `lg` 120. */
@@ -375,6 +379,7 @@ export function TextArea(props: TextAreaProps) {
     "invalid",
     "invalidTone",
     "layout",
+    "mono",
     "rows",
     "minHeight",
     "resize",
@@ -408,6 +413,7 @@ export function TextArea(props: TextAreaProps) {
       aria-invalid={invalid() ? "true" : undefined}
       data-min={own.minHeight ?? "md"}
       data-resize={own.resize ?? "vertical"}
+      data-mono={own.mono ? "" : undefined}
       data-invalid-tone={invalid() ? own.invalidTone : undefined}
       data-quiet={own.quiet}
       value={own.value}

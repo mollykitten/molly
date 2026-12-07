@@ -89,6 +89,14 @@
   text-decoration: none;
 }
 
+.q-root .qk-link[data-clip] {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .q-root .qk-link[data-tone="muted"]:hover {
   color: var(--text);
 }
@@ -208,6 +216,11 @@
 
 .q-root .qk-textarea[data-resize="none"] {
   resize: none;
+}
+
+.q-root .qk-textarea[data-mono] {
+  font-family: var(--qk-font-mono);
+  font-size: var(--qk-text-caption);
 }
 
 .q-root .qk-textarea::placeholder {

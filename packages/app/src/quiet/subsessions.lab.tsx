@@ -1,7 +1,7 @@
 import { createMemo, createSignal } from "solid-js"
 import { createStore } from "solid-js/store"
 import type { PermissionRequest } from "@opencode/client/promise"
-import { QuietInspector, quietInspectorStyles, type QuietInspectorModel } from "@opencode/gui-plugins/inspector/quiet"
+import { QuietInspector, type QuietInspectorModel } from "@opencode/gui-plugins/inspector/quiet"
 import type { Subsessions } from "@opencode/plugin-team/sessions/rpc"
 import { MarkdownProvider } from "@opencode/session-ui/context/markdown"
 import { Composer } from "@/composer/composer"
@@ -120,14 +120,7 @@ function Session(props: {
             inspector: !!props.aside,
           }}
           nav={props.aside ? { type: "rail" } : sessionNav}
-          aside={
-            props.aside ? (
-              <>
-                <style>{quietInspectorStyles}</style>
-                {props.aside()}
-              </>
-            ) : undefined
-          }
+          aside={props.aside?.()}
         >
           <QuietSessionBody
             turns={props.turns}

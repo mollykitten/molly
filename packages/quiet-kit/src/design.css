@@ -1,0 +1,144 @@
+/* The Design panel's own pieces (`design.tsx`): the workbench and a comment on the canvas. Tokens and the Quiet colors only. */
+
+/* ---- the workbench: header, then the stage beside a column ---- */
+
+.q-root .qk-workbench {
+  /* the column is as wide as it can be between these; the stage keeps its floor (`--qk-stage`) before the column wraps under it */
+  --qk-workbench-side: 250px;
+  --qk-workbench-side-max: 300px;
+  --qk-workbench-card: 620px;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-family: var(--qk-font-ui);
+  font-size: var(--qk-text-heading);
+  line-height: var(--qk-leading-body);
+}
+
+.q-root .qk-workbench[data-card] {
+  flex: 999 1 var(--qk-workbench-card);
+  margin: var(--qk-s-1) var(--qk-s-3) var(--qk-s-3) 0;
+  border: 1px solid var(--line-3);
+  border-radius: var(--qk-radius-2xl);
+  background: var(--panel-2);
+}
+
+.q-root .qk-workbench-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--qk-s-2) var(--qk-s-3);
+  padding: var(--qk-s-2) var(--qk-s-3);
+  border-bottom: 1px solid var(--line-3);
+  font-size: var(--qk-text-small);
+}
+
+.q-root .qk-workbench-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--qk-s-2);
+  margin-inline-start: auto;
+}
+
+.q-root .qk-workbench-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: stretch;
+  min-height: 0;
+}
+
+.q-root .qk-workbench-stage {
+  display: flex;
+  flex: 999 1 var(--qk-stage);
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: var(--qk-s-5);
+  min-width: 0;
+  background: var(--soft);
+}
+
+.q-root .qk-workbench-stage[data-padded] {
+  padding: var(--qk-s-5);
+}
+
+.q-root .qk-workbench-stage:not([data-padded]) {
+  position: relative;
+  flex-wrap: nowrap;
+  gap: 0;
+}
+
+.q-root .qk-workbench-stage:not([data-padded]) > * {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.q-root .qk-workbench-side {
+  display: flex;
+  flex: 1 1 var(--qk-workbench-side);
+  flex-direction: column;
+  gap: var(--qk-s-5);
+  box-sizing: border-box;
+  max-width: var(--qk-workbench-side-max);
+  min-height: 0;
+  padding: var(--qk-s-4);
+  border-left: 1px solid var(--line-3);
+  overflow-y: auto;
+}
+
+.q-root .qk-workbench-side > * {
+  flex: none;
+}
+
+/* ---- a comment on the canvas ---- */
+
+.q-root .qk-comment {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qk-s-2);
+  min-width: 0;
+}
+
+.q-root .qk-comment-head {
+  display: flex;
+  align-items: center;
+  gap: var(--qk-s-2);
+}
+
+.q-root .qk-comment-head > .qk-comment-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--qk-s-2);
+  margin-inline-start: auto;
+}
+
+.q-root .qk-pin {
+  --qk-pin: 20px;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--qk-pin);
+  height: var(--qk-pin);
+  border-radius: var(--qk-radius-pill);
+  background: var(--inv);
+  color: var(--inv-t);
+  font-family: var(--qk-font-mono);
+  font-size: var(--qk-text-caption);
+  line-height: 1;
+}
+
+.q-root .qk-comment-text {
+  overflow-wrap: anywhere;
+}
+
+.q-root .qk-comment-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--qk-s-2);
+}

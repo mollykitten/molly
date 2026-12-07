@@ -1,3 +1,4 @@
+import { IconButton, OpenIcon } from "@opencode/quiet-kit"
 import { createMemo, Show } from "solid-js"
 import { Dynamic } from "solid-js/web"
 import type { FileDiffInfo } from "@opencode/client/promise"
@@ -10,7 +11,7 @@ import { isReviewFolder } from "../kinds"
 import type { ChangeMode, ReviewModel } from "../model"
 import { changeBlocks } from "./blocks"
 import { QuietChangeCard, type QuietChangeBlock } from "./card"
-import { OpenIcon, QuietChanges, type QuietChangesState } from "./changes"
+import { QuietChanges, type QuietChangesState } from "./changes"
 import { isLargeChange, quietChangeFiles, quietChangeTotals, quietScopes } from "./map"
 import { RevertError } from "./revert"
 import { QuietDiffBody } from "./diff-body"
@@ -170,16 +171,15 @@ export default function QuietChangesPanel(props: {
                       <Dynamic component={api().File} screen={review().screen} session={props.session} path={file.path}>
                         {(action: { canOpen: boolean; label: string; open: () => void }) => (
                           <Show when={action.canOpen}>
-                            <button
-                              type="button"
-                              class="qc-icon"
-                              aria-label={ctx.t("quiet.card.open", { app: action.label })}
+                            <IconButton
+                              size={28}
+                              label={ctx.t("quiet.card.open", { app: action.label })}
                               title={ctx.t("quiet.card.open", { app: action.label })}
-                              data-quiet="changesOpen"
+                              quiet="changesOpen"
                               onClick={() => action.open()}
                             >
                               <OpenIcon />
-                            </button>
+                            </IconButton>
                           </Show>
                         )}
                       </Dynamic>

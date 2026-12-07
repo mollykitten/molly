@@ -49,6 +49,8 @@ export default {
   parameters: { layout: "fullscreen" },
 }
 
+const STEP_STATES = ["visited", "current", "ahead"] as const
+
 function Everything() {
   const [toggle, setToggle] = createSignal(true)
   const [segment, setSegment] = createSignal("system")
@@ -67,7 +69,7 @@ function Everything() {
   const steps = ["welcome", "models", "folders", "permissions"].map((key, index) => ({
     key,
     label: `Step ${index + 1}`,
-    state: index === 0 ? ("visited" as const) : index === 1 ? ("current" as const) : ("ahead" as const),
+    state: STEP_STATES[Math.min(index, STEP_STATES.length - 1)],
   }))
 
   return (

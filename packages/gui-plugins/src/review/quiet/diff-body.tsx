@@ -1,3 +1,4 @@
+import { ChangeNote, LinkButton } from "@opencode/quiet-kit"
 import { createMemo, createResource, onCleanup, Show } from "solid-js"
 import { Dynamic } from "solid-js/web"
 import type { FileDiffInfo } from "@opencode/client/promise"
@@ -192,18 +193,18 @@ export function QuietDiffBody(props: {
         fallback={
           <Show
             when={full.loaded.error}
-            fallback={<p class="qc-card-note qc-muted">{props.strings.loading}</p>}
+            fallback={<ChangeNote>{props.strings.loading}</ChangeNote>}
           >
-            <div class="qc-card-note" role="alert">
+            <ChangeNote role="alert">
               <span>{props.strings.failed}</span>{" "}
-              <button type="button" class="qc-link" onClick={full.retry}>
+              <LinkButton plain onClick={full.retry}>
                 {props.strings.retry}
-              </button>
-            </div>
+              </LinkButton>
+            </ChangeNote>
           </Show>
         }
       >
-        <Show when={canRender() || mediaKind()} fallback={<p class="qc-card-note qc-muted">{props.strings.binary}</p>}>
+        <Show when={canRender() || mediaKind()} fallback={<ChangeNote>{props.strings.binary}</ChangeNote>}>
           {viewer()}
         </Show>
       </Show>

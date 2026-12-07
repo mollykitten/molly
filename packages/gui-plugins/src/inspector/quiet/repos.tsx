@@ -1,38 +1,44 @@
+import {
+  Button,
+  Footnote,
+  Inline,
+  LinkButton,
+  Notice,
+  Popover,
+  Section,
+  Stack,
+  StatusText,
+  Text,
+} from "@opencode/quiet-kit"
+import { WarningIcon } from "@opencode/quiet-kit/icons"
 import { createSignal, For, Show } from "solid-js"
 import type { QuietRepo, QuietRepoControls, QuietReposModel } from "./model"
 
 // Linked repos in the Quiet shell. No mockup has them: the row follows the Team and Changes rows of screen 07 (name and
-// muted role on the left, a mono value on the right, a mono second line), and the header chip follows the muted status
-// text of the top bar. See docs/molly/linked-repos.md.
-
-// The warning triangle of the state family (UX map, "Needs attention, not blocking"), on the 24 grid like the others.
-const Warning = (props: { size: number }) => (
-  <svg aria-hidden="true" width={props.size} height={props.size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M12 4l9.5 16h-19z" />
-    <path d="M12 10v4.5" />
-    <path d="M12 17.4v.1" />
-  </svg>
-)
+// muted role on the left, a mono value on the right, a mono second line), and the header chip follows the chips of the top bar.
+// See docs/molly/linked-repos.md.
 
 /** The buttons under a list of repos: "Link a repo", and the server's refusal when the last command failed. Nothing when neither applies. */
 export function QuietRepoControlsView(props: { controls: QuietRepoControls }) {
   return (
     <Show when={props.controls.link || props.controls.error}>
-      <div class="q-repo-controls" data-quiet="repos-controls">
+      <Stack gap={2} quiet="repos-controls">
         <Show when={props.controls.error}>
-          <div class="q-repo-error" role="alert" data-quiet="repos-error">
-            <Warning size={14} />
-            <span>{props.controls.error}</span>
-          </div>
+          {/* The server's own text, kept as written: a usage hint has line breaks. */}
+          <Notice tone="warning" icon={<WarningIcon size={14} />} role="alert" preserveWhitespace quiet="repos-error">
+            {props.controls.error}
+          </Notice>
         </Show>
         <Show when={props.controls.link}>
           {(link) => (
-            <button type="button" class="q-repo-link" data-quiet="repos-link" disabled={props.controls.busy} onClick={() => link().onSelect()}>
-              {link().label}
-            </button>
+            <Inline>
+              <Button size="sm" quiet="repos-link" disabled={props.controls.busy} onClick={() => link().onSelect()}>
+                {link().label}
+              </Button>
+            </Inline>
           )}
         </Show>
-      </div>
+      </Stack>
     </Show>
   )
 }
@@ -40,45 +46,46 @@ export function QuietRepoControlsView(props: { controls: QuietRepoControls }) {
 /** One linked repo as a row: `client · role`, the branch on the right, the path under it. A repo that cannot be used says why. */
 export function QuietRepoRow(props: { repo: QuietRepo; busy?: boolean }) {
   return (
-    <div class="q-repo" data-state={props.repo.note ? "warning" : "ok"}>
-      <div class="q-repo-line">
-        <span class="q-ellipsis">
+    <Stack gap={1} data-state={props.repo.note ? "warning" : "ok"}>
+      <Inline justify="between" align="baseline" gap={2}>
+        <Text tone="strong" clip class="qk-grow">
           {props.repo.name}
           <Show when={props.repo.role}>
             {" "}
-            <span class="q-muted">· {props.repo.role}</span>
+            <Text tone="muted">· {props.repo.role}</Text>
           </Show>
-        </span>
-        <span class="q-repo-side">
+        </Text>
+        <Inline align="baseline" gap={3}>
           <Show when={props.repo.branch}>
-            <span class="q-mono q-muted q-repo-branch">{props.repo.branch}</span>
+            <Text mono tone="muted">
+              {props.repo.branch}
+            </Text>
           </Show>
           <Show when={props.repo.unlink}>
             {(unlink) => (
-              <button
-                type="button"
-                class="q-repo-unlink"
-                data-quiet="repo-unlink"
+              <LinkButton
+                tone="muted"
+                plain
+                quiet="repo-unlink"
                 aria-label={unlink().description}
                 disabled={props.busy}
                 onClick={() => unlink().onSelect()}
               >
                 {unlink().label}
-              </button>
+              </LinkButton>
             )}
           </Show>
-        </span>
-      </div>
-      <div class="q-repo-path q-mono q-ellipsis" title={props.repo.path}>
+        </Inline>
+      </Inline>
+      <Text mono tone="muted" clip title={props.repo.path}>
         {props.repo.path}
-      </div>
+      </Text>
       <Show when={props.repo.note}>
-        <div class="q-repo-note">
-          <Warning size={14} />
+        <Notice tone="warning" icon={<WarningIcon size={14} />} role="group">
           {props.repo.note}
-        </div>
+        </Notice>
       </Show>
-    </div>
+    </Stack>
   )
 }
 
@@ -87,43 +94,41 @@ export function QuietReposChip(props: { model: QuietReposModel }) {
   const [open, setOpen] = createSignal(false)
 
   return (
-    <div
-      class="q-repos"
-      data-quiet="repos-chip"
-      // Focus leaving the chip and its popover (a click elsewhere, Tab) or Escape closes it.
-      onFocusOut={(event) => {
-        const next = event.relatedTarget
-
-        // Not a click elsewhere: the window lost focus to a system dialog, or a button was disabled under the focus.
-        if (!document.hasFocus() || (event.target instanceof HTMLButtonElement && event.target.disabled)) return
-
-        if (!(next instanceof Node) || !event.currentTarget.contains(next)) setOpen(false)
-      }}
-      onKeyDown={(event) => {
-        if (event.key === "Escape") setOpen(false)
-      }}
-    >
-      <button
-        type="button"
-        class="q-repos-chip"
-        data-attention={props.model.attention ? "" : undefined}
-        aria-haspopup="dialog"
-        aria-expanded={open()}
-        onClick={() => setOpen((value) => !value)}
+    <Inline quiet="repos-chip">
+      <Popover
+        open={open()}
+        onClose={() => setOpen(false)}
+        surface="panel"
+        width={340}
+        role="dialog"
+        label={props.model.title}
+        quiet="repos-popover"
+        closeOnBlur
+        trigger={
+          <LinkButton
+            tone="muted"
+            plain
+            aria-haspopup="dialog"
+            aria-expanded={open()}
+            onClick={() => setOpen((value) => !value)}
+          >
+            <StatusText
+              tone={props.model.attention ? "warn" : undefined}
+              icon={props.model.attention ? <WarningIcon size={13} /> : undefined}
+            >
+              {props.model.label}
+            </StatusText>
+          </LinkButton>
+        }
       >
-        <Show when={props.model.attention}>
-          <Warning size={13} />
-        </Show>
-        {props.model.label}
-      </button>
-      <Show when={open()}>
-        <div class="q-repos-pop" role="dialog" tabindex="-1" aria-label={props.model.title} data-quiet="repos-popover">
-          <h2>{props.model.title}</h2>
-          <For each={props.model.items}>{(repo) => <QuietRepoRow repo={repo} busy={props.model.busy} />}</For>
+        <Stack gap={3}>
+          <Section title={props.model.title} gap={3}>
+            <For each={props.model.items}>{(repo) => <QuietRepoRow repo={repo} busy={props.model.busy} />}</For>
+          </Section>
           <QuietRepoControlsView controls={props.model} />
-          <p class="q-repos-hint">{props.model.hint}</p>
-        </div>
-      </Show>
-    </div>
+          <Footnote>{props.model.hint}</Footnote>
+        </Stack>
+      </Popover>
+    </Inline>
   )
 }

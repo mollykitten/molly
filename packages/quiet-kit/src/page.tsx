@@ -62,23 +62,25 @@ export function SettingsPage(props: SettingsPageProps) {
 }
 
 export type SectionProps = {
-  title?: string
+  title?: JSX.Element
   description?: JSX.Element
   /** The control at the right of the heading (a filter, a count). */
   aside?: JSX.Element
   /** The space between the heading and the blocks below it: tight by default, `3` for a block of fields. */
   gap?: 3
   quiet?: string
+  /** The `data-quiet` key of the heading line (title and aside), for the scripts that measure it. */
+  headQuiet?: string
   children?: JSX.Element
 } & Omit<JSX.HTMLAttributes<HTMLElement>, "title">
 
 export function Section(props: SectionProps) {
-  const [own, rest] = splitProps(props, ["title", "description", "aside", "gap", "quiet", "class", "children"])
+  const [own, rest] = splitProps(props, ["title", "description", "aside", "gap", "quiet", "headQuiet", "class", "children"])
 
   return (
     <section {...rest} class={own.class ? `qk-section ${own.class}` : "qk-section"} data-gap={own.gap} data-quiet={own.quiet}>
       <Show when={own.title}>
-        <div class="qk-section-head">
+        <div class="qk-section-head" data-quiet={own.headQuiet}>
           <div class="qk-section-title">
             <h2>{own.title}</h2>
             <Show when={own.description}>

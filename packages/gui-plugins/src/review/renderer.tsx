@@ -18,7 +18,6 @@ import {
   LinkHandler,
   MenuItem,
   SettingsPage,
-  Style,
   usePanel,
   type SessionScreen,
   type SessionRef,
@@ -29,7 +28,6 @@ import {
 import { BuiltinPanel, onIdle, type BuiltinPanelTab } from "@opencode/plugin/gui/builtin"
 import { Changes, type ChangeKind } from "@opencode/plugin/gui/review"
 import type Review from "./index"
-import quietChangesStyles from "./quiet/changes.css?inline"
 import { ReviewDetails, type ReviewDetailsView } from "./contract"
 import { createReviewModel, type Demand, type ReviewModel } from "./model"
 import {
@@ -199,8 +197,6 @@ const setup: Plugin.Setup<typeof Review> = (ctx) => {
   }
 
   // molly: the desktop Changes tab is molly's own view of the review model (quiet/); narrow screens keep upstream's list.
-  ctx.add(Style, quietChangesStyles)
-
   const ReviewPanel = lazy(() => import("./quiet/panel"))
   const MobileReview = lazy(() => import("./mobile"))
 
