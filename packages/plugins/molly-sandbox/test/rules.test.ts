@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { DEFAULT_DENY_READ } from "../src/config.js"
 import { expandHome, mollyHome } from "../src/paths.js"
-import { classifyHosts, classifyPaths, classifyShell, hostMatches, isGray, segments, type RuleEnv } from "../src/rules.js"
+import { classifyHosts, classifyPaths, classifyShell, hostMatches, isEditInsideSession, isGray, isSimpleFileCommand, segments, type RuleEnv } from "../src/rules.js"
 
 const home = "/Users/tester"
 const env: RuleEnv = {
@@ -465,5 +465,62 @@ describe("a key file in the session's folders is the weakest question", () => {
     expect(classifyShell("cat certs/s.pem; echo x > ~/.zshrc", env)?.rule).toBe("dotfile-write")
     expect(classifyShell("cat certs/s.pem; git push --force origin feature", env)?.rule).toBe("git-force-push")
     expect(classifyShell("cat certs/s.pem; cat certs/t.pem", env)?.rule).toBe("key-material")
+  })
+})
+
+describe("protected paths and project config reached through `..` after a link", () => {
+  const fs = require("node:fs") as typeof import("node:fs")
+  const os = require("node:os") as typeof import("node:os")
+  const path = require("node:path") as typeof import("node:path")
+
+  // proj/.git/hooks and proj/opencode.json are protected; `d` is a link to proj/a/b, so `d/../../.git/hooks/pre` is proj/.git/hooks/pre
+  // for the kernel while the folded text names <base>/.git/hooks/pre.
+  const layout = () => {
+    const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "molly-raw-")))
+    const root = path.join(base, "proj")
+    fs.mkdirSync(path.join(root, "a", "b"), { recursive: true })
+    fs.mkdirSync(path.join(root, ".git", "hooks"), { recursive: true })
+    fs.mkdirSync(path.join(root, ".opencode"), { recursive: true })
+    fs.symlinkSync(path.join(root, "a", "b"), path.join(root, "d"))
+    const e: RuleEnv = {
+      ...env,
+      home: base,
+      root,
+      cwd: root,
+      credentialPaths: [],
+      protectedPaths: [path.join(root, ".git", "hooks")],
+      projectConfig: [path.join(root, ".opencode"), path.join(root, "opencode.json")],
+    }
+    return { base, root, e }
+  }
+
+  test("a command's write is a deny, not a question about code that loads later", () => {
+    const { e } = layout()
+    expect(classifyShell("echo x > d/../../.git/hooks/pre-commit", e)).toMatchObject({ effect: "deny", rule: "protected-config" })
+    expect(classifyShell("touch d/../../.git/hooks/pre", e)).toMatchObject({ effect: "deny", rule: "protected-config" })
+    expect(classifyShell("echo x > d/../../opencode.json", e)).toMatchObject({ effect: "deny", rule: "protected-config" })
+    expect(classifyShell("echo x > d/../../.opencode/plugins/x.ts", e)).toMatchObject({ effect: "deny", rule: "protected-config" })
+    // The same names the folded way are what they were; a plain file next to the link is nothing.
+    expect(classifyShell("echo x > .git/hooks/pre-commit", e)).toMatchObject({ effect: "deny", rule: "protected-config" })
+    expect(classifyShell("echo x > d/../note.txt", e)).toBeUndefined()
+  })
+
+  test("a file tool's edit is a deny or a question about the real place, not the folded one", () => {
+    const { root, e } = layout()
+    expect(classifyPaths("edit", [`${root}/d/../../.git/hooks/pre-commit`], e)).toMatchObject({ effect: "deny", rule: "protected-config" })
+    expect(classifyPaths("edit", [`${root}/d/../../.git/config`], e)).toMatchObject({ effect: "deny", rule: "protected-config" })
+    expect(classifyPaths("edit", [`${root}/d/../../opencode.json`], e)?.rule).toBe("project-config")
+    expect(classifyPaths("edit", [`${root}/d/../../.opencode/agents/x.md`], e)?.rule).toBe("project-config")
+    expect(classifyPaths("edit", [`${root}/d/../note.txt`], e)).toBeUndefined()
+  })
+
+  test("Accept edits does not take such a path as a plain edit inside the folders", () => {
+    const { root, e } = layout()
+    expect(isEditInsideSession([`${root}/d/../note.txt`], e)).toBe(true)
+    for (const resource of [`${root}/d/../../.git/hooks/pre`, `${root}/d/../../opencode.json`, `${root}/d/../../../outside.txt`])
+      expect(`${resource}: ${isEditInsideSession([resource], e)}`).toBe(`${resource}: false`)
+    expect(isSimpleFileCommand("touch d/../note.txt", e)).toBe(true)
+    for (const command of ["touch d/../../.git/hooks/pre", "touch d/../../opencode.json", "touch d/../../../outside.txt", "cd d/.. && touch x"])
+      expect(`${command}: ${isSimpleFileCommand(command, e)}`).toBe(`${command}: false`)
   })
 })
