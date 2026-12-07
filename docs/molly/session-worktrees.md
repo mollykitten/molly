@@ -47,3 +47,10 @@ Clicking a notification opens the session. The Dock icon shows how many sessions
 several windows it is the largest of their counts. The other switches are: finished, needs approval or an answer, failed,
 and a sound (off by default). Defaults are on for the three kinds; people who already changed any setting keep what they
 saved.
+
+## Sub-sessions
+
+A sub-session records every worktree its start made in `molly.worktrees`, the main one and one per extra folder of its environment,
+so its archive dialog offers each of them with the check above. See [team.md](team.md). Every session in a linked worktree, a
+sub-session's or one made here, is also kept from rewriting the other worktrees' `HEAD`, `index` and checked-out branches (see "Linked
+worktrees and sub-sessions" in [sandbox.md](sandbox.md)).

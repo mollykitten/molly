@@ -19,7 +19,7 @@ import { useWorkspaceLocation } from "@/workspaces/location"
 import { createDraftPermissionMode, createPermissionControl } from "@/composer/permission"
 import { carryBypass } from "@/composer/permission-mode"
 import { createWorktreeOn } from "@/workspaces/create"
-import { WORKTREES_KEY } from "@/new-session/workspace/plan"
+import { ENVIRONMENT_KEY, WORKTREES_KEY } from "@/new-session/workspace/plan"
 import { showToast } from "@/shell/notifications/toast"
 import { newBranchOf } from "./workspace/plan"
 import type { DraftMcpControls } from "./mcp"
@@ -84,6 +84,27 @@ export type NewSessionStartStore = ReturnType<typeof createNewSessionStartStore>
 
 type Started = Awaited<ReturnType<NewSessionComposerAdapter["start"]>>
 
+type SessionMetadata = {
+  [WORKTREES_KEY]?: { directory: string; branch?: string }[]
+  [ENVIRONMENT_KEY]?: { id: string; name: string }
+}
+
+/** The metadata a started session carries: the worktrees the start made, and the environment it started in. */
+function sessionMetadata(
+  worktrees: readonly { directory: string; branch?: string }[] | undefined,
+  chosen: { environment: { id: string; name: string } } | undefined,
+): { metadata?: SessionMetadata } {
+  const metadata: SessionMetadata = {}
+
+  // The worktrees this start made: the only ones the session may later offer to remove.
+  if (worktrees?.length) metadata[WORKTREES_KEY] = worktrees.map((item) => ({ ...item }))
+
+  // The environment it started in, so a sub-session it starts can show which one it took.
+  if (chosen) metadata[ENVIRONMENT_KEY] = { id: chosen.environment.id, name: chosen.environment.name }
+
+  return Object.keys(metadata).length > 0 ? { metadata } : {}
+}
+
 export function createNewSessionComposerAdapter(props: {
   draftID: string
   worktree: () => string
@@ -128,6 +149,7 @@ export function createNewSessionComposerAdapter(props: {
       const sessionID = Session.ID.create()
       const chosen = props.environment?.()
       let madeInEnvironment: EnvironmentStarted | undefined
+
       const envStart: EnvironmentStart | undefined = chosen && {
         environmentID: chosen.environment.id,
         target: chosen.environment.target,
@@ -136,6 +158,7 @@ export function createNewSessionComposerAdapter(props: {
         typed: props.newBranch?.(),
         task: message.text,
       }
+
       const settled = Promise.withResolvers<Started>()
 
       const accepted = props.start.start(
@@ -174,6 +197,7 @@ export function createNewSessionComposerAdapter(props: {
             const undoEnvironment = () => {
               const done = madeInEnvironment
               madeInEnvironment = undefined
+
               if (!done || !envStart) return
               void undoInEnvironment({ api: serverSDK.api, data, sessionID, start: envStart, started: done }).then((left) => {
                 if (left.length > 0) showToast({ variant: "error", title: language.t("quiet.env.undo.failed"), description: left.join(", ") })
@@ -283,8 +307,7 @@ export function createNewSessionComposerAdapter(props: {
                       variant: selection.variant,
                     },
                     location: { directory: effect.directory },
-                    // The worktrees this start made: the only ones the session may later offer to remove.
-                    ...(effect.worktrees?.length ? { metadata: { [WORKTREES_KEY]: effect.worktrees.map((item) => ({ ...item })) } } : {}),
+                    ...sessionMetadata(effect.worktrees, chosen),
                   })
                   .request.then(
                     async () => {

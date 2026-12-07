@@ -8,6 +8,7 @@ import { Option, Schema } from "effect"
 import type { Links } from "@opencode/schema/molly-links"
 import { JudgeTrust } from "./judge-trust.js"
 import { MollyHome } from "./home.js"
+import { LinksInherit } from "./links-inherit.js"
 
 /** Where a project lists the repositories it is linked to. Relative to the project directory. */
 export const PROJECT_FILE = ".molly/links.json"
@@ -308,6 +309,14 @@ export const readGroups = (env: Record<string, string | undefined> = process.env
  */
 export function load(input: { readonly directory: string; readonly env?: Record<string, string | undefined>; readonly home?: string }): Loaded {
   const env = input.env ?? process.env
+  // A sub-session's worktree takes its parent's links, with the parent's approval (`LinksInherit`): one step, never a chain.
+  const parent = LinksInherit.parentOf(input.directory, env)
+  if (parent !== undefined) return loadOwn({ ...input, directory: parent, env })
+  return loadOwn({ ...input, env })
+}
+
+function loadOwn(input: { readonly directory: string; readonly env: Record<string, string | undefined>; readonly home?: string }): Loaded {
+  const env = input.env
   const text = readText(path.join(input.directory, PROJECT_FILE))
   if (text === undefined) return { file: "none", trust: "trusted", repos: [], active: [] }
   const parsed = parseProject(text)

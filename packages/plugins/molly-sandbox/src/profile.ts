@@ -15,6 +15,13 @@ export interface ProfileInput {
   denyNodes?: readonly string[]
   /** Regular expressions (SBPL syntax, full path) for writes to deny. Build them with `pathRegex`. */
   denyWriteRegex?: readonly string[]
+  /**
+   * Folders closed to writes in every mode (a sub-session's parent's): `deny` whole, then `reallow`, the session's own folders
+   * inside them, and `reopen`, a `.git` the session's worktrees share, opened again. Subpath rules only: a regex deny after an
+   * allowed subpath is applied unreliably by Seatbelt (it depends on the rule count). Placed before the protections of the
+   * writable folders, so those still apply inside `reallow` and `reopen`. Ignored when `readOnly`, where nothing is writable anyway.
+   */
+  keepOut?: { readonly deny: readonly string[]; readonly reallow: readonly string[]; readonly reopen: readonly string[] }
   network: boolean
   /** Lets commands talk to `securityd`, which serves the keychain. Off by default: file-read denies don't cover it. */
   allowKeychain?: boolean
@@ -111,6 +118,13 @@ export function buildProfile(input: ProfileInput): string {
     lines.push(`(deny file-write* (regex #"^${pathRegex(home)}/[.]") (regex #"^${pathRegex(home)}/Library(/|$)"))`)
     const reallow = dedupe(input.homeDeny.reallow)
     if (reallow.length > 0) lines.push(`(allow file-write* ${reallow.map(subpath).join(" ")})`)
+  }
+  const keep = input.readOnly ? undefined : input.keepOut
+  if (keep) {
+    const closed = dedupe(keep.deny)
+    if (closed.length > 0) lines.push(`(deny file-write* ${closed.map(subpath).join(" ")})`)
+    const reopened = dedupe([...keep.reallow, ...keep.reopen])
+    if (reopened.length > 0 && closed.length > 0) lines.push(`(allow file-write* ${reopened.map(subpath).join(" ")})`)
   }
   const denyWrite = dedupe(input.denyWrite)
   if (denyWrite.length > 0)

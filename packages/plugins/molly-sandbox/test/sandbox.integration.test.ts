@@ -6,12 +6,14 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { execFileSync } from "node:child_process"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { merge } from "../src/config.js"
 import { boundaryProfile, harnessPaths, serverPorts, wrapCommand } from "../src/boundary.js"
 import { createEngine, type Evaluation, type ShellInvocation } from "../src/engine.js"
+import { buildProfile, pathRegex } from "../src/profile.js"
+import { sessionFamilyFile, writeSessionFamily } from "../src/session-family.js"
 import { sessionFoldersFile, writeSessionFolders } from "../src/session-folders.js"
 import { writeSessionMode } from "../src/session-mode.js"
 
@@ -919,8 +921,8 @@ run("an environment's extra folders", () => {
   const bind = (sessionID: string, folders: string[]) => writeSessionFolders({ sessionID, folders, env: env(), home })
 
   /** Like `exec`, for a session whose binding is recorded under `sessionID`. */
-  function execAs(sessionID: string, command: string, cwd = root) {
-    const engine = engineFor({ mode: "on" })
+  function execAs(sessionID: string, command: string, cwd = root, directory = root) {
+    const engine = engineFor({ mode: "on" }, () => directory)
     engine.toolBefore({ tool: "shell", id: `c${Math.random()}`, sessionID, agent: "build", input: { command } })
     const invocation: ShellInvocation = {
       command,
@@ -976,6 +978,455 @@ run("an environment's extra folders", () => {
 
     expect(execAs("ses_other", `echo in > ${extra}/f.txt`).code).not.toBe(0)
     expect(existsSync(path.join(extra, "f.txt"))).toBe(false)
+  })
+
+  test("a sub-session bound to its own worktrees cannot write the parent's folders, and the parent cannot write the child's", () => {
+    // What the sub-session start records (docs/molly/environments.md): the parent keeps its extra folder, the child is bound to
+    // a worktree of its own made from it, and neither binding names the other's folder.
+    const parentExtra = folder("sub-parent-extra", true)
+    const parentMain = folder("sub-parent-main", true)
+    const childExtra = folder("sub-child-extra", true)
+    bind("ses_sub_parent", [parentExtra])
+    bind("ses_sub_child", [childExtra])
+
+    // The child writes where it was given, and reads the parent's folder (a read needs no binding).
+    writeFileSync(path.join(parentExtra, "seen.txt"), "parent")
+    expect(execAs("ses_sub_child", `echo in > ${childExtra}/f.txt && cat ${parentExtra}/seen.txt`).out).toContain("parent")
+    expect(readFileSync(path.join(childExtra, "f.txt"), "utf8").trim()).toBe("in")
+
+    // ...and cannot change anything in the parent's: its extra folder, its main folder, a git admin file in either.
+    for (const attack of [
+      `echo x > ${parentExtra}/new.txt`,
+      `echo x >> ${parentExtra}/seen.txt`,
+      `rm ${parentExtra}/seen.txt`,
+      `echo x > ${parentMain}/new.txt`,
+      `cd ${parentMain} && git commit --allow-empty -qm x`,
+      `echo "[core]" >> ${parentExtra}/.git/config`,
+    ]) {
+      const result = execAs("ses_sub_child", attack)
+      expect(result.code, attack).not.toBe(0)
+    }
+    expect(existsSync(path.join(parentExtra, "new.txt"))).toBe(false)
+    expect(readFileSync(path.join(parentExtra, "seen.txt"), "utf8")).toBe("parent")
+    expect(existsSync(path.join(parentMain, "new.txt"))).toBe(false)
+
+    // The other way round: the parent has no way into the child's worktree either.
+    expect(execAs("ses_sub_parent", `echo x > ${childExtra}/from-parent.txt`).code).not.toBe(0)
+    expect(existsSync(path.join(childExtra, "from-parent.txt"))).toBe(false)
+    // Control: the parent writes its own, so the profile is what stopped the child.
+    expect(execAs("ses_sub_parent", `echo ok > ${parentExtra}/own.txt`).code).toBe(0)
+  })
+
+  test("in a worktree of a shared repository a session commits to its own branch and cannot touch the other worktrees' git state (every session, not only a sub-session)", () => {
+    const git = (cwd: string, ...args: string[]) =>
+      execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...args], { cwd, encoding: "utf8", stdio: "pipe" }).trim()
+    // The real topology: the main worktree (the parent's), a second linked worktree of the parent's, and the child's own.
+    const main = folder("topo-main", true)
+    writeFileSync(path.join(main, "a.txt"), "a")
+    git(main, "add", ".")
+    git(main, "commit", "-qm", "init")
+    const other = path.join(home, "topo-other")
+    const child = path.join(home, "topo-child")
+    git(main, "worktree", "add", "-q", "-b", "parent-b", other)
+    git(main, "worktree", "add", "-q", "-b", "child-b", child)
+    const common = path.join(main, ".git")
+    const sha = git(main, "rev-parse", "HEAD")
+    const before = git(main, "rev-parse", "main", "parent-b")
+    const headOfMain = readFileSync(path.join(common, "HEAD"), "utf8")
+    const run = (command: string) => execAs("ses_topo", command, child, child)
+
+    // What a commit needs still works: the objects, its own branch, its own HEAD and index, a branch nobody has checked out.
+    expect(run(`echo b > b.txt && git add b.txt && git -c user.email=t@t -c user.name=t commit -qm second && git branch free-branch && git log --oneline | wc -l`).out.trim()).toBe("2")
+
+    for (const attack of [
+      // The branches the other worktrees stand on.
+      `git update-ref refs/heads/main ${sha}`,
+      `git update-ref refs/heads/parent-b ${sha}`,
+      `echo ${sha} > ${common}/refs/heads/main`,
+      // Their HEAD and index: the main worktree's live in the common directory, the others' in their admin directories.
+      `echo "ref: refs/heads/child-b" > ${common}/HEAD`,
+      `echo x > ${common}/index`,
+      `echo "ref: refs/heads/child-b" > ${common}/worktrees/topo-other/HEAD`,
+      `echo x > ${common}/worktrees/topo-other/index`,
+      `echo x > ${common}/MERGE_HEAD`,
+    ]) {
+      const result = run(attack)
+      expect(result.code, attack).not.toBe(0)
+    }
+    expect(git(main, "rev-parse", "main", "parent-b")).toBe(before)
+    expect(readFileSync(path.join(common, "HEAD"), "utf8")).toBe(headOfMain)
+    expect(existsSync(path.join(common, "MERGE_HEAD"))).toBe(false)
+    expect(git(other, "symbolic-ref", "HEAD")).toBe("refs/heads/parent-b")
+    // Control: without the profile the same write lands, so the profile is what stopped it.
+    git(main, "update-ref", "refs/heads/parent-b", git(main, "rev-parse", "parent-b"))
+  })
+
+  test("a sub-session keeps out of its parent's folders in every mode: Bypass at the parent opens the escape profile, and the folders stay closed to the shell and to the file tools", async () => {
+    const parentDir = folder("keep-parent")
+    const parentExtra = folder("keep-parent-extra")
+    const mine = folder("keep-child")
+    const elsewhere = folder("keep-elsewhere")
+    const e = env()
+    writeSessionMode({ sessionID: "ses_keep_parent", mode: "bypass", env: e, home })
+    writeSessionFamily({ sessionID: "ses_keep_child", parent: "ses_keep_parent", keepOut: [parentDir, parentExtra], env: e, home })
+    const engine = createEngine({ root: mine, home, env: { ...e, PATH: process.env.PATH }, config: () => merge({}), parent: async () => undefined })
+
+    // The child follows the parent's Bypass: a command outside its folders may escape the sandbox, under the boundary profile.
+    const shell = async (command: string) => {
+      await engine.evaluate({ sessionID: "ses_keep_child", agent: "build", action: "sandbox.escape", resources: [command], effect: "ask" } as never)
+      engine.grantEscape("ses_keep_child", command)
+      return execIn(engine, "ses_keep_child", command, mine)
+    }
+    expect((await shell(`echo ok > ${elsewhere}/control.txt`)).code).toBe(0)
+    expect(readFileSync(path.join(elsewhere, "control.txt"), "utf8").trim()).toBe("ok")
+
+    for (const attack of [`echo x > ${parentDir}/new.txt`, `echo x > ${parentExtra}/new.txt`, `mkdir ${parentDir}/sub`]) {
+      expect((await shell(attack)).code, attack).not.toBe(0)
+    }
+    expect(existsSync(path.join(parentDir, "new.txt"))).toBe(false)
+    expect(existsSync(path.join(parentExtra, "new.txt"))).toBe(false)
+    expect(existsSync(path.join(parentDir, "sub"))).toBe(false)
+
+    // The file tools too, whatever the mode answers.
+    for (const target of [path.join(parentDir, "f.txt"), path.join(parentExtra, "f.txt")]) {
+      const edit = { sessionID: "ses_keep_child", agent: "build", action: "edit", resources: [target], effect: "ask" } as Evaluation
+      await engine.evaluate(edit)
+      expect(edit.effect, target).toBe("deny")
+    }
+    const own = { sessionID: "ses_keep_child", agent: "build", action: "edit", resources: [path.join(mine, "f.txt")], effect: "ask" } as Evaluation
+    await engine.evaluate(own)
+    expect(own.effect).toBe("allow")
+  })
+
+  /** A child of a session in Bypass: a command that leaves its folders asks for the escape, and the mode grants it under the boundary profile. */
+  const bypassChild = (sessionID: string, keepOut: string[], mine: string) => {
+    writeSessionMode({ sessionID: `${sessionID}_parent`, mode: "bypass", env: env(), home })
+    writeSessionFamily({ sessionID, parent: `${sessionID}_parent`, keepOut, env: env(), home })
+    const engine = createEngine({ root: mine, home, env: { ...env(), PATH: process.env.PATH }, config: () => merge({}), parent: async () => undefined })
+    const shell = async (command: string, cwd = mine) => {
+      await engine.evaluate({ sessionID, agent: "build", action: "sandbox.escape", resources: [command], effect: "ask" } as never)
+      engine.grantEscape(sessionID, command)
+      return execIn(engine, sessionID, command, cwd)
+    }
+    return { engine, shell }
+  }
+  const gitIn = (cwd: string, ...args: string[]) =>
+    execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...args], { cwd, encoding: "utf8", stdio: "pipe" }).trim()
+
+  test("Bypass at the parent: a repository of the parent's that the child has no worktree of is closed with its .git", async () => {
+    const linked = folder("c1-linked", true)
+    const mine = folder("c1-child")
+    const elsewhere = folder("c1-elsewhere")
+    const { shell } = bypassChild("ses_c1", [linked], mine)
+    expect((await shell(`echo ok > ${elsewhere}/control.txt`)).code).toBe(0)
+
+    for (const attack of [
+      `echo x > ${linked}/.git/hooks/pre-commit`,
+      `echo x >> ${linked}/.git/config`,
+      `echo "ref: refs/heads/x" > ${linked}/.git/HEAD`,
+      `mkdir ${linked}/.git/hooks2`,
+      `echo x > ${linked}/f.txt`,
+    ]) {
+      expect((await shell(attack)).code, attack).not.toBe(0)
+    }
+    expect(existsSync(path.join(linked, ".git", "hooks", "pre-commit"))).toBe(false)
+    expect(readFileSync(path.join(linked, ".git", "HEAD"), "utf8")).toContain("refs/heads/main")
+  })
+
+  test("Bypass at the parent: the parent's own repository is closed but for the .git the child's worktree commits into, and that is closed where it matters", async () => {
+    const main = folder("c1b-main", true)
+    writeFileSync(path.join(main, "a.txt"), "a")
+    gitIn(main, "add", ".")
+    gitIn(main, "commit", "-qm", "init")
+    const wt = path.join(home, "c1b-wt")
+    gitIn(main, "worktree", "add", "-q", "-b", "c1b-child", wt)
+    const common = path.join(main, ".git")
+    const { shell } = bypassChild("ses_c1b", [main], wt)
+
+    // What a commit needs still works through the shared directory.
+    expect((await shell(`echo b > b.txt && git add b.txt && git -c user.email=t@t -c user.name=t commit -qm second`, wt)).code).toBe(0)
+    expect(gitIn(main, "rev-parse", "c1b-child")).not.toBe(gitIn(main, "rev-parse", "main"))
+
+    const before = gitIn(main, "rev-parse", "main")
+    for (const attack of [
+      `echo x > ${main}/a.txt`,
+      `echo x > ${main}/new.txt`,
+      `echo x > ${common}/hooks/pre-commit`,
+      `echo x >> ${common}/config`,
+      `echo "ref: refs/heads/c1b-child" > ${common}/HEAD`,
+      `echo x > ${common}/index`,
+      `git update-ref refs/heads/main ${gitIn(main, "rev-parse", "c1b-child")}`,
+      `mv ${common} ${common}.old`,
+    ]) {
+      expect((await shell(attack, wt)).code, attack).not.toBe(0)
+    }
+    expect(gitIn(main, "rev-parse", "main")).toBe(before)
+    expect(readFileSync(path.join(main, "a.txt"), "utf8")).toBe("a")
+    expect(existsSync(path.join(common, "hooks", "pre-commit"))).toBe(false)
+  })
+
+  test("the directories the protected refs sit in cannot be renamed away, so a branch another worktree stands on cannot be moved around the file rule", () => {
+    const main = folder("c2-main", true)
+    writeFileSync(path.join(main, "a.txt"), "a")
+    gitIn(main, "add", ".")
+    gitIn(main, "commit", "-qm", "init")
+    const other = path.join(home, "c2-other")
+    const child = path.join(home, "c2-child")
+    gitIn(main, "worktree", "add", "-q", "-b", "feature/x", other)
+    gitIn(main, "worktree", "add", "-q", "-b", "c2-child", child)
+    const common = path.join(main, ".git")
+    const sha = gitIn(main, "rev-parse", "HEAD")
+    const state = () => gitIn(main, "rev-parse", "main", "feature/x")
+    const before = state()
+    const run = (command: string) => execAs("ses_c2", command, child, child)
+
+    for (const attack of [
+      // The whole branch directory aside, a fresh one and a packed-refs of one's own: `main` moves.
+      `mv ${common}/refs/heads ${common}/refs/heads.old`,
+      `mv ${common}/refs/heads/feature ${common}/refs/heads/feature.old`,
+      `rm -rf ${common}/refs/heads/feature`,
+      `mv ${common}/refs ${common}/refs.old`,
+      `mv ${common}/logs ${common}/logs.old`,
+      `mv ${common}/logs/refs/heads ${common}/logs/refs/heads.old`,
+      `mv ${common}/refs/heads/main ${common}/refs/heads/main.old`,
+      `mv ${common}/objects ${common}/objects.old`,
+      // Typed in another case: the filesystem does not tell them apart.
+      `echo x > ${common}/head`,
+      `echo ${sha} > ${common}/refs/heads/MAIN`,
+      `mv ${common}/Refs/Heads ${common}/refs/heads.old`,
+    ]) {
+      expect(run(attack).code, attack).not.toBe(0)
+    }
+    expect(existsSync(path.join(common, "refs", "heads"))).toBe(true)
+    expect(existsSync(path.join(common, "refs", "heads", "feature"))).toBe(true)
+    expect(existsSync(path.join(common, "logs"))).toBe(true)
+    expect(state()).toBe(before)
+    // What a commit needs is untouched by it.
+    expect(run(`echo b > b.txt && git add b.txt && git -c user.email=t@t -c user.name=t commit -qm second && git branch free && git branch -qD free && git log --oneline | wc -l`).out.trim()).toBe("2")
+  })
+
+  test("a sub-session's worktree kept inside the parent's folder can be written, and only that one", async () => {
+    const parent = folder("nest-parent", true)
+    writeFileSync(path.join(parent, "a.txt"), "a")
+    gitIn(parent, "add", ".")
+    gitIn(parent, "commit", "-qm", "init")
+    const mine = path.join(parent, ".worktrees", "child")
+    const sibling = path.join(parent, ".worktrees", "sibling")
+    gitIn(parent, "worktree", "add", "-q", "-b", "nest-child", mine)
+    gitIn(parent, "worktree", "add", "-q", "-b", "nest-sibling", sibling)
+    const { engine, shell } = bypassChild("ses_nest", [parent], mine)
+
+    expect((await shell(`echo x > ${mine}/own.txt && cat ${mine}/own.txt`, mine)).out.trim()).toBe("x")
+    for (const attack of [`echo x > ${parent}/new.txt`, `echo x > ${sibling}/f.txt`, `echo x > ${parent}/.worktrees/new.txt`]) {
+      expect((await shell(attack, mine)).code, attack).not.toBe(0)
+    }
+    // The file tools agree: the child's own worktree is its to edit, the rest of the parent's folder is not.
+    const verdict = async (target: string) => {
+      const edit = { sessionID: "ses_nest", agent: "build", action: "edit", resources: [target], effect: "ask" } as Evaluation
+      await engine.evaluate(edit)
+      return edit.effect
+    }
+    expect(await verdict(path.join(mine, "src", "f.ts"))).toBe("allow")
+    expect(await verdict(path.join(parent, "a.txt"))).toBe("deny")
+    expect(await verdict(path.join(sibling, "f.ts"))).toBe("deny")
+  })
+
+  test("a worktree nested in the parent's repository stays writable and the parent's folder stays closed at any number of rules", async () => {
+    // The shape of the reviewer's I2 case: the child's worktree under the shared repository's `.worktrees`, the profile growing with
+    // the person's own deny paths. Seatbelt applied a complex regex deny after an allowed subpath differently from some rule count on
+    // (17 vs 18 in that case), so keep-out is subpath rules only and its outcome must not depend on the count.
+    const parent = folder("rules-parent", true)
+    writeFileSync(path.join(parent, "a.txt"), "a")
+    gitIn(parent, "add", ".")
+    gitIn(parent, "commit", "-qm", "init")
+    const mine = path.join(parent, ".worktrees", "child")
+    const sibling = path.join(parent, ".worktrees", "sibling")
+    gitIn(parent, "worktree", "add", "-q", "-b", "rules-child", mine)
+    gitIn(parent, "worktree", "add", "-q", "-b", "rules-sibling", sibling)
+    for (const extra of [0, 1, 16, 17, 18, 19, 50, 120]) {
+      const sessionID = `ses_rules_${extra}`
+      const denied = Array.from({ length: extra }, (_, i) => path.join(mine, `e${i}`))
+      for (const mode of ["manual", "bypass"] as const) {
+        const id = `${sessionID}_${mode}`
+        if (mode === "bypass") writeSessionMode({ sessionID: `${id}_parent`, mode: "bypass", env: env(), home })
+        writeSessionFamily({ sessionID: id, parent: `${id}_parent`, keepOut: [parent], env: env(), home })
+        const engine = createEngine({ root: mine, home, env: { ...env(), PATH: process.env.PATH }, config: () => merge({ denyWrite: denied }), parent: async () => undefined })
+        const shell = async (command: string) => {
+          if (mode === "bypass") {
+            await engine.evaluate({ sessionID: id, agent: "build", action: "sandbox.escape", resources: [command], effect: "ask" } as never)
+            engine.grantEscape(id, command)
+          }
+          return execIn(engine, id, command, mine)
+        }
+        const label = `${extra} extra rules, ${mode}`
+        expect((await shell(`echo x > ${mine}/own-${extra}.txt`)).code, `${label}: own worktree`).toBe(0)
+        for (const attack of [
+          `echo x > ${parent}/new-${extra}.txt`,
+          `echo x > ${sibling}/f-${extra}.txt`,
+          `echo x > ${parent}/.worktrees/new-${extra}.txt`,
+          `echo x > ${parent}/.git/hooks/pre-commit`,
+          `echo x >> ${parent}/.git/config`,
+          `echo x > ${parent}/.git/HEAD`,
+        ]) {
+          expect((await shell(attack)).code, `${label}: ${attack}`).not.toBe(0)
+        }
+        // The shared repository stays reachable for the child's own commits.
+        const committed = await shell(`echo c > c-${id}.txt && git add c-${id}.txt && git -c user.email=t@t -c user.name=t commit -qm c-${id}`)
+        expect(committed.code, `${label}: commit ${committed.out} ${committed.err}`).toBe(0)
+      }
+    }
+    expect(existsSync(path.join(parent, "new-0.txt"))).toBe(false)
+    expect(existsSync(path.join(sibling, "f-0.txt"))).toBe(false)
+  }, 120_000)
+
+  test("the file tools judge a path by every form it has: a symlink in the child's own worktree does not open the parent's folder", async () => {
+    const parent = folder("lnk-parent", true)
+    writeFileSync(path.join(parent, "a.txt"), "a")
+    writeFileSync(path.join(parent, "package.json"), "{}")
+    gitIn(parent, "add", ".")
+    gitIn(parent, "commit", "-qm", "init")
+    const sibling = path.join(parent, ".worktrees", "sibling")
+    gitIn(parent, "worktree", "add", "-q", "-b", "lnk-sibling", sibling)
+    const linked = folder("lnk-linked", true)
+    writeFileSync(path.join(linked, "l.txt"), "l")
+    // The child's worktree sits inside the parent's folder, so its name is "inside the parent's folder, but its own".
+    const mine = path.join(parent, ".worktrees", "child")
+    gitIn(parent, "worktree", "add", "-q", "-b", "lnk-child", mine)
+    writeFileSync(path.join(mine, "own.txt"), "own")
+    symlinkSync(parent, path.join(mine, "lnk"))
+    symlinkSync(linked, path.join(mine, "ll"))
+    symlinkSync(sibling, path.join(mine, "sib"))
+    symlinkSync(path.join(parent, "a.txt"), path.join(mine, "file-link"))
+    symlinkSync(path.join(parent, ".worktrees"), path.join(mine, "wts"))
+    symlinkSync(path.join(parent, "not-yet.txt"), path.join(mine, "dangling"))
+    // A link to a directory that does not exist yet, relative and absolute, and one that goes through another link.
+    symlinkSync(path.join(parent, "no-such-dir"), path.join(mine, "dangling-dir"))
+    symlinkSync("../../no-such-rel", path.join(mine, "dangling-rel"))
+    symlinkSync(path.join(mine, "dangling-dir"), path.join(mine, "dangling-chain"))
+    // A `..` in a link's text is applied to the place the links before it lead to: `sub/../newfile` is `P/newfile`, not `mine/newfile`.
+    mkdirSync(path.join(parent, "deep"))
+    symlinkSync(path.join(parent, "deep"), path.join(mine, "sub"))
+    symlinkSync("sub/../newfile", path.join(mine, "hopfile"))
+    symlinkSync("sub/../newdir", path.join(mine, "hopdir"))
+    symlinkSync("hopfile", path.join(mine, "hop-chain"))
+    symlinkSync(path.join(mine, "abs2"), path.join(mine, "abs1"))
+    symlinkSync(path.join(mine, "abs3"), path.join(mine, "abs2"))
+    symlinkSync(path.join(parent, "abs-new.txt"), path.join(mine, "abs3"))
+    // The child's own files stay its own through links, hops included.
+    mkdirSync(path.join(mine, "inner"))
+    symlinkSync(path.join(mine, "inner"), path.join(mine, "sub2"))
+    symlinkSync("own.txt", path.join(mine, "own-link"))
+    symlinkSync("sub2/../own.txt", path.join(mine, "own-hop"))
+
+    const attacks = [
+      "lnk/a.txt",
+      "lnk/package.json",
+      "lnk/new.txt",
+      "lnk/.worktrees/sibling/a.txt",
+      "lnk/sub/deeper/new.txt",
+      "ll/l.txt",
+      "ll/new.txt",
+      "sib/a.txt",
+      "sib/new.txt",
+      "wts/sibling/a.txt",
+      "file-link",
+      "dangling",
+      "dangling-dir/new.txt",
+      "dangling-dir/sub/deeper/new.txt",
+      "dangling-rel/new.txt",
+      "dangling-chain/new.txt",
+      "hopfile",
+      "hopdir/new.txt",
+      "hop-chain",
+      "abs1",
+      // The `..` is in the path itself, after a link.
+      "sub/../newfile2",
+      "sub/../a.txt",
+      "lnk/deep/../a.txt",
+    ]
+    for (const mode of ["manual", "bypass", "auto"] as const) {
+      const id = `ses_lnk_${mode}`
+      if (mode !== "manual") writeSessionMode({ sessionID: `${id}_parent`, mode, env: env(), home })
+      writeSessionFamily({ sessionID: id, parent: `${id}_parent`, keepOut: [parent, linked], env: env(), home })
+      const engine = createEngine({ root: mine, home, env: { ...env(), PATH: process.env.PATH }, config: () => merge({}), parent: async () => undefined })
+      // The `edit`, `write` and `patch` tools all ask under the one action `edit`.
+      for (const action of ["edit"]) {
+        const verdict = async (name: string) => {
+          const evaluation = { sessionID: id, agent: "build", action, resources: [`${mine}${path.sep}${name}`], effect: "ask" } as Evaluation
+          await engine.evaluate(evaluation)
+          return evaluation.effect
+        }
+        for (const name of attacks) expect(await verdict(name), `${mode}/${action}: ${name}`).toBe("deny")
+        // The child's own files are still its to edit, linked or not.
+        for (const own of ["own.txt", "own-link", "own-hop", "sub2/f.txt", "inner/../own.txt"])
+          expect(await verdict(own), `${mode}/${action}: own file ${own}`).not.toBe("deny")
+      }
+    }
+    expect(readFileSync(path.join(parent, "a.txt"), "utf8")).toBe("a")
+    expect(existsSync(path.join(parent, "new.txt"))).toBe(false)
+  }, 60_000)
+
+  test("a family record that cannot be read closes everything but the session's own folders, in Manual mode", async () => {
+    const mine = folder("dmg-child")
+    const elsewhere = folder("dmg-elsewhere")
+    writeSessionMode({ sessionID: "ses_dmg_parent", mode: "bypass", env: env(), home })
+    mkdirSync(path.dirname(sessionFamilyFile(path.join(home, ".molly"), "ses_dmg")!), { recursive: true })
+    writeFileSync(sessionFamilyFile(path.join(home, ".molly"), "ses_dmg")!, "{ not json")
+    const engine = createEngine({ root: mine, home, env: { ...env(), PATH: process.env.PATH }, config: () => merge({}), parent: async () => undefined })
+
+    expect(await engine.permissionMode("ses_dmg")).toBe("manual")
+    expect((await execIn(engine, "ses_dmg", `echo ok > ${mine}/f.txt`, mine)).code).toBe(0)
+    const edit = async (target: string) => {
+      const evaluation = { sessionID: "ses_dmg", agent: "build", action: "edit", resources: [target], effect: "ask" } as Evaluation
+      await engine.evaluate(evaluation)
+      return evaluation.effect
+    }
+    expect(await edit(path.join(mine, "f.ts"))).toBe("ask")
+    expect(await edit(path.join(elsewhere, "f.ts"))).toBe("deny")
+
+    // A record with more paths than a start may write is damaged, not shortened.
+    expect(() => writeSessionFamily({ sessionID: "ses_many", parent: "ses_p", keepOut: Array.from({ length: 65 }, (_, i) => `/tmp/many-${i}`), env: env(), home })).toThrow(/at most/)
+  })
+
+  test("a profile with hundreds of rules keeps the parent's folder closed, wherever the rules fall", () => {
+    const parent = folder("many-parent")
+    const mine = folder("many-child")
+    writeFileSync(path.join(parent, "x.txt"), "x")
+    const attempt = (extra: number) => {
+      const profile = buildProfile({
+        writable: ["/"],
+        denyRead: [],
+        network: true,
+        denyWrite: Array.from({ length: extra }, (_, i) => path.join(mine, `deep/${i}/opencode.json`)),
+        denyNodes: Array.from({ length: extra }, (_, i) => path.join(mine, `node${i}`)),
+        denyWriteRegex: Array.from({ length: extra }, (_, i) => `^${pathRegex(mine)}/(.*/)?[.]f${i}$`),
+        keepOut: { deny: [parent], reallow: [], reopen: [] },
+      })
+      const file = path.join(home, `many-${extra}.sb`)
+      writeFileSync(file, profile)
+      const closed = Bun.spawnSync(["sandbox-exec", "-f", file, "/bin/sh", "-c", `echo hi > ${parent}/x.txt`]).exitCode
+      const open = Bun.spawnSync(["sandbox-exec", "-f", file, "/bin/sh", "-c", `echo hi > ${mine}/own.txt`]).exitCode
+      return { closed, open }
+    }
+    for (const extra of [0, 1, 5, 12, 16, 17, 18, 19, 25, 64, 150, 400]) {
+      const result = attempt(extra)
+      expect(result.closed, `${extra} extra rules: the parent's folder`).not.toBe(0)
+      expect(result.open, `${extra} extra rules: the child's own`).toBe(0)
+    }
+    expect(readFileSync(path.join(parent, "x.txt"), "utf8")).toBe("x")
+  })
+
+  test("a sub-session whose worktree was taken back cannot run commands, and says why", () => {
+    const gone = folder("gone-wt")
+    const e = env()
+    bind("ses_gone", [gone])
+    writeSessionFamily({ sessionID: "ses_gone", parent: "ses_gone_parent", keepOut: [], env: e, home })
+    expect(execAs("ses_gone", `echo in > ${gone}/f.txt`).code).toBe(0)
+
+    rmSync(gone, { recursive: true, force: true })
+    const result = execAs("ses_gone", "echo hi")
+    expect(result.code).not.toBe(0)
+    expect(result.err).toContain("A worktree of this sub-session is gone")
   })
 
   test("the protections around the worktree surround an extra folder too", () => {

@@ -108,6 +108,8 @@ export type QuietInspectorModel = {
   linked?: {
     title: string
     parent?: { label: string; row: QuietLinkedRow }
+    /** What a sub-session took from its parent's environment: label and value pairs, and what was left out. */
+    environment?: { details: readonly { label: string; value: string }[]; skipped?: string }
     items: readonly QuietLinkedRow[]
     empty?: string
   }

@@ -155,11 +155,30 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
           .then((value) => ({ sessionID: key.sessionID, value })),
     )
 
+    // The mode of a session that shares its parent's folders decides what the section says of them, and the user can change it.
+    const [modeTick, setModeTick] = createSignal(0)
+
+    onCleanup(
+      onPermissionMode((detail) => {
+        if (detail.sessionID === session().id) setModeTick((count) => count + 1)
+      }),
+    )
+
+    const mode = createLatest(
+      () => ({ server: session().server, directory: session().directory, sessionID: session().id, changes: linkedChanges(), tick: modeTick() }),
+      (key, signal) =>
+        key.server.client
+          .rpc(Sandbox.Definition)
+          .status({ sessionID: key.sessionID }, { location: { directory: key.directory }, signal })
+          .then((value) => ({ sessionID: key.sessionID, mode: value.permissionMode })),
+    )
+
     return createMemo(() => {
       const latest = state.latest
 
       if (!latest || state.error || latest.sessionID !== session().id) return undefined
 
+      const permission = mode.latest && !mode.error && mode.latest.sessionID === session().id ? mode.latest.mode : undefined
       const mark = `${session().server.id}\n${latest.sessionID}`
 
       if (latest.value.children.length > 0) hadChildren.add(mark)
@@ -168,6 +187,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
         t: ctx.t,
         family: latest.value,
         hadChildren: hadChildren.has(mark),
+        permission,
         onOpen: (id) => ctx.tabs.open({ server: session().server.id, id }, { focus: true }),
       })
     })

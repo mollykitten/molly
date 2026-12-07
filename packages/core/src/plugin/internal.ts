@@ -28,6 +28,7 @@ import { ConfigReferencePlugin } from "../config/plugin/reference.js"
 import { ConfigSessionSearchPlugin } from "../config/plugin/session-search.js"
 import { ConfigSkillPlugin } from "../config/plugin/skill.js"
 import { VideoGeneration } from "../video-generation.js"
+import { Project } from "../project.js"
 import { Worktree } from "../worktree.js"
 import { WorktreeStrategies } from "../worktree/strategies.js"
 import { Bus } from "../bus.js"
@@ -104,7 +105,8 @@ import { WriteTool } from "../tool/plugin/write.js"
 import { AgentPlugin } from "./agent.js"
 import BrowserPlugin from "@opencode/plugin-browser"
 import DesignPlugin, { agent as DesignAgentPlugin, agentGuard as DesignAgentGuardPlugin } from "@molly/plugin-design"
-import TeamPlugin, { guard as TeamGuardPlugin, subsessions as SubsessionsPlugin } from "@molly/plugin-team"
+import TeamPlugin, { guard as TeamGuardPlugin, makeSubsessions } from "@molly/plugin-team"
+import { MollySubsessionEnvironment } from "./molly/subsession-environment.js"
 import { BrowserTunnelHost } from "@opencode/plugin-browser/experimental/tunnel-host"
 import MollyLearnPlugin from "@molly/plugin-learn"
 import MollySandboxPlugin from "@molly/plugin-sandbox"
@@ -192,6 +194,7 @@ const nodes = [
   Mcp.node,
   Npm.node,
   Permission.node,
+  Project.node,
   Form.node,
   Reference.node,
   WebSearch.node,
@@ -325,7 +328,7 @@ const post = [
   // molly: the tool limits of an imported agent, last, so a global allow cannot lift them.
   MollyClaudeImportPlugin.Guard,
   // molly: sub-sessions (`session_start` and the rest) and the permission rules that keep linked sessions apart.
-  SubsessionsPlugin,
+  makeSubsessions(MollySubsessionEnvironment.host),
   // And the `design` agent's: only the canvas folder is writable, whatever the global rules say.
   DesignAgentGuardPlugin,
   // molly: after config too, so a user's own `system` for explore is seen and kept; see the plugin.

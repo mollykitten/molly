@@ -103,7 +103,12 @@ export function sessionPlace(input: { directory: string; root: string | undefine
 /** The key of the session metadata that lists the worktrees the session was started in. */
 export const WORKTREES_KEY = "molly.worktrees"
 
+/** Metadata of a session started in a saved environment: `{ id, name }`. Display only; a sub-session it starts shows the name. */
+export const ENVIRONMENT_KEY = "molly.environment"
+
 export type CreatedWorktree = { readonly directory: string; readonly branch?: string }
+
+/* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof, anti-slop/require-safety-comment-for-type-assertion, anti-slop/no-conditional-empty-object-spread, anti-slop/no-unsafe-dictionary-type -- the metadata of a session and the error of a request are opaque records; this function is where they are read, and anything malformed yields nothing */
 
 /** The worktrees a session recorded when it was started (`metadata[WORKTREES_KEY]`); nothing for a session that did not make any. */
 export function createdWorktrees(metadata: unknown): CreatedWorktree[] {
@@ -118,6 +123,8 @@ export function createdWorktrees(metadata: unknown): CreatedWorktree[] {
     return typeof directory === "string" && directory !== "" ? [{ directory, ...(typeof branch === "string" && branch !== "" ? { branch } : {}) }] : []
   })
 }
+
+/* oxlint-enable */
 
 /** Whether `directory` is `parent` or inside it. */
 export function insideDirectory(directory: string, parent: string): boolean {
@@ -201,6 +208,8 @@ export type RemovalOutcome =
   | { readonly type: "dirty"; readonly message: string }
   | { readonly type: "failed"; readonly message: string }
 
+/* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof, anti-slop/require-safety-comment-for-type-assertion, anti-slop/no-conditional-empty-object-spread, anti-slop/no-unsafe-dictionary-type -- the error of a request is an opaque record; this function is where it is read */
+
 /** The server's answer to `worktree.remove` with `force: false`: `forceRequired` means work would be lost. */
 export function removalOutcome(error: unknown): RemovalOutcome {
   const data = typeof error === "object" && error !== null && "data" in error ? (error as { data?: unknown }).data : undefined
@@ -216,3 +225,5 @@ export function removalOutcome(error: unknown): RemovalOutcome {
 
   return forced ? { type: "dirty", message } : { type: "failed", message }
 }
+
+/* oxlint-enable */

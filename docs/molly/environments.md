@@ -71,7 +71,8 @@ write-protects from inside. It is never read from the session's metadata, which 
   bind again). The id of the session being created is the only token: until the API boundary is closed, one that the
   agent could fetch from the same API would be no secret either.
 - Archiving or deleting a session removes its binding (the server watches `session.archived` and `session.deleted`). A session
-  that is un-archived comes back without its extra folders and cannot be bound again; editing or deleting an environment does
+  that is un-archived comes back without its extra folders and cannot be bound again; a sub-session the server recorded keeps its binding
+  on archive and loses it on delete; editing or deleting an environment does
   not touch the sessions already running in it, which keep their folders until they are archived. The editor says so.
 
 **Places that are never an extra folder.** The rule is closed by default, not a list of bad places (`protectedPlace` in the sandbox
@@ -100,6 +101,15 @@ recorded in the session's `molly.worktrees` metadata, and only those are offered
 no branch has, or sits on another branch stays and is named with the reason. A start that never produced a session (aborted,
 rolled back, or finished after it was abandoned) takes its worktrees back, newest first and never forced, and empties the
 binding.
+
+## Sub-sessions
+
+A session the brain starts (`session_start`, see [team.md](team.md)) takes the environment of its parent. With its own worktree
+(the default) it gets a worktree of every extra folder from that folder's current commit and a binding that lists only those, so it
+writes there and not in the parent's folders. A folder that is not in a git repository is not given. A shared session
+(`use_worktree: false`) works in the parent's folders in Plan mode. The binding is written once, before the session exists, as for
+any session. A child with worktrees of its own cannot write the parent's folders in any mode (the keep-out list in
+[sandbox.md](sandbox.md)), and archiving it keeps its binding.
 
 ## Importing from Claude Desktop
 

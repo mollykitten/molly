@@ -1622,7 +1622,7 @@ export const dict = {
   "quiet.subsessions.offer.start": "New session",
   "quiet.subsessions.offer.here": "Do it here",
   "quiet.subsessions.offer.worktree": "It gets its own worktree and branch.",
-  "quiet.subsessions.offer.shared": "It works in this folder.",
+  "quiet.subsessions.offer.shared": "It works in this folder and only reads: it starts in Plan mode.",
   "quiet.subsessions.offer.fork": "It starts with a copy of this conversation.",
   "quiet.planApproval.title": "Plan",
   "quiet.planApproval.approveAcceptEdits": "Approve and accept edits",

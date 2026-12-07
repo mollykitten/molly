@@ -18,6 +18,12 @@ export const DEFAULT_PERMISSION_MODE: PermissionMode = "manual"
 export const isPermissionMode = (value: unknown): value is PermissionMode =>
   typeof value === "string" && (PERMISSION_MODES as readonly string[]).includes(value)
 
+/** From least to most freedom: Plan changes nothing, Manual asks for everything, Bypass asks for nothing. */
+const WIDTH: readonly PermissionMode[] = ["plan", "manual", "acceptEdits", "auto", "bypass"]
+
+/** The mode that gives the agent less freedom. A sub-session never runs wider than the session that started it. */
+export const narrower = (a: PermissionMode, b: PermissionMode): PermissionMode => (WIDTH.indexOf(a) <= WIDTH.indexOf(b) ? a : b)
+
 /** The Auto reviewer's settings, from `permissions.auto` in the user's file. */
 export interface AutoConfig {
   /** Consecutive declines in one turn after which the user is asked instead. */

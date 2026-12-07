@@ -13,6 +13,7 @@ import { PermissionPolicy } from "../../permission/policy.js"
 import { Wildcard } from "../../util/wildcard.js"
 import { ExtensionsStore } from "./extensions-store.js"
 import { JudgeTrust } from "./judge-trust.js"
+import { LinksInherit } from "./links-inherit.js"
 import { LinksConfig } from "./links-config.js"
 import { MollyHome } from "./home.js"
 
@@ -483,6 +484,12 @@ export const Plugin = define({
       yield* refresh(true)
     })
 
+    /** A sub-session in a worktree of its own takes its parent's links; they are changed in the parent, and approved there. */
+    const owned = () =>
+      LinksInherit.parentOf(directory) === undefined
+        ? undefined
+        : fail("The links of this session are its parent session's: change them there. Nothing was written here.")
+
     const status = () => {
       const groups = LinksConfig.readGroups()
       return fail(statusText(read(), groups.ok ? Object.keys(groups.groups) : []))
@@ -496,14 +503,14 @@ export const Plugin = define({
           const list = words(input.prompt.text.trim())
           const verb = list[0]?.toLowerCase()
           if (verb === undefined || verb === "status" || verb === "list") return status()
-          if (verb === "trust") return trust(list[1])
-          return link(list)
+          if (verb === "trust") return owned() ?? trust(list[1])
+          return owned() ?? link(list)
         },
       })
       editor.add({
         name: "unlink",
         description: "remove a linked repo [<name>|<path>|<group>|all]",
-        execute: (input) => unlink(words(input.prompt.text.trim())),
+        execute: (input) => owned() ?? unlink(words(input.prompt.text.trim())),
       })
     })
   }),

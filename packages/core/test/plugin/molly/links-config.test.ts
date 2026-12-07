@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { LinksConfig } from "@opencode/core/plugin/molly/links-config"
+import { LinksInherit } from "@opencode/core/plugin/molly/links-inherit"
 
 const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), "molly-links-config-")))
 const home = path.join(root, "home")
@@ -158,6 +159,58 @@ describe("loading a project", () => {
     const loaded = LinksConfig.load({ directory: broken, env, home })
     expect(loaded).toMatchObject({ file: "invalid", active: [] })
     expect(loaded.error).toContain(".molly/links.json is not valid")
+  })
+})
+
+describe("a worktree that takes its parent's links", () => {
+  const write = (dir: string, text: string) => {
+    mkdirSync(path.join(dir, ".molly"), { recursive: true })
+    writeFileSync(path.join(dir, ".molly/links.json"), text)
+  }
+
+  test("it reads the parent's file with the parent's approval, and the repos stay read only for it", () => {
+    const parent = path.join(root, "inherit-parent")
+    const child = path.join(root, "inherit-child")
+    mkdirSync(child, { recursive: true })
+    write(parent, LinksConfig.render([entry(client, "client", { role: "client" })]))
+    // Before the entry is recorded, the child has nothing of its own.
+    expect(LinksConfig.load({ directory: child, env, home })).toMatchObject({ file: "none", active: [] })
+
+    const fresh = LinksConfig.load({ directory: parent, env, home })
+    mkdirSync(path.join(molly, "links"), { recursive: true })
+    writeFileSync(LinksConfig.trustFile(env), JSON.stringify({ projects: { [parent]: fresh.fingerprint } }))
+
+    LinksInherit.set({ child, parent }, env)
+    const loaded = LinksConfig.load({ directory: child, env, home })
+    expect(loaded).toMatchObject({ file: "ok", trust: "trusted" })
+    expect(loaded.active.map((repo) => repo.name)).toEqual(["client"])
+    // The guards that judge a path read these repos: writing there still touches a linked repo.
+    expect(LinksConfig.touches(loaded.active, path.join(client, "src/a.ts"))?.name).toBe("client")
+
+    // A file in the child's own worktree is ignored while the entry stands: the child cannot link what the parent did not.
+    write(child, LinksConfig.render([entry(core, "core")]))
+    expect(LinksConfig.load({ directory: child, env, home }).active.map((repo) => repo.name)).toEqual(["client"])
+
+    // The parent's file changes: the child loses the repos until the user approves the new text, as the parent does.
+    write(parent, LinksConfig.render([entry(client, "client"), entry(core, "core")]))
+    expect(LinksConfig.load({ directory: child, env, home })).toMatchObject({ trust: "changed", active: [] })
+
+    // Taking the entry back leaves the child with its own file only (unapproved).
+    LinksInherit.remove(child, env)
+    expect(LinksConfig.load({ directory: child, env, home })).toMatchObject({ trust: "unapproved", active: [] })
+  })
+
+  test("the entries are bounded, a damaged file means none, and a directory never inherits from itself", () => {
+    const file = LinksInherit.file(env)
+    for (let n = 0; n < 300; n++) LinksInherit.set({ child: `/c/${n}`, parent: "/p" }, env)
+    const kept = Object.keys((JSON.parse(readFileSync(file, "utf8")) as { inherit: Record<string, string> }).inherit)
+    expect(kept.length).toBeLessThanOrEqual(256)
+    expect(kept).toContain("/c/299")
+    expect(kept).not.toContain("/c/0")
+    writeFileSync(file, "{not json")
+    expect(LinksInherit.parentOf("/c/299", env)).toBeUndefined()
+    LinksInherit.set({ child: "/same", parent: "/same" }, env)
+    expect(LinksInherit.parentOf("/same", env)).toBeUndefined()
   })
 })
 
