@@ -71,7 +71,7 @@ interface ForgeProvider {
   failedLog(ref, checkId, io): Promise<Log | Failure>
   /** Merge with a strategy, pinned to `sha`; never auto-merge, never as an administrator. */
   merge(ref, method, sha, io): Promise<Result | Failure>
-  /** Whether the person is signed in for this host (CLI login, or a token entered in Molly). */
+  /** Whether the person is signed in for this host (the CLI's own login). */
   auth(hostname, io): Promise<AuthState>
 }
 ```
@@ -91,11 +91,11 @@ type Transport = (req: { method: "GET" | "PUT" | "POST"; path: string; query?: R
 Two transports, tried in this order per host:
 
 1. **`glab api`** (the default, and what the user already has): `glab api -i projects/<url-encoded path>/merge_requests/<iid>`, with the host set by the server. `glab` knows the login for any host, self-hosted included, and takes care of tokens and refresh. The project path is always URL-encoded (`group%2Fsub%2Frepo`), never `:fullpath`, so no `.git/config` of the cwd decides where the call goes. Checked on glab 1.82.0: `--hostname host:port` is **refused** ("invalid hostname"), while `GITLAB_HOST=host:port` and `--repo https://host:port/g/r` are accepted. So the server sets `GITLAB_HOST` explicitly on every `glab api` call (overriding whatever the environment had) and passes `--hostname` only for a host with no port. `-i` makes `glab` print the response headers, which is how a status is read; a non-2xx exits non-zero. What each error text looks like for merge (405, 409, 422) is mapped from that output and is to be confirmed on a live read of a real host; the merge call itself is never run against a real host in this change.
-2. **A token the person entered in Molly**, sent as `PRIVATE-TOKEN` over HTTPS to `https://<host>/api/v4/…` by the server, only for a host that is in the configured list (or `gitlab.com`). Used when `glab` is not installed, or is not signed in for that host. **Open question, see section 4.**
+2. **A token transport: not built.** The seam exists (a second `Transport` that calls `https://<host>/api/v4/…` with `PRIVATE-TOKEN`), nothing implements it. See section 4.
 
-Both implement the same `Transport`, so the adapter, its parsers and its tests do not know which one ran. Tests pass a fake transport that answers from recorded fixtures: no network, no `glab`.
+Any transport implements the same `Transport`, so the adapter, its parsers and its tests do not know which one ran, and a token transport added later changes no adapter. Tests pass a fake transport that answers from recorded fixtures: no network, no `glab`.
 
-Molly never reads another app's credentials: not `~/.config/glab-cli/config.yml`, not a keychain entry of `glab`. Either `glab` runs, or the person typed a token into Molly.
+Molly never reads another app's credentials: not `~/.config/glab-cli/config.yml`, not a keychain entry of `glab`. `glab` runs and uses its own login.
 
 ### GitLab mapping
 
@@ -130,43 +130,35 @@ The link policy widens by exactly one thing, on purpose: a pull request can be l
 
 ### Authorization
 
-Per host, in this order, first that works:
+The tool's own login, per host: `gh auth status --hostname H` / `glab auth status --hostname H`. Molly runs the tool; the tool holds the secret. Molly stores no token.
 
-1. The CLI's own login: `gh auth status --hostname H` / `glab auth status --hostname H`. Molly runs the tool; the tool holds the secret.
-2. A token the person entered in Molly for that host (GitLab only for now). Stored by the server, never sent to the window after it is saved (the window sees "token saved" and a Remove button), never logged, never passed in an argument list; the HTTPS call is made by the server itself.
-
-The Settings page shows per host: name, forge, status (signed in through `glab`, signed in with a token, not signed in, `glab` missing) and a Check button. It reads status, never a secret.
+The Settings page shows per host: name, forge, status (signed in through `glab`, not signed in, `glab` missing), a Check button, and a hint with the exact command: `glab auth login --hostname <host>`; when `glab` is not installed, how to install it (`brew install glab`, or the GitLab CLI install page). There is no token field. It reads status, never a secret.
 
 ### UI
 
 Words come from the forge, not from `if (host)`: `MollyGit.terms(host)` returns the noun keys (`pr`: "pull request" / "merge request", short `PR` / `MR`, mark `#57` / `!212`, `ci`: "Checks" / "Pipeline", "Open on GitHub" / "Open on GitLab") and the window picks the i18n key `quiet.git.<thing>.<forge>`. A new forge adds its keys and one line in `terms`. The chip, popover, sidebar mark, Merge dialog and the wrap-up box use the same helper. The forge's icon is the kit's `ForgeMark` (GitHub, GitLab), drawn in the chip and the popover footer.
 
-Settings → Forges is built from kit components only (`SettingsPage`, `Section`, `Row`, `TextField`, `Select`, `Button`, `Notice`, `Table`, `SecretField`).
+Settings → Forges is built from kit components only (`SettingsPage`, `Section`, `Row`, `TextField`, `Select`, `Button`, `Notice`, `Table`).
 
 ### Security (unchanged rules, extended)
 
 - Argument lists, never a shell; every value is a number, a validated name or a constant. `glab api` gets a URL-encoded path built from a repository that passed `validRepo`; the host in `--hostname` passed `validHostname` (now with an optional `:port`).
 - Calls go only to hosts that are public, the folder's own remote, or configured by the person.
-- The token transport sends the token only over `https://`, only to a configured host, with no redirects followed to another host.
 - What the forge returns is untrusted text: cut, control characters removed, shown as text.
 - The agent's merge rules in the sandbox are unchanged; the server's own GitLab merge is the person's click, as for GitHub.
 
 ## 3. Plan of the change
 
 1. Schema: additive model fields, `ForgeHost`, `ForgeSpec` and the registry, `terms`, remote parsing with the configured hosts and ports, GitLab parsers (`parseMr`, `parsePipeline`, `parseJobs`, `parseDiscussions`, `parseApprovals`, `parseProject`).
-2. Core: `forge/` (providers, registry, transports; GitHub wrapped, GitLab new), `git-cli.ts` as a facade, `molly.forges` RPC (list/save/remove hosts, check, set/remove token) and its store under `$MOLLY_HOME/forges/`.
+2. Core: `forge/` (providers, registry, transports; GitHub wrapped, GitLab new), `git-cli.ts` as a facade, `molly.forges` RPC (list, add and remove hosts, check sign-in) and its store under `$MOLLY_HOME/forges/hosts.json`.
 3. Window: terms and icon in the chip, popover, sidebar, wrap-up box; Settings → Forges.
 4. Tests: detect (gitlab.com, self-hosted with port and sub-groups, ssh and https), pipeline status mapping, adapters on recorded fixtures with no network, view and i18n parity, Lab stories for a GitLab merge request in both themes.
 
-## 4. Open question: where a typed token lives
+## 4. Decision: where a token lives (and a known gap)
 
-The brief says to keep the fallback token in "the system secret store Molly already uses for keys". **There is none.** Provider keys are stored as JSON in the server's SQLite (`credential` table, `packages/core/src/credential/sql.ts`); the Electron app has no keychain code (the smoke launcher even runs with `--use-mock-keychain`). So the fallback needs a decision:
+The first brief assumed "the system secret store Molly already uses for keys". There is none. The decision (variant A): **`glab` only, Molly stores no token, there is no token field.** A machine without `glab` cannot use GitLab until `glab` is installed. The `Transport` seam stays, so a token transport can be added later without touching an adapter, either on top of the `credential` table (B) or a real OS keychain (C, a separate task).
 
-- **A. glab only.** No token in Molly at all. The Forges page shows "sign in with `glab auth login --hostname …`" and a Check button. Smallest, safest, nothing to leak. Cost: a machine without `glab` cannot use GitLab.
-- **B. Token in the existing `credential` table** (the same place as provider keys, same trust level, same plaintext-in-SQLite caveat). Works without `glab`.
-- **C. A real OS keychain** (Electron `safeStorage` or the macOS Keychain through a small helper), a new capability that also does not cover a server run without the desktop shell.
-
-Recommendation: **A now, with the `Transport` seam ready for B or C**: the adapter does not change when a token transport is added. The token input in Settings is built only if B or C is picked.
+**Known gap (not caused by this change).** Provider API keys are stored as JSON, unencrypted, in the server's SQLite `credential` table (`packages/core/src/credential/sql.ts`, service `packages/core/src/credential.ts`). The Electron app has no keychain code (the smoke launcher runs with `--use-mock-keychain`). Anyone who can read the database file reads every key. Fixing that is its own task: it needs a decision about where the secret lives for a server that runs without the desktop shell.
 
 ## 5. Known limits
 
