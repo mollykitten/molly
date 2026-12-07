@@ -17,8 +17,8 @@ run-name: "molly release ${{ inputs.version || github.ref_name }}"
 # waits for your approval (docs/molly/release.md).
 #
 # Secrets (all five, or none; none builds unsigned on a manual run and fails on a tag run, some fails loudly):
-#   MOLLY_MAC_CERT_P12_BASE64, MOLLY_MAC_CERT_PASSWORD   Developer ID Application certificate and its .p12 password
-#   MOLLY_ASC_KEY_P8_BASE64, MOLLY_ASC_KEY_ID, MOLLY_ASC_ISSUER_ID   App Store Connect API key, for notarytool
+#   APPLE_CERT_P12_BASE64, APPLE_CERT_PASSWORD   Developer ID Application certificate and its .p12 password
+#   APPLE_API_KEY_P8_BASE64, APPLE_API_KEY_ID, APPLE_API_ISSUER_ID   App Store Connect API key, for notarytool
 # Secrets reach only the steps that need them; the build steps run without any. This workflow runs on tags and on manual
 # runs, which only people with write access can start, never on pull requests.
 #
@@ -101,15 +101,15 @@ jobs:
       - name: Signing secrets
         id: signing
         env:
-          MOLLY_MAC_CERT_P12_BASE64: ${{ secrets.MOLLY_MAC_CERT_P12_BASE64 }}
-          MOLLY_MAC_CERT_PASSWORD: ${{ secrets.MOLLY_MAC_CERT_PASSWORD }}
-          MOLLY_ASC_KEY_P8_BASE64: ${{ secrets.MOLLY_ASC_KEY_P8_BASE64 }}
-          MOLLY_ASC_KEY_ID: ${{ secrets.MOLLY_ASC_KEY_ID }}
-          MOLLY_ASC_ISSUER_ID: ${{ secrets.MOLLY_ASC_ISSUER_ID }}
+          APPLE_CERT_P12_BASE64: ${{ secrets.APPLE_CERT_P12_BASE64 }}
+          APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
+          APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
           REQUIRE_SIGNED: ${{ github.ref_type == 'tag' }}
         run: |
           present=() missing=()
-          for name in MOLLY_MAC_CERT_P12_BASE64 MOLLY_MAC_CERT_PASSWORD MOLLY_ASC_KEY_P8_BASE64 MOLLY_ASC_KEY_ID MOLLY_ASC_ISSUER_ID; do
+          for name in APPLE_CERT_P12_BASE64 APPLE_CERT_PASSWORD APPLE_API_KEY_P8_BASE64 APPLE_API_KEY_ID APPLE_API_ISSUER_ID; do
             if [ -n "${!name:-}" ]; then present+=("$name"); else missing+=("$name"); fi
           done
           if [ "${#missing[@]}" = 0 ]; then
@@ -149,8 +149,8 @@ jobs:
       - name: Import signing certificate
         if: steps.signing.outputs.signed == 'true'
         env:
-          MOLLY_MAC_CERT_P12_BASE64: ${{ secrets.MOLLY_MAC_CERT_P12_BASE64 }}
-          MOLLY_MAC_CERT_PASSWORD: ${{ secrets.MOLLY_MAC_CERT_PASSWORD }}
+          MOLLY_MAC_CERT_P12_BASE64: ${{ secrets.APPLE_CERT_P12_BASE64 }}
+          MOLLY_MAC_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
         run: |
           umask 077
           keychain="$RUNNER_TEMP/molly-signing.keychain-db"
@@ -181,9 +181,9 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
           SIGNED: ${{ steps.signing.outputs.signed }}
-          MOLLY_ASC_KEY_P8_BASE64: ${{ secrets.MOLLY_ASC_KEY_P8_BASE64 }}
-          MOLLY_ASC_KEY_ID: ${{ secrets.MOLLY_ASC_KEY_ID }}
-          MOLLY_ASC_ISSUER_ID: ${{ secrets.MOLLY_ASC_ISSUER_ID }}
+          MOLLY_ASC_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
+          MOLLY_ASC_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          MOLLY_ASC_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
         run: |
           flag=--unsigned
           [ "$SIGNED" = true ] && flag=
