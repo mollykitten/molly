@@ -138,6 +138,34 @@
   height: 100%;
 }
 
+/* Send and Stop trade places: the new icon comes in from a blur, the button itself does not move */
+.q-root .q-session-composer [data-action="composer-submit"][data-swap] svg {
+  animation: q-submit-swap var(--qk-motion-fold) var(--qk-ease-rise) both;
+}
+
+@keyframes q-submit-swap {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+    filter: blur(var(--qk-blur-rise));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) .q-root .q-session-composer [data-action="composer-submit"][data-swap] svg {
+    animation: none;
+  }
+}
+
+:root[data-motion="reduce"] .q-root .q-session-composer [data-action="composer-submit"][data-swap] svg {
+  animation: none;
+}
+
+/* the composer's top edge runs while the agent works; it starts after the card's rounded corners */
+.q-root .q-session-composer .qk-hairline-track {
+  inset-inline: var(--qk-radius-2xl);
+}
+
 /* "64k of 200k · $0.41": the height of the send button, so it sits on the same line, to its left */
 .q-counter {
   position: absolute;

@@ -1,0 +1,98 @@
+import { expect, test } from "@playwright/test"
+import {
+  assistantMessage,
+  completedAssistantInfo,
+  messageUpdated,
+  partDelta,
+  partUpdated,
+  setupTimeline,
+  status,
+  textPart,
+  toolPart,
+  userMessage,
+} from "../utils/timeline"
+
+// The live turn in Quiet, driven by the server's events: the step in progress on its own line, the steps done folded into a
+// summary that opens, a test run's last lines and its count, the line over the composer, and the end of the turn.
+
+const command = "bun test test/vpn"
+
+const read = toolPart("prt_live_read", "read", "completed", { path: "src/tunnel.ts" })
+
+const search = toolPart("prt_live_grep", "grep", "completed", { pattern: "onConnectivityChanged", path: "src" })
+
+const run = (state: "running" | "completed", output = "") =>
+  state === "running"
+    ? toolPart("prt_live_test", "shell", "running", { command }, { metadata: { shellID: "sh_live" } })
+    : toolPart("prt_live_test", "shell", "completed", { command }, { output, metadata: { shellID: "sh_live", exit: 0 } })
+
+test("a turn shows its step in progress, folds the steps done, follows a test run and ends", async ({ page }) => {
+  const output = { current: "bun test v1.4.4\n(pass) tunnel > restarts the core once\n" }
+  const assistant = assistantMessage([read, search, run("running")], { completed: false })
+
+  const timeline = await setupTimeline(page, {
+    messages: [userMessage(), assistant],
+    shellOutput: ({ id }) => (id === "sh_live" ? output.current : undefined),
+  })
+
+  // The step in progress is the live line: its verb, then its target.
+  const live = page.locator('[data-quiet="toolGroup"] .qk-live-step')
+  await expect(live).toContainText("Running")
+  await expect(live).toContainText(command)
+
+  // The steps done fold into one line by kind, without a frame.
+  const summary = page.locator('[data-quiet="toolSummary"]')
+  await expect(summary).toHaveText(/read 1 file/i)
+  await expect(summary).toContainText("1 search")
+  await expect(summary).toHaveAttribute("aria-expanded", "false")
+
+  // The test run shows its last lines and what passed so far.
+  const tail = page.locator('[data-quiet="liveTail"]')
+  await expect(tail).toContainText("tunnel > restarts the core once")
+  output.current += "(pass) tunnel > survives 20 network switches\n"
+  await expect(tail).toContainText("survives 20 network switches")
+  await expect(tail).toContainText("2")
+
+  // Over the composer: what the turn does now, and the key that stops it; the composer's edge runs.
+  const turn = page.locator('[data-quiet="turnStatus"]')
+  await expect(turn).toContainText(`Running ${command}`)
+  await expect(turn.locator("kbd")).toHaveText("Esc")
+  await expect(page.locator('[data-quiet="composerEdge"]')).toHaveAttribute("data-active", "")
+
+  // The summary opens the list: a check on each step done, the step in progress with its spinner and its tail.
+  await summary.click()
+  await expect(summary).toHaveAttribute("aria-expanded", "true")
+  const rows = page.locator('[data-quiet="toolRow"]')
+  await expect(rows).toHaveCount(3)
+  await expect(rows.nth(2)).toHaveAttribute("data-status", "running")
+  await expect(rows.nth(2).locator('[data-quiet="liveTail"]')).toBeVisible()
+
+  // The run ends, the model writes its reply word by word, and the turn is over.
+  const reply = textPart("prt_live_reply", "")
+  await timeline.send(partUpdated(run("completed", " 214 pass\n 0 fail\nRan 214 tests across 30 files.\n")))
+  await expect(rows.nth(2)).toHaveAttribute("data-status", "done")
+  await expect(rows.nth(2)).toContainText("214/214")
+  await expect(page.locator('[data-quiet="liveTail"]')).toHaveCount(0)
+
+  await timeline.send(partUpdated(reply))
+  await timeline.send(partDelta(reply.id, "Fixed. The controller "))
+  await timeline.send(partDelta(reply.id, "waits for the old core first."))
+  await expect(page.locator('[data-quiet="assistant"] [data-quiet="markdown"]').last()).toContainText(
+    "waits for the old core first.",
+  )
+
+  await timeline.send(messageUpdated(completedAssistantInfo(assistant)))
+  await timeline.send(status("idle"))
+  await expect(turn).toContainText("Done")
+  await expect(turn.locator("kbd")).toHaveCount(0)
+  await expect(page.locator('[data-quiet="composerEdge"]')).not.toHaveAttribute("data-active", "")
+  await expect(summary).toContainText(/Done in \d+ s/)
+})
+
+test("a turn that just started thinks, and the composer says it can take more", async ({ page }) => {
+  await setupTimeline(page, { messages: [userMessage(), assistantMessage([], { completed: false })] })
+
+  await expect(page.locator('[data-quiet="liveLine"]')).toContainText("Thinking")
+  await expect(page.locator('[data-quiet="turnStatus"]')).toContainText("Thinking")
+  await expect(page.locator('[data-quiet="composer"]')).toContainText("Molly is working. You can keep writing")
+})

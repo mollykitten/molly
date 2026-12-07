@@ -139,7 +139,17 @@ const opening: readonly QuietTurn[] = [
     type: "assistant",
     id: "a1",
     blocks: [
-      { type: "actions", label: "Found the race in the tunnel controller · 3 actions", open: false, rows: [] },
+      {
+        type: "actions",
+        id: "g1",
+        summary: "Read 2 files · 1 searches",
+        open: false,
+        steps: [
+          { id: "s1", kind: "read", verb: "Reading", target: "lib/vpn/tunnel_controller.dart", status: "done" },
+          { id: "s2", kind: "read", verb: "Reading", target: "lib/vpn/core.dart", status: "done" },
+          { id: "s3", kind: "find", verb: "Searching", target: "startCore", status: "done" },
+        ],
+      },
       {
         type: "text",
         segments: [

@@ -1,6 +1,8 @@
-import { Show, onMount, type JSX } from "solid-js"
-import { QuietTimeline } from "./timeline"
-import type { QuietTurn } from "./model"
+import { Show, onCleanup, onMount, type JSX } from "solid-js"
+import { ProgressHairline, TurnStatus } from "@molly/quiet-kit"
+import { useLanguage } from "@/runtime/i18n/language"
+import { QuietTimeline, Seconds } from "./timeline"
+import type { QuietTurn, QuietTurnStatus } from "./model"
 import "../composer.css"
 import "./session.css"
 
@@ -10,16 +12,38 @@ import "./session.css"
  */
 export function QuietSessionBody(props: {
   turns: readonly QuietTurn[]
+  /** The line over the composer: what the turn does now, or that it is done. None before the first turn. */
+  status?: QuietTurnStatus
+  /** The agent works: the composer's top edge runs. */
+  working?: boolean
   composer: JSX.Element
   /** "64k of 200k · $0.41", drawn next to the send button. */
   counter?: string
   /** Receives the scrolling element, so the page can follow the conversation. */
   scrollRef?: (element: HTMLDivElement) => void
 }) {
+  const language = useLanguage()
+  const compact = () => new Intl.NumberFormat(language.intl(), { notation: "compact", maximumFractionDigits: 1 })
   let card!: HTMLDivElement
 
   onMount(() => {
-    card.querySelector('[data-action="composer-submit"]')?.setAttribute("data-quiet", "send")
+    const submit = card.querySelector('[data-action="composer-submit"]')
+
+    submit?.setAttribute("data-quiet", "send")
+
+    // Send turns into Stop when a turn starts, and back when it ends: the new icon comes in (`session.css`), the button stays.
+    if (submit) {
+      const swap = new MutationObserver(() => {
+        submit.removeAttribute("data-swap")
+        // A read of the layout between the two writes plays the animation again.
+        void submit.getBoundingClientRect()
+        submit.setAttribute("data-swap", "")
+      })
+
+      swap.observe(submit, { attributes: true, attributeFilter: ["aria-label"] })
+      onCleanup(() => swap.disconnect())
+    }
+
     // Fixtures only: the chip the fidelity suite measures (a Design comment attached to the draft).
     card.querySelector('[data-slot="composer-attachments-scroll"] > .group')?.setAttribute("data-quiet", "attachment")
   })
@@ -32,7 +56,22 @@ export function QuietSessionBody(props: {
         </div>
       </div>
       <div class="q-composer-wrap" data-quiet="composerWrap">
+        <Show when={props.status}>
+          {(status) => (
+            <TurnStatus
+              quiet="turnStatus"
+              live={status().live}
+              action={status().action}
+              meta={[
+                <Seconds from={status().startedAt} to={status().endedAt} />,
+                <span title={language.t("quiet.status.tokens")}>↓ {compact().format(status().tokens)}</span>,
+              ]}
+              stop={{ key: "Esc", label: language.t("quiet.status.stop") }}
+            />
+          )}
+        </Show>
         <div class="q-session-composer" data-quiet="composer" ref={card}>
+          <ProgressHairline quiet="composerEdge" active={props.working ?? false} />
           {props.composer}
           <Show when={props.counter}>
             <span class="q-counter" data-quiet="counter">

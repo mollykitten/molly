@@ -49,7 +49,11 @@ const sendFailedTitle = {
   prompt: "prompt.toast.promptSendFailed.title",
 } as const
 
-export function createComposerModel(adapter: ComposerAdapter, options?: { queue?: ComposerQueue }): ComposerModel {
+export function createComposerModel(
+  adapter: ComposerAdapter,
+  // molly: `working` is the placeholder while the agent works (Quiet's "Molly is working. You can keep writing").
+  options?: { queue?: ComposerQueue; working?: () => string },
+): ComposerModel {
   const sdk = useWorkspaceLocation()
   const data = useData()
   const server = useServer()
@@ -117,6 +121,8 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
 
   const placeholder = () => {
     if (mode() === "shell") return language.t("prompt.placeholder.shell", { example: "git status" })
+
+    if (adapter.working() && options?.working) return options.working()
 
     if (adapter.working() || (options?.queue?.count() ?? 0) > 0)
       return language.t("ui.promptInput.placeholder.followUp", { slash: "/", at: "@" })

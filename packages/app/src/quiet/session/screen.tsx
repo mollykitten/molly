@@ -24,7 +24,8 @@ import { planModel, sessionPlan } from "../adapter/plan"
 import { createSubsessionProposals } from "../adapter/proposals"
 import { quietProposal } from "../adapter/proposals-map"
 import { statusOf } from "../adapter/subsessions"
-import { buildQuietTurns, type QuietTurnKey } from "../adapter/turns"
+import { buildQuietTurns, buildTurnStatus, COUNTED_KEYS, type QuietTurnKey } from "../adapter/turns"
+import { createShellOutputs } from "./outputs"
 import { rewindAsk, rewindBlocked, rewoundLines, undoneNotice } from "../adapter/rewind"
 import { showToast } from "@/shell/notifications/toast"
 import { GitHeader } from "../git/chip"
@@ -72,13 +73,14 @@ export function QuietSessionPanel(props: {
   const quiet = useQuietLayout()
   const session = props.session
 
-  // The count picks the singular or plural form: "1 action", "4 actions".
+  // A counted key picks its singular or plural form by the count: "read 1 file", "read 2 files".
   const t = (key: QuietTurnKey, params?: Record<string, string | number>) => {
-    if (key === "quiet.reply.waiting") return language.t(key, params)
-
     const count = params?.count
 
-    return language.plural(key, Predicate.isNumber(count) ? count : 0, params)
+    if (!COUNTED_KEYS.has(key)) return language.t(key, params)
+
+    // SAFETY: `COUNTED_KEYS` lists only keys that have plural forms in the dictionaries.
+    return language.plural(key as Parameters<typeof language.plural>[0], Predicate.isNumber(count) ? count : 0, params)
   }
 
   // SAFETY: `quietApproval` passes only literal dictionary keys (`ui.permission.*`, `ui.approval.*`).
@@ -469,11 +471,21 @@ export function QuietSessionPanel(props: {
   // loads it by id: the window need not hold it already, which the sidebar's list does not guarantee.
   const openSession = (sessionID: string) => () => tabs.select(tabs.addSessionTab({ server: server.key, sessionId: sessionID }))
 
+  // What the running commands print: the server streams no output for them, so the screen follows each running shell.
+  const outputs = createShellOutputs({
+    messages: () => session.history.visibleMessages(),
+    working: session.data.working,
+    directory: () => session.workspace.directory(),
+    load: (input) => serverSDK.api.shell.output(input),
+  })
+
   const turns = createMemo(() =>
     buildQuietTurns({
       messages: session.history.visibleMessages(),
       expanded: expanded(),
       onToggle: (id) => setState("open", id, (open) => !open),
+      outputs: outputs(),
+      directory: session.workspace.directory(),
       tail: tail(),
       buttonMark: language.t("quiet.git.reply.mark"),
       rewind: { label: language.t("quiet.rewind.action"), of: rewindOf },
@@ -483,6 +495,19 @@ export function QuietSessionPanel(props: {
         openLabel: language.t("quiet.subsessions.open"),
         open: openSession,
       },
+      t,
+    }),
+  )
+
+  // The line over the composer: what the turn does now, its seconds and tokens; "Done" once it is over.
+  const status = createMemo(() =>
+    buildTurnStatus({
+      messages: session.history.visibleMessages(),
+      expanded: expanded(),
+      onToggle: () => {},
+      outputs: outputs(),
+      directory: session.workspace.directory(),
+      working: session.data.working(),
       t,
     }),
   )
@@ -537,7 +562,13 @@ export function QuietSessionPanel(props: {
 
   return (
     <Show when={props.ready()}>
-      <QuietSessionBody turns={turns()} composer={props.composer} scrollRef={follow} />
+      <QuietSessionBody
+        turns={turns()}
+        status={status()}
+        working={session.data.working()}
+        composer={props.composer}
+        scrollRef={follow}
+      />
     </Show>
   )
 }

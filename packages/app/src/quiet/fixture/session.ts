@@ -1,6 +1,6 @@
 // Screens 06 and 07: the working session on the mockups' sample content, verbatim.
 import type { QuietInspectorModel } from "@opencode/gui-plugins/inspector/quiet"
-import type { QuietTurn } from "../session/model"
+import type { QuietBlock, QuietStep, QuietTurn, QuietTurnStatus } from "../session/model"
 
 const prompt =
   "Android tunnel drops when switching from Wi‑Fi → LTE. Logs are in Lumea ticket #4821, take a look and fix it."
@@ -23,16 +23,14 @@ export const workingTurns: readonly QuietTurn[] = [
       },
       {
         type: "actions",
-        label: "4 actions · 9 s",
+        id: "g1",
+        summary: "Done in 9 s · read 1 files · 2 searches · 1 edits",
         open: true,
-        rows: [
-          { label: "lumea", detail: ["ticket #4821 · 38 log lines"] },
-          { label: "read", detail: ["lib/vpn/tunnel_controller.dart"] },
-          { label: "find", detail: ["onConnectivityChanged ", { text: "· 3 places", tone: "muted" }] },
-          {
-            label: "edit",
-            detail: ["tunnel_controller.dart ", { text: "+6", tone: "accent" }, " ", { text: "−2", tone: "del" }],
-          },
+        steps: [
+          { id: "s1", kind: "tool", verb: "Calling", target: "lumea ticket #4821", status: "done", note: { text: "38 lines" } },
+          { id: "s2", kind: "read", verb: "Reading", target: "lib/vpn/tunnel_controller.dart", status: "done" },
+          { id: "s3", kind: "find", verb: "Searching", target: "“onConnectivityChanged” in lib", status: "done", note: { text: "3" } },
+          { id: "s4", kind: "edit", verb: "Editing", target: "lib/vpn/tunnel_controller.dart", status: "done", note: { text: "+6 −2" } },
         ],
       },
       {
@@ -81,7 +79,18 @@ export const focusTurns: readonly QuietTurn[] = [
     type: "assistant",
     id: "a1",
     blocks: [
-      { type: "actions", label: "Found the cause and fixed the controller · 4 actions", open: false, rows: [] },
+      {
+        type: "actions",
+        id: "g1",
+        summary: "Read 1 files · 2 searches · 1 edits",
+        open: false,
+        steps: [
+          { id: "s1", kind: "read", verb: "Reading", target: "lib/vpn/tunnel_controller.dart", status: "done" },
+          { id: "s2", kind: "find", verb: "Searching", target: "onConnectivityChanged", status: "done" },
+          { id: "s3", kind: "find", verb: "Searching", target: "**/*_test.dart", status: "done" },
+          { id: "s4", kind: "edit", verb: "Editing", target: "lib/vpn/tunnel_controller.dart", status: "done", note: { text: "+6 −2" } },
+        ],
+      },
       {
         type: "row",
         label: "test",
@@ -161,4 +170,102 @@ export const inspector: QuietInspectorModel = {
     ],
   },
   meter: { percent: 32, left: "64k of 200k · cache 82%", right: "$0.47" },
+}
+
+// --- the live turn --------------------------------------------------------------------------------------------------------
+
+/** A turn of the live-turn story, one moment of it: thinking, a step running, the steps open, a test run's tail, done. */
+export type LivePhase = "thinking" | "step" | "open" | "tail" | "done"
+
+const doneSteps: readonly QuietStep[] = [
+  { id: "l1", kind: "read", verb: "Reading", target: "lib/vpn/tunnel_controller.dart", status: "done" },
+  { id: "l2", kind: "find", verb: "Searching", target: "“onConnectivityChanged” in lib", status: "done", note: { text: "3" } },
+  { id: "l3", kind: "read", verb: "Reading", target: "lib/vpn/core.dart", status: "done" },
+  { id: "l4", kind: "edit", verb: "Editing", target: "lib/vpn/tunnel_controller.dart", status: "done", note: { text: "+4 −2" } },
+  { id: "l5", kind: "run", verb: "Running", target: "dart format lib/vpn", status: "done" },
+]
+
+const summary = "Read 2 files · 1 searches · 1 edits · 1 commands"
+
+export function liveTurns(phase: LivePhase, startedAt: number, toggle: () => void = () => {}): readonly QuietTurn[] {
+  const user: QuietTurn = { type: "user", id: "lu1", text: "The app crashes when the network changes. Find the race and fix it." }
+
+  if (phase === "thinking") {
+    return [
+      user,
+      {
+        type: "assistant",
+        id: "la1",
+        blocks: [{ type: "thinking", thinking: { label: "Thinking", open: false, onToggle: () => {} } }],
+      },
+    ]
+  }
+
+  const test: QuietStep = {
+    id: "l6",
+    kind: "run",
+    verb: "Running",
+    target: "bun test test/vpn",
+    status: phase === "done" ? "done" : "running",
+    note: { text: phase === "done" ? "214/214 ✓" : "148/214" },
+    startedAt,
+    tail:
+      phase === "tail" || phase === "open"
+        ? {
+            lines: [
+              { text: "tunnel_controller > restarts the core once", mark: "pass" },
+              { text: "tunnel_controller > survives 20 network switches", mark: "pass" },
+            ],
+            meter: { fraction: 148 / 214, label: "148/214" },
+            startedAt,
+          }
+        : undefined,
+  }
+
+  const running: QuietStep =
+    phase === "step"
+      ? { id: "l6", kind: "read", verb: "Reading", target: "test/vpn/netswitch_test.dart", status: "running", startedAt }
+      : test
+
+  const blocks: QuietBlock[] =
+    phase === "done"
+      ? [
+          {
+            type: "actions",
+            id: "lg1",
+            summary: "Done in 41 s · read 2 files · 1 searches · 1 edits · 2 commands",
+            open: false,
+            steps: [...doneSteps, test],
+            onToggle: toggle,
+          },
+          {
+            type: "markdown",
+            id: "lm1",
+            text: "Fixed. The controller now waits for `onClosed` before it starts the new core, and the tests are green, 214 of 214.",
+            streaming: false,
+          },
+        ]
+      : [
+          {
+            type: "actions",
+            id: "lg1",
+            summary,
+            open: phase === "open",
+            steps: phase === "open" ? [...doneSteps, running] : doneSteps,
+            live: { type: "step", step: running },
+            onToggle: toggle,
+          },
+        ]
+
+  return [user, { type: "assistant", id: "la1", blocks }]
+}
+
+export function liveStatus(phase: LivePhase, startedAt: number): QuietTurnStatus {
+  if (phase === "done") return { live: false, action: "Done", startedAt, endedAt: startedAt + 41_000, tokens: 1840 }
+
+  if (phase === "thinking") return { live: true, action: "Thinking", startedAt, tokens: 120 }
+
+  if (phase === "step") return { live: true, action: "Reading test/vpn/netswitch_test.dart", startedAt, tokens: 960 }
+
+  return { live: true, action: "Running bun test test/vpn · 148/214", startedAt, tokens: 1420 }
 }

@@ -3,20 +3,49 @@
 import { Option, Schema } from "effect"
 import type { SessionMessageAssistantTool, SessionMessageInfo, SessionMessageShell } from "@opencode/client/promise"
 import { readPromptPresentation } from "@/composer/comment-note"
-import type { QuietActionRow, QuietBlock, QuietDiffLine, QuietTurn, Segment } from "../session/model"
+import type { QuietBlock, QuietDiffLine, QuietStep, QuietStepKind, QuietThinking, QuietTurn, QuietTurnStatus } from "../session/model"
 import { HIDDEN_TOOLS } from "../git/view"
+import { markedTail, testFraction, testProgress, type TestProgress } from "./progress"
+
+/** The summary's part for each kind of step: "read 2 files". Its text depends on the count. */
+type SummaryKey = `quiet.live.summary.${QuietStepKind}`
 
 export type QuietTurnKey =
-  | "quiet.actions.count"
-  | "quiet.actions.countTime"
-  | "quiet.actions.summary"
+  | `quiet.live.verb.${QuietStepKind}`
+  | SummaryKey
+  | "quiet.live.files"
+  | "quiet.live.findIn"
+  | "quiet.live.thinking"
+  | "quiet.live.done"
+  | "quiet.status.writing"
+  | "quiet.status.done"
+  | "quiet.status.stopped"
   | "quiet.reply.waiting"
+
+/** The keys whose text depends on `count`: the caller picks the plural form for them. */
+export const COUNTED_KEYS: ReadonlySet<QuietTurnKey> = new Set<QuietTurnKey>([
+  "quiet.live.summary.read",
+  "quiet.live.summary.find",
+  "quiet.live.summary.edit",
+  "quiet.live.summary.run",
+  "quiet.live.summary.web",
+  "quiet.live.summary.agent",
+  "quiet.live.summary.tool",
+  "quiet.live.files",
+])
 
 export type QuietTurnsInput = {
   messages: readonly SessionMessageInfo[]
-  /** Which "actions" groups are expanded, by the id of the first tool part in the group. Default collapsed. */
+  /**
+   * What the reader has opened: a group of steps (by its first tool call's id), a step's result (`step:<id>`), the reasoning
+   * under "Thinking" (`think:<first message id of the turn>`). Default closed.
+   */
   expanded: ReadonlySet<string>
-  onToggle: (groupID: string) => void
+  onToggle: (key: string) => void
+  /** What the running commands have printed so far, by tool call id: the server streams no output, the caller follows it. */
+  outputs?: ReadonlyMap<string, string>
+  /** The session's folder: a path inside it is shown relative to it. */
+  directory?: string
   /** Blocks appended to the LAST assistant turn (e.g. the live approval card) or a new turn if none. */
   tail?: readonly QuietBlock[]
   /** Whether the session is running now. The "waiting for reply" block is the caller's job, so this adds nothing here. */
@@ -42,8 +71,6 @@ const MAX_DIFF_LINES = 40
 const MAX_OUTPUT_LINES = 40
 
 const MAX_COMMAND = 80
-
-const MAX_SUMMARY = 80
 
 // Tool input and metadata arrive as open JSON: a field of the wrong type reads as absent.
 type Open = Schema.Json | undefined
@@ -74,10 +101,6 @@ function clip(text: string, max: number) {
   return text.length > max ? text.slice(0, max - 1).trimEnd() + "…" : text
 }
 
-function basename(path: string) {
-  return path.split(/[\\/]/).filter(Boolean).at(-1) ?? path
-}
-
 // --- tool state -----------------------------------------------------------------------------------------------------
 
 /** The agent's plan tool: the plan block draws it, the transcript does not. */
@@ -102,8 +125,6 @@ function toolMetadata(tool: Tool): Rec {
 function toolOutput(tool: Tool) {
   const state = tool.state
 
-  if (state.status === "running") return str(state.metadata.output)
-
   if (state.status !== "completed") return undefined
   const text = state.content.flatMap((item) => (item.type === "text" ? [item.text] : [])).join("\n")
 
@@ -111,23 +132,6 @@ function toolOutput(tool: Tool) {
 }
 
 const inputPath = (input: Rec) => str(input.path) ?? str(input.filePath)
-
-// --- text -----------------------------------------------------------------------------------------------------------
-
-/** The first sentence of a text part, without markup, the trailing period or colon, at most 80 characters. */
-function firstSentence(text: string) {
-  const line = text
-    .trim()
-    .split("\n")[0]
-    .replace(/^\s*(#{1,6}|>|[-*]|\d+\.)\s+/, "")
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/[`*~]+/g, "")
-    .trim()
-
-  const sentence = (/^(.+?[.!?])(?=\s|$)/.exec(line)?.[1] ?? line).replace(/[.:]+$/, "").trim()
-
-  return sentence ? clip(sentence, MAX_SUMMARY) : undefined
-}
 
 // --- diffs ----------------------------------------------------------------------------------------------------------
 
@@ -253,7 +257,25 @@ function visibleLines(lines: readonly QuietDiffLine[]) {
   return kept.slice(0, MAX_DIFF_LINES)
 }
 
-// --- rows -----------------------------------------------------------------------------------------------------------
+// --- output --------------------------------------------------------------------------------------------------
+
+const ANSI = /\u001b\[[0-9;?]*[ -/]*[@-~]/g
+
+function tailLines(output: string) {
+  const lines = output.replace(ANSI, "").trimEnd().split("\n")
+
+  return lines.slice(-MAX_OUTPUT_LINES).join("\n")
+}
+
+function exitStatus(exit: Open, timeout?: boolean) {
+  if (timeout === true) return "timeout"
+
+  if (isNumber(exit) || isString(exit)) return `exit ${exit}`
+
+  return undefined
+}
+
+// --- steps ----------------------------------------------------------------------------------------------------------
 
 const EDIT_TOOLS = new Set(["edit", "write", "apply_patch", "patch"])
 
@@ -265,46 +287,22 @@ const WEB_TOOLS = new Set(["webfetch", "websearch"])
 
 const AGENT_TOOLS = new Set(["task", "subagent"])
 
-function editDetail(tool: Tool): readonly Segment[] {
-  const changes = fileChanges(tool)
-  const input = toolInput(tool)
-  const additions = changes.reduce((sum, change) => sum + change.additions, 0)
-  const deletions = changes.reduce((sum, change) => sum + change.deletions, 0)
+const KINDS: readonly QuietStepKind[] = ["read", "find", "edit", "run", "web", "agent", "tool"]
 
-  const name =
-    changes.length > 1
-      ? `${changes.length} files`
-      : basename(changes[0]?.file ?? inputPath(input) ?? tool.name)
+function kindOf(name: string): QuietStepKind {
+  if (name === "read") return "read"
 
-  const detail: Segment[] = [additions || deletions ? `${name} ` : name]
+  if (FIND_TOOLS.has(name)) return "find"
 
-  if (additions) detail.push({ text: `+${additions}`, tone: "accent" })
+  if (EDIT_TOOLS.has(name)) return "edit"
 
-  if (additions && deletions) detail.push(" ")
+  if (RUN_TOOLS.has(name)) return "run"
 
-  if (deletions) detail.push({ text: `−${deletions}`, tone: "del" })
+  if (WEB_TOOLS.has(name)) return "web"
 
-  return detail
-}
+  if (AGENT_TOOLS.has(name)) return "agent"
 
-function placeCount(name: string, metadata: Rec) {
-  if (name === "grep") return num(metadata.matches)
-
-  if (name === "glob") return num(metadata.count)
-
-  return undefined
-}
-
-function findDetail(tool: Tool): readonly Segment[] {
-  const input = toolInput(tool)
-  const metadata = toolMetadata(tool)
-  const target = str(input.pattern) ?? str(input.path) ?? "/"
-  const places = placeCount(tool.name, metadata)
-
-  if (places === undefined) return [target]
-
-  // The unit words are not i18n keys yet; the adapter only has the four turn keys.
-  return [`${target} `, { text: `· ${places} ${tool.name === "grep" ? "matches" : "places"}`, tone: "muted" }]
+  return "tool"
 }
 
 function summarizeInput(input: Rec) {
@@ -325,155 +323,258 @@ function commandOf(tool: Tool) {
   return str(toolInput(tool).command) ?? str(toolMetadata(tool).command)
 }
 
-function toolRow(tool: Tool): QuietActionRow {
-  const name = tool.name
-  const input = toolInput(tool)
+/** A path as the session sees it: inside the session's folder, relative to it. */
+function relative(path: string, directory: string | undefined) {
+  if (!directory) return path
+  const root = directory.replace(/[\\/]+$/, "")
 
-  if (name === "read") return { label: "read", detail: [inputPath(input) ?? ""] }
+  return path.startsWith(root + "/") || path.startsWith(root + "\\") ? path.slice(root.length + 1) : path
+}
 
-  if (FIND_TOOLS.has(name)) return { label: "find", detail: findDetail(tool) }
+function targetOf(tool: Tool, kind: QuietStepKind, input: QuietTurnsInput) {
+  const args = toolInput(tool)
+  const path = (value: string | undefined) => (value === undefined ? undefined : relative(value, input.directory))
 
-  if (EDIT_TOOLS.has(name)) return { label: "edit", detail: editDetail(tool) }
+  if (kind === "read") return path(inputPath(args)) ?? ""
 
-  if (RUN_TOOLS.has(name)) {
-    const command = commandOf(tool)?.trim().split("\n")[0] ?? ""
+  if (kind === "find") {
+    const pattern = str(args.pattern)
+    const where = path(str(args.path))
 
-    return { label: "run", detail: [clip(command, MAX_COMMAND)] }
+    if (pattern && where && tool.name !== "list") return input.t("quiet.live.findIn", { pattern, path: where })
+
+    return pattern ?? where ?? "/"
   }
 
-  if (WEB_TOOLS.has(name)) return { label: "web", detail: [str(input.url) ?? str(input.query) ?? ""] }
+  if (kind === "edit") {
+    const changes = fileChanges(tool)
 
-  if (AGENT_TOOLS.has(name)) return { label: "agent", detail: [str(input.description) ?? str(input.agent) ?? ""] }
-  const summary = summarizeInput(input)
+    if (changes.length > 1) return input.t("quiet.live.files", { count: changes.length })
 
-  return { label: name, detail: summary ? [summary] : [] }
+    return path(changes[0]?.file ?? inputPath(args)) ?? ""
+  }
+
+  if (kind === "run") return clip(commandOf(tool)?.trim().split("\n")[0] ?? "", MAX_COMMAND)
+
+  if (kind === "web") return str(args.url) ?? str(args.query) ?? ""
+
+  if (kind === "agent") return str(args.description) ?? str(args.agent) ?? ""
+  const summary = summarizeInput(args)
+
+  return summary ? `${tool.name} ${summary}` : tool.name
 }
 
-// --- result blocks --------------------------------------------------------------------------------------------------
+/** A command that ended with a non-zero exit code failed, even though the tool call itself completed. */
+function exitFailed(tool: Tool) {
+  const exit = toolMetadata(tool).exit
 
-const ANSI = /\u001b\[[0-9;?]*[ -/]*[@-~]/g
-
-function tailLines(output: string) {
-  const lines = output.replace(ANSI, "").trimEnd().split("\n")
-
-  return lines.slice(-MAX_OUTPUT_LINES).join("\n")
+  return (isNumber(exit) && exit !== 0) || toolMetadata(tool).timeout === true
 }
 
-function exitStatus(exit: Open, timeout?: boolean) {
-  if (timeout === true) return "timeout"
+function stepStatus(tool: Tool, kind: QuietStepKind): QuietStep["status"] {
+  const status = tool.state.status
 
-  if (isNumber(exit) || isString(exit)) return `exit ${exit}`
+  if (status === "streaming" || status === "running") return "running"
 
-  return undefined
+  if (status === "error") return "failed"
+
+  return kind === "run" && exitFailed(tool) ? "failed" : "done"
 }
 
-/** The result blocks a completed tool adds after its group: the diff card of an edit, the output of a command. */
-function resultBlocks(tool: Tool): QuietBlock[] {
-  if (tool.state.status !== "completed") return []
+/** What a command printed: all of it once it is done, what has come so far while it runs (the caller follows the shell). */
+function outputOf(tool: Tool, input: QuietTurnsInput) {
+  if (tool.state.status === "running" || tool.state.status === "streaming") return input.outputs?.get(tool.id)
 
-  if (EDIT_TOOLS.has(tool.name)) {
+  return toolOutput(tool) ?? (tool.state.status === "error" ? tool.state.error.message : undefined)
+}
+
+function progressNote(progress: TestProgress, status: QuietStep["status"]): QuietStep["note"] {
+  const count = progress.total === undefined ? `${progress.passed}` : `${progress.passed}/${progress.total}`
+
+  if (status === "running") return { text: count }
+
+  if (status === "failed" || progress.failed > 0) return { text: `${count} ✗`, tone: "del" }
+
+  return { text: `${count} ✓` }
+}
+
+function editNote(tool: Tool): QuietStep["note"] {
+  const changes = fileChanges(tool)
+  const additions = changes.reduce((sum, change) => sum + change.additions, 0)
+  const deletions = changes.reduce((sum, change) => sum + change.deletions, 0)
+  const text = [additions ? `+${additions}` : "", deletions ? `−${deletions}` : ""].filter(Boolean).join(" ")
+
+  return text ? { text } : undefined
+}
+
+/** What a finished step leaves to look at, under its row: the diff of an edit, the output of a command. */
+function resultBlocks(tool: Tool, kind: QuietStepKind, input: QuietTurnsInput): QuietBlock[] {
+  if (tool.state.status === "running" || tool.state.status === "streaming") return []
+
+  if (kind === "edit") {
     return fileChanges(tool).flatMap((change): QuietBlock[] => {
       const lines = visibleLines(change.lines)
 
-      return lines.some((line) => line.kind !== "ctx") ? [{ type: "diff", file: change.file, lines }] : []
+      return lines.some((line) => line.kind !== "ctx") ? [{ type: "diff", file: relative(change.file, input.directory), lines }] : []
     })
   }
 
-  if (RUN_TOOLS.has(tool.name)) {
-    const output = toolOutput(tool)?.replace(ANSI, "").trim()
+  if (kind === "run") {
+    const output = outputOf(tool, input)?.replace(ANSI, "").trim()
     const command = commandOf(tool)
 
     if (!output || !command) return []
     const metadata = toolMetadata(tool)
 
-    return [
-      {
-        type: "shell",
-        command,
-        status: exitStatus(metadata.exit, metadata.timeout === true),
-        output: tailLines(output),
-      },
-    ]
+    return [{ type: "shell", command, status: exitStatus(metadata.exit, metadata.timeout === true), output: tailLines(output) }]
   }
 
   return []
 }
 
-// --- turns ----------------------------------------------------------------------------------------------------------
+function stepOf(tool: Tool, input: QuietTurnsInput): QuietStep {
+  const kind = kindOf(tool.name)
+  const status = stepStatus(tool, kind)
+  const step: QuietStep = { id: tool.id, kind, verb: input.t(`quiet.live.verb.${kind}`), target: targetOf(tool, kind, input), status }
 
-function actionsBlock(tools: readonly Tool[], preceding: string | undefined, input: QuietTurnsInput): QuietBlock {
-  const groupID = tools[0].id
-  const open = input.expanded.has(groupID)
-  const count = tools.length
+  if (kind === "edit") step.note = editNote(tool)
 
-  const durations = tools.flatMap((tool) =>
-    tool.time.completed === undefined ? [] : [Math.max(0, tool.time.completed - tool.time.created)],
-  )
+  if (kind === "run") {
+    const output = outputOf(tool, input)
+    const progress = testProgress(commandOf(tool), output)
+    const startedAt = tool.time.ran ?? tool.time.created
 
-  let label: string
+    if (progress) step.note = progressNote(progress, status)
+    else if (status === "running") step.startedAt = startedAt
 
-  if (open) {
-    label = durations.length
-      ? input.t("quiet.actions.countTime", {
-          count,
-          seconds: Math.round(durations.reduce((sum, ms) => sum + ms, 0) / 1000),
-        })
-      : input.t("quiet.actions.count", { count })
-  } else {
-    const summary = preceding === undefined ? undefined : firstSentence(preceding)
-    label = summary
-      ? input.t("quiet.actions.summary", { summary, count })
-      : input.t("quiet.actions.count", { count })
+    if (status === "running") {
+      const lines = markedTail(output)
+
+      if (lines.length || progress) {
+        step.tail = { lines, startedAt }
+
+        if (progress) step.tail.meter = { fraction: testFraction(progress), label: progressNote(progress, status)?.text ?? "" }
+      }
+    }
   }
 
-  return { type: "actions", label, open, rows: tools.map(toolRow), onToggle: () => input.onToggle(groupID) }
+  const result = resultBlocks(tool, kind, input)
+
+  if (result.length) {
+    const key = `step:${tool.id}`
+    step.result = result
+    step.open = input.expanded.has(key)
+    step.onToggle = () => input.onToggle(key)
+  }
+
+  return step
 }
 
-function assistantBlocks(
-  message: Extract<SessionMessageInfo, { type: "assistant" }>,
-  input: QuietTurnsInput,
-  /** Whether this is the message the session is writing now, so its last text part may still grow. */
-  live: boolean,
-) {
-  const content = message.content
-  const blocks: QuietBlock[] = []
-  let index = 0
+/** "Read 2 files · 1 search · 1 edit": the steps done, by kind, in a fixed order; nothing while none is done. */
+function summaryOf(steps: readonly QuietStep[], input: QuietTurnsInput, seconds: number | undefined) {
+  const parts = KINDS.flatMap((kind) => {
+    const count = steps.filter((step) => step.kind === kind && step.status !== "running").length
 
-  while (index < content.length) {
-    const part = content[index]
+    return count ? [input.t(`quiet.live.summary.${kind}`, { count })] : []
+  })
+
+  if (!parts.length) return undefined
+  const text = [...(seconds === undefined ? [] : [input.t("quiet.live.done", { seconds })]), ...parts].join(" · ")
+
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
+// --- turns ----------------------------------------------------------------------------------------------------------
+
+type Assistant = Extract<SessionMessageInfo, { type: "assistant" }>
+
+type Item = { message: Assistant; part: Assistant["content"][number]; index: number }
+
+function thinkingOf(key: string, reasoning: string | undefined, input: QuietTurnsInput): QuietThinking {
+  const text = reasoning?.trim()
+
+  return {
+    label: input.t("quiet.live.thinking"),
+    reasoning: text || undefined,
+    open: input.expanded.has(key),
+    onToggle: () => input.onToggle(key),
+  }
+}
+
+/**
+ * The blocks of one turn of the agent: the assistant messages that follow one another (each step of the model is a message of
+ * its own). Tool calls in a row fold into one group across those messages, up to the next text the model wrote. While the turn
+ * is being written (`writing`), its last group shows what is done now: the step in progress, or thinking; with no group at the
+ * end, thinking stands alone, unless the reply's text is what grows.
+ */
+function assistantBlocks(messages: readonly Assistant[], input: QuietTurnsInput, writing: boolean) {
+  const items: Item[] = messages.flatMap((message) => message.content.map((part, index) => ({ message, part, index })))
+  const blocks: QuietBlock[] = []
+  const groups: Extract<QuietBlock, { type: "actions" }>[] = []
+  let at = 0
+
+  while (at < items.length) {
+    const item = items[at]
+    const part = item.part
 
     if (part.type === "reasoning") {
-      index++
+      at++
     } else if (part.type === "text") {
-      const id = `${message.id}:${index}`
+      at++
 
-      index++
-
-      // Only the last part of the message can still grow: a part that something follows (a reasoning part or a tool call
-      // starts after it) is complete, so it is drawn settled and its renderer is not kept live.
-      if (part.text.trim()) blocks.push({ type: "markdown", id, text: part.text, streaming: live && index === content.length })
+      // Only the last part of the turn can still grow: a part that something follows is complete, so it is drawn settled and its
+      // renderer is not kept live.
+      if (part.text.trim())
+        blocks.push({ type: "markdown", id: `${item.message.id}:${item.index}`, text: part.text, streaming: writing && at === items.length })
     } else {
       const tools: Tool[] = []
 
-      while (index < content.length) {
-        const next = content[index]
+      while (at < items.length) {
+        const next = items[at].part
 
-        // A tool that is shown some other way is no row of the actions group: the plan has its own place under the last message,
-        // and `wrap_up` is the next-step box.
+        // A tool that is shown some other way is no step of the group: the plan has its own place under the last message, and
+        // `wrap_up` is the next-step box.
         if (next.type === "tool") {
           if (next.name !== PLAN_TOOL && !HIDDEN_TOOLS.has(next.name)) tools.push(next)
         } else if (next.type !== "reasoning") break
-        index++
+        at++
       }
 
       if (tools.length === 0) continue
+      const id = tools[0].id
+      const steps = tools.map((tool) => stepOf(tool, input))
+      const group: Extract<QuietBlock, { type: "actions" }> = {
+        type: "actions",
+        id,
+        summary: summaryOf(steps, input, undefined),
+        open: input.expanded.has(id),
+        steps,
+        onToggle: () => input.onToggle(id),
+      }
 
-      // The text right before the run, skipping reasoning, names what the actions were for.
-      const before = content.slice(0, content.indexOf(tools[0])).findLast((item) => item.type !== "reasoning")
-      blocks.push(actionsBlock(tools, before?.type === "text" ? before.text : undefined, input))
-
-      for (const tool of tools) blocks.push(...resultBlocks(tool))
+      groups.push(group)
+      blocks.push(group)
     }
+  }
+
+  const last = items.at(-1)
+  const lastGroup = groups.at(-1)
+  const thinkKey = `think:${messages[0]?.id ?? "live"}`
+  const reasoning = last?.part.type === "reasoning" ? last.part.text : undefined
+
+  if (writing && lastGroup && blocks.at(-1) === lastGroup) {
+    const running = lastGroup.steps.findLast((step) => step.status === "running")
+
+    lastGroup.live = running ? { type: "step", step: running } : { type: "thinking", thinking: thinkingOf(thinkKey, reasoning, input) }
+  } else if (writing && last?.part.type !== "text") {
+    blocks.push({ type: "thinking", thinking: thinkingOf(thinkKey, reasoning, input) })
+  }
+
+  // Once the turn is over, its last group says how long the turn took.
+  if (!writing && lastGroup) {
+    const start = messages[0].time.created
+    const end = Math.max(...messages.map((message) => message.time.completed ?? message.time.created))
+    lastGroup.summary = summaryOf(lastGroup.steps, input, Math.max(0, Math.round((end - start) / 1000)))
   }
 
   return blocks
@@ -556,8 +657,27 @@ export function buildQuietTurns(input: QuietTurnsInput): QuietTurn[] {
   // The message being written is the last one. A user or shell message after an assistant message means that one is done.
   const writing = input.working ? input.messages.at(-1) : undefined
 
+  // The assistant messages of one turn, gathered until something else of the conversation comes.
+  let run: Assistant[] = []
+
+  const flush = () => {
+    if (!run.length) return
+    const blocks = assistantBlocks(run, input, run.includes(writing as Assistant))
+
+    if (blocks.length) turns.push({ type: "assistant", id: run[0].id, blocks })
+    run = []
+  }
+
   for (const message of input.messages) {
+    if (message.type === "assistant") {
+      run.push(message)
+
+      continue
+    }
+
     if (message.type === "user") {
+      flush()
+
       if (message.text.trim()) {
         const turn: Extract<QuietTurn, { type: "user" }> = { type: "user", id: message.id, text: userText(message) }
 
@@ -569,14 +689,11 @@ export function buildQuietTurns(input: QuietTurnsInput): QuietTurn[] {
         if (input.rewind && rewind) turn.rewind = { label: input.rewind.label, onSelect: rewind }
         turns.push(turn)
       }
-    } else if (message.type === "assistant") {
-      const blocks = assistantBlocks(message, input, message === writing)
-
-      if (blocks.length) turns.push({ type: "assistant", id: message.id, blocks })
     } else if (message.type === "synthetic") {
       const answer = permissionNote(message)
 
       if (answer) {
+        flush()
         turns.push({
           type: "assistant",
           id: message.id,
@@ -589,6 +706,7 @@ export function buildQuietTurns(input: QuietTurnsInput): QuietTurn[] {
       const note = input.sessions ? sessionNote(message) : undefined
 
       if (note && input.sessions) {
+        flush()
         const open = note.sessionID ? input.sessions.open(note.sessionID) : undefined
 
         turns.push({
@@ -606,6 +724,7 @@ export function buildQuietTurns(input: QuietTurnsInput): QuietTurn[] {
         })
       }
     } else if (message.type === "shell") {
+      flush()
       const output = message.output?.output.replace(ANSI, "").trim()
 
       const block: Extract<QuietBlock, { type: "shell" }> = {
@@ -619,6 +738,11 @@ export function buildQuietTurns(input: QuietTurnsInput): QuietTurn[] {
     }
   }
 
+  flush()
+
+  // A message the person just sent, with no answer yet: the agent is thinking about it.
+  if (writing?.type === "user") turns.push({ type: "assistant", id: `live:${writing.id}`, blocks: assistantBlocks([], input, true) })
+
   if (input.tail?.length) {
     const last = turns.at(-1)
 
@@ -627,4 +751,68 @@ export function buildQuietTurns(input: QuietTurnsInput): QuietTurn[] {
   }
 
   return turns
+}
+
+/** Tokens a part holds, as the model counts them roughly: four characters each. A step reports its own only when it ends. */
+const estimate = (text: string) => Math.ceil(text.length / 4)
+
+function partTokens(part: Assistant["content"][number]) {
+  if (part.type !== "tool") return estimate(part.text)
+
+  return part.state.status === "streaming" ? estimate(part.state.input) : estimate(JSON.stringify(part.state.input))
+}
+
+/**
+ * The line over the composer: what the last turn does now, or that it is done (or stopped), with when it started and ended and
+ * the tokens it wrote. Nothing before the first turn. A running step reads as its row does ("Running bun test · 12/214").
+ */
+export function buildTurnStatus(input: QuietTurnsInput): QuietTurnStatus | undefined {
+  const messages = input.messages
+  const start = messages.findLastIndex((message) => message.type === "user")
+  const turn = messages.slice(start + 1).filter((message): message is Assistant => message.type === "assistant")
+  const opened = start >= 0 ? messages[start].time.created : turn[0]?.time.created
+
+  if (opened === undefined || (!input.working && turn.length === 0)) return undefined
+
+  const tokens = turn.reduce(
+    (sum, message) =>
+      sum +
+      (message.tokens
+        ? message.tokens.output + message.tokens.reasoning
+        : message.content.reduce((total, part) => total + partTokens(part), 0)),
+    0,
+  )
+
+  if (!input.working) {
+    const last = turn.at(-1)
+    const ended = Math.max(...turn.map((message) => message.time.completed ?? message.time.created))
+
+    return {
+      live: false,
+      action: input.t(last?.error ? "quiet.status.stopped" : "quiet.status.done"),
+      startedAt: opened,
+      endedAt: ended,
+      tokens,
+    }
+  }
+
+  const parts = turn.flatMap((message) => message.content)
+  const last = parts.at(-1)
+  const running = parts.findLast(
+    (part): part is Tool =>
+      part.type === "tool" &&
+      (part.state.status === "running" || part.state.status === "streaming") &&
+      part.name !== PLAN_TOOL &&
+      !HIDDEN_TOOLS.has(part.name),
+  )
+
+  let action = input.t("quiet.live.thinking")
+
+  if (running) {
+    const step = stepOf(running, input)
+    const count = step.tail?.meter?.label
+    action = [step.verb, step.target].filter(Boolean).join(" ") + (count ? ` · ${count}` : "")
+  } else if (last?.type === "text") action = input.t("quiet.status.writing")
+
+  return { live: true, action, startedAt: opened, tokens }
 }
