@@ -79,12 +79,23 @@ a SHA-256 (`ExtensionDigest`, `packages/core/src/plugin/molly/extension-digest.t
   registry does not open it again. After that a skill folder, agent file or server that turns up without an approval is
   `new`. A registry that cannot be read, or one that is gone after the adoption, approves nothing (the rows say
   "damaged or missing"). Approving through the page then moves a damaged file aside as `approved.json.broken-<time>` and
-  starts a new registry with **only that one** extension in it; the rest stay unapproved until each is reviewed.
+  starts a new registry with **only that one** extension in it; the rest stay unapproved until each is reviewed. A marker
+  that cannot be told from absent (a stat that fails for any reason but "no such file") counts as present: nothing is
+  adopted on a guess. **Deleting the whole `$MOLLY_HOME/extensions` folder** (registry, `adopted` marker and key together)
+  is the one way to start over, and it adopts again: the next check approves everything in `$MOLLY_HOME` as it is then,
+  including anything put there since, and all servers are fingerprinted with a new key. Delete only the registry and
+  nothing is adopted.
+- **When a save or an import cannot approve.** A server saved on the page or an item imported is written first and approved
+  second. If its content cannot be pinned (no key, a link out of a skill, a name clash), the write stays, the approval does
+  not happen, and Molly says so: the page's save fails with `blocked` and the reason (the server is on disk and held), and an
+  import row carries `held` with the reason, shown on the import report. It then waits under "Needs review" like any new item.
 - **The key.** `extensions/digest.key` (0600) is made the first time it is needed. If it cannot be read or made (the folder is
   not writable), no server can be pinned: every server is `new` with the reason "key unavailable" and none connects. If the
   key is lost or replaced, every server's digest differs; each server's approval records the name of the key it was made
   with (`keyId`, not the key), so the page shows "changed" with the reason "the key changed" instead of a silent difference,
-  and approving a server fingerprints it with the new key.
+  and approving a server fingerprints it with the new key. After a key change every value part differs for that reason alone,
+  so the review card lists no changes: it says that the version cannot be compared, and shows the server's target (the
+  command or URL, with argument values and credentials hidden) to read before approving.
 - **A digest the source publishes.** None of the sources Molly reads declares one: Claude's `installed_plugins.json` and
   `plugin.json` carry no digest or signature, and a skill's frontmatter has none. So the page never says "matches" or "does
   not match"; the only digests it compares are its own. (MCP-served skills already verify each file against the server's

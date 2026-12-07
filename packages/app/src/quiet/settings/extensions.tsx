@@ -315,7 +315,19 @@ function IntegrityReviewCard(props: ExtensionsProps & { review: MollyExtensions.
           </Text>
         )}
       </Show>
-      <Show when={props.review.changes.length > 0} fallback={<Text size="small" tone="muted">{t("quiet.extensions.integrity.nothing")}</Text>}>
+      <Show
+        when={props.review.changes.length > 0}
+        fallback={
+          <Show
+            when={props.review.reason === "keyChanged"}
+            fallback={<Text size="small" tone="muted">{t("quiet.extensions.integrity.nothing")}</Text>}
+          >
+            <Text size="small" tone="warn" quiet="integrityNoCompare">
+              {t("quiet.extensions.integrity.noCompare")}
+            </Text>
+          </Show>
+        }
+      >
         <Stack gap={1}>
           <Text size="small" tone="muted">
             {t("quiet.extensions.integrity.changes")}

@@ -43,6 +43,7 @@ type Integrity = {
   approvedDigest?: string
   approvedAt?: number
   how?: "import" | "page" | "review" | "adopted"
+  reason?: "registry" | "link" | "path" | "keyUnavailable" | "keyChanged"
 }
 
 type IntegrityReview = Integrity & { changes: { part: string; change: "added" | "removed" | "changed" }[]; target?: string }

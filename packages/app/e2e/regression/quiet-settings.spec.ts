@@ -342,6 +342,52 @@ test("Extensions leaves a server whose definition changed waiting, and its revie
   await expect(row).toContainText("Connected")
 })
 
+test("Extensions after a key change lists no differences, says it cannot compare, and shows the server's target", async ({ page }) => {
+  const fake = fakeExtensions({
+    servers: [
+      {
+        name: "playwright",
+        state: "waiting",
+        transport: "stdio",
+        target: "npx @playwright/mcp@latest",
+        headerNames: [],
+        envNames: ["NODE_OPTIONS"],
+        scope: "molly",
+        source: "~/.molly/mcp/servers.json",
+        tools: [],
+        toolTotal: 0,
+        switchedOff: false,
+        editable: true,
+      },
+    ],
+    integrity: [{ kind: "mcp", id: "playwright", state: "changed", digest: "6e18c3a70d52", approvedDigest: "a2d7580c1e6f", approvedAt: AGO, how: "import", reason: "keyChanged" }],
+    reviews: {
+      "mcp:playwright": {
+        kind: "mcp",
+        id: "playwright",
+        state: "changed",
+        digest: "sha256:6e18c3a70d52b1c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c",
+        approvedDigest: "a2d7580c1e6f",
+        approvedAt: AGO,
+        how: "import",
+        reason: "keyChanged",
+        target: "npx @playwright/mcp@latest --token •••",
+        changes: [],
+      },
+    },
+  })
+
+  await openPage(page, "Extensions", { onRpc: fake.rpc })
+  await page.getByRole("button", { name: "Review and approve", exact: true }).click()
+
+  const review = page.locator('[data-quiet="integrityReview"]')
+  await expect(review.locator('[data-quiet="integrityReason"]')).toContainText("key it fingerprints servers with is not the one")
+  await expect(review.locator('[data-quiet="integrityNoCompare"]')).toContainText("cannot compare")
+  await expect(review).toContainText("npx @playwright/mcp@latest --token •••")
+  await expect(review.locator('[data-quiet="integrityChange"]')).toHaveCount(0)
+  await expect(review).not.toContainText("Nothing differs")
+})
+
 test("Extensions switches a skill off and a plugin off, and says which skill wins", async ({ page }) => {
   const fake = fakeExtensions({
     skills: [

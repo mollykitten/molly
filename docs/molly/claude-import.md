@@ -115,10 +115,17 @@ Under the Molly brand (`OPENCODE_BRAND=molly`) those two are not read any more: 
 `$MOLLY_HOME/AGENTS.md`, and `~/.claude` is not a skill root. A project's own `.claude/` and `CLAUDE.md` still count. What the
 user wants from `~/.claude` comes over through this import, as a copy.
 
-`~/.agents` is closed the same way: it is not a skill or agent root under the Molly brand. The walk up from a project folder also
-skips a `.claude` or `.agents` that is the account's own, found through the passwd home rather than `$HOME` (a wrapper or a
-test can point `$HOME` elsewhere while the project still lies under the real home, and the real `~/.claude` would otherwise
-count as that project's own). A `.claude` or `.agents` inside the repository stays a source.
+`~/.agents` is closed the same way: it is not a skill or agent root under the Molly brand.
+
+Which project folders count. Upstream walks from the working directory up to `/` and reads a `.claude` or `.agents` in every
+directory on the way. Under the Molly brand only the project's own count: the project root (the git worktree root, or the
+folder itself when it is not a repository), every directory below it down to the working directory (a package in a monorepo),
+and nothing above the root. So `~/dev/.claude`, `/.claude` and the account's own `~/.claude` and `~/.agents` are never
+read as a project's, whether the repository sits under them or not. Two guards sit behind this. The account's home is found
+through the passwd entry, not `$HOME` (a wrapper or a test can point `$HOME` elsewhere while the project still lies under
+the real home). If even that cannot be read, the home is a guess (`os.homedir()`, `$HOME`, the server's `global.home`), and
+only the project root and the working directory count, not the directories between them. Without the Molly brand nothing
+changes: upstream's walk and `~/.agents` stay as they were.
 
 A person who used Molly before and had something picked up this way is told once. When the setup has not been done and the
 server already has sessions (`molly.onboarding.get` answers `existing`), the window does not open the setup under them: it tells

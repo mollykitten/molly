@@ -19,6 +19,7 @@ import { Rpc } from "@opencode/core/rpc"
 import { AbsolutePath } from "@opencode/core/schema"
 import { Agent } from "@opencode/core/agent"
 import { ExtensionDigest } from "@opencode/core/plugin/molly/extension-digest"
+import { ExtensionsStore } from "@opencode/core/plugin/molly/extensions-store"
 import { Model } from "@opencode/core/model"
 import { Provider } from "@opencode/core/provider"
 import { Session } from "@opencode/core/session"
@@ -353,6 +354,46 @@ describe("molly.claude-import over the real plugin host", () => {
       expect(yield* h.agents.get(Agent.ID.make("sneaky"))).toBeUndefined()
       const unknown = yield* h.extensions.integrityReview({ kind: "skill", id: "nothing" }).pipe(Effect.flip)
       expect("type" in unknown ? unknown.type : undefined).toBe("unknown")
+    }),
+  )
+
+  e2e.live("a server saved or imported while it cannot be pinned says it is held, and after a key change the review shows its target", () =>
+    Effect.gen(function* () {
+      const h = yield* harness()
+      fixture()
+      // The harness made the home anew; the key the digest remembers belongs to the one before.
+      ExtensionDigest.forgetKey()
+      const code = (effect: Effect.Effect<unknown, unknown>) =>
+        effect.pipe(
+          Effect.flip,
+          Effect.map((err) => ({ type: typeof err === "object" && err && "type" in err ? err.type : undefined, data: typeof err === "object" && err && "data" in err ? err.data : undefined })),
+        )
+      const input = (token: string) => ({ type: "stdio" as const, command: "echo", args: ["hi"], env: { TOKEN: token } })
+
+      // With a key a save is the approval.
+      yield* h.extensions.mcpSave({ name: "mine", server: input("one") })
+      expect(ExtensionDigest.check(["mcp"], "mine")[0]?.state).toBe("approved")
+
+      // The key is lost and a new one is made: the approval was made with another key, so the diff by fingerprint says nothing.
+      rmSync(ExtensionDigest.keyFile())
+      ExtensionDigest.forgetKey()
+      const review = yield* h.extensions.integrityReview({ kind: "mcp", id: "mine" })
+      expect([review.state, review.reason]).toEqual(["changed", "keyChanged"])
+      expect(review.changes).toEqual([])
+      expect(review.target).toContain("echo")
+      expect(JSON.stringify(review)).not.toContain("one")
+      expect(JSON.stringify(review)).not.toContain("TOKEN")
+
+      // Without a key nothing can be approved. The save says so after writing the server, and an import says so on its row.
+      rmSync(ExtensionDigest.keyFile())
+      ExtensionDigest.forgetKey()
+      mkdirSync(ExtensionDigest.keyFile(), { recursive: true })
+      const saved = yield* code(h.extensions.mcpSave({ name: "other", server: input("two") }))
+      expect(saved).toEqual({ type: "blocked", data: { reason: "keyUnavailable" } })
+      expect(ExtensionsStore.readMcp().servers.other).toBeDefined()
+      const scanned = yield* h.rpc.scan({ only: ["mcp"] })
+      const report = yield* h.rpc.apply({ choices: [tick(find(scanned.items, "mcp:claude-code:files"))] })
+      expect(report.imported.map((done) => [done.name, done.held])).toEqual([["files", "keyUnavailable"]])
     }),
   )
 

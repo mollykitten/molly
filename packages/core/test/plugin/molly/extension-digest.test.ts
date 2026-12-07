@@ -417,6 +417,16 @@ describe("the registry", () => {
     expect(ExtensionDigest.check()[0]?.state).toBe("approved")
   })
 
+  test("a record of the adoption that cannot be told from absent keeps the home from being adopted", () => {
+    skill("one", { "SKILL.md": "A" })
+    // A link that loops is a stat that fails with something other than ENOENT.
+    mkdirSync(path.dirname(ExtensionDigest.registryFile()), { recursive: true })
+    symlinkSync("adopted", path.join(path.dirname(ExtensionDigest.registryFile()), "adopted"))
+    const entry = ExtensionDigest.check()[0]!
+    expect([entry.state, entry.reason]).toEqual(["new", "registry"])
+    expect(existsSync(ExtensionDigest.registryFile())).toBe(false)
+  })
+
   test("a link at the top of the skills folder is a skill that cannot be pinned", () => {
     skill("real", { "SKILL.md": "A" })
     ExtensionDigest.check()

@@ -323,6 +323,8 @@ export const Plugin = define({
         mcpSave: ({ name, server }, call) =>
           Effect.gen(function* () {
             const trimmed = name.trim()
+            // `persist` fails with `invalid` only; this method has a second error, so hand it just that one.
+            const failing = { error: (_type: "invalid", message: string, data: { readonly reason: string }) => call.error("invalid", message, data) }
             if (!ExtensionsStore.NAME.test(trimmed))
               return yield* Effect.fail(call.error("invalid", "A name has letters, digits, - and _ (up to 64).", { reason: "name" }))
             const made = ExtensionsStore.fromInput(server)
@@ -338,13 +340,20 @@ export const Plugin = define({
               return yield* Effect.fail(
                 call.error("invalid", `"${trimmed}" is defined in a config file. Pick another name, or edit that file.`, { reason: "exists" }),
               )
-            yield* persist(call, () => ExtensionsStore.writeMcp({ kept: store.kept,
+            yield* persist(failing, () => ExtensionsStore.writeMcp({ kept: store.kept,
                   servers: { ...store.servers, [trimmed]: made.config },
                   off: store.off.filter((item) => item !== trimmed),
                 }))
-            // The user typed this definition and pressed save: that is the approval.
-            yield* persist(call, () => void ExtensionDigest.approve("mcp", trimmed, "page"))
+            // The user typed this definition and pressed save: that is the approval. Content that cannot be pinned is not
+            // approved, so the server stays held; say so instead of letting the page show a plain "saved".
+            const approved = yield* Effect.try({ try: () => ExtensionDigest.approve("mcp", trimmed, "page"), catch: (error) => error }).pipe(Effect.orDie)
             yield* mcp.reload()
+            if (!approved.ok)
+              return yield* Effect.fail(
+                call.error("blocked", "The server was saved, but its content cannot be pinned, so it waits for review and does not connect yet.", {
+                  reason: ExtensionDigest.heldReason("mcp", trimmed) ?? "keyUnavailable",
+                }),
+              )
           }).pipe(Semaphore.withPermit(writing), Effect.andThen(overview)),
 
         mcpRemove: ({ name }, call) =>
@@ -411,8 +420,9 @@ export const Plugin = define({
                     digest: entry.item.tree.digest,
                     ...(entry.state === "changed" && entry.approved ? { approvedDigest: ExtensionDigest.short(entry.approved.digest) } : {}),
                     ...(entry.approved ? { approvedAt: entry.approved.approvedAt, how: entry.approved.how } : {}),
-                    // What cannot be pinned has no parts to list: the reason says what to fix.
-                    changes: entry.state === "approved" || entry.item.blocked ? [] : ExtensionDigest.diff(entry.approved?.parts, entry.item.tree.parts),
+                    // What cannot be pinned has no parts to list: the reason says what to fix. After a key change every value part differs
+                    // for that reason alone, so the list would say nothing: the card shows the server's target instead.
+                    changes: entry.state === "approved" || entry.item.blocked || entry.reason === "keyChanged" ? [] : ExtensionDigest.diff(entry.approved?.parts, entry.item.tree.parts),
                     ...(entry.item.config ? { target: ExtensionsStore.target(entry.item.config) } : {}),
                     ...(entry.reason ? { reason: entry.reason } : {}),
                   })
