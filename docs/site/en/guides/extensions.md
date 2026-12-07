@@ -39,11 +39,13 @@ You can ask Molly in a session to set herself up: "add the docs MCP server", "wr
 
 The card shows the change exactly as Molly would write it: a text as a diff (all of it for a new file), a server as its command or address with the values that are not secrets. Press **Apply** to write it, or **Reject** to leave everything as it is. Nothing changes before you press **Apply**.
 
-You type secret values yourself. Each environment variable or header that holds a secret gets its own field on the card, and Molly never sees what you type there. A field left empty keeps the value the server has now. When Molly puts something that looks like a key in her request, the card drops it and asks you for it. Her request still stays in the conversation, so do not paste keys into the chat.
+You type secret values yourself. Each environment variable or header that holds a secret gets its own field on the card, and Molly never sees what you type there. A field left empty keeps the value the server has now. When Molly changes a server you already have, a variable or header she does not mention keeps its value, and the card lists its name. She deletes one only by naming it, and the card shows that name struck out. A change that moves a server to another command or address takes no stored value with it, and the card lists each one it drops. When Molly puts something that looks like a key in her request, the card drops it and asks you for it. Her request still stays in the conversation, so do not paste keys into the chat.
 
 **Apply** writes through the same code as this page, and approves the content the way a save here does (see [Content check](#content-check)). If the file changed after Molly showed the card, **Apply** refuses: ask her to propose the change again.
 
 Only you answer these cards. They ask in Auto mode and in Bypass too, the Auto reviewer never answers them, and they have no **Always**. Roles that only read, such as `scout` and `code-reviewer`, can look at the settings but not propose a change.
+
+The card covers only what Molly changes through `molly_settings`. With the sandbox off, her commands can write to `~/.molly` directly, and no card stops them.
 
 Molly does not change the permission mode, the sandbox, provider keys, approvals of a project's servers, memory or the models of the team. When you ask for one of these, she tells you where it is in Settings.
 

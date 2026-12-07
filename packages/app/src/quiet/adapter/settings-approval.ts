@@ -88,7 +88,11 @@ const summaryKey = (card: MollyExtensions.SettingsCard) => {
 
 /** A server's lines on the card: what it runs or calls (old and new when that changes), then its values that are not secrets. */
 export function serverLines(change: MollyExtensions.SettingsChange, server: MollyExtensions.SettingsServer): QuietDiffLine[] {
-  const values = server.values.map((value): QuietDiffLine => ({ kind: change === "mcp_remove" ? "del" : "add", text: `${value.name}=${value.value}` }))
+  const set = server.values.map((value): QuietDiffLine => ({ kind: change === "mcp_remove" ? "del" : "add", text: `${value.name}=${value.value}` }))
+  // A stored value the change does not touch stays (its name, never its value); one it deletes is struck out by name.
+  const kept = (server.kept ?? []).map((name): QuietDiffLine => ({ kind: "ctx", text: name }))
+  const removed = (server.removed ?? []).map((name): QuietDiffLine => ({ kind: "del", text: name }))
+  const values = [...set, ...kept, ...removed]
 
   if (change === "mcp_remove") return [{ kind: "del", text: server.target }, ...values]
 
@@ -101,7 +105,7 @@ export function serverLines(change: MollyExtensions.SettingsChange, server: Moll
     : [{ kind: "del", text: previous }, { kind: "add", text: server.target }, ...values]
 }
 
-const decodeFailure =Schema.decodeUnknownOption(Schema.Struct({ message: Schema.NonEmptyString }))
+const decodeFailure = Schema.decodeUnknownOption(Schema.Struct({ message: Schema.NonEmptyString }))
 
 /** What a refused write says: an RPC error or an Error carries `message`; anything else is shown as it is. */
 const failure = (error: Parameters<typeof decodeFailure>[0]) =>

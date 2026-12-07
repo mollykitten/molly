@@ -145,6 +145,16 @@ describe("serverLines", () => {
     expect(serverLines("mcp_save", { ...server, previousTarget: "https://new.test/mcp" })).toEqual([{ kind: "ctx", text: "https://new.test/mcp" }])
     expect(serverLines("mcp_remove", server)).toEqual([{ kind: "del", text: "https://new.test/mcp" }])
   })
+
+  test("a value the change keeps shows its name only, and one it deletes is struck out by name", () => {
+    const edit = { ...server, previousTarget: "https://new.test/mcp", values: [{ name: "REGION", value: "eu" }], kept: ["Authorization"], removed: ["X-Old"] }
+    expect(serverLines("mcp_save", edit)).toEqual([
+      { kind: "ctx", text: "https://new.test/mcp" },
+      { kind: "add", text: "REGION=eu" },
+      { kind: "ctx", text: "Authorization" },
+      { kind: "del", text: "X-Old" },
+    ])
+  })
 })
 
 describe("settingsDiff", () => {
