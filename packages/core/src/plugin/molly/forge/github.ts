@@ -46,9 +46,20 @@ const merge: ForgeProvider.Provider["merge"] = async (ref, method, sha, run, cwd
   return result.code === 0 ? result : ForgeRunner.failure("github", result, "merge")
 }
 
+const diff: ForgeProvider.Provider["diff"] = async (ref, run, cwd) => {
+  const result = await run({ bin: "gh", args: ["pr", "diff", String(ref.number), "--repo", MollyGit.repoArg(ref), "--color", "never"], cwd })
+  return result.code === 0 ? { text: result.stdout } : ForgeRunner.diffFailure("github", result)
+}
+
+// The body goes in through standard input (`--body-file -`), so no length or character of it can pass for a flag.
+const comment: ForgeProvider.Provider["comment"] = async (ref, body, run, cwd) => {
+  const result = await run({ bin: "gh", args: ["pr", "comment", String(ref.number), "--repo", MollyGit.repoArg(ref), "--body-file", "-"], cwd, stdin: body })
+  return result.code === 0 ? result : ForgeRunner.failure("github", result, "comment")
+}
+
 const auth: ForgeProvider.Provider["auth"] = async (hostname, run) => {
   const result = await run({ bin: "gh", args: ["auth", "status", "--hostname", hostname] })
   return result.code === "missing" ? "missing" : result.code === 0 ? "signed-in" : "signed-out"
 }
 
-export const provider: ForgeProvider.Provider = { id: "github", fetch, forBranch, merge, auth }
+export const provider: ForgeProvider.Provider = { id: "github", fetch, forBranch, merge, diff, comment, auth }

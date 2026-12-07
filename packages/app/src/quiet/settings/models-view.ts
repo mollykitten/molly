@@ -1,4 +1,5 @@
 import type { MollyModels } from "@opencode/schema/molly-models"
+import type { MollyReview } from "@opencode/schema/molly-review"
 
 // View models of Settings → Models. Pure: they take the server's answer (`MollyModels.View`) and what the window knows
 // (the connected models, the Claude Agent integration) and return the lines the page draws, so the same markup runs on
@@ -357,7 +358,15 @@ export const noModelsActions: ModelsActions = {
   connectOpenRouter() {},
 }
 
+/** The background review of pull requests, as the page edits it (`molly.git`'s review settings). */
+export type ReviewSettingsProps = {
+  view: MollyReview.SettingsView
+  set: (patch: { enabled?: boolean; model?: string | null; maxCost?: number }) => void
+}
+
 export type ModelsProps = {
+  /** Absent on a server without the review: the page then has no section for it. */
+  review?: ReviewSettingsProps
   view: MollyModels.View
   /** Every connected model, `providerID/modelID`, for the pickers. */
   models: readonly ModelOption[]

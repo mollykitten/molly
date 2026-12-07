@@ -24,6 +24,9 @@ export const paths = {
   discussions: (ref: Pick<MollyGit.Ref, "repo" | "number">) => `${projectPath(ref.repo)}/merge_requests/${ref.number}/discussions`,
   approvals: (ref: Pick<MollyGit.Ref, "repo" | "number">) => `${projectPath(ref.repo)}/merge_requests/${ref.number}/approvals`,
   merge: (ref: Pick<MollyGit.Ref, "repo" | "number">) => `${projectPath(ref.repo)}/merge_requests/${ref.number}/merge`,
+  diffs: (ref: Pick<MollyGit.Ref, "repo" | "number">) => `${projectPath(ref.repo)}/merge_requests/${ref.number}/diffs`,
+  changes: (ref: Pick<MollyGit.Ref, "repo" | "number">) => `${projectPath(ref.repo)}/merge_requests/${ref.number}/changes`,
+  notes: (ref: Pick<MollyGit.Ref, "repo" | "number">) => `${projectPath(ref.repo)}/merge_requests/${ref.number}/notes`,
   jobs: (project: string | number, pipelineId: string) => `${projectPath(project)}/pipelines/${pipelineId}/jobs`,
   forBranch: (repo: string) => `${projectPath(repo)}/merge_requests`,
 } as const
@@ -324,4 +327,27 @@ export function snapshot(ref: MollyGit.Ref, now: number, parts: Parts): MollyGit
     ...(parts.partial ? { partial: true } : {}),
     fetchedAt: now,
   }
+}
+
+// ---- the diff -------------------------------------------------------------------------------------------------------------
+
+/**
+ * A merge request's file list (`/diffs`, or `/changes` on a GitLab that has no `/diffs`) as one unified diff. Each item carries
+ * its own `diff` text (hunks only), so the headers are written here. A file whose diff GitLab left out (`too_large`, `collapsed`,
+ * or a binary one) is named with a line saying so, so the reviewer knows it was not shown. Paths are cleaned: they are text from outside.
+ */
+export function composeDiff(items: readonly unknown[]): string {
+  const parts: string[] = []
+  for (const item of items) {
+    const row = MollyGit.read.record(item)
+    if (!row) continue
+    const to = MollyGit.read.text(row.new_path, 300).replace(/\s+/g, " ").trim()
+    const from = MollyGit.read.text(row.old_path, 300).replace(/\s+/g, " ").trim() || to
+    if (!to) continue
+    const diff = typeof row.diff === "string" ? row.diff : ""
+    const head = `diff --git a/${from} b/${to}\n${row.new_file === true ? "new file\n" : ""}${row.deleted_file === true ? "deleted file\n" : ""}${row.renamed_file === true ? `rename from ${from}\nrename to ${to}\n` : ""}`
+    const left = row.too_large === true || row.collapsed === true
+    parts.push(diff && !left ? `${head}--- a/${from}\n+++ b/${to}\n${diff}${diff.endsWith("\n") ? "" : "\n"}` : `${head}[the diff of this file is not shown: ${left ? "GitLab left it out because it is large" : "binary or empty"}]\n`)
+  }
+  return parts.join("")
 }

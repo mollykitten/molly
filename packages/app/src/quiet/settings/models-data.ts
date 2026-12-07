@@ -1,4 +1,5 @@
 import { createMemo, createResource, createSignal } from "solid-js"
+import { MollyGit } from "@opencode/schema/molly-git"
 import { MollyModels } from "@opencode/schema/molly-models"
 import { useIntegrations } from "@/providers/catalog/integrations"
 import { useModels } from "@/providers/models/models"
@@ -40,6 +41,34 @@ export function createModelsData() {
     },
     (key) => whenAvailable(() => key.client.read({}, key.where ? { location: { directory: key.where } } : {})),
   )
+
+  // The review's settings live in the git plugin (`molly.git`). A server without them answers an error, and the page then has no section.
+  const gitRpc = createMemo(() => ctx()?.sdk.api.rpc(MollyGit.Definition))
+
+  const [review, { mutate: setReview }] = createResource(
+    () => {
+      const client = gitRpc()
+
+      return client ? { client, where: directory() } : undefined
+    },
+    (key) => key.client.reviewSettings({}, key.where ? { location: { directory: key.where } } : {}).catch(() => undefined),
+  )
+
+  const writeReview = async (patch: { enabled?: boolean; model?: string | null; maxCost?: number }) => {
+    const client = gitRpc()
+
+    if (!client || busy()) return
+    setBusy(true)
+    setError(undefined)
+
+    try {
+      setReview(await client.setReviewSettings(patch, location()))
+    } catch (failure) {
+      setError(t("quiet.models.error.write", { reason: messageOf(failure) }))
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const write = async (call: (client: NonNullable<ReturnType<typeof rpc>>) => Promise<MollyModels.View>) => {
     const client = rpc()
@@ -94,6 +123,11 @@ export function createModelsData() {
 
   // Getters, so the page reads the latest answer when it spreads this: one object, no remounting.
   const props: ModelsProps = {
+    get review() {
+      const current = review.latest
+
+      return current ? { view: current, set: (patch: Parameters<typeof writeReview>[0]) => void writeReview(patch) } : undefined
+    },
     get view() {
       return settled(view)!
     },

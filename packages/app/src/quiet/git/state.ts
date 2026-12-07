@@ -3,6 +3,7 @@ import { createStore, produce, reconcile } from "solid-js/store"
 import type { Data } from "@opencode/client/solid"
 import type { RpcCallOptions, RpcClient } from "@opencode/client/promise"
 import { MollyGit } from "@opencode/schema/molly-git"
+import { MollyReview } from "@opencode/schema/molly-review"
 import { SessionMessage } from "@opencode/schema/session-message"
 import { refusalMessage } from "../environments/client"
 import { REPLY_SOURCE } from "../adapter/turns"
@@ -45,6 +46,8 @@ export function createServerGitState(input: {
   const rpc = input.api.rpc(MollyGit.Definition)
   const [store, setStore] = createStore<{ items: Record<string, MollyGit.Binding>; loaded: boolean }>({ items: {}, loaded: false })
   const [looking, setLooking] = createSignal<ReadonlySet<string>>(new Set())
+  // What the background review found for each session's pull request: read from the server, never computed here.
+  const [reviews, setReviews] = createStore<Record<string, MollyReview.Entry>>({})
 
   const options = (sessionID: string): RpcCallOptions | undefined => {
     const directory = input.data.session.get(sessionID)?.location.directory
@@ -64,7 +67,19 @@ export function createServerGitState(input: {
 
   const put = (binding: MollyGit.Binding) => setStore("items", binding.sessionID, reconcile(binding))
 
+  // Reads can overlap (a look, a click, an event); only the newest one to be asked counts, so an old answer never shows what is gone.
+  let reviewRead = 0
+
+  const loadReviews = async () => {
+    const mine = ++reviewRead
+    // A server without the review (an older build) has none, and that is not an error.
+    const found = await rpc.reviews({}).catch(() => undefined)
+
+    if (found && mine === reviewRead) setReviews(reconcile(Object.fromEntries(found.reviews.map((entry) => [entry.sessionID, entry]))))
+  }
+
   const load = async () => {
+    void loadReviews()
     const list = await rpc.list({}).catch(() => undefined)
 
     // A server without the RPC (an older build) has no pull requests to show, and that is not an error.
@@ -79,6 +94,12 @@ export function createServerGitState(input: {
     start()
 
     return store.items[sessionID]
+  }
+
+  const review = (sessionID: string): MollyReview.Entry | undefined => {
+    start()
+
+    return reviews[sessionID]
   }
 
   const pr = (sessionID: string): QuietPr | undefined => {
@@ -138,6 +159,8 @@ export function createServerGitState(input: {
 
       put(answer.binding)
       settle(sessionID, answer.events, answer.binding.snapshot)
+      // A look may have started a review: the server holds it, and the window reads it (a file, no network).
+      void loadReviews()
       const after = JSON.stringify(answer.binding.snapshot && { ...answer.binding.snapshot, fetchedAt: 0 })
 
       return { changed: before !== after || answer.events.length > 0, failed: answer.binding.error !== undefined }
@@ -298,5 +321,28 @@ export function createServerGitState(input: {
     reply: (sessionID: string, text: string) => send(sessionID, text, { source: REPLY_SOURCE }),
     /** The fixed message of an action button (not Merge). */
     run,
+    /** What the background review found for this session's pull request, as the server holds it. */
+    review,
+    /** The person asks for a new review of the pull request's last commit. */
+    reviewNow: async (sessionID: string) => {
+      await call(() => rpc.reviewNow({ sessionID }, options(sessionID)))
+      await loadReviews()
+    },
+    /** The person dismisses findings: they stay dismissed for this pull request. */
+    reviewDismiss: async (sessionID: string, ids: readonly string[]) => {
+      await call(() => rpc.reviewDismiss({ sessionID, ids }, options(sessionID)))
+      await loadReviews()
+    },
+    /** The person's click posts the chosen findings to the pull request as one comment; `seen` is what they were looking at, and the server checks it again. */
+    reviewPost: async (sessionID: string, ids: readonly string[], seen: { url: string; headSha: string }) => {
+      await call(() => rpc.reviewPost({ sessionID, ids, url: seen.url, headSha: seen.headSha }, options(sessionID)))
+      await loadReviews()
+    },
+    /**
+     * The person's click sends the chosen findings to the session's agent, as their own message with the review's own source. The text is
+     * the fixed frame with the notes escaped in a marked block (`MollyReview.fixPrompt`).
+     */
+    reviewFix: (sessionID: string, findings: readonly MollyReview.Finding[], readAt?: { readonly headSha: string; readonly stale: boolean }) =>
+      send(sessionID, MollyReview.fixPrompt(findings, readAt), { source: MollyReview.FIX_SOURCE }),
   }
 }

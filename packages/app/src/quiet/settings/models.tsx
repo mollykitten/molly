@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js"
 import type { MollyModels } from "@opencode/schema/molly-models"
+import { MollyReview } from "@opencode/schema/molly-review"
 import { useLanguage } from "@/runtime/i18n/language"
 import { WarningIcon } from "@molly/quiet-kit/icons"
 import {
@@ -16,6 +17,7 @@ import {
   type ModelOption,
   type ModelsProps,
   type ProfileSet,
+  type ReviewSettingsProps,
   type RoleLine,
   type SlotLine,
 } from "./models-view"
@@ -42,6 +44,9 @@ import {
   Toggle,
 } from "@molly/quiet-kit"
 import "./models.css"
+
+/** What a review may cost when the field is left empty: the server's own default. */
+const DEFAULT_REVIEW_LIMIT = MollyReview.DEFAULT_MAX_COST
 
 const BILLING = {
   subscription: "dialog.provider.claudeAgent.subscription",
@@ -321,6 +326,8 @@ export function QuietModels(props: ModelsProps) {
         <Footnote quiet="capsFooter">{t("quiet.models.caps.rule")}</Footnote>
       </Section>
 
+      <Show when={props.review}>{(review) => <ReviewSection review={review()} models={props.models} busy={props.busy} />}</Show>
+
       <ProfilesSection {...props} />
 
       <Show when={props.error || props.view.warnings.length > 0}>
@@ -336,6 +343,74 @@ export function QuietModels(props: ModelsProps) {
         </Stack>
       </Show>
     </SettingsPage>
+  )
+}
+
+/** Whether the review can read with this model: not a subscription, not one that thinks (the server refuses those too). */
+const reviewable = (value: string): boolean => {
+  const split = MollyReview.splitModel(value)
+
+  return split !== undefined && MollyReview.unusable(split.providerID, split.id) === undefined
+}
+
+/**
+ * Settings, Models, pull request review: the model that reads, on or off, and what one review may cost. Off until the person picks
+ * a model and turns it on: the review sends the diff to that model's provider, and nothing picks one for them. The picker lists only
+ * models the review can use. The repository's own file can only switch it off, and the page says so when it does.
+ */
+function ReviewSection(props: { review: ReviewSettingsProps; models: readonly ModelOption[]; busy?: boolean }) {
+  const t = useLanguage().t
+  const settings = () => props.review.view.settings
+  const options = () => props.models.filter((item) => reviewable(item.value))
+  const picked = () => settings().model !== undefined
+
+  return (
+    <Section quiet="reviewSection" title={t("quiet.models.review.title")} description={t("quiet.models.review.description")}>
+      <Show when={props.review.view.off}>
+        {(off) => (
+          <Notice tone="warning" icon={<WarningIcon size={14} />} quiet="reviewOff">
+            {t(`quiet.models.review.off.${off()}`)}
+          </Notice>
+        )}
+      </Show>
+      <Row title={t("quiet.models.review.model.title")} description={t("quiet.models.review.model.hint")}>
+        <ModelPicker
+          label={t("quiet.models.review.model.title")}
+          button={settings().model ?? t("quiet.models.review.model.none")}
+          mono={picked()}
+          value={settings().model ?? null}
+          options={options()}
+          clear={t("quiet.models.review.model.none")}
+          disabled={props.busy}
+          onChange={(model) => props.review.set({ model })}
+          quiet="reviewPicker"
+        />
+      </Row>
+      <Row
+        title={t("quiet.models.review.enabled.title")}
+        description={picked() ? t("quiet.models.review.enabled.hint", { limit: MollyReview.DAILY_LIMIT }) : t("quiet.models.review.enabled.needsModel")}
+      >
+        <Toggle
+          label={t("quiet.models.review.enabled.title")}
+          checked={settings().enabled}
+          disabled={props.busy || !picked()}
+          onChange={(enabled) => props.review.set({ enabled })}
+          quiet="reviewSwitch"
+        />
+      </Row>
+      <Row title={t("quiet.models.review.limit.title")} description={t("quiet.models.review.limit.hint")}>
+        <CapCell
+          label={t("quiet.models.review.limit.title")}
+          layer="global"
+          value={settings().maxCost}
+          ceiling={null}
+          disabled={props.busy}
+          invalid={t("quiet.models.review.limit.invalid")}
+          // An empty field goes back to the default.
+          onSave={(amount) => props.review.set({ maxCost: amount ?? DEFAULT_REVIEW_LIMIT })}
+        />
+      </Row>
+    </Section>
   )
 }
 
@@ -444,6 +519,8 @@ function CapCell(props: {
   value: number | null
   ceiling: number | null
   disabled?: boolean
+  /** What the field says when the text is not an amount; a cap's own sentence by default. */
+  invalid?: string
   onSave: (amount: number | null) => void
 }) {
   const t = useLanguage().t
@@ -516,7 +593,7 @@ function CapCell(props: {
             <Text size="small" tone="warn" role="alert" quiet="capError">
               {reason() === "widen"
                 ? t("quiet.models.caps.widen", { cap: money(props.ceiling ?? 0) })
-                : t("quiet.models.caps.invalid")}
+                : (props.invalid ?? t("quiet.models.caps.invalid"))}
             </Text>
           )}
         </Show>

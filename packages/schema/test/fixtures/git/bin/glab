@@ -2,7 +2,7 @@
 # A stand-in for `glab`, like the fake `gh`. `glab api -i` answers from $FAKE_GH_DIR/gitlab/*.json by the endpoint it is asked for and
 # prints what `-i` prints (a status line, headers, a blank line, the body); a status of 400 or more exits 1, as glab does.
 # Shaped after docs.gitlab.com/api examples: these are not recordings from a live host.
-#   $FAKE_GH_DIR/gitlab/status.<name>  the status to answer for <name> (mr, discussions, approvals, project, jobs, trace, merge, list)
+#   $FAKE_GH_DIR/gitlab/status.<name>  the status to answer for <name> (mr, discussions, approvals, project, jobs, trace, merge, list, diffs, changes, notes)
 #   $FAKE_GH_DIR/auth.fail             `auth status` exits 1
 dir="${FAKE_GH_DIR:?FAKE_GH_DIR is not set}"
 # One write per call, so two calls at once do not interleave their lines.
@@ -43,6 +43,9 @@ case "$1" in
       */merge_requests/*/discussions*) reply discussions discussions.json application/json ;;
       */merge_requests/*/approvals*) reply approvals approvals.json application/json ;;
       */merge_requests/*/merge) reply merge merge.json application/json ;;
+      */merge_requests/*/diffs*) reply diffs diffs.json application/json ;;
+      */merge_requests/*/changes*) reply changes changes.json application/json ;;
+      */merge_requests/*/notes*) reply notes notes.json application/json ;;
       */merge_requests/*) reply mr mr.json application/json ;;
       */merge_requests\?*) reply list forbranch.json application/json ;;
       */pipelines/*/jobs*) reply jobs jobs.json application/json ;;

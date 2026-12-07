@@ -86,6 +86,27 @@ describe("GitCli with a fake gh", () => {
     expect(missing).toMatchObject({ ok: false, failure: { kind: "missing" } })
   })
 
+  test("a diff too large for the forge is told apart from a network error: GitHub's 406, and more output than a run holds", () => {
+    // What `gh pr diff` printed for microsoft/TypeScript#51387 (656 files), checked by hand.
+    const refused = ForgeRunner.diffFailure("github", {
+      code: 1,
+      stdout: "",
+      stderr: "could not find pull request diff: HTTP 406: Sorry, the diff exceeded the maximum number of files (300). Consider using 'List pull requests files' API or locally cloning the repository instead.\nPullRequest.diff too_large\n",
+    })
+    expect(refused).toMatchObject({ kind: "too-big", message: expect.stringContaining("too large") })
+    expect(ForgeRunner.diffFailure("github", { code: "too-big", stdout: "", stderr: "" })).toMatchObject({ kind: "too-big" })
+    expect(ForgeRunner.diffFailure("github", { code: 1, stdout: "", stderr: "error connecting to api.github.com" })).toMatchObject({ kind: "failed" })
+  })
+
+  test("a 406 outside a diff read is not about size: GitLab's merge conflict, and an overflow on a fetch says nothing of a diff", () => {
+    const merge = ForgeRunner.failure("gitlab", { code: 1, stdout: "", stderr: "glab: 406 Method Not Allowed (HTTP 406)" }, "merge")
+    expect(merge.kind).toBe("failed")
+    expect(merge.message).not.toContain("too large")
+    const fetch = ForgeRunner.failure("github", { code: "too-big", stdout: "", stderr: "" })
+    expect(fetch.kind).toBe("too-big")
+    expect(fetch.message).not.toContain("diff")
+  })
+
   test("a reference that fails the checks never reaches a program", async () => {
     for (const bad of [
       { ...github, repo: "-x/y" },

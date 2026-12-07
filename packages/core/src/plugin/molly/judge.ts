@@ -3,6 +3,7 @@ export * as JudgePlugin from "./judge.js"
 import { define } from "@opencode/plugin/effect/plugin"
 import type { SessionIdleBackground } from "@opencode/plugin/effect/session"
 import { Goal } from "@opencode/schema/goal"
+import { MollyReview } from "@opencode/schema/molly-review"
 import { Model } from "@opencode/schema/model"
 import { AbsolutePath } from "@opencode/schema/schema"
 import type { Permission as PermissionSchema } from "@opencode/schema/permission"
@@ -578,7 +579,8 @@ function lastClaims(messages: ReadonlyArray<Message>): string {
 
 /** An executor's goal is the brief it was started with; the interactive session's is the latest thing the user asked. */
 function goalText(messages: ReadonlyArray<Message>, executor: boolean): string {
-  const users = messages.filter((message) => message.type === "user" && message.metadata?.source !== "judge")
+  // The judge's own messages are not the user's goal, and neither is the review's Fix message: its notes are a model's reading of somebody's diff.
+  const users = messages.filter((message) => message.type === "user" && message.metadata?.source !== "judge" && message.metadata?.source !== MollyReview.FIX_SOURCE)
   const pick = executor ? users[0] : users.at(-1)
   return pick?.type === "user" ? pick.text : "The goal could not be found in the session."
 }

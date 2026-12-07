@@ -5,6 +5,8 @@
 #   checks.exit              the exit code of `gh pr checks` (1 while checks fail, 8 while they run), default 0
 #   list.json                what `gh pr list --json number,url` prints (default: no pull request)
 #   merge.exit               the exit code of `gh pr merge`, default 0
+#   diff.txt                 what `gh pr diff` prints; diff.exit is its exit code, default 0
+#   comment.txt              every body given to `gh pr comment --body-file -` (standard input), one after another; comment.exit is its exit code
 #   auth.fail                if present, every call says it is not signed in
 dir="${FAKE_GH_DIR:?FAKE_GH_DIR is not set}"
 # One write per call, so two calls at once do not interleave their lines.
@@ -25,5 +27,14 @@ case "$1 $2" in
     exit "$(cat "$dir/checks.exit" 2>/dev/null || echo 0)"
     ;;
   "pr merge") exit "$(cat "$dir/merge.exit" 2>/dev/null || echo 0)" ;;
+  "pr diff")
+    [ -s "$dir/diff.txt" ] && cat "$dir/diff.txt"
+    exit "$(cat "$dir/diff.exit" 2>/dev/null || echo 0)"
+    ;;
+  "pr comment")
+    cat >> "$dir/comment.txt"
+    printf '\n--\n' >> "$dir/comment.txt"
+    exit "$(cat "$dir/comment.exit" 2>/dev/null || echo 0)"
+    ;;
   *) echo "fake gh: unexpected call: $*" >&2; exit 2 ;;
 esac

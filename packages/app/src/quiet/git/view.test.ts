@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import type { MollyGit } from "@opencode/schema/molly-git"
-import { ALL_METHODS, available, chipOf, commands, createdPrIn, live, markTone, needsWork, prOf, wording, wrapUpOf } from "./view"
+import type { MollyReview } from "@opencode/schema/molly-review"
+import { ALL_METHODS, available, chipOf, commands, createdPrIn, live, markTone, needsWork, prOf, reviewOf, wording, wrapUpOf } from "./view"
 
 const ref: MollyGit.Ref = { host: "github", hostname: "github.com", repo: "o/r", number: 57, url: "https://github.com/o/r/pull/57" }
 
@@ -312,5 +313,81 @@ describe("a merge request on GitLab", () => {
     ]
 
     expect(prOf(gitlab({ ci: { state: "failing", failed: 2, pending: 0, passed: 1, checks } })).failedJobs).toEqual(["5002"])
+  })
+})
+
+describe("the background review of a pull request", () => {
+  const finding = (id: string, severity: MollyReview.Severity, patch: Partial<MollyReview.Finding> = {}): MollyReview.Finding => ({
+    id,
+    severity,
+    title: `title ${id}`,
+    body: `body ${id}`,
+    ...patch,
+  })
+
+  const entry = (review: Partial<MollyReview.Review> = {}, rest: Partial<MollyReview.Entry> = {}): MollyReview.Entry => ({
+    sessionID: "ses_1",
+    review: { url: ref.url, headSha: "abcdef0123456", status: "done", startedAt: 1, findings: [], ...review },
+    dismissed: [],
+    posted: [],
+    ...rest,
+  })
+
+  const pr = prOf(binding({ headSha: "abcdef0123456" }))
+
+  test("there is nothing to show without a review, for another pull request or for one that is over", () => {
+    expect(reviewOf(undefined, pr, t)).toBeUndefined()
+    expect(reviewOf(entry({ url: "https://github.com/o/r/pull/58" }), pr, t)).toBeUndefined()
+    expect(reviewOf(entry({ findings: [finding("a", "nit")] }), prOf(binding({ state: "merged", headSha: "abcdef0123456" })), t)).toBeUndefined()
+  })
+
+  test("notes the person dismissed are gone, the count and the important ones are of what is left, posted ones stay marked", () => {
+    const found = reviewOf(
+      entry({ findings: [finding("a", "important", { file: "src/x.ts", line: 4 }), finding("b", "nit"), finding("c", "important", { file: "src/y.ts" })] }, { dismissed: ["c"], posted: ["b"] }),
+      pr,
+      t,
+    )
+
+    expect(found?.state).toBe("found")
+    expect(found?.items.map((item) => item.id)).toEqual(["a", "b"])
+    expect(found?.important).toBe(1)
+    expect(found?.items[0]?.place).toBe("src/x.ts:4")
+    expect(found?.items.map((item) => item.posted)).toEqual([false, true])
+    expect(found?.sha).toBe("abcdef0")
+  })
+
+  test("a file without a line is the file; no file is no place", () => {
+    const found = reviewOf(entry({ findings: [finding("a", "nit", { file: "src/y.ts" }), finding("b", "nit")] }), pr, t)
+
+    expect(found?.items.map((item) => item.place)).toEqual(["src/y.ts", undefined])
+  })
+
+  test("a review that read the changes and found nothing, or whose notes were all dismissed, is clean", () => {
+    expect(reviewOf(entry(), pr, t)?.state).toBe("clean")
+    expect(reviewOf(entry({ findings: [finding("a", "nit")] }, { dismissed: ["a"] }), pr, t)?.state).toBe("clean")
+  })
+
+  test("a running review has no notes, and a skipped one says why in the window's own words", () => {
+    expect(reviewOf(entry({ status: "running" }), pr, t)).toMatchObject({ state: "running", items: [] })
+
+    const skipped = reviewOf(entry({ status: "skipped", reason: "no-model" }), pr, t)
+    expect(skipped).toMatchObject({ state: "skipped", items: [], hint: "quiet.git.review.skipped.no-model" })
+    expect(reviewOf(entry({ status: "skipped" }), pr, t)?.hint).toBe("quiet.git.review.skipped.error")
+    // A limit says which one: the cost of one review, the day's reviews of the session, or a diff the forge will not give.
+    expect(reviewOf(entry({ status: "skipped", reason: "limit", limit: "daily" }), pr, t)?.hint).toBe(`quiet.git.review.skipped.limit.daily${JSON.stringify({ limit: 20 })}`)
+    expect(reviewOf(entry({ status: "skipped", reason: "limit", limit: "size" }), pr, t)?.hint).toBe("quiet.git.review.skipped.limit.size")
+    expect(reviewOf(entry({ status: "skipped", reason: "limit" }), pr, t)?.hint).toBe("quiet.git.review.skipped.limit.cost")
+  })
+
+  test("a newer commit than the one read makes the review stale; an unknown head does not", () => {
+    expect(reviewOf(entry({ findings: [finding("a", "nit")] }), pr, t)?.stale).toBe(false)
+    expect(reviewOf(entry({ findings: [finding("a", "nit")] }), prOf(binding({ headSha: "fedcba9876543" })), t)?.stale).toBe(true)
+    expect(reviewOf(entry({ findings: [finding("a", "nit")] }), prOf(binding({ headSha: "" })), t)?.stale).toBe(false)
+  })
+
+  test("a partial read and its model are carried to the window", () => {
+    const found = reviewOf(entry({ partial: true, model: "openai/gpt-x", findings: [finding("a", "nit")] }), pr, t)
+
+    expect(found).toMatchObject({ partial: true, model: "openai/gpt-x" })
   })
 })

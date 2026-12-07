@@ -150,6 +150,9 @@ One Russian form per term. When English has two words for one thing, Russian sti
 | clone | клонировать | |
 | CI | CI | |
 | checks | проверки | |
+| review (the background review of a pull request) | проверка | the Settings section is "Проверка pull request"; the word "ревью" is not used |
+| finding, note (of that review) | замечание | plural замечания |
+| reviewing model | проверяющая модель | not "модель-ревьюер" |
 | forge (GitHub, GitLab) | хостинг Git | the Settings page is "Хостинги Git"; `merge request` stays Latin like `pull request` |
 | host (a forge's server) | хост | "Хосты", "Добавить хост" |
 

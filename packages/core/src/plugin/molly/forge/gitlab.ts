@@ -16,12 +16,14 @@ import { ForgeRunner } from "./runner.js"
 // ---- the transport ------------------------------------------------------------------------------------------------
 
 export type Request = {
-  readonly method: "GET" | "PUT"
+  readonly method: "GET" | "PUT" | "POST"
   /** A path under `/api/v4/`, built by `MollyGitlab.paths` (project path URL-encoded), with no host. */
   readonly path: string
   readonly query?: Readonly<Record<string, string>>
   /** The body of a write: booleans are sent as JSON booleans, strings as strings. */
   readonly fields?: Readonly<Record<string, string | boolean>>
+  /** Send every field as a string (`--raw-field`), even a `true`: for text a person or a model wrote. */
+  readonly rawFields?: boolean
   /** `host` or `host:port`: the GitLab the call is for. */
   readonly hostname: string
   readonly cwd?: string
@@ -70,7 +72,7 @@ export const environmentFor = (hostname: string): Record<string, string> => ({
 export const glab = (run: ForgeRunner.Runner): Transport => async (request) => {
   if (!MollyGit.validHostname(request.hostname)) return { ok: false, failure: { kind: "failed", message: "That host's address does not look right." } }
   const query = request.query && Object.keys(request.query).length > 0 ? `?${new URLSearchParams(request.query).toString()}` : ""
-  const fields = Object.entries(request.fields ?? {}).flatMap(([name, value]) => (typeof value === "boolean" ? ["--field", `${name}=${value}`] : ["--raw-field", `${name}=${value}`]))
+  const fields = Object.entries(request.fields ?? {}).flatMap(([name, value]) => (typeof value === "boolean" && request.rawFields !== true ? ["--field", `${name}=${value}`] : ["--raw-field", `${name}=${String(value)}`]))
   const result = await run({
     bin: "glab",
     args: ["api", "-i", "--method", request.method, `${request.path}${query}`, ...fields],
@@ -182,7 +184,9 @@ export const make = (transportOf: (run: ForgeRunner.Runner) => Transport = glab)
       // No answer is not "not merged": the request may have got through, so it says to check and the caller looks again.
       if (!res.ok && res.failure.kind === "timeout") return ForgeRunner.unsure("gitlab")
       switch (res.status) {
+        // 406 is what GitLab answers for a branch that cannot be merged (a conflict); older versions send 405.
         case 405:
+        case 406:
           return bad("GitLab says this merge request cannot be merged right now.")
         case 409:
           return bad("The merge request has a new commit since you looked. Look again.")
@@ -190,6 +194,29 @@ export const make = (transportOf: (run: ForgeRunner.Runner) => Transport = glab)
           return bad("GitLab could not merge the branch.")
         case 403:
           return bad("This account may not merge here.")
+        default:
+          return res.failure
+      }
+    },
+
+    async diff(ref, run, cwd) {
+      const api = transportOf(run)
+      // `/diffs` is the current endpoint; a GitLab older than 15.7 has only the deprecated `/changes`, which is one page.
+      const listed = await pages(api, ref, MollyGitlab.paths.diffs(ref), cwd)
+      if (listed.ok) return { text: MollyGitlab.composeDiff(listed.items), ...(listed.partial ? { partial: true as const } : {}) }
+      const old = await get(api, ref, MollyGitlab.paths.changes(ref), cwd)
+      if (!old.ok) return listed.failure
+      const row = MollyGit.read.record(old.body)
+      return { text: MollyGitlab.composeDiff(MollyGit.read.list(row?.changes)) }
+    },
+
+    async comment(ref, body, run, cwd) {
+      // A raw field, so the text stays a string whatever it starts with (`-F` would read a leading `@` as a file).
+      const res = await transportOf(run)({ method: "POST", path: MollyGitlab.paths.notes(ref), hostname: ref.hostname, cwd, fields: { body }, rawFields: true })
+      if (res.ok) return { code: 0, stdout: "", stderr: "" }
+      switch (res.status) {
+        case 403:
+          return bad("This account may not comment here.")
         default:
           return res.failure
       }

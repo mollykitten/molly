@@ -98,3 +98,28 @@
   padding-top: var(--qk-s-1);
   border-top: 1px solid var(--line-3);
 }
+
+/* ---- the background review ---- */
+
+/* a note: its tick, a dot for how serious it is, its title, then where it is and what it says */
+.q-root .q-git-note + .q-git-note {
+  border-top: 1px solid var(--line-3);
+}
+
+.q-root .q-git-note {
+  padding-block: var(--qk-s-1);
+}
+
+.q-root .q-git-note-title {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--qk-s-2);
+  min-width: 0;
+}
+
+.q-root .q-git-note .qk-row-description {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qk-s-1);
+}
