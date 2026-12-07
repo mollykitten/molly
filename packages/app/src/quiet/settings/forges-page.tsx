@@ -1,6 +1,6 @@
 import { Show } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
-import { EmptyState, LinkButton, SettingsPage } from "@opencode/quiet-kit"
+import { EmptyState, LinkButton, SettingsPage } from "@molly/quiet-kit"
 import { createForgesData } from "./forges-data"
 import { QuietForges } from "./forges"
 

@@ -1,6 +1,6 @@
 import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
-import { Badge, Button, Card, Field, Inline, Mono, Notice, Section, Segmented, SettingsPage, Stack, Table, Td, Text, TextField, Th } from "@opencode/quiet-kit"
+import { Badge, Button, Card, Field, Inline, Mono, Notice, Section, Segmented, SettingsPage, Stack, Table, Td, Text, TextField, Th } from "@molly/quiet-kit"
 import { hintOf, hostReady, siteOf, statusTone, toolOf, type Forge, type ForgeHint, type ForgeLine } from "./forges-view"
 import "./forges.css"
 

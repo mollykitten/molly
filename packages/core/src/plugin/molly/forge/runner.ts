@@ -1,7 +1,7 @@
 export * as ForgeRunner from "./runner.js"
 
 import { execFile } from "node:child_process"
-import { scrubBoundaryEnv } from "@opencode/plugin-molly-sandbox/boundary"
+import { scrubBoundaryEnv } from "@molly/plugin-sandbox/boundary"
 import { MollyGit } from "@opencode/schema/molly-git"
 
 /**
