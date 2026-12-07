@@ -17,6 +17,7 @@ import {
   CodeBlock,
   Collapsible,
   CopyButton,
+  createMessageRoving,
   DiffCard,
   IconButton,
   Inline,
@@ -98,6 +99,8 @@ function CopyQuoteStory() {
   const last = useCopied()
   const [quoted, setQuoted] = createSignal<string>()
   let scope: HTMLDivElement | undefined
+  // Tab lands on one message, the arrows and Home/End move between them.
+  createMessageRoving(() => scope)
 
   const copy = (state: ReturnType<typeof useCopied>) => (
     <CopyButton label="Copy message" doneLabel="Copied" copied={state.copied()} onCopy={state.copy} />
@@ -106,15 +109,15 @@ function CopyQuoteStory() {
   return (
     <div ref={scope}>
       <Stack gap={5}>
-        <Bubble quiet="userBubble" actionsQuiet="userBubbleActions" onCopy={ask.copy} actions={copy(ask)}>
+        <Bubble quiet="userBubble" actionsQuiet="userBubbleActions" label="Your message" onCopy={ask.copy} actions={copy(ask)}>
           Why does the tunnel crash on a network switch?
         </Bubble>
-        <Reply quiet="assistant" actionsQuiet="replyActions" onCopy={first.copy} actions={copy(first)}>
+        <Reply quiet="assistant" actionsQuiet="replyActions" label="Molly's reply" onCopy={first.copy} actions={copy(first)}>
           <Prose>
             <p>The old core was still open when the new one started. Hover this reply for its button.</p>
           </Prose>
         </Reply>
-        <Reply quiet="assistant" actionsQuiet="replyActions" pinned onCopy={last.copy} actions={copy(last)}>
+        <Reply quiet="assistant" actionsQuiet="replyActions" pinned label="Molly's reply" onCopy={last.copy} actions={copy(last)}>
           <Prose>
             <p>The controller now waits for the old core to close before it starts the new one. Select a few words here.</p>
           </Prose>

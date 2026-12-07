@@ -38,3 +38,38 @@ export function selectionAnchor(rects: readonly Rect[]): Rect | undefined {
 export function visibleIn(rect: Rect, bounds: Rect): boolean {
   return rect.bottom > bounds.top && rect.top < bounds.bottom && rect.right > bounds.left && rect.left < bounds.right
 }
+
+/**
+ * Where the keyboard goes from the message at `current` in a column of `count`: ArrowUp and ArrowDown to the message before
+ * and after, Home and End to the first and the last. The ends do not wrap. `undefined` for any other key, a key with a
+ * modifier, or when there is nowhere to go.
+ */
+export function rovingTarget(event: Key, current: number, count: number): number | undefined {
+  if (count === 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return undefined
+  const from = Math.min(Math.max(current, 0), count - 1)
+
+  const next =
+    event.key === "ArrowUp"
+      ? from - 1
+      : event.key === "ArrowDown"
+        ? from + 1
+        : event.key === "Home"
+          ? 0
+          : event.key === "End"
+            ? count - 1
+            : undefined
+
+  if (next === undefined || next < 0 || next >= count || next === current) return undefined
+
+  return next
+}
+
+/**
+ * The one message of a column that Tab stops on: the one the person last focused while it is still there, otherwise the
+ * latest. `undefined` for an empty column.
+ */
+export function rovingStop(current: number, count: number): number | undefined {
+  if (count === 0) return undefined
+
+  return current >= 0 && current < count ? current : count - 1
+}

@@ -43,7 +43,8 @@ import type {
   QuietTurn,
   Segment,
 } from "./model"
-import { createCopyFeedback } from "@opencode/session-ui/copy"
+import { createCopyFeedback, writeClipboard } from "@opencode/session-ui/copy"
+import { showToast } from "@/shell/notifications/toast"
 import { turnLive, turnText } from "./copy"
 import { QuietMarkdown } from "./markdown"
 import { codeSpans } from "./spans"
@@ -103,9 +104,17 @@ export function QuietTimeline(props: { turns: readonly QuietTurn[] }) {
   )
 }
 
-/** The copy of one message: what its button and ⌘C put on the clipboard, and the check the button shows after. */
+/**
+ * The copy of one message: what its button and ⌘C put on the clipboard, and the check the button shows after. A copy the
+ * clipboard refused says so in a toast: without the check on the button, the person would paste whatever was there before.
+ */
 function createMessageCopy(text: () => string) {
-  const feedback = createCopyFeedback()
+  const language = useLanguage()
+
+  const feedback = createCopyFeedback({
+    write: writeClipboard,
+    onError: () => showToast({ variant: "error", title: language.t("quiet.message.copyFailed") }),
+  })
 
   return { copied: feedback.copied, copy: () => feedback.copy(text()) }
 }
@@ -126,11 +135,13 @@ function MessageCopy(props: { copy: ReturnType<typeof createMessageCopy>; quiet:
 }
 
 function UserTurn(props: { turn: Extract<QuietTurn, { type: "user" }> }) {
+  const language = useLanguage()
   const copy = createMessageCopy(() => turnText(props.turn))
 
   return (
     <Bubble
       quiet="userBubble"
+      label={language.t("quiet.message.yours")}
       via={props.turn.via}
       viaQuiet="userBubbleVia"
       actionsQuiet="userBubbleActions"
@@ -154,6 +165,7 @@ function UserTurn(props: { turn: Extract<QuietTurn, { type: "user" }> }) {
 }
 
 function AssistantTurn(props: { turn: Extract<QuietTurn, { type: "assistant" }>; last: boolean }) {
+  const language = useLanguage()
   const text = () => turnText(props.turn)
   const copy = createMessageCopy(text)
   // A reply that is still written has nothing final to copy; one of steps alone has no text at all.
@@ -164,6 +176,7 @@ function AssistantTurn(props: { turn: Extract<QuietTurn, { type: "assistant" }>;
       quiet="assistant"
       actionsQuiet="replyActions"
       pinned={props.last}
+      label={language.t("quiet.message.reply")}
       onCopy={copyable() ? copy.copy : undefined}
       actions={copyable() ? <MessageCopy copy={copy} quiet="replyCopy" /> : undefined}
     >

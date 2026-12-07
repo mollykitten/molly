@@ -304,3 +304,202 @@ test("after a long reply the last reply's copy button is in view without scrolli
 
   await expect(page.locator('[data-quiet="replyCopy"]')).toBeInViewport()
 })
+
+// Drags across the start of the reply's paragraph that has `text`, the way a person selects a few words of it.
+async function selectIn(page: Page, text: string) {
+  const box = (await page.locator('[data-quiet="assistant"] .q-md p').filter({ hasText: text }).boundingBox())!
+  await page.mouse.move(box.x + 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(box.x + 140, box.y + box.height / 2, { steps: 8 })
+  await page.mouse.up()
+
+  return page.evaluate(() => String(getSelection()))
+}
+
+test("the quote key quotes the selection without the bar", async ({ page }) => {
+  const prompts: string[] = []
+  await open(page, (text) => prompts.push(text))
+
+  const selected = await selectIn(page, "old core")
+  expect(selected.length).toBeGreaterThan(3)
+  // The bar names the key.
+  await expect(page.locator('[data-quiet="quoteButton"]')).toHaveAttribute("title", /E/)
+
+  await page.keyboard.press("ControlOrMeta+Shift+E")
+  await expect(page.locator('[data-quiet="quoteButton"]')).toHaveCount(0)
+  await expect(page.locator('[data-component="composer-editor"]')).toBeFocused()
+  await page.keyboard.type("Why?")
+  await page.keyboard.press("Enter")
+  await expect.poll(() => prompts).toEqual([`> ${selected}\n\nWhy?`])
+})
+
+test("the quote key without a selection in a reply quotes nothing", async ({ page }) => {
+  const prompts: string[] = []
+  await open(page, (text) => prompts.push(text))
+
+  await page.locator('[data-quiet="assistant"]').focus()
+  await page.keyboard.press("ControlOrMeta+Shift+E")
+  await page.waitForTimeout(300)
+  await expect(page.locator('[data-component="composer-editor"]')).not.toBeFocused()
+  await expect(page.locator('[data-component="composer-editor"]')).not.toContainText(">")
+})
+
+test("Tab from a selection reaches the Quote button, and Enter quotes", async ({ page }) => {
+  const prompts: string[] = []
+  await open(page, (text) => prompts.push(text))
+
+  const selected = await selectIn(page, "old core")
+  const quote = page.locator('[data-quiet="quoteButton"]')
+  await expect(quote).toBeVisible()
+
+  await page.keyboard.press("Tab")
+  await expect(quote).toBeFocused()
+  // Moving the focus to the bar keeps the selection it works on.
+  expect(await page.evaluate(() => String(getSelection()))).toBe(selected)
+
+  await page.keyboard.press("Enter")
+  await expect(quote).toHaveCount(0)
+  await page.keyboard.type("And?")
+  await page.keyboard.press("Enter")
+  await expect.poll(() => prompts).toEqual([`> ${selected}\n\nAnd?`])
+})
+
+test("the Quote bar closes on Escape and on a press elsewhere", async ({ page }) => {
+  await open(page)
+
+  const quote = page.locator('[data-quiet="quoteButton"]')
+
+  const selected = await selectIn(page, "old core")
+  await expect(quote).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(quote).toHaveCount(0)
+  // Escape closes the bar and leaves the selection to the person.
+  expect(await page.evaluate(() => String(getSelection()))).toBe(selected)
+
+  // A press inside a selection would drag the selected text, so the next selection starts from none.
+  await page.evaluate(() => getSelection()?.removeAllRanges())
+  await selectIn(page, "old core")
+  await expect(quote).toBeVisible()
+  // A press on the composer, outside the conversation and the bar.
+  await page.locator('[data-component="composer-editor"]').click()
+  await expect(quote).toHaveCount(0)
+})
+
+test("the messages are one stop of Tab, named, and the arrows move between them", async ({ page }) => {
+  await open(page)
+
+  const bubble = page.locator('[data-quiet="userBubble"]')
+  const reply = page.locator('[data-quiet="assistant"]')
+
+  await expect(bubble).toHaveAttribute("role", "article")
+  await expect(bubble).toHaveAttribute("aria-label", "Your message")
+  await expect(reply).toHaveAttribute("role", "article")
+  await expect(reply).toHaveAttribute("aria-label", "Molly's reply")
+
+  // One message holds the stop: the latest.
+  await expect(page.locator('[data-qk-message][tabindex="0"]')).toHaveCount(1)
+  await expect(reply).toHaveAttribute("tabindex", "0")
+  await expect(bubble).toHaveAttribute("tabindex", "-1")
+
+  await reply.focus()
+  await page.keyboard.press("ArrowUp")
+  await expect(bubble).toBeFocused()
+  await expect(bubble).toHaveAttribute("tabindex", "0")
+  await expect(reply).toHaveAttribute("tabindex", "-1")
+
+  await page.keyboard.press("End")
+  await expect(reply).toBeFocused()
+  await page.keyboard.press("Home")
+  await expect(bubble).toBeFocused()
+  await page.keyboard.press("ArrowDown")
+  await expect(reply).toBeFocused()
+
+  // ⌘C still copies the focused message.
+  await page.keyboard.press("ControlOrMeta+c")
+  await expect.poll(() => copied(page)).toBe(`${FIRST}\n\n${REPLY}`)
+})
+
+test("a copy the clipboard refuses says so", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: () => Promise.reject(new Error("denied")) },
+    })
+    // The fallback through a selected textarea fails too.
+    document.execCommand = () => false
+  })
+
+  await openSession(page, {
+    name: "QuietCopy",
+    sessions: [{ id: sessionID, title: "Copy and quote", model: { id: "quiet-model", providerID: "opencode" } }],
+    provider: provider({ id: "quiet-model", name: "Quiet Model" }),
+    pageMessages: () => ({ items: [ask, reply] }),
+    sessionStatus: () => ({ [sessionID]: { type: "idle" } }),
+  })
+
+  const button = page.locator('[data-quiet="replyCopy"]')
+  await button.click()
+  await expect(page.getByText("Couldn't copy")).toBeVisible()
+  // The button does not claim a copy that did not happen.
+  await expect(button).toHaveAttribute("aria-label", "Copy message")
+})
+
+test("a reply's copy button stays out of the turn under it, on the session screen, the focus screen and a narrow column", async ({
+  page,
+}) => {
+  const next = userMessage(
+    [
+      userText("And why does the old core stay open after the switch, even when the controller is idle?", {
+        id: "prt_copy_next",
+      }),
+    ],
+    {
+      id: "msg_copy_next",
+      created: 1700000005000,
+    },
+  )
+
+  const nextReply = assistantMessage([textPart("prt_copy_next_reply", "Because nothing closed it.")], {
+    id: "msg_copy_next_reply",
+    parentID: next.id,
+    created: 1700000006000,
+  })
+
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async () => {} } })
+  })
+  await openSession(page, {
+    name: "QuietCopy",
+    sessions: [{ id: sessionID, title: "Copy and quote", model: { id: "quiet-model", providerID: "opencode" } }],
+    provider: provider({ id: "quiet-model", name: "Quiet Model" }),
+    pageMessages: () => ({ items: [ask, reply, next, nextReply] }),
+    sessionStatus: () => ({ [sessionID]: { type: "idle" } }),
+  })
+
+  // The room between the first reply's buttons and the turn under it (negative: they reach into it).
+  const room = () =>
+    page.evaluate(() => {
+      const column = document.querySelector('[data-quiet="column"]')!
+      let turn: Element | null = document.querySelector('[data-quiet="assistant"]')
+      const actions = turn!.querySelector(":scope > .qk-reply-actions")!
+
+      while (turn && turn.parentElement !== column) turn = turn.parentElement
+
+      return turn!.nextElementSibling!.getBoundingClientRect().top - actions.getBoundingClientRect().bottom
+    })
+
+  await expect(page.locator('[data-quiet="replyCopy"]')).toHaveCount(2)
+  expect(await room(), "session").toBeGreaterThanOrEqual(0)
+
+  const inspector = page.locator('[data-quiet="inspectorToggle"]')
+
+  if (await inspector.isVisible()) {
+    await inspector.click()
+    await expect(page.locator('.q-root[data-screen="focus"]')).toHaveCount(1)
+    expect(await room(), "focus").toBeGreaterThanOrEqual(0)
+    await inspector.click()
+  }
+
+  await page.setViewportSize({ width: 720, height: 800 })
+  expect(await room(), "narrow").toBeGreaterThanOrEqual(0)
+})

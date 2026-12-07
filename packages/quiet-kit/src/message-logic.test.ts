@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { copiesMessage, selectionAnchor, visibleIn } from "./message-logic"
+import { copiesMessage, rovingStop, rovingTarget, selectionAnchor, visibleIn } from "./message-logic"
 
 const key = (key: string, mods: Partial<{ metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean }> = {}) => ({
   key,
@@ -62,5 +62,51 @@ describe("visibleIn", () => {
   test("a line scrolled out above or below hides it", () => {
     expect(visibleIn({ left: 10, top: 60, right: 200, bottom: 90 }, bounds)).toBe(false)
     expect(visibleIn({ left: 10, top: 720, right: 200, bottom: 740 }, bounds)).toBe(false)
+  })
+})
+
+describe("rovingTarget", () => {
+  test("the arrows move one message, Home and End go to the ends", () => {
+    expect(rovingTarget(key("ArrowDown"), 1, 4)).toBe(2)
+    expect(rovingTarget(key("ArrowUp"), 1, 4)).toBe(0)
+    expect(rovingTarget(key("Home"), 2, 4)).toBe(0)
+    expect(rovingTarget(key("End"), 1, 4)).toBe(3)
+  })
+
+  test("the ends do not wrap, and a key that goes nowhere is left alone", () => {
+    expect(rovingTarget(key("ArrowUp"), 0, 4)).toBeUndefined()
+    expect(rovingTarget(key("ArrowDown"), 3, 4)).toBeUndefined()
+    expect(rovingTarget(key("Home"), 0, 4)).toBeUndefined()
+    expect(rovingTarget(key("End"), 3, 4)).toBeUndefined()
+  })
+
+  test("other keys, a modifier and an empty column are not the column's", () => {
+    expect(rovingTarget(key("ArrowLeft"), 1, 4)).toBeUndefined()
+    expect(rovingTarget(key("Tab"), 1, 4)).toBeUndefined()
+    expect(rovingTarget(key("ArrowDown", { shiftKey: true }), 1, 4)).toBeUndefined()
+    expect(rovingTarget(key("ArrowUp", { metaKey: true }), 1, 4)).toBeUndefined()
+    expect(rovingTarget(key("End", { ctrlKey: true }), 1, 4)).toBeUndefined()
+    expect(rovingTarget(key("ArrowDown", { altKey: true }), 1, 4)).toBeUndefined()
+    expect(rovingTarget(key("ArrowDown"), 0, 0)).toBeUndefined()
+  })
+
+  test("a message the column no longer knows moves from the nearest end", () => {
+    expect(rovingTarget(key("ArrowDown"), -1, 3)).toBe(1)
+    expect(rovingTarget(key("End"), -1, 3)).toBe(2)
+  })
+})
+
+describe("rovingStop", () => {
+  test("the focused message keeps the stop while it is there", () => {
+    expect(rovingStop(1, 4)).toBe(1)
+  })
+
+  test("otherwise the latest message has it", () => {
+    expect(rovingStop(-1, 4)).toBe(3)
+    expect(rovingStop(7, 4)).toBe(3)
+  })
+
+  test("an empty column has none", () => {
+    expect(rovingStop(-1, 0)).toBeUndefined()
   })
 })

@@ -32,7 +32,8 @@ import { GitHeader } from "../git/chip"
 import { createdPrIn, wrapUpOf } from "../git/view"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useQuietLayout, useQuietScreen, useQuietTopbar } from "../shell/layout"
-import { QuietSessionBody, type QuietQuote } from "./body"
+import { QuietSessionBody, selectedQuote, type QuietQuote } from "./body"
+import { useCommand } from "@/shell/commands/command"
 import "./real.css"
 import type { QuietBlock } from "./model"
 
@@ -565,6 +566,30 @@ export function QuietSessionPanel(props: {
     })
   }
 
+  // The key that quotes text selected in a reply, for a person who selected it with the keyboard or does not want to reach
+  // for the bar. Without such a selection the key is not this command's: it goes on to whatever else has it.
+  const command = useCommand()
+
+  command.register("quiet-quote", () => [
+    {
+      id: "session.quote.selection",
+      title: language.t("command.session.quote.selection"),
+      category: language.t("command.category.session"),
+      keybind: "mod+shift+e",
+      disabled: !props.quote?.available(),
+      onSelect: () => {
+        const text = selectedQuote()
+
+        if (!text || !props.quote) return false
+        props.quote.add(text)
+        document.getSelection()?.removeAllRanges()
+      },
+    },
+  ])
+
+  const quote = (): QuietQuote | undefined =>
+    props.quote && { ...props.quote, shortcut: () => command.keybind("session.quote.selection") }
+
   return (
     <Show when={props.ready()}>
       <QuietSessionBody
@@ -572,7 +597,7 @@ export function QuietSessionPanel(props: {
         status={status()}
         working={session.data.working()}
         composer={props.composer}
-        quote={props.quote}
+        quote={quote()}
         shell={props.shell}
         scrollRef={follow}
       />

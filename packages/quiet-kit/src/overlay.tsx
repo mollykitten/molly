@@ -217,7 +217,8 @@ export function Popover(props: PopoverProps) {
  * the composer). It hangs above the selection's last line, shows once the drag ends (or as a keyboard selection changes), follows
  * a scroll and leaves when the selection collapses, scrolls out of `scope`, or on Escape. `accept` narrows which selections count
  * (the reply's text, not a button). A press on the bar keeps the selection. The bar is a popover anchored to the selection: it
- * clamps into the window and flips under the line when there is no room above.
+ * clamps into the window and flips under the line when there is no room above. Tab from the selection moves the focus into the
+ * bar; Escape or a press elsewhere closes it.
  */
 export function SelectionToolbar(props: {
   scope: () => HTMLElement | undefined
@@ -229,6 +230,7 @@ export function SelectionToolbar(props: {
 }) {
   const [range, setRange] = createSignal<Range>()
   let dragging = false
+  let bar: HTMLDivElement | undefined
 
   const rects = () => Array.from(range()?.getClientRects() ?? [])
   const anchor = () => selectionAnchor(rects())
@@ -267,11 +269,28 @@ export function SelectionToolbar(props: {
       setRange(undefined)
     }
 
+    // A cancelled pointer (the system took the gesture, a touch turned into a scroll) ends the drag like a release, so the bar
+    // does not wait for a pointerup that never comes.
     const up = () => {
       if (!dragging) return
       dragging = false
       // The selection a click makes or clears settles after the pointer is up.
       requestAnimationFrame(read)
+    }
+
+    // Tab from a selection goes to the bar, the way the keyboard reaches what the bar offers. Tab inside the bar, or with the
+    // focus in a field, is the browser's own.
+    const tab = (event: KeyboardEvent) => {
+      if (event.key !== "Tab" || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || !range() || !bar) return
+      const active = document.activeElement
+      const root = props.scope()
+
+      if (bar.contains(active) || (active && active !== document.body && !root?.contains(active))) return
+      const first = bar.querySelector<HTMLElement>("button:not(:disabled), [tabindex]:not([tabindex='-1'])")
+
+      if (!first) return
+      event.preventDefault()
+      first.focus()
     }
 
     const change = () => !dragging && read()
@@ -288,12 +307,16 @@ export function SelectionToolbar(props: {
     root?.addEventListener("pointerdown", down)
     root?.addEventListener("scroll", scroll, { passive: true })
     document.addEventListener("pointerup", up)
+    document.addEventListener("pointercancel", up)
     document.addEventListener("selectionchange", change)
+    document.addEventListener("keydown", tab, true)
     onCleanup(() => {
       root?.removeEventListener("pointerdown", down)
       root?.removeEventListener("scroll", scroll)
       document.removeEventListener("pointerup", up)
+      document.removeEventListener("pointercancel", up)
       document.removeEventListener("selectionchange", change)
+      document.removeEventListener("keydown", tab, true)
     })
   })
 
@@ -312,7 +335,7 @@ export function SelectionToolbar(props: {
       quiet={props.quiet}
     >
       {/* A press here must not move the selection the bar works on. */}
-      <div class="qk-selection-bar" onMouseDown={(event) => event.preventDefault()}>
+      <div ref={bar} class="qk-selection-bar" onMouseDown={(event) => event.preventDefault()}>
         {props.children(selectedText, done)}
       </div>
     </Popover>

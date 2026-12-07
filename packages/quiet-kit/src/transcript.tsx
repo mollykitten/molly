@@ -1,8 +1,8 @@
 import { Match } from "effect"
-import { createEffect, createSignal, For, on, Show, type JSX } from "solid-js"
+import { createEffect, createSignal, For, on, onCleanup, onMount, Show, type JSX } from "solid-js"
 import { Dynamic } from "solid-js/web"
 import { CheckIcon, ChevronRightIcon, CircleCheckIcon, CircleDotIcon, CircleIcon, CircleMinusIcon, CopyIcon } from "./icons"
-import { copiesMessage } from "./message-logic"
+import { copiesMessage, rovingStop, rovingTarget } from "./message-logic"
 import { IconButton } from "./shell"
 import { Disclosure } from "./disclosure"
 import { Card } from "./surfaces"
@@ -324,10 +324,80 @@ function copyKey(onCopy: () => (() => void) | undefined) {
 }
 
 /**
+ * The messages of a column as one stop of the keyboard: Tab lands on one message (the one focused last, else the latest),
+ * ArrowUp and ArrowDown move between messages, Home and End go to the first and the last. A message is a `Bubble` or `Reply`
+ * with a `label`. The keys work on the message itself, not inside it: a field, a button or a scrolling block in a message keeps
+ * its own. Call it from the component that owns the column.
+ */
+export function createMessageRoving(column: () => HTMLElement | undefined) {
+  onMount(() => {
+    const root = column()
+
+    if (!root) return
+    let current: HTMLElement | undefined
+    let frame = 0
+
+    const items = () => Array.from(root.querySelectorAll<HTMLElement>("[data-qk-message]"))
+
+    const settle = () => {
+      frame = 0
+      const all = items()
+      const stop = rovingStop(current ? all.indexOf(current) : -1, all.length)
+
+      all.forEach((item, index) => {
+        const tabIndex = index === stop ? 0 : -1
+
+        if (item.tabIndex !== tabIndex) item.tabIndex = tabIndex
+      })
+    }
+
+    // Messages come and go as the conversation grows: the stop is set again once per frame, not once per streamed word.
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(settle)
+    }
+
+    const focus = (event: FocusEvent) => {
+      const message = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-qk-message]") : null
+
+      if (!message || message === current || !root.contains(message)) return
+      current = message
+      settle()
+    }
+
+    const key = (event: KeyboardEvent) => {
+      const message = event.target
+
+      if (!(message instanceof HTMLElement) || !message.hasAttribute("data-qk-message")) return
+      const all = items()
+      const next = rovingTarget(event, all.indexOf(message), all.length)
+
+      if (next === undefined) return
+      event.preventDefault()
+      all[next]!.focus()
+    }
+
+    const observer = typeof MutationObserver === "undefined" ? undefined : new MutationObserver(schedule)
+
+    // A message whose tabindex was set again from its props (a new label) is settled too.
+    observer?.observe(root, { childList: true, subtree: true, attributeFilter: ["tabindex"] })
+    root.addEventListener("focusin", focus)
+    root.addEventListener("keydown", key)
+    settle()
+    onCleanup(() => {
+      observer?.disconnect()
+      cancelAnimationFrame(frame)
+      root.removeEventListener("focusin", focus)
+      root.removeEventListener("keydown", key)
+    })
+  })
+}
+
+/**
  * The person's message: a bubble at the end of the column, its text as typed. `via` names the button it came from.
  * `actions` are buttons of the message itself (copy it, rewind to it): they sit beside the bubble, out of sight until the
  * pointer is over the message or the focus is inside it, and always there on a screen that has no hover. A bubble with none
- * keeps the bare structure. `onCopy` makes the message a stop of the keyboard that ⌘C copies whole.
+ * keeps the bare structure. `label` names the message for a screen reader ("Your message") and makes it one of the column's
+ * messages the keyboard moves between (`createMessageRoving`); `onCopy` lets ⌘C on the focused message copy it whole.
  */
 export function Bubble(props: {
   children: JSX.Element
@@ -336,13 +406,17 @@ export function Bubble(props: {
   viaQuiet?: string
   actions?: JSX.Element
   actionsQuiet?: string
+  label?: string
   onCopy?: () => void
 }) {
   const bubble = () => (
     <div
       class="qk-bubble"
       data-quiet={props.quiet}
-      tabindex={props.onCopy ? 0 : undefined}
+      role={props.label ? "article" : undefined}
+      aria-label={props.label}
+      data-qk-message={props.label ? "" : undefined}
+      tabindex={props.label ? -1 : undefined}
       onKeyDown={copyKey(() => props.onCopy)}
     >
       {props.children}
@@ -369,13 +443,15 @@ export function Bubble(props: {
 /**
  * The model's reply: its blocks one under another, and under the last one the reply's own buttons (copy it). They sit in the
  * gap before the next turn, so they move nothing, and show while the pointer is over the reply or the focus is inside it;
- * `pinned` keeps them there (the last reply of the conversation). `onCopy` makes the reply a stop of the keyboard that ⌘C
- * copies whole. The root also carries `q-assistant`, the class the fidelity checks read.
+ * `pinned` keeps them there (the last reply of the conversation). `label` names the reply for a screen reader ("Molly's
+ * reply") and makes it one of the column's messages (`createMessageRoving`); `onCopy` lets ⌘C on the focused reply copy it
+ * whole. The root also carries `q-assistant`, the class the fidelity checks read.
  */
 export function Reply(props: {
   children: JSX.Element
   actions?: JSX.Element
   pinned?: boolean
+  label?: string
   onCopy?: () => void
   quiet?: string
   actionsQuiet?: string
@@ -385,7 +461,10 @@ export function Reply(props: {
       class="qk-reply q-assistant"
       data-quiet={props.quiet}
       data-pinned={props.pinned ? "" : undefined}
-      tabindex={props.onCopy ? 0 : undefined}
+      role={props.label ? "article" : undefined}
+      aria-label={props.label}
+      data-qk-message={props.label ? "" : undefined}
+      tabindex={props.label ? -1 : undefined}
       onKeyDown={copyKey(() => props.onCopy)}
     >
       {props.children}

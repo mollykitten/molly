@@ -508,6 +508,12 @@
   gap: var(--qk-turn-gap-focus);
 }
 
+/* the buttons hang in the gap under the reply, and the gap between turns (18 to 22) is shorter than a button (24): a reply with
+   buttons adds the rest, so they never reach into the turn under it on any screen */
+.q-root .qk-reply:has(> .qk-reply-actions) {
+  margin-bottom: var(--qk-s-2);
+}
+
 /* the last reply has no turn under it to lend its gap: it keeps the room its pinned buttons need, so a conversation that follows
    its end shows them */
 .q-root .qk-reply[data-pinned]:has(> .qk-reply-actions) {
