@@ -14,11 +14,12 @@
 // `screen.mockMain`.
 //
 // A Settings page the artboards draw before the kit's grid (09, 15, 16: `screen.grid`) is measured by its column and blocks
-// (`gridDeltas`): a box's x from the column's left edge (or its right inset, for a box on the right), its y as the gap to the
-// thing above it in its block, its width and height as they are. What the kit or a later decision changed is listed per key in
-// `screen.kit`, with the reason and the value the kit's tokens give; such a key is held to that value, and fails if it already
-// matches its artboard (the list goes when the artboards are redrawn). What the page is made of (structure.mjs) must match the
-// artboard exactly, after the text changes `screen.kitText` names.
+// (`gridRows`): a box's x from the column's left edge (or its right inset, for a box on the right), its y as the gap to the
+// thing above it in its block, its width and height as they are. On any screen whose artboard waits to be redrawn, what the kit
+// or a later decision changed is listed per key in `screen.kit`, with the reason and the value the kit's tokens give (`judge`);
+// such a key is held to that value, and fails if it already matches its artboard (the list goes when the artboards are
+// redrawn). What the page is made of (structure.mjs, per root in `screen.structure`) must match the artboard exactly, after the
+// changes `screen.kitText` names (`structureRow`).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -26,7 +27,7 @@ import { chromium } from "@playwright/test"
 import { screens, themes } from "./boxes.mjs"
 import { renderComparison } from "./images.mjs"
 import { prepare } from "./prepare.mjs"
-import { readAbove, readLength, readStructure } from "./structure.mjs"
+import { readAbove, readLength, readStructure, structureRoots } from "./structure.mjs"
 
 const TOLERANCE = 4
 const here = dirname(fileURLToPath(import.meta.url))
@@ -99,6 +100,7 @@ try {
       const pageModes = screen.grid ? undefined : screen.page
       const mockMain = reference.boxes.main ?? screen.mockMain
       const appMain = boxes.main ?? (pageModes ? await measure("main") : undefined)
+      const kit = screen.grid ? {} : (screen.kit ?? {})
       for (const [key, mock] of Object.entries(screen.grid ? {} : reference.boxes)) {
         // Measured only while the key is still listed: a box taken out of boxes.mjs leaves the old reference alone.
         if (!(key in screen.boxes)) continue
@@ -108,14 +110,31 @@ try {
           failures++
           continue
         }
-        const delta =
-          pageModes && mockMain && appMain
-            ? fromMain(key, mock, app, mockMain, appMain, pageModes)
-            : { x: app.x - mock.x, y: app.y - mock.y, w: app.w - mock.w, h: app.h - mock.h }
-        const max = Math.max(...Object.values(delta).map(Math.abs))
-        worst = Math.max(worst, max)
-        if (max > TOLERANCE) failures++
-        rows.push({ screen: name, theme, key, mock, app, delta, max, pass: max <= TOLERANCE })
+        const q =
+          pageModes && mockMain && appMain ? fromMain(key, mock, app, mockMain, appMain, pageModes) : { mock, app }
+        const judged = await judge(page, q, kit[key] ?? {}, appMain?.w ?? reference.viewport.width)
+        worst = Math.max(worst, judged.max)
+        if (!judged.pass) failures++
+        rows.push({ screen: name, theme, key, mock, app, ...judged, kit: kit[key]?.reason })
+      }
+      for (const key of Object.keys(kit))
+        if (!(key in screen.boxes) || !(key in reference.boxes)) {
+          rows.push({ screen: name, theme, key, missing: true, pass: false, notes: ["listed in kit but not measured"] })
+          failures++
+        }
+      if (!screen.grid && (reference.structure || screen.structure)) {
+        const row = reference.structure
+          ? await structureRow(page, name, theme, screen, reference)
+          : {
+              screen: name,
+              theme,
+              key: "structure",
+              structure: true,
+              pass: false,
+              notes: ["no structure in the reference: run capture-mockups.mjs"],
+            }
+        rows.push(row)
+        if (!row.pass) failures++
       }
 
       const mockPng = join(here, "out", "mock", `${name}.${theme}.png`)
@@ -140,48 +159,128 @@ try {
 }
 
 /**
- * A box's difference measured from the page area (`main`). `left` (the default): x from `main`'s left edge. `center`: the
- * centre's offset from `main`'s centre. `fill`: the left inset in x and the right inset in width. `window`: as it is (a box
- * anchored to the window, like an aside on the right). `after`: x from `main`'s right edge (a box in a panel beside `main`).
- * `rest`: a panel from `main`'s right edge to the window's, by its left inset from `main` and its right edge. `{ col, of }`:
- * column `col` of `of` equal columns that span `main`, which each take their share of `main`'s change in width. `main`: y and
- * height only.
+ * A box measured from the page area (`main`), on the artboard and in the app: four quantities each, whose difference is the
+ * box's delta. `left` (the default): x from `main`'s left edge. `center`: the centre's offset from `main`'s centre. `fill`: the
+ * left inset in x and the right inset in width. `window`: as it is (a box anchored to the window, like an aside on the right).
+ * `after`: x from `main`'s right edge (a box in a panel beside `main`). `rest`: a panel from `main`'s right edge to the window's,
+ * by its left inset from `main` and its right edge. `{ col, of }`: column `col` of `of` equal columns that span `main`, which
+ * each take their share of `main`'s change in width (taken off the app's side). `main`: y and height only.
  */
 function fromMain(key, mock, app, mockMain, appMain, page) {
   const mode = key === "main" ? "main" : (page[key] ?? "left")
-  const dy = app.y - mock.y
-  const dh = app.h - mock.h
+  const share = typeof mode === "object" ? (appMain.w - mockMain.w) / mode.of : 0
+  const of = (box, main, isApp) => {
+    const fromRight = box.x - (main.x + main.w)
+    const own = isApp ? share : 0
+    const xw =
+      mode === "main"
+        ? { x: 0, w: 0 }
+        : typeof mode === "object"
+          ? { x: box.x - main.x - mode.col * own, w: box.w - own }
+          : mode === "window"
+            ? { x: box.x, w: box.w }
+            : mode === "after"
+              ? { x: fromRight, w: box.w }
+              : mode === "rest"
+                ? { x: fromRight, w: box.x + box.w }
+                : mode === "center"
+                  ? { x: box.x + box.w / 2 - (main.x + main.w / 2), w: box.w }
+                  : mode === "fill"
+                    ? { x: box.x - main.x, w: main.x + main.w - (box.x + box.w) }
+                    : { x: box.x - main.x, w: box.w }
+    return { x: xw.x, y: box.y, w: xw.w, h: box.h }
+  }
+  return { mock: of(mock, mockMain, false), app: of(app, appMain, true) }
+}
 
-  if (mode === "main") return { x: 0, y: dy, w: 0, h: dh }
-  if (typeof mode === "object") {
-    const share = (appMain.w - mockMain.w) / mode.of
-    return { x: app.x - appMain.x - (mock.x - mockMain.x) - mode.col * share, y: dy, w: app.w - mock.w - share, h: dh }
-  }
-  if (mode === "window") return { x: app.x - mock.x, y: dy, w: app.w - mock.w, h: dh }
-  const fromRight = (box, main) => box.x - (main.x + main.w)
-  if (mode === "after")
-    return { x: fromRight(app, appMain) - fromRight(mock, mockMain), y: dy, w: app.w - mock.w, h: dh }
-  if (mode === "rest")
-    return {
-      x: fromRight(app, appMain) - fromRight(mock, mockMain),
-      y: dy,
-      w: app.x + app.w - (mock.x + mock.w),
-      h: dh,
+/**
+ * A box's quantities (`q.mock`, `q.app`) against the tolerance, or, for the dimensions `listed` in the screen's `kit`, against the
+ * value the kit's tokens give; such a dimension must still differ from its artboard (the list goes when the artboards are
+ * redrawn). In an expression `100%` is `width` (what the box is placed in), `artboard` the artboard's own value in px and
+ * `artboard-value` the same without the unit (for a size that scales: `calc(artboard-value / 11.5 * var(--qk-text-mono))`).
+ * `null`: not compared; only the check that the artboard does not match yet holds it.
+ */
+async function judge(page, q, listed, width) {
+  const delta = {}
+  const notes = []
+  let pass = true
+  for (const dim of ["x", "y", "w", "h"]) {
+    const plain = q.app[dim] - q.mock[dim]
+    if (!(dim in listed)) {
+      delta[dim] = plain
+      if (Math.abs(plain) > TOLERANCE) pass = false
+      continue
     }
-  if (mode === "center") {
-    const offset = (box, main) => box.x + box.w / 2 - (main.x + main.w / 2)
-    return { x: offset(app, appMain) - offset(mock, mockMain), y: dy, w: app.w - mock.w, h: dh }
-  }
-  if (mode === "fill") {
-    const right = (box, main) => main.x + main.w - (box.x + box.w)
-    return {
-      x: app.x - appMain.x - (mock.x - mockMain.x),
-      y: dy,
-      w: right(app, appMain) - right(mock, mockMain),
-      h: dh,
+    const expression =
+      typeof listed[dim] === "string"
+        ? listed[dim].replaceAll("artboard-value", `${q.mock[dim]}`).replaceAll("artboard", `${q.mock[dim]}px`)
+        : listed[dim]
+    const expected = expression === null ? undefined : await page.evaluate(readLength, [expression, width])
+    if (expression !== null && (expected === null || expected === undefined || Number.isNaN(expected)))
+      notes.push(`${dim}: ${expression} does not resolve`)
+    delta[dim] = expected === undefined || expected === null ? 0 : q.app[dim] - expected
+    if (expected !== undefined && expected !== null && Math.abs(delta[dim]) > TOLERANCE) {
+      pass = false
+      notes.push(`${dim} ${fmtLength(q.app[dim])} is not the kit's ${expression} (${fmtLength(expected)})`)
+    }
+    if (Math.abs(plain) <= TOLERANCE) {
+      pass = false
+      notes.push(`${dim} matches the artboard now: take it out of the kit list`)
     }
   }
-  return { x: app.x - appMain.x - (mock.x - mockMain.x), y: dy, w: app.w - mock.w, h: dh }
+  for (const dim of Object.keys(listed)) if (!["x", "y", "w", "h", "reason"].includes(dim)) notes.push(`unknown ${dim}`)
+  if (Object.keys(listed).length && !listed.reason) notes.push("no reason")
+  const max = Math.max(...Object.values(delta).map(Math.abs))
+  return { delta, max, pass: pass && notes.length === 0, notes }
+}
+
+function fmtLength(n) {
+  return (Math.round(n * 10) / 10).toString()
+}
+
+/**
+ * What the page is made of (structure.mjs), per root (`screen.structure`, `main` by default), against the artboard's, after the
+ * text changes `screen.kitText` names; each change must still be on the artboard.
+ */
+async function structureRow(page, name, theme, screen, reference) {
+  const roots = structureRoots(screen)
+  const app = {}
+  for (const [root, [, key]] of Object.entries(roots))
+    app[root] = await page.evaluate(readStructure, `[data-quiet="${key}"]`)
+  const notes = []
+  // A change names a whole `field` ("<root>.<field>", e.g. a list of actions) or replaces a run of the artboard's words or values.
+  const base = structuredClone(reference.structure)
+  for (const change of screen.kitText ?? []) {
+    if (!change.reason) notes.push(`no reason for ${JSON.stringify(change.mock).slice(0, 80)}`)
+    if (!change.field) continue
+    const [root, field] = change.field.split(".")
+    if (JSON.stringify(base[root]?.[field]) !== JSON.stringify(change.mock))
+      notes.push(`not on the artboard any more: ${change.field} ${JSON.stringify(change.mock).slice(0, 200)}`)
+    else base[root][field] = change.app
+  }
+  let mockText = JSON.stringify(base)
+  for (const change of screen.kitText ?? []) {
+    if (change.field) continue
+    const [from, to] =
+      typeof change.mock === "string"
+        ? [JSON.stringify(change.mock).slice(1, -1), JSON.stringify(change.app).slice(1, -1)]
+        : [JSON.stringify(change.mock), JSON.stringify(change.app)]
+    if (!mockText.includes(from)) notes.push(`not on the artboard any more: ${from}`)
+    mockText = mockText.replace(from, to)
+  }
+  const want = JSON.parse(mockText)
+  for (const root of Object.keys(roots)) {
+    if (!want[root]) {
+      notes.push(`${root}: not in the reference, run capture-mockups.mjs`)
+      continue
+    }
+    for (const field of Object.keys(want[root])) {
+      const a = JSON.stringify(want[root][field])
+      const b = JSON.stringify(app[root]?.[field])
+      if (a !== b) notes.push(`${root} ${field}: artboard ${a.slice(0, 300)} / app ${String(b).slice(0, 300)}`)
+    }
+  }
+  return { screen: name, theme, key: "structure", structure: true, pass: notes.length === 0, notes }
 }
 
 /**
@@ -192,12 +291,12 @@ function fromMain(key, mock, app, mockMain, appMain, page) {
  */
 async function gridRows(page, name, theme, screen, reference, boxes, measure) {
   const { grid } = screen
-  const fmt = (n) => (Math.round(n * 10) / 10).toString()
   const kit = screen.kit ?? {}
   const out = []
   const mockBoxes = reference.boxes
   const extra = {}
-  for (const block of grid.blocks) if (Array.isArray(block) && !boxes[block[1]]) extra[block[1]] = await measure(block[1])
+  for (const block of grid.blocks)
+    if (Array.isArray(block) && !boxes[block[1]]) extra[block[1]] = await measure(block[1])
   const app = { ...boxes, ...extra }
   const column = (side) => {
     const [left, right] = grid.column.map((key) => side[key])
@@ -208,7 +307,9 @@ async function gridRows(page, name, theme, screen, reference, boxes, measure) {
   const appMain = app.main
   const mockMain = mockBoxes.main
 
-  const blockOf = Object.fromEntries(grid.blocks.map((b, i) => [Array.isArray(b) ? b[0] : b, { index: i, after: Array.isArray(b) ? b[1] : undefined }]))
+  const blockOf = Object.fromEntries(
+    grid.blocks.map((b, i) => [Array.isArray(b) ? b[0] : b, { index: i, after: Array.isArray(b) ? b[1] : undefined }]),
+  )
   const blockY = (side, main, key) => {
     const { index, after } = blockOf[key]
     const prevKey = after ?? (index > 0 ? [grid.blocks[index - 1]].flat()[0] : undefined)
@@ -267,68 +368,27 @@ async function gridRows(page, name, theme, screen, reference, boxes, measure) {
     entries.push([key, q, q.how])
   }
 
-  for (const [key, q, how] of entries) {
+  for (const [key, q] of entries) {
     if (!q.app) {
       out.push({ screen: name, theme, key, missing: true, pass: false })
       continue
     }
     const listed = kit[key] ?? {}
-    const delta = {}
-    const notes = []
-    let pass = true
-    for (const dim of ["x", "y", "w", "h"]) {
-      const plain = q.app[dim] - q.mock[dim]
-      if (!(dim in listed)) {
-        delta[dim] = plain
-        if (Math.abs(plain) > TOLERANCE) pass = false
-        continue
-      }
-      // Listed: held to the kit's value, and the entry must still be needed (the artboard does not draw it yet).
-      // `100%` in an expression is the width of what the box is placed in (its block, the column, or for the column `main`);
-      // `artboard` is the artboard's own value, for a change that only replaces part of it (a row's padding). `null`: not
-      // compared; only the check below (the artboard does not match yet) holds it.
-      const expression = typeof listed[dim] === "string" ? listed[dim].replaceAll("artboard", `${q.mock[dim]}px`) : listed[dim]
-      const width = q.width ?? appCol.w
-      const expected = expression === null ? undefined : await page.evaluate(readLength, [expression, width])
-      delta[dim] = expected === undefined ? 0 : q.app[dim] - expected
-      if (expected !== undefined && Math.abs(delta[dim]) > TOLERANCE) {
-        pass = false
-        notes.push(`${dim} ${fmt(q.app[dim])} is not the kit's ${expression} (${fmt(expected)})`)
-      }
-      if (Math.abs(plain) <= TOLERANCE) {
-        pass = false
-        notes.push(`${dim} matches the artboard now: take it out of the kit list`)
-      }
-    }
-    for (const dim of Object.keys(listed)) if (!["x", "y", "w", "h", "reason"].includes(dim)) notes.push(`unknown ${dim}`)
-    const max = Math.max(...Object.values(delta).map(Math.abs))
-    out.push({ screen: name, theme, key, mock: q.mock, app: q.app, delta, max, pass: pass && notes.length === 0, kit: Object.keys(listed).length ? listed.reason : undefined, notes })
+    const judged = await judge(page, q, listed, q.width ?? appCol.w)
+    out.push({
+      screen: name,
+      theme,
+      key,
+      mock: q.mock,
+      app: q.app,
+      ...judged,
+      kit: Object.keys(listed).length ? listed.reason : undefined,
+    })
   }
-  for (const key of Object.keys(kit)) if (!entries.some(([k]) => k === key)) out.push({ screen: name, theme, key, missing: true, pass: false, notes: ["listed in kit but not measured"] })
-
-  // What the page is made of.
-  const appStructure = await page.evaluate(readStructure, '[data-quiet="main"]')
-  let mockText = JSON.stringify(reference.structure)
-  const notes = []
-  for (const change of screen.kitText ?? []) {
-    const from = JSON.stringify(change.mock).slice(1, -1)
-    const to = JSON.stringify(change.app).slice(1, -1)
-    if (typeof change.mock !== "string") {
-      const a = JSON.stringify(change.mock)
-      if (!mockText.includes(a)) notes.push(`not on the artboard any more: ${a}`)
-      mockText = mockText.replace(a, JSON.stringify(change.app))
-      continue
-    }
-    if (!mockText.includes(from)) notes.push(`not on the artboard any more: ${from}`)
-    mockText = mockText.replace(from, to)
-  }
-  const want = JSON.parse(mockText)
-  for (const field of Object.keys(want)) {
-    const a = JSON.stringify(want[field])
-    const b = JSON.stringify(appStructure?.[field])
-    if (a !== b) notes.push(`${field}: artboard ${a.slice(0, 300)} / app ${String(b).slice(0, 300)}`)
-  }
-  out.push({ screen: name, theme, key: "structure", structure: true, pass: notes.length === 0, notes })
+  for (const key of Object.keys(kit))
+    if (!entries.some(([k]) => k === key))
+      out.push({ screen: name, theme, key, missing: true, pass: false, notes: ["listed in kit but not measured"] })
+  out.push(await structureRow(page, name, theme, screen, reference))
   return out
 }
 

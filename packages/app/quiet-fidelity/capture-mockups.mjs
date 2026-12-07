@@ -13,7 +13,7 @@ import { chromium } from "@playwright/test"
 import { screens, themes, viewport } from "./boxes.mjs"
 import { serveMockups } from "./mockup-server.mjs"
 import { prepare } from "./prepare.mjs"
-import { readAbove, readStructure } from "./structure.mjs"
+import { readAbove, readStructure, structureRoots } from "./structure.mjs"
 
 const here = dirname(fileURLToPath(import.meta.url))
 const only = process.argv.slice(2)
@@ -60,7 +60,7 @@ try {
       }
 
       // A screen measured against the kit's grid (boxes.mjs, `grid`) also keeps, per box, the gap to the thing above it in its
-      // block, and what the page is made of (structure.mjs).
+      // block. It, and a screen that names its `structure`, keep what the page is made of (structure.mjs).
       const extra = {}
       if (screen.grid) {
         extra.above = {}
@@ -69,7 +69,14 @@ try {
           if (gap === null) throw new Error(`${name}/${theme}: no gap above ${key} in ${block}`)
           extra.above[key] = gap
         }
-        extra.structure = await page.evaluate(readStructure, "main")
+      }
+      if (screen.grid || screen.structure) {
+        extra.structure = {}
+        for (const [root, [selector]] of Object.entries(structureRoots(screen))) {
+          const structure = await page.evaluate(readStructure, selector)
+          if (!structure) throw new Error(`${name}/${theme}: no element for the structure ${root} (${selector})`)
+          extra.structure[root] = structure
+        }
       }
 
       writeFileSync(

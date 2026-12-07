@@ -22,6 +22,24 @@ export const screens = {
   home: {
     file: "Quiet.dc.html",
     title: "03 home",
+    structure: { main: ["main", "main"] },
+    // Remove `kit` and `kitText` after the artboard 03 is redrawn (compare.mjs fails an entry the artboard already matches, so the
+    // list cannot outlive the redraw). One key per line: what the kit or a later PR changed, and the value the kit's tokens give
+    // for the quantity compare.mjs measures (`artboard`: the artboard's own value, `artboard-value` without its unit); `null`:
+    // not compared, held only by the check that the artboard does not match yet.
+    kit: {
+      mascot: { y: "calc(artboard - 13px / 2)", w: "calc(38 * 6.6px)", h: "calc(23 * 13px)", reason: "#51: the kit's Mascot, one block of 38 x 23 cells of 6.6 x 13 (mascot.css, the cat's own metrics; the artboard trims each row's trailing space and the blank last row), 13 taller and centred with the page, so half of it is above" },
+      heading: { y: "calc(artboard + 13px / 2)", reason: "#51: under the Mascot, which is 13 taller (see mascot)" },
+      composer: { y: "calc(artboard + 13px / 2)", reason: "#51: under the Mascot, which is 13 taller (see mascot)" },
+      textarea: { y: "calc(artboard + 13px / 2)", reason: "#51: under the Mascot, which is 13 taller (see mascot)" },
+      send: { y: "calc(artboard + 13px / 2)", reason: "#51: under the Mascot, which is 13 taller (see mascot)" },
+      quickActions: { y: "calc(artboard + 13px / 2)", w: "calc(artboard + 2 * (var(--qk-s-3) - 10px))", reason: "#51: under the Mascot (see mascot); the three actions --qk-s-3 apart (the artboard 10)" },
+      statusLine: { y: "calc(artboard + 13px / 2)", w: "calc(artboard-value / 11.5 * var(--qk-text-mono))", reason: "#51: under the Mascot (see mascot); the kit's mono size, --qk-text-mono (the artboard 11.5)" },
+    },
+    kitText: [
+      { field: "main.actions", mock: ["Attach a file", "sota-client ▾", "build ▾", "opus 5.5 ▾", "Send", "↻ Continue: Android tunnel", "Review MR !212", "Triage Lumea tickets"], app: ["Add images and files", "opencode main ▾", "Build", "DeepSeek V4 Pro", "Send", "↻ Continue: Android tunnel", "Review MR !212", "Triage Lumea tickets"], reason: "#88: one place chip, the project and its worktree (the artboard's project chip); the real composer (#10): its attach button is \"Add images and files\", its agent picker shows the agent's name, the model is the Lab runtime's" },
+      { mock: "sota-client ▾ build ▾ opus 5.5 ▾", app: "opencode main ▾ build DeepSeek V4 Pro", reason: "#88 and #10: the place chip and the real composer (see main.actions)" },
+    ],
     page: { ...bar, ...centred(["mascot", "heading", "composer", "textarea", "send", "quickActions", "statusLine"]) },
     boxes: {
       topbar: ".qt > header",
@@ -63,6 +81,20 @@ export const screens = {
   inspector: {
     file: "QuietInspector.dc.html",
     title: "07 focus + inspector",
+    structure: { main: ["main", "main"], inspector: ["aside", "inspector"] },
+    // Remove `kit` and `kitText` after the artboard 07 is redrawn (compare.mjs fails an entry the artboard already matches, so the
+    // list cannot outlive the redraw). One key per line: what the kit or a later PR changed, and the value the kit's tokens give
+    // for the quantity compare.mjs measures (`artboard`: the artboard's own value, `artboard-value` without its unit); `null`:
+    // not compared, held only by the check that the artboard does not match yet.
+    kit: {
+      column: { h: "calc(artboard - 32px + var(--qk-step-row))", reason: "#84: the live turn's summary row is --qk-step-row tall (the artboard's 32, see toolSummary)" },
+      toolSummary: { x: null, w: null, h: "var(--qk-step-row)", reason: "#84: the live turn's summary, a --qk-step-row line that counts what the turn did (the artboard: a 32 button with the turn's title); w is its words (in the structure) and x its centre, not compared" },
+    },
+    kitText: [
+      { field: "main.actions", mock: ["Found the cause and fixed the controller · 4 actions", "build ▾", "opus 5.5 ▾", "Send"], app: ["Read 1 file · 2 searches · 1 edit", "Add images and files", "Build", "DeepSeek V4 Pro", "Send"], reason: "#84: the live turn's summary counts what it did; the real composer (#10): its attach button is \"Add images and files\", its agent picker shows the agent's name, the model is the Lab runtime's" },
+      { mock: "Found the cause and fixed the controller · 4 actions", app: "Read 1 file · 2 searches · 1 edit", reason: "#84: the live turn's summary counts what it did" },
+      { mock: "build ▾ opus 5.5 ▾", app: "build DeepSeek V4 Pro", reason: "#10: the real composer (see main.actions)" },
+    ],
     page: {
       ...bar,
       ...centred(["column", "userBubble", "toolSummary", "composerWrap", "composer", "send"]),
@@ -94,6 +126,25 @@ export const screens = {
   design: {
     file: "QuietDesign.dc.html",
     title: "11 design mode",
+    structure: { main: ["main", "main"], panel: ['section[aria-label="Design panel"]', "designPanel"] },
+    // Remove `kit` and `kitText` after the artboard 14 is redrawn (compare.mjs fails an entry the artboard already matches, so the
+    // list cannot outlive the redraw). One key per line: what the kit or a later PR changed, and the value the kit's tokens give
+    // for the quantity compare.mjs measures (`artboard`: the artboard's own value, `artboard-value` without its unit); `null`:
+    // not compared, held only by the check that the artboard does not match yet.
+    kit: {
+      designTweaks: { h: "calc(artboard + var(--qk-control-md) - 24px + 2 * (var(--qk-control-sm) - 2px))", reason: "#51: the kit's Swatch, a --qk-control-md target (the artboard's 24 swatch), and two kit Sliders, --qk-control-sm tall (the artboard's 2 track)" },
+      designComments: { y: "calc(artboard + var(--qk-control-md) - 24px + 2 * (var(--qk-control-sm) - 2px))", reason: "#51: under the taller Tweaks (see designTweaks)" },
+      designCommentsTitle: { y: "calc(artboard + var(--qk-control-md) - 24px + 2 * (var(--qk-control-sm) - 2px))", reason: "#51: under the taller Tweaks (see designTweaks)" },
+      designComment1: { y: "calc(artboard + var(--qk-control-md) - 24px + 2 * (var(--qk-control-sm) - 2px))", reason: "#51: under the taller Tweaks (see designTweaks)" },
+      designSend: { y: "calc(artboard + var(--qk-control-md) - 24px + 2 * (var(--qk-control-sm) - 2px))", w: "calc(artboard + 2 * (var(--qk-s-4) - 12px))", reason: "#51: under the taller Tweaks (see designTweaks); the kit's primary Button has --qk-s-4 at its sides (the artboard 12)" },
+    },
+    kitText: [
+      { field: "main.actions", mock: ["×", "build ▾", "opus 5.5 ▾", "Send"], app: ["Remove attachment", "Add images and files", "Design", "DeepSeek V4 Pro", "Send"], reason: "#17: the design agent in the real composer, whose attachment has a named remove button; the real composer (#10): its attach button is \"Add images and files\", its agent picker shows the agent's name, the model is the Lab runtime's" },
+      { mock: "Board: Hero, h1 × Reply", app: "Board: Hero, h1 Reply", reason: "#17: the attachment's remove button is an icon (named in main.actions)" },
+      { mock: "build ▾ opus 5.5 ▾", app: "design DeepSeek V4 Pro", reason: "#17 and #10: the design agent in the real composer (see main.actions)" },
+      { field: "panel.groups", mock: [], app: [{ name: "Accent", options: ["#9FE3C1", "#F2B8A0", "#B9C4FF", "#F4E3A1"] }], reason: "#51: the kit's Swatch is a group of named options (the artboard draws plain swatches)" },
+      { field: "panel.fields", mock: [], app: ["input:range", "input:range"], reason: "#51: the kit's Slider is a range input (the artboard draws a track)" },
+    ],
     page: {
       ...bar,
       // `main` is the conversation; the panel is beside it, to the window's right edge.
@@ -314,6 +365,16 @@ export const screens = {
   memory: {
     file: "QuietMemory.dc.html",
     title: "10 memory",
+    structure: { main: ["main", "main"], history: ["aside", "history"] },
+    // Remove `kit` and `kitText` after the artboard 10 is redrawn (compare.mjs fails an entry the artboard already matches, so the
+    // list cannot outlive the redraw). One key per line: what the kit or a later PR changed, and the value the kit's tokens give
+    // for the quantity compare.mjs measures (`artboard`: the artboard's own value, `artboard-value` without its unit); `null`:
+    // not compared, held only by the check that the artboard does not match yet.
+    kit: {
+      card2: { h: null, reason: "#89: the sidebar stays open beside Memory (238; the artboard's rail is 60), so the cards are narrower and the second one's text takes another line; h not compared" },
+      skillText: { w: null, reason: "#51: ends where the wider usage starts (see skillUsage); w (its right inset) not compared" },
+      skillUsage: { x: null, w: "calc(artboard-value / 11.5 * var(--qk-text-mono))", reason: "#51: the kit's mono size, --qk-text-mono (the artboard 11.5); x (it ends where the links start) follows its width, not compared" },
+    },
     page: {
       ...bar,
       ...spans(["heading", "waiting", "waitingHead", "skills", "skillsHead", "skillText", "settings"]),

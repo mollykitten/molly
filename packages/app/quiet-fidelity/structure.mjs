@@ -1,6 +1,6 @@
-// What a Settings page is made of, read the same way from an artboard and from the app, so that a page measured against the
-// kit's grid (boxes.mjs, `grid`) is still compared with its artboard where the grid does not reach: which headings it has and
-// in which order, its tables (header and cells), its groups of buttons (name and options), the other actions, the switches,
+// What a page is made of, read the same way from an artboard and from the app, so that a screen whose boxes the kit or a later
+// decision moved (boxes.mjs, `grid` and `kit`) is still compared with its artboard where the boxes do not reach: which headings
+// it has and in which order, its tables (header and cells), its groups of buttons (name and options), the other actions, the switches,
 // the other fields and its text, word by word. A table is compared cell by cell, so a cell drawn as text on the artboard and as a button in
 // the app reads the same. Runs in the page (`page.evaluate(readStructure, root)`), so it uses nothing from outside the function.
 export function readStructure(rootSelector) {
@@ -31,22 +31,54 @@ export function readStructure(rootSelector) {
       options: [...g.querySelectorAll("button, [role='radio']")].filter(shown).map(named),
     })),
     // A link of the artboard and a button of the app are the same action; how each looks is measured by its box.
-    actions: all("button, a[href]").filter((b) => !inGroup(b) && !inTable(b) && b.getAttribute("role") !== "switch").map(named),
+    actions: all("button, a[href]")
+      .filter((b) => !inGroup(b) && !inTable(b) && b.getAttribute("role") !== "switch")
+      .map(named),
     switches: all('[role="switch"], input[type="checkbox"]').length,
-    // The other fields, by kind and in order (a slider, a color, a number, a select, a text box).
-    fields: all('input:not([type="checkbox"]), select, textarea, [role="slider"], [role="combobox"]').map((el) =>
-      el.tagName === "INPUT" ? `input:${el.type}` : (el.getAttribute("role") ?? el.tagName.toLowerCase()),
+    // The other fields, by kind and in order (a slider, a color, a number, a select, a text box: a textarea on the artboard, the
+    // app's editor).
+    fields: all(
+      'input:not([type="checkbox"]), select, textarea, [role="textbox"], [role="slider"], [role="combobox"]',
+    ).map((el) =>
+      el.tagName === "TEXTAREA" || el.getAttribute("role") === "textbox"
+        ? "textbox"
+        : el.tagName === "INPUT"
+          ? `input:${el.type}`
+          : (el.getAttribute("role") ?? el.tagName.toLowerCase()),
     ),
-    // Every word the page shows, in order: where a line breaks is the layout's business, the words are the page's.
+    // Every word the page shows, in order: where a line breaks is the layout's business, the words are the page's. Text nodes
+    // side by side in one element are one run (`+{count}` is "+6", as the artboard writes it); an empty field shows its
+    // placeholder.
     text: (() => {
-      const words = []
-      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+      const runs = []
+      let last
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT)
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (node.nodeType === Node.ELEMENT_NODE) {
+          if (
+            node.matches("textarea, input[placeholder]") &&
+            !node.value &&
+            node.placeholder &&
+            node.getClientRects().length
+          ) {
+            runs.push(node.placeholder)
+            last = undefined
+          }
+          continue
+        }
         const parent = node.parentElement
-        if (!parent || parent.closest(".sr, .sr-only, script, style") || parent.getClientRects().length === 0) continue
-        words.push(...node.textContent.split(/\s+/).filter(Boolean))
+        // A picture drawn in glyphs (Molly, an aria-hidden `pre`) is not words.
+        if (
+          !parent ||
+          parent.closest('.sr, .sr-only, script, style, pre[aria-hidden="true"]') ||
+          parent.getClientRects().length === 0
+        )
+          continue
+        if (parent === last) runs[runs.length - 1] += node.textContent
+        else runs.push(node.textContent)
+        last = parent
       }
-      return words.join(" ")
+      return runs.join(" ").split(/\s+/).filter(Boolean).join(" ")
     })(),
   }
 }
@@ -61,7 +93,8 @@ export function readAbove([selector, stopSelector]) {
   let node = el
   while (node && node !== stop) {
     let prev = node.previousElementSibling
-    while (prev && (prev.getClientRects().length === 0 || prev.matches(".sr, .sr-only"))) prev = prev.previousElementSibling
+    while (prev && (prev.getClientRects().length === 0 || prev.matches(".sr, .sr-only")))
+      prev = prev.previousElementSibling
     if (prev) return el.getBoundingClientRect().top - prev.getBoundingClientRect().bottom
     node = node.parentElement
   }
@@ -83,3 +116,7 @@ export function readLength([expression, width]) {
   frame.remove()
   return value
 }
+
+// Where a screen's structure is read, by name: `[artboard selector, the app's data-quiet key]`. `main` by default (boxes.mjs,
+// `structure`, adds the panels beside it). Runs in Node.
+export const structureRoots = (screen) => screen.structure ?? { main: ["main", "main"] }

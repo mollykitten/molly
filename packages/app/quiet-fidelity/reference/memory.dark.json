@@ -25,190 +25,252 @@
       "h": 20
     },
     "main": {
-      "x": 238,
+      "x": 60,
       "y": 48,
-      "w": 829.734375,
+      "w": 1007.546875,
       "h": 992
     },
     "heading": {
-      "x": 266,
+      "x": 88,
       "y": 60,
-      "w": 773.734375,
+      "w": 951.546875,
       "h": 62.890625
     },
     "title": {
-      "x": 266,
+      "x": 88,
       "y": 60,
       "w": 416.421875,
       "h": 62.890625
     },
     "summary": {
-      "x": 266,
+      "x": 88,
       "y": 100.5,
       "w": 416.421875,
       "h": 22.390625
     },
     "segment": {
-      "x": 923.359375,
+      "x": 923.171875,
       "y": 86.890625,
       "w": 116.375,
       "h": 36
     },
     "waiting": {
-      "x": 266,
+      "x": 88,
       "y": 148.890625,
-      "w": 773.734375,
+      "w": 951.546875,
       "h": 247.875
     },
     "waitingHead": {
-      "x": 266,
+      "x": 88,
       "y": 148.890625,
-      "w": 773.734375,
+      "w": 951.546875,
       "h": 24
     },
     "card1": {
-      "x": 266,
+      "x": 88,
       "y": 184.890625,
-      "w": 378.859375,
+      "w": 467.765625,
       "h": 211.875
     },
     "card2": {
-      "x": 660.859375,
+      "x": 571.765625,
       "y": 184.890625,
-      "w": 378.875,
-      "h": 211.875
+      "w": 467.78125,
+      "h": 190.28125
     },
     "cardActions": {
-      "x": 282,
+      "x": 104,
       "y": 346.765625,
-      "w": 346.859375,
+      "w": 435.765625,
       "h": 34
     },
     "skills": {
-      "x": 266,
+      "x": 88,
       "y": 422.765625,
-      "w": 773.734375,
+      "w": 951.546875,
       "h": 396.953125
     },
     "skillsHead": {
-      "x": 266,
+      "x": 88,
       "y": 422.765625,
-      "w": 773.734375,
+      "w": 951.546875,
       "h": 30
     },
     "filters": {
-      "x": 834.1875,
+      "x": 834,
       "y": 424.765625,
       "w": 205.546875,
       "h": 20.796875
     },
     "skillRow1": {
-      "x": 266,
+      "x": 88,
       "y": 456.765625,
-      "w": 773.734375,
+      "w": 951.546875,
       "h": 69.390625
     },
     "skillRow2": {
-      "x": 266,
+      "x": 88,
       "y": 530.15625,
-      "w": 773.734375,
+      "w": 951.546875,
       "h": 69.390625
     },
     "skillRow3": {
-      "x": 266,
+      "x": 88,
       "y": 603.546875,
-      "w": 773.734375,
+      "w": 951.546875,
       "h": 69.390625
     },
     "skillRow4": {
-      "x": 266,
+      "x": 88,
       "y": 676.9375,
-      "w": 773.734375,
+      "w": 951.546875,
       "h": 69.390625
     },
     "skillRow5": {
-      "x": 266,
+      "x": 88,
       "y": 750.328125,
-      "w": 773.734375,
+      "w": 951.546875,
       "h": 69.390625
     },
     "skillText": {
-      "x": 266,
+      "x": 88,
       "y": 469.765625,
-      "w": 465.984375,
+      "w": 651.890625,
       "h": 44.390625
     },
     "skillUsage": {
-      "x": 751.984375,
+      "x": 759.890625,
       "y": 470.765625,
-      "w": 194.40625,
-      "h": 19.1875
+      "w": 186.3125,
+      "h": 18.390625
     },
     "skillLinks": {
-      "x": 966.390625,
+      "x": 966.203125,
       "y": 468.765625,
       "w": 73.34375,
       "h": 20.796875
     },
     "settings": {
-      "x": 266,
+      "x": 88,
       "y": 845.71875,
-      "w": 773.734375,
+      "w": 951.546875,
       "h": 26.796875
     },
     "history": {
-      "x": 1067.734375,
+      "x": 1067.546875,
       "y": 52,
-      "w": 360.265625,
+      "w": 360.453125,
       "h": 976
     },
     "historySection": {
-      "x": 1088.734375,
+      "x": 1088.546875,
       "y": 75,
-      "w": 318.265625,
+      "w": 318.453125,
       "h": 363.5625
     },
     "historyHead": {
-      "x": 1088.734375,
+      "x": 1088.546875,
       "y": 75,
-      "w": 318.265625,
+      "w": 318.453125,
       "h": 69.59375
     },
     "historyRow1": {
-      "x": 1088.734375,
+      "x": 1088.546875,
       "y": 156.59375,
-      "w": 318.265625,
+      "w": 318.453125,
       "h": 41.59375
     },
     "historyRow2": {
-      "x": 1088.734375,
+      "x": 1088.546875,
       "y": 210.1875,
-      "w": 318.265625,
+      "w": 318.453125,
       "h": 20.796875
     },
     "historyRow3": {
-      "x": 1088.734375,
+      "x": 1088.546875,
       "y": 242.984375,
-      "w": 318.265625,
+      "w": 318.453125,
       "h": 20.796875
     },
     "historyRow4": {
-      "x": 1088.734375,
+      "x": 1088.546875,
       "y": 275.78125,
-      "w": 318.265625,
+      "w": 318.453125,
       "h": 41.59375
     },
     "historyRow5": {
-      "x": 1088.734375,
+      "x": 1088.546875,
       "y": 329.375,
-      "w": 318.265625,
+      "w": 318.453125,
       "h": 20.796875
     },
     "historyFoot": {
-      "x": 1088.734375,
+      "x": 1088.546875,
       "y": 362.171875,
-      "w": 318.265625,
+      "w": 318.453125,
       "h": 76.390625
+    }
+  },
+  "structure": {
+    "main": {
+      "headings": [
+        "What Molly learned",
+        "Waiting for you",
+        "Skills"
+      ],
+      "tables": [],
+      "groups": [
+        {
+          "name": "Memory section",
+          "options": [
+            "Skills",
+            "Facts"
+          ]
+        }
+      ],
+      "actions": [
+        "Remember",
+        "Edit",
+        "Forget",
+        "Remember",
+        "Edit",
+        "Forget",
+        "All",
+        "New",
+        "Pinned",
+        "Rarely used",
+        "Edit",
+        "Unpin",
+        "Open",
+        "Unlock",
+        "Edit",
+        "Pin",
+        "Restore",
+        "Delete",
+        "Edit",
+        "Pin",
+        "Change"
+      ],
+      "switches": 0,
+      "fields": [],
+      "text": "What Molly learned 23 skills, 4 new this week, 61 facts, 18% fewer tokens per task Skills Facts Waiting for you 2 Remember a skill learn android-netswitch-race On a network change, wait for the old core to close first, then start the new one. From: Tunnel drops on network switch. Remember Edit Forget Remember a skill learn read-tests-before-edit In Dart projects, read the tests of a file before editing it. Seen in 6 of 9 sessions in sota-client. Remember Edit Forget Skills All New Pinned Rarely used flutter-test-first Pinned Run the nearest test file before and after a change in lib/. sota-client · used 14 times Edit Unpin sing-box-migration Locked Config keys that changed in sing-box 1.13 and how to map them. kittencore · used 9 times Open Unlock lumea-log-triage New Read a customer log bundle from newest to oldest and name the first failure. lumea-app · used 7 times Edit Pin dart-format-on-save Rolled back Format with dart format only on files the change touches. sota-client · used 2 times Restore Delete arm64-emulator-check Build only for android-arm64 and install the APK with adb install -r. sota-client · used 5 times Edit Pin Review model Haiku 5.5 Daily cap 200k tokens Never learn in 2 folders Change"
+    },
+    "history": {
+      "headings": [
+        "History"
+      ],
+      "tables": [],
+      "groups": [],
+      "actions": [
+        "Roll back",
+        "Roll back",
+        "Restore",
+        "Roll back",
+        "Restore a snapshot"
+      ],
+      "switches": 0,
+      "fields": [],
+      "text": "History From the ledger. Roll back one entry or restore a snapshot. 12:04 Added skill android-netswitch-race Roll back 11:58 Edited skill flutter-test-first Roll back Tue Pinned skill sing-box-migration Tue Rolled back: dart-format-on-save Restore Mon Added skill lumea-log-triage Roll back 3 snapshots kept, newest before the last bulk approve Restore a snapshot"
     }
   }
 }

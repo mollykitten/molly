@@ -46,7 +46,7 @@
       "x": 233.734375,
       "y": 64,
       "w": 680,
-      "h": 310.796875
+      "h": 316.796875
     },
     "userBubble": {
       "x": 401.734375,
@@ -57,8 +57,8 @@
     "toolSummary": {
       "x": 233.734375,
       "y": 156,
-      "w": 204.125,
-      "h": 26
+      "w": 337.46875,
+      "h": 32
     },
     "composerWrap": {
       "x": 233.734375,
@@ -125,6 +125,48 @@
       "y": 1042.09375,
       "w": 298.515625,
       "h": 28.390625
+    }
+  },
+  "structure": {
+    "main": {
+      "headings": [],
+      "tables": [],
+      "groups": [],
+      "actions": [
+        "Found the cause and fixed the controller · 4 actions",
+        "build ▾",
+        "opus 5.5 ▾",
+        "Send"
+      ],
+      "switches": 0,
+      "fields": [
+        "textbox"
+      ],
+      "text": "Android tunnel drops when switching from Wi‑Fi → LTE. Logs are in Lumea ticket #4821, take a look and fix it. Found the cause and fixed the controller · 4 actions test flutter test test/vpn/ · 46 passed Done. The tests are green, including the new netswitch_test.dart : it switches the network 20 times in a row and checks that exactly one core stays alive. Still to do: check on the emulator. Start an arm64 build? Waiting for your reply Reply or ask a follow-up… build ▾ opus 5.5 ▾"
+    },
+    "inspector": {
+      "headings": [
+        "Waiting for you",
+        "Changes",
+        "Checks",
+        "Plan",
+        "Team",
+        "Learned today"
+      ],
+      "tables": [],
+      "groups": [],
+      "actions": [
+        "Build",
+        "Open",
+        "Full diff",
+        "Run again",
+        "Details",
+        "Remember",
+        "Forget"
+      ],
+      "switches": 0,
+      "fields": [],
+      "text": "Waiting for you 1 Build for arm64 and check on the emulator? Build Open Changes Full diff vpn/tunnel_controller.dart +6 −2 test/vpn/netswitch_test.dart +24 Checks Run again types passed flutter test 46 passed lint optional, not run Plan Find the race Wait for the core to close Network-switch test Check on the emulator Team Details Opus · brain Waiting for you Sonnet · verifier Done Haiku · scout Done Kimi · advisor Not called Learned today android-netswitch-race On a network change, wait for the old core to close first, then start the new one. Remember Forget 64k of 200k · cache 82% $0.47"
     }
   }
 }

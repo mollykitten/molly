@@ -69,15 +69,13 @@ textarea::placeholder{color:var(--ph)}
 </div>
 </div>
 
-<!-- #51: 12 apart, the kit's scale (--qk-s-3) -->
-<div style="display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; max-width: 720px">
+<div style="display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; max-width: 720px">
 <button type="button" style="min-height: 40px; padding: 0 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--pill); color: var(--text-2); font-family: inherit; font-size: 13px; cursor: pointer">↻ Continue: Android tunnel</button>
 <button type="button" style="min-height: 40px; padding: 0 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--pill); color: var(--text-2); font-family: inherit; font-size: 13px; cursor: pointer">Review MR !212</button>
 <button type="button" style="min-height: 40px; padding: 0 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--pill); color: var(--text-2); font-family: inherit; font-size: 13px; cursor: pointer">Triage Lumea tickets</button>
 </div>
 
-<!-- #51: the kit's mono size (--qk-text-mono, 12) -->
-<div style="margin-top: 8px; font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--muted); text-align: center">opencode 1.19 · 5 models ready · local kimi-k3.1-abliterated · 23 skills in memory</div>
+<div style="margin-top: 8px; font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: var(--muted); text-align: center">opencode 1.19 · 5 models ready · local kimi-k3.1-abliterated · 23 skills in memory</div>
 </main>
 
 </div>
@@ -169,7 +167,7 @@ class Component extends DCLogic {
       this._gt = tick;
       for (const row of this._g) for (let i = 0; i < row.length; i++) if (Math.random() < 0.08) row[i] = (Math.random() * GL.length) | 0;
     }
-    return m.map((row, r) => row.map((v, c) => v === 1 ? GL[this._g[r][c]] : v === 2 ? '·' : ' ').join('')).join('\n'); // #51: every row the grid's full width (the kit's Mascot), so the cat is one 38 x 23 block
+    return m.map((row, r) => row.map((v, c) => v === 1 ? GL[this._g[r][c]] : v === 2 ? '·' : ' ').join('').replace(/\s+$/, '')).join('\n');
   }
   // Accent for the light theme: same hue, lightness lowered until contrast with the background and with white is ≥ 4.6.
   readable(hex, theme) {

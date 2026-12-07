@@ -90,51 +90,53 @@
     "previewCard": 22
   },
   "structure": {
-    "headings": [
-      "Appearance",
-      "Theme",
-      "Background",
-      "Accent color",
-      "Brightness and density"
-    ],
-    "tables": [],
-    "groups": [
-      {
-        "name": "Theme",
-        "options": [
-          "Dark",
-          "Light",
-          "Match system"
-        ]
-      },
-      {
-        "name": "Background",
-        "options": [
-          "Cats",
-          "Whales",
-          "No creatures"
-        ]
-      },
-      {
-        "name": "Accent color",
-        "options": [
-          "Mint",
-          "Peach",
-          "Lavender",
-          "Lemon"
-        ]
-      }
-    ],
-    "actions": [
-      "Reset to defaults"
-    ],
-    "switches": 0,
-    "fields": [
-      "input:color",
-      "input:range",
-      "input:range",
-      "input:range"
-    ],
-    "text": "Appearance Theme, live background and accent for all Molly windows. Changes apply immediately. Theme Dark Light Match system The background is more visible on dark, quieter on light. Background Cats Whales No creatures A cat and a kitten live at the bottom of the window: they play with yarn, sleep and stretch. Accent color Custom #9FE3C1 On the light theme the accent is darkened to #247C50, so the text stays readable. Brightness and density Field brightness 18% Character density 45% Creature brightness 42% Reset to defaults Dark theme, cats, mint What are we doing today? Describe a task, or drop a file or screenshot… sota-client ▾ build ▾ This is how the background looks behind the start screen. Move the cursor over the preview and nearby characters light up; you can nudge the yarn."
+    "main": {
+      "headings": [
+        "Appearance",
+        "Theme",
+        "Background",
+        "Accent color",
+        "Brightness and density"
+      ],
+      "tables": [],
+      "groups": [
+        {
+          "name": "Theme",
+          "options": [
+            "Dark",
+            "Light",
+            "Match system"
+          ]
+        },
+        {
+          "name": "Background",
+          "options": [
+            "Cats",
+            "Whales",
+            "No creatures"
+          ]
+        },
+        {
+          "name": "Accent color",
+          "options": [
+            "Mint",
+            "Peach",
+            "Lavender",
+            "Lemon"
+          ]
+        }
+      ],
+      "actions": [
+        "Reset to defaults"
+      ],
+      "switches": 0,
+      "fields": [
+        "input:color",
+        "input:range",
+        "input:range",
+        "input:range"
+      ],
+      "text": "Appearance Theme, live background and accent for all Molly windows. Changes apply immediately. Theme Dark Light Match system The background is more visible on dark, quieter on light. Background Cats Whales No creatures A cat and a kitten live at the bottom of the window: they play with yarn, sleep and stretch. Accent color Custom #9FE3C1 On the light theme the accent is darkened to #247C50, so the text stays readable. Brightness and density Field brightness 18% Character density 45% Creature brightness 42% Reset to defaults Dark theme, cats, mint What are we doing today? Describe a task, or drop a file or screenshot… sota-client ▾ build ▾ This is how the background looks behind the start screen. Move the cursor over the preview and nearby characters light up; you can nudge the yarn."
+    }
   }
 }

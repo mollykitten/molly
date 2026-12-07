@@ -18,10 +18,11 @@ Measures the app against the Quiet mockups ("Molly: UI directions" canvas, scree
   key box and fails when one is more than 4px off the artboard in x, y, width or height. Writes the delta table
   (`out/deltas.md`), side-by-side images and diff overlays (`out/compare/`).
   Settings 09, 15 and 16 are drawn before the kit's grid (#51), so they are measured by their column and blocks (`grid` in
-  `boxes.mjs`): a box from its block's edge, its y as the gap to the thing above it. What the kit or a later PR changed is
-  listed per key in `kit` (reason and the value the kit's tokens give) and `kitText`; a listed key that matches its artboard
-  fails, and what the page is made of (`structure.mjs`: headings, tables cell by cell, groups, actions, switches, the text word
-  by word) must equal the artboard's. Both lists go when the artboards are redrawn.
+  `boxes.mjs`): a box from its block's edge, its y as the gap to the thing above it. On these and on 03, 07, 10 and 11, which
+  are also waiting to be redrawn, what the kit or a later PR changed is listed per key in `kit` (reason and the value the kit's
+  tokens give) and `kitText`; a listed key that matches its artboard fails, and what the page is made of (`structure.mjs`:
+  headings, tables cell by cell, groups, actions, switches, fields, the text word by word, per root named in `structure`) must
+  equal the artboard's after the `kitText` changes. Both lists go when the artboards are redrawn.
 - `overlay-keys.mjs`, `select-keys.mjs`: the keyboard of Select, Menu, popovers, Confirm and the BasePicker, driven in the Lab.
 - `behavior.mjs`: behavior of the components in a real browser (summaries toggle, approval answers, inspector, the
   Safety page's controls on a stateful fake, the Memory screen on a learner that lives in the page:
