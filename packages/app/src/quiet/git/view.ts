@@ -168,6 +168,10 @@ export type ReviewModel = {
 
 const place = (finding: MollyReview.Finding): string | undefined => (finding.file ? `${finding.file}${finding.line ? `:${finding.line}` : ""}` : undefined)
 
+/** The sentence for a review that did not read: a limit says which one stopped it. */
+const skippedKey = (review: MollyReview.Review): string =>
+  review.reason === "limit" ? `quiet.git.review.skipped.limit.${review.limit ?? "cost"}` : `quiet.git.review.skipped.${review.reason ?? "error"}`
+
 /**
  * What the pull request's panel shows of its review. Nothing for a session with no review (the review is off, or the pull request
  * is not yet seen), and nothing for a pull request that is not live: a finished one has nothing left to fix.
@@ -182,7 +186,7 @@ export function reviewOf(entry: MollyReview.Entry | undefined, pr: QuietPr, t: T
   if (review.status === "running") return { ...common, state: "running", items: [], important: 0, hint: undefined }
 
   if (review.status === "skipped")
-    return { ...common, state: "skipped", items: [], important: 0, hint: t(`quiet.git.review.skipped.${review.reason ?? "error"}`) }
+    return { ...common, state: "skipped", items: [], important: 0, hint: review.limit === "daily" ? t(skippedKey(review), { limit: MollyReview.DAILY_LIMIT }) : t(skippedKey(review)) }
 
   const items = MollyReview.open(entry).map((finding) => ({
     id: finding.id,

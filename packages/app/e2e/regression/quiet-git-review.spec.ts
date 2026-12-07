@@ -131,14 +131,29 @@ test("Dismiss takes the ticked notes away and the count follows; with none left 
   git.dispose()
 })
 
-test("a review of an older commit says so and cannot be posted; a review that did not run says why", async ({ page }) => {
+test("a review of an older commit says so and cannot be posted, Fix asks first and names the commit; a review that did not run says why", async ({ page }) => {
   const git = fakeGit()
-  await start(page, git)
+  const prompts: { sessionID: string; body: unknown }[] = []
+  await start(page, git, prompts)
   await tied(page, git, { sessionID, findings: FINDINGS, headSha: "0000000000000000000000000000000000000000" })
 
   await expect(review(page).locator('[data-quiet="gitReviewStale"]')).toBeVisible()
   await expect(review(page).locator('[data-quiet="gitReviewPost"]')).toBeDisabled()
   await expect(review(page).locator('[data-quiet="gitReviewFix"]')).toBeEnabled()
+
+  // Fix of notes about an older commit asks first, and Cancel sends nothing.
+  await review(page).locator('[data-quiet="gitReviewFix"]').click()
+  const confirm = review(page).locator('[data-quiet="gitReviewFixConfirm"]')
+  await expect(confirm).toContainText("0000000")
+  await confirm.getByRole("button", { name: "Cancel" }).click()
+  await expect(confirm).toHaveCount(0)
+  expect(prompts).toEqual([])
+  await review(page).locator('[data-quiet="gitReviewFix"]').click()
+  await review(page).locator('[data-quiet="gitReviewFixConfirmButton"]').click()
+  await expect.poll(() => prompts.length).toBe(1)
+  const sent = Schema.decodeUnknownSync(Schema.Struct({ text: Schema.String }))(prompts[0]!.body)
+  expect(sent.text).toContain("read commit 0000000")
+  await trigger(page).click()
 
   git.review({ sessionID, status: "skipped", reason: "no-model" })
   await popover(page).locator('[data-quiet="gitRefresh"]').click()

@@ -21,11 +21,22 @@ export function ReviewGroup(props: {
   // Every note starts ticked: the person unticks what they do not want to send.
   const [unticked, setUnticked] = createSignal<ReadonlySet<string>>(new Set())
   const [confirming, setConfirming] = createSignal(false)
+  // Fix of notes about an older commit asks first: the agent would work from notes on code that may have moved.
+  const [confirmingFix, setConfirmingFix] = createSignal(false)
   const [busy, setBusy] = createSignal<"post" | "dismiss" | "again" | undefined>()
   const [problem, setProblem] = createSignal<string | undefined>()
 
   // A confirmation is about these notes at this commit: a review of another commit starts over.
-  createEffect(on(() => props.review.sha, () => setConfirming(false), { defer: true }))
+  createEffect(
+    on(
+      () => props.review.sha,
+      () => {
+        setConfirming(false)
+        setConfirmingFix(false)
+      },
+      { defer: true },
+    ),
+  )
 
   const chosen = createMemo(() => props.review.items.filter((item) => !unticked().has(item.id)))
   const postable = createMemo(() => chosen().filter((item) => !item.posted))
@@ -60,10 +71,13 @@ export function ReviewGroup(props: {
     const ids = new Set(chosen().map((item) => item.id))
     const findings = found?.review.findings.filter((finding) => ids.has(finding.id)) ?? []
 
-    if (findings.length === 0) return
-    void props.git.reviewFix(props.sessionID, findings)
+    if (findings.length === 0 || !found) return
+    void props.git.reviewFix(props.sessionID, findings, { headSha: found.review.headSha, stale: props.review.stale })
+    setConfirmingFix(false)
     props.close()
   }
+
+  const askFix = () => (props.review.stale ? setConfirmingFix(true) : fix())
 
   const post = () =>
     guarded("post", async () => {
@@ -177,11 +191,25 @@ export function ReviewGroup(props: {
       </Show>
 
       <Show when={props.review.state === "found"}>
+        <Show when={confirmingFix()}>
+          <Confirm
+            inline
+            open
+            title={props.t("quiet.git.review.fix.stale.title", { sha: props.review.sha })}
+            description={props.t("quiet.git.review.fix.stale.hint")}
+            confirmLabel={props.t("quiet.git.review.fix.stale.button")}
+            cancelLabel={props.t("quiet.git.merge.cancel")}
+            quiet="gitReviewFixConfirm"
+            confirmQuiet="gitReviewFixConfirmButton"
+            onConfirm={fix}
+            onCancel={() => setConfirmingFix(false)}
+          />
+        </Show>
         <Show
           when={confirming()}
           fallback={
             <Inline gap={2} wrap quiet="gitReviewActions">
-              <Button variant="primary" quiet="gitReviewFix" disabled={chosen().length === 0} onClick={fix}>
+              <Button variant="primary" quiet="gitReviewFix" disabled={chosen().length === 0 || confirmingFix()} onClick={askFix}>
                 {props.t("quiet.git.review.fix")}
               </Button>
               <Button

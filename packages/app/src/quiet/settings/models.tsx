@@ -5,7 +5,6 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { WarningIcon } from "@molly/quiet-kit/icons"
 import {
   capLines,
-  isClaudeAgent,
   money,
   parseCap,
   profileLines,
@@ -347,15 +346,22 @@ export function QuietModels(props: ModelsProps) {
   )
 }
 
+/** Whether the review can read with this model: not a subscription, not one that thinks (the server refuses those too). */
+const reviewable = (value: string): boolean => {
+  const split = MollyReview.splitModel(value)
+  return split !== undefined && MollyReview.unusable(split.providerID, split.id) === undefined
+}
+
 /**
- * Settings, Models, pull request review: on or off, the model that reads, and what one review may cost. The model is never a Claude
- * subscription (the server refuses it too), so the picker does not list one. The repository's own file can only switch it off,
- * and the page says so when it does.
+ * Settings, Models, pull request review: the model that reads, on or off, and what one review may cost. Off until the person picks
+ * a model and turns it on: the review sends the diff to that model's provider, and nothing picks one for them. The picker lists only
+ * models the review can use. The repository's own file can only switch it off, and the page says so when it does.
  */
 function ReviewSection(props: { review: ReviewSettingsProps; models: readonly ModelOption[]; busy?: boolean }) {
   const t = useLanguage().t
   const settings = () => props.review.view.settings
-  const options = () => props.models.filter((item) => !isClaudeAgent(item.value))
+  const options = () => props.models.filter((item) => reviewable(item.value))
+  const picked = () => settings().model !== undefined
 
   return (
     <Section quiet="reviewSection" title={t("quiet.models.review.title")} description={t("quiet.models.review.description")}>
@@ -366,26 +372,29 @@ function ReviewSection(props: { review: ReviewSettingsProps; models: readonly Mo
           </Notice>
         )}
       </Show>
-      <Row title={t("quiet.models.review.enabled.title")} description={t("quiet.models.review.enabled.hint")}>
-        <Toggle
-          label={t("quiet.models.review.enabled.title")}
-          checked={settings().enabled}
-          disabled={props.busy}
-          onChange={(enabled) => props.review.set({ enabled })}
-          quiet="reviewSwitch"
-        />
-      </Row>
       <Row title={t("quiet.models.review.model.title")} description={t("quiet.models.review.model.hint")}>
         <ModelPicker
           label={t("quiet.models.review.model.title")}
-          button={settings().model ?? t("quiet.models.review.model.auto")}
-          mono={settings().model !== undefined}
+          button={settings().model ?? t("quiet.models.review.model.none")}
+          mono={picked()}
           value={settings().model ?? null}
           options={options()}
-          clear={t("quiet.models.review.model.auto")}
+          clear={t("quiet.models.review.model.none")}
           disabled={props.busy}
           onChange={(model) => props.review.set({ model })}
           quiet="reviewPicker"
+        />
+      </Row>
+      <Row
+        title={t("quiet.models.review.enabled.title")}
+        description={picked() ? t("quiet.models.review.enabled.hint", { limit: MollyReview.DAILY_LIMIT }) : t("quiet.models.review.enabled.needsModel")}
+      >
+        <Toggle
+          label={t("quiet.models.review.enabled.title")}
+          checked={settings().enabled}
+          disabled={props.busy || !picked()}
+          onChange={(enabled) => props.review.set({ enabled })}
+          quiet="reviewSwitch"
         />
       </Row>
       <Row title={t("quiet.models.review.limit.title")} description={t("quiet.models.review.limit.hint")}>

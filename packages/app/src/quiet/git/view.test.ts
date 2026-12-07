@@ -373,6 +373,10 @@ describe("the background review of a pull request", () => {
     const skipped = reviewOf(entry({ status: "skipped", reason: "no-model" }), pr, t)
     expect(skipped).toMatchObject({ state: "skipped", items: [], hint: "quiet.git.review.skipped.no-model" })
     expect(reviewOf(entry({ status: "skipped" }), pr, t)?.hint).toBe("quiet.git.review.skipped.error")
+    // A limit says which one: the cost of one review, the day's reviews of the session, or a diff the forge will not give.
+    expect(reviewOf(entry({ status: "skipped", reason: "limit", limit: "daily" }), pr, t)?.hint).toBe(`quiet.git.review.skipped.limit.daily${JSON.stringify({ limit: 20 })}`)
+    expect(reviewOf(entry({ status: "skipped", reason: "limit", limit: "size" }), pr, t)?.hint).toBe("quiet.git.review.skipped.limit.size")
+    expect(reviewOf(entry({ status: "skipped", reason: "limit" }), pr, t)?.hint).toBe("quiet.git.review.skipped.limit.cost")
   })
 
   test("a newer commit than the one read makes the review stale; an unknown head does not", () => {

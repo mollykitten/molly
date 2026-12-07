@@ -342,6 +342,7 @@ export function createServerGitState(input: {
      * The person's click sends the chosen findings to the session's agent, as their own message with the review's own source. The text is
      * the fixed frame with the notes escaped in a marked block (`MollyReview.fixPrompt`).
      */
-    reviewFix: (sessionID: string, findings: readonly MollyReview.Finding[]) => send(sessionID, MollyReview.fixPrompt(findings), { source: MollyReview.FIX_SOURCE }),
+    reviewFix: (sessionID: string, findings: readonly MollyReview.Finding[], readAt?: { readonly headSha: string; readonly stale: boolean }) =>
+      send(sessionID, MollyReview.fixPrompt(findings, readAt), { source: MollyReview.FIX_SOURCE }),
   }
 }
