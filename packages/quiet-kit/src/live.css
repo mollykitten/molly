@@ -400,9 +400,18 @@
   gap: var(--qk-s-2);
   height: var(--qk-status-line);
   min-width: 0;
-  padding-inline: calc(var(--qk-s-1) + var(--qk-step-gap));
+  /* The plate reaches one feather past the text on each side, so the fade never touches a letter. */
+  margin-inline: calc(-1 * var(--qk-s-5));
+  padding-inline: calc(var(--qk-s-5) + var(--qk-s-1) + var(--qk-step-gap));
   color: var(--ph);
   font-size: var(--qk-text-caption);
+  /* The live background (the stage's ambient canvas) runs behind the column; small muted text over it turns
+   * into noise. A page-colored plate with feathered edges keeps the line readable and is invisible on a plain page. */
+  background: var(--bg);
+  mask-image:
+    linear-gradient(to right, transparent, #000 var(--qk-s-5), #000 calc(100% - var(--qk-s-5)), transparent),
+    linear-gradient(to bottom, transparent, #000 var(--qk-s-2));
+  mask-composite: intersect;
 }
 
 .q-root .qk-turn-action {
