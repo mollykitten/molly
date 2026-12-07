@@ -2,7 +2,7 @@ import { createSignal, For, Show, type JSX } from "solid-js"
 import type { OpenCodeClient, SessionInfo } from "@opencode/client/promise"
 import { MollyWorktrees } from "@opencode/schema/molly-worktrees"
 import { useLanguage } from "@/runtime/i18n/language"
-import { Confirm, QuietScope } from "@opencode/quiet-kit"
+import { Confirm, QuietScope } from "@molly/quiet-kit"
 import {
   createdWorktrees,
   directoryLabel,

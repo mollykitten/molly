@@ -1,6 +1,6 @@
 export * as MollyGitPlugin from "./git.js"
 
-import { isSessionID } from "@opencode/plugin-molly-sandbox/session-folders"
+import { isSessionID } from "@molly/plugin-sandbox/session-folders"
 import { define } from "@opencode/plugin/effect/plugin"
 import { MollyGit } from "@opencode/schema/molly-git"
 import { Clock, Effect, Schema, Semaphore, Stream } from "effect"

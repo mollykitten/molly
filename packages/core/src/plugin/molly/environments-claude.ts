@@ -3,7 +3,7 @@ export * as ClaudePresets from "./environments-claude.js"
 import { lstatSync, readFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import { protectedPlace } from "@opencode/plugin-molly-sandbox/session-folders"
+import { protectedPlace } from "@molly/plugin-sandbox/session-folders"
 import { MollyEnvironments } from "@opencode/schema/molly-environments"
 import { EnvironmentsConfig } from "./environments-config.js"
 

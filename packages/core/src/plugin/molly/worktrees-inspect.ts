@@ -2,7 +2,7 @@ export * as WorktreesInspect from "./worktrees-inspect.js"
 
 import { statSync } from "node:fs"
 import path from "node:path"
-import { canonical, isWithin } from "@opencode/plugin-molly-sandbox/paths"
+import { canonical, isWithin } from "@molly/plugin-sandbox/paths"
 import type { MollyWorktrees } from "@opencode/schema/molly-worktrees"
 import type { AppProcess } from "@opencode/util/process"
 import { Duration, Effect } from "effect"

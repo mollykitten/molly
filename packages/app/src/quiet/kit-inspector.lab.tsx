@@ -1,5 +1,5 @@
 import { Frame } from "./fixture/frame"
-import { InspectorPanel, Meter, RowButton, Section, SettingsPage, Stack, StatusDot, Text } from "@opencode/quiet-kit"
+import { InspectorPanel, Meter, RowButton, Section, SettingsPage, Stack, StatusDot, Text } from "@molly/quiet-kit"
 
 // The pieces of the session inspector that no other screen has: the panel (340 wide, a column of sections), the meter, and a
 // row that is one button. `?globals=theme:dark|light`.

@@ -5,7 +5,7 @@ import { Menu } from "@opencode/ui/menu"
 import { Tooltip } from "@opencode/ui/tooltip"
 import { useI18n } from "@opencode/ui/context/i18n"
 import { lastAssistantWithUsage } from "@opencode/client/solid"
-import { Routing } from "@opencode/plugin-team/routing/rpc"
+import { Routing } from "@molly/plugin-team/routing/rpc"
 import { createLatest, usePlugin, type MountedSession } from "@opencode/plugin/gui"
 import { catalogModel, syncCatalog } from "./catalog"
 

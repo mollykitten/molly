@@ -2,7 +2,7 @@ export * as MollyProfilesPlugin from "./profiles.js"
 
 import { appendFileSync } from "node:fs"
 import { define } from "@opencode/plugin/effect/plugin"
-import { ProfileApply, ProfileConfig, ProfileRepair, ProfilesRpc, type ModelProfile } from "@opencode/plugin-team/profiles"
+import { ProfileApply, ProfileConfig, ProfileRepair, ProfilesRpc, type ModelProfile } from "@molly/plugin-team/profiles"
 import { Effect } from "effect"
 import { OptimizePlugin } from "../optimize.js"
 import { MollyPromptPlugin } from "./prompt.js"

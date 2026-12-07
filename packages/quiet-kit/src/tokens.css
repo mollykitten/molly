@@ -6,7 +6,7 @@
  * A screen never writes a pixel value of its own for space or type: it composes kit components (`index.ts`), which read
  * these. `discipline.test.ts` fails when a screen does. */
 /* The desktop's startup splash is drawn before the app (and its root) exists; it takes the same scale and imports this file itself
- * (`@opencode/quiet-kit/tokens.css`). The colors are its own. */
+ * (`@molly/quiet-kit/tokens.css`). The colors are its own. */
 .q-root,
 [data-component="startup-splash"] {
   /* space: 4 8 12 16 24 32 48 */

@@ -9,8 +9,8 @@ import {
   Stack,
   StatusText,
   Text,
-} from "@opencode/quiet-kit"
-import { WarningIcon } from "@opencode/quiet-kit/icons"
+} from "@molly/quiet-kit"
+import { WarningIcon } from "@molly/quiet-kit/icons"
 import { createSignal, For, Show } from "solid-js"
 import type { QuietRepo, QuietRepoControls, QuietReposModel } from "./model"
 

@@ -7,7 +7,7 @@ import { safetyNav } from "./fixture/settings"
 import { markdownReply } from "./fixture/markdown"
 import { workingTurns } from "./fixture/session"
 import type { QuietBlock } from "./session/model"
-import { ChatIcon, MeterIcon, PlanIcon, TerminalIcon } from "@opencode/quiet-kit/icons"
+import { ChatIcon, MeterIcon, PlanIcon, TerminalIcon } from "@molly/quiet-kit/icons"
 import {
   ActionCard,
   Badge,
@@ -34,8 +34,8 @@ import {
   TextArea,
   ToolRow,
   ToolRows,
-} from "@opencode/quiet-kit"
-import type { ProgressItem } from "@opencode/quiet-kit"
+} from "@molly/quiet-kit"
+import type { ProgressItem } from "@molly/quiet-kit"
 
 installMarkdownMedia()
 

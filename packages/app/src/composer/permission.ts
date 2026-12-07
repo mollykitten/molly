@@ -1,5 +1,5 @@
 import { createEffect, createSignal, onCleanup, type Accessor } from "solid-js"
-import { Sandbox } from "@opencode/plugin-molly-sandbox/rpc"
+import { Sandbox } from "@molly/plugin-sandbox/rpc"
 import { MollySettings } from "@opencode/schema/molly-settings"
 import { announcePermissionMode, onPermissionMode } from "@opencode/gui-plugins/inspector/permission-event"
 import type { ServerSDK } from "@/runtime/server/client"

@@ -1,7 +1,7 @@
 import { createSignal, For, Index, Match, onMount, Show, Switch as SwitchBlock } from "solid-js"
 import { MollyEnvironments } from "@opencode/schema/molly-environments"
 import { useLanguage } from "@/runtime/i18n/language"
-import { WarningIcon } from "@opencode/quiet-kit/icons"
+import { WarningIcon } from "@molly/quiet-kit/icons"
 import {
   Badge,
   Button,
@@ -23,7 +23,7 @@ import {
   Text,
   TextField,
   Toggle,
-} from "@opencode/quiet-kit"
+} from "@molly/quiet-kit"
 import { ModelPicker } from "../settings/models"
 import { failureMessage, type Environment, type EnvironmentInput, type ImportResult, type List as EnvironmentList, type Presets, type Settings } from "./client"
 import {

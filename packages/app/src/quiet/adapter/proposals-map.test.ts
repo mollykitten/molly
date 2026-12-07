@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import type { Subsessions } from "@opencode/plugin-team/sessions/rpc"
+import type { Subsessions } from "@molly/plugin-team/sessions/rpc"
 import { briefLine, proposalCards, quietProposal, reconcile, type Phase } from "./proposals-map"
 
 const proposal = (id: string, patch: Partial<Subsessions.Proposal> = {}): Subsessions.Proposal => ({

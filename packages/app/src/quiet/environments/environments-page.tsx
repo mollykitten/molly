@@ -3,7 +3,7 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { serverPagesConnection } from "@/settings/servers/machine"
 import { SettingsServerDataScope } from "@/settings/server-scope"
 import { useSettingsSurface } from "@/settings/surface"
-import { EmptyState, LinkButton, SettingsPage } from "@opencode/quiet-kit"
+import { EmptyState, LinkButton, SettingsPage } from "@molly/quiet-kit"
 import { createEnvironmentsData } from "./data"
 import { QuietEnvironments } from "./page"
 

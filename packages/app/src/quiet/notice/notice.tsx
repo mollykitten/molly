@@ -1,6 +1,6 @@
 import { type JSX } from "solid-js"
 import { useTheme } from "@opencode/ui/theme/context"
-import { HeroNotice, type HeroAction } from "@opencode/quiet-kit"
+import { HeroNotice, type HeroAction } from "@molly/quiet-kit"
 import "../shell/tokens.css"
 import "./notice.css"
 

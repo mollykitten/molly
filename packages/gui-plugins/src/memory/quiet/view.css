@@ -1,5 +1,5 @@
 /* The Memory screen of mockup 10 (QuietMemory.dc.html): only where its page sits. Everything drawn is the kit's
- * (`@opencode/quiet-kit`): the heading, the cards, the rows, the editors, the timeline and the history panel. */
+ * (`@molly/quiet-kit`): the heading, the cards, the rows, the editors, the timeline and the history panel. */
 
 /* The page owns its padding, gap and scrolling: the plugin cover between the shell's main column and the page adds
  * wrappers of its own, so the column cannot lay the sections out. */

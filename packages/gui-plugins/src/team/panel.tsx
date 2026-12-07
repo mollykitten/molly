@@ -1,5 +1,5 @@
 import { createSignal, For, Show, type Accessor } from "solid-js"
-import { Team } from "@opencode/plugin-team/rpc"
+import { Team } from "@molly/plugin-team/rpc"
 import { createLatest, usePlugin, type MountedSession } from "@opencode/plugin/gui"
 import { Button } from "@opencode/ui/button"
 import { formatCost, formatTokens } from "./format"

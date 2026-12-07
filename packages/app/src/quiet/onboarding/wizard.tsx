@@ -1,6 +1,6 @@
 import { createEffect, Match, on, onCleanup, onMount, Show, Switch, type JSX } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
-import { Button, Inline, Stepper } from "@opencode/quiet-kit"
+import { Button, Inline, Stepper } from "@molly/quiet-kit"
 import { isFirst, isLast, progress, STEPS, stepOf, type Event, type State } from "./machine"
 import { ImportStep, PermissionsStep, ThemeStep, WelcomeStep } from "./steps"
 import { dotState, trapTarget } from "./view"

@@ -1,5 +1,5 @@
 /* The first-run setup. One column over the whole window; every control, notice, list and page column in it is the kit's
- * (`@opencode/quiet-kit`), so what is left here is the frame (the overlay, the strip the window is moved by, the foot), the step's title and
+ * (`@molly/quiet-kit`), so what is left here is the frame (the overlay, the strip the window is moved by, the foot), the step's title and
  * the few things no kit component covers. The root is a second `.q-root`, so the tokens and the kit read it as they read the
  * shell. Below the dialogs (z-index 50): the folder picker opens above it. */
 

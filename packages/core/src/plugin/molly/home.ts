@@ -1,6 +1,6 @@
 export * as MollyHome from "./home.js"
 
-import { mollyHome } from "@opencode/plugin-molly-sandbox/paths"
+import { mollyHome } from "@molly/plugin-sandbox/paths"
 import path from "node:path"
 
 /**

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json.schemastore.org/package.json",
-  "name": "@opencode/plugin-design",
+  "name": "@molly/plugin-design",
   "version": "2.4.3",
   "description": "Molly Design: a live canvas of artboards the agent draws on",
   "type": "module",

@@ -1,5 +1,5 @@
 import { For, Show, type Accessor } from "solid-js"
-import { Routing } from "@opencode/plugin-team/routing/rpc"
+import { Routing } from "@molly/plugin-team/routing/rpc"
 import { createLatest, usePlugin, type MountedSession } from "@opencode/plugin/gui"
 import { capLine, decisionLine } from "./format"
 import type definition from "./index"

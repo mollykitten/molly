@@ -2,7 +2,7 @@
  * accent is the darkened one the Quiet light theme uses. No glow, no shadow. The mascot keeps its own fixed cell
  * metrics (quiet-kit/src/mascot.css); only its color is set here. Space and type size are the kit's scale (the splash root is
  * one of the roots in quiet-kit/src/tokens.css). */
-@import "@opencode/quiet-kit/tokens.css";
+@import "@molly/quiet-kit/tokens.css";
 [data-component="startup-splash"] {
   --splash-bg: #141311;
   --splash-accent: #9fe3c1;

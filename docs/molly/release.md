@@ -50,7 +50,7 @@ Because the registration file (`service.json` under `~/.local/state/molly`) is M
 | `packages/core/src/plugin/internal.ts` | registers the prompt plugin and the sandbox (last in `post`), and adds the sandbox to `guarded` |
 | `packages/core/src/plugin/supervisor.ts` | a guarded built-in keeps its ID against a plugin that reuses it, and the attempt is logged (+ tests) |
 | `packages/core/src/automation/shell.ts` (+ test) | no longer resets the shell after the hooks, which ran every automation outside the sandbox |
-| `packages/core/package.json`, `bun.lock` | the `@opencode/plugin-molly-sandbox` workspace dependency (one lockfile line) |
+| `packages/core/package.json`, `bun.lock` | the `@molly/plugin-sandbox` workspace dependency (one lockfile line) |
 | `packages/util/src/global.ts` (+ test), `packages/client/src/service-probe.ts` (+ test) | `OPENCODE_DIR_NAME` |
 | `packages/desktop/src/main/native/logging.ts`, `service/background-service.ts` | read the same name |
 | `packages/schema/src/config/molly-flags.ts`, `docs/molly/flags.md` | reason for leaving `project_overlay` off, reworded |

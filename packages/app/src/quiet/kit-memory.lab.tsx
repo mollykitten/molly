@@ -1,4 +1,4 @@
-import { AsidePanel, Badge, Button, Card, CardGrid, Inline, LinkButton, RecordRow, Section, SettingsPage, Stack, Text, TextArea, TimelineRow } from "@opencode/quiet-kit"
+import { AsidePanel, Badge, Button, Card, CardGrid, Inline, LinkButton, RecordRow, Section, SettingsPage, Stack, Text, TextArea, TimelineRow } from "@molly/quiet-kit"
 import { Frame } from "./fixture/frame"
 import { safetyNav } from "./fixture/settings"
 

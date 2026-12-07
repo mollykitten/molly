@@ -1,4 +1,4 @@
-# @opencode/plugin-design
+# @molly/plugin-design
 
 Molly Design: a live canvas of artboards (`*.dc.html`) next to the chat. The agent draws with its own file tools and
 the `design_*` tools; the Design panel (`packages/gui-plugins/src/design`) shows the canvas from a loopback viewer.

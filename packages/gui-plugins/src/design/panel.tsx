@@ -1,5 +1,5 @@
 import { createSignal, onCleanup, Show, type Accessor } from "solid-js"
-import { Design } from "@opencode/plugin-design/rpc"
+import { Design } from "@molly/plugin-design/rpc"
 import { createKeyed, createLatest, usePlugin, type MountedSession } from "@opencode/plugin/gui"
 import { Button } from "@opencode/ui/button"
 import { command, parseState, type StageCommand, type StageState } from "./bridge"

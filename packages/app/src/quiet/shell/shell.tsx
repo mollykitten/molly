@@ -27,7 +27,7 @@ import {
   TreeItem,
   TreeLeaf,
   type StatusTone,
-} from "@opencode/quiet-kit"
+} from "@molly/quiet-kit"
 import {
   BranchIcon,
   CalendarIcon,
@@ -41,7 +41,7 @@ import {
   MenuIcon,
   PlusIcon,
   ShieldIcon,
-} from "@opencode/quiet-kit/icons"
+} from "@molly/quiet-kit/icons"
 import {
   noNavActions,
   type QuietNav,

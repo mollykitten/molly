@@ -1,7 +1,7 @@
 import { createMemo, createSignal, For, Show } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import { groupKey, type KeybindGroup } from "./shortcuts-controller"
-import { Button, EmptyState, Inline, LinkButton, Section, SettingsPage, Table, Td, Text, TextField, Th } from "@opencode/quiet-kit"
+import { Button, EmptyState, Inline, LinkButton, Section, SettingsPage, Table, Td, Text, TextField, Th } from "@molly/quiet-kit"
 import "./shortcuts.css"
 
 export type ShortcutsProps = {

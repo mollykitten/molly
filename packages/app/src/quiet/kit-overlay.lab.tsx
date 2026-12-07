@@ -19,7 +19,7 @@ import {
   Stack,
   Text,
   showConfirm,
-} from "@opencode/quiet-kit"
+} from "@molly/quiet-kit"
 
 // The floating things of the kit: a popover above and below, hung from coordinates and clamped into the window, as a panel;
 // the Select as a field and as a chip, with a line under an option and a warning tone; the confirmation as a dialog, with a

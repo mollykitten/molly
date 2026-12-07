@@ -37,7 +37,7 @@ import {
   TextField,
   Th,
   Toggle,
-} from "@opencode/quiet-kit"
+} from "@molly/quiet-kit"
 
 // Every component of the Quiet kit in every state, on one page. `?globals=theme:dark|light` picks the scheme. The same page
 // is what `quiet-fidelity/real-settings-grid.mjs` measures against the real Settings pages: if a row here and a row there

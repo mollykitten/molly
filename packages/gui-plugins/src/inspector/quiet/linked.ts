@@ -1,4 +1,4 @@
-import type { Subsessions } from "@opencode/plugin-team/sessions/rpc"
+import type { Subsessions } from "@molly/plugin-team/sessions/rpc"
 import type { Translate } from "../view"
 import type { QuietInspectorModel, QuietLinkedRow } from "./model"
 
