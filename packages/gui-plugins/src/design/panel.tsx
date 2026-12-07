@@ -146,6 +146,8 @@ function QuietBody(props: { session: MountedSession; url: string; demo: boolean 
       const saved = await live.value.save(saveInput(current, plan))
 
       if (!saved) return
+
+      if ("taken" in saved) return void failed(ctx.t("export.taken", { name: saved.taken }))
       const desktop = ctx.desktop
       const name = saved.path.split(/[\\/]/).pop() ?? saved.path
       ctx.toast.show({

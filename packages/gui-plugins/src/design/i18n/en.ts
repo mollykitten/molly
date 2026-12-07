@@ -37,6 +37,7 @@ export default {
   "export.reveal": "Show in folder",
   "export.errors": "Some artboards showed errors: {{message}}",
   "export.failed": "Export failed",
+  "export.taken": "Something named {{name}} is already there. Choose another name.",
   "tweaks.title": "Tweaks",
   "tweaks.empty": "Select an artboard to see its tweaks.",
   "comments.title": "Comments",

@@ -44,6 +44,11 @@ test(
       expect(result.hung.windows).toBe(0)
       expect(result.after).toMatchObject({ width: 640, height: 400 })
 
+      // The page reaches no network: plain http and websockets are cancelled, https outside the two font hosts is
+      // answered 403 without leaving the app, another render's document is not there, and the local server saw nothing.
+      expect(result.network.results).toEqual(["http failed", "https-local 403", "https-other 403", "page 404", "ws failed"])
+      expect(result.network.hits).toBe(0)
+
       // Both artboards, one page each, in canvas order.
       expect(result.all.pages).toEqual([
         [480, 300],

@@ -37,6 +37,7 @@ export default {
   "export.reveal": "Показать в папке",
   "export.errors": "В некоторых артбордах были ошибки: {{message}}",
   "export.failed": "Не удалось экспортировать",
+  "export.taken": "Там уже есть «{{name}}». Выберите другое имя.",
   "tweaks.title": "Параметры",
   "tweaks.empty": "Выберите артборд, чтобы увидеть его параметры.",
   "comments.title": "Комментарии",

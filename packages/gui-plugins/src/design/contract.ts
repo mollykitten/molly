@@ -59,12 +59,16 @@ export const DesignExport = Ipc.define({
     save: {
       input: SaveInput,
       output: Schema.NullOr(
-        Schema.Struct({
-          /** What was written: a file, or the folder of several PNGs. */
-          path: Schema.String,
-          /** Errors the artboards showed while they rendered, each with its artboard. */
-          errors: Schema.Array(Schema.String),
-        }),
+        Schema.Union([
+          Schema.Struct({
+            /** What was written: a file, or the folder of several PNGs. */
+            path: Schema.String,
+            /** Errors the artboards showed while they rendered, each with its artboard. */
+            errors: Schema.Array(Schema.String),
+          }),
+          /** Nothing was written: something the user did not agree to replace already has this name. */
+          Schema.Struct({ taken: Schema.String }),
+        ]),
       ),
     },
   },

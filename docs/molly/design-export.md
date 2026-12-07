@@ -21,7 +21,10 @@ Code: the render documents in `packages/plugin-design/canvas/src/export.js` (wit
 The save dialog proposes the artboard's name for one PNG or PDF and the canvas title for the rest, in the folder of the
 last export (Downloads the first time). Names drop path characters and trailing dots, and a Windows device name (`CON`,
 `NUL`, `COM1`...) gets a `_`. When you type a name without the extension, Molly adds it and creates that file but never
-replaces one already there: the dialog asked about the name you typed. "This one" is the selected artboard, or the first
+replaces one already there: the dialog asked about the name you typed. A folder of PNGs never replaces a file in it:
+exporting into the same folder again adds `Main 2.png`, `Main 3.png` and so on. Molly checks the name before it renders,
+so a name it cannot use (a file where the folder should go, a file it may not replace) stops the export at once with
+"Something named … is already there". "This one" is the selected artboard, or the first
 while none is selected, as the panel's header shows. An artboard may show runtime errors while it renders; Molly still writes the
 file, and the toast names the first error.
 

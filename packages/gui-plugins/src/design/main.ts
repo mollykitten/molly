@@ -1,10 +1,10 @@
 import electron from "electron"
-import { mkdir, writeFile } from "node:fs/promises"
 import path from "node:path"
 import type { Plugin } from "@opencode/plugin/gui/main"
 import { DesignExport, type ExportPage } from "./contract"
 import { build, target, type Renderer } from "./files"
 import { mergePdf, renderService } from "./render"
+import { free, placeFor, write } from "./save"
 
 const FILTERS: Record<"png" | "pdf" | "html" | "zip", Electron.FileFilter> = {
   png: { name: "PNG", extensions: ["png"] },
@@ -72,23 +72,15 @@ const setup: Plugin.MainSetup = (ctx) => {
 
       if (pick.canceled || !pick.filePath) return null
 
-      let chosen = pick.filePath
-      // The dialog asked about replacing the name as typed; a name the extension is added to afterwards was never asked
-      // about, so it is only created, never replaced.
-      const added = !proposed.folder && path.extname(chosen).toLowerCase() !== `.${proposed.extension}`
+      const place = placeFor(pick.filePath, proposed)
+      const chosen = place.path
 
-      if (added) chosen += `.${proposed.extension}`
-
+      // Checked before rendering, which can take a while: a taken name fails now, not after the wait.
+      if (!(await free(place))) return { taken: path.basename(chosen) }
       const { output, errors } = await build(input, renderer(input.scale, input.transparent, caller.signal))
+      const written = await write(place, output)
 
-      if (output.type === "file") {
-        await writeFile(chosen, output.data, { flag: added ? "wx" : "w" })
-      } else {
-        await mkdir(chosen, { recursive: true })
-
-        for (const file of output.files) await writeFile(path.join(chosen, file.name), file.data)
-      }
-
+      if ("taken" in written) return written
       folder = path.dirname(chosen)
       ctx.log.write("info", "design export saved", { kind: input.kind, boards: input.boards.length, errors: errors.length })
 

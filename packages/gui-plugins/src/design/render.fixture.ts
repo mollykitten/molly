@@ -1,5 +1,6 @@
 import electron from "electron"
 import { readFile, writeFile } from "node:fs/promises"
+import { createServer } from "node:http"
 import path from "node:path"
 import { mergePdf, renderService, type RenderPage } from "./render"
 
@@ -51,6 +52,46 @@ void electron.app.whenReady().then(async () => {
   const hungMs = Date.now() - started
   const after = await render.png(first, { scale: 1 })
 
+  // The network a page reaches: a local server counts every request and upgrade that gets through.
+  let hits = 0
+
+  const server = createServer((_request, response) => {
+    hits++
+    response.end("reached")
+  })
+
+  server.on("upgrade", (_request, socket) => {
+    hits++
+    socket.destroy()
+  })
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
+  // SAFETY: a server listening on a TCP port reports its AddressInfo, never a pipe name or null.
+  const { port } = server.address() as import("node:net").AddressInfo
+
+  const probe = `<!doctype html><script>
+(async () => {
+  const get = (url) => fetch(url).then((r) => String(r.status), () => "failed")
+  const socket = () => new Promise((done) => {
+    try {
+      const ws = new WebSocket("ws://127.0.0.1:${port}/")
+      ws.onopen = () => done("open")
+      ws.onerror = () => done("failed")
+    } catch { done("failed") }
+  })
+  const results = [
+    "http " + (await get("http://127.0.0.1:${port}/")),
+    "https-local " + (await get("https://127.0.0.1:${port}/")),
+    "https-other " + (await get("https://example.com/")),
+    "page " + (await get("https://molly-design.invalid/someone-else")),
+    "ws " + (await socket()),
+  ]
+  window.__MOLLY_RENDER__ = { ready: true, errors: results, height: 10 }
+})()
+</script>`
+
+  const probed = await render.png({ html: probe, width: 100, height: 100, flow: false }, { timeoutMs: 10_000 })
+  server.close()
+
   await writeFile(path.join(out, "board@2x.png"), png.data)
   await writeFile(path.join(out, "clear.png"), clear.data)
   await writeFile(path.join(out, "board.pdf"), one.data)
@@ -78,6 +119,7 @@ void electron.app.whenReady().then(async () => {
       all: { pages: await pdfPages(all) },
       hung: { message: hung, ms: hungMs, windows: electron.BrowserWindow.getAllWindows().length },
       after: inspect(after.data),
+      network: { results: probed.report.errors, hits },
     })}\n`,
   )
   electron.app.quit()
