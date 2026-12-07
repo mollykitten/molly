@@ -2340,6 +2340,8 @@ export const dict = {
   "settings.about.notices.crates.count.one": "{{count}} crate",
   "settings.about.notices.crates.count.other": "{{count}} crates",
   "settings.about.notices.crates.appliesTo": "Applies to {{names}}",
+  "settings.about.licenses.open": "Licenses",
+  "settings.about.licenses.failed": "Could not open the licenses folder",
   "settings.preferences.description": "Customize preferences and theme and default behavior",
   "settings.helpFeedback": "Help & feedback",
   "settings.appearance.row.tabs.title": "Tabs",

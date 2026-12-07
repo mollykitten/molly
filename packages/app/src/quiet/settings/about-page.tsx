@@ -1,4 +1,4 @@
-import { createMemo, createSignal, onCleanup, untrack } from "solid-js"
+import { createMemo, createSignal, onCleanup, Show, untrack } from "solid-js"
 import { writeClipboard } from "@opencode/session-ui/copy"
 import { useDialog } from "@opencode/ui/context/dialog"
 import {
@@ -86,6 +86,13 @@ export function AboutPage() {
     void dialog.show(() => <loaded.default />)
   }
 
+  // The license files sit in the app's Resources, next to Electron's and Chromium's. Only the desktop app has them.
+  const openLicenses = async () => {
+    const opened = await Promise.try(() => platform.openLicenses?.()).catch(() => false)
+
+    if (!opened) showToast({ variant: "error", title: t("settings.about.licenses.failed") })
+  }
+
   // The server forgets that the setup was done; the window then opens it (it also hears the server's own `changed`).
   const runSetupAgain = async () => {
     const entry = ctx()
@@ -126,6 +133,9 @@ export function AboutPage() {
       <Inline gap={5} wrap quiet="aboutCredits">
         <LinkButton onClick={() => void showNotices()}>{t("settings.about.basedOn")}</LinkButton>
         <LinkButton onClick={() => void showNotices()}>{t("settings.about.notices.title")}</LinkButton>
+        <Show when={platform.openLicenses}>
+          <LinkButton onClick={() => void openLicenses()}>{t("settings.about.licenses.open")}</LinkButton>
+        </Show>
       </Inline>
 
       <Section

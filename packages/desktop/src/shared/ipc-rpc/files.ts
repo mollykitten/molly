@@ -69,6 +69,12 @@ export const FilesRevealPath = Rpc.make("FilesRevealPath", {
   success: Schema.Boolean,
 })
 
+// Opens the folder with the license files that ship inside the app. False when the app has no such folder (a build
+// that was not packed) or the system could not open it.
+export const FilesOpenLicenses = Rpc.make("FilesOpenLicenses", {
+  success: Schema.Boolean,
+})
+
 // Starts a Windows system drag of a local file for a renderer that cancelled its own `dragstart`. Answers once the drag
 // ends; false when none started.
 export const FilesStartDrag = Rpc.make("FilesStartDrag", {
@@ -94,6 +100,7 @@ export const FileRpcs = RpcGroup.make(
   FilesOpenBrowser,
   FilesOpenPath,
   FilesRevealPath,
+  FilesOpenLicenses,
   FilesStartDrag,
   FilesReadClipboardImage,
   FilesWriteClipboardText,

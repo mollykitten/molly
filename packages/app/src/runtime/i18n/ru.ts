@@ -2977,6 +2977,8 @@ export const dict = {
   "settings.about.notices.crates.count.many": "{{count}} крейтов",
   "settings.about.notices.crates.count.other": "{{count}} крейта",
   "settings.about.notices.crates.appliesTo": "Относится к {{names}}",
+  "settings.about.licenses.open": "Лицензии",
+  "settings.about.licenses.failed": "Не удалось открыть папку с лицензиями",
   "settings.general.row.interfaceMode.title": "Макет интерфейса",
   "settings.general.row.interfaceMode.description":
     "Выберите, как переключаться между сессиями и следить за тем, что выполняется",
