@@ -84,7 +84,7 @@ jobs:
         run: |
           # The keychain lives in the owner's real home; the rest of the job runs with an isolated one.
           [ -z "${MOLLY_REAL_HOME:-}" ] || export HOME="$MOLLY_REAL_HOME"
-          { security list-keychains -d user | sed 's/^ *"//; s/"$//' | grep -v 'molly-signing' || true; } | tr '\n' '\0' |
+          { security list-keychains -d user | sed 's/^ *"//; s/"$//' | grep -v -F "$RUNNER_TEMP/molly-signing" || true; } | tr '\n' '\0' |
             xargs -0 security list-keychains -d user -s
           rm -f "$RUNNER_TEMP"/molly-signing*
 
@@ -181,7 +181,13 @@ jobs:
           security unlock-keychain -p "$password" "$keychain"
           security import "$clean" -k "$keychain" -P "$one_time" -T /usr/bin/codesign -T /usr/bin/security
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" > /dev/null
-          { echo "$keychain"; security list-keychains -d user | sed 's/^ *"//; s/"$//'; } | tr '\n' '\0' | xargs -0 security list-keychains -d user -s
+          # Never write a list built from an empty or odd reading: it would drop the owner's login keychain.
+          current="$(security list-keychains -d user | sed 's/^ *"//; s/"$//')"
+          if [ -z "$current" ] || ! printf '%s\n' "$current" | grep -q 'login\.keychain'; then
+            echo "::error::The user keychain search list is empty or has no login.keychain; not changing it."
+            exit 1
+          fi
+          { echo "$keychain"; printf '%s\n' "$current"; } | tr '\n' '\0' | xargs -0 security list-keychains -d user -s
           if ! security find-identity -v -p codesigning "$keychain" | grep -q 'Developer ID Application:'; then
             echo "::error::The certificate has no valid 'Developer ID Application' identity. Export the .p12 of that certificate type (docs/molly/release.md)."
             exit 1
@@ -211,8 +217,12 @@ jobs:
           [ -z "${MOLLY_REAL_HOME:-}" ] || export HOME="$MOLLY_REAL_HOME"
           keychain="$RUNNER_TEMP/molly-signing.keychain-db"
           # Take only our keychain out of the list as it is now: the owner may have changed it during the build.
-          { security list-keychains -d user | sed 's/^ *"//; s/"$//' | grep -v -F "$keychain" || true; } | tr '\n' '\0' |
-            xargs -0 security list-keychains -d user -s
+          remaining="$(security list-keychains -d user | sed 's/^ *"//; s/"$//' | grep -v -F "$keychain" || true)"
+          if [ -n "$remaining" ]; then
+            printf '%s\n' "$remaining" | tr '\n' '\0' | xargs -0 security list-keychains -d user -s
+          else
+            echo "::warning::The keychain search list would be empty; leaving it as it is."
+          fi
           security delete-keychain "$keychain" 2> /dev/null || true
           rm -f "$RUNNER_TEMP"/molly-signing*
 

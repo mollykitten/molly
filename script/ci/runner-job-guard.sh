@@ -15,6 +15,7 @@
 set -u
 
 ALLOWED_REPOSITORY="mollykitten/molly"
+PYTHON="${RUNNER_JOB_GUARD_PYTHON:-/usr/bin/python3}"
 
 deny() {
   echo "runner-job-guard: refusing this job: $*" >&2
@@ -50,7 +51,7 @@ esac
 [ -n "$field" ] || exit 0
 
 # python3 -I: no site packages, no PYTHON* variables, nothing from the current folder.
-head_repository="$(/usr/bin/python3 -I - "$payload" "$field" <<'PY'
+head_repository="$("$PYTHON" -I - "$payload" "$field" <<'PY'
 import json, sys
 path, field = sys.argv[1], sys.argv[2]
 try:
@@ -62,20 +63,21 @@ except Exception:
 if field == "issue_comment":
     issue = data.get("issue")
     # A plain issue comment carries no pull request code; a comment on a pull request cannot be checked.
-    print("__pull_request_comment__" if isinstance(issue, dict) and "pull_request" in issue else "")
+    print("__pull_request_comment__" if isinstance(issue, dict) and "pull_request" in issue else "__plain_issue__")
     sys.exit(0)
 node = data
 for key in field.split("."):
     node = node.get(key) if isinstance(node, dict) else None
 print(node if isinstance(node, str) else "__missing__")
 PY
-)"
+)" || deny "python ($PYTHON) failed to read the event payload"
+[ -n "$head_repository" ] || deny "python ($PYTHON) printed nothing for the $event payload"
 
 case "$head_repository" in
   __unreadable__) deny "the event payload for $event cannot be read" ;;
   __missing__) deny "the $event payload has no $field (a deleted fork?), so its origin cannot be checked" ;;
   __pull_request_comment__) deny "a comment on a pull request ($event) cannot be traced to a repository" ;;
-  "") exit 0 ;; # a comment on a plain issue
+  __plain_issue__) exit 0 ;; # a comment on a plain issue
 esac
 
 [ "$(lower "$head_repository")" = "$(lower "$repository")" ] ||
