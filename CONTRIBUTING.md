@@ -8,6 +8,8 @@ Report vulnerabilities privately, as [SECURITY.md](SECURITY.md) describes, not i
 
 ## Issues
 
+There is no automated triage: no bot labels, flags or closes issues and pull requests here. A maintainer reads each one.
+
 Use the issue templates. For a bug, give the Molly version (Settings → About), your macOS version and the steps to reproduce it. Write in your own words and keep it short; a long AI-generated report is hard to act on.
 
 If the bug also happens in upstream OpenCode, report it [there](https://github.com/anomalyco/opencode/issues) as well.
