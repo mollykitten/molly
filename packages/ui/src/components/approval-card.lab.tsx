@@ -24,7 +24,7 @@ const requests: readonly { label: string; request: ApprovalRequest }[] = [
     label: "sandbox · escape",
     request: {
       type: "sandbox-escape",
-      command: "git push -u origin fix/tunnel-netswitch",
+      command: "git push -u origin fix/netswitch",
       agentReason: "git config is write-protected inside the sandbox.",
       source: "build · sandbox_escape",
     },
@@ -33,7 +33,7 @@ const requests: readonly { label: string; request: ApprovalRequest }[] = [
     label: "classifier · ask",
     request: {
       type: "risky",
-      command: "git push --force origin fix/tunnel-netswitch",
+      command: "git push --force origin fix/netswitch",
       reason: "Force-push rewrites history on a branch others may use.",
       source: "build · classifier",
     },

@@ -37,10 +37,10 @@ describe("rows", () => {
   })
 
   test("the hint names the repository the main folder is in", () => {
-    const repo = (path: string) => (path.startsWith("/dev/acme-kit") ? "acme-kit" : undefined)
+    const repo = (path: string) => (path.startsWith("/dev/acme-kit") ? "acme-kit-app" : undefined)
     const result = rows({ list: list(environment("1", "acme-kit", { folders: ["/x"] }), environment("2", "core")), selected: "local", labels, repo })
 
-    expect(result.map((row) => row.hint)).toEqual(["acme-kit · Local · +1 folder", "core · Local"])
+    expect(result.map((row) => row.hint)).toEqual(["acme-kit-app · Local · +1 folder", "core · Local"])
   })
 
   test("nothing is selected while none is chosen or the chosen one is gone", () => {

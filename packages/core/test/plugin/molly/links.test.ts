@@ -186,9 +186,9 @@ describe("/link and /unlink", () => {
       mkdirSync(path.join(molly, "links"), { recursive: true })
       writeFileSync(
         path.join(molly, "links/groups.json"),
-        JSON.stringify({ groups: { "acme-kit": [{ path: client, role: "client" }, { path: core, role: "core" }] } }),
+        JSON.stringify({ groups: { "acme-group": [{ path: client, role: "client" }, { path: core, role: "core" }] } }),
       )
-      yield* run("link", "acme-kit")
+      yield* run("link", "acme-group")
       expect(file()?.repos.map((item) => [item.name, item.role])).toEqual([
         ["acme-kit", "client"],
         ["acme-core", "core"],

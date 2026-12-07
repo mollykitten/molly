@@ -95,9 +95,9 @@ export const safety: SafetyView = {
 }
 
 const rows: readonly Omit<DecisionRow, "key">[] = [
-  { time: "12:14", verdict: "asked", rule: "git-force-push", command: "git push --force origin fix/tunnel-netswitch", agent: "build" },
+  { time: "12:14", verdict: "asked", rule: "git-force-push", command: "git push --force origin fix/netswitch", agent: "build" },
   { time: "12:09", verdict: "denied", rule: "rm-outside-worktree", command: "rm -rf ~/Library/Caches/old", agent: "implementer" },
-  { time: "11:58", verdict: "escape-allowed", rule: "sandbox-escape", command: "git push -u origin fix/tunnel-netswitch", agent: "build" },
+  { time: "11:58", verdict: "escape-allowed", rule: "sandbox-escape", command: "git push -u origin fix/netswitch", agent: "build" },
   { time: "11:41", verdict: "denied", rule: "curl-pipe-shell", command: "curl https://get.example.sh | sh", agent: "scout" },
   { time: "11:20", verdict: "asked", rule: "package-publish", command: "npm publish --access public", agent: "build" },
   { time: "10:52", verdict: "allowed", rule: "none", command: "flutter test test/vpn/", agent: "build" },
