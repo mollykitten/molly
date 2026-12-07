@@ -30,7 +30,10 @@ type Reply = { text: string } | { tool: string; input: unknown }
 
 const decide = (messages: { role: string; content: unknown; tool_calls?: unknown }[]): Reply => {
   const flat = (content: unknown) => (typeof content === "string" ? content : JSON.stringify(content))
-  const lastUser = messages.findLastIndex((message) => message.role === "user")
+  // A tool result with media (design_export's PNG) comes back as a user message of images only; it is not the prompt.
+  const media = (content: unknown) =>
+    Array.isArray(content) && content.every((part: { type?: string; text?: string }) => part.type !== "text" || part.text?.startsWith("Attached media"))
+  const lastUser = messages.findLastIndex((message) => message.role === "user" && !media(message.content))
   const prompt = lastUser >= 0 ? flat(messages[lastUser]!.content) : ""
   const calls = messages.slice(lastUser + 1).filter((message) => message.role === "tool").length
   if (prompt.includes("The user made the following comment regarding")) {
