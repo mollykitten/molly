@@ -3,6 +3,7 @@
 # call, one argument per tab-separated field, to $FAKE_GH_DIR/calls.log:
 #   view.json, checks.json   what `gh pr view --json` and `gh pr checks --json` print
 #   checks.exit              the exit code of `gh pr checks` (1 while checks fail, 8 while they run), default 0
+#   list.json                what `gh pr list --json number,url` prints (default: no pull request)
 #   merge.exit               the exit code of `gh pr merge`, default 0
 #   auth.fail                if present, every call says it is not signed in
 dir="${FAKE_GH_DIR:?FAKE_GH_DIR is not set}"
@@ -18,6 +19,7 @@ fi
 case "$1 $2" in
   "auth status") exit 0 ;;
   "pr view") cat "$dir/view.json" ;;
+  "pr list") [ -s "$dir/list.json" ] && cat "$dir/list.json" || echo "[]" ;;
   "pr checks")
     [ -s "$dir/checks.json" ] && cat "$dir/checks.json"
     exit "$(cat "$dir/checks.exit" 2>/dev/null || echo 0)"
