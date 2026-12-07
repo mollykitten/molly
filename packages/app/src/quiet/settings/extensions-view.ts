@@ -143,3 +143,41 @@ export function formReady(form: ServerForm): boolean {
 
   return form.type === "stdio" ? form.command.trim() !== "" : form.url.trim() !== ""
 }
+
+// --- extensions that differ from what was approved ----------------------------------------------------------------------
+
+const KIND_ORDER: readonly MollyExtensions.IntegrityKind[] = ["mcp", "skill", "agent"]
+
+/** The extensions that are not loaded: changed since they were approved, or never approved. Servers first, then skills, then agents. */
+export function heldRows(rows: readonly MollyExtensions.IntegrityRow[]): MollyExtensions.IntegrityRow[] {
+  return rows
+    .filter((row) => row.state !== "approved")
+    .toSorted((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || a.id.localeCompare(b.id))
+}
+
+/** The row of one extension, for the digest a skill's or a server's details show. */
+export function integrityOf(rows: readonly MollyExtensions.IntegrityRow[], kind: MollyExtensions.IntegrityKind, id: string) {
+  return rows.find((row) => row.kind === kind && row.id === id)
+}
+
+/** How one part of a changed extension reads: a file by its path, or a server's part by a word (and the name of a variable or header). */
+export type PartLabel =
+  | { readonly file: string }
+  | { readonly key: "command" | "cwd" | "url" | "options" | "oauth" }
+  | { readonly key: "env" | "header"; readonly name: string }
+
+const SERVER_PARTS = ["command", "cwd", "url", "options", "oauth"] as const
+
+export function partLabel(kind: MollyExtensions.IntegrityKind, part: string): PartLabel {
+  if (kind !== "mcp") return { file: part }
+
+  const named = SERVER_PARTS.find((name) => name === part)
+
+  if (named) return { key: named }
+
+  if (part.startsWith("env:")) return { key: "env", name: part.slice("env:".length) }
+
+  if (part.startsWith("header:")) return { key: "header", name: part.slice("header:".length) }
+
+  return { file: part }
+}

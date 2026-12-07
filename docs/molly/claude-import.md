@@ -68,6 +68,7 @@ repository.
 | a global MCP server | `$MOLLY_HOME/mcp/servers.json`, the file the Extensions page keeps (0600, secrets included: the server needs them to start it) |
 | a project's MCP server | `<project>/opencode.json[c]` under `mcp.servers.<name>`, comments and other keys untouched; goes through the approval of #36 the first time the project opens. A server that carries a secret or something that looks like one (an environment value, a header, credentials or a key in the command or the URL), a folder that is Molly's data or the home folder (or holds it), or one that is not there is **not** written: it is listed as blocked, with the reason |
 | what was imported | `$MOLLY_HOME/imports/claude.json`: key, hash, time, where it went |
+| what was approved | `$MOLLY_HOME/extensions/approved.json`: the digest of each skill, agent and server written, when and where from (see `docs/molly/extensions.md`) |
 
 All of it is in `$MOLLY_HOME`, which agents cannot write. The agents and skills are loaded by `molly.claude-import` before the
 config plugins, so a project's own definition of the same id wins.
@@ -79,6 +80,16 @@ agent called `scout` collides with the role). Importing over any of the last thr
 meantime is skipped. Two items that would land on one agent id, skill id or server name (the same server in Claude Code and
 Claude Desktop) are shown as a conflict with each other. A copy kept with "keep both" does not take the original's place in the
 record.
+
+### Digest and the approval
+
+Each agent, skill and global server card shows a short digest (12 hex characters) of what Molly would keep: the files of a
+skill, the agent file as Molly writes it, a server's command and the names and keyed fingerprints of its variables (never a
+value). Ticking and applying is the approval: `apply` records the digest of what it wrote, read back from `$MOLLY_HOME`, so the
+card's digest and the recorded one are the same. Molly checks it each time it loads the extension; a file edited afterwards
+shows as "Changed" on the Extensions page and is not loaded until you review it there. Importing again goes through the card
+again, because a copy that differs is `changed`, and replacing it records the new digest. A copy kept with "keep both" is
+approved under its own name; its card shows the digest of the original name, because the agent file carries its name.
 
 ### Models of an agent
 
@@ -132,6 +143,9 @@ hooks, Claude settings, memory and history, and the plugins themselves (only the
   spellings that could be read two ways. A shell request that names the import RPC is refused as a second line
   (`ExtensionsStore.reachesRpc`). The plugin is in `PluginInternal.guarded`.
 - Nothing is imported without a click: `apply` takes the choices of the screen.
+- What is imported is checked at every load against the digest recorded at the import (`ExtensionDigest`). A file changed in
+  `$MOLLY_HOME` afterwards is not loaded until it is reviewed and approved on the Extensions page. The sources in Claude's
+  files declare no digest or signature, so nothing says "matches the source".
 
 ## Known limits
 

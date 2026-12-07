@@ -1,5 +1,5 @@
 import { Frame } from "./fixture/frame"
-import { approvalNone, extensionsNav, extensionsProps, mcpRows, shortcutsNav } from "./fixture/extensions"
+import { approvalNone, extensionsNav, extensionsProps, integrityHeld, mcpRows, reviewServer, reviewSkill, shortcutsNav } from "./fixture/extensions"
 import { QuietExtensions } from "./settings/extensions"
 import { mcpLines } from "./settings/extensions-view"
 import { QuietShortcuts, type ShortcutsProps } from "./settings/shortcuts"
@@ -42,11 +42,44 @@ export const ExtensionsApproved = {
   ),
 }
 
+/** A skill edited after it was approved, an agent put in by hand and a server edited outside Molly: none of them loads. */
+export const ExtensionsChanged = {
+  render: () => (
+    <Frame screen="settings" page="extensions" topbar={extensionsTopbar} nav={extensionsNav}>
+      <QuietExtensions
+        {...extensionsProps({
+          approval: approvalNone,
+          integrity: integrityHeld,
+          mcp: mcpLines(mcpRows.map((row) => (row.name === "playwright" ? { ...row, state: "waiting" as const } : row))),
+        })}
+      />
+    </Frame>
+  ),
+}
+
+/** "Review and approve" open on a changed skill: the files that differ. */
+export const ExtensionsReviewSkill = {
+  render: () => (
+    <Frame screen="settings" page="extensions" topbar={extensionsTopbar} nav={extensionsNav}>
+      <QuietExtensions {...extensionsProps({ approval: approvalNone, integrity: integrityHeld, review: reviewSkill })} />
+    </Frame>
+  ),
+}
+
+/** The same on a server: its command and a variable, by name, never a value. */
+export const ExtensionsReviewServer = {
+  render: () => (
+    <Frame screen="settings" page="extensions" topbar={extensionsTopbar} nav={extensionsNav}>
+      <QuietExtensions {...extensionsProps({ approval: approvalNone, integrity: integrityHeld, review: reviewServer })} />
+    </Frame>
+  ),
+}
+
 /** A fresh install: nothing added yet. */
 export const ExtensionsEmpty = {
   render: () => (
     <Frame screen="settings" page="extensions" topbar={extensionsTopbar} nav={extensionsNav}>
-      <QuietExtensions {...extensionsProps({ mcp: [], plugins: [], skills: [], approval: approvalNone, projects: [], project: "" })} />
+      <QuietExtensions {...extensionsProps({ mcp: [], plugins: [], skills: [], integrity: [], approval: approvalNone, projects: [], project: "" })} />
     </Frame>
   ),
 }

@@ -14,14 +14,14 @@ import { Config } from "../../config.js"
 import { Mcp } from "../../mcp/index.js"
 import { Session } from "../../session.js"
 import { Skill } from "../../skill.js"
-import { SkillFile } from "../../config/plugin/skill-file.js"
-import { SkillScan } from "../../config/plugin/skill-scan.js"
 import { FSUtil } from "@opencode/util/fs-util"
 import { ClaudeModels } from "./claude-import-models.js"
 import { ClaudeSources } from "./claude-import-sources.js"
 import { ClaudeStore } from "./claude-import-store.js"
+import { ExtensionDigest } from "./extension-digest.js"
 import { ExtensionsStore } from "./extensions-store.js"
 import { MollyHome } from "./home.js"
+import { OwnSkills } from "./own-skills.js"
 
 export const PLUGIN_ID = "molly.claude-import"
 
@@ -53,7 +53,8 @@ export const Plugin = define({
     // --- loading what was imported -----------------------------------------------------------------------------------
 
     yield* ctx.agent.transform((editor) => {
-      for (const stored of ClaudeStore.readStoredAgents()) {
+      // An agent file that is not the one the user approved is not loaded (it waits for "Review and approve").
+      for (const stored of ExtensionDigest.gate("agent", ClaudeStore.readStoredAgents(), (agent) => agent.id).allowed) {
         const markdown = ClaudeSources.parseMarkdown(stored.text)
         // A role of the team is set in config (`agents.<role>`), never by a file of this folder.
         if (!markdown || TeamRoles.byID(stored.id)) continue
@@ -78,25 +79,13 @@ export const Plugin = define({
     // A skill that was being written when the server stopped leaves a folder behind; it is cleared at the start.
     yield* Effect.sync(() => ClaudeStore.cleanTemporarySkills()).pipe(Effect.ignore)
 
-    // The skills folder is scanned here, in an effect, and the registry's transform only adds what was found.
-    let ownSkills: Skill.Info[] = []
-    const refreshSkills = Effect.fn("MollyClaudeImport.refreshSkills")(function* () {
-      const root = MollyHome.skills()
-      const found: Skill.Info[] = []
-      const resolved = yield* fs.realPath(root).pipe(Effect.orElseSucceed(() => undefined))
-      if (resolved) {
-        for (const file of yield* SkillScan.scan(resolved).pipe(Effect.provideService(FSUtil.Service, fs), Effect.orElseSucceed(() => [] as string[]))) {
-          const read = ClaudeSources.readRegular(file, ClaudeSources.MAX_TEXT)
-          if (read.kind !== "text") continue
-          const parsed = SkillFile.parse(resolved, file, read.text)
-          if (parsed._tag === "Parsed") found.push(parsed.skill)
-        }
-      }
-      ownSkills = found
-    })
+    // The skills folder is scanned in an effect (`OwnSkills.refresh`), and the registry's transform adds what was found, less
+    // the folders whose content is not the one the user approved.
+    const refreshSkills = () => OwnSkills.refresh().pipe(Effect.provideService(FSUtil.Service, fs))
     yield* refreshSkills()
     yield* skills.transform((editor) => {
-      for (const skill of ownSkills) editor.add(skill)
+      const { allowed } = ExtensionDigest.gate("skill", OwnSkills.list(), (skill) => OwnSkills.unitOf(skill))
+      for (const skill of allowed) editor.add(skill)
     })
 
     // --- what Molly has now ------------------------------------------------------------------------------------------
@@ -246,7 +235,7 @@ export const Guard = define({
   id: `${PLUGIN_ID}.guard`,
   effect: Effect.fn(function* (ctx) {
     yield* ctx.agent.transform((editor) => {
-      for (const stored of ClaudeStore.readStoredAgents()) {
+      for (const stored of ExtensionDigest.gate("agent", ClaudeStore.readStoredAgents(), (agent) => agent.id).allowed) {
         const markdown = ClaudeSources.parseMarkdown(stored.text)
         // A role of the team is not an imported agent (a file of Claude's never replaces one), and its rules are TeamGuard's.
         if (!markdown || !editor.get(Agent.ID.make(stored.id)) || TeamRoles.byID(stored.id)) continue

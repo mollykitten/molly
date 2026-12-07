@@ -15,9 +15,11 @@ import { Mcp } from "../../mcp/index.js"
 import { Skill } from "../../skill.js"
 import { SkillFile } from "../../config/plugin/skill-file.js"
 import { SkillScan } from "../../config/plugin/skill-scan.js"
+import { ExtensionDigest } from "./extension-digest.js"
 import { ExtensionsStore } from "./extensions-store.js"
 import { JudgeTrust } from "./judge-trust.js"
 import { MollyHome } from "./home.js"
+import { OwnSkills } from "./own-skills.js"
 
 export const PLUGIN_ID = "molly.extensions"
 
@@ -39,6 +41,10 @@ const MAX_TOOLS = 200
  *
  * It also adds the servers the user typed in on the page (`$MOLLY_HOME/mcp/servers.json`) to the set, applies the
  * "off" switch to any server by name, and takes the skills the user switched off out of the registry.
+ *
+ * The skills, agents and servers of `$MOLLY_HOME` are checked against what the user approved (`ExtensionDigest`): one whose
+ * content differs is not loaded, the page lists it as changed, and `integrityApprove` (the only writer besides an import
+ * the user confirmed and a server saved on the page) loads it after a review.
  */
 export const Plugin = define({
   id: PLUGIN_ID,
@@ -103,12 +109,14 @@ export const Plugin = define({
       const names = new Set<string>([...config.keys(), ...Object.keys(store.servers), ...live.keys()])
       const off = new Set(store.off)
       const own = ExtensionsStore.definedBy(entries, (document) => !isProject(document))
+      // A server of yours whose definition is not the one you approved is not connected, like a project's that waits.
+      const held = new Set(ExtensionDigest.check(["mcp"]).filter((entry) => entry.state !== "approved").map((entry) => entry.item.id))
       const rows: MollyExtensions.McpRow[] = []
 
       for (const name of [...names].sort((a, b) => a.localeCompare(b))) {
         const inStore = store.servers[name]
         const fromProject = current.project.get(name)
-        const waiting = current.state !== "trusted" && fromProject !== undefined && inStore === undefined
+        const waiting = (current.state !== "trusted" && fromProject !== undefined && inStore === undefined) || (inStore !== undefined && held.has(name))
         // What would run: the user's own, else the project's (waiting or approved), else the user's config file.
         const defined = inStore ?? fromProject?.config ?? config.get(name)?.config
         const source = inStore
@@ -230,7 +238,29 @@ export const Plugin = define({
       return rows.sort((a, b) => a.name.localeCompare(b.name) || Number(b.wins) - Number(a.wins))
     })
 
+    const integrityRows = (checked: readonly ExtensionDigest.Checked[]): MollyExtensions.IntegrityRow[] =>
+      checked.map((entry) => ({
+        kind: entry.item.kind,
+        id: entry.item.id,
+        state: entry.state,
+        digest: ExtensionDigest.short(entry.item.tree.digest),
+        ...(entry.state === "changed" && entry.approved ? { approvedDigest: ExtensionDigest.short(entry.approved.digest) } : {}),
+        ...(entry.approved ? { approvedAt: entry.approved.approvedAt, how: entry.approved.how } : {}),
+      }))
+
+    /** Loads the registry of a kind again, so what is loaded is what the disk and the approvals say now. */
+    const reloadKind = (kind: ExtensionDigest.Kind) =>
+      kind === "skill"
+        ? OwnSkills.refresh().pipe(Effect.provideService(FSUtil.Service, fs), Effect.andThen(skills.reload()), Effect.ignore)
+        : kind === "agent"
+          ? ctx.agent.reload().pipe(Effect.ignore)
+          : mcp.reload().pipe(Effect.ignore)
+
     const overview = Effect.fn("MollyExtensions.overview")(function* (): Effect.fn.Return<MollyExtensions.Overview> {
+      // An extension edited (or approved) since it was loaded is loaded again first, so the page shows what runs.
+      const checked = ExtensionDigest.check()
+      const drifted = ExtensionDigest.drifted(checked)
+      for (const kind of drifted) yield* reloadKind(kind)
       const entries = yield* config.entries()
       const current = gate(entries)
       const disabled = ExtensionsStore.readDisabled()
@@ -264,6 +294,7 @@ export const Plugin = define({
         pluginsOff: [...disabled.plugins],
         pluginsLocked: [...guarded],
         skills: yield* skillRows(entries),
+        integrity: integrityRows(drifted.length > 0 ? ExtensionDigest.check() : checked),
         problems,
         home: MollyHome.dir(),
       }
@@ -310,6 +341,8 @@ export const Plugin = define({
                   servers: { ...store.servers, [trimmed]: made.config },
                   off: store.off.filter((item) => item !== trimmed),
                 }))
+            // The user typed this definition and pressed save: that is the approval.
+            yield* persist(call, () => void ExtensionDigest.approve("mcp", trimmed, "page"))
             yield* mcp.reload()
           }).pipe(Semaphore.withPermit(writing), Effect.andThen(overview)),
 
@@ -320,6 +353,7 @@ export const Plugin = define({
               return yield* Effect.fail(call.error("invalid", `"${name}" is not one of your servers.`, { reason: "unknown" }))
             const { [name]: _removed, ...rest } = store.servers
             yield* persist(call, () => ExtensionsStore.writeMcp({ kept: store.kept, servers: rest, off: store.off.filter((item) => item !== name) }))
+            yield* persist(call, () => ExtensionDigest.forget("mcp", name))
             yield* mcp.reload()
           }).pipe(Semaphore.withPermit(writing), Effect.andThen(overview)),
 
@@ -343,7 +377,9 @@ export const Plugin = define({
             const row = yield* known(name)
             if (!row) return yield* Effect.fail(call.error("invalid", `There is no server called "${name}".`, { reason: "unknown" }))
             if (row.state === "waiting")
-              return yield* Effect.fail(call.error("invalid", "The project's servers wait for approval.", { reason: "waiting" }))
+              return yield* Effect.fail(
+                call.error("invalid", row.editable ? "Its definition changed since you approved it. Review and approve it first." : "The project's servers wait for approval.", { reason: "waiting" }),
+              )
             if (row.switchedOff) return yield* Effect.fail(call.error("invalid", `"${name}" is switched off.`, { reason: "off" }))
             yield* mcp.disconnect(name).pipe(Effect.ignore)
             yield* mcp.connect(name).pipe(Effect.ignore)
@@ -361,6 +397,36 @@ export const Plugin = define({
               catch: (error) => error,
             }).pipe(Effect.orDie)
             yield* mcp.reload()
+          }).pipe(Semaphore.withPermit(writing), Effect.andThen(overview)),
+
+        integrityReview: ({ kind, id }, call) =>
+          Effect.sync(() => ExtensionDigest.check([kind], id)[0]).pipe(
+            Effect.flatMap((entry) =>
+              entry
+                ? Effect.succeed<MollyExtensions.IntegrityReview>({
+                    kind,
+                    id,
+                    state: entry.state,
+                    digest: entry.item.tree.digest,
+                    ...(entry.state === "changed" && entry.approved ? { approvedDigest: ExtensionDigest.short(entry.approved.digest) } : {}),
+                    ...(entry.approved ? { approvedAt: entry.approved.approvedAt, how: entry.approved.how } : {}),
+                    changes: entry.state === "approved" ? [] : ExtensionDigest.diff(entry.approved?.parts, entry.item.tree.parts),
+                    ...(entry.item.config ? { target: ExtensionsStore.target(entry.item.config) } : {}),
+                  })
+                : Effect.fail(call.error("unknown", `There is no ${kind} called "${id}".`, {})),
+            ),
+          ),
+
+        integrityApprove: ({ kind, id, digest }, call) =>
+          Effect.gen(function* () {
+            const done = yield* Effect.try({ try: () => ExtensionDigest.approve(kind, id, "review", undefined, digest), catch: (error) => error }).pipe(Effect.orDie)
+            if (!done.ok)
+              return yield* Effect.fail(
+                done.reason === "stale"
+                  ? call.error("stale", "The content changed since it was shown.", {})
+                  : call.error("unknown", `There is no ${kind} called "${id}".`, {}),
+              )
+            yield* reloadKind(kind)
           }).pipe(Semaphore.withPermit(writing), Effect.andThen(overview)),
 
         pluginSetEnabled: ({ id, enabled }, call) =>
@@ -438,8 +504,10 @@ export const registerMcp = Effect.fn("MollyExtensions.registerMcp")(function* (
     const merged = (config: McpSchema.ServerConfig) => ({ ...config, timeout: { ...timeout, ...config.timeout } })
 
     // The servers the user added on the page are theirs: they replace a config server of the same name.
+    // One whose definition is not the one the user approved is left out until they review it (Settings > Extensions).
     const store = ExtensionsStore.readMcp()
-    for (const [name, config] of Object.entries(store.servers)) editor.set(name, merged(config))
+    const { allowed } = ExtensionDigest.gate("mcp", Object.entries(store.servers), ([name]) => name)
+    for (const [name, config] of allowed) editor.set(name, merged(config))
 
     // The switch on the page, for any server.
     for (const name of store.off) editor.update(name, (server) => void (server.disabled = true))

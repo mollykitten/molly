@@ -186,5 +186,6 @@ One Russian form per term. When English has two words for one thing, Russian sti
 | skill | навык | |
 | hook | хук | |
 | MCP server | MCP-сервер | |
+| digest (a content check) | отпечаток | "Отпечаток a1b2c3d4e5f6" |
 | connector | коннектор | |
 | import (from Claude) | импорт | "Импортировать из Claude" |

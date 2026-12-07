@@ -35,6 +35,18 @@ type Skill = {
   wins: boolean
 }
 
+type Integrity = {
+  kind: "skill" | "agent" | "mcp"
+  id: string
+  state: "approved" | "changed" | "new"
+  digest: string
+  approvedDigest?: string
+  approvedAt?: number
+  how?: "import" | "page" | "review" | "adopted"
+}
+
+type IntegrityReview = Integrity & { changes: { part: string; change: "added" | "removed" | "changed" }[]; target?: string }
+
 export type ExtensionsState = {
   home: string
   directory: string
@@ -48,6 +60,10 @@ export type ExtensionsState = {
   problems: { file: "servers" | "disabled"; message: string; damaged: boolean }[]
   pluginsOff: string[]
   skills: Skill[]
+  /** Each skill, agent and server against what was approved. */
+  integrity: Integrity[]
+  /** What "Review and approve" shows for a held one, by `<kind>:<id>`; the digest in it is the full one the approval must send back. */
+  reviews: Record<string, IntegrityReview>
 }
 
 type McpParams = { protocolVersion?: string; capabilities?: Record<string, never>; clientInfo?: { name: string; version: string } }
@@ -84,6 +100,8 @@ export function fakeExtensions(initial: Partial<ExtensionsState> = {}) {
     problems: [],
     pluginsOff: [],
     skills: [],
+    integrity: [],
+    reviews: {},
     ...initial,
   }
 
@@ -98,6 +116,7 @@ export function fakeExtensions(initial: Partial<ExtensionsState> = {}) {
     pluginsOff: state.pluginsOff,
     pluginsLocked: ["opencode.sandbox"],
     skills: state.skills,
+    integrity: state.integrity,
     problems: state.problems,
     home: state.home,
   })
@@ -181,6 +200,27 @@ export function fakeExtensions(initial: Partial<ExtensionsState> = {}) {
       // SAFETY: the page sends this method's input in the shape the schema declares (`MollyExtensions.Definition`).
       const { id, enabled } = input as { id: string; enabled: boolean }
       state.pluginsOff = enabled ? state.pluginsOff.filter((item) => item !== id) : [...state.pluginsOff, id]
+    }
+
+    if (method === "integrityReview") {
+      // SAFETY: the page sends this method's input in the shape the schema declares (`MollyExtensions.Definition`).
+      const { kind, id } = input as { kind: string; id: string }
+
+      return state.reviews[`${kind}:${id}`]
+    }
+
+    if (method === "integrityApprove") {
+      // SAFETY: the page sends this method's input in the shape the schema declares (`MollyExtensions.Definition`).
+      const { kind, id, digest } = input as { kind: string; id: string; digest: string }
+      const review = state.reviews[`${kind}:${id}`]
+      const held = state.integrity.find((row) => row.kind === kind && row.id === id)
+
+      // The spec checks the digest the page sent against the card's; the core's own `stale` answer is covered in its tests.
+      if (!review || !held || review.digest !== digest) return overview()
+      held.state = "approved"
+      delete held.approvedDigest
+      held.how = "review"
+      state.servers.filter((row) => row.name === id && row.state === "waiting").forEach((row) => (row.state = "connected"))
     }
 
     if (method === "approveProject") {
