@@ -1,4 +1,5 @@
 import { createSignal, For, Show } from "solid-js"
+import { providerNoteKey } from "@/providers/catalog/order"
 import { useLanguage } from "@/runtime/i18n/language"
 import { Button, Card, EmptyState, Footnote, Inline, LinkButton, Mono, Notice, SecretField, Section, SettingsPage, Stack, Table, Td, Text, TextField, Th, VisuallyHidden } from "@molly/quiet-kit"
 import { keyAnswer, keyReady, type AccountLine, type AvailableLine, type ConnectedLine, type ProvidersView } from "./providers-view"
@@ -280,6 +281,13 @@ function AvailableRow(props: {
               <Text size="caption" tone="muted">
                 {t("quiet.providers.claude.hint")}
               </Text>
+            </Show>
+            <Show when={providerNoteKey(props.line.id)}>
+              {(key) => (
+                <Text size="caption" tone="muted">
+                  {t(key())}
+                </Text>
+              )}
             </Show>
           </Stack>
         </Td>

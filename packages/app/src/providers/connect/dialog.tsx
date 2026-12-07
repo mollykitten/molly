@@ -16,7 +16,7 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useServerSDK } from "@/runtime/server/client"
 import { useIntegrations } from "@/providers/catalog/integrations"
-import { offeredProvider, popularProviders } from "@/providers/catalog/order"
+import { offeredProvider, popularProviders, providerNoteKey } from "@/providers/catalog/order"
 import { ProviderModelIcon } from "@/providers/models/provider-group"
 import type { ModelSelection } from "@/providers/models/selection"
 import { decode64 } from "@/runtime/persistence/base64"
@@ -286,6 +286,8 @@ const providerNote = (row: { id: string; metadata?: Record<string, unknown> }) =
   if (row.id === "opencode-go") return "dialog.provider.opencodeGo.tagline" as const
   // molly: say where the usage goes once the server knows, and nothing about it before.
   if (row.id === CLAUDE_AGENT_INTEGRATION) return claudeAgentBadgeKey(claudeAgentDetails(row.metadata))
+
+  return providerNoteKey(row.id)
 }
 
 const rank = (id: string) => (popularProviders.includes(id) ? popularProviders.indexOf(id) : popularProviders.length)

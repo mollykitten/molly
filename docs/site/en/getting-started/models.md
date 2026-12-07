@@ -34,6 +34,8 @@ A model you pick yourself always wins over a default. The advisor never runs on 
 
 Open **Settings → Providers**, choose a provider under **Connect a provider** and paste its API key. OpenAI, Google and others work this way. Click **Disconnect** to remove a key.
 
+Molly also ships two hosted providers. **Lutheos** serves uncensored Kimi, GLM, DeepSeek and Qwen builds and keeps no data; take a key at lutheos.com. **Subquadratic** (SubQ) serves SubQ Savant with a 4M-token context; take a key at console.subq.ai. Molly lists the models your key can use and shows their prices.
+
 Providers that need a browser sign-in, or more than a key, are not available in Molly yet. The page shows how many.
 
 ## A Claude subscription

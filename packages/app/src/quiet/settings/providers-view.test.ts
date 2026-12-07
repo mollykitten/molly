@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import type { IntegrationInfo } from "@opencode/client/promise"
+import { providerNoteKey } from "@/providers/catalog/order"
 import { connectKind, keyAnswer, keyFields, keyReady, providersView } from "./providers-view"
 
 const integration = (value: {
@@ -62,6 +63,26 @@ describe("providersView", () => {
     expect(view.available.map((line) => line.popular)).toEqual([true, false, false])
     expect(view.connected).toMatchObject([
       { id: "anthropic", models: 4, accounts: [{ id: "crd_a", label: "Work key", method: "key", inUse: true }], env: [] },
+    ])
+  })
+
+  test("Lutheos and SubQ are listed with the popular ones, after OpenRouter, each with its note", () => {
+    const view = providersView({
+      integrations: ["subq", "mistral", "lutheos", "openrouter"].map((id) => integration({ id })),
+      models,
+    })
+
+    expect(view.available.map((line) => [line.id, line.popular])).toEqual([
+      ["openrouter", true],
+      ["lutheos", true],
+      ["subq", true],
+      ["mistral", false],
+    ])
+    expect(view.available.map((line) => providerNoteKey(line.id))).toEqual([
+      undefined,
+      "dialog.provider.lutheos.note",
+      "dialog.provider.subq.note",
+      undefined,
     ])
   })
 

@@ -217,6 +217,8 @@ export const dict = {
   "dialog.provider.google.note": "Gemini models for fast, structured responses",
   "dialog.provider.openrouter.note": "Access all supported models from one provider",
   "dialog.provider.vercel.note": "Unified access to AI models with smart routing",
+  "dialog.provider.lutheos.note": "Uncensored models, no data retention",
+  "dialog.provider.subq.note": "SubQ Savant with a 4M-token context",
 
   "dialog.model.select.title": "Select model",
   "dialog.model.search.placeholder": "Search models",
