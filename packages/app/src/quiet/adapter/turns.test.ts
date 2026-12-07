@@ -330,6 +330,40 @@ describe("buildQuietTurns", () => {
     expect(actionsOf(blocksOf(build([assistant("a1", [run])]))).steps[0].note).toBeUndefined()
   })
 
+  test("a Code Mode script is the steps of the calls it made, read like the same tools called directly", () => {
+    const script = running(
+      "t1",
+      "execute",
+      { code: "await tools.read({ path })" },
+      {
+        toolCalls: [
+          { tool: "read", status: "completed", input: { path: "/repo/src/tunnel.ts" } },
+          { tool: "grep", status: "completed", input: { pattern: "onClosed", path: "/repo/src" } },
+          { tool: "edit", status: "error", input: { path: "/repo/src/tunnel.ts", oldString: "a", newString: "b" } },
+          { tool: "shell", status: "running", input: { command: "bun test" } },
+        ],
+      },
+    )
+
+    const group = actionsOf(blocksOf(build([assistant("a1", [script])], { working: true, directory: "/repo" })))
+    expect(group.steps.map(({ id, kind, target, status }) => ({ id, kind, target, status }))).toEqual([
+      { id: "t1:0", kind: "read", target: "src/tunnel.ts", status: "done" },
+      { id: "t1:1", kind: "find", target: "“onClosed” in src", status: "done" },
+      { id: "t1:2", kind: "edit", target: "src/tunnel.ts", status: "failed" },
+      { id: "t1:3", kind: "run", target: "bun test", status: "running" },
+    ])
+    expect(group.summary).toBe("Read 1 files · 1 searches · 1 edits")
+    expect(group.live).toMatchObject({ type: "step", step: { id: "t1:3", verb: "Running" } })
+  })
+
+  test("a script that has called nothing yet is one step, and one that ended leaves no call running", () => {
+    const quiet = running("t1", "execute", { code: "const x = 1" })
+    expect(actionsOf(blocksOf(build([assistant("a1", [quiet])], { working: true }))).steps).toHaveLength(1)
+
+    const ended = tool("t1", "execute", { code: "x" }, { metadata: { toolCalls: [{ tool: "shell", status: "running", input: { command: "sleep 9" } }] } })
+    expect(actionsOf(blocksOf(build([assistant("a1", [ended])]))).steps[0].status).toBe("failed")
+  })
+
   test("web, agent and other tools", () => {
     const steps = actionsOf(
       blocksOf(
@@ -520,6 +554,11 @@ describe("buildTurnStatus", () => {
     expect(status(test, true, new Map([["t1", "(pass) a\n(pass) b"]]))?.action).toBe("Running bun test · 2")
 
     expect(status([user("u1", "hi"), assistant("a1", [text("The fix")])], true)?.action).toBe("Writing the reply")
+  })
+
+  test("a script's running call is what the line says", () => {
+    const script = running("t1", "execute", { code: "x" }, { toolCalls: [{ tool: "read", status: "running", input: { path: "a.ts" } }] })
+    expect(status([user("u1", "hi"), assistant("a1", [script])], true)?.action).toBe("Reading a.ts")
   })
 
   test("done, with the turn's end and its tokens; stopped when the turn ended in an error", () => {

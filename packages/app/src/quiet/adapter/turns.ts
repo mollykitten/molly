@@ -473,6 +473,56 @@ function stepOf(tool: Tool, input: QuietTurnsInput): QuietStep {
   return step
 }
 
+/** Code Mode: the model writes a script and the script calls the tools. */
+const SCRIPT_TOOL = "execute"
+
+const decodeScriptCall = Schema.decodeUnknownOption(
+  Schema.Struct({
+    tool: Schema.String,
+    status: Schema.Literals(["running", "completed", "error"]),
+    input: Schema.optionalKey(Schema.Record(Schema.String, Schema.Json)),
+  }),
+)
+
+/** The calls a Code Mode script made, in order. `execute` streams them in its metadata rather than as tool parts of their own. */
+function scriptCalls(tool: Tool) {
+  if (tool.name !== SCRIPT_TOOL) return []
+
+  return Option.getOrElse(decodeList(toolMetadata(tool).toolCalls), () => []).flatMap((call) => Option.toArray(decodeScriptCall(call)))
+}
+
+/**
+ * The steps of one tool call. A Code Mode script is the steps of the calls it made, each read the way the same tool called
+ * directly is (its path, its command, the diff of its edit); a script that has called nothing yet is one step of its own.
+ */
+function stepsOf(tool: Tool, input: QuietTurnsInput): QuietStep[] {
+  const calls = scriptCalls(tool)
+
+  if (!calls.length) return [stepOf(tool, input)]
+  const settled = tool.state.status === "completed" || tool.state.status === "error"
+
+  return calls.map((call, index) => {
+    // The decoded record is readonly; the state's input is the same JSON, typed mutable.
+    const args = (call.input ?? {}) as Extract<Tool["state"], { status: "running" }>["input"]
+    // A call the script left running when it ended did not finish.
+    const status = call.status === "running" && settled ? "error" : call.status
+
+    const inner: Tool = {
+      ...tool,
+      id: `${tool.id}:${index}`,
+      name: call.tool,
+      state:
+        status === "running"
+          ? { status: "running", input: args, metadata: {} }
+          : { status: "completed", input: args, content: [{ type: "text", text: "" }] },
+    }
+
+    const step = stepOf(inner, input)
+
+    return status === "error" ? { ...step, status: "failed" } : step
+  })
+}
+
 /** "Read 2 files · 1 search · 1 edit": the steps done, by kind, in a fixed order; nothing while none is done. */
 function summaryOf(steps: readonly QuietStep[], input: QuietTurnsInput, seconds: number | undefined) {
   const parts = KINDS.flatMap((kind) => {
@@ -546,7 +596,7 @@ function assistantBlocks(messages: readonly Assistant[], input: QuietTurnsInput,
       if (tools.length === 0) continue
 
       const id = tools[0].id
-      const steps = tools.map((tool) => stepOf(tool, input))
+      const steps = tools.flatMap((tool) => stepsOf(tool, input))
       const group: Extract<QuietBlock, { type: "actions" }> = {
         type: "actions",
         id,
@@ -814,7 +864,8 @@ export function buildTurnStatus(input: QuietTurnsInput): QuietTurnStatus | undef
   let action = input.t("quiet.live.thinking")
 
   if (running) {
-    const step = stepOf(running, input)
+    const steps = stepsOf(running, input)
+    const step = steps.findLast((item) => item.status === "running") ?? steps[steps.length - 1]
     const count = step.tail?.meter?.label
     action = [step.verb, step.target].filter(Boolean).join(" ") + (count ? ` · ${count}` : "")
   } else if (last?.type === "text") action = input.t("quiet.status.writing")

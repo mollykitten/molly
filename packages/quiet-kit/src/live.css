@@ -1,5 +1,6 @@
 /* The live turn (`live.tsx`). Tokens from `tokens.css`, colours from the Quiet root, so the light theme follows from its
- * tokens. Only transform, opacity and filter move. Under reduced motion (the system's, or the app's own `data-motion`) nothing
+ * tokens. Only transform, opacity and filter move, with one exception: the shimmer slides `background-position` across the
+ * clipped text, which paints but never lays out. Under reduced motion (the system's, or the app's own `data-motion`) nothing
  * moves and the shimmer is plain text. */
 
 /* ---- spinner ---- */
