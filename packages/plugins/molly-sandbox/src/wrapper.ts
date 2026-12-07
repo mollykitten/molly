@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto"
 import { chmodSync, existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs"
 import path from "node:path"
+import { wrapperBin } from "./paths.js"
 
 export const SANDBOX_EXEC = "/usr/bin/sandbox-exec"
 
@@ -28,7 +29,7 @@ export function install(home: string, profileText: string, realShell: string): W
   const base = path.join(home, "sandbox")
   const hash = createHash("sha256").update(profileText).update("\0").update(realShell).digest("hex").slice(0, 24)
   const profile = path.join(base, "profiles", `${hash}.sb`)
-  const dir = path.join(base, "bin", hash)
+  const dir = path.join(wrapperBin(home), hash)
   const shell = path.join(dir, path.basename(realShell))
   if (!existsSync(profile)) atomicWrite(profile, profileText, 0o444)
   if (!existsSync(shell)) {

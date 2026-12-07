@@ -53,6 +53,29 @@ export type QuietLinkedRow = {
   onOpen?: () => void
 }
 
+/** Where a preview server stands, in the four words the preview plugin uses. */
+export type QuietServerStatus = "starting" | "ready" | "exited" | "failed"
+
+/** One preview server that runs, or one that just stopped. */
+export type QuietServerRow = {
+  id: string
+  name: string
+  /** `http://localhost:5173`, as the server built it. */
+  url: string
+  status: QuietServerStatus
+  /** The state in words: "Running". */
+  label: string
+  /** "port 5173", and the exit code of a server that ended badly. */
+  meta: string
+  /** Opens it in the browser pane. */
+  onOpen?: () => void
+  /** Absent once it has ended. */
+  onStop?: () => void
+}
+
+/** One server a launch file declares, as the approval card lists it: the command exactly as it will run. */
+export type QuietServerCommand = { name: string; command: string; port: string; file: string; problem?: string }
+
 export type QuietInspectorModel = {
   waiting?: {
     title: string
@@ -111,6 +134,25 @@ export type QuietInspectorModel = {
     /** What a sub-session took from its parent's environment: label and value pairs, and what was left out. */
     environment?: { details: readonly { label: string; value: string }[]; skipped?: string }
     items: readonly QuietLinkedRow[]
+    empty?: string
+  }
+  /**
+   * The dev servers of the project's launch files. `approval` is set while the files wait for the person (never approved, or
+   * edited since); nothing runs until then. Absent for a project with no launch file and nothing running.
+   */
+  servers?: {
+    title: string
+    /** The words of the two buttons of a row. */
+    labels: { open: string; stop: string }
+    approval?: {
+      ask: string
+      note: string
+      commands: readonly QuietServerCommand[]
+      approve: Action
+    }
+    /** What is wrong with the files, in the server's words. */
+    problems: readonly string[]
+    items: readonly QuietServerRow[]
     empty?: string
   }
   meter?: { percent: number; left: string; right: string }

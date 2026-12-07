@@ -40,6 +40,14 @@ export function mollyHome(env: Record<string, string | undefined> = process.env,
   return path.resolve(value ? expandHome(value, home) : path.join(home, ".molly"))
 }
 
+/**
+ * Where the sandbox's shell wrappers live: `<data>/sandbox/bin`, one folder per content hash. `install` writes there, and
+ * the preview plugin recognises the wrapper by this folder, so the two cannot drift apart.
+ */
+export function wrapperBin(data: string): string {
+  return path.join(data, "sandbox", "bin")
+}
+
 export function isWithin(child: string, parent: string): boolean {
   const relative = path.relative(parent, child)
   return relative === "" || (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative))

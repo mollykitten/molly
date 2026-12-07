@@ -4,6 +4,8 @@ export { commandError, linkCommand, unlinkCommand, type LinkCommand } from "./li
 
 export { quietLinkedSection } from "./linked"
 
+export { quietServersSection } from "./servers"
+
 export { QuietReposChip } from "./repos"
 
 export { QuietInspector } from "./view"
@@ -13,6 +15,9 @@ export type {
   QuietInspectorModel,
   QuietLinkedRow,
   QuietLinkedStatus,
+  QuietServerCommand,
+  QuietServerRow,
+  QuietServerStatus,
   QuietRepo,
   QuietRepoControls,
   QuietReposModel,

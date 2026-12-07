@@ -135,6 +135,7 @@ import { MollySettingsPlugin } from "./molly/settings.js"
 import { MollyExtensionsPlugin } from "./molly/extensions.js"
 import { RoutingPlugin } from "./molly/routing.js"
 import { MollyUsagePlugin } from "./molly/usage.js"
+import { MollyPreviewPlugin } from "./molly/preview.js"
 import { ModelsDevPlugin } from "./models-dev.js"
 import { McpCodeModeDefaultsPlugin } from "./mcp-codemode-defaults.js"
 import { ProviderPlugins } from "./provider.js"
@@ -267,6 +268,7 @@ const pre = [
   RoutingPlugin.Plugin,
   // molly: subscription limits and spend for the model picker and Settings (`molly.usage` RPC).
   MollyUsagePlugin.Plugin,
+  MollyPreviewPlugin.Plugin,
   FlagsLogPlugin.Plugin,
   SkillPlugin.Plugin,
   VcsHgPlugin.Plugin,
@@ -375,6 +377,7 @@ export const guarded: ReadonlySet<string> = new Set([
   // molly: the import from Claude Code writes the user's own agents, skills and servers: it is the user's doing, in the window.
   MollyClaudeImportPlugin.Plugin.id,
   MollyClaudeImportPlugin.Guard.id,
+  MollyPreviewPlugin.Plugin.id,
   LinksPlugin.Plugin.id,
   JudgePlugin.Plugin.id,
   MollyProfilesPlugin.Plugin.id,
