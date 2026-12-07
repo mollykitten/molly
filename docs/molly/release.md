@@ -108,7 +108,7 @@ Overlap against the reference set (`cleanroom/overlap.py`, run with `python3 -I`
 - the automation shell action no longer resets the shell after the hooks (`automation/shell.ts`), so automations are wrapped too;
 - it denies reading Molly's own secrets: the database (`opencode*.db`, `-wal`, `-shm`, whatever the channel's file name, and `OPENCODE_DB`), `auth.json`, the whole state directory (service password, process-daemon token) and `service*.json`, `secrets`, `opencode.json(c)` in the config directory, for both the `opencode` and the `molly` name. The `[molly-sandbox]` status shows in the session header ("Sandbox on").
 
-Not covered by the guard, by design: what project config *starts* (local MCP servers, language servers, formatters, code of project plugins) is not a shell command and is not wrapped; see sandbox.md, "Known gaps".
+Not covered by the guard, by design: what project config *starts* (local MCP servers, language servers, code of project plugins) is not a shell command and is not wrapped; see sandbox.md, "Known gaps". Formatters run under the session's profile.
 
 The "load error" that the UI session saw (a plugin loaded by path from a compiled binary cannot resolve `@opencode/plugin` from its own directory) does not apply to a built-in plugin: its code is bundled into the CLI. I did not reproduce the exact message on the old binary (the plugin did not show up in its plugin list with the config key I tried); the built-in registration is what is tested, in the supervisor tests and in the packaged app (below).
 

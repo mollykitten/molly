@@ -5,9 +5,9 @@ import { ChildProcess } from "effect/process"
 import path from "path"
 import { makeLocationNode } from "@opencode/util/effect/app-node"
 import { AppProcess } from "@opencode/util/process"
-import { FileBoundary } from "./file-boundary.js"
 import type { FileAccess } from "./file-access.js"
 import { Location } from "./location.js"
+import { ProcessSandbox } from "./process-sandbox.js"
 import type { Info } from "./formatter/builtins.js"
 import { State } from "./state.js"
 
@@ -58,9 +58,6 @@ const layer = Layer.effect(
     const file = Effect.fn("Formatter.file")(function* (target: FileAccess.Target) {
       // A formatter is the server's own child, acting on the server's own disk.
       if (!target.environment.local) return false
-      // The formatter runs outside any profile, on a file a sub-session with a boundary wrote: it would act as the server on the
-      // child's choice of file (and of formatter config). It does not run there until it can run under the session's profile.
-      if (FileBoundary.isBounded(target.environment)) return false
       const filepath = target.absolute
       const extension = path.extname(filepath)
       const matching = state.get().formatters.filter((formatter) => formatter.extensions.includes(extension))
@@ -69,17 +66,43 @@ const layer = Layer.effect(
         const enabled = yield* command(formatter)
         if (enabled === false) continue
         const cmd = enabled.map((argument) => argument.replace("$FILE", filepath))
-        yield* Effect.logInfo("formatting file", { file: filepath, command: cmd })
+        // A formatter runs code the session may have written (`prettier.config.js`), so it runs under the profile the session's shell
+        // commands run under, with a small environment. Where no profile can be built it does not run (and the file stays as written).
+        const plan = ProcessSandbox.confine({
+          command: cmd[0],
+          args: cmd.slice(1),
+          environment: formatter.environment,
+          session: target.session,
+          root: location.directory,
+        })
+        if (plan.kind === "refused") {
+          yield* Effect.logWarning("formatter not run: the sandbox cannot be applied", {
+            file: filepath,
+            command: cmd,
+            reason: plan.reason,
+          })
+          return false
+        }
+        yield* Effect.logInfo("formatting file", { file: filepath, command: cmd, sandboxed: plan.kind === "sandboxed" })
         const result = yield* processes
           .run(
-            ChildProcess.make(cmd[0], cmd.slice(1), {
-              cwd: location.directory,
-              env: formatter.environment,
-              extendEnv: true,
-              stdin: "ignore",
-              stdout: "ignore",
-              stderr: "ignore",
-            }),
+            plan.kind === "sandboxed"
+              ? ChildProcess.make(plan.command, plan.args, {
+                  cwd: location.directory,
+                  env: plan.env,
+                  extendEnv: false,
+                  stdin: "ignore",
+                  stdout: "ignore",
+                  stderr: "ignore",
+                })
+              : ChildProcess.make(cmd[0], cmd.slice(1), {
+                  cwd: location.directory,
+                  env: formatter.environment,
+                  extendEnv: true,
+                  stdin: "ignore",
+                  stdout: "ignore",
+                  stderr: "ignore",
+                }),
           )
           .pipe(
             Effect.catch((error) =>

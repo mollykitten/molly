@@ -3,7 +3,7 @@ import { createHash } from "node:crypto"
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import { globMatch, load, narrower, resolve, strictest, type Config, type Mode, type PermissionMode, type Resolved } from "./config.js"
+import { globMatch, load, narrower, resolve, resolveEvery, strictest, type Config, type Mode, type PermissionMode, type Resolved } from "./config.js"
 import { record, redact, type Decision } from "./log.js"
 import { LIMITS as REVIEW_LIMITS, review as askReviewer, type History, type Reviewed } from "./reviewer.js"
 import { readSessionMode } from "./session-mode.js"
@@ -15,7 +15,7 @@ import { readSessionFamily } from "./session-family.js"
 import { readSessionFolders } from "./session-folders.js"
 import { gitCodeLoading } from "./git-touch.js"
 import { classifyHosts, classifyPaths, classifyShell, isCodeLoadingPath, isEditInsideSession, isGray, isReadOnlyShell, isSimpleFileCommand, resolveLiteral, type RuleEnv, type Verdict } from "./rules.js"
-import { install, shellQuote } from "./wrapper.js"
+import { install, installProfile, shellQuote } from "./wrapper.js"
 
 export interface ShellInvocation {
   /** Present when the core supplies them (see the proposed core change in docs/molly/sandbox.md). */
@@ -28,6 +28,15 @@ export interface ShellInvocation {
   shell: string
   env: Record<string, string | undefined>
 }
+
+/** What a process the server starts for a session (not a shell command) runs under. See `forProcess`. */
+export type ProcessSandbox =
+  /** The user's config turned the sandbox off: such a process runs as a shell command would, unprotected. */
+  | { readonly kind: "off"; readonly reason: string }
+  /** No profile can be built here: the process is not to run. */
+  | { readonly kind: "refused"; readonly reason: string }
+  /** Run it as `sandbox-exec -f <profile> <program> ...`. */
+  | { readonly kind: "profile"; readonly profile: string; readonly mode: Mode; readonly network: boolean; readonly plan: boolean }
 
 export interface Evaluation {
   readonly sessionID: string
@@ -584,7 +593,92 @@ export function createEngine(deps: Deps) {
 
   const escapeKey = (sessionID: string, command: string) => `${sessionID}\0${command}`
 
+  type Confined =
+    | { readonly refusal: string }
+    | { readonly profile: string; readonly plan: boolean; readonly network: boolean; readonly writable: string[] }
+
+  /**
+   * The profile a process of `sessionID` runs under in this worktree: the one the shell wraps its commands in, and the one a
+   * formatter gets (`forProcess`). A refusal says why none can be built. It throws for a folder name a profile cannot hold.
+   */
+  function confine(input: {
+    config: Config
+    settings: Resolved
+    sessionID: string | undefined
+    plan: boolean
+    /** Unix sockets that stay closed besides the configured ones (the ssh agent of the server and of the command). */
+    sockets: ReadonlyArray<string | undefined>
+  }): Confined {
+    const { config, settings, sessionID, plan } = input
+    // A worktree that is, or contains, the home directory would make everything below it writable.
+    if (isWithin(canonical(home), root) || root === path.parse(root).root) {
+      return {
+        refusal: `molly-sandbox won't sandbox a session whose worktree is ${root}: it is the home directory or contains it, so "writes only in the worktree" would allow writes to your dotfiles and credentials. Open the session in a project directory, or set "mode": "off".`,
+      }
+    }
+    const extras = extraRoots(sessionID)
+    // A sub-session whose worktree was taken back (when it was archived, say) has nowhere to work: say so, instead of
+    // running the command in a folder that is not there or in the parent's.
+    if (sessionID !== undefined && readSessionFamily({ sessionID, env, home })) {
+      const missing = readSessionFolders({ sessionID, env, home }).rejected.map((item) => item.path)
+      if (!existsSync(root)) missing.unshift(root)
+      if (missing.length > 0) {
+        return {
+          refusal: `A worktree of this sub-session is gone (${missing.join(", ")}), probably removed when it was archived. Start a new sub-session; this one cannot run commands.`,
+        }
+      }
+    }
+    const roots = [root, ...extras]
+    const keep = keepOutFor(sessionID, roots)
+    const writable = [...roots, ...tmpDirs(), ...settings.writable, ...roots.flatMap(git)]
+    const network = plan ? false : settings.network
+    const profile = buildProfile({
+      writable: plan ? [] : writable,
+      readOnly: plan,
+      denyRead: [...settings.denyRead, ...harnessPaths()],
+      // A path nobody may read is not one a command may write either (`>> ~/.ssh/authorized_keys`).
+      denyWrite: [...protectedPaths(roots), ...projectConfig(roots), ...settings.denyWrite, ...settings.denyRead, ...harnessPaths()],
+      denyNodes: [...protectedNodes(roots), ...keep.nodes],
+      denyWriteRegex: [...gitRegexes(roots), ...codeLoadingRegexes(roots)],
+      keepOut: keep,
+      network,
+      allowKeychain: config.allowKeychain,
+      // molly: the server's own port is closed to every command, whatever the network setting says.
+      denyPorts: serverPorts({ env, home }),
+      // A read deny doesn't stop connect(): sockets under a denied directory (gpg-agent, ssh agents) are closed too.
+      denySockets: [
+        ...config.denySockets.map((item) => expandHome(item, home)),
+        ...settings.denyRead,
+        ...harnessPaths(),
+        ...input.sockets.filter((item): item is string => !!item),
+      ],
+    })
+    return { profile, plan, network, writable: plan ? [] : writable }
+  }
+
   return {
+    /**
+     * The sandbox of a process the server starts for a session itself, not as a shell command (a formatter): what that session's
+     * shell commands run under, so it cannot do what the shell cannot. `off` when the user's config turns the sandbox off for every
+     * agent (the shell runs unprotected there too). It cannot tell which agent wrote the file, so it takes the strictest settings
+     * of every agent, never the widest. Where no profile can be built (not macOS, a folder the profile cannot hold) it is `refused`:
+     * the caller does not run the process.
+     */
+    forProcess(sessionID: string | undefined): ProcessSandbox {
+      const config = loadConfig()
+      const settings = strictest(resolveEvery(config, home))
+      if (settings.mode === "off") return { kind: "off", reason: offReason(config) ?? "The sandbox is off." }
+      if (platform !== "darwin") return { kind: "refused", reason: `molly-sandbox has no sandbox backend for ${platform} yet.` }
+      try {
+        const plan = sessionID !== undefined && readSessionMode({ sessionID, env, home }) === "plan"
+        const confined = confine({ config, settings, sessionID, plan, sockets: [env.SSH_AUTH_SOCK] })
+        if ("refusal" in confined) return { kind: "refused", reason: confined.refusal }
+        return { kind: "profile", profile: installProfile(data, confined.profile), mode: settings.mode, network: confined.network, plan: confined.plan }
+      } catch (error) {
+        return { kind: "refused", reason: `molly-sandbox could not set up the sandbox: ${error instanceof Error ? error.message : String(error)}` }
+      }
+    },
+
     /** `tool.execute.before`: remembers which session and agent run a shell command so later hooks can attribute it. */
     async toolBefore(event: { tool: string; id: string; sessionID: string; agent: string; input: unknown }): Promise<void> {
       purge()
@@ -697,67 +791,24 @@ export function createEngine(deps: Deps) {
         const machine = /^([A-Za-z0-9._-]+):[\\/~]/.exec(invocation.cwd)?.[1]
         if (machine && machine !== "local" && config.remoteMachines.includes(machine)) return
       }
-      // A worktree that is, or contains, the home directory would make everything below it writable.
-      if (isWithin(canonical(home), root) || root === path.parse(root).root) {
-        refuse(
-          invocation,
-          `molly-sandbox won't sandbox a session whose worktree is ${root}: it is the home directory or contains it, so "writes only in the worktree" would allow writes to your dotfiles and credentials. Open the session in a project directory, or set "mode": "off".`,
-          owner,
-        )
-        return
-      }
       try {
-        const real = path.isAbsolute(invocation.shell) ? invocation.shell : which(invocation.shell, env)
         // An environment's extra folders are writable like the worktree, with the same protections around each of them.
         const sessionID = owner?.sessionID ?? invocation.sessionID
-        const extras = extraRoots(sessionID)
-        // A sub-session whose worktree was taken back (when it was archived, say) has nowhere to work: say so, instead of
-        // running the command in a folder that is not there or in the parent's.
-        if (sessionID !== undefined && readSessionFamily({ sessionID, env, home })) {
-          const missing = readSessionFolders({ sessionID, env, home }).rejected.map((item) => item.path)
-          if (!existsSync(root)) missing.unshift(root)
-          if (missing.length > 0) {
-            refuse(
-              invocation,
-              `A worktree of this sub-session is gone (${missing.join(", ")}), probably removed when it was archived. Start a new sub-session; this one cannot run commands.`,
-              owner,
-            )
-            return
-          }
-        }
-        const roots = [root, ...extras]
-        const keep = keepOutFor(sessionID, roots)
-        const writable = [...roots, ...tmpDirs(), ...settings.writable, ...roots.flatMap(git)]
         // Plan mode: nothing may be written and nothing may leave the machine, whatever the command is. Without an attributed call
         // the session's own mode file decides (a parent's mode needs the call; an unreadable one is not read as "not Plan").
         const plan = owner?.plan ?? (invocation.sessionID !== undefined && readSessionMode({ sessionID: invocation.sessionID, env, home }) === "plan")
-        const profile = buildProfile({
-          writable: plan ? [] : writable,
-          readOnly: plan,
-          denyRead: [...settings.denyRead, ...harnessPaths()],
-          // A path nobody may read is not one a command may write either (`>> ~/.ssh/authorized_keys`).
-          denyWrite: [...protectedPaths(roots), ...projectConfig(roots), ...settings.denyWrite, ...settings.denyRead, ...harnessPaths()],
-          denyNodes: [...protectedNodes(roots), ...keep.nodes],
-          denyWriteRegex: [...gitRegexes(roots), ...codeLoadingRegexes(roots)],
-          keepOut: keep,
-          network: plan ? false : settings.network,
-          allowKeychain: config.allowKeychain,
-          // molly: the server's own port is closed to every command, whatever the network setting says.
-          denyPorts: serverPorts({ env, home }),
-          // A read deny doesn't stop connect(): sockets under a denied directory (gpg-agent, ssh agents) are closed too.
-          denySockets: [
-            ...config.denySockets.map((item) => expandHome(item, home)),
-            ...settings.denyRead,
-            ...harnessPaths(),
-            ...[env.SSH_AUTH_SOCK, invocation.env.SSH_AUTH_SOCK].filter((item): item is string => !!item),
-          ],
-        })
-        const wrapper = install(data, profile, real)
+        const confined = confine({ config, settings, sessionID, plan, sockets: [env.SSH_AUTH_SOCK, invocation.env.SSH_AUTH_SOCK] })
+        if ("refusal" in confined) {
+          refuse(invocation, confined.refusal, owner)
+          return
+        }
+        const real = path.isAbsolute(invocation.shell) ? invocation.shell : which(invocation.shell, env)
+        const wrapper = install(data, confined.profile, real)
         invocation.shell = wrapper.shell
         for (const name of Object.keys(invocation.env)) {
           if (config.scrubEnv.some((pattern) => globMatch(pattern, name))) delete invocation.env[name]
         }
-        if (owner) owner.sandbox = { mode: settings.mode, network: plan ? false : settings.network, writable: plan ? [] : writable }
+        if (owner) owner.sandbox = { mode: settings.mode, network: confined.network, writable: confined.writable }
         log({
           kind: "sandbox",
           effect: "wrapped",

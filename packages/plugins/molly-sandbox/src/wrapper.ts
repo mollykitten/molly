@@ -38,6 +38,18 @@ export function install(home: string, profileText: string, realShell: string): W
   return { shell, profile }
 }
 
+/**
+ * Writes `profileText` under `<home>/sandbox/profiles/`, named by content hash, and returns its path, for a program the server runs
+ * itself as `sandbox-exec -f <path> <program> ...` (no shell in between). The file is read-only and sits in the folder the profile
+ * keeps every command out of, so what runs under it cannot swap it.
+ */
+export function installProfile(home: string, profileText: string): string {
+  const hash = createHash("sha256").update(profileText).digest("hex").slice(0, 24)
+  const profile = path.join(home, "sandbox", "profiles", `process-${hash}.sb`)
+  if (!existsSync(profile)) atomicWrite(profile, profileText, 0o444)
+  return profile
+}
+
 function atomicWrite(file: string, content: string, mode: number) {
   mkdirSync(path.dirname(file), { recursive: true, mode: 0o755 })
   const temp = `${file}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`

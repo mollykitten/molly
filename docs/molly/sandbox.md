@@ -465,10 +465,35 @@ What the sandbox does **not** stop. Read this before trusting it with an agent.
   destination is replaced only if it is empty (the empty one is removed first, so that step is not atomic).
 - **Cost.** About 16 ms per write end to end (`sandbox-exec` adds about 5 ms, the rest is the shell helper) against 0.3 ms natively, only in sub-sessions
   and only on the write. A long-lived helper per profile was not needed.
-- **Formatters do not run in a sub-session with a boundary.** Automatic formatting is off by default. When a user turns it on, the formatter runs
-  in the server process, outside any profile, and a JavaScript formatter config (`prettier.config.js`, `.prettierrc.js`) would run code the
-  child wrote. So the formatter skips every file written through a boundary, until it can run under the session's profile. The main
-  session and ordinary sessions are unchanged: the decision for them is the user's.
+- **The formatter runs under the session's profile.** Automatic formatting is off by default. When a user turns it on, the formatter runs
+  code the session may have written: a JavaScript formatter config (`prettier.config.js`, `.prettierrc.js`) or a plugin in `node_modules`.
+  Outside a profile that code would act with the server's own rights, so the formatter is started as
+  `sandbox-exec -f <profile> <formatter> …`, with the profile the session's shell commands run under (`forProcess` in `engine.ts`, which
+  builds it with the same function as the shell hook): writes only in the worktree, its extra folders, the temp folders and the caches,
+  nothing in `$MOLLY_HOME`, in a sub-session's keep-out folders, in `.git` internals or in the files that load code later; the credential
+  paths (`~/.ssh`, …) unreadable; the ssh agent and the other sockets and the server's port closed; the keychain denied; Plan mode is the
+  read-only profile with no network. Sub-sessions are no exception any more: the formatter formats what they wrote, under their profile.
+  - **Which settings.** A formatter does not know which agent wrote the file, so it takes the strictest settings of the top level and of
+    every agent (`resolveEvery`, then `strictest`): network off if any agent has it off, `ask`/`on` if any agent has the sandbox on. It is
+    never the widest. A file the user approved outside the session's folders cannot be written by the formatter, the same as by a
+    shell command: the formatter exits non-zero, the log says so, and the file stays as the tool wrote it.
+  - **Sandbox off.** Only the user's own `config.json` with `mode: "off"` for every agent turns it off. Then the formatter runs as before,
+    with the server's environment, the way a shell command runs then. Bypass and Auto are permission modes: the sandbox stays on in them,
+    and so does the formatter's profile.
+  - **Fail closed.** Where no profile can be built (not macOS, the worktree is the home directory, a folder name the profile cannot hold,
+    `sandbox-exec` missing) the formatter does not start. The log has a warning with the reason (`formatter not run: the sandbox cannot be
+    applied`), nothing fails, and the file stays as written.
+  - **Environment.** The formatter gets `PATH`, `HOME`, `USER`, `LOGNAME`, `TMPDIR`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TERM`, `SHELL` and what its
+    own config sets (`BUN_BE_BUN` for prettier), never the rest of the server's environment: no provider key, no registration, no token.
+    `PATH` is the server's, because the formatter is a node or bun tool of the project.
+  - **Cost.** `sandbox-exec` adds about 21 ms to a spawn (measured on an M-series Mac with this profile, which is larger than the
+    sub-session file helper's: 0.8 ms for `/usr/bin/true` plain, 22 ms under the profile; `bun -e ""` 3 ms and 24 ms). Building the profile is
+    about 9 ms per call (32 ms the first time, which also runs `git rev-parse`), so about 30 ms per formatted file against a formatter run
+    that takes ten times that. The profile file is written once per distinct profile (`$MOLLY_HOME/sandbox/profiles/process-<hash>.sb`).
+  - **Checked with the real tool.** prettier 3.10 with a `prettier.config.js` that writes a file in the home directory: outside the profile the
+    file appears and the source is formatted; under the profile the write fails with `EPERM`, no file appears, and the source is still formatted.
+    `packages/core/test/formatter.test.ts` runs the same shape against a stand-in formatter on every change, and
+    `packages/plugins/molly-sandbox/test/process-sandbox.test.ts` covers the profile.
 - **Gaps that remain:**
   - **A hard link made before the profile existed.** Seatbelt cannot create a link to a denied file inside the profile, but a hard link
     that already exists (for instance `mine/hl` made from outside to `parent/a.txt`) is the same file and is writable through any name.
@@ -563,8 +588,10 @@ What the sandbox does **not** stop. Read this before trusting it with an agent.
 - **`sandbox_escape` approves a command's text, not what it runs.** An approved `./deploy.sh` or `make` can be rewritten
   before it runs, because writing in the worktree is allowed. Approve only commands whose effect you can read from the text.
 - **Project configuration still runs outside the sandbox.** The plugin can't be switched off from project config, but
-  what a project config *starts* (local MCP servers, language servers, formatters, code of project plugins) is not a
-  shell command and is not wrapped. The sandbox protects `.opencode` and `opencode.json(c)` in the worktree, and the
+  what a project config *starts* (local MCP servers, language servers, code of project plugins) is not a
+  shell command and is not wrapped. (Formatters were on this list; they now run under the session's profile, above. The command that
+  *decides* whether a formatter applies, such as `air --help` or `uv format --help`, still runs outside it, and `npm.which` may
+  download prettier, oxfmt or biome when `package.json` names one.) The sandbox protects `.opencode` and `opencode.json(c)` in the worktree, and the
   classifier asks before the `edit` tool touches them, but a parent directory's config is out of reach.
 
 - **"The user's own message" is "a user message nobody marked".** The Auto reviewer trusts user messages with no

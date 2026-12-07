@@ -51,6 +51,8 @@ export interface Target {
   readonly environment: Environment.Interface
   /** The machine the file is on, when it is not on this server. */
   readonly machine?: Environment.ID
+  /** The session that resolved this target to write it: what a formatter of the file runs under (`ProcessSandbox`). */
+  readonly session?: string
 }
 
 export function externalDirectoryRequest(targets: readonly Target[]) {
@@ -261,7 +263,7 @@ const layer = Layer.effect(
         try: () => FileBoundary.apply(environment, input.session!, { root: location.directory }),
         catch: (cause) => new Environment.Failed({ path: target.absolute, cause }),
       })
-      return { ...target, environment: guarded } satisfies Target
+      return { ...target, environment: guarded, session: input.session } satisfies Target
     })
 
     const resolveTarget = Effect.fn("FileAccess.resolveTarget")(function* (input: ResolveInput) {

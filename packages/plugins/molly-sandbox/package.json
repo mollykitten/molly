@@ -18,7 +18,8 @@
     "./session-folders": "./src/session-folders.ts",
     "./session-mode": "./src/session-mode.ts",
     "./session-family": "./src/session-family.ts",
-    "./file-boundary": "./src/file-boundary.ts"
+    "./file-boundary": "./src/file-boundary.ts",
+    "./process-sandbox": "./src/process-sandbox.ts"
   },
   "scripts": {
     "test": "bun test",
