@@ -47,6 +47,11 @@ export function board(env: Record<string, string | undefined> = process.env): st
   return path.join(dir(env), "board")
 }
 
+/** The sidebar's sections, pins and manual unread marks live here, in one file. Agents may never write here. */
+export function sidebar(env: Record<string, string | undefined> = process.env): string {
+  return path.join(dir(env), "sidebar")
+}
+
 /** The model profiles the user has approved for projects (`profiles/trust.json`). Agents may never write here. */
 export function profiles(env: Record<string, string | undefined> = process.env): string {
   return path.join(dir(env), "profiles")

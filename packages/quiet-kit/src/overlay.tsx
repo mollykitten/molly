@@ -524,10 +524,18 @@ export function Menu(props: {
   items: readonly ({ label: string; onSelect: () => void; tone?: "danger" | "warn"; disabled?: boolean } | "divider")[]
   align?: "start" | "end"
   placement?: Placement
+  /** `trigger`: the list hangs from the trigger's coordinates (fixed), so a scrolling or clipping parent (the sidebar) does not cut it. */
+  anchor?: "trigger"
   sheet?: boolean
   defaultOpen?: boolean
+  /** Told when the list opens or closes (a row keeps its actions visible while its menu is open). */
+  onOpenChange?: (open: boolean) => void
 }) {
-  const [open, setOpen] = createSignal(props.defaultOpen ?? false)
+  const [open, setOpenState] = createSignal(props.defaultOpen ?? false)
+  const setOpen = (next: boolean) => {
+    setOpenState(next)
+    props.onOpenChange?.(next)
+  }
   let box: HTMLDivElement | undefined
 
   const keys = listKeys(() => box, "[role='menuitem']:not(:disabled)")
@@ -549,6 +557,7 @@ export function Menu(props: {
         onClose={() => setOpen(false)}
         align={props.align}
         placement={props.placement}
+        anchor={props.anchor}
         sheet={props.sheet}
         trigger={props.trigger({ open: open(), toggle: () => setOpen(!open()) })}
       >

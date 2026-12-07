@@ -48,6 +48,12 @@ describe("Code Mode API policy", () => {
     ["POST", "/api/rpc/molly.git/removeHost"],
     ["POST", "/api/rpc/molly.git/checkHost"],
     ["POST", "/api/rpc/molly.git/find"],
+    // The sidebar: sections, pins and marks are the user's, and the search reads every session's transcript.
+    ["POST", "/api/rpc/molly.sidebar/state"],
+    ["POST", "/api/rpc/molly.sidebar/search"],
+    ["POST", "/api/rpc/molly.sidebar/session.pin"],
+    ["POST", "/api/rpc/molly.sidebar/section.create"],
+    ["GET", "/api/rpc/molly.sidebar/events"],
     ["POST", "/api/rpc/molly.git/addhost"],
     ["GET", "/api/rpc/molly.git/events"],
     ["POST", "/api/rpc/anything/at-all"],

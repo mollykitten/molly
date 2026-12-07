@@ -33,6 +33,11 @@ export type NavItemProps = Quiet & {
   muted?: boolean
   /** Pushed to the foot of the sidebar (`margin-top: auto`). */
   foot?: boolean
+  /** Something new since the person last looked: the title takes the heavier weight. The dot is the caller's (`trailing`). */
+  unread?: boolean
+  /** A row that is a choice, not a page: a selected session. */
+  role?: "checkbox"
+  "aria-checked"?: boolean
   leading?: JSX.Element
   /** Marks at the end of the row (a count, a plan, a worktree, a pull request). Not for controls: those go beside the link. */
   trailing?: JSX.Element
@@ -56,6 +61,7 @@ export function NavItem(props: NavItemProps) {
     "indent",
     "muted",
     "foot",
+    "unread",
     "leading",
     "trailing",
     "quiet",
@@ -82,6 +88,7 @@ export function NavItem(props: NavItemProps) {
       data-indent={own.indent ? "" : undefined}
       data-muted={own.muted ? "" : undefined}
       data-foot={own.foot ? "" : undefined}
+      data-unread={own.unread ? "" : undefined}
       data-quiet={own.quiet}
       onClick={(event: MouseEvent) => {
         // A `#` anchor only stands for "a row": its click is the action, not a jump to the top of the page.

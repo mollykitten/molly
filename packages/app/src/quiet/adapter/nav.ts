@@ -16,10 +16,9 @@ import type { QuietChildRow, QuietNav, QuietNavActions, QuietSessionRow } from "
 import { markTone, wording } from "../git/view"
 import { sidebarProgress } from "./plan"
 import { nest, statusOf } from "./subsessions"
+import { createSidebarController } from "../sidebar/controller"
 
 const RECENT = 5
-
-const GROUP_SESSIONS = 8
 
 const waiting = (entry: InboxEntry) => entry.status === "approval" || entry.status === "input"
 
@@ -110,7 +109,6 @@ export function createQuietNav() {
   const inbox = createSessionInbox()
   const global = useGlobal()
   const servers = useServers()
-  const tabs = useTabs()
   const layout = useLayout()
 
   const platform = usePlatform()
@@ -139,7 +137,9 @@ export function createQuietNav() {
   // (they show under their parent), and a group nests those whose parent it holds.
   const entries = () => inbox.entries()
 
-  const topLevel = createMemo(() => nest(entries()).roots)
+  const nested = createMemo(() => nest(entries()))
+
+  const topLevel = createMemo(() => nested().roots)
 
   const [collapsed, setCollapsed] = createSignal<ReadonlySet<string>>(loadCollapsed())
 
@@ -187,102 +187,103 @@ export function createQuietNav() {
       .map((entry) => ({ key: entry.key, title: title(entry) })),
   }))
 
-  const groups = createMemo<QuietNav>(() => {
-    const byProject = new Map<string, { key: string; name: string; sessions: InboxEntry[] }>()
+  /** A session's row: its title and dot, the marks at its end, and the sub-sessions it started nested under it. */
+  const sessionRow = (entry: InboxEntry): QuietSessionRow => {
+    const children = nested().childrenOf(entry.session.id)
+    const folded = children.length > 0 && collapsed().has(entry.key)
 
-    for (const entry of entries()) {
-      const key = `${entry.server}\n${entry.session.projectID}`
+    const rows = children.map((child): QuietChildRow => {
+      const row: QuietChildRow = { key: child.key, title: title(child), status: statusOf(child.status) }
+      const pr = SubsessionLink.read(child.session)?.pr
+      const childPlace = placeOf(child)
 
-      const group = byProject.get(key) ?? {
-        key,
-        name: displayName(
-          global.serverCtx(entry.server)?.projects.forSession(entry.session) ?? {
-            worktree: entry.session.location.directory,
-          },
-        ),
-        sessions: [],
-      }
+      if (childPlace) row.place = childPlace
 
-      group.sessions.push(entry)
-      byProject.set(key, group)
+      const childProgress = sidebarProgress(child.session, inboxBusy(child.status))
+
+      if (childProgress) row.progress = childProgress
+
+      if (isCurrent(child)) row.active = true
+
+      const tied = prMark(child)
+
+      // The state the server reads (`gh`) wins over the number a sub-session printed.
+      if (tied) row.pr = { number: tied.number, mark: tied.mark, url: tied.url, state: tied.state, tone: tied.tone, label: tied.label }
+      else if (pr) row.pr = { number: pr.number, url: pr.url }
+
+      return row
+    })
+
+    // A folded parent speaks for its children: a waiting one shows on the parent's own dot.
+    const asking = waiting(entry) || (folded && children.some(waiting))
+
+    const row: QuietSessionRow = {
+      key: entry.key,
+      title: title(entry),
+      mark: markOf(entry, asking),
     }
 
-    return {
-      type: "groups",
-      groups: [...byProject.values()].map((group) => {
-        const { roots, childrenOf } = nest(group.sessions)
+    const place = placeOf(entry)
 
-        return {
-          key: group.key,
-          name: group.name,
-          sessions: roots.slice(0, GROUP_SESSIONS).map((entry) => {
-            const children = childrenOf(entry.session.id)
-            const folded = children.length > 0 && collapsed().has(entry.key)
+    if (place) row.place = place
 
-            const rows = children.map((child): QuietChildRow => {
-              const row: QuietChildRow = { key: child.key, title: title(child), status: statusOf(child.status) }
-              const pr = SubsessionLink.read(child.session)?.pr
-              const childPlace = placeOf(child)
+    const progress = sidebarProgress(entry.session, inboxBusy(entry.status))
 
-              if (childPlace) row.place = childPlace
+    if (progress) row.progress = progress
 
-              const childProgress = sidebarProgress(child.session, inboxBusy(child.status))
+    const mark = prMark(entry)
 
-              if (childProgress) row.progress = childProgress
+    if (mark) row.pr = { number: mark.number, mark: mark.mark, state: mark.state, tone: mark.tone, label: mark.label }
 
-              if (isCurrent(child)) row.active = true
-
-              const tied = prMark(child)
-
-              // The state the server reads (`gh`) wins over the number a sub-session printed.
-              if (tied) row.pr = { number: tied.number, mark: tied.mark, url: tied.url, state: tied.state, tone: tied.tone, label: tied.label }
-              else if (pr) row.pr = { number: pr.number, url: pr.url }
-
-              return row
-            })
-
-            // A folded parent speaks for its children: a waiting one shows on the parent's own dot.
-            const asking = waiting(entry) || (folded && children.some(waiting))
-
-            const row: QuietSessionRow = {
-              key: entry.key,
-              title: title(entry),
-              mark: isCurrent(entry) ? "active" : asking ? "waiting" : "none",
-            }
-
-            const place = placeOf(entry)
-
-            if (place) row.place = place
-
-            const progress = sidebarProgress(entry.session, inboxBusy(entry.status))
-
-            if (progress) row.progress = progress
-
-            const mark = prMark(entry)
-
-            if (mark) row.pr = { number: mark.number, mark: mark.mark, state: mark.state, tone: mark.tone, label: mark.label }
-
-            if (rows.length > 0) {
-              row.children = rows
-              row.collapsed = folded
-            }
-
-            return row
-          }),
-        }
-      }),
+    if (rows.length > 0) {
+      row.children = rows
+      row.collapsed = folded
     }
+
+    return row
+  }
+
+  /** What the dot says, the first that is true; see `QuietMark`. */
+  const markOf = (entry: InboxEntry, asking: boolean): QuietSessionRow["mark"] =>
+    asking
+      ? "waiting"
+      : entry.status === "failed"
+        ? "failed"
+        : entry.status === "working"
+          ? "working"
+          : isCurrent(entry)
+            ? "active"
+            : entry.status === "done"
+              ? "done"
+              : "none"
+
+  const sidebar = createSidebarController({
+    inbox,
+    roots: topLevel,
+    childrenOf: (id) => nested().childrenOf(id),
+    row: sessionRow,
+    // The session on screen and any that waits always show, past a group's limit, so nothing that needs the person hides.
+    always: (entry) => isCurrent(entry) || waiting(entry) || nested().childrenOf(entry.session.id).some(waiting),
+    currentServer: () => {
+      const route = layout.route()
+
+      return route.type === "session" ? route.server : undefined
+    },
   })
+
+  const groups = sidebar.nav
 
   const newDraft = createNewDraft()
   const navigate = useNavigate()
 
+  // A row's key is `server NUL session id`. A session the sidebar looked up by id is not among the window's entries, so the
+  // key itself says what to open.
   const openSession = (key: string) => {
-    const entry = entries().find((item) => item.key === key)
+    const at = key.indexOf("\0")
 
-    if (!entry) return
-    entry.ctx.projects.touch(entry.ctx.projects.forSession(entry.session)?.worktree ?? entry.session.location.directory)
-    tabs.select(tabs.addSessionTab({ server: entry.server, sessionId: entry.session.id }))
+    if (at < 0) return
+
+    sidebar.open(key.slice(0, at), key.slice(at + 1))
   }
 
   const actions = (settings: (key: string) => void): QuietNavActions => ({
@@ -314,6 +315,7 @@ export function createQuietNav() {
     settings,
     toggleChildren,
     openExternal: (url) => platform.openExternal(url),
+    sidebar: sidebar.actions,
   })
 
   return { home, groups, actions, newDraft, inbox }

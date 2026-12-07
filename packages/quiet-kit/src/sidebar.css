@@ -1,0 +1,393 @@
+/* The sidebar of a person with many sessions: the scrolling list, the search field, folding sections, a session row with its menu
+ * and its selected look, the list of search results and the bar of a selection. Same rules as `shell.css`: the Quiet root's colors,
+ * `--qk-*` tokens for every measure, no glow and no shadow.
+ *
+ * Motion: a row's menu appears with a short fade (hovering is a thing done tens of times a day, so nothing slides), the chevron of
+ * a section turns in the time of a press. Keyboard use (the arrows, Escape) changes things at once. */
+
+.q-root {
+  --qk-nav-check: var(--qk-s-4); /* the box of a selected row */
+  --qk-result-lines: 2; /* lines of a search hit's text */
+}
+
+/* ---- the scrolling list ---- */
+
+.q-root .qk-nav-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--qk-s-5) - var(--qk-s-1));
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+
+/* ---- the search field ---- */
+
+.q-root .qk-nav-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--qk-s-1);
+  flex: none;
+}
+
+.q-root .qk-nav-tools > .qk-navsearch {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.q-root .qk-navsearch {
+  display: flex;
+  align-items: center;
+  gap: var(--qk-s-2);
+  flex: none;
+  min-height: var(--qk-control-md);
+  padding: 0 var(--qk-s-2) 0 var(--qk-s-3);
+  border: 1px solid transparent;
+  border-radius: var(--qk-radius-md);
+  background: var(--sel);
+  color: var(--muted);
+  transition: border-color var(--qk-press) var(--qk-ease);
+}
+
+.q-root .qk-navsearch:focus-within {
+  border-color: var(--qk-focus);
+}
+
+.q-root .qk-navsearch-icon {
+  display: flex;
+  flex: none;
+}
+
+.q-root .qk-navsearch-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--qk-text-body);
+}
+
+/* The field's own focus ring (a global rule for inputs) is the box's border here, so the input draws none. */
+.q-root .qk-navsearch .qk-navsearch-input:focus-visible {
+  outline: 0;
+}
+
+.q-root .qk-navsearch-input::placeholder {
+  color: var(--muted);
+}
+
+/* ---- a section that folds ---- */
+
+.q-root .qk-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qk-nav-gap);
+  flex: none;
+}
+
+.q-root .qk-section-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: var(--qk-control-sm);
+}
+
+.q-root .qk-section-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--qk-s-1);
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: var(--qk-control-sm);
+  padding: 0 var(--qk-s-3);
+  border: 0;
+  border-radius: var(--qk-radius-md);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--qk-text-caption);
+  text-align: start;
+  cursor: pointer;
+  transition: color var(--qk-press) var(--qk-ease);
+}
+
+.q-root .qk-section-toggle:hover {
+  color: var(--text);
+}
+
+.q-root .qk-section-chevron {
+  display: flex;
+  flex: none;
+  transition: transform var(--qk-press) var(--qk-ease);
+}
+
+.q-root .qk-section[data-expanded] .qk-section-chevron {
+  transform: rotate(90deg);
+}
+
+.q-root .qk-section-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.q-root .qk-section-count {
+  margin-inline-start: auto;
+  padding-inline-end: var(--qk-s-1);
+  font-family: var(--qk-font-mono);
+  font-size: var(--qk-text-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.q-root .qk-section-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qk-nav-gap);
+}
+
+/* ---- a session row ---- */
+
+.q-root .qk-session {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  min-width: 0;
+}
+
+.q-root .qk-session > .qk-nav-item {
+  flex: 1 1 auto;
+  width: 100%;
+}
+
+/* A session that started others: the tree's own controls (a branch mark, a count, the chevron) take the end of the head, so the
+ * dots of the row's menu sit before them. */
+.q-root .qk-tree-head .qk-session > .qk-nav-item {
+  padding-inline-end: calc(var(--qk-s-6) * 2);
+}
+
+.q-root .qk-tree-head .qk-session-actions {
+  inset-inline-end: calc(var(--qk-s-6) * 2);
+}
+
+.q-root .qk-nav-item[data-unread] .qk-nav-text {
+  font-weight: 600;
+  color: var(--text);
+}
+
+/* The three dots take the end of the row (on hover and on focus) and hide the marks that were there. */
+.q-root .qk-session-actions,
+.q-root .qk-section-actions {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: var(--qk-s-1);
+  display: flex;
+  align-items: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 100ms var(--qk-ease);
+}
+
+.q-root .qk-session[data-menu]:is(:hover, :focus-within, [data-open]) .qk-session-actions,
+.q-root .qk-section:is(:hover, :focus-within, [data-open]) .qk-section-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.q-root .qk-session[data-menu]:is(:hover, :focus-within, [data-open]) .qk-nav-trailing {
+  visibility: hidden;
+}
+
+/* A touch screen has no hover: the dots are always there, and the marks make room. */
+@media (hover: none) {
+  .q-root .qk-session-actions,
+  .q-root .qk-section-actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .q-root .qk-session[data-menu] .qk-nav-trailing {
+    visibility: hidden;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .q-root .qk-session-actions,
+  .q-root .qk-section-actions,
+  .q-root .qk-section-chevron {
+    transition: none;
+  }
+}
+
+/* A selected row: a box where the status dot was. */
+.q-root .qk-session-check {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--qk-nav-check);
+  height: var(--qk-nav-check);
+  border: 1.5px solid var(--muted);
+  border-radius: var(--qk-radius-sm);
+  color: var(--bg);
+  transition:
+    background-color var(--qk-press) var(--qk-ease),
+    border-color var(--qk-press) var(--qk-ease);
+}
+
+.q-root .qk-session-check[data-checked] {
+  border-color: var(--qk-accent);
+  background: var(--qk-accent);
+}
+
+.q-root .qk-session[data-checked] > .qk-nav-item[data-size] {
+  background: var(--sel);
+  color: var(--text);
+}
+
+/* A long menu (many sections to move a session to) scrolls inside the room the window has. */
+.q-root .qk-pop[data-anchored] .qk-pop-list {
+  max-height: min(var(--qk-pop-room, 60vh), 60vh);
+  overflow-y: auto;
+}
+
+/* ---- "Show more", a quiet note ---- */
+
+.q-root .qk-nav-more {
+  align-self: flex-start;
+  min-height: var(--qk-control-sm);
+  margin-inline-start: var(--qk-s-3);
+  padding: 0 var(--qk-s-2);
+  border: 0;
+  border-radius: var(--qk-radius-md);
+  background: none;
+  color: var(--text-3);
+  font: inherit;
+  font-size: var(--qk-text-caption);
+  cursor: pointer;
+}
+
+.q-root .qk-nav-more:hover {
+  background: var(--sel);
+  color: var(--text);
+}
+
+.q-root .qk-nav-note {
+  margin: 0;
+  padding: var(--qk-s-2) var(--qk-s-3);
+  color: var(--muted);
+  font-size: var(--qk-text-small);
+  line-height: var(--qk-leading-snug);
+}
+
+.q-root .qk-nav-note[data-tone="warn"] {
+  color: var(--warn);
+}
+
+/* ---- search results ---- */
+
+.q-root .qk-results {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qk-nav-gap);
+}
+
+.q-root .qk-result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qk-s-1);
+  flex: none;
+  min-width: 0;
+  padding: var(--qk-s-2) var(--qk-s-3);
+  border: 0;
+  border-radius: var(--qk-radius-md);
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.q-root .qk-result:hover {
+  background: var(--sel);
+  color: var(--text);
+}
+
+.q-root .qk-result:active {
+  transform: scale(var(--qk-press-scale));
+}
+
+.q-root .qk-result[data-dim] .qk-result-title {
+  color: var(--muted);
+}
+
+.q-root .qk-result-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+  font-size: var(--qk-text-body);
+}
+
+.q-root .qk-result-snippet {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--qk-result-lines);
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: var(--qk-text-small);
+  line-height: var(--qk-leading-snug);
+  overflow-wrap: anywhere;
+}
+
+.q-root .qk-result-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: var(--qk-text-caption);
+}
+
+.q-root .qk-mark {
+  padding: 0;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--qk-accent) 28%, transparent);
+  color: var(--text);
+}
+
+/* ---- the bar of a selection ---- */
+
+.q-root .qk-selbar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qk-s-2);
+  flex: none;
+  padding: var(--qk-s-3);
+  border: 1px solid var(--line-3);
+  border-radius: var(--qk-radius-xl);
+  background: var(--panel-2);
+}
+
+.q-root .qk-selbar-count {
+  color: var(--text-2);
+  font-size: var(--qk-text-small);
+}
+
+.q-root .qk-selbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--qk-s-2);
+}
+
+/* ---- one focus ring ---- */
+
+.q-root :is(.qk-section-toggle, .qk-nav-more, .qk-result):focus-visible {
+  outline: 2px solid var(--qk-focus);
+  outline-offset: -2px;
+}
