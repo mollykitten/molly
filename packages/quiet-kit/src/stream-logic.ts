@@ -72,12 +72,13 @@ export function stepReveal(state: Reveal, text: string, dt: number, live = true)
   if (backlog === 0) return { text, shown: Math.max(shown, revealEnd(text, text.length, still < REVEAL.settle)), position, rate: 0, target: 0, still }
 
   // The pace is set when text comes in and held until it is worked off: a pace taken from the shrinking backlog every frame
-  // would slow down toward the end and never quite get there.
-  if (changed || target === 0) target = Math.max(REVEAL.minRate, (backlog * 1000) / REVEAL.catchUp)
+  // would slow down toward the end and never quite get there. A delta that comes in meanwhile may raise it, never lower it,
+  // or a burst followed by a trickle of small deltas would be worked off ever more slowly.
+  if (changed || target === 0) target = Math.max(target, REVEAL.minRate, (backlog * 1000) / REVEAL.catchUp)
 
   // From rest the reveal starts at its pace; while moving it eases into a new one, so a burst does not jolt it.
   rate = rate === 0 ? target : rate + (target - rate) * Math.min(1, dt / REVEAL.smoothing)
-  // The hard bound: the backlog is worked off within `maxLag` whatever the easing says.
+  // A floor while the easing catches up with a new target: never slower than working off the backlog within `maxLag`.
   rate = Math.max(rate, (backlog * 1000) / REVEAL.maxLag, REVEAL.minRate)
 
   const moved = Math.min(text.length, position + (rate * dt) / 1000)
@@ -100,8 +101,10 @@ function graphemeEnd(text: string, index: number) {
   if (index <= 0 || index >= text.length) return Math.max(0, Math.min(index, text.length))
 
   if (graphemes) {
-    // Segment a little window around the cut: the boundaries in it are the text's own.
-    const from = Math.max(0, index - 16)
+    // Segment a window around the cut that starts at a space (always a boundary) or far enough back for any real cluster:
+    // a window that starts inside a cluster would take its own start for a boundary.
+    const space = text.lastIndexOf(" ", index - 1)
+    const from = space >= 0 && index - space <= 256 ? space : Math.max(0, index - 256)
     let end = from
 
     for (const part of graphemes.segment(text.slice(from, Math.min(text.length, index + 16)))) {
@@ -125,6 +128,9 @@ const FENCE = /^ {0,3}(```|~~~)/
 const ROW = /^ {0,3}\|/
 
 const DIVIDER = /^ {0,3}\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/
+
+/** A line that may be (the start of) a table's divider: dashes, with nothing but bars, colons and spaces besides. */
+const DIVIDING = /^[|:\s]*-[-|:\s]*$/
 
 const lineAt = (text: string, index: number) => {
   const start = text.lastIndexOf("\n", index - 1) + 1
@@ -180,20 +186,21 @@ function markdownEnd(text: string, end: number): number {
 
   // The line the last shown character is on: right after a newline, that is the line it ends.
   const line = lineAt(text, end - 1)
-
   // Held at a line's start: the line before it may have to wait too (a table's head above its unfinished divider).
   const held = () => markdownEnd(text, line.start)
 
   if (FENCE.test(line.text)) return line.complete ? line.end : held()
 
-  if (!ROW.test(line.text)) return end
-
-  if (!line.complete) return held()
-
+  // A table's rows and divider: lines right under a line with a bar (a table needs no bar at a line's start, and its divider
+  // may have none at all).
   const previous = line.start > 0 ? lineAt(text, line.start - 1) : undefined
-  const head = !previous || !ROW.test(previous.text)
+  const row = previous !== undefined && previous.text.includes("|")
 
-  if (!head) return line.end
+  if (!line.text.includes("|") && !(row && DIVIDING.test(line.text))) return end
+
+  if (!line.complete) return ROW.test(line.text) || row ? held() : end
+
+  if (row) return line.end
 
   // A head row waits for the divider under it; with something else under it, it was no table, and it shows whole.
   const below = line.end < text.length ? lineAt(text, line.end) : undefined

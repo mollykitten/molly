@@ -24,7 +24,8 @@ const burst =
   "| file | change |\n|---|---|\n| lib/vpn/tunnel_controller.dart | waits for close() |\n| test/vpn/tunnel_test.dart | 20 switches |\n\n" +
   [6, 7, 8, 9, 10].map(paragraph).join("")
 
-const last = "Paragraph 10: the controller"
+// The burst's last sentence, to its end: the reveal is measured to the burst's very tail.
+const last = paragraph(10).trim()
 
 type Sample = { at: number; length: number; raw: boolean; pre: number; table: number }
 

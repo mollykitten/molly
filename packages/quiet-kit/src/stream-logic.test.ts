@@ -74,6 +74,24 @@ describe("stepReveal pace", () => {
     expect(state.shown).toBe(full.length)
   })
 
+  for (const size of [600, 3000, 10000]) {
+    test(`a burst of ${size} characters followed by a delta every frame is still worked off within maxLag`, () => {
+      const full = words(4000)
+      const lastWord = full.lastIndexOf(" ", size - 1) + 1
+      let state = startReveal("")
+      let received = size
+      let time = 0
+
+      while (state.shown < lastWord && time < 5000) {
+        state = stepReveal(state, full.slice(0, received), FRAME)
+        received += 2
+        time += FRAME
+      }
+
+      expect(time).toBeLessThanOrEqual(REVEAL.maxLag)
+    })
+  }
+
   test("a few words at the slowest pace still come in quickly", () => {
     const states = run(startReveal("Hello"), "Hello there friend ", 1000)
 
@@ -205,6 +223,35 @@ describe("revealEnd", () => {
     const table = head + "|---|---|\n| a | b |\n"
 
     expect(revealEnd(table, head.length - 2, true)).toBe(head.length + "|---|---|\n".length)
+  })
+
+  test("a table without bars at the line's ends: the head waits for its divider, a row comes whole", () => {
+    const head = "Files:\nfile | change\n"
+
+    for (const divider of ["-", "---", "--- |", "--- | --"]) {
+      const text = head + divider
+
+      expect(revealEnd(text, text.length, false)).toBe("Files:\n".length)
+    }
+
+    const table = head + "--- | ---\nsrc/a.ts | waits\n"
+
+    expect(revealEnd(table, head.length - 3, true)).toBe(head.length + "--- | ---\n".length)
+    expect(revealEnd(table + "src/b.ts | chan", table.length + 12, false)).toBe(table.length)
+  })
+
+  test("prose with a bar in it shows as it comes, and whole once the next line shows it is no table", () => {
+    const text = "Use a || b here and go on "
+
+    expect(revealEnd(text, 10, true)).toBe(10)
+    expect(revealEnd(text + "\nNext line ", text.length + 5, true)).toBe(text.length + 5)
+  })
+
+  test("a cluster longer than a few characters is never split", () => {
+    const zalgo = "e" + "\u0301".repeat(25)
+    const text = "x".repeat(40) + zalgo + "y".repeat(10)
+
+    for (let index = 41; index < 41 + zalgo.length; index++) expect([40, 40 + zalgo.length]).toContain(revealEnd(text, index, true))
   })
 
   test("a line that starts with a bar but has no divider under it shows whole", () => {
