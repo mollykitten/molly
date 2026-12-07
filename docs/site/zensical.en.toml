@@ -1,0 +1,99 @@
+# Molly user docs, English. The Russian tree (zensical.ru.toml) mirrors these paths one to one.
+# Build both with ./build.sh; see README.md.
+
+[project]
+site_name = "Molly docs"
+site_description = "How to install, set up and work with Molly, the desktop agent by kitten.software."
+copyright = "Molly by kitten.software"
+docs_dir = "en"
+site_dir = "build/en"
+strict = true
+extra_css = ["assets/molly/molly.css"]
+extra_javascript = ["assets/molly/molly.js"]
+
+nav = [
+  { "Home" = "index.md" },
+  { "Getting started" = [
+    { "Install" = "getting-started/install.md" },
+    { "First run" = "getting-started/first-run.md" },
+    { "Connect a model" = "getting-started/models.md" },
+  ] },
+  { "Concepts" = [
+    { "Sessions" = "concepts/sessions.md" },
+    { "Permission modes" = "concepts/permission-modes.md" },
+    { "Sandbox" = "concepts/sandbox.md" },
+  ] },
+  { "Guides" = [
+    { "Git and pull requests" = "guides/git.md" },
+    { "Rewind" = "guides/rewind.md" },
+    { "Extensions" = "guides/extensions.md" },
+    { "Import from Claude Code" = "guides/claude-import.md" },
+    { "Molly Design" = "guides/design.md" },
+    { "Memory" = "guides/memory.md" },
+    { "Usage and spend" = "guides/usage.md" },
+  ] },
+  { "Settings" = "settings.md" },
+  { "FAQ" = "faq.md" },
+]
+
+[project.theme]
+language = "en"
+custom_dir = "theme"
+favicon = "assets/molly/favicon.svg"
+logo = "assets/molly/favicon.svg"
+font = false
+features = [
+  "content.code.copy",
+  "navigation.footer",
+  "navigation.indexes",
+  "navigation.instant",
+  "navigation.sections",
+  "navigation.top",
+  "navigation.tracking",
+  "search.highlight",
+  "toc.follow",
+]
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme)"
+toggle.icon = "lucide/sun-moon"
+toggle.name = "Switch to light theme"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+primary = "custom"
+accent = "custom"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark theme"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+primary = "custom"
+accent = "custom"
+toggle.icon = "lucide/moon"
+toggle.name = "Follow the system theme"
+
+[project.extra]
+alternate = [
+  { name = "English", link = "../en/", lang = "en" },
+  { name = "Русский", link = "../ru/", lang = "ru" },
+]
+
+[project.markdown_extensions]
+abbr = {}
+admonition = {}
+attr_list = {}
+def_list = {}
+md_in_html = {}
+toc.permalink = true
+toc.slugify.object = "pymdownx.slugs.slugify"
+toc.slugify.kwds.case = "lower"
+pymdownx.details = {}
+pymdownx.highlight.anchor_linenums = true
+pymdownx.inlinehilite = {}
+pymdownx.keys = {}
+pymdownx.superfences = {}
+pymdownx.tabbed.alternate_style = true
+pymdownx.smartsymbols = {}

@@ -1,0 +1,40 @@
+name: molly-docs
+
+# Builds the user docs in docs/site (Zensical, English and Russian) in strict mode, so a broken link,
+# anchor or image fails the pull request. It only builds: nothing is deployed from here.
+on:
+  pull_request:
+    paths:
+      - docs/site/**
+      - .github/workflows/molly-docs.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: docs site build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: docs/site
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: docs/site/requirements.txt
+
+      - name: Install Zensical
+        run: pip install -r requirements.txt
+
+      - name: Build
+        run: ./build.sh
