@@ -60,7 +60,7 @@ body:
     attributes:
       label: Logs
       description: |
-        The server log is ~/.local/share/molly/log/opencode.log; window logs are in ~/Library/Application Support/ai.molly.desktop/logs/.
+        The server log is ~/.local/share/molly/log/opencode.log; window logs are in ~/Library/Application Support/software.kitten.molly/logs/.
         Remove keys, tokens and private paths before you paste.
       render: text
     validations:
