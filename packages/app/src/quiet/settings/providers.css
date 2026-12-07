@@ -1,15 +1,5 @@
-/* Settings, Providers. The kit draws the page; what stays here is what no kit component covers: the label of the empty
- * table header (read by a screen reader, not shown), and the rows under a table row that hold a form or an error, whose
- * text wraps inside the card instead of stretching the table. */
-
-.q-root .providers-hidden-label {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
+/* Settings, Providers. The kit draws the page; what stays here is what no kit component covers: the rows under a table row
+ * that hold a form or an error, whose text wraps inside the card instead of stretching the table. */
 
 .q-root [data-quiet="keyRow"] td,
 .q-root [data-quiet="rowError"] td {
