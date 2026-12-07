@@ -25,7 +25,8 @@ jobs:
     name: docs site deploy
     # A manual run can pick any branch; only molly-base gets to publish with the Cloudflare secrets.
     if: github.ref == 'refs/heads/molly-base'
-    runs-on: ubuntu-24.04
+    # MOLLY_CI_RUNNER (repository variable, JSON list of labels) picks the runner; unset keeps the hosted one.
+    runs-on: ${{ fromJSON(vars.MOLLY_CI_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 15
     defaults:
       run:
@@ -33,14 +34,19 @@ jobs:
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
 
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+      - uses: ./.github/actions/isolate-runner
+
+      # Molly: uv instead of actions/setup-python. On macOS that action installs Python system-wide with `sudo installer`,
+      # which a permanent self-hosted runner must not do; uv keeps Python and the venv in the runner's tool cache and temp.
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
           python-version: "3.12"
-          cache: pip
-          cache-dependency-path: docs/site/requirements.txt
+          activate-environment: true
+          venv-path: ${{ runner.temp }}/docs-venv
+          enable-cache: false
 
       - name: Install Zensical
-        run: pip install -r requirements.txt
+        run: uv pip install -r requirements.txt
 
       - name: Build
         run: ./build.sh

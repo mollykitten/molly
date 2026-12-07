@@ -70,11 +70,21 @@ jobs:
       - name: Check out
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
 
+      # On a self-hosted runner this moves HOME, the XDG folders and the download caches out of the owner's way, and keeps
+      # the real home in MOLLY_REAL_HOME. Only the keychain steps below put it back. The caches are the release's own, not
+      # the ones pull request jobs use.
+      - name: Isolate runner
+        uses: ./.github/actions/isolate-runner
+        with:
+          cache-name: molly-release-cache
+
       # A killed run on a self-hosted runner can leave its keychain in the user's search list.
       - name: Remove a stale signing keychain
         if: runner.environment == 'self-hosted'
         run: |
-          { security list-keychains -d user | sed 's/^ *"//; s/"$//' | grep -v 'molly-signing' || true; } | tr '\n' '\0' |
+          # The keychain lives in the owner's real home; the rest of the job runs with an isolated one.
+          [ -z "${MOLLY_REAL_HOME:-}" ] || export HOME="$MOLLY_REAL_HOME"
+          { security list-keychains -d user | sed 's/^ *"//; s/"$//' | grep -v -F "$RUNNER_TEMP/molly-signing" || true; } | tr '\n' '\0' |
             xargs -0 security list-keychains -d user -s
           rm -f "$RUNNER_TEMP"/molly-signing*
 
@@ -152,13 +162,14 @@ jobs:
           MOLLY_MAC_CERT_P12_BASE64: ${{ secrets.APPLE_CERT_P12_BASE64 }}
           MOLLY_MAC_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
         run: |
+          # The keychain lives in the owner's real home; the rest of the job runs with an isolated one.
+          [ -z "${MOLLY_REAL_HOME:-}" ] || export HOME="$MOLLY_REAL_HOME"
           umask 077
           keychain="$RUNNER_TEMP/molly-signing.keychain-db"
           p12="$RUNNER_TEMP/molly-signing.p12"
           inter="$RUNNER_TEMP/molly-signing-inter.pem"
           clean="$RUNNER_TEMP/molly-signing-clean.p12"
           trap 'rm -f "$p12" "$inter" "$clean"' EXIT
-          security list-keychains -d user | sed 's/^ *"//; s/"$//' > "$RUNNER_TEMP/molly-keychains.txt"
           password="$(openssl rand -base64 32)"
           one_time="$(openssl rand -base64 32)"
           export ONE_TIME_PASSWORD="$one_time"
@@ -170,7 +181,13 @@ jobs:
           security unlock-keychain -p "$password" "$keychain"
           security import "$clean" -k "$keychain" -P "$one_time" -T /usr/bin/codesign -T /usr/bin/security
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" > /dev/null
-          { echo "$keychain"; cat "$RUNNER_TEMP/molly-keychains.txt"; } | tr '\n' '\0' | xargs -0 security list-keychains -d user -s
+          # Never write a list built from an empty or odd reading: it would drop the owner's login keychain.
+          current="$(security list-keychains -d user | sed 's/^ *"//; s/"$//')"
+          if [ -z "$current" ] || ! printf '%s\n' "$current" | grep -q 'login\.keychain'; then
+            echo "::error::The user keychain search list is empty or has no login.keychain; not changing it."
+            exit 1
+          fi
+          { echo "$keychain"; printf '%s\n' "$current"; } | tr '\n' '\0' | xargs -0 security list-keychains -d user -s
           if ! security find-identity -v -p codesigning "$keychain" | grep -q 'Developer ID Application:'; then
             echo "::error::The certificate has no valid 'Developer ID Application' identity. Export the .p12 of that certificate type (docs/molly/release.md)."
             exit 1
@@ -185,6 +202,10 @@ jobs:
           MOLLY_ASC_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           MOLLY_ASC_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
         run: |
+          # The keychain lives in the owner's real home; the rest of the job runs with an isolated one.
+          [ -z "${MOLLY_REAL_HOME:-}" ] || export HOME="$MOLLY_REAL_HOME"
+          # dmgbuild's virtualenv is the release's own, not the owner's ~/.cache.
+          [ -z "${MOLLY_REAL_HOME:-}" ] || export MOLLY_RELEASE_VENV="$RUNNER_TOOL_CACHE/molly-release-cache/venv"
           flag=--unsigned
           [ "$SIGNED" = true ] && flag=
           script/molly-release.sh package --version "$VERSION" --out "$RUNNER_TEMP/molly-out" --launch-check $flag
@@ -192,12 +213,18 @@ jobs:
       - name: Remove signing keychain
         if: always() && steps.signing.outputs.signed == 'true'
         run: |
+          # The keychain lives in the owner's real home; the rest of the job runs with an isolated one.
+          [ -z "${MOLLY_REAL_HOME:-}" ] || export HOME="$MOLLY_REAL_HOME"
           keychain="$RUNNER_TEMP/molly-signing.keychain-db"
-          if [ -s "$RUNNER_TEMP/molly-keychains.txt" ]; then
-            tr '\n' '\0' < "$RUNNER_TEMP/molly-keychains.txt" | xargs -0 security list-keychains -d user -s
+          # Take only our keychain out of the list as it is now: the owner may have changed it during the build.
+          remaining="$(security list-keychains -d user | sed 's/^ *"//; s/"$//' | grep -v -F "$keychain" || true)"
+          if [ -n "$remaining" ]; then
+            printf '%s\n' "$remaining" | tr '\n' '\0' | xargs -0 security list-keychains -d user -s
+          else
+            echo "::warning::The keychain search list would be empty; leaving it as it is."
           fi
           security delete-keychain "$keychain" 2> /dev/null || true
-          rm -f "$RUNNER_TEMP"/molly-signing* "$RUNNER_TEMP/molly-keychains.txt"
+          rm -f "$RUNNER_TEMP"/molly-signing*
 
       - name: Result
         id: result
@@ -218,7 +245,9 @@ jobs:
   release:
     needs: build
     if: ${{ github.event_name == 'push' || inputs.draft_release }}
-    runs-on: ubuntu-24.04
+    # MOLLY_CI_RUNNER (repository variable, JSON list of labels) picks the runner; unset keeps the hosted one. The steps
+    # below run on Linux and on macOS.
+    runs-on: ${{ fromJSON(vars.MOLLY_CI_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 15
     permissions:
       contents: write
@@ -231,8 +260,14 @@ jobs:
       - name: Check out the notes template
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
-          sparse-checkout: docs/molly
+          sparse-checkout: |
+            docs/molly
+            .github/actions/isolate-runner
           sparse-checkout-cone-mode: true
+
+      - uses: ./.github/actions/isolate-runner
+        with:
+          cache-name: molly-release-cache
 
       - name: Download
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -243,7 +278,7 @@ jobs:
       - name: Draft release
         run: |
           cd dmg
-          sha256sum -c ./*.dmg.sha256
+          shasum -a 256 -c ./*.dmg.sha256
           dmg="$(basename ./*.dmg)"
           sha="$(cut -d ' ' -f 1 "$dmg.sha256")"
           cd ..

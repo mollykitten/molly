@@ -17,6 +17,7 @@ Body:
 - `projectID: string`
 - `from?: string`
 - `branch?: string`
+- `newBranch?: string`
 - `directory?: string`
 - `name?: string`
 

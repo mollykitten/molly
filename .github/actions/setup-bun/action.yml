@@ -36,11 +36,30 @@ runs:
         fi
 
     - name: Setup Bun
+      if: runner.environment != 'self-hosted'
       uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       with:
         bun-version: ${{ !steps.bun-url.outputs.url && inputs.bun-version || '' }}
         bun-version-file: ${{ !steps.bun-url.outputs.url && !inputs.bun-version && 'package.json' || '' }}
         bun-download-url: ${{ steps.bun-url.outputs.url }}
+
+    # Molly: setup-bun symlinks Bun into $HOME/.bun/bin, which on a self-hosted runner is the machine owner's Bun. Only
+    # this step gets another HOME (the rest of the job, and the owner's keychain work, keep the real one); Bun itself
+    # is downloaded into the runner's tool cache, and its package cache moves there too.
+    - name: Setup Bun (self-hosted)
+      if: runner.environment == 'self-hosted'
+      uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      env:
+        HOME: ${{ runner.temp }}/bun-home
+      with:
+        bun-version: ${{ !steps.bun-url.outputs.url && inputs.bun-version || '' }}
+        bun-version-file: ${{ !steps.bun-url.outputs.url && !inputs.bun-version && 'package.json' || '' }}
+        bun-download-url: ${{ steps.bun-url.outputs.url }}
+
+    - name: Keep the Bun package cache out of the home folder
+      if: runner.environment == 'self-hosted'
+      shell: bash
+      run: echo "BUN_INSTALL_CACHE_DIR=${BUN_INSTALL_CACHE_DIR:-$RUNNER_TOOL_CACHE/molly-ci-cache/bun}" >> "$GITHUB_ENV"
 
     - name: Get cache directory
       id: cache
@@ -51,9 +70,12 @@ runs:
 
     # On Windows, extracting the cache archive takes longer than Bun downloading and
     # extracting the same packages itself, so Windows installs skip the cache.
+    #
+    # Molly: a self-hosted runner is permanent, so its Bun cache folder (BUN_INSTALL_CACHE_DIR, set by isolate-runner) is
+    # the cache, and the GitHub cache service is skipped there.
     - name: Restore Bun dependencies
       id: bun-cache
-      if: runner.os != 'Windows'
+      if: runner.os != 'Windows' && runner.environment != 'self-hosted'
       uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
       with:
         path: ${{ steps.cache.outputs.dir }}
@@ -62,7 +84,9 @@ runs:
         # (Bun's cache stores every package version separately) instead of installing everything from npm.
         restore-keys: ${{ (github.ref_name == 'beta' && format('{0}-{1}-bun-{2}-', runner.os, runner.arch, steps.cache.outputs.version)) || '' }}
 
+    # Molly: on a self-hosted runner this would install into the machine owner's Python.
     - name: Install setuptools for distutils compatibility
+      if: runner.environment != 'self-hosted'
       run: python3 -m pip install setuptools || pip install setuptools || true
       shell: bash
 
@@ -71,7 +95,7 @@ runs:
       shell: bash
 
     - name: Save Bun dependencies
-      if: runner.os != 'Windows' && steps.bun-cache.outputs.cache-hit != 'true' && github.event_name != 'pull_request' && github.event_name != 'pull_request_target'
+      if: runner.os != 'Windows' && runner.environment != 'self-hosted' && steps.bun-cache.outputs.cache-hit != 'true' && github.event_name != 'pull_request' && github.event_name != 'pull_request_target'
       uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
       with:
         path: ${{ steps.cache.outputs.dir }}
