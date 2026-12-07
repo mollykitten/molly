@@ -1,5 +1,7 @@
 // The sample content of mockup 14 (Quiet: automations and inbox), verbatim, for the Lab state the fidelity suite measures.
 import type { AutomationsModel, InboxModel } from "../automations/model"
+import type { QuietNav } from "../shell/model"
+import { sessionNav } from "./mockup"
 
 const noop = () => {}
 
@@ -126,4 +128,5 @@ export const inbox: InboxModel = {
   ],
 }
 
-export const automationsNav = { type: "rail", active: "automations", full: true } as const
+/** The one sidebar, beside the Automations screen. */
+export const automationsNav: QuietNav = sessionNav

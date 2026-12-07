@@ -212,7 +212,7 @@ test("sends what is typed in the composer as a prompt of this session", async ({
 test("keeps the session reachable from the sidebar by its link", async ({ page }) => {
   await open(page)
   await page.goto("/")
-  await page.locator('[data-quiet="recent"]').getByRole("link", { name: title, exact: true }).click()
+  await page.locator('[data-quiet="sessionList"]').getByRole("link", { name: title, exact: true }).click()
   await expect(page).toHaveURL(sessionHref(sessionID, SERVER))
   await expectSessionTitle(page, title)
 })

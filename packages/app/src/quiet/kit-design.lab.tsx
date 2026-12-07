@@ -1,5 +1,6 @@
 import { Button, CommentItem, Inline, LinkButton, Pin, Section, SettingsPage, Stack, Text, Workbench } from "@molly/quiet-kit"
 import { Frame } from "./fixture/frame"
+import { sessionNav } from "./fixture/mockup"
 
 // The pieces of the Design panel: the workbench (a header, a stage, a column of sections), the pin, and a comment in its three
 // states. `?globals=theme:dark|light`. The panel itself, on the mockup's content, is `quiet-shell--design`.
@@ -12,7 +13,7 @@ export default {
 
 export const Pieces = {
   render: () => (
-    <Frame screen="focus" topbar={{ type: "title", text: "Kit design" }} nav={{ type: "rail" }}>
+    <Frame screen="focus" topbar={{ type: "title", text: "Kit design" }} nav={sessionNav}>
       <SettingsPage page="kit-design" title="Kit design" description="A comment on the canvas, in the three states it goes through.">
         <Section title="Pin">
           <Inline gap={3}>
@@ -56,7 +57,7 @@ export const Bench = {
     <Frame
       screen="focus"
       topbar={{ type: "title", text: "Kit design" }}
-      nav={{ type: "rail" }}
+      nav={sessionNav}
       aside={
         <Workbench
           card

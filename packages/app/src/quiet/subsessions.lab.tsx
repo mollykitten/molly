@@ -119,7 +119,7 @@ function Session(props: {
             mode: "chat",
             inspector: !!props.aside,
           }}
-          nav={props.aside ? { type: "rail" } : sessionNav}
+          nav={sessionNav}
           aside={props.aside?.()}
         >
           <QuietSessionBody

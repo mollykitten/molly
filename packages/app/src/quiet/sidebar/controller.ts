@@ -10,7 +10,7 @@ import { showToast } from "@/shell/notifications/toast"
 import { tabHref, useTabs } from "@/shell/tabs/tabs"
 import type { InboxEntry, SessionInbox } from "@/shell/titlebar/inbox-model"
 import { offerWorktreesFor } from "../location/cleanup"
-import type { QuietNav, QuietNavGroup, QuietSearchRow, QuietSessionRow, QuietSidebarActions } from "../shell/model"
+import type { QuietAppNav, QuietNavGroup, QuietSearchRow, QuietSessionRow, QuietSidebarActions } from "../shell/model"
 import { arrange, type ArrangedGroup, type ArrangeEntry, type ServerFacts } from "./arrange"
 import { isSessionNotFoundError } from "@/runtime/server/errors"
 import type { ServerCtx } from "@/runtime/server/runtime"
@@ -582,7 +582,7 @@ export function createSidebarController(input: {
   }
 
   /** The `groups` navigation: sections, pins, search and select mode on top of the project groups. */
-  const nav = createMemo<QuietNav>(() => ({
+  const nav = createMemo<QuietAppNav>(() => ({
     type: "groups",
     groups: groups(),
     search: search.state(),

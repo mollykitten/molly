@@ -11,6 +11,7 @@ import { DialogLabRuntime } from "@/lab/dialog-runtime"
 import { useMemoryText } from "./memory/screen"
 import { memoryFixture } from "./fixture/memory"
 import { Frame } from "./fixture/frame"
+import { sessionNav } from "./fixture/mockup"
 
 // The Memory screen on the mockup's sample content: no server, the real components. The fidelity suite measures this
 // state (quiet-fidelity/), and `?globals=theme:dark|light` picks the scheme.
@@ -27,7 +28,8 @@ export const Memory = {
       <Frame
         screen="memory"
         topbar={{ type: "page", ...memoryFixture.topbar }}
-        nav={{ type: "rail", active: "memory", full: true }}
+        nav={sessionNav}
+        places={{ active: "memory", waiting: 0 }}
         aside={<QuietMemoryHistory model={memoryFixture} />}
       >
         <style>{quietMemoryStyles}</style>
@@ -100,7 +102,8 @@ function LiveMemory() {
     <Frame
       screen="memory"
       topbar={{ type: "page", ...memory.model().topbar }}
-      nav={{ type: "rail", active: "memory", full: true }}
+      nav={sessionNav}
+      places={{ active: "memory", waiting: 0 }}
       aside={<QuietMemoryHistory model={memory.model()} />}
     >
       <style>{quietMemoryStyles}</style>

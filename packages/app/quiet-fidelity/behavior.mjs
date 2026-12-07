@@ -110,11 +110,11 @@ const open = async (id, theme = "dark") => {
   expect((await page.locator('[data-quiet="trustRow"]').count()) === 0, "16: Trust removes the row")
 }
 
-// Settings is at the foot of every sidebar: home, session and the focus rail.
+// Settings is at the foot of the one sidebar on every screen: home, session and beside the inspector.
 for (const [id, key, label] of [
   ["quiet-shell--home", "navSettings", "home"],
   ["quiet-shell--session", "navSettings", "session"],
-  ["quiet-shell--inspector", "railSettings", "07 rail"],
+  ["quiet-shell--inspector", "navSettings", "07 inspector"],
 ]) {
   const page = await open(id)
   const box = await page.evaluate((k) => {
@@ -132,10 +132,14 @@ for (const [id, key, label] of [
 
 {
   const page = await open("quiet-memory--memory")
-  const rail = await page.locator('nav[aria-label="Navigation"] button').evaluateAll((buttons) => buttons.map((b) => b.getAttribute("aria-label")))
-  expect(rail.slice(0, 5).join("|") === "New session|Sessions|Memory|Inbox|Automations", `10: the rail has the mockup's five buttons (${rail.join("|")})`)
-  expect(rail[5] === "Settings" && rail.length === 6, "10: Settings is the last button of the rail, below the mockup's five")
-  expect((await page.locator('nav button[aria-current="page"]').getAttribute("aria-label")) === "Memory", "10: Memory is the current page in the rail")
+  const rows = await page
+    .locator('[data-quiet="sidebar"] [data-quiet]')
+    .evaluateAll((nodes) => nodes.map((n) => n.getAttribute("data-quiet")).filter((k) => /^(newSession|nav[A-Z])/.test(k ?? "")))
+  expect(
+    rows.join("|") === "newSession|navInbox|navAutomations|navMemory|navSessions|navFold|navSettings",
+    `10: the one sidebar, the same as on every screen (${rows.join("|")})`,
+  )
+  expect((await page.locator('[data-quiet="navMemory"]').getAttribute("aria-current")) === "page", "10: Memory is the current place in the sidebar")
   expect((await page.locator('[role="group"] button[aria-pressed="true"]').innerText()) === "Skills", "10: the Skills tab is pressed")
   expect((await page.locator("article").count()) === 2, "10: two waiting cards")
   expect((await page.locator('[data-quiet^="skillRow"]').count()) === 5, "10: five skill rows")

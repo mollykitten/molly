@@ -98,6 +98,17 @@ export const InspectorIcon = (props: Props) =>
     </>,
   )
 
+/** The sidebar's own panel, on the left: the button that folds it to its strip and opens it again. */
+export const SidebarIcon = (props: Props) =>
+  svg(
+    props,
+    1.7,
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="3" />
+      <path d="M9 4v16" />
+    </>,
+  )
+
 export const ChatIcon = (props: Props) => svg(props, 1.7, <path d="M21 12a8 8 0 01-11.6 7.1L4 20l1-4.6A8 8 0 1121 12z" />)
 
 export const MemoryIcon = (props: Props) =>

@@ -22,22 +22,12 @@
   line-height: 1.5;
 }
 
-/* The sidebar's width by screen (`SideNav` reads `--q-nav-w`): the artboards' 264, 238, 220 and the rail's 60. */
+/* The width of the list of Settings pages (`SideNav` reads `--q-nav-w`); the one sidebar has its own. */
 .q-root {
   --q-nav-w: var(--qk-nav-width);
   /* The root paints --bg and is positioned: without its own stacking context the live background canvas
    * (z-index: -1, the `stage.background` slot) falls behind that paint and is never seen. */
   isolation: isolate;
-}
-
-.q-root[data-screen="session"] {
-  --q-nav-w: var(--qk-nav-width-session);
-}
-
-.q-root[data-screen="focus"],
-.q-root[data-screen="automations"],
-.q-root[data-screen="memory"] {
-  --q-nav-w: var(--qk-rail-width);
 }
 
 .q-root[data-screen="settings"] {
@@ -154,7 +144,7 @@
 }
 
 /* Every Settings page draws its own column (`SettingsPage` of the kit: the padding, the width and the rhythm are the kit's),
- * so `main` adds none and sets no width limit. */
+ * so `main` adds none and sets no width limit. The list of pages is a column of its own beside it. */
 .q-root[data-screen="settings"] .q-main {
   display: block;
   padding: 0;

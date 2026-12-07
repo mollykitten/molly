@@ -12,7 +12,7 @@ import { useLayout } from "@/shell/state/layout"
 import { useTabs } from "@/shell/tabs/tabs"
 import { createSessionInbox, inboxBusy, type InboxEntry } from "@/shell/titlebar/inbox-model"
 import { sessionPlace } from "@/new-session/workspace/plan"
-import type { QuietChildRow, QuietNav, QuietNavActions, QuietSessionRow } from "../shell/model"
+import type { QuietChildRow, QuietNavActions, QuietSessionRow } from "../shell/model"
 import { markTone, wording } from "../git/view"
 import { sidebarProgress } from "./plan"
 import { nest, statusOf } from "./subsessions"
@@ -20,8 +20,8 @@ import { listed } from "./listed"
 import { createSidebarController } from "../sidebar/controller"
 import { choose } from "../environments/choice"
 import { draftTarget, markFallbackDraft, readLastPlace, type DraftTarget, type LastPlace } from "../location/last-place"
-
-const RECENT = 5
+import { parseProjectKey } from "./project-key"
+import { showToast } from "@/shell/notifications/toast"
 
 const waiting = (entry: InboxEntry) => entry.status === "approval" || entry.status === "input"
 
@@ -216,14 +216,6 @@ export function createQuietNav() {
     }),
   )
 
-  const home = createMemo<QuietNav>(() => ({
-    type: "home",
-    projects: projects(),
-    recent: topLevel()
-      .slice(0, RECENT)
-      .map((entry) => ({ key: entry.key, title: title(entry) })),
-  }))
-
   /** A session's row: its title and dot, the marks at its end, and the sub-sessions it started nested under it. */
   const sessionRow = (entry: InboxEntry): QuietSessionRow => {
     const children = nested().childrenOf(entry.session.id)
@@ -326,27 +318,34 @@ export function createQuietNav() {
   const actions = (settings: (key: string) => void): QuietNavActions => ({
     newSession: () => void newDraft(),
     openSession,
-    openProject: (key) => void newDraft(key),
-    rail: (key) => {
-      if (key === "new") void newDraft()
+    // A project group is named by its server and project id; the draft goes to the folder of the group's newest session, as the
+    // row shows it (folders without git share the id `global`, so the id alone does not name a folder). A project the window
+    // does not know (its server is gone) says so rather than opening a draft somewhere else.
+    openProject: (key) => {
+      const named = parseProjectKey(key)
+      const conn = named && servers.visible.find((item) => ServerConnection.key(item) === named.server)
+      const server = conn && ServerConnection.key(conn)
+      const ctx = server ? global.serverCtx(server) : undefined
+      const entry = named && entries().find((item) => item.server === server && item.session.projectID === named.projectID)
 
+      const folder = entry
+        ? (ctx?.projects.forSession(entry.session)?.worktree ?? entry.session.location.directory)
+        : named && ctx?.projects.list().find((item) => item.id === named.projectID)?.worktree
+
+      if (!server || !folder) return void showToast({ title: language.t("quiet.sidebar.project.missing") })
+
+      void newDraft(`${server}\n${folder}`)
+    },
+    place: (key) => {
       if (key === "memory") navigate("/memory")
 
       if (key === "automations") navigate("/automations")
 
-      // Inbox opens the newest session that waits for an answer; with none waiting it does nothing.
+      // Inbox opens the newest session that waits for an answer, else the newest one at work; with neither it does nothing.
       if (key === "inbox") {
-        const waitingEntry = entries().find(waiting)
+        const next = entries().find(waiting) ?? entries().find((entry) => entry.status === "working")
 
-        if (waitingEntry) openSession(waitingEntry.key)
-      }
-
-      // Sessions leaves the Memory and automations screens for the newest session, or a new one. On the session screens it stays as it was.
-      if (key === "sessions" && (layout.route().type === "memory" || layout.route().type === "automations")) {
-        const latest = entries()[0]
-
-        if (latest) openSession(latest.key)
-        else void newDraft()
+        if (next) openSession(next.key)
       }
     },
     settings,
@@ -355,5 +354,5 @@ export function createQuietNav() {
     sidebar: sidebar.actions,
   })
 
-  return { home, groups, actions, newDraft, inbox }
+  return { projects, groups, actions, newDraft, inbox }
 }

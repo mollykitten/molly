@@ -111,14 +111,22 @@ export type QuietSearch = {
 
 export type QuietSection = { key: string; name: string; server: string }
 
-export type QuietRailKey = "new" | "sessions" | "memory" | "inbox" | "automations"
+/** The places of the app beside the sessions, in the sidebar's order: what waits on the person, the scheduled work, what Molly learned. */
+export type QuietPlace = "inbox" | "automations" | "memory"
+
+/** The places in the sidebar: the one on screen, and how many sessions wait on the person (Inbox's count). */
+/** `waiting`: the sessions that wait on the person; `running`: those at work. The strip counts both on Inbox. */
+export type QuietPlaces = { active?: QuietPlace; waiting: number; running?: number }
+
+/**
+ * The sidebar's fold: `folded` shows the strip, `over` lays the open sidebar over the page (a window too narrow to keep it
+ * open), `still` skips the easing (a change from the keyboard). `onToggle` is the fold button, `onClose` leaves `over`.
+ */
+export type QuietFold = { folded: boolean; over: boolean; still: boolean; onToggle: () => void; onClose: () => void }
+
+export const openFold: QuietFold = { folded: false, over: false, still: false, onToggle() {}, onClose() {} }
 
 export type QuietNav =
-  | {
-      type: "home"
-      projects: readonly { key: string; name: string; count: number }[]
-      recent: readonly { key: string; title: string }[]
-    }
   | {
       type: "groups"
       groups: readonly QuietNavGroup[]
@@ -133,14 +141,6 @@ export type QuietNav =
       selecting?: { count: number; pinned: boolean; server?: string }
     }
   | {
-      type: "rail"
-      active?: QuietRailKey
-      /** The five-button rail of the Memory screen: it adds Inbox and Automations. */
-      full?: boolean
-    }
-  /** No navigation at all: the board fills the window under the top bar. */
-  | { type: "none" }
-  | {
       type: "settings"
       items: readonly {
         key: string
@@ -153,6 +153,11 @@ export type QuietNav =
       }[]
     }
 
+/** The one sidebar's content: the sessions, grouped. */
+export type QuietAppNav = Extract<QuietNav, { type: "groups" }>
+
+/** The list of the Settings pages, the column inside the Settings page area. */
+export type QuietPagesNav = Extract<QuietNav, { type: "settings" }>
 
 /** What the sidebar of many sessions can do. Every row is named by its `key`, a section by its `key` (server and id). */
 export type QuietSidebarActions = {
@@ -184,8 +189,9 @@ export type QuietSidebarActions = {
 export type QuietNavActions = {
   newSession: () => void
   openSession: (key: string) => void
+  /** A new session in a project: `key` is a project group's (`server`, newline, project id). */
   openProject: (key: string) => void
-  rail: (key: QuietRailKey) => void
+  place: (key: QuietPlace) => void
   settings: (key: string) => void
   /** Folds or unfolds the sub-sessions under a session row. */
   toggleChildren?: (key: string) => void
@@ -198,7 +204,7 @@ export const noNavActions: QuietNavActions = {
   newSession() {},
   openSession() {},
   openProject() {},
-  rail() {},
+  place() {},
   settings() {},
 }
 

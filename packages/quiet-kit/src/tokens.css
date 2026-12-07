@@ -70,7 +70,9 @@
   --qk-icon-lg: 18px; /* the glyph of a filled send button */
   --qk-nav-width: 264px;
   --qk-nav-width-narrow: 220px;
-  --qk-rail-width: 60px;
+  --qk-nav-icon: 16px; /* a sidebar row's icon: the folded strip is as wide as it and the paddings around it */
+  --qk-nav-count: 14px; /* the count on a strip icon (Inbox): its height and least width */
+  --qk-text-count: 10px; /* ... and its figures */
 
   /* measures: the widths a line of text, a table, a chip or a field keeps. A floor or a cap is a measure like any other, so a
      screen takes it from here (the guard checks min- and max- sizes too). */
@@ -170,6 +172,9 @@
   --qk-shadow-pop: var(--lift);
   --qk-ease: cubic-bezier(0.23, 1, 0.32, 1);
   --qk-press: 160ms;
+  --qk-fold: 200ms; /* the sidebar folding to its strip and back */
+  --qk-fold-fade: 120ms; /* ... and its labels, which go first */
+  --qk-tip: 125ms; /* a hint beside a row */
   --qk-focus: var(--link);
   --qk-accent: var(--q-accent, var(--ok));
 }

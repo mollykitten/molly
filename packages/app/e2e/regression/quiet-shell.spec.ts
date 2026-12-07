@@ -20,21 +20,19 @@ async function home(page: Parameters<typeof mockWorkspace>[0], input: Partial<Wo
   await expect(page.locator('[data-quiet="sidebar"]')).toBeVisible()
 }
 
-test("Home lists the project with its session count and the recent sessions", async ({ page }) => {
+test("Home shows the one sidebar: the project with its sessions", async ({ page }) => {
   await home(page)
 
-  const projects = page.locator('[data-quiet="projects"]')
-  await expect(projects).toContainText(NAME)
-  await expect(projects.locator(".qk-nav-meta")).toHaveText("2")
+  const list = page.locator('[data-quiet="sessionList"]')
+  await expect(list).toContainText(NAME)
 
-  const recent = page.locator('[data-quiet="recent"]').getByRole("link")
-  await expect(recent).toHaveText(sessions.map((item) => item.title).toReversed())
+  for (const item of sessions) await expect(list.getByRole("link", { name: item.title, exact: true })).toBeVisible()
   await expect(page.getByRole("heading", { name: "What are we doing today?" })).toBeVisible()
 })
 
-test("a recent session opens in the conversation, and the sidebar marks it", async ({ page }) => {
+test("a session in the sidebar opens in the conversation, and the sidebar marks it", async ({ page }) => {
   await home(page)
-  await page.locator('[data-quiet="recent"]').getByRole("link", { name: sessions[1]!.title, exact: true }).click()
+  await page.locator('[data-quiet="sessionList"]').getByRole("link", { name: sessions[1]!.title, exact: true }).click()
 
   await expect(page).toHaveURL(sessionHref(sessions[1]!.id, SERVER))
   await expectSessionTitle(page, sessions[1]!.title)

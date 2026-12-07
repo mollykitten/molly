@@ -91,7 +91,8 @@ try {
         }
 
         if (state.openNav) {
-          await page.click('[data-quiet="navToggle"]')
+          // The one sidebar is a strip in a narrow window; its fold button lays it open over the page.
+          await page.click('[data-quiet="navFold"]')
           await page.waitForTimeout(400)
         }
 
@@ -227,10 +228,13 @@ try {
             }
 
             if (narrowOnly && !segment && !aside && !layout) {
-              const toggle = document.querySelector('[data-quiet="navToggle"]')
-              if (!toggle) problems.push("no navigation toggle at this width")
-              const nav = document.querySelector('nav.qk-sidenav:not([data-variant="rail"])')
-              const open = !!nav && getComputedStyle(nav).visibility === "visible"
+              const toggle = document.querySelector('[data-quiet="navFold"]')
+              if (!toggle) problems.push("no fold button at this width")
+              const nav = document.querySelector('nav.qk-sidenav[data-variant="app"]')
+              const slot = document.querySelector(".qk-nav-slot")
+              // Open is the sidebar laid over the page; at rest it is the strip.
+              const open = !!slot && slot.hasAttribute("data-over")
+              if (!openNav && slot && !slot.hasAttribute("data-folded")) problems.push("the sidebar is not a strip at this width")
               if (openNav && !open) problems.push("the navigation did not open")
               if (!openNav && open) problems.push("the navigation is open at rest")
               if (openNav && nav) {

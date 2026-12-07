@@ -5,11 +5,12 @@ import { PluginServerCover } from "@/runtime/plugin/server-shell"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
 import { windowDragEnabled } from "@/session/header/drag-area"
+import { useCommand } from "@/shell/commands/command"
 import { useLayout } from "@/shell/state/layout"
 import { useSettingsSurface } from "@/settings/surface"
 import { createAutomationsController } from "@/automations/model"
 import { createInboxIngest } from "../adapter/automations"
-import { waitingCount } from "../adapter/badge"
+import { runningCount, waitingCount } from "../adapter/badge"
 import { createQuietBoard } from "../adapter/board"
 import { createBoardStore } from "../adapter/board-store"
 import { createQuietNav } from "../adapter/nav"
@@ -19,8 +20,12 @@ import { QuietOnboardingHost } from "../onboarding/host"
 import { QuietUsageAlerts } from "../usage/alerts-host"
 import { QuietDataContext } from "./data"
 import { createQuietLayout, QuietLayoutContext } from "./layout"
-import type { QuietNav, QuietScreen, QuietTopbarModel } from "./model"
+import { createSidebarFold } from "./fold"
+import type { QuietPagesNav, QuietPlaces, QuietScreen, QuietTopbarModel } from "./model"
 import { QuietShell } from "./shell"
+
+/** Folds the one sidebar to its strip and opens it again (⌘\ on a Mac, Ctrl+\ elsewhere). */
+export const sidebarFoldCommand = { id: "quiet.sidebar.fold", keybind: "mod+\\" }
 
 /**
  * molly's shell for the Quiet theme, in place of upstream's titlebar, sidebar and frame: the navigation and the top
@@ -37,6 +42,7 @@ export function QuietMain(props: { children: JSX.Element }) {
   const nav = createQuietNav()
   const store = createBoardStore()
   const automations = createAutomationsController()
+  const command = useCommand()
 
   // A new task opens a draft in the project of the board's tab, or in the last one used.
   const board = createQuietBoard({
@@ -44,8 +50,7 @@ export function QuietMain(props: { children: JSX.Element }) {
     store,
     controller: automations,
     newTask: (name) => {
-      const found = nav.home()
-      const project = found.type === "home" ? found.projects.find((item) => item.name === name) : undefined
+      const project = nav.projects().find((item) => item.name === name)
 
       void nav.newDraft(project?.key)
       page.setBoard(false)
@@ -66,7 +71,7 @@ export function QuietMain(props: { children: JSX.Element }) {
       : (page.topbar() ?? { type: "label", text: "molly" }),
   )
 
-  // Going anywhere else (a card opens its session, the rail opens the automations) leaves the board.
+  // Going anywhere else (a card opens its session, the sidebar opens the automations) leaves the board.
   createEffect(
     on(
       () => JSON.stringify(layout.route()),
@@ -79,30 +84,44 @@ export function QuietMain(props: { children: JSX.Element }) {
   const openSettings = (tab: string) =>
     tab === "back" ? settings.close() : settings.open(tab as Parameters<typeof settings.open>[0])
 
-  const navigation = createMemo<QuietNav>(() => {
+  // One sidebar on every screen; Settings lists its pages in a column of its own, beside the page, with the way back at the foot.
+  const pages = createMemo<QuietPagesNav | undefined>(() => {
+    const list = screen() === "settings" ? page.nav() : undefined
+
+    return list?.type === "settings" ? list : undefined
+  })
+
+  const waiting = createMemo(() => waitingCount(nav.inbox.entries()))
+  const running = createMemo(() => runningCount(nav.inbox.entries()))
+
+  const places = createMemo<QuietPlaces>(() => {
     const current = screen()
 
-    if (current === "board") return { type: "none" }
-
-    if (current === "automations") return { type: "rail", active: "automations", full: true }
-
-    // The focus screen reaches the whole app: its rail has the five buttons (the mockup of 07 shows three).
-    if (current === "focus") return { type: "rail", full: true }
-
-    if (current === "memory") return { type: "rail", active: "memory", full: true }
-
-    if (current === "session") return nav.groups()
-
-    // The settings screen publishes its own navigation.
-    if (current === "settings" && page.nav()) return page.nav()!
-
-    return nav.home()
+    return {
+      active: current === "memory" || current === "automations" ? current : undefined,
+      waiting: waiting(),
+      running: running(),
+    }
   })
+
+  // Something beside the page (the session's inspector, the inbox of Memory and Automations, the list of Settings pages)
+  // and the board's five columns need a wider window to keep the sidebar open.
+  const fold = createSidebarFold({
+    need: () => (boardOpen() ? "board" : screen() === "focus" || !!pages() || !!page.aside() ? "beside" : "page"),
+  })
+
+  command.register("quiet-sidebar", () => [
+    {
+      ...sidebarFoldCommand,
+      title: language.t("quiet.nav.foldCommand"),
+      category: language.t("command.category.view"),
+      onSelect: () => void fold.toggle("keyboard"),
+    },
+  ])
 
   // The Dock icon shows how many sessions wait on the person; 0 takes the badge off. Windows keeps upstream's taskbar
   // overlay (`DesktopEffects`), which counts the same sessions its own way, so only macOS is driven from here.
-  // A memo, so the Dock is told only when the number changes, not on every update of a session.
-  const waiting = createMemo(() => waitingCount(nav.inbox.entries()))
+  // `waiting` is a memo, so the Dock is told only when the number changes, not on every update of a session.
 
   createEffect(() => {
     if (platform.platform !== "desktop" || platform.os !== "macos" || !platform.setTaskbarBadge) return
@@ -135,7 +154,16 @@ export function QuietMain(props: { children: JSX.Element }) {
           screen={screen()}
           page={page.page()}
           topbar={topbar()}
-          nav={navigation()}
+          nav={nav.groups()}
+          pages={pages()}
+          places={places()}
+          fold={{
+            folded: fold.folded(),
+            over: fold.over(),
+            still: fold.still(),
+            onToggle: () => fold.toggle("pointer"),
+            onClose: fold.close,
+          }}
           actions={nav.actions(openSettings)}
           draggable={windowDragEnabled(platform)}
           background={<PluginSlot at="stage.background" input={{}} />}

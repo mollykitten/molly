@@ -10,6 +10,7 @@ import {
   KanbanCard,
   KanbanColumn,
   NavAction,
+  NavFold,
   NavGroup,
   NavItem,
   NavMeta,
@@ -35,12 +36,12 @@ import {
   type StatusTone,
 } from "@molly/quiet-kit"
 import "./shell/tokens.css"
-import { BranchIcon, CalendarIcon, ChatIcon, GearIcon, InboxIcon, InspectorIcon, MemoryIcon, MenuIcon, PlusIcon } from "@molly/quiet-kit/icons"
+import { BranchIcon, CalendarIcon, ChatIcon, GearIcon, InboxIcon, InspectorIcon, MemoryIcon, MenuIcon, PlusIcon, SidebarIcon } from "@molly/quiet-kit/icons"
 
 // The shell components of the Quiet kit in every variant and state: sidebar rows (all four heights), groups, the tree of
 // sub-sessions, dots, icon buttons, the sheet of a narrow window, the top bar, the full-screen notice and the board.
 // `?globals=theme:dark|light` picks the scheme. `quiet-fidelity` reads the `data-quiet` boxes of this page for the row
-// heights (38 / 36 / 44 / 32 / 28, rail 44 x 44, icon buttons 36 and 24, top bar 48 and 40).
+// heights (38 / 36 / 44 / 32 / 28, icon buttons 36 and 24, top bar 48 and 40).
 
 export default {
   title: "Quiet/Kit shell",
@@ -76,39 +77,52 @@ function Block(props: { title: string; note: string; children: JSX.Element }) {
   )
 }
 
-function Sidebars() {
+// The one sidebar, open or folded to its strip: the same rows, the strip showing only their icons with the names on hover. The
+// sessions leave the strip; Inbox counts on its icon those that wait or are at work.
+function AppNav(props: { label: string; folded?: boolean; over?: boolean; quiet?: string }) {
   const [expanded, setExpanded] = createSignal(true)
   const [more, setMore] = createSignal(false)
   const [active, setActive] = createSignal("two")
+  const tip = (label: string) => (props.folded ? label : undefined)
+  // Only the open one carries the keys, so each key names one box on the page.
+  const key = (name: string) => (props.folded ? undefined : name)
 
   return (
-    <div style={{ display: "flex", gap: "24px", "flex-wrap": "wrap", "align-items": "flex-start" }}>
-      <div style={frame({ height: "560px", width: "264px", "flex-direction": "row" })}>
-        <SideNav label="Navigation" variant="home" width="home" quiet="homeNav">
-          <NavItem size="new" leading={<PlusIcon size={16} />} quiet="newSession">
-            New session
-          </NavItem>
-          <NavGroup label="Projects" quiet="projects">
-            <NavItem trailing={<NavMeta quiet="count">2</NavMeta>}>molly</NavItem>
-            <NavItem trailing={<NavMeta>11</NavMeta>}>A long project name that has to be cut with an ellipsis</NavItem>
-          </NavGroup>
-          <NavGroup label="Recent" quiet="recent">
-            <NavItem quiet="recentRow">Fix the scrim over the dialog</NavItem>
-            <NavItem>A recent session with a long title that is cut at the edge of the sidebar</NavItem>
-          </NavGroup>
-          <NavItem as="button" foot leading={<GearIcon size={16} />} quiet="navSettings">
-            Settings
-          </NavItem>
-        </SideNav>
-      </div>
-
-      <div style={frame({ height: "560px", width: "238px", "flex-direction": "row" })}>
-        <SideNav label="Sessions" variant="groups" width="session" quiet="sessionsNav">
-          <NavItem size="new" leading={<PlusIcon size={16} />}>
-            New session
-          </NavItem>
+    <SideNav label={props.label} variant="app" folded={props.folded} over={props.over} quiet={props.quiet}>
+      <NavGroup>
+        <NavItem
+          as="button"
+          size="new"
+          leading={<PlusIcon size={16} />}
+          tip={tip("New session")}
+          aria-label={props.folded ? "New session" : undefined}
+          quiet={key("newSession")}
+        >
+          New session
+        </NavItem>
+      </NavGroup>
+      <NavGroup>
+        <NavItem
+          as="button"
+          leading={<InboxIcon size={16} />}
+          badge={3}
+          trailing={<NavMeta>2</NavMeta>}
+          tip={tip("Inbox: 2 sessions need you, 1 session running")}
+          aria-label={props.folded ? "Inbox: 2 sessions need you, 1 session running" : undefined}
+        >
+          Inbox
+        </NavItem>
+        <NavItem as="button" leading={<CalendarIcon size={16} />} tip={tip("Automations")} aria-label={props.folded ? "Automations" : undefined}>
+          Automations
+        </NavItem>
+        <NavItem as="button" active leading={<MemoryIcon size={16} />} tip={tip("Memory")} aria-label={props.folded ? "Memory" : undefined}>
+          Memory
+        </NavItem>
+      </NavGroup>
+      <NavFold
+        open={
           <NavGroup label="Today">
-            <NavItem size="tall" active leading={<StatusDot tone="active" />} quiet="activeSession">
+            <NavItem size="tall" active leading={<StatusDot tone="active" />} quiet={key("activeSession")}>
               Active session
             </NavItem>
             <NavItem
@@ -178,10 +192,39 @@ function Sidebars() {
               <></>
             </TreeItem>
           </NavGroup>
-          <NavItem as="button" foot leading={<GearIcon size={16} />}>
-            Settings
-          </NavItem>
-        </SideNav>
+        }
+      />
+      <NavItem
+        as="button"
+        foot
+        leading={<SidebarIcon size={16} />}
+        tip={tip("Show the sidebar")}
+        aria-label={props.folded ? "Show the sidebar" : undefined}
+        aria-expanded={!props.folded}
+      >
+        Hide the sidebar
+      </NavItem>
+      <NavItem as="button" leading={<GearIcon size={16} />} tip={tip("Settings")} aria-label={props.folded ? "Settings" : undefined} quiet={key("navSettings")}>
+        Settings
+      </NavItem>
+    </SideNav>
+  )
+}
+
+function Sidebars() {
+  return (
+    <div style={{ display: "flex", gap: "24px", "flex-wrap": "wrap", "align-items": "flex-start" }}>
+      <div style={frame({ height: "560px", width: "238px", "flex-direction": "row" })}>
+        <AppNav label="Sessions" quiet="sessionsNav" />
+      </div>
+
+      <div style={frame({ height: "560px", width: "238px", "flex-direction": "row" })}>
+        <AppNav label="Folded" folded quiet="foldedNav" />
+      </div>
+
+      {/* A window too narrow for the open sidebar: opened by hand, it lies over the page, its strip keeping its place. */}
+      <div style={frame({ height: "560px", width: "238px", "flex-direction": "row", position: "relative" })}>
+        <AppNav label="Over the page" folded over quiet="overNav" />
       </div>
 
       <div style={frame({ height: "560px", width: "220px", "flex-direction": "row" })}>
@@ -199,29 +242,6 @@ function Sidebars() {
           <NavItem size="tall" muted foot>
             Back to the app
           </NavItem>
-        </SideNav>
-      </div>
-
-      <div style={frame({ height: "560px", width: "60px", "flex-direction": "row" })}>
-        <SideNav label="Rail" variant="rail" quiet="rail">
-          <IconButton size={44} label="New session" filled quiet="railNew">
-            <PlusIcon size={18} />
-          </IconButton>
-          <IconButton size={44} label="Sessions">
-            <ChatIcon size={18} />
-          </IconButton>
-          <IconButton size={44} label="Memory" current quiet="railMemory">
-            <MemoryIcon size={18} />
-          </IconButton>
-          <IconButton size={44} label="Inbox">
-            <InboxIcon size={18} />
-          </IconButton>
-          <IconButton size={44} label="Automations">
-            <CalendarIcon size={18} />
-          </IconButton>
-          <IconButton size={44} label="Settings" foot quiet="railSettings">
-            <GearIcon size={18} />
-          </IconButton>
         </SideNav>
       </div>
     </div>
@@ -334,7 +354,7 @@ function SheetDemo() {
         </TopBar>
         <div style={{ position: "relative", flex: "1 1 auto", display: "flex", "min-height": "0" }}>
           <Sheet open={left()} onClose={close} docked={docked()} side="left" quiet="navSheet">
-            <SideNav label="Navigation" variant="home">
+            <SideNav label="Navigation" variant="app">
               <NavItem size="new" leading={<PlusIcon size={16} />}>
                 New session
               </NavItem>
@@ -582,7 +602,7 @@ function Everything() {
       data-quiet="main"
       style={{ padding: "32px", gap: "40px", "overflow-y": "visible", "max-width": "1240px" }}
     >
-      <Block title="Sidebar" note="home, a session's with marks and a tree, settings pages, the rail. Hover a row; Tab through them.">
+      <Block title="Sidebar" note="The one sidebar open (marks, a tree) and folded to its strip (hover a row for its name), and settings pages. Tab through them.">
         <Sidebars />
       </Block>
       <Block title="Dots and status text" note="tones, the 6 and 7px sizes; working breathes unless reduced motion.">

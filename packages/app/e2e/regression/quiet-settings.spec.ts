@@ -20,7 +20,11 @@ const integrations = [
 async function openPage(page: Page, name: string, input: Partial<WorkspaceInput> = {}) {
   await mockWorkspace(page, { name: "QuietSettings", sessions: [], provider: provider(), ...input })
   await page.goto("/")
-  await page.locator('[data-quiet="navSettings"]').click()
+  // The first start may still be settling Home: click until the Settings pages show.
+  await expect(async () => {
+    if (!(await page.locator('[data-quiet="settingsNav"]').isVisible())) await page.locator('[data-quiet="navSettings"]').click()
+    await expect(page.locator('[data-quiet="settingsNav"]')).toBeVisible({ timeout: 2_000 })
+  }).toPass({ timeout: 20_000 })
   await page.locator('[data-quiet="settingsNav"]').getByRole("link", { name, exact: true }).click()
   await expect(page.locator('[data-quiet="navActive"]')).toHaveText(name)
 }
