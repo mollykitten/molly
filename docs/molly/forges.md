@@ -40,7 +40,7 @@ What GitLab gets today (the gaps this change closes): the head pipeline is one c
 
 Dependencies run Schema → Core and Schema → Window, so what the window also needs (words, link shapes, prompts, parsers) cannot live in core. Each forge is therefore two pieces.
 
-**`ForgeSpec`: pure, no IO, used by the server and the window.** The type is `packages/schema/src/molly-forge.ts`; each forge is one file next to it (`molly-forge-github.ts`, `molly-forge-gitlab.ts`), and the registry is `packages/schema/src/molly-forges.ts` (`SPECS`, `HOSTS`, `spec(host)`, `ofPublicHost`, `PUBLIC_HOSTS`, `guess`). `Host` is derived from `SPECS`, so a forge id exists in exactly one place.
+**`ForgeSpec`: pure, no IO, used by the server and the window.** The type is `packages/schema/src/molly-forge.ts`; each forge is one file next to it (`molly-forge-github.ts`, `molly-forge-gitlab.ts`), and the registry is `packages/schema/src/molly-forges.ts` (`SPECS`, `HOSTS`, `spec(host)`, `ofPublicHost`, `PUBLIC_HOSTS`, `guess`). `Host` is derived from `SPECS`, so a forge id exists in exactly one place. The registry also gives `FALLBACK` (the forge a plain unknown host is read as, and the one the window speaks in when it knows no remote) and `PUBLIC` (the public hosts with their forges, which Settings shows as built in).
 
 ```ts
 type ForgeSpec = {
@@ -51,6 +51,8 @@ type ForgeSpec = {
   fallback?               // the forge a plain unknown host is read as (GitHub, as before); exactly one spec has it
   portInHostname          // GitLab: a web port is part of the host's name; GitHub: it is not (a GitHub host with a port is refused)
   skippedCiMerges         // may a change with only skipped/manual checks merge when the forge says "mergeable" (GitLab yes, GitHub no)
+  login(hostname)         // the command that signs the CLI in on a host: `gh auth login --hostname H`, `glab auth login --hostname H`, `GITLAB_HOST=H:port glab auth login`
+  installPage             // where the CLI is installed from, besides Homebrew
   parseLink(text)         // https link of a change → { hostname, repo, number }
   webUrl(ref)             // the canonical link
   repoArg(ref)            // the text `--repo` wants, always naming the host
@@ -81,7 +83,15 @@ There is no `failedLog` any more. Fix CI does not put a log in the prompt (a log
 
 `git-cli.ts` keeps its exported names (`fetch`, `merge`, `remote`, `forBranch`, `authState`, `knowsHost`, `run`, `failure`, `isFailure`) and is a facade that resolves the provider and delegates, so `git.ts` (the RPC) changes only where it builds URLs and applies the link policy.
 
-**Adding a forge (Gitea, Forgejo, Bitbucket).** Five small things, none of them an `if` in existing code: (1) `molly-forge-<id>.ts` with the spec; (2) one line in `SPECS` (`molly-forges.ts`); (3) `forge/<id>.ts` with the provider and one line in `registry.ts`; (4) the i18n keys the spec lists in `words`, in `en.ts` and `ru.ts`; (5) a mark in the kit when it has none of the existing ones (`terms.icon`, `ForgeIcon` in `@molly/quiet-kit/icons`). The registry test (`molly-git.test.ts`, "the forge registry") checks every spec's links round-trip and that exactly one forge is the fallback.
+**Adding a forge (Gitea, Forgejo, Bitbucket).** Nothing in Settings, the chip or `molly-git.ts` changes: they read the registry (the add form's forge switch is `MollyForges.HOSTS`, its default `FALLBACK`, the built-in rows `PUBLIC`, the port rule `portInHostname`, the sign-in command `login`). What a new forge needs:
+
+1. `packages/schema/src/molly-forge-<id>.ts`: the spec (terms, `publicHost?`, `guess?`, `portInHostname`, `skippedCiMerges`, `login`, `installPage`, `parseLink`, `webUrl`, `repoArg`, `words`, `prompts`).
+2. One line in `SPECS` (`molly-forges.ts`).
+3. `packages/core/src/plugin/molly/forge/<id>.ts`: the provider (`fetch`, `forBranch`, `merge`, `auth`) and one line in `registry.ts` (a `Record<Host, Provider>`: a forge in `SPECS` without a provider does not compile).
+4. The i18n keys the spec lists in `words` (`<key>.<id>`), in `en.ts` and `ru.ts`; the parity tests check them.
+5. A mark: `terms.icon` is one of the kit's `ForgeIcon` kinds; a forge with its own mark adds the kind to `ForgeIconKind` in the kit and to `Terms["icon"]`, with a Lab story.
+
+The registry test (`molly-git.test.ts`, "the forge registry") checks every spec's links round-trip and that exactly one forge is the fallback.
 
 GitHub stays **as it is**: the same `gh` argument lists, the same parsers in the same file, the same failure texts; it is wrapped in a `ForgeSpec` and a `ForgeProvider` and not rewritten. Its existing tests keep passing untouched, which is the test of "no change for GitHub". `forBranch` is the one new GitHub call (`gh pr list --head`, read only).
 
@@ -132,7 +142,7 @@ The forge of a remote is decided in this order:
 3. The old guess: a name that contains `gitlab` is GitLab. Kept so nothing that worked stops working; the Settings page shows such a host as "guessed" so the person can confirm it.
 4. Otherwise GitHub (Enterprise), as before.
 
-A port is part of a host's name only for a forge whose spec says so (`portInHostname`: GitLab). It is kept for `https://` remotes (`git.corp:8443` is the web address) and dropped for `ssh://` and scp-style remotes (the port there is SSH's). **The name is matched exactly**, port included, and a port is written one way (`08443` is `8443`, any case is lowercase). So with only `git.corp:8443` in the list, `https://git.corp/g/r.git` (port 443) is **not** that host: it is not trusted, not linkable and not tied, and `trusted("git.corp")` is false. One exception, on purpose: an ssh or scp remote has no web port to compare, so it finds the one entry of its name that has a port. GitHub hosts never carry a port: `gh` takes a bare name, so adding a GitHub host with a port is refused (Settings and the server). GitLab change links accept a port too (`https://git.corp:8443/g/r/-/merge_requests/5`). A GitLab under a sub-path (`https://corp/gitlab/…`) cannot be told from a group called `gitlab` and is not supported; the limit is in section 5.
+A port is part of a host's name only for a forge whose spec says so (`portInHostname`: GitLab). It is kept for `https://` remotes (`git.corp:8443` is the web address) and dropped for `ssh://` and scp-style remotes (the port there is SSH's). **The name is matched exactly**, port included, and a port is written one way (`08443` is `8443`, any case is lowercase). So with only `git.corp:8443` in the list, `https://git.corp/g/r.git` (port 443) is **not** that host: it is not trusted, not linkable and not tied, and `trusted("git.corp")` is false. One exception, on purpose: an ssh or scp remote has no web port to compare, so it finds the one entry of its name that has a port. GitHub hosts never carry a port: `gh` takes a bare name, so adding a GitHub host with a port is refused (Settings and the server), and an https remote on a port of a GitHub host (`https://ghe.corp:8443/o/r.git`) is not read as a remote at all: the `detect` call answers `problem: { kind: "port", forge }` and the popover says Molly cannot follow it, instead of the port vanishing and the calls going to port 443. GitLab change links accept a port too (`https://git.corp:8443/g/r/-/merge_requests/5`). A GitLab under a sub-path (`https://corp/gitlab/…`) cannot be told from a group called `gitlab` and is not supported; the limit is in section 5.
 
 The link policy widens by exactly one thing, on purpose: a pull request can be linked on github.com, gitlab.com, the folder's own remote host (the person's explicit link, tool signed in there, as today), and now a host in the configured list. Nothing else, so a link cannot send a tool or a token to a host somebody else chose.
 
@@ -140,9 +150,9 @@ The link policy widens by exactly one thing, on purpose: a pull request can be l
 
 ### Authorization
 
-The tool's own login, per host: `gh auth status --hostname H` / `glab auth status --hostname H`. Molly runs the tool; the tool holds the secret. Molly stores no token.
+The tool's own login, per host: `gh auth status --hostname H` / `glab auth status --hostname H`: `--hostname` keeps the answer about this host (without it `glab` reports every host it knows, and one broken neighbour reads as signed out). A GitLab host with a port is asked through `GITLAB_HOST` alone, because `glab` refuses `--hostname host:port`. Molly runs the tool; the tool holds the secret. Molly stores no token.
 
-The Settings page shows per host: name, forge, status (signed in, not signed in, tool missing), a Check button, and a hint with the command of that forge's own tool: `gh auth login --hostname <host>`, `glab auth login --hostname <host>`, or `GITLAB_HOST=<host:port> glab auth login` for a GitLab on a port; when `glab` is not installed, how to install it (`brew install glab`, or the GitLab CLI install page). There is no token field. It reads status, never a secret.
+The Settings page shows per host: name, forge, status (signed in, not signed in, tool missing), a Check button, and a hint with the command of that forge's own tool (the spec's `login`); when `glab` is not installed, how to install it (`brew install glab`, or the GitLab CLI install page). There is no token field. It reads status, never a secret.
 
 ### UI
 

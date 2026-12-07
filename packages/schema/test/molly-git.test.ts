@@ -340,7 +340,8 @@ describe("which forge runs on a host", () => {
     expect(MollyGit.hostOf("gitlab.corp.example")).toBe("gitlab")
     // A configured entry beats the name guess.
     expect(MollyGit.hostOf("gitlab.corp.example", [{ hostname: "gitlab.corp.example", forge: "github" }])).toBe("github")
-    // An entry without a port covers the host on any port; one with a port is that port's.
+    // Which forge it is, not whether it may be called: an entry without a port says what runs on the name, whatever the port
+    // (`trusted` is the exact match and says no to this one: see the test on ports below).
     expect(MollyGit.hostOf("git.corp.example:8443", corp)).toBe("gitlab")
   })
 
@@ -397,9 +398,28 @@ describe("which forge runs on a host", () => {
     expect(MollyGit.actionPrompt("create_pr", undefined, "github")).toBe(MollyGit.actionPrompt("create_pr"))
   })
 
-  test("a port never reaches a GitHub host", () => {
+  test("a port never reaches a GitHub host: it is a problem the person is told, not a port that vanishes", () => {
+    // 443 is https's own port: the same host.
     expect(MollyGit.parseRemote("https://github.com:443/o/r.git")).toEqual({ host: "github", hostname: "github.com", repo: "o/r" })
-    expect(MollyGit.parseRemote("https://code.corp.example:8443/o/r.git", corp)).toEqual({ host: "github", hostname: "code.corp.example", repo: "o/r" })
+    // Any other port on a GitHub host: no remote (it would be called on 443), and the reason is said.
+    expect(MollyGit.parseRemote("https://code.corp.example:8443/o/r.git", corp)).toBeUndefined()
+    expect(MollyGit.inspectRemote("https://code.corp.example:8443/o/r.git", corp)).toEqual({ problem: { kind: "port", forge: "github" } })
+    expect(MollyGit.inspectRemote("https://ghe.example:8443/o/r.git")).toEqual({ problem: { kind: "port", forge: "github" } })
+    // ssh and scp ports are SSH's: nothing wrong there.
+    expect(MollyGit.inspectRemote("ssh://git@code.corp.example:2222/o/r.git", corp).remote).toEqual({ host: "github", hostname: "code.corp.example", repo: "o/r" })
+    // GitLab takes the port.
+    expect(MollyGit.inspectRemote("https://git.corp.example:8443/g/r.git", corp)).toEqual({ remote: { host: "gitlab", hostname: "git.corp.example:8443", repo: "g/r" } })
+    expect(MollyGit.portRefused("github", "ghe.example:8443")).toBe(true)
+    expect(MollyGit.portRefused("github", "ghe.example")).toBe(false)
+    expect(MollyGit.portRefused("gitlab", "git.corp.example:8443")).toBe(false)
+  })
+
+  test("the sign-in command is the forge's own, and none for a name or a port that cannot be used", () => {
+    expect(MollyGit.loginCommand("github", "ghe.example")).toBe("gh auth login --hostname ghe.example")
+    expect(MollyGit.loginCommand("gitlab", "git.corp.example")).toBe("glab auth login --hostname git.corp.example")
+    expect(MollyGit.loginCommand("gitlab", "git.corp.example:8443")).toBe("GITLAB_HOST=git.corp.example:8443 glab auth login")
+    expect(MollyGit.loginCommand("github", "ghe.example:8443")).toBeUndefined()
+    expect(MollyGit.loginCommand("gitlab", "bad host; rm")).toBeUndefined()
   })
 
   test("a merge request link on a host with a port, and a port that is not one", () => {

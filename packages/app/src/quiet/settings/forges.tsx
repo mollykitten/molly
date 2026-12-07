@@ -1,7 +1,8 @@
 import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js"
+import { MollyForges } from "@opencode/schema/molly-forges"
 import { useLanguage } from "@/runtime/i18n/language"
 import { Badge, Button, Card, Field, Inline, Mono, Notice, Section, Segmented, SettingsPage, Stack, Table, Td, Text, TextField, Th, Tr, VisuallyHidden } from "@molly/quiet-kit"
-import { githubPort, hintOf, hostReady, siteOf, statusTone, toolOf, type Forge, type ForgeHint, type ForgeLine } from "./forges-view"
+import { portRefused, hintOf, hostReady, siteOf, statusTone, toolOf, type Forge, type ForgeHint, type ForgeLine } from "./forges-view"
 
 export type ForgesActions = {
   /** Asks the forge's tool again whether it is signed in on the host. */
@@ -21,7 +22,7 @@ export type ForgesProps = {
   actions: ForgesActions
 }
 
-const FORGES: readonly Forge[] = ["github", "gitlab"]
+const FORGES: readonly Forge[] = MollyForges.HOSTS
 
 /**
  * Settings, Forges: the hosts Molly takes pull requests from, and whether `gh` or `glab` is signed in on each. It reads the
@@ -207,10 +208,10 @@ function FailedHint(props: { hint: Extract<ForgeHint, { type: "failed" }> }) {
 function AddForm(props: { busy: boolean; error: string | undefined; actions: ForgesActions }) {
   const t = useLanguage().t
   const [host, setHost] = createSignal("")
-  const [forge, setForge] = createSignal<Forge>("gitlab")
+  const [forge, setForge] = createSignal<Forge>(MollyForges.FALLBACK)
 
-  // `gh` cannot sign in on a host with a port, so the form refuses one for GitHub before anything is sent.
-  const portError = () => (githubPort(host().trim(), forge()) ? t("quiet.forges.error.githubPort") : undefined)
+  // A forge whose tool cannot sign in on a host with a port (GitHub's) has the form refuse one before anything is sent.
+  const portError = () => (portRefused(host().trim(), forge()) ? t("quiet.forges.error.port", { site: siteOf(forge()) }) : undefined)
 
   const submit = async () => {
     if (!hostReady(host()) || portError() || props.busy) return

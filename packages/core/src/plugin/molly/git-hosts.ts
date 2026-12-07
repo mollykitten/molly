@@ -20,7 +20,7 @@ const decode = Schema.decodeUnknownOption(File)
 /** Why a host cannot be added, or undefined when it can. */
 export function refusal(host: MollyGit.ForgeHost): string | undefined {
   if (!MollyGit.validHostname(host.hostname)) return "That is not a host name. Use a name like git.example.com, with a port if the site has one."
-  if (MollyGit.PUBLIC_HOSTS.includes(MollyGit.bareHost(host.hostname).toLowerCase())) return "github.com and gitlab.com are built in."
+  if (MollyGit.PUBLIC_HOSTS.includes(MollyGit.bareHost(host.hostname).toLowerCase())) return `${MollyGit.PUBLIC_HOSTS.join(" and ")} are built in.`
   // A forge that does not put the web port in the host's name (GitHub: `gh` takes a bare name) has no way to be called on one.
   if (host.hostname.includes(":") && !MollyForges.spec(host.forge).portInHostname) return `A ${MollyForges.spec(host.forge).terms.site} host cannot have a port here.`
   return undefined

@@ -5,7 +5,7 @@ export * as MollyForge from "./molly-forge.js"
  * schema's pure code: `molly-git.ts` asks the registry (`molly-forges.ts`) for the spec of a host and never names a forge.
  * The IO half of a forge, the calls through its CLI, is `ForgeProvider` in `packages/core/src/plugin/molly/forge/`.
  *
- * Adding a forge: one spec file next to `molly-forge-github.ts`, one line in the registry here and in core's, the i18n keys
+ * Adding a forge: one spec file next to `molly-forge-github.ts`, one line in `SPECS` (`molly-forges.ts`) and one in core's registry, the i18n keys
  * the spec lists in `words`, and an icon in the kit when it has none of the existing marks (`terms.icon`).
  */
 
@@ -55,6 +55,10 @@ export type ForgeSpec<Id extends string = string> = {
    * checks are not a pass here.
    */
   readonly skippedCiMerges: boolean
+  /** The command that signs the forge's CLI in on a host, as a person types it (`hostname` passed `validHostname`; it has a port only if `portInHostname`). */
+  readonly login: (hostname: string) => string
+  /** Where the CLI is installed from, besides Homebrew. */
+  readonly installPage: string
   /** The parts of a link of this forge's shape (`/pull/12`, `/-/merge_requests/5`), or undefined for any other text. */
   readonly parseLink: (text: string) => LinkParts | undefined
   /** The canonical address of a change. */

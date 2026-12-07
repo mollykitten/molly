@@ -220,12 +220,12 @@ const MR: QuietPr = {
   error: undefined,
 }
 
-function fakeGit(pr: QuietPr | undefined): GitControls {
+function fakeGit(pr: QuietPr | undefined, problem?: { readonly forge: "github" | "gitlab" }): GitControls {
   const [current, setCurrent] = createSignal(pr)
 
   return {
     pr: () => current(),
-    detect: async () => undefined,
+    detect: async () => (problem ? { problem: { kind: "port" as const, ...problem } } : {}),
     find: async () => undefined,
     refresh: async () => ({ changed: false, failed: false }),
     run: async () => {},
@@ -242,9 +242,9 @@ function fakeGit(pr: QuietPr | undefined): GitControls {
   }
 }
 
-function GitLab(props: { pr?: QuietPr; confirm?: boolean }) {
+function GitLab(props: { pr?: QuietPr; confirm?: boolean; problem?: { readonly forge: "github" | "gitlab" } }) {
   const [ask, setAsk] = createSignal(0)
-  const git = fakeGit(props.pr)
+  const git = fakeGit(props.pr, props.problem)
 
   onMount(() => props.confirm && queueMicrotask(() => setAsk(1)))
 
@@ -275,6 +275,9 @@ function GitLab(props: { pr?: QuietPr; confirm?: boolean }) {
 
 /** A branch and no pull request: Commit, Create PR and linking one. Click the chip. */
 export const GitNoPr = { render: () => <GitLab /> }
+
+/** A remote on a port of a GitHub host: molly cannot follow it and says so above the link field. Click the chip. */
+export const GitRemotePort = { render: () => <GitLab problem={{ forge: "github" }} /> }
 
 /** A pull request with its checks and reviews, the actions that fit, Auto-fix and the footer. Click the chip. */
 export const GitPr = { render: () => <GitLab pr={PR} /> }

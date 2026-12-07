@@ -242,6 +242,13 @@ describe("GitCli with a fake glab", () => {
   test("whether glab is signed in on a host, and whether it is there at all", async () => {
     expect(await GitCli.authState("gitlab", "git.corp.example:8443")).toBe("signed-in")
     expect(envs().at(-1)).toBe("GITLAB_HOST=git.corp.example:8443")
+    // The answer is about this host: `--hostname` names it (without it glab reports every host it knows, and a broken neighbour reads
+    // as signed out). A host with a port cannot be named so (glab refuses it) and goes through GITLAB_HOST alone.
+    expect(calls().at(-1)).toEqual(["auth", "status"])
+    expect(await GitCli.authState("gitlab", "git.corp.example")).toBe("signed-in")
+    expect(calls().at(-1)).toEqual(["auth", "status", "--hostname", "git.corp.example"])
+    expect(await GitCli.authState("github", "ghe.corp.example")).toBe("signed-in")
+    expect(calls().at(-1)).toEqual(["auth", "status", "--hostname", "ghe.corp.example"])
     put("auth.fail", "")
     expect(await GitCli.authState("gitlab", "git.corp.example")).toBe("signed-out")
     rmSync(path.join(state, "auth.fail"))
@@ -255,6 +262,9 @@ describe("GitCli with a fake glab", () => {
     const hosts = [{ hostname: "git.corp.example", forge: "gitlab" }] as const
     expect(await GitCli.remote("/x", answer("git@git.corp.example:group/sub/repo.git"), hosts)).toEqual({ host: "gitlab", hostname: "git.corp.example", repo: "group/sub/repo" })
     expect(await GitCli.remote("/x", answer("git@git.corp.example:group/sub/repo.git"))).toEqual({ host: "github", hostname: "git.corp.example", repo: "group/sub/repo" })
+    // A GitHub host on a port is not a remote molly can call: it says why instead of losing the port.
+    expect(await GitCli.remote("/x", answer("https://ghe.corp.example:8443/o/r.git"))).toBeUndefined()
+    expect(await GitCli.inspectRemote("/x", answer("https://ghe.corp.example:8443/o/r.git"))).toEqual({ problem: { kind: "port", forge: "github" } })
   })
 })
 

@@ -158,7 +158,7 @@ export const make = (transportOf: (run: ForgeRunner.Runner) => Transport = glab)
       for (const item of MollyGit.read.list(res.body)) {
         const row = MollyGit.read.record(item)
         if (row && MollyGit.validNumber(row.iid))
-          return { host: "gitlab", hostname: remote.hostname, repo: remote.repo, number: row.iid, url: `https://${remote.hostname}/${remote.repo}/-/merge_requests/${row.iid}` }
+          return { host: "gitlab", hostname: remote.hostname, repo: remote.repo, number: row.iid, url: MollyGit.webUrl({ host: "gitlab", hostname: remote.hostname, repo: remote.repo, number: row.iid }) }
       }
       return undefined
     },
@@ -197,7 +197,10 @@ export const make = (transportOf: (run: ForgeRunner.Runner) => Transport = glab)
 
     async auth(hostname, run) {
       if (!MollyGit.validHostname(hostname)) return "signed-out"
-      const result = await run({ bin: "glab", args: ["auth", "status"], env: environmentFor(hostname) })
+      // `--hostname` keeps the answer about this host: without it `glab auth status` reports every host it knows, and one broken
+      // neighbour reads as signed out here. `glab` refuses `--hostname host:port` (checked on glab 1.82), so a host with a port is
+      // asked about through `GITLAB_HOST` alone.
+      const result = await run({ bin: "glab", args: hostname.includes(":") ? ["auth", "status"] : ["auth", "status", "--hostname", hostname], env: environmentFor(hostname) })
       return result.code === "missing" ? "missing" : result.code === 0 ? "signed-in" : "signed-out"
     },
   }

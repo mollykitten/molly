@@ -155,7 +155,12 @@ const reset = () => {
 /** The session's folder becomes a git repository whose `origin` is `url`. */
 const withOrigin = (dir: string, url: string) => {
   execFileSync("git", ["init", "-q", dir])
-  execFileSync("git", ["-C", dir, "remote", "add", "origin", url])
+  // Again on the same folder: the address is replaced.
+  try {
+    execFileSync("git", ["-C", dir, "remote", "add", "origin", url], { stdio: "pipe" })
+  } catch {
+    execFileSync("git", ["-C", dir, "remote", "set-url", "origin", url])
+  }
 }
 
 const gitFile = () => path.join(mollyHome, "git", "prs.json")
@@ -538,6 +543,23 @@ describe("molly.git over the real plugin host", () => {
       expect((yield* h.rpc.removeHost({ hostname: "ghe.corp.example" })).hosts).toEqual([{ hostname: "git.corp.example:8443", forge: "gitlab" }])
       expect((yield* h.rpc.removeHost({ hostname: "GIT.corp.example:08443" })).hosts).toEqual([])
       expect((yield* h.rpc.removeHost({ hostname: "never.added.example" })).hosts).toEqual([])
+      // The limit counts a name once, however it is spelt: `08443` is the entry that is there, not a new one.
+      for (let index = 0; index < MollyGit.MAX_FORGE_HOSTS - 1; index++) yield* h.rpc.addHost({ hostname: `h${index}.corp.example`, forge: "gitlab" })
+      yield* h.rpc.addHost({ hostname: "last.corp.example:8443", forge: "gitlab" })
+      expect((yield* h.rpc.addHost({ hostname: "LAST.corp.example:08443", forge: "gitlab" })).hosts.length).toBe(MollyGit.MAX_FORGE_HOSTS)
+      expect(yield* Effect.flip(h.rpc.addHost({ hostname: "one.more.example", forge: "gitlab" }))).toMatchObject({ type: "invalid" })
+    }),
+  )
+
+  e2e.live("a GitHub remote on a port is not lost quietly: detect finds no remote and says why", () =>
+    Effect.gen(function* () {
+      reset()
+      const h = yield* harness()
+      const session = yield* h.session()
+      withOrigin(h.dir, "https://ghe.corp.example:8443/o/r.git")
+      expect(yield* h.rpc.detect({ sessionID: session.id })).toEqual({ problem: { kind: "port", forge: "github" } })
+      withOrigin(h.dir, "https://github.com/o/r.git")
+      expect(yield* h.rpc.detect({ sessionID: session.id })).toEqual({ remote: { host: "github", hostname: "github.com", repo: "o/r" } })
     }),
   )
 

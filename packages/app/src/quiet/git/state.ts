@@ -276,8 +276,8 @@ export function createServerGitState(input: {
     refresh,
     /** Which actions make sense for the session now (`available`). */
     available: (sessionID: string) => available(pr(sessionID)),
-    /** The repository the session's folder pushes to. */
-    detect: async (sessionID: string) => (await call(() => rpc.detect({ sessionID }, options(sessionID)))).remote,
+    /** The repository the session's folder pushes to, or why molly cannot use its remote (a port on a forge that cannot take one). */
+    detect: async (sessionID: string) => call(() => rpc.detect({ sessionID }, options(sessionID))),
     /** The open pull request from this branch, where molly may ask on its own: what the link field offers. */
     find: async (sessionID: string, branch: string) => (await call(() => rpc.find({ sessionID, branch }, options(sessionID)))).ref,
     /** `branch` is set for a pull request the agent opened (not the person's own link): the server then also checks it. */

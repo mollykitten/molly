@@ -8,6 +8,9 @@ export const gitlab = {
   guess: (bare) => /gitlab/i.test(bare),
   portInHostname: true,
   skippedCiMerges: true,
+  // `glab` refuses `--hostname host:port` and takes the port in `GITLAB_HOST` (checked on glab 1.82).
+  login: (hostname) => (hostname.includes(":") ? `GITLAB_HOST=${hostname} glab auth login` : `glab auth login --hostname ${hostname}`),
+  installPage: "https://gitlab.com/gitlab-org/cli#installation",
   parseLink: (text) => {
     const match = /^https:\/\/([A-Za-z0-9.-]+(?::\d{1,5})?)\/((?:[^/\s?#]+\/)+[^/\s?#]+)\/-\/merge_requests\/(\d{1,9})(?:[/?#].*)?$/.exec(text)
 

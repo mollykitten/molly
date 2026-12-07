@@ -567,7 +567,7 @@ export const dict = {
   "quiet.forges.add.button": "Добавить",
   "quiet.forges.error.add": "Не удалось добавить хост: {{reason}}",
   "quiet.forges.error.remove": "Не удалось удалить хост: {{reason}}",
-  "quiet.forges.error.githubPort": "Для хоста GitHub порт не поддерживается.",
+  "quiet.forges.error.port": "Для хоста {{site}} порт не поддерживается.",
   "quiet.models.title": "Модели",
   "quiet.models.description":
     "Какая модель за что отвечает: роли и слоты, откуда они берут модели, маршрутизация рутинных вызовов, лимиты расходов и профили моделей.",
@@ -1263,6 +1263,7 @@ export const dict = {
   "quiet.git.checks.none": "Проверок пока нет.",
   "quiet.git.checks.none.gitlab": "Пайплайна пока нет.",
   "quiet.git.checks.open": "Открыть",
+  "quiet.git.remote.port": "Удалённый репозиторий этой папки указан с портом, а для хоста {{site}} порт не поддерживается, поэтому Molly не может следить за его pull request. Привяжите нужный по ссылке.",
   "quiet.git.partial": "Показана часть проверок и комментариев: их больше, чем читается.",
   "quiet.git.checks.state.pass": "Пройдена",
   "quiet.git.checks.state.fail": "Не пройдена",

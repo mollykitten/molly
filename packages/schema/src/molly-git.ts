@@ -118,30 +118,38 @@ function sshEntry(bare: string, hosts: readonly ForgeHost[]): ForgeHost | undefi
   return sameName.length === 1 ? sameName[0] : undefined
 }
 
+/** What was wrong with a remote molly could not use: its web address has a port on a forge that has no way to be told one. */
+export type RemoteProblem = { readonly kind: "port"; readonly forge: Host }
+
 /**
  * `https://github.com/o/r.git`, `git@github.com:o/r.git`, `ssh://git@host/g/s/r`. Anything else is not a remote molly reads.
  * A port is the web address's only for an `https://` remote, and only where the forge puts it in the host's name (GitLab,
  * `https://git.corp:8443/g/r.git`); on `ssh://` and the scp spelling it is SSH's and is dropped. An https remote finds its entry
- * exactly; an ssh remote also finds the one entry that has the web port.
+ * exactly; an ssh remote also finds the one entry that has the web port. An https remote on a port of a forge that cannot take one
+ * (GitHub Enterprise on `:8443`) is no remote: it would be called on port 443, so `problem` says why instead of the port vanishing.
  */
-export function parseRemote(url: string, hosts: readonly ForgeHost[] = []): Remote | undefined {
+export function inspectRemote(url: string, hosts: readonly ForgeHost[] = []): { remote?: Remote; problem?: RemoteProblem } {
   const text = url.trim()
   const scp = /^(?:[\w.-]+@)?([A-Za-z0-9.-]+):(?!\/\/)(.+)$/.exec(text)
   const web = /^(https?|ssh|git):\/\/(?:[^@/]+@)?([A-Za-z0-9.-]+)(?::(\d{1,5}))?\/(.+)$/.exec(text)
   const bare = (web ? web[2] : scp?.[1])?.toLowerCase()
   const path = web ? web[4] : scp?.[2]
-  if (!bare || !path) return undefined
+  if (!bare || !path) return {}
   const https = web?.[1] === "https"
   const port = https && web[3] ? String(Number(web[3])) : undefined
   const named = port ? `${bare}:${port}` : bare
   const configured = https ? configuredHost(named, hosts) : sshEntry(bare, hosts)
   const forge = configured?.forge ?? hostOf(bare, hosts)
+  const spec = MollyForges.spec(forge)
+  if (port && port !== "443" && !spec.portInHostname) return { problem: { kind: "port", forge } }
   // The name the tools are called with: the entry's (it has the web port), else what the https remote said, else the bare name.
-  const hostname = MollyForges.spec(forge).portInHostname ? (configured ? normalizeHostname(configured.hostname) : named) : bare
+  const hostname = spec.portInHostname ? (configured ? normalizeHostname(configured.hostname) : named) : bare
   const repo = path.replace(/\/+$/, "").replace(/\.git$/, "")
-  if (!validHostname(hostname) || !validRepo(repo)) return undefined
-  return { host: forge, hostname, repo }
+  if (!validHostname(hostname) || !validRepo(repo)) return {}
+  return { remote: { host: forge, hostname, repo } }
 }
+
+export const parseRemote = (url: string, hosts: readonly ForgeHost[] = []): Remote | undefined => inspectRemote(url, hosts).remote
 
 /**
  * A change link in the shape of any forge: `https://github.com/o/r/pull/12`, `https://host/g/s/r/-/merge_requests/5`. A link in
@@ -207,6 +215,21 @@ export const TERMS: Record<Host, Terms> = Object.fromEntries(MollyForges.HOSTS.m
 
 /** Whether the state of the checks lets a mergeable change be merged: they passed or there are none; skipped ones only where the forge decides that itself. */
 export const ciAllowsMerge = (ci: CiState, host: Host): boolean => ci === "passing" || ci === "none" || (ci === "skipped" && MollyForges.spec(host).skippedCiMerges)
+
+/** The forge a host nobody configured is read as, and the one the window speaks in when it knows no remote. */
+export const FALLBACK: Host = MollyForges.FALLBACK
+
+/** Whether a host name may carry a port on this forge: only where the CLI can be told one (`portInHostname`). */
+export const portRefused = (forge: Host, hostname: string): boolean => hostname.includes(":") && !MollyForges.spec(forge).portInHostname
+
+/**
+ * The command that signs the forge's CLI in on a host, as the person types it in a terminal. A name the server's own check would
+ * refuse is never put into a command the person copies, and neither is a host with a port on a forge that cannot take one.
+ */
+export function loginCommand(forge: Host, hostname: string): string | undefined {
+  if (!validHostname(hostname) || portRefused(forge, hostname)) return undefined
+  return MollyForges.spec(forge).login(hostname)
+}
 
 export const terms = (host: Host): Terms => MollyForges.spec(host).terms
 
@@ -613,7 +636,7 @@ export function actionPrompt(
   remoteForge?: Host,
 ): string {
   const checked = ref && validRepo(ref.repo) && validHostname(ref.hostname) && validNumber(ref.number) ? ref : undefined
-  const spec = MollyForges.spec(checked?.host ?? "github")
+  const spec = MollyForges.spec(checked?.host ?? FALLBACK)
   const forge = spec.terms
   const noun = forge.change
   const target = checked ? `${noun} ${checked.number} in ${checked.repo}` : noun
@@ -627,7 +650,7 @@ export function actionPrompt(
     case "commit":
       return "Commit the current changes on this branch. Check `git status` and `git diff` first, stage only what belongs to this work, and write the message as a Conventional Commit in English. Do not push."
     case "create_pr":
-      return MollyForges.spec(remoteForge ?? "github").prompts.createDraft(protectedBranch)
+      return MollyForges.spec(remoteForge ?? FALLBACK).prompts.createDraft(protectedBranch)
     case "fix_ci":
       return `CI is failing on the ${target}. Read which checks failed (${logs}), find the cause, fix it, commit and push to this branch.${where} Do not merge, and do not force-push.${protectedBranch}${untrusted}`
     case "address_comments":
@@ -735,10 +758,16 @@ export const Definition = Rpc.define({
       input: Schema.toStandardSchemaV1(Empty),
       output: Schema.toStandardSchemaV1(Schema.Struct({ bindings: Schema.Array(Binding) })),
     },
-    /** The repository the session's folder pushes to, or none (no remote, a host that is neither GitHub nor GitLab). */
+    /** The repository the session's folder pushes to, or none (no remote), or why the remote cannot be used. */
     detect: {
       input: Schema.toStandardSchemaV1(Session),
-      output: Schema.toStandardSchemaV1(Schema.Struct({ remote: Schema.optionalKey(Remote) })),
+      output: Schema.toStandardSchemaV1(
+        Schema.Struct({
+          remote: Schema.optionalKey(Remote),
+          /** The remote exists but molly cannot use it (a port on a forge that cannot take one); the window says so. */
+          problem: Schema.optionalKey(Schema.Struct({ kind: Schema.Literal("port"), forge: Schema.Literals(MollyForges.HOSTS) })),
+        }),
+      ),
     },
     /** Ties the session to a pull request, given a link or a number. The tool is asked once to see that it exists. `invalid` when it does not. */
     bind: {

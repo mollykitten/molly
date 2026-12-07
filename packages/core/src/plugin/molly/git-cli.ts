@@ -29,15 +29,20 @@ export async function fetch(ref: MollyGit.Ref, now: number, runner: Runner = run
   return ForgeRegistry.provider(ref.host).fetch(ref, now, runner, cwd)
 }
 
-/** The `origin` remote of a folder (or the only remote there is), parsed; `hosts` are the self-hosted ones the person told molly about. */
-export async function remote(directory: string, runner: Runner = run, hosts: readonly MollyGit.ForgeHost[] = []): Promise<MollyGit.Remote | undefined> {
+/** The `origin` remote of a folder (or the only remote there is), read; `hosts` are the self-hosted ones the person told molly about. */
+export async function inspectRemote(directory: string, runner: Runner = run, hosts: readonly MollyGit.ForgeHost[] = []): Promise<{ remote?: MollyGit.Remote; problem?: MollyGit.RemoteProblem }> {
   const origin = await runner({ bin: "git", args: ["remote", "get-url", "origin"], cwd: directory })
-  if (origin.code === 0) return MollyGit.parseRemote(origin.stdout, hosts)
+  if (origin.code === 0) return MollyGit.inspectRemote(origin.stdout, hosts)
   const names = await runner({ bin: "git", args: ["remote"], cwd: directory })
   const first = names.code === 0 ? names.stdout.split("\n").map((line) => line.trim()).find((line) => /^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(line)) : undefined
-  if (!first) return undefined
+  if (!first) return {}
   const url = await runner({ bin: "git", args: ["remote", "get-url", first], cwd: directory })
-  return url.code === 0 ? MollyGit.parseRemote(url.stdout, hosts) : undefined
+  return url.code === 0 ? MollyGit.inspectRemote(url.stdout, hosts) : {}
+}
+
+/** The remote alone: none when the folder has none or molly cannot use it. */
+export async function remote(directory: string, runner: Runner = run, hosts: readonly MollyGit.ForgeHost[] = []): Promise<MollyGit.Remote | undefined> {
+  return (await inspectRemote(directory, runner, hosts)).remote
 }
 
 /**

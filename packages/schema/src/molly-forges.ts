@@ -34,4 +34,10 @@ export const ofPublicHost = (bare: string): Host | undefined => {
 export const PUBLIC_HOSTS: readonly string[] = ALL.flatMap((item) => (item.publicHost ? [item.publicHost] : []))
 
 /** The forge a host with no entry is read as: a name that says so, else the fallback. */
-export const guess = (bare: string): Host => (ALL.find((item) => item.guess?.(bare)) ?? ALL.find((item) => item.fallback) ?? github).id as Host
+export const guess = (bare: string): Host => (ALL.find((item) => item.guess?.(bare))?.id as Host | undefined) ?? FALLBACK
+
+/** The forge a host nobody configured is read as, and the one a window with no remote speaks in: exactly one spec has `fallback`. */
+export const FALLBACK: Host = (ALL.find((item) => item.fallback) ?? ALL[0]!).id as Host
+
+/** The public hosts and their forges (`github.com` is GitHub): always there, never in the person's list. */
+export const PUBLIC: readonly { readonly hostname: string; readonly forge: Host }[] = ALL.flatMap((item) => (item.publicHost ? [{ hostname: item.publicHost, forge: item.id as Host }] : []))

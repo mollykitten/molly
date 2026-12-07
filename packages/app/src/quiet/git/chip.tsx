@@ -90,10 +90,11 @@ export function GitHeader(props: {
   createEffect(on(open, (now) => now && pr() && void props.git.refresh(props.sessionID), { defer: true }))
 
   // Before a pull request exists the words come from the folder's remote: what it is and, where molly may ask on its own, the one that
-  // is already open for this branch. A failed look leaves GitHub's words, as before.
+  // is already open for this branch. A failed look leaves the fallback forge's words (GitHub's), as before.
   const [remoteForge, setRemoteForge] = createSignal<MollyGit.Host | undefined>()
   const [found, setFound] = createSignal<MollyGit.Ref | undefined>()
-  const free = () => remoteForge() ?? "github"
+  const [remoteProblem, setRemoteProblem] = createSignal<{ readonly forge: MollyGit.Host } | undefined>()
+  const free = () => remoteForge() ?? MollyGit.FALLBACK
 
   createEffect(
     on(
@@ -102,7 +103,13 @@ export function GitHeader(props: {
         const branch = props.branch()
 
         if (!now || pr() || !branch) return
-        void props.git.detect(props.sessionID).then((remote) => setRemoteForge(remote?.host), () => undefined)
+        void props.git.detect(props.sessionID).then(
+          (found) => {
+            setRemoteForge(found.remote?.host)
+            setRemoteProblem(found.problem)
+          },
+          () => undefined,
+        )
         void props.git.find(props.sessionID, branch).then(
           (ref) => {
             setFound(ref)
@@ -224,6 +231,13 @@ export function GitHeader(props: {
                       {label("create_pr")}
                     </Button>
                   </Inline>
+                  <Show when={remoteProblem()}>
+                    {(problem) => (
+                      <Notice tone="warning" role="status" quiet="gitRemoteProblem">
+                        {t("quiet.git.remote.port", { site: MollyGit.terms(problem().forge).site })}
+                      </Notice>
+                    )}
+                  </Show>
                   <form onSubmit={link}>
                     <Stack gap={2}>
                       <Text as="div" size="caption" tone="muted">

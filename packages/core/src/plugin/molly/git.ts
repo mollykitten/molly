@@ -13,6 +13,9 @@ import { MollyHome } from "./home.js"
 
 export const PLUGIN_ID = "molly.git"
 
+/** Two host names are one host: the same name in any case, and `08443` is `8443`. */
+const sameHost = (a: string, b: string): boolean => MollyGit.normalizeHostname(a) === MollyGit.normalizeHostname(b)
+
 // One lock for the file, whichever folder a session runs in: the plugin starts once per location, and they all write one file.
 const lock = Semaphore.makeUnsafe(1)
 
@@ -208,8 +211,8 @@ export const Plugin = define({
             const directory = yield* directoryOf(sessionID)
             if (directory._tag === "None") return {}
             const hosts = yield* hostsNow()
-            const remote = yield* Effect.promise(() => GitCli.remote(directory.value, GitCli.run, hosts))
-            return remote ? { remote } : {}
+            const found = yield* Effect.promise(() => GitCli.inspectRemote(directory.value, GitCli.run, hosts))
+            return { ...(found.remote ? { remote: found.remote } : {}), ...(found.problem ? { problem: found.problem } : {}) }
           }),
 
         bind: ({ sessionID, target, branch }, call) =>
@@ -306,7 +309,7 @@ export const Plugin = define({
               const wrong = GitHosts.refusal(host)
               if (wrong) return yield* refuse(call, wrong)
               const hosts = yield* Effect.promise(() => GitHosts.load(MollyHome.gitHosts()))
-              if (hosts.length >= MollyGit.MAX_FORGE_HOSTS && !hosts.some((item) => item.hostname.toLowerCase() === host.hostname.toLowerCase()))
+              if (hosts.length >= MollyGit.MAX_FORGE_HOSTS && !hosts.some((item) => sameHost(item.hostname, host.hostname)))
                 return yield* refuse(call, "That is as many hosts as can be added. Remove one first.")
               const next = GitHosts.upsert(hosts, host)
               yield* Effect.tryPromise(() => GitHosts.save(MollyHome.gitHosts(), next)).pipe(Effect.orDie)
@@ -324,7 +327,7 @@ export const Plugin = define({
               // A host that left the list is no longer one molly asks on its own: the sessions tied to a merge request there are untied, so
               // nothing keeps looking at it or could merge on it. The person links one again if they want it.
               const state = yield* read()
-              const gone = Object.entries(state.bindings).filter(([, entry]) => entry.ref.hostname.toLowerCase() === hostname.toLowerCase() && !MollyGit.PUBLIC_HOSTS.includes(entry.ref.hostname))
+              const gone = Object.entries(state.bindings).filter(([, entry]) => sameHost(entry.ref.hostname, hostname) && !MollyGit.PUBLIC_HOSTS.includes(entry.ref.hostname))
               if (gone.length > 0) {
                 const rest = Object.fromEntries(Object.entries(state.bindings).filter(([id]) => !gone.some(([goneID]) => goneID === id)))
                 yield* write({ ...state, bindings: rest })

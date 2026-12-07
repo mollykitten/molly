@@ -9,6 +9,8 @@ export const github = {
   fallback: true,
   portInHostname: false,
   skippedCiMerges: false,
+  login: (hostname) => `gh auth login --hostname ${hostname}`,
+  installPage: "https://cli.github.com",
   parseLink: (text) => {
     const match = /^https:\/\/([A-Za-z0-9.-]+)\/([^/\s?#]+\/[^/\s?#]+)\/pull\/(\d{1,9})(?:[/?#].*)?$/.exec(text)
 

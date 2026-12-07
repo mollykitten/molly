@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { allHosts, checkKey, forgeLines, forgetHost, githubPort, hintOf, hostReady, installHelp, loginCommand, statusTone, type Check } from "./forges-view"
+import { BUILTIN_HOSTS, allHosts, checkKey, forgeLines, forgetHost, portRefused, hintOf, hostReady, installHelp, loginCommand, statusTone, type Check } from "./forges-view"
 
 const acme = { hostname: "git.acme.dev", forge: "gitlab" } as const
 
@@ -95,11 +95,15 @@ describe("hintOf", () => {
   })
 })
 
-describe("githubPort", () => {
-  test("refuses a port on a GitHub host only", () => {
-    expect(githubPort("ghe.example.com:8443", "github")).toBe(true)
-    expect(githubPort("ghe.example.com", "github")).toBe(false)
-    expect(githubPort("git.corp.example:8443", "gitlab")).toBe(false)
+describe("portRefused", () => {
+  test("refuses a port on a forge that cannot take one, and only there", () => {
+    expect(portRefused("ghe.example.com:8443", "github")).toBe(true)
+    expect(portRefused("ghe.example.com", "github")).toBe(false)
+    expect(portRefused("git.corp.example:8443", "gitlab")).toBe(false)
+  })
+
+  test("the built-in hosts are the registry's public ones", () => {
+    expect(BUILTIN_HOSTS).toEqual([{ hostname: "github.com", forge: "github" }, { hostname: "gitlab.com", forge: "gitlab" }])
   })
 })
 
