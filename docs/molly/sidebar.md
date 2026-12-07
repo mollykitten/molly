@@ -30,3 +30,14 @@ A session that is deleted leaves no trace in the file. An archived session keeps
 ### Speed
 
 `packages/core/test/plugin/molly/sidebar-search-speed.test.ts` seeds 250 sessions with 12 messages each (about 1.5 KB a message, a small shared vocabulary so that every query matches every session, which is the slow case), builds the index and times the whole handler: the match, the message rows, the snippets, the highlight ranges and the archived lookup. `SIDEBAR_PERF_SESSIONS` changes the size. The test fails when p95 is 100 ms or more (250 ms when `CI` is set: a shared runner is several times slower than a laptop, so there it only guards against a collapse).
+
+## The window
+
+The Quiet sidebar draws one list from three sources: the window's sessions (the inbox, 200 root sessions per server), the RPC's sections, pins and manual unread marks, and the status the agents report. `packages/app/src/quiet/sidebar/arrange.ts` is the pure step that turns them into groups: Pinned first, then the sections in their order, then a group per project. A session shows once. Each project and section shows eight rows and offers the rest ("Show more"); the open session and any session waiting for you show past that limit, and the pins always show in full.
+
+- **Rows.** The dot is the agent's status (working, waiting for you, failed). A bold title and an accent dot at the end mean unread: the agent finished while you were away, or you marked it by hand. The row menu pins, marks, moves to a section and archives.
+- **Search.** The field asks every server's `search`, 150 ms after the last key. A result opens the session in a tab and scrolls to the message the words were found in (`#message-<id>`). While the index is still reading history the list says so, and the window asks again every two seconds. A server without an index says that instead of showing an empty list.
+- **Select mode.** "Select sessions" in the list options puts a box on each row and a bar under the list: Pin, Move, Archive, Done. Archive goes one session at a time through the window's own archive (`inbox.archive`), so tabs and caches update; the sub-sessions of a chosen session go with it. A worktree a session made stays on disk.
+- **Sections are per server.** A section of one server holds only that server's sessions. Folds of projects are kept in this window; a section's fold is kept in the server's file, like the section.
+
+Limits for now: a search shows at most 20 sessions per server (no paging), and sections cannot be reordered by dragging (the RPC can).

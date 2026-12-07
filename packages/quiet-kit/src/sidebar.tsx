@@ -1,0 +1,344 @@
+import { createSignal, For, Show, type JSX } from "solid-js"
+import { CheckIcon, ChevronRightIcon, CloseIcon, MoreIcon, SearchIcon } from "./icons"
+import { Menu } from "./overlay"
+import { IconButton, NavItem, StatusDot } from "./shell"
+import { runs, stepIn, type Range } from "./sidebar-logic"
+import "./sidebar.css"
+
+// The sidebar of a person with many sessions: a search field, sections that fold, a session row with a menu and a selected look,
+// the list of what a search found and the bar of what a selection can do. Every string comes in as a prop: the kit has no i18n.
+
+export type { Range } from "./sidebar-logic"
+
+type Quiet = { quiet?: string }
+
+type MenuItems = Parameters<typeof Menu>[0]["items"]
+
+/** The part of the sidebar that scrolls: the sections and groups. The buttons above it and Settings below it stay where they are. */
+export function NavScroll(props: Quiet & { children: JSX.Element }) {
+  return (
+    <div class="qk-nav-scroll" data-quiet={props.quiet}>
+      {props.children}
+    </div>
+  )
+}
+
+/** The row under "New session": the search field takes the width, the controls of the list sit after it. */
+export function NavTools(props: Quiet & { children: JSX.Element }) {
+  return (
+    <div class="qk-nav-tools" data-quiet={props.quiet}>
+      {props.children}
+    </div>
+  )
+}
+
+/**
+ * The search field at the top of the sidebar. Escape clears the text first and only then leaves (`onEscape`); Enter is the
+ * entry of the first result (`onSubmit`, not while an IME composes); ArrowDown goes into the results (`onArrowDown`).
+ */
+export function NavSearch(
+  props: Quiet & {
+    /** The field's accessible name. */
+    label: string
+    placeholder?: string
+    value: string
+    onInput: (value: string) => void
+    clearLabel: string
+    onSubmit?: () => void
+    onEscape?: () => void
+    onArrowDown?: () => void
+    ref?: (element: HTMLInputElement) => void
+  },
+) {
+  return (
+    <div class="qk-navsearch" role="search" data-quiet={props.quiet}>
+      <span class="qk-navsearch-icon" aria-hidden="true">
+        <SearchIcon size={14} />
+      </span>
+      <input
+        ref={(element) => props.ref?.(element)}
+        class="qk-navsearch-input"
+        type="text"
+        role="searchbox"
+        aria-label={props.label}
+        placeholder={props.placeholder}
+        autocomplete="off"
+        spellcheck={false}
+        enterkeyhint="search"
+        value={props.value}
+        onInput={(event) => props.onInput(event.currentTarget.value)}
+        onKeyDown={(event) => {
+          if (event.isComposing) return
+
+          if (event.key === "Escape") {
+            event.preventDefault()
+
+            if (props.value) props.onInput("")
+            else props.onEscape?.()
+          } else if (event.key === "Enter") {
+            event.preventDefault()
+            props.onSubmit?.()
+          } else if (event.key === "ArrowDown") {
+            event.preventDefault()
+            props.onArrowDown?.()
+          }
+        }}
+      />
+      <Show when={props.value}>
+        <IconButton size={24} label={props.clearLabel} onClick={() => props.onInput("")}>
+          <CloseIcon size={12} />
+        </IconButton>
+      </Show>
+    </div>
+  )
+}
+
+/**
+ * A group of rows under a heading that folds. The heading is one button (chevron, name, count); `menu` adds the three dots of
+ * what can be done to the section; `edit` replaces the heading while the name is being typed.
+ */
+export function NavSection(
+  props: Quiet & {
+    title: string
+    /** How many rows the section holds, shown while it is folded. */
+    count?: number
+    expanded: boolean
+    onToggle: () => void
+    /** Names the list of rows. */
+    listLabel?: string
+    menu?: { label: string; items: MenuItems }
+    edit?: JSX.Element
+    children: JSX.Element
+  },
+) {
+  const [open, setOpen] = createSignal(false)
+
+  return (
+    <section class="qk-section" data-expanded={props.expanded ? "" : undefined} data-open={open() ? "" : undefined} data-quiet={props.quiet}>
+      <div class="qk-section-head">
+        <Show
+          when={props.edit}
+          fallback={
+            <button type="button" class="qk-section-toggle" aria-expanded={props.expanded} onClick={() => props.onToggle()}>
+              <span class="qk-section-chevron" aria-hidden="true">
+                <ChevronRightIcon size={12} />
+              </span>
+              <span class="qk-section-title">{props.title}</span>
+              <Show when={props.count !== undefined && !props.expanded}>
+                <span class="qk-section-count">{props.count}</span>
+              </Show>
+            </button>
+          }
+        >
+          {props.edit}
+        </Show>
+        <Show when={props.edit ? undefined : props.menu}>
+          {(menu) => (
+            <div class="qk-section-actions">
+              <Menu
+                label={menu().label}
+                anchor="trigger"
+                align="end"
+                items={menu().items}
+                onOpenChange={setOpen}
+                trigger={(state) => (
+                  <IconButton size={24} label={menu().label} expanded={state.open} onClick={state.toggle}>
+                    <MoreIcon size={14} />
+                  </IconButton>
+                )}
+              />
+            </div>
+          )}
+        </Show>
+      </div>
+      <Show when={props.expanded}>
+        <div class="qk-section-body" role="group" aria-label={props.listLabel ?? props.title}>
+          {props.children}
+        </div>
+      </Show>
+    </section>
+  )
+}
+
+/**
+ * One session in the sidebar. The row is the shell's `NavItem`; beside it sit the three dots of its menu (shown on hover and on
+ * focus, kept while the menu is open). With `select` the row is a checkbox instead: it carries no menu and a click toggles it.
+ * `unread` (the dot's name) gives the title the heavier weight and a dot at the end.
+ */
+export function SessionItem(
+  props: Quiet & {
+    active?: boolean
+    unread?: string
+    leading?: JSX.Element
+    trailing?: JSX.Element
+    select?: { checked: boolean }
+    menu?: { label: string; items: MenuItems }
+    title?: string
+    onClick?: (event: MouseEvent) => void
+    children: JSX.Element
+  },
+) {
+  const [open, setOpen] = createSignal(false)
+  const selecting = () => props.select !== undefined
+  const marked = () => !selecting() && (props.trailing !== undefined || props.unread !== undefined)
+
+  return (
+    <div
+      class="qk-session"
+      data-active={props.active && !selecting() ? "" : undefined}
+      data-checked={props.select?.checked ? "" : undefined}
+      data-menu={props.menu && !selecting() ? "" : undefined}
+      data-open={open() ? "" : undefined}
+    >
+      <NavItem
+        size="tall"
+        as={selecting() ? "button" : "a"}
+        role={selecting() ? "checkbox" : undefined}
+        aria-checked={selecting() ? !!props.select?.checked : undefined}
+        active={props.active && !selecting()}
+        unread={props.unread !== undefined}
+        title={props.title}
+        quiet={props.quiet}
+        leading={
+          selecting() ? (
+            <span class="qk-session-check" data-checked={props.select?.checked ? "" : undefined} aria-hidden="true">
+              <Show when={props.select?.checked}>
+                <CheckIcon size={12} />
+              </Show>
+            </span>
+          ) : (
+            props.leading
+          )
+        }
+        trailing={
+          marked() ? (
+            <>
+              {props.trailing}
+              <Show when={props.unread}>{(label) => <StatusDot tone="active" size={7} label={label()} />}</Show>
+            </>
+          ) : undefined
+        }
+        onClick={props.onClick}
+      >
+        {props.children}
+      </NavItem>
+      <Show when={selecting() ? undefined : props.menu}>
+        {(menu) => (
+          <div class="qk-session-actions">
+            <Menu
+              label={menu().label}
+              anchor="trigger"
+              align="end"
+              items={menu().items}
+              onOpenChange={setOpen}
+              trigger={(state) => (
+                <IconButton size={24} label={menu().label} expanded={state.open} onClick={state.toggle}>
+                  <MoreIcon size={14} />
+                </IconButton>
+              )}
+            />
+          </div>
+        )}
+      </Show>
+    </div>
+  )
+}
+
+/** "Show 12 more" at the foot of a long list: the same quiet button as the sub-sessions'. */
+export function NavMore(props: Quiet & { onClick: () => void; children: JSX.Element }) {
+  return (
+    <button type="button" class="qk-nav-more" data-quiet={props.quiet} onClick={() => props.onClick()}>
+      {props.children}
+    </button>
+  )
+}
+
+/** A line of quiet text where the list would be: nothing found, the index is still building. */
+export function NavNote(props: Quiet & { tone?: "warn"; children: JSX.Element }) {
+  return (
+    <p class="qk-nav-note" role="status" data-tone={props.tone} data-quiet={props.quiet}>
+      {props.children}
+    </p>
+  )
+}
+
+/** A text with its matches marked. `ranges` are `[start, end)` offsets into `text`. */
+export function Highlight(props: { text: string; ranges?: readonly Range[] }) {
+  return (
+    <For each={runs(props.text, props.ranges)}>{(run) => (run.mark ? <mark class="qk-mark">{run.text}</mark> : <>{run.text}</>)}</For>
+  )
+}
+
+/** The list a search found. The arrow keys walk its rows; Up from the first row hands the focus back (`onExit`, the field). */
+export function NavResults(props: Quiet & { label: string; onExit?: () => void; ref?: (element: HTMLDivElement) => void; children: JSX.Element }) {
+  return (
+    <div
+      ref={(element) => props.ref?.(element)}
+      class="qk-results"
+      role="group"
+      aria-label={props.label}
+      data-quiet={props.quiet}
+      onKeyDown={(event) => {
+        const key = event.key
+
+        if (key !== "ArrowDown" && key !== "ArrowUp" && key !== "Home" && key !== "End") return
+        if (!(event.target instanceof Element) || !event.target.classList.contains("qk-result")) return
+
+        const rows = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(".qk-result"))
+        const next = stepIn(rows.indexOf(event.target as HTMLElement), key, rows.length)
+
+        event.preventDefault()
+
+        if (next < 0) props.onExit?.()
+        else rows[next]?.focus()
+      }}
+    >
+      {props.children}
+    </div>
+  )
+}
+
+/** One hit of a search: the session's title, the line the words were found in, and where it lives. */
+export function SearchResult(
+  props: Quiet & {
+    title: string
+    titleRanges?: readonly Range[]
+    snippet?: string
+    snippetRanges?: readonly Range[]
+    /** Under the text: the project, how long ago. */
+    meta?: JSX.Element
+    /** Quieter: the session is archived. */
+    dim?: boolean
+    onClick: () => void
+  },
+) {
+  return (
+    <button type="button" class="qk-result" data-dim={props.dim ? "" : undefined} data-quiet={props.quiet} onClick={() => props.onClick()}>
+      <span class="qk-result-title">
+        <Highlight text={props.title} ranges={props.titleRanges} />
+      </span>
+      <Show when={props.snippet}>
+        {(snippet) => (
+          <span class="qk-result-snippet">
+            <Highlight text={snippet()} ranges={props.snippetRanges} />
+          </span>
+        )}
+      </Show>
+      <Show when={props.meta}>
+        <span class="qk-result-meta">{props.meta}</span>
+      </Show>
+    </button>
+  )
+}
+
+/** What a selection can do, at the foot of the sidebar: how many rows are chosen, then the actions (kit buttons) as children. */
+export function SelectionBar(props: Quiet & { label: string; count: string; children: JSX.Element }) {
+  return (
+    <div class="qk-selbar" role="toolbar" aria-label={props.label} data-quiet={props.quiet}>
+      <span class="qk-selbar-count" aria-live="polite">
+        {props.count}
+      </span>
+      <div class="qk-selbar-actions">{props.children}</div>
+    </div>
+  )
+}

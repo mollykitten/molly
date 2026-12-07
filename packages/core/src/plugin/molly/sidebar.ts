@@ -187,13 +187,19 @@ export const findIn = (deps: {
           updated: row.updated,
           ...(row.parentID === undefined ? {} : { parentID: String(row.parentID) }),
           archived: archived.has(String(row.sessionID)),
-          matches: row.matches.map((match) => ({
-            ...(match.messageID === undefined ? {} : { messageID: String(match.messageID) }),
-            type: match.type,
-            time: match.time,
-            snippet: match.snippet,
-            ranges: SidebarSearch.ranges(match.snippet, input.query),
-          })),
+          matches: row.matches.map((match) => {
+            // A title is short enough to show whole, so its match carries the whole title: the window marks the words in the
+            // title it draws instead of in an excerpt of it.
+            const snippet = match.messageID === undefined && match.type === "title" ? row.title : match.snippet
+
+            return {
+              ...(match.messageID === undefined ? {} : { messageID: String(match.messageID) }),
+              type: match.type,
+              time: match.time,
+              snippet,
+              ranges: SidebarSearch.ranges(snippet, input.query),
+            }
+          }),
         })),
         truncated: all.length > limit,
       } satisfies MollySidebar.SearchOutput

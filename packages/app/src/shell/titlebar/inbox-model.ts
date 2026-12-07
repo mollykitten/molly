@@ -43,8 +43,8 @@ import {
 // Keep the immutable result opaque so Solid Query does not recursively unwrap every session.
 const selectSessions = (sessions: SessionInfo[]) => () => sessions
 
-// Root sessions fetched per server.
-const INDEX_LIMIT = 50
+// Root sessions fetched per server. The Quiet sidebar lists them in sections and searches them, so the limit covers a long history.
+const INDEX_LIMIT = 200
 
 // The index excludes archived sessions, so a view that lists them loads the newest archived ones separately.
 const ARCHIVED_LIMIT = 50

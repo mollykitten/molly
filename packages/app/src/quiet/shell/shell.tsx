@@ -1,4 +1,3 @@
-import { Key } from "@solid-primitives/keyed"
 import "../location/location.css"
 import { createMediaQuery } from "@solid-primitives/media"
 import { createEffect, createSignal, For, Match, on, Show, Switch, type JSX } from "solid-js"
@@ -6,7 +5,6 @@ import { useLanguage } from "@/runtime/i18n/language"
 import {
   Button,
   IconButton,
-  NavAction,
   NavGroup,
   NavItem,
   NavMeta,
@@ -14,7 +12,6 @@ import {
   Segmented,
   Sheet,
   SideNav,
-  StatusDot,
   StatusText,
   TopBar,
   TopBarEnd,
@@ -24,9 +21,6 @@ import {
   TopBarStatus,
   TopBarTitle,
   TopBarWindow,
-  TreeItem,
-  TreeLeaf,
-  type StatusTone,
 } from "@molly/quiet-kit"
 import {
   BranchIcon,
@@ -46,13 +40,12 @@ import {
   noNavActions,
   type QuietNav,
   type QuietNavActions,
-  type QuietPlanProgress,
   type QuietRailKey,
   type QuietScreen,
-  type QuietSessionRow,
   type QuietSettingsPage,
   type QuietTopbarModel,
 } from "./model"
+import { QuietSessionList } from "./sidebar"
 import "./tokens.css"
 import "./shell.css"
 import "../git/git.css"
@@ -67,11 +60,6 @@ const SHORT_SETTINGS_ROWS: ReadonlySet<QuietSettingsPage | undefined> = new Set(
 function narrow<T extends { type: string }, K extends T["type"]>(value: T, type: K): Extract<T, { type: K }> | undefined {
   // SAFETY: `value.type === type` is checked, and `type` is the discriminant of the member `Extract` selects.
   return value.type === type ? (value as Extract<T, { type: K }>) : undefined
-}
-
-/** A pull request's tone (what its checks and conflicts say) as the dot that draws it. */
-function prTone(tone: "ok" | "warn" | "bad" | "muted" | "accent"): StatusTone {
-  return tone === "bad" ? "failed" : tone
 }
 
 /**
@@ -128,6 +116,11 @@ export function QuietShell(props: {
       settings: (key) => (setNavOpen(false), base.settings(key)),
       toggleChildren: base.toggleChildren,
       openExternal: base.openExternal,
+      sidebar: base.sidebar && {
+        ...base.sidebar,
+        // Opening a result is a choice in the navigation too.
+        openResult: (row) => (setNavOpen(false), base.sidebar?.openResult(row)),
+      },
     }
   }
 
@@ -398,23 +391,7 @@ function QuietNavigation(props: { nav: QuietNav; actions: QuietNavActions; scree
         {(nav) => (
           <SideNav label={language.t("quiet.nav.label")} variant="groups" quiet="sidebar">
             <NewSessionButton onClick={props.actions.newSession} />
-            <For each={nav().groups}>
-              {(group) => (
-                <NavGroup label={group.name}>
-                  {/* Keyed by session, so a fold or a status change updates a row instead of remounting it (and its focus). */}
-                  <Key each={group.sessions} by={(session) => session.key}>
-                    {(session) => (
-                      <Show
-                        when={session().children?.length ? session().children : undefined}
-                        fallback={<SessionRow session={session()} actions={props.actions} />}
-                      >
-                        {(rows) => <SessionBranch session={session()} rows={rows()} actions={props.actions} />}
-                      </Show>
-                    )}
-                  </Key>
-                </NavGroup>
-              )}
-            </For>
+            <QuietSessionList nav={nav()} actions={props.actions} />
             <SettingsButton onClick={() => props.actions.settings("appearance")} />
           </SideNav>
         )}
@@ -474,150 +451,6 @@ function QuietNavigation(props: { nav: QuietNav; actions: QuietNavActions; scree
         )}
       </Match>
     </Switch>
-  )
-}
-
-/** "3/6": the steps done of a session's plan, at the end of its row. */
-function ProgressMark(props: { progress: QuietPlanProgress | undefined }) {
-  const language = useLanguage()
-
-  return (
-    <Show when={props.progress}>
-      {(progress) => (
-        <NavMeta
-          quiet="planProgress"
-          // A plan the turn left open (it was interrupted) is quiet: it is not something the session is doing now.
-          dim={!progress().live}
-          title={language.t(progress().live ? "quiet.plan.progress" : "quiet.plan.progress.left", {
-            done: progress().done,
-            total: progress().total,
-          })}
-        >
-          {progress().done}/{progress().total}
-        </NavMeta>
-      )}
-    </Show>
-  )
-}
-
-/** The worktree a session runs in, in its sidebar row: its folder name beside a branch mark. */
-function PlaceMark(props: { place: string | undefined }) {
-  const language = useLanguage()
-
-  return (
-    <Show when={props.place}>
-      {(place) => (
-        <NavMeta quiet="sessionPlace" icon={<BranchIcon size={11} />} clip title={language.t("quiet.session.worktree", { name: place() })}>
-          {place()}
-        </NavMeta>
-      )}
-    </Show>
-  )
-}
-
-function SessionRow(props: { session: QuietSessionRow; actions: QuietNavActions }) {
-  const active = () => props.session.mark === "active"
-  const marked = () => !!(props.session.place || props.session.progress || props.session.pr)
-
-  return (
-    <NavItem
-      size="tall"
-      active={active()}
-      quiet={active() ? "activeSession" : undefined}
-      leading={<StatusDot tone={props.session.mark} />}
-      trailing={
-        marked() ? (
-          <>
-            <PlaceMark place={props.session.place} />
-            <ProgressMark progress={props.session.progress} />
-            <Show when={props.session.pr}>
-              {(pr) => (
-                <NavMeta quiet="sessionPr" label={pr().label}>
-                  <StatusDot tone={prTone(pr().tone)} size={7} />{pr().mark ?? `#${pr().number}`}
-                </NavMeta>
-              )}
-            </Show>
-          </>
-        ) : undefined
-      }
-      onClick={() => props.actions.openSession(props.session.key)}
-    >
-      {props.session.title}
-    </NavItem>
-  )
-}
-
-/** How many sub-sessions a parent shows before the rest go behind "Show N more". */
-const SUB_VISIBLE = 8
-
-/** A session with the sub-sessions it started nested under it, which its chevron folds. */
-function SessionBranch(props: { session: QuietSessionRow; rows: NonNullable<QuietSessionRow["children"]>; actions: QuietNavActions }) {
-  const language = useLanguage()
-  const folded = () => !!props.session.collapsed
-  // The parent's own dot is one slot and shows the open session first, so a folded row also tints its count.
-  const asking = () => props.rows.some((row) => row.status === "waiting")
-  // A long list shows its first rows; one that is open or waits for the user always shows, so nothing that needs them hides.
-  const [expanded, setExpanded] = createSignal(false)
-
-  const shown = () =>
-    expanded() || props.rows.length <= SUB_VISIBLE
-      ? props.rows
-      : props.rows.filter((row, index) => index < SUB_VISIBLE || row.active || row.status === "waiting")
-
-  const hidden = () => props.rows.length - shown().length
-
-  const more = () =>
-    hidden() > 0 || (expanded() && props.rows.length > SUB_VISIBLE)
-      ? {
-          label: expanded() ? language.t("quiet.subsessions.less") : language.t("quiet.subsessions.more", { count: hidden() }),
-          onClick: () => setExpanded(!expanded()),
-        }
-      : undefined
-
-  return (
-    <TreeItem
-      expanded={!folded()}
-      onToggle={() => props.actions.toggleChildren?.(props.session.key)}
-      toggleLabel={language.t(folded() ? "quiet.subsessions.expand" : "quiet.subsessions.collapse")}
-      branchLabel={language.t("quiet.subsessions.branch")}
-      count={{
-        value: props.rows.length,
-        label: language.plural("quiet.subsessions.count", props.rows.length),
-        waiting: asking(),
-      }}
-      groupLabel={language.t("quiet.subsessions.list", { title: props.session.title })}
-      more={more()}
-      head={<SessionRow session={props.session} actions={props.actions} />}
-    >
-      <Key each={shown()} by={(row) => row.key}>
-        {(row) => (
-          <TreeLeaf
-            active={row().active}
-            leading={<StatusDot tone={row().status} label={language.t(`quiet.subsessions.status.${row().status}`)} />}
-            trailing={
-              row().place || row().progress ? (
-                <>
-                  <PlaceMark place={row().place} />
-                  <ProgressMark progress={row().progress} />
-                </>
-              ) : undefined
-            }
-            action={
-              <Show when={row().pr}>
-                {(pr) => (
-                  <NavAction label={pr().label ?? language.t("quiet.subsessions.pr", { number: pr().number })} onClick={() => props.actions.openExternal?.(pr().url)}>
-                    <Show when={pr().tone}>{(tone) => <StatusDot tone={prTone(tone())} size={7} />}</Show>{pr().mark ?? `#${pr().number}`}
-                  </NavAction>
-                )}
-              </Show>
-            }
-            onClick={() => props.actions.openSession(row().key)}
-          >
-            {row().title}
-          </TreeLeaf>
-        )}
-      </Key>
-    </TreeItem>
   )
 }
 

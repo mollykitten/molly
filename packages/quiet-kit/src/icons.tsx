@@ -253,3 +253,48 @@ export const ForgeIcon = (props: Props & { icon: ForgeIconKind }) =>
       )}
     </>,
   )
+
+// The sidebar's: search, a check (a selected row), pin, archive and the three dots of a row's menu.
+export const SearchIcon = (props: Props) =>
+  svg(
+    props,
+    1.8,
+    <>
+      <circle cx="11" cy="11" r="6.5" />
+      <path d="M16 16l4.5 4.5" />
+    </>,
+  )
+
+export const CheckIcon = (props: Props) => svg(props, 2.2, <path d="M5 12.5l4.5 4.5L19 7.5" />)
+
+export const PinIcon = (props: Props) =>
+  svg(
+    props,
+    1.8,
+    <>
+      <path d="M9 4h6l-1 5 3 3v1.5H7V12l3-3z" />
+      <path d="M12 13.5V20" />
+    </>,
+  )
+
+export const ArchiveIcon = (props: Props) =>
+  svg(
+    props,
+    1.8,
+    <>
+      <rect x="3.5" y="4.5" width="17" height="4" rx="1.2" />
+      <path d="M5 8.5V18a1.5 1.5 0 001.5 1.5h11A1.5 1.5 0 0019 18V8.5" />
+      <path d="M10 12.5h4" />
+    </>,
+  )
+
+export const MoreIcon = (props: Props) =>
+  svg(
+    props,
+    1.8,
+    <>
+      <circle cx="6" cy="12" r="1.3" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none" />
+      <circle cx="18" cy="12" r="1.3" fill="currentColor" stroke="none" />
+    </>,
+  )

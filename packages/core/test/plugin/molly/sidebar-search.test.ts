@@ -141,6 +141,10 @@ describe("sidebar search", () => {
       expect(typing.results.map((r) => r.sessionID)).toEqual(["ses_a"])
       expect(typing.results[0]!.matches[0]).toMatchObject({ type: "title" })
       expect(typing.results[0]!.matches[0]!.messageID).toBeUndefined()
+      // A title match carries the whole title, so the words are marked in the title the window draws.
+      const titleHit = typing.results[0]!.matches[0]!
+      expect(titleHit.snippet).toBe("Sidebar sections")
+      expect(titleHit.ranges.map(([from, to]) => titleHit.snippet.slice(from, to))).toEqual(["Sidebar"])
 
       // A stemmed form in the transcript is found and marked.
       const stem = yield* find({ query: "pins" })
