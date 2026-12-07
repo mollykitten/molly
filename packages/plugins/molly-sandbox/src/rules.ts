@@ -198,7 +198,7 @@ export function resolveLiteral(resource: string, env: { home: string; cwd: strin
  * worktree (`<child>/lnk/a.txt`) whose real path is the parent's (`P/a.txt`) is the parent's file.
  */
 function isProtected(env: RuleEnv, target: string, raw?: string): boolean {
-  if (covers(env.protectedPaths, target)) return true
+  if (coversTyped(env.protectedPaths, target, raw)) return true
   if (!env.keepOut?.length) return false
   const chain = linkChain(target)
   // `raw` is the path as typed, its `..` not yet folded away: after a link `a/..` is the link target's parent, not the parent of `a`.
@@ -258,6 +258,17 @@ function covers(list: string[], target: string): boolean {
 // Files whose name says they are credentials, wherever they are: private keys and password files by name, and key containers by extension.
 // The names stay denied in every mode. The extensions (`KEY_MATERIAL`) are a different matter inside the session's own folders, where a
 // project generates and uses them (a test certificate, a keystore): see `keyMaterialInOwnFolders`.
+/**
+ * `covers`, for the path as typed too: after a link `d/..` is the link target's parent, so the folded path (`resolved`) can be a place no list
+ * names while the kernel opens one a list does. `raw` is the path as typed, made absolute and not folded (`rawPath`, `rawWord`).
+ */
+function coversTyped(list: string[], target: string, raw?: string): boolean {
+  return covers(list, target) || (raw !== undefined && covers(list, through(raw)))
+}
+
+/** The places a path as typed can name: itself and where its links and `..` lead (see `coversTyped`). */
+const typedForms = (raw?: string): string[] => (raw === undefined ? [] : [through(raw), canonical(through(raw))])
+
 const HARD_CREDENTIAL_NAMES = /(^|\/)(id_(rsa|dsa|ecdsa|ed25519)(?!\.pub)|\.netrc|\.pgpass)$/i
 const KEY_MATERIAL = /(^|\/)[^/]+\.(pem|p12|pfx|keystore)$/i
 
@@ -713,13 +724,13 @@ function pathRules(segment: Segment, name: string, args: string[], env: RuleEnv)
         }
       keyAsk ??= keyMaterialAsk(resolved)
     }
-    if (writing && (isProtected(env, resolved, raw) || covers(env.projectConfig, resolved)))
+    if (writing && (isProtected(env, resolved, raw) || coversTyped(env.projectConfig, resolved, raw)))
       return {
         effect: "deny",
         rule: "protected-config",
         reason: `${resolved} configures the sandbox or the harness; commands may not change it.`,
       }
-    if (writing && CODE_LOADING_NAME.test(resolved))
+    if (writing && [resolved, ...typedForms(raw)].some((form) => CODE_LOADING_NAME.test(form)))
       ask ??= {
         effect: "ask",
         rule: "code-loading-file",
@@ -848,7 +859,9 @@ export function classifyPaths(action: string, resources: readonly string[], env:
       GIT_INTERNALS_NAME.test(resource) ||
       GIT_INTERNALS_NAME.test(resolved) ||
       // A symlink or a `..` can name the same file differently: judge the real path too.
-      GIT_INTERNALS_NAME.test(canonical(resolved))
+      GIT_INTERNALS_NAME.test(canonical(resolved)) ||
+      // The path as typed, a `..` after a link applied the way the kernel does.
+      typedForms(rawPath(resource, env)).some((form) => GIT_INTERNALS_NAME.test(form))
     )
       return {
         effect: "deny",
@@ -863,14 +876,14 @@ export function classifyPaths(action: string, resources: readonly string[], env:
         rule: "unresolved-link",
         reason: `${resolved} is a symlink that loops or cannot be read, so it can't be checked where a write would land.`,
       }
-    const landing = [resolved, canonical(resolved), ...chain.paths, ...chain.paths.map(canonical)]
+    const landing = [resolved, canonical(resolved), ...chain.paths, ...chain.paths.map(canonical), ...typedForms(rawPath(resource, env))]
     if (landing.some((candidate) => CODE_LOADING_NAME.test(candidate)) || CODE_LOADING_NAME.test(resource))
       ask ??= {
         effect: "ask",
         rule: "code-loading-file",
         reason: `${resource} is a hook, task or configuration file that runs code outside the sandbox later, so changing it needs approval.`,
       }
-    if (covers(env.projectConfig, resolved) || PROJECT_CONFIG_NAME.test(resource))
+    if (coversTyped(env.projectConfig, resolved, rawPath(resource, env)) || PROJECT_CONFIG_NAME.test(resource))
       ask ??= {
         effect: "ask",
         rule: "project-config",
@@ -958,7 +971,7 @@ function plainFileInside(resolved: string, followLast: boolean, env: RuleEnv, ra
   if (chain.unresolved) return false
   const roots = worktrees(env)
   // The path itself and, for a write that follows links, every place the links lead (a dangling one too).
-  for (const candidate of [resolved, ...chain.paths]) {
+  for (const candidate of [resolved, ...chain.paths, ...(raw === undefined ? [] : [through(raw)])]) {
     const real = candidate === resolved ? realPath(resolved, followLast) : canonical(candidate)
     if (CODE_LOADING_NAME.test(candidate) || CODE_LOADING_NAME.test(real)) return false
     if (!roots.some((root) => real !== root && isWithin(real, root))) return false
@@ -1008,7 +1021,8 @@ export function isSimpleFileCommand(raw: string, env: RuleEnv): boolean {
     // written), not behind `VAR=value` (`DYLD_INSERT_LIBRARIES=… touch`), a keyword or a wrapper.
     if (wrapped.length > 0 || segment.words[0] !== name) return false
     if (name === "cd") {
-      const target = args.length === 1 && !args[0].startsWith("-") && PLAIN_WORD.test(args[0]) ? args[0] : undefined
+      // A `..` in the word is not folded away after a link (`cd d/..`), so the folder reached is not the one this reads: not simple.
+      const target = args.length === 1 && !args[0].startsWith("-") && PLAIN_WORD.test(args[0]) && !args[0].split("/").includes("..") ? args[0] : undefined
       const resolved = target === undefined ? undefined : resolveWord(target, { home: env.home, cwd })
       const real = resolved === undefined ? undefined : canonical(resolved)
       if (real === undefined || !worktrees(env).some((root) => isWithin(real, root))) return false
@@ -1028,11 +1042,12 @@ export function isSimpleFileCommand(raw: string, env: RuleEnv): boolean {
     if ((name === "mv" || name === "cp") && targets.length < 2) return false
     const resolved = targets.map((target) => resolveWord(target, { home: env.home, cwd }))
     if (resolved.some((item) => item === undefined)) return false
+    const typed = targets.map((target) => rawWord(target, { home: env.home, cwd }))
     const last = resolved.length - 1
     for (const [index, item] of resolved.entries()) {
       // `rm` and the sources of `mv` act on a link itself; everything else follows it.
       const acts = name === "rm" || (name === "mv" && index < last)
-      if (!plainFileInside(item!, !acts, env)) return false
+      if (!plainFileInside(item!, !acts, env, typed[index])) return false
     }
   }
   return true
