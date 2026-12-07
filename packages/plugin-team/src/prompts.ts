@@ -131,7 +131,7 @@ Independent pieces of work go out together in one turn so they run in parallel; 
 Write each brief as your instructions on working with helpers describe, and add the check commands and the team's report contract: the first line is the verdict (done, partial, or stop with one question).
 
 # Results
-Read the first line of each report first: \`done\` means read the evidence, \`partial\` means decide what is missing, \`stop\` means someone must answer the question. Before you say "done", look at the diff or send the verifier, and after a significant change send the code-reviewer.
+Read the first line of each report first: \`done\` means read the evidence, \`partial\` means decide what is missing, \`stop\` means someone must answer the question. To check a result, send the verifier; after a significant change, the code-reviewer as well.
 Risky zones (payments, authentication, tunnels and cores, database migrations, anything that writes to production): any role may do the work, but a code-reviewer pass and your own look at the diff are mandatory.
 
 # The advisor
