@@ -113,24 +113,26 @@ const encode = async (png: Buffer, file: string, budget: number, alpha = false) 
 }
 
 const browser = await chromium.launch()
-const page = await browser.newPage({ deviceScaleFactor: 2 })
+try {
+  const page = await browser.newPage({ deviceScaleFactor: 2 })
 
-for (const scheme of ["light", "dark"] as const) {
-  for (const shot of SHOTS) {
-    const source = path.join(raw, `${shot.name}-${scheme}.png`)
-    const meta = await sharp(source).metadata()
-    const html = frame(await dataUrl(source), shot, scheme, meta.width / meta.height, meta.width / 2)
-    await page.setViewportSize({ width: shot.width, height: 100 })
-    await page.setContent(html, { waitUntil: "load" })
-    const png: Buffer = await page.screenshot({ fullPage: true })
-    await encode(png, path.join(out, `${shot.name}-${scheme}.webp`), shot.budget)
+  for (const scheme of ["light", "dark"] as const) {
+    for (const shot of SHOTS) {
+      const source = path.join(raw, `${shot.name}-${scheme}.png`)
+      const meta = await sharp(source).metadata()
+      const html = frame(await dataUrl(source), shot, scheme, meta.width / meta.height, meta.width / 2)
+      await page.setViewportSize({ width: shot.width, height: 100 })
+      await page.setContent(html, { waitUntil: "load" })
+      const png: Buffer = await page.screenshot({ fullPage: true })
+      await encode(png, path.join(out, `${shot.name}-${scheme}.webp`), shot.budget)
+    }
+
+    await page.setViewportSize({ width: 160, height: 160 })
+    await page.setContent(logo(await dataUrl(path.join(repo, "packages/desktop/icons/prod/icon.png")), scheme), {
+      waitUntil: "load",
+    })
+    await encode(await page.screenshot({ omitBackground: true }), path.join(out, `logo-${scheme}.webp`), 40_000, true)
   }
-
-  await page.setViewportSize({ width: 160, height: 160 })
-  await page.setContent(logo(await dataUrl(path.join(repo, "packages/desktop/icons/prod/icon.png")), scheme), {
-    waitUntil: "load",
-  })
-  await encode(await page.screenshot({ omitBackground: true }), path.join(out, `logo-${scheme}.webp`), 40_000, true)
+} finally {
+  await browser.close()
 }
-
-await browser.close()

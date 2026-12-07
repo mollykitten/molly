@@ -1,11 +1,14 @@
 // The README screenshots, taken in the REAL app on the demo home of `script/molly-readme-demo.ts`:
 // it runs the two demo conversations, then shoots the hero session and the feature cards in both schemes.
 //
-//   bun script/molly-readme-demo.ts ~/dev/molly-smoke/readme 14852 47611 &
-//   OPENCODE_DESKTOP_REMOTE_DEBUGGING_PORT=19611 script/molly-smoke-launch.sh ~/dev/molly-smoke/readme --app <Molly Beta.app> &
-//   CDP=http://127.0.0.1:19611 PROJECT=~/dev/molly-smoke/readme/home/acme-api OUT=<dir> node quiet-fidelity/real-readme.mjs
+// From the repository root, with ROOT a directory for the run (the fake home is $ROOT/home):
+//
+//   bun script/molly-readme-demo.ts "$ROOT" 14852 47611 &
+//   OPENCODE_DESKTOP_REMOTE_DEBUGGING_PORT=19611 script/molly-smoke-launch.sh "$ROOT" --app <Molly Beta.app> &
+//   ROOT="$ROOT" OUT=<dir> node packages/app/quiet-fidelity/real-readme.mjs
 //   bun script/molly-readme-shots.ts <dir>
 //
+// CDP (default http://127.0.0.1:19611) and PROJECT (default $ROOT/home/acme-api) override the defaults.
 // A packaged build needs the beta channel (a `latest` build opens no debugging port). The raw PNGs land in OUT, two per
 // shot (`<name>-light.png`, `<name>-dark.png`), at twice the CSS size. `SKIP_RUN=1` shoots again without sending the
 // prompts (the sessions from an earlier run are still there).
@@ -15,11 +18,14 @@ import { join } from "node:path"
 import { chromium } from "@playwright/test"
 
 const out = process.env.OUT ?? join(import.meta.dirname, "out", "real-readme")
-const project = (process.env.PROJECT ?? "").replace(/^~(?=\/)/, homedir())
-if (!project) throw new Error("PROJECT=<the demo project's folder> is required")
+const expand = (value) => value?.replace(/^~(?=\/)/, homedir())
+const root = expand(process.env.ROOT)
+const project = expand(process.env.PROJECT) ?? (root && join(root, "home", "acme-api"))
+if (!project) throw new Error("ROOT=<the demo root> (or PROJECT=<the demo project's folder>) is required")
 mkdirSync(out, { recursive: true })
 
-const browser = await chromium.connectOverCDP(process.env.CDP ?? "http://127.0.0.1:19611")
+const endpoint = process.env.CDP ?? "http://127.0.0.1:19611"
+const browser = await chromium.connectOverCDP(endpoint)
 const page = browser.contexts()[0].pages()[0]
 const cdp = await page.context().newCDPSession(page)
 
@@ -131,6 +137,20 @@ const backgroundOff = async () => {
   await page.getByText("Off", { exact: true }).first().click()
   await page.waitForTimeout(400)
   await leave()
+}
+
+// The debugging port may belong to another Molly. Nothing below changes a setting or localStorage until the window
+// shows the demo's model or the demo project, so a wrong target is left as it was.
+const demo = await until(
+  async () =>
+    (await page.getByText("Demo model", { exact: true }).first().isVisible()) ||
+    (await page.getByText("acme-api", { exact: true }).first().isVisible()),
+  "the demo window",
+  15000,
+).catch(() => false)
+if (!demo) {
+  console.error(`${endpoint} is not the demo app (no "Demo model", no acme-api in the window): nothing was changed`)
+  process.exit(1)
 }
 
 await backgroundOff()
