@@ -89,6 +89,29 @@ const page = browser.contexts()[0].pages()[0]
 const cdp = await page.context().newCDPSession(page)
 await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
 
+// The window restores the route it last had (a session, the home screen, Settings), so right after a load the app is on
+// a route of its own choosing and may still move. Nothing here sleeps for a guessed time: a step waits for the sidebar,
+// then for the address to stay the same for a while, and the steps that follow go to the screen they need by a click.
+const STABLE_MS = 1500
+const settled = () =>
+  page.evaluate(
+    (quiet) =>
+      new Promise((resolve) => {
+        let last = location.href
+        let since = performance.now()
+        const tick = () => {
+          if (location.href !== last) {
+            last = location.href
+            since = performance.now()
+          }
+          if (performance.now() - since >= quiet) return resolve(last)
+          setTimeout(tick, 100)
+        }
+        tick()
+      }),
+    STABLE_MS,
+  )
+
 const reload = async (scheme) => {
   await page.evaluate(
     (scheme) => {
@@ -98,15 +121,22 @@ const reload = async (scheme) => {
     scheme,
   )
   await page.goto(process.env.APP_URL ?? "http://localhost:5173/index.html")
-  await page.waitForTimeout(6000)
+  await page.locator('[data-quiet="sidebar"]').first().waitFor({ timeout: 60000 })
+  await settled()
 }
 
 const shot = (name, scheme) => page.screenshot({ path: join(out, `${name}.${scheme}.png`) })
 
 // The home sidebar lists recent sessions, the session screen's sidebar groups them by project: both rows are links.
 const openSession = async (title) => {
-  await page.locator('[data-quiet="sidebar"] a', { hasText: title }).first().click()
-  await page.waitForTimeout(2500)
+  const row = page.locator('[data-quiet="sidebar"] a', { hasText: title }).first()
+  await row.waitFor({ timeout: 30000 })
+  const before = page.url()
+  await row.click()
+  // Another session: the address moves to its route. The one the window restored: it stays, so the wait ends by itself.
+  await page.waitForURL((url) => url.href !== before, { timeout: 3000 }).catch(() => undefined)
+  await page.getByRole("textbox", { name: "Prompt" }).waitFor({ timeout: 30000 })
+  await settled()
 }
 
 for (const scheme of ["dark", "light"]) {
@@ -128,10 +158,9 @@ for (const scheme of ["dark", "light"]) {
 
   // The place chip of a new session in this project lists the worktree the server knows.
   await page.getByRole("button", { name: "New session" }).first().click()
-  await page.waitForTimeout(1500)
   await page.locator('[data-quiet="sidebar"]').getByText(basename(repo), { exact: true }).first().click()
-  await page.waitForTimeout(2500)
-  await page.locator('[data-action="prompt-worktree"]').waitFor({ timeout: 20000 })
+  await page.locator('[data-action="prompt-worktree"]').waitFor({ timeout: 30000 })
+  await settled()
   // The last choice is remembered per project: start each run from the project's own folder.
   await page.locator('[data-action="prompt-worktree"]').click()
   await page.locator('[data-quiet="place-folder"]').click()
@@ -234,7 +263,7 @@ await page.getByRole("textbox", { name: "Prompt" }).click()
 await page.keyboard.press("Meta+Shift+s")
 await page.locator('[data-quiet="worktree-remove"]').waitFor({ timeout: 20000 })
 await page.locator('[data-quiet="worktree-remove"]').click()
-await page.waitForTimeout(3000)
+for (let waited = 0; existsSync(tree) && waited < 20000; waited += 250) await page.waitForTimeout(250)
 expect(!existsSync(tree), "removing takes the worktree folder off the disk")
 expect(git(repo, "branch", "--list", "fix/vpn-timeout").includes("fix/vpn-timeout"), "and the branch stays")
 expect(!git(repo, "worktree", "list").includes("fix-vpn-timeout"), "git no longer lists the worktree")

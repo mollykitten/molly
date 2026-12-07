@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs"
+import { fileURLToPath } from "node:url"
 import { defineConfig, devices } from "@playwright/test"
 
 const port = Number(process.env.PLAYWRIGHT_PORT ?? 3000)
@@ -23,6 +25,24 @@ const serverPort = process.env.PLAYWRIGHT_SERVER_PORT ?? "4096"
 const command = built
   ? `bun run build && bun e2e/utils/serve.ts --host 127.0.0.1 --port ${port}`
   : `bun run dev -- --host 127.0.0.1 --port ${port} --strictPort`
+
+// PLAYWRIGHT_CHANNEL=chrome runs the machine's Chrome. Chrome starts helpers that outlive it and keep Playwright's pipes
+// to its output, so a worker never exits (see `e2e/utils/quiet-chrome.sh`); the browser starts through that script when
+// the Chrome is found (PLAYWRIGHT_CHROME_PATH names it when it is somewhere else).
+const channel = process.env.PLAYWRIGHT_CHANNEL || undefined
+
+const chromePath =
+  channel === "chrome"
+    ? [
+        process.env.PLAYWRIGHT_CHROME_PATH,
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+        "/opt/google/chrome/chrome",
+      ].find((candidate) => candidate && existsSync(candidate))
+    : undefined
+
+const quietChrome = chromePath && process.platform !== "win32" ? fileURLToPath(new URL("./e2e/utils/quiet-chrome.sh", import.meta.url)) : undefined
+
+if (quietChrome && chromePath) process.env.QUIET_CHROME_BIN = chromePath
 
 const workers = Number(process.env.PLAYWRIGHT_WORKERS ?? (process.env.CI ? 5 : 0)) || undefined
 
@@ -58,10 +78,12 @@ export default defineConfig({
     baseURL,
     trace: "on-first-retry",
     // PLAYWRIGHT_CHANNEL=chrome runs the machine's Chrome instead of the downloaded Chromium.
-    channel: process.env.PLAYWRIGHT_CHANNEL || undefined,
+    channel: quietChrome ? undefined : channel,
+    launchOptions: quietChrome ? { executablePath: quietChrome } : undefined,
     screenshot: "only-on-failure",
     // CI retries failures, so the retry records the video; local runs have no retries.
-    video: process.env.CI ? "on-first-retry" : "retain-on-failure",
+    // PLAYWRIGHT_VIDEO=off skips it, for a machine without Playwright's ffmpeg (the system Chrome needs no download).
+    video: process.env.PLAYWRIGHT_VIDEO === "off" ? "off" : process.env.CI ? "on-first-retry" : "retain-on-failure",
     // The PWA worker precaches the whole build in every test; e2e/service-worker covers it.
     serviceWorkers: "block",
   },
