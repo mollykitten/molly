@@ -6,8 +6,8 @@ import {
   startCountdown,
   toastDuration,
   toastTakesEscape,
+  stackLayout,
   toastTone,
-  visibleToastIds,
 } from "./toast-logic"
 
 describe("toastDuration", () => {
@@ -27,27 +27,56 @@ describe("toastDuration", () => {
   })
 })
 
-describe("visibleToastIds", () => {
+describe("stackLayout", () => {
+  const gap = 12
   const stack = (count: number, leaving: number[] = []) =>
-    Array.from({ length: count }, (_, i) => ({ id: -(i + 1), leaving: leaving.includes(-(i + 1)) }))
+    Array.from({ length: count }, (_, i) => ({ id: -(i + 1), height: 40, leaving: leaving.includes(-(i + 1)) }))
 
-  test("shows every toast up to the limit", () => {
-    expect([...visibleToastIds(stack(TOAST_VISIBLE))]).toEqual(stack(TOAST_VISIBLE).map((item) => item.id))
+  test("the newest toast is the front one; each older one is one place back", () => {
+    const { slots, front } = stackLayout(stack(3), gap)
+
+    expect(slots.get(-3)).toEqual({ index: 0, offset: 0, shown: true })
+    expect(slots.get(-2)).toEqual({ index: 1, offset: 52, shown: true })
+    expect(slots.get(-1)).toEqual({ index: 2, offset: 104, shown: true })
+    expect(front).toBe(40)
   })
 
-  test("past the limit the older ones wait", () => {
-    const ids = visibleToastIds(stack(TOAST_VISIBLE + 2))
+  test("open, each stands above the toasts newer than it by their heights and the gaps", () => {
+    const items = [
+      { id: -1, height: 40, leaving: false },
+      { id: -2, height: 90, leaving: false },
+      { id: -3, height: 60, leaving: false },
+    ]
+    const { slots } = stackLayout(items, gap)
 
-    expect(ids.size).toBe(TOAST_VISIBLE)
-    expect(ids.has(-1)).toBe(false)
-    expect(ids.has(-(TOAST_VISIBLE + 2))).toBe(true)
+    expect(slots.get(-3)?.offset).toBe(0)
+    expect(slots.get(-2)?.offset).toBe(72)
+    expect(slots.get(-1)?.offset).toBe(72 + 102)
   })
 
-  test("a leaving toast does not take a place", () => {
-    const ids = visibleToastIds(stack(TOAST_VISIBLE + 1, [-(TOAST_VISIBLE + 1)]))
+  test("past the limit the older ones wait behind the last shown", () => {
+    const { slots } = stackLayout(stack(TOAST_VISIBLE + 2), gap)
+    const shown = [...slots.values()].filter((slot) => slot.shown)
 
-    expect(ids.has(-1)).toBe(true)
-    expect(ids.has(-(TOAST_VISIBLE + 1))).toBe(false)
+    expect(shown).toHaveLength(TOAST_VISIBLE)
+    expect(slots.get(-1)).toMatchObject({ shown: false, index: TOAST_VISIBLE })
+    expect(slots.get(-(TOAST_VISIBLE + 2))).toMatchObject({ shown: true, index: 0 })
+  })
+
+  test("a leaving toast takes no place and the others close up", () => {
+    const { slots } = stackLayout(stack(3, [-2]), gap)
+
+    expect(slots.has(-2)).toBe(false)
+    expect(slots.get(-1)).toMatchObject({ index: 1, offset: 52 })
+  })
+
+  test("a toast that was waiting comes back when a shown one leaves", () => {
+    expect(stackLayout(stack(TOAST_VISIBLE + 1), gap).slots.get(-1)?.shown).toBe(false)
+    expect(stackLayout(stack(TOAST_VISIBLE + 1, [-(TOAST_VISIBLE + 1)]), gap).slots.get(-1)?.shown).toBe(true)
+  })
+
+  test("an empty stack has no front", () => {
+    expect(stackLayout([], gap).front).toBe(0)
   })
 })
 
@@ -74,30 +103,39 @@ describe("toastTakesEscape", () => {
   })
 
   test("takes a plain Escape", () => {
-    expect(toastTakesEscape(press(), { layers: 0, modal: false })).toBe(true)
+    expect(toastTakesEscape(press(), { layers: 0, modal: false, closable: true })).toBe(true)
   })
 
   test("leaves it to an open popover, menu or dialog of the kit", () => {
-    expect(toastTakesEscape(press(), { layers: 1, modal: false })).toBe(false)
+    expect(toastTakesEscape(press(), { layers: 1, modal: false, closable: true })).toBe(false)
+  })
+
+  test("leaves it to a toast nobody can close: a custom one is its caller's", () => {
+    expect(toastTakesEscape(press(), { layers: 0, modal: false, closable: false })).toBe(false)
   })
 
   test("leaves it to a modal dialog of the app", () => {
-    expect(toastTakesEscape(press(), { layers: 0, modal: true })).toBe(false)
+    expect(toastTakesEscape(press(), { layers: 0, modal: true, closable: true })).toBe(false)
   })
 
   test("does not take a key something handled, a composition, or another key", () => {
-    expect(toastTakesEscape(press({ defaultPrevented: true }), { layers: 0, modal: false })).toBe(false)
-    expect(toastTakesEscape(press({ isComposing: true }), { layers: 0, modal: false })).toBe(false)
-    expect(toastTakesEscape(press({ key: "Enter" }), { layers: 0, modal: false })).toBe(false)
+    expect(toastTakesEscape(press({ defaultPrevented: true }), { layers: 0, modal: false, closable: true })).toBe(false)
+    expect(toastTakesEscape(press({ isComposing: true }), { layers: 0, modal: false, closable: true })).toBe(false)
+    expect(toastTakesEscape(press({ key: "Enter" }), { layers: 0, modal: false, closable: true })).toBe(false)
   })
 })
 
 describe("toastTone", () => {
-  test("only an error announces itself", () => {
+  test("an error announces itself (alert), the rest are a status", () => {
     expect(toastTone("error").role).toBe("alert")
-    expect(toastTone("success").role).toBe("group")
-    expect(toastTone("loading").role).toBe("group")
-    expect(toastTone("default").role).toBe("group")
+    expect(toastTone("success").role).toBe("status")
+    expect(toastTone("loading").role).toBe("status")
+    expect(toastTone("default").role).toBe("status")
+  })
+
+  test("only loading is busy", () => {
+    expect(toastTone("loading").busy).toBe(true)
+    expect(["default", "success", "error"].some((variant) => toastTone(variant as "default").busy)).toBe(false)
   })
 
   test("success, error and loading have a mark, a plain toast none", () => {

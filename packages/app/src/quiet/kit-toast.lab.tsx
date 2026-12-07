@@ -1,14 +1,15 @@
 import { createSignal, onCleanup, onMount } from "solid-js"
-import { toaster } from "@opencode/ui/toast"
-import { Button, Confirm, Inline, Row, Section, SettingsPage, Stack as Column } from "@molly/quiet-kit"
+import { Toast, toaster } from "@opencode/ui/toast"
+import { Button, Confirm, Inline, Popover, Row, Section, SettingsPage, Stack as Column } from "@molly/quiet-kit"
 import { Frame } from "./fixture/frame"
 import { safetyNav } from "./fixture/settings"
 import { ToastRegion, showToast } from "@/shell/notifications/toast"
 
-// The toast stack of the kit, behind `showToast` (`@/shell/notifications/toast`) as the app calls it: every tone, an action, a long
-// text and a stack of several, each as its own story so the pictures and the checks take one state at a time; `playground` has the
-// buttons a person (and `quiet-fidelity/behavior.mjs`) presses: a toast that goes by itself, one that stays, one with an action,
-// and a dialog to check that Escape stays with the dialog. `?globals=theme:dark|light` picks the scheme.
+// The toast pile of the kit, behind `showToast` (`@/shell/notifications/toast`) as the app calls it: the tones, an action, a long
+// text and a pile of several (folded in the corner; the pointer opens it), each as its own story so the pictures and the checks
+// take one state at a time; `playground` has the buttons a person (and `quiet-fidelity/toast-behavior.mjs`) presses: a toast that
+// goes by itself, one that stays, one with an action, a custom one that only its caller ends, four more on top of what is there,
+// and a dialog and a popover to check that Escape stays with them. `?globals=theme:dark|light` picks the scheme.
 
 export default {
   title: "Quiet/Kit/Toast",
@@ -45,7 +46,6 @@ export const Tones = {
   render: () => (
     <Page
       fire={() => {
-        showToast({ title: "Session renamed", description: "The new title is saved.", persistent: true })
         showToast({ variant: "success", title: "Changes saved", description: "Your settings are stored.", persistent: true })
         showToast({ variant: "error", title: "Could not save", description: "The server is not reachable.", persistent: true })
         showToast({ variant: "loading", title: "Checking for updates", persistent: true })
@@ -89,6 +89,7 @@ export const Stack = {
 export const Playground = {
   render: () => {
     const [dialog, setDialog] = createSignal(false)
+    const [popover, setPopover] = createSignal(false)
     const [log, setLog] = createSignal("")
 
     return (
@@ -121,6 +122,56 @@ export const Playground = {
               >
                 Show
               </Button>
+            </Row>
+            <Row title="Custom" description="Its caller draws it and ends it; Escape does not close it.">
+              <Button
+                quiet="toastCustom"
+                onClick={() =>
+                  toaster.show(
+                    ({ toastId }) => (
+                      <Toast toastId={toastId}>
+                        <div data-slot="toast-v2-header">
+                          <Toast.Content>
+                            <Toast.Title>Moving your data</Toast.Title>
+                          </Toast.Content>
+                        </div>
+                      </Toast>
+                    ),
+                    { persistent: true },
+                  )
+                }
+              >
+                Show
+              </Button>
+            </Row>
+            <Row title="Four more" description="On top of what is already there: the oldest wait behind the shown three.">
+              <Button
+                quiet="toastMore"
+                onClick={() => {
+                  for (const title of ["Download started", "Changes saved", "Upload complete", "Ready to sync"]) showToast({ title, duration: 3000 })
+                }}
+              >
+                Show
+              </Button>
+            </Row>
+            <Row title="With a popover open" description="Escape belongs to the popover, not to a toast.">
+              <Popover
+                open={popover()}
+                onClose={() => setPopover(false)}
+                trigger={
+                  <Button
+                    quiet="toastPopover"
+                    onClick={() => {
+                      showToast({ title: "Beside the popover", persistent: true })
+                      setPopover(true)
+                    }}
+                  >
+                    Open
+                  </Button>
+                }
+              >
+                <div data-quiet="toastPopoverPanel">A popover</div>
+              </Popover>
             </Row>
             <Row title="With a dialog open" description="Escape belongs to the dialog, not to a toast.">
               <Inline gap={3}>

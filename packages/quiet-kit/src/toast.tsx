@@ -1,4 +1,4 @@
-import { createEffect, createSignal, For, on, onCleanup, onMount, Show, untrack, type Accessor, type JSX } from "solid-js"
+import { createComputed, createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show, untrack, type Accessor, type JSX } from "solid-js"
 import { prefersReducedMotion } from "@opencode/ui/motion"
 import { registerToastHost, type ToastHost, type ToastHostMessage, type ToastHostToast } from "@opencode/ui/toast"
 import { Button } from "./controls"
@@ -6,13 +6,14 @@ import { CircleCheckIcon, CircleCrossIcon, CloseIcon } from "./icons"
 import { openLayers } from "./layers"
 import { IconButton } from "./shell"
 import { Notice } from "./surfaces"
-import { pauseCountdown, startCountdown, toastDuration, toastTakesEscape, toastTone, visibleToastIds, type Countdown } from "./toast-logic"
+import { pauseCountdown, startCountdown, stackLayout, toastDuration, toastTakesEscape, toastTone, type Countdown, type StackSlot } from "./toast-logic"
 import "./toast.css"
 
 // The stack of toasts, drawn by the kit. `ToastHost` registers with the toast engine of `@opencode/ui/toast` (`showToast`,
 // `toaster`), so callers keep their API and get the Quiet look: a message is a `Notice` with a close button and its actions, a
-// custom toast (`toaster.show`) is its caller's content in the same surface. The stack grows up from the corner, newest nearest
-// to it; hovering or focusing a toast stops every timer; Escape closes the toast that has focus and nothing else.
+// custom toast (`toaster.show`) is its caller's content in the same surface. The toasts pile up in the corner, the newest in front
+// and the two before it showing their edge behind; hovering or focusing the pile opens it into a column and stops every timer.
+// Escape closes the message that has focus and nothing else: a custom toast is its caller's, and stays until the caller ends it.
 
 type Phase = "entering" | "open" | "leaving"
 
@@ -25,14 +26,18 @@ type Item = {
   /** Bumps each time the same toast is shown again: its time starts over. */
   runs: Accessor<number>
   restart: () => void
+  /** How tall the toast is when it stands whole (the pile folds the ones behind to the front one's height). */
+  height: Accessor<number>
+  setHeight: (height: number) => void
 }
 
 const createItem = (toast: ToastHostToast): Item => {
   const [current, setToast] = createSignal(toast)
   const [phase, setPhase] = createSignal<Phase>("entering")
   const [runs, setRuns] = createSignal(0)
+  const [height, setHeight] = createSignal(0)
 
-  return { id: toast.id, toast: current, setToast: (next) => setToast(() => next), phase, setPhase, runs, restart: () => setRuns((count) => count + 1) }
+  return { id: toast.id, toast: current, setToast: (next) => setToast(() => next), phase, setPhase, runs, restart: () => setRuns((count) => count + 1), height, setHeight }
 }
 
 /** The same host, whose methods read signals without tracking them. */
@@ -58,16 +63,40 @@ export function ToastHost(props: ToastHostProps) {
   let root: HTMLDivElement | undefined
   const [items, setItems] = createSignal<readonly Item[]>([])
   const [hovering, setHovering] = createSignal(0)
+  // The pile stays open a moment after the pointer leaves a toast, so crossing the gap between two does not fold it.
+  const [lingering, setLingering] = createSignal(false)
   const [focused, setFocused] = createSignal(false)
+  // The space between two toasts when the pile is open: the list's own row gap, read once it is on screen.
+  const [gap, setGap] = createSignal(12)
   const [hidden, setHidden] = createSignal(typeof document !== "undefined" && document.hidden)
   // What had focus before it went into the stack: where it goes back when the last toast leaves.
   let before: HTMLElement | undefined
+  let linger: ReturnType<typeof setTimeout> | undefined
+  let touching = 0
 
-  const paused = () => hovering() > 0 || focused() || hidden()
-  const visible = () => visibleToastIds(items().map((item) => ({ id: item.id, leaving: item.phase() === "leaving" })))
+  const open = () => hovering() > 0 || lingering() || focused()
+  const paused = () => open() || hidden()
+  const layout = createMemo(() => stackLayout(items().map((item) => ({ id: item.id, height: item.height(), leaving: item.phase() === "leaving" })), gap()))
   const find = (id: number) => items().find((item) => item.id === id)
 
-  const remove = (id: number) => setItems((all) => all.filter((item) => item.id !== id))
+  const touch = (on: boolean) => {
+    touching = Math.max(0, touching + (on ? 1 : -1))
+    setHovering(touching)
+    clearTimeout(linger)
+
+    if (on) return void setLingering(false)
+
+    if (touching === 0) {
+      setLingering(true)
+      linger = setTimeout(() => setLingering(false), 160)
+    }
+  }
+
+  // Focus that sat in a toast that is gone must not keep the pile open: every timer would stand still for good.
+  const remove = (id: number) => {
+    setItems((all) => all.filter((item) => item.id !== id))
+    setFocused(!!root?.contains(document.activeElement))
+  }
 
   // Focus does not fall to the page when the toast that had it goes: it moves to a toast that stays, or back to where it was.
   const keepFocus = (id: number) => {
@@ -75,7 +104,9 @@ export function ToastHost(props: ToastHostProps) {
 
     if (!element || !element.contains(document.activeElement)) return
 
-    const next = [...(root?.querySelectorAll<HTMLElement>(".qk-toast:not([data-phase='leaving'])") ?? [])].findLast((toast) => toast !== element)
+    const next = [...(root?.querySelectorAll<HTMLElement>(".qk-toast-slot[data-shown] .qk-toast:not([data-phase='leaving'])") ?? [])].findLast(
+      (toast) => toast !== element,
+    )
 
     if (next) next.focus({ preventScroll: true })
     else if (before?.isConnected) before.focus({ preventScroll: true })
@@ -91,7 +122,7 @@ export function ToastHost(props: ToastHostProps) {
     item.setPhase("leaving")
 
     // Reduced motion draws no transition, and a toast waiting behind the visible ones has no place to fold from.
-    if (prefersReducedMotion() || !visible().has(id)) remove(id)
+    if (prefersReducedMotion() || !layout().slots.get(id)?.shown) remove(id)
   }
 
   /** The toast closed on its own: tell the engine. */
@@ -133,11 +164,33 @@ export function ToastHost(props: ToastHostProps) {
       return { ids: new Set(open.map((item) => item.id)), topmost: open.at(-1)?.id }
     },
     clear() {
+      clearTimeout(linger)
+      touching = 0
       setItems([])
+      setHovering(0)
+      setLingering(false)
+      setFocused(false)
     },
   })
 
+  // A toast that stops being shown (a fifth one pushes it back) takes its focus away with it: the focus goes to one that stays, and
+  // it goes before the toast is hidden, since a hidden element drops the focus without a word.
+  createComputed(
+    on(
+      () => new Set([...layout().slots].filter(([, slot]) => slot.shown).map(([id]) => id)),
+      (now, was) => {
+        if (!was) return
+
+        for (const id of was) if (!now.has(id) && find(id)?.phase() !== "leaving") keepFocus(id)
+      },
+    ),
+  )
+
   onMount(() => {
+    const rows = root?.querySelector(".qk-toast-list") ? Number.parseFloat(getComputedStyle(root.querySelector(".qk-toast-list") as Element).rowGap) : NaN
+
+    if (Number.isFinite(rows)) setGap(rows)
+
     registration = registerToastHost(host)
 
     const onVisibility = () => setHidden(document.hidden)
@@ -145,6 +198,7 @@ export function ToastHost(props: ToastHostProps) {
     document.addEventListener("visibilitychange", onVisibility)
     onCleanup(() => {
       document.removeEventListener("visibilitychange", onVisibility)
+      clearTimeout(linger)
       registration?.unregister()
       registration = undefined
     })
@@ -162,6 +216,7 @@ export function ToastHost(props: ToastHostProps) {
         aria-live="polite"
         aria-relevant="additions text"
         data-quiet="toasts"
+        data-open={open() ? "" : undefined}
         // A modal dialog hides what is outside it from assistive tech, except what sits in the top layer; the toasts stay readable.
         data-kb-top-layer=""
         // The last toast to go hands focus back to what had it before.
@@ -177,17 +232,17 @@ export function ToastHost(props: ToastHostProps) {
           if (!(event.relatedTarget instanceof Node && root?.contains(event.relatedTarget))) setFocused(false)
         }}
       >
-        <ol class="qk-toast-list" role="list">
+        <ol class="qk-toast-list" role="list" style={{ "--qk-front": layout().front }}>
           <For each={items()}>
             {(item) => (
               <ToastView
                 item={item}
-                shown={visible().has(item.id)}
+                slot={layout().slots.get(item.id)}
                 paused={paused()}
                 dismissLabel={props.dismissLabel}
                 onClose={close}
                 onGone={remove}
-                onHover={(on) => setHovering((count) => Math.max(0, count + (on ? 1 : -1)))}
+                onHover={touch}
               />
             )}
           </For>
@@ -199,7 +254,8 @@ export function ToastHost(props: ToastHostProps) {
 
 function ToastView(props: {
   item: Item
-  shown: boolean
+  /** Where it stands; none while it leaves, and it stays where it was. */
+  slot: StackSlot | undefined
   paused: boolean
   dismissLabel: string
   onClose: (id: number, reason: "dismissed" | "timeout") => void
@@ -209,6 +265,12 @@ function ToastView(props: {
   const { item } = props
   let slot: HTMLLIElement | undefined
   let hover = false
+  let last: StackSlot = { index: 0, offset: 0, shown: true }
+  const place = () => {
+    if (props.slot) last = props.slot
+
+    return last
+  }
 
   // The time left counts down only while the toast shows, nothing holds it, and it is not on its way out.
   createEffect(
@@ -221,7 +283,7 @@ function ToastView(props: {
         let timer: ReturnType<typeof setTimeout> | undefined
 
         createEffect(() => {
-          const running = props.shown && !props.paused && item.phase() === "open"
+          const running = place().shown && !props.paused && item.phase() === "open"
 
           if (!running) return
           countdown = startCountdown(countdown, performance.now())
@@ -257,6 +319,7 @@ function ToastView(props: {
   const frame = {
     id: item.id,
     leaving: () => item.phase() === "leaving",
+    onSize: item.setHeight,
     onHover: (on: boolean) => {
       hover = on
       props.onHover(on)
@@ -269,20 +332,24 @@ function ToastView(props: {
       ref={slot}
       class="qk-toast-slot"
       data-phase={item.phase()}
-      data-shown={props.shown ? "" : undefined}
+      data-shown={place().shown ? "" : undefined}
+      data-front={place().shown && place().index === 0 ? "" : undefined}
+      // A toast that waits behind the shown ones is out of reach until it comes forward.
+      inert={!place().shown}
+      style={{ "--qk-i": place().index, "--qk-y": place().offset, "--qk-h": item.height() || undefined }}
       onTransitionEnd={(event) => {
-        if (event.target === event.currentTarget && event.propertyName === "grid-template-rows" && item.phase() === "leaving") props.onGone(item.id)
+        if (event.target instanceof Element && event.target.classList.contains("qk-toast") && event.propertyName === "opacity" && item.phase() === "leaving") {
+          props.onGone(item.id)
+        }
       }}
     >
-      <div class="qk-toast-clip">
-        <Show when={messageOf(item.toast())} fallback={<CustomBody item={item} frame={frame} />}>
-          {(message) => (
-            <ToastFrame {...frame} tone={message().variant}>
-              <MessageBody message={message()} dismissLabel={props.dismissLabel} onDismiss={() => props.onClose(item.id, "dismissed")} />
-            </ToastFrame>
-          )}
-        </Show>
-      </div>
+      <Show when={messageOf(item.toast())} fallback={<CustomBody item={item} frame={frame} />}>
+        {(message) => (
+          <ToastFrame {...frame} tone={message().variant} closable>
+            <MessageBody message={message()} dismissLabel={props.dismissLabel} onDismiss={() => props.onClose(item.id, "dismissed")} />
+          </ToastFrame>
+        )}
+      </Show>
     </li>
   )
 }
@@ -292,6 +359,8 @@ const messageOf = (toast: ToastHostToast) => (toast.kind === "message" ? toast :
 type Frame = {
   id: number
   leaving: () => boolean
+  /** The height the toast has when it stands whole. */
+  onSize: (height: number) => void
   onHover: (on: boolean) => void
   onEscape: () => void
 }
@@ -315,31 +384,54 @@ function ToastFrame(
   props: Frame & {
     tone: "default" | "success" | "error" | "loading"
     custom?: boolean
+    /** A message can be closed from the keyboard; a custom toast is its caller's. */
+    closable?: boolean
     children: JSX.Element
   },
 ) {
+  let toast: HTMLDivElement | undefined
+  let body: HTMLDivElement | undefined
+
+  // The pile folds the toasts behind the front one to its height and opens them to their own, so each says how tall it is whole.
+  onMount(() => {
+    if (!toast || !body || typeof ResizeObserver === "undefined") return
+
+    const frame = () => toast.offsetHeight - toast.clientHeight
+    // layout sizes: a box that is folded behind another is scaled, and its rectangle would be too
+    const measure = () => props.onSize(body.offsetHeight + frame())
+    const observer = new ResizeObserver(measure)
+
+    measure()
+    observer.observe(body)
+    onCleanup(() => observer.disconnect())
+  })
+
   return (
     <div
+      ref={toast}
       class="qk-toast"
       data-toast-id={props.id}
       data-tone={props.tone}
       data-custom={props.custom ? "" : undefined}
       data-phase={props.leaving() ? "leaving" : "open"}
+      aria-busy={props.tone === "loading" ? "true" : undefined}
       // The painted box of a floating surface, for its whole life including the exit: a native page view hides while it overlaps.
       data-floating-overlay=""
-      tabIndex={props.leaving() ? -1 : 0}
+      tabIndex={props.closable && !props.leaving() ? 0 : undefined}
       inert={props.leaving()}
       onPointerEnter={() => props.onHover(true)}
       onPointerLeave={() => props.onHover(false)}
       onKeyDown={(event) => {
-        if (!toastTakesEscape(event, { layers: openLayers(), modal: document.querySelector('[aria-modal="true"]') !== null })) return
+        if (!toastTakesEscape(event, { layers: openLayers(), modal: document.querySelector('[aria-modal="true"]') !== null, closable: !!props.closable })) return
 
         event.preventDefault()
         event.stopPropagation()
         props.onEscape()
       }}
     >
-      {props.children}
+      <div ref={body} class="qk-toast-body">
+        {props.children}
+      </div>
     </div>
   )
 }

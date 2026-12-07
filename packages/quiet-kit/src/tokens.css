@@ -75,7 +75,10 @@
   /* measures: the widths a line of text, a table, a chip or a field keeps. A floor or a cap is a measure like any other, so a
      screen takes it from here (the guard checks min- and max- sizes too). */
   --qk-measure-notice: 420px; /* a notice's text, a form field in a settings row */
-  --qk-measure-toast: 360px; /* a toast: its width, down to the window's width less a margin on each side */
+  --qk-measure-toast: 320px; /* a toast: its width, down to the window's width less a margin on each side */
+  --qk-toast-peek: 10px; /* the pile of toasts: how far each one behind the front shows above it */
+  --qk-toast-fold: 0.05; /* ... and how much narrower each one is than the one before it */
+  --qk-px: 1px; /* one pixel, for a length the toasts are given as a plain number (their heights, measured) */
   --qk-measure-line: 460px; /* a note or a hint under a heading */
   --qk-measure-title: 540px; /* the title of a session in the top bar */
   --qk-measure-field: 340px;

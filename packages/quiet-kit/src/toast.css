@@ -1,27 +1,32 @@
 /* The toast stack (`toast.tsx`). A floating surface of the popover family (the panel fill, a hairline, the one lift shadow) that
- * wraps a kit `Notice`. The stack grows up from the corner of the window, newest nearest to it; an arriving toast unfolds into
- * its place while the ones above rise, a leaving one folds away while the ones above settle (one `grid-template-rows`
- * transition on the slot, so the neighbours need no measuring). Space, type, radii and the stacking order are the kit's tokens;
- * colors are the Quiet root's. Imported by `toast.tsx`, after `kit.css`. */
+ * wraps a kit `Notice`. The toasts pile up in the corner of the window: the newest in front, the ones before it folded behind it,
+ * each a little narrower and a little higher, their text hidden, so only an edge shows. Hovering or focusing the pile opens it
+ * into a column, newest nearest the corner. A toast is placed by two numbers the host measures (`--qk-i`, how many are in front
+ * of it; `--qk-y`, how far up it stands when open) and moves by `translate` and `scale` alone, so a change of place can be
+ * interrupted halfway. Space, type, radii and the stacking order are the kit's tokens; colors are the Quiet root's. Imported by
+ * `toast.tsx`, after `kit.css`. */
 
 /* ---- the stack ---- */
 
 .q-root .qk-toasts {
   position: fixed;
   z-index: var(--qk-z-toast);
-  inset-block-end: var(--qk-s-5);
-  inset-inline-end: var(--qk-s-5);
-  width: min(var(--qk-measure-toast), calc(100vw - 2 * var(--qk-s-4)));
+  inset-block-end: var(--qk-s-7);
+  inset-inline-end: var(--qk-s-6);
+  width: min(var(--qk-measure-toast), calc(100vw - 2 * var(--qk-s-6)));
   /* the stack takes no clicks of its own: only a toast does, so the page shows through the gaps */
   pointer-events: none;
 }
 
+/* the list has no height of its own: the toasts stand on its bottom edge and rise from there */
 .q-root .qk-toast-list {
-  display: flex;
-  flex-direction: column;
+  position: relative;
+  isolation: isolate;
   margin: 0;
   padding: 0;
   list-style: none;
+  /* the space between two toasts when the pile is open (the host reads it) */
+  row-gap: var(--qk-s-3);
 }
 
 @media (max-width: 600px) {
@@ -32,48 +37,49 @@
   }
 }
 
-/* a toast past the visible few waits behind the others, without a place of its own */
-.q-root .qk-toast-slot:not([data-shown]):not([data-phase="leaving"]) {
-  display: none;
-}
-
-/* ---- the slot: its row folds from nothing to the toast's height and back ---- */
+/* ---- a place in the pile ---- */
 
 .q-root .qk-toast-slot {
-  display: grid;
-  grid-template-rows: 0fr;
-  transition: grid-template-rows 260ms var(--qk-ease);
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline: 0;
+  z-index: calc(10 - var(--qk-i));
+  transform-origin: 50% 100%;
+  /* folded: each one back stands a little higher and a little smaller */
+  translate: 0 calc(-1 * var(--qk-i) * var(--qk-toast-peek));
+  scale: calc(1 - var(--qk-i) * var(--qk-toast-fold));
+  transition:
+    translate 260ms var(--qk-ease),
+    scale 260ms var(--qk-ease),
+    opacity 200ms var(--qk-ease),
+    visibility 0s linear 0s;
 }
 
-.q-root .qk-toast-slot[data-phase="open"] {
-  grid-template-rows: 1fr;
+/* open: a column, each toast above the ones in front of it */
+.q-root .qk-toasts[data-open] .qk-toast-slot {
+  translate: 0 calc(-1 * var(--qk-y) * var(--qk-px));
+  scale: 1;
 }
 
-.q-root .qk-toast-slot[data-phase="leaving"] {
-  grid-template-rows: 0fr;
-  transition-duration: 180ms;
-}
-
-.q-root .qk-toast-clip {
-  min-height: 0;
-  overflow: hidden;
-}
-
-/* once unfolded nothing clips the toast: its focus ring and its shadow reach out of the slot */
-.q-root .qk-toast-slot[data-phase="open"] .qk-toast-clip {
-  overflow: visible;
+/* a toast past the shown few waits behind the last of them, unseen, and comes forward as one goes */
+.q-root .qk-toast-slot:not([data-shown]) {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    translate 260ms var(--qk-ease),
+    scale 260ms var(--qk-ease),
+    opacity 200ms var(--qk-ease),
+    visibility 0s linear 200ms;
 }
 
 /* ---- the toast ---- */
 
 .q-root .qk-toast {
   position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  column-gap: var(--qk-s-2);
-  margin-block-start: var(--qk-s-2);
-  padding: var(--qk-s-3) var(--qk-s-3) var(--qk-s-3) var(--qk-s-4);
+  /* folded, a toast behind the front one is the front one's height, so only an edge of it shows */
+  height: calc(var(--qk-front) * var(--qk-px));
+  overflow: hidden;
   border: var(--qk-border);
   border-radius: var(--qk-radius-lg);
   background: var(--panel);
@@ -82,19 +88,40 @@
   pointer-events: auto;
   outline: none;
   -webkit-app-region: no-drag;
-  opacity: 0;
-  translate: 0 var(--qk-rise);
+  opacity: 1;
+  translate: 0 0;
   transition:
+    height 260ms var(--qk-ease),
     opacity 200ms var(--qk-ease),
     translate 260ms var(--qk-ease);
 }
 
-.q-root .qk-toast-slot[data-phase="open"] .qk-toast {
-  opacity: 1;
-  translate: 0 0;
+/* the front toast, and any toast of an open pile, stands whole (before it is measured the height stays automatic) */
+.q-root .qk-toast-slot[data-front] .qk-toast,
+.q-root .qk-toasts[data-open] .qk-toast {
+  height: calc(var(--qk-h) * var(--qk-px));
 }
 
-/* it goes quicker than it came, and settles a little instead of dropping away */
+.q-root .qk-toast-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: var(--qk-s-2);
+  padding: var(--qk-s-3) var(--qk-s-3) var(--qk-s-3) var(--qk-s-4);
+  transition: opacity 160ms var(--qk-ease);
+}
+
+/* what is behind the front toast shows its edge, not its words */
+.q-root .qk-toasts:not([data-open]) .qk-toast-slot:not([data-front]) .qk-toast-body {
+  opacity: 0;
+}
+
+/* an arriving toast rises into its place; a leaving one goes quicker than it came and settles a little instead of dropping away */
+.q-root .qk-toast-slot[data-phase="entering"] .qk-toast {
+  opacity: 0;
+  translate: 0 var(--qk-rise);
+}
+
 .q-root .qk-toast-slot[data-phase="leaving"] .qk-toast {
   opacity: 0;
   translate: 0 var(--qk-rise-sm);
@@ -107,7 +134,7 @@
 }
 
 /* a custom toast is its caller's content: the whole width, no close button */
-.q-root .qk-toast[data-custom] {
+.q-root .qk-toast[data-custom] .qk-toast-body {
   grid-template-columns: minmax(0, 1fr);
 }
 
@@ -207,11 +234,11 @@
 /* ---- reduced motion: the toast appears and goes with no movement ---- */
 
 @media (prefers-reduced-motion: reduce) {
-  .q-root :is(.qk-toast-slot, .qk-toast) {
+  .q-root :is(.qk-toast-slot, .qk-toast, .qk-toast-body) {
     transition: none;
   }
 }
 
-:root[data-motion="reduce"] .q-root :is(.qk-toast-slot, .qk-toast) {
+:root[data-motion="reduce"] .q-root :is(.qk-toast-slot, .qk-toast, .qk-toast-body) {
   transition: none;
 }
