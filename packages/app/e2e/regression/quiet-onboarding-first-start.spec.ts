@@ -18,7 +18,6 @@ test("a fresh Molly opens the setup by itself when the server fails the first qu
   await mockWorkspace(page, {
     name: "First start",
     sessions: [],
-    // A fresh install has used no project: the window must not look like one a person has used before.
     seed: { usedProjects: {}, tabs: [] },
     provider: provider(),
     onRpc: (call) => {
@@ -58,4 +57,36 @@ test("a person who has used Molly before still gets the card and not the setup a
   await page.goto("/")
   await expect(page.locator('[data-quiet="importHint"]')).toBeVisible({ timeout: 20_000 })
   await expect(page.locator('[data-quiet="onboarding"]')).toHaveCount(0)
+})
+
+test("a fresh Molly whose window already has a project of its own still opens the setup, and no card stands beside it", async ({ page }) => {
+  const imports = fakeClaudeImport(claudeFixture())
+  const extensions = fakeExtensions()
+  let asked = 0
+
+  // On a first start the desktop app creates and opens a default project at once, so the window has a used project and the
+  // server has no session: that is a person who has never used Molly, not one who has. The mock's default seed has such a project.
+  await mockWorkspace(page, {
+    name: "Default project",
+    sessions: [],
+    provider: provider(),
+    // The server answers after the window's project list has loaded, as it does on a first start.
+    onRpc: (call) => {
+      if (call.rpcID === "molly.onboarding" && call.method === "get" && asked++ < 2) return undefined
+
+      return imports.rpc(call) ?? extensions.rpc(call)
+    },
+  })
+
+  await page.goto("/")
+  await expect(page.locator('[data-quiet="onboarding"]')).toBeVisible({ timeout: 20_000 })
+  await expect(page.locator('[data-quiet="onboarding"] [data-step="welcome"]')).toBeVisible()
+  await expect(page.locator('[data-quiet="importHint"]')).toHaveCount(0)
+  expect(imports.state.done).toBe(false)
+
+  // Skipping ends it: the server is told, and the card does not take its place.
+  await page.locator('[data-quiet="onboarding"]').getByRole("button", { name: "Skip setup" }).click()
+  await expect(page.locator('[data-quiet="onboarding"]')).toHaveCount(0)
+  await expect(page.locator('[data-quiet="importHint"]')).toHaveCount(0)
+  expect(imports.state.done).toBe(true)
 })
