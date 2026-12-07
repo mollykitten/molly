@@ -508,6 +508,12 @@
   gap: var(--qk-turn-gap-focus);
 }
 
+/* the last reply has no turn under it to lend its gap: it keeps the room its pinned buttons need, so a conversation that follows
+   its end shows them */
+.q-root .qk-reply[data-pinned]:has(> .qk-reply-actions) {
+  margin-bottom: var(--qk-s-5);
+}
+
 /* the reply's buttons hang in the gap under it, so showing them moves nothing */
 .q-root .qk-reply-actions {
   position: absolute;

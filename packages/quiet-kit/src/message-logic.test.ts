@@ -10,22 +10,28 @@ const key = (key: string, mods: Partial<{ metaKey: boolean; ctrlKey: boolean; al
   ...mods,
 })
 
+const empty = { selectionEmpty: true, onMessage: true }
+
 describe("copiesMessage", () => {
   test("⌘C and Ctrl+C copy a focused message with nothing selected", () => {
-    expect(copiesMessage(key("c", { metaKey: true }), true)).toBe(true)
-    expect(copiesMessage(key("c", { ctrlKey: true }), true)).toBe(true)
-    expect(copiesMessage(key("C", { metaKey: true }), true)).toBe(true)
+    expect(copiesMessage(key("c", { metaKey: true }), empty)).toBe(true)
+    expect(copiesMessage(key("c", { ctrlKey: true }), empty)).toBe(true)
+    expect(copiesMessage(key("C", { metaKey: true }), empty)).toBe(true)
   })
 
   test("a selection keeps the browser's own copy", () => {
-    expect(copiesMessage(key("c", { metaKey: true }), false)).toBe(false)
+    expect(copiesMessage(key("c", { metaKey: true }), { selectionEmpty: false, onMessage: true })).toBe(false)
+  })
+
+  test("a field or a button inside the message keeps its own copy", () => {
+    expect(copiesMessage(key("c", { metaKey: true }), { selectionEmpty: true, onMessage: false })).toBe(false)
   })
 
   test("other keys and chords do not copy", () => {
-    expect(copiesMessage(key("c"), true)).toBe(false)
-    expect(copiesMessage(key("v", { metaKey: true }), true)).toBe(false)
-    expect(copiesMessage(key("c", { metaKey: true, shiftKey: true }), true)).toBe(false)
-    expect(copiesMessage(key("c", { metaKey: true, altKey: true }), true)).toBe(false)
+    expect(copiesMessage(key("c"), empty)).toBe(false)
+    expect(copiesMessage(key("v", { metaKey: true }), empty)).toBe(false)
+    expect(copiesMessage(key("c", { metaKey: true, shiftKey: true }), empty)).toBe(false)
+    expect(copiesMessage(key("c", { metaKey: true, altKey: true }), empty)).toBe(false)
   })
 })
 

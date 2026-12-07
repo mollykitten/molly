@@ -303,8 +303,8 @@ export function ProgressList(props: { items: readonly ProgressItem[]; label?: st
 }
 
 /**
- * The keyboard copy of a focused message: ⌘C with nothing selected copies the whole message (`onCopy`); with a selection the
- * browser copies it as usual.
+ * The keyboard copy of a focused message: ⌘C with nothing selected copies the whole message (`onCopy`); with a selection, or
+ * from a field or a button inside the message, the browser copies as usual.
  */
 function copyKey(onCopy: () => (() => void) | undefined) {
   return (event: KeyboardEvent) => {
@@ -315,7 +315,9 @@ function copyKey(onCopy: () => (() => void) | undefined) {
 
     const selection = document.getSelection()
 
-    if (!copiesMessage(event, !selection || selection.isCollapsed)) return
+    const state = { selectionEmpty: !selection || selection.isCollapsed, onMessage: event.target === event.currentTarget }
+
+    if (!copiesMessage(event, state)) return
     event.preventDefault()
     copy()
   }

@@ -6,11 +6,12 @@ import type { Rect } from "./overlay-logic"
 type Key = { key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean }
 
 /**
- * ⌘C (Ctrl+C off the Mac) on a focused message copies the whole message, but only while nothing is selected: a selection is
- * the person's own copy, and the browser makes it.
+ * ⌘C (Ctrl+C off the Mac) on a focused message copies the whole message, but only while nothing is selected and the message
+ * itself holds the focus: a selection is the person's own copy, and a field or a button inside the message (a plan's feedback
+ * box) keeps its own ⌘C.
  */
-export function copiesMessage(event: Key, selectionEmpty: boolean): boolean {
-  if (!selectionEmpty) return false
+export function copiesMessage(event: Key, state: { selectionEmpty: boolean; onMessage: boolean }): boolean {
+  if (!state.selectionEmpty || !state.onMessage) return false
 
   if (event.altKey || event.shiftKey) return false
 

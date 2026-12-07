@@ -254,3 +254,53 @@ test("a reply written while the page is open gets its copy, by button and by ⌘
   await expect.poll(() => copied(page)).toBe("The controller waits for the old core.")
   await expect(button).toHaveAttribute("aria-label", "Copied")
 })
+
+test("a quote across blocks keeps their line breaks and leaves the steps between them out", async ({ page }) => {
+  const prompts: string[] = []
+  await open(page, (text) => prompts.push(text))
+
+  const first = (await page.locator('[data-quiet="assistant"] .q-md p').filter({ hasText: "I looked" }).boundingBox())!
+  const cell = (await page.locator('[data-quiet="assistant"] .q-md td').filter({ hasText: "vpn.dart" }).boundingBox())!
+  await page.mouse.move(first.x + 1, first.y + first.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(cell.x + 40, cell.y + cell.height / 2, { steps: 16 })
+  await page.mouse.up()
+
+  await page.locator('[data-quiet="quoteButton"]').click()
+  await page.keyboard.type("Explain")
+  await page.keyboard.press("Enter")
+
+  await expect.poll(() => prompts.length).toBe(1)
+  const [quote = "", own] = prompts[0]!.split("\n\nExplain")
+  expect(own).toBe("")
+  expect(quote).toContain("> I looked at the controller first.")
+  expect(quote).toContain("> The old core was still open when the new one started.")
+  expect(quote).toContain("> await core.close();")
+  expect(quote).not.toContain("Done in")
+  expect(quote).not.toContain("46 passed")
+  // Every line of the quote is quoted.
+
+  for (const line of quote.split("\n")) expect(line.startsWith(">"), line).toBe(true)
+})
+
+test("⌘C from a button inside a message keeps the button's own copy", async ({ page }) => {
+  await open(page)
+
+  await page.locator('[data-quiet="replyCopy"]').focus()
+  await page.keyboard.press("ControlOrMeta+c")
+  await page.waitForTimeout(300)
+  expect(await copies(page)).toBeNull()
+})
+
+test("after a long reply the last reply's copy button is in view without scrolling", async ({ page }) => {
+  const long = Array.from({ length: 60 }, (_, index) => `Paragraph ${index + 1} of the long answer.`).join("\n\n")
+  const assistant = assistantMessage([textPart("prt_long_reply", "Start.")], { completed: false })
+  const timeline = await setupTimeline(page, { messages: [userMessage(), assistant] })
+
+  await timeline.send(partDelta("prt_long_reply", `\n\n${long}`))
+  await expect(page.locator('[data-quiet="assistant"]').last()).toContainText("Paragraph 60 of the long answer.")
+  await timeline.send(messageUpdated(completedAssistantInfo(assistant)))
+  await timeline.send(status("idle"))
+
+  await expect(page.locator('[data-quiet="replyCopy"]')).toBeInViewport()
+})

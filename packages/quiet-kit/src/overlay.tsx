@@ -247,6 +247,14 @@ export function SelectionToolbar(props: {
     setRange(next.cloneRange())
   }
 
+  // The text as the browser copies it: line breaks between blocks, and nothing that does not select (a step's button). The
+  // bar keeps the selection alive, so it is still there when a button reads it.
+  const selectedText = () => {
+    const selection = document.getSelection()
+
+    return selection && !selection.isCollapsed ? selection.toString() : ""
+  }
+
   const done = () => {
     document.getSelection()?.removeAllRanges()
     setRange(undefined)
@@ -305,7 +313,7 @@ export function SelectionToolbar(props: {
     >
       {/* A press here must not move the selection the bar works on. */}
       <div class="qk-selection-bar" onMouseDown={(event) => event.preventDefault()}>
-        {props.children(() => range()?.toString() ?? "", done)}
+        {props.children(selectedText, done)}
       </div>
     </Popover>
   )
