@@ -136,6 +136,7 @@ import { MollyExtensionsPlugin } from "./molly/extensions.js"
 import { RoutingPlugin } from "./molly/routing.js"
 import { MollyUsagePlugin } from "./molly/usage.js"
 import { MollyPreviewPlugin } from "./molly/preview.js"
+import { MollyHostedProviders } from "./molly/hosted-providers.js"
 import { ModelsDevPlugin } from "./models-dev.js"
 import { McpCodeModeDefaultsPlugin } from "./mcp-codemode-defaults.js"
 import { ProviderPlugins } from "./provider.js"
@@ -274,6 +275,8 @@ const pre = [
   VcsHgPlugin.Plugin,
   ModelsDevPlugin,
   ...ProviderPlugins,
+  // molly: Lutheos and SubQ, hosted OpenAI-compatible providers with their account's model list.
+  MollyHostedProviders.Plugin,
   ...WebSearchPlugins,
   PatchTool.Plugin,
   ...OptimizePlugin.Plugins,

@@ -57,6 +57,13 @@ describe("built-in profiles", () => {
     ["openrouter", "z-ai/glm-5.3", "glm-5"],
     ["lutheos", "glm-5.3", "glm-5"],
     ["lutheos", "deepseek-v4.1-flash", "deepseek-v4-flash"],
+    // Lutheos's built-in catalog: the abliterated builds keep their family's profile.
+    ["lutheos", "glm-5.3-abliterated", "glm-5"],
+    ["lutheos", "glm-5.3-flash-abliterated", "glm-5"],
+    ["lutheos", "glm-5.3-flash", "glm-5"],
+    ["lutheos", "deepseek-v4.1-flash-abliterated", "deepseek-v4-flash"],
+    ["lutheos", "qwen4-35b-abliterated", "fallback"],
+    ["subq", "subq-savant-1.4", "fallback"],
     ["openrouter", "deepseek/deepseek-v4.1-flash", "deepseek-v4-flash"],
     ["openrouter", "deepseek/deepseek-v4.1-pro", "deepseek-v4"],
     ["anthropic", "claude-sonnet-5-5", "claude"],
