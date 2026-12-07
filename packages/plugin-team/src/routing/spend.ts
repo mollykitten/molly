@@ -34,6 +34,8 @@ export class Totals {
   private readonly days = new Map<string, number>()
   private readonly months = new Map<string, number>()
   private readonly roots = new Map<string, number>()
+  /** When each root session last spent, for the usage page's list of sessions. */
+  private readonly rootAt = new Map<string, number>()
   private readonly seen = new Map<string, number>()
   /** Spend of calls that belong to no session, by day, so the Team section can show it apart. */
   private readonly background = new Map<string, number>()
@@ -44,7 +46,10 @@ export class Totals {
     const month = monthKey(entry.t)
     this.days.set(day, (this.days.get(day) ?? 0) + entry.cost)
     this.months.set(month, (this.months.get(month) ?? 0) + entry.cost)
-    if (entry.root !== undefined) this.roots.set(entry.root, (this.roots.get(entry.root) ?? 0) + entry.cost)
+    if (entry.root !== undefined) {
+      this.roots.set(entry.root, (this.roots.get(entry.root) ?? 0) + entry.cost)
+      this.rootAt.set(entry.root, Math.max(this.rootAt.get(entry.root) ?? 0, entry.t))
+    }
     if (entry.kind === "background") this.background.set(day, (this.background.get(day) ?? 0) + entry.cost)
     if (entry.session !== undefined && entry.cumulative !== undefined)
       this.seen.set(entry.session, Math.max(this.seen.get(entry.session) ?? 0, entry.cumulative))
@@ -58,6 +63,16 @@ export class Totals {
   }
   root(id: string) {
     return this.roots.get(id) ?? 0
+  }
+  /** The days with spend, newest first: `[local day, dollars]`. */
+  dayList(): Array<[string, number]> {
+    return [...this.days.entries()].toSorted((a, b) => b[0].localeCompare(a[0]))
+  }
+  /** Every root session with spend, most recent spend first. */
+  rootList(): Array<{ readonly id: string; readonly cost: number; readonly at: number }> {
+    return [...this.roots.entries()]
+      .map(([id, cost]) => ({ id, cost, at: this.rootAt.get(id) ?? 0 }))
+      .toSorted((a, b) => b.at - a.at)
   }
   backgroundDay(t: number) {
     return this.background.get(dayKey(t)) ?? 0

@@ -23,14 +23,15 @@ export function InspectorPanel(props: Quiet & { label: string; children?: JSX.El
 /**
  * A thin bar filled to `percent` (0 to 100) with a line of text at each end under it (what is used, what is left). It is a
  * section of the panel; the panel pushes it to the bottom. The fill is drawn from a custom property, so the width is data, not style.
+ * `level` colors the fill: `warn` in the warning color, `high` in the danger color (a limit that is nearly used up).
  */
-export function Meter(props: Quiet & { percent: number; left?: JSX.Element; right?: JSX.Element }) {
+export function Meter(props: Quiet & { percent: number; left?: JSX.Element; right?: JSX.Element; level?: "ok" | "warn" | "high" }) {
   const fill = () => `${Math.min(100, Math.max(0, props.percent))}%`
 
   return (
     <section class="qk-meter" data-quiet={props.quiet}>
       <div class="qk-meter-track">
-        <div class="qk-meter-fill" style={{ "--qk-meter": fill() }} />
+        <div class="qk-meter-fill" data-level={props.level} style={{ "--qk-meter": fill() }} />
       </div>
       <div class="qk-meter-text">
         <span>{props.left}</span>

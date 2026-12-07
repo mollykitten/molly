@@ -16,6 +16,7 @@ import { createQuietNav } from "../adapter/nav"
 import { QuietBoard } from "../board/board"
 import { TOPBAR_HEIGHT } from "@molly/quiet-kit"
 import { QuietOnboardingHost } from "../onboarding/host"
+import { QuietUsageAlerts } from "../usage/alerts-host"
 import { QuietDataContext } from "./data"
 import { createQuietLayout, QuietLayoutContext } from "./layout"
 import type { QuietNav, QuietScreen, QuietTopbarModel } from "./model"
@@ -152,6 +153,8 @@ export function QuietMain(props: { children: JSX.Element }) {
         </QuietShell>
         {/* The first-run setup, over the whole window; it shows only when the server says it was not done. */}
         <QuietOnboardingHost />
+        {/* The warnings at 80% and 95% of a subscription window or a key's limit. */}
+        <QuietUsageAlerts />
       </QuietDataContext.Provider>
     </QuietLayoutContext.Provider>
   )

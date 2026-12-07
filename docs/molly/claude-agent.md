@@ -56,7 +56,8 @@ between accounts to get around a usage limit is not ordinary individual use of a
   merging upstream stays cheap.
 - With a list of folders configured, Molly uses the first and ignores the rest. It logs a warning once per list, and
   Settings → Providers shows "Molly uses one Claude account: <first folder>" on the Claude Agent row. A usage limit is
-  shown as the limit error it is. Wait for the reset or switch the model.
+  shown as the limit error it is. Wait for the reset or switch the model. How much of the window is left comes from the
+  SDK's own `rate_limit_event` and shows in the model picker and in Settings → Usage (`usage-limits.md`).
 - Every other place that picked a folder follows the same rule. Web search used to run on whichever folder was saved as
   the last one that worked (`ClaudeAccounts.LAST`), which a rotating build could leave pointing at a second account; it
   now always uses the first folder. The remaining `configDirs` call sites are upstream's own (`accounts.ts`, which
