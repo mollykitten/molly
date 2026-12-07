@@ -288,7 +288,13 @@ jobs:
           else
             signing="**This build is unsigned.** It is not signed with a Developer ID and not notarized, so macOS warns the first time you open it. Drag Molly to Applications, then right-click it and choose Open, or run \`xattr -dr com.apple.quarantine /Applications/Molly.app\`. Check the download against the SHA-256 below."
           fi
+          # What's new comes from docs/molly/notes/<version>.md when that file exists; without it the block is empty.
+          whats_new=""
+          [ -f "docs/molly/notes/$VERSION.md" ] && whats_new="### What's new"$'\n\n'"$(cat "docs/molly/notes/$VERSION.md")"
+          # Bash 5.2 turns an unquoted & in a replacement into the matched text; the notes may contain one.
+          shopt -u patsub_replacement 2>/dev/null || true
           notes="$(cat docs/molly/release-notes-template.md)"
+          notes="${notes//'{{whats_new}}'/$whats_new}"
           notes="${notes//'{{version}}'/$VERSION}"
           notes="${notes//'{{signing}}'/$signing}"
           notes="${notes//'{{dmg}}'/$dmg}"
