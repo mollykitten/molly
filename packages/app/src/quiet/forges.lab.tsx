@@ -1,5 +1,5 @@
 import { Frame } from "./fixture/frame"
-import { safetyNav } from "./fixture/settings"
+import { forgesNav } from "./fixture/extensions"
 import { QuietForges, type ForgesActions } from "./settings/forges"
 import { checkKey, forgeLines, type Check } from "./settings/forges-view"
 
@@ -30,7 +30,7 @@ const hosts = [
 /** Only github.com and gitlab.com, both signed in: nothing under the rows. */
 export const Empty = {
   render: () => (
-    <Frame screen="settings" page="forges" topbar={topbar} nav={safetyNav}>
+    <Frame screen="settings" page="forges" topbar={topbar} nav={forgesNav}>
       <QuietForges
         lines={forgeLines([], { [checkKey({ hostname: "github.com", forge: "github" })]: done("signed-in"), [checkKey({ hostname: "gitlab.com", forge: "gitlab" })]: done("signed-in") })}
         busy={false}
@@ -45,7 +45,7 @@ export const Empty = {
 /** Three self-hosted hosts: signed in, not signed in (the command), `glab` missing (how to install it); gitlab.com is still being checked. */
 export const ThreeHosts = {
   render: () => (
-    <Frame screen="settings" page="forges" topbar={topbar} nav={safetyNav}>
+    <Frame screen="settings" page="forges" topbar={topbar} nav={forgesNav}>
       <QuietForges
         lines={forgeLines(hosts, {
           [checkKey({ hostname: "github.com", forge: "github" })]: done("signed-in"),
@@ -65,7 +65,7 @@ export const ThreeHosts = {
 /** The server refused the host that was typed; a check that could not run shows its reason under its own host. */
 export const AddError = {
   render: () => (
-    <Frame screen="settings" page="forges" topbar={topbar} nav={safetyNav}>
+    <Frame screen="settings" page="forges" topbar={topbar} nav={forgesNav}>
       <QuietForges
         lines={forgeLines(hosts.slice(0, 1), {
           [checkKey({ hostname: "github.com", forge: "github" })]: done("signed-in"),

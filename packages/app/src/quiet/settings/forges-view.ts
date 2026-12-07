@@ -71,15 +71,17 @@ export const toolOf = (forge: Forge) => MollyGit.terms(forge).tool
 
 /**
  * The command that signs the tool in on a host, as the person types it in a terminal. A name the server's own check would refuse is
- * never put into a command the person copies.
+ * never put into a command the person copies, and neither is a GitHub host with a port: `gh` has no way to be told one.
  */
 export function loginCommand(forge: Forge, hostname: string): string | undefined {
   if (!MollyGit.validHostname(hostname)) return undefined
 
-  // `glab` refuses `--hostname host:port` and takes the port in `GITLAB_HOST` (checked on glab 1.82).
-  if (hostname.includes(":")) return `GITLAB_HOST=${hostname} ${toolOf(forge)} auth login`
+  const tool = toolOf(forge)
 
-  return `${toolOf(forge)} auth login --hostname ${hostname}`
+  if (!hostname.includes(":")) return `${tool} auth login --hostname ${hostname}`
+
+  // `glab` refuses `--hostname host:port` and takes the port in `GITLAB_HOST` (checked on glab 1.82).
+  return forge === "gitlab" ? `GITLAB_HOST=${hostname} ${tool} auth login` : undefined
 }
 
 /** How to get the forge's tool: the Homebrew command and the page that lists the other ways. */
@@ -105,6 +107,9 @@ export function hintOf(line: ForgeLine): ForgeHint | undefined {
 
 /** The host field holds something to send. The server judges what the name is worth. */
 export const hostReady = (text: string) => text.trim() !== ""
+
+/** A GitHub host with a port: refused before it is sent, because `gh` cannot sign in on one. GitLab takes a port. */
+export const githubPort = (text: string, forge: Forge) => forge === "github" && text.includes(":")
 
 /** The tone of a status's badge. */
 const TONES = { checking: "muted", "signed-in": "ok", "signed-out": "warn", missing: "warn", failed: "danger" } as const satisfies Record<ForgeStatus, string>

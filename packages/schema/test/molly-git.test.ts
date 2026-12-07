@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
+import { MollyForges } from "../src/molly-forges.js"
 import { MollyGit } from "../src/molly-git.js"
 
 const fixture = (name: string): unknown => JSON.parse(readFileSync(join(import.meta.dir, "fixtures/git", name), "utf8"))
@@ -357,25 +358,37 @@ describe("which forge runs on a host", () => {
     expect(MollyGit.parseRemote("git@git.corp.example:g/r.git")).toEqual({ host: "github", hostname: "git.corp.example", repo: "g/r" })
   })
 
-  test("an entry with a port is found by an ssh or scp remote, and an entry without one never stands for another port", () => {
+  test("an entry with a port is found by an ssh or scp remote, and an https name without the port never reaches it", () => {
     const ported: readonly MollyGit.ForgeHost[] = [{ hostname: "git.corp:8443", forge: "gitlab" }]
+    // ssh and scp: the port is SSH's, so the one entry of that name stands for it.
     expect(MollyGit.parseRemote("git@git.corp:g/r.git", ported)).toEqual({ host: "gitlab", hostname: "git.corp:8443", repo: "g/r" })
     expect(MollyGit.parseRemote("ssh://git@git.corp:2222/g/s/r.git", ported)).toEqual({ host: "gitlab", hostname: "git.corp:8443", repo: "g/s/r" })
     expect(MollyGit.parseRemote("https://git.corp:8443/g/r.git", ported)).toEqual({ host: "gitlab", hostname: "git.corp:8443", repo: "g/r" })
+    // https without the port is port 443: not the entry, so it is not made into git.corp:8443 and it is not trusted.
+    expect(MollyGit.parseRemote("https://git.corp/g/r.git", ported)?.hostname).not.toBe("git.corp:8443")
     expect(MollyGit.trusted("git.corp:8443", ported)).toBe(true)
-    expect(MollyGit.trusted("git.corp", ported)).toBe(true)
+    expect(MollyGit.trusted("git.corp", ported)).toBe(false)
     expect(MollyGit.trusted("git.corp:9999", ported)).toBe(false)
-    // Two entries of one name on two ports: a name without a port is ambiguous.
+    expect(MollyGit.linkable("git.corp", undefined, ported)).toBe(false)
+    expect(MollyGit.linkable("git.corp:8443", undefined, ported)).toBe(true)
+    expect(MollyGit.configuredHost("git.corp", ported)).toBeUndefined()
+    // Two entries of one name on two ports: an ssh remote cannot pick one.
     const two: readonly MollyGit.ForgeHost[] = [{ hostname: "git.corp:8443", forge: "gitlab" }, { hostname: "git.corp:9443", forge: "gitlab" }]
     expect(MollyGit.configuredHost("git.corp", two)).toBeUndefined()
+    expect(MollyGit.parseRemote("git@git.corp:g/r.git", two)?.hostname).not.toBe("git.corp:8443")
     // A portless entry is for the portless name only: another port is another service.
     expect(MollyGit.trusted("git.corp.example", corp)).toBe(true)
     expect(MollyGit.trusted("git.corp.example:9999", corp)).toBe(false)
     expect(MollyGit.linkable("git.corp.example:9999", undefined, corp)).toBe(false)
-    // GitHub Enterprise on a port: the host the tools get is the bare name, and it is trusted through the entry.
-    const ghe: readonly MollyGit.ForgeHost[] = [{ hostname: "ghe.corp:8443", forge: "github" }]
-    expect(MollyGit.parseRemote("https://ghe.corp:8443/o/r", ghe)).toEqual({ host: "github", hostname: "ghe.corp", repo: "o/r" })
-    expect(MollyGit.trusted("ghe.corp", ghe)).toBe(true)
+  })
+
+  test("a port is written one way: 08443 and 8443, and any case, are the same host", () => {
+    expect(MollyGit.normalizeHostname("Git.Corp:08443")).toBe("git.corp:8443")
+    expect(MollyGit.trusted("git.corp:08443", [{ hostname: "git.corp:8443", forge: "gitlab" }])).toBe(true)
+  })
+
+  test("a merge request link on a host with a port finds only the exact entry's name", () => {
+    expect(MollyGit.parseRef("https://git.corp.example:08443/g/r/-/merge_requests/3")?.hostname).toBe("git.corp.example:8443")
   })
 
   test("Create MR names the merge request when the remote is GitLab, and stays as it was otherwise", () => {
@@ -429,5 +442,47 @@ describe("the words of a forge", () => {
     expect(prompt).toContain("--repo https://git.corp.example/g/s/r")
     // GitHub's prompt is what it was.
     expect(MollyGit.actionPrompt("fix_ci", { host: "github", hostname: "github.com", repo: "o/r", number: 57 })).toContain("`gh pr checks 57`")
+  })
+})
+
+describe("the forge registry: a forge is one spec, and nothing else in the code names it", () => {
+  test("every forge has the same set of things a spec owes, and its own words are keys of the dictionary shape", () => {
+    expect(MollyForges.HOSTS).toContain("github")
+    expect(MollyForges.HOSTS).toContain("gitlab")
+    for (const id of MollyForges.HOSTS) {
+      const spec = MollyForges.spec(id)
+      expect(spec.id).toBe(id)
+      expect(spec.terms.tool.length).toBeGreaterThan(0)
+      expect(MollyGit.markOf(id, 7)).toBe(`${spec.terms.sign}7`)
+      // The link a forge writes is the link it reads, and the other forge does not read it.
+      const link = spec.webUrl({ hostname: spec.publicHost ?? "git.corp.example", repo: "g/r", number: 7 })
+      expect(MollyGit.parseRef(link)).toMatchObject({ host: id, repo: "g/r", number: 7 })
+      for (const word of spec.words) expect(word.startsWith("quiet.git.")).toBe(true)
+    }
+    // Exactly one forge is the fallback for a name that says nothing.
+    expect(MollyForges.ALL.filter((spec) => spec.fallback).length).toBe(1)
+    expect(MollyGit.wording("quiet.git.chip", "gitlab")).toBe("quiet.git.chip.gitlab")
+    expect(MollyGit.wording("quiet.git.chip", "github")).toBe("quiet.git.chip")
+    expect(MollyGit.wording("quiet.git.reviews", "gitlab")).toBe("quiet.git.reviews")
+  })
+
+  test("the prompts: GitHub's are what they were, GitLab's name its own tool, and the agent is not told to look at the other forge", () => {
+    for (const action of ["create_pr", "fix_ci", "address_comments"] as const) {
+      const gitlab = MollyGit.actionPrompt(action, { host: "gitlab", hostname: "git.corp.example", repo: "g/r", number: 5, url: "https://git.corp.example/g/r/-/merge_requests/5" } as never, "gitlab")
+      expect(gitlab).not.toContain("`gh ")
+      expect(gitlab).toContain("glab")
+      // Create is the old text for GitHub, which also names `glab` for a GitLab origin; the other two never do.
+      if (action !== "create_pr") expect(MollyGit.actionPrompt(action, { host: "github", hostname: "github.com", repo: "o/r", number: 5, url: "https://github.com/o/r/pull/5" } as never, "github")).not.toContain("glab")
+    }
+    expect(MollyGit.actionPrompt("create_pr", undefined, "github")).toBe(MollyGit.actionPrompt("create_pr"))
+  })
+
+  test("skipped checks merge only where the forge decides that itself, and GitHub's never do", () => {
+    expect(MollyGit.ciAllowsMerge("passing", "github")).toBe(true)
+    expect(MollyGit.ciAllowsMerge("none", "github")).toBe(true)
+    expect(MollyGit.ciAllowsMerge("skipped", "github")).toBe(false)
+    expect(MollyGit.ciAllowsMerge("skipped", "gitlab")).toBe(true)
+    expect(MollyGit.ciAllowsMerge("failing", "gitlab")).toBe(false)
+    expect(MollyGit.ciAllowsMerge("pending", "gitlab")).toBe(false)
   })
 })

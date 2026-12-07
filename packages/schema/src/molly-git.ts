@@ -1,6 +1,9 @@
 export * as MollyGit from "./molly-git.js"
 
 import { Schema } from "effect"
+import { MollyForges } from "./molly-forges.js"
+import type { Host } from "./molly-forges.js"
+import type { Terms } from "./molly-forge.js"
 import { Rpc } from "./rpc.js"
 
 /**
@@ -19,11 +22,12 @@ import { Rpc } from "./rpc.js"
 
 // ---- who and where ------------------------------------------------------------------------------------------------
 
-export type Host = "github" | "gitlab"
+export type { Host } from "./molly-forges.js"
+export type { Terms } from "./molly-forge.js"
 
 /** A pull request (a merge request on GitLab) on a host. `hostname` is `github.com` or the GitLab/Enterprise host. */
 export const Ref = Schema.Struct({
-  host: Schema.Literals(["github", "gitlab"]),
+  host: Schema.Literals(MollyForges.HOSTS),
   hostname: Schema.String,
   /** `owner/name`, or `group/subgroup/name` on GitLab. */
   repo: Schema.String,
@@ -34,7 +38,7 @@ export type Ref = typeof Ref.Type
 
 /** The repository a folder pushes to, as its `origin` remote says. */
 export const Remote = Schema.Struct({
-  host: Schema.Literals(["github", "gitlab"]),
+  host: Schema.Literals(MollyForges.HOSTS),
   hostname: Schema.String,
   repo: Schema.String,
 }).annotate({ identifier: "MollyGit.Remote" })
@@ -66,7 +70,7 @@ export const bareHost = (hostname: string): string => hostname.split(":")[0]!
 /** A host the person told molly about (Settings → Forges): which forge runs there. A self-hosted name says nothing, so this is the answer. */
 export const ForgeHost = Schema.Struct({
   hostname: Schema.String,
-  forge: Schema.Literals(["github", "gitlab"]),
+  forge: Schema.Literals(MollyForges.HOSTS),
 }).annotate({ identifier: "MollyGit.ForgeHost" })
 export type ForgeHost = typeof ForgeHost.Type
 
@@ -82,31 +86,43 @@ export function validNumber(value: unknown): value is number {
  */
 export function hostOf(hostname: string, hosts: readonly ForgeHost[] = []): Host {
   const bare = bareHost(hostname).toLowerCase()
-  if (bare === "github.com") return "github"
-  if (bare === "gitlab.com") return "gitlab"
+  const known = MollyForges.ofPublicHost(bare)
+  if (known) return known
   // Which forge it is, not whether it may be called: an entry with no port says what runs on the name, whatever the port.
   const configured = configuredHost(hostname, hosts) ?? configuredHost(bare, hosts)
   if (configured) return configured.forge
-  return /gitlab/i.test(bare) ? "gitlab" : "github"
+  return MollyForges.guess(bare)
+}
+
+/** `Git.Corp:08443` → `git.corp:8443`: the name the tools are called with and the list is matched by. */
+export function normalizeHostname(hostname: string): string {
+  const [name = "", port] = hostname.toLowerCase().split(":")
+  return port === undefined ? name : `${name}:${Number(port)}`
 }
 
 /**
- * The configured entry for a host: the same name with the same port. A name with no port (an `ssh://` or scp remote, whose port is
- * SSH's) finds the entry that has a port only when there is exactly one such entry. An entry with no port never stands for a name
- * that has one: another port is another service.
+ * The configured entry for a host: the same name with the same port, exactly. A name with no port never finds an entry that has one
+ * (and an entry with none never stands for a name that has one): another port is another service. Only an ssh or scp remote, whose
+ * port is SSH's and says nothing about the web address, looks the entry up by the bare name (`sshEntry`).
  */
 export function configuredHost(hostname: string, hosts: readonly ForgeHost[]): ForgeHost | undefined {
-  const full = hostname.toLowerCase()
-  const exact = hosts.find((host) => host.hostname.toLowerCase() === full)
-  if (exact || full.includes(":")) return exact
-  const sameName = hosts.filter((host) => bareHost(host.hostname.toLowerCase()) === full)
+  const full = normalizeHostname(hostname)
+  return hosts.find((host) => normalizeHostname(host.hostname) === full)
+}
+
+/** The entry for an ssh or scp remote's host: the portless entry, else the one entry of that name that has a port. */
+function sshEntry(bare: string, hosts: readonly ForgeHost[]): ForgeHost | undefined {
+  const exact = configuredHost(bare, hosts)
+  if (exact) return exact
+  const sameName = hosts.filter((host) => bareHost(host.hostname.toLowerCase()) === bare)
   return sameName.length === 1 ? sameName[0] : undefined
 }
 
 /**
  * `https://github.com/o/r.git`, `git@github.com:o/r.git`, `ssh://git@host/g/s/r`. Anything else is not a remote molly reads.
- * A port is the web address's only for an `https://` remote on GitLab (`https://git.corp:8443/g/r.git`); on `ssh://` and the
- * scp spelling it is SSH's and is dropped, and GitHub hosts never kept one.
+ * A port is the web address's only for an `https://` remote, and only where the forge puts it in the host's name (GitLab,
+ * `https://git.corp:8443/g/r.git`); on `ssh://` and the scp spelling it is SSH's and is dropped. An https remote finds its entry
+ * exactly; an ssh remote also finds the one entry that has the web port.
  */
 export function parseRemote(url: string, hosts: readonly ForgeHost[] = []): Remote | undefined {
   const text = url.trim()
@@ -115,40 +131,40 @@ export function parseRemote(url: string, hosts: readonly ForgeHost[] = []): Remo
   const bare = (web ? web[2] : scp?.[1])?.toLowerCase()
   const path = web ? web[4] : scp?.[2]
   if (!bare || !path) return undefined
-  // The port of an https remote is part of the web address; GitHub never had one in `Remote`. Over ssh the port is SSH's, so the
-  // entry the person added (with the web port, if it has one) decides, and its name is the one the tools are called with.
-  const port = web && web[1] === "https" && web[3] ? web[3] : undefined
-  const configured = configuredHost(port ? `${bare}:${port}` : bare, hosts)
+  const https = web?.[1] === "https"
+  const port = https && web[3] ? String(Number(web[3])) : undefined
+  const named = port ? `${bare}:${port}` : bare
+  const configured = https ? configuredHost(named, hosts) : sshEntry(bare, hosts)
   const forge = configured?.forge ?? hostOf(bare, hosts)
-  const hostname = forge === "gitlab" ? (configured?.hostname.toLowerCase() ?? (port ? `${bare}:${port}` : bare)) : bare
+  // The name the tools are called with: the entry's (it has the web port), else what the https remote said, else the bare name.
+  const hostname = MollyForges.spec(forge).portInHostname ? (configured ? normalizeHostname(configured.hostname) : named) : bare
   const repo = path.replace(/\/+$/, "").replace(/\.git$/, "")
   if (!validHostname(hostname) || !validRepo(repo)) return undefined
   return { host: forge, hostname, repo }
 }
 
 /**
- * A pull request link: `https://github.com/o/r/pull/12`, or GitLab's `https://host/g/s/r/-/merge_requests/5`. A link in
+ * A change link in the shape of any forge: `https://github.com/o/r/pull/12`, `https://host/g/s/r/-/merge_requests/5`. A link in
  * the text of something else (a log, a comment) is found by `findRef` the same way.
  */
 export function parseRef(link: string): Ref | undefined {
   const text = link.trim()
-  const github = /^https:\/\/([A-Za-z0-9.-]+)\/([^/\s?#]+\/[^/\s?#]+)\/pull\/(\d{1,9})(?:[/?#].*)?$/.exec(text)
-  const gitlab = /^https:\/\/([A-Za-z0-9.-]+(?::\d{1,5})?)\/((?:[^/\s?#]+\/)+[^/\s?#]+)\/-\/merge_requests\/(\d{1,9})(?:[/?#].*)?$/.exec(text)
-  const match = github ?? gitlab
-  if (!match) return undefined
-  const hostname = match[1]!.toLowerCase()
-  const repo = match[2]!
-  const number = Number(match[3])
-  if (!validHostname(hostname) || !validRepo(repo) || !validNumber(number)) return undefined
-  const host: Host = gitlab && !github ? "gitlab" : "github"
-  // github.com has pull requests and gitlab.com has merge requests; the other shape on them names something else.
-  if ((hostname === "github.com" && host === "gitlab") || (hostname === "gitlab.com" && host === "github")) return undefined
-  return { host, hostname, repo, number, url: webUrl({ host, hostname, repo, number }) }
+  for (const id of MollyForges.HOSTS) {
+    const spec = MollyForges.spec(id)
+    const parts = spec.parseLink(text)
+    if (!parts) continue
+    const hostname = normalizeHostname(parts.hostname)
+    if (!validHostname(hostname) || !validRepo(parts.repo) || !validNumber(parts.number)) return undefined
+    // A forge's public host has only that forge's changes: the other shape on it names something else.
+    const owner = MollyForges.ofPublicHost(bareHost(hostname))
+    if (owner && owner !== id) return undefined
+    return { host: id, hostname, repo: parts.repo, number: parts.number, url: spec.webUrl({ hostname, repo: parts.repo, number: parts.number }) }
+  }
+  return undefined
 }
 
 /** The canonical address of a change: `https://github.com/o/r/pull/12`, `https://host/g/s/r/-/merge_requests/5`. */
-export const webUrl = (ref: Pick<Ref, "host" | "hostname" | "repo" | "number">): string =>
-  `https://${ref.hostname}/${ref.repo}${ref.host === "gitlab" ? "/-/merge_requests/" : "/pull/"}${ref.number}`
+export const webUrl = (ref: Pick<Ref, "host" | "hostname" | "repo" | "number">): string => MollyForges.spec(ref.host).webUrl(ref)
 
 /** The last pull request link in `text`, or undefined. */
 export function findRef(text: string): Ref | undefined {
@@ -165,7 +181,7 @@ export function resolveTarget(target: string, remote?: Remote): { ok: true; ref:
   const text = target.trim()
   const linked = parseRef(text)
   if (linked) return { ok: true, ref: linked }
-  const bare = /^#?(\d{1,9})$/.exec(text)
+  const bare = /^[#!]?(\d{1,9})$/.exec(text)
   if (!bare) return { ok: false, message: "Give a pull request link or its number." }
   const number = Number(bare[1])
   if (!validNumber(number)) return { ok: false, message: "A pull request number is a positive whole number." }
@@ -178,45 +194,33 @@ export function resolveTarget(target: string, remote?: Remote): { ok: true; ref:
  * call somewhere else: `HOST/OWNER/REPO` for `gh`, the repository's address for `glab`.
  */
 export function repoArg(ref: Pick<Ref, "host" | "hostname" | "repo">): string {
-  return ref.host === "gitlab" ? `https://${ref.hostname}/${ref.repo}` : `${ref.hostname}/${ref.repo}`
+  return MollyForges.spec(ref.host).repoArg(ref)
 }
 
 // ---- the words of a forge ---------------------------------------------------------------------------------------------
 
 /**
  * What the window and the prompts call things on a forge. The window never branches on the forge: it asks here for the mark of a
- * change and builds i18n keys as `quiet.git.<thing>.<forge>`. The next forge adds a line to `TERMS` and its keys.
+ * change and builds i18n keys as `quiet.git.<thing>.<forge>`. The next forge adds a spec (`molly-forge-*.ts`) and its keys.
  */
-export type Terms = {
-  /** The CLI molly runs first for this forge. */
-  readonly tool: string
-  /** `pull request` / `merge request`, for the agent's prompts (English: they are sent to the agent, not shown). */
-  readonly change: string
-  /** `pr create` / `mr create`: the command that opens one. */
-  readonly create: string
-  /** The sign before a number: `#57`, `!212`. */
-  readonly sign: string
-  /** The name of the site, `GitHub`, `GitLab`: a product name, never translated. */
-  readonly site: string
-  /** The mark the window draws for the forge: a pull-request graph, or the fox. A new forge picks one or adds one to the kit. */
-  readonly icon: "pull-request" | "fox"
-}
+export const TERMS: Record<Host, Terms> = Object.fromEntries(MollyForges.HOSTS.map((id) => [id, MollyForges.spec(id).terms])) as Record<Host, Terms>
 
-export const TERMS: Record<Host, Terms> = {
-  github: { tool: "gh", change: "pull request", create: "gh pr create", sign: "#", site: "GitHub", icon: "pull-request" },
-  gitlab: { tool: "glab", change: "merge request", create: "glab mr create", sign: "!", site: "GitLab", icon: "fox" },
-}
+/** Whether the state of the checks lets a mergeable change be merged: they passed or there are none; skipped ones only where the forge decides that itself. */
+export const ciAllowsMerge = (ci: CiState, host: Host): boolean => ci === "passing" || ci === "none" || (ci === "skipped" && MollyForges.spec(host).skippedCiMerges)
 
-export const terms = (host: Host): Terms => TERMS[host]
+export const terms = (host: Host): Terms => MollyForges.spec(host).terms
 
 /** `#57` on GitHub, `!212` on GitLab. */
-export const markOf = (host: Host, number: number): string => `${TERMS[host].sign}${number}`
+export const markOf = (host: Host, number: number): string => `${terms(host).sign}${number}`
+
+/** The window's i18n key for `key` on this forge: its own text where the forge says it differently (`<key>.<forge>`), else `key`. */
+export const wording = (key: string, host: Host): string => (MollyForges.spec(host).words.has(key) ? `${key}.${host}` : key)
 
 /** The i18n key of a forge's own wording: `forgeKey("quiet.git.open", "gitlab")` is `quiet.git.open.gitlab`. */
 export const forgeKey = <K extends string>(base: K, host: Host): `${K}.${Host}` => `${base}.${host}`
 
 /** The hosts a pull request may be linked on without being the folder's own remote: the two public ones. */
-export const PUBLIC_HOSTS: readonly string[] = ["github.com", "gitlab.com"]
+export const PUBLIC_HOSTS: readonly string[] = MollyForges.PUBLIC_HOSTS
 
 /** A host the person may link: GitHub, GitLab, or the host of this folder's own remote. Anything else is refused. */
 export const linkable = (hostname: string, remote?: Pick<Remote, "hostname">, hosts: readonly ForgeHost[] = []): boolean =>
@@ -296,6 +300,8 @@ export const Snapshot = Schema.Struct({
   /** How many comments and reviews with a text others wrote, now; the newest few of everyone's are in `remarks`. */
   comments: Schema.Finite,
   remarks: Schema.Array(Remark),
+  /** The checks or the comments were more than the look reads (a very long list): what is here is a part, and it says so. */
+  partial: Schema.optionalKey(Schema.Boolean),
   fetchedAt: Schema.Finite,
 }).annotate({ identifier: "MollyGit.Snapshot" })
 export type Snapshot = typeof Snapshot.Type
@@ -607,7 +613,8 @@ export function actionPrompt(
   remoteForge?: Host,
 ): string {
   const checked = ref && validRepo(ref.repo) && validHostname(ref.hostname) && validNumber(ref.number) ? ref : undefined
-  const forge = TERMS[checked?.host ?? "github"]
+  const spec = MollyForges.spec(checked?.host ?? "github")
+  const forge = spec.terms
   const noun = forge.change
   const target = checked ? `${noun} ${checked.number} in ${checked.repo}` : noun
   const where = checked ? ` Always pass --repo ${repoArg(checked)}.` : " Always pass --repo with the repository from `git remote get-url origin`."
@@ -615,23 +622,16 @@ export function actionPrompt(
   const protectedBranch = " If this branch is the default or a protected branch (main, master, dev, release*), stop and ask me instead of pushing."
   // Job ids are numbers the server checked, never text a pipeline wrote; the agent reads each log itself, as untrusted output.
   const jobs = (checked?.failedJobs ?? []).filter((id) => /^[0-9]{1,12}$/.test(id)).slice(0, 8)
-  const logs =
-    checked?.host === "gitlab"
-      ? jobs.length > 0
-        ? `\`glab ci trace <job-id>\` for each failed job (ids ${jobs.join(", ")}), and read the end of its log`
-        : "`glab ci status` and the log of each failed job (`glab ci trace <job-id>`)"
-      : `\`gh pr checks ${checked?.number ?? "<number>"}\` and the failed run's log`
+  const logs = spec.prompts.failedChecks(checked?.number, jobs)
   switch (action) {
     case "commit":
       return "Commit the current changes on this branch. Check `git status` and `git diff` first, stage only what belongs to this work, and write the message as a Conventional Commit in English. Do not push."
     case "create_pr":
-      if (remoteForge === "gitlab")
-        return `Push this branch and open a draft merge request for it with \`${TERMS.gitlab.create} --draft\`. Always pass --repo with the repository from \`git remote get-url origin\`, a short title and a description that says what changed and why. Do not merge. Reply with the link when it is open.${protectedBranch}`
-      return `Push this branch and open a draft pull request for it with \`gh pr create --draft\` (use \`glab mr create --draft\` when the origin remote is a GitLab host). Always pass --repo with the repository from \`git remote get-url origin\`, a short title and a body that says what changed and why. Do not merge. Reply with the link when it is open.${protectedBranch}`
+      return MollyForges.spec(remoteForge ?? "github").prompts.createDraft(protectedBranch)
     case "fix_ci":
       return `CI is failing on the ${target}. Read which checks failed (${logs}), find the cause, fix it, commit and push to this branch.${where} Do not merge, and do not force-push.${protectedBranch}${untrusted}`
     case "address_comments":
-      return `Go through the review comments on the ${target}. Read them (\`${forge.tool} ${checked?.host === "gitlab" ? "mr view" : "pr view"} ${checked?.number ?? "<number>"} --comments\`${checked?.host === "gitlab" ? ", and note which discussions are still unresolved" : ""}), make the changes that are asked for and right, commit and push to this branch, and tell me which ones you did not take and why.${where} Do not merge, and do not force-push.${protectedBranch}${untrusted}`
+      return `Go through the review comments on the ${target}. Read them (${spec.prompts.readComments(checked?.number)}), make the changes that are asked for and right, commit and push to this branch, and tell me which ones you did not take and why.${where} Do not merge, and do not force-push.${protectedBranch}${untrusted}`
     case "resolve_conflicts":
       return `The ${target} has conflicts with its base branch. Bring the base into this branch, resolve the conflicts so that both sides' intent is kept, run the tests, commit and push to this branch.${where} Do not force-push and do not merge.${protectedBranch}`
   }

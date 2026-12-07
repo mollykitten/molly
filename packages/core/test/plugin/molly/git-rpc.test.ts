@@ -523,12 +523,20 @@ describe("molly.git over the real plugin host", () => {
       const h = yield* harness()
       expect(yield* h.rpc.hosts({})).toEqual({ hosts: [] })
       expect(yield* h.rpc.addHost({ hostname: "Git.Corp.Example:8443", forge: "gitlab" })).toEqual({ hosts: [{ hostname: "git.corp.example:8443", forge: "gitlab" }] })
-      // The same name again changes its forge instead of listing it twice.
-      expect((yield* h.rpc.addHost({ hostname: "git.corp.example:8443", forge: "github" })).hosts).toEqual([{ hostname: "git.corp.example:8443", forge: "github" }])
-      expect(JSON.parse(readFileSync(hostsFile(), "utf8"))).toEqual({ version: 1, hosts: [{ hostname: "git.corp.example:8443", forge: "github" }] })
+      // The same name again changes its forge instead of listing it twice, and `08443` is `8443`.
+      expect((yield* h.rpc.addHost({ hostname: "git.corp.example:08443", forge: "gitlab" })).hosts).toEqual([{ hostname: "git.corp.example:8443", forge: "gitlab" }])
+      expect((yield* h.rpc.addHost({ hostname: "ghe.corp.example", forge: "github" })).hosts).toEqual([
+        { hostname: "git.corp.example:8443", forge: "gitlab" },
+        { hostname: "ghe.corp.example", forge: "github" },
+      ])
+      expect((yield* h.rpc.addHost({ hostname: "ghe.corp.example", forge: "gitlab" })).hosts.at(-1)).toEqual({ hostname: "ghe.corp.example", forge: "gitlab" })
+      expect(JSON.parse(readFileSync(hostsFile(), "utf8"))).toEqual({ version: 1, hosts: [{ hostname: "git.corp.example:8443", forge: "gitlab" }, { hostname: "ghe.corp.example", forge: "gitlab" }] })
       for (const bad of ["gitlab.com", "GitHub.com:443", "bad host", "-x.example", "git.corp.example:99999", ""])
         expect(yield* Effect.flip(h.rpc.addHost({ hostname: bad, forge: "gitlab" }))).toMatchObject({ type: "invalid" })
-      expect((yield* h.rpc.removeHost({ hostname: "GIT.corp.example:8443" })).hosts).toEqual([])
+      // GitHub's `gh` takes a bare name: a GitHub host with a port cannot be called, so it is refused here, not listed to fail later.
+      expect(yield* Effect.flip(h.rpc.addHost({ hostname: "ghe.corp.example:8443", forge: "github" }))).toMatchObject({ type: "invalid" })
+      expect((yield* h.rpc.removeHost({ hostname: "ghe.corp.example" })).hosts).toEqual([{ hostname: "git.corp.example:8443", forge: "gitlab" }])
+      expect((yield* h.rpc.removeHost({ hostname: "GIT.corp.example:08443" })).hosts).toEqual([])
       expect((yield* h.rpc.removeHost({ hostname: "never.added.example" })).hosts).toEqual([])
     }),
   )

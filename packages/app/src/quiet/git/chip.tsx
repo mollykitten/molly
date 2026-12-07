@@ -1,46 +1,12 @@
-import { createEffect, createSignal, For, on, Show, type JSX } from "solid-js"
+import { createEffect, createSignal, For, on, Show } from "solid-js"
 import { MollyGit } from "@opencode/schema/molly-git"
 import { useLanguage } from "@/runtime/i18n/language"
 import { Button, Chip, ChoiceList, Confirm, Inline, LinkButton, List, Mono, Notice, Popover, StatusDot, Stack, Text, TextField, Toggle, type StatusTone } from "@molly/quiet-kit"
+import { ForgeIcon } from "@molly/quiet-kit/icons"
 import { BranchIcon } from "../location/icons"
 import type { GitState } from "./state"
 import { available, chipOf, live, wording, type Part, type QuietPr, type Tone } from "./view"
 import "./git.css"
-
-/** The pull-request mark: two nodes and a line, on the 24 grid of the other Quiet marks. */
-export function PrIcon(props: { size?: number }): JSX.Element {
-  const size = () => props.size ?? 14
-
-  return (
-    <svg aria-hidden="true" width={size()} height={size()} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-      <circle cx="6.5" cy="5.5" r="2.2" />
-      <circle cx="6.5" cy="18.5" r="2.2" />
-      <circle cx="17.5" cy="18.5" r="2.2" />
-      <path d="M6.5 7.7v8.6" />
-      <path d="M17.5 16.3V10a3 3 0 0 0-3-3H11" />
-      <path d="m13 4-2.5 3L13 10" />
-    </svg>
-  )
-}
-
-/**
- * The GitLab mark: the fox's head, drawn as a plain outline on the same 24 grid and stroke as the pull-request mark, so the two
- * sit alike in the chip. Two ears, a pointed chin.
- */
-export function GitlabIcon(props: { size?: number }): JSX.Element {
-  const size = () => props.size ?? 14
-
-  return (
-    <svg aria-hidden="true" width={size()} height={size()} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M12 21.2 3.2 14.6 2 10.6 5 3.4 8 10.4h8l3-7 3 7.2-1.2 4z" />
-    </svg>
-  )
-}
-
-/** The mark of the forge a change lives on: the pull-request graph for GitHub, the fox for GitLab. */
-export function ForgeMark(props: { host: MollyGit.Host; size?: number }): JSX.Element {
-  return MollyGit.terms(props.host).icon === "fox" ? <GitlabIcon size={props.size} /> : <PrIcon size={props.size} />
-}
 
 /** A tone of the pull request as the kit's status dot knows it. */
 const DOT: Record<Tone, StatusTone> = { ok: "ok", warn: "warn", bad: "failed", muted: "muted", accent: "accent" }
@@ -168,6 +134,8 @@ export function GitHeader(props: {
     } catch (error) {
       setProblem(error instanceof Error ? error.message : String(error))
       setConfirming(false)
+      // A merge that got no answer may have gone through, and one that was refused may be stale: look again now, whatever the reason.
+      void props.git.refresh(props.sessionID)
     } finally {
       setBusy(undefined)
     }
@@ -338,7 +306,7 @@ function ChipBody(props: { pr: QuietPr; t: (key: string, params?: Record<string,
 
   return (
     <>
-      <ForgeMark host={props.pr.host} size={13} />
+      <ForgeIcon icon={MollyGit.terms(props.pr.host).icon} size={13} />
       <Mono>{chip().label}</Mono>
       <Tag part={chip().state} kind="state" />
       <Show when={chip().ci}>{(ci) => <Tag part={ci()} kind="ci" />}</Show>
@@ -376,7 +344,7 @@ function Details(props: {
   return (
     <>
       <Inline gap={2} wrap>
-        <ForgeMark host={props.pr.host} size={14} />
+        <ForgeIcon icon={MollyGit.terms(props.pr.host).icon} size={14} />
         <Mono>{props.pr.mark}</Mono>
         <Tag part={chip().state} kind="state" />
         <Show when={chip().ci}>{(ci) => <Tag part={ci()} kind="ci" />}</Show>
@@ -480,6 +448,11 @@ function Details(props: {
                   )}
                 </For>
               </List>
+              <Show when={props.pr.partial}>
+                <Text size="caption" tone="muted" role="note" quiet="gitPartial">
+                  {props.t("quiet.git.partial")}
+                </Text>
+              </Show>
             </Stack>
 
             <Show when={props.pr.remarks.length > 0 || props.pr.review}>

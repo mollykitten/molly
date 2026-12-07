@@ -173,3 +173,36 @@ describe("paths", () => {
     expect(MollyGitlab.paths.jobs("g/r", "9001")).toBe("projects/g%2Fr/pipelines/9001/jobs")
   })
 })
+
+describe("what is read from a merge request's discussions and pipeline", () => {
+  const discussion = (id: number, username: string, extra: Record<string, unknown> = {}) => ({
+    id: String(id),
+    notes: [{ id, body: `note ${id}`, system: false, resolvable: false, author: { username, ...extra }, created_at: `2026-01-01T00:0${id}:00Z` }],
+  })
+
+  test("a bot's note is a remark but is not counted as news", () => {
+    const found = MollyGitlab.parseDiscussions(
+      [discussion(1, "bob"), discussion(2, "project_88_bot_abc"), discussion(3, "renovate-bot"), discussion(4, "someone", { bot: true }), discussion(5, "alina")],
+      "alina",
+    )
+    expect(found.remarks.length).toBe(5)
+    expect(found.others).toBe(1)
+    expect(MollyGitlab.isBot({ username: "robotics-fan" })).toBe(false)
+    expect(MollyGitlab.isBot(undefined)).toBe(false)
+  })
+
+  test("the pipeline names the project that ran it, only when it is a real number", () => {
+    const mr = (pipeline: unknown) => MollyGitlab.parseMr({ iid: 1, state: "opened", head_pipeline: pipeline })
+    expect(mr({ id: 9, status: "success", project_id: 91 })?.pipeline).toMatchObject({ id: "9", projectId: 91 })
+    expect(mr({ id: 9, status: "success", project_id: "../x" })?.pipeline?.projectId).toBeUndefined()
+    expect(mr({ id: 9, status: "success", project_id: -4 })?.pipeline?.projectId).toBeUndefined()
+    expect(MollyGitlab.paths.jobs(91, "9")).toBe("projects/91/pipelines/9/jobs")
+    expect(MollyGitlab.paths.jobs("g/r", "9")).toBe("projects/g%2Fr/pipelines/9/jobs")
+  })
+
+  test("a part is said to be a part", () => {
+    const parts = { mr: MollyGitlab.parseMr({ iid: 1, state: "opened" })! }
+    expect(MollyGitlab.snapshot(ref, 1, parts).partial).toBeUndefined()
+    expect(MollyGitlab.snapshot(ref, 1, { ...parts, partial: true }).partial).toBe(true)
+  })
+})

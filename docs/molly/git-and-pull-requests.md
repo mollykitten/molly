@@ -54,7 +54,7 @@ While a session is tied to an open or draft pull request the window asks for its
 
 ## Known limits
 
-- GitLab: the merge request, its discussions, approvals, project merge settings and the head pipeline's jobs are read through `glab api`. Paging is cut at 100 discussions. A project that needs a rebase first shows as blocked (reason `rebase`); Molly does not rebase. Self-hosted GitLab under a sub-path is not supported. The GitLab adapter has been exercised on fixtures and a fake `glab` only: no live read of a real GitLab host was made in the change that added it.
+- GitLab: the merge request, its discussions, approvals, project merge settings and the head pipeline's jobs are read through `glab api`. Discussions and jobs are read up to 5 pages of 100; a longer list is shown as a part (the popover says so). A project that needs a rebase first shows as blocked (reason `rebase`); Molly does not rebase. Self-hosted GitLab under a sub-path is not supported. The GitLab adapter has been exercised on fixtures and a fake `glab` only, and the format of `glab api -i` and its exit codes are taken from documentation: no live read of a real GitLab host was made in the change that added it.
 - Review comments come from `gh pr view --json comments,reviews`: inline review-thread comments are counted only through their review's text.
 - Auto-fix and news need a running window; a closed app does not watch.
 - A repository that needs a merge queue may turn a merge into auto-merge on the server's side; `gh pr merge` does that by itself.

@@ -1,8 +1,7 @@
 import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
-import { Badge, Button, Card, Field, Inline, Mono, Notice, Section, Segmented, SettingsPage, Stack, Table, Td, Text, TextField, Th } from "@molly/quiet-kit"
-import { hintOf, hostReady, siteOf, statusTone, toolOf, type Forge, type ForgeHint, type ForgeLine } from "./forges-view"
-import "./forges.css"
+import { Badge, Button, Card, Field, Inline, Mono, Notice, Section, Segmented, SettingsPage, Stack, Table, Td, Text, TextField, Th, Tr, VisuallyHidden } from "@molly/quiet-kit"
+import { githubPort, hintOf, hostReady, siteOf, statusTone, toolOf, type Forge, type ForgeHint, type ForgeLine } from "./forges-view"
 
 export type ForgesActions = {
   /** Asks the forge's tool again whether it is signed in on the host. */
@@ -36,14 +35,14 @@ export function QuietForges(props: ForgesProps) {
       <Section quiet="hostsSection" title={t("quiet.forges.hosts.title")} description={t("quiet.forges.hosts.description")}>
         <Table fill roomy quiet="hostsTable" label={t("quiet.forges.hosts.title")}>
           <thead>
-            <tr>
+            <Tr>
               <Th>{t("quiet.forges.host")}</Th>
               <Th>{t("quiet.forges.type")}</Th>
               <Th>{t("quiet.forges.status")}</Th>
               <Th end>
-                <span class="forges-hidden-label">{t("quiet.forges.actions")}</span>
+                <VisuallyHidden>{t("quiet.forges.actions")}</VisuallyHidden>
               </Th>
-            </tr>
+            </Tr>
           </thead>
           <tbody>
             <For each={props.lines}>{(line) => <HostRows line={line} busy={props.busy} actions={props.actions} />}</For>
@@ -108,13 +107,13 @@ function HostRows(props: { line: ForgeLine; busy: boolean; actions: ForgesAction
 
   return (
     <>
-      <tr data-quiet="hostRow" data-host={props.line.hostname}>
+      <Tr quiet="hostRow" data-host={props.line.hostname}>
         <Td>
           <Mono tone="strong">{props.line.hostname}</Mono>
         </Td>
         <Td>
           <Inline gap={2} align="baseline">
-            <span>{siteOf(props.line.forge)}</span>
+            <Text size="small">{siteOf(props.line.forge)}</Text>
             <Show when={props.line.builtin}>
               <Text size="small" tone="muted">
                 {t("quiet.forges.builtin")}
@@ -150,9 +149,9 @@ function HostRows(props: { line: ForgeLine; busy: boolean; actions: ForgesAction
             </Show>
           </Inline>
         </Td>
-      </tr>
+      </Tr>
       <Show when={hint()}>
-        <tr data-quiet="hostHint" data-host={props.line.hostname}>
+        <Tr wrap quiet="hostHint" data-host={props.line.hostname}>
           <Td colspan={4}>
             <Switch>
               <Match when={login()}>{(found) => <LoginHint hint={found()} />}</Match>
@@ -160,7 +159,7 @@ function HostRows(props: { line: ForgeLine; busy: boolean; actions: ForgesAction
               <Match when={failed()}>{(found) => <FailedHint hint={found()} />}</Match>
             </Switch>
           </Td>
-        </tr>
+        </Tr>
       </Show>
     </>
   )
@@ -210,8 +209,11 @@ function AddForm(props: { busy: boolean; error: string | undefined; actions: For
   const [host, setHost] = createSignal("")
   const [forge, setForge] = createSignal<Forge>("gitlab")
 
+  // `gh` cannot sign in on a host with a port, so the form refuses one for GitHub before anything is sent.
+  const portError = () => (githubPort(host().trim(), forge()) ? t("quiet.forges.error.githubPort") : undefined)
+
   const submit = async () => {
-    if (!hostReady(host()) || props.busy) return
+    if (!hostReady(host()) || portError() || props.busy) return
 
     if (await props.actions.add(host().trim(), forge())) setHost("")
   }
@@ -226,6 +228,7 @@ function AddForm(props: { busy: boolean; error: string | undefined; actions: For
           quiet="hostInput"
           label={t("quiet.forges.add.host.label")}
           help={t("quiet.forges.add.host.help")}
+          error={portError()}
           value={host()}
           onInput={setHost}
         />
@@ -241,7 +244,7 @@ function AddForm(props: { busy: boolean; error: string | undefined; actions: For
           </Inline>
         </Field>
         <Inline gap={2}>
-          <Button type="submit" variant="primary" disabled={!hostReady(host())} loading={props.busy}>
+          <Button type="submit" variant="primary" disabled={!hostReady(host()) || portError() !== undefined} loading={props.busy}>
             {t("quiet.forges.add.button")}
           </Button>
         </Inline>

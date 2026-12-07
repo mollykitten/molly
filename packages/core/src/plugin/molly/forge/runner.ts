@@ -74,12 +74,21 @@ export type Failure = { readonly kind: "missing" | "auth" | "notfound" | "timeou
 
 export const isFailure = <T extends object>(value: T | Failure): value is Failure => "kind" in value && "message" in value
 
+/**
+ * A merge that got no answer is not "not merged": the request may have reached the forge. So it says to check, and the caller looks
+ * again at once instead of leaving the old state on screen.
+ */
+export const unsure = (host: MollyGit.Host): Failure => {
+  const terms = MollyGit.terms(host)
+  return { kind: "timeout", message: `\`${terms.tool}\` did not answer in time, and the ${terms.change} may have been merged. Check its state.` }
+}
+
 /** What a failed run means, in a sentence. The program's own words are not repeated: they are text from outside. */
 export function failure(host: MollyGit.Host, result: Result, verb: "read" | "merge" = "read"): Failure {
   const terms = MollyGit.terms(host)
   const name = terms.tool
   if (result.code === "missing") return { kind: "missing", message: `\`${name}\` is not installed or not on the PATH.` }
-  if (result.code === "timeout") return { kind: "timeout", message: `\`${name}\` did not answer in time.` }
+  if (result.code === "timeout") return verb === "merge" ? unsure(host) : { kind: "timeout", message: `\`${name}\` did not answer in time.` }
   const text = `${result.stderr}\n${result.stdout}`.toLowerCase()
   if (/auth login|not logged in|not authenticated|authentication|bad credentials|http 401|401 unauthorized|gh_token|glab auth login|invalid token/.test(text))
     return { kind: "auth", message: `\`${name}\` is not signed in. Run \`${name} auth login\` in a terminal.` }

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { allHosts, checkKey, forgeLines, forgetHost, hintOf, hostReady, installHelp, loginCommand, statusTone, type Check } from "./forges-view"
+import { allHosts, checkKey, forgeLines, forgetHost, githubPort, hintOf, hostReady, installHelp, loginCommand, statusTone, type Check } from "./forges-view"
 
 const acme = { hostname: "git.acme.dev", forge: "gitlab" } as const
 
@@ -58,6 +58,10 @@ describe("loginCommand", () => {
     expect(loginCommand("gitlab", "git.corp.example:8443")).toBe("GITLAB_HOST=git.corp.example:8443 glab auth login")
   })
 
+  test("has no command for a GitHub host with a port", () => {
+    expect(loginCommand("github", "ghe.example.com:8443")).toBeUndefined()
+  })
+
   test("never puts a name the server would refuse into a command", () => {
     expect(loginCommand("gitlab", "x; rm -rf ~")).toBeUndefined()
     expect(loginCommand("gitlab", "$(id)")).toBeUndefined()
@@ -88,6 +92,14 @@ describe("hintOf", () => {
     expect(hintOf({ ...line("failed"), message: "boom" })).toEqual({ type: "failed", message: "boom" })
     expect(hintOf(line("signed-in"))).toBeUndefined()
     expect(hintOf(line("checking"))).toBeUndefined()
+  })
+})
+
+describe("githubPort", () => {
+  test("refuses a port on a GitHub host only", () => {
+    expect(githubPort("ghe.example.com:8443", "github")).toBe(true)
+    expect(githubPort("ghe.example.com", "github")).toBe(false)
+    expect(githubPort("git.corp.example:8443", "gitlab")).toBe(false)
   })
 })
 

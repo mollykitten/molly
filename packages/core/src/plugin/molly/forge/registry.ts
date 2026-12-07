@@ -6,8 +6,8 @@ import { GitlabForge } from "./gitlab.js"
 import type { ForgeProvider } from "./provider.js"
 
 /**
- * Every forge molly can talk to, by id. The next one (Gitea or Forgejo, Bitbucket) is its adapter in this folder, its parsers and
- * words in `@opencode/schema`, a literal in `MollyGit.Host`, and one line here.
+ * Every forge molly can talk to, by id. The next one (Gitea or Forgejo, Bitbucket) is its adapter in this folder, its spec in
+ * `@opencode/schema` (`molly-forge-<id>.ts` and a line in `SPECS`), and one line here: a forge in `SPECS` with no provider here does not compile.
  */
 const PROVIDERS: Record<MollyGit.Host, ForgeProvider.Provider> = {
   github: GithubForge.provider,

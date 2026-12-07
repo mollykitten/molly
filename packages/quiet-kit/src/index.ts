@@ -11,7 +11,7 @@ export { Mascot } from "./mascot"
 
 export { ColorField, Slider, Swatch } from "./range"
 
-export { Inline, LinkButton, Mono, Stack, Text } from "./layout"
+export { Inline, LinkButton, Mono, Stack, Text, VisuallyHidden } from "./layout"
 
 export type { Gap, TextProps } from "./layout"
 
@@ -19,7 +19,7 @@ export { PageTitle, Row, RowGroup, Section, SettingsPage } from "./page"
 
 export type { RowProps, SectionProps, SettingsPageProps } from "./page"
 
-export { Badge, Card, Chip, EmptyState, Footnote, List, ListItem, Notice, Table, Td, Th } from "./surfaces"
+export { Badge, Card, Chip, EmptyState, Footnote, List, ListItem, Notice, Table, Td, Th, Tr } from "./surfaces"
 
 export { ChipTrigger, Confirm, Dialog, Menu, Panel, Popover, QuietScope, Select, showConfirm } from "./overlay"
 

@@ -54,12 +54,6 @@ export async function forBranch(remote: MollyGit.Remote, branch: string, runner:
   return ForgeRegistry.provider(remote.host).forBranch(remote, branch, runner, cwd)
 }
 
-/** The end of a failed job's log, when the forge has jobs. */
-export async function failedLog(ref: MollyGit.Ref, checkId: string, runner: Runner = run, cwd?: string): Promise<ForgeProvider.Log | Failure> {
-  if (!refOk(ref)) return { kind: "failed", message: "That pull request's address does not look right." }
-  return ForgeRegistry.provider(ref.host).failedLog(ref, checkId, runner, cwd)
-}
-
 /** Whether the forge's tool is signed in on `hostname`: what lets a host outside GitHub and GitLab be linked, and what Settings shows. */
 export async function authState(host: MollyGit.Host, hostname: string, runner: Runner = run): Promise<ForgeProvider.AuthState> {
   if (!MollyGit.validHostname(hostname)) return "signed-out"

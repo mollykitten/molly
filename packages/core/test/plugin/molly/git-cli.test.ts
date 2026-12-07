@@ -122,6 +122,8 @@ describe("a shell request that names this plugin's RPC", () => {
       "opencode api rpc.call molly.git merge",
     ])
       expect(MollyGitPlugin.reachesApi(text)).toBe(true)
+    // The hosts of Settings → Forges are the person's alone: no way to them from a shell either.
+    for (const name of ["hosts", "addHost", "removeHost", "checkHost", "find"]) expect(MollyGitPlugin.reachesApi(`curl -X POST http://127.0.0.1:4096/api/rpc/molly.git/${name}`)).toBe(true)
     for (const text of ["gh pr view 12 --repo a/b", "git status", "echo molly.git is a file name", "curl http://x/api/rpc/molly.environments/list"])
       expect(MollyGitPlugin.reachesApi(text)).toBe(false)
   })
@@ -154,10 +156,10 @@ describe("GitCli with a fake glab", () => {
     expect(result.snapshot.ci).toMatchObject({ state: "failing", failed: 1 })
     const paths = lastApi().map((line) => line[4]!)
     expect(paths).toContain("projects/group%2Fsub%2Frepo/merge_requests/212")
-    expect(paths).toContain("projects/group%2Fsub%2Frepo/merge_requests/212/discussions?per_page=100")
+    expect(paths).toContain("projects/group%2Fsub%2Frepo/merge_requests/212/discussions?per_page=100&page=1")
     expect(paths).toContain("projects/group%2Fsub%2Frepo/merge_requests/212/approvals")
     expect(paths).toContain("projects/group%2Fsub%2Frepo")
-    expect(paths).toContain("projects/group%2Fsub%2Frepo/pipelines/9001/jobs?per_page=100")
+    expect(paths).toContain("projects/group%2Fsub%2Frepo/pipelines/9001/jobs?per_page=100&page=1")
     // Every call is a read, asks for the headers, and names its host in GITLAB_HOST, never in an environment it did not set.
     for (const line of lastApi()) expect(line.slice(0, 4)).toEqual(["api", "-i", "--method", "GET"])
     expect(new Set(envs())).toEqual(new Set(["GITLAB_HOST=git.corp.example"]))
@@ -218,18 +220,6 @@ describe("GitCli with a fake glab", () => {
     expect(await GitCli.merge(gitlab, "merge", sha)).toMatchObject({ message: expect.stringContaining("could not merge") })
   })
 
-  test("the log of a failed job: the end of it, colours and control characters gone; only a job id is asked for", async () => {
-    const log = await GitCli.failedLog(gitlab, "5002")
-    expect(GitCli.isFailure(log)).toBe(false)
-    if (GitCli.isFailure(log)) return
-    expect(log.text).toContain("(fail) tunnel > restarts after a drop")
-    expect(log.text).not.toContain("\u001b")
-    expect(lastApi().at(-1)![4]).toBe("projects/group%2Fsub%2Frepo/jobs/5002/trace")
-    const before = calls().length
-    expect(GitCli.isFailure(await GitCli.failedLog(gitlab, "../../x"))).toBe(true)
-    expect(calls().length).toBe(before)
-  })
-
   test("the open merge request of a branch", async () => {
     const remote = { host: "gitlab", hostname: "git.corp.example", repo: "group/sub/repo" } as const
     expect(await GitCli.forBranch(remote, "fix-tunnel")).toMatchObject({ host: "gitlab", number: 212, url: "https://git.corp.example/group/sub/repo/-/merge_requests/212" })
@@ -265,5 +255,116 @@ describe("GitCli with a fake glab", () => {
     const hosts = [{ hostname: "git.corp.example", forge: "gitlab" }] as const
     expect(await GitCli.remote("/x", answer("git@git.corp.example:group/sub/repo.git"), hosts)).toEqual({ host: "gitlab", hostname: "git.corp.example", repo: "group/sub/repo" })
     expect(await GitCli.remote("/x", answer("git@git.corp.example:group/sub/repo.git"))).toEqual({ host: "github", hostname: "git.corp.example", repo: "group/sub/repo" })
+  })
+})
+
+// A runner that answers `glab api` from a script, so a test can say what the host sent: pages, a status without headers, a stall.
+const fixture = (name: string): string => readFileSync(path.join(fixtures, "gitlab", name), "utf8")
+const reply = (body: unknown, headers: Record<string, string> = {}, status = 200): ForgeRunner.Result => ({
+  code: 0,
+  stdout: `HTTP/2.0 ${status} OK\r\n${Object.entries(headers).map(([name, value]) => `${name}: ${value}\r\n`).join("")}\r\n${typeof body === "string" ? body : JSON.stringify(body)}`,
+  stderr: "",
+})
+const scripted =
+  (answer: (endpoint: string, page: number) => ForgeRunner.Result): { runner: GitCli.Runner; seen: string[] } => {
+    const seen: string[] = []
+    const runner: GitCli.Runner = async (input) => {
+      const endpoint = input.args.find((arg) => arg.startsWith("projects/")) ?? ""
+      seen.push(endpoint)
+      const page = Number(/[?&]page=(\d+)/.exec(endpoint)?.[1] ?? "1")
+      return answer(endpoint, page)
+    }
+    return { runner, seen }
+  }
+const note = (id: number, body: string, who = "bob") => ({ id, notes: [{ id, body, system: false, resolvable: false, author: { username: who }, created_at: `2026-01-01T00:${String(id % 60).padStart(2, "0")}:00Z` }] })
+
+describe("GitLab lists that run over a page", () => {
+  const base = (endpoint: string): ForgeRunner.Result | undefined => {
+    if (/merge_requests\/212$/.test(endpoint)) return reply(fixture("mr.json"))
+    if (/merge_requests\/212\/approvals/.test(endpoint)) return reply(fixture("approvals.json"))
+    if (/^projects\/group%2Fsub%2Frepo$/.test(endpoint)) return reply(fixture("project.json"))
+    return undefined
+  }
+
+  test("every page is read through X-Next-Page, and a list that ends is not a part", async () => {
+    const { runner, seen } = scripted((endpoint, page) => {
+      if (/discussions/.test(endpoint)) return reply([note(page * 10, `page ${page}`), note(page * 10 + 1, `page ${page} too`)], { "X-Next-Page": page < 3 ? String(page + 1) : "" })
+      return base(endpoint) ?? reply(fixture("jobs.json"))
+    })
+    const result = await GitCli.fetch(gitlab, 1, runner)
+    expect(result.ok && result.snapshot.comments).toBe(6)
+    expect(result.ok && result.snapshot.partial).toBeUndefined()
+    expect(seen.filter((endpoint) => /discussions/.test(endpoint))).toEqual([
+      "projects/group%2Fsub%2Frepo/merge_requests/212/discussions?per_page=100&page=1",
+      "projects/group%2Fsub%2Frepo/merge_requests/212/discussions?per_page=100&page=2",
+      "projects/group%2Fsub%2Frepo/merge_requests/212/discussions?per_page=100&page=3",
+    ])
+  })
+
+  test("at the ceiling the look stops and says it is a part: five pages, never an endless walk", async () => {
+    const { runner, seen } = scripted((endpoint, page) => {
+      if (/discussions/.test(endpoint)) return reply([note(page, `n${page}`)], { "X-Next-Page": String(page + 1) })
+      return base(endpoint) ?? reply(fixture("jobs.json"))
+    })
+    const result = await GitCli.fetch(gitlab, 1, runner)
+    expect(result.ok && result.snapshot.partial).toBe(true)
+    expect(result.ok && result.snapshot.comments).toBe(GitlabForge.MAX_PAGES)
+    expect(seen.filter((endpoint) => /discussions/.test(endpoint)).length).toBe(GitlabForge.MAX_PAGES)
+  })
+
+  test("the jobs are paged the same way, and a page that cannot be read leaves what was read, as a part", async () => {
+    const jobs = JSON.parse(fixture("jobs.json")) as unknown[]
+    const { runner } = scripted((endpoint, page) => {
+      if (/pipelines\/9001\/jobs/.test(endpoint)) return page === 1 ? reply(jobs, { "X-Next-Page": "2" }) : { code: 1, stdout: "HTTP/2.0 500 Error\r\n\r\n{}", stderr: "" }
+      return base(endpoint) ?? reply([])
+    })
+    const result = await GitCli.fetch(gitlab, 1, runner)
+    expect(result.ok && result.snapshot.ci.checks.length).toBe(jobs.length)
+    expect(result.ok && result.snapshot.partial).toBe(true)
+  })
+
+  test("a bot's note is not news: it is shown among the remarks but not counted", async () => {
+    const { runner } = scripted((endpoint) => (/discussions/.test(endpoint) ? reply([note(1, "looks fine"), note(2, "coverage 91%", "project_88_bot_abc123"), note(3, "bump", "renovate-bot")]) : (base(endpoint) ?? reply([]))))
+    const result = await GitCli.fetch(gitlab, 1, runner)
+    expect(result.ok && result.snapshot.comments).toBe(1)
+    expect(result.ok && result.snapshot.remarks.length).toBe(3)
+  })
+
+  test("a merge request from a fork reads the jobs of the project that ran its pipeline, not the target's", async () => {
+    const fork = { ...JSON.parse(fixture("mr.json")), source_project_id: 91, head_pipeline: { id: 9001, status: "failed", project_id: 91, web_url: "https://git.corp.example/fork/repo/-/pipelines/9001" } }
+    const { runner, seen } = scripted((endpoint) => (/merge_requests\/212$/.test(endpoint) ? reply(fork) : (base(endpoint) ?? reply([]))))
+    const result = await GitCli.fetch(gitlab, 1, runner)
+    expect(result.ok && result.snapshot.fork).toBe(true)
+    expect(seen).toContain("projects/91/pipelines/9001/jobs?per_page=100&page=1")
+    expect(seen.some((endpoint) => endpoint.startsWith("projects/group%2Fsub%2Frepo/pipelines"))).toBe(false)
+  })
+})
+
+describe("GitLab when the host does not answer, or answers without headers", () => {
+  const sha = "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567"
+  const project = (endpoint: string) => (/^projects\/group%2Fsub%2Frepo$/.test(endpoint) ? reply(fixture("project.json")) : undefined)
+
+  test("a look that times out says the tool did not answer", async () => {
+    const { runner } = scripted(() => ({ code: "timeout", stdout: "", stderr: "" }))
+    expect(await GitCli.fetch(gitlab, 1, runner)).toMatchObject({ ok: false, failure: { kind: "timeout" } })
+  })
+
+  test("a merge that gets no answer is not reported as not done: it says to check, and it is a timeout the caller looks again on", async () => {
+    const { runner } = scripted((endpoint) => project(endpoint) ?? { code: "timeout", stdout: "", stderr: "" })
+    const outcome = await GitCli.merge(gitlab, "merge", sha, runner)
+    expect(GitCli.isFailure(outcome) && outcome.kind).toBe("timeout")
+    expect(GitCli.isFailure(outcome) && outcome.message).toContain("may have been merged. Check its state.")
+    const github = await GitCli.merge(MollyGit.parseRef("https://github.com/mollykitten/molly/pull/57")!, "squash", sha, async () => ({ code: "timeout", stdout: "", stderr: "" }))
+    expect(GitCli.isFailure(github) && github.kind).toBe("timeout")
+    expect(GitCli.isFailure(github) && github.message).toContain("may have been merged")
+  })
+
+  test("a status that only the error text carries (an old glab prints no headers on a failure) is still read", async () => {
+    const stalled = (stderr: string): GitCli.Runner => async (input) => (input.args.some((arg) => /\/merge$/.test(arg)) ? { code: 1, stdout: "", stderr } : (project(input.args.find((arg) => arg.startsWith("projects/")) ?? "") ?? reply([])))
+    expect(await GitCli.merge(gitlab, "merge", sha, stalled("glab: 403 Forbidden"))).toMatchObject({ message: expect.stringContaining("may not merge") })
+    expect(await GitCli.merge(gitlab, "merge", sha, stalled("glab: 409 Conflict"))).toMatchObject({ message: expect.stringContaining("new commit") })
+    expect(await GitCli.merge(gitlab, "merge", sha, stalled("glab: 405 Method Not Allowed"))).toMatchObject({ message: expect.stringContaining("cannot be merged right now") })
+    const none: GitCli.Runner = async () => ({ code: 1, stdout: "", stderr: "glab: 404 Not Found" })
+    expect(await GitCli.fetch(gitlab, 1, none)).toMatchObject({ ok: false, failure: { kind: "notfound" } })
   })
 })

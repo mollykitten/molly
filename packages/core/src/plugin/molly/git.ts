@@ -411,10 +411,18 @@ export const Plugin = define({
             if (snapshot.state !== "open") return yield* refuse(call, `It is already ${snapshot.state}.`)
             if (snapshot.merge === "conflicting") return yield* refuse(call, "It has conflicts with its base branch.")
             if (snapshot.merge !== "mergeable") return yield* refuse(call, "It is not ready to merge yet (reviews or rules are still open).")
-            if (snapshot.ci.state === "skipped") return yield* refuse(call, "Its checks were skipped or cancelled, so none passed.")
             if (snapshot.ci.state === "failing" || snapshot.ci.state === "pending") return yield* refuse(call, "Its checks have not passed.")
+            // Skipped checks are no pass, unless the forge decides that itself and has said "mergeable" (a GitLab pipeline of manual jobs).
+            if (!MollyGit.ciAllowsMerge(snapshot.ci.state, snapshot.ref.host)) return yield* refuse(call, "Its checks were skipped or cancelled, so none passed.")
             const merged = yield* Effect.promise(() => GitCli.merge(snapshot.ref, method, snapshot.headSha))
-            if (GitCli.isFailure(merged)) return yield* refuse(call, merged.message)
+            if (GitCli.isFailure(merged)) {
+              // No answer means the merge may have gone through: look again at once, so the window shows what is true, and say to check.
+              if (merged.kind === "timeout") {
+                yield* look(sessionID)
+                yield* publish
+              }
+              return yield* refuse(call, merged.message)
+            }
             const after = yield* look(sessionID)
             yield* publish
             return GitStore.binding(sessionID, after?.entry ?? entry)

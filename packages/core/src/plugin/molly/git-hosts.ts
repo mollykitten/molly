@@ -2,6 +2,7 @@ export * as GitHosts from "./git-hosts.js"
 
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
+import { MollyForges } from "@opencode/schema/molly-forges"
 import { MollyGit } from "@opencode/schema/molly-git"
 import { Option, Schema } from "effect"
 
@@ -20,11 +21,13 @@ const decode = Schema.decodeUnknownOption(File)
 export function refusal(host: MollyGit.ForgeHost): string | undefined {
   if (!MollyGit.validHostname(host.hostname)) return "That is not a host name. Use a name like git.example.com, with a port if the site has one."
   if (MollyGit.PUBLIC_HOSTS.includes(MollyGit.bareHost(host.hostname).toLowerCase())) return "github.com and gitlab.com are built in."
+  // A forge that does not put the web port in the host's name (GitHub: `gh` takes a bare name) has no way to be called on one.
+  if (host.hostname.includes(":") && !MollyForges.spec(host.forge).portInHostname) return `A ${MollyForges.spec(host.forge).terms.site} host cannot have a port here.`
   return undefined
 }
 
 const clean = (hosts: readonly MollyGit.ForgeHost[]): readonly MollyGit.ForgeHost[] =>
-  hosts.filter((host) => refusal(host) === undefined).map((host) => ({ hostname: host.hostname.toLowerCase(), forge: host.forge })).slice(0, MollyGit.MAX_FORGE_HOSTS)
+  hosts.filter((host) => refusal(host) === undefined).map((host) => ({ hostname: MollyGit.normalizeHostname(host.hostname), forge: host.forge })).slice(0, MollyGit.MAX_FORGE_HOSTS)
 
 /** The list, or empty when there is no file. A damaged file is moved aside and read as empty; one that cannot be read is an error. */
 export async function load(file: string): Promise<readonly MollyGit.ForgeHost[]> {
@@ -64,11 +67,11 @@ export async function save(file: string, hosts: readonly MollyGit.ForgeHost[]): 
   }
 }
 
-/** `hosts` with `host` added, or its forge changed when the name is there already (the name compared without case). */
+/** `hosts` with `host` added, or its forge changed when the name is there already (compared without case, and `08443` as `8443`). */
 export function upsert(hosts: readonly MollyGit.ForgeHost[], host: MollyGit.ForgeHost): readonly MollyGit.ForgeHost[] {
-  const next = { hostname: host.hostname.toLowerCase(), forge: host.forge }
-  return [...hosts.filter((item) => item.hostname.toLowerCase() !== next.hostname), next]
+  const next = { hostname: MollyGit.normalizeHostname(host.hostname), forge: host.forge }
+  return [...hosts.filter((item) => MollyGit.normalizeHostname(item.hostname) !== next.hostname), next]
 }
 
 export const without = (hosts: readonly MollyGit.ForgeHost[], hostname: string): readonly MollyGit.ForgeHost[] =>
-  hosts.filter((item) => item.hostname.toLowerCase() !== hostname.toLowerCase())
+  hosts.filter((item) => MollyGit.normalizeHostname(item.hostname) !== MollyGit.normalizeHostname(hostname))

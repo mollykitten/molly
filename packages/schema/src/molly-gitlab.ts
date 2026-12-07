@@ -15,8 +15,8 @@ const { record, text, list, link } = MollyGit.read
 
 // ---- the paths ----------------------------------------------------------------------------------------------------
 
-/** `projects/g%2Fs%2Fr`: the project by its URL-encoded full path, never `:fullpath`, so no folder decides where a call goes. */
-export const projectPath = (repo: string): string => `projects/${encodeURIComponent(repo)}`
+/** `projects/g%2Fs%2Fr`: the project by its URL-encoded full path (or its number), never `:fullpath`, so no folder decides where a call goes. */
+export const projectPath = (project: string | number): string => `projects/${encodeURIComponent(String(project))}`
 
 export const paths = {
   project: (ref: Pick<MollyGit.Ref, "repo">) => projectPath(ref.repo),
@@ -24,8 +24,7 @@ export const paths = {
   discussions: (ref: Pick<MollyGit.Ref, "repo" | "number">) => `${projectPath(ref.repo)}/merge_requests/${ref.number}/discussions`,
   approvals: (ref: Pick<MollyGit.Ref, "repo" | "number">) => `${projectPath(ref.repo)}/merge_requests/${ref.number}/approvals`,
   merge: (ref: Pick<MollyGit.Ref, "repo" | "number">) => `${projectPath(ref.repo)}/merge_requests/${ref.number}/merge`,
-  jobs: (repo: string, pipelineId: string) => `${projectPath(repo)}/pipelines/${pipelineId}/jobs`,
-  trace: (repo: string, jobId: string) => `${projectPath(repo)}/jobs/${jobId}/trace`,
+  jobs: (project: string | number, pipelineId: string) => `${projectPath(project)}/pipelines/${pipelineId}/jobs`,
   forBranch: (repo: string) => `${projectPath(repo)}/merge_requests`,
 } as const
 
@@ -55,12 +54,14 @@ export function checkState(status: unknown): MollyGit.CheckState {
   }
 }
 
-type Pipeline = { readonly id: string; readonly state: MollyGit.CheckState; readonly link: string }
+/** `projectId`: the project that ran the pipeline, when the merge request says (a merge request from a fork: not the target's). */
+export type Pipeline = { readonly id: string; readonly state: MollyGit.CheckState; readonly link: string; readonly projectId?: number }
 
 const pipelineOf = (value: unknown): Pipeline | undefined => {
   const row = record(value)
   const id = typeof row?.id === "number" && Number.isSafeInteger(row.id) && row.id > 0 ? String(row.id) : undefined
-  return row && id ? { id, state: checkState(row.status), link: link(row.web_url) } : undefined
+  const projectId = typeof row?.project_id === "number" && Number.isSafeInteger(row.project_id) && row.project_id > 0 ? row.project_id : undefined
+  return row && id ? { id, state: checkState(row.status), link: link(row.web_url), ...(projectId ? { projectId } : {}) } : undefined
 }
 
 /**
@@ -176,10 +177,17 @@ export type Discussions = { readonly remarks: readonly MollyGit.Remark[]; readon
 /**
  * `GET /projects/:id/merge_requests/:iid/discussions`. System notes ("added 2 commits") are not conversation and are dropped. Each note
  * with words is a remark, oldest first; a thread that can be resolved is counted, and open while any of its notes is unresolved.
- * `others` is what people other than `author` wrote: the author's own replies, and the agent's (same login), are not news.
+ * `others` is what people other than `author` wrote: the author's own replies, the agent's (same login) and a bot's are not news.
  */
+/** A bot account: GitLab marks project and group bots by name (`project_12_bot_…`, `group_3_bot_…`), and a user JSON may say `bot`. What a bot wrote is not people's news. */
+export const isBot = (author: Record<string, unknown> | undefined): boolean => {
+  const name = typeof author?.username === "string" ? author.username : ""
+  return author?.bot === true || /^(?:project|group)_\d+_bot/i.test(name) || /[-_]bot$/i.test(name)
+}
+
 export function parseDiscussions(json: unknown, author: string): Discussions {
   const remarks: MollyGit.Remark[] = []
+  const bots = new Set<string>()
   let open = 0
   let total = 0
   for (const item of list(json)) {
@@ -197,6 +205,7 @@ export function parseDiscussions(json: unknown, author: string): Discussions {
     for (const note of notes) {
       const body = MollyGit.excerpt(note.body)
       if (!body) continue
+      if (isBot(record(note.author))) bots.add(text(record(note.author)?.username, 60) || "unknown")
       remarks.push({
         author: text(record(note.author)?.username, 60) || "unknown",
         kind: "comment",
@@ -210,7 +219,7 @@ export function parseDiscussions(json: unknown, author: string): Discussions {
   const sorted = remarks.toSorted((a, b) => a.at.localeCompare(b.at))
   return {
     remarks: sorted.slice(-MollyGit.MAX_REMARKS),
-    others: author ? sorted.filter((remark) => remark.author !== author).length : sorted.length,
+    others: sorted.filter((remark) => remark.author !== author && !bots.has(remark.author)).length,
     threads: { open, total },
   }
 }
@@ -269,6 +278,8 @@ export type Parts = {
   readonly discussions?: Discussions
   readonly approvals?: Approvals
   readonly project?: Project
+  /** The jobs or the discussions were more than could be read: what is here is a part. */
+  readonly partial?: boolean
 }
 
 /**
@@ -310,6 +321,7 @@ export function snapshot(ref: MollyGit.Ref, now: number, parts: Parts): MollyGit
     ...(approvals ? { approvals: { required: approvals.required, given: approvals.given } } : {}),
     comments: discussions ? discussions.others : mr.notes,
     remarks: discussions?.remarks ?? [],
+    ...(parts.partial ? { partial: true } : {}),
     fetchedAt: now,
   }
 }

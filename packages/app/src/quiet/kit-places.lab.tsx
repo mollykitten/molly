@@ -10,7 +10,8 @@ import { GitHeader, type GitControls } from "./git/chip"
 import type { QuietPr } from "./git/view"
 import { QuietLocation } from "./location/place"
 import type { QuietLocationModel, QuietPlaceModel } from "./location/model"
-import { OptionList, SettingsPage, Stack, Text } from "@molly/quiet-kit"
+import { Inline, OptionList, SettingsPage, Stack, Text } from "@molly/quiet-kit"
+import { ForgeIcon } from "@molly/quiet-kit/icons"
 
 // The places a person chooses from and the pull request's popover: the place chip with its popover (the kit's `Popover` panel
 // above the chip, `ChoiceList` rows that choose on a click, fields, the list of bases), the git chip of the top bar with its
@@ -178,6 +179,7 @@ const PR: QuietPr = {
   mergeMethods: ["squash", "merge", "rebase"],
   blockReason: undefined,
   failedJobs: [],
+  partial: false,
   autoFix: false,
   error: undefined,
 }
@@ -213,6 +215,7 @@ const MR: QuietPr = {
   mergeMethods: ["squash", "merge"],
   blockReason: "ci",
   failedJobs: ["9002"],
+  partial: false,
   autoFix: false,
   error: undefined,
 }
@@ -316,4 +319,23 @@ export const Options = {
       </Stack>
     ))
   },
+}
+
+/** The two marks of the forge a change lives on, at the sizes of the chip (13), the popover header (14) and a button (16). `?globals=theme:dark|light` for both themes. */
+export const ForgeIcons = {
+  render: () =>
+    shell("Forge icons", () => (
+      <Stack gap={4}>
+        {(["pull-request", "fox"] as const).map((icon) => (
+          <Inline gap={4} align="baseline">
+            <Text tone="muted" size="small">
+              {icon === "fox" ? "fox (GitLab)" : "pull-request (GitHub)"}
+            </Text>
+            <ForgeIcon icon={icon} size={13} />
+            <ForgeIcon icon={icon} size={14} />
+            <ForgeIcon icon={icon} size={16} />
+          </Inline>
+        ))}
+      </Stack>
+    )),
 }

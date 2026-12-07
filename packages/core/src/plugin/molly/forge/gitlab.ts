@@ -27,16 +27,18 @@ export type Request = {
   readonly cwd?: string
 }
 
-export type Response = { readonly ok: true; readonly status: number; readonly body: unknown; readonly text: string } | { readonly ok: false; readonly status?: number; readonly failure: ForgeRunner.Failure }
+export type Response = { readonly ok: true; readonly status: number; readonly body: unknown; readonly text: string; /** `X-Next-Page`: the page after this one, when there is one. */ readonly next?: number } | { readonly ok: false; readonly status?: number; readonly failure: ForgeRunner.Failure }
 
 export type Transport = (request: Request) => Promise<Response>
 
-/** The status line of `glab api -i`'s output, and the body after the headers. A body with no headers (an old glab) is a 200. */
-export function splitResponse(stdout: string): { status: number | undefined; body: string } {
+/** The status line of `glab api -i`'s output, the page after this one (`X-Next-Page`), and the body after the headers. A body with no headers (an old glab) is a 200. */
+export function splitResponse(stdout: string): { status: number | undefined; body: string; next: number | undefined } {
   const head = /^HTTP\/\S+\s+(\d{3})/.exec(stdout)
-  if (!head) return { status: undefined, body: stdout }
+  if (!head) return { status: undefined, body: stdout, next: undefined }
   const gap = /\r?\n\r?\n/.exec(stdout)
-  return { status: Number(head[1]), body: gap ? stdout.slice(gap.index + gap[0].length) : "" }
+  const headers = gap ? stdout.slice(0, gap.index) : stdout
+  const next = /^x-next-page:[ \t]*(\d{1,6})[ \t]*$/im.exec(headers)
+  return { status: Number(head[1]), body: gap ? stdout.slice(gap.index + gap[0].length) : "", next: next ? Number(next[1]) : undefined }
 }
 
 const statusOf = (text: string): number | undefined => {
@@ -74,15 +76,15 @@ export const glab = (run: ForgeRunner.Runner): Transport => async (request) => {
     args: ["api", "-i", "--method", request.method, `${request.path}${query}`, ...fields],
     env: environmentFor(request.hostname),
   })
-  const { status: header, body } = result.code === 0 || typeof result.code === "number" ? splitResponse(result.stdout) : { status: undefined, body: "" }
+  const { status: header, body, next } = result.code === 0 || typeof result.code === "number" ? splitResponse(result.stdout) : { status: undefined, body: "", next: undefined }
   const status = header ?? (result.code === 0 ? 200 : statusOf(`${result.stdout}\n${result.stderr}`))
   if (result.code === 0 && (status === undefined || status < 300)) {
     const text = body
     try {
-      return { ok: true, status: status ?? 200, body: text.trim() ? JSON.parse(text) : null, text }
+      return { ok: true, status: status ?? 200, body: text.trim() ? JSON.parse(text) : null, text, ...(next ? { next } : {}) }
     } catch {
       // Not JSON: a job's log is text. The caller decides whether that is what it asked for.
-      return { ok: true, status: status ?? 200, body: undefined, text }
+      return { ok: true, status: status ?? 200, body: undefined, text, ...(next ? { next } : {}) }
     }
   }
   if (result.code === "missing" || result.code === "timeout") return { ok: false, failure: ForgeRunner.failure("gitlab", result) }
@@ -93,6 +95,10 @@ export const glab = (run: ForgeRunner.Runner): Transport => async (request) => {
   return { ok: false, ...(status ? { status } : {}), failure: failed }
 }
 
+/** A list is read up to this many pages of this many items; more than that is shown as a part, never as the whole. */
+export const PAGE_SIZE = 100
+export const MAX_PAGES = 5
+
 const bad = (message: string): ForgeRunner.Failure => ({ kind: "failed", message })
 
 // ---- the provider -------------------------------------------------------------------------------------------------
@@ -102,6 +108,21 @@ export const make = (transportOf: (run: ForgeRunner.Runner) => Transport = glab)
   const get = (transport: Transport, ref: Pick<MollyGit.Ref, "hostname">, path: string, cwd: string | undefined, query?: Record<string, string>) =>
     transport({ method: "GET", path, hostname: ref.hostname, cwd, ...(query ? { query } : {}) })
 
+  /** A list read page by page (`per_page=100`, following `X-Next-Page`), up to `MAX_PAGES`. `partial`: there was more than was read. */
+  const pages = async (transport: Transport, ref: Pick<MollyGit.Ref, "hostname">, path: string, cwd: string | undefined): Promise<{ ok: true; items: unknown[]; partial: boolean } | { ok: false; failure: ForgeRunner.Failure }> => {
+    const items: unknown[] = []
+    let page = 1
+    while (true) {
+      const res = await get(transport, ref, path, cwd, { per_page: String(PAGE_SIZE), page: String(page) })
+      // A later page that cannot be read leaves what was read, said to be a part; the first one failing is the part failing.
+      if (!res.ok) return page === 1 ? { ok: false, failure: res.failure } : { ok: true, items, partial: true }
+      items.push(...MollyGit.read.list(res.body))
+      if (!res.next) return { ok: true, items, partial: false }
+      if (page >= MAX_PAGES || res.next <= page) return { ok: true, items, partial: true }
+      page = res.next
+    }
+  }
+
   return {
     id: "gitlab",
 
@@ -110,20 +131,22 @@ export const make = (transportOf: (run: ForgeRunner.Runner) => Transport = glab)
       // The merge request is the look; the rest add to it, and a part that cannot be read (a permission, a tier) is left out.
       const [mrRes, discussionsRes, approvalsRes, projectRes] = await Promise.all([
         get(api, ref, MollyGitlab.paths.mr(ref), cwd),
-        get(api, ref, MollyGitlab.paths.discussions(ref), cwd, { per_page: "100" }),
+        pages(api, ref, MollyGitlab.paths.discussions(ref), cwd),
         get(api, ref, MollyGitlab.paths.approvals(ref), cwd),
         get(api, ref, MollyGitlab.paths.project(ref), cwd),
       ])
       if (!mrRes.ok) return { ok: false, failure: mrRes.failure }
       const mr = MollyGitlab.parseMr(mrRes.body)
       if (!mr) return { ok: false, failure: bad("That is not a merge request.") }
-      const jobsRes = mr.pipeline ? await get(api, ref, MollyGitlab.paths.jobs(ref.repo, mr.pipeline.id), cwd, { per_page: "100" }) : undefined
+      // The jobs of the head pipeline live in the project that ran it: for a merge request from a fork that is not the target's.
+      const jobsRes = mr.pipeline ? await pages(api, ref, MollyGitlab.paths.jobs(mr.pipeline.projectId ?? ref.repo, mr.pipeline.id), cwd) : undefined
       const snapshot = MollyGitlab.snapshot(ref, now, {
         mr,
-        ...(jobsRes?.ok ? { jobs: MollyGitlab.parseJobs(jobsRes.body) } : {}),
-        ...(discussionsRes.ok ? { discussions: MollyGitlab.parseDiscussions(discussionsRes.body, mr.author) } : {}),
+        ...(jobsRes?.ok ? { jobs: MollyGitlab.parseJobs(jobsRes.items) } : {}),
+        ...(discussionsRes.ok ? { discussions: MollyGitlab.parseDiscussions(discussionsRes.items, mr.author) } : {}),
         ...(approvalsRes.ok ? { approvals: MollyGitlab.parseApprovals(approvalsRes.body) } : {}),
         ...(projectRes.ok ? { project: MollyGitlab.parseProject(projectRes.body) } : {}),
+        ...((jobsRes?.ok && jobsRes.partial) || (discussionsRes.ok && discussionsRes.partial) ? { partial: true } : {}),
       })
       return { ok: true, snapshot }
     },
@@ -138,13 +161,6 @@ export const make = (transportOf: (run: ForgeRunner.Runner) => Transport = glab)
           return { host: "gitlab", hostname: remote.hostname, repo: remote.repo, number: row.iid, url: `https://${remote.hostname}/${remote.repo}/-/merge_requests/${row.iid}` }
       }
       return undefined
-    },
-
-    async failedLog(ref, checkId, run, cwd) {
-      if (!/^[0-9]{1,12}$/.test(checkId)) return bad("That is not a job.")
-      const res = await get(transportOf(run), ref, MollyGitlab.paths.trace(ref.repo, checkId), cwd)
-      if (!res.ok) return res.failure
-      return tail(res.text)
     },
 
     async merge(ref, method, sha, run, cwd) {
@@ -163,6 +179,8 @@ export const make = (transportOf: (run: ForgeRunner.Runner) => Transport = glab)
         fields: { sha, squash: method === "squash", should_remove_source_branch: false },
       })
       if (res.ok) return { code: 0, stdout: "", stderr: "" }
+      // No answer is not "not merged": the request may have got through, so it says to check and the caller looks again.
+      if (!res.ok && res.failure.kind === "timeout") return ForgeRunner.unsure("gitlab")
       switch (res.status) {
         case 405:
           return bad("GitLab says this merge request cannot be merged right now.")
@@ -186,18 +204,3 @@ export const make = (transportOf: (run: ForgeRunner.Runner) => Transport = glab)
 }
 
 export const provider = make()
-
-const TAIL_LINES = 200
-const TAIL_CHARS = 12_000
-
-/** The last lines of a job log, without colour codes and control characters (a log is text a job printed). */
-export function tail(log: string): ForgeProvider.Log {
-  const clean = log
-    .replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, "")
-    .replace(/\r(?!\n)/g, "\n")
-    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f‎‏‪-‮⁦-⁩]/g, "")
-  const lines = clean.split("\n")
-  const last = lines.slice(-TAIL_LINES).join("\n")
-  const cut = last.length > TAIL_CHARS ? last.slice(-TAIL_CHARS) : last
-  return { text: cut.trim(), truncated: lines.length > TAIL_LINES || last.length > TAIL_CHARS }
-}

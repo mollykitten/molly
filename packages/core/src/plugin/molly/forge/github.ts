@@ -41,11 +41,6 @@ const forBranch: ForgeProvider.Provider["forBranch"] = async (remote, branch, ru
 /** A branch name is passed after `--head` as one argument, so only a value that cannot pass for a flag is asked about. */
 export const validBranch = (branch: string): boolean => branch.length > 0 && branch.length <= 200 && !branch.startsWith("-") && !/[\u0000-\u001f\u007f\s]/.test(branch)
 
-const failedLog: ForgeProvider.Provider["failedLog"] = async () => ({
-  kind: "failed",
-  message: "GitHub's check logs are read by the agent with `gh run view --log-failed`.",
-})
-
 const merge: ForgeProvider.Provider["merge"] = async (ref, method, sha, run, cwd) => {
   const result = await run({ bin: "gh", args: ["pr", "merge", String(ref.number), "--repo", MollyGit.repoArg(ref), `--${method}`, "--match-head-commit", sha], cwd })
   return result.code === 0 ? result : ForgeRunner.failure("github", result, "merge")
@@ -56,4 +51,4 @@ const auth: ForgeProvider.Provider["auth"] = async (hostname, run) => {
   return result.code === "missing" ? "missing" : result.code === 0 ? "signed-in" : "signed-out"
 }
 
-export const provider: ForgeProvider.Provider = { id: "github", fetch, forBranch, failedLog, merge, auth }
+export const provider: ForgeProvider.Provider = { id: "github", fetch, forBranch, merge, auth }

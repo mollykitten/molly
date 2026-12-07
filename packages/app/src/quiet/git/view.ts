@@ -36,6 +36,8 @@ export type QuietPr = {
   readonly blockReason: MollyGit.BlockReason | undefined
   /** The ids of the failed jobs, for the fix prompt. */
   readonly failedJobs: readonly string[]
+  /** The checks or the comments were more than the look reads: what is shown is a part. */
+  readonly partial: boolean
   readonly autoFix: boolean
   /** Why the last look failed, in a sentence. */
   readonly error: string | undefined
@@ -70,6 +72,7 @@ export function prOf(binding: MollyGit.Binding): QuietPr {
     mergeMethods: snapshot?.mergePlan?.methods ?? ALL_METHODS,
     blockReason: snapshot?.mergePlan?.reason,
     failedJobs: (snapshot?.ci.checks ?? []).flatMap((check) => (check.state === "fail" && check.id ? [check.id] : [])),
+    partial: snapshot?.partial === true,
     autoFix: binding.autoFix,
     error: binding.error,
   }
@@ -81,28 +84,8 @@ export const live = (pr: QuietPr) => pr.state === "draft" || pr.state === "open"
 /** An i18n key of the window. The words that differ between forges come from `wording`, so the key is any string of the dictionary. */
 export type T = (key: string, params?: Record<string, string | number>) => string
 
-/**
- * The words a forge says differently from GitHub's: for these keys GitLab has its own text (`<key>.gitlab`). Every other key, and
- * every other forge until it gets its own text, reads the base key. The window never branches on the forge itself.
- */
-const FORGE_WORDS: Record<MollyGit.Host, ReadonlySet<string>> = {
-  github: new Set(),
-  gitlab: new Set([
-    "quiet.git.state.unknown",
-    "quiet.git.ci.passing",
-    "quiet.git.ci.pending",
-    "quiet.git.ci.skipped",
-    "quiet.git.chip",
-    "quiet.git.sidebar",
-    "quiet.git.action.create_pr",
-    "quiet.git.checks",
-    "quiet.git.checks.none",
-    "quiet.git.link.title",
-    "quiet.git.merge.method.rebase",
-  ]),
-}
-
-export const wording = (key: string, host: MollyGit.Host): string => (FORGE_WORDS[host].has(key) ? `${key}.${host}` : key)
+/** The key a forge says differently from GitHub's, or the base key: the list lives in the forge's spec (`molly-forge-*.ts`), the window never branches on the forge. */
+export const wording = (key: string, host: MollyGit.Host): string => MollyGit.wording(key, host)
 
 export type Part = { readonly tone: Tone; readonly text: string }
 
@@ -187,7 +170,7 @@ export function available(pr: QuietPr | undefined): ReadonlySet<MollyGit.Action>
 
   if (pr.merge === "conflicting") actions.add("resolve_conflicts")
 
-  if (pr.state === "open" && pr.merge === "mergeable" && (pr.ci === "passing" || pr.ci === "none")) actions.add("merge")
+  if (pr.state === "open" && pr.merge === "mergeable" && MollyGit.ciAllowsMerge(pr.ci, pr.host)) actions.add("merge")
 
   return actions
 }

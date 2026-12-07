@@ -8,12 +8,13 @@ import type { QuietNav } from "../shell/model"
 // failed, one that needs a sign-in, one switched off, a project's servers waiting for approval, a skill the project
 // replaces, a plugin that is locked on.
 
-const settingsNav = (active: "extensions" | "shortcuts"): QuietNav => ({
+const settingsNav = (active: "forges" | "extensions" | "shortcuts"): QuietNav => ({
   type: "settings",
   items: [
     { key: "appearance", label: "Appearance", active: false },
     { key: "models", label: "Models", active: false },
     { key: "providers", label: "Providers", active: false },
+    { key: "forges", label: "Forges", active: active === "forges" },
     { key: "extensions", label: "Extensions", active: active === "extensions" },
     { key: "shortcuts", label: "Shortcuts", active: active === "shortcuts" },
     { key: "safety", label: "Safety", active: false },
@@ -23,6 +24,8 @@ const settingsNav = (active: "extensions" | "shortcuts"): QuietNav => ({
     { key: "back", label: "Back to the app", active: false, back: true },
   ],
 })
+
+export const forgesNav = settingsNav("forges")
 
 export const extensionsNav = settingsNav("extensions")
 

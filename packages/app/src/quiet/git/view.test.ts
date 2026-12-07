@@ -71,6 +71,19 @@ describe("chip", () => {
     expect(available(prOf(binding({}, { state: "skipped", passed: 0 }))).has("merge")).toBe(false)
   })
 
+  test("a GitLab merge request whose pipeline has only manual jobs can still be merged when GitLab says it is mergeable; GitHub's cannot", () => {
+    const gitlab: MollyGit.Ref = { host: "gitlab", hostname: "git.corp.example", repo: "g/r", number: 5, url: "https://git.corp.example/g/r/-/merge_requests/5" }
+    const manual = prOf({ sessionID: "ses_1", ref: gitlab, snapshot: { ...snapshot({}, { state: "skipped", passed: 0 }), ref: gitlab }, autoFix: false })
+    expect(available(manual).has("merge")).toBe(true)
+    expect(available({ ...manual, merge: "blocked" }).has("merge")).toBe(false)
+    expect(available({ ...manual, ci: "failing" }).has("merge")).toBe(false)
+  })
+
+  test("a part of the checks or comments is said to be a part", () => {
+    expect(prOf(binding()).partial).toBe(false)
+    expect(prOf(binding({ partial: true })).partial).toBe(true)
+  })
+
   test("a failed look keeps the last snapshot and carries the reason", () => {
     expect(prOf({ ...binding(), error: "gh is not signed in." })).toMatchObject({ error: "gh is not signed in.", state: "open" })
   })
