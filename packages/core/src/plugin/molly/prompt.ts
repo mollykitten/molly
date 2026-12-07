@@ -5,7 +5,7 @@ import type { SessionHooks } from "@opencode/plugin/effect/session"
 import { Effect } from "effect"
 import { Agent } from "../../agent.js"
 import { SessionSystemPrompt } from "../../session/system-prompt.js"
-import { PROMPT_EXPLORE } from "../agent.js"
+import { PROMPT_EXPLORE, PROMPT_SUMMARY, PROMPT_TITLE } from "../agent.js"
 
 import BASE from "./prompts/base.md" with { type: "text" }
 import CLAUDE_AGENT from "./prompts/claude-agent.md" with { type: "text" }
@@ -136,6 +136,33 @@ export const Explore = define({
         agent.instructions = PROMPT_EXPLORE
         delete agent.system
       })
+    })
+  }),
+})
+
+/** The line the hidden utility agents get, so even a title or summary request knows which app it runs in. */
+export const UTILITY_IDENTITY = "You work inside Molly, the desktop agent harness by kitten.software."
+
+/**
+ * The title and summary agents keep their own prompt, because their output format is their whole job, but upstream's
+ * text names no app at all. This puts one identity line in front of the stock text. Registered with `Explore`, after
+ * the config agent plugin: a `system` the user set differs from the stock text and is left alone.
+ */
+export const Utility = define({
+  id: "molly.prompt.utility",
+  effect: Effect.fn("MollyPromptUtility")(function* (ctx) {
+    yield* ctx.agent.transform((editor) => {
+      if (!enabled(process.env)) return
+      for (const [id, stock] of [
+        ["title", PROMPT_TITLE],
+        ["summary", PROMPT_SUMMARY],
+      ] as const) {
+        const agent = editor.get(Agent.ID.make(id))
+        if (agent?.system !== stock) continue
+        editor.update(agent.id, (item) => {
+          item.system = `${UTILITY_IDENTITY}\n\n${stock}`
+        })
+      }
     })
   }),
 })

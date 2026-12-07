@@ -338,6 +338,7 @@ const post = [
   DesignAgentGuardPlugin,
   // molly: after config too, so a user's own `system` for explore is seen and kept; see the plugin.
   MollyPromptPlugin.Explore,
+  MollyPromptPlugin.Utility,
   BrowserPlugin,
   DesignPlugin,
   ConfigCommandPlugin.Plugin,
