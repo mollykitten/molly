@@ -77,6 +77,19 @@ describe("TeamRoles", () => {
     }
   })
 
+  test("a read-only role may call molly_settings but its proposal is denied, not put on a card", () => {
+    // The last matching rule decides, as in the permission service; `*` matches every action.
+    const last = (role: TeamRoles.Role, action: string) =>
+      role.permissions.findLast((rule) => rule.action === action || rule.action === "*")?.effect
+    for (const role of TeamRoles.all.filter((item) => item.readOnly)) {
+      expect(`${role.id}:${last(role, "molly_settings")}`).toBe(`${role.id}:allow`)
+      expect(`${role.id}:${last(role, "molly.settings")}`).toBe(`${role.id}:deny`)
+    }
+    // The roles that change things get the card (an allow or an ask; core turns either into a question to the person).
+    for (const role of TeamRoles.all.filter((item) => !item.readOnly))
+      expect(`${role.id}:${last(role, "molly.settings")}`).not.toBe(`${role.id}:deny`)
+  })
+
   test("every team role asks before reading outside the project, except the implementer", () => {
     for (const role of TeamRoles.all.filter((item) => item.mode === "subagent" && item.id !== "implementer")) {
       const last = role.permissions.findLast((rule) => rule.action === "external_directory")

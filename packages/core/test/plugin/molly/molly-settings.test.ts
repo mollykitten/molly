@@ -651,6 +651,21 @@ describe("molly_settings with the real plugins", () => {
     }).pipe(Effect.scoped),
   )
 
+  e2e.live("a read-only role of the team can show the settings, and its proposal is denied without a card", () =>
+    Effect.gen(function* () {
+      const t = yield* harness()
+      for (const role of ["scout", "researcher", "code-reviewer", "advisor"]) {
+        const shown = yield* t.call({ action: "show" }, role)
+        expect(`${role}:${shown.status}`).toBe(`${role}:completed`)
+        const proposed = yield* t.call({ action: "propose", change: { kind: "instructions_save", content: "From a read-only role.\n" } }, role)
+        expect(`${role}:${proposed.status}`).toBe(`${role}:error`)
+        expect(text(proposed)).toContain("Permission denied: molly.settings")
+        expect((yield* t.permission.forSession(t.session.id)).filter((item) => item.action === MollySettings.ACTION)).toEqual([])
+      }
+      expect(existsSync(path.join(mollyHome, "AGENTS.md"))).toBe(false)
+    }).pipe(Effect.scoped),
+  )
+
   e2e.live("propose for something out of scope is refused with where to set it", () =>
     Effect.gen(function* () {
       const t = yield* harness()

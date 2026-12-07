@@ -76,8 +76,7 @@ const shellGuards = () => [
 ]
 const envFiles = [rule("read", "ask", "*.env"), rule("read", "ask", "*.env.*"), rule("read", "allow", "*.env.example")]
 // `molly_docs` only reads the Molly Docs bundled with the app, so every read-only role may answer questions about Molly.
-// `molly_settings` reads Molly's own settings; a change it proposes is still a card the person answers (and a role closed
-// to everything keeps its deny for that card: `molly.settings` is not allowed here).
+// `molly_settings` reads Molly's own settings; a change it proposes is a card the person answers.
 const reading = [
   rule("read", "allow"),
   rule("grep", "allow"),
@@ -86,6 +85,9 @@ const reading = [
   rule("molly_settings", "allow"),
   ...envFiles,
 ]
+// A read-only role looks at Molly's settings and never proposes a change: its card (`molly.settings`) is denied by name, so
+// the deny does not hang on the role's `*` rule (the researcher's is "ask") or on the order of the rules around it.
+const readOnlyReading = [...reading, rule("molly.settings", "deny")]
 // The roles work inside the brain's turn: no subagents, no questions to the user, and no sessions of their own.
 const noDelegation = [
   rule("subagent", "deny"),
@@ -118,7 +120,7 @@ export const scout: Role = {
   permissions: [
     rule("*", "deny"),
     rule("external_directory", "ask"),
-    ...reading,
+    ...readOnlyReading,
     ...safeShell,
     rule("edit", "deny"),
     ...shellGuards(),
@@ -141,7 +143,7 @@ export const researcher: Role = {
     rule("*", "ask"),
     rule("edit", "deny"),
     rule("external_directory", "ask"),
-    ...reading,
+    ...readOnlyReading,
     rule("webfetch", "allow"),
     rule("websearch", "allow"),
     rule("shell", "ask"),
@@ -214,7 +216,7 @@ export const reviewer: Role = {
   permissions: [
     rule("*", "deny"),
     rule("external_directory", "ask"),
-    ...reading,
+    ...readOnlyReading,
     // Static analysis is allowed to run, but it is the shell: anything beyond the read-only list asks.
     rule("shell", "ask"),
     ...safeShell,
@@ -237,7 +239,7 @@ export const advisor: Role = {
   permissions: [
     rule("*", "deny"),
     rule("external_directory", "ask"),
-    ...reading,
+    ...readOnlyReading,
     ...safeShell,
     rule("edit", "deny"),
     ...shellGuards(),
