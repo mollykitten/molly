@@ -50,7 +50,7 @@ const VIEWER_MODULES = [
   'core.js', 'frames.js', 'notes.js', 'store.js', 'inspector.js', 'comments.js', 'sidebar.js', 'viewer.js',
 ];
 
-class BuildError extends Error {
+export class BuildError extends Error {
   constructor(errors) {
     super(`build failed with ${errors.length} error(s)`);
     this.name = 'BuildError';
@@ -160,7 +160,7 @@ function toDataURI(file) {
  * directory (lexically, or through a symlink) is refused as well, and so is
  * a hidden file inside it.
  */
-function inlineAssets(source, canvasDir, boardPath, errors, { inline = true } = {}) {
+export function inlineAssets(source, canvasDir, boardPath, errors, { inline = true } = {}) {
   const cache = new Map();
   const lexicalRoot = canvasDir.endsWith('/') ? canvasDir : canvasDir + '/';
   const realRoot = realDirRoot(canvasDir);
@@ -428,7 +428,7 @@ export function buildLiveViewerHtml({ apiBase, filesBase, title = 'Molly Design'
  * Reads and validates a canvas directory.
  * @returns {{dir, canvas, tokens, sources: Map<string,string>, warnings}}
  */
-function readCanvas(canvasDir) {
+export function readCanvas(canvasDir) {
   const dir = resolvePath(canvasDir);
   const errors = [];
   const warnings = [];
@@ -635,6 +635,22 @@ function buildHostedBundle(read, outPath) {
   return { outPath: target, bytes, warnings: read.warnings, files };
 }
 
+function staticHtml(read, assets) {
+  const data = inlineData(read, true);
+  return assemble({ mode: 'static', config: { mode: 'static' }, data, title: data.title, assets });
+}
+
+/**
+ * The static viewer of a canvas directory as one HTML text: every artboard, the tokens and the local assets inline, so
+ * it opens from a file with no server. `assets` are the viewer's own files for a host that cannot read them from disk.
+ * @returns {{html: string, title: string, warnings: Array<{path, message}>}}
+ * @throws BuildError
+ */
+export function buildStaticHtml({ canvasDir, assets }) {
+  const read = readCanvas(canvasDir);
+  return { html: staticHtml(read, assets), title: canvasTitle(read.canvas), warnings: read.warnings };
+}
+
 /**
  * Builds the viewer for a canvas directory.
  *   mode 'static' (default): outPath is the HTML file.
@@ -649,8 +665,7 @@ export function buildViewer({ canvasDir, outPath, mode = 'static' }) {
   const read = readCanvas(canvasDir);
   if (mode === 'hosted') return buildHostedBundle(read, outPath);
 
-  const data = inlineData(read, true);
-  const html = assemble({ mode: 'static', config: { mode: 'static' }, data, title: data.title });
+  const html = staticHtml(read);
   const target = resolvePath(outPath);
   mkdirSync(dirname(target), { recursive: true });
   writeFileSync(target, html);

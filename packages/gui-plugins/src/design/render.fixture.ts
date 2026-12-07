@@ -1,0 +1,71 @@
+import electron from "electron"
+import { readFile, writeFile } from "node:fs/promises"
+import path from "node:path"
+import { mergePdf, renderPdf, renderPng, type RenderPage } from "./render"
+
+// The Electron main process of `render.test.ts`: renders the pages the test built (real render documents of a canvas)
+// with the desktop's own renderer, writes the files next to the input, and prints one JSON line about them.
+
+/** Distinct colors among a sample of pixels, and the alpha of two corners: blank or not, transparent or not. */
+function inspect(data: Uint8Array) {
+  const image = electron.nativeImage.createFromBuffer(Buffer.from(data))
+  const { width, height } = image.getSize()
+  const bitmap = image.toBitmap()
+  const colors = new Set<string>()
+
+  for (let y = 0; y < height; y += Math.max(1, Math.floor(height / 40)))
+    for (let x = 0; x < width; x += Math.max(1, Math.floor(width / 40))) {
+      const at = (y * width + x) * 4
+
+      colors.add(`${bitmap[at]},${bitmap[at + 1]},${bitmap[at + 2]},${bitmap[at + 3]}`)
+    }
+
+  // The bottom-left pixel: below the demo artboards' painted block, where nothing paints.
+  const bottom = ((height - 1) * width) * 4
+
+  return { width, height, colors: colors.size, topAlpha: bitmap[3] ?? -1, bottomAlpha: bitmap[bottom + 3] ?? -1 }
+}
+
+// Each render window closes when its page is taken; without a listener the app would quit with the first.
+electron.app.on("window-all-closed", () => {})
+
+void electron.app.whenReady().then(async () => {
+  const input = process.env.DESIGN_RENDER_INPUT ?? ""
+  const pages: RenderPage[] = JSON.parse(await readFile(input, "utf8"))
+  const out = path.dirname(input)
+  const first = pages[0]!
+
+  const png = await renderPng(first, { scale: 2 })
+  const clear = await renderPng(pages.at(-1)!, { scale: 1, transparent: true })
+  const one = await renderPdf(first)
+  const parts = await Promise.all(pages.map((page) => renderPdf(page).then((result) => result.data)))
+  const all = await mergePdf(parts, "Fixture")
+
+  await writeFile(path.join(out, "board@2x.png"), png.data)
+  await writeFile(path.join(out, "clear.png"), clear.data)
+  await writeFile(path.join(out, "board.pdf"), one.data)
+  await writeFile(path.join(out, "all.pdf"), all)
+
+  const { PDFDocument } = await import("pdf-lib")
+  const pdfPages = async (data: Uint8Array) => {
+    const doc = await PDFDocument.load(data)
+
+    return doc.getPages().map((page) => {
+      const { width, height } = page.getSize()
+
+      return [Math.round(width), Math.round(height)]
+    })
+  }
+
+  // Blocked requests: a page that tried to reach the network or Molly reports nothing back; the test reads the errors.
+  process.stdout.write(
+    `${JSON.stringify({
+      png: inspect(png.data),
+      pngErrors: png.report.errors,
+      clear: inspect(clear.data),
+      pdf: { bytes: one.data.byteLength, pages: await pdfPages(one.data), head: Buffer.from(one.data.slice(0, 5)).toString() },
+      all: { pages: await pdfPages(all) },
+    })}\n`,
+  )
+  electron.app.quit()
+})
