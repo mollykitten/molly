@@ -360,6 +360,13 @@ function ItemRow(props: {
               {language.plural("quiet.claudeImport.files", props.item.files ?? 0)}
             </Text>
           </Show>
+          <Show when={props.item.digest}>
+            {(digest) => (
+              <Text size="small" tone="muted" quiet="importDigest">
+                {t("quiet.claudeImport.digest")} <Mono>{digest()}</Mono>
+              </Text>
+            )}
+          </Show>
         </Inline>
 
         <Show when={props.item.blocked}>

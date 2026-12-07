@@ -55,6 +55,12 @@ export const Item = Schema.Struct({
   source: Schema.String,
   /** A hash of what would be copied. `apply` must send the one the screen showed; a source that changed since is skipped. */
   hash: Schema.String,
+  /**
+   * The short digest (12 hex characters) of the content Molly would keep: a skill's files, the agent file as Molly writes it, a
+   * server's command, arguments and the names and keyed fingerprints of its variables. Molly checks it each time it loads the
+   * extension, so a change after the import shows as "changed" on the Extensions page. Absent for the instructions.
+   */
+  digest: Schema.optionalKey(Schema.String),
   /** The first lines of the text, or the shape of a server, with secrets hidden. */
   preview: Schema.String,
   /** Bytes that would be copied. */

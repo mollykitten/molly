@@ -3,7 +3,9 @@ import type { MollyExtensions } from "@opencode/schema/molly-extensions"
 import { useLanguage } from "@/runtime/i18n/language"
 import { WarningIcon } from "@molly/quiet-kit/icons"
 import { openClaudeImport } from "../claude-import/open"
+import { formatDay } from "../claude-import/format"
 import {
+  Badge,
   Button,
   Card,
   EmptyState,
@@ -30,6 +32,10 @@ import {
 } from "@molly/quiet-kit"
 import {
   formReady,
+  canApprove,
+  heldRows,
+  integrityOf,
+  partLabel,
   pluginGroups,
   serverInput,
   skillGroups,
@@ -56,6 +62,11 @@ export type ExtensionsActions = {
   startOver: (file: "servers" | "disabled") => void
   setPluginEnabled: (id: string, enabled: boolean) => void
   setSkillEnabled: (id: string, enabled: boolean) => void
+  /** Reads what differs between an extension now and the content that was approved; the answer is `review`. */
+  reviewIntegrity: (kind: MollyExtensions.IntegrityKind, id: string) => void
+  closeReview: () => void
+  /** Approves the extension as the card showed it (the card's digest goes back with the call). */
+  approveIntegrity: (shown: MollyExtensions.IntegrityReview) => void
   setProject: (key: string) => void
   openFile: (file: string) => void
   clearError: () => void
@@ -71,7 +82,11 @@ export type ExtensionsProps = {
   problems: readonly MollyExtensions.Problem[]
   plugins: readonly PluginLine[]
   skills: readonly MollyExtensions.SkillRow[]
-  /** What a call is working on (`mcp:<name>`, `plugin:<id>`, `skill:<id>`, `approval`); one call at a time. */
+  /** Every skill, agent and server of yours against the content you approved. */
+  integrity: readonly MollyExtensions.IntegrityRow[]
+  /** The extension being reviewed, when the user opened one. */
+  review: MollyExtensions.IntegrityReview | undefined
+  /** What a call is working on (`mcp:<name>`, `plugin:<id>`, `skill:<id>`, `approval`, `integrity:<kind>:<id>`); one call at a time. */
   busy: string | undefined
   error: { id: string; message: string } | undefined
   canOpen: boolean
@@ -126,6 +141,7 @@ export function QuietExtensions(props: ExtensionsProps) {
       </Show>
 
       <Problems {...props} />
+      <IntegritySection {...props} />
       <McpSection {...props} />
       <PluginsSection {...props} />
       <SkillsSection {...props} />
@@ -167,6 +183,178 @@ function Problems(props: ExtensionsProps) {
         <ErrorNotice message={props.error?.id.startsWith("store:") ? props.error.message : undefined} />
       </Section>
     </Show>
+  )
+}
+
+// --- extensions that differ from what was approved ---------------------------------------------------------------------
+
+function IntegritySection(props: ExtensionsProps) {
+  const t = useLanguage().t
+  const held = () => heldRows(props.integrity)
+
+  return (
+    <Show when={held().length > 0}>
+      <Section quiet="integritySection" gap={3} title={t("quiet.extensions.integrity.title")} description={t("quiet.extensions.integrity.description")}>
+        <Stack quiet="integrityHeld">
+          <Card width="form" tone="warn">
+            <List label={t("quiet.extensions.integrity.title")}>
+              <For each={held()}>
+                {(row) => {
+                  const open = () => props.review?.kind === row.kind && props.review.id === row.id
+
+                  return (
+                    <ListItem
+                      quiet="integrityRow"
+                      data-kind={row.kind}
+                      data-id={row.id}
+                      data-state={row.state}
+                      data-reason={row.reason}
+                      title={<Mono>{row.id}</Mono>}
+                      meta={
+                        <Badge tone="warn" quiet="integrityState">
+                          {t(`quiet.extensions.integrity.state.${row.state}`)}
+                        </Badge>
+                      }
+                      description={
+                        <Stack gap={1}>
+                          <Text size="small" tone="muted">
+                            {t(`quiet.extensions.integrity.kind.${row.kind}`)}
+                            <Show when={canApprove(row.reason)}>
+                              {" "}
+                              · {t("quiet.extensions.integrity.digest")} <Mono>{row.digest}</Mono>
+                            </Show>
+                          </Text>
+                          <Show when={row.reason}>
+                            {(reason) => (
+                              <Text size="small" tone="muted" quiet="integrityReason" data-reason={reason()}>
+                                {t(`quiet.extensions.integrity.reason.${reason()}`)}
+                              </Text>
+                            )}
+                          </Show>
+                        </Stack>
+                      }
+                      actions={
+                        <Show when={!open() && canApprove(row.reason)}>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            data-action="integrity-review"
+                            disabled={props.busy !== undefined}
+                            onClick={() => props.actions.reviewIntegrity(row.kind, row.id)}
+                          >
+                            {t("quiet.extensions.integrity.review")}
+                          </Button>
+                        </Show>
+                      }
+                    >
+                      <Show when={open() ? props.review : undefined}>{(review) => <IntegrityReviewCard {...props} review={review()} />}</Show>
+                      <ErrorNotice message={props.error?.id === `integrity:${row.kind}:${row.id}` ? props.error.message : undefined} />
+                    </ListItem>
+                  )
+                }}
+              </For>
+            </List>
+          </Card>
+        </Stack>
+      </Section>
+    </Show>
+  )
+}
+
+/** One part of a changed extension, in words: a file by its path, a server's command, address or variable by its name. */
+function PartName(props: { kind: MollyExtensions.IntegrityKind; part: string }) {
+  const t = useLanguage().t
+  const label = () => partLabel(props.kind, props.part)
+
+  return (
+    <Show when={label()} keyed>
+      {(current) =>
+        "file" in current ? (
+          <Mono>{current.file}</Mono>
+        ) : "name" in current ? (
+          <Text size="small">{t(`quiet.extensions.integrity.part.${current.key}`, { name: current.name })}</Text>
+        ) : (
+          <Text size="small">{t(`quiet.extensions.integrity.part.${current.key}`)}</Text>
+        )
+      }
+    </Show>
+  )
+}
+
+function IntegrityReviewCard(props: ExtensionsProps & { review: MollyExtensions.IntegrityReview }) {
+  const t = useLanguage().t
+  const short = (digest: string) => digest.replace(/^sha256:/, "").slice(0, 12)
+
+  return (
+    <Stack gap={3} quiet="integrityReview" data-kind={props.review.kind} data-id={props.review.id}>
+      <Show when={props.review.reason}>
+        {(reason) => (
+          <Text size="small" tone="muted" quiet="integrityReason" data-reason={reason()}>
+            {t(`quiet.extensions.integrity.reason.${reason()}`)}
+          </Text>
+        )}
+      </Show>
+      <Inline gap={4} wrap align="baseline">
+        <Text size="small" tone="muted">
+          {t("quiet.extensions.integrity.approvedVersion")}{" "}
+          <Show when={props.review.approvedDigest} fallback={t("quiet.extensions.integrity.never")}>
+            {(digest) => <Mono>{digest()}</Mono>}
+          </Show>
+        </Text>
+        <Text size="small" tone="muted">
+          {t("quiet.extensions.integrity.now")} <Mono>{short(props.review.digest)}</Mono>
+        </Text>
+      </Inline>
+      <Show when={props.review.target}>
+        {(target) => (
+          <Text size="small" as="div">
+            <Text size="small" tone="muted">
+              {props.review.kind === "mcp" ? t("quiet.extensions.mcp.command") : ""}
+            </Text>{" "}
+            <Mono>{target()}</Mono>
+          </Text>
+        )}
+      </Show>
+      <Show when={props.review.changes.length > 0} fallback={<Text size="small" tone="muted">{t("quiet.extensions.integrity.nothing")}</Text>}>
+        <Stack gap={1}>
+          <Text size="small" tone="muted">
+            {t("quiet.extensions.integrity.changes")}
+          </Text>
+          <List label={t("quiet.extensions.integrity.changes")}>
+            <For each={props.review.changes}>
+              {(change) => (
+                <ListItem
+                  quiet="integrityChange"
+                  data-part={change.part}
+                  data-change={change.change}
+                  title={<PartName kind={props.review.kind} part={change.part} />}
+                  meta={
+                    <Text size="small" tone={change.change === "removed" ? "warn" : "muted"}>
+                      {t(`quiet.extensions.integrity.change.${change.change}`)}
+                    </Text>
+                  }
+                />
+              )}
+            </For>
+          </List>
+        </Stack>
+      </Show>
+      <Show when={props.review.kind === "mcp"}>
+        <Text size="small" tone="muted">
+          {t("quiet.extensions.integrity.valuesNote")}
+        </Text>
+      </Show>
+      <Inline gap={2}>
+        <Show when={canApprove(props.review.reason)}>
+          <Button variant="primary" data-action="integrity-approve" disabled={props.busy !== undefined} onClick={() => props.actions.approveIntegrity(props.review)}>
+            {t("quiet.extensions.integrity.approve")}
+          </Button>
+        </Show>
+        <Button variant="ghost" data-action="integrity-close" onClick={props.actions.closeReview}>
+          {t("quiet.extensions.integrity.close")}
+        </Button>
+      </Inline>
+    </Stack>
   )
 }
 
@@ -365,7 +553,7 @@ function McpSection(props: ExtensionsProps) {
                   <Show when={opened() === line.name}>
                     <tr data-quiet="mcpDetails" data-server={line.name}>
                       <Td colspan={5} quiet="mcpDetailsCell">
-                        <McpDetails line={line} error={props.error?.id === `mcp:${line.name}` ? props.error.message : undefined} />
+                        <McpDetails line={line} integrity={integrityOf(props.integrity, "mcp", line.name)} error={props.error?.id === `mcp:${line.name}` ? props.error.message : undefined} />
                       </Td>
                     </tr>
                   </Show>
@@ -393,9 +581,35 @@ function targetLabel(line: McpLine, t: ReturnType<typeof useLanguage>["t"]) {
   return t("quiet.extensions.mcp.unknownTarget")
 }
 
-function McpDetails(props: { line: McpLine; error: string | undefined }) {
+/** The digest of what is loaded, and when and how it was approved. */
+function DigestLine(props: { row: MollyExtensions.IntegrityRow }) {
+  const t = useLanguage().t
+
+  return (
+    <Text size="small" as="div" quiet="digestLine" data-state={props.row.state}>
+      <Text size="small" tone="muted">
+        {t("quiet.extensions.integrity.digest")}
+      </Text>{" "}
+      <Mono>{props.row.digest}</Mono>
+      <Show when={props.row.state === "approved" && props.row.approvedAt !== undefined && props.row.how}>
+        {(how) => (
+          <Text size="small" tone="muted">
+            {" · "}
+            {t("quiet.extensions.integrity.approvedOn", {
+              date: formatDay(props.row.approvedAt!),
+              how: t(`quiet.extensions.integrity.how.${how()}`),
+            })}
+          </Text>
+        )}
+      </Show>
+    </Text>
+  )
+}
+
+function McpDetails(props: { line: McpLine; integrity: MollyExtensions.IntegrityRow | undefined; error: string | undefined }) {
   const language = useLanguage()
   const t = language.t
+  const held = () => props.integrity !== undefined && props.integrity.state !== "approved"
 
   return (
     <Stack gap={2}>
@@ -434,9 +648,10 @@ function McpDetails(props: { line: McpLine; error: string | undefined }) {
       </Show>
       <Show when={props.line.state === "waiting"}>
         <Text size="small" tone="warn" as="div">
-          {t("quiet.extensions.mcp.waitingNote")}
+          {held() ? t("quiet.extensions.mcp.heldNote") : t("quiet.extensions.mcp.waitingNote")}
         </Text>
       </Show>
+      <Show when={props.integrity}>{(row) => <DigestLine row={row()} />}</Show>
       <Show when={!props.line.editable && props.line.scope !== "runtime"}>
         <Text size="small" tone="muted" as="div">
           {t("quiet.extensions.mcp.byHand", { file: props.line.source ?? "" })}
@@ -836,6 +1051,13 @@ function SkillsSection(props: ExtensionsProps) {
                               </Show>
                             </Td>
                             <Td tone="muted">
+                              <Show when={skill.wins ? integrityOf(props.integrity, "skill", skill.id) : undefined}>
+                                {(row) => (
+                                  <Text as="div" tone="muted" size="caption" quiet="skillDigest" data-state={row().state}>
+                                    {t("quiet.extensions.integrity.digest")} <Mono>{row().digest}</Mono>
+                                  </Text>
+                                )}
+                              </Show>
                               <Show
                                 when={skill.file && props.canOpen}
                                 fallback={

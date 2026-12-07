@@ -214,6 +214,134 @@ test("Extensions keeps a project's MCP servers waiting until they are approved",
   expect(fake.calls.find((call) => call.method === "approveProject")?.input).toEqual({ hash: "abc123" })
 })
 
+const AGO = Date.UTC(2026, 10, 26, 12)
+
+test("Extensions holds a skill whose files changed after it was approved, and loads it again after a review", async ({ page }) => {
+  const fullDigest = "sha256:c7a40e19f3b2a4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d"
+
+  const fake = fakeExtensions({
+    skills: [skill("release-notes", "global")],
+    integrity: [
+      { kind: "skill", id: "release-notes", state: "approved", digest: "8c1e4a07b2d9", approvedAt: AGO, how: "import" },
+      { kind: "skill", id: "deploy-notes", state: "changed", digest: "c7a40e19f3b2", approvedDigest: "5b9e02d4a6c1", approvedAt: AGO, how: "import" },
+      { kind: "agent", id: "finder", state: "new", digest: "d3027b8e51fa" },
+    ],
+    reviews: {
+      "skill:deploy-notes": {
+        kind: "skill",
+        id: "deploy-notes",
+        state: "changed",
+        digest: fullDigest,
+        approvedDigest: "5b9e02d4a6c1",
+        approvedAt: AGO,
+        how: "import",
+        changes: [
+          { part: "SKILL.md", change: "changed" },
+          { part: "scripts/deploy.sh", change: "added" },
+          { part: "notes.md", change: "removed" },
+        ],
+      },
+    },
+  })
+
+  await openPage(page, "Extensions", { onRpc: fake.rpc })
+
+  // The changed skill is not loaded: it is not in the skills list, and it is on the review list with its status.
+  const held = page.locator('[data-quiet="integrityRow"]')
+  await expect(held).toHaveCount(2)
+  const changed = page.locator('[data-quiet="integrityRow"][data-kind="skill"][data-id="deploy-notes"]')
+  await expect(changed).toHaveAttribute("data-state", "changed")
+  await expect(changed.locator('[data-quiet="integrityState"]')).toHaveText("Changed")
+  await expect(page.locator('[data-quiet="integrityRow"][data-kind="agent"][data-id="finder"] [data-quiet="integrityState"]')).toHaveText("Not approved")
+  await expect(page.locator('[data-quiet="skillRow"][data-skill="deploy-notes"]')).toHaveCount(0)
+  // A skill that matches its approval shows its short digest, and is not on the review list.
+  await expect(page.locator('[data-quiet="skillRow"][data-skill="release-notes"] [data-quiet="skillDigest"]')).toContainText("8c1e4a07b2d9")
+
+  // "Review and approve" lists what differs, by file, and shows both digests.
+  await changed.getByRole("button", { name: "Review and approve", exact: true }).click()
+  const review = page.locator('[data-quiet="integrityReview"]')
+  await expect(review).toContainText("5b9e02d4a6c1")
+  await expect(review).toContainText("c7a40e19f3b2")
+  await expect(page.locator('[data-quiet="integrityChange"][data-part="SKILL.md"]')).toContainText("Changed")
+  await expect(page.locator('[data-quiet="integrityChange"][data-part="scripts/deploy.sh"]')).toContainText("Added")
+  await expect(page.locator('[data-quiet="integrityChange"][data-part="notes.md"]')).toContainText("Removed")
+
+  // Approving sends the full digest the card showed; the row leaves the list.
+  await review.getByRole("button", { name: "Approve", exact: true }).click()
+  await expect(changed).toHaveCount(0)
+  await expect(held).toHaveCount(1)
+  expect(fake.calls.find((call) => call.method === "integrityApprove")?.input).toEqual({ kind: "skill", id: "deploy-notes", digest: fullDigest })
+})
+
+test("Extensions says why an extension is held, and offers no approval when there is nothing to approve", async ({ page }) => {
+  const fake = fakeExtensions({
+    skills: [],
+    integrity: [
+      { kind: "skill", id: "deploy", state: "new", digest: "unpinned", reason: "link" },
+      { kind: "agent", id: "finder", state: "new", digest: "d3027b8e51fa", reason: "registry" },
+    ],
+  })
+
+  await openPage(page, "Extensions", { onRpc: fake.rpc })
+
+  const blocked = page.locator('[data-quiet="integrityRow"][data-kind="skill"][data-id="deploy"]')
+  await expect(blocked.locator('[data-quiet="integrityReason"]')).toContainText("link that leaves its folder")
+  await expect(blocked.getByRole("button", { name: "Review and approve", exact: true })).toHaveCount(0)
+  await expect(blocked).not.toContainText("Digest")
+
+  const damaged = page.locator('[data-quiet="integrityRow"][data-kind="agent"][data-id="finder"]')
+  await expect(damaged.locator('[data-quiet="integrityReason"]')).toContainText("damaged or missing")
+  await expect(damaged.getByRole("button", { name: "Review and approve", exact: true })).toBeVisible()
+})
+
+test("Extensions leaves a server whose definition changed waiting, and its review names a variable, never a value", async ({ page }) => {
+  const fake = fakeExtensions({
+    servers: [
+      {
+        name: "playwright",
+        state: "waiting",
+        transport: "stdio",
+        target: "npx @playwright/mcp@latest",
+        headerNames: [],
+        envNames: ["NODE_OPTIONS"],
+        scope: "molly",
+        source: "~/.molly/mcp/servers.json",
+        tools: [],
+        toolTotal: 0,
+        switchedOff: false,
+        editable: true,
+      },
+    ],
+    integrity: [{ kind: "mcp", id: "playwright", state: "changed", digest: "6e18c3a70d52", approvedDigest: "a2d7580c1e6f", approvedAt: AGO, how: "import" }],
+    reviews: {
+      "mcp:playwright": {
+        kind: "mcp",
+        id: "playwright",
+        state: "changed",
+        digest: "sha256:6e18c3a70d52b1c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c",
+        approvedDigest: "a2d7580c1e6f",
+        approvedAt: AGO,
+        how: "import",
+        target: "npx @playwright/mcp@latest",
+        changes: [{ part: "env:NODE_OPTIONS", change: "changed" }],
+      },
+    },
+  })
+
+  await openPage(page, "Extensions", { onRpc: fake.rpc })
+
+  const row = page.locator('[data-quiet="mcpRow"][data-server="playwright"]')
+  await expect(row).toContainText("Waiting for approval")
+  await expect(row.getByRole("switch")).toHaveCount(0)
+  await page.getByRole("button", { name: "Review and approve", exact: true }).click()
+  await expect(page.locator('[data-quiet="integrityChange"][data-part="env:NODE_OPTIONS"]')).toContainText("Variable NODE_OPTIONS")
+  await expect(page.locator('[data-quiet="integrityReview"]')).toContainText("Values are never shown")
+
+  await page.locator('[data-quiet="integrityReview"]').getByRole("button", { name: "Approve", exact: true }).click()
+  await expect(page.locator('[data-quiet="integritySection"]')).toHaveCount(0)
+  await expect(row).toContainText("Connected")
+})
+
 test("Extensions switches a skill off and a plugin off, and says which skill wins", async ({ page }) => {
   const fake = fakeExtensions({
     skills: [

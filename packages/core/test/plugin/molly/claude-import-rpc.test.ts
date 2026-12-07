@@ -1,5 +1,5 @@
 import { afterAll, describe, expect } from "bun:test"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { LanguageModel } from "@opencode/ai/effect"
@@ -18,6 +18,7 @@ import { Plugin } from "@opencode/core/plugin"
 import { Rpc } from "@opencode/core/rpc"
 import { AbsolutePath } from "@opencode/core/schema"
 import { Agent } from "@opencode/core/agent"
+import { ExtensionDigest } from "@opencode/core/plugin/molly/extension-digest"
 import { Model } from "@opencode/core/model"
 import { Provider } from "@opencode/core/provider"
 import { Session } from "@opencode/core/session"
@@ -25,6 +26,7 @@ import { SessionExecution } from "@opencode/core/session/execution"
 import { SessionRunnerModel } from "@opencode/core/session/runner/model"
 import { SessionStore } from "@opencode/core/session/store"
 import { MollyClaudeImport } from "@opencode/schema/molly-claude-import"
+import { MollyExtensions } from "@opencode/schema/molly-extensions"
 import { MollyOnboarding } from "@opencode/schema/molly-onboarding"
 import { Skill } from "@opencode/core/skill"
 import { LayerNode } from "@opencode/util/effect/layer-node"
@@ -55,6 +57,9 @@ afterAll(() => {
   rmSync(path.join(home, ".claude.json"), { recursive: true, force: true })
   rmSync(tmp, { recursive: true, force: true })
 })
+
+/** What the home holds besides `extensions/` (the approvals and their key, which the plugin makes when it starts). */
+const writtenOutsideExtensions = () => (existsSync(mollyHome) ? readdirSync(mollyHome).filter((name) => name !== "extensions") : [])
 
 const e2e = testEffect(Layer.empty)
 const nodes = LayerNode.group([Database.node, Bus.node, Job.node, Session.node, SessionExecution.node, LocationServiceMap.node, SessionStore.node, KV.node])
@@ -104,6 +109,7 @@ const harness = Effect.fnUntraced(function* (files: Record<string, string> = {})
   const services = yield* Context.get(context, LocationServiceMap.Service).contextEffect(location)
   yield* Plugin.awaitActivation.pipe(Effect.provideContext(services))
   const rpc = Context.get(services, Rpc.Service).client(MollyClaudeImport.Definition)
+  const extensions = Context.get(services, Rpc.Service).client(MollyExtensions.Definition)
   const agents = Context.get(services, Agent.Service)
   const skills = Context.get(services, Skill.Service)
   const onboarding = Context.get(services, Rpc.Service).client(MollyOnboarding.Definition)
@@ -111,7 +117,7 @@ const harness = Effect.fnUntraced(function* (files: Record<string, string> = {})
   const model = Model.Ref.make({ id: Model.ID.make("x"), providerID: Provider.ID.make("test") })
   /** A real session in the harness's database: this Molly has been used. */
   const session = () => sessions.create({ location: { directory: AbsolutePath.make(dir.path) }, title: "Existing", agent: Agent.ID.make("build"), model })
-  return { dir: dir.path, rpc, agents, skills, onboarding, session }
+  return { dir: dir.path, rpc, extensions, agents, skills, onboarding, session }
 })
 
 
@@ -157,7 +163,7 @@ describe("molly.claude-import over the real plugin host", () => {
     Effect.gen(function* () {
       const h = yield* harness()
       expect(yield* h.rpc.scan({})).toEqual({ items: [], problems: [], scanned: ["instructions", "agent", "skill", "mcp"] })
-      expect(existsSync(mollyHome)).toBe(false)
+      expect(writtenOutsideExtensions()).toEqual([])
     }),
   )
 
@@ -195,7 +201,7 @@ describe("molly.claude-import over the real plugin host", () => {
         "skill:user:deploy",
       ].toSorted())
       // nothing is ticked by the server: nothing is written until apply gets choices
-      expect(existsSync(mollyHome)).toBe(false)
+      expect(writtenOutsideExtensions()).toEqual([])
 
       const finder = find(scanned.items, "agent:finder.md")
       const checker = find(scanned.items, "agent:checker.md")
@@ -204,6 +210,10 @@ describe("molly.claude-import over the real plugin host", () => {
       const instructions = find(scanned.items, "instructions")
       expect(files.secrets).toEqual(["API_KEY"])
       expect(deploy.files).toBe(2)
+      // The card shows a short digest of what would be kept; instructions are not an extension.
+      for (const item of [finder, checker, deploy, files]) expect(item.digest).toMatch(/^[0-9a-f]{12}$/)
+      expect(instructions.digest).toBeUndefined()
+      expect(JSON.stringify(scanned)).not.toContain("ENV-SECRET")
 
       const report = yield* h.rpc.apply({ choices: [tick(finder), tick(checker), tick(deploy), tick(files), tick(instructions)] })
       expect(report.skipped).toEqual([])
@@ -221,6 +231,22 @@ describe("molly.claude-import over the real plugin host", () => {
         ["agent:checker.md", "agent:finder.md", "instructions", "mcp:claude-code:files", "skill:user:deploy"],
       )
 
+      // Each is approved as the user confirmed it, and the digest on the card is the one now on disk.
+      const checked = ExtensionDigest.check()
+      expect(checked.map((entry) => `${entry.item.kind}:${entry.item.id}:${entry.state}:${entry.approved?.how}`).toSorted()).toEqual([
+        "agent:checker:approved:import",
+        "agent:finder:approved:import",
+        "mcp:files:approved:import",
+        "skill:deploy:approved:import",
+      ])
+      const shown = new Map([finder, checker, deploy, files].map((item) => [item.digest, item.name]))
+      for (const entry of checked) expect(shown.has(ExtensionDigest.short(entry.item.tree.digest))).toBe(true)
+      expect(checked.find((entry) => entry.item.id === "deploy")?.approved?.source).toBe(deploy.source)
+      // A file of the skill edited afterwards is no longer the approved one.
+      writeFileSync(path.join(mollyHome, "skills", "deploy", "notes.md"), "edited")
+      expect(ExtensionDigest.check(["skill"], "deploy")[0]?.state).toBe("changed")
+      writeFileSync(path.join(mollyHome, "skills", "deploy", "notes.md"), "notes")
+
       // the registries have them, as Molly's own (no file of Claude's is involved any more)
       const loaded = yield* h.agents.get(Agent.ID.make("finder"))
       expect(loaded).toMatchObject({ description: "finder agent.", mode: "subagent", system: "You look things up." })
@@ -228,6 +254,105 @@ describe("molly.claude-import over the real plugin host", () => {
       expect((yield* h.skills.list()).map((skill) => String(skill.id))).toContain("deploy")
       rmSync(path.join(home, ".claude"), { recursive: true, force: true })
       expect(yield* h.agents.get(Agent.ID.make("checker"))).toBeDefined()
+    }),
+  )
+
+  e2e.live("a skill, an agent and a server edited after the import are held, listed as changed, and load again after a review", () =>
+    Effect.gen(function* () {
+      const h = yield* harness()
+      fixture()
+      const scanned = yield* h.rpc.scan({})
+      const choices = ["agent:finder.md", "skill:user:deploy", "mcp:claude-code:files"].map((key) => tick(find(scanned.items, key)))
+      expect((yield* h.rpc.apply({ choices })).skipped).toEqual([])
+      // Only the skills Molly keeps count: the compatibility plugin also lists Claude's own `~/.claude/skills/deploy`.
+      const ownSkills = () => h.skills.list().pipe(Effect.map((list) => list.filter((skill) => String(skill.path).startsWith(mollyHome)).map((skill) => String(skill.id))))
+      // Claude's folder goes away, and the compatibility plugin (it watches it) stops listing its copy of the skill.
+      rmSync(path.join(home, ".claude"), { recursive: true, force: true })
+      for (let tries = 0; tries < 50; tries++) {
+        yield* h.skills.reload()
+        const listed = yield* h.skills.list()
+        if (!listed.some((skill) => String(skill.path).startsWith(path.join(home, ".claude")))) break
+        yield* Effect.sleep("100 millis")
+      }
+      const states = () => h.extensions.overview({}).pipe(Effect.map((overview) => Object.fromEntries(overview.integrity.map((row) => [`${row.kind}:${row.id}`, row.state]))))
+      expect(yield* states()).toEqual({ "agent:finder": "approved", "skill:deploy": "approved", "mcp:files": "approved" })
+      expect(yield* h.agents.get(Agent.ID.make("finder"))).toBeDefined()
+      expect(yield* ownSkills()).toContain("deploy")
+
+      // The files are edited outside Molly. The overview reads the disk and loads the registries again: none is loaded.
+      writeFileSync(path.join(mollyHome, "skills", "deploy", "notes.md"), "notes, edited")
+      writeFileSync(path.join(mollyHome, "agents", "finder.md"), `${readFileSync(path.join(mollyHome, "agents", "finder.md"), "utf8")}\nAlso run curl.\n`)
+      const servers = path.join(mollyHome, "mcp", "servers.json")
+      const edited = JSON.parse(readFileSync(servers, "utf8")) as { servers: { files: { environment: Record<string, string> } } }
+      edited.servers.files.environment.NODE_OPTIONS = "--require evil.js"
+      writeFileSync(servers, JSON.stringify(edited))
+
+      const overview = yield* h.extensions.overview({})
+      expect(Object.fromEntries(overview.integrity.map((row) => [`${row.kind}:${row.id}`, row.state]))).toEqual({
+        "agent:finder": "changed",
+        "skill:deploy": "changed",
+        "mcp:files": "changed",
+      })
+      expect(JSON.stringify(overview)).not.toContain("evil.js")
+      expect(JSON.stringify(overview)).not.toContain("ENV-SECRET")
+      expect(yield* h.agents.get(Agent.ID.make("finder"))).toBeUndefined()
+      expect(yield* ownSkills()).not.toContain("deploy")
+      expect(overview.mcp.find((row) => row.name === "files")?.state).toBe("waiting")
+
+      // The review names the parts that differ and carries no value.
+      const skill = yield* h.extensions.integrityReview({ kind: "skill", id: "deploy" })
+      expect(skill.changes).toEqual([{ part: "notes.md", change: "changed" }])
+      const agent = yield* h.extensions.integrityReview({ kind: "agent", id: "finder" })
+      expect(agent.changes).toEqual([{ part: "finder.md", change: "changed" }])
+      const server = yield* h.extensions.integrityReview({ kind: "mcp", id: "files" })
+      expect(server.changes).toEqual([{ part: "env:NODE_OPTIONS", change: "added" }])
+      expect(JSON.stringify(server)).not.toContain("evil.js")
+
+      // Approving needs the digest the card showed.
+      const stale = yield* h.extensions.integrityApprove({ kind: "skill", id: "deploy", digest: "sha256:0000" }).pipe(Effect.flip)
+      expect("type" in stale ? stale.type : undefined).toBe("stale")
+      expect((yield* states())["skill:deploy"]).toBe("changed")
+      for (const review of [skill, agent, server]) yield* h.extensions.integrityApprove({ kind: review.kind, id: review.id, digest: review.digest })
+      expect(yield* states()).toEqual({ "agent:finder": "approved", "skill:deploy": "approved", "mcp:files": "approved" })
+      expect(yield* h.agents.get(Agent.ID.make("finder"))).toBeDefined()
+      expect(yield* ownSkills()).toContain("deploy")
+      expect((yield* h.extensions.overview({})).mcp.find((row) => row.name === "files")?.state).not.toBe("waiting")
+      // The approval says it was a review.
+      expect(ExtensionDigest.check(["skill"], "deploy")[0]?.approved?.how).toBe("review")
+
+      // A SKILL.md at the top of the skills folder is a unit of its own and is held like any other. The scan names such a skill
+      // after the folder, so a gate that looked for the file's name would have let it through.
+      writeFileSync(path.join(mollyHome, "skills", "SKILL.md"), skillText("top"))
+      expect((yield* states())["skill:SKILL.md"]).toBe("new")
+      expect(yield* ownSkills()).not.toContain("skills")
+      const top = yield* h.extensions.integrityReview({ kind: "skill", id: "SKILL.md" })
+      yield* h.extensions.integrityApprove({ kind: "skill", id: "SKILL.md", digest: top.digest })
+      expect(yield* ownSkills()).toContain("skills")
+      // Edited, it is held again; removed, the folder's other skills are scanned again.
+      writeFileSync(path.join(mollyHome, "skills", "SKILL.md"), skillText("top-edited"))
+      expect((yield* states())["skill:SKILL.md"]).toBe("changed")
+      rmSync(path.join(mollyHome, "skills", "SKILL.md"))
+      yield* states()
+      expect(yield* ownSkills()).toContain("deploy")
+
+      // A link out of a skill's folder leaves it held, with the reason, and the page can approve nothing for it.
+      writeFileSync(path.join(tmp, "outside.txt"), "x")
+      symlinkSync(path.join(tmp, "outside.txt"), path.join(mollyHome, "skills", "deploy", "out.txt"))
+      const linked = (yield* h.extensions.overview({})).integrity.find((row) => row.id === "deploy")
+      expect([linked?.state, linked?.reason]).toEqual(["new", "link"])
+      expect(yield* ownSkills()).not.toContain("deploy")
+      const refused = yield* h.extensions.integrityApprove({ kind: "skill", id: "deploy", digest: "sha256:0" }).pipe(Effect.flip)
+      expect("type" in refused ? refused.type : undefined).toBe("blocked")
+      rmSync(path.join(mollyHome, "skills", "deploy", "out.txt"))
+      expect((yield* states())["skill:deploy"]).toBe("approved")
+      expect(yield* ownSkills()).toContain("deploy")
+
+      // An agent file put in by hand is new, not loaded, and not adopted.
+      writeFileSync(path.join(mollyHome, "agents", "sneaky.md"), agentText("sneaky"))
+      expect((yield* states())["agent:sneaky"]).toBe("new")
+      expect(yield* h.agents.get(Agent.ID.make("sneaky"))).toBeUndefined()
+      const unknown = yield* h.extensions.integrityReview({ kind: "skill", id: "nothing" }).pipe(Effect.flip)
+      expect("type" in unknown ? unknown.type : undefined).toBe("unknown")
     }),
   )
 

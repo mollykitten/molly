@@ -3,6 +3,7 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { ConfigMCP } from "@opencode/schema/config/mcp"
+import { ExtensionDigest } from "@opencode/core/plugin/molly/extension-digest"
 import { ExtensionsStore } from "@opencode/core/plugin/molly/extensions-store"
 import { PluginInternal } from "@opencode/core/plugin/internal"
 import { JudgeTrust } from "@opencode/core/plugin/molly/judge-trust"
@@ -86,10 +87,36 @@ describe("project MCP gate", () => {
         off: ["mine"],
         kept: {},
       })
+      // What the page does when the user saves: the definition is the one they approved.
+      ExtensionDigest.approve("mcp", "page", "page")
       const place = yield* (yield* world).open({ gate: true, servers: { mine: local("./mine.sh", { disabled: false }) } })
       expect(yield* names(place)).toEqual(["mine", "page"])
       const status = yield* place.status("mine")
       expect(status?.status).toBe("disabled")
+    }),
+  )
+
+  it.live("a server of the user's whose file was edited by hand is not in the set until it is approved again", () =>
+    Effect.gen(function* () {
+      fs.rmSync(mcpDir, { recursive: true, force: true })
+      fs.rmSync(path.join(home, "extensions"), { recursive: true, force: true })
+      const config = (command: string, env: Record<string, string>) =>
+        (ExtensionsStore.fromInput({ type: "stdio", command, args: [], env }) as { config: never }).config
+      ExtensionsStore.writeMcp({ servers: { page: config("echo", { A: "1" }) }, off: [], kept: {} })
+      ExtensionDigest.approve("mcp", "page", "page")
+      const place = yield* (yield* world).open({ gate: true })
+      expect(yield* names(place)).toEqual(["page"])
+
+      // The file is edited outside Molly (here only a variable's value): the server is left out on the next load.
+      ExtensionsStore.writeMcp({ servers: { page: config("echo", { A: "2" }) }, off: [], kept: {} })
+      yield* place.mcp.reload()
+      expect(yield* names(place)).toEqual([])
+      expect(ExtensionDigest.check(["mcp"])[0]?.state).toBe("changed")
+
+      // Approving what the page showed brings it back.
+      ExtensionDigest.approve("mcp", "page", "review")
+      yield* place.mcp.reload()
+      expect(yield* names(place)).toEqual(["page"])
     }),
   )
 

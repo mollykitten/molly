@@ -189,6 +189,61 @@ export const skills: readonly MollyExtensions.SkillRow[] = [
   },
 ]
 
+const AGO = Date.UTC(2026, 10, 26, 12)
+
+/** Skills and servers of yours, each as approved. */
+export const integrityApproved: readonly MollyExtensions.IntegrityRow[] = [
+  { kind: "skill", id: "release-notes", state: "approved", digest: "8c1e4a07b2d9", approvedAt: AGO, how: "import" },
+  { kind: "mcp", id: "filesystem", state: "approved", digest: "41f09d6ab3e7", approvedAt: AGO, how: "page" },
+  { kind: "mcp", id: "playwright", state: "approved", digest: "a2d7580c1e6f", approvedAt: AGO, how: "import" },
+]
+
+/** A skill edited after it was approved, an agent that was put in by hand, and a server whose file was edited. */
+export const integrityHeld: readonly MollyExtensions.IntegrityRow[] = [
+  ...integrityApproved.filter((row) => row.id !== "playwright"),
+  { kind: "skill", id: "deploy-notes", state: "changed", digest: "c7a40e19f3b2", approvedDigest: "5b9e02d4a6c1", approvedAt: AGO, how: "import" },
+  { kind: "agent", id: "finder", state: "new", digest: "d3027b8e51fa" },
+  { kind: "mcp", id: "playwright", state: "changed", digest: "6e18c3a70d52", approvedDigest: "a2d7580c1e6f", approvedAt: AGO, how: "import" },
+]
+
+/** What cannot be approved from the page (a link out of a skill's folder), and an agent held because the file with the approvals is damaged. */
+export const integrityBlocked: readonly MollyExtensions.IntegrityRow[] = [
+  ...integrityApproved.filter((row) => row.id !== "playwright"),
+  { kind: "skill", id: "deploy-notes", state: "new", digest: "unpinned", reason: "link" },
+  { kind: "agent", id: "finder", state: "new", digest: "d3027b8e51fa", reason: "registry" },
+  { kind: "mcp", id: "playwright", state: "changed", digest: "6e18c3a70d52", approvedDigest: "a2d7580c1e6f", approvedAt: AGO, how: "import", reason: "keyChanged" },
+]
+
+export const reviewSkill: MollyExtensions.IntegrityReview = {
+  kind: "skill",
+  id: "deploy-notes",
+  state: "changed",
+  digest: "sha256:c7a40e19f3b2a4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d",
+  approvedDigest: "5b9e02d4a6c1",
+  approvedAt: AGO,
+  how: "import",
+  changes: [
+    { part: "SKILL.md", change: "changed" },
+    { part: "scripts/deploy.sh", change: "added" },
+    { part: "notes.md", change: "removed" },
+  ],
+}
+
+export const reviewServer: MollyExtensions.IntegrityReview = {
+  kind: "mcp",
+  id: "playwright",
+  state: "changed",
+  digest: "sha256:6e18c3a70d52b1c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c",
+  approvedDigest: "a2d7580c1e6f",
+  approvedAt: AGO,
+  how: "import",
+  target: "npx @playwright/mcp@latest --token •••",
+  changes: [
+    { part: "command", change: "changed" },
+    { part: "env:NODE_OPTIONS", change: "added" },
+  ],
+}
+
 export const noActions: ExtensionsActions = {
   saveServer: async () => true,
   removeServer: () => undefined,
@@ -199,6 +254,9 @@ export const noActions: ExtensionsActions = {
   startOver: () => undefined,
   setPluginEnabled: () => undefined,
   setSkillEnabled: () => undefined,
+  reviewIntegrity: () => undefined,
+  closeReview: () => undefined,
+  approveIntegrity: () => undefined,
   setProject: () => undefined,
   openFile: () => undefined,
   clearError: () => undefined,
@@ -216,6 +274,8 @@ export const extensionsProps = (fields: Partial<ExtensionsProps> = {}): Extensio
   problems: [],
   plugins,
   skills,
+  integrity: integrityApproved,
+  review: undefined,
   busy: undefined,
   error: undefined,
   canOpen: true,

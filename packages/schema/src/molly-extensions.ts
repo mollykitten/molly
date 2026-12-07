@@ -134,6 +134,75 @@ export const Problem = Schema.Struct({
 }).annotate({ identifier: "MollyExtensions.Problem" })
 export type Problem = typeof Problem.Type
 
+/** What an extension is: a skill folder or an agent file in `$MOLLY_HOME`, or a server the user keeps in `servers.json`. */
+export const IntegrityKind = Schema.Literals(["skill", "agent", "mcp"]).annotate({ identifier: "MollyExtensions.IntegrityKind" })
+export type IntegrityKind = typeof IntegrityKind.Type
+
+/**
+ * `approved`: the content is the one the user approved. `changed`: it was approved and its content is different now, so it
+ * is not loaded. `new`: it was never approved (put there by hand after the first start), so it is not loaded either.
+ */
+export const IntegrityState = Schema.Literals(["approved", "changed", "new"]).annotate({ identifier: "MollyExtensions.IntegrityState" })
+export type IntegrityState = typeof IntegrityState.Type
+
+/** How the approval was given: through an import, by saving a server on the page, by reviewing it here, or when this check first ran. */
+export const IntegrityHow = Schema.Literals(["import", "page", "review", "adopted"]).annotate({ identifier: "MollyExtensions.IntegrityHow" })
+export type IntegrityHow = typeof IntegrityHow.Type
+
+/**
+ * Why an extension is held, when "changed" or "not approved" does not say it all. `registry`: the file with the approvals
+ * is damaged or gone, so nothing counts as approved until each item is reviewed. `link`: a skill holds a symbolic link
+ * that leaves its folder (or loops), so its content cannot be pinned. `path`: two of a skill's files have one name once
+ * it is normalized. `keyUnavailable`: the key the server fingerprints are made with cannot be read or created.
+ * `keyChanged`: that key is not the one the approvals were made with, so every server differs. The first three after
+ * `registry` cannot be approved from the page; the rest can.
+ */
+export const IntegrityReason = Schema.Literals(["registry", "link", "path", "keyUnavailable", "keyChanged"]).annotate({
+  identifier: "MollyExtensions.IntegrityReason",
+})
+export type IntegrityReason = typeof IntegrityReason.Type
+
+/** One extension and whether it is the one the user approved. Digests are shortened (12 hex characters); the full one stays on the server. */
+export const IntegrityRow = Schema.Struct({
+  kind: IntegrityKind,
+  id: Schema.String,
+  state: IntegrityState,
+  /** Of the content that is there now. */
+  digest: Schema.String,
+  /** Of the content that was approved; absent for `new`. */
+  approvedDigest: Schema.optionalKey(Schema.String),
+  approvedAt: Schema.optionalKey(Schema.Number),
+  how: Schema.optionalKey(IntegrityHow),
+  reason: Schema.optionalKey(IntegrityReason),
+}).annotate({ identifier: "MollyExtensions.IntegrityRow" })
+export type IntegrityRow = typeof IntegrityRow.Type
+
+/**
+ * One part of an extension that differs from what was approved. A skill's or an agent's part is a file path. A server's part
+ * is `command`, `cwd`, `url`, `options`, `oauth`, `env:NAME` or `header:NAME`: its value is never carried, only that it differs.
+ */
+export const IntegrityChange = Schema.Struct({
+  part: Schema.String,
+  change: Schema.Literals(["added", "removed", "changed"]),
+}).annotate({ identifier: "MollyExtensions.IntegrityChange" })
+export type IntegrityChange = typeof IntegrityChange.Type
+
+/** What the card for "Review and approve" shows. `digest` is the full one the approval must send back. */
+export const IntegrityReview = Schema.Struct({
+  kind: IntegrityKind,
+  id: Schema.String,
+  state: IntegrityState,
+  digest: Schema.String,
+  approvedDigest: Schema.optionalKey(Schema.String),
+  approvedAt: Schema.optionalKey(Schema.Number),
+  how: Schema.optionalKey(IntegrityHow),
+  changes: Schema.Array(IntegrityChange),
+  /** A server's command or address as the page prints it (secret-looking values hidden). */
+  target: Schema.optionalKey(Schema.String),
+  reason: Schema.optionalKey(IntegrityReason),
+}).annotate({ identifier: "MollyExtensions.IntegrityReview" })
+export type IntegrityReview = typeof IntegrityReview.Type
+
 export const Overview = Schema.Struct({
   /** The project the call is for. */
   directory: Schema.String,
@@ -144,6 +213,8 @@ export const Overview = Schema.Struct({
   /** Plugin ids that cannot be switched off. */
   pluginsLocked: Schema.Array(Schema.String),
   skills: Schema.Array(SkillRow),
+  /** The skills, agents and servers kept in `$MOLLY_HOME`, each against the content the user approved. */
+  integrity: Schema.Array(IntegrityRow),
   problems: Schema.Array(Problem),
   /** The absolute `$MOLLY_HOME` on the server, so a local window can open files the page names. */
   home: Schema.String,
@@ -211,6 +282,30 @@ export const Definition = Rpc.define({
       errors: {
         stale: Schema.toStandardSchemaV1(Schema.Struct({})),
         missing: Schema.toStandardSchemaV1(Schema.Struct({})),
+      },
+    },
+    /**
+     * What differs between an extension's content now and the content the user approved: the parts, never a value. `unknown`
+     * when there is no such extension in `$MOLLY_HOME`.
+     */
+    integrityReview: {
+      input: Schema.toStandardSchemaV1(Schema.Struct({ kind: IntegrityKind, id: Schema.String })),
+      output: Schema.toStandardSchemaV1(IntegrityReview),
+      errors: { unknown: Schema.toStandardSchemaV1(Schema.Struct({})) },
+    },
+    /**
+     * Approves an extension as the card showed it: the full digest of the review comes back. `stale` when the content changed
+     * since, nothing is written then. Like `approveProject` it is the only way (no command, no agent tool), and it loads the
+     * extension at once.
+     */
+    integrityApprove: {
+      input: Schema.toStandardSchemaV1(Schema.Struct({ kind: IntegrityKind, id: Schema.String, digest: Schema.String })),
+      output: Schema.toStandardSchemaV1(Overview),
+      errors: {
+        stale: Schema.toStandardSchemaV1(Schema.Struct({})),
+        unknown: Schema.toStandardSchemaV1(Schema.Struct({})),
+        /** Its content cannot be pinned (`link`, `path`, `keyUnavailable`), so there is nothing to approve. */
+        blocked: Schema.toStandardSchemaV1(Schema.Struct({})),
       },
     },
     /** Switches a plugin on or off. It applies when the server starts next. */

@@ -6,9 +6,11 @@ import path from "node:path"
 import { createHmac, randomBytes } from "node:crypto"
 import { applyEdits, modify, parse } from "jsonc-parser"
 import { writeFileAtomic } from "@molly/plugin-sandbox/user-config"
+import type { Mcp } from "@opencode/schema/mcp"
 import type { MollyClaudeImport } from "@opencode/schema/molly-claude-import"
 import { ClaudeModels } from "./claude-import-models.js"
 import { ClaudeSources } from "./claude-import-sources.js"
+import { ExtensionDigest } from "./extension-digest.js"
 import { ExtensionsStore } from "./extensions-store.js"
 import { MollyHome } from "./home.js"
 
@@ -247,6 +249,15 @@ export const serverText = (config: unknown) => ExtensionsStore.canonical(config)
  * and the `apply` it sends meet in the same process, or the item is skipped as changed and the screen scans again).
  */
 const SALT = randomBytes(16)
+
+/** The short digest the card shows for a server Molly would keep (its keyed fingerprints, not a value). Not shown when the key cannot be made. */
+function serverDigest(config: ClaudeSources.McpServer["config"]): string | undefined {
+  try {
+    return ExtensionDigest.short(ExtensionDigest.mcpDigest(config as Mcp.ServerConfig).digest)
+  } catch {
+    return undefined
+  }
+}
 const keyed = (text: string) => createHmac("sha256", SALT).update(text).digest("hex").slice(0, 16)
 
 // --- previews --------------------------------------------------------------------------------------------------------
@@ -372,6 +383,7 @@ export function plan(candidates: Candidates, existing: Existing, models: ClaudeM
         name: id,
         source: agent.source,
         hash: sourceHash,
+        digest: ExtensionDigest.short(ExtensionDigest.treeDigest([{ path: `${id}.md`, bytes: rendered }]).digest),
         preview: previewOf(`${agent.description}\n\n${agent.body.trim()}`),
         size: Buffer.byteLength(rendered),
         notes,
@@ -403,6 +415,7 @@ export function plan(candidates: Candidates, existing: Existing, models: ClaudeM
         name: skill.name === skill.id ? skill.id : `${skill.name} (${skill.id})`,
         source: skill.source,
         hash,
+        digest: ExtensionDigest.short(ExtensionDigest.treeDigest(skill.files).digest),
         preview: previewOf(skill.description ?? Buffer.from(skill.files.find((file) => file.path === "SKILL.md")?.bytes ?? []).toString("utf8")),
         size: skill.files.reduce((sum, file) => sum + file.bytes.byteLength, 0),
         notes: [
@@ -441,6 +454,7 @@ export function plan(candidates: Candidates, existing: Existing, models: ClaudeM
           ? "It carries a secret, or something that looks like one (an environment value, a header, credentials or a key in the command or the URL), and a project's file is part of the repository."
           : undefined
       : undefined
+    const digest = isProject || blocked ? undefined : serverDigest(server.config)
     out.push({
       item: {
         key,
@@ -448,6 +462,7 @@ export function plan(candidates: Candidates, existing: Existing, models: ClaudeM
         name: server.name,
         source: server.source,
         hash: keyed(serverText(server.config)),
+        ...(digest ? { digest } : {}),
         preview: view.preview,
         size: Buffer.byteLength(serverText(server.config)),
         notes: [
@@ -824,12 +839,15 @@ export function applyChoice(planned: ReadonlyMap<string, Planned>, choice: Molly
       const taken = new Set(readStoredAgents().map((agent) => agent.id))
       const id = action === "keep-both" ? freeName(write.id, (name) => taken.has(name)) : write.id
       writeAgentFile(id, renderAgent(write.agent, id, write.mapping))
+      // The user confirmed this card: what was just written is what they approved.
+      ExtensionDigest.approve("agent", id, "import", item.source)
       into = `agent ${id}`
       touched = "agents"
     } else if (write.kind === "skill") {
       const taken = readStoredSkills()
       const id = action === "keep-both" ? freeName(write.skill.id, (name) => taken.has(name)) : write.skill.id
       writeSkillFolder(id, write.skill.files)
+      ExtensionDigest.approve("skill", id, "import", item.source)
       into = `skill ${id}`
       touched = "skills"
     } else if (write.server.project) {
@@ -846,6 +864,7 @@ export function applyChoice(planned: ReadonlyMap<string, Planned>, choice: Molly
         servers: { ...store.servers, [name]: write.server.config as never },
         off: store.off.filter((entryName) => entryName !== name),
       })
+      ExtensionDigest.approve("mcp", name, "import", item.source)
       into = `server ${name}`
       touched = "servers"
     }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import type { MollyExtensions } from "@opencode/schema/molly-extensions"
-import { formReady, mcpLines, pluginGroups, pluginLines, serverInput, skillGroups, splitArgs, type PluginLine, type ServerPlugin } from "./extensions-view"
+import { canApprove, formReady, heldRows, integrityOf, mcpLines, partLabel, pluginGroups, pluginLines, serverInput, skillGroups, splitArgs, type PluginLine, type ServerPlugin } from "./extensions-view"
 
 const row = (fields: Partial<MollyExtensions.McpRow> & { name: string }): MollyExtensions.McpRow => ({
   state: "connected",
@@ -168,5 +168,64 @@ describe("pluginGroups", () => {
 
     expect(groups.shown.map((item) => item.id)).toEqual(["b", "c", "d", "e"])
     expect(groups.builtin.map((item) => item.id)).toEqual(["a"])
+  })
+})
+
+const integrity = (fields: Partial<MollyExtensions.IntegrityRow> & Pick<MollyExtensions.IntegrityRow, "kind" | "id">): MollyExtensions.IntegrityRow => ({
+  state: "approved",
+  digest: "0123456789ab",
+  ...fields,
+})
+
+describe("heldRows", () => {
+  test("lists what is changed or not approved, servers first, then skills, then agents, each by name", () => {
+    const held = heldRows([
+      integrity({ kind: "agent", id: "b", state: "new" }),
+      integrity({ kind: "skill", id: "z", state: "changed" }),
+      integrity({ kind: "mcp", id: "ok" }),
+      integrity({ kind: "mcp", id: "s", state: "changed" }),
+      integrity({ kind: "skill", id: "a", state: "new" }),
+    ])
+
+    expect(held.map((entry) => `${entry.kind}:${entry.id}`)).toEqual(["mcp:s", "skill:a", "skill:z", "agent:b"])
+  })
+
+  test("is empty when everything is approved", () => {
+    expect(heldRows([integrity({ kind: "skill", id: "a" })])).toEqual([])
+  })
+})
+
+describe("integrityOf", () => {
+  test("finds a row by kind and id: a skill and a server may share a name", () => {
+    const rows = [integrity({ kind: "skill", id: "x", digest: "aaaaaaaaaaaa" }), integrity({ kind: "mcp", id: "x", digest: "bbbbbbbbbbbb" })]
+
+    expect(integrityOf(rows, "mcp", "x")?.digest).toBe("bbbbbbbbbbbb")
+    expect(integrityOf(rows, "agent", "x")).toBeUndefined()
+  })
+})
+
+describe("partLabel", () => {
+  test("a file of a skill or an agent is its path, even when it is named like a server's part", () => {
+    expect(partLabel("skill", "command")).toEqual({ file: "command" })
+    expect(partLabel("agent", "scout.md")).toEqual({ file: "scout.md" })
+  })
+
+  test("a server's parts are named by a word, a variable or a header by its name", () => {
+    expect(partLabel("mcp", "command")).toEqual({ key: "command" })
+    expect(partLabel("mcp", "env:NODE_OPTIONS")).toEqual({ key: "env", name: "NODE_OPTIONS" })
+    expect(partLabel("mcp", "header:Authorization")).toEqual({ key: "header", name: "Authorization" })
+  })
+})
+
+describe("canApprove", () => {
+  test("a link out of a skill, clashing names and a missing key leave nothing to approve; the rest can be approved", () => {
+    expect([canApprove("link"), canApprove("path"), canApprove("keyUnavailable")]).toEqual([false, false, false])
+    expect([canApprove("registry"), canApprove("keyChanged"), canApprove(undefined)]).toEqual([true, true, true])
+  })
+
+  test("a skill kept as a file is found by its skill id", () => {
+    const rows: MollyExtensions.IntegrityRow[] = [{ kind: "skill", id: "notes.md", state: "approved", digest: "aaaaaaaaaaaa" }]
+    expect(integrityOf(rows, "skill", "notes")?.id).toBe("notes.md")
+    expect(integrityOf(rows, "agent", "notes")).toBeUndefined()
   })
 })

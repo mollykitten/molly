@@ -26,6 +26,9 @@ One page, three sections, for the project picked at the top (the same picker as 
 | Approval of a project's servers | `$MOLLY_HOME/mcp/trust.json`, `{ "<project>": "<hash>" }` | `approveProject` only |
 | Plugins and skills switched off | `$MOLLY_HOME/extensions/disabled.json` | `pluginSetEnabled`, `skillSetEnabled` |
 
+| What was approved: the digest of each skill, agent and server, and how | `$MOLLY_HOME/extensions/approved.json` (0600) | an import you confirmed, `mcpSave`, `integrityApprove` |
+| The key that fingerprints a server's values | `$MOLLY_HOME/extensions/digest.key` (0600) | made once, never shown |
+
 A secret (a header or environment value) is written to `servers.json` and read only by the server that starts the MCP
 server. The RPC answers with the names of headers and variables, never the values; a URL is shown without credentials,
 query and fragment, a command in the server list without the value after `--token`, `--key`, `--password`, `--secret` (or
@@ -35,6 +38,62 @@ A file of yours that cannot be read is not written over. An entry of `servers.js
 and reported; a file that does not parse at all (or `disabled.json`) is "damaged": the page says so, refuses to write, and
 offers **Start over**, which moves it aside as `<name>.broken-<time>` and nothing else. Nothing is kept in the browser's storage, the address, a toast or a log. Editing a secret means typing
 it again.
+
+### Content checks: skills, agents and your servers
+
+Molly does not load a skill, an agent or a server of yours whose content is not what you approved. The digest of each is
+a SHA-256 (`ExtensionDigest`, `packages/core/src/plugin/molly/extension-digest.ts`), shown short (12 hex characters).
+
+- **A skill or an agent.** The folder (or the `<id>.md`) as a list of paths with the SHA-256 of each file's content. Paths are
+  NFC with `/`, sorted by their bytes, each length-prefixed. The order the system lists files in, modification times and
+  permission bits do not count; hidden files do (except `.DS_Store`, `.git`, `node_modules`). A folder past 5000 entries or
+  64 MB gets an extra entry that says so, so it never passes as fully read.
+- **A skill's unit.** A skill is approved as the first entry under `$MOLLY_HOME/skills`, named as it is on disk: the folder
+  `foo`, the file `foo.md` (a different unit) and `SKILL.md` at the top (the unit `SKILL.md`; the scan names that skill after
+  the folder). `ExtensionDigest.skillUnit` is the one function that maps a path to its unit, used for the digest and for the
+  gate on what loads.
+- **A skill that cannot be pinned.** The skill scan follows symlinks, so the digest does too: a link that stays inside the
+  skill's folder counts as the content it points to (a loop stops the walk). A link that leaves the folder, dangles or loops,
+  a link at the top of `skills/`, and two files whose names are one once normalized make the skill unpinnable (`link`,
+  `path`). It is never approved and never loads, and the page says why (nothing to approve until the link or the name is
+  fixed).
+- **A server.** Its command with the arguments, working directory, address, and for every environment variable and header its
+  name and a fingerprint of its value (an HMAC with `digest.key`). The value is never printed, stored or guessable from the
+  digest, and a changed value still changes it (`NODE_OPTIONS=--require x.js` is the change this exists to catch). The page's
+  own switches (`disabled`, `timeout`) are not content. This goes one step past a digest of the names only; the
+  review lists "Variable NAME: changed", never the value.
+- **When it is checked.** Each time the registries are filled: the skills and agents transforms of `molly.claude-import`,
+  and the MCP transform of `molly.mcp`. An extension whose digest differs from the approved one (`changed`) or that has no
+  approval (`new`) is left out. The page also reads the disk when it opens: an edit made while Molly runs is noticed and the
+  registry is loaded again (`ExtensionDigest.drifted`), so what runs is what the page says.
+- **Where it shows.** A "Needs review" section above the MCP servers lists each held extension with its status (Changed, Not
+  approved), its digest and **Review and approve**. The card lists the parts that differ (files added, removed, changed; for a
+  server: command, address, working folder, `Variable NAME`, `Header NAME`) next to both digests, and **Approve** sends the
+  digest it showed (`integrityApprove`; `stale` when the content changed again). A held server's row says "Waiting for
+  approval". Approved skills and servers show their digest in the row and the details, with when and how it was approved.
+- **What approves.** Only an import you confirmed (the card shows the digest of what Molly would keep), saving a server on
+  the page, and **Review and approve**. `$MOLLY_HOME` is not writable by agents, and `reachesRpc` covers the new methods.
+- **The first check adopts, once.** On a home that never had an `approved.json`, everything already in `$MOLLY_HOME` is
+  recorded as approved (`adopted`): Molly cannot know whether it changed before this check existed. The adoption is
+  written down twice, as `adoptedAt` in the registry and as the file `extensions/adopted`, so deleting or replacing the
+  registry does not open it again. After that a skill folder, agent file or server that turns up without an approval is
+  `new`. A registry that cannot be read, or one that is gone after the adoption, approves nothing (the rows say
+  "damaged or missing"). Approving through the page then moves a damaged file aside as `approved.json.broken-<time>` and
+  starts a new registry with **only that one** extension in it; the rest stay unapproved until each is reviewed.
+- **The key.** `extensions/digest.key` (0600) is made the first time it is needed. If it cannot be read or made (the folder is
+  not writable), no server can be pinned: every server is `new` with the reason "key unavailable" and none connects. If the
+  key is lost or replaced, every server's digest differs; each server's approval records the name of the key it was made
+  with (`keyId`, not the key), so the page shows "changed" with the reason "the key changed" instead of a silent difference,
+  and approving a server fingerprints it with the new key.
+- **A digest the source publishes.** None of the sources Molly reads declares one: Claude's `installed_plugins.json` and
+  `plugin.json` carry no digest or signature, and a skill's frontmatter has none. So the page never says "matches" or "does
+  not match"; the only digests it compares are its own. (MCP-served skills already verify each file against the server's
+  digest, in `core/src/skill.ts`; that is a separate mechanism.)
+- **Not covered, and what that means.** `node_modules`, `.git` and `.DS_Store` inside a skill are not hashed, yet a skill may
+  tell an agent to run a script from them, so a change there is not noticed. The digest is of the bytes read when it is
+  computed, not of the bytes the skill scan parses a moment later; an edit between the two is caught by the next check. Also not covered: a project's own skills (they are the repository's, like its MCP servers: the project gate above), plugins
+  (a package's code is not hashed; Molly installs packages without running install scripts), servers added at runtime
+  (`/api/experimental/mcp`, which the molly brand refuses), and anything in `$MOLLY_HOME` changed before the first check.
 
 ### The gate for a project's MCP servers
 

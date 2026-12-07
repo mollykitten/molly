@@ -44,6 +44,7 @@ export const reviewer = item({
   name: "reviewer",
   source: "~/.claude/agents/reviewer.md",
   size: 1480,
+  digest: "5d02b6a1e8c4",
   preview: "Review the diff against the project's rules. Report bugs and broken conventions with file and line; do not edit code.",
   model: { claude: "sonnet", mapped: "anthropic/claude-sonnet-5-5", note: "Sonnet is the Sonnet of your Anthropic provider." },
 })
@@ -88,6 +89,7 @@ export const commitStyle = item({
   name: "commit-style",
   source: "~/.claude/skills/commit-style",
   size: 3320,
+  digest: "8c1e4a07b2d9",
   files: 2,
   preview: "How commit messages are written in these repositories: type and scope, a lowercase imperative summary, the why in the body.",
 })
@@ -98,6 +100,7 @@ export const deploy = item({
   name: "deploy",
   source: "~/.claude/plugins/sota-tools/skills/deploy",
   size: 9840,
+  digest: "c7a40e19f3b2",
   files: 5,
   preview: "Ship the server: bump the version, build the image, roll it out one region at a time and watch the error rate.",
   notes: ["Two of its files are scripts. They are copied, and nothing runs them unless an agent chooses to."],
@@ -121,6 +124,7 @@ export const filesystem = item({
   name: "filesystem",
   source: "~/.claude.json",
   size: 180,
+  digest: "41f09d6ab3e7",
   preview: "stdio\nnpx -y @modelcontextprotocol/server-filesystem ~/dev",
 })
 
@@ -130,6 +134,7 @@ export const linear = item({
   name: "tracker",
   source: "~/.claude.json",
   size: 240,
+  digest: "a2d7580c1e6f",
   preview: "http\nhttps://mcp.tracker.example/sse\nheader Authorization (hidden)",
   secrets: ["Authorization"],
 })
