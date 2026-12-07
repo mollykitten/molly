@@ -68,6 +68,11 @@ before the file's first step is safe: the restore target is that step's own star
 compared once per step and not per file, and two equal trees (the usual case, a step starting where the last one ended)
 cost nothing; a step with no recorded end (a crash) leaves its gap unchecked.
 
+A file that an earlier rewind already put back is checked the same way, except for its last gap: the working copy there holds
+the restore, so that gap is compared with `revert.after` instead. A rewind to an earlier message after a rewind to a later
+one therefore keeps a hand edit made between two steps, and leaves the file as the first rewind left it. A file with an
+edit in a gap is never put back to the tree from before the first rewind either.
+
 The server records the working copy right after the rewind put its files back (`revert.after`). Undo, and a repeated
 rewind of the same session, compare against it: a file that differs from it was changed since, so it is not overwritten.
 Undo names such files in a notice; a repeated rewind lists them under the same "changed after" caption. A revert recorded

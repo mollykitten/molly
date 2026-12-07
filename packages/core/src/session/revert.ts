@@ -37,8 +37,9 @@ export const stage = Effect.fn("SessionRevert.stage")(function* (input: Boundary
     if (found.blocked && input.files !== false) return yield* new BusyError({ sessionID: found.blocked.sessionID })
     const original = input.session.revert?.snapshot ?? found.current
     const restore = new Map<RelativePath, Snapshot.ID>()
-    // Putting an earlier rewind back first: a file the person changed since is not ours to overwrite.
-    if (original) for (const file of found.previous) if (!found.changed.has(file)) restore.set(file, original)
+    // Putting an earlier rewind back first: a file the person changed since, or edited between two steps, is not ours to overwrite.
+    if (original)
+      for (const file of found.previous) if (!found.changed.has(file) && !found.edited.includes(file)) restore.set(file, original)
     const next = input.files === false ? new Map<RelativePath, Snapshot.ID>() : found.files
     for (const [file, tree] of next) restore.set(file, tree)
     if (restore.size) yield* snapshot.restore({ files: restore })
@@ -152,11 +153,14 @@ const analyze = Effect.fn("SessionRevert.analyze")(function* (
     return changed
   })
   for (const [file, step] of found.files) {
-    if (previous.includes(file)) {
-      if (prior?.after && changed.has(file)) edited.push(file)
+    // A file an earlier rewind put back has its last gap spoiled by that rewind (the working copy holds the restore), so it is
+    // compared with the rewind instead; the gaps between steps are the steps' own and still tell an edit made between them.
+    const restored = previous.includes(file)
+    if (restored && prior?.after && changed.has(file)) {
+      edited.push(file)
       continue
     }
-    for (let index = step.first; index < found.steps.length; index++) {
+    for (let index = step.first; index < found.steps.length - (restored ? 1 : 0); index++) {
       if (!(yield* gap(index)).has(file)) continue
       edited.push(file)
       break

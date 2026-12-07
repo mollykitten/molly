@@ -555,6 +555,35 @@ describe("Session.revert files", () => {
   )
 
   it.live(
+    "keeps an edit made between two steps when a rewind to the earlier message follows a rewind to the later one",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* project({ "x.txt": "x before\n" })
+        const first = yield* h.prompt(h.created.id, "Change x")
+
+        yield* Effect.gen(function* () {
+          yield* (yield* Plugin.Service).awaitActivation
+          const one = yield* h.started(h.created.id, yield* h.capture)
+          yield* h.write("x.txt", "x by step 1\n")
+          yield* h.ended(h.created.id, one, yield* h.capture, ["x.txt"])
+          yield* h.write("x.txt", "x by hand\n")
+          const second = yield* h.prompt(h.created.id, "Change x again")
+          const two = yield* h.started(h.created.id, yield* h.capture)
+          yield* h.write("x.txt", "x by step 2\n")
+          yield* h.ended(h.created.id, two, yield* h.capture, ["x.txt"])
+
+          // Rewinding to the second message puts x back to what the hand edit left; going on to the first must not undo that edit.
+          yield* h.session.revert.stage({ sessionID: h.created.id, messageID: second.id })
+          expect(yield* h.text("x.txt")).toBe("x by hand\n")
+          const deeper = yield* h.session.revert.stage({ sessionID: h.created.id, messageID: first.id })
+          expect(yield* h.text("x.txt")).toBe("x by hand\n")
+          expect(deeper.edited).toEqual(h.rel("x.txt"))
+        }).pipe(Effect.provide(LocationServiceMap.Service.get(h.created.location)))
+      }),
+    { timeout: 15_000 },
+  )
+
+  it.live(
     "Undo leaves a file the person changed after the rewind, and says which",
     () =>
       Effect.gen(function* () {
