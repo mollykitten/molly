@@ -1,8 +1,9 @@
 export * as DesignExport from "./export.js"
 
 import type { Tool } from "@opencode/schema/tool"
-import { mkdir, writeFile } from "node:fs/promises"
-import { dirname, extname, isAbsolute, join, relative, resolve } from "node:path"
+import { constants } from "node:fs"
+import { mkdir, open, realpath } from "node:fs/promises"
+import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path"
 import { exportBoards, exportErrors, exportName } from "../canvas/src/export.js"
 import type { RenderJob } from "./rpc.js"
 
@@ -131,6 +132,37 @@ export function outputPath(input: {
   return join(input.root, ".state", "exports", `${exportName(input.key)}${ext}`)
 }
 
+/**
+ * `file` with every folder that exists resolved through its links. When a folder on the way is a link, the file lands
+ * somewhere else than its text says, and the permission is asked again for where it really goes.
+ */
+export async function realTarget(file: string) {
+  const rest: string[] = []
+  let dir = dirname(file)
+
+  for (;;) {
+    const real = await realpath(dir).catch(() => undefined)
+
+    if (real !== undefined) return join(real, ...rest.reverse(), basename(file))
+    const parent = dirname(dir)
+
+    if (parent === dir) return file
+    rest.push(basename(dir))
+    dir = parent
+  }
+}
+
+/** Writes `bytes` to `file`, refusing a link in its place: the file is what the permission was asked for. */
+async function writeOwn(file: string, bytes: Uint8Array) {
+  const handle = await open(file, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW, 0o644)
+
+  try {
+    await handle.writeFile(bytes)
+  } finally {
+    await handle.close()
+  }
+}
+
 const size = (bytes: number) =>
   bytes < 1024
     ? `${bytes} B`
@@ -204,7 +236,7 @@ export async function complete(
   const bytes = Buffer.from(answer.data, "base64")
   try {
     await mkdir(dirname(file), { recursive: true })
-    await writeFile(file, bytes)
+    await writeOwn(file, bytes)
   } catch (error) {
     return `ERROR the file could not be written: ${String((error as { message?: unknown })?.message ?? error)}`
   }

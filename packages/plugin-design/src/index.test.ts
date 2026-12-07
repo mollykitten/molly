@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { Tool } from "@opencode/schema/tool"
 import { Effect } from "effect"
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync, realpathSync } from "node:fs"
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync, realpathSync, symlinkSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -299,6 +299,57 @@ describe("molly.design plugin", () => {
       expect(String(result.content)).toStartWith(
         'Saved out/menu.pdf: PDF of "Menu" (Main.dc.html), one 640×400 px page',
       )
+    })
+
+    test("a link on the way is asked for where it really goes, and a link in the file's place is not written through", async () => {
+      canvas()
+      const outside = realpathSync(mkdtempSync(join(tmpdir(), "molly-design-link-")))
+      mkdirSync(join(directory, ".molly", "design", ".state"), { recursive: true })
+      symlinkSync(outside, join(directory, ".molly", "design", ".state", "exports"))
+      const h = host(directory)
+      await h.run(({ call }) =>
+        Effect.all([call("design_export", {}), Effect.promise(() => window(h, () => ({ data: PNG_1PX })))], {
+          concurrency: "unbounded",
+        }),
+      )
+      expect(h.asserts.map((item) => item.action)).toEqual(["read", "edit", "external_directory", "edit"])
+      expect(h.asserts[3]!.resources).toEqual([join(outside, "Main.png")])
+      expect(existsSync(join(outside, "Main.png"))).toBe(true)
+
+      const target = join(outside, "target.png")
+      writeFileSync(target, "keep")
+      const file = join(directory, "out.png")
+      symlinkSync(target, file)
+      const linked = host(directory)
+      const result = await linked.run(({ call }) =>
+        Effect.gen(function* () {
+          const [content] = yield* Effect.all(
+            [call("design_export", { path: "out.png" }), Effect.promise(() => window(linked, () => ({ data: PNG_1PX })))],
+            { concurrency: "unbounded" },
+          )
+          return content
+        }),
+      )
+      expect(String(result.content)).toStartWith("ERROR the file could not be written:")
+      expect(readFileSync(target, "utf8")).toBe("keep")
+    })
+
+    test("a project opened through a link (`/var` is `/private/var`) is asked for once and named relative to itself", async () => {
+      canvas()
+      const alias = join(realpathSync(mkdtempSync(join(tmpdir(), "molly-design-alias-"))), "project")
+      symlinkSync(directory, alias)
+      const h = host(alias)
+      const result = await h.run(({ call }) =>
+        Effect.gen(function* () {
+          const [content] = yield* Effect.all([call("design_export", {}), Effect.promise(() => window(h, () => ({ data: PNG_1PX })))], {
+            concurrency: "unbounded",
+          })
+          return content
+        }),
+      )
+      expect(h.asserts.map((item) => item.action)).toEqual(["read", "edit"])
+      expect((result.content as any[])[0].text).toStartWith("Saved .molly/design/.state/exports/Main.png:")
+      expect(existsSync(join(directory, ".molly", "design", ".state", "exports", "Main.png"))).toBe(true)
     })
 
     test("a denied edit renders nothing; an unknown artboard is answered before any permission", async () => {

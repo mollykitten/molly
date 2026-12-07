@@ -7,7 +7,8 @@
  * It checks, through the real server: the system prompt the model receives for the `design` agent (base prompt, the
  * agent's added instructions, the skill, the tool list), a write outside the canvas folder being refused while a write
  * inside it goes through with the auto-check, and a canvas comment that arrives as a chat note: its prompt marks the
- * comment as sent, and the model's `design_resolve` puts the reply in the thread.
+ * comment as sent, and the model's `design_resolve` puts the reply in the thread. `design_export` answers that no window took
+ * the render when none listens, and writes the PNG a stand-in window sends through `job` and `rendered`.
  */
 import { mkdir, mkdtemp, readFile, rm, stat } from "node:fs/promises"
 import { homedir, tmpdir } from "node:os"
@@ -200,6 +201,52 @@ try {
   const userMessage = commentRequest ? commentRequest.text.slice(commentRequest.text.lastIndexOf("The user made the following comment regarding")) : ""
   check("the model saw one note block and the forged tags stayed plain text", (userMessage.match(/<canvas-comment>/g) ?? []).length === 1 && !userMessage.includes("<canvas-comments>") && !userMessage.includes("</canvas-comment><"), userMessage.slice(-120))
   check("design_resolve put the reply in the thread and closed it", thread.status === "resolved" && thread.replies?.at(-1)?.text === "Title is now 72px", JSON.stringify({ status: thread.status, replies: thread.replies }))
+
+  // 3. design_export: with no desktop window the render goes unclaimed; a window that answers gets the file written.
+  // The model wrote Main.dc.html but never listed it; the canvas lists it here, as the panel would.
+  const canvasFile = path.join(root, "canvas.json")
+  const canvas = JSON.parse(await readFile(canvasFile, "utf8"))
+  await Bun.write(canvasFile, JSON.stringify({ ...canvas, boards: { "Main.dc.html": { x: 0, y: 0, w: 640, h: 400, title: "Menu" } }, order: ["Main.dc.html"] }, null, 2))
+  script.push({ tool: "design_export", input: { board: "Main", format: "png", scale: 1 } }, { text: "No window." })
+  await turn(session, "Export the artboard as a PNG.")
+  const unclaimed = seen.find((item) => item.text.includes("no Molly desktop window took the render"))
+  check("design_export with no desktop window answers that no window took the render", Boolean(unclaimed))
+
+  // A stand-in for the desktop window: it hears `render` on the event stream, takes the job and sends back a PNG.
+  const PIXEL = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+  const jobs: unknown[] = []
+  const stop = new AbortController()
+  const stream = await fetch(`${base}/api/event`, { headers, signal: stop.signal })
+  const window = (async () => {
+    let buffer = ""
+    for await (const piece of stream.body!) {
+      buffer += new TextDecoder().decode(piece)
+      const frames = buffer.split("\n\n")
+      buffer = frames.pop() ?? ""
+      for (const frame of frames) {
+        const data = frame.split("\n").find((line) => line.startsWith("data:"))
+        if (!data) continue
+        const event = JSON.parse(data.slice(5)) as { type: string; data?: { directory?: string; requestID?: string } }
+        if (event.type !== "rpc.molly.design.render" || event.data?.directory !== project) continue
+        const requestID = event.data.requestID!
+        const job = (await api("POST", "/api/rpc/molly.design/job", { input: { requestID } })).output
+        jobs.push(job)
+        // A second window asking for the same job gets nothing.
+        jobs.push((await api("POST", "/api/rpc/molly.design/job", { input: { requestID } })).output)
+        await api("POST", "/api/rpc/molly.design/rendered", { input: { requestID, data: PIXEL, scale: 1 } })
+      }
+    }
+  })().catch(() => undefined)
+  script.push({ tool: "design_export", input: { board: "Main", format: "png", scale: 1 } }, { text: "Exported." })
+  await turn(session, "Export the artboard as a PNG again.")
+  stop.abort()
+  await window
+  const saved = seen.find((item) => /Saved \.molly\/design\/\.state\/exports\/[^:]+\.png: PNG of/.test(item.text))
+  const file = saved ? /Saved (\.molly\/design\/\.state\/exports\/[^:]+\.png)/.exec(saved.text)?.[1] : undefined
+  const bytes = file ? await readFile(path.join(project, file)).catch(() => undefined) : undefined
+  check("the window took the job once and a second ask got nothing", jobs.length === 2 && jobs[0] !== null && jobs[1] === null, JSON.stringify(jobs).slice(0, 200))
+  check("design_export wrote the PNG the window sent inside the canvas folder", Boolean(bytes && bytes.toString("base64") === PIXEL), file ?? "no Saved line")
+  check("the model got the PNG as an image", Boolean(saved?.text.includes("image/png")), saved ? `${saved.text.length} characters` : "no request")
 
   const mollyAfter = await stat(realMolly).then((info) => info.mtimeMs, () => undefined)
   check("the real ~/.molly was not created or touched", mollyBefore === mollyAfter, `mtime ${mollyBefore} -> ${mollyAfter}`)

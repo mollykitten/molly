@@ -195,9 +195,18 @@ export default Plugin.define({
       /** `design_export`: renders an artboard through a desktop window, after the permission for the file it writes. */
       const exportTool = (args: Record<string, unknown>, root: string, context: Tool.Context) =>
         Effect.gen(function* () {
-          const prepared = DesignExport.prepare({ args, root, directory, support })
-          if (typeof prepared === "string") return { content: prepared }
-          yield* authorizeFile(prepared.file, context)
+          const asked = DesignExport.prepare({ args, root, directory, support })
+          if (typeof asked === "string") return { content: asked }
+          yield* authorizeFile(asked.file, context)
+          // A link among the folders on the way sends the file elsewhere: that place is asked for too, and written.
+          // A project folder that is itself reached through a link (`/var` is `/private/var`) is not a detour.
+          const [real, home] = yield* Effect.promise(() =>
+            Promise.all([DesignExport.realTarget(asked.file), DesignExport.realTarget(join(directory, "x"))]),
+          )
+          const realDirectory = dirname(home)
+          const seen = inside(realDirectory, real) ? join(directory, relative(realDirectory, real)) : real
+          if (seen !== asked.file) yield* authorizeFile(seen, context)
+          const prepared = { ...asked, file: real }
           // The signal ends a cancelled call's job, so a window that takes it late gets null.
           return yield* Effect.promise(async (signal) => {
             const outcome = await renders.request(
@@ -214,7 +223,7 @@ export default Plugin.define({
                 ),
               signal,
             )
-            return { content: await DesignExport.complete(prepared, outcome, directory) }
+            return { content: await DesignExport.complete(prepared, outcome, realDirectory) }
           })
         })
 
