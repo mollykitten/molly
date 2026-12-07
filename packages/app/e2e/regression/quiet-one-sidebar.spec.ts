@@ -117,8 +117,13 @@ const SCREENS: { name: string; go: (page: Page) => Promise<void> }[] = [
     name: "settings",
     go: async (page) => {
       await page.goto("/")
-      await page.locator('[data-quiet="navSettings"], [data-quiet="railSettings"]').first().click()
-      await expect(root(page)).toHaveAttribute("data-screen", "settings")
+      await expect(root(page)).toHaveAttribute("data-screen", "home")
+      // Home may still be settling its first draft: click until Settings opens.
+      await expect(async () => {
+        if ((await root(page).getAttribute("data-screen")) !== "settings")
+          await page.locator('[data-quiet="navSettings"]').click()
+        await expect(root(page)).toHaveAttribute("data-screen", "settings", { timeout: 2_000 })
+      }).toPass({ timeout: 20_000 })
     },
   },
 ]
@@ -143,19 +148,37 @@ test.describe("one sidebar", () => {
     await open(page)
   })
 
-  test("every screen but Settings shows the same sidebar, the inspector included", async ({ page }) => {
-    for (const screen of SCREENS.filter((item) => item.name !== "settings")) {
+  test("every screen shows the same sidebar, the inspector and Settings included", async ({ page }) => {
+    for (const screen of SCREENS) {
       await screen.go(page)
       await expect(sidebar(page), screen.name).toBeVisible()
       expect(await rowsOf(page), screen.name).toEqual(ROWS)
       await expect(page.locator('[data-quiet="rail"]'), screen.name).toHaveCount(0)
-      await expect(sidebar(page), screen.name).not.toHaveAttribute("data-folded", "")
+      // The board's five columns need 1560px beside the open sidebar: at 1440 it is the strip, and that is not saved.
+      if (screen.name === "board") await expect(sidebar(page), screen.name).toHaveAttribute("data-folded", "")
+      else await expect(sidebar(page), screen.name).not.toHaveAttribute("data-folded", "")
     }
+
+    // A window wide enough for the board keeps the sidebar open beside its five columns.
+    await SCREENS.find((item) => item.name === "board")!.go(page)
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await expect(sidebar(page)).not.toHaveAttribute("data-folded", "")
+    expect(await page.evaluate(() => localStorage.getItem("quiet.nav.folded"))).toBeNull()
+    await page.setViewportSize({ width: 1440, height: 900 })
 
     // The session list stays when the inspector opens: the sidebar is not swapped for another.
     await SCREENS.find((item) => item.name === "inspector")!.go(page)
     await expect(page.locator('[data-quiet="sessionList"]')).toBeVisible()
     await expect(sidebar(page).getByText(sessions[2]!.title)).toBeVisible()
+
+    // Settings lists its pages in a column of the page area, to the right of the sidebar, and the sidebar marks Settings.
+    await SCREENS.find((item) => item.name === "settings")!.go(page)
+    await expect(page.locator('[data-quiet="settingsNav"]')).toBeVisible()
+    await expect(sidebar(page).locator('[data-quiet="settingsNav"]')).toHaveCount(0)
+    await expect(sidebar(page).locator('[data-quiet="navSettings"]')).toHaveAttribute("aria-current", "page")
+    await page.locator('[data-quiet="settingsNav"]').getByText("Providers", { exact: true }).click()
+    await expect(page.locator('[data-quiet="navActive"]')).toHaveText("Providers")
+    await expect(sidebar(page)).toBeVisible()
   })
 
   test("the place on screen is marked, and a place opens its screen", async ({ page }) => {
@@ -203,16 +226,58 @@ test.describe("one sidebar", () => {
     await page.setViewportSize({ width: 1000, height: 800 })
     await expect(sidebar(page)).toHaveAttribute("data-folded", "")
 
-    // Opened by hand in a narrow window, it lies over the page until Escape, and the choice is not kept.
+    // Opened by hand in a narrow window, it lies over the page like a sheet: it takes focus and holds the page inert until
+    // Escape, which hands focus back to the fold button. The choice is not kept.
     await fold(page)
     await expect(slot(page)).toHaveAttribute("data-over", "")
     await expect(sidebar(page)).not.toHaveAttribute("data-folded", "")
+    await expect(sidebar(page).locator('[data-quiet="newSession"]')).toBeFocused()
+    await expect(page.locator('[data-quiet="main"]')).toHaveAttribute("inert", "")
     await page.keyboard.press("Escape")
     await expect(slot(page)).not.toHaveAttribute("data-over", "")
+    await expect(page.locator('[data-quiet="main"]')).not.toHaveAttribute("inert", "")
+    await expect(sidebar(page).locator('[data-quiet="navFold"]')).toBeFocused()
     expect(await page.evaluate(() => localStorage.getItem("quiet.nav.folded"))).toBeNull()
 
     await page.setViewportSize({ width: 1440, height: 900 })
     await expect(sidebar(page)).not.toHaveAttribute("data-folded", "")
+  })
+})
+
+test.describe("the width fold keeps the person's choice", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await open(page)
+  })
+
+  const closeInspector = async (page: Page) => {
+    await expect(async () => {
+      if ((await root(page).getAttribute("data-screen")) === "focus") await page.locator('[data-quiet="inspectorToggle"]').click()
+      await expect(root(page)).toHaveAttribute("data-screen", "session", { timeout: 2_000 })
+    }).toPass({ timeout: 20_000 })
+  }
+
+  test("left open: the inspector in a narrow window folds it, and closing the inspector opens it again", async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 800 })
+    await SCREENS.find((item) => item.name === "inspector")!.go(page)
+    await expect(sidebar(page)).toHaveAttribute("data-folded", "")
+
+    await closeInspector(page)
+    await expect(sidebar(page)).not.toHaveAttribute("data-folded", "")
+    expect(await page.evaluate(() => localStorage.getItem("quiet.nav.folded"))).toBeNull()
+  })
+
+  test("folded by hand: it stays folded with the inspector and after it closes", async ({ page }) => {
+    await openSession(page)
+    await fold(page)
+    await expect(sidebar(page)).toHaveAttribute("data-folded", "")
+
+    await page.setViewportSize({ width: 1000, height: 800 })
+    await SCREENS.find((item) => item.name === "inspector")!.go(page)
+    await expect(sidebar(page)).toHaveAttribute("data-folded", "")
+    await closeInspector(page)
+    await expect(sidebar(page)).toHaveAttribute("data-folded", "")
+    expect(await page.evaluate(() => localStorage.getItem("quiet.nav.folded"))).toBe("1")
   })
 })
 

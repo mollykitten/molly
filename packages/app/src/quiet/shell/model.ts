@@ -152,6 +152,11 @@ export type QuietNav =
       }[]
     }
 
+/** The one sidebar's content: the sessions, grouped. */
+export type QuietAppNav = Extract<QuietNav, { type: "groups" }>
+
+/** The list of the Settings pages, the column inside the Settings page area. */
+export type QuietPagesNav = Extract<QuietNav, { type: "settings" }>
 
 /** What the sidebar of many sessions can do. Every row is named by its `key`, a section by its `key` (server and id). */
 export type QuietSidebarActions = {

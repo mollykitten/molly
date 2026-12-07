@@ -1,15 +1,30 @@
 // Key boxes per screen. `mock` is the selector in the artboard; the app tags the same element with
 // `data-quiet="<key>"`. Add a key here and in the app together, and the suite measures it.
+//
+// The one sidebar: every screen of the app has it (decided after the artboards were drawn), while 03 draws Projects and
+// Recent, 07, 10, 11 and 14 a rail of icons, and 09, 15 and 16 no app sidebar at all. On those screens the navigation's
+// boxes are not measured (the sidebar has its own checks: `e2e/regression/quiet-one-sidebar.spec.ts` and the kit's Lab), and
+// `page` says how the rest is measured from the page area instead of the window (compare.mjs, `fromMain`): `window` for a box
+// anchored to the window (the top bar, an aside on the right, a button on the right of the page), `center` for a box centred
+// in `main`, `fill` for one that spans it, `after` and `rest` for a box in a panel beside `main` (design mode), `{ col, of }`
+// for a column of a grid that spans it; any other box is measured from `main`'s left edge.
+//
+// Left out, as it cannot be compared after that: 06's active session row (the one sidebar lists Inbox, Automations and
+// Memory above the sessions, which the artboard does not draw, so the row sits three rows lower). The board (08) folds the
+// sidebar to its strip at the artboard's width (its five columns need 1560px beside the open sidebar), so it is measured
+// from `main` too.
+const bar = { topbar: "window", headerTitle: "window", headerStatus: "window", segment: "window", inspectorToggle: "window" }
+const modes = (mode, keys) => Object.fromEntries(keys.map((key) => [key, mode]))
+const centred = (keys) => modes("center", keys)
+const spans = (keys) => modes("fill", keys)
+const anchored = (keys) => modes("window", keys)
 export const screens = {
   home: {
     file: "Quiet.dc.html",
     title: "03 home",
+    page: { ...bar, ...centred(["mascot", "heading", "composer", "textarea", "send", "quickActions", "statusLine"]) },
     boxes: {
       topbar: ".qt > header",
-      sidebar: 'nav[aria-label="Projects and sessions"]',
-      newSession: "nav > button",
-      projects: "nav > div:nth-child(2)",
-      recent: "nav > div:nth-child(3)",
       main: "main",
       mascot: "main > pre",
       heading: "main > h1",
@@ -31,7 +46,6 @@ export const screens = {
       inspectorToggle: "header button[aria-label]",
       sidebar: "nav",
       newSession: "nav > button",
-      activeSession: 'nav a[aria-current="page"]',
       main: "main",
       column: "main > div:nth-child(1)",
       userBubble: "main > div:nth-child(1) > div:nth-child(1)",
@@ -49,14 +63,17 @@ export const screens = {
   inspector: {
     file: "QuietInspector.dc.html",
     title: "07 focus + inspector",
+    page: {
+      ...bar,
+      ...centred(["column", "userBubble", "toolSummary", "composerWrap", "composer", "send"]),
+      ...anchored(["inspector", "waiting", "changes", "checks", "plan", "team", "learned", "meter"]),
+    },
     boxes: {
       topbar: ".qt > header",
       headerTitle: "header > div:nth-child(2)",
       headerStatus: "header > div:nth-child(3)",
       segment: 'header [role="group"]',
       inspectorToggle: "header button[aria-label]",
-      rail: "nav",
-      railNew: "nav > button:nth-child(1)",
       main: "main",
       column: "main > div:nth-child(1)",
       userBubble: "main > div:nth-child(1) > div:nth-child(1)",
@@ -77,13 +94,19 @@ export const screens = {
   design: {
     file: "QuietDesign.dc.html",
     title: "11 design mode",
+    page: {
+      ...bar,
+      // `main` is the conversation; the panel is beside it, to the window's right edge.
+      ...modes("rest", ["designPanel", "designHeader", "designBody", "designStage"]),
+      ...modes("after", ["designTitle", "designBoard"]),
+      ...anchored(["designSide", "designTweaks", "designTweaksTitle", "designComments", "designCommentsTitle", "designComment1", "designSend"]),
+    },
     boxes: {
       topbar: ".qt > header",
       headerTitle: "header > div:nth-child(2)",
       headerStatus: "header > div:nth-child(3)",
       segment: 'header [role="group"]',
       inspectorToggle: "header button[aria-label]",
-      rail: "nav",
       main: "main",
       column: "main > div:nth-child(1)",
       userBubble: "main > div:nth-child(1) > div:nth-child(1)",
@@ -109,10 +132,9 @@ export const screens = {
   appearance: {
     file: "QuietAppearance.dc.html",
     title: "09 appearance",
+    page: { ...bar, ...spans(["previewSection", "previewBox"]), ...centred(["previewCard"]) },
     boxes: {
       topbar: ".qt > header",
-      settingsNav: "nav",
-      navActive: 'nav a[aria-current="page"]',
       main: "main",
       leftColumn: "main > div:nth-child(1)",
       themeSection: "main > div:nth-child(1) > section:nth-of-type(1)",
@@ -131,11 +153,10 @@ export const screens = {
   safety: {
     file: "QuietSafety.dc.html",
     title: "16 safety",
+    page: { ...bar },
     boxes: {
       topbar: ".qt > header",
       headerTitle: "header > div:nth-child(2)",
-      settingsNav: "nav",
-      navActive: 'nav a[aria-current="page"]',
       main: "main",
       intro: "main > div:nth-child(1)",
       sandboxSection: "main > section:nth-of-type(1)",
@@ -159,11 +180,14 @@ export const screens = {
   bench: {
     file: "QuietBench.dc.html",
     title: "15 bench",
+    page: {
+      ...bar,
+      ...anchored(["newRun"]),
+      ...spans(["runsSection", "runsTable", "compareSection", "compareHead", "compareTable", "compareFooter"]),
+    },
     boxes: {
       topbar: ".qt > header",
       headerTitle: "header > div:nth-child(2)",
-      settingsNav: "nav",
-      navActive: 'nav a[aria-current="page"]',
       main: "main",
       intro: "main > div:nth-child(1)",
       newRun: "main > div:nth-child(1) > div:last-child > button:last-child",
@@ -178,17 +202,22 @@ export const screens = {
   memory: {
     file: "QuietMemory.dc.html",
     title: "10 memory",
+    page: {
+      ...bar,
+      ...spans(["heading", "waiting", "waitingHead", "skills", "skillsHead", "skillText", "settings"]),
+      ...spans(["skillRow1", "skillRow2", "skillRow3", "skillRow4", "skillRow5"]),
+      card1: { col: 0, of: 2 },
+      card2: { col: 1, of: 2 },
+      cardActions: { col: 0, of: 2 },
+      ...anchored(["filters", "skillUsage", "skillLinks", "history", "historySection", "historyHead", "historyFoot"]),
+      ...anchored(["historyRow1", "historyRow2", "historyRow3", "historyRow4", "historyRow5"]),
+    },
     // The artboard's root has min-height 1040 and its content fits, so the document is 1040 tall and the window is
     // 1440 x 1040 (capture-mockups.mjs takes the document height; the app is measured in the same window).
     boxes: {
       topbar: ".qt > header",
       headerTitle: "header > div:nth-child(2)",
       headerStatus: "header > span",
-      rail: "nav",
-      railNew: "nav > button:nth-child(1)",
-      railMemory: 'nav > button[aria-current="page"]',
-      railInbox: "nav > button:nth-child(4)",
-      railAutomations: "nav > button:nth-child(5)",
       main: "main",
       heading: "main > div:nth-child(1)",
       title: "main > div:nth-child(1) > div:nth-child(1)",
@@ -241,24 +270,31 @@ boardCards.forEach((cards, column) => {
   boardBoxes[`col${column}Head`] = `${col} > div:nth-child(1)`
   for (let row = 0; row < cards; row++) boardBoxes[`card${column}${row}`] = `${col} > article:nth-of-type(${row + 1})`
 })
+const boardPage = { ...bar, ...spans(["intro", "columns"]), ...anchored(["projects", "newTask"]) }
+for (const key of Object.keys(boardBoxes)) {
+  const column = key.match(/^(?:col|card)(\d)/)
+  if (column) boardPage[key] = { col: Number(column[1]), of: boardCards.length }
+}
+boardPage.quickAdd = { col: 0, of: boardCards.length }
 // The two waiting cards carry the primary action of the approval card.
 boardBoxes.card20Actions = ".qt > div > section:nth-child(3) > article:nth-of-type(1) > div:last-child"
 boardBoxes.card21Actions = ".qt > div > section:nth-child(3) > article:nth-of-type(2) > div:last-child"
+boardPage.card20Actions = boardPage.card21Actions = { col: 2, of: boardCards.length }
 
 screens.board = {
   file: "QuietKanban.dc.html",
   title: "08 kanban",
   // The artboard sets Geist; the app uses the Quiet type system, so the artboard is rendered with Inter and JetBrains Mono.
   boxes: boardBoxes,
+  // The artboard has no app sidebar and no `main`: its page area is the window under the top bar.
+  mockMain: { x: 0, y: 48, w: 1440, h: 852 },
+  page: boardPage,
 }
 
 const automationBoxes = {
   topbar: ".qt > header",
   headerTitle: "header > div:nth-child(2)",
   newAutomation: "header > button",
-  rail: "nav",
-  railNew: "nav > button:nth-child(1)",
-  railAutomations: 'nav button[aria-label="Automations"]',
   main: "main",
   heading: "main > div:nth-child(1)",
   list: "main > section:nth-child(2)",
@@ -274,10 +310,17 @@ for (let col = 0; col < 3; col++) {
   automationBoxes[`runCard${col}0`] = `main > section:nth-child(3) > div:nth-child(2) > section:nth-child(${col + 1}) > article`
 }
 for (let item = 0; item < 3; item++) automationBoxes[`item${item}`] = `aside > div:nth-child(${item + 2})`
+const automationPage = {
+  ...bar,
+  ...spans(["heading", "list", "runs", "runColumns", "row0", "row1", "row2", "row3", "row4"]),
+  ...anchored(["newAutomation", "inbox", "inboxHead", "inboxFoot", "item0", "item1", "item2"]),
+}
+for (let col = 0; col < 3; col++) automationPage[`runCol${col}`] = automationPage[`runCard${col}0`] = { col, of: 3 }
 
 screens.automations = {
   file: "QuietAutomations.dc.html",
   title: "14 automations and inbox",
+  page: automationPage,
   boxes: automationBoxes,
 }
 

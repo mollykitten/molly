@@ -1,9 +1,9 @@
 // The sample content of the Quiet mockups, verbatim. It seeds the fixture mode that the fidelity suite measures, so the
 // app and the artboards show the same words. Nothing here is used on real data.
-import type { QuietNav } from "../shell/model"
+import type { QuietAppNav, QuietNav } from "../shell/model"
 
 /** The start screen's sidebar: the recent sessions of one project, none of them on screen. */
-export const homeNav: QuietNav = {
+export const homeNav: QuietAppNav = {
   type: "groups",
   groups: [
     {
@@ -29,7 +29,7 @@ export const homeQuickActions = [
 
 export const homeStatus = ["opencode 1.19", "5 models ready", "local kimi-k3.1-abliterated", "23 skills in memory"]
 
-export const sessionNav: QuietNav = {
+export const sessionNav: QuietAppNav = {
   type: "groups",
   groups: [
     {

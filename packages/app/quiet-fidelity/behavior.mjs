@@ -136,7 +136,7 @@ for (const [id, key, label] of [
     .locator('[data-quiet="sidebar"] [data-quiet]')
     .evaluateAll((nodes) => nodes.map((n) => n.getAttribute("data-quiet")).filter((k) => /^(newSession|nav[A-Z])/.test(k ?? "")))
   expect(
-    rows.join("|") === "newSession|navInbox|navAutomations|navMemory|navFold|navSettings",
+    rows.join("|") === "newSession|navInbox|navAutomations|navMemory|navSessions|navFold|navSettings",
     `10: the one sidebar, the same as on every screen (${rows.join("|")})`,
   )
   expect((await page.locator('[data-quiet="navMemory"]').getAttribute("aria-current")) === "page", "10: Memory is the current place in the sidebar")

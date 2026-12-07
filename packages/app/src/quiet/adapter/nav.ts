@@ -20,7 +20,8 @@ import { listed } from "./listed"
 import { createSidebarController } from "../sidebar/controller"
 import { choose } from "../environments/choice"
 import { draftTarget, markFallbackDraft, readLastPlace, type DraftTarget, type LastPlace } from "../location/last-place"
-
+import { parseProjectKey } from "./project-key"
+import { showToast } from "@/shell/notifications/toast"
 
 const waiting = (entry: InboxEntry) => entry.status === "approval" || entry.status === "input"
 
@@ -317,14 +318,23 @@ export function createQuietNav() {
   const actions = (settings: (key: string) => void): QuietNavActions => ({
     newSession: () => void newDraft(),
     openSession,
-    // A project group is named by its server and project id; the draft goes to that project's folder.
+    // A project group is named by its server and project id; the draft goes to the folder of the group's newest session, as the
+    // row shows it (folders without git share the id `global`, so the id alone does not name a folder). A project the window
+    // does not know (its server is gone) says so rather than opening a draft somewhere else.
     openProject: (key) => {
-      const [named, id] = key.split("\n")
-      const conn = servers.visible.find((item) => ServerConnection.key(item) === named)
+      const named = parseProjectKey(key)
+      const conn = named && servers.visible.find((item) => ServerConnection.key(item) === named.server)
       const server = conn && ServerConnection.key(conn)
-      const project = server && global.serverCtx(server)?.projects.list().find((item) => item.id === id)
+      const ctx = server ? global.serverCtx(server) : undefined
+      const entry = named && entries().find((item) => item.server === server && item.session.projectID === named.projectID)
 
-      void newDraft(project && server ? `${server}\n${project.worktree}` : undefined)
+      const folder = entry
+        ? (ctx?.projects.forSession(entry.session)?.worktree ?? entry.session.location.directory)
+        : named && ctx?.projects.list().find((item) => item.id === named.projectID)?.worktree
+
+      if (!server || !folder) return void showToast({ title: language.t("quiet.sidebar.project.missing") })
+
+      void newDraft(`${server}\n${folder}`)
     },
     place: (key) => {
       if (key === "memory") navigate("/memory")

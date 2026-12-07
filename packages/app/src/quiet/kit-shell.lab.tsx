@@ -79,7 +79,7 @@ function Block(props: { title: string; note: string; children: JSX.Element }) {
 
 // The one sidebar, open or folded to its strip: the same rows, the strip showing only their icons with the names on hover, Inbox's
 // dot, and the sessions that need the person as dots.
-function AppNav(props: { label: string; folded?: boolean; quiet?: string }) {
+function AppNav(props: { label: string; folded?: boolean; over?: boolean; quiet?: string }) {
   const [expanded, setExpanded] = createSignal(true)
   const [more, setMore] = createSignal(false)
   const [active, setActive] = createSignal("two")
@@ -88,7 +88,7 @@ function AppNav(props: { label: string; folded?: boolean; quiet?: string }) {
   const key = (name: string) => (props.folded ? undefined : name)
 
   return (
-    <SideNav label={props.label} variant="app" folded={props.folded} quiet={props.quiet}>
+    <SideNav label={props.label} variant="app" folded={props.folded} over={props.over} quiet={props.quiet}>
       <NavGroup>
         <NavItem
           as="button"
@@ -230,6 +230,11 @@ function Sidebars() {
 
       <div style={frame({ height: "560px", width: "238px", "flex-direction": "row" })}>
         <AppNav label="Folded" folded quiet="foldedNav" />
+      </div>
+
+      {/* A window too narrow for the open sidebar: opened by hand, it lies over the page, its strip keeping its place. */}
+      <div style={frame({ height: "560px", width: "238px", "flex-direction": "row", position: "relative" })}>
+        <AppNav label="Over the page" folded over quiet="overNav" />
       </div>
 
       <div style={frame({ height: "560px", width: "220px", "flex-direction": "row" })}>

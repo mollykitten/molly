@@ -22,7 +22,7 @@
   line-height: 1.5;
 }
 
-/* The width of the list of Settings pages (`SideNav` reads `--q-nav-w`); the one sidebar of the other screens has its own. */
+/* The width of the list of Settings pages (`SideNav` reads `--q-nav-w`); the one sidebar has its own. */
 .q-root {
   --q-nav-w: var(--qk-nav-width);
   /* The root paints --bg and is positioned: without its own stacking context the live background canvas
@@ -144,7 +144,7 @@
 }
 
 /* Every Settings page draws its own column (`SettingsPage` of the kit: the padding, the width and the rhythm are the kit's),
- * so `main` adds none and sets no width limit. */
+ * so `main` adds none and sets no width limit. The list of pages is a column of its own beside it. */
 .q-root[data-screen="settings"] .q-main {
   display: block;
   padding: 0;

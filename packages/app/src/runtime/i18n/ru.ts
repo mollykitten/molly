@@ -487,6 +487,7 @@ export const dict = {
   "quiet.nav.unfold": "Развернуть панель",
   "quiet.nav.foldCommand": "Свернуть или развернуть панель",
   "quiet.sidebar.project.new": "Новая сессия здесь",
+  "quiet.sidebar.project.missing": "Этого проекта нет ни на одном подключённом сервере",
   "quiet.settings.title": "Настройки",
   "quiet.settings.nav": "Разделы настроек",
   "quiet.settings.nav.appearance": "Оформление",

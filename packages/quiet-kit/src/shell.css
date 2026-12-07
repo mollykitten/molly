@@ -145,8 +145,12 @@
   }
 }
 
+/* A change from the keyboard is at once: only the fold's own easing is dropped, the rows keep their hover and press. */
 .q-root .qk-nav-slot[data-still],
-.q-root .qk-nav-slot[data-still] * {
+.q-root .qk-nav-slot[data-still] > .qk-sidenav,
+.q-root .qk-nav-slot[data-still] .qk-nav-text,
+.q-root .qk-nav-slot[data-still] .qk-nav-trailing,
+.q-root .qk-nav-slot[data-still] .qk-nav-fold > * {
   transition: none;
 }
 

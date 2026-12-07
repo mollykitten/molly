@@ -205,15 +205,79 @@ export function SideNav(
     folded?: boolean
     /** `app` only: this change of `folded` does not ease (the keyboard's, or the window's first size). */
     still?: boolean
-    /** `app` only, with `folded`: the open sidebar laid over the page for a moment, its strip keeping its place. */
+    /**
+     * `app` only, with `folded`: the open sidebar laid over the page for a moment, its strip keeping its place. Like a sheet it
+     * takes focus, holds the page behind it inert, closes on Escape (`onClose`) and hands focus back to what opened it.
+     */
     over?: boolean
+    onClose?: () => void
     id?: string
     class?: string
     children: JSX.Element
   },
 ) {
-  const nav = () => (
+  let slot: HTMLDivElement | undefined
+  let nav: HTMLElement | undefined
+  let opener: Element | null = null
+
+  const lying = () => props.variant === "app" && !!props.folded && !!props.over
+
+  createEffect(
+    on(lying, (open, was) => {
+      if (!slot || !nav) return
+
+      if (open) {
+        const list = nav
+        const held = backgroundOf(slot)
+
+        opener = document.activeElement
+        held.forEach(holdInert)
+        queueMicrotask(() => firstFocusable(list)?.focus())
+
+        // Something inside that used the key first (the search clearing its text, a popover closing) keeps the sidebar open.
+        const close = (event: KeyboardEvent) => {
+          if (event.key === "Escape" && !event.defaultPrevented && !event.isComposing) props.onClose?.()
+        }
+
+        document.addEventListener("keydown", close)
+        onCleanup(() => {
+          document.removeEventListener("keydown", close)
+          held.forEach(releaseInert)
+        })
+
+        return
+      }
+
+      if (!was) return
+
+      const target = focusReturn(opener, nav, document.activeElement)
+
+      opener = null
+      if (target) queueMicrotask(() => target.focus())
+    }),
+  )
+
+  // Folding hides the rows that are not in the strip: focus on one of them goes to the control that opens the sidebar again,
+  // not to the page's body.
+  createEffect(
+    on(
+      () => props.variant === "app" && !!props.folded && !props.over,
+      (strip) => {
+        const active = document.activeElement
+
+        if (!strip || !nav || !(active instanceof HTMLElement) || !nav.contains(active)) return
+        queueMicrotask(() => {
+          if (active.offsetParent !== null) return
+          nav?.querySelector<HTMLElement>(`[aria-controls="${props.id}"]`)?.focus()
+        })
+      },
+      { defer: true },
+    ),
+  )
+
+  const element = () => (
     <nav
+      ref={nav}
       class={props.class ? `qk-sidenav ${props.class}` : "qk-sidenav"}
       id={props.id}
       aria-label={props.label}
@@ -230,14 +294,15 @@ export function SideNav(
   // The app sidebar sits in a slot that keeps its width in the row: the slot eases between open and strip, and the sidebar laid
   // over the page leaves it at the strip's width, so the page does not move.
   return (
-    <Show when={props.variant === "app"} fallback={nav()}>
+    <Show when={props.variant === "app"} fallback={element()}>
       <div
+        ref={slot}
         class="qk-nav-slot"
         data-folded={props.folded ? "" : undefined}
-        data-over={props.folded && props.over ? "" : undefined}
+        data-over={lying() ? "" : undefined}
         data-still={props.still ? "" : undefined}
       >
-        {nav()}
+        {element()}
       </div>
     </Show>
   )
@@ -290,7 +355,9 @@ export function Tip(props: { label?: string; children: JSX.Element }) {
     setAt({ left: rect.right + TIP_GAP, top: rect.top + rect.height / 2, instant })
   }
 
-  const enter = () => {
+  const enter = (event: PointerEvent) => {
+    // A finger has no hover: the tap is the row's action, and a hint left behind would stay on screen.
+    if (event.pointerType === "touch") return
     clearTimeout(timer)
     if (Date.now() - lastTip < TIP_WARM) return show()
     timer = setTimeout(show, TIP_DELAY)
@@ -310,7 +377,7 @@ export function Tip(props: { label?: string; children: JSX.Element }) {
     <span
       ref={box}
       class="qk-tip-anchor"
-      onPointerOver={enter}
+      onPointerEnter={enter}
       onPointerLeave={leave}
       onFocusIn={(event) => (event.target as HTMLElement).matches(":focus-visible") && show()}
       onFocusOut={leave}

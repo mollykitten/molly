@@ -21,7 +21,7 @@ import { QuietUsageAlerts } from "../usage/alerts-host"
 import { QuietDataContext } from "./data"
 import { createQuietLayout, QuietLayoutContext } from "./layout"
 import { createSidebarFold } from "./fold"
-import type { QuietNav, QuietPlaces, QuietScreen, QuietTopbarModel } from "./model"
+import type { QuietPagesNav, QuietPlaces, QuietScreen, QuietTopbarModel } from "./model"
 import { QuietShell } from "./shell"
 
 /** Folds the one sidebar to its strip and opens it again (⌘\ on a Mac, Ctrl+\ elsewhere). */
@@ -84,8 +84,12 @@ export function QuietMain(props: { children: JSX.Element }) {
   const openSettings = (tab: string) =>
     tab === "back" ? settings.close() : settings.open(tab as Parameters<typeof settings.open>[0])
 
-  // One sidebar on every screen; Settings alone lists its pages instead, with the way back at their foot.
-  const navigation = createMemo<QuietNav>(() => (screen() === "settings" && page.nav() ? page.nav()! : nav.groups()))
+  // One sidebar on every screen; Settings lists its pages in a column of its own, beside the page, with the way back at the foot.
+  const pages = createMemo<QuietPagesNav | undefined>(() => {
+    const list = screen() === "settings" ? page.nav() : undefined
+
+    return list?.type === "settings" ? list : undefined
+  })
 
   const waiting = createMemo(() => waitingCount(nav.inbox.entries()))
 
@@ -95,9 +99,11 @@ export function QuietMain(props: { children: JSX.Element }) {
     return { active: current === "memory" || current === "automations" ? current : undefined, waiting: waiting() }
   })
 
-  // Something beside the page (the session's inspector, the inbox of Memory and Automations) needs a wider window to keep
-  // the sidebar open.
-  const fold = createSidebarFold({ beside: () => screen() === "focus" || (!boardOpen() && !!page.aside()) })
+  // Something beside the page (the session's inspector, the inbox of Memory and Automations, the list of Settings pages)
+  // and the board's five columns need a wider window to keep the sidebar open.
+  const fold = createSidebarFold({
+    need: () => (boardOpen() ? "board" : screen() === "focus" || !!pages() || !!page.aside() ? "beside" : "page"),
+  })
 
   command.register("quiet-sidebar", () => [
     {
@@ -143,9 +149,16 @@ export function QuietMain(props: { children: JSX.Element }) {
           screen={screen()}
           page={page.page()}
           topbar={topbar()}
-          nav={navigation()}
+          nav={nav.groups()}
+          pages={pages()}
           places={places()}
-          fold={{ folded: fold.folded(), over: fold.over(), still: fold.still(), onToggle: () => fold.toggle("pointer"), onClose: fold.close }}
+          fold={{
+            folded: fold.folded(),
+            over: fold.over(),
+            still: fold.still(),
+            onToggle: () => fold.toggle("pointer"),
+            onClose: fold.close,
+          }}
           actions={nav.actions(openSettings)}
           draggable={windowDragEnabled(platform)}
           background={<PluginSlot at="stage.background" input={{}} />}
