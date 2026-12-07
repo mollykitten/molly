@@ -32,9 +32,12 @@ const strings: Record<QuietTurnKey, string> = {
   "quiet.live.thinking": "Thinking",
   "quiet.live.done": "Done in {{seconds}} s",
   "quiet.live.stopped": "Stopped after {{seconds}} s",
+  "quiet.live.failed": "Failed after {{seconds}} s",
+  "quiet.status.working": "Working",
   "quiet.status.writing": "Writing the reply",
   "quiet.status.done": "Done",
   "quiet.status.stopped": "Stopped",
+  "quiet.status.failed": "Failed",
   "quiet.reply.waiting": "Waiting for your reply",
 }
 
@@ -268,7 +271,7 @@ describe("buildQuietTurns", () => {
   })
 
   test("a running edit is a running step with nothing to open", () => {
-    const blocks = blocksOf(build([assistant("a1", [running("t1", "edit", { path: "a/b.ts", oldString: "x", newString: "y" })])]))
+    const blocks = blocksOf(build([assistant("a1", [running("t1", "edit", { path: "a/b.ts", oldString: "x", newString: "y" })])], { working: true }))
     const [step] = actionsOf(blocks).steps
     expect(step.status).toBe("running")
     expect(step.result).toBeUndefined()
@@ -283,7 +286,7 @@ describe("buildQuietTurns", () => {
       state: { status: "streaming", input: '{"command":"ls -la"}' },
     }
 
-    expect(actionsOf(blocksOf(build([assistant("a1", [streaming])]))).steps[0]).toMatchObject({ target: "ls -la", status: "running" })
+    expect(actionsOf(blocksOf(build([assistant("a1", [streaming])], { working: true }))).steps[0]).toMatchObject({ target: "ls -la", status: "running" })
     const partial = { ...streaming, state: { status: "streaming", input: '{"comm' } }
     expect(actionsOf(blocksOf(build([assistant("a1", [partial])]))).steps[0].target).toBe("")
   })
@@ -583,18 +586,37 @@ describe("buildTurnStatus", () => {
   })
 
   test("thinking, then the step in progress with its count, then writing", () => {
-    expect(status([user("u1", "hi")], true)).toMatchObject({ live: true, action: "Thinking", startedAt: 1000 })
+    expect(status([user("u1", "hi")], true)).toMatchObject({ live: true, action: "Thinking", phase: "Working", startedAt: 1000 })
 
-    const test = [user("u1", "hi"), assistant("a1", [running("t1", "bash", { command: "bun test" })])]
-    expect(status(test, true, new Map([["t1", "(pass) a\n(pass) b\nRan 214 tests"]]))?.action).toBe("Running bun test · 2/214")
-    expect(status(test, true, new Map([["t1", "(pass) a\n(pass) b"]]))?.action).toBe("Running bun test · 2")
+    const test = [user("u1", "hi"), assistant("a1", [running("t9", "bash", { command: "bun test" })])]
+    expect(status(test, true, new Map([["t9", "(pass) a\n(pass) b\nRan 214 tests"]]))).toMatchObject({
+      action: "Running bun test",
+      progress: "2/214",
+      phase: "Working",
+    })
+    const counting = [user("u1", "hi"), assistant("a1", [running("t10", "bash", { command: "bun test" })])]
+    expect(status(counting, true, new Map([["t10", "(pass) a\n(pass) b"]]))).toMatchObject({ action: "Running bun test", progress: "2" })
 
-    expect(status([user("u1", "hi"), assistant("a1", [text("The fix")])], true)?.action).toBe("Writing the reply")
+    expect(status([user("u1", "hi"), assistant("a1", [text("The fix")])], true)).toMatchObject({
+      action: "Writing the reply",
+      phase: "Writing the reply",
+    })
+  })
+
+  test("a screen reader hears the phase, which stays while the count ticks", () => {
+    const test = [user("u1", "hi"), assistant("a1", [running("t8", "bash", { command: "pytest -v" })])]
+
+    const phases = ["collected 3 items\n", "collected 3 items\nt.py::a PASSED\n", "collected 3 items\nt.py::a PASSED\nt.py::b PASSED\n"].map(
+      (output) => status(test, true, new Map([["t8", output]])),
+    )
+
+    expect(phases.map((item) => item?.progress)).toEqual(["0/3", "1/3", "2/3"])
+    expect(new Set(phases.map((item) => item?.phase))).toEqual(new Set(["Working"]))
   })
 
   test("a script's running call is what the line says", () => {
     const script = running("t1", "execute", { code: "x" }, { toolCalls: [{ tool: "read", status: "running", input: { path: "a.ts" } }] })
-    expect(status([user("u1", "hi"), assistant("a1", [script])], true)?.action).toBe("Reading a.ts")
+    expect(status([user("u1", "hi"), assistant("a1", [script])], true)).toMatchObject({ action: "Reading a.ts", progress: undefined })
   })
 
   test("done, with the turn's end and its tokens; stopped when the turn ended in an error", () => {
@@ -602,11 +624,20 @@ describe("buildTurnStatus", () => {
     expect(status([user("u1", "hi"), { ...done, tokens: { input: 10, output: 900, reasoning: 100, cache: { read: 0, write: 0 } } }], false)).toEqual({
       live: false,
       action: "Done",
+      phase: "Done",
       startedAt: 1000,
       endedAt: 9000,
       tokens: 1000,
     })
-    expect(status([user("u1", "hi"), { ...done, error: { type: "aborted", message: "Aborted" } }], false)?.action).toBe("Stopped")
+    expect(status([user("u1", "hi"), { ...done, error: { type: "aborted", message: "Aborted" } }], false)).toMatchObject({
+      action: "Stopped",
+      phase: "Stopped",
+    })
+    // The provider or a limit ended it: that is no stop of the person's.
+    expect(status([user("u1", "hi"), { ...done, error: { type: "provider.rate-limit", message: "Rate limited" } }], false)).toMatchObject({
+      action: "Failed",
+      phase: "Failed",
+    })
   })
 
   test("a step that has not reported its tokens counts its text", () => {
@@ -834,6 +865,57 @@ describe("permission answers of the Auto mode", () => {
     ])
 
     expect(actionsOf(blocksOf(turns, 1)).summary).toBe("Stopped after 4 s · read 1 files")
+  })
+
+  test("a turn an error ended says so, not that the person stopped it", () => {
+    const turns = build([
+      { ...user("u1", "run the tests"), time: { created: 1000 } },
+      {
+        ...assistant("a1", [tool("t1", "read", { path: "a.ts" })], { created: 2000, completed: 5500 }),
+        error: { type: "provider.rate-limit", message: "Rate limited" },
+      },
+    ])
+
+    expect(actionsOf(blocksOf(turns, 1)).summary).toBe("Failed after 4 s · read 1 files")
+  })
+
+  test("a step a turn left running when it ended failed, and the group still says what was done", () => {
+    // The app or the server went away mid-step: the call was never settled, and the session is no longer working.
+    const turns = build([
+      { ...user("u1", "build it"), time: { created: 1000 } },
+      assistant("a1", [tool("t1", "read", { path: "a.ts" }), running("t2", "bash", { command: "make" })], { created: 2000, completed: 4000 }),
+    ])
+
+    const group = actionsOf(blocksOf(turns, 1))
+
+    expect(group.steps.map((step) => step.status)).toEqual(["done", "failed"])
+    expect(group.steps[1].tail).toBeUndefined()
+    expect(group.live).toBeUndefined()
+    expect(group.summary).toBe("Done in 3 s · read 1 files · 1 commands")
+  })
+
+  test("the steps of finished calls are built once, so a long session rebuilds only what runs", () => {
+    const patch = (index: number) =>
+      ["@@ -1,3 +1,3 @@", " keep", `-old ${index}`, `+new ${index}`, ...Array.from({ length: 60 }, (_, line) => `+added ${index}:${line}`)].join("\n")
+
+    const edits = Array.from({ length: 400 }, (_, index) =>
+      tool(`e${index}`, "patch", { patchText: `patch ${index}` }, { metadata: { files: [{ file: `/repo/src/f${index}.ts`, patch: patch(index) }] } }),
+    )
+
+    const parts = [...edits, text("Working on")]
+    const reply = (tokens: string) => build([user("u1", "go"), assistant("a1", [...parts.slice(0, -1), text(`Working on${tokens}`)])], { working: true })
+
+    const first = actionsOf(blocksOf(reply(""), 1))
+    const started = performance.now()
+    let last = first
+
+    for (let index = 0; index < 50; index++) last = actionsOf(blocksOf(reply(" x".repeat(index + 1)), 1))
+    const perToken = (performance.now() - started) / 50
+
+    // The same finished step comes back: its diff was not parsed again.
+    expect(last.steps[399].result).toBe(first.steps[399].result)
+    expect(last.steps[0].note).toEqual({ text: "+61 −1" })
+    expect(perToken).toBeLessThan(50)
   })
 
   test("another source, a missing description, and a session note are not permission lines", () => {

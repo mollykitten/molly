@@ -105,8 +105,8 @@ function Everything() {
       <Section title="Over the composer" description="Live with the stop key, then done with the turn's numbers.">
         <div style={column}>
           <Stack gap={3}>
-            <TurnStatus live action="Running bun test · 148/214" meta={["12 s", "↓ 1.4K"]} stop={{ key: "Esc", label: "stop" }} />
-            <TurnStatus live={false} action="Done" meta={["41 s", "↓ 1.8K"]} />
+            <TurnStatus live action="Running bun test" announce="Working" meta={["148/214", "12 s", "↓ 1.4K"]} stop={{ key: "Esc", label: "stop" }} />
+            <TurnStatus live={false} action="Done" announce="Done" meta={["41 s", "↓ 1.8K"]} />
             <div style={box}>
               <ProgressHairline active />
             </div>

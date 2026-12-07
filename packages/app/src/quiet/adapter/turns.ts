@@ -5,7 +5,7 @@ import type { SessionMessageAssistantTool, SessionMessageInfo, SessionMessageShe
 import { readPromptPresentation } from "@/composer/comment-note"
 import type { QuietBlock, QuietDiffLine, QuietStep, QuietStepKind, QuietThinking, QuietTurn, QuietTurnStatus } from "../session/model"
 import { HIDDEN_TOOLS } from "../git/view"
-import { markedTail, testFraction, testProgress, type TestProgress } from "./progress"
+import { followProgress, markedTail, testFraction, testProgress, type FollowedProgress, type TestProgress } from "./progress"
 
 /** The summary's part for each kind of step: "read 2 files". Its text depends on the count. */
 type SummaryKey = `quiet.live.summary.${QuietStepKind}`
@@ -18,9 +18,12 @@ export type QuietTurnKey =
   | "quiet.live.thinking"
   | "quiet.live.done"
   | "quiet.live.stopped"
+  | "quiet.live.failed"
+  | "quiet.status.working"
   | "quiet.status.writing"
   | "quiet.status.done"
   | "quiet.status.stopped"
+  | "quiet.status.failed"
   | "quiet.reply.waiting"
 
 /** The keys whose text depends on `count`: the caller picks the plural form for them. */
@@ -332,7 +335,7 @@ function relative(path: string, directory: string | undefined) {
   return path.startsWith(root + "/") || path.startsWith(root + "\\") ? path.slice(root.length + 1) : path
 }
 
-function targetOf(tool: Tool, kind: QuietStepKind, input: QuietTurnsInput) {
+function targetOf(tool: Tool, kind: QuietStepKind, input: QuietTurnsInput, changes: readonly FileChange[]) {
   const args = toolInput(tool)
   const path = (value: string | undefined) => (value === undefined ? undefined : relative(value, input.directory))
 
@@ -348,8 +351,6 @@ function targetOf(tool: Tool, kind: QuietStepKind, input: QuietTurnsInput) {
   }
 
   if (kind === "edit") {
-    const changes = fileChanges(tool)
-
     if (changes.length > 1) return input.t("quiet.live.files", { count: changes.length })
 
     return path(changes[0]?.file ?? inputPath(args)) ?? ""
@@ -405,8 +406,7 @@ function progressNote(progress: TestProgress, status: QuietStep["status"]): Quie
   return { text: `${count} ✓` }
 }
 
-function editNote(tool: Tool): QuietStep["note"] {
-  const changes = fileChanges(tool)
+function editNote(changes: readonly FileChange[]): QuietStep["note"] {
   const additions = changes.reduce((sum, change) => sum + change.additions, 0)
   const deletions = changes.reduce((sum, change) => sum + change.deletions, 0)
   const text = [additions ? `+${additions}` : "", deletions ? `−${deletions}` : ""].filter(Boolean).join(" ")
@@ -415,11 +415,11 @@ function editNote(tool: Tool): QuietStep["note"] {
 }
 
 /** What a finished step leaves to look at, under its row: the diff of an edit, the output of a command. */
-function resultBlocks(tool: Tool, kind: QuietStepKind, input: QuietTurnsInput): QuietBlock[] {
+function resultBlocks(tool: Tool, kind: QuietStepKind, input: QuietTurnsInput, changes: readonly FileChange[]): QuietBlock[] {
   if (tool.state.status === "running" || tool.state.status === "streaming") return []
 
   if (kind === "edit") {
-    return fileChanges(tool).flatMap((change): QuietBlock[] => {
+    return changes.flatMap((change): QuietBlock[] => {
       const lines = visibleLines(change.lines)
 
       return lines.some((line) => line.kind !== "ctx") ? [{ type: "diff", file: relative(change.file, input.directory), lines }] : []
@@ -439,33 +439,30 @@ function resultBlocks(tool: Tool, kind: QuietStepKind, input: QuietTurnsInput): 
   return []
 }
 
-type CommandRead = { output: string | undefined; command: string | undefined; progress: TestProgress | undefined; result?: QuietBlock[] }
-
-const READ_LIMIT = 400
-
-const reads = new Map<string, CommandRead>()
-
 /**
- * What a command's output says: its test progress, and, once it ends, the result its row opens. A finished command's output
- * no longer changes, so that read is kept by the tool's id and checked against the output and command it came from: a streamed
- * token then reads only the command still running, not every past run of the session. The oldest reads go past `READ_LIMIT`.
+ * The progress of the commands that run now, by tool call id, followed across the reads of their output (`followProgress`): a
+ * long run's window loses its start, and the counts carry on from what was read before. Read again only when the output
+ * changed; a command's entry goes when it ends.
  */
-function commandRead(tool: Tool, input: QuietTurnsInput): CommandRead {
-  const output = outputOf(tool, input)
-  const command = commandOf(tool)
+const followed = new Map<string, { output: string | undefined; state: FollowedProgress }>()
 
-  if (tool.state.status === "running" || tool.state.status === "streaming")
-    return { output, command, progress: testProgress(command, output) }
-  const kept = reads.get(tool.id)
+const FOLLOWED_LIMIT = 50
 
-  if (kept && kept.output === output && kept.command === command) return kept
-  const read: CommandRead = { output, command, progress: testProgress(command, output), result: resultBlocks(tool, "run", input) }
-  reads.delete(tool.id)
-  reads.set(tool.id, read)
+function runningProgress(tool: Tool, command: string | undefined, output: string | undefined) {
+  const key = `${tool.id}\u0000${command ?? ""}`
+  const kept = followed.get(key)
 
-  if (reads.size > READ_LIMIT) reads.delete(reads.keys().next().value!)
+  if (kept && kept.output === output) return kept.state.progress
+  // Output that does not go on from what was read (a fresh run under the same call) starts over.
+  const previous = kept && output !== undefined && kept.output !== undefined && output.length < kept.output.length && !kept.state.cut ? undefined : kept?.state
+  const state = followProgress(previous, command, output)
+  followed.delete(key)
+  followed.set(key, { output, state })
 
-  return read
+  // A command left running by a turn that never ended it is not read again; its entry goes with the oldest.
+  if (followed.size > FOLLOWED_LIMIT) followed.delete(followed.keys().next().value!)
+
+  return state.progress
 }
 
 /** A test run's counts, once there are any: a runner that prints nothing per test (bun test into a pipe) has none until its end. */
@@ -473,23 +470,28 @@ function counted(progress: TestProgress | undefined) {
   return progress && (progress.passed + progress.failed > 0 || progress.total !== undefined) ? progress : undefined
 }
 
+/** A step as the tool makes it, before the reader's open rows are put on it. */
 function stepOf(tool: Tool, input: QuietTurnsInput): QuietStep {
   const kind = kindOf(tool.name)
   const status = stepStatus(tool, kind)
-  const step: QuietStep = { id: tool.id, kind, verb: input.t(`quiet.live.verb.${kind}`), target: targetOf(tool, kind, input), status }
+  const changes = kind === "edit" ? fileChanges(tool) : []
+  const step: QuietStep = { id: tool.id, kind, verb: input.t(`quiet.live.verb.${kind}`), target: targetOf(tool, kind, input, changes), status }
 
-  if (kind === "edit") step.note = editNote(tool)
-  const read = kind === "run" ? commandRead(tool, input) : undefined
+  if (kind === "edit") step.note = editNote(changes)
 
-  if (read) {
-    const output = read.output
-    const progress = counted(read.progress)
+  if (kind === "run") {
+    const output = outputOf(tool, input)
+    const command = commandOf(tool)
+    const running = status === "running"
+    const progress = counted(running ? runningProgress(tool, command, output) : testProgress(command, output))
     const startedAt = tool.time.ran ?? tool.time.created
 
-    if (progress) step.note = progressNote(progress, status)
-    else if (status === "running") step.startedAt = startedAt
+    if (!running) followed.delete(`${tool.id}\u0000${command ?? ""}`)
 
-    if (status === "running") {
+    if (progress) step.note = progressNote(progress, status)
+    else if (running) step.startedAt = startedAt
+
+    if (running) {
       const lines = markedTail(output)
 
       if (lines.length || progress) {
@@ -500,14 +502,9 @@ function stepOf(tool: Tool, input: QuietTurnsInput): QuietStep {
     }
   }
 
-  const result = read ? (read.result ?? []) : resultBlocks(tool, kind, input)
+  const result = resultBlocks(tool, kind, input, changes)
 
-  if (result.length) {
-    const key = `step:${tool.id}`
-    step.result = result
-    step.open = input.expanded.has(key)
-    step.onToggle = () => input.onToggle(key)
-  }
+  if (result.length) step.result = result
 
   return step
 }
@@ -530,11 +527,8 @@ function scriptCalls(tool: Tool) {
   return Option.getOrElse(decodeList(toolMetadata(tool).toolCalls), () => []).flatMap((call) => Option.toArray(decodeScriptCall(call)))
 }
 
-/**
- * The steps of one tool call. A Code Mode script is the steps of the calls it made, each read the way the same tool called
- * directly is (its path, its command, the diff of its edit); a script that has called nothing yet is one step of its own.
- */
-function stepsOf(tool: Tool, input: QuietTurnsInput): QuietStep[] {
+/** The steps of one tool call, before the reader's open rows are put on them (see `stepsOf`). */
+function buildSteps(tool: Tool, input: QuietTurnsInput): QuietStep[] {
   const calls = scriptCalls(tool)
   // A script that threw still completes, with `error` in its metadata: its last step is where it failed.
   const threw = tool.name === SCRIPT_TOOL && toolMetadata(tool).error === true
@@ -573,8 +567,94 @@ function stepsOf(tool: Tool, input: QuietTurnsInput): QuietStep[] {
   return steps
 }
 
-/** How a finished turn ended: its whole seconds, and whether the person stopped it. */
-type TurnEnd = { seconds: number; stopped: boolean }
+/**
+ * The steps of the tool calls that ended, by tool call id. A finished call no longer changes, so its steps are built once
+ * (an edit's patch parsed once, a command's output read once) and a streamed token rebuilds only what still runs. An entry is
+ * checked against the call's status and output, and the whole cache goes when the folder or the language changes (paths and
+ * verbs are in it). The oldest entries go past `SETTLED_LIMIT`.
+ */
+const settledSteps = new Map<string, { stamp: string; steps: readonly QuietStep[] }>()
+
+const SETTLED_LIMIT = 1000
+
+let settledScope = ""
+
+/**
+ * What a finished call's steps are built from, cheaply: its name, status and output size, and its input key by key (a string by
+ * its length and start, anything else by the size of its JSON), so a long edit is not serialized on every streamed token.
+ */
+function settledStamp(tool: Tool) {
+  if (tool.state.status !== "completed" && tool.state.status !== "error") return undefined
+
+  const args = Object.entries(toolInput(tool))
+    .map(([key, value]) => `${key}=${isString(value) ? `${value.length}:${value.slice(0, 48)}` : (JSON.stringify(value)?.length ?? 0)}`)
+    .join("\u0001")
+
+  return `${tool.name}\u0000${tool.state.status}\u0000${toolOutput(tool)?.length ?? -1}\u0000${toolMetadata(tool).error === true}\u0000${args}`
+}
+
+function cachedSteps(tool: Tool, input: QuietTurnsInput): readonly QuietStep[] {
+  const stamp = settledStamp(tool)
+
+  if (stamp === undefined) return buildSteps(tool, input)
+  const scope = `${input.directory ?? ""}\u0000${input.t("quiet.live.verb.read")}`
+
+  if (scope !== settledScope) {
+    settledSteps.clear()
+    settledScope = scope
+  }
+
+  const kept = settledSteps.get(tool.id)
+
+  if (kept && kept.stamp === stamp) return kept.steps
+  const steps = buildSteps(tool, input)
+  settledSteps.delete(tool.id)
+  settledSteps.set(tool.id, { stamp, steps })
+
+  if (settledSteps.size > SETTLED_LIMIT) settledSteps.delete(settledSteps.keys().next().value!)
+
+  return steps
+}
+
+/**
+ * The steps of one tool call. A Code Mode script is the steps of the calls it made, each read the way the same tool called
+ * directly is (its path, its command, the diff of its edit); a script that has called nothing yet is one step of its own.
+ * A step with a result opens and closes it as the reader left it. In a turn that is over (`ended`), a step still marked running
+ * never finished (the app or the server went away mid-step): it reads as failed.
+ */
+function stepsOf(tool: Tool, input: QuietTurnsInput, ended = false): QuietStep[] {
+  return cachedSteps(tool, input).map((base) => {
+    const step: QuietStep =
+      ended && base.status === "running" ? { ...base, status: "failed", tail: undefined, startedAt: undefined } : { ...base }
+
+    if (step.result?.length) {
+      const key = `step:${step.id}`
+      step.open = input.expanded.has(key)
+      step.onToggle = () => input.onToggle(key)
+    }
+
+    return step
+  })
+}
+
+/** How a turn ended: on its own, stopped by the person (or the app), or by an error (the provider, a limit). */
+type TurnOutcome = "done" | "stopped" | "failed"
+
+/** How a finished turn ended, and its whole seconds. */
+type TurnEnd = { seconds: number; outcome: TurnOutcome }
+
+const OUTCOME_SUMMARY = { done: "quiet.live.done", stopped: "quiet.live.stopped", failed: "quiet.live.failed" } as const
+
+const OUTCOME_STATUS = { done: "quiet.status.done", stopped: "quiet.status.stopped", failed: "quiet.status.failed" } as const
+
+/** The last message of a turn says how it ended: no error, an abort (Stop, Escape, the app closing) or any other error. */
+function outcomeOf(message: Assistant | undefined): TurnOutcome {
+  const error = message?.error
+
+  if (!error) return "done"
+
+  return error.type === "aborted" ? "stopped" : "failed"
+}
 
 /**
  * "Read 2 files · 1 search · 1 edit": the steps done, by kind, in a fixed order; nothing while none is done. The last group of
@@ -588,7 +668,7 @@ function summaryOf(steps: readonly QuietStep[], input: QuietTurnsInput, end: Tur
   })
 
   if (!parts.length) return undefined
-  const lead = end ? [input.t(end.stopped ? "quiet.live.stopped" : "quiet.live.done", { seconds: end.seconds })] : []
+  const lead = end ? [input.t(OUTCOME_SUMMARY[end.outcome], { seconds: end.seconds })] : []
   const text = [...lead, ...parts].join(" · ")
 
   return text.charAt(0).toUpperCase() + text.slice(1)
@@ -659,7 +739,7 @@ function assistantBlocks(
       if (tools.length === 0) continue
 
       const id = tools[0].id
-      const steps = tools.flatMap((tool) => stepsOf(tool, input))
+      const steps = tools.flatMap((tool) => stepsOf(tool, input, !writing))
 
       const group: Extract<QuietBlock, { type: "actions" }> = {
         type: "actions",
@@ -692,8 +772,8 @@ function assistantBlocks(
   // counts it, so the two agree.
   if (!writing && finish && lastGroup) {
     const end = Math.max(...messages.map((message) => message.time.completed ?? message.time.created))
-    const stopped = messages.at(-1)?.error !== undefined
-    lastGroup.summary = summaryOf(lastGroup.steps, input, { seconds: Math.max(0, Math.floor((end - finish.start) / 1000)), stopped })
+    const outcome = outcomeOf(messages.at(-1))
+    lastGroup.summary = summaryOf(lastGroup.steps, input, { seconds: Math.max(0, Math.floor((end - finish.start) / 1000)), outcome })
   }
 
   return blocks
@@ -928,16 +1008,10 @@ export function buildTurnStatus(input: QuietTurnsInput): QuietTurnStatus | undef
   )
 
   if (!input.working) {
-    const last = turn.at(-1)
     const ended = Math.max(...turn.map((message) => message.time.completed ?? message.time.created))
+    const outcome = input.t(OUTCOME_STATUS[outcomeOf(turn.at(-1))])
 
-    return {
-      live: false,
-      action: input.t(last?.error ? "quiet.status.stopped" : "quiet.status.done"),
-      startedAt: opened,
-      endedAt: ended,
-      tokens,
-    }
+    return { live: false, action: outcome, phase: outcome, startedAt: opened, endedAt: ended, tokens }
   }
 
   const parts = turn.flatMap((message) => message.content)
@@ -951,14 +1025,21 @@ export function buildTurnStatus(input: QuietTurnsInput): QuietTurnStatus | undef
       !HIDDEN_TOOLS.has(part.name),
   )
 
+  // What a screen reader hears is the phase, which changes seldom: working (thinking or running steps), then writing the reply.
+  // The step and its count change on every tick, so they are only shown.
   let action = input.t("quiet.live.thinking")
+  let phase = input.t("quiet.status.working")
+  let progress: string | undefined
 
   if (running) {
     const steps = stepsOf(running, input)
     const step = steps.findLast((item) => item.status === "running") ?? steps[steps.length - 1]
-    const count = step.tail?.meter?.label
-    action = [step.verb, step.target].filter(Boolean).join(" ") + (count ? ` · ${count}` : "")
-  } else if (last?.type === "text") action = input.t("quiet.status.writing")
+    action = [step.verb, step.target].filter(Boolean).join(" ")
+    progress = step.tail?.meter?.label || undefined
+  } else if (last?.type === "text") {
+    action = input.t("quiet.status.writing")
+    phase = action
+  }
 
-  return { live: true, action, startedAt: opened, tokens }
+  return { live: true, action, progress, phase, startedAt: opened, tokens }
 }

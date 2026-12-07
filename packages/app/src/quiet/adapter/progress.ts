@@ -212,6 +212,11 @@ export function testProgress(command: string | undefined, output: string | undef
     READERS.find((item) => lines.some((line) => item.banner.test(line)))
 
   if (!reader) return undefined
+
+  return readWith(reader, lines)
+}
+
+function readWith(reader: Reader, lines: readonly string[]): TestProgress {
   const progress = reader.read(lines)
 
   // A total the counts already passed is wrong (a second binary, a retry): it says nothing then.
@@ -225,4 +230,67 @@ export function testFraction(progress: TestProgress): number | undefined {
   if (!progress.total) return undefined
 
   return Math.min(1, (progress.passed + progress.failed) / progress.total)
+}
+
+/** What a running command's progress has come to so far, across the reads of its output. */
+export type FollowedProgress = {
+  /** The start of the output last read: when it changes, the window slid past the start of the run. */
+  head: string
+  /** The end of the output last read, up to its last full line: where the next read's new lines start. */
+  seam: string
+  /** The window lost the start of the run, so the counts go on from the new lines alone. */
+  cut: boolean
+  progress: TestProgress | undefined
+}
+
+const HEAD = 64
+
+const SEAM = 256
+
+function seamOf(output: string) {
+  const end = output.lastIndexOf("\n")
+
+  return end < 0 ? "" : output.slice(Math.max(0, end + 1 - SEAM), end + 1)
+}
+
+/**
+ * The progress of a running command across the reads of its output. The caller sees only the last part of a long output (the
+ * follower keeps a tail of it), so the lines that gave the total and the early passes fall out of the window as the run goes on.
+ * Once the start is gone, a read counts only the full lines that came after the previous read and adds them to what was counted;
+ * a runner's summary still has the last word. A total, once seen, stays, and passed and failed never drop. With the start gone
+ * and no total ever seen, the total stays unknown, so no fraction is drawn from a part of the run.
+ */
+export function followProgress(previous: FollowedProgress | undefined, command: string | undefined, output: string | undefined): FollowedProgress {
+  const text = output ?? ""
+  const head = text.slice(0, HEAD)
+  const seam = seamOf(text)
+  const slid = previous !== undefined && previous.head !== "" && !text.startsWith(previous.head)
+  const cut = (previous?.cut ?? false) || slid
+  const before = previous?.progress
+
+  if (!cut) return { head, seam, cut, progress: testProgress(command, output) }
+
+  const reader = READERS.find((item) => item.runner === before?.runner)
+
+  if (!before || !reader) return { head, seam, cut, progress: before }
+  // Where the previous read ended. Not found: more came between two reads than the window holds, and those lines are lost.
+  const at = previous?.seam ? text.indexOf(previous.seam) : -1
+
+  if (at < 0) return { head, seam, cut, progress: before }
+  const fresh = text.slice(at + (previous?.seam.length ?? 0), text.lastIndexOf("\n") + 1)
+  const added = readWith(reader, outputLines(fresh))
+
+  // A summary in the new lines (it carries the total) says how the whole run went; cargo's totals are per test binary and add up.
+  if (added.total !== undefined && reader.runner !== "cargo") {
+    return { head, seam, cut, progress: { ...added, passed: Math.max(added.passed, before.passed), failed: Math.max(added.failed, before.failed) } }
+  }
+
+  const total = reader.runner === "cargo" && added.total !== undefined ? (before.total ?? 0) + added.total : before.total
+
+  return {
+    head,
+    seam,
+    cut,
+    progress: { runner: before.runner, passed: before.passed + added.passed, failed: before.failed + added.failed, total },
+  }
 }

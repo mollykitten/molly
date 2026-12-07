@@ -53,7 +53,20 @@ export type QuietLive = { type: "step"; step: QuietStep } | { type: "thinking"; 
  * The line over the composer while a turn runs and after it: what is being done (`action`), whether the turn still runs, when it
  * started and ended (the view counts the seconds), and the tokens it wrote.
  */
-export type QuietTurnStatus = { live: boolean; action: string; startedAt: number; endedAt?: number; tokens: number }
+/**
+ * The line over the composer. `action` is what the turn does now ("Running bun test"), `progress` its count while a test run
+ * goes ("12/214"), `phase` what a screen reader is told: it changes only when the turn starts working, starts writing the reply
+ * or ends ("Working", "Writing the reply", "Done").
+ */
+export type QuietTurnStatus = {
+  live: boolean
+  action: string
+  progress?: string
+  phase: string
+  startedAt: number
+  endedAt?: number
+  tokens: number
+}
 
 export type QuietDiffLine = { kind: "ctx" | "add" | "del"; text: string }
 

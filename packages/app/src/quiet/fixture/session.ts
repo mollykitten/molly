@@ -261,11 +261,11 @@ export function liveTurns(phase: LivePhase, startedAt: number, toggle: () => voi
 }
 
 export function liveStatus(phase: LivePhase, startedAt: number): QuietTurnStatus {
-  if (phase === "done") return { live: false, action: "Done", startedAt, endedAt: startedAt + 41_000, tokens: 1840 }
+  if (phase === "done") return { live: false, action: "Done", phase: "Done", startedAt, endedAt: startedAt + 41_000, tokens: 1840 }
 
-  if (phase === "thinking") return { live: true, action: "Thinking", startedAt, tokens: 120 }
+  if (phase === "thinking") return { live: true, action: "Thinking", phase: "Working", startedAt, tokens: 120 }
 
-  if (phase === "step") return { live: true, action: "Reading test/vpn/netswitch_test.dart", startedAt, tokens: 960 }
+  if (phase === "step") return { live: true, action: "Reading test/vpn/netswitch_test.dart", phase: "Working", startedAt, tokens: 960 }
 
-  return { live: true, action: "Running bun test test/vpn · 148/214", startedAt, tokens: 1420 }
+  return { live: true, action: "Running bun test test/vpn", progress: "148/214", phase: "Working", startedAt, tokens: 1420 }
 }

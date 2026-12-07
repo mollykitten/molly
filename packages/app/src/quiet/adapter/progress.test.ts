@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { outputLines, tailOf, testFraction, testProgress } from "./progress"
+import { followProgress, outputLines, tailOf, testFraction, testProgress, type FollowedProgress } from "./progress"
 
 describe("tailOf", () => {
   test("keeps the last two lines, without colors or blank lines", () => {
@@ -127,5 +127,60 @@ describe("real runner output", () => {
       failed: 0,
     })
     expect(testProgress("go test -v ./...", output)).toEqual({ runner: "go", passed: 2, failed: 1 })
+  })
+})
+
+describe("followProgress", () => {
+  const header = ["============================= test session starts ==============================", "collected 1000 items", ""]
+  const pass = (index: number) => `tests/test_big.py::test_case_${String(index).padStart(4, "0")} PASSED [ ${Math.floor(index / 10)}%]`
+  const run = (from: number, to: number) => Array.from({ length: to - from }, (_, index) => pass(from + index))
+
+  /** What the follower keeps of the whole output: its last `keep` lines, as a long run pushes the start out. */
+  const window = (lines: readonly string[], keep: number) => lines.slice(Math.max(0, lines.length - keep)).join("\n") + "\n"
+
+  const follow = (reads: readonly string[]) =>
+    reads.reduce<FollowedProgress | undefined>((previous, output) => followProgress(previous, "pytest -v", output), undefined)!
+
+  test("while the window holds the whole run, it reads like testProgress", () => {
+    const output = [...header, ...run(0, 30)].join("\n") + "\n"
+    expect(follow([output]).progress).toEqual({ runner: "pytest", passed: 30, failed: 0, total: 1000 })
+  })
+
+  test("once the start falls out of the window, the total stays and the passes keep growing from the new lines", () => {
+    const all = [...header, ...run(0, 400)]
+    const reads = [window(all.slice(0, 103), 200), window(all.slice(0, 253), 200), window(all.slice(0, 403), 200)]
+    const followed = follow(reads)
+
+    expect(followed.cut).toBe(true)
+    expect(followed.progress).toEqual({ runner: "pytest", passed: 400, failed: 0, total: 1000 })
+    // A read of the last window alone has lost both.
+    expect(testProgress("pytest -v", reads[2])).toEqual({ runner: "pytest", passed: 200, failed: 0, total: undefined })
+  })
+
+  test("counts never drop, also when more came between two reads than the window holds", () => {
+    const all = [...header, ...run(0, 900)]
+    const followed = follow([window(all.slice(0, 103), 200), window(all.slice(0, 903), 200)])
+
+    expect(followed.progress).toEqual({ runner: "pytest", passed: 100, failed: 0, total: 1000 })
+  })
+
+  test("a cut window with no total seen gives no total, so no fraction", () => {
+    const lines = ["bun test v1.4.4", ...Array.from({ length: 300 }, (_, index) => `(pass) case ${index}`)]
+
+    const followed = [window(lines.slice(0, 101), 100), window(lines.slice(0, 171), 100)].reduce<FollowedProgress | undefined>(
+      (previous, output) => followProgress(previous, "bun test", output),
+      undefined,
+    )
+
+    expect(followed?.progress).toEqual({ runner: "bun", passed: 170, failed: 0, total: undefined })
+    expect(testFraction(followed!.progress!)).toBeUndefined()
+  })
+
+  test("the runner's summary has the last word", () => {
+    const all = [...header, ...run(0, 300)]
+    const end = [...all, "======================== 999 passed, 1 failed in 12.00s ========================"]
+    const followed = follow([window(all.slice(0, 103), 200), window(all, 200), window(end, 200)])
+
+    expect(followed.progress).toEqual({ runner: "pytest", passed: 999, failed: 1, total: 1000 })
   })
 })

@@ -294,19 +294,27 @@ export function watchIconSwap(root: HTMLElement, selector: string, quiet?: strin
 }
 
 /**
- * The line over the composer: what the agent does now (shimmering while `live`), then `meta` (the turn's seconds, its tokens) in
- * mono, and, while live, the key that stops it. After the turn it says it is done and keeps the turn's numbers.
+ * The line over the composer: what the agent does now (shimmering while `live`), then `meta` (a test run's count, the turn's
+ * seconds, its tokens) in mono, and, while live, the key that stops it (`stop`: pass it only while that key does stop the turn).
+ * After the turn it says how it ended and keeps the turn's numbers.
+ *
+ * A screen reader hears `announce` alone, from a live region of its own: the phase of the turn (working, writing the reply, done),
+ * which changes seldom. The action, its count and the seconds change every moment, so they are shown and not announced.
  */
 export function TurnStatus(props: {
   live: boolean
   action: JSX.Element
+  announce?: string
   meta?: readonly JSX.Element[]
   stop?: { key: string; label: JSX.Element }
   quiet?: string
 }) {
   return (
     <div class="qk-turn-status" data-live={props.live ? "" : undefined} data-quiet={props.quiet}>
-      <span class="qk-turn-action" role="status">
+      <span class="qk-visually-hidden" role="status">
+        {props.announce}
+      </span>
+      <span class="qk-turn-action">
         <Shimmer active={props.live}>{props.action}</Shimmer>
       </span>
       <For each={props.meta ?? []}>

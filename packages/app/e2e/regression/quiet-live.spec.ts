@@ -56,6 +56,10 @@ test("a turn shows its step in progress, folds the steps done, follows a test ru
   // Over the composer: what the turn does now, and the key that stops it; the composer's edge runs.
   const turn = page.locator('[data-quiet="turnStatus"]')
   await expect(turn).toContainText(`Running ${command}`)
+  // A screen reader hears the phase alone: the step and its count change every moment and are only shown.
+  await expect(turn.getByRole("status")).toHaveText("Working")
+  // Escape stops the turn from the composer's field, and the line names the key only while it does.
+  await page.locator('[data-component="composer-editor"]').click()
   await expect(turn.locator("kbd")).toHaveText("Esc")
   await expect(page.locator('[data-quiet="composerEdge"]')).toHaveAttribute("data-active", "")
   // With nothing written, the send button is Stop while the turn runs.
@@ -65,6 +69,7 @@ test("a turn shows its step in progress, folds the steps done, follows a test ru
   // The summary opens the list: a check on each step done, the step in progress with its spinner and its tail.
   await summary.click()
   await expect(summary).toHaveAttribute("aria-expanded", "true")
+  await expect(turn.locator("kbd")).toHaveCount(0)
   const rows = page.locator('[data-quiet="toolRow"]')
   await expect(rows).toHaveCount(3)
   await expect(rows.nth(2)).toHaveAttribute("data-status", "running")
@@ -93,6 +98,7 @@ test("a turn shows its step in progress, folds the steps done, follows a test ru
   await timeline.send(messageUpdated(completedAssistantInfo(assistant)))
   await timeline.send(status("idle"))
   await expect(turn).toContainText("Done")
+  await expect(turn.getByRole("status")).toHaveText("Done")
   await expect(turn.locator("kbd")).toHaveCount(0)
   await expect(page.locator('[data-quiet="composerEdge"]')).not.toHaveAttribute("data-active", "")
   await expect(summary).toContainText(/Done in \d+ s/)
