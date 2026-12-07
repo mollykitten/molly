@@ -63,7 +63,7 @@ const fixture = Effect.fn(function* (host: MollyHostedProviders.Host, listed: re
     if (ids.join() !== listed.filter((id) => !host.skip?.(id)).toSorted().join()) return yield* Effect.fail("pending")
     return all
   }).pipe(Effect.retry(polling))
-  const send = (modelID: string, options: { variant?: string; prompt?: Message.Message[] } = {}) =>
+  const send = (modelID: string, options: { variant?: string } = {}) =>
     Effect.gen(function* () {
       const model = yield* models.get(providerID, Model.ID.make(modelID))
       if (!model) throw new Error(`No model ${modelID}`)
@@ -78,7 +78,7 @@ const fixture = Effect.fn(function* (host: MollyHostedProviders.Host, listed: re
         agent: Agent.ID.make("build"),
         model: resolved,
         system: [],
-        messages: options.prompt ?? [Message.user("Hello")],
+        messages: [Message.user("Hello")],
       })
       return yield* AI.stream(prepared.request, prepared.options).pipe(
         Stream.runCollect,
@@ -222,9 +222,8 @@ describe("MollyHostedProviders with a fake account", () => {
           Response.json({ error: { code: "insufficient_credit", message: "insufficient credit" } }, { status: 402 }),
         )
         const quota = yield* test.send("deepseek-v4.1-flash").pipe(Effect.flip)
-        expect(quota.reason).toMatchObject({
-          _tag: "QuotaExceeded",
-          message: expect.stringContaining("Lutheos credits ran out"),
+        expect(quota).toMatchObject({
+          reason: { _tag: "QuotaExceeded", message: expect.stringContaining("Lutheos credits ran out") },
         })
 
         test.replies.push(
@@ -234,10 +233,8 @@ describe("MollyHostedProviders with a fake account", () => {
           ),
         )
         const limited = yield* test.send("deepseek-v4.1-flash").pipe(Effect.flip)
-        expect(limited.reason).toMatchObject({
-          _tag: "RateLimit",
-          retryAfterMs: 7000,
-          message: expect.stringContaining("Retrying in 7 s"),
+        expect(limited).toMatchObject({
+          reason: { _tag: "RateLimit", retryAfterMs: 7000, message: expect.stringContaining("Retrying in 7 s") },
         })
       }),
     ),
