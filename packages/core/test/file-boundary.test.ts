@@ -110,7 +110,7 @@ const stack = (directory: string, allowAll = true) =>
 const fails = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   effect.pipe(
     Effect.as(false),
-    Effect.catch(() => Effect.succeed(true)),
+    Effect.orElseSucceed(() => true),
   )
 
 describe.skipIf(!darwin)("FileBoundary: the file tools of a sub-session", () => {
