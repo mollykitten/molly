@@ -7,6 +7,7 @@ import { whenAvailable } from "../settings/retry"
 import { environmentsClient } from "./client"
 import type { EnvironmentsActions, EnvironmentsProps } from "./page"
 import { modelChoices } from "./view"
+import { projectName } from "../location/places"
 
 /** Everything the Environments page shows, read from and written to the server's molly.environments RPC. */
 export function createEnvironmentsData() {
@@ -92,6 +93,12 @@ export function createEnvironmentsData() {
       return canPick()
     },
     actions,
+    // The repository of a folder, from the projects the server knows (no request: the list is already loaded).
+    repo: (path) => {
+      const project = ctx()?.projects.forDirectory(path)
+
+      return project ? projectName(project) : undefined
+    },
   }
 
   return {

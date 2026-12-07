@@ -18,6 +18,8 @@ import { sidebarProgress } from "./plan"
 import { nest, statusOf } from "./subsessions"
 import { listed } from "./listed"
 import { createSidebarController } from "../sidebar/controller"
+import { choose } from "../environments/choice"
+import { nextDraftPlace, readLastPlace, type LastPlace } from "../location/last-place"
 
 const RECENT = 5
 
@@ -57,7 +59,27 @@ export function createNewDraft() {
   const tabs = useTabs()
   const layout = useLayout()
 
-  const target = (projectKey?: string) => {
+  // The draft opens in the last place a draft was in (its worktree and environment too) while that is still there; a
+  // project asked for by key wins, and keeps the last place's worktree and environment only when it is the same folder.
+  const target = (projectKey?: string): LastPlace | undefined => {
+    const last = readLastPlace()
+
+    const known = (server: string, directory: string) =>
+      servers.visible.some((item) => ServerConnection.key(item) === server) &&
+      !!global.serverCtx(server as ServerConnection.Key)?.projects.forDirectory(directory)
+
+    if (!projectKey) {
+      const remembered = nextDraftPlace({ last, known })
+
+      if (remembered) return remembered
+    }
+
+    const asked = project(projectKey)
+
+    return asked && nextDraftPlace({ asked, last, known })
+  }
+
+  const project = (projectKey?: string) => {
     const selection = layout.home.selection()
 
     const conn =
@@ -77,7 +99,7 @@ export function createNewDraft() {
 
   // `reuse` goes back to a draft already open in that project instead of adding another: the redirect from `/` runs on
   // every visit to it, and Back must not pile up empty drafts.
-  const open = (found: { server: ServerConnection.Key; directory: string }, reuse = false) => {
+  const open = (found: LastPlace, reuse = false) => {
     const existing = reuse
       ? tabs.visible.find(
           (tab) => tab.type === "draft" && tab.server === found.server && tab.directory === found.directory,
@@ -86,7 +108,18 @@ export function createNewDraft() {
 
     if (existing) return tabs.select(existing)
 
-    void tabs.newDraft({ ...found, draftID: uuid() }, "")
+    const draftID = uuid()
+
+    if (found.environment) choose(draftID, found.environment)
+    void tabs.newDraft(
+      {
+        server: found.server as ServerConnection.Key,
+        directory: found.directory,
+        ...(found.worktree ? { worktree: found.worktree } : {}),
+        draftID,
+      },
+      "",
+    )
   }
 
   return Object.assign(

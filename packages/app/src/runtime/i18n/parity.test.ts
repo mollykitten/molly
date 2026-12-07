@@ -56,6 +56,7 @@ const STAYS_ENGLISH: readonly Stays[] = [
       "quiet.environments.worktree.title",
       "quiet.session.worktree",
       "quiet.env.hint.worktree",
+      "quiet.place.worktree",
       "command.category.workspace",
       "session.new.workspace.existingLabel",
       "settings.workspaces.count.one",

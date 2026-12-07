@@ -1,6 +1,6 @@
 import type { MollyEnvironments } from "@opencode/schema/molly-environments"
 import { Predicate } from "effect"
-import { createMemo, createSignal, Show } from "solid-js"
+import { createMemo, createSignal } from "solid-js"
 import { createStore } from "solid-js/store"
 import type { PermissionRequest, SessionMessageInfo } from "@opencode/client/promise"
 import { QuietDesignPanel } from "@opencode/gui-plugins/design/quiet"
@@ -18,7 +18,7 @@ import { buildQuietTurns, type QuietTurnKey } from "./adapter/turns"
 import { createPromptProjectController } from "@/new-session/project/selector"
 import { createNewSessionWorkspaceController } from "@/new-session/workspace/controller"
 import { QuietLocation } from "./location/place"
-import { quietLocationModel } from "./location/adapter"
+import { quietPlaceModel } from "./location/adapter"
 import { useLocal } from "@/providers/models/selection"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useDirectoryPicker } from "@/workspaces/selection/picker"
@@ -95,15 +95,17 @@ export function HomeLab(props: { noModel?: boolean; directory?: string; status?:
   const [environment, setEnvironment] = createSignal("local")
   const [skipWorktrees, setSkipWorktrees] = createSignal(false)
 
-  const project = createPromptProjectController({
-    controls: () => ({
-      available: projects,
-      directory: directory(),
-      select: (next: string) => setDirectory(next),
-      add: (title) =>
-        pickDirectory({ server: LAB_SERVER, location: { directory: LAB_DIRECTORY }, title, onSelect: () => {} }),
-    }),
+  const controls = () => ({
+    available: projects,
+    directory: directory(),
+    select: (next: string, _server?: string, worktree?: string) => {
+      setDirectory(next)
+      setState({ worktree: worktree ?? "main" })
+    },
+    add: (title: string) => pickDirectory({ server: LAB_SERVER, location: { directory: LAB_DIRECTORY }, title, onSelect: () => {} }),
   })
+
+  const project = createPromptProjectController({ controls })
 
   const workspace = createNewSessionWorkspaceController({
     selectedWorktree: () => state.worktree,
@@ -118,35 +120,36 @@ export function HomeLab(props: { noModel?: boolean; directory?: string; status?:
     <QuietNewSession
       composer={composer}
       location={() => (
-        <Show when={project.selected()}>
-          {(selected) => (
-            <QuietLocation
-              model={quietLocationModel({
-                project: selected(),
-                workspace,
-                newBranch: newBranch,
-                setNewBranch,
-                // SAFETY: Lab sample strings use the real key names, so the key is one `language.t` knows.
-                t: (key, params) => language.t(key as Parameters<typeof language.t>[0], params),
-                onProjects: () => {},
-                worktrees: () => props.worktrees ?? false,
-                environment: props.environments
-                  ? {
-                      list: () => labEnvironments,
-                      selected: environment,
-                      select: setEnvironment,
-                      withoutWorktrees: skipWorktrees,
-                      setWithoutWorktrees: setSkipWorktrees,
-                      reload() {},
-                      save: async () => {},
-                      manage() {},
-                    }
-                  : undefined,
-                onDone: composer.restoreFocus,
-              })}
-            />
-          )}
-        </Show>
+        <QuietLocation
+          place={quietPlaceModel({
+            get project() {
+              return project.selected()
+            },
+            projects: project.projects,
+            directory,
+            workspace,
+            newBranch: newBranch,
+            setNewBranch,
+            // SAFETY: Lab sample strings use the real key names, so the key is one `language.t` knows.
+            t: (key, params) => language.t(key as Parameters<typeof language.t>[0], params),
+            moveTo: (next, server, worktree) => controls().select(next, server, worktree),
+            browse: () => controls().add(language.t("command.project.open")),
+            worktrees: () => props.worktrees ?? false,
+            environment: props.environments
+              ? {
+                  list: () => labEnvironments,
+                  selected: environment,
+                  select: setEnvironment,
+                  withoutWorktrees: skipWorktrees,
+                  setWithoutWorktrees: setSkipWorktrees,
+                  reload() {},
+                  save: async () => {},
+                  manage() {},
+                }
+              : undefined,
+            onDone: composer.restoreFocus,
+          })}
+        />
       )}
       quickActions={props.noModel ? [] : homeQuickActions}
       status={props.status ?? homeStatus}

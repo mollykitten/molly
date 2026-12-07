@@ -8,11 +8,12 @@ import { useTabs } from "@/shell/tabs/tabs"
 import { ServerConnection } from "@/runtime/server/registry"
 import { normalizeProjectInfo } from "@/runtime/server/global-sync/utils"
 import { sameDirectory } from "@opencode/util/path"
+// molly: see `remember`.
+import { startedLocally } from "@/quiet/location/last-place"
 import {
   isWorkspaceDirectory,
   isWorkspaceSelection,
   workspaceDefaultSelection,
-  workspaceSelectionDestination,
   workspaceSelectionDirectories,
 } from "@/workspaces/paths"
 
@@ -237,7 +238,9 @@ export function createNewSessionWorkspaceController(input: {
 
     if (!project) return
     tabs.initializeDraftWorktrees(ServerConnection.key(serverSDK.server), sdk().directory, fallback())
-    const local = workspaceSelectionDestination(worktree, project.worktree) === "main"
+    // molly: a plain folder (a subfolder from "Choose folder…") is local too; only a new or existing worktree counts as one.
+    const local = startedLocally(worktree, project.worktree, worktreeDirectories())
+
     settings.workspaces.setLastUsed(serverSDK.scope, project.id, local ? "local" : "workspace")
   }
 

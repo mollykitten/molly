@@ -2,7 +2,7 @@
 
 An environment is a named way to start a session, modelled on Claude Desktop's session presets: a main folder, extra
 folders (each with its own worktree switch and branch), a model and a reasoning effort. The Local environment is built in:
-the current project's folder, with the choices of `session-worktrees.md`.
+it holds the defaults for a session started in a plain folder, with the choices of `session-worktrees.md`.
 
 ## The file
 
@@ -38,8 +38,14 @@ that cannot be read is shown as an error in Settings and is never rewritten.
 
 ## Starting a session in one
 
-Pick it in the place popover of the start screen (Local first, then the saved ones, the last used first). The session is
-created in the main folder, or in the worktree made for it. Every folder that asks for a worktree gets one, **with the same
+Pick it at the foot of the place popover of the start screen, below the recent folders and the worktree choices (the last
+used first). Local has no row there: choosing a plain folder is Local. Each row's hint starts with the repository of the main
+folder (the project the server matches it to, `ServerCtx.projects.forDirectory`, else the folder name), and the summary
+under the list names the repository after each folder that lives in another one. The chip then shows the environment's name
+with that repository. Settings → Environments shows the same under each environment: "Repository: X · Also in Y, Z".
+
+An environment does not know a project: the draft keeps its folder, and the start creates the session in the main folder
+(or the worktree made for it), so the server files it under the main folder's project. Every folder that asks for a worktree gets one, **with the same
 branch name** (`<prefix>/<slug of the task>`, numbered while any of the repositories already has it, or the name typed in the
 popover). If one worktree cannot be made the others are taken back. The extra folders, worktrees or not, are then
 recorded for the sandbox (`molly.environments.bind`).

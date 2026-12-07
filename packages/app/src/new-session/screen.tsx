@@ -1,5 +1,5 @@
 import { createPromptProjectController } from "@/new-session/project/selector"
-import { useNewSessionLocationDialog } from "@/new-session/location/dialog"
+import { keptWorktree, writeLastPlace } from "@/quiet/location/last-place"
 import { useTabs, type DraftTab } from "@/shell/tabs/tabs"
 import { useLayout } from "@/shell/state/layout"
 import { useSearchParams } from "@solidjs/router"
@@ -44,6 +44,7 @@ export default function NewSessionPage(props: { draftId: string }) {
   // The saved environments, when the server answers for them (a server without them hides the picker, nothing else).
   const serverSDK = useServerSDK()
   const folder = useWorkspaceLocation()
+
   const [environments, { refetch: reloadEnvironments }] = createResource(
     () => folder().directory,
     (directory) =>
@@ -52,6 +53,7 @@ export default function NewSessionPage(props: { draftId: string }) {
         .list({}, { location: { directory } })
         .catch(() => undefined),
   )
+
   const environment = () => {
     const list = environments.latest
     const picked = chosen(list, choiceOf(props.draftId))
@@ -84,13 +86,31 @@ export default function NewSessionPage(props: { draftId: string }) {
   useComposerCommands({ model: composer.model })
 
   const project = createPromptProjectController({ controls: composer.project })
-  const location = useNewSessionLocationDialog({ project, workspace, onDone: model.restoreFocus })
+
+  // The project search key and "search projects" open the place popover: the folder is chosen there.
+  const [placeAsked, setPlaceAsked] = createSignal(false)
+  const openPlace = () => setPlaceAsked(true)
+
+  // The place this draft is in becomes the last place: `/` and New session open the next draft there.
+  createEffect(() => {
+    const tab = draftTab()
+
+    if (!tab) return
+    const environment = choiceOf(props.draftId)
+
+    writeLastPlace({
+      server: tab.server,
+      directory: tab.directory,
+      worktree: keptWorktree(workspace.selection.value()),
+      environment: environment === "local" ? undefined : environment,
+    })
+  })
 
   useNewSessionCommands({
     restoreFocus: model.restoreFocus,
     project: {
-      empty: project.empty,
-      open: () => location(),
+      empty: () => false,
+      open: openPlace,
     },
     workspace: {
       enabled: workspace.bar.visible,
@@ -105,7 +125,7 @@ export default function NewSessionPage(props: { draftId: string }) {
 
       // Search projects opened this draft; the picker returns focus to the composer when it closes.
       if (layout.draft.projectSearch.take(props.draftId)) {
-        location()
+        openPlace()
 
         return
       }
@@ -145,8 +165,10 @@ export default function NewSessionPage(props: { draftId: string }) {
         <NewSessionView
           composer={model}
           project={project}
+          controls={composer.project}
+          directory={() => folder().directory}
           workspace={workspace}
-          location={location}
+          openRequest={{ pending: placeAsked, take: () => setPlaceAsked(false) }}
           newBranch={newBranch}
           setNewBranch={setNewBranch}
           environment={{

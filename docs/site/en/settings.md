@@ -51,7 +51,9 @@ How much of your subscription window is left, what your API keys have spent, and
 
 ## Environments
 
-Where a session starts: the folders it works in, whether it gets its own git worktree, and the model it uses. Pick one when you start a session. **Local** is built in and works in the project's folder. **New environment** adds your own, and **Import from Claude** copies presets from Claude Desktop. See [Sessions](concepts/sessions.md).
+Where a session starts: the folders it works in, whether it gets its own git worktree, and the model it uses. Pick one in **Where to work** when you start a session. **Local** is built in: its settings apply when you pick a plain folder instead. **New environment** adds your own, and **Import from Claude** copies presets from Claude Desktop. See [Sessions](concepts/sessions.md).
+
+Each environment in the list shows its folders and, below them, **Repository** with the project its main folder belongs to. If extra folders live in other repositories, **Also in** names them.
 
 | Field | What it does |
 | --- | --- |

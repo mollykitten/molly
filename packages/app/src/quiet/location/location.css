@@ -1,5 +1,5 @@
-/* Where the session runs, on the start screen. The project chip and the place chip are the kit's `ChipTrigger`, the popover is
- * the kit's `Popover` panel, its rows `ChoiceList`, its fields `TextField`. What is left is a cap for a long name and the little
+/* Where the session runs, on the start screen. The place chip is the kit's `ChipTrigger`, the popover is the kit's `Popover`
+ * panel, its lists `OptionList` and `ChoiceList`, its fields `TextField`. What is left is a cap for a long name and the little
  * layout the kit has no part for. Space and type come from the kit's tokens. */
 
 /* a long project or environment name is cut with an ellipsis, in the chip and in a row */
@@ -30,10 +30,10 @@
   padding-inline-start: var(--qk-s-6);
 }
 
-/* The environment picker at the top of the popover. */
-.q-root .q-loc-env {
-  padding-bottom: var(--qk-s-3);
-  border-bottom: 1px solid var(--line-3);
+/* The worktree choices and the environments under the folders: each starts below a hairline. */
+.q-root .q-loc-section {
+  padding-top: var(--qk-s-3);
+  border-top: 1px solid var(--line-3);
 }
 
 .q-root .q-loc-note {

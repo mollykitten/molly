@@ -12,8 +12,7 @@ import { useLocal } from "@/providers/models/selection"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useDirectoryPicker } from "@/workspaces/selection/picker"
 import { LocationProvider } from "@/workspaces/location"
-import { useNewSessionLocationDialog } from "./location/dialog"
-import { createPromptProjectController, type PromptProject } from "./project/selector"
+import { createPromptProjectController, type PromptProject, type PromptProjectControls } from "./project/selector"
 import { NewSessionView } from "./view"
 import { createNewSessionWorkspaceController } from "./workspace/controller"
 
@@ -81,33 +80,33 @@ function DraftLanding(props: DraftArgs & { directory: string; setDirectory: (dir
     ),
   )
 
-  const project = createPromptProjectController({
-    controls: () => ({
-      available: state.available,
-      directory: props.directory,
-      select,
-      add: (title) =>
-        pickDirectory({
-          server: LAB_SERVER,
-          location: { directory: LAB_DIRECTORY },
-          title,
-          onSelect: (result) => {
-            const directory = Array.isArray(result) ? result[0] : result
+  const controls = (): PromptProjectControls => ({
+    available: state.available,
+    directory: props.directory,
+    select,
+    add: (title) =>
+      pickDirectory({
+        server: LAB_SERVER,
+        location: { directory: LAB_DIRECTORY },
+        title,
+        onSelect: (result) => {
+          const directory = Array.isArray(result) ? result[0] : result
 
-            if (!directory) return
+          if (!directory) return
 
-            if (!state.available.some((item) => item.worktree === directory)) {
-              setState("available", (items) => [
-                ...items,
-                projects.find((item) => item.worktree === directory) ?? { worktree: directory, used: true },
-              ])
-            }
+          if (!state.available.some((item) => item.worktree === directory)) {
+            setState("available", (items) => [
+              ...items,
+              projects.find((item) => item.worktree === directory) ?? { worktree: directory, used: true },
+            ])
+          }
 
-            select(directory)
-          },
-        }),
-    }),
+          select(directory)
+        },
+      }),
   })
+
+  const project = createPromptProjectController({ controls })
 
   const checkout = createNewSessionWorkspaceController({
     selectedWorktree: () => state.worktree,
@@ -174,15 +173,14 @@ function DraftLanding(props: DraftArgs & { directory: string; setDirectory: (dir
 
   const composer = { ...editor, model: { selection: local.model, paid: true, loading: false } }
 
-  const openLocation = useNewSessionLocationDialog({ project, workspace, onDone: editor.restoreFocus })
-
   return (
     <div class="relative flex h-dvh w-full flex-col bg-v2-background-bg-deep p-2">
       <NewSessionView
         composer={composer}
         project={project}
+        controls={controls}
+        directory={() => props.directory}
         workspace={workspace}
-        location={openLocation}
         newBranch={() => ""}
         setNewBranch={() => undefined}
       />

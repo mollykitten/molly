@@ -163,9 +163,9 @@ for (const scheme of ["dark", "light"]) {
   await settled()
   // The last choice is remembered per project: start each run from the project's own folder.
   await page.locator('[data-action="prompt-worktree"]').click()
-  await page.locator('[data-quiet="place-folder"]').click()
+  await page.locator('[data-quiet="place-recent"]').filter({ hasText: basename(repo) }).first().click()
   await page.waitForTimeout(500)
-  expect(/Current folder/.test(await page.locator('[data-action="prompt-worktree"]').innerText()), `${scheme}: the project's own folder can be chosen, and the chip says so`)
+  expect((await page.locator('[data-action="prompt-worktree"]').innerText()).includes(basename(repo)), `${scheme}: the project's own folder can be chosen, and the chip names it`)
   await shot("home-place-chip", scheme)
   await page.locator('[data-action="prompt-worktree"]').click()
   await shot("home-place-popover", scheme)

@@ -3,7 +3,7 @@ import { expectSessionTitle } from "../utils/waits"
 import { sessionHref } from "../utils/app"
 import { mockWorkspace, newSessionPlace, newSessionWorktree, openDraft, openWorktreeDraft } from "../utils/workspace"
 
-// Where a session runs, in molly's Quiet shell: the place chip on the start screen (current folder, new worktree,
+// Where a session runs, in molly's Quiet shell: the place chip on the start screen (the folder itself, new worktree,
 // existing worktree), the worktree shown in the top bar and the sidebar, and the offer to remove it when the session is
 // archived. The harness answers the API; the worktree itself, on a temporary git repository, is created by the core
 // tests (`packages/core/test/worktree.test.ts`) and by the real-app run (`quiet-fidelity/real-worktree.mjs`).
@@ -14,7 +14,7 @@ const root = "C:/OpenCode/Worktrees"
 
 const submit = (page: import("@playwright/test").Page) => page.locator('[data-action="composer-submit"]')
 
-test("the place chip starts in the current folder, and no worktree is made", async ({ page }) => {
+test("the place chip starts in the project's folder, and no worktree is made", async ({ page }) => {
   const creates: unknown[] = []
   const worktrees: string[] = []
   page.on("request", (request) => {
@@ -27,7 +27,7 @@ test("the place chip starts in the current folder, and no worktree is made", asy
     onSessionCreate: (body) => void creates.push(body),
   })
 
-  await expect(newSessionWorktree(page)).toContainText("Current folder")
+  await expect(newSessionWorktree(page)).toContainText("Worktrees")
   await draft.editor.fill("Look at the build")
   await submit(page).click()
 
@@ -39,7 +39,7 @@ test("the place chip starts in the current folder, and no worktree is made", asy
 test("a new worktree is named from the task and starts from the current branch", async ({ page }) => {
   const draft = await openWorktreeDraft(page, { name: "Worktrees", directory: root, branches: () => ["main", "dev"] })
 
-  await expect(newSessionWorktree(page)).toContainText("New worktree")
+  await expect(newSessionWorktree(page)).toContainText("new worktree")
 
   await draft.editor.fill("Please fix the VPN timeout on reconnect")
   await submit(page).click()

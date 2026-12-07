@@ -29,19 +29,24 @@ describe("hintOf", () => {
 })
 
 describe("rows", () => {
-  const local = { name: "Local · molly", hint: "Current folder" }
+  test("the saved ones in the server's order, one selected, no row for working without one", () => {
+    const result = rows({ list: list(environment("1", "sota", { worktree: true }), environment("2", "core")), selected: "2", labels })
 
-  test("Local first, then the saved ones in the server's order, one selected", () => {
-    const result = rows({ list: list(environment("1", "sota", { worktree: true }), environment("2", "core")), selected: "2", local, labels })
-
-    expect(result.map((row) => [row.id, row.selected])).toEqual([["local", false], ["1", false], ["2", true]])
-    expect(result[1]).toMatchObject({ name: "sota", hint: "Worktree" })
+    expect(result.map((row) => [row.id, row.selected])).toEqual([["1", false], ["2", true]])
+    expect(result[0]).toMatchObject({ name: "sota", hint: "sota · Worktree" })
   })
 
-  test("Local is selected by default and when the chosen one is gone", () => {
-    expect(rows({ list: list(environment("1", "sota")), selected: "local", local, labels })[0]?.selected).toBe(true)
-    expect(rows({ list: list(environment("1", "sota")), selected: "removed", local, labels }).map((row) => row.selected)).toEqual([true, false])
-    expect(rows({ list: undefined, selected: "1", local, labels })).toEqual([{ id: "local", name: "Local · molly", hint: "Current folder", selected: true }])
+  test("the hint names the repository the main folder is in", () => {
+    const repo = (path: string) => (path.startsWith("/dev/sota") ? "sota-client" : undefined)
+    const result = rows({ list: list(environment("1", "sota", { folders: ["/x"] }), environment("2", "core")), selected: "local", labels, repo })
+
+    expect(result.map((row) => row.hint)).toEqual(["sota-client · Local · +1 folder", "core · Local"])
+  })
+
+  test("nothing is selected while none is chosen or the chosen one is gone", () => {
+    expect(rows({ list: list(environment("1", "sota")), selected: "local", labels }).some((row) => row.selected)).toBe(false)
+    expect(rows({ list: list(environment("1", "sota")), selected: "removed", labels }).some((row) => row.selected)).toBe(false)
+    expect(rows({ list: undefined, selected: "1", labels })).toEqual([])
   })
 })
 
