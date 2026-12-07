@@ -1,0 +1,56 @@
+name: molly-docs-deploy
+
+# Builds the user docs in docs/site and deploys them to https://molly.kitten.software/docs/ as the Worker molly-docs
+# (docs/site/wrangler.jsonc). Runs on a push to molly-base that touches the docs, or by hand.
+# Needs the repository secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID; docs/site/README.md, Deploy, lists
+# the token's permissions.
+on:
+  push:
+    branches: [molly-base]
+    paths:
+      - docs/site/**
+      - .github/workflows/molly-docs-deploy.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deploy at a time; a newer push waits for the running deploy instead of cancelling it halfway.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: docs site deploy
+    # A manual run can pick any branch; only molly-base gets to publish with the Cloudflare secrets.
+    if: github.ref == 'refs/heads/molly-base'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: docs/site
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: docs/site/requirements.txt
+
+      - name: Install Zensical
+        run: pip install -r requirements.txt
+
+      - name: Build
+        run: ./build.sh
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler@4.151.1 deploy
