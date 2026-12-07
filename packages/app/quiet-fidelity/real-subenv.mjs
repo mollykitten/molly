@@ -201,9 +201,23 @@ if (child && parent) {
   await page.waitForTimeout(5000)
   expect(!existsSync(treeMain) && !(copied && existsSync(copied.directory)), "archiving took both of the child's worktrees back")
   expect(existsSync(realpathSync(parent.location.directory)) && parentBinding.every((dir) => existsSync(dir)), "the parent's worktrees are untouched")
-  expect(bindingOf(child.id) === undefined, "the child's binding is gone with the session")
-  const inherit = existsSync(join(mollyHome, "links", "inherit.json")) ? readFileSync(join(mollyHome, "links", "inherit.json"), "utf8") : ""
-  expect(!inherit.includes(child.location.directory), "and so is its links entry")
+  // Archiving keeps what holds a sub-session (its binding, its family record, its links entry); deleting it takes them back.
+  const familyFile = join(mollyHome, "sandbox", "family", `${child.id}.json`)
+  const family = existsSync(familyFile) ? JSON.parse(readFileSync(familyFile, "utf8")) : undefined
+  expect(family?.parent === parent.id, "the server recorded the family of the sub-session (its parent)")
+  expect(
+    [parent.location.directory, ...parentBinding].every((dir) => family?.keepOut?.some((kept) => realpathSync(kept) === realpathSync(dir))),
+    "and the parent's directory and extra folders as the places the child keeps out of",
+  )
+  expect(bindingOf(child.id) !== undefined, "the archived child is still bound to its worktrees")
+  const inheritFile = join(mollyHome, "links", "inherit.json")
+  expect(existsSync(inheritFile) && readFileSync(inheritFile, "utf8").includes(child.location.directory), "and still takes the parent's links")
+  await call("DELETE", `/api/session/${child.id}`, undefined, true)
+  await page.waitForTimeout(3000)
+  expect(bindingOf(child.id) === undefined, "deleting the child takes its binding back")
+  expect(!existsSync(familyFile), "and its family record")
+  const inherit = existsSync(inheritFile) ? readFileSync(inheritFile, "utf8") : ""
+  expect(!inherit.includes(child.location.directory), "and its links entry")
 }
 
 await browser.close()
