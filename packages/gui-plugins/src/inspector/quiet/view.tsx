@@ -436,9 +436,11 @@ export function QuietInspector(props: { model: QuietInspectorModel; label: strin
             >
               <For each={learned().items}>
                 {(item) => (
-                  <Stack gap={2}>
+                  <Stack gap={3}>
                     <Text mono>{item.name}</Text>
-                    <Text as="p">{item.summary}</Text>
+                    <Text as="p" size="small">
+                      {item.summary}
+                    </Text>
                     <Show when={item.primary}>
                       <Inline gap={2}>
                         <Button variant="inverse" onClick={() => item.primary!.onSelect?.()}>

@@ -84,21 +84,21 @@
 
 /* ---- a section that folds ---- */
 
-.q-root .qk-section {
+.q-root .qk-nav-section {
   display: flex;
   flex-direction: column;
   gap: var(--qk-nav-gap);
   flex: none;
 }
 
-.q-root .qk-section-head {
+.q-root .qk-nav-section-head {
   position: relative;
   display: flex;
   align-items: center;
   min-height: var(--qk-control-sm);
 }
 
-.q-root .qk-section-toggle {
+.q-root .qk-nav-section-toggle {
   display: flex;
   align-items: center;
   gap: var(--qk-s-1);
@@ -117,30 +117,30 @@
   transition: color var(--qk-press) var(--qk-ease);
 }
 
-.q-root .qk-section-toggle:hover {
+.q-root .qk-nav-section-toggle:hover {
   color: var(--text);
 }
 
-.q-root .qk-section-chevron {
+.q-root .qk-nav-section-chevron {
   display: flex;
   flex: none;
   transition: transform var(--qk-press) var(--qk-ease);
 }
 
-.q-root .qk-section[data-expanded] .qk-section-chevron {
+.q-root .qk-nav-section[data-expanded] .qk-nav-section-chevron {
   transform: rotate(90deg);
 }
 
-/* The sidebar's own label. It was `qk-section-title`, which the page's Section (kit.css) also uses, and the ellipsis cut that
-   one's description in the middle of a word. */
-.q-root .qk-section-label {
+/* The sidebar's section is `qk-nav-section*`, never the page's `qk-section*` (kit.css): when they shared names, the sidebar's
+   2px gap and 28px head reached every Section of a page, and its ellipsis cut a section's description mid-word. */
+.q-root .qk-nav-section-label {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.q-root .qk-section-count {
+.q-root .qk-nav-section-count {
   margin-inline-start: auto;
   padding-inline-end: var(--qk-s-1);
   font-family: var(--qk-font-mono);
@@ -148,7 +148,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.q-root .qk-section-body {
+.q-root .qk-nav-section-body {
   display: flex;
   flex-direction: column;
   gap: var(--qk-nav-gap);
@@ -186,7 +186,7 @@
 
 /* The three dots take the end of the row (on hover and on focus) and hide the marks that were there. */
 .q-root .qk-session-actions,
-.q-root .qk-section-actions {
+.q-root .qk-nav-section-actions {
   position: absolute;
   inset-block: 0;
   inset-inline-end: var(--qk-s-1);
@@ -198,7 +198,7 @@
 }
 
 .q-root .qk-session[data-menu]:is(:hover, :focus-within, [data-open]) .qk-session-actions,
-.q-root .qk-section:is(:hover, :focus-within, [data-open]) .qk-section-actions {
+.q-root .qk-nav-section:is(:hover, :focus-within, [data-open]) .qk-nav-section-actions {
   opacity: 1;
   pointer-events: auto;
 }
@@ -210,7 +210,7 @@
 /* A touch screen has no hover: the dots are always there, and the marks make room. */
 @media (hover: none) {
   .q-root .qk-session-actions,
-  .q-root .qk-section-actions {
+  .q-root .qk-nav-section-actions {
     opacity: 1;
     pointer-events: auto;
   }
@@ -222,8 +222,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .q-root .qk-session-actions,
-  .q-root .qk-section-actions,
-  .q-root .qk-section-chevron {
+  .q-root .qk-nav-section-actions,
+  .q-root .qk-nav-section-chevron {
     transition: none;
   }
 }
@@ -389,7 +389,7 @@
 
 /* ---- one focus ring ---- */
 
-.q-root :is(.qk-section-toggle, .qk-nav-more, .qk-result):focus-visible {
+.q-root :is(.qk-nav-section-toggle, .qk-nav-more, .qk-result):focus-visible {
   outline: 2px solid var(--qk-focus);
   outline-offset: -2px;
 }

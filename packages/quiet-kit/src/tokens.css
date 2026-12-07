@@ -161,6 +161,13 @@
   --qk-prose: 640px;
   --qk-form: 460px;
   --qk-panel-sm: 340px; /* a card in the corner of the window (the setup's hint) */
+  /* a side panel beside a page (the inspector, Memory's history, the inbox): the artboards' own 22 x 20 inset, off the 4 scale,
+     and in the inspector 20 between its sections, 10 between the rows of one and lines of 1.6 */
+  --qk-aside-pad-y: 22px;
+  --qk-aside-pad-x: 20px;
+  --qk-aside-gap: 20px;
+  --qk-aside-row-gap: 10px;
+  --qk-leading-aside: 1.6;
   --qk-stage: 380px; /* the live preview of Appearance */
   /* the rhythm between the blocks of a page and inside a row (the artboards' 36 and 11) */
   --qk-section-gap: 36px;

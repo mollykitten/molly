@@ -3,18 +3,33 @@
 
 /* ---- the panel: a column of sections, the width of a panel, as tall as the column that holds it ---- */
 
-.q-root .qk-inspector {
+.q-root .qk-panel.qk-inspector {
   display: flex;
   flex: 0 0 var(--qk-panel-sm);
   flex-direction: column;
-  gap: var(--qk-s-5);
+  gap: var(--qk-aside-gap);
   align-self: stretch;
   width: var(--qk-panel-sm);
   min-height: 0;
   margin: var(--qk-s-1) var(--qk-s-3) var(--qk-s-3) 0;
-  padding: var(--qk-s-5) var(--qk-s-4);
+  padding: var(--qk-aside-pad-y) var(--qk-aside-pad-x);
   overflow-y: auto;
-  line-height: var(--qk-leading-body);
+  line-height: var(--qk-leading-aside);
+}
+
+/* a section: its heading, then its rows, the artboard's 10 apart; every line of the panel is 1.6 of its own size */
+.q-root .qk-inspector > .qk-section,
+.q-root .qk-inspector > .qk-section > .qk-stack {
+  gap: var(--qk-aside-row-gap);
+}
+
+.q-root .qk-inspector > .qk-section > .qk-section-head {
+  align-items: center;
+  padding-bottom: 0;
+}
+
+.q-root .qk-inspector .qk-text {
+  line-height: var(--qk-leading-aside);
 }
 
 .q-root .qk-inspector > * {
