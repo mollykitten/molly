@@ -1,114 +1,68 @@
-<p align="center">
-  <a href="https://opencode.ai">
-    <picture>
-      <source srcset=".github/assets/logo-ornate-dark.svg" media="(prefers-color-scheme: dark)">
-      <source srcset=".github/assets/logo-ornate-light.svg" media="(prefers-color-scheme: light)">
-      <img src=".github/assets/logo-ornate-light.svg" alt="OpenCode logo">
-    </picture>
-  </a>
-</p>
-<p align="center">Открытый AI-агент для программирования.</p>
-<p align="center">
-  <a href="https://opencode.ai/discord"><img alt="Discord" src="https://img.shields.io/discord/1391832426048651334?style=flat-square&label=discord" /></a>
-  <a href="https://www.npmjs.com/package/@opencode/cli"><img alt="npm" src="https://img.shields.io/npm/v/@opencode/cli?style=flat-square" /></a>
-  <a href="https://github.com/anomalyco/opencode/actions/workflows/release.yml"><img alt="Build status" src="https://img.shields.io/github/actions/workflow/status/anomalyco/opencode/release.yml?style=flat-square&branch=dev" /></a>
-</p>
+# Molly
 
-<p align="center">
-  <a href="README.md">English</a> |
-  <a href="README.zh.md">简体中文</a> |
-  <a href="README.zht.md">繁體中文</a> |
-  <a href="README.ko.md">한국어</a> |
-  <a href="README.de.md">Deutsch</a> |
-  <a href="README.es.md">Español</a> |
-  <a href="README.fr.md">Français</a> |
-  <a href="README.it.md">Italiano</a> |
-  <a href="README.da.md">Dansk</a> |
-  <a href="README.ja.md">日本語</a> |
-  <a href="README.pl.md">Polski</a> |
-  <a href="README.ru.md">Русский</a> |
-  <a href="README.bs.md">Bosanski</a> |
-  <a href="README.ar.md">العربية</a> |
-  <a href="README.no.md">Norsk</a> |
-  <a href="README.br.md">Português (Brasil)</a> |
-  <a href="README.th.md">ไทย</a> |
-  <a href="README.tr.md">Türkçe</a> |
-  <a href="README.uk.md">Українська</a> |
-  <a href="README.bn.md">বাংলা</a> |
-  <a href="README.gr.md">Ελληνικά</a> |
-  <a href="README.vi.md">Tiếng Việt</a>
-</p>
+[English](README.md) | **Русский**
 
-[![OpenCode Terminal UI](services/site/public/v1/docs/assets/lander/screenshot.png)](https://opencode.ai)
+Molly — десктопное приложение для кодовых агентов под macOS. Агенты работают в ваших проектах, а вы решаете, что им можно делать.
 
----
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/site/ru/images/session-dark.webp">
+  <img alt="Сессия Molly с боковой панелью" src="docs/site/ru/images/session-light.webp">
+</picture>
 
-### Установка
+[Сайт](https://molly.kitten.software/ru/) · [Документация](https://molly.kitten.software/docs/ru/) · [Docs in English](https://molly.kitten.software/docs/en/) · [Релизы](https://github.com/mollykitten/molly/releases)
 
-```bash
-# YOLO
-curl -fsSL https://opencode.ai/v2/install | bash
+## Что умеет Molly
 
-# Менеджеры пакетов
-npm i -g @opencode/cli@latest      # или bun/pnpm/yarn
-brew install anomalyco/tap/opencode-v2 # macOS и Linux (рекомендуем, всегда актуально)
-brew install opencode              # macOS и Linux (официальная формула brew, обновляется реже)
-sudo pacman -S opencode            # Arch Linux (Stable)
-paru -S opencode-beta              # Arch Linux (Latest from AUR)
-mise use -g opencode               # любая ОС
-nix run github:anomalyco/opencode  # Nix
-```
+- **Команда в каждой сессии.** Главный агент, brain, составляет план и правит код. Части работы он отдаёт ролям scout, researcher, implementer, verifier и code-reviewer, а за вторым мнением идёт к advisor на другой модели.
+- **Любая модель.** Подключите один ключ OpenRouter, другого провайдера или подписку Claude через уже установленный Claude Code. Каждой роли можно дать любую подключённую модель.
+- **Параллельные сессии.** Для независимой работы brain запускает вложенные сессии. У каждой свой worktree и своя ветка, а отчёт возвращается в сессию, которая её запустила.
+- **Git, не выходя из сессии.** В шапке видны ветка, pull request (GitHub) или merge request (GitLab) и его CI. Создайте PR, попросите Molly починить CI, ответить на комментарии ревью или разрешить конфликты. Слить ветку можете только вы, кнопкой.
+- **Пять режимов разрешений.** Вручную, Принимать правки, План, Авто (рутину одобряет модель-ревьюер) и Обход разрешений. Режим вы выбираете для каждой сессии.
+- **Песочница в любом режиме.** Команды оболочки выполняются под macOS Seatbelt. Писать они могут только в папки сессии, временные папки и кэши, а файлы с учётными данными прочитать не могут. Обход разрешений песочницу не выключает.
+- **Откат к сообщению.** Верните сессию к одному из своих сообщений, и файлы, которые агент изменил после него, тоже вернутся.
+- **Molly Design.** Рядом с чатом открывается холст с HTML-артбордами. Закрепите комментарий на элементе, отправьте его агенту, а потом попросите Molly собрать результат в вашем коде.
+- **Память.** Molly предлагает навыки и факты из ваших сессий и сохраняет только то, что вы одобрили.
+- **Лимиты и расходы.** Видно, сколько осталось от окна подписки и сколько потратили ваши API-ключи. Можно задать жёсткий лимит.
+- **Ваши настройки переезжают с вами.** Импортируйте CLAUDE.md, агентов, навыки и MCP-серверы из Claude Code. MCP-серверы, плагины и навыки настраиваются в Настройках.
+- **Интерфейс на русском и английском.**
 
-> [!TIP]
-> Перед установкой удалите версии старше 0.1.x.
+Каждую возможность подробно описывает [документация](https://molly.kitten.software/docs/ru/).
 
-### Десктопное приложение (BETA)
+## Установка
 
-OpenCode также доступен как десктопное приложение. Скачайте его с [opencode.ai/download](https://opencode.ai/download).
+Molly работает на Mac с Apple silicon (M1 и новее). Версий для Intel, Windows и Linux нет: песочница построена на macOS Seatbelt.
 
-| Платформа             | Загрузка                           |
-| --------------------- | ---------------------------------- |
-| macOS (Apple Silicon) | `opencode-desktop-mac-arm64.dmg`   |
-| macOS (Intel)         | `opencode-desktop-mac-x64.dmg`     |
-| Windows               | `opencode-desktop-win-x64.exe`     |
-| Linux                 | `.deb`, `.rpm` или AppImage        |
+Molly сейчас в закрытом тестировании, публичной сборки пока нет. Первый публичный DMG появится в [GitHub Releases](https://github.com/mollykitten/molly/releases) и на [molly.kitten.software](https://molly.kitten.software/ru/).
+
+Когда у вас есть DMG:
+
+1. Откройте его и перетащите **Molly** в **Программы**.
+2. Запустите Molly и пройдите первую настройку: [Установка](https://molly.kitten.software/docs/ru/getting-started/install/), [Первый запуск](https://molly.kitten.software/docs/ru/getting-started/first-run/).
+3. Подключите модель: [Подключение модели](https://molly.kitten.software/docs/ru/getting-started/models/).
+
+У Molly свой идентификатор приложения, свои папки и свой порт службы, поэтому она работает рядом с установленным OpenCode и не трогает его.
+
+## Сборка из исходников
+
+Нужны macOS на Apple silicon, Node и Bun 1.4.4 (версия закреплена в `package.json`).
 
 ```bash
-# macOS (Homebrew)
-brew install --cask opencode-desktop
+bun install --frozen-lockfile
+bun run dev:desktop      # Electron-приложение в режиме разработки
 ```
 
-#### Каталог установки
+- [CLAUDE.md](CLAUDE.md): инструменты, запуск в изоляции от установленного OpenCode, тесты и проверка типов по пакетам.
+- [docs/molly/release.md](docs/molly/release.md): сборка и упаковка приложения Molly и чем оно отличается от OpenCode.
+- [CONTRIBUTING.md](CONTRIBUTING.md): ветки, коммиты и pull request.
 
-Скрипт установки устанавливает OpenCode в `$HOME/.opencode/bin`.
+Документация для разработчиков написана на английском.
 
-### Agents
+## Основано на OpenCode
 
-В OpenCode есть два встроенных агента, между которыми можно переключаться клавишей `Tab`.
+Molly — форк [OpenCode](https://github.com/anomalyco/opencode), кодового агента с открытым исходным кодом. Форк включает и сервер, и десктопное приложение. Имена пакетов (`@opencode/*`) и бинарник `opencode` внутри приложения пока остаются от upstream: так дешевле вливать обновления OpenCode.
 
-- **build** - По умолчанию, агент с полным доступом для разработки
-- **plan** - Агент только для чтения для анализа и изучения кода
-  - По умолчанию запрещает редактирование файлов
-  - Запрашивает разрешение перед выполнением bash-команд
-  - Идеален для изучения незнакомых кодовых баз или планирования изменений
+Molly не связана с Anthropic и с другими провайдерами моделей. Claude и Claude Code — товарные знаки Anthropic.
 
-Также включен сабагент **general** для сложных поисков и многошаговых задач.
-Он используется внутренне и может быть вызван в сообщениях через `@general`.
+## Лицензия
 
-Подробнее об [agents](https://opencode.ai/docs/agents).
-
-### Документация
-
-Больше информации о том, как настроить OpenCode: [**наши docs**](https://opencode.ai/docs).
-
-### Вклад
-
-Если вы хотите внести вклад в OpenCode, прочитайте [contributing docs](./CONTRIBUTING.md) перед тем, как отправлять pull request.
-
-### Разработка на базе OpenCode
-
-Если вы делаете проект, связанный с OpenCode, и используете "opencode" как часть имени (например, "opencode-dashboard" или "opencode-mobile"), добавьте примечание в README, чтобы уточнить, что проект не создан командой OpenCode и не аффилирован с нами.
-
----
-
-**Присоединяйтесь к нашему сообществу** [Discord](https://discord.gg/opencode) | [X.com](https://x.com/opencode)
+[MIT](LICENSE). В файле лицензии сохранено уведомление об авторских правах OpenCode.

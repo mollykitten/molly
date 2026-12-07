@@ -1,36 +1,20 @@
 name: Bug report
-description: Report an issue that should be fixed (avoid pasting giant AI generated summaries or your issue may be closed/ignored)
+description: Something in Molly doesn't work as the docs say. Describe it in your own words.
 body:
   - type: textarea
     id: description
     attributes:
       label: Description
-      description: Describe the bug you encountered
+      description: What happened, and what did you expect?
       placeholder: What happened?
     validations:
       required: true
-
-  - type: input
-    id: plugins
-    attributes:
-      label: Plugins
-      description: What plugins are you using?
-    validations:
-      required: false
-
-  - type: input
-    id: opencode-version
-    attributes:
-      label: OpenCode version
-      description: What version of OpenCode are you using?
-    validations:
-      required: false
 
   - type: textarea
     id: reproduce
     attributes:
       label: Steps to reproduce
-      description: How can we reproduce this issue?
+      description: How can we make it happen again?
       placeholder: |
         1.
         2.
@@ -38,29 +22,55 @@ body:
     validations:
       required: false
 
+  - type: input
+    id: molly-version
+    attributes:
+      label: Molly version
+      description: Settings → About shows it, with a Copy button.
+    validations:
+      required: false
+
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      placeholder: e.g., macOS 26.1
+    validations:
+      required: false
+
+  - type: input
+    id: model
+    attributes:
+      label: Provider and model
+      description: If the bug is about a session, which provider and model ran it?
+      placeholder: e.g., OpenRouter, Kimi K3.1 Pro
+    validations:
+      required: false
+
+  - type: input
+    id: extensions
+    attributes:
+      label: Extensions
+      description: MCP servers, plugins or skills that might be involved.
+    validations:
+      required: false
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: |
+        The server log is ~/.local/share/molly/log/opencode.log; window logs are in ~/Library/Application Support/ai.molly.desktop/logs/.
+        Remove keys, tokens and private paths before you paste.
+      render: text
+    validations:
+      required: false
+
   - type: textarea
     id: screenshot-or-link
     attributes:
       label: Screenshot
-      description: Attach a screenshot or recording
-      placeholder: Drag and drop screenshot here
-    validations:
-      required: false
-
-  - type: input
-    id: os
-    attributes:
-      label: Operating System
-      description: what OS are you using?
-      placeholder: e.g., macOS 26.0.1, Ubuntu 22.04, Windows 11
-    validations:
-      required: false
-
-  - type: input
-    id: terminal
-    attributes:
-      label: Terminal
-      description: what terminal are you using?
-      placeholder: e.g., iTerm2, Ghostty, Alacritty, Windows Terminal
+      description: Attach a screenshot or recording.
+      placeholder: Drag and drop a screenshot here
     validations:
       required: false
