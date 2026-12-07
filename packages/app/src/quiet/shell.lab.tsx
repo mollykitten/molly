@@ -31,6 +31,7 @@ import { installMarkdownMedia } from "@/runtime/markdown-media"
 import { markdownStream, markdownStreamTurns, markdownTurns } from "./fixture/markdown"
 import { QuietSessionBody } from "./session/body"
 import { QuietBoard } from "./board/board"
+import type { AutomationsModel, AutomationsStatus } from "./automations/model"
 import { QuietAutomations, QuietInbox } from "./automations/screen"
 import { board } from "./fixture/board"
 import { automations, automationsNav, inbox } from "./fixture/automations"
@@ -784,7 +785,52 @@ export const Automations = {
       nav={automationsNav}
       aside={<QuietInbox model={inbox} />}
     >
-      <QuietAutomations model={automations} />
+      <QuietAutomations model={automations} status={{ type: "ready" }} />
     </Frame>
   ),
+}
+
+const noAutomations = { ...automations, active: 0, paused: 0, next: undefined, rows: [], columns: [] }
+
+const loadError = (retry: () => void, busy = false) => ({
+  detail: "ConnectionRefused: http://127.0.0.1:47474/api/experimental/automation",
+  retry: { onSelect: retry, busy },
+})
+
+function AutomationsStates(props: { status: AutomationsStatus; model?: AutomationsModel }) {
+  return (
+    <Frame
+      screen="automations"
+      topbar={{ type: "title", text: "Automations", action: { label: "New automation", onSelect() {} } }}
+      nav={automationsNav}
+      aside={<QuietInbox model={inbox} />}
+    >
+      <QuietAutomations model={props.model ?? noAutomations} status={props.status} />
+    </Frame>
+  )
+}
+
+export const AutomationsLoading = { render: () => <AutomationsStates status={{ type: "loading" }} /> }
+
+export const AutomationsOffline = { render: () => <AutomationsStates status={{ type: "offline" }} /> }
+
+export const AutomationsEmpty = { render: () => <AutomationsStates status={{ type: "ready" }} /> }
+
+// The list failed: Try again shows the loading line, then the list, the way the screen does once the server answers.
+export const AutomationsError = {
+  render: () => {
+    const [status, setStatus] = createSignal<AutomationsStatus>({ type: "error", failure: loadError(retry) })
+
+    function retry() {
+      setStatus({ type: "loading" })
+      setTimeout(() => setStatus({ type: "ready" }), 400)
+    }
+
+    return <AutomationsStates status={status()} model={status().type === "ready" ? automations : undefined} />
+  },
+}
+
+// A refresh that fails while rows are on screen keeps them and adds the notice.
+export const AutomationsStale = {
+  render: () => <AutomationsStates status={{ type: "ready", failure: loadError(() => {}) }} model={automations} />,
 }

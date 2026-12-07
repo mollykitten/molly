@@ -3,6 +3,7 @@ import {
   automationRow,
   automationsModel,
   automationState,
+  automationsStatus,
   boardAutomation,
   type AutomationFacts,
   type AutomationHandlers,
@@ -153,5 +154,32 @@ describe("boardAutomation", () => {
     [{ status: "done" }, "paused"],
   ] satisfies [Partial<AutomationFacts>, string][])("%j reads as %s on the board", (patch, state) => {
     expect<string>(boardAutomation(facts(patch), words).state).toBe(state)
+  })
+})
+
+describe("automationsStatus", () => {
+  const retry = () => {}
+
+  const base = { loading: false, offline: false, error: undefined, retrying: false, rows: 0, retry }
+
+  test("loads, then is ready", () => {
+    expect(automationsStatus({ ...base, loading: true })).toEqual({ type: "loading" })
+    expect(automationsStatus(base)).toEqual({ type: "ready" })
+  })
+
+  test("no server to reach is its own state, not loading and not an error", () => {
+    expect(automationsStatus({ ...base, offline: true })).toEqual({ type: "offline" })
+    expect(automationsStatus({ ...base, offline: true, error: new Error("x") }).type).toBe("error")
+  })
+
+  test("a failure with nothing to show is an error, with the reason as text", () => {
+    const status = automationsStatus({ ...base, error: new Error(" boom "), retrying: true })
+
+    expect(status).toEqual({ type: "error", failure: { detail: "boom", retry: { onSelect: retry, busy: true } } })
+  })
+
+  test("a failure wins over loading, and with rows it stays beside them", () => {
+    expect(automationsStatus({ ...base, loading: true, error: new Error("nope") }).type).toBe("error")
+    expect(automationsStatus({ ...base, error: new Error("nope"), rows: 2 })).toMatchObject({ type: "ready", failure: { detail: "nope" } })
   })
 })
