@@ -11,6 +11,7 @@ import { useData, useServer } from "@/runtime/server/current"
 import { useServerSDK } from "@/runtime/server/client"
 import { createSessionInbox } from "@/shell/titlebar/inbox-model"
 import { MollyEnvironments } from "@opencode/schema/molly-environments"
+import { MollyExtensions } from "@opencode/schema/molly-extensions"
 import { Sandbox } from "@molly/plugin-sandbox/rpc"
 import { announcePermissionMode } from "@opencode/gui-plugins/inspector/permission-event"
 import type { PermissionMode } from "@/composer/permission-mode"
@@ -174,6 +175,14 @@ export function QuietSessionPanel(props: {
       .setPermissionMode({ sessionID, mode }, { location: { directory: session.workspace.directory() } })
 
     announcePermissionMode(sessionID, result.permissionMode)
+  }
+
+  // Apply on a settings card writes the change through the extensions RPC, the one Settings uses; the values the person
+  // typed go from the card to this call and nowhere else. A refusal throws: the card then answers nothing.
+  const applySettings = async (card: { id: string; hash: string }, values: Record<string, string>) => {
+    await serverSDK.api
+      .rpc(MollyExtensions.Definition)
+      .settingsApply({ id: card.id, hash: card.hash, values }, { location: { directory: session.workspace.directory() } })
   }
 
   // The plan sits under the last message, first among the blocks that wait there: what the agent is doing comes before
@@ -432,6 +441,7 @@ export function QuietSessionPanel(props: {
           t: translate,
           decide: props.requests.decide,
           setMode,
+          applySettings,
           responding: props.requests.permissionResponding(),
         }),
       }

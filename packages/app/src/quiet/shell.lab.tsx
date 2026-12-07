@@ -584,6 +584,8 @@ function RealMessagesLab(props: {
                 request: props.request ?? (activePermissionRequest as PermissionRequest),
                 t: translate,
                 decide() {},
+                // A settings card's Apply writes nothing here.
+                applySettings: async () => undefined,
               }),
             },
           ]
@@ -641,6 +643,63 @@ export const RealSpendCap = {
     </DialogLabRuntime>
   ),
 }
+
+// A change to Molly's own settings that the agent proposed with `molly_settings`: a new MCP server, its command and the
+// values that are not secrets, and the secret field the person fills; and an edit of a role, as a diff.
+const settingsRequest = (settings: unknown, resource: string) =>
+  // SAFETY: the fixture carries every field of the request that the card reads; the rest does not affect it.
+  ({ ...activePermissionRequest, action: "molly.settings", resources: [resource], metadata: { settings } }) as PermissionRequest
+
+const settingsServer = settingsRequest(
+  {
+    change: "mcp_save",
+    subject: "docs",
+    creates: true,
+    server: {
+      transport: "stdio",
+      target: "npx -y @acme/docs-mcp --region eu",
+      values: [{ name: "DOCS_REGION", value: "eu" }],
+      fields: [{ name: "DOCS_API_TOKEN", kind: "env", keep: false }],
+    },
+    id: "lab-proposal-1",
+    hash: "0".repeat(64),
+  },
+  "mcp_save:docs",
+)
+
+const settingsRole = settingsRequest(
+  {
+    change: "agent_save",
+    subject: "link-checker",
+    creates: false,
+    before: "---\ndescription: Checks the links in the docs.\n---\nOpen every link in docs/ and list the broken ones.\n",
+    after:
+      "---\ndescription: Checks the links in the docs and the README.\n---\nOpen every link in docs/ and in README.md and list the broken ones,\nwith the file and the line of each.\n",
+    id: "lab-proposal-2",
+    hash: "0".repeat(64),
+  },
+  "agent_save:link-checker",
+)
+
+const settingsStory = (request: PermissionRequest) => ({
+  render: () => (
+    <DialogLabRuntime>
+      <LocationProvider directory={LAB_DIRECTORY}>
+        <Frame
+          screen="session"
+          topbar={{ type: "session", title: "Set up the docs server", project: "opencode", sandbox: false, checks: "none", mode: "chat", inspector: false }}
+          nav={sessionNav}
+        >
+          <RealMessagesLab document={permissionPendingDocument} permission request={request} />
+        </Frame>
+      </LocationProvider>
+    </DialogLabRuntime>
+  ),
+})
+
+export const RealSettingsServer = settingsStory(settingsServer)
+
+export const RealSettingsRole = settingsStory(settingsRole)
 
 export const RealPermission = {
   render: () => (
