@@ -476,8 +476,8 @@ function spellings(resource: string): string[] {
 export function reachesRpc(resource: string): boolean {
   return spellings(resource).some(
     (plain) =>
-      /\/api\/rpc\/molly\.(?:extensions|claude-import|onboarding)(?:[/\s?#]|$)/.test(plain) ||
-      (/\bopencode\b/.test(plain) && /\brpc\.call\b/.test(plain) && /molly\.(?:extensions|claude-import|onboarding)/.test(plain)),
+      /\/api\/rpc\/molly\.(?:extensions|claude-import|onboarding|preview)(?:[/\s?#]|$)/.test(plain) ||
+      (/\bopencode\b/.test(plain) && /\brpc\.call\b/.test(plain) && /molly\.(?:extensions|claude-import|onboarding|preview)/.test(plain)),
   )
 }
 

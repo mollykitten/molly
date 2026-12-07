@@ -6,6 +6,8 @@ import { Team } from "@molly/plugin-team/rpc"
 import { Subsessions } from "@molly/plugin-team/sessions/rpc"
 import { Links } from "@opencode/schema/molly-links"
 import { MollyEnvironments } from "@opencode/schema/molly-environments"
+import { MollyPreview } from "@opencode/schema/molly-preview"
+import { Browser } from "@opencode/plugin/gui/browser"
 import {
   Command,
   createKeyed,
@@ -26,7 +28,7 @@ import { judgeStatus } from "./judge"
 import { onPermissionMode, type PermissionMode } from "./permission-event"
 import { learnChrome } from "./learn"
 import { teamRows } from "./team"
-import { QuietReposChip, commandError, linkCommand, quietLinkedSection, quietReposModel, unlinkCommand, type LinkCommand, type QuietLinksInput } from "./quiet"
+import { QuietReposChip, commandError, linkCommand, quietLinkedSection, quietReposModel, quietServersSection, unlinkCommand, type LinkCommand, type QuietLinksInput } from "./quiet"
 import { quietInspectorModel } from "./quiet/map"
 import { QuietInspector } from "./quiet/view"
 import { HeaderStatus } from "./view"
@@ -43,6 +45,7 @@ const TEAM_TAB = "team:main"
 
 const setup: Plugin.Setup<typeof definition> = (ctx) => {
   const changes = ctx.use(Changes)
+  const browser = ctx.use(Browser)
 
   // The team plugin reports when a role starts, ends or spends; the section re-reads for the session on screen.
   const [teamChanges, setTeamChanges] = createSignal(0)
@@ -64,6 +67,11 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
   const refreshLinked = debounce(() => setLinkedChanges((count) => count + 1), REFRESH_MS)
   onCleanup(() => refreshLinked.clear())
 
+  // The preview plugin reports when a launch file is approved or a server starts, answers or ends; the Servers section re-reads.
+  const [serverChanges, setServerChanges] = createSignal(0)
+  const refreshServers = debounce(() => setServerChanges((count) => count + 1), REFRESH_MS)
+  onCleanup(() => refreshServers.clear())
+
   // Sessions seen with sub-sessions in this window: one whose children are all gone says so, any other has no section.
   const hadChildren = new Set<string>()
 
@@ -80,7 +88,24 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
 
       const stopLinks = server.client.rpc(Links.Definition).events.on("changed", () => refreshLinks())
 
+      const preview = server.client.rpc(MollyPreview.Definition)
+      const stopServers = preview.events.on("changed", () => refreshServers())
+
+      // A server of the session on screen that starts answering opens in that session's browser pane, as the person would
+      // do by hand. Where there is no pane, or the session is on another screen, the Open button in the section stays.
+      const stopReady = preview.events.on("ready", (event) => {
+        const session = ctx.sessions.current()
+
+        if (!session || session.id !== event.data.session) return
+
+        const pane = browser()
+
+        if (pane.status === "active" && pane.value.canOpen(session)) pane.value.open(session, event.data.url)
+      })
+
       onCleanup(() => {
+        stopServers()
+        stopReady()
         stopLinked()
         stopTeam()
         stopLearn()
@@ -190,6 +215,46 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
         permission,
         onOpen: (id) => ctx.tabs.open({ server: session().server.id, id }, { focus: true }),
       })
+    })
+  }
+
+  /** The launch files of the project and the servers that run; nothing while loading, when it fails, or when the plugin is off. */
+  const useServers = (session: () => MountedSession) => {
+    const state = createLatest(
+      () => ({ server: session().server, directory: session().directory, sessionID: session().id, changes: serverChanges() }),
+      (key, signal) =>
+        key.server.client
+          .rpc(MollyPreview.Definition)
+          .state({}, { location: { directory: key.directory }, signal })
+          .then((value) => ({ sessionID: key.sessionID, value })),
+    )
+
+    const approve = (hash: string) =>
+      void session()
+        .server.client.rpc(MollyPreview.Definition)
+        .approve({ hash }, { location: { directory: session().directory } })
+        .then(refreshServers, refreshServers)
+
+    const stop = (id: string) =>
+      void session()
+        .server.client.rpc(MollyPreview.Definition)
+        .stop({ id }, { location: { directory: session().directory } })
+        .then(refreshServers, refreshServers)
+
+    const open = (url: string) => {
+      const pane = browser()
+
+      if (pane.status === "active" && pane.value.canOpen(session())) return pane.value.open(session(), url)
+
+      ctx.system.openExternal(url)
+    }
+
+    return createMemo(() => {
+      const latest = state.latest
+
+      if (!latest || state.error || latest.sessionID !== session().id) return undefined
+
+      return quietServersSection({ t: ctx.t, state: latest.value, onApprove: approve, onOpen: open, onStop: stop })
     })
   }
 
@@ -351,6 +416,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     const learn = useLearn(() => props.session)
     const repos = useRepos(() => props.session)
     const linked = useLinked(() => props.session)
+    const servers = useServers(() => props.session)
     const folders = useFolders(() => props.session)
     const links = useLinks(() => props.session)
 
@@ -395,6 +461,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
           onDecide: decide,
           onUndo: undo,
           linked: mock() ? undefined : linked(),
+          servers: mock() ? undefined : servers(),
         })}
       />
     )

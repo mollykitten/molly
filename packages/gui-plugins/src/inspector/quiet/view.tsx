@@ -15,7 +15,7 @@ import {
   type StatusTone,
 } from "@molly/quiet-kit"
 import { For, Show } from "solid-js"
-import type { QuietInspectorModel, QuietLinkedRow, QuietLinkedStatus } from "./model"
+import type { QuietInspectorModel, QuietLinkedRow, QuietLinkedStatus, QuietServerRow, QuietServerStatus } from "./model"
 import { QuietRepoControlsView, QuietRepoRow } from "./repos"
 
 // The inspector is built from the kit: a panel of sections (`Section`), asks and the learned skill as `Card`s, rows as `Inline`s.
@@ -78,6 +78,49 @@ function LinkedRow(props: { row: QuietLinkedRow }) {
         </Show>
       }
     />
+  )
+}
+
+const SERVER_DOT: Record<QuietServerStatus, StatusTone> = {
+  starting: "active",
+  ready: "ok",
+  exited: "muted",
+  failed: "failed",
+}
+
+/** A preview server: the state as a dot and in words, its name and address, and the buttons that open or stop it. */
+function ServerRow(props: { row: QuietServerRow; labels: { open: string; stop: string } }) {
+  const r = () => props.row
+
+  return (
+    <Stack gap={1}>
+      <Inline justify="between" gap={2}>
+        <Inline gap={2}>
+          <StatusDot tone={SERVER_DOT[r().status]} />
+          <Text tone="strong" clip>
+            {r().name}
+          </Text>
+        </Inline>
+        <Text tone={r().status === "failed" ? "danger" : "muted"}>{r().label}</Text>
+      </Inline>
+      <Inline justify="between" gap={2}>
+        <Text mono tone="muted" clip>
+          {r().url} · {r().meta}
+        </Text>
+        <Inline gap={2}>
+          <Show when={r().onOpen && r().status === "ready"}>
+            <LinkButton plain onClick={() => r().onOpen?.()}>
+              {props.labels.open}
+            </LinkButton>
+          </Show>
+          <Show when={r().onStop}>
+            <LinkButton plain onClick={() => r().onStop?.()}>
+              {props.labels.stop}
+            </LinkButton>
+          </Show>
+        </Inline>
+      </Inline>
+    </Stack>
   )
 }
 
@@ -273,6 +316,80 @@ export function QuietInspector(props: { model: QuietInspectorModel; label: strin
             <Show when={linked().empty}>
               <Text tone="muted">{linked().empty}</Text>
             </Show>
+          </Section>
+        )}
+      </Show>
+
+      <Show when={m().servers}>
+        {(servers) => (
+          <Section
+            quiet="servers"
+            title={servers().title}
+            aside={
+              <Show when={servers().items.some((row) => row.onStop)}>
+                {count(servers().items.filter((row) => row.onStop).length)}
+              </Show>
+            }
+          >
+            <Stack gap={3}>
+              <Show when={servers().approval}>
+                {(approval) => (
+                  <Card tone="ask" edge="ring" radius="xl" padding="md">
+                    <Stack gap={2}>
+                      <Text as="div" tone="strong">
+                        {approval().ask}
+                      </Text>
+                      <Stack gap={2}>
+                        <For each={approval().commands}>
+                          {(command) => (
+                            <Stack gap={1}>
+                              <Inline justify="between" gap={2}>
+                                <Text tone="strong" clip>
+                                  {command.name}
+                                </Text>
+                                <Text tone="muted">{command.port}</Text>
+                              </Inline>
+                              <Text as="div" mono>
+                                {command.command}
+                              </Text>
+                              <Text as="div" size="caption" mono tone="muted">
+                                {command.file}
+                              </Text>
+                              <Show when={command.problem}>
+                                <Text as="div" size="caption" tone="warn">
+                                  {command.problem}
+                                </Text>
+                              </Show>
+                            </Stack>
+                          )}
+                        </For>
+                      </Stack>
+                      <Text as="div" size="caption" tone="muted">
+                        {approval().note}
+                      </Text>
+                      <Inline gap={2}>
+                        <Button variant="primary" onClick={() => approval().approve.onSelect?.()}>
+                          {approval().approve.label}
+                        </Button>
+                      </Inline>
+                    </Stack>
+                  </Card>
+                )}
+              </Show>
+              <Stack gap={3}>
+                <For each={servers().items}>{(row) => <ServerRow row={row} labels={servers().labels} />}</For>
+              </Stack>
+              <Show when={servers().empty}>
+                <Text tone="muted">{servers().empty}</Text>
+              </Show>
+              <For each={servers().problems}>
+                {(problem) => (
+                  <Text as="div" size="caption" tone="warn">
+                    {problem}
+                  </Text>
+                )}
+              </For>
+            </Stack>
           </Section>
         )}
       </Show>

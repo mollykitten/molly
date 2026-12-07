@@ -91,3 +91,8 @@ export function imports(env: Record<string, string | undefined> = process.env): 
 export function onboarding(env: Record<string, string | undefined> = process.env): string {
   return path.join(dir(env), "onboarding.json")
 }
+
+/** The approval of a project's launch files (`trust.json`), for the preview servers. Agents may never write here. */
+export function preview(env: Record<string, string | undefined> = process.env): string {
+  return path.join(dir(env), "preview")
+}

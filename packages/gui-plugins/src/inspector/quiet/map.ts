@@ -26,6 +26,8 @@ export type QuietInspectorInput = {
   onUndo?: (entry: string) => void
   /** The Linked sessions section, from `quietLinkedSection`; absent for a session with no links. */
   linked?: QuietInspectorModel["linked"]
+  /** The Servers section, from `quietServersSection`; absent for a project with no launch file. */
+  servers?: QuietInspectorModel["servers"]
 }
 
 /** Why a repo cannot be used yet, in a sentence; absent for a repo that works. */
@@ -190,6 +192,8 @@ export function quietInspectorModel(input: QuietInspectorInput): QuietInspectorM
   }
 
   if (input.linked) model.linked = input.linked
+
+  if (input.servers) model.servers = input.servers
 
   if (chrome.context) {
     model.meter = {
