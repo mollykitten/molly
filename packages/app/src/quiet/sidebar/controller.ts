@@ -1,15 +1,20 @@
 import { useNavigate } from "@solidjs/router"
 import { Option, Schema } from "effect"
-import { createMemo, createRoot, createSignal, onCleanup } from "solid-js"
+import { createMemo, createRoot, createSignal, onCleanup, type JSX } from "solid-js"
 import { displayName } from "@opencode/ui/project-avatar"
+import { useDialog } from "@opencode/ui/context/dialog"
 import { useGlobal } from "@/runtime/server/runtime"
 import { useServers, ServerConnection } from "@/runtime/server/registry"
 import { useLanguage } from "@/runtime/i18n/language"
 import { showToast } from "@/shell/notifications/toast"
 import { tabHref, useTabs } from "@/shell/tabs/tabs"
 import type { InboxEntry, SessionInbox } from "@/shell/titlebar/inbox-model"
+import { offerWorktreesFor } from "../location/cleanup"
 import type { QuietNav, QuietNavGroup, QuietSearchRow, QuietSessionRow, QuietSidebarActions } from "../shell/model"
 import { arrange, type ArrangedGroup, type ArrangeEntry, type ServerFacts } from "./arrange"
+import { isSessionNotFoundError } from "@/runtime/server/errors"
+import type { ServerCtx } from "@/runtime/server/runtime"
+import { createSessionLookup } from "./lookup"
 import { createSidebarSearch } from "./search"
 import { createServerSidebar, type ServerSidebar } from "./state"
 
@@ -45,7 +50,8 @@ const split = (key: string) => {
   return { server: key.slice(0, at), sessionID: key.slice(at + 1) }
 }
 
-type Row = ArrangeEntry & { entry: InboxEntry }
+/** A row of the sidebar: a session the window holds, or (`entry` absent) one the sidebar file names and the server does not have. */
+type Row = ArrangeEntry & { entry?: InboxEntry }
 
 /**
  * The sidebar of many sessions: what the person arranged (pins, sections, unread marks) read from each server, the groups those
@@ -69,6 +75,7 @@ export function createSidebarController(input: {
   const language = useLanguage()
   const navigate = useNavigate()
   const tabs = useTabs()
+  const dialog = useDialog()
 
   // ---- each server's sidebar file ---------------------------------------------------------------------------------
 
@@ -137,23 +144,105 @@ export function createSidebarController(input: {
 
   // ---- the groups ------------------------------------------------------------------------------------------------
 
-  const rows = createMemo<Row[]>(() =>
-    input.roots().map((entry) => {
-      const project = global.serverCtx(entry.server)?.projects.forSession(entry.session)
+  const projectOf = (entry: InboxEntry) => {
+    const project = global.serverCtx(entry.server)?.projects.forSession(entry.session)
 
-      return {
-        entry,
-        key: entry.key,
-        server: entry.server,
-        sessionID: entry.session.id,
-        project: {
-          key: `${entry.server}\n${entry.session.projectID}`,
-          name: displayName(project ?? { worktree: entry.session.location.directory }),
-        },
-        always: input.always(entry),
-      }
-    }),
+    return {
+      key: `${entry.server}\n${entry.session.projectID}`,
+      name: displayName(project ?? { worktree: entry.session.location.directory }),
+    }
+  }
+
+  const rowOf = (entry: InboxEntry): Row => ({
+    entry,
+    key: entry.key,
+    server: entry.server,
+    sessionID: entry.session.id,
+    project: projectOf(entry),
+    always: input.always(entry),
+  })
+
+  // The index holds the newest root sessions, so a pin or a section made long ago can name a session it does not hold. Those are
+  // asked for by id once the index and the sidebar file are both read; a session found is a row like the others, and one the
+  // server has no more is a row that says so, with the way to let the pin go.
+  type Want = { key: string; ctx: ServerCtx; sessionID: string }
+
+  const sameWanted = (a: readonly Want[], b: readonly Want[]) =>
+    a.length === b.length && a.every((item, index) => item.key === b[index]?.key && item.ctx === b[index]?.ctx)
+
+  // The same ids on the same servers are the same set, whatever else in the list changed (a status, a title): a failed lookup is
+  // not asked again on every tick of a running agent.
+  const wanted = createMemo<Want[]>(
+    () => {
+      if (input.inbox.loading()) return []
+
+      const held = new Set(input.roots().map((entry) => entry.key))
+
+      return sidebars().flatMap(({ server, sidebar }) => {
+        const ctx = global.serverCtx(server)
+
+        if (!ctx || !sidebar.loaded()) return []
+
+        const ids = new Set([...sidebar.pins(), ...Object.keys(sidebar.placement())])
+
+        return [...ids].flatMap((sessionID) => {
+          const key = `${server}\0${sessionID}`
+
+          return held.has(key) ? [] : [{ key, ctx, sessionID }]
+        })
+      })
+    },
+    [],
+    { equals: sameWanted },
   )
+
+  const lookup = createSessionLookup({
+    wanted,
+    find: (ctx: ServerCtx, sessionID) =>
+      ctx.sdk.api.session.get({ sessionID }).catch((cause: unknown) => {
+        if (!isSessionNotFoundError(cause, sessionID)) throw cause
+
+        return undefined
+      }),
+  })
+
+  // A session found by id has no live feed in the window, so coming back to the window asks again: it may have been archived,
+  // deleted or renamed from somewhere else meanwhile.
+  const refreshLooked = () => {
+    if (!document.hidden) lookup.refresh()
+  }
+
+  document.addEventListener("visibilitychange", refreshLooked)
+  window.addEventListener("focus", refreshLooked)
+
+  onCleanup(() => {
+    document.removeEventListener("visibilitychange", refreshLooked)
+    window.removeEventListener("focus", refreshLooked)
+  })
+
+  const rows = createMemo<Row[]>(() => {
+    const held = input.roots().map(rowOf)
+
+    const found = wanted().flatMap(({ key, ctx, sessionID }): Row[] => {
+      const looked = lookup.of(key)
+      const { server } = split(key)
+
+      if (looked?.state === "missing")
+        return [{ key, server, sessionID, project: { key: `missing\n${server}`, name: "" } }]
+
+      if (looked?.state !== "found") return []
+
+      const conn = servers.visible.find((item) => ServerConnection.key(item) === server)
+
+      if (!conn) return []
+
+      return [
+        rowOf({ key, conn, server: ServerConnection.Key.make(server), ctx, session: looked.session, status: "ready", since: looked.session.time.updated }),
+      ]
+    })
+
+    return [...held, ...found]
+  })
 
   const arranged = createMemo(() =>
     arrange({
@@ -170,10 +259,23 @@ export function createSidebarController(input: {
   const [selecting, setSelecting] = createSignal(false)
 
   const decorate = (row: Row): QuietSessionRow => {
-    const base = input.row(row.entry)
     const sidebar = sidebarOf(row.server)
     const section = sidebar?.sectionOf(row.sessionID)
     const entry = row.entry
+
+    // A session the server does not have: nothing to open or select, only the pin or the section to let go.
+    if (!entry)
+      return {
+        key: row.key,
+        title: language.t("quiet.sidebar.row.missing"),
+        mark: "none",
+        server: row.server,
+        missing: true,
+        pinned: !!sidebar?.isPinned(row.sessionID),
+        section: section ? `section\n${row.server}\n${section.id}` : undefined,
+      }
+
+    const base = input.row(entry)
 
     return {
       ...base,
@@ -205,9 +307,17 @@ export function createSidebarController(input: {
     ),
   )
 
-  const byKey = createMemo(() => new Map(rows().map((row) => [row.key, row.entry])))
+  const byKey = createMemo(() => new Map(rows().map((row) => [row.key, row])))
 
-  const entryOf = (key: string) => byKey().get(key)
+  /** The session a row stands for, when the server has it. */
+  const entryOf = (key: string) => byKey().get(key)?.entry
+
+  /** A row that names a session the server does not have. */
+  const missingOf = (key: string) => {
+    const row = byKey().get(key)
+
+    return row && !row.entry ? row : undefined
+  }
 
   // ---- search ----------------------------------------------------------------------------------------------------
 
@@ -264,11 +374,51 @@ export function createSidebarController(input: {
     return out
   }
 
-  const archive = async (entries: readonly InboxEntry[]) => {
-    // One after another: each archive closes the session's tabs and moves it in the local cache, and the server answers in turn.
-    for (const entry of withChildren(entries)) await input.inbox.archive(entry)
+  /**
+   * The worktrees the archived sessions made, offered for removal in one dialog. Asked once all of them are archived: a session
+   * that is still live would count as a user of its neighbour's worktree and keep it. A selection across servers asks each
+   * server in turn (a worktree is removed through the server that has it), the next dialog after the last one closes.
+   */
+  const offerWorktrees = async (archived: readonly InboxEntry[]) => {
+    const queue: (() => void)[] = []
 
-    if (entries.length > 0) showToast({ title: language.plural("quiet.sidebar.archived", entries.length) })
+    // The next server's dialog opens when this one is gone, however it went (a button, Escape, a click on the backdrop).
+    const next = () => queue.shift()?.()
+
+    const chained = {
+      show: (element: () => JSX.Element) => void queue.push(() => dialog.show(element, next)),
+      close: () => dialog.close(),
+    }
+
+    for (const [, group] of Map.groupBy(archived, (entry) => entry.server)) {
+      try {
+        await offerWorktreesFor(group[0].ctx.sdk.api, group.map((entry) => entry.session), chained)
+      } catch {
+        // The offer is a courtesy: a lookup that fails leaves the worktrees where they are.
+      }
+    }
+
+    next()
+  }
+
+  /** Archives the sessions and the sub-sessions they started; the toast counts the ones the server archived, not the ones asked for. */
+  const archive = async (entries: readonly InboxEntry[]) => {
+    const archived: InboxEntry[] = []
+
+    // One after another: each archive closes the session's tabs and moves it in the local cache, and the server answers in turn.
+    for (const entry of withChildren(entries)) {
+      if (!(await input.inbox.archive(entry))) continue
+
+      archived.push(entry)
+      // A session that was looked up by id (older than the index) is not in the window's list, so its row is dropped here.
+      lookup.archived(entry.key)
+    }
+
+    const count = archived.filter((entry) => entries.some((asked) => asked.key === entry.key)).length
+
+    if (count > 0) showToast({ title: language.plural("quiet.sidebar.archived", count) })
+
+    if (archived.length > 0) await offerWorktrees(archived)
   }
 
   // ---- select mode -----------------------------------------------------------------------------------------------
@@ -313,13 +463,16 @@ export function createSidebarController(input: {
     return server && id ? { server, id } : undefined
   }
 
+  /** A write the server refused or never got: the sidebar shows what the server holds again, and says so. */
+  const failed = () => showToast({ title: language.t("quiet.sidebar.failed") })
+
   const move = (entries: readonly InboxEntry[], key: string | undefined) => {
     const target = parseSection(key)
 
     for (const [server, ids] of perServer(entries)) {
       if (target && target.server !== server) continue
 
-      void sidebarOf(server)?.move(ids, target?.id ?? null)
+      void sidebarOf(server)?.move(ids, target?.id ?? null).catch(failed)
     }
   }
 
@@ -359,7 +512,11 @@ export function createSidebarController(input: {
     pin: (key, pinned) => {
       const entry = entryOf(key)
 
-      if (entry) pin([entry], pinned)
+      if (entry) return pin([entry], pinned)
+
+      const gone = missingOf(key)
+
+      if (gone) void sidebarOf(gone.server)?.pin([gone.sessionID], pinned)
     },
     unread: (key, unread) => {
       const entry = entryOf(key)
@@ -374,7 +531,11 @@ export function createSidebarController(input: {
     move: (key, section) => {
       const entry = entryOf(key)
 
-      if (entry) move([entry], section)
+      if (entry) return move([entry], section)
+
+      const gone = missingOf(key)
+
+      if (gone) void sidebarOf(gone.server)?.move([gone.sessionID], null).catch(failed)
     },
     archive: (key) => {
       const entry = entryOf(key)
@@ -395,7 +556,7 @@ export function createSidebarController(input: {
     removeSection: (key) => {
       const target = parseSection(key)
 
-      if (target) void sidebarOf(target.server)?.removeSection(target.id)
+      if (target) void sidebarOf(target.server)?.removeSection(target.id).catch(failed)
     },
     select: {
       start: () => setSelecting(true),

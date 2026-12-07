@@ -285,14 +285,41 @@ export function QuietWorktreeCleanup(props: {
   )
 }
 
-/** What every way of ending a session does after it: look at the worktrees it made, and say what may go and what stays. */
-export async function offerWorktrees(
+type Ended = Pick<SessionInfo, "id" | "projectID" | "location" | "metadata">
+
+/**
+ * The plans of several sessions as one: a worktree two of them made is listed once, and a worktree that any plan keeps stays
+ * (the removal pass looks again right before it removes, but the dialog must not promise what one lookup refused).
+ */
+export function mergePlans(plans: readonly CleanupPlan[]): CleanupPlan {
+  const kept = new Map<string, Kept>()
+
+  for (const plan of plans) for (const item of plan.kept) if (!kept.has(item.directory)) kept.set(item.directory, item)
+
+  const offers = new Map<string, WorktreeCleanup>()
+
+  for (const plan of plans) for (const item of plan.offers) if (!kept.has(item.directory) && !offers.has(item.directory)) offers.set(item.directory, item)
+
+  return { offers: [...offers.values()], kept: [...kept.values()] }
+}
+
+/**
+ * What every way of ending sessions does after it: look at the worktrees they made, and say what may go and what stays, in one
+ * dialog. Call it after **all** of them are gone from the live list: a session that is still there would count as a user of
+ * its neighbour's worktree and keep it.
+ */
+export async function offerWorktreesFor(
   api: Api,
-  session: Pick<SessionInfo, "id" | "projectID" | "location" | "metadata">,
+  sessions: readonly Ended[],
   dialog: { show: (element: () => JSX.Element) => void; close: () => void },
 ) {
-  const plan = await worktreesToOffer(api, session)
+  const plan = mergePlans(await Promise.all(sessions.map((session) => worktreesToOffer(api, session))))
 
   if (plan.offers.length > 0 || plan.kept.length > 0)
     dialog.show(() => <QuietWorktreeCleanup plan={plan} api={api} close={() => dialog.close()} />)
+}
+
+/** What every way of ending a session does after it: look at the worktrees it made, and say what may go and what stays. */
+export function offerWorktrees(api: Api, session: Ended, dialog: { show: (element: () => JSX.Element) => void; close: () => void }) {
+  return offerWorktreesFor(api, [session], dialog)
 }

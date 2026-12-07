@@ -276,12 +276,14 @@ export function createQuietNav() {
   const newDraft = createNewDraft()
   const navigate = useNavigate()
 
+  // A row's key is `server NUL session id`. A session the sidebar looked up by id is not among the window's entries, so the
+  // key itself says what to open.
   const openSession = (key: string) => {
-    const entry = entries().find((item) => item.key === key)
+    const at = key.indexOf("\0")
 
-    if (!entry) return
+    if (at < 0) return
 
-    sidebar.open(entry.server, entry.session.id)
+    sidebar.open(key.slice(0, at), key.slice(at + 1))
   }
 
   const actions = (settings: (key: string) => void): QuietNavActions => ({

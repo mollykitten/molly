@@ -510,7 +510,8 @@ export function createSessionInbox(options: { archived?: boolean } = {}) {
       entry.ctx.notification.session.markRead(entry.session.id)
     },
     rename: (entry: InboxEntry, title: string) => rename(entry.server, entry.session, title),
-    archive: (entry: InboxEntry) =>
+    /** Archives one session; resolves true when the server did it. A failure shows its toast and resolves false. */
+    archive: (entry: InboxEntry): Promise<boolean> =>
       entry.ctx.sdk.api.session
         .update({ sessionID: entry.session.id, archived: true })
         .then(() => {
@@ -521,8 +522,14 @@ export function createSessionInbox(options: { archived?: boolean } = {}) {
             directory: entry.session.location.directory,
             sessionIDs: [entry.session.id],
           })
+
+          return true
         })
-        .catch(requestFailed),
+        .catch((cause) => {
+          requestFailed(cause)
+
+          return false
+        }),
     unarchive: (entry: InboxEntry) =>
       entry.ctx.sdk.api.session
         .update({ sessionID: entry.session.id, archived: false })

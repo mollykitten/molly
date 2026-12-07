@@ -169,6 +169,8 @@ export function SessionItem(
   props: Quiet & {
     active?: boolean
     unread?: string
+    /** The row stands for something that is gone: the title is muted. */
+    muted?: boolean
     leading?: JSX.Element
     trailing?: JSX.Element
     select?: { checked: boolean }
@@ -197,6 +199,7 @@ export function SessionItem(
         aria-checked={selecting() ? !!props.select?.checked : undefined}
         active={props.active && !selecting()}
         unread={props.unread !== undefined}
+        muted={props.muted}
         title={props.title}
         quiet={props.quiet}
         leading={

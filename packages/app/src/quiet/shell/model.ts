@@ -60,6 +60,8 @@ export type QuietSessionRow = {
   server?: string
   /** In select mode: chosen. */
   selected?: boolean
+  /** The sidebar file names this session (a pin, a section) and the server has none: the row says so and offers to let it go. */
+  missing?: boolean
 }
 
 /**

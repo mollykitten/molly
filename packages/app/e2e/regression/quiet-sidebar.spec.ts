@@ -29,16 +29,19 @@ const title = (index: number) => `Session ${String(index).padStart(2, "0")} of $
 // Newest first: the first session has the highest `updated`.
 const COUNT = 62
 
-const sessions = Array.from({ length: COUNT }, (_, index) => ({
-  id: id(index),
-  title: title(index),
-  directory: `${ROOT}/${PROJECTS[index % PROJECTS.length]}`,
-  projectID: `proj_${PROJECTS[index % PROJECTS.length]}`,
-  time: {
-    created: 1_700_000_000_000 + (COUNT - index) * 60_000,
-    updated: 1_700_000_000_000 + (COUNT - index) * 60_000,
-  },
-}))
+const make = (count: number) =>
+  Array.from({ length: count }, (_, index) => ({
+    id: id(index),
+    title: title(index),
+    directory: `${ROOT}/${PROJECTS[index % PROJECTS.length]}`,
+    projectID: `proj_${PROJECTS[index % PROJECTS.length]}`,
+    time: {
+      created: 1_700_000_000_000 + (count - index) * 60_000,
+      updated: 1_700_000_000_000 + (count - index) * 60_000,
+    },
+  }))
+
+const sessions = make(COUNT)
 
 const TARGET = id(5)
 
@@ -52,7 +55,16 @@ const shot = async (page: Page, name: string, theme: string) => {
   await page.screenshot({ path: join(shots, `${name}.${theme}.png`) })
 }
 
-async function open(page: Page, sidebar: ReturnType<typeof fakeSidebar>) {
+type Extra = {
+  sessions?: NonNullable<Parameters<typeof mockWorkspace>[1]>["sessions"]
+  workspace?: Partial<Parameters<typeof mockWorkspace>[1]>
+  /** Routes that must win over the mock server's own: set after it, before the page loads. */
+  routes?: (page: Page) => Promise<void>
+}
+
+async function open(page: Page, sidebar: ReturnType<typeof fakeSidebar>, extra: Extra = {}) {
+  const held = extra.sessions ?? sessions
+
   await mockWorkspace(page, {
     name: NAME,
     // The first project is the workspace's own; the other three are projects the server lists.
@@ -60,12 +72,14 @@ async function open(page: Page, sidebar: ReturnType<typeof fakeSidebar>) {
     project: { id: `proj_${PROJECTS[0]}`, name: PROJECTS[0] },
     projects: PROJECTS.slice(1).map((name) => project({ id: `proj_${name}`, directory: `${ROOT}/${name}`, name })),
     provider: provider(model),
-    sessions,
+    sessions: held,
     pageMessages: () => ({ items: [] }),
-    sessionStatus: () => Object.fromEntries(sessions.map((item) => [item.id, { type: "idle" }])),
+    sessionStatus: () => Object.fromEntries(held.map((item) => [item.id, { type: "idle" }])),
     rpc: sidebar.rpc,
-    seed: { tabs: [sessions[0]!.id] },
+    seed: { tabs: [held[0]!.id] },
+    ...extra.workspace,
   })
+  await extra.routes?.(page)
   await page.goto(sessionHref(sessions[0]!.id))
   await expectSessionTitle(page, sessions[0]!.title)
   await expect(page.locator('[data-quiet="sidebar"]')).toBeVisible()
@@ -89,6 +103,7 @@ const fixture = () =>
       unread: [id(4)],
     },
     titles: { [TARGET]: title(5), [id(8)]: title(8) },
+    directories: { [TARGET]: sessions[5]!.directory, [id(8)]: sessions[8]!.directory },
     transcripts: {
       [TARGET]: [
         { messageID: "msg_sb_other", text: "Nothing about it here." },
@@ -230,3 +245,161 @@ for (const theme of ["light", "dark"] as const) {
     await expect(bar).toHaveCount(0)
   })
 }
+
+const WT = `${ROOT}/wt/fix-vpn`
+
+// What `molly.worktrees.inspect` says about a clean worktree on its own branch.
+const CLEAN = { branch: "fix/vpn", ignored: [], ignoredCount: 0, changed: [], changedCount: 0, unmerged: 0 }
+
+const RECORDED = { "molly.worktrees": [{ directory: WT, branch: "fix/vpn" }] }
+
+test("archiving a batch offers the worktree two of them share once, after all are archived", async ({ page }) => {
+  const sidebar = fixture()
+  const removed: unknown[] = []
+
+  // Two of the sessions started in the same worktree. Asked one by one, each would find the other still live and keep it.
+  const shared = sessions.map((item, index) =>
+    index === 10 || index === 11 ? { ...item, directory: WT, projectID: `proj_${PROJECTS[0]}`, metadata: RECORDED } : item,
+  )
+
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await open(page, sidebar, {
+    sessions: shared,
+    workspace: {
+      project: { id: `proj_${PROJECTS[0]}`, name: PROJECTS[0], sandboxes: [WT] },
+      worktrees: [{ directory: `${ROOT}/${PROJECTS[0]}` }, { directory: WT, strategy: "git" }],
+      rpc: (call) => sidebar.rpc(call) ?? (call.rpcID === "molly.worktrees" ? CLEAN : undefined),
+      onWorktreeRemove: (input) => void removed.push(input),
+    },
+  })
+
+  await page.getByRole("button", { name: "List options" }).click()
+  await page.getByRole("menuitem", { name: "Select sessions" }).click()
+
+  for (const index of [10, 11]) await list(page).getByRole("checkbox", { name: title(index) }).click()
+
+  await page.locator('[data-quiet="selectionBar"]').getByRole("button", { name: "Archive" }).click()
+
+  await expect(page.getByText("2 sessions archived")).toBeVisible()
+  // One dialog for the one worktree, not one per session.
+  await expect(page.locator('[data-quiet="worktree-remove"]')).toHaveCount(1)
+  await shot(page, "worktree-bulk", "light")
+  await page.locator('[data-quiet="worktree-remove"]').click()
+
+  await expect.poll(() => removed.length).toBe(1)
+  expect(removed[0]).toMatchObject({ directory: WT, force: false })
+})
+
+test("a session archived from its row's menu offers the worktree it made too", async ({ page }) => {
+  const sidebar = fixture()
+
+  const made = sessions.map((item, index) =>
+    index === 12 ? { ...item, directory: WT, projectID: `proj_${PROJECTS[0]}`, metadata: RECORDED } : item,
+  )
+
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await open(page, sidebar, {
+    sessions: made,
+    workspace: {
+      project: { id: `proj_${PROJECTS[0]}`, name: PROJECTS[0], sandboxes: [WT] },
+      worktrees: [{ directory: `${ROOT}/${PROJECTS[0]}` }, { directory: WT, strategy: "git" }],
+      rpc: (call) => sidebar.rpc(call) ?? (call.rpcID === "molly.worktrees" ? CLEAN : undefined),
+    },
+  })
+
+  const row = list(page).locator(".qk-session", { hasText: title(12) })
+
+  await row.hover()
+  await row.getByRole("button", { name: "Session actions" }).click()
+  await page.getByRole("menuitem", { name: "Archive" }).click()
+
+  await expect(page.getByText("Remove this session's worktree?")).toBeVisible()
+})
+
+test("the archive toast counts the sessions the server archived, not the ones asked for", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await open(page, fixture())
+
+  // The server refuses one of the two.
+  await page.route(new RegExp(`/api/session/${id(11)}$`), (route) =>
+    route.request().method() === "PATCH"
+      ? route.fulfill({ status: 500, json: { message: "refused" } })
+      : route.fallback(),
+  )
+
+  await page.getByRole("button", { name: "List options" }).click()
+  await page.getByRole("menuitem", { name: "Select sessions" }).click()
+
+  for (const index of [10, 11]) await list(page).getByRole("checkbox", { name: title(index) }).click()
+
+  await page.locator('[data-quiet="selectionBar"]').getByRole("button", { name: "Archive" }).click()
+
+  await expect(page.getByText("1 session archived")).toBeVisible()
+  await expect(page.getByText("2 sessions archived")).toHaveCount(0)
+})
+
+test("Escape leaves select mode", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await open(page, fixture())
+
+  await page.getByRole("button", { name: "List options" }).click()
+  await page.getByRole("menuitem", { name: "Select sessions" }).click()
+  await expect(page.locator('[data-quiet="selectionBar"]')).toBeVisible()
+
+  await page.keyboard.press("Escape")
+  await expect(page.locator('[data-quiet="selectionBar"]')).toHaveCount(0)
+})
+
+test("a search row names the project of the session's own folder", async ({ page }) => {
+  const sidebar = fakeSidebar({
+    titles: { [TARGET]: title(5) },
+    transcripts: { [TARGET]: [{ messageID: MESSAGE, text: "The walrus module." }] },
+    directories: { [TARGET]: `${ROOT}/${PROJECTS[5 % PROJECTS.length]}` },
+  })
+
+  await open(page, sidebar)
+  await page.locator('[data-quiet="sidebarSearch"] input').fill("walrus")
+
+  await expect(page.locator('[data-quiet="searchResult"]').first()).toContainText(PROJECTS[5 % PROJECTS.length]!)
+})
+
+test("a pin older than the index window is loaded by id, and one the server lost says so and lets go", async ({ page }) => {
+  // The window holds the newest 200 root sessions; the oldest of 205 is a pin from long ago.
+  const many = make(205)
+  const OLD = many[204]!.id
+
+  const sidebar = fakeSidebar({ state: { pinned: [OLD, "ses_lost"] } })
+
+  await open(page, sidebar, {
+    sessions: many,
+    // The server's answer for an id it has no session for.
+    routes: (loaded) =>
+      loaded.route(/\/api\/session\/ses_lost$/, (route) =>
+        route.fulfill({
+          status: 404,
+          // SAFETY: the server's wire body for a missing session, which the client decodes into its own error.
+          // oxlint-disable-next-line anti-slop-effect/no-manual-tagged-construction -- see SAFETY above
+          json: { _tag: "SessionNotFoundError", sessionID: "ses_lost", message: "Session not found: ses_lost" },
+        }),
+      ),
+  })
+
+  const pinned = list(page).locator('[data-quiet="pinned"]')
+
+  await expect(pinned.getByRole("link", { name: many[204]!.title })).toBeVisible()
+  await expect(pinned.getByText("Session not found")).toBeVisible()
+  await expect(list(page).locator('[data-quiet="group"]', { hasText: many[204]!.title })).toHaveCount(0)
+
+  // The row is a session like the others: it opens.
+  await pinned.getByRole("link", { name: many[204]!.title }).click()
+  await expect(page).toHaveURL(new RegExp(OLD))
+
+  const lost = pinned.locator(".qk-session", { hasText: "Session not found" })
+
+  await lost.hover()
+  await lost.getByRole("button", { name: "Session actions" }).click()
+  await page.getByRole("menuitem", { name: "Unpin" }).click()
+
+  await expect(pinned.getByText("Session not found")).toHaveCount(0)
+  expect(sidebar.state.pinned).toEqual([OLD])
+})

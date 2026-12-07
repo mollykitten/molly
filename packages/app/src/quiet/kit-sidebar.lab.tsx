@@ -72,7 +72,7 @@ function Rows() {
   const [checked, setChecked] = createSignal(true)
 
   return (
-    <Block title="Session rows" note="Plain, unread (bold title, accent dot), active, with a mark, with the actions menu (hover or focus a row), and in select mode.">
+    <Block title="Session rows" note="Plain, unread (bold title, accent dot), active, one that is gone (muted), with a mark, with the actions menu (hover or focus a row), and in select mode.">
       <div style={{ display: "flex", gap: "24px", "flex-wrap": "wrap", "align-items": "flex-start" }}>
         <div style={{ ...room, height: "auto", padding: "8px" }}>
           <SessionItem quiet="plain" leading={<StatusDot tone="none" />}>
@@ -89,6 +89,9 @@ function Rows() {
           </SessionItem>
           <SessionItem quiet="failed" leading={<StatusDot tone="failed" />}>
             Failed
+          </SessionItem>
+          <SessionItem quiet="missing" muted leading={<StatusDot tone="none" />}>
+            Session not found
           </SessionItem>
           <SessionItem quiet="menu" menu={menu("Session actions")} leading={<StatusDot tone="working" />}>
             With the actions menu

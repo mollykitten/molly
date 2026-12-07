@@ -1,5 +1,5 @@
 import { Key } from "@solid-primitives/keyed"
-import { createSignal, For, Match, Show, Switch } from "solid-js"
+import { createEffect, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js"
 import { relativeTime } from "@/automations/format"
 import { useLanguage } from "@/runtime/i18n/language"
 import {
@@ -201,6 +201,20 @@ export function QuietSessionList(props: { nav: Groups; actions: QuietNavActions 
   const query = () => props.nav.search?.query ?? ""
   const searching = () => query().trim() !== ""
 
+  // Escape leaves select mode, unless something above the list (a menu, a dialog) already took the key.
+  createEffect(() => {
+    if (!props.nav.selecting) return
+
+    const leave = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return
+
+      side()?.select.cancel()
+    }
+
+    document.addEventListener("keydown", leave)
+    onCleanup(() => document.removeEventListener("keydown", leave))
+  })
+
   return (
     <>
       <Show when={side()}>
@@ -216,7 +230,10 @@ export function QuietSessionList(props: { nav: Groups; actions: QuietNavActions 
               onInput={(value) => actions().setQuery(value)}
               onEscape={() => field?.blur()}
               onSubmit={() => {
-                const first = props.nav.search?.results[0]
+                // Enter opens the first match of an answer that is in, not of the one before it while the next is still coming.
+                if (props.nav.search?.status !== "ready") return
+
+                const first = props.nav.search.results[0]
 
                 if (first) actions().openResult(first)
               }}

@@ -87,6 +87,13 @@ export function SessionRow(props: { session: QuietSessionRow; actions: QuietNavA
 
     if (!actions) return []
 
+    // A session the server does not have can only be let go of: its pin, its section.
+    if (row.missing)
+      return [
+        ...(row.pinned ? [{ label: language.t("quiet.sidebar.row.unpin"), onSelect: () => actions.pin(row.key, false) }] : []),
+        ...(row.section ? [{ label: language.t("quiet.sidebar.row.unsection"), onSelect: () => actions.move(row.key, undefined) }] : []),
+      ]
+
     const targets = (props.sections ?? []).filter((section) => section.server === row.server && section.key !== row.section)
 
     return [
@@ -106,10 +113,11 @@ export function SessionRow(props: { session: QuietSessionRow; actions: QuietNavA
   return (
     <SessionItem
       active={active()}
-      quiet={active() ? "activeSession" : "sessionRow"}
+      muted={props.session.missing}
+      quiet={props.session.missing ? "missingSession" : active() ? "activeSession" : "sessionRow"}
       unread={props.session.unread ? language.t("quiet.sidebar.unread") : undefined}
       leading={<StatusDot tone={tone()} label={dotLabel()} />}
-      select={side() && props.session.selected !== undefined ? { checked: props.session.selected } : undefined}
+      select={side() && !props.session.missing && props.session.selected !== undefined ? { checked: props.session.selected } : undefined}
       menu={side() ? { label: language.t("quiet.sidebar.row.menu"), items: items() } : undefined}
       trailing={
         marked() ? (
@@ -126,7 +134,12 @@ export function SessionRow(props: { session: QuietSessionRow; actions: QuietNavA
           </>
         ) : undefined
       }
-      onClick={() => (props.session.selected !== undefined ? side()?.select.toggle(props.session.key) : props.actions.openSession(props.session.key))}
+      onClick={() => {
+        if (props.session.missing) return
+
+        if (props.session.selected !== undefined) side()?.select.toggle(props.session.key)
+        else props.actions.openSession(props.session.key)
+      }}
     >
       {props.session.title}
     </SessionItem>
