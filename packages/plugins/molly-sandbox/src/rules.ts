@@ -168,6 +168,14 @@ export function resolveWord(word: string, env: { home: string; cwd: string | und
   return path.resolve(env.cwd, expanded)
 }
 
+/** A shell word made absolute but not normalized (see `rawPath`); undefined where `resolveWord` gives up. */
+function rawWord(word: string, env: { home: string; cwd: string | undefined }): string | undefined {
+  const expanded = expandHome(word, env.home)
+  if (/[$`]/.test(expanded)) return undefined
+  if (path.isAbsolute(expanded)) return expanded
+  return env.cwd === undefined ? undefined : `${env.cwd}${path.sep}${expanded}`
+}
+
 /** The path a file tool names, made absolute but not normalized: a `..` after a symlink is for the kernel to apply. */
 function rawPath(resource: string, env: { home: string; cwd?: string; root: string }): string {
   const expanded = resource === "~" || resource.startsWith("~/") ? path.join(env.home, resource.slice(1)) : resource
@@ -250,8 +258,8 @@ function covers(list: string[], target: string): boolean {
 // Files whose name says they are credentials, wherever they are: private keys and password files by name, and key containers by extension.
 // The names stay denied in every mode. The extensions (`KEY_MATERIAL`) are a different matter inside the session's own folders, where a
 // project generates and uses them (a test certificate, a keystore): see `keyMaterialInOwnFolders`.
-const HARD_CREDENTIAL_NAMES = /(^|\/)(id_(rsa|dsa|ecdsa|ed25519)(?!\.pub)|\.netrc|\.pgpass)$/
-const KEY_MATERIAL = /(^|\/)[^/]+\.(pem|p12|pfx|keystore)$/
+const HARD_CREDENTIAL_NAMES = /(^|\/)(id_(rsa|dsa|ecdsa|ed25519)(?!\.pub)|\.netrc|\.pgpass)$/i
+const KEY_MATERIAL = /(^|\/)[^/]+\.(pem|p12|pfx|keystore)$/i
 
 function isCredential(target: string, env: RuleEnv) {
   const real = canonical(target)
@@ -264,13 +272,19 @@ function isCredential(target: string, env: RuleEnv) {
  * Such a file is a question (the mode answers it), not a refusal: the project made it or owns it. A `.pem` outside those folders, or a link
  * that leads out of them or to a credential location, is not covered: `isCredential` stays a deny.
  */
-function keyMaterialInOwnFolders(target: string, env: RuleEnv): boolean {
+function keyMaterialInOwnFolders(target: string, env: RuleEnv, raw?: string): boolean {
   if (HARD_CREDENTIAL_NAMES.test(target) || HARD_CREDENTIAL_NAMES.test(canonical(target))) return false
+  // A session whose folder is the home directory, a parent of it or `/` has no folder of its own to speak of: everything the user has is
+  // "inside" it. Those roots do not count, whatever else the session has.
+  const home = canonical(env.home)
+  const roots = worktrees(env).filter((root) => !isWithin(home, root) && root !== path.parse(root).root)
+  if (roots.length === 0) return false
   const chain = linkChain(target)
   if (chain.unresolved) return false
-  const landing = [target, canonical(target), ...chain.paths, ...chain.paths.map(canonical)]
+  // `raw` is the path as typed, its `..` not yet folded away: after a link `d/..` is the link target's parent, not the parent of `d`.
+  const typed = raw === undefined ? [] : [through(raw), canonical(through(raw))]
+  const landing = [target, canonical(target), through(target), canonical(through(target)), ...typed, ...chain.paths, ...chain.paths.map(canonical)]
   if (!landing.some((form) => KEY_MATERIAL.test(form))) return false
-  const roots = worktrees(env)
   return landing.every((form) => roots.some((root) => isWithin(form, root)) && !covers(env.credentialPaths, form) && !HARD_CREDENTIAL_NAMES.test(form))
 }
 
@@ -689,8 +703,9 @@ function pathRules(segment: Segment, name: string, args: string[], env: RuleEnv)
     const value = word.includes("=") && word.startsWith("-") ? word.slice(word.indexOf("=") + 1) : word.startsWith("of=") ? word.slice(3) : word
     const resolved = resolveWord(value, env)
     if (resolved === undefined) continue
+    const raw = rawWord(value, env)
     if (isCredential(resolved, env)) {
-      if (!keyMaterialInOwnFolders(resolved, env))
+      if (!keyMaterialInOwnFolders(resolved, env, raw))
         return {
           effect: "deny",
           rule: "credential-file",
@@ -698,7 +713,7 @@ function pathRules(segment: Segment, name: string, args: string[], env: RuleEnv)
         }
       keyAsk ??= keyMaterialAsk(resolved)
     }
-    if (writing && (isProtected(env, resolved) || covers(env.projectConfig, resolved)))
+    if (writing && (isProtected(env, resolved, raw) || covers(env.projectConfig, resolved)))
       return {
         effect: "deny",
         rule: "protected-config",
@@ -720,7 +735,9 @@ function pathRules(segment: Segment, name: string, args: string[], env: RuleEnv)
   return ask ?? keyAsk
 }
 
-const order = { deny: 2, ask: 1 } as const
+// A key file in the session's folders is the weakest question there is: next to any other ask (code that loads later, a dotfile, `sudo`),
+// that one is the verdict, so a mode that answers the weak one does not answer the strong one with it.
+const rank = (verdict: Verdict) => (verdict.effect === "deny" ? 3 : verdict.rule === "key-material" ? 1 : 2)
 
 const SHELLS_C = new Set(["sh", "bash", "zsh", "dash", "ksh", "fish"])
 const MAX_DEPTH = 4
@@ -803,7 +820,7 @@ export function classifyShell(raw: string, env: RuleEnv, depth = 0): Verdict | u
       cwd = target === undefined ? env.home : target === "-" ? undefined : resolveWord(target, { home: env.home, cwd })
     } else if (name === "popd") cwd = undefined
   }
-  return found.sort((a, b) => order[b.effect] - order[a.effect])[0]
+  return found.sort((a, b) => rank(b) - rank(a))[0]
 }
 
 // Where a relative `edit` resource resolves depends on the session's working directory, which the permission request
@@ -821,7 +838,7 @@ export function classifyPaths(action: string, resources: readonly string[], env:
   for (const resource of resources) {
     const resolved = resolveLiteral(resource, { home: env.home, cwd: env.cwd ?? env.root })
     if (isCredential(resolved, env)) {
-      if (!keyMaterialInOwnFolders(resolved, env))
+      if (!keyMaterialInOwnFolders(resolved, env, rawPath(resource, env)))
         return { effect: "deny", rule: "credential-file", reason: `${resolved} holds credentials; it may not be read or changed.` }
       keyAsk ??= keyMaterialAsk(resolved)
     }

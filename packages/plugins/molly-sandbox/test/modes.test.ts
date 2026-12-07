@@ -1365,3 +1365,69 @@ describe("the decision log records Deny next to Allow and Ask", () => {
     for (const secret of ["abcdefghij1234567890", "sk-abcdefghijklmnopqrstuv", "hunter2"]) expect(text).not.toContain(secret)
   })
 })
+
+describe("key files: the weak question never stands in for a strong one", () => {
+  test("in Bypass a command that also asks about code that loads later or a dotfile is refused for the person to decide", async () => {
+    const t = setup()
+    t.mode("ses_1", "bypass")
+    for (const command of ["cat certs/s.pem; echo x > ~/.zshrc", "echo x > ~/.zshrc; cat certs/s.pem", "cat certs/s.pem && sudo ls", "cat certs/s.pem; launchctl load x.plist"]) {
+      const event = await shell(t, command)
+      expect(`${command}: ${event.effect}`).toBe(`${command}: deny`)
+      expect(event.message).toContain("Bypass permissions leaves this to you")
+    }
+    // The key file alone is still allowed there.
+    expect((await shell(t, "cat certs/s.pem")).effect).toBe("allow")
+  })
+
+  test("in Auto the reviewer is shown the strong reason, not the key file one", async () => {
+    const t = setup({ reviewer: async () => "deny\nNo." })
+    t.mode("ses_1", "auto")
+    await shell(t, "cat certs/s.pem; git push --force origin feature")
+    expect(t.prompts.join("\n")).toContain("force")
+    expect(t.prompts.join("\n")).not.toContain("key or certificate file")
+    // A dotfile or `sudo` in the same command is the person's, not the reviewer's.
+    const event = await shell(t, "cat certs/s.pem && sudo ls")
+    expect(event.effect).toBe("ask")
+  })
+})
+
+describe("key files with the classifier switched off", () => {
+  test("the question stays, like the deny for credentials", async () => {
+    const t = setup({ config: { classifier: { enabled: false } } })
+    t.mode("ses_1", "manual")
+    // Upstream would let an edit inside the folders through: the question comes from the sandbox's own rule.
+    expect((await edit(t, path.join(t.root, "certs", "server.pem"), { effect: "allow" })).effect).toBe("ask")
+    expect((await edit(t, path.join(t.home, "elsewhere", "server.pem"), { effect: "allow" })).effect).toBe("deny")
+    expect((await edit(t, path.join(t.home, ".ssh", "id_rsa"), { effect: "allow" })).effect).toBe("deny")
+    t.mode("ses_1", "bypass")
+    expect((await edit(t, path.join(t.root, "certs", "server.pem"))).effect).toBe("allow")
+  })
+})
+
+describe("key files in a session whose folder is not its own", () => {
+  test("a session rooted at the home directory or `/` gets a deny from Bypass for every key file, by file tools", async () => {
+    for (const rootOf of [(home: string) => home, () => "/"]) {
+      const t = setup()
+      const root = rootOf(t.home)
+      const engine = createEngine({ root, home: t.home, env: t.env, platform: "darwin", config: () => merge({}) })
+      t.mode("ses_1", "bypass")
+      for (const file of [path.join(t.home, "Downloads", "server.pem"), "/etc/ssl/x.pem", path.join(t.home, "Downloads", "k.P12")]) {
+        for (const action of ["edit", "read"] as const) {
+          const event = ev({ action, resources: [file] })
+          await engine.evaluate(event)
+          expect(`${root} ${action} ${file}: ${event.effect}`).toBe(`${root} ${action} ${file}: deny`)
+        }
+      }
+    }
+  })
+
+  test("a link in the folders and `..` after it: the file the kernel opens decides", async () => {
+    const t = setup()
+    mkdirSync(path.join(t.home, "Documents", "work", "sub"), { recursive: true })
+    writeFileSync(path.join(t.home, "Documents", "work", "secret.pem"), "x")
+    symlinkSync(path.join(t.home, "Documents", "work", "sub"), path.join(t.root, "d"))
+    t.mode("ses_1", "bypass")
+    expect((await edit(t, `${t.root}/d/../secret.pem`, { action: "read" })).effect).toBe("deny")
+    expect((await shell(t, "cat d/../secret.pem")).effect).toBe("deny")
+  })
+})

@@ -372,3 +372,98 @@ describe("a push that names no branch pushes the one that is checked out", () =>
     expect(classifyShell("git push origin HEAD:main", on("feature/x"))?.rule).toBe("git-push-protected")
   })
 })
+
+describe("key files: where the session's folders are not its own", () => {
+  const rooted = (root: string, extra: Partial<RuleEnv> = {}): RuleEnv => ({ ...env, root, cwd: root, ...extra })
+  const verdicts = (e: RuleEnv, cwd: string) => ({
+    edit: classifyPaths("edit", ["Downloads/server.pem"], { ...e, cwd }),
+    read: classifyPaths("read", ["/etc/ssl/x.pem"], { ...e, cwd }),
+    shell: classifyShell("cp other/k.p12 Downloads/server.pem", { ...e, cwd }),
+  })
+
+  test("a session rooted at the home directory, a parent of it or `/` has no folder that makes a key file its own", () => {
+    for (const root of [home, "/Users", "/"]) {
+      const got = verdicts(rooted(root), root)
+      expect(`${root} edit: ${got.edit?.effect}/${got.edit?.rule}`).toBe(`${root} edit: deny/credential-file`)
+      expect(`${root} read: ${got.read?.effect}/${got.read?.rule}`).toBe(`${root} read: deny/credential-file`)
+      expect(`${root} shell: ${got.shell?.effect}/${got.shell?.rule}`).toBe(`${root} shell: deny/credential-file`)
+    }
+  })
+
+  test("an extra folder that is the home directory does not count either, while the real worktree still does", () => {
+    const e = rooted("/work/proj", { extraRoots: [home] })
+    expect(classifyPaths("edit", ["/Users/tester/Downloads/server.pem"], e)).toMatchObject({ effect: "deny", rule: "credential-file" })
+    expect(classifyPaths("edit", ["/work/proj/certs/server.pem"], e)).toMatchObject({ effect: "ask", rule: "key-material" })
+  })
+
+  test("a folder inside the home directory is a folder of its own", () => {
+    const e = rooted("/Users/tester/proj")
+    expect(classifyPaths("edit", ["certs/server.pem"], e)).toMatchObject({ effect: "ask", rule: "key-material" })
+    expect(classifyPaths("edit", ["/Users/tester/Downloads/server.pem"], e)).toMatchObject({ effect: "deny", rule: "credential-file" })
+  })
+
+  test("names are matched without regard to case", () => {
+    expect(classifyPaths("edit", ["certs/NEW.PEM"], env)).toMatchObject({ effect: "ask", rule: "key-material" })
+    expect(classifyPaths("edit", ["/work/other/new.PEM"], env)).toMatchObject({ effect: "deny", rule: "credential-file" })
+    expect(classifyPaths("edit", ["ID_RSA"], env)).toMatchObject({ effect: "deny", rule: "credential-file" })
+    expect(classifyPaths("read", [".NETRC"], env)).toMatchObject({ effect: "deny", rule: "credential-file" })
+  })
+})
+
+describe("key files and `..` after a symlink", () => {
+  const fs = require("node:fs") as typeof import("node:fs")
+  const os = require("node:os") as typeof import("node:os")
+  const path = require("node:path") as typeof import("node:path")
+
+  const layout = () => {
+    const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "molly-dots-")))
+    const root = path.join(base, "home", "proj")
+    const sub = path.join(base, "home", "Documents", "work", "sub")
+    fs.mkdirSync(root, { recursive: true })
+    fs.mkdirSync(sub, { recursive: true })
+    fs.writeFileSync(path.join(base, "home", "Documents", "work", "secret.pem"), "x")
+    fs.writeFileSync(path.join(root, "secret.pem"), "mine")
+    fs.symlinkSync(sub, path.join(root, "d"))
+    return { base, home: path.join(base, "home"), root, sub }
+  }
+
+  test("file tools and commands judge the file the kernel opens, not the one the folded path names", () => {
+    const t = layout()
+    const e: RuleEnv = { ...env, home: t.home, root: t.root, cwd: t.root, credentialPaths: [], protectedPaths: [], projectConfig: [] }
+    // `d/../secret.pem` is `Documents/work/secret.pem` for the kernel; folded it would be the session's own `proj/secret.pem`.
+    expect(classifyPaths("read", ["d/../secret.pem"], e)).toMatchObject({ effect: "deny", rule: "credential-file" })
+    expect(classifyPaths("edit", [`${t.root}/d/../secret.pem`], e)).toMatchObject({ effect: "deny", rule: "credential-file" })
+    expect(classifyShell("cat d/../secret.pem", e)).toMatchObject({ effect: "deny", rule: "credential-file" })
+    expect(classifyShell(`cat ${t.root}/d/../secret.pem > /dev/null`, e)).toMatchObject({ effect: "deny", rule: "credential-file" })
+    // The same name without the link is the session's own.
+    expect(classifyPaths("read", ["secret.pem"], e)).toMatchObject({ effect: "ask", rule: "key-material" })
+    expect(classifyShell("cat secret.pem", e)?.rule).toBe("key-material")
+  })
+
+  test("a protected path reached through `..` after a link is protected for a command too", () => {
+    const t = layout()
+    const parent = t.home
+    const child = path.join(parent, ".worktrees", "child")
+    fs.mkdirSync(path.join(parent, "Documents", "work", "sub"), { recursive: true })
+    fs.mkdirSync(child, { recursive: true })
+    // `lnk` is the parent's `Documents/work/sub`; `lnk/..` is the parent's `Documents/work`.
+    fs.symlinkSync(path.join(parent, "Documents", "work", "sub"), path.join(child, "lnk"))
+    const e: RuleEnv = { ...env, home: parent, root: child, cwd: child, credentialPaths: [], protectedPaths: [], projectConfig: [], keepOut: [path.join(parent, "Documents")], keepIn: [child] }
+    expect(classifyShell("echo x > lnk/../planted.txt", e)).toMatchObject({ effect: "deny", rule: "protected-config" })
+    expect(classifyShell("touch lnk/../planted.txt", e)).toMatchObject({ effect: "deny", rule: "protected-config" })
+    expect(classifyShell("echo x > ok.txt", e)).toBeUndefined()
+  })
+})
+
+describe("a key file in the session's folders is the weakest question", () => {
+  test("another question in the same command wins, in either order", () => {
+    for (const command of ["cat certs/s.pem; echo x > ~/.zshrc", "echo x > ~/.zshrc; cat certs/s.pem", "cat certs/s.pem && sudo ls", "sudo ls && cat certs/s.pem", "cat certs/s.pem; git push --force origin feature"]) {
+      const verdict = classifyShell(command, env)
+      expect(`${command}: ${verdict?.effect}/${verdict?.rule}`).not.toContain("key-material")
+      expect(verdict?.effect).toBeDefined()
+    }
+    expect(classifyShell("cat certs/s.pem; echo x > ~/.zshrc", env)?.rule).toBe("dotfile-write")
+    expect(classifyShell("cat certs/s.pem; git push --force origin feature", env)?.rule).toBe("git-force-push")
+    expect(classifyShell("cat certs/s.pem; cat certs/t.pem", env)?.rule).toBe("key-material")
+  })
+})
