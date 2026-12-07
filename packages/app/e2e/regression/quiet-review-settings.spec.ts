@@ -1,5 +1,6 @@
 import { mkdirSync } from "node:fs"
 import { expect, test, type Page } from "@playwright/test"
+import { Option, Schema } from "effect"
 import { MollyReview } from "@opencode/schema/molly-review"
 import { modelsView } from "../../src/quiet/fixture/models"
 import { provider } from "../utils/app"
@@ -16,9 +17,24 @@ const SHOTS = process.env.MOLLY_REVIEW_SHOTS
 
 const section = (page: Page) => page.locator('[data-quiet="reviewSection"]')
 
+const Patch = Schema.Struct({ enabled: Schema.optionalKey(Schema.Boolean), model: Schema.optionalKey(Schema.NullOr(Schema.String)) })
+
+const decodePatch = Schema.decodeUnknownOption(Patch)
+
+/** What the server does with a write: the switch is on only with a model, and taking the model away turns it off. */
+function apply(view: MollyReview.SettingsView, patch: typeof Patch.Type): MollyReview.SettingsView {
+  const model = patch.model === null ? undefined : (patch.model ?? view.settings.model)
+
+  if (model === undefined) return { settings: { enabled: false, maxCost: view.settings.maxCost } }
+
+  return { settings: { enabled: patch.enabled ?? view.settings.enabled, model, maxCost: view.settings.maxCost } }
+}
+
 async function shoot(page: Page, name: string) {
   if (!SHOTS) return
+
   mkdirSync(SHOTS, { recursive: true })
+
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme })
     await page.evaluate((value) => localStorage.setItem("opencode-color-scheme", value), scheme)
@@ -31,20 +47,23 @@ async function shoot(page: Page, name: string) {
 test("the review is off until a model is picked, the switch waits for the pick, and the picker lists only models the review uses", async ({ page }) => {
   let view: MollyReview.SettingsView = { settings: { ...MollyReview.DEFAULTS } }
   const writes: unknown[] = []
+
   const rpc = ({ rpcID, method, input }: { rpcID: string; method: string; input: unknown }) => {
     // The rest of the Models page reads its roles from `molly.models`: the Lab's sample stands in.
     if (rpcID === "molly.models" && method === "read") return modelsView
+
     if (rpcID !== "molly.git") return undefined
+
     if (method === "reviewSettings") return view
+
     if (method !== "setReviewSettings") return undefined
+
     writes.push(input)
-    const patch = input as { enabled?: boolean; model?: string | null }
-    const model = patch.model === null ? undefined : (patch.model ?? view.settings.model)
-    const enabled = model !== undefined && (patch.enabled ?? view.settings.enabled)
-    view = { settings: { ...view.settings, enabled, ...(model ? { model } : {}) } }
-    if (!model) view = { settings: { enabled: false, maxCost: view.settings.maxCost } }
+    view = apply(view, Option.getOrElse(decodePatch(input), () => ({})))
+
     return view
   }
+
   await mockWorkspace(page, {
     name: "QuietReviewSettings",
     sessions: [],

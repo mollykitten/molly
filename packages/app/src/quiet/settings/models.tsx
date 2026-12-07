@@ -349,6 +349,7 @@ export function QuietModels(props: ModelsProps) {
 /** Whether the review can read with this model: not a subscription, not one that thinks (the server refuses those too). */
 const reviewable = (value: string): boolean => {
   const split = MollyReview.splitModel(value)
+
   return split !== undefined && MollyReview.unusable(split.providerID, split.id) === undefined
 }
 
