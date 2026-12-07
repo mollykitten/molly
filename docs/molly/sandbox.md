@@ -444,6 +444,24 @@ a refusal for shell commands ("A worktree of this sub-session is gone ...") rath
 
 What the sandbox does **not** stop. Read this before trusting it with an agent.
 
+**The file tools are a hint, not a boundary**
+
+- `edit`, `write` and `patch` run in the server's process, outside the profile. What stops a sub-session's file tool from writing into the
+  parent's folder is a check of the path string (`rules.ts`: every form of the path, its links followed). That is a hint that catches
+  honest mistakes and the attacks listed above; it is not a boundary, because the check and the write are two steps.
+- **A race between the check and the write (TOCTOU).** A background process of the child (a shell command that is still running, a
+  watcher) can swap a directory for a link into the parent between the check and the write. The window is widest in Manual mode, where the
+  call waits on the card until it is approved and the path was checked before. Nothing in the tool re-checks the path at the write.
+- **`remove` and `move` of `patch` go through intermediate links too.** A path the patch deletes or renames is checked like an edit's,
+  and the same race applies to every component of it.
+- **An escape the person approved on the card runs without a profile**, by design: it is the way out of the sandbox, and the card
+  says so. (An escape a permission mode granted still runs under the boundary profile, on macOS.)
+- **Linux and Windows.** There is no backend. With `mode` `ask` or `on` the shell is refused rather than run unprotected, but an escape a
+  mode granted (Bypass, Auto) is not run under any profile there: `engine.ts` returns before the boundary profile when the platform is not
+  macOS, so that command runs unsandboxed. On those systems the keep-out of a sub-session holds for the file tools' path check only.
+- A reliable boundary for the file tools of a sub-session (the write done by a helper under a `sandbox-exec` profile) is planned as
+  its own change.
+
 **Escapes the sandbox can't close**
 
 - **`packed-refs`, other refs and the object store, in a linked worktree.** A session in a linked worktree cannot rewrite the loose ref of a
