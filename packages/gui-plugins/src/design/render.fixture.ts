@@ -1,7 +1,7 @@
 import electron from "electron"
 import { readFile, writeFile } from "node:fs/promises"
 import path from "node:path"
-import { mergePdf, renderPdf, renderPng, type RenderPage } from "./render"
+import { mergePdf, renderService, type RenderPage } from "./render"
 
 // The Electron main process of `render.test.ts`: renders the pages the test built (real render documents of a canvas)
 // with the desktop's own renderer, writes the files next to the input, and prints one JSON line about them.
@@ -34,21 +34,22 @@ void electron.app.whenReady().then(async () => {
   const pages: RenderPage[] = JSON.parse(await readFile(input, "utf8"))
   const out = path.dirname(input)
   const first = pages[0]!
+  const render = renderService()
 
-  const png = await renderPng(first, { scale: 2 })
-  const clear = await renderPng(pages.at(-1)!, { scale: 1, transparent: true })
-  const one = await renderPdf(first)
-  const parts = await Promise.all(pages.map((page) => renderPdf(page).then((result) => result.data)))
+  const png = await render.png(first, { scale: 2 })
+  const clear = await render.png(pages.at(-1)!, { scale: 1, transparent: true })
+  const one = await render.pdf(first)
+  const parts = await Promise.all(pages.map((page) => render.pdf(page).then((result) => result.data)))
   const all = await mergePdf(parts, "Fixture")
 
   // A page whose script never returns: the render gives up on time and the next one still runs.
   const started = Date.now()
 
-  const hung = await renderPng({ html: "<!doctype html><script>while (true) {}</script>", width: 100, height: 100, flow: false }, { timeoutMs: 500 })
+  const hung = await render.png({ html: "<!doctype html><script>while (true) {}</script>", width: 100, height: 100, flow: false }, { timeoutMs: 500 })
     .then(() => "rendered", (error: Error) => error.message)
 
   const hungMs = Date.now() - started
-  const after = await renderPng(first, { scale: 1 })
+  const after = await render.png(first, { scale: 1 })
 
   await writeFile(path.join(out, "board@2x.png"), png.data)
   await writeFile(path.join(out, "clear.png"), clear.data)

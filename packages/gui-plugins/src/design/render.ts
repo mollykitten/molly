@@ -40,7 +40,7 @@ export interface RenderReport {
 /** The document's host: never resolved by DNS (`.invalid`), answered from memory by the session's handler. */
 const HOST = "molly-design.invalid"
 
-const FONT_HOSTS = new Set(["fonts.googleapis.com", "fonts.gstatic.com"])
+const FONT_HOSTS: readonly string[] = ["fonts.googleapis.com", "fonts.gstatic.com"]
 
 const PARTITION = "molly-design-render"
 
@@ -49,19 +49,21 @@ const MAX_SIDE = 8000
 
 const MAX_DEVICE_SIDE = 16_384
 
-const pages = new Map<string, string>()
+/** The documents being rendered, by id: what the private session answers for `https://molly-design.invalid/<id>`. */
+type Pages = Map<string, string>
 
-let prepared: Electron.Session | undefined
-
-/** The private session, set up once: in memory, no cache, its own network rules. */
-function renderSession() {
-  if (prepared) return prepared
+/**
+ * Sets up the private session: in memory, no cache, its own network rules. The partition lives as long as the app, so
+ * a second setup (the plugin reloaded) replaces the handlers of the first instead of adding to them.
+ */
+function renderSession(pages: Pages) {
   const session = electron.session.fromPartition(PARTITION, { cache: false })
 
   session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
   session.setPermissionCheckHandler(() => false)
   session.setDevicePermissionHandler(() => false)
   session.setDisplayMediaRequestHandler((_request, callback) => callback({}))
+  session.removeAllListeners("will-download")
   session.on("will-download", (event) => event.preventDefault())
   // Anything not https (http, ws, ftp, file) stops here; https is answered by the handler below.
   session.webRequest.onBeforeRequest((details, callback) => {
@@ -70,6 +72,8 @@ function renderSession() {
 
     callback({ cancel: !allowed })
   })
+
+  if (session.protocol.isProtocolHandled("https")) session.protocol.unhandle("https")
   session.protocol.handle("https", async (request) => {
     const url = new URL(request.url)
 
@@ -84,12 +88,11 @@ function renderSession() {
     }
 
     // The fonts a canvas may use: the same two hosts its frames allow. No cookies go out (an in-memory session has none).
-    if (FONT_HOSTS.has(url.hostname) && request.method === "GET")
+    if (FONT_HOSTS.includes(url.hostname) && request.method === "GET")
       return session.fetch(request.url, { bypassCustomProtocolHandlers: true, credentials: "omit" })
 
     return new Response("blocked", { status: 403 })
   })
-  prepared = session
 
   return session
 }
@@ -97,7 +100,9 @@ function renderSession() {
 const clamp = (value: number) => Math.max(1, Math.min(MAX_SIDE, Math.round(value)))
 
 /** Opens a page in a hidden window and waits until the artboard mounted, its fonts loaded and its motion stopped. */
-async function open(page: RenderPage, options: RenderOptions & { scale: number; media: "screen" | "print"; own: Own }) {
+type Opening = RenderOptions & { scale: number; media: "screen" | "print"; own: Own; pages: Pages; session: Electron.Session }
+
+async function open(page: RenderPage, options: Opening) {
   const width = clamp(page.width)
   const height = clamp(page.height)
   const id = crypto.randomUUID()
@@ -111,7 +116,7 @@ async function open(page: RenderPage, options: RenderOptions & { scale: number; 
     transparent: options.transparent === true,
     backgroundColor: options.transparent ? "#00000000" : "#ffffff",
     webPreferences: {
-      session: renderSession(),
+      session: options.session,
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
@@ -128,7 +133,7 @@ async function open(page: RenderPage, options: RenderOptions & { scale: number; 
   const contents = win.webContents
 
   const close = () => {
-    pages.delete(id)
+    options.pages.delete(id)
 
     if (!win.isDestroyed()) win.destroy()
   }
@@ -163,7 +168,7 @@ async function open(page: RenderPage, options: RenderOptions & { scale: number; 
 
     if (options.transparent)
       await cdp.sendCommand("Emulation.setDefaultBackgroundColorOverride", { color: { r: 0, g: 0, b: 0, a: 0 } })
-    pages.set(id, page.html)
+    options.pages.set(id, page.html)
     await contents.loadURL(`https://${HOST}/${id}`)
     const report = await settled(contents, options.timeoutMs ?? 20_000, options.signal)
 
@@ -249,14 +254,37 @@ export async function bounded<T>(options: RenderOptions, run: (own: Own) => Prom
   }
 }
 
-/** A PNG of one artboard, `scale` device pixels per CSS pixel. */
-export function renderPng(page: RenderPage, options: RenderOptions = {}) {
-  return bounded(options, (own) => capturePng(page, options, own))
+/** Where renders happen: the private session and the documents it is serving. */
+type Place = { readonly pages: Pages; readonly session: Electron.Session }
+
+/**
+ * The renderer: its private session and the documents in flight. The main process makes one in the plugin's setup;
+ * every PNG and PDF goes through it.
+ */
+export function renderService() {
+  const pages: Pages = new Map()
+  // The session is set up on the first render: a partition can only be made once the app is ready.
+  let session: Electron.Session | undefined
+
+  const place = (): Place => {
+    session ??= renderSession(pages)
+
+    return { pages, session }
+  }
+
+  return {
+    /** A PNG of one artboard, `scale` device pixels per CSS pixel. */
+    png: (page: RenderPage, options: RenderOptions = {}) => bounded(options, (own) => capturePng(place(), page, options, own)),
+    /** A PDF of one artboard: one page of its size, or pages of its paper when it is a printed one. */
+    pdf: (page: RenderPage, options: RenderOptions = {}) => bounded(options, (own) => printPdf(place(), page, options, own)),
+  }
 }
 
-async function capturePng(page: RenderPage, options: RenderOptions, own: Own) {
+export type RenderService = ReturnType<typeof renderService>
+
+async function capturePng(place: Place, page: RenderPage, options: RenderOptions, own: Own) {
   const scale = pngScale(page, options.scale)
-  const opened = await open(page, { ...options, scale, media: "screen", own })
+  const opened = await open(page, { ...options, ...place, scale, media: "screen", own })
 
   try {
     // SAFETY: `Page.captureScreenshot` answers `{ data }`, the image in base64, in every CDP version Electron ships.
@@ -295,14 +323,9 @@ export function pdfPageSize(page: Pick<RenderPage, "width" | "height" | "paper">
   return { width: inches(page.width), height: inches(page.height) }
 }
 
-/** A PDF of one artboard: one page of its size, or pages of its paper when it is a printed one. */
-export function renderPdf(page: RenderPage, options: RenderOptions = {}) {
-  return bounded(options, (own) => printPdf(page, options, own))
-}
-
-async function printPdf(page: RenderPage, options: RenderOptions, own: Own) {
+async function printPdf(place: Place, page: RenderPage, options: RenderOptions, own: Own) {
   // A printed artboard is laid out for print, so its own `@media print` applies; a screen keeps the screen's look.
-  const opened = await open(page, { ...options, scale: 1, media: page.paper ? "print" : "screen", own })
+  const opened = await open(page, { ...options, ...place, scale: 1, media: page.paper ? "print" : "screen", own })
 
   try {
     const data = await opened.contents.printToPDF({

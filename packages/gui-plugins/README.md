@@ -840,7 +840,7 @@ export const builtins = compose({
   "microsoft-office": microsoftOffice,
   sources,
   goal,
-  design,
+  design: { ...design, mainEntry: () => import("./design/main") },
   team,
 })
 ```

@@ -4,7 +4,7 @@ import path from "node:path"
 import type { Plugin } from "@opencode/plugin/gui/main"
 import { DesignExport, type ExportPage } from "./contract"
 import { build, target, type Renderer } from "./files"
-import { mergePdf, renderPdf, renderPng } from "./render"
+import { mergePdf, renderService } from "./render"
 
 const FILTERS: Record<"png" | "pdf" | "html" | "zip", Electron.FileFilter> = {
   png: { name: "PNG", extensions: ["png"] },
@@ -27,16 +27,17 @@ function queue() {
 
 const setup: Plugin.MainSetup = (ctx) => {
   const serial = queue()
+  const render = renderService()
   // The folder the last export went to, for the next dialog in this run.
   let folder: string | undefined
 
   const renderer = (scale: number, transparent: boolean, signal: AbortSignal): Renderer => ({
     png: (page) =>
-      serial(() => renderPng(page, { scale, transparent, signal })).then((result) => ({
+      serial(() => render.png(page, { scale, transparent, signal })).then((result) => ({
         data: result.data,
         errors: result.report.errors,
       })),
-    pdf: (page) => serial(() => renderPdf(page, { signal })).then((result) => ({ data: result.data, errors: result.report.errors })),
+    pdf: (page) => serial(() => render.pdf(page, { signal })).then((result) => ({ data: result.data, errors: result.report.errors })),
     merge: (parts, title) => mergePdf(parts, title),
   })
 
@@ -45,13 +46,13 @@ const setup: Plugin.MainSetup = (ctx) => {
       const page: ExportPage = input.page
 
       if (input.format === "pdf") {
-        const result = await serial(() => renderPdf(page, { signal: caller.signal }))
+        const result = await serial(() => render.pdf(page, { signal: caller.signal }))
 
         return { data: Buffer.from(result.data).toString("base64"), scale: 1, errors: [...result.report.errors] }
       }
 
       const result = await serial(() =>
-        renderPng(page, { scale: input.scale, transparent: input.transparent, signal: caller.signal }),
+        render.png(page, { scale: input.scale, transparent: input.transparent, signal: caller.signal }),
       )
 
       return { data: Buffer.from(result.data).toString("base64"), scale: result.scale, errors: [...result.report.errors] }
