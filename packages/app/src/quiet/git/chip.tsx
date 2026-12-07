@@ -39,7 +39,7 @@ export function GitlabIcon(props: { size?: number }): JSX.Element {
 
 /** The mark of the forge a change lives on: the pull-request graph for GitHub, the fox for GitLab. */
 export function ForgeMark(props: { host: MollyGit.Host; size?: number }): JSX.Element {
-  return props.host === "gitlab" ? <GitlabIcon size={props.size} /> : <PrIcon size={props.size} />
+  return MollyGit.terms(props.host).icon === "fox" ? <GitlabIcon size={props.size} /> : <PrIcon size={props.size} />
 }
 
 /** A tone of the pull request as the kit's status dot knows it. */
@@ -50,7 +50,7 @@ function Dot(props: { tone: Tone }) {
 }
 
 /** What the header and the details of a pull request call on the state: a look, an action, a link, a merge, the Auto-fix switch. */
-export type GitControls = Pick<GitState, "pr" | "refresh" | "merge" | "bind" | "unbind" | "setAutoFix"> & {
+export type GitControls = Pick<GitState, "pr" | "refresh" | "merge" | "bind" | "unbind" | "setAutoFix" | "detect" | "find"> & {
   /** Sends the action's message; the header never reads what the send returns. */
   run: (...params: Parameters<GitState["run"]>) => void
 }
@@ -123,9 +123,36 @@ export function GitHeader(props: {
   // Looking at the pull request when its popover opens: the chip may be a minute old.
   createEffect(on(open, (now) => now && pr() && void props.git.refresh(props.sessionID), { defer: true }))
 
+  // Before a pull request exists the words come from the folder's remote: what it is and, where molly may ask on its own, the one that
+  // is already open for this branch. A failed look leaves GitHub's words, as before.
+  const [remoteForge, setRemoteForge] = createSignal<MollyGit.Host | undefined>()
+  const [found, setFound] = createSignal<MollyGit.Ref | undefined>()
+  const free = () => remoteForge() ?? "github"
+
+  createEffect(
+    on(
+      open,
+      (now) => {
+        const branch = props.branch()
+
+        if (!now || pr() || !branch) return
+        void props.git.detect(props.sessionID).then((remote) => setRemoteForge(remote?.host), () => undefined)
+        void props.git.find(props.sessionID, branch).then(
+          (ref) => {
+            setFound(ref)
+
+            if (ref && target() === "") setTarget(ref.url)
+          },
+          () => undefined,
+        )
+      },
+      { defer: true },
+    ),
+  )
+
   const act = (action: Exclude<MollyGit.Action, "merge">) => {
     close()
-    void props.git.run(props.sessionID, action)
+    void props.git.run(props.sessionID, action, remoteForge())
   }
 
   const merge = async () => {
@@ -163,7 +190,7 @@ export function GitHeader(props: {
     }
   }
 
-  const label = (action: MollyGit.Action) => t(`quiet.git.action.${action}`)
+  const label = (action: MollyGit.Action) => t(wording(`quiet.git.action.${action}`, free()))
 
   return (
     <Show when={props.branch() || pr()}>
@@ -232,11 +259,18 @@ export function GitHeader(props: {
                   <form onSubmit={link}>
                     <Stack gap={2}>
                       <Text as="div" size="caption" tone="muted">
-                        {t("quiet.git.link.title")}
+                        {t(wording("quiet.git.link.title", free()))}
                       </Text>
+                      <Show when={found()}>
+                        {(ref) => (
+                          <Text as="p" size="caption" tone="muted">
+                            {t("quiet.git.link.found", { mark: MollyGit.markOf(ref().host, ref().number) })}
+                          </Text>
+                        )}
+                      </Show>
                       <Inline gap={2}>
                         <TextField
-                          label={t("quiet.git.link.title")}
+                          label={t(wording("quiet.git.link.title", free()))}
                           placeholder={t("quiet.git.link.placeholder")}
                           mono
                           width="fill"

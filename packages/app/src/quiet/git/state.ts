@@ -103,13 +103,13 @@ export function createServerGitState(input: {
   }
 
   /** What a button does, except Merge: it sends the action's fixed message. */
-  const run = (sessionID: string, action: Exclude<MollyGit.Action, "merge">) => {
+  const run = (sessionID: string, action: Exclude<MollyGit.Action, "merge">, remoteForge?: MollyGit.Host) => {
     const found = binding(sessionID)
 
     // The failed jobs are named by id (numbers the server checked), so the agent reads their logs itself.
     const failedJobs = (found?.snapshot?.ci.checks ?? []).flatMap((check) => (check.state === "fail" && check.id ? [check.id] : []))
 
-    return send(sessionID, MollyGit.actionPrompt(action, found ? { ...found.ref, failedJobs } : undefined), { source: "molly.git", action })
+    return send(sessionID, MollyGit.actionPrompt(action, found ? { ...found.ref, failedJobs } : undefined, remoteForge), { source: "molly.git", action })
   }
 
   // ---- looking ---------------------------------------------------------------------------------------------------------

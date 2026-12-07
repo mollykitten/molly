@@ -235,7 +235,7 @@ export function createQuietNav() {
               const tied = prMark(child)
 
               // The state the server reads (`gh`) wins over the number a sub-session printed.
-              if (tied) row.pr = { number: tied.number, mark: tied.mark, url: tied.url, state: tied.state, tone: tied.tone }
+              if (tied) row.pr = { number: tied.number, mark: tied.mark, url: tied.url, state: tied.state, tone: tied.tone, label: tied.label }
               else if (pr) row.pr = { number: pr.number, url: pr.url }
 
               return row

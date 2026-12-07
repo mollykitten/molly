@@ -4,6 +4,8 @@ import os from "node:os"
 import path from "node:path"
 import { MollyGit } from "@opencode/schema/molly-git"
 import { GitCli } from "../../../src/plugin/molly/git-cli"
+import { ForgeRunner } from "../../../src/plugin/molly/forge/runner"
+import * as GitlabForge from "../../../src/plugin/molly/forge/gitlab"
 import { MollyGitPlugin } from "../../../src/plugin/molly/git"
 
 // The real runner, against a fake `gh` and `glab` in a PATH of its own: nothing here reaches a host. The fakes and their
@@ -127,6 +129,21 @@ describe("a shell request that names this plugin's RPC", () => {
 
 const lastApi = () => calls().filter((line) => line[0] === "api")
 const envs = () => readFileSync(path.join(state, "env.log"), "utf8").split("\n").filter(Boolean)
+
+describe("what glab is given", () => {
+  test("the host is forced, the variables that name another host are removed, and a token in the environment goes only to gitlab.com", () => {
+    const base = { GITLAB_TOKEN: "t", GITLAB_ACCESS_TOKEN: "t", OAUTH_TOKEN: "t", GITLAB_URI: "https://evil.example", GITLAB_API_HOST: "evil.example", GL_HOST: "evil.example", GITLAB_HOST: "evil.example", HOME: "/h" }
+    const selfHosted = ForgeRunner.envOf(base, { env: GitlabForge.environmentFor("git.corp.example:8443") })
+    expect(selfHosted.GITLAB_HOST).toBe("git.corp.example:8443")
+
+    for (const name of ["GITLAB_TOKEN", "GITLAB_ACCESS_TOKEN", "OAUTH_TOKEN", "GITLAB_URI", "GITLAB_API_HOST", "GL_HOST"]) expect(selfHosted[name]).toBeUndefined()
+    expect(selfHosted.HOME).toBe("/h")
+    const public_ = ForgeRunner.envOf(base, { env: GitlabForge.environmentFor("gitlab.com") })
+    expect(public_.GITLAB_HOST).toBe("gitlab.com")
+    expect(public_.GITLAB_TOKEN).toBe("t")
+    expect(public_.GITLAB_URI).toBeUndefined()
+  })
+})
 
 describe("GitCli with a fake glab", () => {
   test("a look reads the merge request, its discussions, approvals, project and the jobs of its pipeline, by URL-encoded path", async () => {

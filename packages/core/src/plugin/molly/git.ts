@@ -319,7 +319,17 @@ export const Plugin = define({
             Effect.gen(function* () {
               const hosts = yield* Effect.promise(() => GitHosts.load(MollyHome.gitHosts()))
               const next = GitHosts.without(hosts, hostname)
-              if (next.length !== hosts.length) yield* Effect.tryPromise(() => GitHosts.save(MollyHome.gitHosts(), next)).pipe(Effect.orDie)
+              if (next.length === hosts.length) return { hosts: next }
+              yield* Effect.tryPromise(() => GitHosts.save(MollyHome.gitHosts(), next)).pipe(Effect.orDie)
+              // A host that left the list is no longer one molly asks on its own: the sessions tied to a merge request there are untied, so
+              // nothing keeps looking at it or could merge on it. The person links one again if they want it.
+              const state = yield* read()
+              const gone = Object.entries(state.bindings).filter(([, entry]) => entry.ref.hostname.toLowerCase() === hostname.toLowerCase() && !MollyGit.PUBLIC_HOSTS.includes(entry.ref.hostname))
+              if (gone.length > 0) {
+                const rest = Object.fromEntries(Object.entries(state.bindings).filter(([id]) => !gone.some(([goneID]) => goneID === id)))
+                yield* write({ ...state, bindings: rest })
+                yield* publish
+              }
               return { hosts: next }
             }),
           ),
@@ -329,7 +339,8 @@ export const Plugin = define({
           Effect.gen(function* () {
             const hosts = yield* hostsNow()
             if (!MollyGit.validHostname(host.hostname) || !MollyGit.trusted(host.hostname, hosts)) return yield* refuse(call, "That host is not in the list.")
-            const auth = yield* Effect.promise(() => GitCli.authState(host.forge, host.hostname))
+            // The forge is the list's (or the public host's), not the caller's word.
+            const auth = yield* Effect.promise(() => GitCli.authState(MollyGit.hostOf(host.hostname, hosts), host.hostname))
             return { auth }
           }),
 

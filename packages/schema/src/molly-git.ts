@@ -84,16 +84,23 @@ export function hostOf(hostname: string, hosts: readonly ForgeHost[] = []): Host
   const bare = bareHost(hostname).toLowerCase()
   if (bare === "github.com") return "github"
   if (bare === "gitlab.com") return "gitlab"
-  const configured = configuredHost(hostname, hosts)
+  // Which forge it is, not whether it may be called: an entry with no port says what runs on the name, whatever the port.
+  const configured = configuredHost(hostname, hosts) ?? configuredHost(bare, hosts)
   if (configured) return configured.forge
   return /gitlab/i.test(bare) ? "gitlab" : "github"
 }
 
-/** The configured entry for a host: the same name with the same port, or an entry with no port for a name that has one. */
+/**
+ * The configured entry for a host: the same name with the same port. A name with no port (an `ssh://` or scp remote, whose port is
+ * SSH's) finds the entry that has a port only when there is exactly one such entry. An entry with no port never stands for a name
+ * that has one: another port is another service.
+ */
 export function configuredHost(hostname: string, hosts: readonly ForgeHost[]): ForgeHost | undefined {
   const full = hostname.toLowerCase()
-  const bare = bareHost(full)
-  return hosts.find((host) => host.hostname.toLowerCase() === full) ?? hosts.find((host) => host.hostname.toLowerCase() === bare)
+  const exact = hosts.find((host) => host.hostname.toLowerCase() === full)
+  if (exact || full.includes(":")) return exact
+  const sameName = hosts.filter((host) => bareHost(host.hostname.toLowerCase()) === full)
+  return sameName.length === 1 ? sameName[0] : undefined
 }
 
 /**
@@ -108,12 +115,12 @@ export function parseRemote(url: string, hosts: readonly ForgeHost[] = []): Remo
   const bare = (web ? web[2] : scp?.[1])?.toLowerCase()
   const path = web ? web[4] : scp?.[2]
   if (!bare || !path) return undefined
-  const host = hostOf(bare, hosts)
-  // The port of an https remote is part of the web address; GitHub never had one in `Remote`, and `hostOf` looks for the entry with it.
+  // The port of an https remote is part of the web address; GitHub never had one in `Remote`. Over ssh the port is SSH's, so the
+  // entry the person added (with the web port, if it has one) decides, and its name is the one the tools are called with.
   const port = web && web[1] === "https" && web[3] ? web[3] : undefined
-  const configured = port ? configuredHost(`${bare}:${port}`, hosts) : undefined
-  const forge = configured?.forge ?? host
-  const hostname = forge === "gitlab" && port ? `${bare}:${port}` : bare
+  const configured = configuredHost(port ? `${bare}:${port}` : bare, hosts)
+  const forge = configured?.forge ?? hostOf(bare, hosts)
+  const hostname = forge === "gitlab" ? (configured?.hostname.toLowerCase() ?? (port ? `${bare}:${port}` : bare)) : bare
   const repo = path.replace(/\/+$/, "").replace(/\.git$/, "")
   if (!validHostname(hostname) || !validRepo(repo)) return undefined
   return { host: forge, hostname, repo }
@@ -191,11 +198,13 @@ export type Terms = {
   readonly sign: string
   /** The name of the site, `GitHub`, `GitLab`: a product name, never translated. */
   readonly site: string
+  /** The mark the window draws for the forge: a pull-request graph, or the fox. A new forge picks one or adds one to the kit. */
+  readonly icon: "pull-request" | "fox"
 }
 
 export const TERMS: Record<Host, Terms> = {
-  github: { tool: "gh", change: "pull request", create: "gh pr create", sign: "#", site: "GitHub" },
-  gitlab: { tool: "glab", change: "merge request", create: "glab mr create", sign: "!", site: "GitLab" },
+  github: { tool: "gh", change: "pull request", create: "gh pr create", sign: "#", site: "GitHub", icon: "pull-request" },
+  gitlab: { tool: "glab", change: "merge request", create: "glab mr create", sign: "!", site: "GitLab", icon: "fox" },
 }
 
 export const terms = (host: Host): Terms => TERMS[host]
@@ -594,6 +603,8 @@ export const isAction = (value: unknown): value is Action => typeof value === "s
 export function actionPrompt(
   action: Exclude<Action, "merge">,
   ref?: Pick<Ref, "host" | "hostname" | "repo" | "number"> & { readonly failedJobs?: readonly string[] },
+  /** The forge of the folder's remote, when it is known and there is no change to name yet (Create PR / Create MR). */
+  remoteForge?: Host,
 ): string {
   const checked = ref && validRepo(ref.repo) && validHostname(ref.hostname) && validNumber(ref.number) ? ref : undefined
   const forge = TERMS[checked?.host ?? "github"]
@@ -614,6 +625,8 @@ export function actionPrompt(
     case "commit":
       return "Commit the current changes on this branch. Check `git status` and `git diff` first, stage only what belongs to this work, and write the message as a Conventional Commit in English. Do not push."
     case "create_pr":
+      if (remoteForge === "gitlab")
+        return `Push this branch and open a draft merge request for it with \`${TERMS.gitlab.create} --draft\`. Always pass --repo with the repository from \`git remote get-url origin\`, a short title and a description that says what changed and why. Do not merge. Reply with the link when it is open.${protectedBranch}`
       return `Push this branch and open a draft pull request for it with \`gh pr create --draft\` (use \`glab mr create --draft\` when the origin remote is a GitLab host). Always pass --repo with the repository from \`git remote get-url origin\`, a short title and a body that says what changed and why. Do not merge. Reply with the link when it is open.${protectedBranch}`
     case "fix_ci":
       return `CI is failing on the ${target}. Read which checks failed (${logs}), find the cause, fix it, commit and push to this branch.${where} Do not merge, and do not force-push.${protectedBranch}${untrusted}`

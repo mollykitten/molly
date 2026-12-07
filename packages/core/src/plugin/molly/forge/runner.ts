@@ -21,7 +21,7 @@ export interface Input {
   readonly bin: "gh" | "glab" | "git"
   readonly args: readonly string[]
   readonly cwd?: string
-  /** Set after the quiet defaults and the scrubbed environment; only for values molly itself chose (`GITLAB_HOST`). */
+  /** Set after the quiet defaults and the scrubbed environment; only for values molly itself chose (`GITLAB_HOST`). An empty value removes the variable. */
   readonly env?: Readonly<Record<string, string>>
 }
 
@@ -47,12 +47,19 @@ const QUIET = {
   GIT_OPTIONAL_LOCKS: "0",
 } as const
 
+/** The environment of a run: the server's own with the boundary's variables removed, the quiet defaults, then what the caller chose; "" removes. */
+export function envOf(base: NodeJS.ProcessEnv, input: Pick<Input, "env">): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...scrubBoundaryEnv(base), ...QUIET, ...input.env }
+  for (const [name, value] of Object.entries(input.env ?? {})) if (value === "") delete env[name]
+  return env
+}
+
 export const run: Runner = (input) =>
   new Promise((resolve) => {
     execFile(
       input.bin,
       [...input.args],
-      { cwd: input.cwd, timeout: TIMEOUT_MS, maxBuffer: MAX_BUFFER, windowsHide: true, env: { ...scrubBoundaryEnv(process.env), ...QUIET, ...input.env } },
+      { cwd: input.cwd, timeout: TIMEOUT_MS, maxBuffer: MAX_BUFFER, windowsHide: true, env: envOf(process.env, input) },
       (error, stdout, stderr) => {
         if (!error) return resolve({ code: 0, stdout, stderr })
         const failure = error as NodeJS.ErrnoException & { killed?: boolean; code?: number | string }

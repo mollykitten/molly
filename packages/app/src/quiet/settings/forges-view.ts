@@ -74,7 +74,12 @@ export const toolOf = (forge: Forge) => MollyGit.terms(forge).tool
  * never put into a command the person copies.
  */
 export function loginCommand(forge: Forge, hostname: string): string | undefined {
-  return MollyGit.validHostname(hostname) ? `${toolOf(forge)} auth login --hostname ${hostname}` : undefined
+  if (!MollyGit.validHostname(hostname)) return undefined
+
+  // `glab` refuses `--hostname host:port` and takes the port in `GITLAB_HOST` (checked on glab 1.82).
+  if (hostname.includes(":")) return `GITLAB_HOST=${hostname} ${toolOf(forge)} auth login`
+
+  return `${toolOf(forge)} auth login --hostname ${hostname}`
 }
 
 /** How to get the forge's tool: the Homebrew command and the page that lists the other ways. */

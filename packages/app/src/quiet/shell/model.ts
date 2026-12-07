@@ -20,7 +20,7 @@ export type QuietChildRow = {
   status: QuietChildStatus
   /** It is the session on screen. */
   active?: boolean
-  pr?: { number: number; url: string; state?: string; tone?: "ok" | "warn" | "bad" | "muted" | "accent"; mark?: string }
+  pr?: { number: number; url: string; state?: string; tone?: "ok" | "warn" | "bad" | "muted" | "accent"; mark?: string; label?: string }
   /** The worktree it runs in; absent in the project's own checkout. */
   place?: string
   progress?: QuietPlanProgress

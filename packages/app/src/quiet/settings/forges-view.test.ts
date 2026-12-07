@@ -55,7 +55,7 @@ describe("loginCommand", () => {
   test("names the tool of the forge and the host", () => {
     expect(loginCommand("gitlab", "git.acme.dev")).toBe("glab auth login --hostname git.acme.dev")
     expect(loginCommand("github", "ghe.example.com")).toBe("gh auth login --hostname ghe.example.com")
-    expect(loginCommand("gitlab", "git.corp.example:8443")).toBe("glab auth login --hostname git.corp.example:8443")
+    expect(loginCommand("gitlab", "git.corp.example:8443")).toBe("GITLAB_HOST=git.corp.example:8443 glab auth login")
   })
 
   test("never puts a name the server would refuse into a command", () => {

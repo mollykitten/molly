@@ -222,6 +222,8 @@ function fakeGit(pr: QuietPr | undefined): GitControls {
 
   return {
     pr: () => current(),
+    detect: async () => undefined,
+    find: async () => undefined,
     refresh: async () => ({ changed: false, failed: false }),
     run: async () => {},
     merge: async () => {},

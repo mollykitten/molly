@@ -44,10 +44,26 @@ const statusOf = (text: string): number | undefined => {
   return found ? Number(found[1]) : undefined
 }
 
+/** The variables `glab` reads a host, a token or a base URL from. Only gitlab.com may be called with a token from the environment. */
+const HOST_VARIABLES = ["GITLAB_API_HOST", "GITLAB_URI", "GL_HOST"] as const
+const TOKEN_VARIABLES = ["GITLAB_TOKEN", "GITLAB_ACCESS_TOKEN", "OAUTH_TOKEN", "CI_JOB_TOKEN"] as const
+
 /**
- * `glab api`, the host given in `GITLAB_HOST` (`glab api --hostname` refuses a port, and `GITLAB_HOST` takes `host:port`; checked on
- * glab 1.82). The variable is set on every call, so whatever the environment held cannot send the call to another host. The
- * path is a URL-encoded project path built from a repository that passed `validRepo`; query values are encoded here.
+ * What `glab` gets on top of the server's environment: the host in `GITLAB_HOST` (`glab api --hostname` refuses a port, and
+ * `GITLAB_HOST` takes `host:port`; checked on glab 1.82), the variables that name another host removed, and, for any host but
+ * gitlab.com, the token variables too: a token in the environment is meant for one host and would otherwise go to whichever host
+ * the call names. A self-hosted host is reached with the login `glab auth login` stored for it.
+ */
+export const environmentFor = (hostname: string): Record<string, string> => ({
+  GITLAB_HOST: hostname,
+  ...Object.fromEntries(HOST_VARIABLES.map((name) => [name, ""])),
+  ...(hostname === "gitlab.com" ? {} : Object.fromEntries(TOKEN_VARIABLES.map((name) => [name, ""]))),
+})
+
+/**
+ * `glab api`, the host given in `GITLAB_HOST` and set on every call, so whatever the environment held cannot send the call to
+ * another host. It runs in no repository: the folder's own git config does not take part. The path is a URL-encoded project path
+ * built from a repository that passed `validRepo`; query values are encoded here.
  */
 export const glab = (run: ForgeRunner.Runner): Transport => async (request) => {
   if (!MollyGit.validHostname(request.hostname)) return { ok: false, failure: { kind: "failed", message: "That host's address does not look right." } }
@@ -56,8 +72,7 @@ export const glab = (run: ForgeRunner.Runner): Transport => async (request) => {
   const result = await run({
     bin: "glab",
     args: ["api", "-i", "--method", request.method, `${request.path}${query}`, ...fields],
-    cwd: request.cwd,
-    env: { GITLAB_HOST: request.hostname },
+    env: environmentFor(request.hostname),
   })
   const { status: header, body } = result.code === 0 || typeof result.code === "number" ? splitResponse(result.stdout) : { status: undefined, body: "" }
   const status = header ?? (result.code === 0 ? 200 : statusOf(`${result.stdout}\n${result.stderr}`))
@@ -164,7 +179,7 @@ export const make = (transportOf: (run: ForgeRunner.Runner) => Transport = glab)
 
     async auth(hostname, run) {
       if (!MollyGit.validHostname(hostname)) return "signed-out"
-      const result = await run({ bin: "glab", args: ["auth", "status"], env: { GITLAB_HOST: hostname } })
+      const result = await run({ bin: "glab", args: ["auth", "status"], env: environmentFor(hostname) })
       return result.code === "missing" ? "missing" : result.code === 0 ? "signed-in" : "signed-out"
     },
   }

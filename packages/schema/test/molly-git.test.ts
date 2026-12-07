@@ -357,6 +357,33 @@ describe("which forge runs on a host", () => {
     expect(MollyGit.parseRemote("git@git.corp.example:g/r.git")).toEqual({ host: "github", hostname: "git.corp.example", repo: "g/r" })
   })
 
+  test("an entry with a port is found by an ssh or scp remote, and an entry without one never stands for another port", () => {
+    const ported: readonly MollyGit.ForgeHost[] = [{ hostname: "git.corp:8443", forge: "gitlab" }]
+    expect(MollyGit.parseRemote("git@git.corp:g/r.git", ported)).toEqual({ host: "gitlab", hostname: "git.corp:8443", repo: "g/r" })
+    expect(MollyGit.parseRemote("ssh://git@git.corp:2222/g/s/r.git", ported)).toEqual({ host: "gitlab", hostname: "git.corp:8443", repo: "g/s/r" })
+    expect(MollyGit.parseRemote("https://git.corp:8443/g/r.git", ported)).toEqual({ host: "gitlab", hostname: "git.corp:8443", repo: "g/r" })
+    expect(MollyGit.trusted("git.corp:8443", ported)).toBe(true)
+    expect(MollyGit.trusted("git.corp", ported)).toBe(true)
+    expect(MollyGit.trusted("git.corp:9999", ported)).toBe(false)
+    // Two entries of one name on two ports: a name without a port is ambiguous.
+    const two: readonly MollyGit.ForgeHost[] = [{ hostname: "git.corp:8443", forge: "gitlab" }, { hostname: "git.corp:9443", forge: "gitlab" }]
+    expect(MollyGit.configuredHost("git.corp", two)).toBeUndefined()
+    // A portless entry is for the portless name only: another port is another service.
+    expect(MollyGit.trusted("git.corp.example", corp)).toBe(true)
+    expect(MollyGit.trusted("git.corp.example:9999", corp)).toBe(false)
+    expect(MollyGit.linkable("git.corp.example:9999", undefined, corp)).toBe(false)
+    // GitHub Enterprise on a port: the host the tools get is the bare name, and it is trusted through the entry.
+    const ghe: readonly MollyGit.ForgeHost[] = [{ hostname: "ghe.corp:8443", forge: "github" }]
+    expect(MollyGit.parseRemote("https://ghe.corp:8443/o/r", ghe)).toEqual({ host: "github", hostname: "ghe.corp", repo: "o/r" })
+    expect(MollyGit.trusted("ghe.corp", ghe)).toBe(true)
+  })
+
+  test("Create MR names the merge request when the remote is GitLab, and stays as it was otherwise", () => {
+    expect(MollyGit.actionPrompt("create_pr", undefined, "gitlab")).toContain("glab mr create --draft")
+    expect(MollyGit.actionPrompt("create_pr", undefined, "gitlab")).not.toContain("gh pr create")
+    expect(MollyGit.actionPrompt("create_pr", undefined, "github")).toBe(MollyGit.actionPrompt("create_pr"))
+  })
+
   test("a port never reaches a GitHub host", () => {
     expect(MollyGit.parseRemote("https://github.com:443/o/r.git")).toEqual({ host: "github", hostname: "github.com", repo: "o/r" })
     expect(MollyGit.parseRemote("https://code.corp.example:8443/o/r.git", corp)).toEqual({ host: "github", hostname: "code.corp.example", repo: "o/r" })

@@ -544,6 +544,9 @@ describe("molly.git over the real plugin host", () => {
       put("auth.fail", "")
       expect(yield* h.rpc.checkHost({ hostname: "git.corp.example", forge: "gitlab" })).toEqual({ auth: "signed-out" })
       expect(yield* h.rpc.checkHost({ hostname: "gitlab.com", forge: "gitlab" })).toEqual({ auth: "signed-out" })
+      // The tool is the list's, not the caller's word: a GitLab host asked about as GitHub is still asked through `glab`, which is the
+      // only fake that sees GITLAB_HOST.
+      expect(yield* h.rpc.checkHost({ hostname: "git.corp.example", forge: "github" })).toEqual({ auth: "signed-out" })
     }),
   )
 
@@ -567,6 +570,19 @@ describe("molly.git over the real plugin host", () => {
       expect(yield* Effect.flip(h.rpc.bind({ sessionID: session.id, target: "https://git.corp.example/group/sub/repo/pull/5" }))).toMatchObject({ type: "invalid" })
       // A number alone is read against the remote, on the right forge.
       expect(yield* h.rpc.bind({ sessionID: session.id, target: "!212".replace("!", "") })).toMatchObject({ ref: { host: "gitlab", number: 212 } })
+    }),
+  )
+
+  e2e.live("a host taken out of the list unties the sessions that were tied on it, and leaves the ones on a public host", () =>
+    Effect.gen(function* () {
+      reset()
+      const h = yield* harness()
+      const session = yield* h.session()
+      yield* h.rpc.addHost({ hostname: "git.corp.example", forge: "gitlab" })
+      expect(yield* h.rpc.bind({ sessionID: session.id, target: MR })).toMatchObject({ ref: { hostname: "git.corp.example" } })
+      expect((yield* h.rpc.list({})).bindings).toHaveLength(1)
+      yield* h.rpc.removeHost({ hostname: "git.corp.example" })
+      expect((yield* h.rpc.list({})).bindings).toEqual([])
     }),
   )
 
