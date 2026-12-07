@@ -1,4 +1,10 @@
-import type { AutomationAction, AutomationRow, AutomationRunColumn, AutomationsModel } from "../automations/model"
+import type {
+  AutomationAction,
+  AutomationRow,
+  AutomationRunColumn,
+  AutomationsModel,
+  AutomationsStatus,
+} from "../automations/model"
 import type { BoardAutomationInput } from "./board-map"
 
 // The pure part of the automations screen: the state of an automation, its row, and the little board of runs.
@@ -202,4 +208,29 @@ export function boardAutomation(facts: AutomationFacts, words: Pick<AutomationWo
     next: facts.nextDueAt === undefined ? undefined : words.when(facts.nextDueAt),
     since: facts.runningSince,
   }
+}
+
+/** The text of a failed list for the details, trimmed so a long server reply stays readable; empty when there is none. */
+export function failureDetail(error: Error): string {
+  return error.message.trim().slice(0, 2_000)
+}
+
+/**
+ * What the screen shows while it has no list to draw. An error wins over loading, and with rows already in hand it
+ * is a notice beside them, not a replacement: a failed refresh must not empty the screen.
+ */
+export function automationsStatus(input: {
+  loading: boolean
+  error: Error | undefined
+  retrying: boolean
+  rows: number
+  retry: () => void
+}): AutomationsStatus {
+  if (input.error !== undefined) {
+    const failure = { detail: failureDetail(input.error), retry: { onSelect: input.retry, busy: input.retrying } }
+
+    return input.rows ? { type: "ready", failure } : { type: "error", failure }
+  }
+
+  return input.loading ? { type: "loading" } : { type: "ready" }
 }

@@ -1,7 +1,8 @@
-import { For, Show, type JSX } from "solid-js"
+import { createSignal, For, Show, type JSX } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import {
   Button,
+  Collapsible,
   ColumnHeader,
   EmptyState,
   Inline,
@@ -11,6 +12,7 @@ import {
   LinkButton,
   List,
   Mono,
+  Notice,
   PageTitle,
   Panel,
   Stack,
@@ -22,7 +24,9 @@ import type {
   AutomationRow,
   AutomationRunCard,
   AutomationRunColumn,
+  AutomationsFailure,
   AutomationsModel,
+  AutomationsStatus,
   AutomationStatusIcon,
   InboxEntry,
   InboxModel,
@@ -40,8 +44,9 @@ const statusIcons: Record<AutomationStatusIcon, () => JSX.Element> = {
  * The page of the automations screen (mockup 14): the automations list, then what their runs look like on the board.
  * The inbox is the aside next to it (`QuietInbox`).
  */
-export function QuietAutomations(props: { model: AutomationsModel }) {
+export function QuietAutomations(props: { model: AutomationsModel; status: AutomationsStatus }) {
   const language = useLanguage()
+  const failure = () => (props.status.type === "loading" ? undefined : props.status.failure)
 
   return (
     <>
@@ -64,24 +69,94 @@ export function QuietAutomations(props: { model: AutomationsModel }) {
         </Text>
       </Stack>
 
-      <List quiet="list">
-        <For each={props.model.rows}>{(row, index) => <Row row={row} index={index()} />}</For>
-      </List>
+      <Show when={props.status.type === "error" && failure()}>
+        {(failed) => <AutomationsLoadError failure={failed()} />}
+      </Show>
 
-      <Stack gap={4} quiet="runs">
-        <Stack gap={1}>
-          <Text as="div" size="heading" role="heading" aria-level={2}>
-            {language.t("quiet.automations.board.title")}
-          </Text>
-          <Text as="div" size="small" tone="muted">
-            {language.t("quiet.automations.board.hint")}
-          </Text>
+      <Show when={props.status.type === "loading"}>
+        <EmptyState tone="loading" quiet="automationsLoading">
+          {language.t("quiet.automations.loading")}
+        </EmptyState>
+      </Show>
+
+      <Show when={props.status.type === "ready"}>
+        <Show when={failure()}>{(failed) => <AutomationsLoadError failure={failed()} notice />}</Show>
+
+        <Show
+          when={props.model.rows.length}
+          fallback={
+            <EmptyState title={language.t("quiet.automations.empty.title")} quiet="automationsEmpty">
+              {language.t("quiet.automations.empty.body")}
+            </EmptyState>
+          }
+        >
+          <List quiet="list">
+            <For each={props.model.rows}>{(row, index) => <Row row={row} index={index()} />}</For>
+          </List>
+        </Show>
+
+        <Stack gap={4} quiet="runs">
+          <Stack gap={1}>
+            <Text as="div" size="heading" role="heading" aria-level={2}>
+              {language.t("quiet.automations.board.title")}
+            </Text>
+            <Text as="div" size="small" tone="muted">
+              {language.t("quiet.automations.board.hint")}
+            </Text>
+          </Stack>
+          <KanbanBoard variant="wrap" quiet="runColumns">
+            <For each={props.model.columns}>{(column, index) => <RunColumn column={column} index={index()} />}</For>
+          </KanbanBoard>
         </Stack>
-        <KanbanBoard variant="wrap" quiet="runColumns">
-          <For each={props.model.columns}>{(column, index) => <RunColumn column={column} index={index()} />}</For>
-        </KanbanBoard>
-      </Stack>
+      </Show>
     </>
+  )
+}
+
+/**
+ * The list could not be read. The text is short and says what to do; the technical reason stays behind "Details" so it can be
+ * read and copied. `notice` is the quiet line above rows that are still on screen (a later refresh failed), not a whole state.
+ */
+export function AutomationsLoadError(props: { failure: AutomationsFailure; notice?: boolean }) {
+  const language = useLanguage()
+  const [open, setOpen] = createSignal(false)
+
+  const retry = (
+    <Button disabled={props.failure.retry.busy} onClick={() => props.failure.retry.onSelect()}>
+      {language.t("quiet.automations.error.retry")}
+    </Button>
+  )
+
+  const details = (
+    <Show when={props.failure.detail}>
+      <Collapsible open={open()} onToggle={setOpen} label={language.t("quiet.automations.error.details")}>
+        <Mono tone="muted" quiet="automationsErrorDetail">
+          {props.failure.detail}
+        </Mono>
+      </Collapsible>
+    </Show>
+  )
+
+  return (
+    <Show
+      when={!props.notice}
+      fallback={
+        <Notice tone="danger" wrap actions={retry} quiet="automationsError">
+          {language.t("quiet.automations.error.notice")}
+          {details}
+        </Notice>
+      }
+    >
+      <EmptyState
+        tone="error"
+        title={language.t("quiet.automations.error.title")}
+        action={retry}
+        quiet="automationsError"
+      >
+        {language.t("quiet.automations.error.body")}
+        {details}
+      </EmptyState>
+    </Show>
   )
 }
 

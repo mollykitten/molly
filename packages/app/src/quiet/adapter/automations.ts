@@ -3,11 +3,11 @@ import { createEffect, createMemo, createSignal, onCleanup } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import type { AutomationsController } from "@/automations/model"
 import { useAutomationSource } from "@/automations/source"
-import { automationsModel, type AutomationHandlers, type AutomationWords } from "./automation-map"
+import { automationsModel, automationsStatus, type AutomationHandlers, type AutomationWords } from "./automation-map"
 import { automationFacts, runningFor, when } from "./board"
 import type { BoardStore } from "./board-store"
 import { inboxEntries, runsToIngest, unreadCount, type RunObservation, type WaitingEntry } from "./inbox-map"
-import type { AutomationsModel, InboxModel } from "../automations/model"
+import type { AutomationsModel, AutomationsStatus, InboxModel } from "../automations/model"
 
 /**
  * Keeps the inbox filled while the window is open: a run that finished since the last one this window saw becomes a result
@@ -139,6 +139,16 @@ export function createQuietAutomations(deps: {
 
   const model = createMemo<AutomationsModel>(() => automationsModel(facts(), now(), words(), handlers))
 
+  const status = createMemo<AutomationsStatus>(() =>
+    automationsStatus({
+      loading: source.loading(),
+      error: source.error(),
+      retrying: source.retrying(),
+      rows: source.entries().length,
+      retry: source.retry,
+    }),
+  )
+
   const inbox = createMemo<InboxModel>(() => {
     const items = inboxEntries({
       stored: deps.store.inbox(),
@@ -164,6 +174,7 @@ export function createQuietAutomations(deps: {
 
   return {
     model,
+    status,
     inbox,
     newAutomation: () => controller.openNewAutomation(),
     canCreate: () => !!controller.draftTarget(),

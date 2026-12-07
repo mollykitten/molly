@@ -51,6 +51,7 @@ export function QuietAutomationsRoute() {
 
         return (
           <QuietAutomations
+            status={automations.status()}
             model={{
               get active() {
                 return automations.model().active

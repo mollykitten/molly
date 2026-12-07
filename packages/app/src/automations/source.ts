@@ -1,7 +1,7 @@
 import type { AutomationInfo } from "@opencode/client/promise"
 import { createSimpleContext } from "@opencode/ui/context"
 import { useQueries } from "@tanstack/solid-query"
-import { createEffect, createMemo } from "solid-js"
+import { createEffect, createMemo, on } from "solid-js"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { useGlobal } from "@/runtime/server/runtime"
 import { useLayout } from "@/shell/state/layout"
@@ -111,16 +111,36 @@ export const { use: useAutomationSource, provider: AutomationSourceProvider } = 
       connections().flatMap((item, index) => {
         const query = queries[index]
 
-        if (!query?.isSuccess) return []
+        // A poll that fails keeps the rows it already has; the screen shows the failure next to them.
+        if (!query?.data) return []
 
         return (query.data?.() ?? []).map((row) => ({ ...item, row, key: `${item.server}\0${row.id}` }))
+      }),
+    )
+
+    // The first failed list of a connected server. `failed` above is the narrower check (only servers offered
+    // /automation); the screen must also say when the list could not be read, so it reads this one.
+    const failure = createMemo(() => {
+      for (const query of queries) if (query.isError) return query.error
+    })
+
+    // One line in the app log per failure, with the cause, so a screen that says "could not load" has a trail.
+    createEffect(
+      on(failure, (error) => {
+        if (error) console.error("[automations] list failed", error)
       }),
     )
 
     return {
       enabled,
       entries,
-      loading: () => queries.some((query) => query.isPending),
+      // A server that is still connecting has no query yet: that is loading too, not an empty list.
+      loading: () => !connections().length || queries.some((query) => query.isPending),
+      error: failure,
+      retrying: () => queries.some((query) => query.isError && query.isFetching),
+      retry: () => {
+        for (const query of queries) if (query.isError) void query.refetch()
+      },
       failed: () =>
         queries.some(
           (query, index) => query.isError && enabled().some((target) => target.server === connections()[index]?.server),
