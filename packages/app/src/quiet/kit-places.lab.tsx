@@ -98,7 +98,11 @@ function placeModel(overrides: Partial<QuietPlaceModel> & { withEnvironments?: b
       },
     },
     get recent() {
-      const here = state.mode === "folder" ? state.folder : state.mode === "existing" ? state.existing : undefined
+      const here = Match.value(state.mode).pipe(
+        Match.when("folder", () => state.folder),
+        Match.when("existing", () => state.existing),
+        Match.orElse(() => undefined),
+      )
 
       return RECENT.slice(0, count).map((row) => ({ ...row, selected: row.id === here }))
     },

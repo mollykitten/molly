@@ -17,7 +17,11 @@ export default {
 const topbar = { type: "title", text: "Settings", suffix: "Environments" } as const
 
 // The repositories the invented folders are in: acme-core lives in the acme-kit-core repository, the rest are their own.
-const REPOS: Record<string, string> = { "~/dev/acme-core": "acme-kit-core", "~/dev/acme-kit": "acme-kit", "~/dev/acme-proxy": "acme-proxy" }
+const REPOS = new Map([
+  ["~/dev/acme-core", "acme-kit-core"],
+  ["~/dev/acme-kit", "acme-kit"],
+  ["~/dev/acme-proxy", "acme-proxy"],
+])
 
 function Page(props: { list: List; initial?: Mode; actions?: EnvironmentsActions; canPick?: boolean }) {
   return (
@@ -28,7 +32,7 @@ function Page(props: { list: List; initial?: Mode; actions?: EnvironmentsActions
         canPick={props.canPick ?? true}
         initial={props.initial}
         actions={props.actions ?? noEnvironmentsActions}
-        repo={(path) => REPOS[path]}
+        repo={(path) => REPOS.get(path)}
       />
     </Frame>
   )

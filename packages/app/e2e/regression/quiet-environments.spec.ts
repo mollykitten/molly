@@ -47,12 +47,14 @@ function environments(overrides: { folders?: string[] } = {}) {
     if (method === "bind") {
       calls.bind.push(input)
 
+      // SAFETY: the app calls bind with `{ environmentID, folders }`, folders a list of paths (BindInput of molly.environments).
       return { folders: (input as { folders: string[] }).folders }
     }
 
     if (method === "save") {
       calls.save.push(input)
 
+      // SAFETY: the app calls save with `{ environment }`, the environment as an object without its id and times (SaveInput).
       return { ...(input as { environment: object }).environment, id: "env-2", createdAt: 3, lastUsedAt: 3 }
     }
 
@@ -72,10 +74,11 @@ function environments(overrides: { folders?: string[] } = {}) {
 
 const submit = (page: Page) => page.locator('[data-action="composer-submit"]')
 
-// Two repositories, two worktrees: the base the request starts from tells them apart.
-const answer = (input: unknown) => {
-  const body = input as { branch?: string }
+// The worktree request the app posts: the base branch, the new branch and the worktree's name.
+type WorktreeRequest = { branch?: string; newBranch?: string; name?: string }
 
+// Two repositories, two worktrees: the base the request starts from tells them apart.
+const answer = (body: WorktreeRequest) => {
   return { status: 200, body: { directory: body.branch === "dev" ? "C:/wt/acme-kit" : "C:/wt/core" } }
 }
 
@@ -107,7 +110,7 @@ test("the picker lists the saved environments with their repository, and the chi
 
 test("starting in an environment makes a worktree in each folder that asks for one, with one branch, and binds the extra folder", async ({ page }) => {
   const fake = environments()
-  const worktrees: { branch?: string; newBranch?: string; name?: string }[] = []
+  const worktrees: WorktreeRequest[] = []
   const creates: { location?: { directory?: string } }[] = []
 
   const draft = await openDraft(page, {
@@ -116,10 +119,13 @@ test("starting in an environment makes a worktree in each folder that asks for o
     rpc: fake.rpc,
     branches: () => [],
     onWorktreeCreate: (input) => {
-      worktrees.push(input as (typeof worktrees)[number])
+      // SAFETY: the app posts the worktree request as a JSON object whose branch, newBranch and name are strings when present.
+      const body = input as WorktreeRequest
+      worktrees.push(body)
 
-      return answer(input)
+      return answer(body)
     },
+    // SAFETY: the session create body carries its location as an object with the directory string.
     onSessionCreate: (body) => void creates.push(body as (typeof creates)[number]),
   })
 
@@ -154,8 +160,10 @@ test("the chosen environment shows one line for its worktree, and skipping it st
     onWorktreeCreate: (input) => {
       worktrees.push(input)
 
-      return answer(input)
+      // SAFETY: the app posts the worktree request as a JSON object whose branch, newBranch and name are strings when present.
+      return answer(input as WorktreeRequest)
     },
+    // SAFETY: the session create body carries its location as an object with the directory string.
     onSessionCreate: (body) => void creates.push(body as (typeof creates)[number]),
   })
 
@@ -185,7 +193,7 @@ test("the chosen environment shows one line for its worktree, and skipping it st
 
 test("a typed branch name is used for every worktree of the environment", async ({ page }) => {
   const fake = environments()
-  const worktrees: { newBranch?: string }[] = []
+  const worktrees: WorktreeRequest[] = []
 
   const draft = await openDraft(page, {
     name: "Envs",
@@ -193,9 +201,11 @@ test("a typed branch name is used for every worktree of the environment", async 
     rpc: fake.rpc,
     branches: () => [],
     onWorktreeCreate: (input) => {
-      worktrees.push(input as (typeof worktrees)[number])
+      // SAFETY: the app posts the worktree request as a JSON object whose branch, newBranch and name are strings when present.
+      const body = input as WorktreeRequest
+      worktrees.push(body)
 
-      return answer(input)
+      return answer(body)
     },
   })
 

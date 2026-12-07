@@ -370,6 +370,7 @@ test("an environment goes through the worktree phase and carries what the server
     prefix: "molly",
     task: "Fix it",
   }
+
   const result = replay([start({ type: "environment", environment }), { type: "worktree.created", attempt: 1, directory: "/dev/acme-kit" }])
 
   expect(result.effects).toEqual([

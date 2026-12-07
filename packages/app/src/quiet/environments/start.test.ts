@@ -42,20 +42,24 @@ describe("branchFor", () => {
 
 function fake(options: { fail?: string; failRemove?: string; failBind?: boolean; taken?: Record<string, string[]> } = {}) {
   const calls: string[] = []
+
   const deps: StartDeps = {
     branches: async (path) => options.taken?.[path] ?? [],
     create: async ({ path, base, branch, name }) => {
       calls.push(`create ${path} from ${base ?? "HEAD"} as ${branch} in ${name}`)
+
       if (options.fail === path) throw new Error("git said no")
 
       return { directory: `/wt/${name}@${path.split("/").at(-1)}`, projectID: `prj:${path}` }
     },
     remove: async ({ directory }) => {
       calls.push(`remove ${directory}`)
+
       if (options.failRemove && directory.includes(options.failRemove)) throw new Error("busy")
     },
     bind: async (folders) => {
       calls.push(`bind ${folders.join(",")}`)
+
       if (options.failBind) throw new Error("not allowed")
     },
   }
@@ -92,10 +96,12 @@ describe("startEnvironment", () => {
 
   test("with no worktree anywhere nothing is made, and the folders are bound as they are", async () => {
     const { calls, deps } = fake()
+
     const plain = {
       target: { kind: "local" as const, cwd: "/dev/a", additionalFolders: ["/dev/b"], folderSettings: {} },
       settings: { worktree: false },
     }
+
     const started = await startEnvironment({ plan: planStart(plain, "x"), prefix: "molly", deps })
 
     expect(calls).toEqual(["bind /dev/b"])
@@ -178,6 +184,7 @@ describe("undoStart", () => {
 describe("the branch name and the branch lookup", () => {
   const withBranches = (branches: (path: string) => readonly string[]) => {
     const { calls, deps } = fake()
+
     return { calls, deps: { ...deps, branches: async (path: string) => branches(path) } }
   }
 
