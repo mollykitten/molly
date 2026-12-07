@@ -79,10 +79,11 @@ export const screens = {
     // for the quantity compare.mjs measures (`artboard`: the artboard's own value, `artboard-value` without its unit, another
     // box as `x(key)`, `bottom(key)`, ...), a `{ min, max }` range or a `{ like }` probe of the kit (see compare.mjs, `judge`).
     kit: {
+      column: { h: "calc(artboard + var(--qk-s-5))", reason: "#92: the last reply keeps --qk-s-5 below it, the room its pinned copy button hangs in (transcript.css, .qk-reply[data-pinned])" },
       toolSummary: { w: { like: summary("Done in 9 s · read 1 file · 2 searches · 1 edit") }, h: "var(--qk-step-row)", reason: "#84: the live turn's summary, the kit's Collapse trigger on a --qk-step-row line that says how long the turn took and what it did (the artboard: a 32 button, \"4 actions · 9 s\")" },
     },
     kitText: [
-      { field: "main.actions", mock: ["4 actions · 9 s", "Allow once", "Always for flutter test", "Deny", "build ▾", "opus 5.5 ▾", "Send"], app: ["Done in 9 s · read 1 file · 2 searches · 1 edit", "Allow once", "Always for flutter test", "Deny", "Add images and files", "Build", "DeepSeek V4 Pro", "Send"], reason: "#84: the live turn's summary says how long it took and what it did; the real composer (#10): its attach button is \"Add images and files\", its agent picker shows the agent's name, the model is the Lab runtime's" },
+      { field: "main.actions", mock: ["4 actions · 9 s", "Allow once", "Always for flutter test", "Deny", "build ▾", "opus 5.5 ▾", "Send"], app: ["Copy message", "Done in 9 s · read 1 file · 2 searches · 1 edit", "Allow once", "Always for flutter test", "Deny", "Copy message", "Add images and files", "Build", "DeepSeek V4 Pro", "Send"], reason: "#92: the bubble and the reply each have a Copy message button; #84: the live turn's summary says how long it took and what it did; the real composer (#10): its attach button is \"Add images and files\", its agent picker shows the agent's name, the model is the Lab runtime's" },
       { mock: "4 actions · 9 s lumea ticket #4821 · 38 log lines read lib/vpn/tunnel_controller.dart find onConnectivityChanged · 3 places edit tunnel_controller.dart +6 −2", app: "Done in 9 s · read 1 file · 2 searches · 1 edit Calling lumea ticket #4821 38 lines Reading lib/vpn/tunnel_controller.dart Searching “onConnectivityChanged” in lib 3 Editing lib/vpn/tunnel_controller.dart +6 −2", reason: "#84: the summary, and each step as a verb and its target (quiet.live.verb.*) with its count" },
       { mock: "build ▾ opus 5.5 ▾", app: "build DeepSeek V4 Pro", reason: "#10: the real composer (see main.actions)" },
     ],
@@ -117,11 +118,11 @@ export const screens = {
     // for the quantity compare.mjs measures (`artboard`: the artboard's own value, `artboard-value` without its unit, another
     // box as `x(key)`, `bottom(key)`, ...), a `{ min, max }` range or a `{ like }` probe of the kit (see compare.mjs, `judge`).
     kit: {
-      column: { h: "calc(artboard - 32px + var(--qk-step-row))", reason: "#84: the live turn's summary row is --qk-step-row tall (the artboard's 32, see toolSummary)" },
+      column: { h: "calc(artboard - 32px + var(--qk-step-row) + var(--qk-s-5))", reason: "#84: the live turn's summary row is --qk-step-row tall (the artboard's 32, see toolSummary); #92: the last reply keeps --qk-s-5 below it for its copy button" },
       toolSummary: { x: "calc(x(column) + w(toolSummary) / 2 - x(main) - w(main) / 2)", w: { like: summary("Read 1 file · 2 searches · 1 edit") }, h: "var(--qk-step-row)", reason: "#84: the live turn's summary, the kit's Collapse trigger on a --qk-step-row line that counts what the turn did (the artboard: a 32 button with the turn's title); it starts at the column's left edge (x is its centre) and is as wide as the kit draws its words" },
     },
     kitText: [
-      { field: "main.actions", mock: ["Found the cause and fixed the controller · 4 actions", "build ▾", "opus 5.5 ▾", "Send"], app: ["Read 1 file · 2 searches · 1 edit", "Add images and files", "Build", "DeepSeek V4 Pro", "Send"], reason: "#84: the live turn's summary counts what it did; the real composer (#10): its attach button is \"Add images and files\", its agent picker shows the agent's name, the model is the Lab runtime's" },
+      { field: "main.actions", mock: ["Found the cause and fixed the controller · 4 actions", "build ▾", "opus 5.5 ▾", "Send"], app: ["Copy message", "Read 1 file · 2 searches · 1 edit", "Copy message", "Add images and files", "Build", "DeepSeek V4 Pro", "Send"], reason: "#92: the bubble and the reply each have a Copy message button; #84: the live turn's summary counts what it did; the real composer (#10): its attach button is \"Add images and files\", its agent picker shows the agent's name, the model is the Lab runtime's" },
       { mock: "Found the cause and fixed the controller · 4 actions", app: "Read 1 file · 2 searches · 1 edit", reason: "#84: the live turn's summary counts what it did" },
       { mock: "build ▾ opus 5.5 ▾", app: "build DeepSeek V4 Pro", reason: "#10: the real composer (see main.actions)" },
     ],
@@ -162,6 +163,8 @@ export const screens = {
     // for the quantity compare.mjs measures (`artboard`: the artboard's own value, `artboard-value` without its unit, another
     // box as `x(key)`, `bottom(key)`, ...), a `{ min, max }` range or a `{ like }` probe of the kit (see compare.mjs, `judge`).
     kit: {
+      column: { h: "calc(artboard + var(--qk-s-5))", reason: "#92: the last reply keeps --qk-s-5 below it, the room its pinned copy button hangs in (transcript.css, .qk-reply[data-pinned])" },
+      userBubble: { x: "calc(artboard + var(--qk-control-sm) + var(--qk-s-1))", w: "calc(artboard - var(--qk-control-sm) - var(--qk-s-1))", reason: "#92: the bubble's copy button (--qk-control-sm) sits beside it, --qk-s-1 apart, and the design column is too narrow for both, so the bubble starts that much later and is that much narrower" },
       designTweaks: { h: "calc(artboard + var(--qk-control-md) - 24px + 2 * (var(--qk-control-sm) - 2px))", reason: "#51: the kit's Swatch, a --qk-control-md target (the artboard's 24 swatch), and two kit Sliders, --qk-control-sm tall (the artboard's 2 track)" },
       designComments: { y: "calc(artboard + var(--qk-control-md) - 24px + 2 * (var(--qk-control-sm) - 2px))", reason: "#51: under the taller Tweaks (see designTweaks)" },
       designCommentsTitle: { y: "calc(artboard + var(--qk-control-md) - 24px + 2 * (var(--qk-control-sm) - 2px))", reason: "#51: under the taller Tweaks (see designTweaks)" },
@@ -169,7 +172,7 @@ export const screens = {
       designSend: { y: "calc(artboard + var(--qk-control-md) - 24px + 2 * (var(--qk-control-sm) - 2px))", w: "calc(artboard + 2 * (var(--qk-s-4) - 12px))", reason: "#51: under the taller Tweaks (see designTweaks); the kit's primary Button has --qk-s-4 at its sides (the artboard 12)" },
     },
     kitText: [
-      { field: "main.actions", mock: ["×", "build ▾", "opus 5.5 ▾", "Send"], app: ["Remove attachment", "Add images and files", "Design", "DeepSeek V4 Pro", "Send"], reason: "#17: the design agent in the real composer, whose attachment has a named remove button; the real composer (#10): its attach button is \"Add images and files\", its agent picker shows the agent's name, the model is the Lab runtime's" },
+      { field: "main.actions", mock: ["×", "build ▾", "opus 5.5 ▾", "Send"], app: ["Copy message", "Copy message", "Remove attachment", "Add images and files", "Design", "DeepSeek V4 Pro", "Send"], reason: "#92: the bubble and the reply each have a Copy message button; #17: the design agent in the real composer, whose attachment has a named remove button; the real composer (#10): its attach button is \"Add images and files\", its agent picker shows the agent's name, the model is the Lab runtime's" },
       { mock: "Board: Hero, h1 × Reply", app: "Board: Hero, h1 Reply", reason: "#17: the attachment's remove button is an icon (named in main.actions)" },
       { mock: "build ▾ opus 5.5 ▾", app: "design DeepSeek V4 Pro", reason: "#17 and #10: the design agent in the real composer (see main.actions)" },
       { field: "panel.groups", mock: [], app: [{ name: "Accent", options: ["#9FE3C1", "#F2B8A0", "#B9C4FF", "#F4E3A1"] }], reason: "#51: the kit's Swatch is a group of named options (the artboard draws plain swatches)" },
