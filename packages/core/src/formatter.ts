@@ -26,12 +26,17 @@ export interface Interface extends State.Transformable<Editor> {
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/v2/Formatter") {}
 
+/** A bound on the sessions remembered as warned; past it the set starts over and a session may be warned once more. */
+const WARNED_MAX = 1000
+
 const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const location = yield* Location.Service
     const processes = yield* AppProcess.Service
     const commands = new WeakMap<Info, string[] | false>()
+    /** Sessions already told that their formatter cannot run, with the reason. */
+    const warned = new Set<string>()
     const state = State.create<Data, Editor>({
       name: "formatter",
       initial: () => ({ formatters: [] }),
@@ -76,11 +81,25 @@ const layer = Layer.effect(
           root: location.directory,
         })
         if (plan.kind === "refused") {
-          yield* Effect.logWarning("formatter not run: the sandbox cannot be applied", {
-            file: filepath,
-            command: cmd,
-            reason: plan.reason,
-          })
+          // The reason does not change from file to file (on Linux and Windows it is always the platform), so it is said once per
+          // session; every later skip is a debug line.
+          const key = `${target.session ?? ""}\n${plan.reason}`
+          if (warned.has(key)) {
+            yield* Effect.logDebug("formatter not run: the sandbox cannot be applied", { file: filepath })
+          } else {
+            if (warned.size >= WARNED_MAX) warned.clear()
+            warned.add(key)
+            yield* Effect.logWarning("formatter not run: the sandbox cannot be applied", {
+              file: filepath,
+              command: cmd,
+              reason: plan.reason,
+              session: target.session,
+            })
+          }
+          return false
+        }
+        if (plan.kind === "readOnly") {
+          yield* Effect.logDebug("formatter not run: the session is in Plan mode", { file: filepath })
           return false
         }
         yield* Effect.logInfo("formatting file", { file: filepath, command: cmd, sandboxed: plan.kind === "sandboxed" })

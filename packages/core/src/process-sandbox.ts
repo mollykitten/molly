@@ -11,6 +11,7 @@ import { processSandbox } from "@molly/plugin-sandbox/process-sandbox"
  *
  * - The user turned the sandbox off for every agent: the program runs as before, the way a shell command does then.
  * - A profile cannot be built (not macOS, a folder the profile cannot hold, `sandbox-exec` gone): the program does not run. Fail closed.
+ * - The session is in Plan mode: its profile is read-only, so a program that rewrites a file is not run either.
  * - Otherwise `sandbox-exec -f <profile> <program> ...` with a small environment: the server's own is not passed on, so no provider key,
  *   registration or token reaches it. `PATH` is, because the program is a node or bun tool of the project.
  */
@@ -37,6 +38,8 @@ export type Plan =
     }
   /** Do not run it, and say why. */
   | { readonly kind: "refused"; readonly reason: string }
+  /** The session is in Plan mode, whose profile writes nothing: a program that rewrites a file would only fail, so it is not run. */
+  | { readonly kind: "readOnly" }
 
 export interface Options {
   /** The program and its arguments, as the formatter would run them. */
@@ -75,6 +78,7 @@ export const confine = (options: Options): Plan => {
   })
   if (sandbox.kind === "off") return { kind: "plain" }
   if (sandbox.kind === "refused") return { kind: "refused", reason: sandbox.reason }
+  if (sandbox.plan) return { kind: "readOnly" }
   return {
     kind: "sandboxed",
     command: SANDBOX_EXEC,

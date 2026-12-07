@@ -3,8 +3,9 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSyn
 import os from "os"
 import path from "path"
 import { describe, expect, test } from "bun:test"
-import { Deferred, Effect, Fiber } from "effect"
+import { Deferred, Effect, Fiber, Logger } from "effect"
 import { writeSessionFamily } from "@molly/plugin-sandbox/session-family"
+import { writeSessionMode } from "@molly/plugin-sandbox/session-mode"
 import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
 import { Bus } from "@opencode/core/bus"
 import { Database } from "@opencode/core/database/database"
@@ -384,6 +385,17 @@ module.exports = { result }
 /** A new path under the repository's tests, which is none of the temp folders a session may write to. */
 const outsideTemp = (name: string) => path.join(realpathSync(import.meta.dir), `.formatter-sandbox-${process.pid}-${name}`)
 
+/**
+ * A checkout under a temp folder (`/tmp`, `/private/tmp`, `$TMPDIR`) has its tests inside a folder every profile lets a session
+ * write, so a test that needs a path the profile closes is skipped there, not failed.
+ */
+const testsInTemp = (() => {
+  const dir = realpathSync(import.meta.dir)
+  const roots = ["/tmp", "/private/tmp", "/var/folders", "/private/var/folders", realpathSync(os.tmpdir())]
+  return roots.some((root) => dir === root || dir.startsWith(root + path.sep))
+})()
+const liveOutsideTemp = testsInTemp ? it.live.skip : it.live
+
 const withMollyHome = <A, E, R>(home: string, body: Effect.Effect<A, E, R>) =>
   Effect.acquireUseRelease(
     Effect.sync(() => {
@@ -414,7 +426,7 @@ const formatFor = (formatter: Formatter.Interface, file: string, session?: strin
 const cleanup = (...paths: string[]) => Effect.sync(() => paths.forEach((item) => rmSync(item, { recursive: true, force: true })))
 
 describe.skipIf(!darwin)("Formatter under the session's sandbox", () => {
-  it.live("formats a file in the worktree, and its JavaScript config cannot write outside the worktree", () =>
+  liveOutsideTemp("formats a file in the worktree, and its JavaScript config cannot write outside the worktree", () =>
     withMollyHome(
       path.join(realpathSync(os.tmpdir()), `molly-fmt-home-${process.pid}-a`),
       withFormatter(
@@ -548,8 +560,12 @@ describe.skipIf(!darwin)("Formatter under the session's sandbox", () => {
     )
   })
 
-  it.live("does not run when the profile cannot be built, and leaves the file as written", () => {
+  it.live("does not run when the profile cannot be built, leaves the file as written, and warns once per session", () => {
     const home = path.join(realpathSync(os.tmpdir()), `molly-fmt-home-${process.pid}-refused`)
+    const warnings: string[] = []
+    const logger = Logger.make(({ logLevel, message }) => {
+      if (logLevel === "Warn") warnings.push(String(message))
+    })
     return withMollyHome(
       home,
       withTemp((tmp) =>
@@ -563,15 +579,50 @@ describe.skipIf(!darwin)("Formatter under the session's sandbox", () => {
             const plugins = yield* Plugin.Service
             yield* plugins.awaitActivation
             const formatter = yield* Formatter.Service
-            const file = path.join(odd, "a.md")
-            writeFileSync(file, "x")
-            expect(yield* formatFor(formatter, file, "ses_fmt_refused")).toBe(false)
-            expect(readFileSync(file, "utf8")).toBe("x")
+            for (const [name, session] of [
+              ["a.md", "ses_fmt_refused"],
+              ["b.md", "ses_fmt_refused"],
+              ["c.md", "ses_fmt_refused_other"],
+            ]) {
+              const file = path.join(odd, name)
+              writeFileSync(file, "x")
+              expect(yield* formatFor(formatter, file, session)).toBe(false)
+              expect(readFileSync(file, "utf8")).toBe("x")
+            }
+            // Three skipped files, two sessions: one warning each, not one per file.
+            expect(warnings.filter((message) => message.includes("formatter not run"))).toHaveLength(2)
           }).pipe(
             Effect.scoped,
             Effect.provide(LocationServiceMap.Service.get(Location.Ref.make({ directory: AbsolutePath.make(odd) }))),
           )
-        }).pipe(Effect.scoped),
+        }).pipe(Effect.scoped, Effect.provide(Logger.layer([logger]))),
+      ),
+    )
+  })
+
+  it.live("does not run for a session in Plan mode, whose profile writes nothing, and logs no failure", () => {
+    const home = path.join(realpathSync(os.tmpdir()), `molly-fmt-home-${process.pid}-plan`)
+    const errors: string[] = []
+    const logger = Logger.make(({ logLevel, message }) => {
+      if (logLevel === "Error") errors.push(String(message))
+    })
+    return withMollyHome(
+      home,
+      withFormatter({ markdown }, (formatter, directory) =>
+        Effect.gen(function* () {
+          yield* Effect.addFinalizer(() => cleanup(home))
+          writeSessionMode({ sessionID: "ses_fmt_plan", mode: "plan", env: { ...process.env, MOLLY_HOME: home }, home })
+          const planned = path.join(directory, "plan.md")
+          writeFileSync(planned, "x")
+          expect(yield* formatFor(formatter, planned, "ses_fmt_plan")).toBe(false)
+          expect(readFileSync(planned, "utf8")).toBe("x")
+          // The same formatter still runs for a session that may write.
+          const built = path.join(directory, "build.md")
+          writeFileSync(built, "x")
+          expect(yield* formatFor(formatter, built, "ses_fmt_build")).toBe(true)
+          expect(readFileSync(built, "utf8")).toBe("xmd")
+          expect(errors).toEqual([])
+        }).pipe(Effect.scoped, Effect.provide(Logger.layer([logger]))),
       ),
     )
   })

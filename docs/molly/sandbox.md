@@ -471,8 +471,11 @@ What the sandbox does **not** stop. Read this before trusting it with an agent.
   `sandbox-exec -f <profile> <formatter> …`, with the profile the session's shell commands run under (`forProcess` in `engine.ts`, which
   builds it with the same function as the shell hook): writes only in the worktree, its extra folders, the temp folders and the caches,
   nothing in `$MOLLY_HOME`, in a sub-session's keep-out folders, in `.git` internals or in the files that load code later; the credential
-  paths (`~/.ssh`, …) unreadable; the ssh agent and the other sockets and the server's port closed; the keychain denied; Plan mode is the
-  read-only profile with no network. Sub-sessions are no exception any more: the formatter formats what they wrote, under their profile.
+  paths (`~/.ssh`, …) unreadable; the ssh agent and the other sockets and the server's port closed; the keychain denied. Sub-sessions are
+  no exception any more: the formatter formats what they wrote, under their profile. In short, the formatter runs as the session's shell
+  does, in every permission mode: in Bypass it gets the profile a Bypass shell command gets.
+  - **Plan mode.** Plan mode's profile is read-only, so a formatter could only fail there. It is not started (`readOnly` in
+    `ProcessSandbox.confine`): the file stays as written and the log has a debug line, not an error.
   - **Which settings.** A formatter does not know which agent wrote the file, so it takes the strictest settings of the top level and of
     every agent (`resolveEvery`, then `strictest`): network off if any agent has it off, `ask`/`on` if any agent has the sandbox on. It is
     never the widest. A file the user approved outside the session's folders cannot be written by the formatter, the same as by a
@@ -482,7 +485,9 @@ What the sandbox does **not** stop. Read this before trusting it with an agent.
     and so does the formatter's profile.
   - **Fail closed.** Where no profile can be built (not macOS, the worktree is the home directory, a folder name the profile cannot hold,
     `sandbox-exec` missing) the formatter does not start. The log has a warning with the reason (`formatter not run: the sandbox cannot be
-    applied`), nothing fails, and the file stays as written.
+    applied`) once per session, and a debug line for every later file; nothing fails, and the file stays as written. **On Linux and
+    Windows automatic formatting therefore does not work at all**, even when it is turned on; Settings → Safety says so in its "not
+    sandboxed yet" notice.
   - **Environment.** The formatter gets `PATH`, `HOME`, `USER`, `LOGNAME`, `TMPDIR`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TERM`, `SHELL` and what its
     own config sets (`BUN_BE_BUN` for prettier), never the rest of the server's environment: no provider key, no registration, no token.
     `PATH` is the server's, because the formatter is a node or bun tool of the project.
@@ -492,7 +497,9 @@ What the sandbox does **not** stop. Read this before trusting it with an agent.
     that takes ten times that. The profile file is written once per distinct profile (`$MOLLY_HOME/sandbox/profiles/process-<hash>.sb`).
   - **Checked with the real tool.** prettier 3.10 with a `prettier.config.js` that writes a file in the home directory: outside the profile the
     file appears and the source is formatted; under the profile the write fails with `EPERM`, no file appears, and the source is still formatted.
-    `packages/core/test/formatter.test.ts` runs the same shape against a stand-in formatter on every change, and
+    `packages/core/test/formatter.test.ts` runs the same shape against a stand-in formatter on every change,
+    `packages/core/test/formatter-session.test.ts` drives it through the write and patch tools of a sub-session (so a tool that stops
+    passing its session fails it), and
     `packages/plugins/molly-sandbox/test/process-sandbox.test.ts` covers the profile.
 - **Gaps that remain:**
   - **A hard link made before the profile existed.** Seatbelt cannot create a link to a denied file inside the profile, but a hard link
