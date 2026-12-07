@@ -3,7 +3,7 @@ import { createHash } from "node:crypto"
 import { existsSync, readFileSync, statSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import { globMatch, load, resolve, strictest, type Config, type Mode, type PermissionMode, type Resolved } from "./config.js"
+import { globMatch, load, narrower, resolve, strictest, type Config, type Mode, type PermissionMode, type Resolved } from "./config.js"
 import { record, redact, type Decision } from "./log.js"
 import { LIMITS as REVIEW_LIMITS, review as askReviewer, type History, type Reviewed } from "./reviewer.js"
 import { readSessionMode } from "./session-mode.js"
@@ -821,21 +821,26 @@ export function createEngine(deps: Deps) {
   }
 
 
-  /** The permission mode of a session: its own, else its parent's (a subagent follows the session that started it), else the default. */
-  async function modeOf(sessionID: string, config: Config): Promise<PermissionMode> {
-    let id: string | undefined = sessionID
-    for (let depth = 0; id !== undefined; depth++) {
-      // A chain that is too long, or a parent that cannot be read, is not a reason to fall back to a looser default.
-      if (depth >= 4) return "manual"
-      const own = readSessionMode({ sessionID: id, env, home })
-      if (own) return own
-      try {
-        id = await deps.parent?.(id)
-      } catch {
-        return "manual"
-      }
+  /**
+   * The permission mode of a session: its own, else its parent's (a subagent follows the session that started it), else
+   * the default. A session that has a mode of its own and a parent gets the narrower of the two, so a sub-session never
+   * runs wider than the session that started it, and a parent that goes back to Plan narrows its children at once.
+   */
+  async function modeOf(sessionID: string, config: Config, depth = 0): Promise<PermissionMode> {
+    const own = readSessionMode({ sessionID, env, home })
+    // A chain that is too long, or a parent that cannot be read, is not a reason to fall back to a looser mode than the
+    // session's own: a session in Plan stays in Plan.
+    const unknown: PermissionMode = own ? narrower(own, "manual") : "manual"
+    if (depth >= 4) return unknown
+    let parent: string | undefined
+    try {
+      parent = await deps.parent?.(sessionID)
+    } catch {
+      return unknown
     }
-    return config.defaultPermissionMode
+    if (parent === undefined) return own ?? config.defaultPermissionMode
+    const inherited = await modeOf(parent, config, depth + 1)
+    return own ? narrower(own, inherited) : inherited
   }
 
   /** Plan mode: the reason a request is refused, or undefined when the session is not in Plan mode or the request only reads. */

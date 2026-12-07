@@ -44,10 +44,13 @@ export const runGit = (directory: string, args: readonly string[]) =>
     catch: (error) => error,
   })
 
-export const create = (api: Api, input: { readonly projectID: string; readonly from: string; readonly name: string }) =>
+export const create = (
+  api: Api,
+  input: { readonly projectID: string; readonly from: string; readonly name: string; readonly branch?: string },
+) =>
   Effect.gen(function* () {
     const made = yield* api.create({ projectID: input.projectID, from: input.from, name: input.name })
-    const branch = branchFor(input.name)
+    const branch = input.branch ?? branchFor(input.name)
     // A worktree without its branch is of no use to anyone: take it back rather than leave a folder behind.
     yield* api
       .git(made.directory, ["switch", "-c", branch])

@@ -9,7 +9,7 @@ import { TeamRoles } from "./roles.js"
 import { TeamSlots } from "./slots.js"
 import { ProfileConfig } from "./profile-config.js"
 import { Team } from "./rpc.js"
-import Subsessions from "./sessions/plugin.js"
+import Subsessions, { make as makeSubsessions } from "./sessions/plugin.js"
 import { TeamState } from "./state.js"
 
 /** A session with its times as plain milliseconds, which is what the Team data reads. */
@@ -309,3 +309,6 @@ export const guard = Plugin.define({
  * ways. See `docs/molly/team.md`.
  */
 export const subsessions = Subsessions
+
+/** The same plugin with the server's half of the parent's environment (`SubsessionEnvironment.Host`) plugged in. */
+export { makeSubsessions }

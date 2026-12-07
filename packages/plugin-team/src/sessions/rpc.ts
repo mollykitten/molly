@@ -39,11 +39,33 @@ export const Linked = Schema.Struct({
 }).annotate({ identifier: "Subsessions.Linked" })
 export type Linked = typeof Linked.Type
 
+/** What a sub-session took from its parent's environment, for the Inspector. */
+export const Environment = Schema.Struct({
+  /** The environment's name, when the parent was started in a saved one. */
+  name: Schema.NullOr(Schema.String),
+  /** Whether it works in the parent's folders (Plan mode) or in worktrees of its own. */
+  shared: Schema.Boolean,
+  /** The folders besides its own, as it has them. */
+  folders: Schema.Array(
+    Schema.Struct({
+      origin: Schema.String,
+      directory: Schema.String,
+      branch: Schema.NullOr(Schema.String),
+      own: Schema.Boolean,
+    }),
+  ),
+  /** Folders of the parent it did not get, with the reason. */
+  skipped: Schema.Array(Schema.Struct({ directory: Schema.String, reason: Schema.String })),
+}).annotate({ identifier: "Subsessions.Environment" })
+export type Environment = typeof Environment.Type
+
 export const Family = Schema.Struct({
   /** The session that started this one; absent for a session that is nobody's child. */
   parent: Schema.NullOr(Linked),
   /** The sub-sessions this one started, oldest first. */
   children: Schema.Array(Linked),
+  /** What this session, a sub-session, took from its parent's environment; absent when it took nothing to show. */
+  environment: Schema.optionalKey(Schema.NullOr(Environment)),
 }).annotate({ identifier: "Subsessions.Family" })
 export type Family = typeof Family.Type
 

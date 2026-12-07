@@ -141,3 +141,10 @@ The header chip, its popover and the Repos section were looked at in the Lab (`q
 ## Tests
 
 `packages/core/test/plugin/molly/`: `links-config.test.ts` (parsing, validation, branch, approval states, path ownership, symlinks, prompt length), `links-hooks.test.ts` (the permission hook and the prompt rule), `links.test.ts` (`/link`, `/unlink`, group, status, trust, bad paths, the reference list and its prompt text through `ReferenceInstructions`). `packages/gui-plugins/src/inspector/quiet-map.test.ts` covers the view model.
+
+## Sub-sessions
+
+A sub-session in a worktree of its own has the parent's linked repos, read only, with the approval the user gave the parent. The server
+records which directory it borrows them from (`$MOLLY_HOME/links/inherit.json`), and the plugin reads the parent's file and trust
+for that directory. The approval stays with the parent: approving from the child does nothing, and a `.molly/links.json` in the child's
+worktree is ignored.

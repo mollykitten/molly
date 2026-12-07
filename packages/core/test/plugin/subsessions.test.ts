@@ -26,6 +26,9 @@ import { SessionRunnerModel } from "@opencode/core/session/runner/model"
 import { SessionStore } from "@opencode/core/session/store"
 import { Tool } from "@opencode/core/tool"
 import { Money } from "@opencode/schema/money"
+import { readSessionFolders, writeSessionFolders } from "@molly/plugin-sandbox/session-folders"
+import { readSessionMode } from "@molly/plugin-sandbox/session-mode"
+import { canonical } from "@molly/plugin-sandbox/paths"
 import { Subsessions } from "@molly/plugin-team/sessions/rpc"
 import { SubsessionLink } from "@molly/plugin-team/sessions/link"
 import { LayerNode } from "@opencode/util/effect/layer-node"
@@ -35,6 +38,7 @@ import { tempGlobalLayer } from "../fixture/global"
 import { offlineModels } from "../fixture/models"
 import { tmpdirScoped } from "../fixture/tmpdir"
 import { testEffect } from "../lib/effect"
+import { LinksInherit } from "../../src/plugin/molly/links-inherit"
 
 // The runner (`bun run test`) sets this; set it here too so the file also passes under a plain `bun test`.
 process.env.MOLLY_FLAG_DEFAULTS ??= "0"
@@ -524,8 +528,9 @@ describe("sub-sessions", () => {
 
   e2e.live("a message to a session that waits on an approval is queued, and arrives after", () =>
     Effect.gen(function* () {
-      // The parent asks before writing, and so does every session it starts.
-      const h = yield* harness({}, [{ action: "edit", resource: "*", effect: "ask" }])
+      // The parent asks before reading, and so does every session it starts. (Reading, because a worker that shares the
+      // parent's folder starts in Plan mode, which refuses a write outright instead of asking.)
+      const h = yield* harness({}, [{ action: "read", resource: "*", effect: "ask" }])
       yield* h.llm.serve(
         script({
           molly: [
@@ -535,8 +540,8 @@ describe("sub-sessions", () => {
             withUsage("Queued.", "brain-2", 100, 10),
           ],
           sub: [
-            TestLLM.toolCall("sub-write", "write", { path: "x.txt", content: "x" }),
-            withUsage("done: wrote it", "sub-1", 100, 10),
+            TestLLM.toolCall("sub-read", "read", { path: "x.txt" }),
+            withUsage("done: read it", "sub-1", 100, 10),
             withUsage("done: checked the README", "sub-2", 100, 10),
           ],
         }),
@@ -548,11 +553,11 @@ describe("sub-sessions", () => {
       yield* eventually(() =>
         Effect.gen(function* () {
           const pending = yield* h.permissions.forSession(worker.id)
-          expect(pending.some((request) => request.action === "edit"), toolResults(yield* h.sessions.context(worker.id))).toBe(true)
+          expect(pending.some((request) => request.action === "read"), toolResults(yield* h.sessions.context(worker.id))).toBe(true)
         }),
       )
       expect(
-        (yield* h.permissions.forSession(h.brain.id)).filter((request) => request.action === "edit"),
+        (yield* h.permissions.forSession(h.brain.id)).filter((request) => request.action === "read"),
       ).toHaveLength(0)
       yield* h.sessions.prompt({ sessionID: h.brain.id, text: "Now tell it about the README." })
       yield* h.sessions.wait(h.brain.id)
@@ -605,10 +610,10 @@ describe("sub-sessions", () => {
   e2e.live("what the user refused in one session stays refused in the other", () =>
     Effect.gen(function* () {
       // The parent asks before any `curl`; a session it starts asks too.
-      const h = yield* harness({}, [{ action: "shell", resource: "curl*", effect: "ask" }])
+      const h = yield* harness({}, [{ action: "shell", resource: "curl*", effect: "ask" }], { git: true })
       yield* h.llm.serve(
         script({
-          molly: [startCall("call-1", {}), withUsage("Started.", "brain-1", 100, 10), withUsage("Noted.", "brain-2", 100, 10)],
+          molly: [startCall("call-1", { use_worktree: true }), withUsage("Started.", "brain-1", 100, 10), withUsage("Noted.", "brain-2", 100, 10)],
           sub: [withUsage("done", "sub-1", 100, 10)],
         }),
       )
@@ -789,12 +794,12 @@ describe("sub-sessions", () => {
 
   e2e.live("a child the user stopped does not wake the parent, but the parent is told", () =>
     Effect.gen(function* () {
-      const h = yield* harness({}, [{ action: "edit", resource: "*", effect: "ask" }])
+      const h = yield* harness({}, [{ action: "read", resource: "*", effect: "ask" }])
       yield* h.llm.serve(
         script({
           molly: [startCall("call-1", {}), withUsage("Started.", "brain-1", 100, 10), withUsage("Next turn.", "brain-2", 1, 1)],
           // The worker asks for an approval nobody gives; the user stops it instead.
-          sub: [TestLLM.toolCall("sub-write", "write", { path: "x.txt", content: "x" })],
+          sub: [TestLLM.toolCall("sub-read", "read", { path: "x.txt" })],
         }),
       )
       yield* h.sessions.prompt({ sessionID: h.brain.id, text: "Start a worker." })
@@ -890,6 +895,119 @@ describe("sub-sessions", () => {
       expect((yield* h.sessions.list({})).data.filter((item) => SubsessionLink.read(item))).toHaveLength(1)
     }),
     60_000,
+  )
+
+  /** A git repository with one commit: an extra folder of the parent's environment. */
+  const repository = (name: string) =>
+    Effect.gen(function* () {
+      const dir = yield* tmpdirScoped()
+      yield* Effect.promise(() => Bun.write(path.join(dir.path, `${name}.md`), "x\n"))
+      yield* git(dir.path, "init", "-q", "-b", "main")
+      yield* git(dir.path, "-c", "user.email=t@t", "-c", "user.name=t", "add", ".")
+      yield* git(dir.path, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "init")
+      return dir.path
+    })
+  const branchesOf = (cwd: string) =>
+    Effect.promise(async () => {
+      const proc = Bun.spawn(["git", "branch", "--format=%(refname:short)"], { cwd, stdout: "pipe" })
+      return (await new Response(proc.stdout).text()).split("\n").filter(Boolean)
+    })
+
+  e2e.live("a sub-session gets its own worktree of each extra folder of the parent's environment, and only those", () =>
+    Effect.gen(function* () {
+      const h = yield* harness({}, [{ action: "*", resource: "*", effect: "allow" }], { git: true })
+      const extra = yield* repository("lib")
+      const notes = (yield* tmpdirScoped()).path
+      // The parent's environment: the user bound its extra folders when it started.
+      writeSessionFolders({ sessionID: h.brain.id, folders: [extra, notes] })
+      yield* h.llm.serve(script({ molly: [startCall("call-1", { use_worktree: true }), withUsage("Started.", "brain-1", 100, 10)], sub: [withUsage("done", "sub-1", 100, 10)] }))
+      yield* h.sessions.prompt({ sessionID: h.brain.id, text: "Start a worker." })
+      yield* h.sessions.wait(h.brain.id)
+      const worker = (yield* h.sessions.list({})).data.find((item) => item.id !== h.brain.id && SubsessionLink.read(item))!
+      expect(worker, toolResults(yield* h.sessions.context(h.brain.id))).toBeDefined()
+      const link = SubsessionLink.read(worker)!
+
+      // One worktree for the git folder, with the branch of the main one; the plain folder is not given.
+      expect(link.environment?.folders).toHaveLength(1)
+      const folder = link.environment!.folders[0]!
+      expect(folder.own).toBe(true)
+      expect(canonical(folder.origin)).toBe(canonical(extra))
+      expect(folder.directory).not.toBe(extra)
+      expect(folder.branch).toBe(link.branch)
+      expect(link.environment?.skipped.map((item) => canonical(item.directory))).toEqual([canonical(notes)])
+      expect(yield* branchesOf(extra)).toContain(link.branch!)
+
+      // What the sandbox lets the child write besides its own worktree: that worktree, never the parent's folders.
+      const bound = readSessionFolders({ sessionID: worker.id }).folders
+      expect(bound).toEqual([canonical(folder.directory)])
+      expect(bound).not.toContain(canonical(extra))
+      expect(bound).not.toContain(canonical(h.dir))
+      // The parent's own binding is untouched, and the child is in no special mode.
+      expect(readSessionFolders({ sessionID: h.brain.id }).folders).toContain(canonical(extra))
+      expect(readSessionMode({ sessionID: worker.id })).toBeUndefined()
+
+      // Every worktree it made is recorded for the archive dialog, which offers those and only those.
+      const recorded = (worker.metadata as Record<string, unknown>)["molly.worktrees"] as { directory: string; branch: string }[]
+      expect(recorded.map((item) => item.directory).toSorted()).toEqual([link.directory, folder.directory].toSorted())
+      // The parent's links (and the approval it holds) are the child's too.
+      expect(LinksInherit.parentOf(link.directory)).toBe(h.location.directory)
+      // The brain is told what it got.
+      expect(JSON.stringify(yield* h.sessions.context(h.brain.id))).toContain("a worktree of its own for each extra folder")
+
+      // Deleting the child takes its binding and its links back; the worktrees are the archive dialog's to offer.
+      yield* h.sessions.remove(worker.id)
+      yield* eventually(() =>
+        Effect.sync(() => {
+          expect(readSessionFolders({ sessionID: worker.id }).folders).toEqual([])
+          expect(LinksInherit.parentOf(link.directory)).toBeUndefined()
+        }),
+      )
+    }),
+    90_000,
+  )
+
+  e2e.live("a sub-session that shares the parent's folders starts in Plan mode and is bound to those folders, read only", () =>
+    Effect.gen(function* () {
+      const h = yield* harness({}, [{ action: "*", resource: "*", effect: "allow" }], { git: true })
+      const extra = yield* repository("lib")
+      writeSessionFolders({ sessionID: h.brain.id, folders: [extra] })
+      yield* h.llm.serve(script({ molly: [startCall("call-1", { use_worktree: false }), withUsage("Started.", "brain-1", 100, 10)], sub: [withUsage("done", "sub-1", 100, 10)] }))
+      yield* h.sessions.prompt({ sessionID: h.brain.id, text: "Start a reader." })
+      yield* h.sessions.wait(h.brain.id)
+      const worker = (yield* h.sessions.list({})).data.find((item) => item.id !== h.brain.id && SubsessionLink.read(item))!
+      const link = SubsessionLink.read(worker)!
+      expect(link.worktree).toBe(false)
+      expect(link.directory).toBe(h.location.directory)
+      expect(readSessionMode({ sessionID: worker.id })).toBe("plan")
+      expect(link.environment?.folders.map((item) => [canonical(item.directory), item.own])).toEqual([[canonical(extra), false]])
+      // Nothing was made, so nothing is recorded for removal and no branch was added to the extra repository.
+      expect((worker.metadata as Record<string, unknown>)["molly.worktrees"]).toBeUndefined()
+      expect(yield* branchesOf(extra)).toEqual(["main"])
+    }),
+    90_000,
+  )
+
+  e2e.live("a start that cannot give the child its folders leaves nothing behind", () =>
+    Effect.gen(function* () {
+      const h = yield* harness({}, [{ action: "*", resource: "*", effect: "allow" }], { git: true })
+      // A repository with no commit has nothing to branch a worktree from.
+      const empty = (yield* tmpdirScoped()).path
+      yield* git(empty, "init", "-q", "-b", "main")
+      writeSessionFolders({ sessionID: h.brain.id, folders: [empty] })
+      yield* h.llm.serve(script({ molly: [startCall("call-1", { use_worktree: true }), withUsage("Tried.", "brain-1", 100, 10)], sub: [withUsage("done", "sub-1", 100, 10)] }))
+      yield* h.sessions.prompt({ sessionID: h.brain.id, text: "Start a worker." })
+      yield* h.sessions.wait(h.brain.id)
+      expect((yield* h.sessions.list({})).data.filter((item) => SubsessionLink.read(item))).toEqual([])
+      expect(toolResults(yield* h.sessions.context(h.brain.id))).toContain("Could not make a worktree for")
+      // The worktree of the main folder was taken back with its branch.
+      const worktrees = yield* Effect.promise(async () => {
+        const proc = Bun.spawn(["git", "worktree", "list", "--porcelain"], { cwd: h.dir, stdout: "pipe" })
+        return (await new Response(proc.stdout).text()).split("\n").filter((line) => line.startsWith("worktree ")).length
+      })
+      expect(worktrees).toBe(1)
+      expect(yield* branchesOf(h.dir)).toEqual(["main"])
+    }),
+    90_000,
   )
 
   e2e.live("a model the session may not use is refused before any card or worktree exists", () =>

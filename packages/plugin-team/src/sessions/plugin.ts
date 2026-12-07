@@ -5,6 +5,7 @@ import { Tool } from "@opencode/schema/tool"
 import { isRunSession } from "@opencode/schema/automation"
 import { Clock, Effect, Predicate, Schema, Semaphore, Stream } from "effect"
 import { TeamState } from "../state.js"
+import { SubsessionEnvironment } from "./environment.js"
 import { SubsessionEvaluate } from "./evaluate.js"
 import { SubsessionLink } from "./link.js"
 import { SubsessionNotes } from "./notes.js"
@@ -74,7 +75,8 @@ const StartInput = Schema.Struct({
       'A model as "providerID/modelID". It may not cost more than your own model. Leave it out unless the work calls for another one.',
   }),
   use_worktree: Schema.optionalKey(Schema.Boolean).annotate({
-    description: "True (default): the session gets a worktree and a branch of its own. False: it works in your folder.",
+    description:
+      "True (default): the session gets a worktree and a branch of its own, and a worktree of each extra folder of your environment, so it never writes where you do. False: it works in your folders and starts in Plan mode (it only reads); use it when the task changes nothing.",
   }),
   initiation: Schema.Literals(["user_asked", "offer", "own_initiative"]).annotate({
     description:
@@ -130,10 +132,18 @@ const rowText = (row: Row) =>
  * turn ends, the offer and proposal cards, and the permission rules that keep two linked sessions from lending each
  * other authority.
  */
-export default Plugin.define({
+export const make = <R = never>(environment?: Effect.Effect<SubsessionEnvironment.Host, never, R>) => Plugin.define({
   id: "molly.subsessions",
   effect: (ctx) =>
     Effect.gen(function* () {
+      // The server's half of the parent's environment (its folders, its links, the sandbox's files). Without it a
+      // sub-session gets a worktree of the main folder and nothing else.
+      const host = environment === undefined ? undefined : yield* environment
+      const worktreeApi: SubsessionEnvironment.Worktrees = (projectID) => ({
+        create: (value) => ctx.worktree.create(value as never) as never,
+        git: SubsessionWorktree.runGit,
+        remove: (folder) => ctx.worktree.remove({ projectID, directory: folder, force: true } as never),
+      })
       const link = {
         list: Effect.fn("Subsessions.links")(function* (parentID: string) {
           const found: SubsessionLink.Link[] = []
@@ -270,20 +280,50 @@ export default Plugin.define({
             let directory: string = parent.location.directory
             let branch: string | undefined
             if (input.spec.worktree) {
-              const made = yield* SubsessionWorktree.create(
-                {
-                  create: (value) => ctx.worktree.create(value as never) as never,
-                  git: SubsessionWorktree.runGit,
-                  remove: (folder) => ctx.worktree.remove({ projectID: parent.projectID, directory: folder, force: true } as never),
-                },
-                { projectID: parent.projectID, from: parent.location.directory, name },
-              ).pipe(Effect.mapError((error) => failure(`Could not create a worktree: ${String(error)}`)))
+              const made = yield* SubsessionWorktree.create(worktreeApi(parent.projectID), {
+                projectID: parent.projectID,
+                from: parent.location.directory,
+                name,
+              }).pipe(Effect.mapError((error) => failure(`Could not create a worktree: ${String(error)}`)))
               directory = made.directory
               branch = made.branch
             }
 
-            const now = yield* Clock.currentTimeMillis
             const sessionID = Session.ID.create()
+            // The worktree of the main folder, taken back with its branch (the branch cannot go while a folder has it).
+            const undoMain = input.spec.worktree
+              ? ctx.worktree.remove({ projectID: parent.projectID, directory, force: true } as never).pipe(
+                  Effect.ignore,
+                  Effect.andThen(
+                    branch
+                      ? SubsessionWorktree.runGit(parent.location.directory, ["branch", "-D", branch]).pipe(Effect.ignore)
+                      : Effect.void,
+                  ),
+                )
+              : Effect.void
+
+            // What the parent's environment gives the session: its own worktree of each extra folder, or, shared, the
+            // parent's folders in Plan mode. A failure here leaves nothing behind, the main worktree included.
+            const given: SubsessionEnvironment.Prepared = host
+              ? yield* SubsessionEnvironment.prepare({
+                  host,
+                  worktrees: worktreeApi,
+                  parent: { id: parent.id, directory: parent.location.directory, projectID: parent.projectID },
+                  sessionID,
+                  name,
+                  directory,
+                  branch,
+                  shared: !input.spec.worktree,
+                }).pipe(
+                  Effect.mapError((message) => failure(message)),
+                  (prepared) => Effect.onError(prepared, () => undoMain),
+                )
+              : SubsessionEnvironment.NONE
+            const environmentName = SubsessionLink.environmentName(parent.metadata?.[SubsessionLink.ENVIRONMENT_KEY])
+            // A sub-session shows what it took when it took something, and always when it shares the parent's folders (Plan mode).
+            const shown = host && (given.folders.length > 0 || given.skipped.length > 0 || environmentName !== undefined || !input.spec.worktree)
+
+            const now = yield* Clock.currentTimeMillis
             const record: SubsessionLink.Link = {
               sessionID,
               parentID: parent.id,
@@ -293,26 +333,24 @@ export default Plugin.define({
               worktree: input.spec.worktree,
               directory,
               ...(branch ? { branch } : {}),
+              ...(shown
+                ? { environment: { ...(environmentName ? { name: environmentName } : {}), folders: given.folders, skipped: given.skipped } }
+                : {}),
               created: now,
             }
-            // What a failure after this point takes back: the session, its link and the worktree made for it. Only the
-            // worktree this call made: a session working in the parent's own folder leaves that folder alone.
+            // Every worktree this call made, in the shape the archive dialog reads: it offers to remove these, and only these.
+            const created = [...(branch ? [{ directory, branch }] : []), ...given.made.map((item) => ({ directory: item.directory, branch: item.branch }))]
+            // What a failure after this point takes back: the session, its link and the worktrees made for it. Only the
+            // worktrees this call made: a session working in the parent's own folder leaves that folder alone.
             const undo = Effect.all(
               [
                 ctx.session.remove({ sessionID }).pipe(Effect.ignore),
                 ctx.storage.remove(SubsessionLink.recordKey(parent.id, sessionID)).pipe(Effect.ignore),
                 ctx.storage.remove(SubsessionLink.parentKey(sessionID)).pipe(Effect.ignore),
-                // The worktree first, since a branch cannot go while a folder has it checked out; then the branch it made.
-                input.spec.worktree
-                  ? ctx.worktree.remove({ projectID: parent.projectID, directory, force: true } as never).pipe(
-                      Effect.ignore,
-                      Effect.andThen(
-                        branch
-                          ? SubsessionWorktree.runGit(parent.location.directory, ["branch", "-D", branch]).pipe(Effect.ignore)
-                          : Effect.void,
-                      ),
-                    )
-                  : Effect.void,
+                SubsessionEnvironment.takeBack(worktreeApi, given.made).pipe(
+                  Effect.andThen(host ? host.release({ sessionID, ...(input.spec.worktree ? { directory } : {}) }) : Effect.void),
+                  Effect.andThen(undoMain),
+                ),
               ],
               { discard: true },
             )
@@ -327,7 +365,10 @@ export default Plugin.define({
                   agent: parent.agent,
                   ...(model ? { model } : {}),
                   location: { directory } as never,
-                  metadata: SubsessionLink.mark(undefined, record) as never,
+                  metadata: {
+                    ...SubsessionLink.mark(undefined, record),
+                    ...(created.length > 0 ? { [SubsessionLink.WORKTREES_KEY]: created } : {}),
+                  } as never,
                   permissions: SubsessionSafety.childRules(parent.permissions, undefined) as never,
                 })
                 .pipe(Effect.mapError((error) => failure(`Could not create the session: ${String(error)}`)))
@@ -360,6 +401,7 @@ export default Plugin.define({
         [
           `Started the sub-session "${record.name}" (sessionID: ${record.sessionID}) in ${record.directory}${record.branch ? ` on branch ${record.branch}` : ""}.`,
           'You will receive a <session-report> note when it finishes a turn, and you are woken when no linked session is working. DO NOT poll it or duplicate its work.',
+          ...SubsessionEnvironment.describe(record.environment, !record.worktree),
           "Work on something that does not overlap, or tell the user briefly what you started and end your turn.",
           "Joining its branch into yours, or archiving it, is for the user to say.",
         ].join("\n")
@@ -668,6 +710,23 @@ export default Plugin.define({
         yield* emit(parent.id)
       })
 
+      // A sub-session that is archived or deleted keeps no folders, no mode and no inherited links (the environments plugin
+      // drops the first two for every session; the links entry is this plugin's own).
+      if (host) {
+        yield* ctx.event.subscribe({ types: ["session.archived", "session.deleted"] as const }).pipe(
+          Stream.runForEach((event) =>
+            Effect.gen(function* () {
+              const sessionID = String(event.data.sessionID)
+              const parentID = yield* link.parentOf(sessionID)
+              if (parentID === undefined) return
+              const found = (yield* link.list(parentID)).find((item) => item.sessionID === sessionID)
+              if (found) yield* host.release({ sessionID, ...(found.worktree ? { directory: found.directory } : {}) })
+            }).pipe(Effect.ignore),
+          ),
+          Effect.forkScoped({ startImmediately: true }),
+        )
+      }
+
       yield* ctx.event.subscribe({ types: ["session.execution.succeeded", "session.execution.failed", "session.execution.interrupted"] as const }).pipe(
         Stream.runForEach((event) => {
           const reason = "reason" in event.data ? event.data.reason : undefined
@@ -793,8 +852,16 @@ export default Plugin.define({
                     }
                   : null
               const children = own ? [] : (yield* rows(self.id)).map(linkedRow)
-              return { parent: parentRow, children }
-            }).pipe(Effect.orElseSucceed(() => ({ parent: null, children: [] }))),
+              const environment: Subsessions.Environment | null = own?.environment
+                ? {
+                    name: own.environment.name ?? null,
+                    shared: !own.worktree,
+                    folders: own.environment.folders.map((folder) => ({ ...folder, branch: folder.branch ?? null })),
+                    skipped: own.environment.skipped,
+                  }
+                : null
+              return { parent: parentRow, children, environment }
+            }).pipe(Effect.orElseSucceed(() => ({ parent: null, children: [], environment: null }))),
           start: (input, call) =>
             Effect.gen(function* () {
               const fail = (message: string) => Effect.fail(call.error("failed", message, { message }))
@@ -844,4 +911,6 @@ export default Plugin.define({
         .pipe(Effect.orDie)
       publish = (sessionID) => rpc.events.emit("changed", { sessionID }).pipe(Effect.ignore)
     }),
-})
+  })
+
+export default make()

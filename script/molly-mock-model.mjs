@@ -9,6 +9,7 @@
 //   { "providers": { "mock": { "package": "@opencode/ai/providers/openai/chat",
 //       "settings": { "baseURL": "http://127.0.0.1:4011/v1", "apiKey": "x" }, "models": { "auto": { "cost": { ... } } } } } }
 //
+// MOLLY_MOCK_TOOL (see below) makes the first turn call a tool by name, such as `session_start`.
 // A title request (the prompt asks for "only the title") is answered with a handful of tokens, so titles do not move the
 // numbers a cap test counts. Every request is logged to stdout as one line: the model and the first words of the prompt.
 import http from "node:http"
@@ -39,7 +40,14 @@ http
       const afterTool = (payload.messages ?? []).some((message) => message.role === "tool")
       const offered = (name) => (payload.tools ?? []).find((tool) => (tool.function?.name ?? tool.name) === name)
       // A plain `shell` tool when the agent has one; otherwise Code Mode's `execute`, whose JavaScript calls `tools.shell`.
+      // MOLLY_MOCK_TOOL: `{ "name": "session_start", "args": { ... } }`, one call to a named tool the agent has, on the first
+      // turn of a prompt that contains MOLLY_MOCK_WHEN (any prompt when it is unset). For checking tools that start things.
+      const wantedTool = process.env.MOLLY_MOCK_TOOL ? JSON.parse(process.env.MOLLY_MOCK_TOOL) : undefined
+      const when = process.env.MOLLY_MOCK_WHEN
+      const firstTurn = !(payload.messages ?? []).some((message) => message.role === "assistant" || message.role === "tool")
       const call = (() => {
+        if (wantedTool && !title && !afterTool && firstTurn && offered(wantedTool.name) && (!when || JSON.stringify(payload.messages ?? []).includes(when)))
+          return { name: wantedTool.name, args: wantedTool.args }
         if (!wanted || title || afterTool) return undefined
         if (offered("shell")) return { name: "shell", args: { command: wanted } }
         const execute = offered("execute")
@@ -49,7 +57,7 @@ http
         return { name: "execute", args: { [key]: `const result = await tools.shell({ command: ${JSON.stringify(wanted)} })\nreturn result` } }
       })()
       if (call) {
-        console.log(`${new Date().toISOString()} ${payload.model} [shell] ${wanted.slice(0, 90)}`)
+        console.log(`${new Date().toISOString()} ${payload.model} [tool] ${call.name} ${JSON.stringify(call.args).slice(0, 90)}`)
         response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" })
         response.write(chunk(payload.model, { role: "assistant", content: "" }))
         response.write(

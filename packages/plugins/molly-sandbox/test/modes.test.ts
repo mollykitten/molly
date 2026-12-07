@@ -964,11 +964,47 @@ describe("the mode of a session", () => {
     expect(await t.engine.permissionMode("c")).toBe("manual")
   })
 
+  test("a session with a parent never runs wider than the parent: the narrower mode wins", async () => {
+    const t = setup({ parent: async (id) => (id === "c" ? "p" : undefined) })
+    const modeOfChild = () => t.engine.permissionMode("c")
+    // A wider mode of its own is clamped to the parent's.
+    t.mode("p", "manual")
+    t.mode("c", "bypass")
+    expect(await modeOfChild()).toBe("manual")
+    t.mode("p", "acceptEdits")
+    t.mode("c", "auto")
+    expect(await modeOfChild()).toBe("acceptEdits")
+    // The parent going back to Plan narrows the child at once, with no write to the child's file.
+    t.mode("p", "plan")
+    expect(await modeOfChild()).toBe("plan")
+    // A narrower mode of its own stays.
+    t.mode("p", "bypass")
+    t.mode("c", "plan")
+    expect(await modeOfChild()).toBe("plan")
+    // The same holds one level down: the grandchild is clamped by the child, which is clamped by the parent.
+    const deep = setup({ parent: async (id) => ({ g: "c", c: "p" })[id] })
+    deep.mode("p", "acceptEdits")
+    deep.mode("c", "bypass")
+    deep.mode("g", "auto")
+    expect(await deep.engine.permissionMode("g")).toBe("acceptEdits")
+  })
+
   test("a parent that cannot be read, or a chain that is too long, is Manual, not the default", async () => {
     const unreadable = setup({ config: { permissions: { defaultMode: "bypass" } }, parent: async () => Promise.reject(new Error("gone")) })
     expect(await unreadable.engine.permissionMode("ses_x")).toBe("manual")
     const deep = setup({ config: { permissions: { defaultMode: "bypass" } }, parent: async (id) => `${id}x` })
     expect(await deep.engine.permissionMode("a")).toBe("manual")
+  })
+
+  test("a session in Plan stays in Plan when its parent cannot be read or the chain is too long", async () => {
+    const unreadable = setup({ config: { permissions: { defaultMode: "bypass" } }, parent: async () => Promise.reject(new Error("gone")) })
+    unreadable.mode("c", "plan")
+    expect(await unreadable.engine.permissionMode("c")).toBe("plan")
+    unreadable.mode("c", "bypass")
+    expect(await unreadable.engine.permissionMode("c")).toBe("manual")
+    const deep = setup({ parent: async (id) => `${id}x` })
+    deep.mode("a", "plan")
+    expect(await deep.engine.permissionMode("a")).toBe("plan")
   })
 
   test("a damaged or oversized file is no mode", () => {

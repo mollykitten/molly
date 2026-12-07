@@ -978,6 +978,43 @@ run("an environment's extra folders", () => {
     expect(existsSync(path.join(extra, "f.txt"))).toBe(false)
   })
 
+  test("a sub-session bound to its own worktrees cannot write the parent's folders, and the parent cannot write the child's", () => {
+    // What the sub-session start records (docs/molly/environments.md): the parent keeps its extra folder, the child is bound to
+    // a worktree of its own made from it, and neither binding names the other's folder.
+    const parentExtra = folder("sub-parent-extra", true)
+    const parentMain = folder("sub-parent-main", true)
+    const childExtra = folder("sub-child-extra", true)
+    bind("ses_sub_parent", [parentExtra])
+    bind("ses_sub_child", [childExtra])
+
+    // The child writes where it was given, and reads the parent's folder (a read needs no binding).
+    writeFileSync(path.join(parentExtra, "seen.txt"), "parent")
+    expect(execAs("ses_sub_child", `echo in > ${childExtra}/f.txt && cat ${parentExtra}/seen.txt`).out).toContain("parent")
+    expect(readFileSync(path.join(childExtra, "f.txt"), "utf8").trim()).toBe("in")
+
+    // ...and cannot change anything in the parent's: its extra folder, its main folder, a git admin file in either.
+    for (const attack of [
+      `echo x > ${parentExtra}/new.txt`,
+      `echo x >> ${parentExtra}/seen.txt`,
+      `rm ${parentExtra}/seen.txt`,
+      `echo x > ${parentMain}/new.txt`,
+      `cd ${parentMain} && git commit --allow-empty -qm x`,
+      `echo "[core]" >> ${parentExtra}/.git/config`,
+    ]) {
+      const result = execAs("ses_sub_child", attack)
+      expect(result.code, attack).not.toBe(0)
+    }
+    expect(existsSync(path.join(parentExtra, "new.txt"))).toBe(false)
+    expect(readFileSync(path.join(parentExtra, "seen.txt"), "utf8")).toBe("parent")
+    expect(existsSync(path.join(parentMain, "new.txt"))).toBe(false)
+
+    // The other way round: the parent has no way into the child's worktree either.
+    expect(execAs("ses_sub_parent", `echo x > ${childExtra}/from-parent.txt`).code).not.toBe(0)
+    expect(existsSync(path.join(childExtra, "from-parent.txt"))).toBe(false)
+    // Control: the parent writes its own, so the profile is what stopped the child.
+    expect(execAs("ses_sub_parent", `echo ok > ${parentExtra}/own.txt`).code).toBe(0)
+  })
+
   test("the protections around the worktree surround an extra folder too", () => {
     const extra = folder("extra-d", true)
     mkdirSync(path.join(extra, ".opencode"))

@@ -15,6 +15,19 @@ const row = (t: Translate, linked: Subsessions.Linked, open?: (sessionID: string
   onOpen: open ? () => open(linked.sessionID) : undefined,
 })
 
+/** What a sub-session took from the environment of the session that started it, in the words of the Inspector. */
+const environmentOf = (t: Translate, environment: Subsessions.Environment): NonNullable<NonNullable<QuietInspectorModel["linked"]>["environment"]> => {
+  const details = [{ label: t("linked.worktrees"), value: t(environment.shared ? "linked.worktrees.shared" : "linked.worktrees.own") }]
+
+  if (environment.name) details.unshift({ label: t("linked.environment"), value: environment.name })
+
+  if (environment.skipped.length === 0) return { details }
+
+  const names = environment.skipped.map((item) => item.directory.replace(/[\\/]+$/, "").split(/[\\/]/).at(-1) || item.directory)
+
+  return { details, skipped: t("linked.skipped", { folders: names.join(", ") }) }
+}
+
 /**
  * The section for a session, or nothing:
  * - a session another started shows who started it;
@@ -35,7 +48,13 @@ export function quietLinkedSection(input: {
 
   const title = t("linked.title")
 
-  if (family.parent) return { title, parent: { label: t("linked.parent"), row: row(t, family.parent, input.onOpen) }, items: [] }
+  if (family.parent) {
+    const parent = { label: t("linked.parent"), row: row(t, family.parent, input.onOpen) }
+
+    if (!family.environment) return { title, parent, items: [] }
+
+    return { title, parent, environment: environmentOf(t, family.environment), items: [] }
+  }
 
   if (family.children.length > 0) return { title, items: family.children.map((child) => row(t, child, input.onOpen)) }
 

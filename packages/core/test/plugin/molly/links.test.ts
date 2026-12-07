@@ -17,6 +17,7 @@ import { LocationServiceMap } from "@opencode/core/location-service-map"
 import { Model } from "@opencode/core/model"
 import { Plugin } from "@opencode/core/plugin"
 import { LinksConfig } from "@opencode/core/plugin/molly/links-config"
+import { LinksInherit } from "@opencode/core/plugin/molly/links-inherit"
 import { Provider } from "@opencode/core/provider"
 import { ReferenceInstructions } from "@opencode/core/reference/instructions"
 import { Reference } from "@opencode/core/reference"
@@ -144,6 +145,23 @@ describe("/link and /unlink", () => {
       expect(view.prompt).toContain("<name>sota-client</name>")
       expect(view.prompt).toContain(`<path>${client}</path>`)
       expect(view.prompt).toContain("Linked repo sota-client (client)")
+    }),
+  )
+
+  it.live("a session that takes its parent's links changes nothing of them: the commands say so and write nothing", () =>
+    Effect.gen(function* () {
+      const { base, project, client, run, failure, file } = yield* scenario
+      LinksInherit.set({ child: project, parent: path.join(base, "parent") })
+
+      for (const [command, input] of [["link", client], ["unlink", "all"], ["link", "trust abc123"]] as const)
+        expect(yield* failure(command, input)).toContain("are its parent session's")
+      expect(file()).toBeUndefined()
+      expect(existsSync(path.join(project, ".molly/links.json"))).toBe(false)
+
+      // Once the entry is gone the session is its own again.
+      LinksInherit.remove(project)
+      yield* run("link", client)
+      expect(file()?.repos.length).toBe(1)
     }),
   )
 

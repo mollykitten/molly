@@ -139,7 +139,9 @@ An ssh client copied to another path can still run under the profile, but withou
 (see below) and do **not** take the session's mode: it is the user's answer for the session they talk to, not for a role working inside its turn. Their
 questions stay questions, and what a classifier rule flagged is a `deny` with the reason. (Plan mode still holds for them: it refuses, it does not answer.)
 A sub-session the user can answer on (PR #39, started by `session_start`) is an ordinary agent: it follows the starting session's mode, found by the
-marker in its metadata that names its parent (a subagent by its parent link).
+marker in its metadata that names its parent (a subagent by its parent link). A session with a mode of its own and a parent gets the
+narrower of the two (Plan, Manual, Accept edits, Auto, Bypass, narrowest first), so a sub-session never runs wider than the session that started it.
+A sub-session that shares its parent's folders starts with a Plan mode file of its own.
 
 **Who can change a mode.** Only the user, from the window. The mode of a session is the file
 `$MOLLY_HOME/sandbox/modes/<sessionID>.json`, written by the `setPermissionMode` method of the `molly.sandbox` RPC. It is

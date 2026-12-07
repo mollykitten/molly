@@ -1316,7 +1316,7 @@ export const dict = {
   "quiet.subsessions.offer.start": "Новая сессия",
   "quiet.subsessions.offer.here": "Сделать здесь",
   "quiet.subsessions.offer.worktree": "У неё будут свой worktree и ветка.",
-  "quiet.subsessions.offer.shared": "Она работает в этой папке.",
+  "quiet.subsessions.offer.shared": "Она работает в этой папке и только читает: запускается в режиме «План».",
   "quiet.subsessions.offer.fork": "Она начнётся с копии этого разговора.",
   "quiet.planApproval.title": "План",
   "quiet.planApproval.approveAcceptEdits": "Одобрить и принимать правки",

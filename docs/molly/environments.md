@@ -101,6 +101,14 @@ no branch has, or sits on another branch stays and is named with the reason. A s
 rolled back, or finished after it was abandoned) takes its worktrees back, newest first and never forced, and empties the
 binding.
 
+## Sub-sessions
+
+A session the brain starts (`session_start`, see [team.md](team.md)) takes the environment of its parent. With its own worktree
+(the default) it gets a worktree of every extra folder from that folder's current commit and a binding that lists only those, so it
+writes there and not in the parent's folders. A folder that is not in a git repository is not given. A shared session
+(`use_worktree: false`) works in the parent's folders in Plan mode. The binding is written once, before the session exists, as for
+any session.
+
 ## Importing from Claude Desktop
 
 Settings → Environments → Import from Claude reads (only when the button is pressed, only these two files)
