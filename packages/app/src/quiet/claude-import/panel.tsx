@@ -523,6 +523,18 @@ function ReportView(props: { report: Report; actions: ClaudeImportActions; onClo
                   </Mono>
                 }
               >
+                <Show when={done.held}>
+                  {(held) => (
+                    <Stack gap={1} quiet="importHeld" data-reason={held()}>
+                      <Text size="small" tone="warn">
+                        {t("quiet.claudeImport.report.held")}
+                      </Text>
+                      <Text size="small" tone="muted">
+                        {t(`quiet.extensions.integrity.reason.${held()}`)}
+                      </Text>
+                    </Stack>
+                  )}
+                </Show>
                 <Index each={done.notes}>
                   {(note) => (
                     <Text size="small" tone="muted">

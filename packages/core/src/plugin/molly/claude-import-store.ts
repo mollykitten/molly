@@ -831,6 +831,11 @@ export function applyChoice(planned: ReadonlyMap<string, Planned>, choice: Molly
     const write = entry.write
     let into = ""
     let touched: "agents" | "skills" | "servers" | undefined
+    // Set when the approval below did not go through because the content cannot be pinned: the card says so.
+    let held: "link" | "path" | "keyUnavailable" | undefined
+    const approved = (kind: "agent" | "skill" | "mcp", id: string) => {
+      if (!ExtensionDigest.approve(kind, id, "import", item.source).ok) held = ExtensionDigest.heldReason(kind, id)
+    }
     const notes: string[] = [...item.notes.filter((note) => !note.startsWith("Goes into"))]
     if (write.kind === "instructions") {
       writeInstructions(write.text, action === "keep-both" ? "append" : "write")
@@ -840,14 +845,14 @@ export function applyChoice(planned: ReadonlyMap<string, Planned>, choice: Molly
       const id = action === "keep-both" ? freeName(write.id, (name) => taken.has(name)) : write.id
       writeAgentFile(id, renderAgent(write.agent, id, write.mapping))
       // The user confirmed this card: what was just written is what they approved.
-      ExtensionDigest.approve("agent", id, "import", item.source)
+      approved("agent", id)
       into = `agent ${id}`
       touched = "agents"
     } else if (write.kind === "skill") {
       const taken = readStoredSkills()
       const id = action === "keep-both" ? freeName(write.skill.id, (name) => taken.has(name)) : write.skill.id
       writeSkillFolder(id, write.skill.files)
-      ExtensionDigest.approve("skill", id, "import", item.source)
+      approved("skill", id)
       into = `skill ${id}`
       touched = "skills"
     } else if (write.server.project) {
@@ -864,14 +869,17 @@ export function applyChoice(planned: ReadonlyMap<string, Planned>, choice: Molly
         servers: { ...store.servers, [name]: write.server.config as never },
         off: store.off.filter((entryName) => entryName !== name),
       })
-      ExtensionDigest.approve("mcp", name, "import", item.source)
+      approved("mcp", name)
       into = `server ${name}`
       touched = "servers"
     }
     // A copy kept beside the original is a new thing: the original's key keeps meaning the original (it stays "exists", or
     // "changed", and is not mistaken for this copy).
     if (action !== "keep-both") record[item.key] = { kind: item.kind, name: item.name, hash: item.hash, importedAt: now, into }
-    return { done: { key: item.key, kind: item.kind, name: item.name, action, into, notes }, ...(touched ? { touched } : {}) }
+    return {
+      done: { key: item.key, kind: item.kind, name: item.name, action, into, notes, ...(held ? { held } : {}) },
+      ...(touched ? { touched } : {}),
+    }
   } catch {
     return left("It could not be written.")
   }

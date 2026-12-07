@@ -1,5 +1,5 @@
 import { Frame } from "./fixture/frame"
-import { approvalNone, extensionsNav, extensionsProps, integrityBlocked, integrityHeld, mcpRows, reviewServer, reviewSkill, shortcutsNav } from "./fixture/extensions"
+import { approvalNone, extensionsNav, extensionsProps, integrityBlocked, integrityHeld, mcpRows, reviewKeyChanged, reviewServer, reviewSkill, shortcutsNav } from "./fixture/extensions"
 import { QuietExtensions } from "./settings/extensions"
 import { mcpLines } from "./settings/extensions-view"
 import { QuietShortcuts, type ShortcutsProps } from "./settings/shortcuts"
@@ -86,6 +86,15 @@ export const ExtensionsReviewServer = {
   render: () => (
     <Frame screen="settings" page="extensions" topbar={extensionsTopbar} nav={extensionsNav}>
       <QuietExtensions {...extensionsProps({ approval: approvalNone, integrity: integrityHeld, review: reviewServer })} />
+    </Frame>
+  ),
+}
+
+/** The same after the key changed: no list to compare, a warning, and the server's target to read. */
+export const ExtensionsReviewKeyChanged = {
+  render: () => (
+    <Frame screen="settings" page="extensions" topbar={extensionsTopbar} nav={extensionsNav}>
+      <QuietExtensions {...extensionsProps({ approval: approvalNone, integrity: integrityBlocked, review: reviewKeyChanged })} />
     </Frame>
   ),
 }

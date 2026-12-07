@@ -244,6 +244,20 @@ export const reviewServer: MollyExtensions.IntegrityReview = {
   ],
 }
 
+/** After a key change: every value fingerprint differs, so there is nothing to compare, only the target to read. */
+export const reviewKeyChanged: MollyExtensions.IntegrityReview = {
+  kind: "mcp",
+  id: "playwright",
+  state: "changed",
+  digest: "sha256:6e18c3a70d52b1c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c",
+  approvedDigest: "a2d7580c1e6f",
+  approvedAt: AGO,
+  how: "import",
+  reason: "keyChanged",
+  target: "npx @playwright/mcp@latest --token •••",
+  changes: [],
+}
+
 export const noActions: ExtensionsActions = {
   saveServer: async () => true,
   removeServer: () => undefined,

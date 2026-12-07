@@ -86,10 +86,12 @@ export function createExtensionsData() {
       return true
     } catch (failure) {
       const stale = isRpcError(failure) && failure.type === "stale"
+      // A server that was saved but could not be approved is on disk and held: look again, and say why.
+      const held = isRpcError(failure) && failure.type === "blocked"
 
-      setError({ id, message: stale ? staleMessage : messageOf(failure) })
+      setError({ id, message: stale ? staleMessage : held ? t("quiet.extensions.error.held") : messageOf(failure) })
 
-      if (stale) void reload()
+      if (stale || held) void reload()
 
       return false
     } finally {

@@ -445,12 +445,16 @@ const approvedOf = (item: Item, how: How, source: string | undefined, at: number
  */
 const adoptedFile = () => path.join(MollyHome.extensions(), "adopted")
 
+/**
+ * Only a file that is not there says the adoption did not happen. Any other failure (a permission, a stat that cannot run)
+ * leaves it unknown, and unknown counts as done: nothing is adopted on a guess.
+ */
 function wasAdopted(): boolean {
   try {
     statSync(adoptedFile())
     return true
-  } catch {
-    return false
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code !== "ENOENT"
   }
 }
 
@@ -562,6 +566,16 @@ export function approve(
     // the registry says it too
   }
   return { ok: true, digest: current.tree.digest }
+}
+
+/**
+ * Why an extension that was just written could not be approved with it (`link`, `path`, `keyUnavailable`), or `undefined`
+ * when its content can be pinned. For the places that write and approve in one step and must say so when the second part
+ * did not happen.
+ */
+export function heldReason(kind: Kind, id: string): "link" | "path" | "keyUnavailable" | undefined {
+  const reason = inspect([kind], id)[0]?.blocked
+  return reason && UNAPPROVABLE.includes(reason) ? (reason as "link" | "path" | "keyUnavailable") : undefined
 }
 
 /** Drops an approval, for an extension that was removed. */

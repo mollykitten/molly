@@ -68,6 +68,33 @@ export const overlay = Effect.fn("ConfigDiscovery.overlay")(function* (options?:
   return { path: directory, present: yield* fs.isDir(directory) }
 })
 
+/**
+ * The directories that may be the account's home: the passwd entry, then what the process says (`os.homedir()`, `$HOME`),
+ * then `global.home`. `known` is false when the passwd entry could not be read, so the real home is a guess.
+ */
+function accountHomes(globalHome: string, given?: string): { readonly homes: readonly string[]; readonly known: boolean } {
+  if (given !== undefined) return { homes: [given], known: true }
+  const homes = new Set<string>()
+  let known = true
+  try {
+    homes.add(os.userInfo().homedir)
+  } catch {
+    known = false
+  }
+  for (const read of [() => os.homedir(), () => process.env.HOME]) {
+    try {
+      const home = read()
+      if (home) homes.add(home)
+    } catch {
+      // the next source
+    }
+  }
+  homes.add(globalHome)
+  return { homes: [...homes], known }
+}
+
+const within = (directory: string, root: string) => directory === root || directory.startsWith(root + path.sep)
+
 export interface Dependencies {
   /** The account's real home directory. Defaults to the passwd entry, which `$HOME` cannot move. */
   readonly userHome?: string
@@ -88,16 +115,14 @@ export const discover = Effect.fn("ConfigDiscovery.discover")(function* (options
   const configDirectories = [...(system ? [system] : []), globalDirectory]
   // molly: the upward walk must not pick up the account's own `~/.claude` and `~/.agents` as a "project" folder. `global.home`
   // follows `$HOME`, which a test, a sandbox or a wrapper can point somewhere else, while the walk starts from a real path.
-  const userHome =
-    dependencies?.userHome ?? (yield* Effect.try(() => os.userInfo().homedir).pipe(Effect.orElseSucceed(() => undefined)))
-  const personalRoots =
-    MollyBrand.active() && userHome
-      ? yield* Effect.forEach(
-          [".claude", ".agents"].map((name) => path.join(userHome, name)),
-          (item) => fs.resolve(item),
-          { concurrency: "unbounded" },
-        )
-      : []
+  const account = MollyBrand.active() ? accountHomes(global.home, dependencies?.userHome) : undefined
+  const personalRoots = account
+    ? yield* Effect.forEach(
+        account.homes.flatMap((home) => [".claude", ".agents"].map((name) => path.join(home, name))),
+        (item) => fs.resolve(item),
+        { concurrency: "unbounded" },
+      )
+    : []
   const globalRoots = yield* Effect.forEach(
     [...configDirectories, globalClaudeDirectory, globalAgentsDirectory],
     (item) => fs.resolve(item),
@@ -126,11 +151,11 @@ export const discover = Effect.fn("ConfigDiscovery.discover")(function* (options
           (name) => {
             const item = AbsolutePath.make(path.join(directory, name))
             if (entries && !entries.has(name.toLowerCase())) {
-              return Effect.succeed({ item, resolved: path.resolve(parent, name), missing: true })
+              return Effect.succeed({ item, parent, resolved: path.resolve(parent, name), missing: true })
             }
             return fs
               .resolve(path.join(parent, name))
-              .pipe(Effect.map((resolved) => ({ item, resolved, missing: false })))
+              .pipe(Effect.map((resolved) => ({ item, parent, resolved, missing: false })))
           },
           { concurrency: "unbounded" },
         )
@@ -148,8 +173,17 @@ export const discover = Effect.fn("ConfigDiscovery.discover")(function* (options
     { concurrency: "unbounded" },
   )
   // Global sources must not re-enter through the project walk.
+  const projectRoot = account ? yield* fs.resolve(location.project.directory) : undefined
   const visibleEntries = discovered.filter((entry) => {
     if (personalRoots.includes(entry.resolved)) return false
+    // molly: a `.claude` or `.agents` belongs to the project when it lies in the project's own root or below it. Above the
+    // root (`~/dev/.claude`, `/.claude`) it is somebody else's folder. When the account's home is a guess, only the project
+    // root and the working directory count.
+    if (account && projectRoot && [".claude", ".agents"].includes(path.basename(entry.item))) {
+      const directory = entry.parent
+      const own = directory === current || directory === projectRoot
+      if (!own && (!account.known || !within(directory, projectRoot))) return false
+    }
     return globalEnabled
       ? !globalRoots.includes(entry.resolved) && !globalFiles.includes(entry.resolved)
       : !globalRoots.some((root) => entry.resolved === root || entry.resolved.startsWith(root + path.sep))

@@ -252,7 +252,14 @@ export const Definition = Rpc.define({
     mcpSave: {
       input: Schema.toStandardSchemaV1(Schema.Struct({ name: Schema.String, server: McpInput })),
       output: Schema.toStandardSchemaV1(Overview),
-      errors: invalid,
+      errors: {
+        ...invalid,
+        /**
+         * The server was saved and connects only once reviewed: its content cannot be pinned (`keyUnavailable`, or another
+         * of the reasons on the review card), so the save did not approve it. The page looks again after this.
+         */
+        blocked: Schema.toStandardSchemaV1(Schema.Struct({ reason: IntegrityReason })),
+      },
     },
     /** Removes one of the user's own servers. A server from a config file is not removed here. */
     mcpRemove: {

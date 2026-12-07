@@ -113,6 +113,11 @@ export const Done = Schema.Struct({
   into: Schema.String,
   /** Anything the user should know: a model left empty, files that will not run. */
   notes: Schema.Array(Schema.String),
+  /**
+   * Set when it was written but its content cannot be pinned (a link that leaves a skill, two files with one name, no key
+   * for a server), so it was not approved and waits for review instead of loading.
+   */
+  held: Schema.optionalKey(Schema.Literals(["link", "path", "keyUnavailable"])),
 }).annotate({ identifier: "MollyClaudeImport.Done" })
 
 export const Left = Schema.Struct({
