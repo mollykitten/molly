@@ -80,10 +80,14 @@
 
 /* ---- text ---- */
 
+/* Read by a screen reader, not shown. It is out of flow with no offsets, so it stays at the spot it would have had: in the last
+ * cell of a row that is the right edge of the table, and a 1px box there reached 1px past the edge of a scroll area and gave it
+ * a horizontal scrollbar. The negative margin pulls it back inside. */
 .q-root .qk-visually-hidden {
   position: absolute;
   width: 1px;
   height: 1px;
+  margin: -1px;
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
