@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { computePosition, firstChoice, moveIndex, opensOnKey, startArm } from "./overlay-logic"
+import { closeIfDismissable, computePosition, embeddedEscape, firstChoice, moveIndex, opensOnKey, startArm } from "./overlay-logic"
 import { escapeOn, insideLayerAbove, isTopLayer, openLayers, pushLayer, type Layer } from "./layers"
 
 const viewport = { width: 1000, height: 800 }
@@ -218,5 +218,34 @@ describe("layers", () => {
     expect(isTopLayer(high)).toBe(true)
     expect(isTopLayer(low)).toBe(false)
     offs.forEach((off) => off())
+  })
+})
+
+describe("an undismissable dialog", () => {
+  test("Escape and the scrim close a dialog that can be dismissed", () => {
+    let closed = 0
+
+    closeIfDismissable(true, () => closed++)
+    expect(closed).toBe(1)
+  })
+
+  test("and do not close one that cannot (a running action, `cancelDisabled`)", () => {
+    let closed = 0
+
+    closeIfDismissable(false, () => closed++)
+    expect(closed).toBe(0)
+  })
+
+  test("in the dialog stack the key is taken so it reaches nothing behind, and only Escape", () => {
+    const calls: string[] = []
+    const event = (key: string) => ({ key, preventDefault: () => void calls.push("prevent"), stopPropagation: () => void calls.push("stop") })
+
+    embeddedEscape(false, event("Escape"))
+    expect(calls).toEqual(["prevent", "stop"])
+
+    calls.length = 0
+    embeddedEscape(false, event("Enter"))
+    embeddedEscape(true, event("Escape"))
+    expect(calls).toEqual([])
   })
 })

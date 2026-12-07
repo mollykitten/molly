@@ -1,9 +1,10 @@
+import { useDialogLayer } from "@opencode/ui/context/dialog"
 import { Predicate } from "effect"
 import { children as resolve, createEffect, createSignal, createUniqueId, For, onCleanup, onMount, Show, splitProps, type JSX } from "solid-js"
 import { Dynamic, Portal } from "solid-js/web"
 import { Button } from "./controls"
 import { escapeOn, insideLayerAbove, pushLayer, type Layer } from "./layers"
-import { computePosition, firstChoice, moveIndex, opensOnKey, startArm, type Placement, type Position } from "./overlay-logic"
+import { closeIfDismissable, computePosition, embeddedEscape, firstChoice, moveIndex, opensOnKey, startArm, type Placement, type Position } from "./overlay-logic"
 import "./overlay.css"
 
 // Floating things. A popover and what is built on it (select, menu) closes on a press anywhere else and on Escape, and Escape
@@ -616,6 +617,11 @@ type DialogProps = {
    * which supplies the backdrop, Escape and the return of focus. Read once, not reactive.
    */
   embedded?: boolean
+  /**
+   * `false`: Escape and a click on the scrim do not close it (something is running that must not be interrupted); the key is
+   * still taken, so it does not reach whatever is under the dialog. Only a button inside can close it.
+   */
+  dismissable?: boolean
 }
 
 export function Dialog(props: DialogProps) {
@@ -632,10 +638,23 @@ function DialogBody(props: DialogProps) {
   const opener = !props.embedded && document.activeElement instanceof HTMLElement ? document.activeElement : undefined
   const actions = resolve(() => props.actions)
 
-  const layer: Layer = { contains: (node) => panel.contains(node), escape: () => void props.onClose() }
+  const dismissable = () => props.dismissable !== false
+  const layer: Layer = { contains: (node) => panel.contains(node), escape: () => void closeIfDismissable(dismissable(), props.onClose) }
+  // In the app's dialog stack: its backdrop click goes through the layer context.
+  const stack = props.embedded ? useDialogLayer() : undefined
+
+  createEffect(() => stack?.setBackdropDismiss(dismissable()))
+
+  // A dialog that cannot be dismissed keeps the focus inside, so the stack's Escape (it ignores a target that owns the key)
+  // meets the panel, not the page behind it.
+  createEffect(() => {
+    if (!props.embedded || dismissable() || !panel) return
+
+    if (!panel.contains(document.activeElement)) panel.focus()
+  })
 
   onMount(() => {
-    const first = panel.querySelector<HTMLElement>("[data-autofocus]") ?? panel.querySelector<HTMLElement>(FOCUSABLE)
+    const first = panel.querySelector<HTMLElement>("[data-autofocus]:not(:disabled)") ?? panel.querySelector<HTMLElement>(FOCUSABLE)
 
     ;(first ?? panel).focus()
 
@@ -654,8 +673,9 @@ function DialogBody(props: DialogProps) {
       tabindex="-1"
       data-width={props.width}
       data-embedded={props.embedded ? "" : undefined}
+      data-owns-escape={props.embedded && !dismissable() ? "" : undefined}
       data-quiet={props.quiet}
-      onKeyDown={props.embedded ? trap(() => panel) : undefined}
+      onKeyDown={props.embedded ? (event) => (embeddedEscape(dismissable(), event), trap(() => panel)(event)) : undefined}
     >
       <h2 class="qk-dialog-title" id={id}>
         {props.title}
@@ -677,7 +697,7 @@ function DialogBody(props: DialogProps) {
   ) : (
     <div
       class="qk-scrim"
-      onPointerDown={(event) => event.target === event.currentTarget && props.onClose()}
+      onPointerDown={(event) => event.target === event.currentTarget && closeIfDismissable(dismissable(), props.onClose)}
       onKeyDown={(event) => (escapeOn(layer, event), trap(() => panel)(event))}
     >
       {body}
@@ -770,6 +790,7 @@ export function Confirm(props: ConfirmProps) {
           title={props.title}
           description={props.description}
           onClose={props.onCancel}
+          dismissable={!props.cancelDisabled}
           quiet={props.quiet}
           embedded={props.embedded}
           actions={actions()}
@@ -779,7 +800,7 @@ export function Confirm(props: ConfirmProps) {
       }
     >
       <Show when={props.open}>
-        <InlineConfirm title={props.title} description={props.description} quiet={props.quiet} onCancel={props.onCancel} actions={actions()}>
+        <InlineConfirm title={props.title} description={props.description} quiet={props.quiet} onCancel={props.onCancel} dismissable={!props.cancelDisabled} actions={actions()}>
           {props.children}
         </InlineConfirm>
       </Show>
@@ -787,12 +808,12 @@ export function Confirm(props: ConfirmProps) {
   )
 }
 
-function InlineConfirm(props: { title: string; description?: string; quiet?: string; onCancel: () => void; actions: JSX.Element; children?: JSX.Element }) {
+function InlineConfirm(props: { title: string; description?: string; quiet?: string; onCancel: () => void; dismissable: boolean; actions: JSX.Element; children?: JSX.Element }) {
   const id = createUniqueId()
   let box!: HTMLElement
   const actions = resolve(() => props.actions)
 
-  const layer: Layer = { contains: (node) => box.contains(node), escape: () => void props.onCancel() }
+  const layer: Layer = { contains: (node) => box.contains(node), escape: () => void closeIfDismissable(props.dismissable, props.onCancel) }
 
   onMount(() => {
     box.querySelector<HTMLElement>("[data-autofocus]")?.focus()

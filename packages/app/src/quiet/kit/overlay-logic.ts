@@ -69,6 +69,22 @@ export function opensOnKey(key: string, open: boolean): boolean {
   return !open && (key === "ArrowDown" || key === "ArrowUp")
 }
 
+/** What Escape and a click on the scrim do to a dialog: close it, unless it was made undismissable (a running action must not be interrupted). */
+export function closeIfDismissable(dismissable: boolean, close: () => void) {
+  if (dismissable) close()
+}
+
+/**
+ * An undismissable dialog in the app's dialog stack: the stack leaves Escape alone for a target that owns it, and this takes
+ * the key so it reaches nothing behind the dialog either.
+ */
+export function embeddedEscape(dismissable: boolean, event: Pick<KeyboardEvent, "key" | "preventDefault" | "stopPropagation">) {
+  if (dismissable || event.key !== "Escape") return
+
+  event.preventDefault()
+  event.stopPropagation()
+}
+
 /** Calls `onArmed` after `ms`; the returned function cancels it. Used for the wait before a dangerous answer goes live. */
 export function startArm(ms: number, onArmed: () => void): () => void {
   const timer = setTimeout(onArmed, Math.max(0, ms))

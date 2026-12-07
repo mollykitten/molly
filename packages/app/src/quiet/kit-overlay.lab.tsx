@@ -333,6 +333,34 @@ export const ConfirmRearm = {
   },
 }
 
+/** Something is running: Cancel is dead, and neither Escape nor a click outside the panel closes it. */
+export const ConfirmBusy = {
+  render: () => {
+    const [open, setOpen] = createSignal(true)
+    const [said, setSaid] = createSignal("nothing yet")
+
+    return shell("overlay", "Confirm, busy", () => (
+      <>
+        <Confirm
+          open={open()}
+          title="Removing the worktree"
+          description="This takes a moment."
+          confirmLabel="Done"
+          cancelLabel="Cancel"
+          cancelDisabled
+          confirmQuiet="busy-done"
+          cancelQuiet="busy-cancel"
+          onCancel={() => setSaid("cancelled")}
+          onConfirm={() => setOpen(false)}
+        />
+        <Text tone="muted" quiet="busy-said">
+          {said()}
+        </Text>
+      </>
+    ))
+  },
+}
+
 /** One button: a notice to acknowledge. */
 export const ConfirmSingle = {
   render: () => {
@@ -376,6 +404,23 @@ function Bridge() {
         }
       >
         Ask
+      </Button>
+      <Button
+        variant="danger"
+        quiet="bridge-busy-open"
+        onClick={() =>
+          showConfirm(dialog, {
+            title: "Removing the worktree",
+            confirmLabel: "Done",
+            cancelLabel: "Cancel",
+            cancelDisabled: true,
+            confirmQuiet: "bridge-busy-done",
+            onConfirm: () => void setSaid("done"),
+            onCancel: () => void setSaid("cancelled while busy"),
+          })
+        }
+      >
+        Ask while busy
       </Button>
       <Text tone="muted" quiet="bridge-said">
         {said()}

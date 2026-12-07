@@ -164,6 +164,21 @@ const isFocused = (locator) => locator.evaluate((el) => el === document.activeEl
   check(await remove.isEnabled(), "after the wait it is live")
   await again.close()
 
+  // Cancel is dead: Escape and a click on the scrim leave it open and do not call onCancel.
+  const busy = await open("confirm-busy")
+  const busySaid = busy.locator('[data-quiet="busy-said"]')
+
+  await busy.locator('[data-quiet="busy-done"]').waitFor()
+  check(await busy.locator('[data-quiet="busy-cancel"]').isDisabled(), "a busy confirmation has Cancel dead")
+  await busy.keyboard.press("Escape")
+  await busy.mouse.click(5, 5)
+  await busy.waitForTimeout(200)
+  check((await busy.getByRole("dialog").count()) === 1, "Escape and a click on the scrim leave it open")
+  check((await busySaid.textContent())?.trim() === "nothing yet", "and do not call onCancel")
+  await busy.locator('[data-quiet="busy-done"]').click()
+  check((await busy.getByRole("dialog").count()) === 0, "its own button still closes it")
+  await busy.close()
+
   const single = await open("confirm-single")
   check((await single.getByRole("dialog").getByRole("button").count()) === 1, "a single confirmation has one button")
   await single.close()
@@ -194,6 +209,24 @@ const isFocused = (locator) => locator.evaluate((el) => el === document.activeEl
   await page.waitForTimeout(300)
   check((await said.textContent())?.trim() === "confirmed", "Remove confirms")
   check((await page.getByRole("dialog", { name: "Remove the worktree?" }).count()) === 0, "and the dialog is gone")
+  await page.close()
+}
+
+// ---- the dialog stack, busy: the same
+{
+  const page = await open("confirm-bridge")
+  const said = page.locator('[data-quiet="bridge-said"]')
+
+  await page.locator('[data-quiet="bridge-busy-open"]').click()
+  await page.locator('[data-quiet="bridge-busy-done"]').waitFor()
+  await page.keyboard.press("Escape")
+  await page.mouse.click(5, 5)
+  await page.waitForTimeout(300)
+  check((await page.getByRole("dialog", { name: "Removing the worktree" }).count()) === 1, "in the stack, Escape and the backdrop leave a busy confirmation open")
+  check((await said.textContent())?.trim() === "nothing yet", "and do not cancel it")
+  await page.locator('[data-quiet="bridge-busy-done"]').click()
+  await page.waitForTimeout(300)
+  check((await said.textContent())?.trim() === "done", "its own button answers")
   await page.close()
 }
 
