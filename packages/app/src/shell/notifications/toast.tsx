@@ -1,5 +1,8 @@
 import { Icon, type IconProps } from "@opencode/ui/icon"
-import { Toast, showToast, type ToastOptions } from "@opencode/ui/toast"
+import { showToast, type ToastOptions } from "@opencode/ui/toast"
+import { useI18n } from "@opencode/ui/context/i18n"
+import { useTheme } from "@opencode/ui/theme/context"
+import { ToastHost } from "@molly/quiet-kit"
 import { createEffect, type JSX } from "solid-js"
 import { Predicate } from "effect"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -9,8 +12,12 @@ type AppToastOptions = Omit<ToastOptions, "icon"> & {
   icon?: IconProps["name"]
 }
 
+// molly: the kit draws every toast of the app (`ToastHost`, registered with the engine in `@opencode/ui/toast`); callers keep
+// `showToast`. Upstream's `Toast.Region` stays in `@opencode/ui` for the component tests and the Lab pages that mount it.
 export function ToastRegion() {
   const language = useLanguage()
+  const i18n = useI18n()
+  const theme = useTheme()
 
   // A write can fail before this region mounts, so the notice waits in storage state until shown once.
   createEffect(() => {
@@ -23,7 +30,7 @@ export function ToastRegion() {
     })
   })
 
-  return <Toast.Region />
+  return <ToastHost label={language.t("toast.region.label")} dismissLabel={i18n.t("ui.common.dismiss")} scheme={theme.mode()} />
 }
 
 function showAppToast(options: AppToastOptions | string) {
@@ -31,7 +38,7 @@ function showAppToast(options: AppToastOptions | string) {
 
   return showToast({
     ...options,
-    icon: resolveIcon(options.icon, options.variant),
+    icon: resolveIcon(options.icon),
     actions: options.actions?.map((action) => ({
       ...action,
       variant: action.onClick === "dismiss" ? "secondary" : "primary",
@@ -41,9 +48,8 @@ function showAppToast(options: AppToastOptions | string) {
 
 export { showAppToast as showToast }
 
-function resolveIcon(icon: IconProps["name"] | undefined, variant: ToastOptions["variant"]) {
-  const name = icon ?? (variant === "success" ? "check" : undefined)
-
+// The kit draws its own mark for success, error and loading; only an icon the caller named is drawn here.
+function resolveIcon(name: IconProps["name"] | undefined) {
   if (!name) return undefined
 
   // SAFETY: Solid resolves a function child as a JSX accessor under the toast's render owner, not this imperative

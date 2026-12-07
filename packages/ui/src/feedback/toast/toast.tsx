@@ -8,6 +8,17 @@ import { useI18n } from "../../context/i18n"
 import "../../actions/button/button.css"
 import "./toast.css"
 import { prefersReducedMotion } from "../../motion"
+import type { ToastHost, ToastHostCustom, ToastHostMessage, ToastHostRegistration, ToastHostToast } from "./host"
+
+export type {
+  ToastHost,
+  ToastHostAction,
+  ToastHostCustom,
+  ToastHostMessage,
+  ToastHostRegistration,
+  ToastHostToast,
+} from "./host"
+
 import {
   createToastRegistryState,
   selectToastOptions,
@@ -153,11 +164,31 @@ export const toaster = {
   ) {
     dispatchRegistry({ type: "custom.shown" })
     const toastId = registry.nextId
+
+    const custom: ToastHostCustom = {
+      kind: "custom",
+      id: toastId,
+      render,
+      duration: options?.duration,
+      persistent: options?.persistent === true,
+    }
+
+    customs.set(toastId, custom)
+
+    // molly: a registered host draws it (and ignores `resize`: it measures its own content).
+    if (host) {
+      host.show(custom)
+
+      return toastId
+    }
+
     toast.custom((id) => render({ toastId: Number(id) }), {
       id: toastId,
       className: "toast-v2",
       duration: options?.persistent ? Number.POSITIVE_INFINITY : options?.duration,
       unstyled: true,
+      onDismiss: () => void customs.delete(toastId),
+      onAutoClose: () => void customs.delete(toastId),
       // Sonner only re-measures on title/description changes, so a function-valued description is
       // the hook for a custom toast whose height depends on reactive state. It renders nothing;
       // toast.css collapses the empty description element.
@@ -173,6 +204,8 @@ export const toaster = {
     return toastId
   },
   dismiss(toastId?: number) {
+    if (toastId === undefined) customs.clear()
+    else customs.delete(toastId)
     dispatchRegistry({ type: "toast.dismissed", id: toastId })
 
     return toastId
@@ -200,6 +233,11 @@ export interface ToastOptions {
 
 let registry = createToastRegistryState<ToastOptions>()
 
+// molly: the custom toasts that are open, and the host that draws toasts instead of solid-sonner, if one registered.
+const customs = new Map<number, ToastHostCustom>()
+
+let host: ToastHost | undefined
+
 function dispatchRegistry(event: ToastRegistryEvent<ToastOptions>) {
   applyRegistry(transitionToastRegistry(registry, event))
 }
@@ -207,9 +245,12 @@ function dispatchRegistry(event: ToastRegistryEvent<ToastOptions>) {
 function applyRegistry<T extends ToastRegistryTransition<ToastOptions>>(transition: T) {
   registry = transition.state
   transition.effects.forEach((effect) => {
-    if (effect.type === "sonner.publish") return publishToast(effect.id, effect.options)
+    if (effect.type === "sonner.publish")
+      return host ? host.show(hostMessage(effect.id, effect.options)) : publishToast(effect.id, effect.options)
 
-    if (effect.type === "sonner.dismiss") return toast.dismiss(effect.id)
+    if (effect.type === "sonner.dismiss") return host ? host.dismiss(effect.id) : toast.dismiss(effect.id)
+
+    if (host) return host.pulse(effect.id)
     pulseToast(effect.id)
   })
 
@@ -231,14 +272,15 @@ export function showToast(options: ToastOptions | string) {
   })
 
   const toasts = toast.getToasts()
+  const live = host?.live()
 
   return applyRegistry(
     transitionToastRegistry(registry, {
       type: "toast.shown",
       key,
       options: opts,
-      liveIds: new Set(toasts.map((item) => item.id)),
-      topmostLiveId: toasts.at(-1)?.id,
+      liveIds: live ? live.ids : new Set(toasts.map((item) => item.id)),
+      topmostLiveId: live ? live.topmost : toasts.at(-1)?.id,
     }),
   ).id
 }
@@ -266,6 +308,71 @@ function publishToast(id: number, options: ToastOptions) {
     },
     onAutoClose: release,
   })
+}
+
+/** What a host is given for a message: the options with their actions bound to the toast, so a closed toast runs nothing. */
+function hostMessage(id: number, options: ToastOptions): ToastHostMessage {
+  return {
+    kind: "message",
+    id,
+    title: options.title,
+    description: options.description,
+    icon: options.icon,
+    variant: options.variant ?? "default",
+    duration: options.duration,
+    persistent: options.persistent === true,
+    actions: (options.actions ?? []).map((action, index) => ({
+      label: action.label,
+      variant: action.variant ?? "primary",
+      run: () => {
+        // A toast that already closed, such as on a second click during its exit animation, runs nothing.
+        const current = selectToastOptions(registry, id)
+
+        if (!current) return
+        const onClick = current.actions?.[index]?.onClick
+
+        if (onClick && onClick !== "dismiss") onClick()
+        toaster.dismiss(id)
+      },
+    })),
+  }
+}
+
+/**
+ * Hands the drawing of toasts to `next` (the Quiet kit's `ToastHost`) until `unregister`. Whatever is open moves over to it,
+ * oldest first. The host reports closes it did on its own through `closed`; ones asked of it (`toaster.dismiss`) it does not.
+ */
+export function registerToastHost(next: ToastHost): ToastHostRegistration {
+  host?.clear()
+  host = next
+
+  const open: ToastHostToast[] = [
+    ...registry.entries.map((entry) => hostMessage(entry.id, entry.options)),
+    ...customs.values(),
+  ].toSorted((a, b) => b.id - a.id)
+
+  // Solid-sonner may still hold them, if they were shown before this host mounted.
+  open.forEach((item) => toast.dismiss(item.id))
+  open.forEach((item) => next.show(item))
+
+  return {
+    closed(id, reason) {
+      if (host !== next) return
+      const current = selectToastOptions(registry, id)
+
+      customs.delete(id)
+      dispatchRegistry({ type: "toast.released", id })
+
+      if (reason === "dismissed") current?.onDismiss?.()
+    },
+    unregister() {
+      if (host !== next) return
+      host = undefined
+      customs.clear()
+      registry = { nextId: registry.nextId, entries: [] }
+      next.clear()
+    },
+  }
 }
 
 function createToastActions(id: number, actions: ToastAction[] | undefined) {

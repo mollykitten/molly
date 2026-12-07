@@ -6,7 +6,7 @@ import type { JSX } from "solid-js"
 export type QuietScreen = "home" | "session" | "focus" | "settings" | "memory" | "board" | "automations"
 
 /** The settings page on screen. The artboards differ in type size, padding and the top bar's gap, so the shell needs it. */
-export type QuietSettingsPage = "appearance" | "models" | "usage" | "environments" | "providers" | "extensions" | "shortcuts" | "safety" | "bench" | "about"
+export type QuietSettingsPage = "appearance" | "models" | "usage" | "environments" | "providers" | "forges" | "extensions" | "shortcuts" | "safety" | "bench" | "about"
 
 export type QuietMark = "active" | "waiting" | "none"
 
@@ -20,7 +20,7 @@ export type QuietChildRow = {
   status: QuietChildStatus
   /** It is the session on screen. */
   active?: boolean
-  pr?: { number: number; url: string; state?: string; tone?: "ok" | "warn" | "bad" | "muted" | "accent" }
+  pr?: { number: number; url: string; state?: string; tone?: "ok" | "warn" | "bad" | "muted" | "accent"; mark?: string; label?: string }
   /** The worktree it runs in; absent in the project's own checkout. */
   place?: string
   progress?: QuietPlanProgress
@@ -42,7 +42,7 @@ export type QuietSessionRow = {
   place?: string
   progress?: QuietPlanProgress
   /** The pull request the session is tied to: its number and the tone of its state, CI and conflicts. */
-  pr?: { number: number; state: string; tone: "ok" | "warn" | "bad" | "muted" | "accent"; label: string }
+  pr?: { number: number; state: string; tone: "ok" | "warn" | "bad" | "muted" | "accent"; label: string; mark?: string }
   /** The sub-sessions it started; a row without any is drawn as it always was. */
   children?: readonly QuietChildRow[]
   collapsed?: boolean

@@ -1,27 +1,12 @@
-import { createEffect, createSignal, For, on, Show, type JSX } from "solid-js"
+import { createEffect, createSignal, For, on, Show } from "solid-js"
 import { MollyGit } from "@opencode/schema/molly-git"
 import { useLanguage } from "@/runtime/i18n/language"
 import { Button, Chip, ChoiceList, Confirm, Inline, LinkButton, List, Mono, Notice, Popover, StatusDot, Stack, Text, TextField, Toggle, type StatusTone } from "@molly/quiet-kit"
+import { ForgeIcon } from "@molly/quiet-kit/icons"
 import { BranchIcon } from "../location/icons"
 import type { GitState } from "./state"
-import { available, chipOf, live, type Part, type QuietPr, type Tone } from "./view"
+import { available, chipOf, live, wording, type Part, type QuietPr, type Tone } from "./view"
 import "./git.css"
-
-/** The pull-request mark: two nodes and a line, on the 24 grid of the other Quiet marks. */
-export function PrIcon(props: { size?: number }): JSX.Element {
-  const size = () => props.size ?? 14
-
-  return (
-    <svg aria-hidden="true" width={size()} height={size()} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-      <circle cx="6.5" cy="5.5" r="2.2" />
-      <circle cx="6.5" cy="18.5" r="2.2" />
-      <circle cx="17.5" cy="18.5" r="2.2" />
-      <path d="M6.5 7.7v8.6" />
-      <path d="M17.5 16.3V10a3 3 0 0 0-3-3H11" />
-      <path d="m13 4-2.5 3L13 10" />
-    </svg>
-  )
-}
 
 /** A tone of the pull request as the kit's status dot knows it. */
 const DOT: Record<Tone, StatusTone> = { ok: "ok", warn: "warn", bad: "failed", muted: "muted", accent: "accent" }
@@ -31,12 +16,10 @@ function Dot(props: { tone: Tone }) {
 }
 
 /** What the header and the details of a pull request call on the state: a look, an action, a link, a merge, the Auto-fix switch. */
-export type GitControls = Pick<GitState, "pr" | "refresh" | "merge" | "bind" | "unbind" | "setAutoFix"> & {
+export type GitControls = Pick<GitState, "pr" | "refresh" | "merge" | "bind" | "unbind" | "setAutoFix" | "detect" | "find"> & {
   /** Sends the action's message; the header never reads what the send returns. */
   run: (...params: Parameters<GitState["run"]>) => void
 }
-
-const METHODS: readonly MollyGit.MergeMethod[] = ["squash", "merge", "rebase"]
 
 const CHECK_TONE: Record<MollyGit.CheckState, Tone> = { pass: "ok", fail: "bad", pending: "warn", skipped: "muted", cancelled: "muted" }
 
@@ -75,6 +58,9 @@ export function GitHeader(props: {
 
     if (!current) return
     setSeen({ url: current.url, headSha: current.headSha })
+
+    // The project may allow fewer ways than the three: the choice starts on one it allows.
+    if (!current.mergeMethods.includes(method())) setMethod(current.mergeMethods[0] ?? "merge")
     setConfirming(true)
   }
 
@@ -103,9 +89,43 @@ export function GitHeader(props: {
   // Looking at the pull request when its popover opens: the chip may be a minute old.
   createEffect(on(open, (now) => now && pr() && void props.git.refresh(props.sessionID), { defer: true }))
 
+  // Before a pull request exists the words come from the folder's remote: what it is and, where molly may ask on its own, the one that
+  // is already open for this branch. A failed look leaves the fallback forge's words (GitHub's), as before.
+  const [remoteForge, setRemoteForge] = createSignal<MollyGit.Host | undefined>()
+  const [found, setFound] = createSignal<MollyGit.Ref | undefined>()
+  const [remoteProblem, setRemoteProblem] = createSignal<{ readonly forge: MollyGit.Host } | undefined>()
+  const free = () => remoteForge() ?? MollyGit.FALLBACK
+
+  createEffect(
+    on(
+      open,
+      (now) => {
+        const branch = props.branch()
+
+        if (!now || pr() || !branch) return
+        void props.git.detect(props.sessionID).then(
+          (found) => {
+            setRemoteForge(found.remote?.host)
+            setRemoteProblem(found.problem)
+          },
+          () => undefined,
+        )
+        void props.git.find(props.sessionID, branch).then(
+          (ref) => {
+            setFound(ref)
+
+            if (ref && target() === "") setTarget(ref.url)
+          },
+          () => undefined,
+        )
+      },
+      { defer: true },
+    ),
+  )
+
   const act = (action: Exclude<MollyGit.Action, "merge">) => {
     close()
-    void props.git.run(props.sessionID, action)
+    void props.git.run(props.sessionID, action, remoteForge())
   }
 
   const merge = async () => {
@@ -121,6 +141,8 @@ export function GitHeader(props: {
     } catch (error) {
       setProblem(error instanceof Error ? error.message : String(error))
       setConfirming(false)
+      // A merge that got no answer may have gone through, and one that was refused may be stale: look again now, whatever the reason.
+      void props.git.refresh(props.sessionID)
     } finally {
       setBusy(undefined)
     }
@@ -143,7 +165,7 @@ export function GitHeader(props: {
     }
   }
 
-  const label = (action: MollyGit.Action) => t(`quiet.git.action.${action}`)
+  const label = (action: MollyGit.Action) => t(wording(`quiet.git.action.${action}`, free()))
 
   return (
     <Show when={props.branch() || pr()}>
@@ -166,7 +188,7 @@ export function GitHeader(props: {
               haspopup="dialog"
               expanded={open()}
               icon={props.branch() ? <BranchIcon size={12} /> : undefined}
-              aria-label={pr() ? t("quiet.git.chip", { number: pr()!.number, state: t(`quiet.git.state.${pr()!.state}`) }) : t("quiet.git.branch", { name: props.branch() ?? "" })}
+              aria-label={pr() ? t(wording("quiet.git.chip", pr()!.host), { mark: pr()!.mark, state: t(wording(`quiet.git.state.${pr()!.state}`, pr()!.host)) }) : t("quiet.git.branch", { name: props.branch() ?? "" })}
               onClick={() => (open() ? close() : setOpen(true))}
             >
               <Show when={props.branch()}>
@@ -209,14 +231,28 @@ export function GitHeader(props: {
                       {label("create_pr")}
                     </Button>
                   </Inline>
+                  <Show when={remoteProblem()}>
+                    {(problem) => (
+                      <Notice tone="warning" role="status" quiet="gitRemoteProblem">
+                        {t("quiet.git.remote.port", { site: MollyGit.terms(problem().forge).site })}
+                      </Notice>
+                    )}
+                  </Show>
                   <form onSubmit={link}>
                     <Stack gap={2}>
                       <Text as="div" size="caption" tone="muted">
-                        {t("quiet.git.link.title")}
+                        {t(wording("quiet.git.link.title", free()))}
                       </Text>
+                      <Show when={found()}>
+                        {(ref) => (
+                          <Text as="p" size="caption" tone="muted">
+                            {t("quiet.git.link.found", { mark: MollyGit.markOf(ref().host, ref().number) })}
+                          </Text>
+                        )}
+                      </Show>
                       <Inline gap={2}>
                         <TextField
-                          label={t("quiet.git.link.title")}
+                          label={t(wording("quiet.git.link.title", free()))}
                           placeholder={t("quiet.git.link.placeholder")}
                           mono
                           width="fill"
@@ -284,7 +320,7 @@ function ChipBody(props: { pr: QuietPr; t: (key: string, params?: Record<string,
 
   return (
     <>
-      <PrIcon size={13} />
+      <ForgeIcon icon={MollyGit.terms(props.pr.host).icon} size={13} />
       <Mono>{chip().label}</Mono>
       <Tag part={chip().state} kind="state" />
       <Show when={chip().ci}>{(ci) => <Tag part={ci()} kind="ci" />}</Show>
@@ -313,14 +349,17 @@ function Details(props: {
   const actions = () => [...available(props.pr)].filter((action) => action !== "commit" && action !== "create_pr")
   const chip = () => chipOf(props.pr, (key, params) => props.t(key, params))
   const tone = (state: MollyGit.CheckState): Tone => CHECK_TONE[state]
-  const host = () => (props.pr.host === "gitlab" ? "quiet.git.open.gitlab" : "quiet.git.open.github")
-  const confirmTitle = () => props.t("quiet.git.merge.confirm.title", { number: props.pr.number, base: props.pr.base })
+  const host = () => `quiet.git.open.${props.pr.host}`
+  const w = (key: string) => wording(key, props.pr.host)
+  const confirmTitle = () => props.t("quiet.git.merge.confirm.title", { mark: props.pr.mark, base: props.pr.base })
+  // Where the forge has stages, a check is named by its stage; elsewhere (GitHub) the name already carries the workflow.
+  const checkName = (check: MollyGit.Check) => (check.group ? `${check.group} / ${check.name}` : check.name)
 
   return (
     <>
       <Inline gap={2} wrap>
-        <PrIcon size={14} />
-        <Mono>#{props.pr.number}</Mono>
+        <ForgeIcon icon={MollyGit.terms(props.pr.host).icon} size={14} />
+        <Mono>{props.pr.mark}</Mono>
         <Tag part={chip().state} kind="state" />
         <Show when={chip().ci}>{(ci) => <Tag part={ci()} kind="ci" />}</Show>
         <Show when={chip().merge}>{(merge) => <Tag part={merge()} kind="merge" />}</Show>
@@ -338,6 +377,31 @@ function Details(props: {
             </Text>
           </Show>
         </Stack>
+      </Show>
+      <Show when={live(props.pr) && props.pr.merge === "blocked" && props.pr.blockReason}>
+        {(reason) => (
+          <Text as="p" size="caption" tone="muted" quiet="gitBlockReason">
+            {props.t(`quiet.git.reason.${reason()}`)}
+          </Text>
+        )}
+      </Show>
+      <Show when={live(props.pr) && (props.pr.approvals || (props.pr.threads && props.pr.threads.total > 0))}>
+        <Inline gap={3} wrap quiet="gitReviewFacts">
+          <Show when={props.pr.approvals}>
+            {(approvals) => (
+              <Text as="span" size="caption" tone="muted">
+                {approvals().required > 0
+                  ? props.t("quiet.git.approvals.of", { given: approvals().given, required: approvals().required })
+                  : props.t("quiet.git.approvals.count", { count: approvals().given })}
+              </Text>
+            )}
+          </Show>
+          <Show when={props.pr.threads && props.pr.threads.total > 0}>
+            <Text as="span" size="caption" tone={props.pr.threads && props.pr.threads.open > 0 ? "danger" : "muted"}>
+              {props.t("quiet.git.threads", { open: props.pr.threads?.open ?? 0, total: props.pr.threads?.total ?? 0 })}
+            </Text>
+          </Show>
+        </Inline>
       </Show>
       <Show when={props.pr.error}>
         <Notice variant="filled" tone="danger" role="status" quiet="gitLookError">
@@ -365,9 +429,9 @@ function Details(props: {
               </Inline>
             </Show>
 
-            <Stack gap={1} role="group" aria-label={props.t("quiet.git.checks")}>
+            <Stack gap={1} role="group" aria-label={props.t(w("quiet.git.checks"))}>
               <Text as="div" size="caption" tone="muted" role="heading" aria-level={3}>
-                {props.t("quiet.git.checks")}
+                {props.t(w("quiet.git.checks"))}
               </Text>
               <List quiet="gitChecks">
                 <For
@@ -375,7 +439,7 @@ function Details(props: {
                   fallback={
                     <li class="q-git-none">
                       <Text size="caption" tone="muted">
-                        {props.t("quiet.git.checks.none")}
+                        {props.t(w("quiet.git.checks.none"))}
                       </Text>
                     </li>
                   }
@@ -383,8 +447,8 @@ function Details(props: {
                   {(check) => (
                     <li class="q-git-check">
                       <Dot tone={tone(check.state)} />
-                      <Text size="small" clip title={check.name}>
-                        {check.name}
+                      <Text size="small" clip title={checkName(check)}>
+                        {checkName(check)}
                       </Text>
                       <Text size="caption" tone="muted">
                         {props.t(`quiet.git.checks.state.${check.state}`)}
@@ -398,6 +462,11 @@ function Details(props: {
                   )}
                 </For>
               </List>
+              <Show when={props.pr.partial}>
+                <Text size="caption" tone="muted" role="note" quiet="gitPartial">
+                  {props.t("quiet.git.partial")}
+                </Text>
+              </Show>
             </Stack>
 
             <Show when={props.pr.remarks.length > 0 || props.pr.review}>
@@ -418,6 +487,12 @@ function Details(props: {
                                 {props.t(`quiet.git.reviews.${verdict() === "changes_requested" ? "changes" : verdict()}`)}
                               </Text>
                             )}
+                          </Show>
+                          <Show when={remark.resolved !== undefined}>
+                            <Text size="caption" tone={remark.resolved ? "muted" : "danger"} data-thread={remark.resolved ? "resolved" : "open"}>
+                              {" · "}
+                              {props.t(remark.resolved ? "quiet.git.reviews.resolved" : "quiet.git.reviews.unresolved")}
+                            </Text>
                           </Show>
                         </Text>
                         {/* What a person wrote: shown as text and nothing else. */}
@@ -488,7 +563,7 @@ function Details(props: {
             dense
             value={props.method}
             onChange={props.setMethod}
-            items={METHODS.map((item) => ({ value: item, title: props.t(`quiet.git.merge.method.${item}`) }))}
+            items={props.pr.mergeMethods.map((item) => ({ value: item, title: props.t(w(`quiet.git.merge.method.${item}`)) }))}
           />
         </Confirm>
       </Show>

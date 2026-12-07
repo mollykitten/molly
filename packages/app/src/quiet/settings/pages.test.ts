@@ -32,7 +32,7 @@ describe("quietSettingsNav", () => {
     const labels = items.map((item) => item.label)
 
     expect(labels).not.toContain("More settings")
-    expect(items.map((item) => item.key)).toEqual(["appearance", "models", "usage", "environments", "providers", "extensions", "shortcuts", "safety", "bench", "bench", "about", "back"])
+    expect(items.map((item) => item.key)).toEqual(["appearance", "models", "usage", "environments", "providers", "forges", "extensions", "shortcuts", "safety", "bench", "bench", "about", "back"])
   })
 
   test("puts Bench under Developer and ends with the way back", () => {

@@ -1,0 +1,1 @@
+{ "id": 88, "path_with_namespace": "group/sub/repo", "merge_method": "merge", "squash_option": "default_off", "only_allow_merge_if_pipeline_succeeds": true }

@@ -89,6 +89,11 @@ export function Text(props: TextProps) {
   )
 }
 
+/** Text for a screen reader only: the label of an empty table header or of an icon-only control. It takes no room and is not drawn. */
+export function VisuallyHidden(props: { children?: JSX.Element }) {
+  return <span class="qk-visually-hidden">{props.children}</span>
+}
+
 /** Mono text, the face of paths, ids, commands and numbers. */
 export function Mono(props: Omit<TextProps, "mono">) {
   return <Text {...props} mono />

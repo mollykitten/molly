@@ -7,10 +7,14 @@ import { Clock, Effect, Schema, Semaphore, Stream } from "effect"
 import { Session } from "../../session.js"
 import { PlanTool } from "../../tool/plugin/plan.js"
 import { GitCli } from "./git-cli.js"
+import { GitHosts } from "./git-hosts.js"
 import { GitStore } from "./git-store.js"
 import { MollyHome } from "./home.js"
 
 export const PLUGIN_ID = "molly.git"
+
+/** Two host names are one host: the same name in any case, and `08443` is `8443`. */
+const sameHost = (a: string, b: string): boolean => MollyGit.normalizeHostname(a) === MollyGit.normalizeHostname(b)
 
 // One lock for the file, whichever folder a session runs in: the plugin starts once per location, and they all write one file.
 const lock = Semaphore.makeUnsafe(1)
@@ -93,6 +97,9 @@ export const Plugin = define({
 
     // The ties are a plain record keyed by session id: `constructor` and the like are not ids and not ties.
     const tie = (state: GitStore.State, sessionID: string) => (plain(sessionID) && Object.hasOwn(state.bindings, sessionID) ? state.bindings[sessionID] : undefined)
+
+    // The hosts the person added. Read on every use, and anything that goes wrong reads as no hosts: trust is never more than what was written.
+    const hostsNow = () => Effect.promise(() => GitHosts.loadSafe(MollyHome.gitHosts()))
 
     const read = () => Effect.promise(() => GitStore.load(file()))
     const write = (state: GitStore.State) => Effect.tryPromise(() => GitStore.save(file(), state)).pipe(Effect.orDie)
@@ -203,8 +210,9 @@ export const Plugin = define({
             if (!plain(sessionID)) return {}
             const directory = yield* directoryOf(sessionID)
             if (directory._tag === "None") return {}
-            const remote = yield* Effect.promise(() => GitCli.remote(directory.value))
-            return remote ? { remote } : {}
+            const hosts = yield* hostsNow()
+            const found = yield* Effect.promise(() => GitCli.inspectRemote(directory.value, GitCli.run, hosts))
+            return { ...(found.remote ? { remote: found.remote } : {}), ...(found.problem ? { problem: found.problem } : {}) }
           }),
 
         bind: ({ sessionID, target, branch }, call) =>
@@ -212,38 +220,44 @@ export const Plugin = define({
             if (!plain(sessionID)) return yield* refuse(call, `"${sessionID}" is not a session id.`)
             const directory = yield* directoryOf(sessionID)
             if (directory._tag === "None") return yield* refuse(call, "That session does not exist.")
-            const remote = yield* Effect.promise(() => GitCli.remote(directory.value))
+            const hosts = yield* hostsNow()
+            const remote = yield* Effect.promise(() => GitCli.remote(directory.value, GitCli.run, hosts))
             const resolved = MollyGit.resolveTarget(target, remote)
             if (!resolved.ok) return yield* refuse(call, resolved.message)
             const wanted = resolved.ref
-            // The tools are asked about GitHub, GitLab, or the host of this folder's own remote, and nothing else: a link names a host,
-            // and a call to a host somebody else chose could carry the login of the person's tools with it.
-            if (!MollyGit.linkable(wanted.hostname, remote)) return yield* refuse(call, "Only a pull request on github.com, gitlab.com or this folder's own remote can be linked.")
-            // A host outside GitHub and GitLab is the folder's own remote and is linked only by the person, and only when the tool is
-            // signed in there; an automatic tie is only for the repository the folder pushes to.
-            if (!MollyGit.PUBLIC_HOSTS.includes(wanted.hostname)) {
-              if (branch !== undefined) return yield* refuse(call, "Only a person can link a pull request on a host other than github.com and gitlab.com.")
+            // The tools are asked about GitHub, GitLab, a host the person added in Settings, or the host of this folder's own remote,
+            // and nothing else: a link names a host, and a call to a host somebody else chose could carry the login of the person's tools.
+            if (!MollyGit.linkable(wanted.hostname, remote, hosts))
+              return yield* refuse(call, "Only a pull request on github.com, gitlab.com, a host added in Settings or this folder's own remote can be linked.")
+            // A host that is none of the trusted ones is the folder's own remote and is linked only by the person, and only when the tool is
+            // signed in there; an automatic tie is only for the repository the folder pushes to, on a trusted host.
+            const trusted = MollyGit.trusted(wanted.hostname, hosts)
+            if (!trusted) {
+              if (branch !== undefined) return yield* refuse(call, "Only a person can link a pull request on a host that is not github.com, gitlab.com or one added in Settings.")
               const known = yield* Effect.promise(() => GitCli.knowsHost(wanted.host, wanted.hostname))
 
-              if (!known) return yield* refuse(call, `\`${wanted.host === "gitlab" ? "glab" : "gh"}\` is not signed in on ${wanted.hostname}.`)
+              if (!known) return yield* refuse(call, `\`${MollyGit.terms(wanted.host).tool}\` is not signed in on ${wanted.hostname}.`)
             }
 
             if (branch !== undefined && !(remote && remote.hostname === wanted.hostname && remote.repo.toLowerCase() === wanted.repo.toLowerCase()))
               return yield* refuse(call, "That pull request is not in the repository this folder pushes to.")
-            // On the folder's own host the forge is the remote's, not whatever the link's path looks like.
-            if (!MollyGit.PUBLIC_HOSTS.includes(wanted.hostname) && remote && wanted.host !== remote.host) return yield* refuse(call, "That link is not of the kind of host this folder's remote is on.")
+            // On the folder's own host the forge is the remote's, not whatever the link's path looks like; on a host the person added it is
+            // the one they said.
+            if (!MollyGit.PUBLIC_HOSTS.includes(wanted.hostname) && remote && wanted.host !== remote.host && wanted.hostname === remote.hostname)
+              return yield* refuse(call, "That link is not of the kind of host this folder's remote is on.")
+            const configured = MollyGit.configuredHost(wanted.hostname, hosts)
+            if (configured && configured.forge !== wanted.host) return yield* refuse(call, `${wanted.hostname} is set up as ${MollyGit.terms(configured.forge).site}, and that link is not a ${MollyGit.terms(configured.forge).change} link.`)
             // A tie the window makes on its own (the agent opened the pull request) never replaces one that is there, and never
             // brings back one the person untied.
             if (branch !== undefined) {
               const current = yield* read()
 
               if (tie(current, sessionID)) return yield* refuse(call, "This session has a pull request already.")
-              if (GitStore.isDismissed(current, sessionID, `https://${wanted.hostname}/${wanted.repo}/${wanted.host === "gitlab" ? "-/merge_requests" : "pull"}/${wanted.number}`))
-                return yield* refuse(call, "You unlinked that pull request from this session.")
+              if (GitStore.isDismissed(current, sessionID, MollyGit.webUrl(wanted))) return yield* refuse(call, "You unlinked that pull request from this session.")
             }
             const ref: MollyGit.Ref = {
               ...wanted,
-              url: wanted.url ?? `https://${wanted.hostname}/${wanted.repo}${wanted.host === "gitlab" ? "/-/merge_requests/" : "/pull/"}${wanted.number}`,
+              url: wanted.url ?? MollyGit.webUrl(wanted),
             }
             const now = yield* Clock.currentTimeMillis
             // The tool is asked once, so a link that names nothing is refused here and not tied.
@@ -286,6 +300,65 @@ export const Plugin = define({
               return {}
             }),
           ),
+
+        hosts: () => hostsNow().pipe(Effect.map((hosts) => ({ hosts }))),
+
+        addHost: (host, call) =>
+          exclusive(
+            Effect.gen(function* () {
+              const wrong = GitHosts.refusal(host)
+              if (wrong) return yield* refuse(call, wrong)
+              const hosts = yield* Effect.promise(() => GitHosts.load(MollyHome.gitHosts()))
+              if (hosts.length >= MollyGit.MAX_FORGE_HOSTS && !hosts.some((item) => sameHost(item.hostname, host.hostname)))
+                return yield* refuse(call, "That is as many hosts as can be added. Remove one first.")
+              const next = GitHosts.upsert(hosts, host)
+              yield* Effect.tryPromise(() => GitHosts.save(MollyHome.gitHosts(), next)).pipe(Effect.orDie)
+              return { hosts: next }
+            }),
+          ),
+
+        removeHost: ({ hostname }) =>
+          exclusive(
+            Effect.gen(function* () {
+              const hosts = yield* Effect.promise(() => GitHosts.load(MollyHome.gitHosts()))
+              const next = GitHosts.without(hosts, hostname)
+              if (next.length === hosts.length) return { hosts: next }
+              yield* Effect.tryPromise(() => GitHosts.save(MollyHome.gitHosts(), next)).pipe(Effect.orDie)
+              // A host that left the list is no longer one molly asks on its own: the sessions tied to a merge request there are untied, so
+              // nothing keeps looking at it or could merge on it. The person links one again if they want it.
+              const state = yield* read()
+              const gone = Object.entries(state.bindings).filter(([, entry]) => sameHost(entry.ref.hostname, hostname) && !MollyGit.PUBLIC_HOSTS.includes(entry.ref.hostname))
+              if (gone.length > 0) {
+                const rest = Object.fromEntries(Object.entries(state.bindings).filter(([id]) => !gone.some(([goneID]) => goneID === id)))
+                yield* write({ ...state, bindings: rest })
+                yield* publish
+              }
+              return { hosts: next }
+            }),
+          ),
+
+        // Only a host that is public or in the list is asked about: the tool is run for a host the person chose, never for one a repository or link named.
+        checkHost: (host, call) =>
+          Effect.gen(function* () {
+            const hosts = yield* hostsNow()
+            if (!MollyGit.validHostname(host.hostname) || !MollyGit.trusted(host.hostname, hosts)) return yield* refuse(call, "That host is not in the list.")
+            // The forge is the list's (or the public host's), not the caller's word.
+            const auth = yield* Effect.promise(() => GitCli.authState(MollyGit.hostOf(host.hostname, hosts), host.hostname))
+            return { auth }
+          }),
+
+        find: ({ sessionID, branch }) =>
+          Effect.gen(function* () {
+            if (!plain(sessionID)) return {}
+            const directory = yield* directoryOf(sessionID)
+            if (directory._tag === "None") return {}
+            const hosts = yield* hostsNow()
+            const remote = yield* Effect.promise(() => GitCli.remote(directory.value, GitCli.run, hosts))
+            // Only where molly may ask on its own: a folder whose remote is a host the person trusts.
+            if (!remote || !MollyGit.trusted(remote.hostname, hosts)) return {}
+            const found = yield* Effect.promise(() => GitCli.forBranch(remote, branch, GitCli.run, directory.value))
+            return found && !GitCli.isFailure(found) ? { ref: found } : {}
+          }),
 
         refresh: ({ sessionID }, call) =>
           Effect.gen(function* () {
@@ -341,10 +414,18 @@ export const Plugin = define({
             if (snapshot.state !== "open") return yield* refuse(call, `It is already ${snapshot.state}.`)
             if (snapshot.merge === "conflicting") return yield* refuse(call, "It has conflicts with its base branch.")
             if (snapshot.merge !== "mergeable") return yield* refuse(call, "It is not ready to merge yet (reviews or rules are still open).")
-            if (snapshot.ci.state === "skipped") return yield* refuse(call, "Its checks were skipped or cancelled, so none passed.")
             if (snapshot.ci.state === "failing" || snapshot.ci.state === "pending") return yield* refuse(call, "Its checks have not passed.")
+            // Skipped checks are no pass, unless the forge decides that itself and has said "mergeable" (a GitLab pipeline of manual jobs).
+            if (!MollyGit.ciAllowsMerge(snapshot.ci.state, snapshot.ref.host)) return yield* refuse(call, "Its checks were skipped or cancelled, so none passed.")
             const merged = yield* Effect.promise(() => GitCli.merge(snapshot.ref, method, snapshot.headSha))
-            if (GitCli.isFailure(merged)) return yield* refuse(call, merged.message)
+            if (GitCli.isFailure(merged)) {
+              // No answer means the merge may have gone through: look again at once, so the window shows what is true, and say to check.
+              if (merged.kind === "timeout") {
+                yield* look(sessionID)
+                yield* publish
+              }
+              return yield* refuse(call, merged.message)
+            }
             const after = yield* look(sessionID)
             yield* publish
             return GitStore.binding(sessionID, after?.entry ?? entry)

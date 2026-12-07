@@ -42,6 +42,13 @@ describe("Code Mode API policy", () => {
     ["POST", "/api/rpc/molly.git/setAutoFix"],
     ["POST", "/api/rpc/molly.git/merge"],
     ["POST", "/api/rpc/molly.git/detect"],
+    // The hosts of Settings → Forges: a host in the list is trusted, so only the person adds or removes one. Not an agent, not a script.
+    ["POST", "/api/rpc/molly.git/hosts"],
+    ["POST", "/api/rpc/molly.git/addHost"],
+    ["POST", "/api/rpc/molly.git/removeHost"],
+    ["POST", "/api/rpc/molly.git/checkHost"],
+    ["POST", "/api/rpc/molly.git/find"],
+    ["POST", "/api/rpc/molly.git/addhost"],
     ["GET", "/api/rpc/molly.git/events"],
     ["POST", "/api/rpc/anything/at-all"],
     [`POST`, `/api/session/${SELF}/command`],

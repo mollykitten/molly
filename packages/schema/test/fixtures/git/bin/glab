@@ -1,14 +1,54 @@
 #!/bin/sh
-# A stand-in for `glab`, like the fake `gh`: $FAKE_GH_DIR/glab-view.json is what `glab mr view -F json` prints.
+# A stand-in for `glab`, like the fake `gh`. `glab api -i` answers from $FAKE_GH_DIR/gitlab/*.json by the endpoint it is asked for and
+# prints what `-i` prints (a status line, headers, a blank line, the body); a status of 400 or more exits 1, as glab does.
+# Shaped after docs.gitlab.com/api examples: these are not recordings from a live host.
+#   $FAKE_GH_DIR/gitlab/status.<name>  the status to answer for <name> (mr, discussions, approvals, project, jobs, trace, merge, list)
+#   $FAKE_GH_DIR/auth.fail             `auth status` exits 1
 dir="${FAKE_GH_DIR:?FAKE_GH_DIR is not set}"
 # One write per call, so two calls at once do not interleave their lines.
 tab="$(printf '\t')"
 line=""
 for arg in "$@"; do line="$line$arg$tab"; done
 printf '%s\n' "$line" >> "$dir/calls.log"
-case "$1 $2" in
-  "auth status") exit 0 ;;
-  "mr view") cat "$dir/glab-view.json" ;;
-  "mr merge") exit "$(cat "$dir/merge.exit" 2>/dev/null || echo 0)" ;;
+printf '%s\n' "GITLAB_HOST=${GITLAB_HOST:-}" >> "$dir/env.log"
+g="$dir/gitlab"
+
+reply() { # name file contentType
+  status="$(cat "$g/status.$1" 2>/dev/null || echo 200)"
+  if [ "$status" -ge 400 ]; then
+    printf 'HTTP/2.0 %s Error\r\nContent-Type: application/json\r\n\r\n{"message":"%s"}\n' "$status" "$status error"
+    exit 1
+  fi
+  printf 'HTTP/2.0 %s OK\r\nContent-Type: %s\r\n\r\n' "$status" "$3"
+  cat "$g/$2"
+}
+
+case "$1" in
+  auth)
+    [ -e "$dir/auth.fail" ] && { echo "x not authenticated with glab. Run glab auth login" >&2; exit 1; }
+    exit 0 ;;
+  api)
+    # api -i --method M endpoint [--field ..]
+    endpoint=""
+    skip=0
+    for arg in "$@"; do
+      if [ "$skip" = 1 ]; then skip=0; continue; fi
+      case "$arg" in
+        api|-i) ;;
+        --method|--field|--raw-field) skip=1 ;;
+        *) endpoint="$arg" ;;
+      esac
+    done
+    case "$endpoint" in
+      */merge_requests/*/discussions*) reply discussions discussions.json application/json ;;
+      */merge_requests/*/approvals*) reply approvals approvals.json application/json ;;
+      */merge_requests/*/merge) reply merge merge.json application/json ;;
+      */merge_requests/*) reply mr mr.json application/json ;;
+      */merge_requests\?*) reply list forbranch.json application/json ;;
+      */pipelines/*/jobs*) reply jobs jobs.json application/json ;;
+      */jobs/*/trace) reply trace trace.txt text/plain ;;
+      projects/*) reply project project.json application/json ;;
+      *) echo "fake glab: unexpected endpoint: $endpoint" >&2; exit 2 ;;
+    esac ;;
   *) echo "fake glab: unexpected call: $*" >&2; exit 2 ;;
 esac

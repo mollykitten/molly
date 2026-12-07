@@ -243,7 +243,7 @@ export function QuietSessionPanel(props: {
 
     void git
       .detect(id)
-      .then((remote) => {
+      .then(({ remote }) => {
         if (remote && remote.hostname === found.hostname && remote.repo.toLowerCase() === found.repo.toLowerCase()) return git.bind(id, found.url, onBranch)
       })
       // A look that failed (not signed in yet, the pull request not visible yet) may be tried again, a few times.
