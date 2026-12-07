@@ -267,7 +267,7 @@ export const Plugin = {
               const model = resolved.model
               const variant = resolved.variant
               const ref = `${model.providerID}/${model.id}${variant ? `#${variant}` : ""}`
-              const target = input.path ? yield* access.resolve({ path: input.path, kind: "file" }) : undefined
+              const target = input.path ? yield* access.resolve({ path: input.path, kind: "file", session: context.sessionID }) : undefined
               // The extension the image is saved with follows its real format, whatever the requested path ends in.
               const stem = target
                 ? target.absolute.slice(0, target.absolute.length - path.extname(target.absolute).length)
@@ -321,7 +321,7 @@ export const Plugin = {
                 // The edit prompt covered the requested path. Replacing a different existing file needs its own
                 // approval; a new file only has to pass the deny rules.
                 if (target && file !== target.absolute) {
-                  const actual = yield* access.resolve({ path: file, kind: "file" })
+                  const actual = yield* access.resolve({ path: file, kind: "file", session: context.sessionID })
                   const replaces = yield* files.stat(file).pipe(
                     Effect.as(true),
                     Effect.catchTag("Environment.NotFound", () => Effect.succeed(false)),

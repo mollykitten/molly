@@ -80,7 +80,12 @@ export type Invocation = Pick<Tool.Context, "sessionID" | "agent" | "messageID" 
 
 export interface ReadOptions {
   /** A target already authorized by this invocation, used for filename recovery. */
-  readonly siblingOf: Target
+  readonly siblingOf?: Target
+  /**
+   * The target may be written through (a `Bun.file` handle): a sub-session that keeps out of its parent's folders gets a target whose
+   * writes run under the sandbox profile. Reads stay native.
+   */
+  readonly writable?: boolean
 }
 
 export interface Interface {
@@ -250,7 +255,13 @@ const layer = Layer.effect(
     const resolve = Effect.fn("FileAccess.resolve")(function* (input: ResolveInput) {
       const target = yield* resolveTarget(input)
       if (input.session === undefined || target.environment !== environment) return target
-      return { ...target, environment: FileBoundary.apply(environment, input.session, { root: location.directory }) } satisfies Target
+      // A folder name the profile cannot hold (a line break or a NUL in it) makes the boundary unbuildable: the write is refused here, with
+      // the reason, rather than going unguarded or crashing the tool.
+      const guarded = yield* Effect.try({
+        try: () => FileBoundary.apply(environment, input.session!, { root: location.directory }),
+        catch: (cause) => new Environment.Failed({ path: target.absolute, cause }),
+      })
+      return { ...target, environment: guarded } satisfies Target
     })
 
     const resolveTarget = Effect.fn("FileAccess.resolveTarget")(function* (input: ResolveInput) {
@@ -377,19 +388,24 @@ const layer = Layer.effect(
     ) {
       // A local sibling keeps the Location's resolution exactly as without recovery; a machine's candidate has no
       // Location to resolve against, so it takes the machine and the sibling's directory.
+      const siblingOf = options?.siblingOf
       const base =
-        options === undefined || options.siblingOf.environment.id === environment.id
+        siblingOf === undefined || siblingOf.environment.id === environment.id
           ? undefined
           : {
-              absolute: AbsolutePath.make(options.siblingOf.environment.path.dirname(options.siblingOf.absolute)),
-              environment: options.siblingOf.environment,
+              absolute: AbsolutePath.make(siblingOf.environment.path.dirname(siblingOf.absolute)),
+              environment: siblingOf.environment,
             }
-      const target = yield* resolve({ path: file, base, kind: options ? "file" : undefined })
+      const target = yield* resolve({
+        path: file,
+        base,
+        kind: siblingOf ? "file" : undefined,
+        ...(options?.writable ? { session: context.sessionID } : {}),
+      })
       const sibling =
-        options !== undefined &&
-        target.environment.id === options.siblingOf.environment.id &&
-        target.environment.path.dirname(target.absolute) ===
-          options.siblingOf.environment.path.dirname(options.siblingOf.absolute)
+        siblingOf !== undefined &&
+        target.environment.id === siblingOf.environment.id &&
+        target.environment.path.dirname(target.absolute) === siblingOf.environment.path.dirname(siblingOf.absolute)
 
       // Filename recovery shares the directory approval, but checks the recovered file's own read rules.
       if (!sibling) yield* authorizeExternal([target], context)

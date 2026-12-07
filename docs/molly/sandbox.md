@@ -446,35 +446,38 @@ What the sandbox does **not** stop. Read this before trusting it with an agent.
 
 **The file tools of a sub-session: a kernel boundary on macOS, a path check elsewhere**
 
-- **macOS.** Writes of `edit`, `write`, `patch` (create, update, delete, move) and of Code Mode's `Bun.write("path", …)` on a
-  sub-session's environment go through a helper that runs under `sandbox-exec` with a minimal profile (`file-boundary.ts` in the sandbox
-  plugin builds it, `core/src/file-boundary.ts` runs it): `allow default`, `deny file-write*` on the keep-out folders, `allow file-write*` on the
-  child's own roots inside them. The kernel decides by the real path at the moment of the call, so a link swapped in after the check, a
-  link in the middle of the path or a rename race writes nothing. The path check of `rules.ts` still runs first and gives the readable
-  refusal; the kernel is what holds if the check is wrong. Reads stay on the native filesystem. The parent session and ordinary sessions
-  (no family record) are not wrapped and write natively.
+- **macOS.** Writes of `edit`, `write`, `patch` (create, update, delete, move), of Code Mode's `Bun.write(…)`, `Bun.file(path).write()`,
+  `.delete()` and `.writer()`, and of `image_generate` / `video_generate` on a sub-session's environment go through a helper that runs
+  under `sandbox-exec` with a minimal profile (`file-boundary.ts` in the sandbox plugin builds it, `core/src/file-boundary.ts` runs it):
+  `allow default`, `deny file-write*` on the keep-out folders, `allow file-write*` on the child's own roots inside them. The kernel decides by
+  the real path at the moment of the call, so a link swapped in after the check, a link in the middle of the path or a rename race writes
+  nothing. The path check of `rules.ts` still runs first and gives the readable refusal; the kernel is what holds if the check is wrong.
+  A write the kernel refuses says so ("closed by the sandbox ... keeps out of <folder>"). Reads stay on the native filesystem. The parent
+  session and ordinary sessions (no family record) are not wrapped and write natively.
+- The helper gets an empty environment (`LC_ALL`, `PATH=/usr/bin:/bin`, nothing of the server's: no provider keys) and names every program by
+  its absolute path, so nothing planted on the server's `PATH` runs in it. Paths are arguments of the shell, never part of its text.
 - The family record that cannot be read puts the helper in fail-closed mode: everything is denied but the child's own roots and the temp
-  directories, the same as the shell.
+  directories, the same as the shell. A folder name the profile cannot hold (a line break or NUL in a root) is refused with that reason.
+- `move` follows the local driver: into an existing directory, a link at the destination is replaced and not followed, a directory at the
+  destination is replaced only if it is empty (the empty one is removed first, so that step is not atomic).
 - **Cost.** About 16 ms per write end to end (`sandbox-exec` adds about 5 ms, the rest is the shell helper) against 0.3 ms natively, only in sub-sessions
   and only on the write. A long-lived helper per profile was not needed.
+- **Formatters do not run in a sub-session with a boundary.** Automatic formatting is off by default. When a user turns it on, the formatter runs
+  in the server process, outside any profile, and a JavaScript formatter config (`prettier.config.js`, `.prettierrc.js`) would run code the
+  child wrote. So the formatter skips every file written through a boundary, until it can run under the session's profile. The main
+  session and ordinary sessions are unchanged: the decision for them is the user's.
 - **Gaps that remain:**
   - **A hard link made before the profile existed.** Seatbelt cannot create a link to a denied file inside the profile, but a hard link
     that already exists (for instance `mine/hl` made from outside to `parent/a.txt`) is the same file and is writable through any name.
     The path check does not see it either. Do not hard-link the parent's files into a child's folder.
-  - **Other writers.** Writers that do not resolve their target through `FileWrite` or the patch tool still run in the server process and
-    rely on the path check: Code Mode's `Bun.file(path).write()`, `.delete()` and `.writer()` (the handle is opened by the read path), image and
-    video generation. Making them session-aware is a follow-up.
-  - **Formatters** run in the server process, unsandboxed, after an edit (see below).
+  - **Other writers** that do not resolve their target through `FileAccess.resolve` with a session still run in the server process and rely
+    on the path check.
   - **An escape the person approved on the card runs without a profile**, by design: it is the way out of the sandbox, and the card
     says so. (An escape a permission mode granted still runs under the boundary profile, on macOS.)
   - **Linux and Windows.** There is no backend. With `mode` `ask` or `on` the shell is refused rather than run unprotected, but an escape a
     mode granted (Bypass, Auto) is not run under any profile there: `engine.ts` returns before the boundary profile when the platform is not
     macOS, so that command runs unsandboxed. The file tools there fall back to the path check, which is a hint (the check and the write are two
     steps, so a background process of the child can swap a directory for a link between them, widest in Manual mode while a card waits).
-- **Formatters.** Automatic formatting is off by default. When a user turns it on, the formatter runs in the server process, not under the
-  profile. A formatter whose config is JavaScript (`prettier.config.js`, `.prettierrc.js`, a `prettier` key that loads a plugin) executes
-  that file, and the agent can write it with `edit` without a card in modes that auto-approve edits. That is code the agent chose running
-  unsandboxed. Run the formatter under the session's profile, or do not auto-format in a project whose formatter config executes code.
 
 **Escapes the sandbox can't close**
 

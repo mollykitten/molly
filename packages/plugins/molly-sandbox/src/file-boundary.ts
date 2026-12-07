@@ -14,7 +14,7 @@ import { readSessionFolders } from "./session-folders"
 // its own folders inside them are opened again. Everything else is as it was (`allow default`): where an ordinary session may write
 // is still the business of the permission layer.
 
-const TMP_DIRS = ["/tmp", "/private/tmp", "/var/tmp", "/private/var/tmp"]
+export const TMP_DIRS =["/tmp", "/private/tmp", "/var/tmp", "/private/var/tmp"]
 
 export interface FileBoundary {
   /** Folders closed to writes. */

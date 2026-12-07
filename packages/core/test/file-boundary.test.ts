@@ -1,8 +1,10 @@
 import fs from "fs/promises"
-import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "fs"
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from "fs"
+import os from "os"
 import path from "path"
 import { describe, expect } from "bun:test"
 import { Effect, Layer } from "effect"
+import { TMP_DIRS } from "@molly/plugin-sandbox/file-boundary"
 import { writeSessionFamily } from "@molly/plugin-sandbox/session-family"
 import { writeSessionFolders } from "@molly/plugin-sandbox/session-folders"
 import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
@@ -67,6 +69,15 @@ const setup = (tmp: string, sessionID: string, options: { damaged?: boolean; pla
     writeSessionFamily({ sessionID, parent: "ses_parent_fb", keepOut: [parent], env, home: tmp })
   }
   return { home, parent, mine, env }
+}
+
+/** A new directory name under a place that is none of the temp folders a damaged record reallows (nor the OS temp folder). */
+const outsideTemp = (name: string) => {
+  const temps = [...TMP_DIRS, os.tmpdir()].map((dir) => realpathSync(dir))
+  const inside = (dir: string) => temps.some((temp) => dir === temp || dir.startsWith(temp + path.sep))
+  const base = [import.meta.dir, os.homedir()].map((dir) => realpathSync(dir)).find((dir) => !inside(dir))
+  if (base === undefined) throw new Error("No place outside the temp folders for this test")
+  return path.join(base, name)
 }
 
 const withMollyHome = <A, E, R>(home: string, body: Effect.Effect<A, E, R>) =>
@@ -162,30 +173,40 @@ describe.skipIf(!darwin)("FileBoundary: the file tools of a sub-session", () => 
           const files = target.environment.files
           let written = 0
           let refused = 0
-          for (let index = 0; index < 60; index++) {
-            const results = yield* Effect.all([
-              fails(files.write(path.join(swapDir, `w${index}.txt`), new TextEncoder().encode("HACK"))),
-              fails(files.remove(path.join(swapDir, "canary.txt"))),
-              fails(files.move(path.join(swapDir, "move-me.txt"), path.join(swapDir, `moved${index}.txt`))),
-              fails(files.append(path.join(swapDir, "m.txt"), new TextEncoder().encode("HACK"))),
-            ])
+          let rounds = 0
+          const leaks = () => fs.readdir(victim).then((names) => names.filter((name) => !["canary.txt", "move-me.txt", "m.txt"].includes(name)))
+          // The invariant is hard (nothing reaches the parent's folder, in any round); the two outcomes (landed in the child's own
+          // folder, refused) depend on where the swapper is, so rounds run until both were seen, up to a time cap.
+          const deadline = Date.now() + 40_000
+          while (Date.now() < deadline && (rounds < 40 || written === 0 || refused === 0)) {
+            const results = yield* Effect.all(
+              [
+                fails(files.write(path.join(swapDir, `w${rounds}.txt`), new TextEncoder().encode("HACK"))),
+                fails(files.remove(path.join(swapDir, "canary.txt"))),
+                fails(files.move(path.join(swapDir, "move-me.txt"), path.join(swapDir, `moved${rounds}.txt`))),
+                fails(files.append(path.join(swapDir, "m.txt"), new TextEncoder().encode("HACK"))),
+              ],
+              { concurrency: "unbounded" },
+            )
             if (results[0]) refused++
             else written++
+            rounds++
+            expect(yield* Effect.promise(leaks), `round ${rounds}`).toEqual([])
           }
           swapper.kill()
           // Nothing of the child's went into the parent's folder, and nothing of the parent's was taken out of it.
           expect(readFileSync(path.join(victim, "canary.txt"), "utf8")).toBe("canary.txt")
           expect(readFileSync(path.join(victim, "move-me.txt"), "utf8")).toBe("move-me.txt")
           expect(readFileSync(path.join(victim, "m.txt"), "utf8")).toBe("m.txt")
-          const leaked = (yield* Effect.promise(() => fs.readdir(victim))).filter((name) => !["canary.txt", "move-me.txt", "m.txt"].includes(name))
-          expect(leaked).toEqual([])
-          expect(written + refused).toBe(60)
+          expect(yield* Effect.promise(leaks)).toEqual([])
+          expect(written + refused).toBe(rounds)
           // The swap really happened: some writes landed in the child's own folder, some were refused.
           expect(written).toBeGreaterThan(0)
           expect(refused).toBeGreaterThan(0)
         }).pipe(stack(mine), Effect.ensuring(Effect.sync(() => swapper.kill()))),
       )
     }),
+    60_000,
   )
 
   it.live("the patch tool is bound the same way: update, add, delete and move through a link are refused, the child's own are applied", () =>
@@ -245,8 +266,8 @@ describe.skipIf(!darwin)("FileBoundary: the file tools of a sub-session", () => 
     withTempDir((tmp) => {
       const id = "ses_fb_damaged"
       const { home, mine } = setup(tmp.path, id, { damaged: true })
-      // Somewhere that is neither the session's nor a temp folder: next to this test file.
-      const elsewhere = path.join(import.meta.dir, `.fb-damaged-${process.pid}`)
+      // Somewhere that is neither the session's nor a temp folder (the repository may itself live under /tmp).
+      const elsewhere = outsideTemp(`.fb-damaged-${process.pid}`)
       mkdirSync(elsewhere)
       return withMollyHome(
         home,
@@ -260,6 +281,196 @@ describe.skipIf(!darwin)("FileBoundary: the file tools of a sub-session", () => 
           stack(mine),
           Effect.ensuring(Effect.promise(() => fs.rm(elsewhere, { recursive: true, force: true }))),
         ),
+      )
+    }),
+  )
+
+  it.live("append, mkdir, remove and move work in the child's own folder, with names that need quoting", () =>
+    withTempDir((tmp) => {
+      const id = "ses_fb_names"
+      const { home, mine } = setup(tmp.path, id)
+      const bytes = (text: string) => new TextEncoder().encode(text)
+      const names = ["with space.txt", "-leading-dash.txt", "it's \"quoted\" $HOME `x`.txt", "line\nbreak.txt", "trailing-newline\n", "ünï.txt"]
+      return withMollyHome(
+        home,
+        Effect.gen(function* () {
+          const access = yield* FileAccess.Service
+          const files = (yield* access.resolve({ path: path.join(mine, "x"), kind: "file", session: id })).environment.files
+          for (const name of names) {
+            const file = path.join(mine, "names", name)
+            yield* files.write(file, bytes("one"))
+            yield* files.append(file, bytes("+two"))
+            expect(readFileSync(file, "utf8"), name).toBe("one+two")
+            yield* files.move(file, path.join(mine, "names", `moved ${name}`))
+            expect(existsSync(file), name).toBe(false)
+            expect(readFileSync(path.join(mine, "names", `moved ${name}`), "utf8"), name).toBe("one+two")
+            yield* files.remove(path.join(mine, "names", `moved ${name}`))
+            expect(existsSync(path.join(mine, "names", `moved ${name}`)), name).toBe(false)
+          }
+          // A directory with a trailing line break in its own name is made as it is named, not as a shell would trim it.
+          yield* files.write(path.join(mine, "dir\n", "f.txt"), bytes("n"))
+          expect(readFileSync(path.join(mine, "dir\n", "f.txt"), "utf8")).toBe("n")
+          yield* files.mkdir(path.join(mine, "made", "deep"))
+          expect((yield* Effect.promise(() => fs.stat(path.join(mine, "made", "deep")))).isDirectory()).toBe(true)
+          // Append creates a file that is not there yet, like the native one.
+          yield* files.append(path.join(mine, "log.txt"), bytes("a"))
+          expect(readFileSync(path.join(mine, "log.txt"), "utf8")).toBe("a")
+        }).pipe(stack(mine)),
+      )
+    }),
+  )
+
+  it.live("move and remove report what is missing like the native files, and a NUL in a path is a failure, not a crash", () =>
+    withTempDir((tmp) => {
+      const id = "ses_fb_missing"
+      const { home, mine } = setup(tmp.path, id)
+      return withMollyHome(
+        home,
+        Effect.gen(function* () {
+          const access = yield* FileAccess.Service
+          const files = (yield* access.resolve({ path: path.join(mine, "x"), kind: "file", session: id })).environment.files
+          const moved = yield* files.move(path.join(mine, "nope.txt"), path.join(mine, "to.txt")).pipe(Effect.flip)
+          expect(moved._tag).toBe("Environment.NotFound")
+          // The native remove is `rm -rf`: a file that is not there is not an error.
+          yield* files.remove(path.join(mine, "nope.txt"))
+          const nul = yield* files.write(path.join(mine, "a\0b"), new Uint8Array()).pipe(Effect.flip)
+          expect(nul._tag).toBe("Environment.Failed")
+          expect(existsSync(path.join(mine, "to.txt"))).toBe(false)
+        }).pipe(stack(mine)),
+      )
+    }),
+  )
+
+  it.live("move follows the local driver: into a directory, over a link (replacing it), refusing a directory that has content", () =>
+    withTempDir((tmp) => {
+      const id = "ses_fb_move"
+      const { home, mine } = setup(tmp.path, id)
+      mkdirSync(path.join(mine, "dest"))
+      mkdirSync(path.join(mine, "real"))
+      symlinkSync("real", path.join(mine, "lnk"))
+      writeFileSync(path.join(mine, "f1"), "f1")
+      writeFileSync(path.join(mine, "f2"), "f2")
+      mkdirSync(path.join(mine, "full", "f1"), { recursive: true })
+      return withMollyHome(
+        home,
+        Effect.gen(function* () {
+          const access = yield* FileAccess.Service
+          const files = (yield* access.resolve({ path: path.join(mine, "x"), kind: "file", session: id })).environment.files
+          yield* files.move(path.join(mine, "f1"), path.join(mine, "dest"))
+          expect(readFileSync(path.join(mine, "dest", "f1"), "utf8")).toBe("f1")
+          // A link at the destination is replaced, not followed into its directory.
+          yield* files.move(path.join(mine, "f2"), path.join(mine, "lnk"))
+          expect(readFileSync(path.join(mine, "lnk"), "utf8")).toBe("f2")
+          expect(readdirSync(path.join(mine, "real"))).toEqual([])
+          // `full/f1` is a directory: a file cannot replace it.
+          writeFileSync(path.join(mine, "f1"), "again")
+          expect(yield* fails(files.move(path.join(mine, "f1"), path.join(mine, "full")))).toBe(true)
+          expect(readFileSync(path.join(mine, "f1"), "utf8")).toBe("again")
+          // A directory replaces an empty one, and is refused by one with content.
+          mkdirSync(path.join(mine, "srcdir", "inner"), { recursive: true })
+          mkdirSync(path.join(mine, "dest", "srcdir", "keep"), { recursive: true })
+          expect(yield* fails(files.move(path.join(mine, "srcdir"), path.join(mine, "dest")))).toBe(true)
+          expect(existsSync(path.join(mine, "srcdir", "inner"))).toBe(true)
+          expect(existsSync(path.join(mine, "dest", "srcdir", "keep"))).toBe(true)
+          yield* Effect.promise(() => fs.rmdir(path.join(mine, "dest", "srcdir", "keep")))
+          yield* files.move(path.join(mine, "srcdir"), path.join(mine, "dest"))
+          expect(existsSync(path.join(mine, "dest", "srcdir", "inner"))).toBe(true)
+        }).pipe(stack(mine)),
+      )
+    }),
+  )
+
+  it.live("a refusal by the sandbox says so, and names the parent's folder", () =>
+    withTempDir((tmp) => {
+      const id = "ses_fb_message"
+      const { home, parent, mine } = setup(tmp.path, id)
+      return withMollyHome(
+        home,
+        Effect.gen(function* () {
+          const write = yield* FileWrite.Service
+          const access = yield* FileAccess.Service
+          const target = yield* access.resolve({ path: path.join(parent, "x.txt"), kind: "file", session: id })
+          const error = yield* target.environment.files.write(target.absolute, new TextEncoder().encode("HACK")).pipe(Effect.flip)
+          const text = String((error as { cause?: unknown }).cause)
+          expect(text).toContain("closed by the sandbox")
+          expect(text).toContain(realpathSync(parent))
+          expect(yield* fails(write.write({ path: path.join(parent, "x.txt"), content: "HACK" }, invocation(id)))).toBe(true)
+        }).pipe(stack(mine)),
+      )
+    }),
+  )
+
+  it.live("edit writes through the boundary too", () =>
+    withTempDir((tmp) => {
+      const id = "ses_fb_edit"
+      const { home, parent, mine } = setup(tmp.path, id)
+      symlinkSync(parent, path.join(mine, "lnk"))
+      return withMollyHome(
+        home,
+        Effect.gen(function* () {
+          const write = yield* FileWrite.Service
+          expect(yield* fails(write.write({ path: path.join(mine, "lnk", "a.txt"), content: "HACK" }, invocation(id)))).toBe(true)
+          yield* write.write({ path: path.join(mine, "own.txt"), content: "edited" }, invocation(id))
+          expect(readFileSync(path.join(parent, "a.txt"), "utf8")).toBe("parent a")
+          expect(readFileSync(path.join(mine, "own.txt"), "utf8")).toBe("edited")
+        }).pipe(stack(mine)),
+      )
+    }),
+  )
+
+  it.live("a writable open (Bun.file) is bound, its reads stay native, a plain read open is not wrapped", () =>
+    withTempDir((tmp) => {
+      const id = "ses_fb_open"
+      const { home, parent, mine } = setup(tmp.path, id)
+      symlinkSync(parent, path.join(mine, "lnk"))
+      return withMollyHome(
+        home,
+        Effect.gen(function* () {
+          const access = yield* FileAccess.Service
+          const writable = yield* access.authorizeRead(path.join(mine, "lnk", "a.txt"), invocation(id), { writable: true })
+          expect(yield* fails(writable.environment.files.write(writable.absolute, new TextEncoder().encode("HACK")))).toBe(true)
+          expect(readFileSync(path.join(parent, "a.txt"), "utf8")).toBe("parent a")
+          const read = yield* writable.environment.files.read(writable.absolute)
+          expect(new TextDecoder().decode(read.bytes)).toBe("parent a")
+          const plain = yield* access.authorizeRead(path.join(mine, "own.txt"), invocation(id))
+          expect(FileBoundary.isBounded(plain.environment)).toBe(false)
+          expect(FileBoundary.isBounded(writable.environment)).toBe(true)
+        }).pipe(stack(mine)),
+      )
+    }),
+  )
+
+  it.live("a bounded environment is marked, so a formatter does not run on what it wrote", () =>
+    withTempDir((tmp) => {
+      const id = "ses_fb_formatter"
+      const { home, mine } = setup(tmp.path, id)
+      return withMollyHome(
+        home,
+        Effect.gen(function* () {
+          const access = yield* FileAccess.Service
+          const bounded = yield* access.resolve({ path: path.join(mine, "a.ts"), kind: "file", session: id })
+          const plain = yield* access.resolve({ path: path.join(mine, "a.ts"), kind: "file" })
+          expect(FileBoundary.isBounded(bounded.environment)).toBe(true)
+          expect(FileBoundary.isBounded(plain.environment)).toBe(false)
+        }).pipe(stack(mine)),
+      )
+    }),
+  )
+
+  it.live("a folder name the profile cannot hold is a failure with its reason, not a crash", () =>
+    withTempDir((tmp) => {
+      const id = "ses_fb_badroot"
+      const { home, env } = setup(tmp.path, id)
+      const odd = path.join(tmp.path, "parent", "odd\nname")
+      mkdirSync(odd, { recursive: true })
+      writeSessionFamily({ sessionID: id, parent: "ses_parent_fb", keepOut: [path.join(tmp.path, "parent")], env, home: tmp.path })
+      return withMollyHome(
+        home,
+        Effect.gen(function* () {
+          const access = yield* FileAccess.Service
+          const error = yield* access.resolve({ path: path.join(odd, "f.txt"), kind: "file", session: id }).pipe(Effect.flip)
+          expect(error._tag).toBe("Environment.Failed")
+        }).pipe(stack(odd)),
       )
     }),
   )

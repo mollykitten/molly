@@ -293,7 +293,7 @@ export const Plugin = {
                   message: `Invalid aspect "${input.aspect}". Use "width:height", such as "16:9", or "auto".`,
                 })
               const aspect = input.aspect
-              const target = input.path ? yield* access.resolve({ path: input.path, kind: "file" }) : undefined
+              const target = input.path ? yield* access.resolve({ path: input.path, kind: "file", session: context.sessionID }) : undefined
 
               yield* permission.assert({
                 action: name,
