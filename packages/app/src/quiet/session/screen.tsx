@@ -65,6 +65,8 @@ export function QuietSessionPanel(props: {
   composer: JSX.Element
   /** Quoting text selected in a reply into that composer. */
   quote?: QuietQuote
+  /** The composer takes a shell command (Escape leaves that mode instead of stopping the turn). */
+  shell?: () => boolean
   ready: Accessor<boolean>
   sideOpen: Accessor<boolean>
   toggleSide: () => void
@@ -571,6 +573,7 @@ export function QuietSessionPanel(props: {
         working={session.data.working()}
         composer={props.composer}
         quote={props.quote}
+        shell={props.shell}
         scrollRef={follow}
       />
     </Show>

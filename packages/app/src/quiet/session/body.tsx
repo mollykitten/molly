@@ -44,6 +44,8 @@ export function QuietSessionBody(props: {
    * composer to quote into in a sub-session, and a shell command takes no quotes).
    */
   quote?: QuietQuote
+  /** The composer takes a shell command: there Escape leaves that mode and stops no turn, so the line does not offer it. */
+  shell?: () => boolean
 }) {
   const language = useLanguage()
   let card!: HTMLDivElement
@@ -131,7 +133,7 @@ export function QuietSessionBody(props: {
                   {language.t("quiet.status.written", { count: thousands(status().tokens, language.intl()) })}
                 </span>,
               ]}
-              stop={escStops() ? { key: "Esc", label: language.t("quiet.status.stop") } : undefined}
+              stop={escStops() && !props.shell?.() ? { key: "Esc", label: language.t("quiet.status.stop") } : undefined}
             />
           )}
         </Show>
