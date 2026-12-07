@@ -452,10 +452,13 @@ What the sandbox does **not** stop. Read this before trusting it with an agent.
   straight into the file (or `git update-ref`), and `git gc --auto` packs refs by itself. Closing `packed-refs` and `packed-refs.lock` was tried: a
   commit then prints `Unable to create '.../packed-refs.lock'`, and `git branch -D`, `git tag -d`, `git gc` and `git pack-refs` fail in the
   session's own worktree. The price is too high and the file is left writable. The same goes for refs no worktree has checked out and for the
-  object store: a child can add objects and move other branches. What is closed is another worktree's own `HEAD`, `index` and admin directory,
+  object store: a child can add objects and move other branches, and it can also **delete** them: `rm -rf` under the parent's `.git/objects` leaves
+  the parent's repository with missing blobs (`git fsck` reports them), and `git update-ref -d` removes a branch nobody has pushed. Closing this
+  cannot be done without breaking `gc` and `prune`. Anything the parent has not pushed to a remote is at the child's mercy, so push what matters
+  before starting a sub-session that shares the repository. What is closed is another worktree's own `HEAD`, `index` and admin directory,
   and the checked-out branch as a loose ref.
 - **In a linked worktree's session some git housekeeping is refused.** `git gc`, `pack-refs` and `maintenance` can print "cannot lock ref" or
-  fail on `config` (the profile keeps `config` and `hooks` closed), and `git branch -d` fails when it needs the repository's `config`. Commits,
+  fail on `config` (the profile keeps `config` and `hooks` closed), and `git branch -d` and `-D` exit with code 0 but warn that they could not write the repository's `config` (the section of the deleted branch stays there). Commits,
   branches, `fetch` and `gc --auto` work.
 - **Environment of other processes.** A sandboxed command can read the environment of other processes of the same user
   (except Apple platform binaries) with `sysctl(KERN_PROCARGS2)`, for example `/usr/bin/python3` with `ctypes`. Reproduced

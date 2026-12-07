@@ -177,11 +177,22 @@ export function resolveLiteral(resource: string, env: { home: string; cwd: strin
   return path.resolve(env.cwd ?? env.home, expanded)
 }
 
-/** Whether `target` is under one of `list`, by name or by real path (a symlink in the worktree can point anywhere). */
-/** Whether a path is one the session is held out of: a protected one, or one in a folder it keeps out of and not in its own. */
+/**
+ * Whether a path is one the session is held out of: a protected one, or one in a folder it keeps out of and not in its own.
+ * Each form of the path is judged on its own (the name as typed, its real path, and where a link at its end leads, a dangling one
+ * too): the exception of "its own folder" must hold for the same form that is in the closed folder. A name inside the child's own
+ * worktree (`<child>/lnk/a.txt`) whose real path is the parent's (`P/a.txt`) is the parent's file.
+ */
 function isProtected(env: RuleEnv, target: string): boolean {
   if (covers(env.protectedPaths, target)) return true
-  return covers(env.keepOut ?? [], target) && !covers(env.keepIn ?? [], target)
+  const chain = linkChain(target)
+  const forms = [target, canonical(target), ...chain.paths, ...chain.paths.map(canonical)]
+  return forms.some((form) => within(env.keepOut ?? [], form) && !within(env.keepIn ?? [], form))
+}
+
+/** Whether `form`, one form of a path, is under one of `list` (a folder by its name or by its real path). */
+function within(list: string[], form: string): boolean {
+  return list.some((entry) => isWithin(form, entry) || isWithin(form, canonical(entry)))
 }
 
 function covers(list: string[], target: string): boolean {

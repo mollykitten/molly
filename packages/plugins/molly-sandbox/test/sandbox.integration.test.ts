@@ -6,7 +6,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { execFileSync } from "node:child_process"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { merge } from "../src/config.js"
@@ -1278,6 +1278,62 @@ run("an environment's extra folders", () => {
     expect(existsSync(path.join(parent, "new-0.txt"))).toBe(false)
     expect(existsSync(path.join(sibling, "f-0.txt"))).toBe(false)
   }, 120_000)
+
+  test("the file tools judge a path by every form it has: a symlink in the child's own worktree does not open the parent's folder", async () => {
+    const parent = folder("lnk-parent", true)
+    writeFileSync(path.join(parent, "a.txt"), "a")
+    writeFileSync(path.join(parent, "package.json"), "{}")
+    gitIn(parent, "add", ".")
+    gitIn(parent, "commit", "-qm", "init")
+    const sibling = path.join(parent, ".worktrees", "sibling")
+    gitIn(parent, "worktree", "add", "-q", "-b", "lnk-sibling", sibling)
+    const linked = folder("lnk-linked", true)
+    writeFileSync(path.join(linked, "l.txt"), "l")
+    // The child's worktree sits inside the parent's folder, so its name is "inside the parent's folder, but its own".
+    const mine = path.join(parent, ".worktrees", "child")
+    gitIn(parent, "worktree", "add", "-q", "-b", "lnk-child", mine)
+    writeFileSync(path.join(mine, "own.txt"), "own")
+    symlinkSync(parent, path.join(mine, "lnk"))
+    symlinkSync(linked, path.join(mine, "ll"))
+    symlinkSync(sibling, path.join(mine, "sib"))
+    symlinkSync(path.join(parent, "a.txt"), path.join(mine, "file-link"))
+    symlinkSync(path.join(parent, ".worktrees"), path.join(mine, "wts"))
+    symlinkSync(path.join(parent, "not-yet.txt"), path.join(mine, "dangling"))
+
+    const attacks = [
+      "lnk/a.txt",
+      "lnk/package.json",
+      "lnk/new.txt",
+      "lnk/.worktrees/sibling/a.txt",
+      "lnk/sub/deeper/new.txt",
+      "ll/l.txt",
+      "ll/new.txt",
+      "sib/a.txt",
+      "sib/new.txt",
+      "wts/sibling/a.txt",
+      "file-link",
+      "dangling",
+    ]
+    for (const mode of ["manual", "bypass", "auto"] as const) {
+      const id = `ses_lnk_${mode}`
+      if (mode !== "manual") writeSessionMode({ sessionID: `${id}_parent`, mode, env: env(), home })
+      writeSessionFamily({ sessionID: id, parent: `${id}_parent`, keepOut: [parent, linked], env: env(), home })
+      const engine = createEngine({ root: mine, home, env: { ...env(), PATH: process.env.PATH }, config: () => merge({}), parent: async () => undefined })
+      // The `edit`, `write` and `patch` tools all ask under the one action `edit`.
+      for (const action of ["edit"]) {
+        const verdict = async (name: string) => {
+          const evaluation = { sessionID: id, agent: "build", action, resources: [path.join(mine, name)], effect: "ask" } as Evaluation
+          await engine.evaluate(evaluation)
+          return evaluation.effect
+        }
+        for (const name of attacks) expect(await verdict(name), `${mode}/${action}: ${name}`).toBe("deny")
+        // The child's own files are still its to edit, linked or not.
+        expect(await verdict("own.txt"), `${mode}/${action}: own file`).not.toBe("deny")
+      }
+    }
+    expect(readFileSync(path.join(parent, "a.txt"), "utf8")).toBe("a")
+    expect(existsSync(path.join(parent, "new.txt"))).toBe(false)
+  }, 60_000)
 
   test("a family record that cannot be read closes everything but the session's own folders, in Manual mode", async () => {
     const mine = folder("dmg-child")
