@@ -119,6 +119,7 @@ import { HomeMemoryPlugin } from "./home-memory.js"
 import { PlanPlugin } from "./plan.js"
 import { GoalPlugin } from "./goal.js"
 import { MollyPromptPlugin } from "./molly/prompt.js"
+import { MollyDocsPlugin } from "./molly/docs.js"
 import { MollyProfilesPlugin } from "./molly/profiles.js"
 import { FlagsLogPlugin } from "./molly/flags-log.js"
 import { LinksPlugin } from "./molly/links.js"
@@ -271,6 +272,8 @@ const pre = [
   MollyPreviewPlugin.Plugin,
   FlagsLogPlugin.Plugin,
   SkillPlugin.Plugin,
+  // molly: right after upstream's skills, which it renames for Molly, with the `molly_docs` tool and `molly-guide`.
+  MollyDocsPlugin.Plugin,
   VcsHgPlugin.Plugin,
   ModelsDevPlugin,
   ...ProviderPlugins,

@@ -15,6 +15,7 @@ import { verifyArtifact, verifySimulationGraph } from "./verify-artifact"
 import { resolveOpencodePty } from "./opencode-pty"
 import { NativeArch } from "../../../script/native-arch"
 import { bundledModelsSnapshot, modelsSnapshotPlugin } from "../../core/script/models-snapshot"
+import { mollyDocsPlugin } from "../../core/script/molly-docs"
 
 const dir = path.resolve(import.meta.dirname, "..")
 const binary = "opencode"
@@ -36,6 +37,8 @@ const solidPlugin = createSolidTransformPlugin()
 const highlights = Script.preview ? undefined : embed(process.env.OPENCODE_RELEASE_NOTES)
 const releaseAssets = new Map<string, Promise<Map<string, string>>>()
 const modelsSnapshot = modelsSnapshotPlugin(await bundledModelsSnapshot())
+// molly: Molly Docs (`docs/site/{en,ru}`) inlined, for the `molly_docs` tool.
+const mollyDocs = mollyDocsPlugin()
 
 const allTargets: {
   os: string
@@ -197,6 +200,7 @@ export default { path: file, version: ${JSON.stringify(opencodePty.version)}, sh
       wsReexportPlugin,
       simulationGraphPlugin,
       modelsSnapshot,
+      mollyDocs,
     ],
     external: ["node-gyp"],
     format: "esm",
