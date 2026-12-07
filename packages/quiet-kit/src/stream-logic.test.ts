@@ -129,6 +129,42 @@ describe("stepReveal ends", () => {
     expect(next.text.slice(0, next.shown)).toBe("The answer is seven. ".slice(0, next.shown))
   })
 
+  test("after the text got shorter, what is written next comes in at the reveal's pace, not at once", () => {
+    const old = "The core closes first. Then the tunnel restarts on the new network. "
+    const shorter = "The core closes first. "
+    // Mid-reveal: the reveal's position has got well past what the shorter text keeps.
+    let state: Reveal = { text: old, shown: shorter.length, position: 60, rate: 200, target: 200, still: 0 }
+
+    state = stepReveal(state, shorter, FRAME)
+    const longer = shorter + "After that the app reconnects and the queue drains, one message at a time. "
+    const before = state.shown
+
+    state = stepReveal(state, longer, FRAME)
+    // One frame shows at most a frame's worth of the new text (rate 200 is ~3 characters, one short word at most).
+    expect(state.shown - before).toBeLessThan(8)
+    expect(timeTo(run(state, longer, 1500), longer.length)).toBeLessThanOrEqual(REVEAL.maxLag + FRAME * 2)
+  })
+
+  test("CJK without spaces goes by characters, mixed with spaced words it stays whole per word", () => {
+    const cjk = "网络切换时旧的核心仍然打开新的核心已经启动所以隧道崩溃了必须先关闭旧核心再启动新核心这样就不会崩溃"
+
+    for (let index = 1; index < cjk.length; index++) {
+      const end = revealEnd(cjk, index, true)
+
+      expect(end).toBeLessThanOrEqual(index)
+      expect(index - end).toBeLessThan(2)
+    }
+
+    const mixed = "The 核心 closes, then 隧道 restarts on Wi-Fi "
+
+    for (let index = 1; index < mixed.length; index++) {
+      const end = revealEnd(mixed, index, true)
+
+      // A cut is next to a space (or at the start): never inside "核心", "隧道" or "Wi-Fi".
+      expect(end === 0 || /\s/.test(mixed[end - 1]!) || /\s/.test(mixed[end] ?? " ")).toBe(true)
+    }
+  })
+
   test("the last word waits for its end, then shows once the text has been still for a moment", () => {
     const text = "It waits for the old core first."
     const states = run(startReveal("It waits for the old "), text, 1000)
@@ -208,17 +244,20 @@ describe("revealEnd", () => {
     expect(revealEnd(text, text.length, false)).toBe("Here:\n".length)
   })
 
-  test("an unfinished table row at the end is held, even once the tail has settled", () => {
+  test("an unfinished table row at the end waits while the tail is live, and shows once it has settled", () => {
     const text = "| file | change |\n|---|---|\n| src/a.ts | chan"
 
-    expect(revealEnd(text, text.length, false)).toBe("| file | change |\n|---|---|\n".length)
+    expect(revealEnd(text, text.length, true)).toBe("| file | change |\n|---|---|\n".length)
+    expect(revealEnd(text, text.length, false)).toBe(text.length)
   })
 
   test("a table's head waits for its divider", () => {
     const head = "Files:\n| file | change |\n"
 
-    expect(revealEnd(head, head.length, false)).toBe("Files:\n".length)
-    expect(revealEnd(head + "|--", head.length + 3, false)).toBe("Files:\n".length)
+    expect(revealEnd(head, head.length, true)).toBe("Files:\n".length)
+    expect(revealEnd(head + "|--", head.length + 3, true)).toBe("Files:\n".length)
+    // Not for longer than the tail stays live: a head with nothing under it for `settle` shows.
+    expect(revealEnd(head, head.length, false)).toBe(head.length)
 
     const table = head + "|---|---|\n| a | b |\n"
 
@@ -231,20 +270,65 @@ describe("revealEnd", () => {
     for (const divider of ["-", "---", "--- |", "--- | --"]) {
       const text = head + divider
 
-      expect(revealEnd(text, text.length, false)).toBe("Files:\n".length)
+      expect(revealEnd(text, text.length, true)).toBe("Files:\n".length)
     }
 
     const table = head + "--- | ---\nsrc/a.ts | waits\n"
 
     expect(revealEnd(table, head.length - 3, true)).toBe(head.length + "--- | ---\n".length)
-    expect(revealEnd(table + "src/b.ts | chan", table.length + 12, false)).toBe(table.length)
+    expect(revealEnd(table + "src/b.ts | chan", table.length + 12, true)).toBe(table.length)
   })
 
-  test("prose with a bar in it shows as it comes, and whole once the next line shows it is no table", () => {
+  test("prose with a bar in it waits for its line or for the tail to settle, and shows once the next line shows it is no table", () => {
     const text = "Use a || b here and go on "
 
-    expect(revealEnd(text, 10, true)).toBe(10)
+    expect(revealEnd(text, 10, true)).toBe(0)
+    expect(revealEnd(text, 10, false)).toBe(10)
     expect(revealEnd(text + "\nNext line ", text.length + 5, true)).toBe(text.length + 5)
+  })
+
+  test("a pipe at the end of the text waits no longer than the tail stays live", () => {
+    const text = "First run it.\nThen try cmd | grep err"
+
+    expect(revealEnd(text, text.length, true)).toBe("First run it.\n".length)
+    expect(revealEnd(text, text.length, false)).toBe(text.length)
+
+    // Through the reveal: the text stops there, and the line shows `settle` later at the latest.
+    let state = startReveal("")
+    state = stepReveal(state, text, 16)
+    for (let time = 0; time < REVEAL.maxLag + REVEAL.settle + 64; time += 16) state = stepReveal(state, text, 16)
+    expect(state.text.slice(0, state.shown)).toBe(text)
+  })
+
+  test("a pipe in a code block is no table: it shows as it comes", () => {
+    const text = "Run:\n```sh\ncat log.txt | grep error | sort\n"
+
+    // A finished line with bars at the end of the text would wait for a divider outside a code block.
+    expect(revealEnd(text, text.length, true)).toBe(text.length)
+    expect(revealEnd(text + "cat b | wc", text.length + 6, true)).toBe(text.length + 6)
+  })
+
+  test("an unfinished fence line without a newline waits even after the tail settled, through the reveal too", () => {
+    const text = "Here is the fix:\n```"
+
+    let state = startReveal("")
+    state = stepReveal(state, text, 16)
+    for (let time = 0; time < 3000; time += 16) state = stepReveal(state, text, 16)
+    expect(state.text.slice(0, state.shown)).toBe("Here is the fix:\n")
+  })
+
+  test("a fence indented four or more spaces inside a list comes whole", () => {
+    const text = "1. Step one:\n\n    ```typescript\n    const a = 1\n"
+
+    for (let index = "1. Step one:\n\n".length + 1; index < "1. Step one:\n\n    ```typescript\n".length; index++) {
+      expect(revealEnd(text, index, true)).toBe("1. Step one:\n\n    ```typescript\n".length)
+    }
+  })
+
+  test("an unfinished head without a bar at its start waits for its line while live", () => {
+    const text = "Files:\nfile | cha"
+
+    expect(revealEnd(text, text.length, true)).toBe("Files:\n".length)
   })
 
   test("a cluster longer than a few characters is never split", () => {

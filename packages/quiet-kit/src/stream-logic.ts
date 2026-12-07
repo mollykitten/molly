@@ -62,9 +62,13 @@ export function stepReveal(state: Reveal, text: string, dt: number, live = true)
   const changed = text !== state.text
   const still = changed ? 0 : state.still + dt
 
-  if (changed && !text.startsWith(state.text.slice(0, shown))) {
-    shown = revealEnd(text, sharedStart(state.text, text), true)
-    position = shown
+  // A rewrite (the text did not only grow): the shown part and the reveal fall back to what the two texts still share, so
+  // what is written after that comes in at the reveal's pace and not at once.
+  if (changed && !text.startsWith(state.text)) {
+    const shared = sharedStart(state.text, text)
+
+    if (shown > shared) shown = revealEnd(text, shared, true)
+    position = Math.max(shown, Math.min(position, shared))
   }
 
   const backlog = Math.max(0, text.length - position)
@@ -123,9 +127,8 @@ function graphemeEnd(text: string, index: number) {
   return code >= 0xdc00 && code <= 0xdfff ? index - 1 : index
 }
 
-const FENCE = /^ {0,3}(```|~~~)/
-
-const ROW = /^ {0,3}\|/
+// A fence may sit deeper than three spaces inside a list item, so any indent counts: holding a line whole costs nothing.
+const FENCE = /^\s*(```|~~~)/
 
 const DIVIDER = /^ {0,3}\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/
 
@@ -141,17 +144,21 @@ const lineAt = (text: string, index: number) => {
 
 /**
  * Where the shown text may end, at or before `index` (or a little after, to take a line that must come whole). `live`: more is
- * coming, so a word at the end may not be whole yet, and a line that must come whole waits for its end.
+ * coming soon (the tail changed less than `REVEAL.settle` ago), so a word at the end may not be whole yet, and a line that
+ * must come whole waits for its end.
  *
  * - After a whole word: at the space that ends it. A word longer than `REVEAL.longWord`, or text with no spaces, by characters.
- * - A code fence's opening (or closing) line comes whole, so the block does not read as a paragraph for a moment.
+ * - A code fence's opening (or closing) line comes whole, so the block does not read as a paragraph for a moment. An
+ *   unfinished one at the end waits for its line however long it takes: shown early it would turn the rest into code.
  * - A table row comes whole, and the head row only with the divider under it: before that it would read as a paragraph.
+ *   That wait is a guess (a bar in prose, `cmd | grep`), so it lasts only while the tail is live; inside a code block, where
+ *   no table can start, there is none.
  */
 export function revealEnd(text: string, index: number, live: boolean): number {
   const at = Math.max(0, Math.min(index, text.length))
   const end = at === text.length && !live ? at : wordEnd(text, at)
 
-  return markdownEnd(text, end)
+  return markdownEnd(text, end, live)
 }
 
 function wordEnd(text: string, index: number) {
@@ -181,15 +188,38 @@ function wordEnd(text: string, index: number) {
   return after - start > REVEAL.longWord ? graphemeEnd(text, index) : start
 }
 
-function markdownEnd(text: string, end: number): number {
+/** Whether the line that starts at `start` is inside a code block: an odd number of fence lines above it. */
+function insideFence(text: string, start: number) {
+  let inside = false
+  let at = 0
+
+  while (at < start) {
+    const newline = text.indexOf("\n", at)
+    const end = newline < 0 || newline >= start ? start : newline
+
+    if (FENCE.test(text.slice(at, end))) inside = !inside
+    if (newline < 0) break
+    at = newline + 1
+  }
+
+  return inside
+}
+
+function markdownEnd(text: string, end: number, live: boolean): number {
   if (end <= 0) return 0
 
   // The line the last shown character is on: right after a newline, that is the line it ends.
   const line = lineAt(text, end - 1)
   // Held at a line's start: the line before it may have to wait too (a table's head above its unfinished divider).
-  const held = () => markdownEnd(text, line.start)
+  const held = () => markdownEnd(text, line.start, live)
 
   if (FENCE.test(line.text)) return line.complete ? line.end : held()
+
+  // A wait for the rest of a table at the end of the text: once the tail has been still for `settle`, the table was a guess
+  // that did not come true, and what is there shows.
+  const wait = (shown: number) => (live ? held() : shown)
+
+  if ((!line.text.includes("|") && !DIVIDING.test(line.text)) || insideFence(text, line.start)) return end
 
   // A table's rows and divider: lines right under a line with a bar (a table needs no bar at a line's start, and its divider
   // may have none at all).
@@ -198,19 +228,21 @@ function markdownEnd(text: string, end: number): number {
 
   if (!line.text.includes("|") && !(row && DIVIDING.test(line.text))) return end
 
-  if (!line.complete) return ROW.test(line.text) || row ? held() : end
+  // An unfinished line with a bar may be a table's head, with or without a bar at its start: shown now, it would read as a
+  // paragraph and then turn into a table.
+  if (!line.complete) return wait(end)
 
   if (row) return line.end
 
   // A head row waits for the divider under it; with something else under it, it was no table, and it shows whole.
   const below = line.end < text.length ? lineAt(text, line.end) : undefined
 
-  if (!below) return held()
+  if (!below) return wait(line.end)
 
   // Anything but bars, colons, dashes and spaces under it: it is no divider, whatever comes next.
   if (/[^|:\-\s]/.test(below.text)) return line.end
 
-  if (!below.complete) return held()
+  if (!below.complete) return wait(line.end)
 
   return DIVIDER.test(below.text) ? below.end : line.end
 }

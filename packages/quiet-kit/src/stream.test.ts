@@ -88,6 +88,86 @@ describe("createSmoothText", () => {
     block.dispose()
   })
 
+  test("a hidden tab: no frames while the reply grows, then no leap on return, and it catches up within a second", () => {
+    const start = "Checking the tunnel. "
+    const block = mount(start)
+    const grown = start + "The old core still holds the socket, so the new one cannot bind it. ".repeat(20)
+
+    // Hidden: the display asks for no frames while five seconds pass and the reply keeps coming.
+    for (let second = 1; second <= 5; second++) {
+      clock += 1000
+      block.setText(start + grown.slice(start.length, start.length + Math.round(((grown.length - start.length) * second) / 5)))
+    }
+    expect(block.shown()).toBe(start)
+
+    // Back: the first frames are short steps, not the whole backlog at once.
+    const steps: number[] = []
+    let shown = block.shown().length
+    let elapsed = 0
+    while (block.shown() !== grown && elapsed < 1500) {
+      play(16)
+      elapsed += 16
+      steps.push(block.shown().length - shown)
+      shown = block.shown().length
+    }
+
+    expect(block.shown()).toBe(grown)
+    expect(elapsed).toBeLessThanOrEqual(1000 + 2 * 16)
+    // The first step after the return is no bigger than the steady steps that follow it.
+    const steady = Math.max(...steps.slice(2))
+    expect(steps[0]).toBeLessThanOrEqual(steady)
+    block.dispose()
+  })
+
+  test("a block that went live again after its turn ended keeps what it showed and paces what comes next", () => {
+    const first = "The first answer. "
+    const block = mount("")
+
+    block.setText(first)
+    block.setLive(false)
+    expect(block.shown()).toBe(first)
+
+    // The same block streams again (a retry or a continued turn): nothing it showed goes back, the new text comes in steps.
+    block.setLive(true)
+    expect(block.shown()).toBe(first)
+    const next = first + "word ".repeat(200)
+    block.setText(next)
+    play(64)
+
+    expect(block.shown().startsWith(first)).toBe(true)
+    expect(block.shown().length).toBeGreaterThanOrEqual(first.length)
+    expect(block.shown().length).toBeLessThan(next.length)
+
+    play(2000)
+    expect(block.shown()).toBe(next)
+    block.dispose()
+  })
+
+  test("motion reduced while a reply streams shows the whole text, and pacing resumes from there once motion is back", async () => {
+    const block = mount("")
+    const burst = "word ".repeat(400)
+
+    block.setText(burst)
+    play(64)
+    expect(block.shown().length).toBeLessThan(burst.length)
+
+    document.documentElement.dataset.motion = "reduce"
+    await Promise.resolve()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(block.shown()).toBe(burst)
+
+    document.documentElement.dataset.motion = "full"
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(block.shown()).toBe(burst)
+
+    const more = burst + "next ".repeat(200)
+    block.setText(more)
+    play(64)
+    expect(block.shown().startsWith(burst)).toBe(true)
+    expect(block.shown().length).toBeLessThan(more.length)
+    block.dispose()
+  })
+
   test("under the app's reduced motion a burst shows at once", () => {
     const block = mount("", "reduce")
 

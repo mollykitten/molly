@@ -18,12 +18,42 @@ export function motionReduced() {
   return matchMedia("(prefers-reduced-motion: reduce)").matches
 }
 
+let reduced: Accessor<boolean> | undefined
+let setReduced: (value: boolean) => void = () => {}
+
+/**
+ * `motionReduced` as a signal: it follows a change of the app's setting (`data-motion` on the root) or of the system's while a
+ * reply streams. One watcher for the whole app, set up by the first streaming block; it reads the value again on each call, so
+ * a block that mounts sees the setting as it is now even before the watcher has reported a change.
+ */
+function watchMotion(): Accessor<boolean> {
+  if (!reduced) {
+    const [value, set] = createSignal(motionReduced())
+    const update = () => set(motionReduced())
+
+    reduced = value
+    setReduced = set
+
+    if (typeof document !== "undefined" && typeof MutationObserver !== "undefined") {
+      new MutationObserver(update).observe(document.documentElement, { attributes: true, attributeFilter: ["data-motion"] })
+    }
+
+    if (typeof matchMedia !== "undefined") matchMedia("(prefers-reduced-motion: reduce)").addEventListener?.("change", update)
+  }
+
+  setReduced(motionReduced())
+
+  return reduced
+}
+
 /**
  * The part of `text` to show while it streams. The text a block has when it mounts shows at once (history, a reply that was
  * already under way when the page opened); what comes in after catches up within about half a second. Once `live` is false
- * (the turn ended or was stopped) the whole text shows in the same update, and under reduced motion it always does.
+ * (the turn ended or was stopped) the whole text shows in the same update, and under reduced motion it always does, also when
+ * motion is reduced while the reply streams.
  */
 export function createSmoothText(text: Accessor<string>, live: Accessor<boolean>): Accessor<string> {
+  const still = watchMotion()
   let state = startReveal(untrack(text))
   const [revealed, setRevealed] = createSignal(state.text)
   let frame: number | undefined
@@ -36,8 +66,10 @@ export function createSmoothText(text: Accessor<string>, live: Accessor<boolean>
   }
 
   const tick = (now: number) => {
-    // A frame late after a hidden tab or a long task counts as a short one: the reveal does not leap.
-    waited += Math.min(100, Math.max(0, now - last))
+    // A frame that comes after a hidden tab or a long task counts as one step, not as the time it missed: the reveal goes on
+    // from where it stood instead of leaping by what that time would have shown.
+    const gap = Math.max(0, now - last)
+    waited += gap > 100 ? REVEAL.cadence : gap
     last = now
     frame = undefined
 
@@ -56,7 +88,7 @@ export function createSmoothText(text: Accessor<string>, live: Accessor<boolean>
   createEffect(() => {
     const value = text()
 
-    if (!live() || motionReduced()) {
+    if (!live() || still()) {
       stop()
       state = startReveal(value)
       setRevealed(value)
@@ -74,5 +106,5 @@ export function createSmoothText(text: Accessor<string>, live: Accessor<boolean>
   onCleanup(stop)
 
   // The turn's end shows everything in the same update as the text that ends it, not a frame later.
-  return createMemo(() => (!live() || motionReduced() ? text() : revealed()))
+  return createMemo(() => (!live() || still() ? text() : revealed()))
 }
