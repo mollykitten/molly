@@ -41,17 +41,19 @@ export function visibleIn(rect: Rect, bounds: Rect): boolean {
 
 /**
  * Where the keyboard goes from the message at `current` in a column of `count`: ArrowUp and ArrowDown to the message before
- * and after, Home and End to the first and the last. The ends do not wrap. `undefined` for any other key, a key with a
- * modifier, or when there is nowhere to go.
+ * and after, Home and End to the first and the last. With `letters` (a list of rows, not a conversation), K and J move up and
+ * down too. The ends do not wrap. `undefined` for any other key, a key with a modifier, or when there is nowhere to go.
  */
-export function rovingTarget(event: Key, current: number, count: number): number | undefined {
+export function rovingTarget(event: Key, current: number, count: number, options: { letters?: boolean } = {}): number | undefined {
   if (count === 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return undefined
   const from = Math.min(Math.max(current, 0), count - 1)
+  const up = event.key === "ArrowUp" || (!!options.letters && event.key === "k")
+  const down = event.key === "ArrowDown" || (!!options.letters && event.key === "j")
 
   const next =
-    event.key === "ArrowUp"
+    up
       ? from - 1
-      : event.key === "ArrowDown"
+      : down
         ? from + 1
         : event.key === "Home"
           ? 0
@@ -66,12 +68,14 @@ export function rovingTarget(event: Key, current: number, count: number): number
 
 /**
  * The one message of a column that Tab stops on: the one the person last focused while it is still there, otherwise the
- * latest. `undefined` for an empty column.
+ * latest (`from: "first"`: the first, for a list read from the top). `undefined` for an empty column.
  */
-export function rovingStop(current: number, count: number): number | undefined {
+export function rovingStop(current: number, count: number, from: "first" | "last" = "last"): number | undefined {
   if (count === 0) return undefined
 
-  return current >= 0 && current < count ? current : count - 1
+  if (current >= 0 && current < count) return current
+
+  return from === "first" ? 0 : count - 1
 }
 
 /**

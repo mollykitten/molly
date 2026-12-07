@@ -30,6 +30,8 @@ const AutomationsScreen = lazy(() =>
   import("@/automations/route").then((module) => ({ default: module.AutomationsScreen })),
 )
 
+const InboxScreen = lazy(() => import("@/quiet/inbox/route").then((module) => ({ default: module.QuietInboxRoute })))
+
 const MemoryScreen = lazy(() => import("@/quiet/memory/screen").then((module) => ({ default: module.QuietMemoryScreen })))
 
 const ConnectServerScreen = lazy(() =>
@@ -58,6 +60,8 @@ export function preloadRoute(url: string) {
 
   if (pathname === "/memory") return MemoryScreen.preload().then(() => undefined)
 
+  if (pathname === "/inbox") return InboxScreen.preload().then(() => undefined)
+
   if (/^\/server\/[^/]+\/session\/[^/]+$/.test(pathname))
     return TargetSessionRouteContent.preload().then(() => undefined)
 
@@ -70,6 +74,7 @@ export function AppRoutes() {
       <Route path="/" component={Home} />
       <Route path="/automations" component={AutomationsScreen} />
       <Route path="/memory" component={MemoryScreen} />
+      <Route path="/inbox" component={InboxScreen} />
       <Route path="/settings" component={SettingsScreen} />
       <Route
         path="/server/:serverKey/session/:id"

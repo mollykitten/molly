@@ -61,6 +61,43 @@ export function createInboxIngest(store: BoardStore) {
   })
 }
 
+/**
+ * The automations' results as the inbox lists them: what the store kept, newest first, with `waiting` above them. The panel
+ * beside Automations passes the sessions and runs that wait; the Inbox screen lists those in a section of its own and passes
+ * none.
+ */
+export function createAutomationInbox(deps: {
+  store: BoardStore
+  waiting: () => readonly WaitingEntry[]
+  controller: AutomationsController
+}) {
+  const language = useLanguage()
+  const controller = deps.controller
+
+  return createMemo<InboxModel>(() => {
+    const items = inboxEntries({
+      stored: deps.store.inbox(),
+      waiting: deps.waiting(),
+      words: { new: language.t("quiet.inbox.badge.new"), waiting: language.t("quiet.inbox.badge.waiting") },
+      open: (item) => {
+        void deps.store.markRead(item.id).catch(() => undefined)
+        const automationID = item.key.split(":")[0]
+        const entry = controller.entries().find((candidate) => candidate.row.id === automationID)
+        const sessionID = entry?.row.sessionID
+
+        if (entry && sessionID) controller.openSession(entry, sessionID)
+      },
+      dismiss: (item) => void deps.store.dismiss(item.id).catch(() => undefined),
+    })
+
+    return {
+      unread: unreadCount(items),
+      items,
+      onDismissAll: () => void deps.store.dismissAll().catch(() => undefined),
+    }
+  })
+}
+
 /** The automations screen and its inbox on real data: the engine's list, restyled, and the same upstream flows behind it. */
 export function createQuietAutomations(deps: {
   store: BoardStore
@@ -150,28 +187,7 @@ export function createQuietAutomations(deps: {
     }),
   )
 
-  const inbox = createMemo<InboxModel>(() => {
-    const items = inboxEntries({
-      stored: deps.store.inbox(),
-      waiting: deps.waiting(),
-      words: { new: language.t("quiet.inbox.badge.new"), waiting: language.t("quiet.inbox.badge.waiting") },
-      open: (item) => {
-        void deps.store.markRead(item.id).catch(() => undefined)
-        const automationID = item.key.split(":")[0]
-        const entry = controller.entries().find((candidate) => candidate.row.id === automationID)
-        const sessionID = entry?.row.sessionID
-
-        if (entry && sessionID) controller.openSession(entry, sessionID)
-      },
-      dismiss: (item) => void deps.store.dismiss(item.id).catch(() => undefined),
-    })
-
-    return {
-      unread: unreadCount(items),
-      items,
-      onDismissAll: () => void deps.store.dismissAll().catch(() => undefined),
-    }
-  })
+  const inbox = createAutomationInbox(deps)
 
   return {
     model,

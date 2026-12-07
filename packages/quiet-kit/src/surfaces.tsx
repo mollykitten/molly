@@ -1,6 +1,7 @@
-import { Show, splitProps, type JSX } from "solid-js"
+import { onCleanup, onMount, Show, splitProps, type JSX } from "solid-js"
 import { Dynamic } from "solid-js/web"
 import { Text } from "./layout"
+import { rovingStop, rovingTarget } from "./message-logic"
 
 // Containers and states: badge and chip, notice, empty state, card, list, table.
 
@@ -211,6 +212,15 @@ export function List(props: { divided?: boolean; label?: string; children?: JSX.
   )
 }
 
+/** A control inside an item keeps its own click and keys: they do not also select the item. */
+const INNER_CONTROL = "button, a[href], input, select, textarea, [role='button'], [contenteditable='true']"
+
+const fromInnerControl = (event: Event) => {
+  const target = event.target
+
+  return target instanceof Element && target !== event.currentTarget && !!target.closest(INNER_CONTROL)
+}
+
 export function ListItem(
   props: Omit<JSX.LiHTMLAttributes<HTMLLIElement>, "title" | "onSelect"> &
     Quiet & {
@@ -222,13 +232,15 @@ export function ListItem(
       actions?: JSX.Element
       selected?: boolean
       disabled?: boolean
-      /** Makes the whole item a button. */
+      /** Makes the whole item a button. A button or a link in `actions` keeps its own click. */
       onSelect?: () => void
+      /** One of the rows the keyboard moves between (`createListRoving`): the list, not the item, owns its Tab stop. */
+      roving?: boolean
       /** Extra content under the text (details that open). */
       children?: JSX.Element
     },
 ) {
-  const [own, rest] = splitProps(props, ["title", "description", "meta", "actions", "selected", "disabled", "onSelect", "quiet", "class", "children"])
+  const [own, rest] = splitProps(props, ["title", "description", "meta", "actions", "selected", "disabled", "onSelect", "roving", "quiet", "class", "children"])
 
   return (
     <li
@@ -237,10 +249,17 @@ export function ListItem(
       data-interactive={own.onSelect ? "" : undefined}
       data-selected={own.selected ? "" : undefined}
       data-disabled={own.disabled ? "" : undefined}
+      data-qk-roving={own.roving && own.onSelect ? "" : undefined}
       data-quiet={own.quiet}
-      tabindex={own.onSelect ? 0 : undefined}
-      onClick={() => !own.disabled && own.onSelect?.()}
-      onKeyDown={(event) => own.onSelect && (event.key === "Enter" || event.key === " ") && (event.preventDefault(), own.onSelect())}
+      tabindex={own.onSelect ? (own.roving ? -1 : 0) : undefined}
+      onClick={(event) => !own.disabled && !fromInnerControl(event) && own.onSelect?.()}
+      onKeyDown={(event) =>
+        own.onSelect &&
+        !own.disabled &&
+        event.target === event.currentTarget &&
+        (event.key === "Enter" || event.key === " ") &&
+        (event.preventDefault(), own.onSelect())
+      }
     >
       <div class="qk-list-item-text">
         <span class="qk-list-item-title">
@@ -257,6 +276,100 @@ export function ListItem(
       </Show>
     </li>
   )
+}
+
+/**
+ * The rows of a page as one stop of the keyboard, the way `createMessageRoving` makes a conversation one: Tab lands on one row
+ * (the one focused last, else the first), ArrowUp and ArrowDown or K and J move between rows, Home and End go to the first and
+ * the last, and Enter opens the row (`ListItem` with `onSelect`). A row is a `ListItem` with `roving`; the rows may sit in
+ * several lists under `root`, and the keys go from one list into the next. A button in a row keeps its own keys. When the
+ * focused row leaves (it was answered, dismissed), the focus goes to the row that took its place. Call it from the component
+ * that owns the page.
+ */
+export function createListRoving(root: () => HTMLElement | undefined) {
+  onMount(() => {
+    const element = root()
+
+    if (!element) return
+    let current: HTMLElement | undefined
+    let index = -1
+    // The focus was on a row when it went: a row that is removed takes the focus with it and leaves it on the page.
+    let held = false
+    let frame = 0
+
+    const items = () => Array.from(element.querySelectorAll<HTMLElement>("[data-qk-roving]"))
+
+    const settle = () => {
+      frame = 0
+      const all = items()
+
+      if (current && !current.isConnected) {
+        const next = all[Math.min(index, all.length - 1)]
+        const lost = held && (!document.activeElement || document.activeElement === document.body)
+
+        current = next
+        index = next ? all.indexOf(next) : -1
+
+        if (next && lost) next.focus()
+      }
+
+      const stop = rovingStop(current ? all.indexOf(current) : -1, all.length, "first")
+
+      all.forEach((item, at) => {
+        const tabIndex = at === stop ? 0 : -1
+
+        if (item.tabIndex !== tabIndex) item.tabIndex = tabIndex
+      })
+    }
+
+    // Rows come and go with live data: the stop is set again once per frame, not once per update.
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(settle)
+    }
+
+    const focus = (event: FocusEvent) => {
+      const row = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-qk-roving]") : null
+
+      held = !!row
+      if (!row || row === current || !element.contains(row)) return
+      current = row
+      index = items().indexOf(row)
+      settle()
+    }
+
+    const blur = (event: FocusEvent) => {
+      // Moving to another row or out of the page is a choice; a row that is gone leaves `relatedTarget` empty.
+      if (event.relatedTarget) held = false
+    }
+
+    const key = (event: KeyboardEvent) => {
+      const row = event.target
+
+      if (!(row instanceof HTMLElement) || !row.hasAttribute("data-qk-roving")) return
+      const all = items()
+      const next = rovingTarget(event, all.indexOf(row), all.length, { letters: true })
+
+      if (next === undefined) return
+      event.preventDefault()
+      all[next]!.focus()
+      all[next]!.scrollIntoView({ block: "nearest" })
+    }
+
+    const observer = typeof MutationObserver === "undefined" ? undefined : new MutationObserver(schedule)
+
+    observer?.observe(element, { childList: true, subtree: true, attributeFilter: ["tabindex"] })
+    element.addEventListener("focusin", focus)
+    element.addEventListener("focusout", blur)
+    element.addEventListener("keydown", key)
+    settle()
+    onCleanup(() => {
+      observer?.disconnect()
+      cancelAnimationFrame(frame)
+      element.removeEventListener("focusin", focus)
+      element.removeEventListener("focusout", blur)
+      element.removeEventListener("keydown", key)
+    })
+  })
 }
 
 /** A table that scrolls sideways before it squeezes; `fill` makes it the width of the column. */

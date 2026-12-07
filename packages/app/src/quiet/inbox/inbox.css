@@ -1,0 +1,50 @@
+/* The Inbox (screen 15): the page frame, the sections, the rows and the badges are the kit's (`SettingsPage`, `Section`,
+ * `ListItem`, `Badge`); this file only sets the numbers in tabular figures, keeps a row's time on one line, and fades a row in
+ * as it arrives. */
+
+.q-root .qi-count,
+.q-root .qi-time,
+.q-root .qi-progress {
+  font-variant-numeric: tabular-nums;
+}
+
+.q-root .qi-time {
+  white-space: nowrap;
+}
+
+.q-root .qi-title {
+  font-weight: 500;
+}
+
+/* A result the person has opened reads quieter than a new one. */
+.q-root .qi-row[data-read] .qi-title {
+  font-weight: inherit;
+  color: var(--muted);
+}
+
+.q-root .qi-ask {
+  overflow-wrap: anywhere;
+}
+
+/* A row that arrives (a session asks, a run finishes) fades in; one that leaves goes at once. The keys move the focus without
+ * any motion. */
+.q-root .qi-row {
+  transition: opacity 180ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@starting-style {
+  .q-root .qi-row {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .q-root .qi-row {
+    transition: none;
+  }
+}
+
+/* A result's text goes under its source, on a line of its own. */
+.q-root .qi-body {
+  display: block;
+}

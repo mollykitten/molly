@@ -783,7 +783,7 @@ export const Automations = {
       screen="automations"
       topbar={{ type: "title", text: "Automations", action: { label: "New automation", onSelect() {} } }}
       nav={automationsNav}
-      aside={<QuietInbox model={inbox} />}
+      aside={<QuietInbox model={inbox} onOpenInbox={() => {}} />}
     >
       <QuietAutomations model={automations} status={{ type: "ready" }} />
     </Frame>
@@ -803,7 +803,7 @@ function AutomationsStates(props: { status: AutomationsStatus; model?: Automatio
       screen="automations"
       topbar={{ type: "title", text: "Automations", action: { label: "New automation", onSelect() {} } }}
       nav={automationsNav}
-      aside={<QuietInbox model={inbox} />}
+      aside={<QuietInbox model={inbox} onOpenInbox={() => {}} />}
     >
       <QuietAutomations model={props.model ?? noAutomations} status={props.status} />
     </Frame>

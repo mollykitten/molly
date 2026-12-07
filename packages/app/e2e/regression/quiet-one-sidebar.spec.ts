@@ -214,8 +214,11 @@ test.describe("one sidebar", () => {
     // The other rows say their names on hover.
     await sidebar(page).locator('[data-quiet="navMemory"]').hover()
     await expect(page.locator(".qk-tip")).toHaveText("Memory")
-    // With none waiting, Inbox opens the session at work.
+    // Inbox opens its screen, which lists the session at work; the row opens the session.
     await inbox.click()
+    await expect(root(page)).toHaveAttribute("data-screen", "inbox")
+    await expect(inbox).toHaveAttribute("aria-current", "page")
+    await page.locator('[data-quiet="inboxWorking"] [data-qk-roving]').filter({ hasText: sessions[1]!.title }).click()
     await expectSessionTitle(page, sessions[1]!.title)
 
     await page.reload()

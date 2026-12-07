@@ -3,7 +3,8 @@
  * the mockups' own (Quiet.dc.html, QuietSession.dc.html, QuietInspector.dc.html, QuietAppearance.dc.html), as tokens. */
 
 .q-root[data-screen="home"],
-.q-root[data-screen="settings"] {
+.q-root[data-screen="settings"],
+.q-root[data-screen="inbox"] {
   font-size: var(--qk-text-body);
   line-height: 1.55;
 }
@@ -144,8 +145,10 @@
 }
 
 /* Every Settings page draws its own column (`SettingsPage` of the kit: the padding, the width and the rhythm are the kit's),
- * so `main` adds none and sets no width limit. The list of pages is a column of its own beside it. */
-.q-root[data-screen="settings"] .q-main {
+ * so `main` adds none and sets no width limit. The list of pages is a column of its own beside it. The Inbox is drawn on
+ * the same frame. */
+.q-root[data-screen="settings"] .q-main,
+.q-root[data-screen="inbox"] .q-main {
   display: block;
   padding: 0;
 }
@@ -166,7 +169,8 @@
  * pages that set their own side padding keep 16px at the window's edge. */
 @media (max-width: 767px) {
   .q-root .q-page,
-  .q-root[data-screen="settings"] .qk-page:not([data-embedded]) {
+  .q-root[data-screen="settings"] .qk-page:not([data-embedded]),
+  .q-root[data-screen="inbox"] .qk-page:not([data-embedded]) {
     padding-inline: var(--qk-s-4);
   }
 

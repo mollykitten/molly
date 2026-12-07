@@ -261,8 +261,11 @@ function RunCard(props: { card: AutomationRunCard; waiting: boolean; id: string 
   )
 }
 
-/** The inbox (mockup 14, right column): results nobody has to decide on, kept on this machine. */
-export function QuietInbox(props: { model: InboxModel }) {
+/**
+ * The inbox (mockup 14, right column): results nobody has to decide on, kept on this machine. `onOpenInbox` is the way to the
+ * Inbox screen, where the same results sit beside the sessions that wait and those at work.
+ */
+export function QuietInbox(props: { model: InboxModel; onOpenInbox?: () => void }) {
   const language = useLanguage()
 
   return (
@@ -291,11 +294,20 @@ export function QuietInbox(props: { model: InboxModel }) {
           <Text size="small" tone="muted">
             {language.plural("quiet.inbox.count", props.model.items.length)}
           </Text>
-          <Show when={props.model.items.length > 0}>
-            <LinkButton tone="muted" onClick={() => props.model.onDismissAll()}>
-              {language.t("quiet.inbox.dismissAll")}
-            </LinkButton>
-          </Show>
+          <Inline gap={4} align="baseline">
+            <Show when={props.model.items.length > 0}>
+              <LinkButton tone="muted" onClick={() => props.model.onDismissAll()}>
+                {language.t("quiet.inbox.dismissAll")}
+              </LinkButton>
+            </Show>
+            <Show when={props.onOpenInbox}>
+              {(open) => (
+                <LinkButton plain quiet="inboxOpenScreen" onClick={() => open()()}>
+                  {language.t("quiet.inbox.openScreen")}
+                </LinkButton>
+              )}
+            </Show>
+          </Inline>
         </Inline>
       </Panel>
     </div>

@@ -29,6 +29,14 @@ const clip = (text: string) => {
   return line.length > ASK_LIMIT ? `${line.slice(0, ASK_LIMIT - 1).trimEnd()}…` : line
 }
 
+/** What a waiting session asks, in one line: the permission's subject or the question's title. The board and the Inbox both read it. */
+export function askOf(inbox: SessionInbox, entry: InboxEntry) {
+  const permission = entry.status === "approval" ? inbox.permission(entry) : undefined
+  const form = entry.status === "input" ? inbox.form(entry) : undefined
+
+  return permission ? clip(permissionSubject(permission)) : form ? clip(form.title ?? "") : undefined
+}
+
 const startOfDay = (now: number) => new Date(now).setHours(0, 0, 0, 0)
 
 /** The relative age of finished work: "yesterday", "3 days ago", through Intl so every locale reads it. */
@@ -93,8 +101,6 @@ export function createQuietBoard(deps: {
   const sessions = createMemo<BoardSessionInput[]>(() =>
     entries().map((entry) => {
       const messages = entry.ctx.data.session.message.list(entry.session.id) ?? []
-      const permission = entry.status === "approval" ? deps.inbox.permission(entry) : undefined
-      const form = entry.status === "input" ? deps.inbox.form(entry) : undefined
 
       return {
         key: entry.key,
@@ -110,7 +116,7 @@ export function createQuietBoard(deps: {
         cost: Number(entry.session.cost) || 0,
         since: entry.status === "working" ? entry.since : undefined,
         updated: entry.session.time.updated,
-        ask: permission ? clip(permissionSubject(permission)) : form ? clip(form.title ?? "") : undefined,
+        ask: askOf(deps.inbox, entry),
       }
     }),
   )

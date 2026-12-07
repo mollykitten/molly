@@ -479,8 +479,6 @@ function AppSidebar(props: { nav: QuietAppNav; places?: QuietPlaces; fold: Quiet
                 trailing={count() > 0 ? <NavMeta>{count()}</NavMeta> : undefined}
                 tip={tip(said())}
                 aria-label={tip(said())}
-                // Inbox opens the newest session that waits for the person, else one at work: with neither there is nothing to open.
-                disabled={inbox && total() === 0}
                 quiet={place.quiet}
                 onClick={() => props.actions.place(place.key)}
               >
