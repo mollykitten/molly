@@ -38,6 +38,7 @@ nav = [
   ] },
   { "Настройки" = "settings.md" },
   { "Вопросы и проблемы" = "faq.md" },
+  { "Что нового" = "release-notes.md" },
 ]
 
 [project.theme]

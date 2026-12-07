@@ -13,7 +13,7 @@ The agents work in your projects. You decide what they may do.</p>
 <p>
   <img alt="macOS on Apple silicon" src="https://img.shields.io/badge/macOS-Apple%20silicon-1e1c19?logo=apple&logoColor=white">
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-247c50"></a>
-  <a href="https://github.com/mollykitten/molly/releases"><img alt="Release: private testing" src="https://img.shields.io/badge/release-private%20testing-6e675d"></a>
+  <a href="https://github.com/mollykitten/molly/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/mollykitten/molly?display_name=release&label=release&color=247c50"></a>
   <a href="https://molly.kitten.software"><img alt="Website: molly.kitten.software" src="https://img.shields.io/badge/website-molly.kitten.software-1e1c19"></a>
 </p>
 
@@ -26,6 +26,8 @@ The agents work in your projects. You decide what they may do.</p>
 
 <p><b>English</b> · <a href="README.ru.md">Русский</a></p>
 
+<p><a href="https://github.com/mollykitten/molly/releases/latest"><img alt="Download for macOS (Apple silicon)" src="https://img.shields.io/badge/Download_for_macOS-Apple_silicon-247c50?style=for-the-badge&logo=apple&logoColor=white"></a></p>
+
 <br>
 
 <picture>
@@ -34,9 +36,6 @@ The agents work in your projects. You decide what they may do.</p>
 </picture>
 
 </div>
-
-> [!NOTE]
-> Molly is in private testing, and there is no public build yet. The first DMG will appear on [GitHub Releases](https://github.com/mollykitten/molly/releases) and on [molly.kitten.software](https://molly.kitten.software).
 
 ## What it does
 
@@ -106,11 +105,12 @@ The [docs](https://molly.kitten.software/docs/en/) cover each feature.
 
 Molly runs on Macs with Apple silicon (M1 or newer). There is no Intel, Windows or Linux build, since the sandbox relies on macOS Seatbelt.
 
-Once you have a DMG:
+1. Download `Molly-<version>-arm64.dmg` from the [latest release](https://github.com/mollykitten/molly/releases/latest).
+2. Open it and drag **Molly** into **Applications**.
+3. Start Molly and go through the [first-run setup](https://molly.kitten.software/docs/en/getting-started/first-run/).
+4. [Connect a model](https://molly.kitten.software/docs/en/getting-started/models/): an OpenRouter key, another provider, or your Claude subscription through an installed Claude Code.
 
-1. Open it and drag **Molly** into **Applications**.
-2. Start Molly and go through the first-run setup: [Install](https://molly.kitten.software/docs/en/getting-started/install/), [First run](https://molly.kitten.software/docs/en/getting-started/first-run/).
-3. [Connect a model](https://molly.kitten.software/docs/en/getting-started/models/): an OpenRouter key, another provider, or your Claude subscription through an installed Claude Code.
+Molly is signed with a Developer ID and notarized by Apple, so Gatekeeper lets it open. To update, download the new DMG and replace the app: Molly does not update itself. The [install guide](https://molly.kitten.software/docs/en/getting-started/install/) covers checking the download and where Molly keeps its data.
 
 Molly keeps its own app identifier, folders and service port, so it runs next to an installed OpenCode without touching it.
 

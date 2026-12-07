@@ -13,7 +13,7 @@
 <p>
   <img alt="macOS на Apple silicon" src="https://img.shields.io/badge/macOS-Apple%20silicon-1e1c19?logo=apple&logoColor=white">
   <a href="LICENSE"><img alt="Лицензия MIT" src="https://img.shields.io/badge/license-MIT-247c50"></a>
-  <a href="https://github.com/mollykitten/molly/releases"><img alt="Релиз: закрытое тестирование" src="https://img.shields.io/badge/release-private%20testing-6e675d"></a>
+  <a href="https://github.com/mollykitten/molly/releases/latest"><img alt="Последний релиз" src="https://img.shields.io/github/v/release/mollykitten/molly?display_name=release&label=release&color=247c50"></a>
   <a href="https://molly.kitten.software/ru/"><img alt="Сайт: molly.kitten.software" src="https://img.shields.io/badge/website-molly.kitten.software-1e1c19"></a>
 </p>
 
@@ -26,6 +26,8 @@
 
 <p><a href="README.md">English</a> · <b>Русский</b></p>
 
+<p><a href="https://github.com/mollykitten/molly/releases/latest"><img alt="Скачать для macOS (Apple silicon)" src="https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C_%D0%B4%D0%BB%D1%8F_macOS-Apple_silicon-247c50?style=for-the-badge&logo=apple&logoColor=white"></a></p>
+
 <br>
 
 <picture>
@@ -34,9 +36,6 @@
 </picture>
 
 </div>
-
-> [!NOTE]
-> Molly сейчас в закрытом тестировании, публичной сборки пока нет. Первый DMG появится в [GitHub Releases](https://github.com/mollykitten/molly/releases) и на [molly.kitten.software](https://molly.kitten.software/ru/).
 
 ## Что умеет Molly
 
@@ -106,11 +105,12 @@
 
 Molly работает на Mac с Apple silicon (M1 и новее). Версий для Intel, Windows и Linux нет: песочница построена на macOS Seatbelt.
 
-Когда у вас есть DMG:
+1. Скачайте `Molly-<версия>-arm64.dmg` из [последнего релиза](https://github.com/mollykitten/molly/releases/latest).
+2. Откройте его и перетащите **Molly** в **Программы**.
+3. Запустите Molly и пройдите [первую настройку](https://molly.kitten.software/docs/ru/getting-started/first-run/).
+4. [Подключите модель](https://molly.kitten.software/docs/ru/getting-started/models/): ключ OpenRouter, другого провайдера или подписку Claude через установленный Claude Code.
 
-1. Откройте его и перетащите **Molly** в **Программы**.
-2. Запустите Molly и пройдите первую настройку: [Установка](https://molly.kitten.software/docs/ru/getting-started/install/), [Первый запуск](https://molly.kitten.software/docs/ru/getting-started/first-run/).
-3. [Подключите модель](https://molly.kitten.software/docs/ru/getting-started/models/): ключ OpenRouter, другого провайдера или подписку Claude через установленный Claude Code.
+Molly подписана сертификатом Developer ID и нотаризована Apple, поэтому Gatekeeper её открывает. Сама Molly не обновляется: чтобы обновить, скачайте новый DMG и замените приложение. Как проверить загрузку и где Molly хранит данные, описано в [руководстве по установке](https://molly.kitten.software/docs/ru/getting-started/install/).
 
 У Molly свой идентификатор приложения, свои папки и свой порт службы, поэтому она работает рядом с установленным OpenCode и не трогает его.
 

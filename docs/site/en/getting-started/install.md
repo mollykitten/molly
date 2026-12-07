@@ -1,6 +1,6 @@
 # Install
 
-Molly is a desktop app for macOS on Apple Silicon. This page covers installing it, updating it, opening it when macOS blocks it, and where it keeps its data.
+Molly is a desktop app for macOS on Apple Silicon. This page covers downloading and installing it, checking the download, updating it, and where it keeps its data.
 
 ## Requirements
 
@@ -8,15 +8,27 @@ Molly is a desktop app for macOS on Apple Silicon. This page covers installing i
 
 ## Install
 
-1. Open the DMG you received.
-2. Drag **Molly** into the **Applications** folder.
-3. Start Molly from Applications.
+1. Open the [latest release](https://github.com/mollykitten/molly/releases/latest) on GitHub and download `Molly-<version>-arm64.dmg`.
+2. Open the DMG and drag **Molly** into the **Applications** folder.
+3. Start Molly from Applications. macOS asks once whether to open an app downloaded from the internet: choose **Open**.
+
+Molly is signed with a Developer ID and notarized by Apple. That confirmation is the only prompt: macOS shows no warning about an unidentified developer.
 
 Molly does not touch an OpenCode installation on the same Mac. It has its own app identifier, its own link scheme (`molly://`) and its own folders, so both apps can run side by side.
 
+## Check the download
+
+Each release has a `.sha256` file next to the DMG, and its release notes show the same SHA-256. Download both into one folder and run this there:
+
+```sh
+shasum -a 256 -c Molly-<version>-arm64.dmg.sha256
+```
+
+It prints the file name and `OK` when the DMG is intact.
+
 ## Update
 
-Molly does not update itself. To update, download the new DMG and drag the new **Molly** into **Applications**, replacing the old one.
+Molly does not update itself. To update, download the new DMG from the [latest release](https://github.com/mollykitten/molly/releases/latest) and drag the new **Molly** into **Applications**, replacing the old one. [Release notes](../release-notes.md) list what changed in each version.
 
 Earlier builds used the app identifier `ai.molly.desktop`; current ones use `software.kitten.molly`. On its first start a current build copies your app data from `~/Library/Application Support/ai.molly.desktop` and leaves the old folder in place, so you can delete it yourself later. Your sessions and settings in `~/.local/share/molly` and `~/.molly` stay where they are. After this update macOS asks again for the permissions Molly uses (Screen Recording, Accessibility, Notifications), and may ask once for access to "Molly Safe Storage" in the Keychain: choose **Always Allow** to keep your browser sign-ins.
 
@@ -24,14 +36,7 @@ If a turn is still running when the new version starts, Molly shows **Waiting fo
 
 ## If macOS does not open the app
 
-Builds are not signed yet, so macOS can refuse to open Molly the first time. Pick one of these:
-
-- Open **System Settings → Privacy & Security**, find the message about Molly and click **Open Anyway**.
-- Run this in a terminal, then start Molly again:
-
-  ```sh
-  xattr -dr com.apple.quarantine /Applications/Molly.app
-  ```
+A release passes Gatekeeper. If macOS still refuses to open Molly, your copy did not come from GitHub Releases or changed after the download. Delete it, download the DMG again from the [latest release](https://github.com/mollykitten/molly/releases/latest) and [check it](#check-the-download).
 
 ## Where Molly keeps its data
 
