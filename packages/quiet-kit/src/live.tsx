@@ -1,4 +1,4 @@
-import { createEffect, createSignal, For, onCleanup, Show, type JSX } from "solid-js"
+import { children, createEffect, createSignal, For, onCleanup, Show, type JSX } from "solid-js"
 import { Disclosure } from "./disclosure"
 import { CheckIcon, ChevronRightIcon, CloseIcon } from "./icons"
 import { createSwapTracker, elapsedSeconds } from "./live-logic"
@@ -66,9 +66,7 @@ export function LiveLine(props: {
               <span class="qk-live-rise">
                 <Spinner />
                 <Shimmer>{props.verb}</Shimmer>
-                <Show when={props.target}>
-                  <span class="qk-live-target">{props.target}</span>
-                </Show>
+                <Show when={props.target}>{(target) => <span class="qk-live-target">{target()}</span>}</Show>
                 <Show when={props.expand}>
                   <span class="qk-live-chevron" data-open={props.expand?.open ? "" : undefined} aria-hidden="true">
                     <ChevronRightIcon size={12} />
@@ -169,13 +167,14 @@ export function StepRow(props: {
             <span class="qk-step-verb">
               <Shimmer active={props.status === "running"}>{props.verb}</Shimmer>
             </span>
-            <Show when={props.target}>
-              <span class="qk-step-target">{props.target}</span>
-            </Show>
+            {/* The callback's value, not the prop again: a prop read twice would build its element twice (a second clock). */}
+            <Show when={props.target}>{(target) => <span class="qk-step-target">{target()}</span>}</Show>
             <Show when={props.note}>
-              <span class="qk-step-note" data-tone={props.noteTone}>
-                {props.note}
-              </span>
+              {(note) => (
+                <span class="qk-step-note" data-tone={props.noteTone}>
+                  {note()}
+                </span>
+              )}
             </Show>
           </>
         }
@@ -201,6 +200,9 @@ export function TailBox(props: {
   place?: "live" | "list"
   quiet?: string
 }) {
+  // Resolved once: the foot reads it twice, and a clock built twice would tick twice.
+  const time = children(() => props.time)
+
   return (
     <div class="qk-tail" data-place={props.place ?? "live"} data-quiet={props.quiet}>
       <For each={props.lines}>
@@ -215,7 +217,7 @@ export function TailBox(props: {
           </div>
         )}
       </For>
-      <Show when={props.meter ?? props.time}>
+      <Show when={props.meter ?? time()}>
         <div class="qk-tail-foot">
           <Show when={props.meter}>
             {(meter) => (
@@ -227,7 +229,7 @@ export function TailBox(props: {
               </span>
             )}
           </Show>
-          <span class="qk-tail-count">{props.meter?.label ?? props.time}</span>
+          <span class="qk-tail-count">{props.meter?.label ?? time()}</span>
         </div>
       </Show>
     </div>

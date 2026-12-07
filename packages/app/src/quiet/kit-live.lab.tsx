@@ -82,7 +82,7 @@ function Everything() {
       </Section>
       <Section title="Steps" description="The summary opens the list; the step in progress keeps its spinner and its tail.">
         <div style={column}>
-          <Steps summary="Read 2 files · 1 searches · 1 edits" open={open()} onToggle={() => setOpen(!open())}>
+          <Steps summary="Read 2 files · 1 search · 1 edit" open={open()} onToggle={() => setOpen(!open())}>
             <StepRow status="done" verb="Reading" target="lib/vpn/tunnel_controller.dart" />
             <StepRow status="done" verb="Searching" target="“onConnectivityChanged” in lib" note="3" />
             <StepRow status="done" verb="Editing" target="lib/vpn/tunnel_controller.dart" note="+4 −2" />

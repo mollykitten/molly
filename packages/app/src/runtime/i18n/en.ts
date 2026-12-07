@@ -1442,6 +1442,7 @@ export const dict = {
   "quiet.live.findIn": "“{{pattern}}” in {{path}}",
   "quiet.live.thinking": "Thinking",
   "quiet.live.done": "Done in {{seconds}} s",
+  "quiet.live.stopped": "Stopped after {{seconds}} s",
   "quiet.live.seconds": "{{seconds}} s",
   "quiet.live.step.done": "Done",
   "quiet.live.step.failed": "Failed",

@@ -26,7 +26,7 @@ const open = async (id, theme = "dark") => {
 
 {
   const page = await open("quiet-shell--session")
-  expect((await page.locator('[data-quiet="toolSummary"]').innerText()) === "Done in 9 s · read 1 files · 2 searches · 1 edits", "06: the group's summary counts the steps by kind")
+  expect((await page.locator('[data-quiet="toolSummary"]').innerText()) === "Done in 9 s · read 1 file · 2 searches · 1 edit", "06: the group's summary counts the steps by kind")
   expect((await page.locator('[data-quiet="toolRow"]').count()) === 4, "06: four step rows")
   expect((await page.locator('[data-quiet="diffCard"] .qk-code-line').count()) === 10, "06: ten diff lines")
   expect((await page.locator('[data-quiet="approvalActions"] button').allInnerTexts()).join("|") === "Allow once|Always for flutter test|Deny", "06: the approval card's three answers")

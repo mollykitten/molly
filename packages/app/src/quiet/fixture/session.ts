@@ -24,7 +24,7 @@ export const workingTurns: readonly QuietTurn[] = [
       {
         type: "actions",
         id: "g1",
-        summary: "Done in 9 s · read 1 files · 2 searches · 1 edits",
+        summary: "Done in 9 s · read 1 file · 2 searches · 1 edit",
         open: true,
         steps: [
           { id: "s1", kind: "tool", verb: "Calling", target: "lumea ticket #4821", status: "done", note: { text: "38 lines" } },
@@ -82,7 +82,7 @@ export const focusTurns: readonly QuietTurn[] = [
       {
         type: "actions",
         id: "g1",
-        summary: "Read 1 files · 2 searches · 1 edits",
+        summary: "Read 1 file · 2 searches · 1 edit",
         open: false,
         steps: [
           { id: "s1", kind: "read", verb: "Reading", target: "lib/vpn/tunnel_controller.dart", status: "done" },
@@ -185,7 +185,7 @@ const doneSteps: readonly QuietStep[] = [
   { id: "l5", kind: "run", verb: "Running", target: "dart format lib/vpn", status: "done" },
 ]
 
-const summary = "Read 2 files · 1 searches · 1 edits · 1 commands"
+const summary = "Read 2 files · 1 search · 1 edit · 1 command"
 
 export function liveTurns(phase: LivePhase, startedAt: number, toggle: () => void = () => {}): readonly QuietTurn[] {
   const user: QuietTurn = { type: "user", id: "lu1", text: "The app crashes when the network changes. Find the race and fix it." }
@@ -233,7 +233,7 @@ export function liveTurns(phase: LivePhase, startedAt: number, toggle: () => voi
           {
             type: "actions",
             id: "lg1",
-            summary: "Done in 41 s · read 2 files · 1 searches · 1 edits · 2 commands",
+            summary: "Done in 41 s · read 2 files · 1 search · 1 edit · 2 commands",
             open: false,
             steps: [...doneSteps, test],
             onToggle: toggle,

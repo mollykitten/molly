@@ -17,6 +17,7 @@ export type QuietTurnKey =
   | "quiet.live.findIn"
   | "quiet.live.thinking"
   | "quiet.live.done"
+  | "quiet.live.stopped"
   | "quiet.status.writing"
   | "quiet.status.done"
   | "quiet.status.stopped"
@@ -391,6 +392,9 @@ function outputOf(tool: Tool, input: QuietTurnsInput) {
 function progressNote(progress: TestProgress, status: QuietStep["status"]): QuietStep["note"] {
   const count = progress.total === undefined ? `${progress.passed}` : `${progress.passed}/${progress.total}`
 
+  // Only failures so far and no total: a runner that prints only what fails says how many did.
+  if (status === "running" && progress.total === undefined && progress.passed === 0) return { text: `${progress.failed} ✗`, tone: "del" }
+
   if (status === "running") return { text: count }
 
   // A run that ended without a line the reader knows says nothing rather than "0 ✓".
@@ -435,16 +439,51 @@ function resultBlocks(tool: Tool, kind: QuietStepKind, input: QuietTurnsInput): 
   return []
 }
 
+type CommandRead = { output: string | undefined; command: string | undefined; progress: TestProgress | undefined; result?: QuietBlock[] }
+
+const READ_LIMIT = 400
+
+const reads = new Map<string, CommandRead>()
+
+/**
+ * What a command's output says: its test progress, and, once it ends, the result its row opens. A finished command's output
+ * no longer changes, so that read is kept by the tool's id and checked against the output and command it came from: a streamed
+ * token then reads only the command still running, not every past run of the session. The oldest reads go past `READ_LIMIT`.
+ */
+function commandRead(tool: Tool, input: QuietTurnsInput): CommandRead {
+  const output = outputOf(tool, input)
+  const command = commandOf(tool)
+
+  if (tool.state.status === "running" || tool.state.status === "streaming")
+    return { output, command, progress: testProgress(command, output) }
+  const kept = reads.get(tool.id)
+
+  if (kept && kept.output === output && kept.command === command) return kept
+  const read: CommandRead = { output, command, progress: testProgress(command, output), result: resultBlocks(tool, "run", input) }
+  reads.delete(tool.id)
+  reads.set(tool.id, read)
+
+  if (reads.size > READ_LIMIT) reads.delete(reads.keys().next().value!)
+
+  return read
+}
+
+/** A test run's counts, once there are any: a runner that prints nothing per test (bun test into a pipe) has none until its end. */
+function counted(progress: TestProgress | undefined) {
+  return progress && (progress.passed + progress.failed > 0 || progress.total !== undefined) ? progress : undefined
+}
+
 function stepOf(tool: Tool, input: QuietTurnsInput): QuietStep {
   const kind = kindOf(tool.name)
   const status = stepStatus(tool, kind)
   const step: QuietStep = { id: tool.id, kind, verb: input.t(`quiet.live.verb.${kind}`), target: targetOf(tool, kind, input), status }
 
   if (kind === "edit") step.note = editNote(tool)
+  const read = kind === "run" ? commandRead(tool, input) : undefined
 
-  if (kind === "run") {
-    const output = outputOf(tool, input)
-    const progress = testProgress(commandOf(tool), output)
+  if (read) {
+    const output = read.output
+    const progress = counted(read.progress)
     const startedAt = tool.time.ran ?? tool.time.created
 
     if (progress) step.note = progressNote(progress, status)
@@ -461,7 +500,7 @@ function stepOf(tool: Tool, input: QuietTurnsInput): QuietStep {
     }
   }
 
-  const result = resultBlocks(tool, kind, input)
+  const result = read ? (read.result ?? []) : resultBlocks(tool, kind, input)
 
   if (result.length) {
     const key = `step:${tool.id}`
@@ -497,11 +536,18 @@ function scriptCalls(tool: Tool) {
  */
 function stepsOf(tool: Tool, input: QuietTurnsInput): QuietStep[] {
   const calls = scriptCalls(tool)
+  // A script that threw still completes, with `error` in its metadata: its last step is where it failed.
+  const threw = tool.name === SCRIPT_TOOL && toolMetadata(tool).error === true
 
-  if (!calls.length) return [stepOf(tool, input)]
+  if (!calls.length) {
+    const step = stepOf(tool, input)
+
+    return [threw ? { ...step, status: "failed" } : step]
+  }
+
   const settled = tool.state.status === "completed" || tool.state.status === "error"
 
-  return calls.map((call, index) => {
+  const steps = calls.map((call, index): QuietStep => {
     // SAFETY: the decoded record is JSON checked by its schema; only its readonly mark differs from the state's input type.
     const args = (call.input ?? {}) as Extract<Tool["state"], { status: "running" }>["input"]
     // A call the script left running when it ended did not finish.
@@ -521,10 +567,20 @@ function stepsOf(tool: Tool, input: QuietTurnsInput): QuietStep[] {
 
     return status === "error" ? { ...step, status: "failed" } : step
   })
+
+  if (threw) steps[steps.length - 1] = { ...steps[steps.length - 1], status: "failed" }
+
+  return steps
 }
 
-/** "Read 2 files · 1 search · 1 edit": the steps done, by kind, in a fixed order; nothing while none is done. */
-function summaryOf(steps: readonly QuietStep[], input: QuietTurnsInput, seconds: number | undefined) {
+/** How a finished turn ended: its whole seconds, and whether the person stopped it. */
+type TurnEnd = { seconds: number; stopped: boolean }
+
+/**
+ * "Read 2 files · 1 search · 1 edit": the steps done, by kind, in a fixed order; nothing while none is done. The last group of
+ * a finished turn leads with how the turn ended ("Done in 9 s", "Stopped after 4 s").
+ */
+function summaryOf(steps: readonly QuietStep[], input: QuietTurnsInput, end: TurnEnd | undefined) {
   const parts = KINDS.flatMap((kind) => {
     const count = steps.filter((step) => step.kind === kind && step.status !== "running").length
 
@@ -532,7 +588,8 @@ function summaryOf(steps: readonly QuietStep[], input: QuietTurnsInput, seconds:
   })
 
   if (!parts.length) return undefined
-  const text = [...(seconds === undefined ? [] : [input.t("quiet.live.done", { seconds })]), ...parts].join(" · ")
+  const lead = end ? [input.t(end.stopped ? "quiet.live.stopped" : "quiet.live.done", { seconds: end.seconds })] : []
+  const text = [...lead, ...parts].join(" · ")
 
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
@@ -560,7 +617,13 @@ function thinkingOf(key: string, reasoning: string | undefined, input: QuietTurn
  * is being written (`writing`), its last group shows what is done now: the step in progress, or thinking; with no group at the
  * end, thinking stands alone, unless the reply's text is what grows.
  */
-function assistantBlocks(messages: readonly Assistant[], input: QuietTurnsInput, writing: boolean) {
+function assistantBlocks(
+  messages: readonly Assistant[],
+  input: QuietTurnsInput,
+  writing: boolean,
+  /** The run is the last of a finished turn, which started at `start` (the person's message). */
+  finish?: { start: number },
+) {
   const items: Item[] = messages.flatMap((message) => message.content.map((part, index) => ({ message, part, index })))
   const blocks: QuietBlock[] = []
   const groups: Extract<QuietBlock, { type: "actions" }>[] = []
@@ -625,11 +688,12 @@ function assistantBlocks(messages: readonly Assistant[], input: QuietTurnsInput,
     blocks.push({ type: "thinking", thinking: thinkingOf(thinkKey, reasoning, input) })
   }
 
-  // Once the turn is over, its last group says how long the turn took.
-  if (!writing && lastGroup) {
-    const start = messages[0].time.created
+  // Once the turn is over, its last group says how it ended, counted from the person's message as the line over the composer
+  // counts it, so the two agree.
+  if (!writing && finish && lastGroup) {
     const end = Math.max(...messages.map((message) => message.time.completed ?? message.time.created))
-    lastGroup.summary = summaryOf(lastGroup.steps, input, Math.max(0, Math.round((end - start) / 1000)))
+    const stopped = messages.at(-1)?.error !== undefined
+    lastGroup.summary = summaryOf(lastGroup.steps, input, { seconds: Math.max(0, Math.floor((end - finish.start) / 1000)), stopped })
   }
 
   return blocks
@@ -709,15 +773,38 @@ export function permissionNote(message: { readonly description?: string; readonl
 export function buildQuietTurns(input: QuietTurnsInput): QuietTurn[] {
   const turns: QuietTurn[] = []
 
-  // The message being written is the last one. A user or shell message after an assistant message means that one is done.
-  const writing = input.working ? input.messages.at(-1) : undefined
+  const messages = input.messages
+  const turnStart = messages.findLastIndex((message) => message.type === "user" || message.type === "shell")
+  const tail = messages.at(-1)
+
+  // The message being written is the last assistant message of the turn now running. A note in between (an Auto answer, a
+  // session's note) or a hidden message after it does not end it; the person's next message or a shell command does.
+  const writing = input.working ? messages.slice(turnStart + 1).findLast((message) => message.type === "assistant") : undefined
+
+  // The last assistant message of each turn: its run carries how the turn ended.
+  const ends = new Set<Assistant>()
+  let lastOfTurn: Assistant | undefined
+
+  for (const message of messages) {
+    if (message.type === "assistant") lastOfTurn = message
+    else if (message.type === "user" || message.type === "shell") {
+      if (lastOfTurn) ends.add(lastOfTurn)
+      lastOfTurn = undefined
+    }
+  }
+
+  if (lastOfTurn) ends.add(lastOfTurn)
+  let opened: number | undefined
 
   // The assistant messages of one turn, gathered until something else of the conversation comes.
   let run: Assistant[] = []
 
   const flush = () => {
     if (!run.length) return
-    const blocks = assistantBlocks(run, input, run.some((message) => message === writing))
+    const live = run.some((message) => message === writing)
+    const start = opened ?? run[0].time.created
+    const finish = !live && run.some((message) => ends.has(message)) ? { start } : undefined
+    const blocks = assistantBlocks(run, input, live, finish)
 
     if (blocks.length) turns.push({ type: "assistant", id: run[0].id, blocks })
     run = []
@@ -732,6 +819,7 @@ export function buildQuietTurns(input: QuietTurnsInput): QuietTurn[] {
 
     if (message.type === "user") {
       flush()
+      opened = message.time.created
 
       if (message.text.trim()) {
         const turn: Extract<QuietTurn, { type: "user" }> = { type: "user", id: message.id, text: userText(message) }
@@ -780,6 +868,7 @@ export function buildQuietTurns(input: QuietTurnsInput): QuietTurn[] {
       }
     } else if (message.type === "shell") {
       flush()
+      opened = undefined
       const output = message.output?.output.replace(ANSI, "").trim()
 
       const block: Extract<QuietBlock, { type: "shell" }> = {
@@ -796,7 +885,7 @@ export function buildQuietTurns(input: QuietTurnsInput): QuietTurn[] {
   flush()
 
   // A message the person just sent, with no answer yet: the agent is thinking about it.
-  if (writing?.type === "user") turns.push({ type: "assistant", id: `live:${writing.id}`, blocks: assistantBlocks([], input, true) })
+  if (input.working && tail?.type === "user") turns.push({ type: "assistant", id: `live:${tail.id}`, blocks: assistantBlocks([], input, true) })
 
   if (input.tail?.length) {
     const last = turns.at(-1)

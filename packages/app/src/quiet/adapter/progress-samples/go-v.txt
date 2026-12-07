@@ -1,0 +1,10 @@
+=== RUN   TestRestartsCoreOnce
+--- PASS: TestRestartsCoreOnce (0.00s)
+=== RUN   TestSurvivesSwitches
+--- PASS: TestSurvivesSwitches (0.00s)
+=== RUN   TestKeepsRoute
+    tunnel_test.go:7: route lost
+--- FAIL: TestKeepsRoute (0.00s)
+FAIL
+FAIL	tunnel	0.044s
+FAIL

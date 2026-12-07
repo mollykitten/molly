@@ -81,3 +81,51 @@ describe("testProgress", () => {
     expect(testProgress("bun test", "(pass) a\n(pass) b\nRan 1 tests across 1 files.")?.total).toBeUndefined()
   })
 })
+
+// Real output, captured through a pipe as the shell tool reads it (no terminal), in `progress-samples/`: bun 1.4.4,
+// pytest 8.4, go 1.2x. Each is read whole and cut where the run would still be going.
+describe("real runner output", () => {
+  const sample = (name: string) => Bun.file(new URL(`./progress-samples/${name}.txt`, import.meta.url)).text()
+
+  const upTo = (output: string, line: string) => output.slice(0, output.indexOf(line) + line.length)
+
+  test("bun test into a pipe prints no passes, only what fails, then its summary", async () => {
+    const output = await sample("bun")
+
+    expect(testProgress("bun test", upTo(output, "(fail) tunnel > keeps the route"))).toEqual({
+      runner: "bun",
+      passed: 0,
+      failed: 1,
+      total: undefined,
+    })
+    // A skipped test counts in "Ran 5 tests" but neither passed nor failed.
+    expect(testProgress("bun test", output)).toEqual({ runner: "bun", passed: 3, failed: 1, total: 5 })
+  })
+
+  test("pytest says its total before the first test, in dots or, with -v, a line per test", async () => {
+    const dots = await sample("pytest")
+    expect(testProgress("pytest", upTo(dots, "collected 4 items"))).toEqual({ runner: "pytest", passed: 0, failed: 0, total: 4 })
+    expect(testProgress("pytest", upTo(dots, "test_tunnel.py ..F."))).toEqual({ runner: "pytest", passed: 3, failed: 1, total: 4 })
+    expect(testProgress("pytest", dots)).toEqual({ runner: "pytest", passed: 3, failed: 1, total: 4 })
+
+    const verbose = await sample("pytest-v")
+    expect(testProgress("python -m pytest -v", upTo(verbose, "test_survives_switches PASSED"))).toEqual({
+      runner: "pytest",
+      passed: 2,
+      failed: 0,
+      total: 4,
+    })
+    expect(testProgress("python -m pytest -v", verbose)).toEqual({ runner: "pytest", passed: 3, failed: 1, total: 4 })
+  })
+
+  test("go test -v counts each result and never knows the total", async () => {
+    const output = await sample("go-v")
+
+    expect(testProgress("go test -v ./...", upTo(output, "--- PASS: TestSurvivesSwitches"))).toEqual({
+      runner: "go",
+      passed: 2,
+      failed: 0,
+    })
+    expect(testProgress("go test -v ./...", output)).toEqual({ runner: "go", passed: 2, failed: 1 })
+  })
+})

@@ -31,6 +31,7 @@ const strings: Record<QuietTurnKey, string> = {
   "quiet.live.findIn": "“{{pattern}}” in {{path}}",
   "quiet.live.thinking": "Thinking",
   "quiet.live.done": "Done in {{seconds}} s",
+  "quiet.live.stopped": "Stopped after {{seconds}} s",
   "quiet.status.writing": "Writing the reply",
   "quiet.status.done": "Done",
   "quiet.status.stopped": "Stopped",
@@ -364,6 +365,19 @@ describe("buildQuietTurns", () => {
     expect(actionsOf(blocksOf(build([assistant("a1", [ended])]))).steps[0].status).toBe("failed")
   })
 
+  test("a script that threw fails on its last step, or on its own when it called nothing", () => {
+    const calls: Part[] = [
+      { tool: "read", status: "completed", input: { path: "a.ts" } },
+      { tool: "grep", status: "completed", input: { pattern: "x", path: "src" } },
+    ]
+
+    const threw = tool("t1", "execute", { code: "x" }, { metadata: { error: true, toolCalls: calls } })
+    expect(actionsOf(blocksOf(build([assistant("a1", [threw])]))).steps.map((step) => step.status)).toEqual(["done", "failed"])
+
+    const syntax = tool("t2", "execute", { code: "(" }, { metadata: { error: true } })
+    expect(actionsOf(blocksOf(build([assistant("a1", [syntax])]))).steps.map((step) => step.status)).toEqual(["failed"])
+  })
+
   test("web, agent and other tools", () => {
     const steps = actionsOf(
       blocksOf(
@@ -506,6 +520,28 @@ describe("the live turn", () => {
       meter: { fraction: undefined, label: "2" },
       startedAt: 2000,
     })
+  })
+
+  test("bun test into a pipe shows its seconds until a test fails, then how many failed", () => {
+    const live = (output: string) => {
+      const group = actionsOf(
+        blocksOf(
+          build([assistant("a1", [running("t1", "bash", { command: "bun test" }, { shellID: "sh_1" })])], {
+            working: true,
+            outputs: new Map([["t1", output]]),
+          }),
+        ),
+      )
+
+      return group.live?.type === "step" ? group.live.step : undefined
+    }
+
+    const quiet = live("bun test v1.4.4\n\ntunnel.test.ts:\n")
+    expect(quiet?.note).toBeUndefined()
+    expect(quiet?.startedAt).toBe(2000)
+    expect(quiet?.tail?.meter).toBeUndefined()
+
+    expect(live("bun test v1.4.4\n\ntunnel.test.ts:\n(fail) tunnel > keeps the route\n")?.note).toEqual({ text: "1 ✗", tone: "del" })
   })
 
   test("any other command shows its lines and counts its seconds", () => {
@@ -757,6 +793,47 @@ describe("permission answers of the Auto mode", () => {
     expect(
       permissionNote({ description: "Plan sent back: split step two", metadata: { source: "molly.permission", kind: "plan", decision: "deny" } }),
     ).toEqual({ text: "Plan sent back: split step two", tone: "deny" })
+  })
+
+  test("an Auto answer in the middle of a turn keeps the step in progress live and says nothing of the turn's end", () => {
+    const blocks = blocksOf(
+      build(
+        [
+          user("u1", "run the tests"),
+          assistant("a1", [tool("t1", "read", { path: "a.ts" }), running("t2", "shell", { command: "bun test" })]),
+          line("allow", "Auto allowed `bun test`"),
+        ],
+        { working: true },
+      ),
+      1,
+    )
+
+    const group = actionsOf(blocks)
+    expect(group.live).toMatchObject({ type: "step", step: { id: "t2", status: "running" } })
+    expect(group.summary).toBe("Read 1 files")
+  })
+
+  test("a turn an Auto answer splits says how it ended once, on its last group, counted from the person's message", () => {
+    const turns = build([
+      { ...user("u1", "run the tests"), time: { created: 1000 } },
+      assistant("a1", [tool("t1", "shell", { command: "bun test" })], { created: 2000, completed: 4000 }),
+      line("allow", "Auto allowed `bun test`"),
+      assistant("a2", [tool("t2", "read", { path: "a.ts" })], { created: 5000, completed: 10_500 }),
+    ])
+
+    expect(actionsOf(blocksOf(turns, 1)).summary).toBe("1 commands")
+    expect(actionsOf(blocksOf(turns, 3)).summary).toBe("Done in 9 s · read 1 files")
+  })
+  test("a turn the person stopped says so, not that it is done", () => {
+    const turns = build([
+      { ...user("u1", "run the tests"), time: { created: 1000 } },
+      {
+        ...assistant("a1", [tool("t1", "read", { path: "a.ts" })], { created: 2000, completed: 5500 }),
+        error: { type: "aborted", message: "stopped" },
+      },
+    ])
+
+    expect(actionsOf(blocksOf(turns, 1)).summary).toBe("Stopped after 4 s · read 1 files")
   })
 
   test("another source, a missing description, and a session note are not permission lines", () => {

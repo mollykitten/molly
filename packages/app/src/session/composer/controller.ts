@@ -5,6 +5,7 @@ import { setCursorPosition } from "@/composer/editor/dom"
 import { promptLength } from "@/composer/prompt-parts"
 import { createComposerModel } from "@/composer/model"
 import { useSettings } from "@/settings/model"
+// molly: the placeholder while the agent works
 import { useLanguage } from "@/runtime/i18n/language"
 import { createActiveComposerAdapter } from "./adapter"
 import { useComposerFocus } from "./focus"
@@ -57,6 +58,7 @@ export function createSessionComposerController(input: {
     },
   })
 
+  // molly: while the agent works, the placeholder says the composer still takes messages (they queue)
   const language = useLanguage()
   const composer = createComposerModel(adapter, { queue, working: () => language.t("quiet.session.working") })
   const editable = createMemo(() => region.showComposer() && !region.child())

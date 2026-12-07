@@ -42,7 +42,7 @@ export function markedTail(output: string | undefined, count = 2): { text: strin
   })
 }
 
-export type TestRunner ="bun" | "vitest" | "jest" | "pytest" | "go" | "cargo"
+export type TestRunner = "bun" | "vitest" | "jest" | "pytest" | "go" | "cargo"
 
 /** How far a test run got: what passed and failed so far, and the total once the runner has said it. */
 export type TestProgress = { runner: TestRunner; passed: number; failed: number; total?: number }
@@ -141,7 +141,8 @@ const READERS: readonly Reader[] = [
     command: /\b(pytest|py\.test)\b/,
     banner: /^=+ test session starts =+$/,
     read: (lines) => {
-      const collected = lastMatch(lines, /^collected (\d+) items?\b/)
+      // "collected 4 items", or with -v "collecting ... collected 4 items".
+      const collected = lastMatch(lines, /\bcollected (\d+) items?\b/)
       const summary = lastMatch(lines, /^=+ (.*\b(?:passed|failed|error)\b.*) in [\d.]+s/)
 
       if (summary) {

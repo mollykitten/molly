@@ -142,7 +142,7 @@ const opening: readonly QuietTurn[] = [
       {
         type: "actions",
         id: "g1",
-        summary: "Read 2 files · 1 searches",
+        summary: "Read 2 files · 1 search",
         open: false,
         steps: [
           { id: "s1", kind: "read", verb: "Reading", target: "lib/vpn/tunnel_controller.dart", status: "done" },

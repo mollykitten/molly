@@ -457,9 +457,15 @@
 /* ---- reduced motion ---- */
 
 @media (prefers-reduced-motion: reduce) {
-  :root:not([data-motion="full"]) .q-root :is(.qk-spinner svg, .qk-live-rise, .qk-steps > .qk-collapse > :is(.qk-collapse-trigger, .qk-collapse-body), .qk-step-detail, .qk-tail, .qk-tail-bar .qk-tail-fill, .qk-hairline, .qk-live-body, [data-swap] svg) {
+  :root:not([data-motion="full"]) .q-root :is(.qk-spinner svg, .qk-live-rise, .qk-steps > .qk-collapse > :is(.qk-collapse-trigger, .qk-collapse-body), .qk-step-detail, .qk-tail, .qk-tail-bar .qk-tail-fill, .qk-hairline, .qk-live-body, .qk-live-chevron, .qk-steps .qk-collapse-chevron, [data-swap] svg) {
     animation: none;
     transition: none;
+  }
+
+  /* the part that would run across stands still as the whole bar, dimmed: not a share of the run it does not know */
+  :root:not([data-motion="full"]) .q-root .qk-tail-bar[data-unknown] .qk-tail-fill {
+    width: 100%;
+    opacity: 0.4;
   }
 
   :root:not([data-motion="full"]) .q-root .qk-shimmer[data-active] {
@@ -469,9 +475,14 @@
   }
 }
 
-:root[data-motion="reduce"] .q-root :is(.qk-spinner svg, .qk-live-rise, .qk-steps > .qk-collapse > :is(.qk-collapse-trigger, .qk-collapse-body), .qk-step-detail, .qk-tail, .qk-tail-bar .qk-tail-fill, .qk-hairline, .qk-live-body, [data-swap] svg) {
+:root[data-motion="reduce"] .q-root :is(.qk-spinner svg, .qk-live-rise, .qk-steps > .qk-collapse > :is(.qk-collapse-trigger, .qk-collapse-body), .qk-step-detail, .qk-tail, .qk-tail-bar .qk-tail-fill, .qk-hairline, .qk-live-body, .qk-live-chevron, .qk-steps .qk-collapse-chevron, [data-swap] svg) {
   animation: none;
   transition: none;
+}
+
+:root[data-motion="reduce"] .q-root .qk-tail-bar[data-unknown] .qk-tail-fill {
+  width: 100%;
+  opacity: 0.4;
 }
 
 :root[data-motion="reduce"] .q-root .qk-shimmer[data-active] {
