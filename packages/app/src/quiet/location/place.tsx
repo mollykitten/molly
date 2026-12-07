@@ -1,20 +1,20 @@
 import { createEffect, createSignal, on, onCleanup, Show } from "solid-js"
 import { ChipTrigger, ChoiceList, Field, Inline, LinkButton, OptionList, Popover, Stack, Text, TextField } from "@molly/quiet-kit"
-import type { QuietEnvironmentsModel, QuietLocationModel, QuietPlaceModel } from "./model"
+import type { QuietEnvironmentsModel, QuietPlaceModel } from "./model"
+import { RECENT_LIMIT, searchPlaces } from "./places"
 import { BranchIcon } from "./icons"
 import "./location.css"
 
 const SEARCH_DELAY_MS = 150
 
 /**
- * The project chip and the place chip of the start screen. The place chip says where the session runs, the project's own
- * folder, a new worktree or one that exists, and its popover chooses. Escape or focus leaving closes the popover.
+ * The one place chip of the start screen: where the session runs. Its popover chooses a recent folder or repository, any
+ * folder, a worktree of the chosen repository, or a saved environment. Escape or focus leaving closes the popover.
  */
-export function QuietLocation(props: { model: QuietLocationModel }) {
+export function QuietLocation(props: { place: QuietPlaceModel }) {
   return (
     <Inline gap={2} class="q-loc" quiet="location">
-      <ChipTrigger label={props.model.project.name} popup="dialog" data-action="prompt-project" onClick={() => props.model.project.onSelect()} />
-      <Show when={props.model.place}>{(place) => <QuietPlace place={place()} />}</Show>
+      <QuietPlace place={props.place} />
     </Inline>
   )
 }
@@ -31,11 +31,26 @@ function QuietPlace(props: { place: QuietPlaceModel }) {
     if (focus) props.place.onDone?.()
   }
 
-  const choose = (mode: "folder" | "new" | "existing") => {
-    if (mode === "folder") {
-      props.place.onFolder()
-      close()
-    } else if (mode === "new") props.place.onNew()
+  const show = () => {
+    props.place.environments?.onOpen?.()
+    setOpen(true)
+  }
+
+  // The project search key opens the popover in place of the old project dialog. The ask stays pending until the popover
+  // takes it, so one made before this mounts is not lost and a remount does not open it again.
+  createEffect(
+    on(
+      () => props.place.openRequested ?? false,
+      (asked) => {
+        if (!asked) return
+        props.place.onOpenRequest?.()
+        show()
+      },
+    ),
+  )
+
+  const choose = (mode: "new" | "existing") => {
+    if (mode === "new") props.place.onNew()
     else {
       const first = props.place.existing.find((item) => item.selected) ?? props.place.existing[0]
 
@@ -43,7 +58,7 @@ function QuietPlace(props: { place: QuietPlaceModel }) {
     }
   }
 
-  const mode = () => (props.place.mode === "environment" ? undefined : props.place.mode)
+  const worktreeMode = () => (props.place.mode === "new" || props.place.mode === "existing" ? props.place.mode : "")
 
   return (
     // The composer card clips what overflows it, so the popover hangs from the chip's box in the Quiet root.
@@ -55,7 +70,7 @@ function QuietPlace(props: { place: QuietPlaceModel }) {
       placement="top"
       align="start"
       surface="panel"
-      width={340}
+      width={380}
       role="dialog"
       label={props.place.copy.title}
       quiet="place-popover"
@@ -70,63 +85,100 @@ function QuietPlace(props: { place: QuietPlaceModel }) {
       trigger={
         <ChipTrigger
           label={props.place.label}
-          tail={props.place.branch}
+          tail={props.place.tail}
           icon={<BranchIcon size={13} />}
           popup="dialog"
           expanded={open()}
           aria-label={props.place.copy.trigger}
           data-action="prompt-worktree"
           data-mode={props.place.mode}
-          onClick={() => {
-            if (!open()) props.place.environments?.onOpen?.()
-            open() ? close(false) : setOpen(true)
-          }}
+          onClick={() => (open() ? close(false) : show())}
         />
       }
     >
       <Stack gap={3}>
+        <Folders place={props.place} close={() => close()} />
+        {/* A chosen environment brings its own worktrees (one line below); a folder above leaves it for these choices. */}
+        <Show when={props.place.runIn && props.place.mode !== "environment"}>
+          <Stack gap={2} class="q-loc-section" quiet="place-worktree">
+            <Text as="div" size="heading" role="heading" aria-level={3}>
+              {props.place.copy.worktree}
+            </Text>
+            <ChoiceList
+              label={props.place.copy.worktree}
+              dense
+              activation="click"
+              value={worktreeMode()}
+              onChange={choose}
+              items={[
+                {
+                  value: "new",
+                  title: props.place.copy.fresh,
+                  quiet: "place-new",
+                  children: () => <NewWorktree place={props.place} picking={picking()} setPicking={setPicking} onDone={() => close()} />,
+                },
+                {
+                  value: "existing",
+                  title: props.place.copy.existing,
+                  disabled: props.place.existing.length === 0,
+                  quiet: "place-existing",
+                  children: () => <ExistingWorktrees place={props.place} onDone={() => close()} />,
+                },
+              ]}
+            />
+          </Stack>
+        </Show>
         <Show when={props.place.environments}>
           {(environments) => <Environments place={props.place} environments={environments()} close={() => close()} />}
         </Show>
-        <Show when={props.place.mode !== "environment" && props.place.runIn}>
-          <Text as="div" size="heading" role="heading" aria-level={2}>
-            {props.place.copy.title}
-          </Text>
-          <ChoiceList
-            label={props.place.copy.title}
-            dense
-            activation="click"
-            value={mode() ?? "folder"}
-            onChange={choose}
-            items={[
-              {
-                value: "folder",
-                title: props.place.copy.folder,
-                hint: props.place.folderBranch ? (
-                  <Text mono clip class="q-loc-hint">
-                    {props.place.folderBranch}
-                  </Text>
-                ) : undefined,
-                quiet: "place-folder",
-              },
-              {
-                value: "new",
-                title: props.place.copy.fresh,
-                quiet: "place-new",
-                children: () => <NewWorktree place={props.place} picking={picking()} setPicking={setPicking} onDone={() => close()} />,
-              },
-              {
-                value: "existing",
-                title: props.place.copy.existing,
-                disabled: props.place.existing.length === 0,
-                quiet: "place-existing",
-                children: () => <ExistingWorktrees place={props.place} onDone={() => close()} />,
-              },
-            ]}
-          />
-        </Show>
       </Stack>
     </Popover>
+  )
+}
+
+/** The recent folders and repositories, searchable once there are more than fit, and the way to any other folder. */
+function Folders(props: { place: QuietPlaceModel; close: () => void }) {
+  const [search, setSearch] = createSignal("")
+
+  const rows = () => searchPlaces(props.place.recent, search())
+
+  return (
+    <Stack gap={2} quiet="place-folders">
+      <Text as="div" size="heading" role="heading" aria-level={2}>
+        {props.place.copy.title}
+      </Text>
+      <Show when={props.place.recent.length > 0}>
+        <OptionList
+          quiet="place-recent-list"
+          label={props.place.copy.recent}
+          search={props.place.recent.length > RECENT_LIMIT ? { label: props.place.copy.search, value: search(), onInput: setSearch } : undefined}
+          options={rows().map((row) => ({
+            label: row.name,
+            hint: row.hint,
+            hintClip: row.clip,
+            selected: row.selected,
+            quiet: "place-recent",
+            onSelect: () => {
+              props.place.onRecent(row.id)
+              props.close()
+            },
+          }))}
+          note={rows().length === 0 ? props.place.copy.searchEmpty : undefined}
+        />
+      </Show>
+      <Inline gap={3} wrap>
+        <LinkButton
+          tone="muted"
+          quiet="place-browse"
+          onClick={() => {
+            props.close()
+            props.place.onBrowse()
+          }}
+        >
+          {props.place.copy.browse}
+        </LinkButton>
+      </Inline>
+    </Stack>
   )
 }
 
@@ -166,33 +218,33 @@ function Environments(props: { place: QuietPlaceModel; environments: QuietEnviro
   }
 
   return (
-    <Stack gap={2} class="q-loc-env" quiet="env-section">
-      <Text as="div" size="heading" role="heading" aria-level={2}>
+    <Stack gap={2} class="q-loc-section" quiet="env-section">
+      <Text as="div" size="heading" role="heading" aria-level={3}>
         {props.environments.title}
       </Text>
-      <ChoiceList
-        label={props.environments.title}
-        dense
-        activation="click"
-        value={props.environments.rows.find((row) => row.selected)?.id ?? ""}
-        onChange={(id) => {
-          props.environments.onSelect(id)
-
-          // Local goes on to its own choices below; a saved environment is the whole choice.
-          if (id !== "local") props.close()
-        }}
-        items={props.environments.rows.map((row) => ({
-          value: row.id,
-          title: row.name,
-          hint: (
-            <Text size="caption" tone="muted" clip class="q-loc-hint">
-              {row.hint}
-            </Text>
-          ),
-          quiet: "env-row",
-          data: { env: row.id },
-        }))}
-      />
+      <Show when={props.environments.rows.length > 0}>
+        <ChoiceList
+          label={props.environments.title}
+          dense
+          activation="click"
+          value={props.environments.rows.find((row) => row.selected)?.id ?? ""}
+          onChange={(id) => {
+            props.environments.onSelect(id)
+            props.close()
+          }}
+          items={props.environments.rows.map((row) => ({
+            value: row.id,
+            title: row.name,
+            hint: (
+              <Text size="caption" tone="muted" clip class="q-loc-hint">
+                {row.hint}
+              </Text>
+            ),
+            quiet: "env-row",
+            data: { env: row.id },
+          }))}
+        />
+      </Show>
       <Show when={props.environments.summary}>
         <Text as="p" size="mono" tone="muted" class="q-loc-note" quiet="env-summary">
           {props.environments.summary}
@@ -212,7 +264,7 @@ function Environments(props: { place: QuietPlaceModel; environments: QuietEnviro
       </Show>
       <Show when={props.environments.hasWorktree}>
         <Stack gap={2} class="q-loc-sub">
-          <BranchField place={props.place} onDone={props.close} />
+          <BranchRow place={props.place} onDone={props.close} />
         </Stack>
       </Show>
       <Show
@@ -283,10 +335,6 @@ function BranchRow(props: { place: QuietPlaceModel; onDone: () => void }) {
       onSubmit={() => !props.place.copy.problem && props.onDone()}
     />
   )
-}
-
-function BranchField(props: { place: QuietPlaceModel; onDone: () => void }) {
-  return <BranchRow place={props.place} onDone={props.onDone} />
 }
 
 function NewWorktree(props: {

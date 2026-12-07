@@ -477,7 +477,8 @@ export type ChoiceItem<T extends string> = {
 export function ChoiceList<T extends string>(props: {
   label: string
   items: readonly ChoiceItem<T>[]
-  value: T
+  /** The chosen one; "" when none is (the first enabled row then takes the tab stop). */
+  value: T | ""
   onChange: (value: T) => void
   quiet?: string
   /** Tighter rows. */

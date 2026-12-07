@@ -3,7 +3,7 @@ import { expectSessionTitle } from "../utils/waits"
 import { sessionHref } from "../utils/app"
 import { mockWorkspace, newSessionPlace, newSessionWorktree, openDraft } from "../utils/workspace"
 
-// Environments in molly's Quiet shell: the picker in the place popover (Local first, then the saved ones), starting a
+// Environments in molly's Quiet shell: the saved ones at the foot of the place popover, each with its repository, starting a
 // session in one (a worktree in every folder that asks for one, the extra folders recorded for the sandbox), saving the
 // current setup as one, the extra folders in the top bar, and the offer to remove every worktree on archive. The harness
 // answers the API and the `molly.environments` RPC; the real git worktrees and the sandbox are covered by
@@ -79,27 +79,29 @@ const answer = (input: unknown) => {
   return { status: 200, body: { directory: body.branch === "dev" ? "C:/wt/sota" : "C:/wt/core" } }
 }
 
-test("the picker lists Local first and the saved environments, and the chip names the one chosen", async ({ page }) => {
+test("the picker lists the saved environments with their repository, and the chip names the one chosen", async ({ page }) => {
   const fake = environments()
   await openDraft(page, { name: "Envs", directory: root, rpc: fake.rpc })
 
-  await expect(newSessionWorktree(page)).toContainText("Current folder")
+  await expect(newSessionWorktree(page)).toContainText("Envs")
   await newSessionWorktree(page).click()
 
   const rows = newSessionPlace(page).locator('[data-quiet="env-row"]')
-  await expect(rows).toHaveCount(2)
-  await expect(rows.nth(0)).toContainText("Local")
-  await expect(rows.nth(0)).toHaveAttribute("aria-checked", "true")
-  await expect(rows.nth(1)).toContainText("sota connect")
-  await expect(rows.nth(1)).toContainText("Worktree · +1 folder")
+  await expect(rows).toHaveCount(1)
+  await expect(rows.nth(0)).toContainText("sota connect")
+  await expect(rows.nth(0)).toContainText("Envs · Worktree · +1 folder")
+  await expect(rows.nth(0)).toHaveAttribute("aria-checked", "false")
 
-  await rows.nth(1).click()
+  await rows.nth(0).click()
   await expect(newSessionPlace(page)).toHaveCount(0)
   await expect(newSessionWorktree(page)).toContainText("sota connect")
 
-  // Choosing Local again leaves the environment and brings back the "Run in" choices.
+  // Choosing a folder again leaves the environment and brings back the worktree choices.
   await newSessionWorktree(page).click()
-  await newSessionPlace(page).locator('[data-env="local"]').click()
+  await expect(newSessionPlace(page).getByRole("radio", { name: "New worktree" })).toHaveCount(0)
+  await newSessionPlace(page).locator('[data-quiet="place-recent"]').first().click()
+  await expect(newSessionWorktree(page)).not.toContainText("sota connect")
+  await newSessionWorktree(page).click()
   await expect(newSessionPlace(page).getByRole("radio", { name: "New worktree" })).toBeVisible()
 })
 
@@ -161,7 +163,7 @@ test("the chosen environment shows one line for its worktree, and skipping it st
   await newSessionPlace(page).locator('[data-env="env-1"]').click()
   await newSessionWorktree(page).click()
 
-  // One line, not a second section: no "Run in" choices while an environment is chosen.
+  // One line, not a second section: no worktree choices while an environment is chosen.
   await expect(page.locator('[data-quiet="env-worktree"]')).toContainText("Worktree from dev")
   await expect(newSessionPlace(page).getByRole("radio", { name: "New worktree" })).toHaveCount(0)
 

@@ -34,6 +34,38 @@
   background: var(--sel);
 }
 
+/* a row with a hint: the label takes what is left and is cut first, the hint stays at the right edge in the muted tone */
+.q-root .qk-optionlist .qk-option:has(.qk-option-hint) {
+  justify-content: space-between;
+  white-space: nowrap;
+}
+
+.q-root .qk-optionlist .qk-option-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.q-root .qk-optionlist .qk-option-hint {
+  flex: none;
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  font-size: var(--qk-text-caption);
+}
+
+/* a path cut at the start, so its last folders show: "…one-place/proj-a" */
+.q-root .qk-optionlist .qk-option-hint[data-clip="start"] {
+  direction: rtl;
+  text-align: left;
+}
+
+.q-root .qk-optionlist .qk-option[aria-selected="true"] .qk-option-hint {
+  color: inherit;
+  opacity: 0.7;
+}
+
 .q-root .qk-optionlist-note {
   padding: var(--qk-s-1) var(--qk-s-2);
 }

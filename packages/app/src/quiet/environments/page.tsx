@@ -25,6 +25,7 @@ import {
   Toggle,
 } from "@molly/quiet-kit"
 import { ModelPicker } from "../settings/models"
+import { environmentRepos } from "../location/places"
 import { failureMessage, type Environment, type EnvironmentInput, type ImportResult, type List as EnvironmentList, type Presets, type Settings } from "./client"
 import {
   blankForm,
@@ -72,6 +73,8 @@ export type EnvironmentsProps = {
   canPick: boolean
   initial?: Mode
   actions: EnvironmentsActions
+  /** The name of the repository (the known project) a folder is in; absent where the server's projects are not at hand. */
+  repo?: (path: string) => string | undefined
 }
 
 export const noEnvironmentsActions: EnvironmentsActions = {
@@ -153,6 +156,19 @@ export function QuietEnvironments(props: EnvironmentsProps) {
 
   const rows = () => environmentRows(props.list)
 
+  // Which repository a saved environment works in, and the others its extra folders are in.
+  const repoLine = (id: string) => {
+    const found = environment(id)
+
+    if (!found || !props.repo) return undefined
+    const repos = environmentRepos(found.target, props.repo)
+
+    return [
+      t("quiet.environments.repo", { repo: repos.main }),
+      ...(repos.extras.length > 0 ? [t("quiet.environments.repo.extra", { repos: repos.extras.join(", ") })] : []),
+    ].join(" · ")
+  }
+
   const editing = () => {
     const current = mode()
 
@@ -210,9 +226,18 @@ export function QuietEnvironments(props: EnvironmentsProps) {
                       </Show>
                     }
                     description={
-                      <Mono tone="muted" class="qe-wrap">
-                        {rowSummary(row, summaryLabels(t))}
-                      </Mono>
+                      <Stack gap={1}>
+                        <Mono tone="muted" class="qe-wrap">
+                          {rowSummary(row, summaryLabels(t))}
+                        </Mono>
+                        <Show when={repoLine(row.id)}>
+                          {(line) => (
+                            <Text size="caption" tone="muted" quiet="environmentRepo">
+                              {line()}
+                            </Text>
+                          )}
+                        </Show>
+                      </Stack>
                     }
                     actions={
                       <Inline gap={2}>

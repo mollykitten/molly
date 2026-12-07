@@ -1,11 +1,10 @@
 import type { MollyEnvironments } from "@opencode/schema/molly-environments"
 
-// The environment picker of the start screen, as view data: the rows (Local first, then the saved environments in the
-// order the server gives, which is the last one used first), what each row says about itself, and the environment a
-// choice stands for. No component here; `quiet/location` draws it.
+// The environment picker of the start screen, as view data: the rows (the saved environments in the order the server
+// gives, which is the last one used first), what each row says about itself, and the environment a choice stands for. No
+// component here; `quiet/location` draws it.
 
 export type EnvironmentRow = {
-  /** `local` for the built-in one. */
   readonly id: string
   readonly name: string
   /** "Worktree", "Local" (in the folder itself) and, when there are any, "+2 folders". */
@@ -22,24 +21,24 @@ export function hintOf(environment: Pick<MollyEnvironments.Environment, "target"
   return [environment.settings.worktree ? labels.worktree : labels.local, ...(extra > 0 ? [labels.folders(extra)] : [])].join(" · ")
 }
 
+/**
+ * The saved environments, each with the repository its main folder is in ("molly · Worktree · +2 folders"). The folders
+ * above them in the picker stand for working without one, so there is no row for that. A choice whose environment is gone
+ * (removed in Settings, a damaged file) marks no row.
+ */
 export function rows(input: {
   list: MollyEnvironments.List | undefined
   selected: string
-  /** The built-in one's name and what it says: the project's own folder. */
-  local: { name: string; hint: string }
   labels: { worktree: string; local: string; folders: (count: number) => string }
+  /** The name of the repository a folder is in, when a known project holds it. */
+  repo?: (path: string) => string | undefined
 }): EnvironmentRow[] {
-  const saved = (input.list?.environments ?? []).map((environment) => ({
+  return (input.list?.environments ?? []).map((environment) => ({
     id: environment.id,
     name: environment.name,
-    hint: hintOf(environment, input.labels),
+    hint: [input.repo?.(environment.target.cwd) ?? basename(environment.target.cwd), hintOf(environment, input.labels)].join(" · "),
     selected: input.selected === environment.id,
   }))
-
-  // A choice whose environment is gone (removed in Settings, a damaged file) falls back to Local instead of staying selected.
-  const known = saved.some((row) => row.selected)
-
-  return [{ id: "local", name: input.local.name, hint: input.local.hint, selected: !known }, ...saved]
 }
 
 /** The environment a choice stands for, or nothing for Local and for one that is no longer there. */
@@ -66,6 +65,7 @@ export function worktreeLine(
   labels: { from: (base: string) => string; current: string; extras: string },
 ): string | undefined {
   if (environment.settings.worktree) return labels.from(environment.settings.branch || labels.current)
+
   if (Object.values(environment.target.folderSettings).some((entry) => entry.worktree === true)) return labels.extras
 
   return undefined

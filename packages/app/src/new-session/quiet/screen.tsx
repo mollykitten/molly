@@ -9,13 +9,11 @@ import { useWorkspaceLocation } from "@/workspaces/location"
 import { QuietNoModel } from "@/quiet/notice/no-model"
 import { QuietHome, type QuietQuickAction } from "./home"
 
-/** The start screen on real data: the real composer in the Quiet card, the project chip in its toolbar. */
+/** The start screen on real data: the real composer in the Quiet card, the place chip in its toolbar. */
 export function QuietNewSession(props: {
   composer: ComposerModel
-  /** The project, worktree and branch chips; rendered first in the composer's toolbar. */
+  /** The place chip (folder, worktree or environment); rendered first in the composer's toolbar. */
   location: () => JSX.Element
-  /** Shown when there is no project yet. */
-  addProject?: JSX.Element
   quickActions?: readonly QuietQuickAction[]
   /** Replaces the status line's parts (fixtures). */
   status?: readonly string[]
@@ -56,7 +54,6 @@ export function QuietNewSession(props: {
         quickActions={props.quickActions ?? []}
         status={props.status ?? status()}
       />
-      <Show when={props.addProject}>{(add) => add()}</Show>
     </>
   )
 }

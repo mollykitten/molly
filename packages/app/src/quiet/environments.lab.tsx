@@ -16,6 +16,9 @@ export default {
 
 const topbar = { type: "title", text: "Settings", suffix: "Environments" } as const
 
+// The repositories the invented folders are in: kittencore lives in the sota-core repository, the rest are their own.
+const REPOS: Record<string, string> = { "~/dev/kittencore": "sota-core", "~/dev/sota-client": "sota-client", "~/dev/sing-box": "sing-box" }
+
 function Page(props: { list: List; initial?: Mode; actions?: EnvironmentsActions; canPick?: boolean }) {
   return (
     <Frame screen="settings" page="environments" topbar={topbar} nav={environmentsNav}>
@@ -25,6 +28,7 @@ function Page(props: { list: List; initial?: Mode; actions?: EnvironmentsActions
         canPick={props.canPick ?? true}
         initial={props.initial}
         actions={props.actions ?? noEnvironmentsActions}
+        repo={(path) => REPOS[path]}
       />
     </Frame>
   )

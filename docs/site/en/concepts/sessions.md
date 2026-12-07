@@ -17,17 +17,21 @@ The composer below the field holds the choices for the session:
 
 ## Where a session runs
 
-The chip **Where the session runs** on the start screen opens **Run in** with three choices:
+The start screen has one chip, **Where the session runs**. It names the folder and opens **Where to work**. The project comes from the folder, so a session started in a folder of another project lands in that project's group in the sidebar.
 
-| Choice | What happens |
+The popup has three parts:
+
+| Part | What it holds |
 | --- | --- |
-| **Current folder** | The session works in the project folder. This is the default. |
-| **New worktree** | Molly makes a git branch and a folder for this session. The field **Branch** stays empty to name the branch after your task, or you type a name. **From** picks the starting branch. |
-| **Existing worktree** | The session joins a worktree you already have. |
+| Folders | Your recent projects, each followed by its worktrees (**Worktree of** a repository). A search field appears when the list is long. **Choose folder…** opens any folder on disk. |
+| Worktree | **New worktree**: Molly makes a git branch and a folder for this session. The field **Branch** stays empty to name the branch after your task, or you type a name. **From** picks the starting branch. **Existing worktree**: the session joins a worktree you already have. Choose neither to work in the folder itself. |
+| **Environments** | Your saved environments. Each row names the repository its main folder belongs to. |
 
 A worktree lives in Molly's data folder, not next to your repository. The branch name is checked against git's rules before the session starts.
 
-The same popup lists your environments. An environment stores the main folder, whether the session gets its own worktree, extra folders, the model and the effort level. **Local** is built in and works in the project folder. Create your own under **Settings → Environments** (see [Settings](../settings.md)). Extra folders are writable for the agent, so add only folders you want it to change.
+An environment stores the main folder, whether the session gets its own worktree, extra folders, the model and the effort level. While one is chosen, the chip shows its name and its repository, and the worktree choice is part of the environment. Choosing a folder leaves the environment. Create environments under **Settings → Environments** (see [Settings](../settings.md)). Extra folders are writable for the agent, so add only folders you want it to change.
+
+**New session** and the home screen open the next draft where you worked last: the same folder, worktree and environment.
 
 A session can also read other repositories you link to the project, with the commands `/link` and `/unlink` or the **Link a repo** button in the Inspector. Agents read and search linked repositories and ask you before any edit there.
 

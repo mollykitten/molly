@@ -1,4 +1,5 @@
 import { createMemo } from "solid-js"
+import { sameDirectory } from "@opencode/util/path"
 import { useDirectoryPicker } from "@/workspaces/selection/picker"
 import { type ServerCtx, useGlobal } from "@/runtime/server/runtime"
 import { useServer } from "@/runtime/server/current"
@@ -92,8 +93,14 @@ export function createComposerProjectControls(props: { draftId: string; worktree
         const directory = Array.isArray(result) ? result[0] : result
 
         if (!directory) return
-        void global.serverCtx(ServerConnection.key(connection))?.projects.add(directory)
-        selectProject(directory, serverKey)
+        // molly: the session runs in the chosen folder itself (a folder inside a repository, or a linked worktree), not in
+        // the repository's main checkout, and not in a worktree chosen for the project before.
+        const ctx = global.serverCtx(ServerConnection.key(connection))
+
+        if (!ctx) return selectProject(directory, serverKey, directory)
+        void ctx.projects
+          .add(directory)
+          .then((project) => selectProject(directory, serverKey, project && sameDirectory(project.worktree, directory) ? "main" : directory))
       },
     })
   }
