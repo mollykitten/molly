@@ -23,7 +23,7 @@ const card = (patch: Partial<MollyExtensions.SettingsCard> = {}): MollyExtension
 })
 
 // SAFETY: the fixture carries every field of the request that the card reads; the rest does not affect it.
-const request = (settings: unknown = card()) =>
+const request = (settings: MollyExtensions.SettingsCard | Record<string, string> = card()) =>
   ({
     id: "per_1",
     sessionID: "ses_1",
@@ -51,6 +51,7 @@ describe("the settings card", () => {
 
   test("Apply writes first and answers only once it is written", async () => {
     const order: string[] = []
+
     const model = quietApproval({
       request: request(),
       t,
@@ -66,6 +67,7 @@ describe("the settings card", () => {
 
   test("a write that fails says why and answers nothing", async () => {
     const decided: string[] = []
+
     const model = quietApproval({
       request: request(),
       t,
@@ -106,6 +108,7 @@ describe("the settings card", () => {
   test("a text change shows its file and diff", () => {
     // On the wire a text change has no `server` key at all.
     const { server: _, ...text } = card({ change: "agent_save", subject: "link-checker", creates: false, before: "a\nb\n", after: "a\nc\n" })
+
     const model = quietApproval({
       request: request(text),
       t,

@@ -49,11 +49,19 @@ export function settingsDiff(before: string, after: string): QuietDiffLine[] {
   return last >= 0 && lines.length - last - 1 > CONTEXT ? [...lines.slice(0, last + 1 + CONTEXT), { kind: "ctx", text: "…" }] : lines
 }
 
-const FILE = {
-  skill_save: (id: string) => `skills/${id}/SKILL.md`,
-  agent_save: (id: string) => `agents/${id}.md`,
-  instructions_save: () => "AGENTS.md",
-} as const
+/** The file a text change writes, under Molly's own folder; nothing for a change that is not a text. */
+const fileOf = (card: MollyExtensions.SettingsCard) => {
+  switch (card.change) {
+    case "skill_save":
+      return `skills/${card.subject}/SKILL.md`
+    case "agent_save":
+      return `agents/${card.subject}.md`
+    case "instructions_save":
+      return "AGENTS.md"
+    default:
+      return undefined
+  }
+}
 
 const summaryKey = (card: MollyExtensions.SettingsCard) => {
   const on = card.enabled !== false
@@ -78,11 +86,11 @@ const summaryKey = (card: MollyExtensions.SettingsCard) => {
   }
 }
 
-const failure = (error: unknown) => {
-  if (error && typeof error === "object" && "message" in error && typeof error.message === "string" && error.message) return error.message
+const decodeFailure = Schema.decodeUnknownOption(Schema.Struct({ message: Schema.NonEmptyString }))
 
-  return String(error)
-}
+/** What a refused write says: an RPC error or an Error carries `message`; anything else is shown as it is. */
+const failure = (error: Parameters<typeof decodeFailure>[0]) =>
+  Option.match(decodeFailure(error), { onNone: () => String(error), onSome: (value) => value.message })
 
 /**
  * The card of a proposed change to Molly's settings. Apply sends the card's id and hash with the values the person typed to
@@ -99,7 +107,7 @@ export function settingsApproval(input: {
   responding: boolean
 }): QuietSettingsApproval {
   const { card, t } = input
-  const file = card.change in FILE ? FILE[card.change as keyof typeof FILE](card.subject) : undefined
+  const file = fileOf(card)
   const server = card.server
   const apply = input.apply
 
@@ -131,6 +139,7 @@ export function settingsApproval(input: {
             }
 
             input.decide("once")
+
             return { ok: true }
           }
         : undefined,

@@ -646,7 +646,7 @@ export const RealSpendCap = {
 
 // A change to Molly's own settings that the agent proposed with `molly_settings`: a new MCP server, its command and the
 // values that are not secrets, and the secret field the person fills; and an edit of a role, as a diff.
-const settingsRequest = (settings: unknown, resource: string) =>
+const settingsRequest = (settings: NonNullable<PermissionRequest["metadata"]>[string], resource: string) =>
   // SAFETY: the fixture carries every field of the request that the card reads; the rest does not affect it.
   ({ ...activePermissionRequest, action: "molly.settings", resources: [resource], metadata: { settings } }) as PermissionRequest
 

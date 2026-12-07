@@ -287,6 +287,7 @@ function QuietSettingsCard(props: { title: string; meta?: string; hint?: string;
 
   const apply = async () => {
     const onApply = s().apply.onApply
+
     if (!onApply || disabled()) return
     setBusy(true)
     setError(undefined)

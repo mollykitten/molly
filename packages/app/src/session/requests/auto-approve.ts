@@ -268,6 +268,7 @@ export function createPermissionAutoApprover(input: { sdk: ServerSDK; data: Data
   function approve(permission: PermissionRequest, projectID = input.data.session.get(permission.sessionID)?.projectID) {
     // Some questions are a person's alone: a change to Molly's own settings (`molly_settings`). This switch never answers them.
     if (HUMAN_ONLY.has(permission.action)) return
+
     if (!covers(projectID)) return
     dispatch(permission.id, { type: "approve", sessionID: permission.sessionID, projectID, runId: uuid() })
   }
