@@ -306,15 +306,18 @@ export function ProgressList(props: { items: readonly ProgressItem[]; label?: st
  * The keyboard copy of a focused message: ⌘C with nothing selected copies the whole message (`onCopy`); with a selection the
  * browser copies it as usual.
  */
-function copyKey(onCopy: (() => void) | undefined) {
+function copyKey(onCopy: () => (() => void) | undefined) {
   return (event: KeyboardEvent) => {
-    if (!onCopy) return
+    // Read on every press: a reply gets its copy only once it is written, after this handler is bound.
+    const copy = onCopy()
+
+    if (!copy) return
 
     const selection = document.getSelection()
 
     if (!copiesMessage(event, !selection || selection.isCollapsed)) return
     event.preventDefault()
-    onCopy()
+    copy()
   }
 }
 
@@ -338,7 +341,7 @@ export function Bubble(props: {
       class="qk-bubble"
       data-quiet={props.quiet}
       tabindex={props.onCopy ? 0 : undefined}
-      onKeyDown={copyKey(props.onCopy)}
+      onKeyDown={copyKey(() => props.onCopy)}
     >
       {props.children}
       <Show when={props.via}>
@@ -381,7 +384,7 @@ export function Reply(props: {
       data-quiet={props.quiet}
       data-pinned={props.pinned ? "" : undefined}
       tabindex={props.onCopy ? 0 : undefined}
-      onKeyDown={copyKey(props.onCopy)}
+      onKeyDown={copyKey(() => props.onCopy)}
     >
       {props.children}
       <Show when={props.actions}>

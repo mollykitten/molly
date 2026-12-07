@@ -2,10 +2,13 @@ import { expect, test, type Page } from "@playwright/test"
 import { provider } from "../utils/app"
 import {
   assistantMessage,
+  completedAssistantInfo,
+  messageUpdated,
   partDelta,
   reasoningPart,
   setupTimeline,
   shell,
+  status,
   textPart,
   userMessage,
   userText,
@@ -222,4 +225,32 @@ test("a selection in a finished reply and its Quote button survive the next repl
 
   expect(await page.evaluate(() => String(getSelection()))).toBe(selected)
   await expect(quote).toBeVisible()
+})
+
+test("a reply written while the page is open gets its copy, by button and by ⌘C, once it ends", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async (text: string) => document.documentElement.setAttribute("data-copied", text) },
+    })
+  })
+
+  const assistant = assistantMessage([textPart("prt_late_reply", "The controller")], { completed: false })
+  const timeline = await setupTimeline(page, { messages: [userMessage(), assistant] })
+
+  // While the reply is written it has no copy button yet.
+  await expect(page.locator('[data-quiet="assistant"] [data-quiet="markdown"]').last()).toContainText("The controller")
+  await expect(page.locator('[data-quiet="replyCopy"]')).toHaveCount(0)
+
+  await timeline.send(partDelta("prt_late_reply", " waits for the old core."))
+  await timeline.send(messageUpdated(completedAssistantInfo(assistant)))
+  await timeline.send(status("idle"))
+
+  const button = page.locator('[data-quiet="replyCopy"]')
+  await expect(button).toBeVisible()
+
+  await page.locator('[data-quiet="assistant"]').last().focus()
+  await page.keyboard.press("ControlOrMeta+c")
+  await expect.poll(() => copied(page)).toBe("The controller waits for the old core.")
+  await expect(button).toHaveAttribute("aria-label", "Copied")
 })
