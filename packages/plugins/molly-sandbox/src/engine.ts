@@ -142,8 +142,11 @@ export const HUMAN_ONLY_RULES: ReadonlySet<string> = new Set(["project-config", 
 /** Roles that only read: a session's mode never answers a question for them (their rules say no writes, and no mode widens that). */
 export const READ_ONLY_AGENTS: ReadonlySet<string> = new Set(["scout", "researcher", "code-reviewer", "advisor", "explore"])
 
+/** The weakest question: a key file in the session's own folders. Any other question about the same request outranks it. */
+const weak = (verdict: Verdict | undefined) => verdict?.rule === "key-material"
+
 const stricter = (a: Verdict | undefined, b: Verdict | undefined) =>
-  !a ? b : !b ? a : effectRank[b.effect] > effectRank[a.effect] ? b : a
+  !a ? b : !b ? a : effectRank[b.effect] > effectRank[a.effect] || (effectRank[b.effect] === effectRank[a.effect] && weak(a) && !weak(b)) ? b : a
 
 export function createEngine(deps: Deps) {
   const env = deps.env ?? process.env
@@ -900,7 +903,26 @@ export function createEngine(deps: Deps) {
 
   async function classify(event: Evaluation) {
       const config = loadConfig()
-      if (event.effect === "deny") return
+      if (event.effect === "deny") {
+        // A refusal that came from a permission rule before the sandbox looked at the request: nothing to add to it, but it is a Deny
+        // the log must show next to the Allow and the Ask. The core asks up to four times; one line per request.
+        const key = `${event.source?.id ?? event.sessionID}\0${event.action}\0${event.resources.join("\n")}\0deny`
+        if (!logged.has(key)) {
+          logged.add(key)
+          log({
+            kind: "permission",
+            effect: "deny",
+            reason: event.message ?? "Refused by a permission rule before the sandbox looked at the request.",
+            rule: "permission-rule",
+            action: event.action,
+            resources: event.resources,
+            sessionID: event.sessionID,
+            agent: event.agent,
+            source: "rule",
+          })
+        }
+        return
+      }
       // The escape and the credential and git checks for file tools belong to the sandbox, not to the optional
       // classifier: switching the classifier off does not switch them off.
       const hardOnly = !config.classifier.enabled
@@ -932,8 +954,9 @@ export function createEngine(deps: Deps) {
         verdict = { effect: "ask", rule: "sandbox-escape", reason: "Running a command outside the sandbox needs the user's approval." }
       else if (event.action === "shell") {
         verdict = classifyShell(raw, rules)
-        // A git command can bring a file that runs code later into the worktree or into history without naming it.
-        if (verdict === undefined) {
+        // A git command can bring a file that runs code later into the worktree or into history without naming it. (A weak question about
+        // a key file does not stand in for this one.)
+        if (verdict === undefined || weak(verdict)) {
           const touched = gitCodeLoading(raw, rules.cwd ?? root, isCodeLoadingPath)
           if (touched.length > 0)
             verdict = {
@@ -962,7 +985,7 @@ export function createEngine(deps: Deps) {
         const dirs = event.resources.map((resource) => resource.replace(/[\\/]?\*+$/, "") || "/")
         verdict = classifyPaths("read", dirs, rules)
         // A directory that contains a credential location (`$HOME/*`, `/*`) is as good as naming it: grep walks hidden files.
-        if (!verdict) {
+        if (!verdict || weak(verdict)) {
           const credentials = rules.credentialPaths.map(canonical)
           const reaches = dirs
             .map((dir) => canonical(resolveLiteral(dir, { home, cwd: rules.cwd ?? root })))
@@ -976,12 +999,16 @@ export function createEngine(deps: Deps) {
         }
       }
 
-      if (hardOnly && verdict && event.action !== "sandbox.escape" && verdict.rule !== "credential-file" && verdict.rule !== "protected-config" && event.action !== PLAN_APPROVE)
+      if (hardOnly && verdict && event.action !== "sandbox.escape" && verdict.rule !== "credential-file" && verdict.rule !== "protected-config" && verdict.rule !== "key-material" && event.action !== PLAN_APPROVE)
         verdict = undefined
 
-      if (!verdict && !hardOnly && event.effect === "allow" && event.action === "shell" && config.classifier.model && deps.classify && isGray(raw)) {
-        verdict = await model(config, raw, rules)
-        source = verdict?.rule === "model-unavailable" ? "fallback" : "model"
+      if ((!verdict || weak(verdict)) && !hardOnly && event.effect === "allow" && event.action === "shell" && config.classifier.model && deps.classify && isGray(raw)) {
+        const judged = await model(config, raw, rules)
+        // The model's answer replaces the weak question; with no answer the weak question stays.
+        if (judged !== undefined || !verdict) {
+          verdict = judged
+          source = verdict?.rule === "model-unavailable" ? "fallback" : "model"
+        }
       }
 
       // What is left after the upstream rules and the classifier: the stricter of the two. A deny stays a deny in every

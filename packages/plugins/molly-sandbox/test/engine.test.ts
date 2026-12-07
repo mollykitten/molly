@@ -96,7 +96,8 @@ describe("evaluate", () => {
     const asked = evaluation({ action: "shell", resources: ["ls"], effect: "ask" })
     await engine.evaluate(asked)
     expect(asked.effect).toBe("ask")
-    expect(decisions()).toEqual([])
+    // The only line is the upstream refusal, recorded as the Deny it is; the plain ask and the plain command add none.
+    expect(decisions().map((line) => [line.effect, line.rule, line.resources])).toEqual([["deny", "permission-rule", ["ls"]]])
   })
 
   test("an ask verdict does not override an upstream deny with a softer effect", async () => {

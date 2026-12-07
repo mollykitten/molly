@@ -72,7 +72,8 @@ export function record(home: string, decision: Decision, now: () => Date = () =>
       time: now().toISOString(),
       ...decision,
       reason: redact(decision.reason),
-      resources: decision.resources?.slice(0, 20).map(redact),
+      // `redact(item)` and not `.map(redact)`: map would pass the index as the length limit and cut every resource to nothing.
+      resources: decision.resources?.slice(0, 20).map((item) => redact(item)),
     })
     appendFileSync(file, line + "\n", { mode: 0o600 })
   } catch {
