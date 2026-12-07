@@ -144,6 +144,33 @@ test("shared packaging defaults", async () => {
   ])
 })
 
+// The Rust CLI (`packages/cli-rs`) keeps a password saved in the service config and starts `serve --stdio` with it in the
+// environment, which `docs/molly/security-boundary.md` says only a manual user of it is exposed to. That holds as long
+// as nothing that builds or runs the app builds, bundles or starts it: only `release-cli-rs.yml` (a `cli-rs-v*` tag or a
+// manual run) builds it, as separate archives.
+test("the Rust CLI is neither bundled into the app nor built by the app's build and release", async () => {
+  const root = path.join(import.meta.dirname, "../..")
+  const rust = /cli-rs|opencode-native|\bcargo\b/
+
+  const builders = [
+    ".github/workflows/release.yml",
+    ".github/workflows/molly-release.yml",
+    ".github/workflows/nightly-beta.yml",
+    "packages/cli/script/build.ts",
+    "packages/desktop/package.json",
+    "packages/desktop/electron-builder.config.ts",
+    ...["build.ts", "pack.ts", "utils.ts", "verify-bundles.ts", "dev.ts"].map((name) => `packages/desktop/script/${name}`),
+  ]
+
+  for (const file of builders) expect({ file, found: rust.test(await Bun.file(path.join(root, file)).text()) }).toEqual({ file, found: false })
+
+  // What goes into the bundle besides the asar: the TypeScript CLI binary and its version, nothing else.
+  for (const channel of channels) {
+    const resources = load(channel.channel).extraResources
+    expect(JSON.stringify(resources)).not.toMatch(rust)
+  }
+})
+
 test("trims external dependencies without excluding runtime files", () => {
   const fileStats = statSync(import.meta.filename)
   const dirStats = statSync(import.meta.dirname)
