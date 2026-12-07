@@ -214,8 +214,8 @@ with_mounted_dmg() {
   return "$status"
 }
 
-# Gate: the app in the DMG is Molly of the requested version. Signed builds also carry their own ticket and pass
-# Gatekeeper.
+# Gate: the app in the DMG is Molly of the requested version and carries its license files. Signed builds also carry
+# their own ticket and pass Gatekeeper.
 check_app_in_dmg() {
   local app="$1" id ver
   [ -d "$app" ] || die "no Molly.app in $dmg"
@@ -224,6 +224,8 @@ check_app_in_dmg() {
   [ "$id" = "$bundle_id" ] || die "bundle id is $id, expected $bundle_id"
   [ "$ver" = "$version" ] || die "bundle version is $ver, expected $version"
   [ ! -e "$app/Contents/Resources/app-update.yml" ] || die "app-update.yml is in the app; Molly has no update feed"
+  # Gate: the license files MIT and the bundled projects require are in the app and not empty.
+  "$res/check-licenses.sh" "$app/Contents/Resources/licenses" || die "the license files are missing or empty in the app (see docs/molly/release.md)"
   log "the app in the DMG is $id $ver"
   codesign --verify --deep --strict "$app" || die "the app's signature is broken after packing"
   [ "$signed" = 0 ] || { verify_signed_app "$app"; xcrun stapler validate "$app"; spctl --assess --type execute --verbose=2 "$app"; }

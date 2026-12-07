@@ -204,6 +204,20 @@ function make(
 
       return true
     }),
+    // The licenses folder sits in the app's Resources once packed. A development run reads the one the last build
+    // wrote into packages/desktop/resources, which exists only after `bun run build`.
+    openLicenses: Effect.fn("DesktopFiles.openLicenses")(function* () {
+      const folder = app.isPackaged
+        ? path.join(process.resourcesPath, "licenses")
+        : path.join(app.getAppPath(), "resources", "licenses")
+
+      const exists = yield* fs.exists(folder).pipe(Effect.orElseSucceed(() => false))
+
+      if (!exists) return false
+      const error = yield* Effect.promise(() => shell.openPath(folder))
+
+      return error === ""
+    }),
     // Windows runs the drag in a nested loop, so this returns once the file was dropped or the drag was cancelled.
     startDrag: Effect.fn("DesktopFiles.startDrag")(function* (contents: Electron.WebContents, target: string) {
       if (process.platform !== "win32" || !path.isAbsolute(target)) return false

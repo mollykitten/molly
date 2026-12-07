@@ -210,11 +210,29 @@ A manual run (Actions, molly-release, Run workflow) builds any version without a
 2. **Signed path:** every nested Mach-O file and bundle is signed deepest first with the hardened runtime and a secure timestamp (`opencode-cli` with its own entitlements), then the app. The app is zipped, notarized on its own and stapled.
 3. The DMG is laid out by `dmgbuild` (pinned with hashes in `requirements.txt`, installed with `pip --require-hashes` into a virtualenv) with the Molly icon as the volume icon and a background in the Quiet look. It writes the Finder layout itself, so it needs no Finder session.
 4. **Signed path:** the DMG is signed, notarized in a second submission and stapled. If Apple does not answer `Accepted` for either one, the script prints Apple's log and fails.
-5. Gates, each one fails the job: `codesign --verify --deep --strict` of the app (signed path: with the hardened-runtime flag and a Developer ID authority), `stapler validate` and `spctl --assess` of the DMG and of the app inside it, and for both paths: the app in the mounted DMG has bundle id `software.kitten.molly`, the requested version and no `app-update.yml`.
+5. Gates, each one fails the job: `codesign --verify --deep --strict` of the app (signed path: with the hardened-runtime flag and a Developer ID authority), `stapler validate` and `spctl --assess` of the DMG and of the app inside it, and for both paths: the app in the mounted DMG has bundle id `software.kitten.molly`, the requested version, no `app-update.yml`, and non-empty license files (`script/molly-release/check-licenses.sh`, see "License files").
 6. A **launch check** starts the finished app in a throwaway home (`script/molly-smoke-launch.sh`) and waits for its bundled server to register. A hardened build that lacks an entitlement dies here, not on a stranger's Mac.
 7. The SHA-256 is computed last (stapling changes the file) and written next to the DMG. The job summary and a notice annotation say "signed" or "unsigned".
 
 Both the app and the DMG carry their own ticket, so a copy of the app dragged out of the DMG opens offline too.
+
+### License files
+
+MIT and the licenses of what Molly bundles require their texts to travel with the app. A build puts them in `Molly.app/Contents/Resources/licenses/`:
+
+| File | What it is | Where it comes from |
+| --- | --- | --- |
+| `LICENSE` | Molly and OpenCode, MIT | the repository's `LICENSE` |
+| `THIRD_PARTY_NOTICES.txt` | the curated notices (OpenMono, Nerd Fonts, BetterOffice, the Office preview fonts, the Rust crates of the Office engines), the Bun runtime, then every npm package with name, version, license and license text | `packages/desktop/script/notices.ts`, run by `script/build.ts` |
+| `LICENSE.electron.txt`, `LICENSES.chromium.html` | Electron and Chromium | the Electron zip; `afterPack` copies them in |
+
+`electron-builder` does **not** put Electron's two files into a macOS `.app` (the zip keeps them beside `Electron.app` and only the `.app` is packed), which is why `afterPack` copies them. Windows and Linux builds keep them beside the executable. The files are written before packing and copied by `extraResources`, so they are inside the app before it is signed. They are excluded from the asar.
+
+`notices.ts` walks `dependencies` from `packages/desktop` and `packages/cli` through the workspace packages, which also contribute their `devDependencies` (the renderer's libraries sit there). The result is a superset of what the bundlers inline: build tooling (`BUILD_ONLY` in the script) is not walked, and a package built for another OS or CPU is skipped. The curated part is read from `packages/app/src/settings/about/notices/`, so the file and the About dialog never differ. Packages that ship no license file are listed with the license their `package.json` declares, and the build prints how many there are. The Bun license is kept in `packages/desktop/licenses/bun-LICENSE.md` (from the Bun repository); refresh it when the Bun version in `packageManager` moves.
+
+In the app, **Settings → About → Licenses** opens the folder in Finder (`FilesOpenLicenses`). Two gates fail the build when a file is missing, empty or lacks the OpenCode copyright line: `afterPack` (`script/verify-licenses.ts`) before signing, and `script/molly-release/check-licenses.sh` on the app inside the DMG. The two lists are the same; keep them so.
+
+ripgrep is not part of the app: the CLI downloads it on first use (`packages/core/src/ripgrep/binary.ts`), so it is not redistributed.
 
 ### Entitlements
 

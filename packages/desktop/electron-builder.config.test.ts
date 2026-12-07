@@ -143,7 +143,10 @@ test("shared packaging defaults", async () => {
   expect(config.files).toContain("!resources/opencode-cli*")
   expect(config.extraResources).toEqual([
     { from: "resources/", to: "", filter: ["opencode-cli", "opencode-cli.exe", "opencode-cli.version"] },
+    // The license files go to Resources/licenses, so the asar does not carry a second copy.
+    { from: "resources/licenses", to: "licenses" },
   ])
+  expect(config.files).toContain("!resources/licenses{,/**/*}")
 })
 
 // The Rust CLI (`packages/cli-rs`) keeps a password saved in the service config and starts `serve --stdio` with it in the

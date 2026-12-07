@@ -1,4 +1,5 @@
-import { copyFile, readdir, stat } from "node:fs/promises"
+import { copyFile, readdir, readFile, stat } from "node:fs/promises"
+import { createRequire } from "node:module"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -7,9 +8,12 @@ import { NativeArch } from "../../script/native-arch"
 import { DESKTOP_NATIVE_ENGLISH } from "@opencode/app/i18n/desktop-native"
 import { CLI_BINARIES, getCurrentCli, nodePtyPackage } from "./script/utils"
 import { previewBinding, verifyPreviewBinding } from "./script/preview-binding"
+import { verifyLicenses } from "./script/verify-licenses"
 import { MOLLY_IDENTITY, mollyAppId, mollyProductName } from "./src/shared/molly-identity"
 
 const packageDir = path.dirname(fileURLToPath(import.meta.url))
+
+const nodeRequire = createRequire(import.meta.url)
 
 // The Electron 42 packaging update briefly installed Linux launchers/icons under
 // "opencode-desktop". Keep that hidden desktop entry around so existing GNOME/KDE
@@ -88,6 +92,8 @@ const getBase = (appId: string): Configuration => {
       "out/**/*",
       "resources/**/*",
       "!resources/opencode-cli*",
+      // The license files go to Resources/licenses (extraResources), not into the asar.
+      "!resources/licenses{,/**/*}",
       `!**/node_modules/@yuuang/ffi-rs-!(${binding}){,/**/*}`,
       // Keep only the target platform's node-pty prebuild when cross-packaging with --cpu=*.
       ...CLI_BINARIES.filter((item) => item.os !== target.os || item.cpu !== target.cpu).map(
@@ -115,6 +121,8 @@ const getBase = (appId: string): Configuration => {
         to: "",
         filter: ["opencode-cli", "opencode-cli.exe", "opencode-cli.version"],
       },
+      // LICENSE and THIRD_PARTY_NOTICES.txt, written by script/notices.ts during the build.
+      { from: "resources/licenses", to: "licenses" },
     ],
     // Electron stores cookies in plain text by default. The browser pane keeps sign-ins, so encrypt them with the OS
     // key store (Keychain, DPAPI, libsecret or kwallet). This is one-way: turning it off again loses every cookie.
@@ -156,6 +164,25 @@ const getBase = (appId: string): Configuration => {
       // fallback. That one tops out at 256px and draws a light ring around the squircle, so ship ours instead.
       if (context.electronPlatformName === "darwin")
         await copyFile(path.join(packageDir, "resources/icons/icon.icns"), path.join(resources, "icon.icns"))
+
+      // electron-builder unpacks the Electron zip into appOutDir and then keeps only Electron.app on macOS, so the zip's
+      // LICENSE and LICENSES.chromium.html are not there. The electron package holds the same files (its postinstall
+      // unpacks the zip into dist/), so they are copied from it next to Molly's own license files. This runs before
+      // signing, so the signature covers them. Windows and Linux builds keep both files beside the executable.
+      const licenses = path.join(resources, "licenses")
+
+      if (context.electronPlatformName === "darwin") {
+        const electronDir = path.dirname(nodeRequire.resolve("electron/package.json"))
+        const electronDist = path.join(electronDir, "dist")
+        const installed = (await readFile(path.join(electronDist, "version"), "utf8")).trim()
+        const wanted = JSON.parse(await readFile(path.join(electronDir, "package.json"), "utf8")).version
+
+        if (installed !== wanted) throw new Error(`The electron package is ${wanted} but its dist/ holds ${installed}`)
+        await copyFile(path.join(electronDist, "LICENSE"), path.join(licenses, "LICENSE.electron.txt"))
+        await copyFile(path.join(electronDist, "LICENSES.chromium.html"), path.join(licenses, "LICENSES.chromium.html"))
+      }
+
+      await verifyLicenses(licenses, context.electronPlatformName === "darwin")
 
       if (context.electronPlatformName !== "win32") return
 

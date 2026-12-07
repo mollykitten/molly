@@ -62,6 +62,7 @@ export const api: ElectronAPI = {
   openBrowser: (url) => invoke("FilesOpenBrowser", { url }),
   openPath: (path, app) => invoke("FilesOpenPath", { path, application: app }).then((value) => value ?? undefined),
   revealPath: (path) => invoke("FilesRevealPath", { path }),
+  openLicenses: () => invoke("FilesOpenLicenses"),
   startFileDrag: (path) => invoke("FilesStartDrag", { path }),
   readClipboardImage: () =>
     invoke("FilesReadClipboardImage").then((image) =>
