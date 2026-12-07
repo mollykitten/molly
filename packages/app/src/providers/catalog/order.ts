@@ -25,5 +25,6 @@ export const popularProviders = [
 /** A short line about a provider Molly ships, under its name where a provider is connected. */
 export const providerNoteKey = (id: string) => {
   if (id === "lutheos") return "dialog.provider.lutheos.note" as const
+
   if (id === "subq") return "dialog.provider.subq.note" as const
 }
