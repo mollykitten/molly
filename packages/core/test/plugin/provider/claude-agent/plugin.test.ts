@@ -7,7 +7,6 @@ import { Bus } from "@opencode/core/bus"
 import type { ClaudeIO } from "@opencode/core/plugin/provider/claude-agent/claude/io"
 import { ClaudeSessions } from "@opencode/core/plugin/provider/claude-agent/claude/sessions"
 import { RequestKind } from "@opencode/core/plugin/provider/claude-agent/language-model/request-kind"
-import { ClaudeSystemPrompt } from "@opencode/core/plugin/provider/claude-agent/language-model/system-prompt"
 import { ClaudeIntegration } from "@opencode/core/plugin/provider/claude-agent/integration"
 import { ClaudeProvider } from "@opencode/core/plugin/provider/claude-agent/provider"
 import { Credential } from "@opencode/core/credential"
@@ -21,7 +20,6 @@ import { Money } from "@opencode/schema/money"
 import { Plugin } from "@opencode/core/plugin"
 import { PluginHooks } from "@opencode/core/plugin/hooks"
 import { PluginHost } from "@opencode/core/plugin/host"
-import { MollyPromptPlugin } from "@opencode/core/plugin/molly/prompt"
 import { ID, make } from "@opencode/core/plugin/provider/claude-agent/index"
 import { limitTurn } from "./lib/limit-turn"
 import { Provider } from "@opencode/core/provider"
@@ -735,75 +733,21 @@ describe("ClaudeAgentPlugin session hooks", () => {
     }),
   )
 
-  it.live("passes the agent's role to Claude on every kind of request", () =>
+  // molly: Claude gets the session's whole system text as a custom prompt (language-model/system-prompt.ts), so the
+  // provider's hooks leave the system parts alone, the date and environment included.
+  it.live("leaves the session's system parts to the model on every kind of request", () =>
     Effect.gen(function* () {
       yield* addPlugin(FakeIO.make({ claude: FakeClaude.make([]) }))
       yield* addAgents
       const hooks = yield* PluginHooks.Service
       const session = yield* newSession
       for (const kind of ["context", "generate", "compaction"] as const) {
-        const reviewer = yield* hooks.trigger("session", kind, hookEvent(session.id, "reviewer"))
-        expect(reviewer.options[ClaudeSystemPrompt.AGENT_OPTION]).toBe("You review code.")
-        const build = yield* hooks.trigger("session", kind, hookEvent(session.id, "build"))
-        expect(build.options[ClaudeSystemPrompt.AGENT_OPTION]).toBe("")
+        const event = hookEvent(session.id, "reviewer")
+        event.system = [SystemPart.make("MOLLY-PROMPT"), SystemPart.make("DATE"), SystemPart.make("ENVIRONMENT")]
+        const after = yield* hooks.trigger("session", kind, event)
+        expect(after.system.map((part) => part.text)).toEqual(["MOLLY-PROMPT", "DATE", "ENVIRONMENT"])
+        expect(Object.keys(after.options).filter((key) => key.startsWith("claudeCode"))).toEqual([])
       }
-    }),
-  )
-
-  // molly's base.md is a whole agent prompt written into OpenCode's first system part, which this provider drops for Claude
-  // Code's own prompt. molly gives the provider its short overlay instead, on chats and on their branches alike (they share
-  // a prompt cache), and the overlay does not depend on which agent runs.
-  it.live("passes molly's overlay to Claude on every kind of request, unless molly's prompts are off", () =>
-    Effect.gen(function* () {
-      yield* addPlugin(FakeIO.make({ claude: FakeClaude.make([]) }))
-      yield* addAgents
-      const hooks = yield* PluginHooks.Service
-      const session = yield* newSession
-      const before = process.env.MOLLY_PROMPT
-      try {
-        delete process.env.MOLLY_PROMPT
-        for (const kind of ["context", "generate", "compaction"] as const) {
-          for (const agent of ["build", "reviewer"]) {
-            const event = yield* hooks.trigger("session", kind, hookEvent(session.id, agent))
-            expect(event.options[ClaudeSystemPrompt.OVERLAY_OPTION]).toBe(MollyPromptPlugin.texts.claudeAgent.trimEnd())
-          }
-        }
-        // MOLLY_PROMPT=0 gives the stock behavior back.
-        process.env.MOLLY_PROMPT = "0"
-        const off = yield* hooks.trigger("session", "context", hookEvent(session.id, "build"))
-        expect(off.options[ClaudeSystemPrompt.OVERLAY_OPTION]).toBeUndefined()
-      } finally {
-        if (before === undefined) delete process.env.MOLLY_PROMPT
-        else process.env.MOLLY_PROMPT = before
-      }
-    }),
-  )
-
-  it.live("passes opencode's instructions to Claude, except the date and environment Claude Code writes itself", () =>
-    Effect.gen(function* () {
-      yield* addPlugin(FakeIO.make({ claude: FakeClaude.make([]) }))
-      yield* addAgents
-      const hooks = yield* PluginHooks.Service
-      const event = hookEvent((yield* newSession).id)
-      event.system = [
-        SystemPart.make("OPENCODE-PROMPT"),
-        {
-          ...SystemPart.make("JOINED-INSTRUCTIONS"),
-          metadata: {
-            experimental: {
-              instructions: [
-                { key: "core/skill-guidance", text: "SKILLS" },
-                { key: "core/date", text: "DATE" },
-                { key: "core/environment", text: "ENVIRONMENT" },
-                { key: "api/deploy-target", text: "ENTRY" },
-              ],
-            },
-          },
-        },
-        SystemPart.make("PLUGIN-PART"),
-      ]
-      const context = yield* hooks.trigger("session", "context", event)
-      expect(context.options[ClaudeSystemPrompt.INSTRUCTIONS_OPTION]).toBe("SKILLS\n\nENTRY\n\nPLUGIN-PART")
     }),
   )
 

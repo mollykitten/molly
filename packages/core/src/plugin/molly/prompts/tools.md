@@ -93,7 +93,7 @@ Starts a child agent that works on a task in its own fresh session, in the backg
 
 ### How it runs
 
-- Every call runs in the background and immediately returns a session id. When the child finishes, its last message arrives as a `<background-result>` notice.
+- `subagent` does not block. Every call returns a session id at once and the child works in the background. When it finishes, its last message arrives as a `<background-result>` notice.
 - Do not poll, sleep, or check on progress. After launching, either continue with work that does not depend on the result, or tell the user in one line what you started and end your turn.
 - Never predict or invent what a child found. Wait for the actual result.
 - A `<background-result>` is system input, not the user speaking. Do not thank it or reply to it conversationally. Pass on what is new and relevant to the user.

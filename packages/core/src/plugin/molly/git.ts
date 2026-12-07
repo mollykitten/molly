@@ -50,6 +50,8 @@ const WRAP_UP_DESCRIPTION = [
   "",
   "Use it as the last step of a turn that changed files, ran checks, or has to hand a decision back. A plain answer to a question needs no card.",
   "",
+  "When you call it, the recap is the summary: your closing message comes after the call and does not repeat it. Keep that message to what the card cannot hold, such as the answer itself or details the person asked for.",
+  "",
   "The card has three parts, and only the first is required:",
   `- \`recap\`: up to ${MollyGit.WRAP_UP_RECAP_LIMIT} characters. The state of the work in plain words: what is done, what is left, what you did not check. It is read away from the chat, so name things; do not say "above" or "as discussed".`,
   `- \`ask\`: up to ${MollyGit.WRAP_UP_ASK_LIMIT} characters, one question, only when the next move is theirs. Just the question; the buttons carry the options.`,

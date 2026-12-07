@@ -6,6 +6,7 @@ import { createPatch } from "diff"
 import { Bus } from "./bus.js"
 import { Instructions } from "./instructions/index.js"
 import { State } from "./state.js"
+import { MollyUserInstructions } from "./plugin/molly/user-instructions.js"
 
 export class File extends Schema.Class<File>("InstructionDiscovery.File")({
   // An absolute file path, or the URL of a configured remote instruction.
@@ -130,7 +131,14 @@ export function filenames(discovery: Pick<Interface, "claude">) {
 }
 
 export function render(files: ReadonlyArray<File>) {
-  return files.map((file) => `Instructions from: ${file.path}\n${file.content}`).join("\n\n")
+  return files
+    .map((file) =>
+      // molly: the user's own `$MOLLY_HOME/AGENTS.md` goes between tags, with a note on reading it.
+      MollyUserInstructions.owns(file.path)
+        ? MollyUserInstructions.render(file)
+        : `Instructions from: ${file.path}\n${file.content}`,
+    )
+    .join("\n\n")
 }
 
 function renderUpdate(previous: ReadonlyArray<File>, current: ReadonlyArray<File>) {

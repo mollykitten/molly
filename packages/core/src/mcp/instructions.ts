@@ -54,6 +54,24 @@ function catalogPaths(
   })
 }
 
+const FALLBACK_TOOLS = 5
+const FALLBACK_LINE = 160
+
+/** What a server without instructions offers: the first line of a few of its tools' descriptions. */
+export function fallback(tools: ReadonlyArray<{ readonly name: string; readonly description?: string }>) {
+  const lines = tools.flatMap((tool) => {
+    const first = (tool.description ?? "").trim().split("\n")[0]?.trim() ?? ""
+    if (!first) return []
+    return [
+      `- ${tool.name}: ${first.length > FALLBACK_LINE ? first.slice(0, FALLBACK_LINE - 1).trimEnd() + "…" : first}`,
+    ]
+  })
+  if (lines.length === 0) return ""
+  const shown = lines.slice(0, FALLBACK_TOOLS)
+  const more = lines.length > shown.length ? ` (${shown.length} of ${lines.length})` : ""
+  return [`This server gives no instructions. Its tools include${more}:`, ...shown].join("\n")
+}
+
 export interface Interface {
   /** Lists instructions for MCP servers that have at least one tool in the Session's tool snapshot. */
   readonly load: (tools: Pick<Tool.Snapshot, "definitions" | "codeModeCatalog">) => Effect.Effect<Instructions.List>
@@ -84,18 +102,25 @@ export const layer = Layer.effect(
         })
         const direct = new Set(snapshot.definitions.map((tool) => tool.name))
         const codemode = new Set(snapshot.codeModeCatalog ? catalogPaths(snapshot.codeModeCatalog.tools) : [])
+        const given = new Map(instructions.map((item) => [item.server, item.instructions]))
+        const servers = [...new Set([...instructions.map((item) => item.server), ...tools.map((tool) => tool.server)])]
         // Instructions are useful only when this Session can reach at least one server tool.
-        const visible = instructions
-          .flatMap((item) => {
-            const namespace = McpTool.namespace(item.server)
-            const owned = tools.filter((tool) => tool.server === item.server)
+        const visible = servers
+          .flatMap((server) => {
+            const namespace = McpTool.namespace(server)
+            const owned = tools.filter((tool) => tool.server === server)
+            const reachable = owned.filter(
+              (tool) =>
+                codemode.has(`${namespace}.${normalizedName({ name: tool.name })}`) ||
+                direct.has(McpTool.name(server, tool.name)),
+            )
             const inCodeMode = owned.some((tool) => codemode.has(`${namespace}.${normalizedName({ name: tool.name })}`))
-            const inDirect = owned.some((tool) => direct.has(McpTool.name(item.server, tool.name)))
-            if (!inCodeMode && !inDirect) return []
+            if (reachable.length === 0) return []
+            // molly: a server that gives no instructions is described by its first few tools, so the model knows what it is for.
+            const text = given.get(server) || fallback(reachable)
+            if (!text) return []
             return [
-              inCodeMode
-                ? { server: item.server, instructions: item.instructions }
-                : { server: item.server, instructions: item.instructions, codemode: false as const },
+              inCodeMode ? { server, instructions: text } : { server, instructions: text, codemode: false as const },
             ]
           })
           .toSorted((a, b) => a.server.localeCompare(b.server))

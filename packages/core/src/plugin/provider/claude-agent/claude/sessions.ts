@@ -252,9 +252,9 @@ export function registry() {
       const emit = (message: SDKMessage) => {
         if (message.type === "system" && message.subtype === "init" && request.tools.length > 0) {
           const connected = message.mcp_servers.some(
-            (server) => server.name === "opencode" && server.status === "connected",
+            (server) => server.name === ToolNames.SERVER && server.status === "connected",
           )
-          if (!connected) throw new Error("The OpenCode tool server did not connect to Claude Code")
+          if (!connected) throw new Error("The Molly tool server did not connect to Claude Code")
         }
         if (
           message.type === "assistant" &&
@@ -271,7 +271,7 @@ export function registry() {
             }
             if (part.type !== "tool_use") continue
             const name = ToolNames.original(part.name, request.tools)
-            if (!name && part.name.startsWith(ToolNames.PREFIX)) {
+            if (!name && (part.name.startsWith(ToolNames.PREFIX) || part.name.startsWith(ToolNames.LEGACY_PREFIX))) {
               // A tool removed after this process started is still on its tool server; answer here so the turn goes on.
               live.pending.expect(part.id, part.name)
               live.pending.resolve(part.id, {

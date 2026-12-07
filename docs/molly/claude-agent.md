@@ -14,7 +14,7 @@ one account only, and the UI says where the usage goes.
 - Molly starts your installed `claude` (found on `PATH`, or set with `OPENCODE_CLAUDE_PATH`) through Anthropic's public
   Claude Agent SDK, once per chat. It never bundles, patches or replaces that program.
 - Claude Code's own tools are off. Claude gets Molly's tools instead, through an in-process MCP server named
-  `opencode`. When Claude calls a tool, Molly holds the call and runs it like any other model's tool call, so Molly's
+  `molly`. When Claude calls a tool, Molly holds the call and runs it like any other model's tool call, so Molly's
   sandbox, permission prompts and judge apply exactly as they do for every other model. Nothing runs inside Claude Code
   outside that path.
 - Claude Code's own settings, CLAUDE.md files, hooks, skills, auto memory and auto compaction are turned off. Molly has
@@ -25,26 +25,24 @@ one account only, and the UI says where the usage goes.
 
 ### What Claude sees (Molly's prompts)
 
-Claude Code replaces OpenCode's first system part with its own prompt. Molly's `base.md` is written into exactly that
-part, so on this provider it is dropped. It is also a whole agent prompt, with its own identity, tool-usage rules and
-tool names, and Claude sees the tools as `mcp__opencode__*`, so stacking it on Claude Code's prompt would give two
-identities and duplicated or contradicting tool guidance. Molly therefore gives this provider a short overlay instead,
-`packages/core/src/plugin/molly/prompts/claude-agent.md` (about 2 KB, under a tenth of `base.md`):
+Claude gets the same system prompt as every other model in Molly: the session's system parts after every prompt hook
+(`base.md` or the agent's own `system`, the role text, the date and environment, the instruction files and the skill
+listing), joined the way every provider joins them. It goes to the SDK as a custom prompt
+(`{ type: "custom", prompt, snapshot: false }`, `language-model/system-prompt.ts`) in place of Claude Code's
+`claude_code` preset, so the model reads one identity, Molly's, and one set of tool rules, Molly's.
 
-| Piece | Reaches Claude? | How |
-|---|---|---|
-| Claude Code's own prompt (`claude_code` preset) | yes | Stays. This is ordinary Claude Code usage, tuned for its tools. |
-| `claude-agent.md` overlay | yes | Appended right after the one-line runtime note. It says Claude runs inside Molly, Molly's house style for talking to the user, how approval cards and the sandbox behave, and how Molly's roles and `subagent` delegation work. It does not rename the identity, restate tool rules or repeat Claude Code's own guidance. Same text for a chat and its compaction and generate branches (they share one prompt cache), whichever agent runs. |
-| `base.md` | no | See above. |
-| A role's own text (Molly roles use `instructions`) | yes | Forwarded with the other instruction sources, except the date and environment, which Claude Code writes itself. |
-| An agent that has its own `system` | yes, as its role | Sent as "Agent role", as upstream does. |
-| Tool descriptions from `tools.md` | yes | The MCP tool descriptions are built from the same tool list Molly edits. |
-| `compaction.md` | no | Claude Code's own compaction behavior is left alone; a compaction branch keeps the chat's system prompt for the cache and the task arrives as user input. |
+- The `claude` program still puts its own one-line Agent SDK identity in front of any custom prompt. That line is
+  built into the program (it is among the strings of the `claude` binary) and Molly does not change it. The
+  subscription accepts a custom prompt: the `utility.jsonl` recording is a live subscription run with one.
+- `snapshot: false` rebuilds the prompt on every request, so an edited instruction file reaches a resumed chat.
+- A compaction or generate branch sends its chat's prompt when this process has seen the chat, so the branch reuses
+  the chat's prompt cache; its task arrives as user input. Titles and other standalone tasks send their own system text.
+- Claude sees Molly's tools as `mcp__molly__*` (an in-process MCP server named `molly`). Claude Code cuts every MCP tool
+  description at 2048 characters, so the `subagent` description is reordered for Claude: what it does, then one short
+  line per role, then how it runs, then the rest (`tools/names.ts`).
+- `MOLLY_PROMPT=0` gives the stock base prompt back here too; it still reaches Claude as a custom prompt.
 
-`MOLLY_PROMPT=0` switches the overlay off here as it switches Molly's prompts off everywhere.
-
-The overlay was written fresh, not trimmed from any vendor prompt. `overlap.py` from the clean-room kit
-(`ccd-prompts/cleanroom/`) found 0 shared 8-word sequences between it and the vendor originals.
+All of it is Molly's own text, written fresh, not trimmed from any vendor prompt.
 
 ## One account only
 

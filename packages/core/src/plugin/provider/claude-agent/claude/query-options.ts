@@ -6,6 +6,7 @@ import os from "node:os"
 import path from "node:path"
 import { ToolHooks } from "../tools/hooks.js"
 import type { PendingTools } from "../tools/pending.js"
+import { ToolNames } from "../tools/names.js"
 import { ToolServer } from "../tools/server.js"
 import type { ClaudeIO } from "./io.js"
 
@@ -60,7 +61,12 @@ export const ANTHROPIC_ENV = [
   "ANTHROPIC_UNIX_SOCKET",
   "AWS_BEARER_TOKEN_BEDROCK",
 ] as const
-export const ANTHROPIC_ENV_PREFIXES = ["ANTHROPIC_FOUNDRY_", "ANTHROPIC_BEDROCK_", "ANTHROPIC_VERTEX_", "ANTHROPIC_AWS_"] as const
+export const ANTHROPIC_ENV_PREFIXES = [
+  "ANTHROPIC_FOUNDRY_",
+  "ANTHROPIC_BEDROCK_",
+  "ANTHROPIC_VERTEX_",
+  "ANTHROPIC_AWS_",
+] as const
 const CLOUD_PREFIX = "CLAUDE_CODE_USE_"
 
 /** The provider option, carried from `connectionEnv` to `base` inside the connection (it is removed there). */
@@ -181,7 +187,7 @@ export function base(input: {
     skills: [],
     tools: [],
     permissionMode: "dontAsk",
-    allowedTools: ["mcp__opencode__*"],
+    allowedTools: [`${ToolNames.PREFIX}*`],
     verbatimPrompts: true,
   }
 }
@@ -215,7 +221,8 @@ export async function session(input: {
   if (input.maxOutputTokens !== undefined) {
     options.env = { ...options.env, CLAUDE_CODE_MAX_OUTPUT_TOKENS: String(input.maxOutputTokens) }
   }
-  if (input.tools.length > 0) options.mcpServers = { opencode: await ToolServer.make(input.tools, input.pending) }
+  if (input.tools.length > 0)
+    options.mcpServers = { [ToolNames.SERVER]: await ToolServer.make(input.tools, input.pending) }
   if (input.resume !== undefined) {
     options.resume = input.resume
     return options

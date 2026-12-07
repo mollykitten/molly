@@ -36,7 +36,7 @@ export const Input = Schema.Struct({
   prompt: Schema.String.annotate({ description: "The task for the subagent to perform" }),
   model: Schema.optionalKey(Schema.String).annotate({
     description:
-      'NEVER set this unless the user explicitly asks for a particular model or variant. It must be a chat model; image and decision models can\'t run subagents. The value is written as "providerID/modelID", or "providerID/modelID#variant" to include a variant. Do not guess the ID: look the model up with the models tool, filtering to your own provider first.',
+      'NEVER set this unless the user explicitly asks for a particular model or variant. It must be a chat model; image and decision models can\'t run subagents. The value is written as "providerID/modelID", or "providerID/modelID#variant" to include a variant. Do not guess the ID: look the model up with the models tool (opencode_models, or tools.opencode.models in Code Mode), filtering to your own provider first.',
   }),
   sessionID: Schema.optionalKey(SessionSchema.ID).annotate({
     description: "Send a follow-up to an existing subagent, running or finished. Omit to start a new one.",
@@ -208,31 +208,7 @@ export const Plugin = {
       }),
     )
 
-    const hook = (event: SessionHooks["context"]) =>
-      Effect.gen(function* () {
-        const tool = event.tools[name]
-        if (!tool) return
-        const selected = yield* agents.resolve(event.agent)
-        if (!selected) return
-        const available = (yield* agents.list())
-          .filter(
-            (agent) =>
-              agent.mode !== "primary" &&
-              !agent.hidden &&
-              Permission.evaluate(name, agent.id, selected.permissions).effect !== "deny",
-          )
-          .toSorted((a, b) => a.id.localeCompare(b.id))
-        if (available.length === 0) return
-        tool.description = [
-          tool.description,
-          "",
-          "Available subagents:",
-          ...available.map(
-            (agent) =>
-              `- ${agent.id}: ${agent.description ?? "This subagent should only be called when explicitly requested."}`,
-          ),
-        ].join("\n")
-      })
+    const hook = listAvailable(agents)
     yield* ctx.session.hook("context", hook)
     yield* ctx.session.hook("compaction", hook)
     yield* ctx.session.hook("generate", hook)
@@ -258,8 +234,8 @@ export const resolveModelRef = Effect.fn("SubagentTool.resolveModel")(function* 
     )
     return yield* new ToolFailure({
       message: other
-        ? `Model "${ref.providerID}/${ref.id}" is ${other.type === "image" ? "an image" : other.type === "video" ? "a video" : "a decision"} model; subagents need a chat model. Use the models tool to find one.`
-        : `Model "${ref.providerID}/${ref.id}" is not available. Use the models tool to see what is available.`,
+        ? `Model "${ref.providerID}/${ref.id}" is ${other.type === "image" ? "an image" : other.type === "video" ? "a video" : "a decision"} model; subagents need a chat model. Use the models tool (opencode_models, or tools.opencode.models in Code Mode) to find one.`
+        : `Model "${ref.providerID}/${ref.id}" is not available. Use the models tool (opencode_models, or tools.opencode.models in Code Mode) to see what is available.`,
     })
   }
   if (ref.variant !== undefined && !model.variants.some((variant) => variant.id === ref.variant))
@@ -271,3 +247,30 @@ export const resolveModelRef = Effect.fn("SubagentTool.resolveModel")(function* 
     })
   return ref
 })
+
+/** Appends the subagents the calling agent may start to the `subagent` tool's description. */
+export const listAvailable = (agents: Agent.Interface) => (event: SessionHooks["context"]) =>
+  Effect.gen(function* () {
+    const tool = event.tools[name]
+    if (!tool) return
+    const selected = yield* agents.resolve(event.agent)
+    if (!selected) return
+    const available = (yield* agents.list())
+      .filter(
+        (agent) =>
+          agent.mode !== "primary" &&
+          !agent.hidden &&
+          Permission.evaluate(name, agent.id, selected.permissions).effect !== "deny",
+      )
+      .toSorted((a, b) => a.id.localeCompare(b.id))
+    if (available.length === 0) return
+    tool.description = [
+      tool.description,
+      "",
+      "Available subagents:",
+      ...available.map(
+        (agent) =>
+          `- ${agent.id}: ${agent.description ?? "This subagent should only be called when explicitly requested."}`,
+      ),
+    ].join("\n")
+  })

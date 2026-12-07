@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import type { LanguageModelV3FunctionTool, LanguageModelV3Prompt } from "@ai-sdk/provider"
 import { ToolNames } from "@opencode/core/plugin/provider/claude-agent/tools/names"
 import { ToolResult } from "@opencode/core/plugin/provider/claude-agent/tools/result"
+import { MollyPromptPlugin } from "@opencode/core/plugin/molly/prompt"
 
 describe("tool bridge conversion", () => {
   test("names round-trip within Claude's limit, including names that need sanitizing", () => {
@@ -18,9 +19,12 @@ describe("tool bridge conversion", () => {
     }
     expect(names.size).toBe(tools.length)
     expect(ToolNames.original("Bash", tools)).toBeUndefined()
+    // molly: the server is `molly`; chats saved before the rename still name tools with the old prefix.
+    expect(ToolNames.PREFIX).toBe("mcp__molly__")
+    expect(ToolNames.original("mcp__opencode__read", tools)).toBe("read")
   })
 
-  test("long subagent descriptions retain the actual OpenCode agent list", () => {
+  test("long subagent descriptions retain the actual agent list", () => {
     const description = ToolNames.description({
       type: "function",
       name: "subagent",
@@ -30,8 +34,30 @@ describe("tool bridge conversion", () => {
         "\n\nAvailable subagents:\n- explore: Explore the repository.\n- general: General tasks.",
     })
     expect(description.length).toBeLessThanOrEqual(2048)
-    expect(description).toStartWith("Available subagents:")
+    expect(description).toStartWith("Available subagents")
     expect(description).toContain("- general:")
+  })
+
+  // molly: Molly's own `subagent` text with every role: each one fits under Claude Code's cut, and so does the note
+  // that the call does not block.
+  test("Molly's subagent description keeps every agent and how a call runs under the cut", () => {
+    const agents = ["advisor", "code-reviewer", "explore", "general", "implementer", "researcher", "scout", "verifier"]
+    const text = [
+      MollyPromptPlugin.toolSections.get("subagent")!,
+      "",
+      "Available subagents:",
+      ...agents.map((id) => `- ${id}: ${"A long description of what this agent does and when to use it. ".repeat(4)}`),
+    ].join("\n")
+    const description = ToolNames.description({
+      type: "function",
+      name: "subagent",
+      inputSchema: {},
+      description: text,
+    })
+    expect(description.length).toBeLessThanOrEqual(ToolNames.DESCRIPTION_LIMIT)
+    for (const id of agents) expect(description).toContain(`- ${id}:`)
+    expect(description).toContain("does not block")
+    expect(description).toContain("<background-result>")
   })
 
   test("execution failures and denied permissions stay errors, and JSON stays intact", () => {

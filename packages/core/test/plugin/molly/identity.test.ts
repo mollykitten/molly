@@ -233,14 +233,17 @@ describe("molly identity", () => {
     }),
   )
 
-  it.effect("the Claude Agent provider's added text and catch-up say Molly", () =>
-    Effect.sync(() => {
-      const system = ClaudeSystemPrompt.make("ROLE", "INSTRUCTIONS", MollyPromptPlugin.claudeAgentOverlay({}))
-      // The preset stays Claude Code's own: that is the provider, not molly's identity.
-      expect(system.preset).toBe("claude_code")
-      expect(leaks(system.append)).toEqual([])
-      expect(system.append).toContain("Molly")
-      expect(mockWhoAreYou([system.append])).toContain("Molly")
+  it.effect("the Claude Agent provider sends Molly's own prompt, and its catch-up says Molly", () =>
+    Effect.gen(function* () {
+      const agents = yield* host()
+      const event = yield* build(agents, Agent.ID.make("molly"), "claude-sonnet-4", "context")
+      const texts = event.system.map((part) => part.text)
+      const system = ClaudeSystemPrompt.chat([{ role: "system", content: texts.join("\n\n") }])
+      // No Claude Code preset: the model reads one identity, Molly's.
+      expect(system).toMatchObject({ type: "custom" })
+      const prompt = typeof system === "object" && "prompt" in system ? String(system.prompt) : ""
+      expect(leaks(prompt)).toEqual([])
+      expect(mockWhoAreYou([prompt])).toStartWith("I am Molly")
       const checkpoint = CatchUp.content(
         [
           { role: "user", content: [{ type: "text", text: "hi" }] },

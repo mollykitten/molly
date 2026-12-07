@@ -18,6 +18,16 @@ describe("TeamRoles", () => {
     expect(new Set(TeamRoles.all.map((role) => role.id)).size).toBe(TeamRoles.all.length)
   })
 
+  test("the brain's team block is built from the roles, so every role is in it once", () => {
+    const instructions = TeamRoles.brain.instructions
+    expect(instructions).not.toContain("{{team}}")
+    for (const id of TeamRoles.team) {
+      const role = TeamRoles.byID(id)!
+      expect(instructions).toContain(`- ${id}: ${role.summary}`)
+      expect(instructions.split(`\n- ${id}: `).length, id).toBe(2)
+    }
+  })
+
   test("only the brain is primary; the team can be spawned as subagents", () => {
     expect(TeamRoles.all.filter((role) => role.mode === "primary").map((role) => role.id)).toEqual(["molly"])
     expect(TeamRoles.team).toEqual(["scout", "researcher", "implementer", "verifier", "code-reviewer", "advisor"])
@@ -59,7 +69,9 @@ describe("TeamRoles", () => {
   test("the shell guards come last in every read-only role, so nothing before them can reopen a write", () => {
     for (const role of TeamRoles.all.filter((item) => item.readOnly)) {
       const tail = role.permissions.slice(-11)
-      expect(`${role.id}:${tail.every((rule) => rule.action === "shell" && rule.effect === "deny")}`).toBe(`${role.id}:true`)
+      expect(`${role.id}:${tail.every((rule) => rule.action === "shell" && rule.effect === "deny")}`).toBe(
+        `${role.id}:true`,
+      )
       expect(tail.some((rule) => rule.resource === "*>*")).toBe(true)
     }
   })
@@ -74,7 +86,8 @@ describe("TeamRoles", () => {
 
   test("only the brain may delegate or ask the user", () => {
     for (const role of TeamRoles.all.filter((item) => item.mode === "subagent")) {
-      const last = (action: string) => role.permissions.findLast((rule) => rule.action === action || rule.action === "*")
+      const last = (action: string) =>
+        role.permissions.findLast((rule) => rule.action === action || rule.action === "*")
       expect(`${role.id}:subagent:${last("subagent")?.effect}`).not.toBe(`${role.id}:subagent:allow`)
       expect(`${role.id}:question:${last("question")?.effect}`).not.toBe(`${role.id}:question:allow`)
     }

@@ -16,6 +16,8 @@ export interface Role {
   readonly name: string
   /** Drives role choice: the brain reads it in the `subagent` tool's list of available agents. */
   readonly description: string
+  /** One short line for lists that must stay small: the brain's team block and the `subagent` list Claude sees. */
+  readonly summary: string
   readonly mode: "primary" | "subagent"
   /** The kind of model this role wants; undefined for the brain, which runs on the user's selected model. */
   readonly slot: Slot | undefined
@@ -72,13 +74,15 @@ const shellGuards = () => [
   rule("shell", "deny", "git grep* --open-files-in-pager*"),
   rule("shell", "deny", "*>*"),
 ]
-const envFiles = [
-  rule("read", "ask", "*.env"),
-  rule("read", "ask", "*.env.*"),
-  rule("read", "allow", "*.env.example"),
-]
+const envFiles = [rule("read", "ask", "*.env"), rule("read", "ask", "*.env.*"), rule("read", "allow", "*.env.example")]
 // `molly_docs` only reads the Molly Docs bundled with the app, so every read-only role may answer questions about Molly.
-const reading = [rule("read", "allow"), rule("grep", "allow"), rule("glob", "allow"), rule("molly_docs", "allow"), ...envFiles]
+const reading = [
+  rule("read", "allow"),
+  rule("grep", "allow"),
+  rule("glob", "allow"),
+  rule("molly_docs", "allow"),
+  ...envFiles,
+]
 // The roles work inside the brain's turn: no subagents, no questions to the user, and no sessions of their own.
 const noDelegation = [
   rule("subagent", "deny"),
@@ -97,29 +101,12 @@ const destructiveShell = [
   rule("shell", "ask", "rm -rf*"),
 ]
 
-export const brain: Role = {
-  id: "molly",
-  name: "Molly",
-  description:
-    "The brain: talks with the user, plans, delegates to the team roles, accepts their results and calls the advisor on hard decisions.",
-  mode: "primary",
-  slot: undefined,
-  color: "#8b7cf6",
-  instructions: TeamPrompts.brain,
-  readOnly: false,
-  permissions: [
-    rule("*", "allow"),
-    ...envFiles,
-    rule("question", "allow"),
-    rule("subagent", "allow"),
-  ],
-}
-
 export const scout: Role = {
   id: "scout",
   name: "Scout",
   description:
     "Code scout (cheap model). Finds where things are and how they work in the current repository (files, symbols, call sites, configs, git history) and returns facts with `path:line`. Read only, draws no design conclusions. Use instead of reading files yourself when you would have to go through more than two or three files.",
+  summary: "finds where things are and how they work in this repository. Read only, cheap model.",
   mode: "subagent",
   slot: "fast",
   color: "#22d3ee",
@@ -140,6 +127,7 @@ export const researcher: Role = {
   name: "Researcher",
   description:
     "Researcher of outside information (cheap model). Library documentation, web search, error tracker, logs, support tickets, CI pipelines, dependency changelogs. Returns a digest with a source for every fact. Read only: takes no action outside.",
+  summary: "reads outside sources: library docs, the web, the error tracker, tickets, CI. Read only, cheap model.",
   mode: "subagent",
   slot: "fast",
   color: "#3b82f6",
@@ -173,6 +161,7 @@ export const implementer: Role = {
   name: "Implementer",
   description:
     "Executor of a change to a precise brief (mid-tier model), from one file to several. Does not design. If the brief is missing something, it stops and returns a question. Not for large work that needs its own branch or pull request.",
+  summary: "makes a precise change from a precise brief. Mid-tier model.",
   mode: "subagent",
   slot: "standard",
   color: "#eab308",
@@ -186,6 +175,8 @@ export const verifier: Role = {
   name: "Verifier",
   description:
     "Verifier (mid-tier model). Runs typecheck, lint, tests and builds, drives the app in a browser, simulator or emulator, and brings evidence: command output, logs, screenshots. Never edits code. Use to confirm that something works before saying it is done.",
+  summary:
+    "runs typecheck, lint, tests and builds, drives the app, and brings evidence. Fixes nothing. Mid-tier model.",
   mode: "subagent",
   slot: "standard",
   color: "#22c55e",
@@ -211,6 +202,7 @@ export const reviewer: Role = {
   name: "Code reviewer",
   description:
     "Diff reviewer (mid-tier model). Looks for bugs, violations of the project's rules, security holes and missing tests in the current changes. Does not edit code. Use after a significant change.",
+  summary: "reviews a diff against the project's rules. Fixes nothing. Mid-tier model.",
   mode: "subagent",
   slot: "standard",
   color: "#ef4444",
@@ -233,6 +225,7 @@ export const advisor: Role = {
   name: "Advisor",
   description:
     "Senior advisor (the strongest reasoning model connected, from another vendor than the brain) with a compact brief: a second opinion on an architecture fork, heavy engineering (concurrency, performance, security, protocols, hard migrations), or a bug that survived two or three hypotheses, and a last look before a large task is declared done. Does not execute. Answers the brain only. Expensive: call only on those triggers.",
+  summary: "a second opinion from the strongest model of another vendor, for hard decisions only. Expensive.",
   mode: "subagent",
   slot: "advisor",
   color: "#a855f7",
@@ -248,6 +241,31 @@ export const advisor: Role = {
   ],
 }
 
+/** The brain's team block, built from the roles themselves so a new or renamed role shows up without a second edit. */
+export function teamBlock(roles: readonly Role[]) {
+  return [
+    "Delegate with the `subagent` tool, naming a role by its id. Its description lists every role in full; in short:",
+    ...roles.map((role) => `- ${role.id}: ${role.summary}`),
+  ].join("\n")
+}
+
+export const brain: Role = {
+  id: "molly",
+  name: "Molly",
+  description:
+    "The brain: talks with the user, plans, delegates to the team roles, accepts their results and calls the advisor on hard decisions.",
+  summary: "talks with the user, plans, delegates to the team and accepts results.",
+  mode: "primary",
+  slot: undefined,
+  color: "#8b7cf6",
+  instructions: TeamPrompts.brain.replace(
+    TeamPrompts.TEAM,
+    teamBlock([scout, researcher, implementer, verifier, reviewer, advisor]),
+  ),
+  readOnly: false,
+  permissions: [rule("*", "allow"), ...envFiles, rule("question", "allow"), rule("subagent", "allow")],
+}
+
 /** The roles molly ships, brain first, then the team in the order the Team panel lists them. */
 export const all: readonly Role[] = [brain, scout, researcher, implementer, verifier, reviewer, advisor]
 
@@ -255,4 +273,3 @@ export const all: readonly Role[] = [brain, scout, researcher, implementer, veri
 export const team: readonly string[] = all.filter((role) => role.mode === "subagent").map((role) => role.id)
 
 export const byID = (id: string): Role | undefined => all.find((role) => role.id === id)
-
