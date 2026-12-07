@@ -23,14 +23,40 @@ export function InspectorPanel(props: Quiet & { label: string; children?: JSX.El
 /**
  * A thin bar filled to `percent` (0 to 100) with a line of text at each end under it (what is used, what is left). It is a
  * section of the panel; the panel pushes it to the bottom. The fill is drawn from a custom property, so the width is data, not style.
+ * `level` colors the fill: `warn` in the warning color, `high` in the danger color (a limit that is nearly used up).
+ *
+ * With a `label` the bar is a `role="meter"` that a screen reader announces by that name, its value and `valueText`. The color is
+ * never the only carrier of the level, so a caller that sets `level` also sets `valueText` with the level in words. Without a
+ * `label` the bar is decoration (`aria-hidden`) and the text lines under it carry the meaning.
  */
-export function Meter(props: Quiet & { percent: number; left?: JSX.Element; right?: JSX.Element }) {
-  const fill = () => `${Math.min(100, Math.max(0, props.percent))}%`
+export function Meter(
+  props: Quiet & {
+    percent: number
+    left?: JSX.Element
+    right?: JSX.Element
+    level?: "ok" | "warn" | "high"
+    /** The accessible name of the bar (what it measures). Makes the bar a `meter` for assistive technology. */
+    label?: string
+    /** The value in words, with the level ("82%, close to the limit"). Defaults to the percent. */
+    valueText?: string
+  },
+) {
+  const value = () => Math.round(Math.min(100, Math.max(0, props.percent)))
+  const fill = () => `${value()}%`
 
   return (
     <section class="qk-meter" data-quiet={props.quiet}>
-      <div class="qk-meter-track">
-        <div class="qk-meter-fill" style={{ "--qk-meter": fill() }} />
+      <div
+        class="qk-meter-track"
+        role={props.label ? "meter" : undefined}
+        aria-hidden={props.label ? undefined : "true"}
+        aria-label={props.label}
+        aria-valuemin={props.label ? 0 : undefined}
+        aria-valuemax={props.label ? 100 : undefined}
+        aria-valuenow={props.label ? value() : undefined}
+        aria-valuetext={props.label ? (props.valueText ?? `${value()}%`) : undefined}
+      >
+        <div class="qk-meter-fill" data-level={props.level} style={{ "--qk-meter": fill() }} />
       </div>
       <div class="qk-meter-text">
         <span>{props.left}</span>

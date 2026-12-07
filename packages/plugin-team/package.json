@@ -24,7 +24,8 @@
     "./sessions/settings": "./src/sessions/settings.ts",
     "./routing": "./src/routing/index.ts",
     "./routing/rpc": "./src/routing/rpc.ts",
-    "./routing/spend": "./src/routing/spend.ts"
+    "./routing/spend": "./src/routing/spend.ts",
+    "./usage": "./src/usage/index.ts"
   },
   "scripts": {
     "typecheck": "bun check --no-script -p tsconfig.json",

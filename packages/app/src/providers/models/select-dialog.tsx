@@ -39,6 +39,8 @@ import { useData } from "@/runtime/server/current"
 import { useWorkspaceLocation } from "@/workspaces/location"
 import { createModelUsage, ModelUsageTag } from "@/usage/model"
 import { DialogUsage } from "@/usage/dialog"
+import { createServerUsage } from "@/quiet/usage/data"
+import { UsageLine } from "@/quiet/usage/line"
 import {
   createDialogFlyoutState,
   createModelDrawerState,
@@ -647,6 +649,8 @@ export function DialogSelectModel(props: { provider?: string; model?: ModelState
   const labels = createProviderLabels(controller.all)
   const chatgptPlan = createChatgptPlan(controller.current)
   const usage = createModelUsage({ refresh: true })
+  // molly: what is left of a subscription window or a key's credit, under the provider that has it (`docs/molly/usage-limits.md`).
+  const limits = createServerUsage()
 
   const accounts = createMemo(() =>
     signInAccounts(providerAccounts(integrations.list().find((integration) => integration.id === CONSOLE_INTEGRATION))),
@@ -1326,6 +1330,10 @@ export function DialogSelectModel(props: { provider?: string; model?: ModelState
                       {(workspace) => <Badge class="shrink-0">{workspace()}</Badge>}
                     </Show>
                   </span>
+                </Show>
+                {/* Only where the server reports meters for the provider: Claude's subscription windows, an OpenRouter key's credit. */}
+                <Show when={!row.list && (row.item.provider.id === "claude-agent" || row.item.provider.id === "openrouter")}>
+                  <UsageLine row={limits.row(row.item.provider.id)} now={limits.now()} />
                 </Show>
               </span>
             )}

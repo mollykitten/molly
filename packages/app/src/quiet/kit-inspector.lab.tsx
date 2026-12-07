@@ -73,6 +73,8 @@ export const Panel = {
             <Meter percent={0} left="Empty" right="0%" />
             <Meter percent={45} left="64k of 200k" right="$0.47" />
             <Meter percent={100} left="Full" right="100%" />
+            <Meter percent={82} level="warn" label="5-hour window" valueText="82% used, close to the limit" left="82% used" right="Resets 18:40" />
+            <Meter percent={97} level="high" label="Key limit" valueText="97% used, almost out" left="97% used" right="$1.50 left" />
           </Stack>
         </Section>
       </SettingsPage>

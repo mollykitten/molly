@@ -47,6 +47,14 @@
   background: var(--qk-accent);
 }
 
+.q-root .qk-meter-fill[data-level="warn"] {
+  background: var(--warn);
+}
+
+.q-root .qk-meter-fill[data-level="high"] {
+  background: var(--del);
+}
+
 .q-root .qk-meter-text {
   display: flex;
   justify-content: space-between;

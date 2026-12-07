@@ -101,6 +101,11 @@
   color: var(--text);
 }
 
+.q-root .qk-link:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 /* ---- field: row layout, warning tone ---- */
 
 .q-root .qk-field[data-layout="row"] {
