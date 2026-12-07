@@ -61,7 +61,7 @@ jobs:
   affected:
     name: affected packages
     if: ${{ !github.event.pull_request.draft && github.event_name != 'pull_request' }}
-    runs-on: ${{ fromJSON(vars.MOLLY_CI_RUNNER || '"ubuntu-24.04"') }}
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(vars.MOLLY_CI_RUNNER || '"ubuntu-24.04"') || 'ubuntu-24.04' }}
     outputs:
       e2e: ${{ steps.packages.outputs.app }}
     steps:
@@ -100,8 +100,9 @@ jobs:
         # The release gate skips Windows while Bun crashes in the file watcher on Windows runners in about one run
         # in five.
         settings: ${{ fromJSON((github.event_name == 'pull_request' || inputs.release_gate) && '[{"name":"linux","host":"ubuntu-24.04"}]' || '[{"name":"linux","host":"ubuntu-24.04"},{"name":"windows","host":"windows-2025"}]') }}
-    # The linux leg takes its runner from MOLLY_CI_RUNNER; the windows leg stays on its hosted runner.
-    runs-on: ${{ matrix.settings.name == 'linux' && fromJSON(vars.MOLLY_CI_RUNNER || '"ubuntu-24.04"') || matrix.settings.host }}
+    # The linux leg takes its runner from MOLLY_CI_RUNNER, except for a pull request from a fork, which stays hosted; the
+    # windows leg stays on its hosted runner.
+    runs-on: ${{ matrix.settings.name == 'linux' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(vars.MOLLY_CI_RUNNER || '"ubuntu-24.04"') || matrix.settings.host }}
     defaults:
       run:
         shell: bash
