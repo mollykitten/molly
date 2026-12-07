@@ -1,8 +1,10 @@
 ## Molly {{version}}
 
-Molly is a desktop coding agent by kitten.software: a private fork of OpenCode with its own quiet interface, a team of agents, a sandbox for shell commands, and per-model profiles. This is the macOS app for Apple Silicon.
+Molly is a desktop app for coding agents on macOS by kitten.software, built on OpenCode. It has its own quiet interface, a team of agents, a sandbox for shell commands and per-model profiles. This build is for Macs with Apple Silicon.
 
 {{signing}}
+
+{{whats_new}}
 
 ### What you need
 
