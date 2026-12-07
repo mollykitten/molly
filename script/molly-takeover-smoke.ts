@@ -17,7 +17,7 @@ import { spawn, spawnSync } from "node:child_process"
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { createServer } from "node:net"
 import { homedir } from "node:os"
-import { join } from "node:path"
+import { isAbsolute, join } from "node:path"
 import { parseArgs } from "node:util"
 
 // The stand-in's pid, from what it registered; `fail` stops it, so it is declared before anything can fail.
@@ -41,6 +41,9 @@ if (values.mode !== "busy" && values.mode !== "idle") fail("--mode is busy or id
 if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(values.label!)) fail("--label may only contain letters, digits, . _ - and must not start with . or -")
 
 const app = values.app!
+// `--out` is where the label's folder is deleted and recreated: it must be a folder of results, not a place that matters.
+if (!isAbsolute(values.out!) || values.out === "/" || values.out === homedir())
+  fail("--out must be an absolute path to a results folder, not / or your home")
 const busySeconds = values.mode === "busy" ? Number(values.busy) : 0
 const launcher = join(import.meta.dir, "molly-smoke-launch.sh")
 const root = join(values.out!, values.label!)
@@ -154,9 +157,16 @@ if (!ready) process.exitCode = 1
 /** The stand-in is ours: it never outlives the script, whatever went wrong. */
 function stopStandIn() {
   if (olderPid === undefined) return
+  const pid = olderPid
+
+  olderPid = undefined
+
+  // It may have exited already and its pid been given to something else: only a process that still runs this script is ours.
+  const command = spawnSync("ps", ["-o", "command=", "-p", String(pid)], { encoding: "utf8" }).stdout
+  if (!command.includes(standIn)) return
 
   try {
-    process.kill(olderPid, "SIGKILL")
+    process.kill(pid, "SIGKILL")
   } catch {}
 }
 

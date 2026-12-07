@@ -260,6 +260,25 @@ test("evicts an unresponsive registered service before starting its replacement"
   expect(endpoint.url).toBe(replacement.url)
 })
 
+test("does not stop an unresponsive registered service when recovery is turned off", async () => {
+  await using fixture = await serviceFixture()
+  const registration = fixture.registration
+  const existing = fixture.spawn("hanging")
+  await fixture.waitForFile()
+
+  // A contender still starts (it cannot take over while the old process holds the service's lock and port), but the
+  // process that did not answer is never signalled: it may be busy with a turn.
+  await ensure({
+    file: registration,
+    version: "test",
+    command: fixture.command("delayed", "10"),
+    recoverUnresponsive: false,
+  })
+  fixture.track((await Bun.file(registration).json()).pid)
+
+  expect(existing.exitCode).toBeNull()
+})
+
 test("recovers when the starting service it waits for is stopped", async () => {
   await using fixture = await serviceFixture()
   const registration = fixture.registration

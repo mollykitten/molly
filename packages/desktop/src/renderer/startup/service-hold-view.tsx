@@ -9,15 +9,17 @@ import "./service-hold.css"
  * window the app's own tokens apply. Restarting interrupts a running turn, and the text says so before the click.
  */
 export default function ServiceHoldView(props: {
-  hold: ServiceHold
+  /** Read where it is shown, so a new count or reason updates the notice in place and keeps `restarting` as it is. */
+  hold: () => ServiceHold | undefined
   surface: "splash" | "app"
   mode: "light" | "dark"
   restart: () => Promise<void>
 }) {
   const language = useLanguage()
   const [restarting, setRestarting] = createSignal(false)
-  const reason = () => props.hold.reason ?? "busy"
-  const differs = () => props.hold.differs ?? "version"
+  const reason = () => props.hold()?.reason ?? "busy"
+  const differs = () => props.hold()?.differs ?? "version"
+  const active = () => props.hold()?.active ?? null
 
   return (
     <div class="q-root" data-component="startup-hold" data-surface={props.surface} data-th={props.mode}>
@@ -37,9 +39,9 @@ export default function ServiceHoldView(props: {
         }
       >
         {language.t(`quiet.serviceHold.body.${reason()}.${differs()}`)}
-        <Show when={props.hold.active !== null}>
+        <Show when={active() !== null}>
           <Text as="div" size="caption" tone="muted">
-            {language.t("quiet.serviceHold.active", { count: props.hold.active ?? 0 })}
+            {language.t("quiet.serviceHold.active", { count: active() ?? 0 })}
           </Text>
         </Show>
         <Text as="div" size="caption" tone="muted">

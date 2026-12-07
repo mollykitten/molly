@@ -175,7 +175,7 @@ export async function waitForIdleIncumbent(input: {
   /** Called once, with the first reason to wait. */
   readonly onWaiting?: (incumbent: Incumbent) => void
   /** Why the running service does not meet the requirement, for what the hold says. */
-  readonly differs: (running: string | undefined) => "version" | "settings"
+  readonly differs: (running: string | undefined) => "version" | "settings" | "current"
 }) {
   let waited = false
   // From before the first look: a quit while it is still in flight must not stop a service that may be busy.

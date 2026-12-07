@@ -123,7 +123,9 @@ const ensure = Effect.fn("BackgroundService.ensure")(function* (
   attempt?: AbortSignal,
 ) {
   const runFork = Effect.runForkWith(yield* Effect.context<FileSystem.FileSystem | Path.Path>())
-  const setup = yield* prepare(mode)
+  // From the first moment: finding the CLI can take a while, and a quit in it must not stop a service nobody has looked at.
+  const unexamined = hold.examine()
+  const setup = yield* prepare(mode).pipe(Effect.onError(() => Effect.sync(unexamined)))
   const requirement = setup.requirement
 
   const run = (guard: { readonly beforeReplace: () => Promise<void> }, version: string | ((version: string) => boolean) | undefined) =>
@@ -131,6 +133,8 @@ const ensure = Effect.fn("BackgroundService.ensure")(function* (
       file: setup.file,
       version,
       beforeReplace: guard.beforeReplace,
+      // A reconnect may meet a service that is busy and slow to answer: it is not stopped for that.
+      recoverUnresponsive: mode !== "reconnect",
       // A fixed port makes a second contender fail to bind and back off; port 0 never collides, so two
       // services could boot against the same database.
       command: [
@@ -146,8 +150,8 @@ const ensure = Effect.fn("BackgroundService.ensure")(function* (
   const accepts = requirement ? (registered: string) => meetsRequirement(requirement, registered) : undefined
 
   // Every mode goes through the same waiting: a reconnect also stops a service that does not meet the requirement.
-  const service = yield* Effect.tryPromise(() =>
-    ensureService({
+  const service = yield* Effect.tryPromise(() => {
+    const ensured = ensureService({
       requirement,
       file: setup.file ?? setup.client.fallback(),
       hold,
@@ -172,8 +176,13 @@ const ensure = Effect.fn("BackgroundService.ensure")(function* (
       onRestartRequested: () =>
         runFork(Effect.logWarning("restarting the older background service at the user's request")),
       onIdle: () => runFork(Effect.logInfo("the older background service is idle, replacing it")),
-    }),
-  )
+    })
+
+    // `ensureService` has taken over (it began its own look synchronously, when there is a requirement).
+    unexamined()
+
+    return ensured
+  })
 
   const ready = yield* adopt(setup, service, false)
 

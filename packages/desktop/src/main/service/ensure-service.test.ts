@@ -181,7 +181,8 @@ describe("ensureService", () => {
     // One pass through the guard, then a single strict look that holds; no spinning.
     expect(runs).toBe(1)
     expect(asked).toEqual([true, false, false])
-    expect(changes.at(-1)).toMatchObject({ held: true, reason: "unknown" })
+    // It is not "older": the notice must not say the app was updated.
+    expect(changes.at(-1)).toMatchObject({ held: true, reason: "unknown", differs: "current" })
     expect(hold.requestRestart()).toBe(true)
     expect(await done).toBe(endpoint)
     expect(runs).toBe(2)

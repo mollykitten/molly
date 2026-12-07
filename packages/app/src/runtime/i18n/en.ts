@@ -653,6 +653,10 @@ export const dict = {
     "Molly was updated, but the previous version isn't saying what it's doing. It may be running a turn. Molly keeps waiting and checks again every few seconds.",
   "quiet.serviceHold.body.unknown.settings":
     "Molly's privacy settings changed, but the background service still runs with the old ones and isn't saying what it's doing. It may be running a turn. Molly keeps waiting and checks again every few seconds.",
+  "quiet.serviceHold.body.busy.current":
+    "Molly's background service has to restart, but it is still working. It restarts when the turn ends, so nothing is lost.",
+  "quiet.serviceHold.body.unknown.current":
+    "Molly's background service has to restart, but it isn't saying what it's doing. It may be running a turn. Molly keeps waiting and checks again every few seconds.",
   "quiet.serviceHold.active.one": "{{count}} session is running",
   "quiet.serviceHold.active.other": "{{count}} sessions are running",
   "quiet.serviceHold.warning": "Restarting now interrupts the turn that is running.",

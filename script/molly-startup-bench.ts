@@ -397,6 +397,8 @@ async function startOldService(home: string) {
   })
   const child = spawn(cli, ["serve", "--service"], { env, stdio: "ignore", detached: true })
   child.unref()
+  // From the spawn on: a failure while it starts must stop it too.
+  if (child.pid !== undefined) startedOld.add(child.pid)
   const registration = join(home, ".local", "state", "molly", "service.json")
   const deadline = Date.now() + 30_000
   while (Date.now() < deadline && !existsSync(registration)) await sleep(100)
@@ -406,11 +408,12 @@ async function startOldService(home: string) {
   const registered = JSON.parse(readFileSync(registration, "utf8")) as { pid?: number }
   const pid = registered.pid ?? child.pid!
   startedOld.add(pid)
-  if (child.pid !== undefined) startedOld.add(child.pid)
   return pid
 }
 
 function stopPid(pid: number) {
+  // Stopped (or gone) means it is no longer ours to stop: a later `fail` must not signal a pid the system reused.
+  startedOld.delete(pid)
   try {
     process.kill(pid, 0)
   } catch {
@@ -470,7 +473,7 @@ function log(message: string) {
 
 function fail(message: string): never {
   // An older service this script started must not outlive it.
-  for (const pid of startedOld) stopPid(pid)
+  for (const pid of [...startedOld]) stopPid(pid)
   process.stderr.write(`molly-startup-bench: ${message}\n`)
   process.exit(2)
 }

@@ -22,7 +22,7 @@ export type ServiceHold = {
   held: boolean
   active: number | null
   reason: "busy" | "unknown" | null
-  differs: "version" | "settings" | null
+  differs: "version" | "settings" | "current" | null
 }
 
 export type ElectronAPI = {

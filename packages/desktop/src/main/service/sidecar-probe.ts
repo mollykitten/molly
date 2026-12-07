@@ -20,9 +20,11 @@ export function startSidecarProbe() {
   // A release needs the bundled CLI's version; a Beta takes any version (see `serviceRequirement`).
   if (bundled === "" && CHANNEL !== "beta") return
 
-  // The test `ensure` applies, on the settings this app will give the service (`mollyServiceEnv`, set on the
-  // environment only after this probe; a packaged app overrides the same two keys, so the fingerprint is the same). A
-  // service that does not meet it is not adopted here: the connect that follows waits for it with the notice showing.
+  // The test `ensure` applies, on the settings this app will give the service: `mollyServiceEnv`, which a packaged app
+  // writes into `process.env` (`applyMollyServiceEnv`, again in `prepare` after the login-shell environment is merged
+  // over it) once the bundle runs, which is after this probe. The same two keys end up there, so the fingerprint is the
+  // same. A service that does not meet the test is not adopted here: the connect that follows waits for it with the
+  // notice showing.
   const requirement = serviceRequirement({
     channel: CHANNEL,
     isolated: false,

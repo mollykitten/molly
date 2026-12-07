@@ -10,8 +10,8 @@ export type Hold =
       readonly active: number | null
       /** `busy`: it reported running sessions. `unknown`: it is alive but did not say what it is doing. */
       readonly reason: "busy" | "unknown"
-      /** `version`: another CLI. `settings`: this CLI, started with other privacy settings. */
-      readonly differs: "version" | "settings"
+      /** `version`: another CLI. `settings`: this CLI, started with other privacy settings. `current`: it meets the requirement but the client replaces it anyway (a failed start). */
+      readonly differs: "version" | "settings" | "current"
     }
 
 export type HoldStore = ReturnType<typeof createHold>

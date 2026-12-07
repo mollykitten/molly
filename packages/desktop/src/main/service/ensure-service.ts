@@ -58,7 +58,7 @@ export async function ensureService(input: {
         pollMs: input.pollMs,
         signal: input.signal,
         onWaiting: input.onWaiting,
-        differs: (running) => mismatchKind(requirement, running),
+        differs: (running) => (meetsRequirement(requirement, running) ? "current" : mismatchKind(requirement, running)),
       })
 
       // The app is quitting or this attempt was replaced: nothing may be replaced now.

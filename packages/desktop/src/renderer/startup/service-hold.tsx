@@ -25,15 +25,13 @@ export function ServiceHoldNotice(props: {
   })
 
   return (
-    <Show when={hold()?.held ? hold() : undefined} keyed>
-      {(current) => (
-        <ServiceHoldView
-          hold={current}
-          surface={props.surface}
-          mode={props.surface === "splash" ? "dark" : (props.mode ?? "dark")}
-          restart={props.api.restartService}
-        />
-      )}
+    <Show when={hold()?.held}>
+      <ServiceHoldView
+        hold={hold}
+        surface={props.surface}
+        mode={props.surface === "splash" ? "dark" : (props.mode ?? "dark")}
+        restart={props.api.restartService}
+      />
     </Show>
   )
 }
