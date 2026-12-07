@@ -3,7 +3,7 @@ import { commandError, linkCommand, unlinkCommand } from "./quiet/links"
 
 describe("linkCommand", () => {
   test("a folder is written in double quotes", () => {
-    expect(linkCommand("/dev/sota-client")).toEqual({ ok: true, name: "link", text: '"/dev/sota-client"' })
+    expect(linkCommand("/dev/acme-kit")).toEqual({ ok: true, name: "link", text: '"/dev/acme-kit"' })
   })
 
   test("spaces, single quotes and Windows separators stay inside the quotes", () => {
@@ -23,7 +23,7 @@ describe("linkCommand", () => {
 
 describe("unlinkCommand", () => {
   test("names the folder, not the repo, so a stale row cannot remove more than itself", () => {
-    expect(unlinkCommand({ name: "client", path: "/dev/sota-client" })).toEqual({ ok: true, name: "unlink", text: '"/dev/sota-client"' })
+    expect(unlinkCommand({ name: "client", path: "/dev/acme-kit" })).toEqual({ ok: true, name: "unlink", text: '"/dev/acme-kit"' })
     expect(unlinkCommand({ name: "web", path: "/dev/my web" })).toEqual({ ok: true, name: "unlink", text: '"/dev/my web"' })
     expect(unlinkCommand({ name: "all", path: "/dev/all" })).toEqual({ ok: true, name: "unlink", text: '"/dev/all"' })
     expect(unlinkCommand({ name: "ALL", path: "/dev/ALL" })).toEqual({ ok: true, name: "unlink", text: '"/dev/ALL"' })

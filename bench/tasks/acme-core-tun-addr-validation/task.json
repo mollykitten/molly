@@ -1,0 +1,20 @@
+{
+  "id": "acme-core-tun-addr-validation",
+  "title": "Tighten tun_inet4_address validation",
+  "category": "bugfix",
+  "lang": "go",
+  "repo": "~/dev/acme-core",
+  "base": "98787b96021428b134cb924e1dad38f8d9fc3c1c",
+  "fix": "f906ce4a7f87b4115030ca0f10565cc3d0fb33b9",
+  "check": {
+    "type": "command",
+    "cwd": "core",
+    "run": "go test ./config/ -run 'TestTunInet4Address' -count=1",
+    "overlay": [
+      {
+        "path": "core/config/legacy_net_test.go",
+        "sha256": "f3585c55e613d9dc35d2bf3c087a411415108d90710a01afdef0ab316bb53b27"
+      }
+    ]
+  }
+}

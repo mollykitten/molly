@@ -128,7 +128,7 @@ export function parseProject(text: string): Parsed {
 export function parseGroups(text: string): { readonly ok: true; readonly groups: Readonly<Record<string, ReadonlyArray<Entry>>> } | { readonly ok: false; readonly error: string } {
   const raw = Option.getOrUndefined(decodeGroups(text))
   if (raw === undefined)
-    return { ok: false, error: `${GROUPS_FILE} is not valid. Expected {"groups":{"sota":[{"path":"~/dev/sota-client","role":"client"}]}}.` }
+    return { ok: false, error: `${GROUPS_FILE} is not valid. Expected {"groups":{"acme-kit":[{"path":"~/dev/acme-kit","role":"client"}]}}.` }
   const groups: Record<string, ReadonlyArray<Entry>> = {}
   for (const [name, repos] of Object.entries(raw.groups)) {
     if (!validName(name)) return { ok: false, error: `${GROUPS_FILE}: "${name}" is not a usable group name.` }

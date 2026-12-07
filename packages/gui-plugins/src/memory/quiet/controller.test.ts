@@ -208,12 +208,12 @@ describe("the Memory controller", () => {
     await settle()
 
     memory.actions.decide("cand_1", "approve")
-    memory.actions.flag("sing-box-migration", "pinned", true)
+    memory.actions.flag("acme-proxy-migration", "pinned", true)
     await settle()
 
     expect(memory.ui.errors).toEqual({
       "card:cand_1": "The candidate changed since it was staged.",
-      "skill:sing-box-migration": "skill is locked",
+      "skill:acme-proxy-migration": "skill is locked",
     })
     memory.dispose()
   })

@@ -2,7 +2,7 @@ import { createSignal } from "solid-js"
 import { Frame } from "./fixture/frame"
 import type { Environment, EnvironmentInput, List } from "./environments/client"
 import { QuietEnvironments, noEnvironmentsActions, type EnvironmentsActions, type Mode } from "./environments/page"
-import { damagedList, emptyList, environment, environmentsNav, list, models, presets, sotaClient } from "./environments/fixture"
+import { damagedList, emptyList, environment, environmentsNav, list, models, presets, acmeKit } from "./environments/fixture"
 import { formFromEnvironment, formFromLocal } from "./environments/view"
 
 // Settings → Environments on invented content: no server, the real components. `?globals=theme:dark|light` picks the scheme.
@@ -16,8 +16,8 @@ export default {
 
 const topbar = { type: "title", text: "Settings", suffix: "Environments" } as const
 
-// The repositories the invented folders are in: kittencore lives in the sota-core repository, the rest are their own.
-const REPOS: Record<string, string> = { "~/dev/kittencore": "sota-core", "~/dev/sota-client": "sota-client", "~/dev/sing-box": "sing-box" }
+// The repositories the invented folders are in: acme-core lives in the acme-kit-core repository, the rest are their own.
+const REPOS: Record<string, string> = { "~/dev/acme-core": "acme-kit-core", "~/dev/acme-kit": "acme-kit", "~/dev/acme-proxy": "acme-proxy" }
 
 function Page(props: { list: List; initial?: Mode; actions?: EnvironmentsActions; canPick?: boolean }) {
   return (
@@ -35,7 +35,7 @@ function Page(props: { list: List; initial?: Mode; actions?: EnvironmentsActions
 }
 
 // What the system's folder dialog would answer, one after the other.
-const FOLDERS = ["~/dev/sing-box", "~/dev/molly-docs", "~/dev/kitten-infra", "~/dev/sota-server"]
+const FOLDERS = ["~/dev/acme-proxy", "~/dev/molly-docs", "~/dev/kitten-infra", "~/dev/acme-kit-server"]
 
 /** Local and three environments, the last used first. */
 export const EnvironmentsList = {
@@ -54,7 +54,7 @@ export const EnvironmentsDamaged = {
 
 /** An environment with two extra folders (one in a worktree of its own base), a model and an effort. */
 export const EnvironmentsEditor = {
-  render: () => <Page list={list} initial={{ type: "edit", form: formFromEnvironment(sotaClient) }} />,
+  render: () => <Page list={list} initial={{ type: "edit", form: formFromEnvironment(acmeKit) }} />,
 }
 
 /** The built-in Local: worktree, model and effort only. */
@@ -143,5 +143,5 @@ export const EnvironmentsInteractive = {
 
 /** Without the system's folder dialog (the web build) a path is typed. */
 export const EnvironmentsTypedPaths = {
-  render: () => <Page list={list} canPick={false} initial={{ type: "edit", form: formFromEnvironment(sotaClient) }} />,
+  render: () => <Page list={list} canPick={false} initial={{ type: "edit", form: formFromEnvironment(acmeKit) }} />,
 }

@@ -169,7 +169,7 @@ describe("quietInspectorModel", () => {
 })
 
 describe("linked repos", () => {
-  const repo = (row: Partial<RepoRow>): RepoRow => ({ name: "client", role: "client", branch: "main", path: "/dev/sota-client", state: "ok", ...row })
+  const repo = (row: Partial<RepoRow>): RepoRow => ({ name: "client", role: "client", branch: "main", path: "/dev/acme-kit", state: "ok", ...row })
 
   test("no repos leave the section and the chip out", () => {
     expect(quietInspectorModel(input()).repos).toBeUndefined()
@@ -178,12 +178,12 @@ describe("linked repos", () => {
   })
 
   test("the inspector lists each repo with its role, branch and path", () => {
-    const model = quietInspectorModel(input({ repos: [repo({}), repo({ name: "core", role: undefined, branch: undefined, path: "/dev/kittencore" })] }))
+    const model = quietInspectorModel(input({ repos: [repo({}), repo({ name: "core", role: undefined, branch: undefined, path: "/dev/acme-core" })] }))
 
     expect(model.repos?.title).toBe("Repos")
     expect(model.repos?.items).toEqual([
-      { name: "client", role: "client", branch: "main", path: "/dev/sota-client" },
-      { name: "core", path: "/dev/kittencore" },
+      { name: "client", role: "client", branch: "main", path: "/dev/acme-kit" },
+      { name: "core", path: "/dev/acme-core" },
     ])
   })
 
@@ -239,12 +239,12 @@ describe("linked repos", () => {
     test("Link a repo and Unlink call the handlers, Unlink with the repo's name and path", () => {
       const calls: unknown[] = []
       const handlers = links({ onLink: () => calls.push("link"), onUnlink: (target) => calls.push(target) })
-      const model = quietInspectorModel(input({ repos: [repo({ name: "core", path: "/dev/kittencore" })] }, { links: handlers }))
+      const model = quietInspectorModel(input({ repos: [repo({ name: "core", path: "/dev/acme-core" })] }, { links: handlers }))
 
       model.repos?.link?.onSelect()
       model.repos?.items[0]?.unlink?.onSelect()
 
-      expect(calls).toEqual(["link", { name: "core", path: "/dev/kittencore" }])
+      expect(calls).toEqual(["link", { name: "core", path: "/dev/acme-core" }])
       expect(model.repos?.items[0]?.unlink?.label).toBe("Unlink")
       expect(model.repos?.items[0]?.unlink?.description).toBe("Unlink core")
     })
@@ -278,18 +278,18 @@ describe("the Folders section of a session in an environment", () => {
     const model = quietInspectorModel(
       input({
         folders: [
-          { name: "sota-client", path: "/wt/sota-client", branch: "molly/fix-vpn", main: true },
-          { name: "kittencore", path: "/wt/kittencore", branch: "molly/fix-vpn", main: false },
-          { name: "sing-box", path: "/dev/sing-box", main: false },
+          { name: "acme-kit", path: "/wt/acme-kit", branch: "molly/fix-vpn", main: true },
+          { name: "acme-core", path: "/wt/acme-core", branch: "molly/fix-vpn", main: false },
+          { name: "acme-proxy", path: "/dev/acme-proxy", main: false },
         ],
       }),
     )
 
     expect(model.folders?.title).toBe("Folders")
     expect(model.folders?.items).toEqual([
-      { name: "sota-client", role: "main", branch: "molly/fix-vpn", path: "/wt/sota-client" },
-      { name: "kittencore", role: undefined, branch: "molly/fix-vpn", path: "/wt/kittencore" },
-      { name: "sing-box", role: undefined, branch: undefined, path: "/dev/sing-box" },
+      { name: "acme-kit", role: "main", branch: "molly/fix-vpn", path: "/wt/acme-kit" },
+      { name: "acme-core", role: undefined, branch: "molly/fix-vpn", path: "/wt/acme-core" },
+      { name: "acme-proxy", role: undefined, branch: undefined, path: "/dev/acme-proxy" },
     ])
   })
 

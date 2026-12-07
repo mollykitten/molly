@@ -87,7 +87,7 @@ export function createFakeSafety(verify: MollySettings.VerifyState = "trusted"):
       return filter()
     },
     projects,
-    project: "sota-client",
+    project: "acme-kit",
     canOpen: true,
     actions,
     writes,

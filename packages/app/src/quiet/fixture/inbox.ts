@@ -9,7 +9,7 @@ export const waitingRows: InboxSessionRow[] = [
   {
     key: "s1",
     title: "Move the billing worker to the new queue",
-    project: "lumea",
+    project: "acme-app",
     state: "Needs approval",
     tone: "warn",
     ask: "bun run migrate --env staging",
@@ -32,7 +32,7 @@ export const workingRows: InboxSessionRow[] = [
   {
     key: "s3",
     title: "Fix the flaky reconnect test",
-    project: "sota-connect",
+    project: "acme-kit-connect",
     state: "Running",
     tone: "accent",
     time: "for 3 min",
@@ -55,7 +55,7 @@ export const resultItems: InboxEntry[] = [
     key: "r1",
     title: "Ticket triage: 14 handled, 2 need a reply",
     source: "Shift ticket triage · 09:12",
-    body: "Two clients wrote again after the first answer. Both tickets are marked in Lumea.",
+    body: "Two clients wrote again after the first answer. Both tickets are marked in Acme app.",
     badge: { text: "New", tone: "accent" },
     unread: true,
     open: noop,

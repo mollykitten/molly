@@ -62,7 +62,7 @@ export const safety: SafetyView = {
     maxRounds: 3,
   },
   verify: {
-    directory: "~/dev/sota-client",
+    directory: "~/dev/acme-kit",
     file: ".molly/verify.json",
     state: "trusted",
     hash: "fixture",
@@ -106,8 +106,8 @@ const rows: readonly Omit<DecisionRow, "key">[] = [
 export const decisions: readonly DecisionRow[] = rows.map((row, index) => ({ ...row, key: String(index) }))
 
 export const projects = [
-  { key: "sota-client", name: "sota-client" },
-  { key: "kittencore", name: "kittencore" },
+  { key: "acme-kit", name: "acme-kit" },
+  { key: "acme-core", name: "acme-core" },
 ]
 
 export const benchRuns: readonly BenchRunRow[] = [
@@ -135,13 +135,13 @@ export const benchCompare: MollySettings.BenchCompare = {
   a: run("stock-glm"),
   b: run("molly-glm"),
   rows: [
-    { task: "sota-tunnel-debounce", a: task(false, 412, 31, 96400), b: task(true, 188, 17, 51000), verdict: "b-better" },
-    { task: "kittencore-singbox-config", a: task(true, 301, 22, 71200), b: task(true, 274, 20, 64800), verdict: "same" },
-    { task: "lumea-ticket-filter", a: task(true, 120, 9, 30100), b: task(false, 540, 38, 118700), verdict: "a-better" },
-    { task: "sota-split-tunnel-rules", a: task(false, 900, 54, 210300), b: task(false, 900, 49, 188500), verdict: "both-fail" },
-    { task: "kittencore-dns-refactor", a: task(false, 640, 42, 140900), b: task(true, 355, 26, 82300), verdict: "b-better" },
-    { task: "sota-netswitch-test", a: task(true, 95, 8, 24700), b: task(true, 102, 9, 26000), verdict: "same" },
-    { task: "lumea-where-is-sla", a: task(true, 48, 4, 12200), verdict: "one-run" },
+    { task: "acme-kit-tunnel-debounce", a: task(false, 412, 31, 96400), b: task(true, 188, 17, 51000), verdict: "b-better" },
+    { task: "acme-core-singbox-config", a: task(true, 301, 22, 71200), b: task(true, 274, 20, 64800), verdict: "same" },
+    { task: "acme-app-ticket-filter", a: task(true, 120, 9, 30100), b: task(false, 540, 38, 118700), verdict: "a-better" },
+    { task: "acme-kit-split-tunnel-rules", a: task(false, 900, 54, 210300), b: task(false, 900, 49, 188500), verdict: "both-fail" },
+    { task: "acme-core-dns-refactor", a: task(false, 640, 42, 140900), b: task(true, 355, 26, 82300), verdict: "b-better" },
+    { task: "acme-kit-netswitch-test", a: task(true, 95, 8, 24700), b: task(true, 102, 9, 26000), verdict: "same" },
+    { task: "acme-app-where-is-sla", a: task(true, 48, 4, 12200), verdict: "one-run" },
   ],
   totals: {
     common: 6,

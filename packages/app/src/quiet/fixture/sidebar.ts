@@ -10,7 +10,7 @@ type Mark = QuietSessionRow["mark"]
 
 type Fake = { id: string; title: string; project: string; mark: Mark; unread?: boolean; lines: string[] }
 
-const PROJECTS = ["molly", "sota-client", "kittencore", "lumea-app"] as const
+const PROJECTS = ["molly", "acme-kit", "acme-core", "acme-app"] as const
 
 const TITLES: Record<(typeof PROJECTS)[number], string[]> = {
   molly: [
@@ -27,7 +27,7 @@ const TITLES: Record<(typeof PROJECTS)[number], string[]> = {
     "Session search index flag",
     "Release notes for 2.4",
   ],
-  "sota-client": [
+  "acme-kit": [
     "Tunnel on network switch",
     "Review MR !212",
     "Windows tray icons",
@@ -37,15 +37,15 @@ const TITLES: Record<(typeof PROJECTS)[number], string[]> = {
     "Crash on empty config",
     "Kill switch on Android",
   ],
-  kittencore: [
-    "sing-box 1.13 migration",
+  "acme-core": [
+    "acme-proxy 1.13 migration",
     "Probe timeouts",
     "Fallback outbounds",
     "Reconnect on config reload",
     "DNS leak test",
     "Memory growth in the long run",
   ],
-  "lumea-app": [
+  "acme-app": [
     "Tickets from the shift",
     "Broadcast retries",
     "Quick replies import",

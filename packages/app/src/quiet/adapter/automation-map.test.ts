@@ -47,7 +47,7 @@ const handlers: AutomationHandlers = {
 const facts = (patch: Partial<AutomationFacts> = {}): AutomationFacts => ({
   id: "aut_1",
   name: "Nightly dependency check",
-  project: "sota-client",
+  project: "acme-kit",
   projectKey: "p1",
   status: "active",
   triggerType: "cron",

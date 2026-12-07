@@ -365,22 +365,22 @@ test("the view names worktree creation, shows MCP preparation only during those 
 test("an environment goes through the worktree phase and carries what the server call needs", () => {
   const environment = {
     environmentID: "env-1",
-    target: { cwd: "/dev/sota", additionalFolders: ["/dev/core"], folderSettings: {} },
+    target: { cwd: "/dev/acme-kit", additionalFolders: ["/dev/core"], folderSettings: {} },
     settings: { worktree: false },
     prefix: "molly",
     task: "Fix it",
   }
-  const result = replay([start({ type: "environment", environment }), { type: "worktree.created", attempt: 1, directory: "/dev/sota" }])
+  const result = replay([start({ type: "environment", environment }), { type: "worktree.created", attempt: 1, directory: "/dev/acme-kit" }])
 
   expect(result.effects).toEqual([
     {
       type: "worktree.create",
       attempt: 1,
       sessionID,
-      projectDirectory: "/dev/sota",
+      projectDirectory: "/dev/acme-kit",
       environment,
       timeoutMs: NEW_SESSION_WORKTREE_TIMEOUT_MS,
     },
-    { type: "session.create", attempt: 1, sessionID, directory: "/dev/sota", timeoutMs: NEW_SESSION_CREATE_TIMEOUT_MS },
+    { type: "session.create", attempt: 1, sessionID, directory: "/dev/acme-kit", timeoutMs: NEW_SESSION_CREATE_TIMEOUT_MS },
   ])
 })

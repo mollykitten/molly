@@ -28,13 +28,13 @@ export default {
 const BRANCHES = ["main", "dev", "release-2", "fix/vpn-timeout", "feature/split-tunnel", "chore/deps"]
 
 const RECENT = [
-  { id: "sota-client", name: "sota-client", hint: "~/dev/work/clients/sota/sota-client", clip: "start" as const },
-  { id: "fix-vpn", name: "fix-vpn", hint: "Worktree of sota-client" },
-  { id: "ssl-pinning", name: "ssl-pinning", hint: "Worktree of sota-client" },
+  { id: "acme-kit", name: "acme-kit", hint: "~/dev/work/clients/acme-kit/acme-kit", clip: "start" as const },
+  { id: "fix-vpn", name: "fix-vpn", hint: "Worktree of acme-kit" },
+  { id: "ssl-pinning", name: "ssl-pinning", hint: "Worktree of acme-kit" },
   { id: "molly", name: "molly", hint: "~/dev/molly", clip: "start" as const },
-  { id: "lumea", name: "lumea", hint: "~/dev/work/lumea", clip: "start" as const },
-  { id: "kittencore", name: "kittencore", hint: "~/dev/kittencore", clip: "start" as const },
-  { id: "sing-box", name: "sing-box", hint: "~/dev/vendor/sing-box", clip: "start" as const },
+  { id: "acme-app", name: "acme-app", hint: "~/dev/work/acme-app", clip: "start" as const },
+  { id: "acme-core", name: "acme-core", hint: "~/dev/acme-core", clip: "start" as const },
+  { id: "acme-proxy", name: "acme-proxy", hint: "~/dev/vendor/acme-proxy", clip: "start" as const },
   { id: "dotfiles", name: "dotfiles", hint: "~/dotfiles", clip: "start" as const },
   { id: "notes", name: "notes", hint: "~/Documents/notes", clip: "start" as const },
 ]
@@ -42,7 +42,7 @@ const RECENT = [
 function placeModel(overrides: Partial<QuietPlaceModel> & { withEnvironments?: boolean; count?: number } = {}): QuietPlaceModel {
   const [state, setState] = createStore<{ mode: QuietPlaceModel["mode"]; folder: string; newBranch: string; base?: string; existing: string; env: string }>({
     mode: overrides.mode ?? "folder",
-    folder: "sota-client",
+    folder: "acme-kit",
     newBranch: "",
     base: undefined,
     existing: "fix-vpn",
@@ -50,8 +50,8 @@ function placeModel(overrides: Partial<QuietPlaceModel> & { withEnvironments?: b
   })
 
   const environments = [
-    { id: "env-1", name: "sota connect", hint: "sota-client · Worktree · +2 folders" },
-    { id: "env-2", name: "lumea", hint: "lumea · Local" },
+    { id: "env-1", name: "acme-kit connect", hint: "acme-kit · Worktree · +2 folders" },
+    { id: "env-2", name: "acme-app", hint: "acme-app · Local" },
   ]
 
   // `mode` only seeds the state: spreading it over the model would replace the getter with its start value.
@@ -68,7 +68,7 @@ function placeModel(overrides: Partial<QuietPlaceModel> & { withEnvironments?: b
     get tail() {
       return Match.value(state.mode).pipe(
         Match.when("new", () => (state.newBranch.trim() ? state.newBranch.trim() : "new worktree")),
-        Match.when("environment", () => "sota-client"),
+        Match.when("environment", () => "acme-kit"),
         Match.orElse(() => "main"),
       )
     },
@@ -129,7 +129,7 @@ function placeModel(overrides: Partial<QuietPlaceModel> & { withEnvironments?: b
           },
           onSelect: (id: string) => setState({ env: id, mode: "environment" }),
           get summary() {
-            return state.env === "env-1" ? "sota-client, kittencore (sota-core), sing-box" : undefined
+            return state.env === "env-1" ? "acme-kit, acme-core (acme-kit-core), acme-proxy" : undefined
           },
           get hasWorktree() {
             return state.env === "env-1"
@@ -137,7 +137,7 @@ function placeModel(overrides: Partial<QuietPlaceModel> & { withEnvironments?: b
           get worktree() {
             return state.env === "env-1" ? { label: "Worktree from dev", skipped: false, toggle: "Skip it", onToggle() {} } : undefined
           },
-          save: { label: "Save current as environment\u2026", namePlaceholder: "Name", suggested: "sota-client", confirm: "Save", cancel: "Cancel", busy: false, onSave() {} },
+          save: { label: "Save current as environment\u2026", namePlaceholder: "Name", suggested: "acme-kit", confirm: "Save", cancel: "Cancel", busy: false, onSave() {} },
           manage: { label: "Manage environments\u2026", onSelect() {} },
         }
       : undefined,

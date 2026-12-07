@@ -18,7 +18,7 @@ const model = { id: "quiet-model", name: "Quiet Model" }
 
 const ROOT = `C:/OpenCode/${NAME}`
 
-const PROJECTS = ["molly", "sota-client"]
+const PROJECTS = ["molly", "acme-kit"]
 
 const sessions = Array.from({ length: 8 }, (_, index) => ({
   id: `ses_one_${index}`,

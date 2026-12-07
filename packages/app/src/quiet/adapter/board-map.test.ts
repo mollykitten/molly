@@ -17,7 +17,7 @@ const HOUR = 3_600_000
 const session = (patch: Partial<BoardSessionInput> = {}): BoardSessionInput => ({
   key: "s1",
   title: "Tunnel drops on network switch",
-  project: "sota-client",
+  project: "acme-kit",
   projectKey: "p1",
   worktree: false,
   status: "ready",
@@ -134,7 +134,7 @@ describe("buildColumns", () => {
     const card = build([session({ review: { label: "MR !212", comments: 2, added: 340, removed: 88 } })]).columns.review
       .cards[0]
 
-    expect(card).toMatchObject({ where: "sota-client · MR !212", state: "2 reviewer comments", meta: "+340 −88" })
+    expect(card).toMatchObject({ where: "acme-kit · MR !212", state: "2 reviewer comments", meta: "+340 −88" })
   })
 
   test("Done is capped, and the count still says how many finished", () => {
@@ -154,14 +154,14 @@ describe("buildColumns", () => {
     const automation: BoardAutomationInput = {
       key: "a1",
       name: "Weekly summary",
-      project: "lumea-app",
+      project: "acme-app",
       projectKey: "p2",
       trigger: "every Fri 17:00",
       state: "scheduled",
       next: "Fri",
     }
 
-    const idea = { key: "i1", title: "Windows tray icons", project: "sota-client", projectKey: "p1" }
+    const idea = { key: "i1", title: "Windows tray icons", project: "acme-kit", projectKey: "p1" }
 
     const inputs = {
       sessions: [
@@ -193,7 +193,7 @@ describe("automations on the board", () => {
           {
             key: "a1",
             name: "Nightly check",
-            project: "sota-client",
+            project: "acme-kit",
             projectKey: "p1",
             trigger: "cron 0 3 * * *",
             state,

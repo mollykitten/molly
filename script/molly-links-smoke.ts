@@ -8,8 +8,8 @@
  * <root> must NOT be under /tmp, /private/tmp or $TMPDIR: the sandbox may write there, which would make the "a linked
  * repo is never written" check pass for the wrong reason. The script refuses such a root.
  *
- * `serve` creates `<root>/repos/{project,sota-client,kittencore}` (git repos with one commit each), the fake home the
- * launcher uses (`<root>/home`), a `sota` group in `<root>/home/.molly/links/groups.json`, and the model config. The model
+ * `serve` creates `<root>/repos/{project,acme-kit,acme-core}` (git repos with one commit each), the fake home the
+ * launcher uses (`<root>/home`), an `acme-kit` group in `<root>/home/.molly/links/groups.json`, and the model config. The model
  * answers by keyword: GREP_LINKED greps the linked repos it finds in its own prompt, EDIT_LINKED writes into one of them,
  * SHELL_LINKED tries a shell write there. Everything the model sees as `available_references` is saved to
  * `<root>/prompt-dump.txt`.
@@ -36,8 +36,8 @@ const port = Number(portArg ?? 14851)
 const home = path.join(root, "home")
 const repos = path.join(root, "repos")
 const project = path.join(repos, "project")
-const client = path.join(repos, "sota-client")
-const core = path.join(repos, "kittencore")
+const client = path.join(repos, "acme-kit")
+const core = path.join(repos, "acme-core")
 const MODEL = "scripted"
 
 const sh = (cwd: string, ...args: string[]) => {
@@ -83,7 +83,7 @@ async function prepare() {
   await mkdir(path.join(home, ".molly/links"), { recursive: true })
   await writeFile(
     path.join(home, ".molly/links/groups.json"),
-    JSON.stringify({ groups: { sota: [{ path: client, role: "client" }, { path: core, role: "core" }] } }, null, 2),
+    JSON.stringify({ groups: { "acme-kit": [{ path: client, role: "client" }, { path: core, role: "core" }] } }, null, 2),
   )
   const config = JSON.stringify({
     model: `mock/${MODEL}`,
@@ -109,7 +109,7 @@ async function model() {
     const lastUser = messages.findLastIndex((message) => message.role === "user")
     const prompt = lastUser >= 0 ? flat(messages[lastUser]!.content) : ""
     const calls = messages.slice(lastUser + 1).filter((message) => message.role === "tool").length
-    const linked = referencesIn(system).filter((item) => item.name === "sota-client" || item.name === "kittencore")
+    const linked = referencesIn(system).filter((item) => item.name === "acme-kit" || item.name === "acme-core")
     // In this build the file tools live inside Code Mode (`execute`), so the model calls them from code, as a real one does.
     const code = (body: string) => ({ tool: "execute", input: { code: body } }) as const
     const first = linked[0]
@@ -118,7 +118,7 @@ async function model() {
         const roots = linked.map((item) => JSON.stringify(item.path)).join(" ")
         return code(
           `const found = await tools.shell({ command: ${JSON.stringify("rg -n TUNNEL_ID ")} + ${JSON.stringify(roots)} })\n` +
-            `const file = await tools.read({ path: ${JSON.stringify(path.join(first!.path, first!.name === "sota-client" ? "lib/tunnel.dart" : "core/tunnel.go"))} })\n` +
+            `const file = await tools.read({ path: ${JSON.stringify(path.join(first!.path, first!.name === "acme-kit" ? "lib/tunnel.dart" : "core/tunnel.go"))} })\n` +
             `return [found, file]`,
         )
       }
@@ -214,17 +214,17 @@ async function drive() {
   // 1. link: errors first, then the group.
   const missing = await failure("link", path.join(repos, "nope"))
   check("a path that does not exist fails clearly", !!missing && /does not exist/.test(missing), missing)
-  await command("link", "sota")
+  await command("link", "acme-kit")
   const file = JSON.parse(await readFile(path.join(project, ".molly/links.json"), "utf8")) as { repos: { name: string; role?: string }[] }
-  check("/link sota writes both repos into .molly/links.json", file.repos.map((item) => item.name).join() === "sota-client,kittencore", JSON.stringify(file))
+  check("/link acme-kit writes both repos into .molly/links.json", file.repos.map((item) => item.name).join() === "acme-kit,acme-core", JSON.stringify(file))
   const state = await readFile(path.join(home, ".molly/links/trust.json"), "utf8").catch(() => "")
   check("the file the user linked is approved", state.includes(project), state)
 
   // 2. the prompt: a first turn, then the dump the model received.
   await ask("hello")
   const dump = await readFile(path.join(root, "prompt-dump.txt"), "utf8").catch(() => "")
-  check("the prompt lists both linked repos as references", dump.includes("<name>sota-client</name>") && dump.includes("<name>kittencore</name>"))
-  check("the references carry role, path and branch", dump.includes(`Linked repo sota-client (client) at ${client}, branch main`), dump.slice(dump.indexOf("<available_references>"), dump.indexOf("<available_references>") + 600))
+  check("the prompt lists both linked repos as references", dump.includes("<name>acme-kit</name>") && dump.includes("<name>acme-core</name>"))
+  check("the references carry role, path and branch", dump.includes(`Linked repo acme-kit (client) at ${client}, branch main`), dump.slice(dump.indexOf("<available_references>"), dump.indexOf("<available_references>") + 600))
   check("the brain reads the rule", dump.includes("Linked repos (see available_references) are read-only context"))
 
   // 3. search across both: nothing is asked, both results come back.

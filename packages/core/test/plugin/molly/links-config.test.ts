@@ -58,9 +58,9 @@ describe("links file", () => {
   })
 
   test("groups follow the same rules", () => {
-    expect(LinksConfig.parseGroups(JSON.stringify({ groups: { sota: [{ path: "~/dev/sota-client", role: "client" }] } }))).toEqual({
+    expect(LinksConfig.parseGroups(JSON.stringify({ groups: { "acme-kit": [{ path: "~/dev/acme-kit", role: "client" }] } }))).toEqual({
       ok: true,
-      groups: { sota: [{ path: "~/dev/sota-client", name: "sota-client", role: "client" }] },
+      groups: { "acme-kit": [{ path: "~/dev/acme-kit", name: "acme-kit", role: "client" }] },
     })
     expect(LinksConfig.parseGroups(JSON.stringify({ groups: { "bad name": [] } }))).toMatchObject({ ok: false })
     expect(LinksConfig.parseGroups("nope")).toMatchObject({ ok: false })

@@ -185,7 +185,7 @@ for (const [id, key, label] of [
   await page.getByRole("button", { name: "Cancel" }).click()
   await page.locator('[data-quiet="skillRow2"]').getByRole("button", { name: "Open" }).click()
   await page.waitForTimeout(300)
-  expect((await page.getByLabel("Text of skill sing-box-migration").getAttribute("readonly")) !== null, "10 live: a locked skill opens read-only")
+  expect((await page.getByLabel("Text of skill acme-proxy-migration").getAttribute("readonly")) !== null, "10 live: a locked skill opens read-only")
   await page.getByRole("button", { name: "Close" }).click()
   await page.locator('[data-quiet="skillRow3"]').getByRole("button", { name: "Pin" }).click()
   await page.waitForTimeout(300)

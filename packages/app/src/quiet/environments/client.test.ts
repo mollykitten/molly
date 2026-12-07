@@ -22,7 +22,7 @@ describe("environmentsClient", () => {
         bind: async (input) => {
           calls.push(["bind", input])
 
-          return { folders: ["/dev/kittencore"] }
+          return { folders: ["/dev/acme-core"] }
         },
         folders: async (input) => {
           calls.push(["folders", input])
@@ -42,13 +42,13 @@ describe("environmentsClient", () => {
       }),
     )
 
-    expect(await client.bind("e1", "s1", ["/dev/kittencore"])).toEqual(["/dev/kittencore"])
+    expect(await client.bind("e1", "s1", ["/dev/acme-core"])).toEqual(["/dev/acme-core"])
     expect(await client.folders("s1")).toEqual(["/dev/a", "/dev/b"])
     expect(await client.remove("e1")).toBeUndefined()
     expect(await client.touch("e1")).toBeUndefined()
 
     expect(calls).toEqual([
-      ["bind", { environmentID: "e1", sessionID: "s1", folders: ["/dev/kittencore"] }],
+      ["bind", { environmentID: "e1", sessionID: "s1", folders: ["/dev/acme-core"] }],
       ["folders", { sessionID: "s1" }],
       ["remove", { id: "e1" }],
       ["touch", { id: "e1" }],
@@ -67,9 +67,9 @@ describe("environmentsClient", () => {
     })
 
     await environmentsClient(api).list()
-    await environmentsClient(api, "/dev/sota-client").list()
+    await environmentsClient(api, "/dev/acme-kit").list()
 
-    expect(seen).toEqual([undefined, { location: { directory: "/dev/sota-client" } }])
+    expect(seen).toEqual([undefined, { location: { directory: "/dev/acme-kit" } }])
   })
 
   test("an invalid refusal becomes an Error with the server's message", async () => {

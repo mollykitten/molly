@@ -95,10 +95,10 @@ export const commitStyle = item({
 })
 
 export const deploy = item({
-  key: "skill:sota-tools:deploy",
+  key: "skill:acme-kit-tools:deploy",
   kind: "skill",
   name: "deploy",
-  source: "~/.claude/plugins/sota-tools/skills/deploy",
+  source: "~/.claude/plugins/acme-kit-tools/skills/deploy",
   size: 9840,
   digest: "c7a40e19f3b2",
   files: 5,
@@ -140,14 +140,14 @@ export const linear = item({
 })
 
 export const postgres = item({
-  key: "mcp:project:~/dev/sota-server:postgres",
+  key: "mcp:project:~/dev/acme-kit-server:postgres",
   kind: "mcp",
   name: "postgres",
-  source: "~/.claude.json, project ~/dev/sota-server",
+  source: "~/.claude.json, project ~/dev/acme-kit-server",
   size: 260,
   preview: "stdio\nnpx -y @modelcontextprotocol/server-postgres\nenv DATABASE_URL, SSL_MODE (hidden)",
   secrets: ["DATABASE_URL", "SSL_MODE"],
-  project: { directory: "~/dev/sota-server", exists: true },
+  project: { directory: "~/dev/acme-kit-server", exists: true },
 })
 
 export const bridge = item({
@@ -205,7 +205,7 @@ export const report: Report = {
       into: "Extensions, MCP servers, tracker",
       notes: ["The Authorization header was not copied. Add it in Extensions before the server can connect."],
     },
-    { key: postgres.key, kind: "mcp", name: "postgres", action: "import", into: "Project ~/dev/sota-server, MCP servers", notes: ["It runs only after you approve that project's servers."] },
+    { key: postgres.key, kind: "mcp", name: "postgres", action: "import", into: "Project ~/dev/acme-kit-server, MCP servers", notes: ["It runs only after you approve that project's servers."] },
   ],
   skipped: [
     {

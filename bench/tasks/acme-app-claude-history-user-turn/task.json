@@ -1,0 +1,19 @@
+{
+  "id": "acme-app-claude-history-user-turn",
+  "title": "Close the agent history with a user turn for Claude models",
+  "category": "bugfix",
+  "lang": "ts",
+  "repo": "~/dev/acme-crm",
+  "base": "4fcb449286ec1e30e279a99e18784cb1277990f5",
+  "fix": "436c70bd9b4ece7e4931bec46a38dba4582b93f5",
+  "check": {
+    "type": "command",
+    "run": "bun test modules/ai/agent/v2/message-mapper.test.ts",
+    "overlay": [
+      {
+        "path": "modules/ai/agent/v2/message-mapper.test.ts",
+        "sha256": "f1377204d3f86d5702174cb1265edf4450e0e364c2718af0a81a9890afd946da"
+      }
+    ]
+  }
+}

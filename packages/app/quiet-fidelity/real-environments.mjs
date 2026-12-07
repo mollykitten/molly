@@ -63,7 +63,7 @@ const core = repo("env-core")
 const box = folder("env-box")
 const beside = folder("env-beside")
 const tag = Date.now().toString(36).slice(-4)
-const NAME = `sota ${tag}`
+const NAME = `acme-kit ${tag}`
 
 // 2. The scripted model: one shell command, the paths computed from the repositories.
 const command = [

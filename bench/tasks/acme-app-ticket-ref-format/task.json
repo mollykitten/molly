@@ -1,0 +1,23 @@
+{
+  "id": "acme-app-ticket-ref-format",
+  "title": "Use one ticket reference format everywhere",
+  "category": "bugfix",
+  "lang": "ts",
+  "repo": "~/dev/acme-crm",
+  "base": "994361d04b103192dbfc3ba385c42621a4331fa8",
+  "fix": "6a332374f10045de01341fd4f88087de80368c22",
+  "check": {
+    "type": "command",
+    "run": "bun test lib/utils/ticket-ref.test.ts lib/utils/uuid-search.test.ts",
+    "overlay": [
+      {
+        "path": "lib/utils/ticket-ref.test.ts",
+        "sha256": "10962623857bedca4f3416114e08e7fa3fd55d07894555437d44597df6b5b0c2"
+      },
+      {
+        "path": "lib/utils/uuid-search.test.ts",
+        "sha256": "9d9d98d64311cea8b0bcf6d1c0eff0c40233633373c3e11fa7a79bb2d10de29e"
+      }
+    ]
+  }
+}

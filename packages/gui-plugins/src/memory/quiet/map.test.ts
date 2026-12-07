@@ -78,9 +78,9 @@ describe("the Memory view model from the learner's overview", () => {
     const rows = model.skills?.rows ?? []
 
     expect(rows.map((row) => [row.name, row.badge?.label, row.usage])).toEqual([
-      ["flutter-test-first", "Pinned", "sota-client · used 14 times"],
-      ["sing-box-migration", "Locked", undefined],
-      ["lumea-log-triage", "New", "lumea-app · used 7 times"],
+      ["flutter-test-first", "Pinned", "acme-kit · used 14 times"],
+      ["acme-proxy-migration", "Locked", undefined],
+      ["acme-app-log-triage", "New", "acme-app · used 7 times"],
       ["dart-format-on-save", "Rolled back", "used 2 times"],
     ])
     expect(rows.map((row) => row.actions.map((link) => link.label))).toEqual([
@@ -97,7 +97,7 @@ describe("the Memory view model from the learner's overview", () => {
 
     expect(model.skills?.filters.map((filter) => filter.label)).toEqual(["All", "New", "Pinned"])
     expect(build({ ui: { ...idle, filter: "pinned" } }).model.skills?.rows.map((row) => row.name)).toEqual(["flutter-test-first"])
-    expect(build({ ui: { ...idle, filter: "new" } }).model.skills?.rows.map((row) => row.name)).toEqual(["lumea-log-triage"])
+    expect(build({ ui: { ...idle, filter: "new" } }).model.skills?.rows.map((row) => row.name)).toEqual(["acme-app-log-triage"])
   })
 
   test("the history reads like the ledger, and offers Roll back, Restore or nothing as the row says", () => {
@@ -105,9 +105,9 @@ describe("the Memory view model from the learner's overview", () => {
 
     expect(model.history.rows.map((row) => [row.time, row.text, row.action?.label, row.dim])).toEqual([
       ["12:04", "Added skill android-netswitch-race", "Roll back", false],
-      ["Tue", "Pinned skill sing-box-migration", undefined, false],
+      ["Tue", "Pinned skill acme-proxy-migration", undefined, false],
       ["Tue", "Rolled back: dart-format-on-save", "Restore", true],
-      ["Mon", "Added a fact to sota-client", "Roll back", false],
+      ["Mon", "Added a fact to acme-kit", "Roll back", false],
     ])
     expect(model.history.footer.text).toBe("2 snapshots kept, newest before approving 3 candidates")
   })
@@ -126,7 +126,7 @@ describe("the Memory view model from the learner's overview", () => {
     const { model } = build({ ui: { ...idle, tab: "facts" } })
 
     expect(model.skills).toBeUndefined()
-    expect(model.facts?.rows).toMatchObject([{ origin: "sota-client", text: "Builds go through fvm.", from: "From: Pin the SDK." }])
+    expect(model.facts?.rows).toMatchObject([{ origin: "acme-kit", text: "Builds go through fvm.", from: "From: Pin the SDK." }])
   })
 })
 
@@ -159,9 +159,9 @@ describe("what a click calls", () => {
 
     expect(calls).toEqual([
       ["flag", "flutter-test-first", "pinned", false],
-      ["openSkill", "sing-box-migration", "open"],
-      ["flag", "sing-box-migration", "locked", false],
-      ["flag", "lumea-log-triage", "pinned", true],
+      ["openSkill", "acme-proxy-migration", "open"],
+      ["flag", "acme-proxy-migration", "locked", false],
+      ["flag", "acme-app-log-triage", "pinned", true],
       ["undo", "led_9", "skill:dart-format-on-save"],
       ["dismiss", "dart-format-on-save"],
     ])
@@ -183,7 +183,7 @@ describe("what a click calls", () => {
 
   test("a refusal becomes one warning line at the place of the action", () => {
     const { model } = build({
-      ui: { ...idle, errors: { "card:cand_1": "The candidate changed since it was staged.", "skill:sing-box-migration": "skill is locked", "history:led_8": "newer change" } },
+      ui: { ...idle, errors: { "card:cand_1": "The candidate changed since it was staged.", "skill:acme-proxy-migration": "skill is locked", "history:led_8": "newer change" } },
     })
 
     expect(model.waiting.cards[0]?.warning).toBe("The candidate changed since it was staged.")
@@ -193,7 +193,7 @@ describe("what a click calls", () => {
   })
 
   test("a locked skill opens read-only, and an unlocked one opens for editing with Save and Cancel", () => {
-    const locked = build({ ui: { ...idle, skill: { name: "sing-box-migration", mode: "open", value: "text" } } }).model.skills?.rows[1]?.panel
+    const locked = build({ ui: { ...idle, skill: { name: "acme-proxy-migration", mode: "open", value: "text" } } }).model.skills?.rows[1]?.panel
     const editing = build({ ui: { ...idle, skill: { name: "flutter-test-first", mode: "edit" } } }).model.skills?.rows[0]?.panel
 
     expect(locked).toMatchObject({ readOnly: true, value: "text" })

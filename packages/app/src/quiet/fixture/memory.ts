@@ -66,7 +66,7 @@ export const memoryFixture: MemoryModel = {
         "c2",
         "read-tests-before-edit",
         "In Dart projects, read the tests of a file before editing it.",
-        "Seen in 6 of 9 sessions in sota-client.",
+        "Seen in 6 of 9 sessions in acme-kit.",
       ),
     ],
   },
@@ -79,27 +79,27 @@ export const memoryFixture: MemoryModel = {
       { label: "Rarely used", active: false },
     ],
     rows: [
-      skill("flutter-test-first", "Run the nearest test file before and after a change in lib/.", "sota-client · used 14 times", ["Edit", "Unpin"], {
+      skill("flutter-test-first", "Run the nearest test file before and after a change in lib/.", "acme-kit · used 14 times", ["Edit", "Unpin"], {
         kind: "pinned",
         label: "Pinned",
       }),
-      skill("sing-box-migration", "Config keys that changed in sing-box 1.13 and how to map them.", "kittencore · used 9 times", ["Open", "Unlock"], {
+      skill("acme-proxy-migration", "Config keys that changed in acme-proxy 1.13 and how to map them.", "acme-core · used 9 times", ["Open", "Unlock"], {
         kind: "locked",
         label: "Locked",
       }),
-      skill("lumea-log-triage", "Read a customer log bundle from newest to oldest and name the first failure.", "lumea-app · used 7 times", ["Edit", "Pin"], {
+      skill("acme-app-log-triage", "Read a customer log bundle from newest to oldest and name the first failure.", "acme-app · used 7 times", ["Edit", "Pin"], {
         kind: "new",
         label: "New",
       }),
       skill(
         "dart-format-on-save",
         "Format with dart format only on files the change touches.",
-        "sota-client · used 2 times",
+        "acme-kit · used 2 times",
         ["Restore", "Delete"],
         { kind: "rolled-back", label: "Rolled back" },
         true,
       ),
-      skill("arm64-emulator-check", "Build only for android-arm64 and install the APK with adb install -r.", "sota-client · used 5 times", ["Edit", "Pin"]),
+      skill("arm64-emulator-check", "Build only for android-arm64 and install the APK with adb install -r.", "acme-kit · used 5 times", ["Edit", "Pin"]),
     ],
   },
   settings: {
@@ -116,9 +116,9 @@ export const memoryFixture: MemoryModel = {
     rows: [
       event("h1", "12:04", "Added skill android-netswitch-race", "Roll back"),
       event("h2", "11:58", "Edited skill flutter-test-first", "Roll back"),
-      event("h3", "Tue", "Pinned skill sing-box-migration"),
+      event("h3", "Tue", "Pinned skill acme-proxy-migration"),
       event("h4", "Tue", "Rolled back: dart-format-on-save", "Restore", true),
-      event("h5", "Mon", "Added skill lumea-log-triage", "Roll back"),
+      event("h5", "Mon", "Added skill acme-app-log-triage", "Roll back"),
     ],
     footer: { text: "3 snapshots kept, newest before the last bulk approve", restore: link("Restore a snapshot") },
   },

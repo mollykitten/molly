@@ -7,13 +7,13 @@ export const homeNav: QuietAppNav = {
   type: "groups",
   groups: [
     {
-      key: "sota-client",
-      name: "sota-client",
+      key: "acme-kit",
+      name: "acme-kit",
       kind: "project",
       sessions: [
         { key: "r1", title: "Tunnel drops on network switch", mark: "none" },
         { key: "r2", title: "Review MR !212: split tunneling", mark: "none" },
-        { key: "r3", title: "sing-box 1.13 migration", mark: "none" },
+        { key: "r3", title: "acme-proxy 1.13 migration", mark: "none" },
         { key: "r4", title: "Kimi abliterated: prompt test", mark: "none" },
         { key: "r5", title: "Blocking atlas: new ASNs", mark: "none" },
       ],
@@ -24,7 +24,7 @@ export const homeNav: QuietAppNav = {
 export const homeQuickActions = [
   { key: "continue", label: "↻ Continue: Android tunnel" },
   { key: "mr", label: "Review MR !212" },
-  { key: "triage", label: "Triage Lumea tickets" },
+  { key: "triage", label: "Triage Acme app tickets" },
 ]
 
 export const homeStatus = ["opencode 1.19", "5 models ready", "local kimi-k3.1-abliterated", "23 skills in memory"]
@@ -33,16 +33,16 @@ export const sessionNav: QuietAppNav = {
   type: "groups",
   groups: [
     {
-      key: "sota-client",
-      name: "sota-client",
+      key: "acme-kit",
+      name: "acme-kit",
       sessions: [
         { key: "s1", title: "Tunnel on network switch", mark: "active" },
         { key: "s2", title: "Review MR !212", mark: "waiting" },
         { key: "s3", title: "Windows tray icons", mark: "none" },
       ],
     },
-    { key: "kittencore", name: "kittencore", sessions: [{ key: "s4", title: "sing-box 1.13 migration", mark: "none" }] },
-    { key: "lumea-app", name: "lumea-app", sessions: [{ key: "s5", title: "Tickets from the shift", mark: "none" }] },
+    { key: "acme-core", name: "acme-core", sessions: [{ key: "s4", title: "acme-proxy 1.13 migration", mark: "none" }] },
+    { key: "acme-app", name: "acme-app", sessions: [{ key: "s5", title: "Tickets from the shift", mark: "none" }] },
   ],
 }
 
@@ -51,8 +51,8 @@ export const subsessionsNav: QuietNav = {
   type: "groups",
   groups: [
     {
-      key: "sota-client",
-      name: "sota-client",
+      key: "acme-kit",
+      name: "acme-kit",
       sessions: [
         { key: "s1", title: "Tunnel on network switch", mark: "active" },
         {
@@ -70,12 +70,12 @@ export const subsessionsNav: QuietNav = {
       ],
     },
     {
-      key: "kittencore",
-      name: "kittencore",
+      key: "acme-core",
+      name: "acme-core",
       sessions: [
         {
           key: "s4",
-          title: "sing-box 1.13 migration",
+          title: "acme-proxy 1.13 migration",
           mark: "waiting",
           collapsed: true,
           children: [
@@ -86,7 +86,7 @@ export const subsessionsNav: QuietNav = {
         },
       ],
     },
-    { key: "lumea-app", name: "lumea-app", sessions: [{ key: "s5", title: "Tickets from the shift", mark: "none" }] },
+    { key: "acme-app", name: "acme-app", sessions: [{ key: "s5", title: "Tickets from the shift", mark: "none" }] },
   ],
 }
 

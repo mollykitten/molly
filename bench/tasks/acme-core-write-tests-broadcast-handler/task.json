@@ -1,0 +1,13 @@
+{
+  "id": "acme-core-write-tests-broadcast-handler",
+  "title": "Write tests for the IPC broadcast event handler",
+  "category": "test",
+  "lang": "go",
+  "repo": "~/dev/acme-core",
+  "base": "a411c7f9a62089703fca93b1878e5e6c1fd0550c",
+  "check": {
+    "type": "command",
+    "cwd": "core",
+    "run": "go test ./cmd/kittend/ -count=1 -coverprofile=cover.out && go tool cover -func=cover.out | awk '$2 ~ /^On(State|Stats|Log|Error)$/ {n++; if ($3+0 < 100) bad=1} END {exit (n==4 && !bad) ? 0 : 1}'"
+  }
+}

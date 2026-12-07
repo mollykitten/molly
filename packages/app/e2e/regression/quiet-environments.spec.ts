@@ -17,7 +17,7 @@ const core = "C:/OpenCode/Core"
 
 const environment = {
   id: "env-1",
-  name: "sota connect",
+  name: "acme-kit connect",
   createdAt: 1,
   lastUsedAt: 2,
   target: {
@@ -76,7 +76,7 @@ const submit = (page: Page) => page.locator('[data-action="composer-submit"]')
 const answer = (input: unknown) => {
   const body = input as { branch?: string }
 
-  return { status: 200, body: { directory: body.branch === "dev" ? "C:/wt/sota" : "C:/wt/core" } }
+  return { status: 200, body: { directory: body.branch === "dev" ? "C:/wt/acme-kit" : "C:/wt/core" } }
 }
 
 test("the picker lists the saved environments with their repository, and the chip names the one chosen", async ({ page }) => {
@@ -88,19 +88,19 @@ test("the picker lists the saved environments with their repository, and the chi
 
   const rows = newSessionPlace(page).locator('[data-quiet="env-row"]')
   await expect(rows).toHaveCount(1)
-  await expect(rows.nth(0)).toContainText("sota connect")
+  await expect(rows.nth(0)).toContainText("acme-kit connect")
   await expect(rows.nth(0)).toContainText("Envs · Worktree · +1 folder")
   await expect(rows.nth(0)).toHaveAttribute("aria-checked", "false")
 
   await rows.nth(0).click()
   await expect(newSessionPlace(page)).toHaveCount(0)
-  await expect(newSessionWorktree(page)).toContainText("sota connect")
+  await expect(newSessionWorktree(page)).toContainText("acme-kit connect")
 
   // Choosing a folder again leaves the environment and brings back the worktree choices.
   await newSessionWorktree(page).click()
   await expect(newSessionPlace(page).getByRole("radio", { name: "New worktree" })).toHaveCount(0)
   await newSessionPlace(page).locator('[data-quiet="place-recent"]').first().click()
-  await expect(newSessionWorktree(page)).not.toContainText("sota connect")
+  await expect(newSessionWorktree(page)).not.toContainText("acme-kit connect")
   await newSessionWorktree(page).click()
   await expect(newSessionPlace(page).getByRole("radio", { name: "New worktree" })).toBeVisible()
 })
@@ -137,7 +137,7 @@ test("starting in an environment makes a worktree in each folder that asks for o
   expect(fake.calls.bind[0]).toMatchObject({ environmentID: "env-1", folders: ["C:/wt/core"] })
 
   await expect.poll(() => creates.length).toBe(1)
-  expect(creates[0]).toMatchObject({ location: { directory: "C:/wt/sota" } })
+  expect(creates[0]).toMatchObject({ location: { directory: "C:/wt/acme-kit" } })
   await expect.poll(() => fake.calls.touch.length).toBe(1)
 })
 
@@ -249,16 +249,16 @@ test("archiving offers every worktree the start recorded, not just the first", a
     directory: root,
     rpc: (call: { rpcID: string; method: string; input: unknown }) =>
       call.rpcID === "molly.worktrees" ? clean : fake.rpc(call),
-    project: { sandboxes: ["C:/wt/sota", "C:/wt/core"] },
-    worktrees: [{ directory: root }, { directory: "C:/wt/sota", strategy: "git" }, { directory: "C:/wt/core", strategy: "git" }],
+    project: { sandboxes: ["C:/wt/acme-kit", "C:/wt/core"] },
+    worktrees: [{ directory: root }, { directory: "C:/wt/acme-kit", strategy: "git" }, { directory: "C:/wt/core", strategy: "git" }],
     sessions: [
       {
         id: "ses_trees",
         title: "In two worktrees",
-        directory: "C:/wt/sota",
+        directory: "C:/wt/acme-kit",
         metadata: {
           "molly.worktrees": [
-            { directory: "C:/wt/sota", branch: "molly/fix" },
+            { directory: "C:/wt/acme-kit", branch: "molly/fix" },
             { directory: "C:/wt/core", branch: "molly/fix" },
           ],
         },
@@ -273,10 +273,10 @@ test("archiving offers every worktree the start recorded, not just the first", a
   await page.keyboard.press("ControlOrMeta+Shift+s")
 
   await expect(page.getByText("Remove this session's worktrees?")).toBeVisible()
-  await expect(page.getByText(/sota, core/)).toBeVisible()
+  await expect(page.getByText(/acme-kit, core/)).toBeVisible()
   await page.locator('[data-quiet="worktree-remove"]').click()
 
   await expect.poll(() => removed.length).toBe(2)
-  expect(removed.map((item) => item.directory).toSorted()).toEqual(["C:/wt/core", "C:/wt/sota"])
+  expect(removed.map((item) => item.directory).toSorted()).toEqual(["C:/wt/core", "C:/wt/acme-kit"])
   expect(removed.every((item) => item.force === false)).toBe(true)
 })

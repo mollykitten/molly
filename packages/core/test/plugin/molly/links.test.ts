@@ -85,8 +85,8 @@ const scenario = Effect.gen(function* () {
   const base = realpathSync(tmp.path)
   const project = path.join(base, "project")
   mkdirSync(project)
-  const client = repo(base, "sota-client", "main")
-  const core = repo(base, "kittencore", "dev")
+  const client = repo(base, "acme-kit", "main")
+  const core = repo(base, "acme-core", "dev")
   const sessions = yield* Session.Service
   const session = yield* sessions.create({
     location: { directory: AbsolutePath.make(project) },
@@ -132,19 +132,19 @@ describe("/link and /unlink", () => {
       const { project, client, run, file } = yield* scenario
       yield* run("link", `${client} --role client`)
 
-      expect(file()).toEqual({ repos: [{ path: written(client), name: "sota-client", role: "client" }] })
+      expect(file()).toEqual({ repos: [{ path: written(client), name: "acme-kit", role: "client" }] })
       expect(LinksConfig.load({ directory: project }).trust).toBe("trusted")
 
       const view = yield* seen(project)
-      const linked = view.references.find((item) => item.name === "sota-client")
+      const linked = view.references.find((item) => item.name === "acme-kit")
       expect(String(linked?.path)).toBe(client)
-      expect(linked?.description).toContain("Linked repo sota-client (client)")
+      expect(linked?.description).toContain("Linked repo acme-kit (client)")
       expect(linked?.description).toContain("branch main")
       // The prompt dump: the model is told the name, the path, and what the repo is.
       expect(view.prompt).toContain("<available_references>")
-      expect(view.prompt).toContain("<name>sota-client</name>")
+      expect(view.prompt).toContain("<name>acme-kit</name>")
       expect(view.prompt).toContain(`<path>${client}</path>`)
-      expect(view.prompt).toContain("Linked repo sota-client (client)")
+      expect(view.prompt).toContain("Linked repo acme-kit (client)")
     }),
   )
 
@@ -174,9 +174,9 @@ describe("/link and /unlink", () => {
 
       expect(file()?.repos).toEqual([
         { path: written(core), name: "core", role: "core", ref: "dev" },
-        { path: written(client), name: "sota-client", role: "app" },
+        { path: written(client), name: "acme-kit", role: "app" },
       ])
-      expect(names(yield* seen(project)).toSorted()).toEqual(["core", "sota-client"])
+      expect(names(yield* seen(project)).toSorted()).toEqual(["acme-kit", "core"])
     }),
   )
 
@@ -186,14 +186,14 @@ describe("/link and /unlink", () => {
       mkdirSync(path.join(molly, "links"), { recursive: true })
       writeFileSync(
         path.join(molly, "links/groups.json"),
-        JSON.stringify({ groups: { sota: [{ path: client, role: "client" }, { path: core, role: "core" }] } }),
+        JSON.stringify({ groups: { "acme-kit": [{ path: client, role: "client" }, { path: core, role: "core" }] } }),
       )
-      yield* run("link", "sota")
+      yield* run("link", "acme-kit")
       expect(file()?.repos.map((item) => [item.name, item.role])).toEqual([
-        ["sota-client", "client"],
-        ["kittencore", "core"],
+        ["acme-kit", "client"],
+        ["acme-core", "core"],
       ])
-      expect(names(yield* seen(project)).toSorted()).toEqual(["kittencore", "sota-client"])
+      expect(names(yield* seen(project)).toSorted()).toEqual(["acme-core", "acme-kit"])
       // A bare word that is not a group is an error that says how to name a directory.
       expect(yield* failure("link", "nogroup")).toContain('No group "nogroup"')
       rmSync(path.join(molly, "links/groups.json"))
@@ -230,7 +230,7 @@ describe("/link and /unlink", () => {
   it.live("unlinks by name, by path and by group, and removes the file with the last repo", () =>
     Effect.gen(function* () {
       const { project, base, client, core, run, failure, file } = yield* scenario
-      const extra = repo(base, "lumea-app", "main")
+      const extra = repo(base, "acme-app", "main")
       mkdirSync(path.join(molly, "links"), { recursive: true })
       writeFileSync(path.join(molly, "links/groups.json"), JSON.stringify({ groups: { pair: [{ path: client }, { path: core }] } }))
       yield* run("link", client)
@@ -238,13 +238,13 @@ describe("/link and /unlink", () => {
       yield* run("link", extra)
       expect(file()?.repos).toHaveLength(3)
 
-      yield* run("unlink", "lumea-app")
-      expect(file()?.repos.map((item) => item.name)).toEqual(["sota-client", "kittencore"])
-      expect(yield* failure("unlink", "lumea-app")).toContain("is not linked")
+      yield* run("unlink", "acme-app")
+      expect(file()?.repos.map((item) => item.name)).toEqual(["acme-kit", "acme-core"])
+      expect(yield* failure("unlink", "acme-app")).toContain("is not linked")
 
       yield* run("link", extra)
       yield* run("unlink", extra)
-      expect(file()?.repos.map((item) => item.name)).toEqual(["sota-client", "kittencore"])
+      expect(file()?.repos.map((item) => item.name)).toEqual(["acme-kit", "acme-core"])
 
       yield* run("unlink", "pair")
       expect(file()).toBeUndefined()
@@ -263,7 +263,7 @@ describe("/link and /unlink", () => {
       const { project, client, core, run, failure } = yield* scenario
       // Came with a clone, or an agent wrote it: nobody approved this.
       mkdirSync(path.join(project, ".molly"), { recursive: true })
-      writeFileSync(path.join(project, ".molly/links.json"), LinksConfig.render([{ path: core, name: "kittencore" }]))
+      writeFileSync(path.join(project, ".molly/links.json"), LinksConfig.render([{ path: core, name: "acme-core" }]))
       expect(names(yield* seen(project))).toEqual([])
       expect(yield* failure("link", "status")).toContain("has not been approved")
 
@@ -281,7 +281,7 @@ describe("/link and /unlink", () => {
       expect(yield* failure("link", `trust ${code.slice(0, 8)}`)).toContain("does not match")
       expect(names(yield* seen(project))).toEqual([])
       yield* run("link", `trust ${code}`)
-      expect(names(yield* seen(project)).toSorted()).toEqual(["kittencore", "sota-client"])
+      expect(names(yield* seen(project)).toSorted()).toEqual(["acme-core", "acme-kit"])
     }),
   )
 
@@ -289,7 +289,7 @@ describe("/link and /unlink", () => {
     Effect.gen(function* () {
       const { project, core, session, sessions, failure } = yield* scenario
       mkdirSync(path.join(project, ".molly"), { recursive: true })
-      writeFileSync(path.join(project, ".molly/links.json"), LinksConfig.render([{ path: core, name: "kittencore" }]))
+      writeFileSync(path.join(project, ".molly/links.json"), LinksConfig.render([{ path: core, name: "acme-core" }]))
       const status = yield* failure("link", "status")
       const code = /\/link trust ([0-9a-f]{16})\b/.exec(status)?.[1] ?? ""
       expect(code).toHaveLength(16)
@@ -351,7 +351,7 @@ describe("/link and /unlink", () => {
       yield* run("link", `${client} --role client --ref release`)
       const status = yield* failure("link", "status")
       expect(status).toContain("1 linked repo")
-      expect(status).toContain("sota-client (client)")
+      expect(status).toContain("acme-kit (client)")
       expect(status).toContain("@main")
       expect(status).toContain("pinned release")
     }),

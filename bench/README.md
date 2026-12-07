@@ -41,8 +41,8 @@ bun bench/run.ts run --model lutheos/deepseek-v4.1-flash --label molly \
 bun bench/run.ts run --dry-run --label floor
 
 # subsets and knobs
-bun bench/run.ts run --model lutheos/deepseek-v4.1-flash --tasks 'kc-*' --parallel 3 --timeout 600
-bun bench/run.ts run --model lutheos/deepseek-v4.1-flash --tasks kc-multi-sni-tags,lm-q-webhook-delivery --limit 5
+bun bench/run.ts run --model lutheos/deepseek-v4.1-flash --tasks 'acme-core-*' --parallel 3 --timeout 600
+bun bench/run.ts run --model lutheos/deepseek-v4.1-flash --tasks acme-core-multi-sni-tags,acme-app-q-webhook-delivery --limit 5
 ```
 
 | Flag | Meaning |
@@ -116,7 +116,7 @@ Pick a real commit that fixed something and shipped a test (or that has another 
 
 ```bash
 bun bench/run.ts scaffold \
-  --id kc-some-fix --category bugfix --lang go \
+  --id acme-core-some-fix --category bugfix --lang go \
   --repo '~/dev/acme-core' --fix <fix-commit> \
   --cwd core --overlay core/config/x_test.go \
   --run "go test ./config/ -run 'TestSomething' -count=1" \

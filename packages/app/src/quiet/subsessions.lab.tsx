@@ -34,7 +34,7 @@ export default {
   parameters: { layout: "fullscreen" },
 }
 
-const prompt = "Android tunnel drops when switching from Wi‑Fi → LTE. Logs are in Lumea ticket #4821. Fix it, and get the emulator checks and the release notes going next to it."
+const prompt = "Android tunnel drops when switching from Wi‑Fi → LTE. Logs are in Acme app ticket #4821. Fix it, and get the emulator checks and the release notes going next to it."
 
 function useComposer(options: { permission?: PermissionMode } = {}) {
   const language = useLanguage()
@@ -400,7 +400,7 @@ const parentInspector: QuietInspectorModel = {
       {
         sessionID: "ses_c4",
         name: "migrate-core",
-        title: "Move the core to sing-box 1.13",
+        title: "Move the core to acme-proxy 1.13",
         status: "failed",
         label: "Failed",
         branch: "molly/migrate-core",

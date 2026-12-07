@@ -25,7 +25,7 @@ export const Safety = {
         decisions={decisions}
         filter="all"
         projects={projects}
-        project="sota-client"
+        project="acme-kit"
         canOpen
         actions={noSafetyActions}
       />

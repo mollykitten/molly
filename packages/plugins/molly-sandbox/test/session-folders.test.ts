@@ -33,11 +33,11 @@ describe("checkFolder", () => {
   const input = () => ({ home, data })
 
   test("accepts an existing directory beside the home directory", () => {
-    expect(checkFolder(folder("kittencore"), input())).toBeUndefined()
+    expect(checkFolder(folder("acme-core"), input())).toBeUndefined()
   })
 
   test.each([
-    ["a relative path", "kittencore"],
+    ["a relative path", "acme-core"],
     ["a missing directory", "/definitely/not/here"],
   ])("refuses %s", (_name, value) => {
     expect(checkFolder(value, input())).toBeDefined()

@@ -1,14 +1,14 @@
 {
   "description": "Model profiles off against on, same models, same 8 tasks (3 Go, 5 TypeScript: two bugfixes plus a feature, two multi-file changes, a test-writing task and a question). Both arms use molly's built-in prompt, so the only difference is the profile.",
   "tasks": [
-    "kc-block-quic",
-    "kc-doh-ipv4-literal",
-    "kc-tun-server-carveout",
-    "lm-approval-review-bonus",
-    "lm-log-excerpt-budget",
-    "lm-ticket-next-oldest",
-    "lm-write-tests-url-safety",
-    "lm-q-webhook-delivery"
+    "acme-core-block-quic",
+    "acme-core-doh-ipv4-literal",
+    "acme-core-tun-server-carveout",
+    "acme-app-approval-review-bonus",
+    "acme-app-log-excerpt-budget",
+    "acme-app-ticket-next-oldest",
+    "acme-app-write-tests-url-safety",
+    "acme-app-q-webhook-delivery"
   ],
   "models": ["openrouter/deepseek/deepseek-v4.1-flash", "openrouter/z-ai/glm-5.3"],
   "arms": [

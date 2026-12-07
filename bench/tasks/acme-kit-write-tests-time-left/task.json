@@ -1,0 +1,25 @@
+{
+  "id": "acme-kit-write-tests-time-left",
+  "title": "Write unit tests for the time-left formatter",
+  "category": "test",
+  "lang": "dart",
+  "repo": "~/dev/acme-app",
+  "base": "e22cc747288ce1645eab60082d9bc8d4d3921cbc",
+  "submodules": {
+    "acme-core": {
+      "repo": "~/dev/acme-core"
+    },
+    "acme-kit": {
+      "repo": "~/dev/acme-kit"
+    }
+  },
+  "setup": [
+    "flutter pub get --offline"
+  ],
+  "check": {
+    "type": "command",
+    "run": "git diff --quiet HEAD -- lib && flutter test --coverage test/core/utils/time_format_util_test.dart && awk 'BEGIN{RS=\"end_of_record\\n\";FS=\"\\n\"} $1==\"SF:lib/core/utils/time_format_util.dart\"{for(i=1;i<=NF;i++){if($i~/^LF:/)lf=substr($i,4);if($i~/^LH:/)lh=substr($i,4)};found=1} END{if(!found||lf+0==0){print \"no coverage data for time_format_util.dart\";exit 1};p=100*lh/lf;printf \"line coverage %.1f%% (%d/%d)\\n\",p,lh,lf;exit(p>=90?0:1)}' coverage/lcov.info",
+    "timeoutSec": 600
+  },
+  "notes": "Hidden check, no overlay. The prompt fixes the test path (test/core/utils/time_format_util_test.dart) so the check can run exactly that file with --coverage and read coverage/lcov.info for lib/core/utils/time_format_util.dart (LF/LH, threshold 90%: the function has seven return branches, one test per branch is needed). It also requires lib/ to be unchanged (git diff against the snapshot commit), so coverage cannot be gained by editing or excluding the source. On base the test file does not exist, so the check fails by construction (no `fix`, validate only proves that)."
+}
