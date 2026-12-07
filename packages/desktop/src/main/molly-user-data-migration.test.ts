@@ -13,7 +13,13 @@ import {
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { mollyAppId, type MollyChannel } from "../shared/molly-identity"
-import { isSkippedEntry, legacyAppId, MIGRATION_MARKER, migrateUserData } from "./molly-user-data-migration"
+import {
+  failureNoticeFor,
+  isSkippedEntry,
+  legacyAppId,
+  MIGRATION_MARKER,
+  migrateUserData,
+} from "./molly-user-data-migration"
 
 function withAppData(run: (appData: string) => void) {
   const root = mkdtempSync(path.join(tmpdir(), "molly-user-data-migration-"))
@@ -53,6 +59,10 @@ function seedLegacy(dir: string) {
   write(path.join(dir, "compile-cache", "v8"), "bytecode")
   write(path.join(dir, "cli", "0.4.0-arm64", "opencode"), "binary")
   write(path.join(dir, "logs", "2026-12-01", "main.log"), "log")
+  write(path.join(dir, "lockfile"), "")
+  // Someone's data that happens to use the names skipped at the top level.
+  write(path.join(dir, "browser-history", "logs", "visits.json"), "visits")
+  write(path.join(dir, "Partitions", "opencode-browser", "cli", "state.json"), "pane cli")
   symlinkSync("host-2147483646", path.join(dir, "SingletonLock"))
   symlinkSync("/tmp/nowhere/SingletonSocket", path.join(dir, "SingletonSocket"))
 }
@@ -98,7 +108,13 @@ describe.each(["prod", "beta", "dev"] as const)("channel %s", (channel) => {
 
       for (const name of ["compile-cache", "cli", "logs", "SingletonLock", "SingletonSocket"])
         expect(existsSync(path.join(to, name))).toBe(false)
-      expect(readdirSync(path.join(to, "Partitions", "opencode-browser")).sort()).toEqual(["Cookies"])
+      expect(existsSync(path.join(to, "lockfile"))).toBe(false)
+      expect(readdirSync(path.join(to, "Partitions", "opencode-browser")).sort()).toEqual(["Cookies", "cli"])
+      // `cli` and `logs` are skipped only at the top: deeper down they are data.
+      expect(readFileSync(path.join(to, "browser-history", "logs", "visits.json"), "utf8")).toBe("visits")
+      expect(readFileSync(path.join(to, "Partitions", "opencode-browser", "cli", "state.json"), "utf8")).toBe(
+        "pane cli",
+      )
 
       const marker = JSON.parse(readFileSync(path.join(to, MIGRATION_MARKER), "utf8"))
       expect(marker.from).toBe(from)
@@ -199,6 +215,45 @@ test("a leftover staging directory from a crashed start is replaced", () => {
   })
 })
 
+test("a staging directory left by a dead start with another pid is removed", () => {
+  withAppData((appData) => {
+    const { from, to } = paths(appData, "prod")
+    seedLegacy(from)
+    // No process has this pid (above the macOS and Linux pid limits).
+    write(path.join(`${to}.migrating-2147483646`, "Cookies"), "half")
+    // Another channel's leftover is not this migration's business.
+    write(path.join(appData, "software.kitten.molly.beta.migrating-2147483646", "Cookies"), "half")
+
+    expect(migrateUserData({ from, to, pid: 42 }).status).toBe("copied")
+    expect(existsSync(`${to}.migrating-2147483646`)).toBe(false)
+    expect(existsSync(path.join(appData, "software.kitten.molly.beta.migrating-2147483646"))).toBe(true)
+  })
+})
+
+test("a staging directory of a start that is still running is left alone", () => {
+  withAppData((appData) => {
+    const { from, to } = paths(appData, "prod")
+    seedLegacy(from)
+    // The test runner's parent exists for as long as this test runs.
+    const running = `${to}.migrating-${process.ppid}`
+    write(path.join(running, "Cookies"), "in progress")
+
+    expect(migrateUserData({ from, to, pid: 42 }).status).toBe("copied")
+    expect(readFileSync(path.join(running, "Cookies"), "utf8")).toBe("in progress")
+  })
+})
+
+test("a dead start's staging directory is removed on a later start that copies nothing", () => {
+  withAppData((appData) => {
+    const { from, to } = paths(appData, "prod")
+    write(path.join(to, "opencode.settings"), "{}")
+    write(path.join(`${to}.migrating-2147483646`, "Cookies"), "half")
+
+    expect(migrateUserData({ from, to, pid: 42 })).toEqual({ status: "skipped", reason: "not-empty", from, to })
+    expect(existsSync(`${to}.migrating-2147483646`)).toBe(false)
+  })
+})
+
 test("channels do not cross: beta copies only the old beta directory", () => {
   withAppData((appData) => {
     seedLegacy(path.join(appData, "ai.molly.desktop"))
@@ -259,8 +314,15 @@ test("a file where the new directory should be is not overwritten", () => {
 })
 
 test("skip list", () => {
-  for (const name of ["Cache", "Code Cache", "GPUCache", "ShaderCache", "DawnCache", "SingletonCookie", "cli", "logs"])
-    expect(isSkippedEntry(name)).toBe(true)
+  for (const name of ["Cache", "Code Cache", "GPUCache", "ShaderCache", "DawnCache", "SingletonCookie", "lockfile"]) {
+    expect(isSkippedEntry(name, true)).toBe(true)
+    expect(isSkippedEntry(name, false)).toBe(true)
+  }
+
+  for (const name of ["cli", "logs"]) {
+    expect(isSkippedEntry(name, true)).toBe(true)
+    expect(isSkippedEntry(name, false)).toBe(false)
+  }
 
   for (const name of [
     "Cookies",
@@ -271,5 +333,14 @@ test("skip list", () => {
     "CacheStorage",
     "Partitions",
   ])
-    expect(isSkippedEntry(name)).toBe(false)
+    expect(isSkippedEntry(name, true)).toBe(false)
+})
+
+test("the failure notice points to the old folder, once", () => {
+  const failed = { status: "failed", from: "/old", to: "/new", error: "ENOSPC: no space left on device" } as const
+
+  expect(failureNoticeFor(failed, false)).toEqual({ path: "/old" })
+  expect(failureNoticeFor(failed, true)).toBeUndefined()
+  expect(failureNoticeFor({ status: "skipped", reason: "marker", from: "/old", to: "/new" }, false)).toBeUndefined()
+  expect(failureNoticeFor(undefined, false)).toBeUndefined()
 })

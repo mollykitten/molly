@@ -324,6 +324,11 @@ export const DESKTOP_NATIVE_ENGLISH = {
     "Your sessions, terminals and MCP servers keep going after you quit. You can change this anytime in Settings > General.",
   "desktop.backgroundNotice.quit": "Quit",
   "desktop.backgroundNotice.openSettings": "Open Settings",
+
+  "desktop.migrationFailed.message": "Couldn't move your data from the earlier version",
+  "desktop.migrationFailed.detail": "It is still in {{path}}. Molly started without it.",
+  "desktop.migrationFailed.ok": "OK",
+  "desktop.migrationFailed.show": "Show in Finder",
 } as const
 
 export type DesktopNativeKey = keyof typeof DESKTOP_NATIVE_ENGLISH

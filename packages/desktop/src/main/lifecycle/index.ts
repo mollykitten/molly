@@ -7,6 +7,7 @@ import { DeepLinks } from "../deep-links"
 import { jumpList, jumpTask } from "../native/jump-list"
 import { deepLinkArguments, takeLaunchLinks } from "./launch-links"
 import { takeMigration } from "../molly-user-data-migration"
+import { showMigrationFailureNotice } from "./migration-notice"
 import { DesktopLogging, scoped } from "../native/logging"
 import { sendMenuCommand } from "../native/menu"
 import { onNativeTranslations } from "../native/translations"
@@ -229,6 +230,8 @@ const runtime = Layer.effect(
           ? Effect.logWarning("user data migration failed", migration)
           : Effect.logInfo("user data migration", migration),
       )
+
+    showMigrationFailureNotice(migration, () => getLastFocusedWindow() ?? getMainWindows()[0])
 
     // The router waits for a window to be ready, so the links the app was started with open once one is.
     const launched = takeLaunchLinks()

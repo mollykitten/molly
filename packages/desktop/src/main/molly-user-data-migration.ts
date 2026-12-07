@@ -36,9 +36,8 @@ export function legacyAppId(channel: MollyChannel) {
 export const MIGRATION_MARKER = "molly-user-data-migration.json"
 
 // Chromium's and Electron's caches and locks, at any depth (the browser pane's `Partitions/<name>` has its own). Each one
-// is rebuilt on demand. `Singleton*` are the single-instance lock, socket and cookie of the old app and must not move.
-// `cli` is the staged copy of the bundled CLI (`service/desktop-cli.ts`), a few hundred megabytes, staged again on start.
-// `logs` are per-launch diagnostics; they stay with the old directory.
+// is rebuilt on demand. `Singleton*` are the single-instance lock, socket and cookie of the old app on macOS and Linux,
+// `lockfile` the same lock on Windows (held open by a running build, so copying it fails with EBUSY); none of them move.
 const SKIPPED_NAMES = new Set([
   "Cache",
   "Code Cache",
@@ -52,16 +51,23 @@ const SKIPPED_NAMES = new Set([
   "GrShaderCache",
   "Crashpad",
   "compile-cache",
-  "cli",
-  "logs",
+  "lockfile",
 ])
+
+// Only at the top of the user data directory, where the app keeps them: `cli` is the staged copy of the bundled CLI
+// (`service/desktop-cli.ts`), a few hundred megabytes, staged again on start; `logs` are per-launch diagnostics, which
+// stay with the old directory. A `logs` or `cli` deeper down belongs to someone's data and is copied.
+const SKIPPED_AT_ROOT = new Set(["cli", "logs"])
 
 const SKIPPED_PREFIXES = ["Singleton"]
 
 // Finder may drop one into any directory it shows; it does not make a directory worth keeping.
 const IGNORED_WHEN_EMPTY = new Set([".DS_Store"])
 
-export function isSkippedEntry(name: string) {
+/** Whether the entry `name` is left behind; `atRoot` when it sits directly in the user data directory. */
+export function isSkippedEntry(name: string, atRoot: boolean) {
+  if (atRoot && SKIPPED_AT_ROOT.has(name)) return true
+
   return SKIPPED_NAMES.has(name) || SKIPPED_PREFIXES.some((prefix) => name.startsWith(prefix))
 }
 
@@ -108,6 +114,9 @@ export interface MigrationInput {
  */
 export function migrateUserData(input: MigrationInput): MigrationResult {
   const { from, to } = input
+  const pid = input.pid ?? process.pid
+
+  removeStaleStaging(to, pid)
 
   try {
     if (existsSync(path.join(to, MIGRATION_MARKER))) return { status: "skipped", reason: "marker", from, to }
@@ -119,7 +128,7 @@ export function migrateUserData(input: MigrationInput): MigrationResult {
     return { status: "failed", from, to, error: describe(thrown instanceof Error ? thrown : new Error(String(thrown))) }
   }
 
-  const staging = `${to}.migrating-${input.pid ?? process.pid}`
+  const staging = `${to}${STAGING_INFIX}${pid}`
   const skipped: string[] = []
   const legacyRunning = holdsLock(from)
 
@@ -129,7 +138,7 @@ export function migrateUserData(input: MigrationInput): MigrationResult {
     const filter = (source: string) => {
       if (source === from) return true
 
-      if (!isSkippedEntry(path.basename(source))) return true
+      if (!isSkippedEntry(path.basename(source), path.dirname(source) === from)) return true
       skipped.push(path.relative(from, source))
 
       return false
@@ -171,6 +180,42 @@ export function migrateUserData(input: MigrationInput): MigrationResult {
   }
 }
 
+const STAGING_INFIX = ".migrating-"
+
+/**
+ * Removes `<to>.migrating-<pid>` directories left by a start that was killed or lost power halfway through a copy: they
+ * can hold hundreds of megabytes, and the next start has another pid. A directory whose pid still runs belongs to a
+ * start happening right now and is left alone; this start's own pid can only be a leftover from an earlier boot.
+ * Best effort: a failure here never stops the migration.
+ */
+function removeStaleStaging(to: string, pid: number) {
+  const prefix = path.basename(to) + STAGING_INFIX
+
+  try {
+    for (const name of readdirSync(path.dirname(to))) {
+      if (!name.startsWith(prefix)) continue
+
+      const owner = Number(name.slice(prefix.length))
+
+      if (!Number.isInteger(owner) || owner <= 0) continue
+
+      if (owner !== pid && isAlive(owner)) continue
+      rmSync(path.join(path.dirname(to), name), { recursive: true, force: true })
+    }
+  } catch {}
+}
+
+function isAlive(pid: number) {
+  try {
+    process.kill(pid, 0)
+
+    return true
+  } catch (thrown) {
+    // EPERM: the process exists but belongs to someone else. ESRCH: there is no such process.
+    return thrown instanceof Error && isCode(thrown, "EPERM")
+  }
+}
+
 function isEmptyOrMissing(dir: string) {
   if (!existsSync(dir)) return true
 
@@ -184,13 +229,9 @@ function holdsLock(dir: string) {
   try {
     const pid = Number(/-(\d+)$/.exec(readlinkSync(path.join(dir, "SingletonLock")))?.[1])
 
-    if (!Number.isInteger(pid) || pid <= 0) return false
-    process.kill(pid, 0)
-
-    return true
-  } catch (thrown) {
-    // EPERM: the process exists but belongs to someone else.
-    return thrown instanceof Error && isCode(thrown, "EPERM")
+    return Number.isInteger(pid) && pid > 0 && isAlive(pid)
+  } catch {
+    return false
   }
 }
 
@@ -206,6 +247,16 @@ function isCode(error: Error, code: string) {
 
 function describe(error: Error) {
   return error.message
+}
+
+/** Key in the settings store once the "could not move your data" notice was shown; it is shown at most once. */
+export const FAILURE_NOTICE_SHOWN_KEY = "mollyMigrationFailureNoticeShown"
+
+/** The old directory to point the user to after a failed copy, unless the notice was shown already. */
+export function failureNoticeFor(result: MigrationResult | undefined, shown: boolean) {
+  if (!result || result.status !== "failed" || shown) return undefined
+
+  return { path: result.from }
 }
 
 let last: MigrationResult | undefined
