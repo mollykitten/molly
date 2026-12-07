@@ -1,5 +1,6 @@
 /* Molly docs: two small behaviours.
-   1. The language menu opens the same page in the other language (both trees have the same paths).
+   1. The language menu opens the same page in the other language (both trees have the same paths),
+      also when the site is served under a sub-path.
    2. Molly the cat on the home page flickers like in the app: 8% of the letters change every 140 ms.
       She stays still under reduced motion and while the tab is hidden. */
 (function () {
@@ -9,8 +10,25 @@
     var path = location.pathname
     var re = new RegExp("/(" + LANGS.join("|") + ")/")
     if (!re.test(path)) return null
-    return path.replace(re, "/" + lang + "/") + location.hash
+    // No hash: the two languages give their headings different anchors.
+    return path.replace(re, "/" + lang + "/")
   }
+
+  // The theme's own language handler looks the page up in a sitemap, which needs site_url, and otherwise
+  // opens the language's home. Catch the click first (window, capture phase) and open the same page.
+  window.addEventListener(
+    "click",
+    function (event) {
+      var link = event.target instanceof Element ? event.target.closest(".md-select__link[hreflang]") : null
+      if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return
+      var target = counterpart(link.getAttribute("hreflang"))
+      if (!target) return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      location.assign(target)
+    },
+    true,
+  )
 
   function markLanguage() {
     var current = document.documentElement.lang

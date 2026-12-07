@@ -77,8 +77,8 @@ toggle.name = "Follow the system theme"
 
 [project.extra]
 alternate = [
-  { name = "English", link = "/en/", lang = "en" },
-  { name = "Русский", link = "/ru/", lang = "ru" },
+  { name = "English", link = "../en/", lang = "en" },
+  { name = "Русский", link = "../ru/", lang = "ru" },
 ]
 
 [project.markdown_extensions]

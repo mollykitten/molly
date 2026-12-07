@@ -59,6 +59,6 @@ Custom commands, hooks, Claude settings, memory and history, and the plugins the
 
 Skill scripts are copied, but Molly cannot run them from `~/.molly`. The report says so for each skill.
 
-## Importing is an approval
+## Importing and approval
 
 When you tick an agent, skill or global MCP server and import it, you approve that exact content. Molly records a short fingerprint and checks it on every load. If you later edit the file by hand, **Settings → Extensions** shows it as **Changed** and Molly does not load it until you review it. The report says **Written, but not approved: it waits for review and does not load yet.** for anything held back. [Extensions](extensions.md) describes the review.

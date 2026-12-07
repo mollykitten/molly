@@ -49,6 +49,8 @@ If you already pay for Claude, Molly can run chats on that subscription through 
 
 3. Back in Molly, click **Check again**. The provider shows **Claude Agent connected**.
 
+If Claude Agent is your only provider, the slots get Claude models: `claude-agent/haiku` for `fast` and the Auto reviewer, `claude-agent/sonnet` for `standard`, `claude-agent/opus` for `advisor`. Connect OpenRouter as well and its defaults take over.
+
 Molly uses one Claude account. Chats show **Runs on your Claude subscription** when Claude Code reports a subscription login, and **Uses an API key, not your subscription** when your shell sets an API key.
 
 !!! note "If you plan to share Molly"
