@@ -176,6 +176,18 @@ describe("followProgress", () => {
     expect(testFraction(followed!.progress!)).toBeUndefined()
   })
 
+  test("output that repeats itself never counts a line twice: the seam is found where the last read ended, not earlier", () => {
+    // A parametrized test prints the same five lines over and over, so the end of one read turns up many times in the next.
+    const lines = ["bun test v1.4.4", ...Array.from({ length: 300 }, (_, index) => `(pass) retry > attempt ${index % 5}`)]
+
+    const followed = [window(lines.slice(0, 100), 100), window(lines.slice(0, 103), 100), window(lines.slice(0, 106), 100)].reduce<
+      FollowedProgress | undefined
+    >((previous, output) => followProgress(previous, "bun test", output), undefined)
+
+    expect(followed?.cut).toBe(true)
+    expect(followed?.progress).toEqual({ runner: "bun", passed: 105, failed: 0, total: undefined })
+  })
+
   test("the runner's summary has the last word", () => {
     const all = [...header, ...run(0, 300)]
     const end = [...all, "======================== 999 passed, 1 failed in 12.00s ========================"]
