@@ -149,15 +149,15 @@ body { background: var(--m-bg); -webkit-font-smoothing: antialiased; }
 .md-header__button.md-logo svg { height: 1.4rem; width: auto; }
 .md-header__button.md-logo { margin-right: 0.1rem; }
 .md-header__button:hover { opacity: 1; color: var(--m-accent); }
-/* The theme keeps a fixed-width slot for the repository link at the right end of the header. The site sets no
-   repo_url, so the slot stays empty and pushes search to the end of the text column instead of the end of the
-   page grid. Drop it while it holds nothing; a repo_url brings it back. */
+/* The theme keeps a fixed-width slot for the repository link at the right end of the header. Without a repo_url
+   the slot stays empty and pushes search away from the end of the page grid, so drop it while it holds nothing. */
 .md-header__source:not(:has(*)) { display: none; }
-/* With both sidebars on screen, line the header up with the text of the page: the logo with the left menu,
-   the search field with the right edge of the "On this page" list. The theme's button padding is what's taken back. */
+/* With both sidebars on screen, line the header up with the text of the page: the logo with the left menu, and
+   whatever ends the header (the repository block, or search when there is none) with the right edge of the
+   "On this page" list. The theme's button padding is what's taken back. */
 @media screen and (min-width: 76.25em) {
   .md-header__button.md-logo { margin-left: -0.64rem; }
-  .md-search { margin-right: 0.32rem; }
+  .md-search, .md-header__source { margin-right: 0.32rem; }
 }
 
 /* Search field in the header */

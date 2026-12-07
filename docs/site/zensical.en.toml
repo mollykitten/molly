@@ -8,6 +8,9 @@ copyright = "Molly by kitten.software"
 docs_dir = "en"
 site_url = "https://molly.kitten.software/docs/en/"
 site_dir = "build/docs/en"
+# The header shows the repository with its stars and forks, and the tag of the latest GitHub release once there is one.
+repo_url = "https://github.com/mollykitten/molly"
+repo_name = "mollykitten/molly"
 strict = true
 extra_css = ["assets/molly/molly.css"]
 extra_javascript = ["assets/molly/molly.js"]
