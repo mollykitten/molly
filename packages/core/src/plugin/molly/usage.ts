@@ -72,7 +72,7 @@ export const askKey = (
           : Effect.succeed(UsageOpenRouter.failedRow(response.status)),
       ),
       Effect.timeout("10 seconds"),
-      Effect.catch(() => Effect.succeed(UsageOpenRouter.failedRow(undefined))),
+      Effect.orElseSucceed(() => UsageOpenRouter.failedRow(undefined)),
     )
 
 /**
@@ -124,7 +124,7 @@ export const Plugin = define({
           force,
           load: askKey(http, key, App.useragent(ctx.app), { baseURL }),
         })
-      }).pipe(Effect.catch(() => Effect.succeed(UsageOpenRouter.failedRow(undefined))))
+      }).pipe(Effect.orElseSucceed(() => UsageOpenRouter.failedRow(undefined)))
 
     const state = (force: boolean) =>
       Effect.gen(function* () {

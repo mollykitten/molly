@@ -226,7 +226,7 @@ describe("linked repos: permissions", () => {
       symlinkSync(secret, path.join(client, "leak2.txt"))
       const refused = yield* hooks
         .trigger("tool", "execute.before", { ...before("read", "c_refused"), input: { path: path.join(client, "leak2.txt") } } as never)
-        .pipe(Effect.as("allowed"), Effect.catch(() => Effect.succeed("refused")))
+        .pipe(Effect.as("allowed"), Effect.orElseSucceed(() => "refused"))
       expect(refused).toBe("refused")
       // It never reaches `execute.after`; a request that carries its id must not be taken for the read it was.
       const event = evaluation("external_directory", [`${client}/*`], "ask", "c_refused")

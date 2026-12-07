@@ -600,7 +600,7 @@ export const Plugin = define({
     const rpc = yield* ctx.rpc
       .register(Routing.Definition, {
         state: (input, call) =>
-          state(input.sessionID).pipe(Effect.catch((error) => Effect.fail(call.error("notFound", String(error), {})))),
+          state(input.sessionID).pipe(Effect.mapError((error) => call.error("notFound", String(error), {}))),
       })
       .pipe(Effect.orDie)
     notify = (sessionID) => rpc.events.emit("changed", { sessionID }).pipe(Effect.ignore)

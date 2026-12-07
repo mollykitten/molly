@@ -678,18 +678,18 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
         run(label, work).pipe(
           Effect.flatMap(() => announce.current),
           Effect.as({}),
-          Effect.catch((error) => Effect.fail(call.error("refused", error.message, {}))),
+          Effect.mapError((error) => call.error("refused", error.message, {})),
         )
       const placeOf = (input: { store: Memory.Store; projectKey?: string }): Memory.Place => ({ store: input.store, project: input.projectKey })
       const rpc = yield* ctx.rpc
         .register(Learn.Definition, {
           state: (input, call) =>
             run("state", () => View.state(home, input.sessionID)).pipe(
-              Effect.catch((error) => Effect.fail(call.error("unavailable", error.message, {}))),
+              Effect.mapError((error) => call.error("unavailable", error.message, {})),
             ),
           overview: (_input, call) =>
             run("overview", () => View.overview(home, { env, titles })).pipe(
-              Effect.catch((error) => Effect.fail(call.error("unavailable", error.message, {}))),
+              Effect.mapError((error) => call.error("unavailable", error.message, {})),
             ),
           decide: (input, call) =>
             decide("decide", () => (input.decision === "approve" ? Engine.approve(home, input.id) : Engine.reject(home, input.id)), call),
@@ -700,7 +700,7 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
               const content = await Home.readText(Home.skillFile(home, input.name))
               if (content === undefined) throw new Error(`There is no learned skill \`${input.name}\`.`)
               return { content }
-            }).pipe(Effect.catch((error) => Effect.fail(call.error("refused", error.message, {})))),
+            }).pipe(Effect.mapError((error) => call.error("refused", error.message, {}))),
           edit: (input, call) => decide("edit", () => Engine.editCandidate(home, input.id, input.content), call),
           saveSkill: (input, call) => decide("save-skill", () => Engine.editSkill(home, input.name, input.content), call),
           flag: (input, call) => decide("flag", () => Engine.setFlag(home, input.name, input.flag, input.value), call),

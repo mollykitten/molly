@@ -252,7 +252,7 @@ export default Plugin.define({
           state: (input, call) =>
             state(input.sessionID).pipe(
               // Anything that goes wrong reading the session means there is no such session to show.
-              Effect.catch((error) => Effect.fail(call.error("notFound", String(error), {}))),
+              Effect.mapError((error) => call.error("notFound", String(error), {})),
             ),
         })
         .pipe(Effect.orDie)

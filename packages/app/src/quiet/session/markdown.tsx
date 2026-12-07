@@ -1,5 +1,5 @@
 import { Markdown } from "@opencode/session-ui/markdown"
-import { Prose } from "@molly/quiet-kit"
+import { createSmoothText, Prose } from "@molly/quiet-kit"
 import type { QuietBlock } from "./model"
 
 /**
@@ -8,11 +8,19 @@ import type { QuietBlock } from "./model"
  * parser of its own. Links open through the app's own handling (a plain click goes where the app sends conversation
  * links, a Cmd+click to the system browser). The component asks no favicon service, and under the app's media mode
  * (`runtime/markdown-media.ts`: every image is a link) rendering a reply makes no request.
+ *
+ * While the text streams, it comes in at a reader's pace (`createSmoothText` in the kit): a few words at a time, about half
+ * a second behind the provider, never inside a word, a code fence's line or a table row. A finished reply shows whole.
  */
 export function QuietMarkdown(props: { block: Extract<QuietBlock, { type: "markdown" }> }) {
+  const text = createSmoothText(
+    () => props.block.text,
+    () => props.block.streaming,
+  )
+
   return (
     <Prose quiet="markdown">
-      <Markdown text={props.block.text} cacheKey={props.block.id} streaming={props.block.streaming} deferUntilReady />
+      <Markdown text={text()} cacheKey={props.block.id} streaming={props.block.streaming} deferUntilReady />
     </Prose>
   )
 }
