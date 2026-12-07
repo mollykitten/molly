@@ -83,7 +83,7 @@ The RPC is for the window only. It is not on Code Mode's route list, so an agent
 
 ## Warnings
 
-`MollyUsage.WARN_LEVELS` is `[0.8, 0.95]`. The window (`quiet/usage/alerts-host.tsx`) watches the state and shows a toast
+`MollyUsage.WARN_LEVELS` is `[0.8, 0.95]`. The window (`quiet/usage/alerts-host.tsx`) reads the state when the server says a meter moved and every five minutes (a screen that shows the meters reads every minute while it is open), and shows a toast
 when a window crosses a level it has not announced. A window is told apart by provider, name and reset time, so the levels
 count again when it starts over. A jump over both levels warns once, at the higher. What was announced is kept in this
 device's `localStorage` (`molly.usage.warned.v1`, forgotten a day after the window's reset), so a reload does not repeat it.
@@ -96,7 +96,7 @@ A provider that reports limits needs one adapter and no change to the model or t
 1. Write a function that turns the provider's own report into a `Row` of `Window`s (`provider` is its id, `unit` is
    `fraction` or `usd`, `source` names the origin; add a `Source` value in `molly-usage.ts` if none fits).
 2. Feed it from where the data arrives: an event the provider keeps in step metadata like Claude, or a request with the key
-   Molly already holds like OpenRouter (put it behind the shared cache, ask at most once a minute).
+   Molly already holds like OpenRouter (put it behind the shared cache, ask at most once a minute; a connected key is then asked about every five minutes in the background and every minute while the Usage page or the model picker is open).
 3. Put the row into `UsageState.build` in `molly.usage`.
 4. Add the provider's name to `PROVIDER_NAMES` in `quiet/usage/view.ts` and the ids of its windows to `WINDOW_LABELS` (an
    unknown window is shown by its id, so nothing breaks before this), with the strings in `en.ts` and `ru.ts`.

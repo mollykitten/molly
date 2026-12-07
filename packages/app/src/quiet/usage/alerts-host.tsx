@@ -2,7 +2,7 @@ import { createEffect } from "solid-js"
 import { showToast } from "@opencode/ui/toast"
 import { useSettingsSurface } from "@/settings/surface"
 import { alertsFor, loadSeen, saveSeen, type Alert } from "./alerts"
-import { createSettingsUsage, useTranslate } from "./data"
+import { BACKGROUND_POLL_MS, createSettingsUsage, useTranslate } from "./data"
 import { clock, providerName, resetOf, resetText, windowLabel } from "./view"
 
 /**
@@ -11,7 +11,7 @@ import { clock, providerName, resetOf, resetText, windowLabel } from "./view"
  */
 export function QuietUsageAlerts() {
   const surface = useSettingsSurface()
-  const usage = createSettingsUsage()
+  const usage = createSettingsUsage(BACKGROUND_POLL_MS)
   const t = useTranslate()
 
   let seen = loadSeen()

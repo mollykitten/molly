@@ -9,13 +9,16 @@ import type { Translate } from "./view"
 /** How often the meters are read again while a screen that shows them is open. The key's endpoint is asked at most once a minute on the server. */
 export const POLL_MS = 60_000
 
+/** The same for the warnings, which watch with no screen open: slow enough that a connected key is asked every few minutes, not every minute. */
+export const BACKGROUND_POLL_MS = 5 * 60_000
+
 type Entry = { readonly sdk: { readonly api: unknown } }
 
 /**
  * The state of every meter of the server `ctx` names, kept fresh: read when the screen opens, again when the server says a
  * meter moved, and every minute (so a countdown and a reset are not stale). `now` is the window's clock, moved on the same beat.
  */
-export function createUsage(ctx: Accessor<Entry | undefined>) {
+export function createUsage(ctx: Accessor<Entry | undefined>, pollMs: number = POLL_MS) {
   const [state, setState] = createSignal<UsageState>()
   const [failure, setFailure] = createSignal<string>()
   const [now, setNow] = createSignal(Date.now())
@@ -51,7 +54,7 @@ export function createUsage(ctx: Accessor<Entry | undefined>) {
 
     void load(false)
     const stop = api.onChanged(() => void load(false))
-    const timer = setInterval(() => void load(false), POLL_MS)
+    const timer = setInterval(() => void load(false), pollMs)
 
     onCleanup(() => {
       stop()
@@ -80,10 +83,10 @@ export function createServerUsage(): Usage {
 }
 
 /** The meters of the server the settings screen shows. */
-export function createSettingsUsage(): Usage {
+export function createSettingsUsage(pollMs: number = POLL_MS): Usage {
   const { ctx } = useSettingsRpc()
 
-  return createUsage(ctx)
+  return createUsage(ctx, pollMs)
 }
 
 /** The app's translator with keys as plain strings, which is what the pure views take. */
