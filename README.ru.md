@@ -1,48 +1,123 @@
-# Molly
-
-[English](README.md) | **Русский**
-
-Molly — десктопное приложение для кодовых агентов под macOS. Агенты работают в ваших проектах, а вы решаете, что им можно делать.
+<div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/site/ru/images/session-dark.webp">
-  <img alt="Сессия Molly с боковой панелью" src="docs/site/ru/images/session-light.webp">
+  <source media="(prefers-color-scheme: dark)" srcset=".github/readme/logo-dark.webp">
+  <img alt="Иконка Molly: мятная кошка на чёрном квадрате" src=".github/readme/logo-light.webp" width="128">
 </picture>
 
-[Сайт](https://molly.kitten.software/ru/) · [Документация](https://molly.kitten.software/docs/ru/) · [Docs in English](https://molly.kitten.software/docs/en/) · [Релизы](https://github.com/mollykitten/molly/releases)
+<h1>Molly</h1>
+
+<p><b>Десктопное приложение для кодовых агентов под macOS.</b><br>
+Агенты работают в ваших проектах. Что им можно делать, решаете вы.</p>
+
+<p>
+  <img alt="macOS на Apple silicon" src="https://img.shields.io/badge/macOS-Apple%20silicon-1e1c19?logo=apple&logoColor=white">
+  <a href="LICENSE"><img alt="Лицензия MIT" src="https://img.shields.io/badge/license-MIT-247c50"></a>
+  <a href="https://github.com/mollykitten/molly/releases"><img alt="Релиз: закрытое тестирование" src="https://img.shields.io/badge/release-private%20testing-6e675d"></a>
+  <a href="https://molly.kitten.software/ru/"><img alt="Сайт: molly.kitten.software" src="https://img.shields.io/badge/website-molly.kitten.software-1e1c19"></a>
+</p>
+
+<p>
+  <a href="https://molly.kitten.software/ru/">Сайт</a> ·
+  <a href="https://molly.kitten.software/docs/ru/">Документация</a> ·
+  <a href="https://molly.kitten.software/docs/en/">Docs in English</a> ·
+  <a href="https://github.com/mollykitten/molly/releases">Релизы</a>
+</p>
+
+<p><a href="README.md">English</a> · <b>Русский</b></p>
+
+<br>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/readme/hero-dark.webp">
+  <img alt="Сессия Molly в демо-проекте: агент добавляет ограничение частоты запросов к маршруту входа, правит три файла и запускает тесты" src=".github/readme/hero-light.webp" width="100%">
+</picture>
+
+</div>
+
+> [!NOTE]
+> Molly сейчас в закрытом тестировании, публичной сборки пока нет. Первый DMG появится в [GitHub Releases](https://github.com/mollykitten/molly/releases) и на [molly.kitten.software](https://molly.kitten.software/ru/).
 
 ## Что умеет Molly
 
-- **Команда в каждой сессии.** Главный агент, brain, составляет план и правит код. Части работы он отдаёт ролям scout, researcher, implementer, verifier и code-reviewer, а за вторым мнением идёт к advisor на другой модели.
-- **Любая модель.** Подключите один ключ OpenRouter, другого провайдера или подписку Claude через уже установленный Claude Code. Каждой роли можно дать любую подключённую модель.
-- **Параллельные сессии.** Для независимой работы brain запускает вложенные сессии. У каждой свой worktree и своя ветка, а отчёт возвращается в сессию, которая её запустила.
-- **Git, не выходя из сессии.** В шапке видны ветка, pull request (GitHub) или merge request (GitLab) и его CI. Создайте PR, попросите Molly починить CI, ответить на комментарии ревью или разрешить конфликты. Слить ветку можете только вы, кнопкой.
-- **Пять режимов разрешений.** Вручную, Принимать правки, План, Авто (рутину одобряет модель-ревьюер) и Обход разрешений. Режим вы выбираете для каждой сессии.
-- **Песочница в любом режиме.** Команды оболочки выполняются под macOS Seatbelt. Писать они могут только в папки сессии, временные папки и кэши, а файлы с учётными данными прочитать не могут. Обход разрешений песочницу не выключает.
-- **Откат к сообщению.** Верните сессию к одному из своих сообщений, и файлы, которые агент изменил после него, тоже вернутся.
-- **Molly Design.** Рядом с чатом открывается холст с HTML-артбордами. Закрепите комментарий на элементе, отправьте его агенту, а потом попросите Molly собрать результат в вашем коде.
-- **Память.** Molly предлагает навыки и факты из ваших сессий и сохраняет только то, что вы одобрили.
-- **Лимиты и расходы.** Видно, сколько осталось от окна подписки и сколько потратили ваши API-ключи. Можно задать жёсткий лимит.
-- **Ваши настройки переезжают с вами.** Импортируйте CLAUDE.md, агентов, навыки и MCP-серверы из Claude Code. MCP-серверы, плагины и навыки настраиваются в Настройках.
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset=".github/readme/diff-dark.webp">
+        <img alt="Правка, открытая как дифф прямо в переписке" src=".github/readme/diff-light.webp">
+      </picture>
+      <p><b>Каждая правка на месте</b><br>Любое изменение агента открывается как дифф прямо в переписке.</p>
+    </td>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset=".github/readme/team-dark.webp">
+        <img alt="Сессия запустила две вложенные сессии, они видны под ней в боковой панели" src=".github/readme/team-light.webp">
+      </picture>
+      <p><b>Вложенные сессии</b><br>Независимую работу brain отдаёт отдельным сессиям со своими worktree и читает их отчёты.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset=".github/readme/modes-dark.webp">
+        <img alt="Меню режимов разрешений: Manual, Accept edits, Plan, Auto и Bypass permissions" src=".github/readme/modes-light.webp">
+      </picture>
+      <p><b>Пять режимов разрешений</b><br>Режим выбирается для каждой сессии: от вопроса перед каждым действием до модели-ревьюера, которая одобряет рутину.</p>
+    </td>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset=".github/readme/safety-dark.webp">
+        <img alt="Настройки, раздел Safety: песочница, переключатели сети и связки ключей, папки для записи и закрытые папки" src=".github/readme/safety-light.webp">
+      </picture>
+      <p><b>Песочница в любом режиме</b><br>Команды пишут только в папки сессии и не читают ваши ключи. Обход разрешений её не выключает.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset=".github/readme/models-dark.webp">
+        <img alt="Настройки, раздел Models: роли brain, scout, researcher, implementer, verifier и code-reviewer" src=".github/readme/models-light.webp">
+      </picture>
+      <p><b>Команда на любой модели</b><br>Дайте brain, scout, verifier и другим ролям любую подключённую модель, а за вторым мнением зовите advisor.</p>
+    </td>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset=".github/readme/usage-dark.webp">
+        <img alt="Настройки, раздел Usage: расходы за сегодня и за месяц, по дням и по сессиям" src=".github/readme/usage-light.webp">
+      </picture>
+      <p><b>Расходы и лимиты</b><br>Видно, во сколько обошлась каждая сессия и сколько осталось от окна подписки. Можно задать жёсткий лимит.</p>
+    </td>
+  </tr>
+</table>
+
+Ещё в Molly:
+
+- **Git в шапке сессии**: ветка, pull request (GitHub) или merge request (GitLab) и его CI. Попросите Molly открыть PR, починить CI, ответить на ревью или разрешить конфликты. Сливаете только вы.
+- **Откат к сообщению**: верните сессию к одному из своих сообщений, и файлы вернутся вместе с ней.
+- **Molly Design**: холст с HTML-артбордами рядом с чатом и комментарии, которые вы закрепляете на элементах.
+- **Память**: Molly предлагает навыки и факты из ваших сессий и сохраняет те, что вы одобрили.
+- **Ваши настройки Claude Code**: импорт CLAUDE.md, агентов, навыков и MCP-серверов.
 - **Интерфейс на русском и английском.**
 
-Каждую возможность подробно описывает [документация](https://molly.kitten.software/docs/ru/).
+Каждую возможность описывает [документация](https://molly.kitten.software/docs/ru/). Снимки экрана сделаны в английском интерфейсе.
 
 ## Установка
 
 Molly работает на Mac с Apple silicon (M1 и новее). Версий для Intel, Windows и Linux нет: песочница построена на macOS Seatbelt.
 
-Molly сейчас в закрытом тестировании, публичной сборки пока нет. Первый публичный DMG появится в [GitHub Releases](https://github.com/mollykitten/molly/releases) и на [molly.kitten.software](https://molly.kitten.software/ru/).
-
 Когда у вас есть DMG:
 
 1. Откройте его и перетащите **Molly** в **Программы**.
 2. Запустите Molly и пройдите первую настройку: [Установка](https://molly.kitten.software/docs/ru/getting-started/install/), [Первый запуск](https://molly.kitten.software/docs/ru/getting-started/first-run/).
-3. Подключите модель: [Подключение модели](https://molly.kitten.software/docs/ru/getting-started/models/).
+3. [Подключите модель](https://molly.kitten.software/docs/ru/getting-started/models/): ключ OpenRouter, другого провайдера или подписку Claude через установленный Claude Code.
 
 У Molly свой идентификатор приложения, свои папки и свой порт службы, поэтому она работает рядом с установленным OpenCode и не трогает его.
 
-## Сборка из исходников
+<details>
+<summary><b>Сборка из исходников</b></summary>
+
+<br>
 
 Нужны macOS на Apple silicon, Node и Bun 1.4.4 (версия закреплена в `package.json`).
 
@@ -54,14 +129,17 @@ bun run dev:desktop      # Electron-приложение в режиме раз�
 - [CLAUDE.md](CLAUDE.md): инструменты, запуск в изоляции от установленного OpenCode, тесты и проверка типов по пакетам.
 - [docs/molly/release.md](docs/molly/release.md): сборка и упаковка приложения Molly и чем оно отличается от OpenCode.
 - [CONTRIBUTING.md](CONTRIBUTING.md): ветки, коммиты и pull request.
+- Снимки экрана выше делают `script/molly-readme-demo.ts`, `packages/app/quiet-fidelity/real-readme.mjs` и `script/molly-readme-shots.ts`.
 
 Документация для разработчиков написана на английском.
 
+</details>
+
 ## Основано на OpenCode
 
-Molly — форк [OpenCode](https://github.com/anomalyco/opencode), кодового агента с открытым исходным кодом. Форк включает и сервер, и десктопное приложение. Имена пакетов (`@opencode/*`) и бинарник `opencode` внутри приложения пока остаются от upstream: так дешевле вливать обновления OpenCode.
+Molly является форком [OpenCode](https://github.com/anomalyco/opencode), кодового агента с открытым исходным кодом. Форк включает и сервер, и десктопное приложение. Имена пакетов (`@opencode/*`) и бинарник `opencode` внутри приложения пока остаются от upstream: так дешевле вливать обновления OpenCode.
 
-Molly не связана с Anthropic и с другими провайдерами моделей. Claude и Claude Code — товарные знаки Anthropic.
+Molly не связана с Anthropic и с другими провайдерами моделей. Claude и Claude Code являются товарными знаками Anthropic.
 
 ## Лицензия
 
