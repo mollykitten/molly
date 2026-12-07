@@ -277,6 +277,6 @@ test("archiving offers every worktree the start recorded, not just the first", a
   await page.locator('[data-quiet="worktree-remove"]').click()
 
   await expect.poll(() => removed.length).toBe(2)
-  expect(removed.map((item) => item.directory).toSorted()).toEqual(["C:/wt/core", "C:/wt/acme-kit"])
+  expect(removed.map((item) => item.directory).toSorted()).toEqual(["C:/wt/acme-kit", "C:/wt/core"])
   expect(removed.every((item) => item.force === false)).toBe(true)
 })
