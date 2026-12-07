@@ -49,7 +49,10 @@ const open = async (id, theme = "dark") => {
   await page.locator('[data-quiet="toolSummary"]').first().click()
   expect((await page.locator('[data-quiet="toolRow"]').count()) > 0, "real messages: clicking a summary expands its rows")
   expect((await page.locator('[data-quiet="shellCard"]').count()) === 0, "real messages: a step's result waits under its row")
-  for (const row of await page.locator('[data-quiet="toolRow"] > button[aria-expanded="false"]').all()) await row.click()
+
+  // An opened row leaves the selector, so always open the first closed one.
+  const closed = page.locator('[data-quiet="toolRow"] > button[aria-expanded="false"]')
+  while ((await closed.count()) > 0) await closed.first().click()
   expect((await page.locator('[data-quiet="shellCard"]').count()) === 1, "real messages: the shell run opens as a card")
   expect((await page.locator('[data-quiet="diffCard"]').count()) === 1, "real messages: the edit opens as a diff card")
 }
