@@ -38,6 +38,8 @@ or notifications lives here.
 
 Narrow windows keep upstream's list view.
 
+Putting the whole conversation and its files back to one of your messages is a different action, in the transcript, not here: [Rewind to a message](rewind.md).
+
 ## Terminal tab
 
 `packages/gui-plugins/src/terminal/`. "+" → Terminal, or the New terminal command.

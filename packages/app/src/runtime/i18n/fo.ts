@@ -808,8 +808,6 @@ export const dict = {
   "session.location.description": "Vel eina aðra mappu fyri at halda fram við hesi setuni.",
   "session.location.choose": "Vel mappu",
   "session.location.worktree": "Vel arbeiðstræ",
-  "session.rewind.toast.title": "Afturført",
-  "session.rewind.toast.undo": "Angra",
   "session.location.moving": "Flytur setu…",
   "session.location.moveFailed": "Tað eydnaðist ikki at flyta setuna",
   "server.thisComputer": "Hendan teldan",

@@ -808,8 +808,6 @@ export const dict = {
   "session.location.description": "בחר תיקייה אחרת כדי להמשיך בהפעלה זו.",
   "session.location.choose": "בחר תיקייה",
   "session.location.worktree": "בחר עץ עבודה",
-  "session.rewind.toast.title": "בוטל",
-  "session.rewind.toast.undo": "בטל",
   "session.location.moving": "מעביר את ההפעלה…",
   "session.location.moveFailed": "העברת ההפעלה נכשלה",
   "server.thisComputer": "המחשב הזה",

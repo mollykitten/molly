@@ -422,6 +422,39 @@
   --qk-bubble: 480px;
 }
 
+/* a bubble with buttons of its own: they sit before it and show while the message is hovered or holds the focus */
+.q-root .qk-bubble-row {
+  display: flex;
+  align-items: center;
+  align-self: flex-end;
+  gap: var(--qk-s-1);
+  max-width: 100%;
+}
+
+.q-root .qk-bubble-row > .qk-bubble {
+  align-self: auto;
+  min-width: 0;
+}
+
+.q-root .qk-bubble-actions {
+  display: flex;
+  flex: none;
+  opacity: 0;
+  transition: opacity var(--qk-press) var(--qk-ease);
+}
+
+.q-root .qk-bubble-row:hover .qk-bubble-actions,
+.q-root .qk-bubble-row:focus-within .qk-bubble-actions {
+  opacity: 1;
+}
+
+/* no hover to wait for: the buttons are always there */
+@media (hover: none) {
+  .q-root .qk-bubble-actions {
+    opacity: 1;
+  }
+}
+
 .q-root .qk-bubble-via {
   display: block;
   margin-top: var(--qk-s-1);

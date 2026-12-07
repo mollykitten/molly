@@ -892,8 +892,6 @@ export const dict = {
   "session.location.description": "Виберіть інший каталог, щоб продовжити цю сесію.",
   "session.location.choose": "Вибрати каталог",
   "session.location.worktree": "Вибрати робоче дерево",
-  "session.rewind.toast.title": "Скинуто",
-  "session.rewind.toast.undo": "Скасувати",
   "session.location.moving": "Переміщення сесії…",
   "session.location.moveFailed": "Не вдалося перемістити сесію",
   "server.thisComputer": "Цей комп’ютер",

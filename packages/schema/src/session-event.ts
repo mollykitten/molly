@@ -656,7 +656,15 @@ export namespace RevertEvent {
     ...options,
     schema: { ...Base, revert: Revert },
   })
-  export const Cleared = Event.durable({ type: "session.revert.cleared", ...options, schema: Base })
+  export const Cleared = Event.durable({
+    type: "session.revert.cleared",
+    ...options,
+    schema: {
+      ...Base,
+      /** Files Undo left as they are, because the person changed them after the rewind. */
+      kept: Schema.Array(RelativePath).pipe(optional),
+    },
+  })
   export const Committed = Event.durable({
     type: "session.revert.committed",
     ...options,

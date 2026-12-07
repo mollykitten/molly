@@ -1,6 +1,7 @@
 import { Schema, SchemaTransformation } from "effect"
 import { FileDiff } from "./file-diff.js"
-import { optional } from "./schema.js"
+import { optional, RelativePath } from "./schema.js"
+import { SessionID } from "./session-id.js"
 import { SessionMessage } from "./session-message.js"
 import { Snapshot } from "./snapshot.js"
 
@@ -11,7 +12,26 @@ export const Revert = Schema.Struct({
   partID: Schema.String.pipe(optional),
   snapshot: Snapshot.ID.pipe(optional),
   files: Schema.Array(FileDiff.Info).pipe(optional),
+  /** Files the rewind left as they are, because a sub-session working in the same folder changed them too. */
+  kept: Schema.Array(RelativePath).pipe(optional),
+  /** Files the rewind left as they are, because the person changed them after the agent's turn (or after an earlier rewind). */
+  edited: Schema.Array(RelativePath).pipe(optional),
+  /** The working copy right after the rewind put its files back. Undo leaves a file alone that differs from this tree. */
+  after: Snapshot.ID.pipe(optional),
 }).annotate({ identifier: "Session.Revert" })
+
+/** What staging a revert to a message would do, without doing it. */
+export interface RevertPreview extends Schema.Schema.Type<typeof RevertPreview> {}
+export const RevertPreview = Schema.Struct({
+  /** The files the rewind puts back. */
+  files: Schema.Array(RelativePath),
+  /** The files it leaves as they are, because a sub-session working in the same folder changed them too. */
+  kept: Schema.Array(RelativePath),
+  /** The files it leaves as they are, because the person changed them after the agent's turn. */
+  edited: Schema.Array(RelativePath),
+  /** Set when a rewind cannot start: a sub-session working in the same folder is still writing files. */
+  blocked: Schema.Struct({ sessionID: SessionID, title: Schema.String.pipe(optional) }).pipe(optional),
+}).annotate({ identifier: "Session.RevertPreview" })
 
 const FileDiffV1 = Schema.Struct({
   path: Schema.String,

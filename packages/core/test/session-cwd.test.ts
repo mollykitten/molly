@@ -217,6 +217,7 @@ const toolPlugins = makeLocationNode({
 
 const revert: Session.Interface["revert"] = {
   stage: () => Effect.die("unused"),
+  preview: () => Effect.die("unused"),
   clear: () => Effect.die("unused"),
   commit: () => Effect.die("unused"),
 }

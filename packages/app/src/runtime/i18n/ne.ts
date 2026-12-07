@@ -816,8 +816,6 @@ export const dict = {
   "session.location.description": "यो सत्र जारी राख्न अर्को निर्देशिका छान्नुहोस्।",
   "session.location.choose": "निर्देशिका छान्नुहोस्",
   "session.location.worktree": "वर्कट्री छान्नुहोस्",
-  "session.rewind.toast.title": "उल्टाइयो",
-  "session.rewind.toast.undo": "पूर्ववत गर्नुहोस्",
   "session.location.moving": "सत्र सार्दै…",
   "session.location.moveFailed": "सत्र सार्न असफल भयो",
   "server.thisComputer": "यो कम्प्युटर",

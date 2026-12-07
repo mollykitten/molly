@@ -1,57 +1,79 @@
 export * as SessionRevert from "./revert.js"
 
-import { and, asc, eq, gt } from "drizzle-orm"
-import { Effect } from "effect"
+import path from "path"
+import { and, asc, eq, gt, inArray, or, sql } from "drizzle-orm"
+import { Clock, DateTime, Effect } from "effect"
 import { Database } from "../database/database.js"
 import { Bus } from "../bus.js"
 import { Instance } from "../instance/service.js"
+import { ProjectTable } from "../project/sql.js"
 import { RelativePath } from "../schema.js"
 import { Snapshot } from "../snapshot.js"
 import { SessionEvent } from "./event.js"
-import { MessageNotFoundError } from "./error.js"
+import { BusyError, MessageNotFoundError } from "./error.js"
 import { SessionMessage } from "./message.js"
 import { SessionSchema } from "./schema.js"
 import { SessionHistory } from "./history.js"
-import { SessionMessageTable } from "./sql.js"
+import { SessionMessageTable, SessionTable } from "./sql.js"
 
 interface BoundaryInput {
-  readonly sessionID: SessionSchema.ID
+  readonly session: SessionSchema.Info
   readonly messageID: SessionMessage.ID
+  /** Whether a session is running right now; a sub-session that is can still write files. */
+  readonly isActive: (sessionID: SessionSchema.ID) => Effect.Effect<boolean>
 }
 
-export const stage = Effect.fn("SessionRevert.stage")(function* (input: {
-  session: SessionSchema.Info
-  messageID: SessionMessage.ID
-  files?: boolean
-}) {
+export const stage = Effect.fn("SessionRevert.stage")(function* (input: BoundaryInput & { files?: boolean }) {
   const instances = yield* Instance.Service
   const database = yield* Database.Service
   const bus = yield* Bus.Service
 
   return yield* Effect.gen(function* () {
     const snapshot = yield* Snapshot.Service
-    const original = input.session.revert?.snapshot ?? (yield* snapshot.capture())
-    const next = yield* plan(database.db, { sessionID: input.session.id, messageID: input.messageID })
+    const found = yield* analyze(database.db, snapshot, input)
+    // A sub-session that is still writing into this folder would have its file overwritten, so the rewind waits.
+    if (found.blocked && input.files !== false) return yield* new BusyError({ sessionID: found.blocked.sessionID })
+    const original = input.session.revert?.snapshot ?? found.current
     const restore = new Map<RelativePath, Snapshot.ID>()
-    if (original) {
-      for (const file of input.session.revert?.files ?? []) restore.set(RelativePath.make(file.file), original)
-    }
-    if (input.files !== false) for (const [file, tree] of next) restore.set(file, tree)
+    // Putting an earlier rewind back first: a file the person changed since is not ours to overwrite.
+    if (original) for (const file of found.previous) if (!found.changed.has(file)) restore.set(file, original)
+    const next = input.files === false ? new Map<RelativePath, Snapshot.ID>() : found.files
+    for (const [file, tree] of next) restore.set(file, tree)
     if (restore.size) yield* snapshot.restore({ files: restore })
-    const paths = input.files === false ? [] : Array.from(next.keys())
-    const files = original
-      ? yield* snapshot.diff({ from: original, to: (yield* snapshot.capture()) ?? original, paths })
-      : []
+    const after = original ? ((yield* snapshot.capture()) ?? original) : undefined
+    const files =
+      original && after ? yield* snapshot.diff({ from: original, to: after, paths: Array.from(next.keys()) }) : []
+    const edited = input.files === false ? [] : found.edited
     const revert = {
       messageID: input.messageID,
       snapshot: original,
       files,
+      ...(found.kept.length ? { kept: found.kept } : {}),
+      ...(edited.length ? { edited } : {}),
+      ...(after ? { after } : {}),
     } satisfies SessionSchema.Info["revert"]
     yield* bus.publish(SessionEvent.RevertEvent.Staged, {
       sessionID: input.session.id,
       revert,
     })
     return revert
+  }).pipe(instances.provide(input.session))
+})
+
+/** What a rewind to `messageID` would put back and what it would leave as it is, with nothing changed in the working copy. */
+export const preview = Effect.fn("SessionRevert.preview")(function* (input: BoundaryInput) {
+  const instances = yield* Instance.Service
+  const database = yield* Database.Service
+
+  return yield* Effect.gen(function* () {
+    const snapshot = yield* Snapshot.Service
+    const found = yield* analyze(database.db, snapshot, input)
+    if (found.blocked) return { files: [], kept: [], edited: [], blocked: found.blocked }
+    return {
+      files: Array.from(found.files.keys()).sort(),
+      kept: [...found.kept].sort(),
+      edited: [...found.edited].sort(),
+    }
   }).pipe(instances.provide(input.session))
 })
 
@@ -62,12 +84,24 @@ export const clear = Effect.fn("SessionRevert.clear")(function* (session: Sessio
     const snapshot = yield* Snapshot.Service
     if (!session.revert) return
     const original = session.revert.snapshot
-    if (original)
-      yield* snapshot.restore({
-        files: new Map((session.revert.files ?? []).map((file) => [RelativePath.make(file.file), original])),
-      })
+    const kept: RelativePath[] = []
+    if (original) {
+      // A file that differs from the tree right after the rewind was changed since: Undo leaves it as it is.
+      const now = session.revert.after ? yield* snapshot.capture() : undefined
+      const changed = new Set<RelativePath>(
+        session.revert.after && now ? yield* snapshot.files({ from: session.revert.after, to: now }) : [],
+      )
+      const restore = new Map<RelativePath, Snapshot.ID>()
+      for (const file of session.revert.files ?? []) {
+        const name = RelativePath.make(file.file)
+        if (changed.has(name)) kept.push(name)
+        else restore.set(name, original)
+      }
+      yield* snapshot.restore({ files: restore })
+    }
     yield* bus.publish(SessionEvent.RevertEvent.Cleared, {
       sessionID: session.id,
+      ...(kept.length ? { kept: kept.sort() } : {}),
     })
   }).pipe(instances.provide(session))
 })
@@ -80,20 +114,79 @@ export const commit = Effect.fn("SessionRevert.commit")(function* (bus: Bus.Inte
   })
 })
 
+/**
+ * Everything a rewind decides before it touches a file: which files go back to their start, which stay because a
+ * sub-session changed them (`kept`) or the person did (`edited`), and whether a sub-session is still writing (`blocked`).
+ */
+const analyze = Effect.fn("SessionRevert.analyze")(function* (
+  db: Database.Interface["db"],
+  snapshot: Snapshot.Interface,
+  input: BoundaryInput,
+) {
+  const found = yield* plan(db, input)
+  const prior = input.session.revert
+  const previous = (prior?.files ?? []).map((file) => RelativePath.make(file.file))
+  const current = yield* snapshot.capture()
+  // What differs from the tree right after an earlier rewind was changed since, and a rewind does not undo that.
+  const changed = new Set<RelativePath>()
+  if (prior?.after && current) for (const file of yield* snapshot.files({ from: prior.after, to: current })) changed.add(file)
+
+  const none = { files: new Map<RelativePath, Snapshot.ID>(), kept: found.kept, edited: [] as RelativePath[] }
+  if (found.blocked) return { ...none, blocked: found.blocked, previous, current, changed }
+
+  // A file whose working copy no longer matches the end of the last step that wrote it was edited by the person
+  // after the agent's turn: it stays. A file an earlier rewind put back is compared with that rewind instead.
+  const edited: RelativePath[] = []
+  const byEnd = new Map<Snapshot.ID, RelativePath[]>()
+  for (const [file, step] of found.files) {
+    if (previous.includes(file)) {
+      if (prior?.after && changed.has(file)) edited.push(file)
+      continue
+    }
+    if (!step.end || !current) continue
+    byEnd.set(step.end, [...(byEnd.get(step.end) ?? []), file])
+  }
+  if (current)
+    for (const [end, names] of byEnd) {
+      const differs = new Set(yield* snapshot.files({ from: end, to: current }))
+      for (const file of names) if (differs.has(file)) edited.push(file)
+    }
+
+  const files = new Map<RelativePath, Snapshot.ID>()
+  for (const [file, step] of found.files) if (!edited.includes(file)) files.set(file, step.start)
+  return { files, kept: found.kept, edited, blocked: undefined, previous, current, changed }
+})
+
+/** How long a sub-session step with no end time still counts as running when its session is not. */
+const OPEN_STEP_MS = 15 * 60 * 1000
+
+interface Step {
+  readonly start: Snapshot.ID
+  /** The tree when the last step that touched the file ended, to tell a later edit by the person. */
+  readonly end?: Snapshot.ID
+}
+
+export interface Working {
+  readonly sessionID: SessionSchema.ID
+  readonly title?: string
+}
+
 const plan = Effect.fn("SessionRevert.plan")(function* (db: Database.Interface["db"], input: BoundaryInput) {
   const boundary = yield* db
-    .select({ seq: SessionMessageTable.seq })
+    .select()
     .from(SessionMessageTable)
-    .where(and(eq(SessionMessageTable.session_id, input.sessionID), eq(SessionMessageTable.id, input.messageID)))
+    .where(and(eq(SessionMessageTable.session_id, input.session.id), eq(SessionMessageTable.id, input.messageID)))
     .get()
     .pipe(Effect.orDie)
-  if (!boundary) return yield* new MessageNotFoundError(input)
+  if (!boundary)
+    return yield* new MessageNotFoundError({ sessionID: input.session.id, messageID: input.messageID })
+  const since = DateTime.toEpochMillis(SessionHistory.decodeMessageRowSync(boundary).time.created)
   const rows = yield* db
     .select()
     .from(SessionMessageTable)
     .where(
       and(
-        eq(SessionMessageTable.session_id, input.sessionID),
+        eq(SessionMessageTable.session_id, input.session.id),
         eq(SessionMessageTable.type, "assistant"),
         gt(SessionMessageTable.seq, boundary.seq),
       ),
@@ -101,12 +194,123 @@ const plan = Effect.fn("SessionRevert.plan")(function* (db: Database.Interface["
     .orderBy(asc(SessionMessageTable.seq))
     .all()
     .pipe(Effect.orDie)
-  const files = new Map<RelativePath, Snapshot.ID>()
+  const files = new Map<RelativePath, Step>()
   for (const row of rows) {
     const message = SessionHistory.decodeMessageRowSync(row)
     if (message.type !== "assistant" || !message.snapshot?.start) continue
     for (const file of message.snapshot.files ?? [])
-      if (!files.has(file)) files.set(file, message.snapshot.start)
+      files.set(file, { start: files.get(file)?.start ?? message.snapshot.start, end: message.snapshot.end })
   }
-  return files
+  // A step's files are the tree's change from its start to its end, so a sub-session that works in this same folder
+  // while the step runs leaves its edits in the list. Putting those back would undo the child's work, which a rewind
+  // never touches: they stay as they are and are reported as kept. A child in its own worktree writes elsewhere.
+  const kept: RelativePath[] = []
+  if (!files.size) return { files, kept, blocked: undefined as Working | undefined }
+  const theirs = yield* childFiles(db, input, since)
+  if (theirs.working) return { files, kept, blocked: theirs.working }
+  for (const file of Array.from(files.keys())) {
+    if (!theirs.touched.has(file)) continue
+    files.delete(file)
+    kept.push(file)
+  }
+  return { files, kept, blocked: undefined as Working | undefined }
+})
+
+const fold = (value: string) => {
+  const resolved = path.resolve(value)
+  return process.platform === "darwin" || process.platform === "win32" ? resolved.toLowerCase() : resolved
+}
+
+const within = (root: string, target: string) =>
+  target === root || target.startsWith(root.endsWith(path.sep) ? root : root + path.sep)
+
+/**
+ * The files that the sub-sessions of a session, at any depth, changed while they worked in the same tree as the
+ * session, from `since` (the rewound message's time) on, and the first of them that is still writing.
+ *
+ * "The same tree" is nesting, not equality: a child in a subfolder of the session's folder (or the other way round)
+ * reaches the same files. A folder inside one of the project's sandboxes (a git worktree) is its own tree.
+ */
+const childFiles = Effect.fn("SessionRevert.childFiles")(function* (
+  db: Database.Interface["db"],
+  input: BoundaryInput,
+  since: number,
+) {
+  const project = yield* db
+    .select({ sandboxes: ProjectTable.sandboxes })
+    .from(ProjectTable)
+    .where(eq(ProjectTable.id, input.session.projectID))
+    .get()
+    .pipe(Effect.orDie)
+  const sandboxes = (project?.sandboxes ?? []).map(fold)
+  const tree = (directory: string) => sandboxes.find((sandbox) => within(sandbox, directory))
+  const home = fold(input.session.location.directory)
+  const sameTree = (directory: string) => {
+    const other = fold(directory)
+    return (within(home, other) || within(other, home)) && tree(other) === tree(home)
+  }
+
+  const inFolder: { readonly id: SessionSchema.ID; readonly title: string | null }[] = []
+  const seen = new Set<string>([input.session.id])
+  let level: SessionSchema.ID[] = [input.session.id]
+  while (level.length) {
+    const children = yield* db
+      .select({ id: SessionTable.id, directory: SessionTable.directory, title: SessionTable.title })
+      .from(SessionTable)
+      .where(inArray(SessionTable.parent_id, level))
+      .all()
+      .pipe(Effect.orDie)
+    level = []
+    for (const child of children) {
+      if (seen.has(child.id)) continue
+      seen.add(child.id)
+      level.push(child.id)
+      if (sameTree(child.directory)) inFolder.push({ id: child.id, title: child.title })
+    }
+  }
+  const touched = new Set<RelativePath>()
+  if (!inFolder.length) return { touched, working: undefined as Working | undefined }
+
+  // Only the file list of the steps that were not over before `since` is read, not the steps themselves.
+  const completed = sql<number | null>`json_extract(${SessionMessageTable.data}, '$.time.completed')`
+  const listed = sql<string | null>`json_extract(${SessionMessageTable.data}, '$.snapshot.files')`
+  const rows = yield* db
+    .select({
+      session: SessionMessageTable.session_id,
+      seq: SessionMessageTable.seq,
+      created: SessionMessageTable.time_created,
+      completed,
+      listed,
+    })
+    .from(SessionMessageTable)
+    .where(
+      and(
+        inArray(
+          SessionMessageTable.session_id,
+          inFolder.map((child) => child.id),
+        ),
+        eq(SessionMessageTable.type, "assistant"),
+        or(sql`${completed} IS NULL`, sql`${completed} >= ${since}`),
+      ),
+    )
+    .orderBy(asc(SessionMessageTable.seq))
+    .all()
+    .pipe(Effect.orDie)
+  const last = new Map<string, (typeof rows)[number]>()
+  for (const row of rows) {
+    last.set(row.session, row)
+    if (row.listed) for (const file of JSON.parse(row.listed) as string[]) touched.add(RelativePath.make(file))
+  }
+
+  // A child is still writing while its execution runs. Its last step with no end time covers a runner that has not said
+  // so yet, but a step a crash left open never ends, so it counts only while it is recent. A step that ended without a
+  // file list (the snapshot failed) is unknown and does not block: waiting would never end.
+  const now = yield* Clock.currentTimeMillis
+  for (const child of inFolder) {
+    const step = last.get(child.id)
+    const open = step !== undefined && step.completed === null && now - step.created < OPEN_STEP_MS
+    if (open || (yield* input.isActive(child.id)))
+      return { touched, working: { sessionID: child.id, ...(child.title ? { title: child.title } : {}) } as Working | undefined }
+  }
+  return { touched, working: undefined as Working | undefined }
 })

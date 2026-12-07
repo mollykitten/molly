@@ -294,6 +294,13 @@ export interface Interface {
       SessionSchema.Revert,
       NotFoundError | MessageNotFoundError | BusyError | Snapshot.Error | FileSystem.DirectoryNotFoundError
     >
+    readonly preview: (input: {
+      sessionID: SessionSchema.ID
+      messageID: SessionMessage.ID
+    }) => Effect.Effect<
+      SessionSchema.RevertPreview,
+      NotFoundError | MessageNotFoundError | Snapshot.Error | FileSystem.DirectoryNotFoundError
+    >
     readonly clear: (
       sessionID: SessionSchema.ID,
     ) => Effect.Effect<void, NotFoundError | BusyError | Snapshot.Error | FileSystem.DirectoryNotFoundError>
@@ -613,6 +620,7 @@ const layer = Layer.effect(
       interrupt: (sessionID, options) => sessions.forSession(sessionID).interrupt(options),
       revert: {
         stage: (input) => sessions.forSession(input.sessionID).revert.stage(input),
+        preview: (input) => sessions.forSession(input.sessionID).revert.preview(input),
         clear: (sessionID) => sessions.forSession(sessionID).revert.clear(),
         commit: (sessionID) => sessions.forSession(sessionID).revert.commit(),
       },

@@ -851,8 +851,6 @@ export const dict = {
   "session.location.description": "Choisissez un autre répertoire pour poursuivre cette session.",
   "session.location.choose": "Choisir un répertoire",
   "session.location.worktree": "Choisir un arbre de travail",
-  "session.rewind.toast.title": "Restauré",
-  "session.rewind.toast.undo": "Annuler",
   "session.location.moving": "Déplacement de la session…",
   "session.location.moveFailed": "Échec du déplacement de la session",
   "server.thisComputer": "Cet ordinateur",

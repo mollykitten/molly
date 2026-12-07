@@ -826,8 +826,6 @@ export const dict = {
   "session.location.description": "Izvēlieties citu direktoriju, lai turpinātu šo sesiju.",
   "session.location.choose": "Izvēlēties direktoriju",
   "session.location.worktree": "Izvēlēties darbkoku",
-  "session.rewind.toast.title": "Atjaunots",
-  "session.rewind.toast.undo": "Atsaukt",
   "session.location.moving": "Pārvieto sesiju…",
   "session.location.moveFailed": "Neizdevās pārvietot sesiju",
   "server.thisComputer": "Šis dators",

@@ -814,8 +814,6 @@ export const dict = {
   "session.location.description": "Энэ сессийг үргэлжлүүлэхийн тулд өөр хавтас сонгоно уу.",
   "session.location.choose": "Хавтас сонгох",
   "session.location.worktree": "Worktree сонгох",
-  "session.rewind.toast.title": "Буцаалаа",
-  "session.rewind.toast.undo": "Буцаах",
   "session.location.moving": "Сессийг шилжүүлж байна…",
   "session.location.moveFailed": "Сессийг шилжүүлж чадсангүй",
   "server.thisComputer": "Энэ компьютер",

@@ -835,8 +835,6 @@ export const dict = {
   "session.location.description": "Chcete-li v této relaci pokračovat, vyberte jiný adresář.",
   "session.location.choose": "Vybrat adresář",
   "session.location.worktree": "Vybrat pracovní strom",
-  "session.rewind.toast.title": "Vráceno",
-  "session.rewind.toast.undo": "Zpět",
   "session.location.moving": "Přesouvání relace…",
   "session.location.moveFailed": "Relaci se nepodařilo přesunout",
   "server.thisComputer": "Tento počítač",

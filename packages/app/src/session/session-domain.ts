@@ -31,3 +31,16 @@ export function selectVisibleSessionUserMessages(messages: SessionMessageUser[],
 
   return messages.filter((message) => message.id < revertMessageID)
 }
+
+/**
+ * The conversation as it stands while a revert is staged: every message strictly before the boundary. The boundary is the
+ * message the session was rewound to, and it goes away with everything after it (the server drops them on the next prompt).
+ */
+export function selectVisibleSessionMessages<T extends { readonly id: string }>(
+  messages: readonly T[],
+  revertMessageID?: string,
+): readonly T[] {
+  if (!revertMessageID) return messages
+
+  return messages.filter((message) => message.id < revertMessageID)
+}

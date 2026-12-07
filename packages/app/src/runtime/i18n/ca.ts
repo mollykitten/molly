@@ -836,8 +836,6 @@ export const dict = {
   "session.location.description": "Trieu un altre directori per continuar aquesta sessió.",
   "session.location.choose": "Tria un directori",
   "session.location.worktree": "Tria un arbre de treball",
-  "session.rewind.toast.title": "S'ha revertit",
-  "session.rewind.toast.undo": "Desfés",
   "session.location.moving": "S'està movent la sessió…",
   "session.location.moveFailed": "No s'ha pogut moure la sessió",
   "server.thisComputer": "Aquest ordinador",

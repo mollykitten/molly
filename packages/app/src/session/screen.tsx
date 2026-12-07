@@ -220,6 +220,7 @@ function SessionScreenContent(props: {
         view={props.view}
         screen={props.screen}
         requests={composer.requests}
+        rewind={composer.actions.rewind}
         ready={messagesReady}
         sideOpen={sideVisible}
         toggleSide={region.toggle}

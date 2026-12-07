@@ -49,6 +49,8 @@ import type {
   SessionCompactOutput,
   SessionRevertStageInput,
   SessionRevertStageOutput,
+  SessionRevertPreviewInput,
+  SessionRevertPreviewOutput,
   SessionRevertClearInput,
   SessionRevertClearOutput,
   SessionRevertCommitInput,
@@ -891,6 +893,18 @@ export function make(options: ClientOptions) {
               body: { messageID: input["messageID"], files: input["files"] },
               successStatus: 200,
               declaredStatuses: [400, 401, 404, 409, 500],
+              empty: false,
+            },
+            requestOptions,
+          ).then((value) => value.data),
+        preview: (input: SessionRevertPreviewInput, requestOptions?: RequestOptions) =>
+          request<{ readonly data: SessionRevertPreviewOutput }>(
+            {
+              method: "GET",
+              path: `/api/session/${encodeURIComponent(input.sessionID)}/revert/preview`,
+              query: { messageID: input["messageID"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404, 500],
               empty: false,
             },
             requestOptions,

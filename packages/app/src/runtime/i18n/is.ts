@@ -796,8 +796,6 @@ export const dict = {
   "session.location.description": "Veldu aðra möppu til að halda þessari setu áfram.",
   "session.location.choose": "Velja möppu",
   "session.location.worktree": "Velja vinnutré",
-  "session.rewind.toast.title": "Afturkallað",
-  "session.rewind.toast.undo": "Afturkalla",
   "session.location.moving": "Færir setu…",
   "session.location.moveFailed": "Ekki tókst að færa setu",
   "server.thisComputer": "Þessi tölva",

@@ -811,8 +811,6 @@ export const dict = {
   "session.location.description": "برای ادامه این جلسه، پوشه دیگری انتخاب کنید.",
   "session.location.choose": "انتخاب پوشه",
   "session.location.worktree": "انتخاب درخت‌کار",
-  "session.rewind.toast.title": "برگردانده شد",
-  "session.rewind.toast.undo": "واگرد",
   "session.location.moving": "در حال انتقال جلسه…",
   "session.location.moveFailed": "انتقال جلسه ناموفق بود",
   "server.thisComputer": "این رایانه",

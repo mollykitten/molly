@@ -807,8 +807,6 @@ export const dict = {
   "session.location.description": "Válasszon egy másik könyvtárat a munkamenet folytatásához.",
   "session.location.choose": "Könyvtár kiválasztása",
   "session.location.worktree": "Munkafa kiválasztása",
-  "session.rewind.toast.title": "Visszaállítva",
-  "session.rewind.toast.undo": "Visszavonás",
   "session.location.moving": "Munkamenet áthelyezése…",
   "session.location.moveFailed": "Nem sikerült áthelyezni a munkamenetet",
   "server.thisComputer": "Ez a számítógép",

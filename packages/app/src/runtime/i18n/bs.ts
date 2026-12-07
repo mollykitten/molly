@@ -884,8 +884,6 @@ export const dict = {
   "session.location.description": "Odaberite drugi direktorij da nastavite ovu sesiju.",
   "session.location.choose": "Odaberi direktorij",
   "session.location.worktree": "Odaberi worktree",
-  "session.rewind.toast.title": "Vraćeno",
-  "session.rewind.toast.undo": "Poništi",
   "session.location.moving": "Premještanje sesije…",
   "session.location.moveFailed": "Premještanje sesije nije uspjelo",
   "server.thisComputer": "Ovaj računar",

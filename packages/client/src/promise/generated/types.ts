@@ -518,6 +518,13 @@ export type UsageLimitsBudgetModel = { providerID: ProviderID; modelID: string; 
 
 export type SessionGenerateResponse = { data: { text: string; tokens: TokenUsageInfo; cost: MoneyUSD } }
 
+export type SessionRevertPreview = {
+  files: Array<RelativePath>
+  kept: Array<RelativePath>
+  edited: Array<RelativePath>
+  blocked?: { sessionID: SessionID; title?: string }
+}
+
 export type FileSystemEntry = { path: RelativePath; type: "file" | "directory" }
 
 export type SessionRevert = {
@@ -525,6 +532,9 @@ export type SessionRevert = {
   partID?: string
   snapshot?: SnapshotID
   files?: Array<FileDiffInfo>
+  kept?: Array<RelativePath>
+  edited?: Array<RelativePath>
+  after?: SnapshotID
 }
 
 export type GenerateImageOutput2 = { type: "image"; data: PromptBase64; mime: string; name?: string }
@@ -1823,7 +1833,7 @@ export type SessionRevertCleared = {
   type: "session.revert.cleared"
   durable: { aggregateID: string; seq: EventSeq; version: 1 }
   location?: LocationRef
-  data: { sessionID: SessionID }
+  data: { sessionID: SessionID; kept?: Array<RelativePath> }
 }
 
 export type SessionRevertCommitted = {
@@ -3866,6 +3876,10 @@ export type SessionRevertStageInput = {
 
 export type SessionRevertStageOutput = { data: SessionRevert }["data"]
 
+export type SessionRevertPreviewInput = { readonly sessionID: string; readonly messageID: string }
+
+export type SessionRevertPreviewOutput = { data: SessionRevertPreview }["data"]
+
 export type SessionRevertClearInput = { readonly sessionID: string }
 
 export type SessionRevertClearOutput = void
@@ -4240,6 +4254,9 @@ export type ExperimentalSessionImportInput = {
         readonly status: "added" | "deleted" | "modified"
         readonly more?: true
       }>
+      readonly kept?: ReadonlyArray<string>
+      readonly edited?: ReadonlyArray<string>
+      readonly after?: string
     }
     readonly location: { readonly directory: string }
   }

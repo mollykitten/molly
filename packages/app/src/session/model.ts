@@ -7,7 +7,7 @@ import { same } from "@/runtime/persistence/equality"
 import { containsDirectory, sameDirectory } from "@opencode/util/path"
 import { isProjectDirectory, isWorkspaceDirectory } from "@/workspaces/paths"
 import { projectForSession } from "@/shell/layout/helpers"
-import { selectSessionUserMessages, selectVisibleSessionUserMessages } from "./session-domain"
+import { selectSessionUserMessages, selectVisibleSessionMessages, selectVisibleSessionUserMessages } from "./session-domain"
 import { useSessionLayout } from "./session-layout"
 import { useTabs } from "@/shell/tabs/tabs"
 import { useServer } from "@/runtime/server/current"
@@ -76,6 +76,10 @@ export function useSessionModel() {
     { equals: same },
   )
 
+  // While a revert is staged the messages from its boundary on are no longer part of the conversation, though they stay on
+  // the server until the next prompt commits it.
+  const visibleMessages = createMemo(() => selectVisibleSessionMessages(messages(), revertMessageID()))
+
   const project = createMemo(() => sessionProject(data, info(), location().directory))
 
   return {
@@ -107,6 +111,7 @@ export function useSessionModel() {
     },
     history: {
       messages,
+      visibleMessages,
       userMessages,
       visibleUserMessages,
       lastUserMessage: createMemo(() => visibleUserMessages().at(-1)),

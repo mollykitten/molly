@@ -557,6 +557,23 @@ export const makeSessionGroup = <I extends HttpApiMiddleware.AnyId, S, FormI ext
         ),
     )
     .add(
+      HttpApiEndpoint.get("session.revert.preview", "/api/session/:sessionID/revert/preview", {
+        params: { sessionID: Session.ID },
+        query: Schema.Struct({ messageID: SessionMessage.ID }),
+        success: Schema.Struct({ data: Session.RevertPreview }),
+        error: [MessageNotFoundError, SessionNotFoundError, UnknownError],
+      })
+        .middleware(sessionLocationMiddleware)
+        .annotateMerge(
+          OpenApi.annotations({
+            identifier: "session.revert.preview",
+            summary: "Preview session revert",
+            description:
+              "List the files a revert to a message would put back and the ones it would leave as they are (changed by a sub-session or by hand after the turn), or say which sub-session is still working and so blocks it. Changes nothing in the working copy.",
+          }),
+        ),
+    )
+    .add(
       HttpApiEndpoint.delete("session.revert.clear", "/api/session/:sessionID/revert", {
         params: { sessionID: Session.ID },
         success: HttpApiSchema.NoContent,

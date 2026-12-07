@@ -1,6 +1,11 @@
 import { expect, test } from "bun:test"
 import type { SessionMessageAssistant, SessionMessageInfo, SessionMessageUser } from "@opencode/client/promise"
-import { selectSessionUserMessages, selectUnansweredPrompt, selectVisibleSessionUserMessages } from "./session-domain"
+import {
+  selectSessionUserMessages,
+  selectUnansweredPrompt,
+  selectVisibleSessionMessages,
+  selectVisibleSessionUserMessages,
+} from "./session-domain"
 
 const user = (id: string): SessionMessageUser => ({
   id,
@@ -54,4 +59,12 @@ test("the latest prompt is not unanswered once something else has run after it",
   }
 
   expect(selectUnansweredPrompt([user("msg_a"), { ...assistant, id: "msg_b" }, shell])).toBeUndefined()
+})
+
+test("keeps every kind of message strictly before the revert boundary, and the same list without one", () => {
+  const messages: SessionMessageInfo[] = [user("msg_a"), { ...assistant, id: "msg_b" }, user("msg_c"), { ...assistant, id: "msg_d" }]
+
+  expect(selectVisibleSessionMessages(messages, "msg_c").map((message) => message.id)).toEqual(["msg_a", "msg_b"])
+  expect(selectVisibleSessionMessages(messages, "msg_a")).toEqual([])
+  expect(selectVisibleSessionMessages(messages)).toBe(messages)
 })

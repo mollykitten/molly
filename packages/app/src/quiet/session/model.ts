@@ -106,6 +106,17 @@ export type QuietPlanModel = {
 
 export type QuietPlanStatus = "pending" | "in_progress" | "completed" | "skipped"
 
+/**
+ * What a rewind left where the rewound messages were: that it happened, what it did to the files, and the way back. It
+ * stays until a new message makes the rewind final.
+ */
+export type QuietRewoundModel = {
+  title: string
+  /** One line each: the files put back, the files left as they are. */
+  lines: readonly string[]
+  undo: { label: string; /** A rewind, an undo or a redo is running. */ busy: boolean; onSelect?: () => void }
+}
+
 export type QuietBlock =
   /** A paragraph; `{ code }` segments are inline code. Fixtures only: a real reply is a `markdown` block. */
   | { type: "text"; segments: readonly (string | { code: string })[] }
@@ -134,11 +145,12 @@ export type QuietBlock =
   | { type: "decision"; id: string; text: string; tone: "allow" | "deny" }
   | { type: "plan"; model: QuietPlanModel }
   | { type: "wrapup"; model: QuietWrapUpModel }
+  | { type: "rewound"; model: QuietRewoundModel }
   | { type: "waiting"; label: string }
 
 export type QuietTurn =
   /** `via` says the message was a button of the next-step box, not typed: the bubble carries that mark. */
-  | { type: "user"; id: string; text: string; via?: string }
+  | { type: "user"; id: string; text: string; via?: string; rewind?: { label: string; onSelect: () => void } }
   | { type: "assistant"; id: string; blocks: readonly QuietBlock[] }
 
 export type QuietComposerFooter = {

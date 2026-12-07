@@ -592,6 +592,13 @@ const Group = HttpApiGroup.make("mock")
     }),
   )
   .add(
+    HttpApiEndpoint.get("sessionRevertPreview", "/api/session/:sessionID/revert/preview", {
+      params: SessionParams,
+      query: Schema.Struct({ messageID: Schema.String }),
+      success: Json,
+    }),
+  )
+  .add(
     HttpApiEndpoint.delete("sessionRevertClear", "/api/session/:sessionID/revert", {
       params: SessionParams,
       success: NoContent,

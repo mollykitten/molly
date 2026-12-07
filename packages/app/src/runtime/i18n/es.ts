@@ -897,8 +897,6 @@ export const dict = {
   "session.location.description": "Elige otro directorio para continuar esta sesión.",
   "session.location.choose": "Elegir directorio",
   "session.location.worktree": "Elegir árbol de trabajo",
-  "session.rewind.toast.title": "Revertido",
-  "session.rewind.toast.undo": "Deshacer",
   "session.location.moving": "Moviendo sesión…",
   "session.location.moveFailed": "No se pudo mover la sesión",
   "server.thisComputer": "Este equipo",

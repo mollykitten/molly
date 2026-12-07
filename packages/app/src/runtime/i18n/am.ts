@@ -783,8 +783,6 @@ export const dict = {
   "session.location.description": "ይህን ክፍለ ጊዜ ለመቀጠል ሌላ ማውጫ ይምረጡ።",
   "session.location.choose": "ማውጫ ምረጥ",
   "session.location.worktree": "worktree ምረጥ",
-  "session.rewind.toast.title": "ተመልሷል",
-  "session.rewind.toast.undo": "ቀልብስ",
   "session.location.moving": "ክፍለ ጊዜን በማንቀሳቀስ ላይ…",
   "session.location.moveFailed": "ክፍለ ጊዜን ማንቀሳቀስ አልተሳካም",
   "server.thisComputer": "ይህ ኮምፒውተር",

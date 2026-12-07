@@ -870,8 +870,6 @@ export const dict = {
   "session.location.description": "Vælg en anden mappe for at fortsætte denne session.",
   "session.location.choose": "Vælg mappe",
   "session.location.worktree": "Vælg worktree",
-  "session.rewind.toast.title": "Tilbageført",
-  "session.rewind.toast.undo": "Fortryd",
   "session.location.moving": "Flytter session…",
   "session.location.moveFailed": "Kunne ikke flytte session",
   "server.thisComputer": "Denne computer",

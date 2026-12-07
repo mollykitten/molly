@@ -806,8 +806,6 @@ export const dict = {
   "session.location.description": "Bu sessiýany dowam etmek üçin başga katalog saýlaň.",
   "session.location.choose": "Katalog saýlaň",
   "session.location.worktree": "Worktree saýlaň",
-  "session.rewind.toast.title": "Yzyna gaýtaryldy",
-  "session.rewind.toast.undo": "Yza gaýtar",
   "session.location.moving": "Sessiýa göçürilýär…",
   "session.location.moveFailed": "Sessiýany göçürip bolmady",
   "server.thisComputer": "Bu kompýuter",

@@ -421,6 +421,8 @@ export function createActiveSessionRegion(input: {
           chooseModel: () => command.trigger("model.choose"),
           openAttachment,
         }),
+      /** Rewinding the routed session to one of its messages, and the way back while that rewind is still staged. */
+      rewind: { to: (messageID: string) => revert.to(messageID), undo: () => revert.undoRewind(), busy: revert.busy },
     },
     requests: state,
   }
