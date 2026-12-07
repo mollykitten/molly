@@ -80,7 +80,7 @@ const StartInput = Schema.Struct({
   }),
   initiation: Schema.Literals(["user_asked", "offer", "own_initiative"]).annotate({
     description:
-      '"user_asked": the user told you in words to start it, so it starts now. "offer": the user named a task that fits a session of its own; they get a card, "New session" or "Do it here", and it starts only on their answer. "own_initiative": you propose it; a card waits for the user and nothing starts until they click.',
+      '"user_asked": the user told you in words to start it (a standing instruction in their own AGENTS.md counts), so it starts now. "offer": the user named a task that fits a session of its own; they get a card, "New session" or "Do it here", and it starts only on their answer. "own_initiative": you propose it; a card waits for the user and nothing starts until they click.',
   }),
 })
 

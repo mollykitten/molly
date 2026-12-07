@@ -194,12 +194,15 @@ provider's own storage.
 
 ## Verification
 
-Unit tests (packages/core): `bun run test test/plugin/provider/claude-agent test/plugin/molly/prompt.test.ts`.
+Unit tests (packages/core): `bun run test test/plugin/provider/claude-agent test/plugin/molly/prompt.test.ts
+test/plugin/molly/prompt-layers.test.ts`. `prompt-layers.test.ts` snapshots the whole system prompt Claude and
+OpenRouter get, and `MOLLY_PROMPT_DUMP=<dir>` writes it out with the tool descriptions for reading.
 Typecheck: `bun typecheck` in `packages/core` and `packages/app`.
 
 Live runs, 2026-12-03, from source on the maintainer's own signed-in `claude` (2.1.334), in private data directories,
-each approved in chat. The first ran on an earlier variant that appended the whole `base.md`; the second on the overlay
-variant described above.
+each approved in chat. Both ran before Claude got Molly's prompt as a custom prompt: the first appended the whole
+`base.md` to Claude Code's preset, the second appended a short overlay (since removed). The custom-prompt variant has
+not had a live run yet.
 
 1. `opencode auth login claude-agent --method claude-login` only recorded the choice. No token was asked for or shown.
 2. With a server running, the provider listed 13 models from the real login (`claude-agent/haiku`, `sonnet`, `opus`,
@@ -209,11 +212,11 @@ variant described above.
 
    | Variant | Cache write | Cache read |
    |---|---|---|
-   | whole `base.md` appended | 64,564 | 0 |
-   | `claude-agent.md` overlay | 50,432 | 5,749 |
+   | preset + whole `base.md` appended | 64,564 | 0 |
+   | preset + short overlay (removed) | 50,432 | 5,749 |
 
-The cache write is the whole first request: Claude Code's own prompt, Molly's text, the instructions and the `opencode`
-MCP tool list. It is paid once per chat and then read from the cache, but it is large, so expect a short chat on the
+The cache write is the whole first request: then Claude Code's own prompt, Molly's text, the instructions and the MCP
+tool list. It is paid once per chat and then read from the cache, but it is large, so expect a short chat on the
 subscription to use more of the plan than the visible text suggests. The overlay saved roughly 8k tokens on the first
 request. The run does not show the model's behavior beyond answering; the overlay's effect on style is not measured.
 
