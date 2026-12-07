@@ -14,7 +14,7 @@ import { DialogLabRuntime, LAB_DIRECTORY, LAB_PROJECTS, LAB_SERVER } from "@/lab
 import { QuietNewSession } from "@/new-session/quiet/screen"
 import { activePermissionRequest, editThenTestDocument, permissionPendingDocument } from "@opencode/session-ui/lab"
 import { quietApproval } from "./adapter/approval"
-import { buildQuietTurns, type QuietTurnKey } from "./adapter/turns"
+import { buildQuietTurns, COUNTED_KEYS, type QuietTurnKey } from "./adapter/turns"
 import { createPromptProjectController } from "@/new-session/project/selector"
 import { createNewSessionWorkspaceController } from "@/new-session/workspace/controller"
 import { QuietLocation } from "./location/place"
@@ -26,7 +26,7 @@ import { LocationProvider } from "@/workspaces/location"
 import { homeNav, homeQuickActions, homeStatus, sessionNav, subsessionsNav } from "./fixture/mockup"
 import type { QuietNav } from "./shell/model"
 import { DesignStage, designModel, designProject, designTitle, designTurns } from "./fixture/design"
-import { focusTurns, inspector, sessionProject, sessionTitle, workingTurns } from "./fixture/session"
+import { focusTurns, inspector, liveStatus, liveTurns, sessionProject, sessionTitle, workingTurns, type LivePhase } from "./fixture/session"
 import { installMarkdownMedia } from "@/runtime/markdown-media"
 import { markdownStream, markdownStreamTurns, markdownTurns } from "./fixture/markdown"
 import { QuietSessionBody } from "./session/body"
@@ -400,6 +400,53 @@ export const RepliesStreaming = {
   ),
 }
 
+// The live turn, one moment at a time. The page reads `window.__quietLive`: set it to a phase ("thinking", "step", "open",
+// "tail", "done") to show that moment; the screenshots of the live turn step through them.
+function LiveLab() {
+  const language = useLanguage()
+  const composer = useLabComposer(language.t("quiet.session.working"))
+  const [phase, setPhase] = createSignal<LivePhase>("tail")
+  const [open, setOpen] = createSignal(false)
+  const startedAt = Date.now() - 12_000
+  const shown = (): LivePhase => (phase() === "tail" && open() ? "open" : phase())
+
+  // SAFETY: a Lab-only hook on the window, read by the screenshots.
+  Object.assign(window, { __quietLive: setPhase })
+
+  return (
+    <QuietSessionBody
+      turns={liveTurns(shown(), startedAt, () => setOpen(!open()))}
+      status={liveStatus(shown(), startedAt)}
+      working={phase() !== "done"}
+      composer={<Composer model={composer} />}
+    />
+  )
+}
+
+export const LiveTurn = {
+  render: () => (
+    <DialogLabRuntime>
+      <LocationProvider directory={LAB_DIRECTORY}>
+        <Frame
+          screen="session"
+          topbar={{
+            type: "session",
+            title: sessionTitle,
+            project: sessionProject,
+            sandbox: true,
+            checks: "pending",
+            mode: "chat",
+            inspector: false,
+          }}
+          nav={sessionNav}
+        >
+          <LiveLab />
+        </Frame>
+      </LocationProvider>
+    </DialogLabRuntime>
+  ),
+}
+
 export const Inspector = {
   render: () => (
     <DialogLabRuntime>
@@ -562,11 +609,12 @@ function RealMessagesLab(props: {
   const [open, setOpen] = createSignal<ReadonlySet<string>>(new Set())
 
   const t = (key: QuietTurnKey, params?: Record<string, string | number>) => {
-    if (key === "quiet.reply.waiting") return language.t(key, params)
-
     const count = params?.count
 
-    return language.plural(key, Predicate.isNumber(count) ? count : 0, params)
+    if (!COUNTED_KEYS.has(key)) return language.t(key, params)
+
+    // SAFETY: `COUNTED_KEYS` lists only keys that have plural forms in the dictionaries.
+    return language.plural(key as Parameters<typeof language.plural>[0], Predicate.isNumber(count) ? count : 0, params)
   }
 
   // SAFETY: `quietApproval` passes only literal dictionary keys (`ui.permission.*`, `ui.approval.*`).

@@ -131,9 +131,13 @@
   cursor: pointer;
 }
 
+/* bare: the summary of a turn's steps, a line of caption text with its chevron, no border and no fill */
 .q-root .qk-collapse[data-variant="bare"] .qk-collapse-trigger {
   align-self: flex-start;
+  max-width: 100%;
+  min-height: var(--qk-step-row);
   padding-inline-end: var(--qk-s-2);
+  font-weight: 500;
 }
 
 /* in focus the artboard's summary is as wide as its words */
@@ -158,7 +162,10 @@
 }
 
 .q-root .qk-collapse[data-variant="bare"] .qk-collapse-label {
-  flex: none;
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .q-root .qk-collapse-chevron {
@@ -168,7 +175,12 @@
   transition: transform 120ms var(--qk-ease);
 }
 
-.q-root .qk-collapse[data-open] .qk-collapse-chevron {
+.q-root .qk-collapse[data-variant="bare"] .qk-collapse-chevron {
+  color: var(--ph);
+  transition: transform var(--qk-motion-fold) var(--qk-ease-rise);
+}
+
+.q-root .qk-collapse[data-open] > .qk-collapse-trigger .qk-collapse-chevron {
   transform: rotate(90deg);
 }
 
@@ -181,6 +193,10 @@
 .q-root .qk-collapse-trigger:focus-visible {
   outline: 2px solid var(--qk-focus);
   outline-offset: 2px;
+}
+
+.q-root .qk-collapse[data-variant="bare"] .qk-collapse-trigger:focus-visible {
+  border-radius: var(--qk-radius-sm);
 }
 
 /* the row fills a box that clips its children: the ring goes inside */

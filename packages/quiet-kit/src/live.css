@@ -1,0 +1,556 @@
+/* The live turn (`live.tsx`). Tokens from `tokens.css`, colours from the Quiet root, so the light theme follows from its
+ * tokens. Only transform, opacity and filter move, with one exception: the shimmer slides `background-position` across the
+ * clipped text, which paints but never lays out. Under reduced motion (the system's, or the app's own `data-motion`) nothing
+ * moves and the shimmer is plain text. */
+
+/* ---- spinner ---- */
+
+.q-root .qk-spinner {
+  display: inline-flex;
+  flex: none;
+  width: var(--qk-spinner);
+  height: var(--qk-spinner);
+  color: var(--qk-accent);
+}
+
+.q-root .qk-spinner[data-size="sm"] {
+  width: var(--qk-spinner-sm);
+  height: var(--qk-spinner-sm);
+}
+
+.q-root .qk-spinner svg {
+  width: 100%;
+  height: 100%;
+  animation: qk-spin var(--qk-motion-spin) linear infinite;
+}
+
+.q-root .qk-spinner-track {
+  stroke: color-mix(in srgb, currentColor 18%, transparent);
+  stroke-width: 1.6;
+}
+
+.q-root .qk-spinner-arc {
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+@keyframes qk-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---- shimmer ---- */
+
+.q-root .qk-shimmer[data-active] {
+  background: linear-gradient(
+    90deg,
+    var(--ph) 0%,
+    var(--ph) 35%,
+    var(--text) 50%,
+    var(--ph) 65%,
+    var(--ph) 100%
+  );
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: qk-shimmer var(--qk-motion-shimmer) linear infinite;
+}
+
+@keyframes qk-shimmer {
+  from {
+    background-position: 110% 0;
+  }
+  to {
+    background-position: -110% 0;
+  }
+}
+
+/* ---- the rise of a new step, the opening of the list ---- */
+
+@keyframes qk-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--qk-rise-live));
+    filter: blur(var(--qk-blur-rise));
+  }
+}
+
+/* ---- live line ---- */
+
+.q-root .qk-live {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qk-s-2);
+  min-width: 0;
+}
+
+/* the line keeps its height and clips: a new step rises into it from below */
+.q-root .qk-live-step {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: var(--qk-live-line);
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  color: var(--text-3);
+  font: inherit;
+  font-size: var(--qk-text-body);
+  font-weight: 500;
+  text-align: start;
+}
+
+.q-root button.qk-live-step {
+  cursor: pointer;
+}
+
+.q-root .qk-live-rise {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--qk-s-2);
+  min-width: 0;
+  animation: qk-rise-in var(--qk-motion-rise) var(--qk-ease-rise) both;
+}
+
+.q-root .qk-live-target {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--qk-font-mono);
+  font-size: var(--qk-text-mono);
+  font-weight: 400;
+  color: var(--ph);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.q-root .qk-live-chevron {
+  display: inline-flex;
+  flex: none;
+  color: var(--ph);
+  transition: transform var(--qk-motion-fold) var(--qk-ease-rise);
+}
+
+.q-root .qk-live-chevron[data-open] {
+  transform: rotate(90deg);
+}
+
+.q-root .qk-live-body {
+  max-height: var(--qk-list-max);
+  margin-inline-start: calc(var(--qk-spinner) + var(--qk-s-2));
+  overflow-y: auto;
+  color: var(--muted);
+  font-size: var(--qk-text-small);
+  line-height: var(--qk-leading-snug);
+  white-space: pre-wrap;
+  animation: qk-rise-in var(--qk-motion-open) var(--qk-ease-rise) both;
+}
+
+/* ---- steps: the summary and the list ---- */
+
+.q-root .qk-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qk-s-2);
+  min-width: 0;
+}
+
+/* the summary is the kit's bare Collapsible (`transcript.css`); it rises in when the turn's first step is done, not when an
+   old turn is drawn */
+.q-root .qk-steps[data-fresh] > .qk-collapse > .qk-collapse-trigger {
+  animation: qk-rise-in var(--qk-motion-rise) var(--qk-ease-rise) both;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .q-root button.qk-step-row:hover,
+  .q-root button.qk-live-step:hover {
+    color: var(--text);
+  }
+}
+
+.q-root :is(button.qk-step-row, button.qk-live-step):focus-visible {
+  outline: 2px solid var(--qk-focus);
+  outline-offset: 2px;
+  border-radius: var(--qk-radius-sm);
+}
+
+/* the list: a line down its left, the rows close together; it starts where the summary's gap to the live line would */
+.q-root .qk-steps > .qk-collapse > .qk-collapse-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qk-step-gap);
+  min-width: 0;
+  margin-block-start: calc(var(--qk-s-2) - var(--qk-s-1) - var(--qk-step-gap));
+  margin-inline-start: calc(var(--qk-icon-sm) / 2);
+  padding-inline-start: var(--qk-s-4);
+  border-inline-start: 1px solid var(--line-3);
+  animation: qk-rise-in var(--qk-motion-open) var(--qk-ease-rise) both;
+}
+
+.q-root .qk-step {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--qk-s-1) + var(--qk-step-gap));
+  min-width: 0;
+}
+
+.q-root .qk-step-row {
+  display: flex;
+  align-items: center;
+  gap: var(--qk-s-2);
+  width: 100%;
+  height: var(--qk-step-row);
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-3);
+  font: inherit;
+  font-size: var(--qk-text-small);
+  text-align: start;
+}
+
+.q-root button.qk-step-row {
+  cursor: pointer;
+}
+
+.q-root .qk-step-mark {
+  display: inline-flex;
+  flex: none;
+  color: var(--qk-accent);
+}
+
+.q-root .qk-step-mark[data-status="failed"] {
+  color: var(--del);
+}
+
+.q-root .qk-step-verb {
+  flex: none;
+  font-weight: 500;
+}
+
+.q-root .qk-step-target {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--qk-font-mono);
+  font-size: var(--qk-text-mono);
+  color: var(--ph);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.q-root .qk-step-note {
+  flex: none;
+  margin-inline-start: auto;
+  font-family: var(--qk-font-mono);
+  font-size: var(--qk-text-mono);
+  color: var(--todo);
+  white-space: nowrap;
+}
+
+.q-root .qk-step-note[data-tone="ok"] {
+  color: var(--qk-accent);
+}
+
+.q-root .qk-step-note[data-tone="del"] {
+  color: var(--del);
+}
+
+.q-root .qk-step-detail {
+  min-width: 0;
+  margin-block-end: var(--qk-s-1);
+  margin-inline-start: calc(var(--qk-icon-sm) + var(--qk-s-2));
+  animation: qk-rise-in var(--qk-motion-open) var(--qk-ease-rise) both;
+}
+
+/* ---- tail ---- */
+
+.q-root .qk-tail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qk-step-gap);
+  min-width: 0;
+  padding: var(--qk-tail-pad-y) var(--qk-tail-pad-x);
+  border: 1px solid var(--line-3);
+  border-radius: var(--qk-radius-md);
+  background: var(--panel-2);
+  font-family: var(--qk-font-mono);
+  font-size: var(--qk-text-mono);
+  line-height: 1.6;
+  color: var(--ph);
+  animation: qk-rise-in var(--qk-motion-rise) var(--qk-ease-rise) both;
+}
+
+.q-root .qk-tail[data-place="live"] {
+  margin-inline-start: calc(var(--qk-spinner) + var(--qk-s-2));
+}
+
+.q-root .qk-tail[data-place="list"] {
+  margin-block-end: calc(var(--qk-s-1) + var(--qk-step-gap));
+  margin-inline-start: calc(var(--qk-icon-sm) + var(--qk-s-2));
+}
+
+.q-root .qk-tail-line {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.q-root .qk-tail-mark[data-mark="pass"] {
+  color: var(--qk-accent);
+}
+
+.q-root .qk-tail-mark[data-mark="fail"] {
+  color: var(--del);
+}
+
+.q-root .qk-tail-foot {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--qk-s-2) + var(--qk-step-gap));
+  margin-block-start: var(--qk-step-gap);
+}
+
+.q-root .qk-tail-bar {
+  position: relative;
+  display: block;
+  flex: 1 1 auto;
+  height: var(--qk-meter);
+  overflow: hidden;
+  border-radius: var(--qk-step-gap);
+  background: var(--line-3);
+}
+
+.q-root .qk-tail-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--qk-step-gap);
+  background: var(--qk-accent);
+  transform-origin: left center;
+  transition: transform var(--qk-motion-fold) var(--qk-ease-rise);
+}
+
+/* a run that has not said its total: a part of the bar runs across it */
+.q-root .qk-tail-bar[data-unknown] .qk-tail-fill {
+  inset-inline-end: auto;
+  width: var(--qk-bar-run);
+  animation: qk-bar-run var(--qk-motion-bar) var(--qk-ease-bar) infinite;
+}
+
+.q-root .qk-tail-count {
+  flex: none;
+  color: var(--muted);
+}
+
+/* ---- the composer's running edge ---- */
+
+.q-root .qk-hairline-track {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  z-index: 1;
+  height: var(--qk-hairline);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* on a card, the bar starts and ends where its rounded corners do */
+.q-root .qk-hairline-track[data-inset="card"] {
+  inset-inline: var(--qk-radius-2xl);
+}
+
+.q-root .qk-hairline {
+  position: absolute;
+  inset-inline-start: 0;
+  top: 0;
+  width: var(--qk-bar-run);
+  height: var(--qk-hairline);
+  border-radius: var(--qk-hairline);
+  background: linear-gradient(90deg, transparent, var(--qk-accent), transparent);
+  opacity: 0;
+  transition: opacity var(--qk-motion-open) var(--qk-ease-rise);
+}
+
+.q-root .qk-hairline[data-active] {
+  opacity: 1;
+  animation: qk-bar-run var(--qk-motion-bar) var(--qk-ease-bar) infinite;
+}
+
+@keyframes qk-bar-run {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+
+/* ---- the composer's edge ---- */
+
+/* The card is upstream's form; the frame round it dresses its edge. The edge's resting color is a property, so the
+ * breath starts and ends on the focus line when the field has the focus. */
+.q-root .qk-composer-frame {
+  min-width: 0;
+}
+
+.q-root .qk-composer-frame [data-component="composer"] {
+  --qk-edge-rest: var(--line);
+  transition: border-color var(--qk-motion-fold) var(--qk-ease);
+}
+
+.q-root .qk-composer-frame [data-component="composer"]:focus-within {
+  --qk-edge-rest: var(--qk-edge-focus);
+  border-color: var(--qk-edge-rest);
+}
+
+.q-root .qk-composer-frame[data-live] [data-component="composer"] {
+  animation: qk-breath var(--qk-motion-breath) var(--qk-ease-breath) infinite;
+}
+
+@keyframes qk-breath {
+  0%,
+  100% {
+    border-color: var(--qk-edge-rest);
+    box-shadow: 0 0 0 0 transparent;
+  }
+  50% {
+    border-color: var(--qk-breath-line);
+    box-shadow: 0 0 0 var(--qk-breath-spread) var(--qk-breath-glow);
+  }
+}
+
+/* ---- the status line over the composer ---- */
+
+.q-root .qk-turn-status {
+  display: flex;
+  align-items: center;
+  gap: var(--qk-s-2);
+  height: var(--qk-status-line);
+  min-width: 0;
+  /* The plate reaches one feather past the text on each side, so the fade never touches a letter. */
+  margin-inline: calc(-1 * var(--qk-s-5));
+  padding-inline: calc(var(--qk-s-5) + var(--qk-s-1) + var(--qk-step-gap));
+  color: var(--ph);
+  font-size: var(--qk-text-caption);
+  /* The live background (the stage's ambient canvas) runs behind the column; small muted text over it turns
+   * into noise. A page-colored plate with feathered edges keeps the line readable and is invisible on a plain page. */
+  background: var(--bg);
+  mask-image:
+    linear-gradient(to right, transparent, #000 var(--qk-s-5), #000 calc(100% - var(--qk-s-5)), transparent),
+    linear-gradient(to bottom, transparent, #000 var(--qk-s-2));
+  mask-composite: intersect;
+}
+
+.q-root .qk-turn-action {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.q-root .qk-turn-dot {
+  flex: none;
+}
+
+.q-root .qk-turn-meta {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.q-root .qk-turn-stop {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: calc(var(--qk-s-1) + var(--qk-step-gap));
+  margin-inline-start: auto;
+}
+
+.q-root .qk-kbd {
+  padding-inline: var(--qk-s-1);
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: var(--qk-radius-sm);
+  color: var(--muted);
+  font-family: var(--qk-font-mono);
+  font-size: var(--qk-text-kbd);
+}
+
+/* ---- a button that changes its job in place (`watchIconSwap`): the new icon comes in, the button stays ---- */
+
+.q-root [data-swap] svg {
+  animation: qk-icon-swap var(--qk-motion-fold) var(--qk-ease-rise) both;
+}
+
+@keyframes qk-icon-swap {
+  from {
+    opacity: 0;
+    transform: scale(var(--qk-swap-from));
+    filter: blur(var(--qk-blur-rise));
+  }
+}
+
+/* ---- reduced motion ---- */
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) .q-root :is(.qk-spinner svg, .qk-live-rise, .qk-steps > .qk-collapse > :is(.qk-collapse-trigger, .qk-collapse-body), .qk-step-detail, .qk-tail, .qk-tail-bar .qk-tail-fill, .qk-hairline, .qk-live-body, .qk-live-chevron, .qk-steps .qk-collapse-chevron, [data-swap] svg) {
+    animation: none;
+    transition: none;
+  }
+
+  /* the part that would run across stands still as the whole bar, dimmed: not a share of the run it does not know */
+  :root:not([data-motion="full"]) .q-root .qk-tail-bar[data-unknown] .qk-tail-fill {
+    width: 100%;
+    opacity: 0.4;
+  }
+
+  :root:not([data-motion="full"]) .q-root .qk-shimmer[data-active] {
+    animation: none;
+    background: none;
+    color: var(--text-3);
+  }
+
+  /* the edge stands lit while the turn runs, without the pulse */
+  :root:not([data-motion="full"]) .q-root .qk-composer-frame[data-live] [data-component="composer"] {
+    animation: none;
+    border-color: var(--qk-breath-line);
+    box-shadow: 0 0 0 var(--qk-breath-spread) var(--qk-breath-glow);
+  }
+
+  /* the focus line still shows on a lit edge */
+  :root:not([data-motion="full"]) .q-root .qk-composer-frame[data-live] [data-component="composer"]:focus-within {
+    border-color: var(--qk-edge-focus);
+  }
+}
+
+:root[data-motion="reduce"] .q-root :is(.qk-spinner svg, .qk-live-rise, .qk-steps > .qk-collapse > :is(.qk-collapse-trigger, .qk-collapse-body), .qk-step-detail, .qk-tail, .qk-tail-bar .qk-tail-fill, .qk-hairline, .qk-live-body, .qk-live-chevron, .qk-steps .qk-collapse-chevron, [data-swap] svg) {
+  animation: none;
+  transition: none;
+}
+
+:root[data-motion="reduce"] .q-root .qk-tail-bar[data-unknown] .qk-tail-fill {
+  width: 100%;
+  opacity: 0.4;
+}
+
+:root[data-motion="reduce"] .q-root .qk-shimmer[data-active] {
+  animation: none;
+  background: none;
+  color: var(--text-3);
+}
+
+:root[data-motion="reduce"] .q-root .qk-composer-frame[data-live] [data-component="composer"] {
+  animation: none;
+  border-color: var(--qk-breath-line);
+  box-shadow: 0 0 0 var(--qk-breath-spread) var(--qk-breath-glow);
+}
+
+:root[data-motion="reduce"] .q-root .qk-composer-frame[data-live] [data-component="composer"]:focus-within {
+  border-color: var(--qk-edge-focus);
+}

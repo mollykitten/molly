@@ -94,29 +94,43 @@ test("renders the markdown reply as structure and never asks another host for an
   expect(outside).toEqual([])
 })
 
-test("folds the tool calls of a reply into one summary and keeps the shell output in its card", async ({ page }) => {
+test("folds the tool calls of a reply into a summary by kind; a step opens to its output", async ({ page }) => {
   await open(page, { tools: true })
 
   const group = page.locator('[data-quiet="toolGroup"]')
   const summary = group.locator('[data-quiet="toolSummary"]')
   const rows = group.locator('[data-quiet="toolRow"]')
-  await expect(summary).toContainText("1 action")
+  await expect(summary).toContainText("1 command")
   await expect(summary).toHaveAttribute("aria-expanded", "false")
   await expect(rows).toHaveCount(0)
-
-  // The command and its output stay in their own card either way.
-  const card = page.locator('[data-quiet="shellCard"]')
-  await expect(card).toContainText("git status")
-  await expect(card).toContainText("nothing to commit")
+  await expect(page.locator('[data-quiet="shellCard"]')).toHaveCount(0)
 
   await summary.click()
   await expect(summary).toHaveAttribute("aria-expanded", "true")
   await expect(rows).toHaveCount(1)
+  await expect(rows).toContainText("Running")
   await expect(rows).toContainText("git status")
+
+  // The command's output waits under its row.
+  const step = rows.getByRole("button", { expanded: false })
+  await step.click()
+  const card = page.locator('[data-quiet="shellCard"]')
+  await expect(card).toContainText("git status")
+  await expect(card).toContainText("nothing to commit")
+  await rows.getByRole("button", { expanded: true }).click()
+  await expect(card).toHaveCount(0)
 
   await summary.click()
   await expect(summary).toHaveAttribute("aria-expanded", "false")
   await expect(rows).toHaveCount(0)
+})
+
+test("after the turn the line over the composer says it is done", async ({ page }) => {
+  await open(page)
+
+  const status = page.locator('[data-quiet="turnStatus"]')
+  await expect(status).toContainText("Done")
+  await expect(status.locator("kbd")).toHaveCount(0)
 })
 
 test.describe("approval card", () => {
@@ -351,6 +365,7 @@ test.describe("rewind to a message", () => {
   test("lists the background task that blocks a rewind, stops it on request and asks the question again", async ({ page }) => {
     let running = true
     const cancelled: string[] = []
+
     const requests = await rewindSession(page, {
       blocked: { sessionID: "ses_quiet_child", title: "Check the build", background: true },
       jobs: () =>

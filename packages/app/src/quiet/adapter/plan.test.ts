@@ -190,7 +190,7 @@ describe("the transcript", () => {
 
     const groups = turns.flatMap((turn) => (turn.type === "assistant" ? turn.blocks.filter((block) => block.type === "actions") : []))
     expect(groups).toHaveLength(1)
-    expect(groups[0].type === "actions" ? groups[0].rows.map((row) => row.label) : []).toEqual(["read"])
+    expect(groups[0].type === "actions" ? groups[0].steps.map((step) => step.kind) : []).toEqual(["read"])
     // A message that only updated the plan has nothing to show.
     expect(turns.filter((turn) => turn.type === "assistant" && turn.id === "b")).toEqual([])
   })

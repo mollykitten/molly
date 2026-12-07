@@ -26,8 +26,8 @@ const open = async (id, theme = "dark") => {
 
 {
   const page = await open("quiet-shell--session")
-  expect((await page.locator('[data-quiet="toolSummary"]').innerText()) === "4 actions · 9 s", "06: the group's summary reads '4 actions · 9 s'")
-  expect((await page.locator('[data-quiet="toolRow"]').count()) === 4, "06: four action rows")
+  expect((await page.locator('[data-quiet="toolSummary"]').innerText()) === "Done in 9 s · read 1 file · 2 searches · 1 edit", "06: the group's summary counts the steps by kind")
+  expect((await page.locator('[data-quiet="toolRow"]').count()) === 4, "06: four step rows")
   expect((await page.locator('[data-quiet="diffCard"] .qk-code-line').count()) === 10, "06: ten diff lines")
   expect((await page.locator('[data-quiet="approvalActions"] button').allInnerTexts()).join("|") === "Allow once|Always for flutter test|Deny", "06: the approval card's three answers")
   expect((await page.locator('[data-quiet="approval"]').getAttribute("data-risky")) === null, "06: a plain command is not marked risky")
@@ -48,8 +48,13 @@ const open = async (id, theme = "dark") => {
   const page = await open("quiet-shell--real-edit-and-test")
   await page.locator('[data-quiet="toolSummary"]').first().click()
   expect((await page.locator('[data-quiet="toolRow"]').count()) > 0, "real messages: clicking a summary expands its rows")
-  expect((await page.locator('[data-quiet="shellCard"]').count()) === 1, "real messages: the shell run is a card")
-  expect((await page.locator('[data-quiet="diffCard"]').count()) === 1, "real messages: the edit is a diff card")
+  expect((await page.locator('[data-quiet="shellCard"]').count()) === 0, "real messages: a step's result waits under its row")
+
+  // An opened row leaves the selector, so always open the first closed one.
+  const closed = page.locator('[data-quiet="toolRow"] > button[aria-expanded="false"]')
+  while ((await closed.count()) > 0) await closed.first().click()
+  expect((await page.locator('[data-quiet="shellCard"]').count()) === 1, "real messages: the shell run opens as a card")
+  expect((await page.locator('[data-quiet="diffCard"]').count()) === 1, "real messages: the edit opens as a diff card")
 }
 
 {

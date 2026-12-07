@@ -1,7 +1,7 @@
 /* The Quiet kit's tokens. One scale for space, one for type, one for radii and control heights, a few named widths.
  * Colors are the Quiet root's own tokens (`shell/tokens.css`: --bg, --panel, --line, --text, --muted, --ok, --del, --warn ...),
  * the same values the theme mirrors as `--v2-quiet-*`; the kit adds no color of its own. No glows: depth is a hairline
- * border and, for floating panels only, the root's `--lift` drop shadow.
+ * border and, for floating panels only, the root's `--lift` drop shadow. The one glow is the composer's edge while a turn runs.
  *
  * A screen never writes a pixel value of its own for space or type: it composes kit components (`index.ts`), which read
  * these. `discipline.test.ts` fails when a screen does. */
@@ -103,6 +103,44 @@
   --qk-rise-sm: 4px;
   --qk-rise: 6px;
 
+  /* the live turn (`live.tsx`): the line of the step in progress, the list of the steps done, the tail of a command, the
+     status line over the composer. Sizes first, then the motion: how far and how blurred a thing comes in, how long, on
+     which curve. Under reduced motion none of it moves (`live.css`). */
+  --qk-live-line: 24px; /* the line of the step in progress */
+  --qk-step-row: 26px; /* a step of the list, the summary over it */
+  --qk-step-gap: 2px;
+  --qk-status-line: 22px; /* the status line over the composer */
+  --qk-icon-sm: 12px; /* a step's mark, the summary's chevron */
+  --qk-spinner: 13px;
+  --qk-spinner-sm: 12px;
+  --qk-hairline: 2px; /* the bar that runs along the composer's top edge */
+  --qk-meter: 3px; /* the progress bar of a test run */
+  --qk-bar-run: 34%; /* the running bar's length, of the edge */
+  --qk-tail-pad-y: 7px; /* the tail box of a command: the artboard's own, off the 4 scale */
+  --qk-tail-pad-x: 10px;
+  --qk-text-kbd: 11px; /* a key cap in a line of caption text */
+  --qk-rise-live: 9px; /* how far a new step rises into its line */
+  --qk-blur-rise: 2px;
+  --qk-blur-word: 3px; /* a word that just streamed in */
+  --qk-swap-from: 0.6; /* the scale a swapped icon comes in from (Send turning into Stop) */
+  --qk-motion-rise: 380ms;
+  --qk-motion-open: 300ms; /* the list opening */
+  --qk-motion-fold: 200ms; /* the chevron turning */
+  --qk-motion-word: 280ms;
+  --qk-motion-shimmer: 2s;
+  --qk-motion-spin: 900ms;
+  --qk-motion-bar: 1.6s;
+  --qk-ease-rise: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --qk-ease-bar: cubic-bezier(0.45, 0, 0.55, 1);
+  /* The composer's edge while a turn runs: it breathes from its line to a hint of the accent, with a faint glow (the live turn's
+   * mockup, "Тихий пульс"); with the focus in the field the line is stronger. The light theme needs more of the accent to show. */
+  --qk-motion-breath: 2.6s;
+  --qk-ease-breath: ease-in-out;
+  --qk-breath-spread: 3px;
+  --qk-breath-line: color-mix(in srgb, var(--qk-accent) 18%, var(--line));
+  --qk-breath-glow: color-mix(in srgb, var(--qk-accent) 5%, transparent);
+  --qk-edge-focus: color-mix(in srgb, var(--text) 22%, var(--line));
+
   /* stacking: a scrim under a sheet under a popover under a toast */
   --qk-z-scrim: 20;
   --qk-z-sheet: 30;
@@ -134,4 +172,10 @@
   --qk-press: 160ms;
   --qk-focus: var(--link);
   --qk-accent: var(--q-accent, var(--ok));
+}
+
+/* The light theme's accent is darker and its page brighter: the breathing edge takes more of it. */
+.q-root[data-th="light"] {
+  --qk-breath-line: color-mix(in srgb, var(--qk-accent) 32%, var(--line));
+  --qk-breath-glow: color-mix(in srgb, var(--qk-accent) 9%, transparent);
 }

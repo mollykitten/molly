@@ -1,7 +1,8 @@
 import { Match } from "effect"
-import { createUniqueId, For, Show, type JSX } from "solid-js"
+import { For, Show, type JSX } from "solid-js"
 import { Dynamic } from "solid-js/web"
 import { ChevronRightIcon, CircleCheckIcon, CircleDotIcon, CircleIcon, CircleMinusIcon } from "./icons"
+import { Disclosure } from "./disclosure"
 import { Card } from "./surfaces"
 import "./transcript.css"
 import "./prose.css"
@@ -106,10 +107,9 @@ export function ActionCard(props: {
 }
 
 /**
- * A trigger with a chevron and what it opens under it. `open` is controlled; the trigger carries `aria-expanded` (and
- * `aria-controls` while the body is there). `bare` is a line of text with the chevron before it (the summary of a group of
- * tool calls); `row` is the whole width of its box with the chevron at the end and an optional `trailing` mark before it (a
- * plan's "3 of 6"). Its focus ring is the kit's.
+ * A trigger with a chevron and what it opens under it, on the kit's Disclosure. `open` is controlled. `bare` is a line of text
+ * with the chevron before it, no border and no fill (the summary of a turn's steps); `row` is the whole width of its box with
+ * the chevron at the end and an optional `trailing` mark before it (a plan's "3 of 6"). Its focus ring is the kit's.
  */
 export function Collapsible(props: {
   open: boolean
@@ -122,36 +122,36 @@ export function Collapsible(props: {
   quiet?: string
   /** `data-quiet` of the trigger. */
   triggerQuiet?: string
+  /** `data-quiet` of what opens. */
+  bodyQuiet?: string
 }) {
-  const id = createUniqueId()
   const variant = () => props.variant ?? "bare"
 
   const chevron = () => (
     <span class="qk-collapse-chevron" aria-hidden="true">
-      <ChevronRightIcon size={14} />
+      <ChevronRightIcon size={variant() === "bare" ? 12 : 14} />
     </span>
   )
 
   return (
     <div class="qk-collapse" data-variant={variant()} data-open={props.open ? "" : undefined} data-quiet={props.quiet}>
-      <button
-        type="button"
-        class="qk-collapse-trigger"
-        data-quiet={props.triggerQuiet}
-        aria-expanded={props.open}
-        aria-controls={props.open ? id : undefined}
-        onClick={() => props.onToggle?.(!props.open)}
-      >
-        <Show when={variant() === "bare"}>{chevron()}</Show>
-        <span class="qk-collapse-label">{props.label}</span>
-        {props.trailing}
-        <Show when={variant() === "row"}>{chevron()}</Show>
-      </button>
-      <Show when={props.open}>
-        <div class="qk-collapse-body" id={id}>
-          {props.children}
-        </div>
-      </Show>
+      <Disclosure
+        open={props.open}
+        onToggle={props.onToggle}
+        triggerClass="qk-collapse-trigger"
+        triggerQuiet={props.triggerQuiet}
+        trigger={
+          <>
+            <Show when={variant() === "bare"}>{chevron()}</Show>
+            <span class="qk-collapse-label">{props.label}</span>
+            {props.trailing}
+            <Show when={variant() === "row"}>{chevron()}</Show>
+          </>
+        }
+        bodyClass="qk-collapse-body"
+        bodyQuiet={props.bodyQuiet}
+        body={props.children}
+      />
     </div>
   )
 }
@@ -339,7 +339,9 @@ export function Bubble(props: {
 
 /**
  * The model's markdown in the Quiet voice. It dresses whatever the shared Markdown component draws inside it (`children`): the
- * root carries `qk-prose` for the kit and `q-md`, the class the fidelity checks and e2e specs read.
+ * root carries `qk-prose` for the kit and `q-md`, the class the fidelity checks and e2e specs read. While the reply streams,
+ * each word the Markdown component marks as new (`data-markdown-enter`) comes in from a blur (`prose.css`); the words already
+ * on screen stay still, and under reduced motion none move.
  */
 export function Prose(props: { children?: JSX.Element; quiet?: string }) {
   return (

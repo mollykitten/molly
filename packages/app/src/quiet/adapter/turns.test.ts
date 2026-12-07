@@ -1,12 +1,43 @@
 import { describe, expect, test } from "bun:test"
 import type { JsonValue, SessionMessageInfo } from "@opencode/client/promise"
 import type { QuietBlock } from "../session/model"
-import { buildQuietTurns, permissionNote, sessionNote, userText, type QuietTurnKey, type QuietTurnsInput } from "./turns"
+import {
+  buildQuietTurns,
+  buildTurnStatus,
+  COUNTED_KEYS,
+  permissionNote,
+  sessionNote,
+  userText,
+  type QuietTurnKey,
+  type QuietTurnsInput,
+} from "./turns"
 
 const strings: Record<QuietTurnKey, string> = {
-  "quiet.actions.count": "{{count}} actions",
-  "quiet.actions.countTime": "{{count}} actions · {{seconds}} s",
-  "quiet.actions.summary": "{{summary}} · {{count}} actions",
+  "quiet.live.verb.read": "Reading",
+  "quiet.live.verb.find": "Searching",
+  "quiet.live.verb.edit": "Editing",
+  "quiet.live.verb.run": "Running",
+  "quiet.live.verb.web": "Looking up",
+  "quiet.live.verb.agent": "Delegating",
+  "quiet.live.verb.tool": "Calling",
+  "quiet.live.summary.read": "read {{count}} files",
+  "quiet.live.summary.find": "{{count}} searches",
+  "quiet.live.summary.edit": "{{count}} edits",
+  "quiet.live.summary.run": "{{count}} commands",
+  "quiet.live.summary.web": "{{count}} web lookups",
+  "quiet.live.summary.agent": "{{count}} agents",
+  "quiet.live.summary.tool": "{{count}} tool calls",
+  "quiet.live.files": "{{count}} files",
+  "quiet.live.findIn": "“{{pattern}}” in {{path}}",
+  "quiet.live.thinking": "Thinking",
+  "quiet.live.done": "Done in {{seconds}} s",
+  "quiet.live.stopped": "Stopped after {{seconds}} s",
+  "quiet.live.failed": "Failed after {{seconds}} s",
+  "quiet.status.working": "Working",
+  "quiet.status.writing": "Writing the reply",
+  "quiet.status.done": "Done",
+  "quiet.status.stopped": "Stopped",
+  "quiet.status.failed": "Failed",
   "quiet.reply.waiting": "Waiting for your reply",
 }
 
@@ -28,8 +59,11 @@ const tool = (id: string, name: string, input: Part, extra: Part = {}, ms = 1000
     state: { status: "completed", input, content: [{ type: "text", text: "ok" }], ...extra },
   }) satisfies Part
 
-const assistant = (id: string, content: Part[]) =>
-  ({ id, type: "assistant", content, time: { created: 1000 } }) satisfies Part
+const running = (id: string, name: string, input: Part, metadata: Part = {}) =>
+  ({ type: "tool", id, name, time: { created: 1000, ran: 2000 }, state: { status: "running", input, metadata } }) satisfies Part
+
+const assistant = (id: string, content: Part[], time: Part = { created: 1000 }) =>
+  ({ id, type: "assistant", content, time }) satisfies Part
 
 const user = (id: string, value: string) => ({ id, type: "user", text: value, time: { created: 1000 } }) satisfies Part
 
@@ -86,7 +120,7 @@ describe("buildQuietTurns", () => {
     ])
   })
 
-  test("reasoning is skipped, and so are empty turns and non-conversation messages", () => {
+  test("settled reasoning is not drawn, and so are empty turns and non-conversation messages", () => {
     const turns = build([
       { id: "s1", type: "synthetic", text: "x", time: { created: 1 } },
       { id: "i1", type: "idle", outcome: "succeeded", time: { created: 1 } },
@@ -94,94 +128,95 @@ describe("buildQuietTurns", () => {
       assistant("a1", [reasoning("hmm"), text("Done.")]),
     ])
 
-    expect(turns).toEqual([{ type: "assistant", id: "a1", blocks: [md("a1:1", "Done.")] }])
+    expect(turns).toEqual([{ type: "assistant", id: "a0", blocks: [md("a1:1", "Done.")] }])
   })
 
   const three = assistant("a1", [
     text("Found the cause. Reading the code next."),
-    tool("t1", "read", { path: "lib/vpn/tunnel_controller.dart" }, {}, 3000),
+    tool("t1", "read", { path: "/repo/lib/vpn/tunnel_controller.dart" }, {}, 3000),
     reasoning("thinking"),
-    tool("t2", "grep", { pattern: "onConnectivityChanged" }, { metadata: { matches: 3 } }, 2000),
+    tool("t2", "grep", { pattern: "onConnectivityChanged", path: "/repo/lib" }, { metadata: { matches: 3 } }, 2000),
     tool("t3", "glob", { pattern: "**/*.dart" }, { metadata: { count: 12 } }, 4000),
-  ])
+  ], { created: 1000, completed: 10_000 })
 
-  test("three consecutive tools make one collapsed group with a summary from the preceding text", () => {
-    const blocks = blocksOf(build([three]))
+  test("tool calls in a row are one group of steps, folded into a summary by kind", () => {
+    const blocks = blocksOf(build([three], { directory: "/repo" }))
     expect(blocks).toHaveLength(2)
     const group = actionsOf(blocks)
     expect(group.open).toBe(false)
-    expect(group.label).toBe("Found the cause · 3 actions")
-    expect(group.rows).toEqual([
-      { label: "read", detail: ["lib/vpn/tunnel_controller.dart"] },
-      { label: "find", detail: ["onConnectivityChanged ", { text: "· 3 matches", tone: "muted" }] },
-      { label: "find", detail: ["**/*.dart ", { text: "· 12 places", tone: "muted" }] },
+    expect(group.id).toBe("t1")
+    expect(group.live).toBeUndefined()
+    expect(group.steps.map(({ kind, verb, target, status }) => ({ kind, verb, target, status }))).toEqual([
+      { kind: "read", verb: "Reading", target: "lib/vpn/tunnel_controller.dart", status: "done" },
+      { kind: "find", verb: "Searching", target: "“onConnectivityChanged” in lib", status: "done" },
+      { kind: "find", verb: "Searching", target: "**/*.dart", status: "done" },
     ])
+    // The turn is over: its last group says how long it took.
+    expect(group.summary).toBe("Done in 9 s · read 1 files · 2 searches")
   })
 
-  test("expanded group shows the count and the total seconds, and toggles by the first tool id", () => {
+  test("a group opens by its first tool id", () => {
     const toggled: string[] = []
-
-    const group = actionsOf(
-      blocksOf(build([three], { expanded: new Set(["t1"]), onToggle: (id) => toggled.push(id) })),
-    )
+    const group = actionsOf(blocksOf(build([three], { expanded: new Set(["t1"]), onToggle: (id) => toggled.push(id) })))
 
     expect(group.open).toBe(true)
-    expect(group.label).toBe("3 actions · 9 s")
     group.onToggle?.()
     expect(toggled).toEqual(["t1"])
   })
 
-  test("without a preceding text or durations the label is the plain count", () => {
-    const running = {
-      type: "tool",
-      id: "r1",
-      name: "read",
-      time: { created: 1 },
-      state: { status: "running", input: { path: "a.ts" }, metadata: {} },
-    }
+  test("the tool calls of the model's steps fold into one group across messages, until it writes text", () => {
+    const turns = build([
+      user("u1", "fix it"),
+      assistant("a1", [tool("t1", "read", { path: "a" })]),
+      assistant("a2", [tool("t2", "read", { path: "b" })]),
+      assistant("a3", [text("Now the fix."), tool("t3", "edit", { path: "a", oldString: "x", newString: "y" })]),
+      assistant("a4", [text("Fixed.")], { created: 1000, completed: 5000 }),
+    ])
 
-    const message = assistant("a1", [running])
-    expect(actionsOf(blocksOf(build([message]))).label).toBe("1 actions")
-    expect(actionsOf(blocksOf(build([message], { expanded: new Set(["r1"]) }))).label).toBe("1 actions")
+    expect(turns.map((turn) => turn.type)).toEqual(["user", "assistant"])
+    const blocks = blocksOf(turns, 1)
+    expect(blocks.map((block) => block.type)).toEqual(["actions", "markdown", "actions", "markdown"])
+    expect(blocks.map((block) => (block.type === "actions" ? block.steps.length : 0))).toEqual([2, 0, 1, 0])
+    // Only the turn's last group carries its time.
+    expect(blocks.flatMap((block) => (block.type === "actions" ? [block.summary] : []))).toEqual([
+      "Read 2 files",
+      "Done in 4 s · 1 edits",
+    ])
   })
 
-  test("a long first sentence is cut to 80 characters", () => {
-    const long = "a".repeat(120) + ". Then more."
-    const group = actionsOf(blocksOf(build([assistant("a1", [text(long), tool("t1", "read", { path: "x" })])])))
-    expect(group.label).toBe("a".repeat(79) + "… · 1 actions")
-  })
-
-  test("an edit is a row with counts followed by a diff card", () => {
+  test("an edit notes its counts and keeps its diff as the result its row opens", () => {
     const edit = tool("t1", "edit", {
       path: "lib/vpn/tunnel_controller.dart",
       oldString: "a\nb\nc\nd\nold1\nold2\ne\nf\ng",
       newString: "a\nb\nc\nd\nnew1\nnew2\nnew3\ne\nf\ng",
     })
 
-    const blocks = blocksOf(build([assistant("a1", [edit])]))
-    expect(blocks).toHaveLength(2)
-    expect(actionsOf(blocks).rows).toEqual([
+    const opened: string[] = []
+    const blocks = blocksOf(build([assistant("a1", [edit])], { onToggle: (key) => opened.push(key) }))
+    expect(blocks).toHaveLength(1)
+    const [step] = actionsOf(blocks).steps
+    expect(step.note).toEqual({ text: "+3 −2" })
+    expect(step.open).toBe(false)
+    step.onToggle?.()
+    expect(opened).toEqual(["step:t1"])
+    expect(step.result).toEqual([
       {
-        label: "edit",
-        detail: ["tunnel_controller.dart ", { text: "+3", tone: "accent" }, " ", { text: "−2", tone: "del" }],
+        type: "diff",
+        file: "lib/vpn/tunnel_controller.dart",
+        lines: [
+          { kind: "ctx", text: "d" },
+          { kind: "del", text: "old1" },
+          { kind: "del", text: "old2" },
+          { kind: "add", text: "new1" },
+          { kind: "add", text: "new2" },
+          { kind: "add", text: "new3" },
+          { kind: "ctx", text: "e" },
+        ],
       },
     ])
-    expect(blocks[1]).toEqual({
-      type: "diff",
-      file: "lib/vpn/tunnel_controller.dart",
-      lines: [
-        { kind: "ctx", text: "d" },
-        { kind: "del", text: "old1" },
-        { kind: "del", text: "old2" },
-        { kind: "add", text: "new1" },
-        { kind: "add", text: "new2" },
-        { kind: "add", text: "new3" },
-        { kind: "ctx", text: "e" },
-      ],
-    })
   })
 
-  test("a patch tool with unified diffs in its metadata gives one diff card per file", () => {
+  test("a patch tool with unified diffs in its metadata gives one diff per file", () => {
     const patch = [
       "--- a/x.ts",
       "+++ b/x.ts",
@@ -199,12 +234,20 @@ describe("buildQuietTurns", () => {
       "t1",
       "patch",
       {},
-      { metadata: { files: [{ file: "x.ts", patch, additions: 1, deletions: 1, status: "modified" }] } },
+      {
+        metadata: {
+          files: [
+            { file: "x.ts", patch, additions: 1, deletions: 1, status: "modified" },
+            { file: "y.ts", patch, additions: 1, deletions: 1, status: "modified" },
+          ],
+        },
+      },
     )
 
-    const blocks = blocksOf(build([assistant("a1", [edit])]))
-    expect(actionsOf(blocks).rows[0].detail).toEqual(["x.ts ", { text: "+1", tone: "accent" }, " ", { text: "−1", tone: "del" }])
-    expect(blocks[1]).toEqual({
+    const [step] = actionsOf(blocksOf(build([assistant("a1", [edit])]))).steps
+    expect(step.target).toBe("2 files")
+    expect(step.note).toEqual({ text: "+2 −2" })
+    expect(step.result?.[0]).toEqual({
       type: "diff",
       file: "x.ts",
       lines: [
@@ -216,32 +259,25 @@ describe("buildQuietTurns", () => {
     })
   })
 
-  test("a diff card is cut to 40 lines, and a write is all additions", () => {
+  test("a diff is cut to 40 lines, and a write is all additions", () => {
     const content = Array.from({ length: 100 }, (_, i) => `line ${i}`).join("\n")
-    const blocks = blocksOf(build([assistant("a1", [tool("t1", "write", { path: "new.txt", content })])]))
-    expect(actionsOf(blocks).rows[0].detail).toEqual(["new.txt ", { text: "+100", tone: "accent" }])
-    const diff = blocks[1]
+    const [step] = actionsOf(blocksOf(build([assistant("a1", [tool("t1", "write", { path: "new.txt", content })])]))).steps
+    expect(step.note).toEqual({ text: "+100" })
+    const diff = step.result?.[0]
 
-    if (diff.type !== "diff") throw new Error("no diff")
+    if (diff?.type !== "diff") throw new Error("no diff")
     expect(diff.lines).toHaveLength(40)
     expect(diff.lines.every((line) => line.kind === "add")).toBe(true)
   })
 
-  test("a running edit has a row but no diff card", () => {
-    const running = {
-      type: "tool",
-      id: "t1",
-      name: "edit",
-      time: { created: 1 },
-      state: { status: "running", input: { path: "a/b.ts", oldString: "x", newString: "y" }, metadata: {} },
-    }
-
-    const blocks = blocksOf(build([assistant("a1", [running])]))
-    expect(blocks).toHaveLength(1)
-    expect(actionsOf(blocks).rows[0].label).toBe("edit")
+  test("a running edit is a running step with nothing to open", () => {
+    const blocks = blocksOf(build([assistant("a1", [running("t1", "edit", { path: "a/b.ts", oldString: "x", newString: "y" })])], { working: true }))
+    const [step] = actionsOf(blocks).steps
+    expect(step.status).toBe("running")
+    expect(step.result).toBeUndefined()
   })
 
-  test("a streaming tool still shows a row from its partial input", () => {
+  test("a streaming tool shows its step from the partial input", () => {
     const streaming = {
       type: "tool",
       id: "t1",
@@ -250,14 +286,12 @@ describe("buildQuietTurns", () => {
       state: { status: "streaming", input: '{"command":"ls -la"}' },
     }
 
-    expect(actionsOf(blocksOf(build([assistant("a1", [streaming])]))).rows).toEqual([
-      { label: "run", detail: ["ls -la"] },
-    ])
+    expect(actionsOf(blocksOf(build([assistant("a1", [streaming])], { working: true }))).steps[0]).toMatchObject({ target: "ls -la", status: "running" })
     const partial = { ...streaming, state: { status: "streaming", input: '{"comm' } }
-    expect(actionsOf(blocksOf(build([assistant("a1", [partial])]))).rows).toEqual([{ label: "run", detail: [""] }])
+    expect(actionsOf(blocksOf(build([assistant("a1", [partial])]))).steps[0].target).toBe("")
   })
 
-  test("a shell tool with output gives a shell block with its status and the last 40 lines", () => {
+  test("a command keeps its output, the last 40 lines, as the result its row opens", () => {
     const output = Array.from({ length: 60 }, (_, i) => `out ${i}`).join("\n")
 
     const run = tool(
@@ -267,11 +301,11 @@ describe("buildQuietTurns", () => {
       { content: [{ type: "text", text: output }], metadata: { exit: 0 } },
     )
 
-    const blocks = blocksOf(build([assistant("a1", [run])]))
-    expect(actionsOf(blocks).rows).toEqual([{ label: "run", detail: ["flutter test test/vpn/"] }])
-    const shell = blocks[1]
+    const [step] = actionsOf(blocksOf(build([assistant("a1", [run])]))).steps
+    expect(step).toMatchObject({ kind: "run", target: "flutter test test/vpn/", status: "done" })
+    const shell = step.result?.[0]
 
-    if (shell.type !== "shell") throw new Error("no shell block")
+    if (shell?.type !== "shell") throw new Error("no shell block")
     expect(shell.command).toBe("flutter test test/vpn/\nsecond line")
     expect(shell.status).toBe("exit 0")
     const lines = shell.output?.split("\n") ?? []
@@ -280,16 +314,75 @@ describe("buildQuietTurns", () => {
     expect(lines[39]).toBe("out 59")
   })
 
-  test("a command is cut to 80 characters and empty output gives no shell block", () => {
-    const run = tool("t1", "bash", { command: "x".repeat(200) }, { content: [{ type: "text", text: "  \n" }] })
-    const blocks = blocksOf(build([assistant("a1", [run])]))
-    expect(blocks).toHaveLength(1)
-    const [detail] = actionsOf(blocks).rows[0].detail
-    expect(detail).toHaveLength(80)
+  test("a command that exits with an error is a failed step, and empty output leaves nothing to open", () => {
+    const run = tool("t1", "bash", { command: "x".repeat(200) }, { content: [{ type: "text", text: "  \n" }], metadata: { exit: 2 } })
+    const [step] = actionsOf(blocksOf(build([assistant("a1", [run])]))).steps
+    expect(step.status).toBe("failed")
+    expect(step.target).toHaveLength(80)
+    expect(step.result).toBeUndefined()
   })
 
-  test("web, agent and unknown tools", () => {
-    const rows = actionsOf(
+  test("a finished test run notes what passed", () => {
+    const ok = tool("t1", "bash", { command: "bun test" }, { content: [{ type: "text", text: " 214 pass\n 0 fail\nRan 214 tests across 30 files." }], metadata: { exit: 0 } })
+    const bad = tool("t2", "bash", { command: "bun test" }, { content: [{ type: "text", text: " 212 pass\n 2 fail\nRan 214 tests across 30 files." }], metadata: { exit: 1 } })
+    const steps = actionsOf(blocksOf(build([assistant("a1", [ok, bad])]))).steps
+    expect(steps.map((step) => step.note)).toEqual([{ text: "214/214 ✓" }, { text: "212/214 ✗", tone: "del" }])
+  })
+
+  test("a test command whose output the reader does not know has no note", () => {
+    const run = tool("t1", "bash", { command: "bun test" }, { content: [{ type: "text", text: "ok" }], metadata: { exit: 0 } })
+    expect(actionsOf(blocksOf(build([assistant("a1", [run])]))).steps[0].note).toBeUndefined()
+  })
+
+  test("a Code Mode script is the steps of the calls it made, read like the same tools called directly", () => {
+    const script = running(
+      "t1",
+      "execute",
+      { code: "await tools.read({ path })" },
+      {
+        toolCalls: [
+          { tool: "read", status: "completed", input: { path: "/repo/src/tunnel.ts" } },
+          { tool: "grep", status: "completed", input: { pattern: "onClosed", path: "/repo/src" } },
+          { tool: "edit", status: "error", input: { path: "/repo/src/tunnel.ts", oldString: "a", newString: "b" } },
+          { tool: "shell", status: "running", input: { command: "bun test" } },
+        ],
+      },
+    )
+
+    const group = actionsOf(blocksOf(build([assistant("a1", [script])], { working: true, directory: "/repo" })))
+    expect(group.steps.map(({ id, kind, target, status }) => ({ id, kind, target, status }))).toEqual([
+      { id: "t1:0", kind: "read", target: "src/tunnel.ts", status: "done" },
+      { id: "t1:1", kind: "find", target: "“onClosed” in src", status: "done" },
+      { id: "t1:2", kind: "edit", target: "src/tunnel.ts", status: "failed" },
+      { id: "t1:3", kind: "run", target: "bun test", status: "running" },
+    ])
+    expect(group.summary).toBe("Read 1 files · 1 searches · 1 edits")
+    expect(group.live).toMatchObject({ type: "step", step: { id: "t1:3", verb: "Running" } })
+  })
+
+  test("a script that has called nothing yet is one step, and one that ended leaves no call running", () => {
+    const quiet = running("t1", "execute", { code: "const x = 1" })
+    expect(actionsOf(blocksOf(build([assistant("a1", [quiet])], { working: true }))).steps).toHaveLength(1)
+
+    const ended = tool("t1", "execute", { code: "x" }, { metadata: { toolCalls: [{ tool: "shell", status: "running", input: { command: "sleep 9" } }] } })
+    expect(actionsOf(blocksOf(build([assistant("a1", [ended])]))).steps[0].status).toBe("failed")
+  })
+
+  test("a script that threw fails on its last step, or on its own when it called nothing", () => {
+    const calls: Part[] = [
+      { tool: "read", status: "completed", input: { path: "a.ts" } },
+      { tool: "grep", status: "completed", input: { pattern: "x", path: "src" } },
+    ]
+
+    const threw = tool("t1", "execute", { code: "x" }, { metadata: { error: true, toolCalls: calls } })
+    expect(actionsOf(blocksOf(build([assistant("a1", [threw])]))).steps.map((step) => step.status)).toEqual(["done", "failed"])
+
+    const syntax = tool("t2", "execute", { code: "(" }, { metadata: { error: true } })
+    expect(actionsOf(blocksOf(build([assistant("a1", [syntax])]))).steps.map((step) => step.status)).toEqual(["failed"])
+  })
+
+  test("web, agent and other tools", () => {
+    const steps = actionsOf(
       blocksOf(
         build([
           assistant("a1", [
@@ -301,32 +394,15 @@ describe("buildQuietTurns", () => {
           ]),
         ]),
       ),
-    ).rows
+    ).steps
 
-    expect(rows).toEqual([
-      { label: "web", detail: ["https://example.com"] },
-      { label: "web", detail: ["bun test"] },
-      { label: "agent", detail: ["Find the race"] },
-      { label: "skill", detail: ["release"] },
-      { label: "mystery", detail: [] },
+    expect(steps.map(({ kind, target }) => ({ kind, target }))).toEqual([
+      { kind: "web", target: "https://example.com" },
+      { kind: "web", target: "bun test" },
+      { kind: "agent", target: "Find the race" },
+      { kind: "tool", target: "skill release" },
+      { kind: "tool", target: "mystery" },
     ])
-  })
-
-  test("text between tool runs splits them into separate groups", () => {
-    const blocks = blocksOf(
-      build([
-        assistant("a1", [
-          tool("t1", "read", { path: "a" }),
-          text("Now the fix."),
-          tool("t2", "read", { path: "b" }),
-          tool("t3", "read", { path: "c" }),
-        ]),
-      ]),
-    )
-
-    expect(blocks.map((block) => block.type)).toEqual(["actions", "markdown", "actions"])
-    expect(blocks.map((block) => (block.type === "actions" ? block.rows.length : 0))).toEqual([1, 0, 2])
-    expect(actionsOf(blocks.slice(2)).label).toBe("Now the fix · 2 actions")
   })
 
   test("a shell message becomes an assistant turn with a shell block", () => {
@@ -372,8 +448,204 @@ describe("buildQuietTurns", () => {
   test("nothing is added at the end of a turn that ends with text", () => {
     const turns = build([assistant("a1", [text("Done.")])], { working: false })
     expect(blocksOf(turns).map((block) => block.type)).toEqual(["markdown"])
-    // Working only marks the text as still growing; it adds no "waiting" block (that is the caller's job).
+    // While the text grows it is what shows the turn is alive: no thinking line under it.
     expect(blocksOf(build([assistant("a1", [text("Done.")])], { working: true, tail: [] }))).toEqual([md("a1:0", "Done.", true)])
+  })
+})
+
+describe("the live turn", () => {
+  test("a message the person just sent is answered by thinking", () => {
+    const turns = build([user("u1", "fix it")], { working: true })
+    expect(turns.map((turn) => turn.type)).toEqual(["user", "assistant"])
+    expect(blocksOf(turns, 1)).toMatchObject([{ type: "thinking", thinking: { label: "Thinking", open: false } }])
+  })
+
+  test("reasoning that streams is the text under thinking, and it opens by the turn's key", () => {
+    const opened: string[] = []
+    const [block] = blocksOf(build([assistant("a1", [reasoning("Looking at the fixture")])], { working: true, onToggle: (key) => opened.push(key) }))
+
+    if (block?.type !== "thinking") throw new Error("no thinking block")
+    expect(block.thinking.reasoning).toBe("Looking at the fixture")
+    block.thinking.onToggle()
+    expect(opened).toEqual(["think:a1"])
+  })
+
+  test("the step in progress is the group's live line, and the steps done fold into the summary without the time", () => {
+    const group = actionsOf(
+      blocksOf(
+        build(
+          [
+            assistant("a1", [tool("t1", "read", { path: "a" }), tool("t2", "grep", { pattern: "x" })]),
+            assistant("a2", [running("t3", "bash", { command: "bun test auth" })]),
+          ],
+          { working: true },
+        ),
+      ),
+    )
+
+    expect(group.summary).toBe("Read 1 files · 1 searches")
+    expect(group.live).toMatchObject({ type: "step", step: { id: "t3", verb: "Running", target: "bun test auth", status: "running" } })
+  })
+
+  test("nothing done yet: no summary, only the live line", () => {
+    const group = actionsOf(blocksOf(build([assistant("a1", [running("t1", "read", { path: "a" })])], { working: true })))
+    expect(group.summary).toBeUndefined()
+    expect(group.live?.type).toBe("step")
+  })
+
+  test("between steps the group thinks, with the reasoning that follows its last step", () => {
+    const group = actionsOf(
+      blocksOf(build([assistant("a1", [tool("t1", "read", { path: "a" }), reasoning("Now the test")])], { working: true })),
+    )
+
+    expect(group.live).toMatchObject({ type: "thinking", thinking: { label: "Thinking", reasoning: "Now the test" } })
+  })
+
+  test("a running command shows its last lines and a test run's progress", () => {
+    const output = "bun test v1.4.4\n(pass) refresh\n(pass) expiry\n(fail) oauth"
+
+    const group = actionsOf(
+      blocksOf(
+        build([assistant("a1", [running("t1", "bash", { command: "bun test" }, { shellID: "sh_1" })])], {
+          working: true,
+          outputs: new Map([["t1", output]]),
+        }),
+      ),
+    )
+
+    const step = group.live?.type === "step" ? group.live.step : undefined
+    expect(step?.note).toEqual({ text: "2" })
+    expect(step?.tail).toEqual({
+      lines: [
+        { text: "expiry", mark: "pass" },
+        { text: "oauth", mark: "fail" },
+      ],
+      meter: { fraction: undefined, label: "2" },
+      startedAt: 2000,
+    })
+  })
+
+  test("bun test into a pipe shows its seconds until a test fails, then how many failed", () => {
+    const live = (output: string) => {
+      const group = actionsOf(
+        blocksOf(
+          build([assistant("a1", [running("t1", "bash", { command: "bun test" }, { shellID: "sh_1" })])], {
+            working: true,
+            outputs: new Map([["t1", output]]),
+          }),
+        ),
+      )
+
+      return group.live?.type === "step" ? group.live.step : undefined
+    }
+
+    const quiet = live("bun test v1.4.4\n\ntunnel.test.ts:\n")
+    expect(quiet?.note).toBeUndefined()
+    expect(quiet?.startedAt).toBe(2000)
+    expect(quiet?.tail?.meter).toBeUndefined()
+
+    expect(live("bun test v1.4.4\n\ntunnel.test.ts:\n(fail) tunnel > keeps the route\n")?.note).toEqual({ text: "1 ✗", tone: "del" })
+  })
+
+  test("any other command shows its lines and counts its seconds", () => {
+    const group = actionsOf(
+      blocksOf(
+        build([assistant("a1", [running("t1", "bash", { command: "make build" })])], {
+          working: true,
+          outputs: new Map([["t1", "one\ntwo\nthree\n"]]),
+        }),
+      ),
+    )
+
+    const step = group.live?.type === "step" ? group.live.step : undefined
+    expect(step?.startedAt).toBe(2000)
+    expect(step?.tail).toEqual({ lines: [{ text: "two" }, { text: "three" }], startedAt: 2000 })
+  })
+
+  test("a command with no output yet has no tail", () => {
+    const group = actionsOf(blocksOf(build([assistant("a1", [running("t1", "bash", { command: "sleep 5" })])], { working: true })))
+    expect(group.live?.type === "step" ? group.live.step.tail : "none").toBeUndefined()
+  })
+})
+
+describe("buildTurnStatus", () => {
+  const status = (messages: Part[], working: boolean, outputs?: Map<string, string>) =>
+    buildTurnStatus({
+      // SAFETY: the fixtures carry exactly the fields the mapper reads from each message.
+      messages: messages as SessionMessageInfo[],
+      expanded: new Set(),
+      onToggle: () => {},
+      working,
+      outputs,
+      t,
+    })
+
+  test("nothing before the first turn", () => {
+    expect(status([], false)).toBeUndefined()
+    expect(status([user("u1", "hi")], false)).toBeUndefined()
+  })
+
+  test("thinking, then the step in progress with its count, then writing", () => {
+    expect(status([user("u1", "hi")], true)).toMatchObject({ live: true, action: "Thinking", phase: "Working", startedAt: 1000 })
+
+    const test = [user("u1", "hi"), assistant("a1", [running("t9", "bash", { command: "bun test" })])]
+    expect(status(test, true, new Map([["t9", "(pass) a\n(pass) b\nRan 214 tests"]]))).toMatchObject({
+      action: "Running bun test",
+      progress: "2/214",
+      phase: "Working",
+    })
+    const counting = [user("u1", "hi"), assistant("a1", [running("t10", "bash", { command: "bun test" })])]
+    expect(status(counting, true, new Map([["t10", "(pass) a\n(pass) b"]]))).toMatchObject({ action: "Running bun test", progress: "2" })
+
+    expect(status([user("u1", "hi"), assistant("a1", [text("The fix")])], true)).toMatchObject({
+      action: "Writing the reply",
+      phase: "Writing the reply",
+    })
+  })
+
+  test("a screen reader hears the phase, which stays while the count ticks", () => {
+    const test = [user("u1", "hi"), assistant("a1", [running("t8", "bash", { command: "pytest -v" })])]
+
+    const phases = ["collected 3 items\n", "collected 3 items\nt.py::a PASSED\n", "collected 3 items\nt.py::a PASSED\nt.py::b PASSED\n"].map(
+      (output) => status(test, true, new Map([["t8", output]])),
+    )
+
+    expect(phases.map((item) => item?.progress)).toEqual(["0/3", "1/3", "2/3"])
+    expect(new Set(phases.map((item) => item?.phase))).toEqual(new Set(["Working"]))
+  })
+
+  test("a script's running call is what the line says", () => {
+    const script = running("t1", "execute", { code: "x" }, { toolCalls: [{ tool: "read", status: "running", input: { path: "a.ts" } }] })
+    expect(status([user("u1", "hi"), assistant("a1", [script])], true)).toMatchObject({ action: "Reading a.ts", progress: undefined })
+  })
+
+  test("done, with the turn's end and its tokens; stopped when the turn ended in an error", () => {
+    const done = assistant("a1", [text("Fixed.")], { created: 2000, completed: 9000 })
+    expect(status([user("u1", "hi"), { ...done, tokens: { input: 10, output: 900, reasoning: 100, cache: { read: 0, write: 0 } } }], false)).toEqual({
+      live: false,
+      action: "Done",
+      phase: "Done",
+      startedAt: 1000,
+      endedAt: 9000,
+      tokens: 1000,
+    })
+    expect(status([user("u1", "hi"), { ...done, error: { type: "aborted", message: "Aborted" } }], false)).toMatchObject({
+      action: "Stopped",
+      phase: "Stopped",
+    })
+    // The provider or a limit ended it: that is no stop of the person's.
+    expect(status([user("u1", "hi"), { ...done, error: { type: "provider.rate-limit", message: "Rate limited" } }], false)).toMatchObject({
+      action: "Failed",
+      phase: "Failed",
+    })
+  })
+
+  test("a step that has not reported its tokens counts its text", () => {
+    expect(status([user("u1", "hi"), assistant("a1", [text("x".repeat(400))])], true)?.tokens).toBe(100)
+  })
+
+  test("every counted key is a summary or the files count", () => {
+    expect([...COUNTED_KEYS].every((key) => key.startsWith("quiet.live.summary.") || key === "quiet.live.files")).toBe(true)
   })
 })
 
@@ -437,14 +709,6 @@ describe("replies that use markdown", () => {
 
   test("a text part that is only blank adds no block", () => {
     expect(blocksOf(build([assistant("a1", [text("  \n"), tool("t1", "read", { path: "a" })])])).map((b) => b.type)).toEqual(["actions"])
-  })
-
-  test("the summary of a group drops the markup of the sentence before it", () => {
-    const summary = (value: string) =>
-      actionsOf(blocksOf(build([assistant("a1", [text(value), tool("t1", "read", { path: "a" })])]))).label
-
-    expect(summary("## Reading the [tunnel](https://x.test) code next.")).toBe("Reading the tunnel code next · 1 actions")
-    expect(summary("- **Found** the `cause`. More.")).toBe("Found the cause · 1 actions")
   })
 })
 
@@ -560,6 +824,98 @@ describe("permission answers of the Auto mode", () => {
     expect(
       permissionNote({ description: "Plan sent back: split step two", metadata: { source: "molly.permission", kind: "plan", decision: "deny" } }),
     ).toEqual({ text: "Plan sent back: split step two", tone: "deny" })
+  })
+
+  test("an Auto answer in the middle of a turn keeps the step in progress live and says nothing of the turn's end", () => {
+    const blocks = blocksOf(
+      build(
+        [
+          user("u1", "run the tests"),
+          assistant("a1", [tool("t1", "read", { path: "a.ts" }), running("t2", "shell", { command: "bun test" })]),
+          line("allow", "Auto allowed `bun test`"),
+        ],
+        { working: true },
+      ),
+      1,
+    )
+
+    const group = actionsOf(blocks)
+    expect(group.live).toMatchObject({ type: "step", step: { id: "t2", status: "running" } })
+    expect(group.summary).toBe("Read 1 files")
+  })
+
+  test("a turn an Auto answer splits says how it ended once, on its last group, counted from the person's message", () => {
+    const turns = build([
+      { ...user("u1", "run the tests"), time: { created: 1000 } },
+      assistant("a1", [tool("t1", "shell", { command: "bun test" })], { created: 2000, completed: 4000 }),
+      line("allow", "Auto allowed `bun test`"),
+      assistant("a2", [tool("t2", "read", { path: "a.ts" })], { created: 5000, completed: 10_500 }),
+    ])
+
+    expect(actionsOf(blocksOf(turns, 1)).summary).toBe("1 commands")
+    expect(actionsOf(blocksOf(turns, 3)).summary).toBe("Done in 9 s · read 1 files")
+  })
+  test("a turn the person stopped says so, not that it is done", () => {
+    const turns = build([
+      { ...user("u1", "run the tests"), time: { created: 1000 } },
+      {
+        ...assistant("a1", [tool("t1", "read", { path: "a.ts" })], { created: 2000, completed: 5500 }),
+        error: { type: "aborted", message: "stopped" },
+      },
+    ])
+
+    expect(actionsOf(blocksOf(turns, 1)).summary).toBe("Stopped after 4 s · read 1 files")
+  })
+
+  test("a turn an error ended says so, not that the person stopped it", () => {
+    const turns = build([
+      { ...user("u1", "run the tests"), time: { created: 1000 } },
+      {
+        ...assistant("a1", [tool("t1", "read", { path: "a.ts" })], { created: 2000, completed: 5500 }),
+        error: { type: "provider.rate-limit", message: "Rate limited" },
+      },
+    ])
+
+    expect(actionsOf(blocksOf(turns, 1)).summary).toBe("Failed after 4 s · read 1 files")
+  })
+
+  test("a step a turn left running when it ended failed, and the group still says what was done", () => {
+    // The app or the server went away mid-step: the call was never settled, and the session is no longer working.
+    const turns = build([
+      { ...user("u1", "build it"), time: { created: 1000 } },
+      assistant("a1", [tool("t1", "read", { path: "a.ts" }), running("t2", "bash", { command: "make" })], { created: 2000, completed: 4000 }),
+    ])
+
+    const group = actionsOf(blocksOf(turns, 1))
+
+    expect(group.steps.map((step) => step.status)).toEqual(["done", "failed"])
+    expect(group.steps[1].tail).toBeUndefined()
+    expect(group.live).toBeUndefined()
+    expect(group.summary).toBe("Done in 3 s · read 1 files · 1 commands")
+  })
+
+  test("the steps of finished calls are built once, so a long session rebuilds only what runs", () => {
+    const patch = (index: number) =>
+      ["@@ -1,3 +1,3 @@", " keep", `-old ${index}`, `+new ${index}`, ...Array.from({ length: 60 }, (_, line) => `+added ${index}:${line}`)].join("\n")
+
+    const edits = Array.from({ length: 400 }, (_, index) =>
+      tool(`e${index}`, "patch", { patchText: `patch ${index}` }, { metadata: { files: [{ file: `/repo/src/f${index}.ts`, patch: patch(index) }] } }),
+    )
+
+    const parts = [...edits, text("Working on")]
+    const reply = (tokens: string) => build([user("u1", "go"), assistant("a1", [...parts.slice(0, -1), text(`Working on${tokens}`)])], { working: true })
+
+    const first = actionsOf(blocksOf(reply(""), 1))
+    const started = performance.now()
+    let last = first
+
+    for (let index = 0; index < 50; index++) last = actionsOf(blocksOf(reply(" x".repeat(index + 1)), 1))
+    const perToken = (performance.now() - started) / 50
+
+    // The same finished step comes back: its diff was not parsed again.
+    expect(last.steps[399].result).toBe(first.steps[399].result)
+    expect(last.steps[0].note).toEqual({ text: "+61 −1" })
+    expect(perToken).toBeLessThan(50)
   })
 
   test("another source, a missing description, and a session note are not permission lines", () => {

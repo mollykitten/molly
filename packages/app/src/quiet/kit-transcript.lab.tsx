@@ -1,4 +1,3 @@
-import { Predicate } from "effect"
 import { createSignal, For, Show } from "solid-js"
 import { Markdown } from "@opencode/session-ui/markdown"
 import { installMarkdownMedia } from "@/runtime/markdown-media"
@@ -32,6 +31,8 @@ import {
   Section,
   SettingsPage,
   Stack,
+  StepRow,
+  Steps,
   Text,
   TextArea,
   ToolRow,
@@ -125,15 +126,27 @@ function Everything() {
               <Text as="p">{"I looked at the customer's logs: the crash always happens 200–300 ms after a network change."}</Text>
               <Show when={actions}>
                 {(item) => (
-                  <Collapsible open={group()} onToggle={setGroup} quiet="toolGroup" triggerQuiet="toolSummary" label={item().label}>
-                    <For each={item().rows}>
-                      {(row) => (
-                        <ToolRow indent quiet="toolRow" label={row.label}>
-                          {row.detail.map((part) => (Predicate.isString(part) ? part : part.text)).join("")}
-                        </ToolRow>
+                  <Steps
+                    quiet="toolGroup"
+                    summaryQuiet="toolSummary"
+                    listQuiet="toolList"
+                    summary={item().summary}
+                    open={group()}
+                    onToggle={() => setGroup(!group())}
+                  >
+                    <For each={item().steps}>
+                      {(step) => (
+                        <StepRow
+                          quiet="toolRow"
+                          status={step.status}
+                          verb={step.verb}
+                          target={step.target}
+                          note={step.note?.text}
+                          noteTone={step.note?.tone}
+                        />
                       )}
                     </For>
-                  </Collapsible>
+                  </Steps>
                 )}
               </Show>
               <Show when={diff}>{(item) => <DiffCard file={item().file} lines={item().lines} quiet="diffCard" />}</Show>

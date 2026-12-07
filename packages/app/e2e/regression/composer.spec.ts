@@ -837,7 +837,8 @@ test("the shell shortcut toggles modes and keeps explicit bindings", async ({ pa
 
 for (const row of [
   { state: "an idle", copy: "Ask anything, / for commands, @ for context…" },
-  { state: "a running", copy: followUp, sessionStatus: { ses_placeholder: { type: "running" } } },
+  // molly: Quiet says the agent works and the composer still takes text.
+  { state: "a running", copy: "Molly is working. You can keep writing", sessionStatus: { ses_placeholder: { type: "running" } } },
   {
     state: "an idle queued",
     copy: followUp,

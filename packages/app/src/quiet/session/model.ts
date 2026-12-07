@@ -6,7 +6,67 @@ export type Tone = "muted" | "accent" | "del"
 /** A run of text with an optional tone, e.g. `+6` in the accent color. */
 export type Segment = string | { text: string; tone: Tone }
 
-export type QuietActionRow = { label: string; detail: readonly Segment[] }
+/** What kind of thing a step did: it picks the verb, and the summary counts steps by kind. */
+export type QuietStepKind = "read" | "find" | "edit" | "run" | "web" | "agent" | "tool"
+
+/** A line of a command's live tail; `mark` is a test the runner reported as passed or failed. */
+export type QuietTailLine = { text: string; mark?: "pass" | "fail" }
+
+/**
+ * The live tail of a long command: its last lines, and either a test run's progress (`meter`: the fraction done, unknown
+ * while the runner has not said its total, and "12/214") or, for any other command, how long it has run (`time`).
+ */
+export type QuietTail = {
+  lines: readonly QuietTailLine[]
+  meter?: { fraction?: number; label: string }
+  /** When the command started: the view counts its seconds while there is no meter. */
+  startedAt: number
+}
+
+/**
+ * One tool call of a turn as a step: the verb of its kind ("Reading"), what it acts on in mono, its state, and a note at the end
+ * of its row (`+4 −2`, `214/214 ✓`, the seconds a command has run). `tail` is set while a long command runs; `result` is what a
+ * finished step left to look at (the diff of an edit, the output of a command), which its row opens.
+ */
+export type QuietStep = {
+  id: string
+  kind: QuietStepKind
+  verb: string
+  target: string
+  status: "running" | "done" | "failed"
+  note?: { text: string; tone?: "ok" | "del" }
+  /** Set while a command without a meter runs: the view shows its seconds as the note. */
+  startedAt?: number
+  tail?: QuietTail
+  result?: readonly QuietBlock[]
+  open?: boolean
+  onToggle?: () => void
+}
+
+/** The model thinking between steps: "Thinking", shimmering, with the reasoning it streams, which opens under it. */
+export type QuietThinking = { label: string; reasoning?: string; open: boolean; onToggle: () => void }
+
+/** What a turn does right now: a step in progress, or thinking. */
+export type QuietLive = { type: "step"; step: QuietStep } | { type: "thinking"; thinking: QuietThinking }
+
+/**
+ * The line over the composer while a turn runs and after it: what is being done (`action`), whether the turn still runs, when it
+ * started and ended (the view counts the seconds), and the tokens it wrote.
+ */
+/**
+ * The line over the composer. `action` is what the turn does now ("Running bun test"), `progress` its count while a test run
+ * goes ("12/214"), `phase` what a screen reader is told: it changes only when the turn starts working, starts writing the reply
+ * or ends ("Working", "Writing the reply", "Done").
+ */
+export type QuietTurnStatus = {
+  live: boolean
+  action: string
+  progress?: string
+  phase: string
+  startedAt: number
+  endedAt?: number
+  tokens: number
+}
 
 export type QuietDiffLine = { kind: "ctx" | "add" | "del"; text: string }
 
@@ -160,13 +220,21 @@ export type QuietBlock =
    */
   | { type: "markdown"; id: string; text: string; streaming: boolean }
   | {
+      /**
+       * A run of tool calls. The steps done fold into `summary` ("Read 2 files · 1 search", "Done in 9 s · ..." once the turn is
+       * over), which opens into the list of `steps`; while it is closed, `live` (the step in progress, or thinking) stands under it.
+       * No summary while nothing is done yet. `id` is the first call's: it keys the open state.
+       */
       type: "actions"
-      /** "4 actions · 9 s", or "<summary> · 4 actions" when collapsed. */
-      label: string
+      id: string
+      summary?: string
       open: boolean
-      rows: readonly QuietActionRow[]
+      steps: readonly QuietStep[]
+      live?: QuietLive
       onToggle?: () => void
     }
+  /** Thinking at the end of a turn that has no run of tool calls to stand under. */
+  | { type: "thinking"; thinking: QuietThinking }
   /** A result line outside a group, e.g. `test  flutter test test/vpn/ · 46 passed`. */
   | { type: "row"; label: string; detail: readonly Segment[] }
   | { type: "diff"; file: string; lines: readonly QuietDiffLine[] }

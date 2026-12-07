@@ -7,17 +7,21 @@ import {
   Bubble,
   Button,
   CodeBlock,
-  Collapsible,
   DiffCard,
+  Elapsed,
   IconButton,
   Inline,
   Inset,
   LinkButton,
+  LiveLine,
   Mono,
   Notice,
   RevertIcon,
   SecretField,
   Stack,
+  StepRow,
+  Steps,
+  TailBox,
   Text,
   TextArea,
   ToolRow,
@@ -26,10 +30,14 @@ import {
 import type {
   QuietApprovalModel,
   QuietBlock,
+  QuietLive,
   QuietPlanApproval,
   QuietPlanApprovalOutcome,
   QuietProposalModel,
   QuietSettingsApproval,
+  QuietStep,
+  QuietTail,
+  QuietThinking,
   QuietTurn,
   Segment,
 } from "./model"
@@ -147,6 +155,7 @@ export function QuietBlockView(props: { block: QuietBlock }) {
       </Match>
       <Match when={narrow(props.block, "markdown")}>{(block) => <QuietMarkdown block={block()} />}</Match>
       <Match when={narrow(props.block, "actions")}>{(block) => <ActionsGroup block={block()} />}</Match>
+      <Match when={narrow(props.block, "thinking")}>{(block) => <Thinking thinking={block().thinking} />}</Match>
       <Match when={narrow(props.block, "row")}>
         {(row) => (
           <ToolRow quiet="resultRow" label={row().label}>
@@ -230,23 +239,103 @@ export function QuietBlockView(props: { block: QuietBlock }) {
   )
 }
 
-function ActionsGroup(props: { block: Extract<QuietBlock, { type: "actions" }> }) {
+/** Whole seconds from `from` to `to`, or to now while `to` is not known, as "12 s". */
+export function Seconds(props: { from: number; to?: number }) {
+  const language = useLanguage()
+
+  return <Elapsed from={props.from} to={props.to} format={(seconds) => language.t("quiet.live.seconds", { seconds })} />
+}
+
+function Tail(props: { tail: QuietTail; place: "live" | "list" }) {
   return (
-    <Collapsible
+    <TailBox
+      quiet="liveTail"
+      place={props.place}
+      lines={props.tail.lines}
+      meter={props.tail.meter}
+      time={props.tail.meter ? undefined : <Seconds from={props.tail.startedAt} />}
+    />
+  )
+}
+
+function Thinking(props: { thinking: QuietThinking }) {
+  return (
+    <LiveLine
+      quiet="liveLine"
+      step="thinking"
+      verb={props.thinking.label}
+      expand={props.thinking.reasoning ? { open: props.thinking.open, onToggle: props.thinking.onToggle } : undefined}
+    >
+      {props.thinking.reasoning}
+    </LiveLine>
+  )
+}
+
+function Live(props: { live: QuietLive }) {
+  return (
+    <Switch>
+      <Match when={narrow(props.live, "thinking")}>{(live) => <Thinking thinking={live().thinking} />}</Match>
+      <Match when={narrow(props.live, "step")}>
+        {(live) => (
+          <>
+            <LiveLine quiet="liveLine" step={live().step.id} verb={live().step.verb} target={live().step.target} />
+            <Show when={live().step.tail}>{(tail) => <Tail tail={tail()} place="live" />}</Show>
+          </>
+        )}
+      </Match>
+    </Switch>
+  )
+}
+
+const STEP_LABEL = {
+  running: "quiet.live.step.running",
+  failed: "quiet.live.step.failed",
+  done: "quiet.live.step.done",
+} as const satisfies Record<QuietStep["status"], string>
+
+/**
+ * A run of tool calls: the steps done fold into one line, the step in progress (or thinking) runs under it, and the line opens
+ * into the list. `Index`, not `For`: the steps are rebuilt on every streamed delta, and a remount would restart the spinner and
+ * the shimmer of every row.
+ */
+function ActionsGroup(props: { block: Extract<QuietBlock, { type: "actions" }> }) {
+  const language = useLanguage()
+
+  const label = (status: QuietStep["status"]) => language.t(STEP_LABEL[status])
+
+  return (
+    <Steps
       quiet="toolGroup"
-      triggerQuiet="toolSummary"
+      summaryQuiet="toolSummary"
+      listQuiet="toolList"
+      summary={props.block.summary}
       open={props.block.open}
       onToggle={() => props.block.onToggle?.()}
-      label={props.block.label}
+      live={props.block.live ? <Live live={props.block.live} /> : undefined}
+      fresh={props.block.live !== undefined}
     >
-      <For each={props.block.rows}>
-        {(row) => (
-          <ToolRow indent quiet="toolRow" label={row.label}>
-            <Segments value={row.detail} />
-          </ToolRow>
+      <Index each={props.block.steps}>
+        {(step) => (
+          <StepRow
+            quiet="toolRow"
+            status={step().status}
+            statusLabel={label(step().status)}
+            verb={step().verb}
+            target={step().target}
+            note={step().note?.text ?? (step().startedAt !== undefined ? <Seconds from={step().startedAt!} /> : undefined)}
+            noteTone={step().note?.tone}
+            expand={step().onToggle ? { open: !!step().open, onToggle: () => step().onToggle?.() } : undefined}
+            detail={
+              <Stack gap={2}>
+                <Index each={step().result ?? []}>{(block) => <QuietBlockView block={block()} />}</Index>
+              </Stack>
+            }
+          >
+            <Show when={step().tail}>{(tail) => <Tail tail={tail()} place="list" />}</Show>
+          </StepRow>
         )}
-      </For>
-    </Collapsible>
+      </Index>
+    </Steps>
   )
 }
 
