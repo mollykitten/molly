@@ -32,7 +32,7 @@ test(
     // `killed` (exit code 2) where earlier systems gave `crashed`, so the test takes the documented pair and follows
     // whichever one the pane reported, https://www.electronjs.org/docs/latest/api/web-contents#contentsforcefullycrashrenderer
     const crashReason = result.crashed.ends[0]?.reason
-    expect(["crashed", "killed"]).toContain(crashReason)
+    expect(crashReason === "crashed" || crashReason === "killed").toBe(true)
     expect(result.crashed.signals.filter((signal) => signal.startsWith("render-process-gone"))).toEqual(["render-process-gone " + crashReason + " " + result.crashed.ends[0]?.exitCode])
     expect(result.crashed.ends).toMatchObject([{ cause: "renderer-gone", reason: crashReason }])
     const crashed = lines("browser page ended", "tab_11111111-1111-1111-1111-111111111111")
