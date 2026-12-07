@@ -141,4 +141,22 @@ describe("createListRoving", () => {
     expect(document.activeElement).toBe(heading)
     expect(heading.tabIndex).toBe(-1)
   })
+
+  test("a button in a row that is no stop hands the focus to the next row when its row leaves", async () => {
+    const root = page([2])
+    const plain = document.createElement("li")
+    const button = Object.assign(document.createElement("button"), { textContent: "Dismiss" })
+
+    // A result with nothing to open: no `data-qk-roving`, only its Dismiss.
+    plain.append(button)
+    root.querySelector("ul")!.insertBefore(plain, rows(root)[1]!)
+    mount(root)
+    const [, second] = rows(root)
+
+    button.focus()
+    await settled()
+    plain.remove()
+    await settled()
+    expect(document.activeElement).toBe(second)
+  })
 })

@@ -94,7 +94,10 @@ test("a row reads as its title line, and a section count says what it counts", a
   const first = waiting.locator(rows).first()
   await expect(first).toHaveAccessibleName(/Move the billing worker to the new queue.*Needs approval/)
   await expect(first).toHaveAccessibleDescription(/lumea/)
-  await expect(waiting.getByLabel("2 sessions")).toBeVisible()
+  const count = waiting.locator(".qi-count")
+  await expect(count).toHaveText("22 sessions")
+  await expect(count.getByText("2 sessions")).toHaveClass(/qk-visually-hidden/)
+  await expect(count.locator('[aria-hidden="true"]')).toHaveText("2")
 })
 
 test("a result with nothing to open is no stop, and the last row out hands the focus to the heading", async ({ mount, page }) => {
@@ -108,6 +111,23 @@ test("a result with nothing to open is no stop, and the last row out hands the f
   const only = results.locator(rows).first()
   await only.focus()
   await only.getByRole("button", { name: "Dismiss" }).focus()
+  await page.keyboard.press("Enter")
+  await expect(results.locator(rows)).toHaveCount(0)
+  await expect(page.getByRole("heading", { level: 1, name: "Inbox" })).toBeFocused()
+})
+
+test("Dismiss from the keyboard on a result with nothing to open hands the focus on", async ({ mount, page }) => {
+  await mount("quiet-inbox--results")
+
+  const results = page.locator('[data-quiet="inboxResults"]')
+  const notice = results.locator('[data-quiet="inboxResult"]').filter({ hasText: "Backup finished" })
+  await notice.getByRole("button", { name: "Dismiss" }).focus()
+  await page.keyboard.press("Enter")
+  await expect(notice).toHaveCount(0)
+  // No row after it: the one before takes the focus.
+  await expect(results.locator(rows).first()).toBeFocused()
+
+  await results.locator(rows).first().getByRole("button", { name: "Dismiss" }).focus()
   await page.keyboard.press("Enter")
   await expect(results.locator(rows)).toHaveCount(0)
   await expect(page.getByRole("heading", { level: 1, name: "Inbox" })).toBeFocused()

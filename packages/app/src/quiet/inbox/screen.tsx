@@ -13,6 +13,7 @@ import {
   Section,
   SettingsPage,
   Text,
+  VisuallyHidden,
 } from "@molly/quiet-kit"
 import type { InboxEntry } from "../automations/model"
 import { inboxQuiet, type InboxScreenModel, type InboxSessionRow } from "./model"
@@ -30,9 +31,11 @@ export function QuietInboxPage(props: { model: InboxScreenModel }) {
   // When the last row leaves with the focus, the page heading takes it rather than the body.
   createListRoving(() => root, { fallback: () => root?.querySelector<HTMLElement>(".qk-page-title") ?? undefined })
 
+  // The digit is for the eye; a reader hears "2 sessions" (a label on a span without a role is skipped by many readers).
   const count = (value: number) => (
-    <Text size="small" tone="muted" class="qi-count" aria-label={language.plural("quiet.inboxScreen.count", value)}>
-      {value}
+    <Text size="small" tone="muted" class="qi-count">
+      <span aria-hidden="true">{value}</span>
+      <VisuallyHidden>{language.plural("quiet.inboxScreen.count", value)}</VisuallyHidden>
     </Text>
   )
 

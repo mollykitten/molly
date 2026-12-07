@@ -310,34 +310,23 @@ export function createListRoving(
     if (!element) return
     let current: HTMLElement | undefined
     let index = -1
-    // The element in the list that holds the focus (a row or a button in one). Empty once the person moved the focus out.
+    // The element in the list that holds the focus (a row, a button in one, a button in a row that is no stop). Empty once the
+    // person moved the focus out. `place` is where it sits among the rows: the index of its row, or the number of rows before it.
     let owner: Element | undefined
+    let place = -1
     let frame = 0
 
     const items = () => Array.from(element.querySelectorAll<HTMLElement>("[data-qk-roving]"))
 
-    const settle = () => {
-      frame = 0
-      const all = items()
+    const placeOf = (node: Element, all: HTMLElement[]) => {
+      const row = node.closest<HTMLElement>("[data-qk-roving]")
 
-      if (current && !current.isConnected) {
-        const next = all[Math.min(index, all.length - 1)]
-        // The focus went away with the removed row and nobody put it anywhere else.
-        const lost =
-          !!owner && !owner.isConnected && (!document.activeElement || document.activeElement === document.body)
+      if (row) return all.indexOf(row)
 
-        current = next
-        index = next ? all.indexOf(next) : -1
+      return all.filter((item) => item.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING).length
+    }
 
-        if (lost) {
-          owner = undefined
-          const target = next ?? options.fallback?.()
-
-          if (target && !next && !target.hasAttribute("tabindex")) target.tabIndex = -1
-          target?.focus()
-        }
-      }
-
+    const stops = (all: HTMLElement[]) => {
       const stop = rovingStop(current ? all.indexOf(current) : -1, all.length, "first")
 
       all.forEach((item, at) => {
@@ -345,6 +334,33 @@ export function createListRoving(
 
         if (item.tabIndex !== tabIndex) item.tabIndex = tabIndex
       })
+    }
+
+    const settle = () => {
+      frame = 0
+      const all = items()
+
+      if (current && !current.isConnected) {
+        const next = all[Math.min(index, all.length - 1)]
+
+        current = next
+        index = next ? all.indexOf(next) : -1
+      }
+
+      if (owner?.isConnected) place = placeOf(owner, all)
+      // The focus went away with what was removed (a row, or the button of a row that is no stop) and nobody put it anywhere
+      // else: the row in that place takes it, else the one before, else the fallback.
+      else if (owner) {
+        owner = undefined
+        if (document.activeElement && document.activeElement !== document.body) return void stops(all)
+        const next = all[Math.min(place, all.length - 1)]
+        const target = next ?? options.fallback?.()
+
+        if (target && !next && !target.hasAttribute("tabindex")) target.tabIndex = -1
+        target?.focus()
+      }
+
+      stops(all)
     }
 
     // Rows come and go with live data: the stop is set again once per frame, not once per update.
@@ -356,6 +372,7 @@ export function createListRoving(
       const row = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-qk-roving]") : null
 
       owner = event.target instanceof Element ? event.target : undefined
+      if (owner) place = placeOf(owner, items())
       if (!row || row === current || !element.contains(row)) return
       current = row
       index = items().indexOf(row)
