@@ -1,0 +1,20 @@
+{
+  // Molly's user docs at https://molly.kitten.software/docs/: a Worker with static assets only, no script.
+  // The landing page is another Worker (molly-site) on the custom domain molly.kitten.software. A route on the
+  // same hostname takes precedence over a custom domain, so these two routes take /docs and /docs/* and leave
+  // every other path to the landing. build.sh writes build/docs/..., so a request path maps to a file one to one.
+  // Deploy: README.md, Deploy.
+  "name": "molly-docs",
+  "compatibility_date": "2026-10-15",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    { "pattern": "molly.kitten.software/docs", "zone_name": "kitten.software" },
+    { "pattern": "molly.kitten.software/docs/*", "zone_name": "kitten.software" }
+  ],
+  "assets": {
+    "directory": "./build",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  }
+}
