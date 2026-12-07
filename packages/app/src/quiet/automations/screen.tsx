@@ -108,7 +108,7 @@ function Row(props: { row: AutomationRow; index: number }) {
       <Inline gap={4} class="qa-row-actions">
         <For each={props.row.actions}>
           {(action) => (
-            <LinkButton tone={action.muted ? "muted" : undefined} onClick={() => action.onSelect()}>
+            <LinkButton plain tone={action.muted ? "muted" : undefined} onClick={() => action.onSelect()}>
               {action.label}
             </LinkButton>
           )}
@@ -239,7 +239,7 @@ function InboxItem(props: { item: InboxEntry; index: number }) {
       </Text>
       <Inline gap={4}>
         <Show when={props.item.open}>
-          {(open) => <LinkButton onClick={() => open()()}>{language.t("quiet.inbox.open")}</LinkButton>}
+          {(open) => <LinkButton plain onClick={() => open()()}>{language.t("quiet.inbox.open")}</LinkButton>}
         </Show>
         <Show when={props.item.dismiss}>
           {(dismiss) => (

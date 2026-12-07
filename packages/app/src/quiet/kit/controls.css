@@ -85,6 +85,10 @@
   text-decoration: none;
 }
 
+.q-root .qk-link[data-plain] {
+  text-decoration: none;
+}
+
 .q-root .qk-link[data-tone="muted"]:hover {
   color: var(--text);
 }

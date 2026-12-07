@@ -94,12 +94,15 @@ export function Mono(props: Omit<TextProps, "mono">) {
   return <Text {...props} mono />
 }
 
-/** An inline action that reads as a link (a retry, a "show more"); a real button underneath. */
-export function LinkButton(props: JSX.ButtonHTMLAttributes<HTMLButtonElement> & Quiet & { tone?: "muted" }) {
-  const [own, rest] = splitProps(props, ["tone", "quiet", "class", "children", "type"])
+/**
+ * An inline action that reads as a link (a retry, a "show more"); a real button underneath. `plain` drops the underline for
+ * a row of actions beside a line of text (Run now, Open), where the position says it is an action.
+ */
+export function LinkButton(props: JSX.ButtonHTMLAttributes<HTMLButtonElement> & Quiet & { tone?: "muted"; plain?: boolean }) {
+  const [own, rest] = splitProps(props, ["tone", "plain", "quiet", "class", "children", "type"])
 
   return (
-    <button {...rest} type={own.type ?? "button"} class={own.class ? `qk-link ${own.class}` : "qk-link"} data-tone={own.tone} data-quiet={own.quiet}>
+    <button {...rest} type={own.type ?? "button"} class={own.class ? `qk-link ${own.class}` : "qk-link"} data-tone={own.tone} data-plain={own.plain ? "" : undefined} data-quiet={own.quiet}>
       {own.children}
     </button>
   )
