@@ -1303,6 +1303,20 @@ run("an environment's extra folders", () => {
     symlinkSync(path.join(parent, "no-such-dir"), path.join(mine, "dangling-dir"))
     symlinkSync("../../no-such-rel", path.join(mine, "dangling-rel"))
     symlinkSync(path.join(mine, "dangling-dir"), path.join(mine, "dangling-chain"))
+    // A `..` in a link's text is applied to the place the links before it lead to: `sub/../newfile` is `P/newfile`, not `mine/newfile`.
+    mkdirSync(path.join(parent, "deep"))
+    symlinkSync(path.join(parent, "deep"), path.join(mine, "sub"))
+    symlinkSync("sub/../newfile", path.join(mine, "hopfile"))
+    symlinkSync("sub/../newdir", path.join(mine, "hopdir"))
+    symlinkSync("hopfile", path.join(mine, "hop-chain"))
+    symlinkSync(path.join(mine, "abs2"), path.join(mine, "abs1"))
+    symlinkSync(path.join(mine, "abs3"), path.join(mine, "abs2"))
+    symlinkSync(path.join(parent, "abs-new.txt"), path.join(mine, "abs3"))
+    // The child's own files stay its own through links, hops included.
+    mkdirSync(path.join(mine, "inner"))
+    symlinkSync(path.join(mine, "inner"), path.join(mine, "sub2"))
+    symlinkSync("own.txt", path.join(mine, "own-link"))
+    symlinkSync("sub2/../own.txt", path.join(mine, "own-hop"))
 
     const attacks = [
       "lnk/a.txt",
@@ -1321,6 +1335,14 @@ run("an environment's extra folders", () => {
       "dangling-dir/sub/deeper/new.txt",
       "dangling-rel/new.txt",
       "dangling-chain/new.txt",
+      "hopfile",
+      "hopdir/new.txt",
+      "hop-chain",
+      "abs1",
+      // The `..` is in the path itself, after a link.
+      "sub/../newfile2",
+      "sub/../a.txt",
+      "lnk/deep/../a.txt",
     ]
     for (const mode of ["manual", "bypass", "auto"] as const) {
       const id = `ses_lnk_${mode}`
@@ -1330,13 +1352,14 @@ run("an environment's extra folders", () => {
       // The `edit`, `write` and `patch` tools all ask under the one action `edit`.
       for (const action of ["edit"]) {
         const verdict = async (name: string) => {
-          const evaluation = { sessionID: id, agent: "build", action, resources: [path.join(mine, name)], effect: "ask" } as Evaluation
+          const evaluation = { sessionID: id, agent: "build", action, resources: [`${mine}${path.sep}${name}`], effect: "ask" } as Evaluation
           await engine.evaluate(evaluation)
           return evaluation.effect
         }
         for (const name of attacks) expect(await verdict(name), `${mode}/${action}: ${name}`).toBe("deny")
         // The child's own files are still its to edit, linked or not.
-        expect(await verdict("own.txt"), `${mode}/${action}: own file`).not.toBe("deny")
+        for (const own of ["own.txt", "own-link", "own-hop", "sub2/f.txt", "inner/../own.txt"])
+          expect(await verdict(own), `${mode}/${action}: own file ${own}`).not.toBe("deny")
       }
     }
     expect(readFileSync(path.join(parent, "a.txt"), "utf8")).toBe("a")

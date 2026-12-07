@@ -168,6 +168,12 @@ export function resolveWord(word: string, env: { home: string; cwd: string | und
   return path.resolve(env.cwd, expanded)
 }
 
+/** The path a file tool names, made absolute but not normalized: a `..` after a symlink is for the kernel to apply. */
+function rawPath(resource: string, env: { home: string; cwd?: string; root: string }): string {
+  const expanded = resource === "~" || resource.startsWith("~/") ? path.join(env.home, resource.slice(1)) : resource
+  return path.isAbsolute(expanded) ? expanded : `${env.cwd ?? env.root}${path.sep}${expanded}`
+}
+
 /**
  * A path a file tool names. It is a literal path, not a shell word: `$` and backticks are ordinary characters of a file
  * name (`k$` can be a symlink to `~/.ssh/id_rsa`), so nothing here may skip a path for containing them.
@@ -183,20 +189,27 @@ export function resolveLiteral(resource: string, env: { home: string; cwd: strin
  * too): the exception of "its own folder" must hold for the same form that is in the closed folder. A name inside the child's own
  * worktree (`<child>/lnk/a.txt`) whose real path is the parent's (`P/a.txt`) is the parent's file.
  */
-function isProtected(env: RuleEnv, target: string): boolean {
+function isProtected(env: RuleEnv, target: string, raw?: string): boolean {
   if (covers(env.protectedPaths, target)) return true
+  if (!env.keepOut?.length) return false
   const chain = linkChain(target)
-  const forms = [target, canonical(target), through(target), ...chain.paths, ...chain.paths.map(canonical)]
-  return forms.some((form) => within(env.keepOut ?? [], form) && !within(env.keepIn ?? [], form))
+  // `raw` is the path as typed, its `..` not yet folded away: after a link `a/..` is the link target's parent, not the parent of `a`.
+  const forms = [target, canonical(target), through(target), ...(raw === undefined ? [] : [through(raw)]), ...chain.paths, ...chain.paths.map(canonical)]
+  const closed = env.keepOut.flatMap((entry) => [entry, canonical(entry)])
+  const own = (env.keepIn ?? []).flatMap((entry) => [entry, canonical(entry)])
+  return forms.some((form) => closed.some((item) => isWithin(form, item)) && !own.some((item) => isWithin(form, item)))
 }
 
 /**
  * Where a write to `target` would land if every link on the way is followed by its text (`readlink`), a dangling one too: a link to
  * a directory that does not exist yet (`<child>/dir -> P/newdir`) still names `P/newdir/new.txt`, which `canonical` cannot see because
- * it stops at the first component that does not resolve. A path that loops through too many links stays as it was.
+ * it stops at the first component that does not resolve. `..` is applied to the place reached so far, as the kernel does, never to
+ * the text before it: `a/../x` with `a -> P/deep` is `P/x`. An absolute link text restarts at the root, a relative one continues from
+ * the link's directory. With `followLast` false the last component is kept as a name, whatever it is. A path that loops through too
+ * many links stays as it was.
  */
-function through(target: string): string {
-  const queue = path.resolve(target).split(path.sep).filter(Boolean)
+function through(target: string, followLast = true): string {
+  const queue = (path.isAbsolute(target) ? target : path.sep + target).split(path.sep).filter(Boolean)
   let current: string = path.sep
   let budget = 40
   while (queue.length > 0) {
@@ -208,25 +221,22 @@ function through(target: string): string {
     }
     const next = path.join(current, name)
     let destination: string | undefined
-    try {
-      if (lstatSync(next).isSymbolicLink()) destination = readlinkSync(next)
-    } catch {
-      // Nothing there (or unreadable): the rest of the path is taken as written.
+    if (queue.length > 0 || followLast) {
+      try {
+        if (lstatSync(next).isSymbolicLink()) destination = readlinkSync(next)
+      } catch {
+        // Nothing there (or unreadable): the rest of the path is taken as written.
+      }
     }
     if (destination === undefined) {
       current = next
       continue
     }
-    if (--budget < 0) return path.resolve(target)
-    queue.unshift(...path.resolve(current, destination).split(path.sep).filter(Boolean))
-    current = path.sep
+    if (--budget < 0) return path.join(path.sep, ...target.split(path.sep).filter((part) => part !== "" && part !== "." && part !== ".."))
+    if (path.isAbsolute(destination)) current = path.sep
+    queue.unshift(...destination.split(path.sep).filter(Boolean))
   }
   return current
-}
-
-/** Whether `form`, one form of a path, is under one of `list` (a folder by its name or by its real path). */
-function within(list: string[], form: string): boolean {
-  return list.some((entry) => isWithin(form, entry) || isWithin(form, canonical(entry)))
 }
 
 function covers(list: string[], target: string): boolean {
@@ -781,7 +791,7 @@ export function classifyPaths(action: string, resources: readonly string[], env:
       return { effect: "deny", rule: "credential-file", reason: `${resolved} holds credentials; it may not be read or changed.` }
     if (action !== "edit") continue
     if (
-      isProtected(env, resolved) ||
+      isProtected(env, resolved, rawPath(resource, env)) ||
       GIT_INTERNALS_NAME.test(resource) ||
       GIT_INTERNALS_NAME.test(resolved) ||
       // A symlink or a `..` can name the same file differently: judge the real path too.
@@ -845,7 +855,7 @@ export function isGray(raw: string): boolean {
  */
 export function linkChain(target: string): { paths: string[]; unresolved: boolean } {
   const paths: string[] = []
-  let current = path.join(canonical(path.dirname(target)), path.basename(target))
+  let current = through(target, false)
   for (let step = 0; step < 8; step++) {
     let link: boolean
     try {
@@ -860,7 +870,8 @@ export function linkChain(target: string): { paths: string[]; unresolved: boolea
     } catch {
       return { paths, unresolved: true }
     }
-    current = path.resolve(path.dirname(current), destination)
+    // Relative text continues from the link's own directory, without folding its `..` away (see `through`).
+    current = through(path.isAbsolute(destination) ? destination : `${path.dirname(current)}${path.sep}${destination}`, false)
     paths.push(current)
   }
   return { paths, unresolved: true }
@@ -889,7 +900,7 @@ export const touchesCodeLoading = (resources: readonly string[]) => resources.so
 const MACHINE_PREFIX = /^[A-Za-z0-9._-]+:[\\/~]/
 
 /** Strictly inside one of the session's folders (never a folder itself), and not a place the sandbox protects. */
-function plainFileInside(resolved: string, followLast: boolean, env: RuleEnv): boolean {
+function plainFileInside(resolved: string, followLast: boolean, env: RuleEnv, raw?: string): boolean {
   const chain = followLast ? linkChain(resolved) : { paths: [] as string[], unresolved: false }
   if (chain.unresolved) return false
   const roots = worktrees(env)
@@ -899,7 +910,7 @@ function plainFileInside(resolved: string, followLast: boolean, env: RuleEnv): b
     if (CODE_LOADING_NAME.test(candidate) || CODE_LOADING_NAME.test(real)) return false
     if (!roots.some((root) => real !== root && isWithin(real, root))) return false
     if (isCredential(candidate, env) || isCredential(real, env)) return false
-    if (isProtected(env, candidate) || isProtected(env, real)) return false
+    if (isProtected(env, candidate, candidate === resolved ? raw : undefined) || isProtected(env, real)) return false
     if (covers(env.projectConfig, candidate) || covers(env.projectConfig, real)) return false
     if (GIT_INTERNALS_NAME.test(candidate) || GIT_INTERNALS_NAME.test(real) || PROJECT_CONFIG_NAME.test(candidate)) return false
   }
@@ -911,7 +922,7 @@ export function isEditInsideSession(resources: readonly string[], env: RuleEnv):
   if (resources.length === 0) return false
   return resources.every(
     (resource) =>
-      !MACHINE_PREFIX.test(resource) && plainFileInside(resolveLiteral(resource, { home: env.home, cwd: env.cwd ?? env.root }), true, env),
+      !MACHINE_PREFIX.test(resource) && plainFileInside(resolveLiteral(resource, { home: env.home, cwd: env.cwd ?? env.root }), true, env, rawPath(resource, env)),
   )
 }
 
