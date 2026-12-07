@@ -9,7 +9,8 @@ test.use({ viewport: { width: 1440, height: 900 } })
 const changes = (page: Page) => page.locator('[data-quiet="changes"]')
 
 async function openTab(page: Page) {
-  await page.getByRole("link", { name: "Full diff" }).click()
+  // The Inspector offers it as a link or, on the kit, as a plain link-looking button.
+  await page.getByRole("link", { name: "Full diff" }).or(page.getByRole("button", { name: "Full diff" })).click()
   await expect(changes(page)).toBeVisible()
 }
 

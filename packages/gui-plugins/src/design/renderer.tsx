@@ -1,8 +1,7 @@
 import { createSignal, lazy, onCleanup, Suspense } from "solid-js"
 import { Design } from "@opencode/plugin-design/rpc"
-import { Command, createKeyed, MenuItem, Panel, Style, type MountedSession, type PanelTab, type Plugin } from "@opencode/plugin/gui"
+import { Command, createKeyed, MenuItem, Panel, type MountedSession, type PanelTab, type Plugin } from "@opencode/plugin/gui"
 import { onIdle } from "@opencode/plugin/gui/builtin"
-import { quietDesignStyles } from "./quiet"
 import type definition from "./index"
 
 const TAB = "main"
@@ -26,8 +25,6 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
       return ctx.t("tab.title")
     },
   }
-
-  ctx.add(Style, quietDesignStyles)
 
   ctx.add(Panel, {
     id: TAB,

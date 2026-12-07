@@ -1,7 +1,7 @@
 import { createMemo, createSignal, For, onCleanup, Show, type JSX } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import { writeClipboard } from "../notice/clipboard"
-import { Button, Card, ChoiceList, EmptyState, Inline, List, ListItem, Mascot, Mono, Notice, PageTitle, Section, Segmented, SettingsPage, Stack, Text } from "../kit"
+import { Button, Card, ChoiceList, EmptyState, Inline, List, ListItem, Mascot, Mono, Notice, PageTitle, Section, Segmented, SettingsPage, Stack, Text } from "@opencode/quiet-kit"
 import { MODES, type Mode, type Step, type Theme } from "./machine"
 import { CLAUDE_LOGIN_COMMAND, chooseMode, type ClaudeStatus, type ModeChoice } from "./view"
 import "./onboarding.css"
@@ -201,6 +201,7 @@ export type PermissionsStepProps = {
 export function PermissionsStep(props: PermissionsStepProps) {
   const t = useLanguage().t
   const [pending, setPending] = createSignal<Mode>()
+
   const press = (pressed: Mode) => {
     const next = chooseMode({ mode: props.mode, pending: pending() } satisfies ModeChoice, pressed)
 

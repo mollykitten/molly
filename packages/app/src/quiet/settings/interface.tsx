@@ -5,7 +5,7 @@ import { useLanguage, type LanguagePreference } from "@/runtime/i18n/language"
 import { Contribution } from "@/runtime/plugin/render"
 import { createAppearanceSettingsController } from "@/settings/general/controllers"
 import type { ReduceMotion } from "@/settings/model"
-import { Row, Section, Segmented, Select, SettingsPage, TextField } from "../kit"
+import { Row, Section, Segmented, Select, SettingsPage, TextField } from "@opencode/quiet-kit"
 import { QuietAppearanceBlock } from "./appearance-block"
 import { QuietNotificationsFeed } from "./notifications"
 

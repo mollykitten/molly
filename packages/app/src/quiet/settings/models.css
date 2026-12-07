@@ -1,4 +1,4 @@
-/* Settings, Models. The page is the kit's (`../kit`); this file holds only what the kit has no component for: the width
+/* Settings, Models. The page is the kit's (`@opencode/quiet-kit`); this file holds only what the kit has no component for: the width
  * its three tables keep before the wrapper scrolls, the model picker's list (the kit's popover, with a clear entry and a
  * model name in mono) and two cells of the profiles table. */
 

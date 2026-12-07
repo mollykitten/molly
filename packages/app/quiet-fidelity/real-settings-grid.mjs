@@ -1,6 +1,6 @@
 // The grid of Settings on the REAL app (Electron over CDP), every page, both themes: one left edge, one column width, one
 // rhythm between the blocks, one right edge for the controls, one title size, one row padding. Every page is built from the
-// kit (`src/quiet/kit/`), so these must agree within 1px; a page that draws its own spacing shows up here.
+// kit (`packages/quiet-kit/`), so these must agree within 1px; a page that draws its own spacing shows up here.
 //
 //   CDP=http://127.0.0.1:19333 node quiet-fidelity/real-settings-grid.mjs     (start the app as README.md says)
 //   OUT=<dir>  also writes a picture of every page in every theme.

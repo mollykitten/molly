@@ -1,14 +1,14 @@
-// What the Quiet guard (src/quiet/kit/guard.ts) finds in the files as they are now. Not part of the test: a report.
+// What the Quiet guard (packages/quiet-kit/src/guard.ts) finds in the files as they are now. Not part of the test: a report.
 //
 //   cd packages/app && bun quiet-fidelity/guard-report.mjs [--all] [--lines]
 //
-// Scope: every .tsx/.css under src/quiet except kit/, *.lab.tsx, fixture/; the ambient plugin; the startup splash; the server
-// connect screen. By default the files already in NOT_YET_MIGRATED (read from kit/discipline.test.ts) are left out: they are
+// Scope: every .tsx/.css under src/quiet except *.lab.tsx, fixture/; the ambient plugin; the startup splash; the server
+// connect screen. By default the files already in NOT_YET_MIGRATED (read from packages/quiet-kit/src/discipline.test.ts) are left out: they are
 // known; `--all` shows them too. `--lines` prints each hit.
 import { readdirSync, readFileSync } from "node:fs"
 import { dirname, join, relative } from "node:path"
 import { fileURLToPath } from "node:url"
-import { scan } from "../src/quiet/kit/guard.ts"
+import { scan } from "../../quiet-kit/src/guard.ts"
 
 const here = dirname(fileURLToPath(import.meta.url))
 const app = join(here, "..")
@@ -35,7 +35,7 @@ const files = []
 for (const abs of walk(quiet)) {
   const rel = relative(quiet, abs)
 
-  if (!markup.test(abs) || skip.test(abs) || rel.startsWith("kit/") || rel.startsWith("fixture/")) continue
+  if (!markup.test(abs) || skip.test(abs) || rel.startsWith("fixture/")) continue
 
   files.push({ abs, rel: `quiet/${rel}`, key: rel })
 }
@@ -50,7 +50,7 @@ for (const abs of walk(join(repo, "packages", "desktop", "src", "renderer", "sta
 
 files.push({ abs: join(app, "src", "servers", "connect", "screen.tsx"), rel: "packages/app/src/servers/connect/screen.tsx", key: null })
 
-const discipline = readFileSync(join(quiet, "kit", "discipline.test.ts"), "utf8")
+const discipline = readFileSync(join(repo, "packages", "quiet-kit", "src", "discipline.test.ts"), "utf8")
 const block = /NOT_YET_MIGRATED: string\[\] = \[([\s\S]*?)\n\]/.exec(discipline)?.[1] ?? ""
 const listed = [...block.matchAll(/"([^"]+)"/g)].map((m) => m[1])
 const known = (key) => key !== null && listed.some((entry) => (entry.endsWith("/") ? key.startsWith(entry) : key === entry))

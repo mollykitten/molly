@@ -1,7 +1,7 @@
 import { Match } from "effect"
 import { createEffect, For, on, onCleanup, Show, splitProps, type JSX } from "solid-js"
 import { Dynamic } from "solid-js/web"
-import { BranchIcon, ChevronDownIcon, ChevronRightIcon } from "../shell/icons"
+import { BranchIcon, ChevronDownIcon, ChevronRightIcon } from "./icons"
 import { Button } from "./controls"
 import { Mascot } from "./mascot"
 import { backgroundOf, firstFocusable, focusReturn, holdInert, releaseInert } from "./shell-logic"

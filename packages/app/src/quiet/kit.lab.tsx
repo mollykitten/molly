@@ -37,7 +37,7 @@ import {
   TextField,
   Th,
   Toggle,
-} from "./kit"
+} from "@opencode/quiet-kit"
 
 // Every component of the Quiet kit in every state, on one page. `?globals=theme:dark|light` picks the scheme. The same page
 // is what `quiet-fidelity/real-settings-grid.mjs` measures against the real Settings pages: if a row here and a row there
@@ -48,6 +48,8 @@ export default {
   id: "quiet-kit",
   parameters: { layout: "fullscreen" },
 }
+
+const STEP_STATES = ["visited", "current", "ahead"] as const
 
 function Everything() {
   const [toggle, setToggle] = createSignal(true)
@@ -67,7 +69,7 @@ function Everything() {
   const steps = ["welcome", "models", "folders", "permissions"].map((key, index) => ({
     key,
     label: `Step ${index + 1}`,
-    state: index === 0 ? ("visited" as const) : index === 1 ? ("current" as const) : ("ahead" as const),
+    state: STEP_STATES[Math.min(index, STEP_STATES.length - 1)],
   }))
 
   return (

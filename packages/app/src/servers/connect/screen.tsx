@@ -1,5 +1,5 @@
 import { lazy, Show, Suspense, type Component, type ComponentProps } from "solid-js"
-import { Button, Card, HeroNotice, Inline, LinkButton, Mono, Notice, Stack, Text, TextField } from "@/quiet/kit"
+import { Button, Card, HeroNotice, Inline, LinkButton, Mono, Notice, Stack, Text, TextField } from "@opencode/quiet-kit"
 import { QuietNoticeScreen } from "@/quiet/notice/notice"
 import { useLanguage } from "@/runtime/i18n/language"
 import { createServerConnectController } from "./controller"

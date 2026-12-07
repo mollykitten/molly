@@ -1,5 +1,5 @@
 import { Markdown } from "@opencode/session-ui/markdown"
-import { Prose } from "../kit"
+import { Prose } from "@opencode/quiet-kit"
 import type { QuietBlock } from "./model"
 
 /**

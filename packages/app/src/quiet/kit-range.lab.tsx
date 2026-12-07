@@ -1,7 +1,7 @@
 import { createSignal, For } from "solid-js"
 import { Frame } from "./fixture/frame"
 import { safetyNav } from "./fixture/settings"
-import { ColorField, Inline, Mono, Row, Section, SettingsPage, Slider, Stack, Swatch, Text } from "./kit"
+import { ColorField, Inline, Mono, Row, Section, SettingsPage, Slider, Stack, Swatch, Text } from "@opencode/quiet-kit"
 
 // The slider, the color field and the swatch of the Quiet kit: the native range and color picker in the kit's look.
 // `?globals=theme:dark|light`.

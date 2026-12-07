@@ -36,3 +36,36 @@ export type { StepState } from "./nav"
 export * from "./shell"
 
 export * from "./transcript"
+
+// Additions for the plugin screens (inspector, memory, design, changes), one block each; a block holds only that screen's exports.
+// --- inspector ---
+export { InspectorPanel, Meter, RowButton } from "./inspector"
+
+// --- memory ---
+export { AsidePanel, CardGrid, RecordRow, TimelineRow } from "./record"
+
+// --- design ---
+export { CommentItem, Pin, Workbench } from "./design"
+
+// --- changes ---
+export {
+  ChangeAsk,
+  ChangeBlock,
+  ChangeBlocks,
+  ChangeBody,
+  ChangeCard,
+  ChangeNote,
+  ChangePath,
+  ChangesBar,
+  ChangesBody,
+  ChangesPane,
+  ChangesState,
+  DiffCounts,
+  FileRow,
+  OpenIcon,
+  RevertIcon,
+  SplitIcon,
+  StatusLetter,
+  UnchangedIcon,
+  UnifiedIcon,
+} from "./diff"

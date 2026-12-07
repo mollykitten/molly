@@ -2,22 +2,21 @@ import { describe, expect, test } from "bun:test"
 import { readdirSync } from "node:fs"
 import { join, relative } from "node:path"
 import { scan } from "./guard"
+import { SKIP } from "./scope"
 
-// Quiet screens are built from the kit (`kit/index.ts`) and from nothing else: no pixel margin, padding, gap, font size, radius,
+// Quiet screens are built from the kit (`@opencode/quiet-kit`, `packages/quiet-kit/src/index.ts`) and from nothing else: no pixel margin, padding, gap, font size, radius,
 // width or height of their own, no hand-made button, switch or input, no inline `style` with a measure, no `qs-` classes (the
 // old per-page vocabulary). The rules and the parsers (PostCSS for CSS, a whole-file scan for TSX) live in `guard.ts`, and
 // `guard.test.ts` proves each rule. A real exception is a `kit-allow: <reason>` comment on the hit's own line, or on comment-only
 // lines directly above it (a trailing comment covers only its own declaration); it shows up in review.
 //
-// Scope: everything under `quiet/` except the kit itself, plus the screens outside it that Quiet draws: the ambient plugin, the
+// Scope: everything under `quiet/` except the kit itself, plus the screens outside it that Quiet draws: the plugin screens in `gui-plugins` (inspector, Changes, Design, Memory, ambient), the
 // startup splash, the server connect screen and the Quiet home screen (`OUTSIDE`). `fixture/` (Lab sample data and the Lab host frame) and `*.lab.tsx`
 // are excluded on purpose: they are test scaffolding, not a screen.
 
-const quiet = join(import.meta.dir, "..")
+const repo = join(import.meta.dir, "..", "..", "..")
 
-const repo = join(quiet, "..", "..", "..", "..")
-
-const KIT = "kit/"
+const quiet = join(repo, "packages", "app", "src", "quiet")
 
 /**
  * Files under `quiet/` that are not on the kit yet. REMOVE WHEN MIGRATED: a path leaves this list when its screen is built from
@@ -28,6 +27,10 @@ const NOT_YET_MIGRATED: string[] = []
 /** Screens outside `quiet/` that are held to the same rules (repo-relative). */
 const OUTSIDE = [
   "packages/gui-plugins/src/ambient",
+  "packages/gui-plugins/src/inspector/quiet",
+  "packages/gui-plugins/src/review/quiet",
+  "packages/gui-plugins/src/design/quiet",
+  "packages/gui-plugins/src/memory/quiet",
   "packages/desktop/src/renderer/startup/splash.css",
   "packages/desktop/src/renderer/startup/splash.tsx",
   "packages/app/src/servers/connect/screen.tsx",
@@ -36,9 +39,6 @@ const OUTSIDE = [
 
 /** The same, not on the kit yet (repo-relative). */
 const NOT_YET_MIGRATED_OUTSIDE: string[] = []
-
-/** Pure data, state and server code, Lab stories and Lab sample data: no screen, nothing to check. */
-const SKIP = /(\.test\.tsx?|\.lab\.tsx|fixture\.ts|\.d\.ts)$/
 
 function files(dir: string, out: string[] = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -58,7 +58,7 @@ type Target = { abs: string; rel: string; migrated: boolean }
 function targets(): Target[] {
   const inside = files(quiet)
     .map((abs) => ({ abs, rel: relative(quiet, abs) }))
-    .filter(({ rel }) => !rel.startsWith(KIT) && !rel.startsWith("fixture/"))
+    .filter(({ rel }) => !rel.startsWith("fixture/"))
     .map(({ abs, rel }) => ({ abs, rel, migrated: !listed(NOT_YET_MIGRATED, rel) }))
 
   const outside = OUTSIDE.flatMap((entry) => {
@@ -73,6 +73,14 @@ function targets(): Target[] {
 export function disciplineHits() {
   return scan(targets().filter((target) => target.migrated))
 }
+
+describe("what the guard leaves out", () => {
+  test("tests, Lab stories, fixtures and declarations are not screens; a name that only ends like one is", () => {
+    for (const name of ["a.test.ts", "a.test.tsx", "a.lab.tsx", "changes.fixture.tsx", "a.fixture.ts", "a.d.ts"]) expect(SKIP.test(name)).toBe(true)
+
+    for (const name of ["prefixture.tsx", "view.tsx", "fixture.tsx", "view.css", "contest.tsx", "ab.lab.tsx.bak"]) expect(SKIP.test(name)).toBe(false)
+  })
+})
 
 describe("Quiet screens are built from the kit", () => {
   test("no raw spacing, hand-made controls, inline measures or qs- classes", () => {

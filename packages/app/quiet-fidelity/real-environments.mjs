@@ -192,7 +192,7 @@ if (session) {
   const toggle = page.locator('[data-quiet="inspectorToggle"]')
   if ((await toggle.getAttribute("aria-pressed")) !== "true") await toggle.click()
   await page.locator('[data-quiet="folders"]').waitFor({ timeout: 20000 })
-  const names = await page.locator('[data-quiet="folders"] .q-repo').allInnerTexts()
+  const names = await page.locator('[data-quiet="folders"] [data-state]').allInnerTexts()
   expect(names.length === 3 && names.every((text) => text.includes("molly/fix-tunnel-timeout") || text.includes("env-box")), `the Inspector lists 3 folders with their branches (${names.map((text) => text.replace(/\s+/g, " ")).join(" | ")})`)
   await shot("env-inspector", "dark")
   await toggle.click()

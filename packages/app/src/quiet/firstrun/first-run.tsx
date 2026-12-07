@@ -7,7 +7,7 @@ import { usePlatform } from "@/runtime/platform/platform"
 import { useServers } from "@/runtime/server/registry"
 import { directoryPickerKind } from "@/workspaces/selection/policy"
 import { useDirectoryPicker } from "@/workspaces/selection/picker"
-import { Inline, LinkButton, Notice, Text, TextField } from "../kit"
+import { Inline, LinkButton, Notice, Text, TextField } from "@opencode/quiet-kit"
 import { QuietNotice, type QuietNoticeAction } from "../notice/notice"
 import {
   INITIAL_FIRST_RUN,

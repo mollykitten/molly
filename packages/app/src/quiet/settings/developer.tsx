@@ -1,7 +1,7 @@
 import { createSignal, Show } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
-import { WarningIcon } from "../shell/icons"
-import { Button, Card, Notice, Row, Section, SettingsPage, Toggle } from "../kit"
+import { WarningIcon } from "@opencode/quiet-kit/icons"
+import { Button, Card, Notice, Row, Section, SettingsPage, Toggle } from "@opencode/quiet-kit"
 import type { DeveloperSandboxProps } from "./model"
 
 /**

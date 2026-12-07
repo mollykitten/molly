@@ -1,6 +1,6 @@
 import { createSignal, onCleanup, onMount } from "solid-js"
 import { observeReducedMotion, prefersReducedMotion } from "@opencode/ui/motion"
-import { MASCOT_METRICS, flicker, mascotGlyphs, mascotText } from "../mascot/mask"
+import { MASCOT_METRICS, flicker, mascotGlyphs, mascotText } from "./mascot-mask"
 import "./mascot.css"
 
 /**

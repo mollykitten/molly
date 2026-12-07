@@ -1,5 +1,5 @@
 /* The Quiet shell's frame: the screen's type size, the room each sidebar takes, the body (navigation, page, aside) and the
- * pages that sit in it. Everything that is a control, a row, a sheet or a bar is the kit's (`kit/shell.css`); numbers here are
+ * pages that sit in it. Everything that is a control, a row, a sheet or a bar is the kit's (`quiet-kit/src/shell.css`); numbers here are
  * the mockups' own (Quiet.dc.html, QuietSession.dc.html, QuietInspector.dc.html, QuietAppearance.dc.html), as tokens. */
 
 .q-root[data-screen="home"],

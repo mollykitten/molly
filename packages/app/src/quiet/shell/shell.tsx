@@ -27,7 +27,7 @@ import {
   TreeItem,
   TreeLeaf,
   type StatusTone,
-} from "../kit"
+} from "@opencode/quiet-kit"
 import {
   BranchIcon,
   CalendarIcon,
@@ -41,7 +41,7 @@ import {
   MenuIcon,
   PlusIcon,
   ShieldIcon,
-} from "./icons"
+} from "@opencode/quiet-kit/icons"
 import {
   noNavActions,
   type QuietNav,

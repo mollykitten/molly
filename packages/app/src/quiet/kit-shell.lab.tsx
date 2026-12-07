@@ -33,9 +33,9 @@ import {
   TreeItem,
   TreeLeaf,
   type StatusTone,
-} from "./kit"
+} from "@opencode/quiet-kit"
 import "./shell/tokens.css"
-import { BranchIcon, CalendarIcon, ChatIcon, GearIcon, InboxIcon, InspectorIcon, MemoryIcon, MenuIcon, PlusIcon } from "./shell/icons"
+import { BranchIcon, CalendarIcon, ChatIcon, GearIcon, InboxIcon, InspectorIcon, MemoryIcon, MenuIcon, PlusIcon } from "@opencode/quiet-kit/icons"
 
 // The shell components of the Quiet kit in every variant and state: sidebar rows (all four heights), groups, the tree of
 // sub-sessions, dots, icon buttons, the sheet of a narrow window, the top bar, the full-screen notice and the board.
@@ -505,7 +505,7 @@ function Boards() {
       title={`Task ${n}: wire the new shell`}
       onOpen={() => {}}
       where="molly · wave-two"
-      ask={n === 2 ? "Allow editing packages/app/src/quiet/kit?" : undefined}
+      ask={n === 2 ? "Allow editing packages/quiet-kit/src?" : undefined}
       state={n === 2 ? "Waiting for you" : "Working"}
       stateTone={n === 2 ? "warn" : "busy"}
       meta="12 min · $0.42"

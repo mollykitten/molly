@@ -28,7 +28,7 @@ for (const theme of themes) {
   test(`changes, ${theme}`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" })
     await openChanges(page)
-    await page.getByRole("link", { name: "Full diff" }).click()
+    await page.getByRole("link", { name: "Full diff" }).or(page.getByRole("button", { name: "Full diff" })).click()
     const changes = page.locator('[data-quiet="changes"]')
     await expect(changes.getByText("Molly runs agents in parallel.")).toBeVisible()
 

@@ -12,7 +12,7 @@ import {
   Tabs,
   Text,
   TextField,
-} from "../kit"
+} from "@opencode/quiet-kit"
 import type { BoardCard, BoardColumn, BoardModel } from "./model"
 import "./board.css"
 

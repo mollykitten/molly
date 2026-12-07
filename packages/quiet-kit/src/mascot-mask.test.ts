@@ -1,15 +1,16 @@
 import { describe, expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
 import { Schema } from "effect"
-import { MASCOT_METRICS, flicker, mascotBox, mascotGlyphs, mascotMask, mascotText } from "./mask"
+import { MASCOT_METRICS, flicker, mascotBox, mascotGlyphs, mascotMask, mascotText } from "./mascot-mask"
 
-// Reference: the `<pre>` of the mockup, measured in Chrome by quiet-fidelity/capture-mockups.mjs.
+// Reference: the `<pre>` of the mockup, measured in Chrome by quiet-fidelity/capture-mockups.mjs (`fixtures/mascot-home.dark.json`
+// holds its width and height).
 const decodeReference = Schema.decodeUnknownSync(
   Schema.Struct({ boxes: Schema.Struct({ mascot: Schema.Struct({ w: Schema.Number, h: Schema.Number }) }) }),
 )
 
 const reference = decodeReference(
-  JSON.parse(readFileSync(new URL("../../../quiet-fidelity/reference/home.dark.json", import.meta.url), "utf8")),
+  JSON.parse(readFileSync(new URL("./fixtures/mascot-home.dark.json", import.meta.url), "utf8")),
 ).boxes.mascot
 
 function seeded(seed: number) {

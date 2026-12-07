@@ -1,108 +1,96 @@
-import { For, Show, type Component, type JSX } from "solid-js"
-import type { QuietInspectorModel, QuietLinkedRow } from "./model"
+import {
+  Button,
+  Card,
+  Inline,
+  InspectorPanel,
+  LinkButton,
+  Meter,
+  ProgressIcon,
+  RowButton,
+  Section,
+  Stack,
+  StatusDot,
+  Text,
+  type ProgressStatus,
+  type StatusTone,
+} from "@opencode/quiet-kit"
+import { For, Show } from "solid-js"
+import type { QuietInspectorModel, QuietLinkedRow, QuietLinkedStatus } from "./model"
 import { QuietRepoControlsView, QuietRepoRow } from "./repos"
 
-// The stroke icons of the mockups (24 grid). Local copies: this view lives in a plugin and cannot import the app's.
-const Svg = (props: { size: number; width?: number; children: JSX.Element }) => (
-  <svg
-    aria-hidden="true"
-    width={props.size}
-    height={props.size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    stroke-width={props.width ?? 1.8}
-    stroke-linecap="round"
-    stroke-linejoin="round"
-  >
-    {props.children}
-  </svg>
-)
+// The inspector is built from the kit: a panel of sections (`Section`), asks and the learned skill as `Card`s, rows as `Inline`s.
 
-const Circle = (props: { size: number; width?: number }) => (
-  <Svg {...props}>
-    <circle cx="12" cy="12" r="9" />
-  </Svg>
-)
-
-const CircleCheck = (props: { size: number; width?: number }) => (
-  <Svg {...props}>
-    <circle cx="12" cy="12" r="9" />
-    <path d="M8 12l3 3 5-6" />
-  </Svg>
-)
-
-const CircleDot = (props: { size: number }) => (
-  <Svg {...props}>
-    <circle cx="12" cy="12" r="9" />
-    <circle cx="12" cy="12" r="2.4" fill="currentColor" stroke="none" />
-  </Svg>
-)
-
-function Tick(props: { done: boolean; label: string }) {
-  return (
-    <span class="q-tick" data-done={props.done ? "" : undefined} role="img" aria-label={props.label}>
-      <Show when={props.done} fallback={<Circle size={16} width={2} />}>
-        <CircleCheck size={16} width={2} />
-      </Show>
-    </span>
-  )
+const LINKED_DOT: Record<QuietLinkedStatus, StatusTone> = {
+  starting: "active",
+  working: "active",
+  waiting: "waiting",
+  failed: "failed",
+  idle: "muted",
+  stopped: "muted",
 }
 
-const STATE_ICON = { waiting: CircleDot, done: CircleCheck, idle: Circle } satisfies Record<
+const LINKED_TONE = { starting: "accent", working: "accent", waiting: "warn", failed: "danger" } as const
+
+/** The state of a team member as the mark of a step: who is about to answer is in progress, who is done is completed. */
+const MEMBER_STEP = { waiting: "in_progress", done: "completed", idle: "pending" } satisfies Record<
   "waiting" | "done" | "idle",
-  Component<{ size: number }>
+  ProgressStatus
 >
 
-const stateIcon = (state: keyof typeof STATE_ICON) => {
-  const Icon = STATE_ICON[state]
-
-  return <Icon size={14} />
-}
+const MEMBER_TONE = { waiting: "accent", done: "ok", idle: "muted" } as const
 
 /** A linked session: the state as a dot and in words, its name and title, and under them its branch and pull request. The whole row opens it. */
 function LinkedRow(props: { row: QuietLinkedRow }) {
   const r = () => props.row
+  // SAFETY: an unknown status falls through to "muted" by the `??`; the cast only lets the lookup accept a plain string.
+  const tone = () => LINKED_TONE[r().status as keyof typeof LINKED_TONE] ?? "muted"
 
   return (
-    <button type="button" class="q-linked" disabled={!r().onOpen} onClick={() => r().onOpen?.()}>
-      <span class="q-linked-line">
-        <span class="q-linked-name q-ellipsis">
-          <span class="q-linked-dot" data-status={r().status} aria-hidden="true" />
-          {r().name}
-          <Show when={r().title && r().title !== r().name}>
-            {" "}
-            <span class="q-muted">· {r().title}</span>
-          </Show>
-        </span>
-        <span class="q-linked-status" data-status={r().status}>
-          {r().label}
-        </span>
-      </span>
-      <Show when={r().branch || r().pr}>
-        <span class="q-linked-meta q-mono q-muted">
+    <RowButton
+      marked
+      disabled={!r().onOpen}
+      onClick={() => r().onOpen?.()}
+      title={
+        <>
+          <StatusDot tone={LINKED_DOT[r().status]} />
+          <Text tone="strong" clip>
+            {r().name}
+            <Show when={r().title && r().title !== r().name}>
+              {" "}
+              <Text tone="muted">· {r().title}</Text>
+            </Show>
+          </Text>
+        </>
+      }
+      end={<Text tone={tone()}>{r().label}</Text>}
+      meta={
+        <Show when={r().branch || r().pr}>
           <Show when={r().branch}>
-            <span class="q-ellipsis">{r().branch}</span>
+            <Text mono tone="muted" clip>
+              {r().branch}
+            </Text>
           </Show>
           <Show when={r().pr}>
-            <span class="q-linked-pr">{r().pr}</span>
+            <Text mono tone="muted">
+              {r().pr}
+            </Text>
           </Show>
-        </span>
-      </Show>
-    </button>
+        </Show>
+      }
+    />
   )
 }
 
 const link = (action: { label: string; onSelect?: () => void }) => (
-  <a
-    href="#"
-    onClick={(event) => {
-      event.preventDefault()
-      action.onSelect?.()
-    }}
-  >
+  <LinkButton plain onClick={() => action.onSelect?.()}>
     {action.label}
-  </a>
+  </LinkButton>
+)
+
+const count = (value: number) => (
+  <Text mono tone="muted">
+    {value}
+  </Text>
 )
 
 /** The inspector of the mockups (screen 07). A section with no data is left out, never shown empty. */
@@ -110,240 +98,238 @@ export function QuietInspector(props: { model: QuietInspectorModel; label: strin
   const m = () => props.model
 
   return (
-    <aside class="q-inspector" aria-label={props.label} data-quiet="inspector">
+    <InspectorPanel label={props.label} quiet="inspector">
       <Show when={m().waiting}>
         {(waiting) => (
-          <section class="q-section" data-quiet="waiting">
-            <div class="q-section-head">
-              <h2>{waiting().title}</h2>
-              <span class="q-mono q-muted">{waiting().items.length}</span>
-            </div>
-            <For each={waiting().items}>
-              {(item) => (
-                <div class="q-ask">
-                  <div>{item.ask}</div>
-                  <Show when={item.flags?.length}>
-                    <div class="q-flags">{item.flags!.join(" · ")}</div>
-                  </Show>
-                  <div class="q-ask-actions">
-                    <button type="button" class="q-btn q-btn--primary q-btn--sm" onClick={() => item.primary.onSelect?.()}>
-                      {item.primary.label}
-                    </button>
-                    <Show when={item.secondary}>
-                      {(secondary) => (
-                        <button type="button" class="q-btn q-btn--ghost q-btn--sm" onClick={() => secondary().onSelect?.()}>
-                          {secondary().label}
-                        </button>
-                      )}
-                    </Show>
-                  </div>
-                </div>
-              )}
-            </For>
-          </section>
+          <Section quiet="waiting" title={waiting().title} aside={count(waiting().items.length)}>
+            <Stack gap={2}>
+              <For each={waiting().items}>
+                {(item) => (
+                  <Card tone="ask" edge="ring" radius="xl" padding="md">
+                    <Stack gap={2}>
+                      <Text as="div" tone="strong">
+                        {item.ask}
+                      </Text>
+                      <Show when={item.flags?.length}>
+                        <Text as="div" size="caption" tone="warn">
+                          {item.flags!.join(" · ")}
+                        </Text>
+                      </Show>
+                      <Inline gap={2}>
+                        <Button variant="primary" onClick={() => item.primary.onSelect?.()}>
+                          {item.primary.label}
+                        </Button>
+                        <Show when={item.secondary}>
+                          {(secondary) => (
+                            <Button variant="ghost" onClick={() => secondary().onSelect?.()}>
+                              {secondary().label}
+                            </Button>
+                          )}
+                        </Show>
+                      </Inline>
+                    </Stack>
+                  </Card>
+                )}
+              </For>
+            </Stack>
+          </Section>
         )}
       </Show>
 
       <Show when={m().changes}>
         {(changes) => (
-          <section class="q-section" data-quiet="changes">
-            <div class="q-section-head">
-              <h2>{changes().title}</h2>
-              {link(changes().link)}
-            </div>
-            <For each={changes().files}>
-              {(file) => (
-                <div class="q-file">
-                  <span class="q-ellipsis">{file.path}</span>
-                  <span>
-                    <Show when={file.added !== undefined}>
-                      <span class="q-tone q-tone--accent">+{file.added}</span>
-                    </Show>
-                    <Show when={file.removed}>
-                      {" "}
-                      <span class="q-tone q-tone--del">−{file.removed}</span>
-                    </Show>
-                  </span>
-                </div>
-              )}
-            </For>
-          </section>
+          <Section quiet="changes" title={changes().title} aside={link(changes().link)}>
+            <Stack gap={2}>
+              <For each={changes().files}>
+                {(file) => (
+                  <Inline gap={2}>
+                    <Text mono clip class="qk-grow">
+                      {file.path}
+                    </Text>
+                    <Inline gap={1}>
+                      <Show when={file.added !== undefined}>
+                        <Text mono tone="accent">
+                          +{file.added}
+                        </Text>
+                      </Show>
+                      <Show when={file.removed}>
+                        <Text mono tone="del">
+                          −{file.removed}
+                        </Text>
+                      </Show>
+                    </Inline>
+                  </Inline>
+                )}
+              </For>
+            </Stack>
+          </Section>
         )}
       </Show>
 
       <Show when={m().checks}>
         {(checks) => (
-          <section class="q-section" data-quiet="checks">
-            <div class="q-section-head">
-              <h2>{checks().title}</h2>
-              {link(checks().link)}
-            </div>
-            <For each={checks().items}>
-              {(item) => (
-                <div class="q-check">
-                  <span class="q-check-name">
-                    <span class="q-tick" data-done={item.state === "passed" ? "" : undefined}>
-                      <Show when={item.state === "passed"} fallback={<Circle size={14} />}>
-                        <CircleCheck size={14} />
-                      </Show>
-                    </span>
-                    {item.name}
-                  </span>
-                  <span class="q-check-note">{item.note}</span>
-                </div>
-              )}
-            </For>
-          </section>
+          <Section quiet="checks" title={checks().title} aside={link(checks().link)}>
+            <Stack gap={2}>
+              <For each={checks().items}>
+                {(item) => (
+                  <Inline justify="between" gap={2}>
+                    <Inline gap={2}>
+                      <ProgressIcon status={item.state === "passed" ? "completed" : "pending"} tone="ok" />
+                      <Text mono clip>
+                        {item.name}
+                      </Text>
+                    </Inline>
+                    <Text size="caption" tone="muted">
+                      {item.note}
+                    </Text>
+                  </Inline>
+                )}
+              </For>
+            </Stack>
+          </Section>
         )}
       </Show>
 
       <Show when={m().plan}>
         {(plan) => (
-          <section class="q-section" data-quiet="plan">
-            <h2>{plan().title}</h2>
-            <For each={plan().items}>
-              {(item) => (
-                <div class="q-plan-item">
-                  <Tick done={item.done} label={item.done ? plan().labels.done : plan().labels.notDone} />
-                  <span classList={{ "q-muted": item.done }}>{item.text}</span>
-                </div>
-              )}
-            </For>
-          </section>
+          <Section quiet="plan" title={plan().title}>
+            <Stack gap={2}>
+              <For each={plan().items}>
+                {(item) => (
+                  <Inline gap={2}>
+                    <ProgressIcon
+                      status={item.done ? "completed" : "pending"}
+                      tone="ok"
+                      label={item.done ? plan().labels.done : plan().labels.notDone}
+                    />
+                    <Text tone={item.done ? "muted" : "strong"}>{item.text}</Text>
+                  </Inline>
+                )}
+              </For>
+            </Stack>
+          </Section>
         )}
       </Show>
 
       <Show when={m().team}>
         {(team) => (
-          <section class="q-section" data-quiet="team">
-            <div class="q-section-head">
-              <h2>{team().title}</h2>
-              {link(team().link)}
-            </div>
-            <For each={team().members}>
-              {(member) => (
-                <div class="q-member">
-                  <span>
-                    {member.name} <span class="q-muted">· {member.role}</span>
-                  </span>
-                  <span class="q-member-state" data-state={member.state}>
-                    {stateIcon(member.state)}
-                    {member.label}
-                  </span>
-                </div>
-              )}
-            </For>
-          </section>
+          <Section quiet="team" title={team().title} aside={link(team().link)}>
+            <Stack gap={2}>
+              <For each={team().members}>
+                {(member) => (
+                  <Inline justify="between" gap={2}>
+                    <Text tone="strong" clip>
+                      {member.name} <Text tone="muted">· {member.role}</Text>
+                    </Text>
+                    <Inline gap={2}>
+                      <ProgressIcon status={MEMBER_STEP[member.state]} tone="ok" />
+                      <Text tone={MEMBER_TONE[member.state]}>{member.label}</Text>
+                    </Inline>
+                  </Inline>
+                )}
+              </For>
+            </Stack>
+          </Section>
         )}
       </Show>
 
       <Show when={m().linked}>
         {(linked) => (
-          <section class="q-section" data-quiet="linked">
-            <div class="q-section-head">
-              <h2>{linked().title}</h2>
-              <Show when={linked().items.length > 0}>
-                <span class="q-mono q-muted">{linked().items.length}</span>
-              </Show>
-            </div>
+          <Section
+            quiet="linked"
+            title={linked().title}
+            aside={<Show when={linked().items.length > 0}>{count(linked().items.length)}</Show>}
+          >
             <Show when={linked().parent}>
               {(parent) => (
-                <div class="q-linked-parent">
-                  <span class="q-muted">{parent().label}</span>
-                  <button
-                    type="button"
-                    class="q-linked-parent-open q-ellipsis"
-                    disabled={!parent().row.onOpen}
-                    onClick={() => parent().row.onOpen?.()}
-                  >
+                <Inline justify="between" align="baseline" gap={3}>
+                  <Text tone="muted">{parent().label}</Text>
+                  <LinkButton plain clip disabled={!parent().row.onOpen} onClick={() => parent().row.onOpen?.()}>
                     {parent().row.title}
-                  </button>
-                </div>
+                  </LinkButton>
+                </Inline>
               )}
             </Show>
-            <For each={linked().items}>{(row) => <LinkedRow row={row} />}</For>
+            <Stack gap={3}>
+              <For each={linked().items}>{(row) => <LinkedRow row={row} />}</For>
+            </Stack>
             <Show when={linked().empty}>
-              <span class="q-muted">{linked().empty}</span>
+              <Text tone="muted">{linked().empty}</Text>
             </Show>
-          </section>
+          </Section>
         )}
       </Show>
 
       <Show when={m().folders}>
         {(folders) => (
-          <section class="q-section" data-quiet="folders">
-            <div class="q-section-head">
-              <h2>{folders().title}</h2>
-              <span class="q-mono q-muted">{folders().items.length}</span>
-            </div>
-            <For each={folders().items}>{(folder) => <QuietRepoRow repo={folder} />}</For>
-          </section>
+          <Section quiet="folders" title={folders().title} aside={count(folders().items.length)}>
+            <Stack gap={3}>
+              <For each={folders().items}>{(folder) => <QuietRepoRow repo={folder} />}</For>
+            </Stack>
+          </Section>
         )}
       </Show>
 
       <Show when={m().repos}>
         {(repos) => (
-          <section class="q-section" data-quiet="repos">
-            <div class="q-section-head">
-              <h2>{repos().title}</h2>
-              <span class="q-mono q-muted">{repos().items.length}</span>
-            </div>
+          <Section quiet="repos" title={repos().title} aside={count(repos().items.length)}>
             <Show when={repos().empty}>
-              <p class="q-muted q-repos-empty" data-quiet="repos-empty">
+              <Text as="p" tone="muted" quiet="repos-empty">
                 {repos().empty}
-              </p>
+              </Text>
             </Show>
-            <For each={repos().items}>{(repo) => <QuietRepoRow repo={repo} busy={repos().busy} />}</For>
+            <Stack gap={3}>
+              <For each={repos().items}>{(repo) => <QuietRepoRow repo={repo} busy={repos().busy} />}</For>
+            </Stack>
             <QuietRepoControlsView controls={repos()} />
-          </section>
+          </Section>
         )}
       </Show>
 
       <Show when={m().learned}>
         {(learned) => (
-          <section class="q-section q-learned" data-quiet="learned">
-            <h2>
-              {learned().title[0]} <span class="q-accent">{learned().title[1]}</span>
-            </h2>
-            <For each={learned().items}>
-              {(item) => (
+          <Card as="section" tone="soft" radius="xl" padding="md" quiet="learned">
+            <Section
+              gap={3}
+              title={
                 <>
-                  <div class="q-mono q-learned-name">{item.name}</div>
-                  <p>{item.summary}</p>
-                  <Show when={item.primary}>
-                    <div class="q-ask-actions">
-                      <button type="button" class="q-btn q-btn--inverse" onClick={() => item.primary!.onSelect?.()}>
-                        {item.primary!.label}
-                      </button>
-                      <Show when={item.secondary}>
-                        {(secondary) => (
-                          <button type="button" class="q-btn q-btn--quiet" onClick={() => secondary().onSelect?.()}>
-                            {secondary().label}
-                          </button>
-                        )}
-                      </Show>
-                    </div>
-                  </Show>
+                  {learned().title[0]}{" "}
+                  <Text size="heading" tone="accent">
+                    {learned().title[1]}
+                  </Text>
                 </>
-              )}
-            </For>
-          </section>
+              }
+            >
+              <For each={learned().items}>
+                {(item) => (
+                  <Stack gap={2}>
+                    <Text mono>{item.name}</Text>
+                    <Text as="p">{item.summary}</Text>
+                    <Show when={item.primary}>
+                      <Inline gap={2}>
+                        <Button variant="inverse" onClick={() => item.primary!.onSelect?.()}>
+                          {item.primary!.label}
+                        </Button>
+                        <Show when={item.secondary}>
+                          {(secondary) => (
+                            <Button variant="ghost" onClick={() => secondary().onSelect?.()}>
+                              {secondary().label}
+                            </Button>
+                          )}
+                        </Show>
+                      </Inline>
+                    </Show>
+                  </Stack>
+                )}
+              </For>
+            </Section>
+          </Card>
         )}
       </Show>
 
       <Show when={m().meter}>
-        {(meter) => (
-          <section class="q-section q-meter" data-quiet="meter">
-            <div class="q-meter-track">
-              <div class="q-meter-fill" style={{ width: `${meter().percent}%` }} />
-            </div>
-            <div class="q-meter-text">
-              <span>{meter().left}</span>
-              <span>{meter().right}</span>
-            </div>
-          </section>
-        )}
+        {(meter) => <Meter quiet="meter" percent={meter().percent} left={meter().left} right={meter().right} />}
       </Show>
-    </aside>
+    </InspectorPanel>
   )
 }

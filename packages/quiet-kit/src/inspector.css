@@ -1,0 +1,130 @@
+/* The side panel's own pieces (`inspector.tsx`): the panel, its meter, and a row that is one button.
+ * Tokens and the Quiet colors only. The panel's frame (border, corner, fill) is `.qk-panel` from `overlay.css`. */
+
+/* ---- the panel: a column of sections, the width of a panel, as tall as the column that holds it ---- */
+
+.q-root .qk-inspector {
+  display: flex;
+  flex: 0 0 var(--qk-panel-sm);
+  flex-direction: column;
+  gap: var(--qk-s-5);
+  align-self: stretch;
+  width: var(--qk-panel-sm);
+  min-height: 0;
+  margin: var(--qk-s-1) var(--qk-s-3) var(--qk-s-3) 0;
+  padding: var(--qk-s-5) var(--qk-s-4);
+  overflow-y: auto;
+  line-height: var(--qk-leading-body);
+}
+
+.q-root .qk-inspector > * {
+  flex: none;
+}
+
+/* ---- meter ---- */
+
+.q-root .qk-meter {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qk-s-2);
+}
+
+/* in the panel the meter sits at the foot, however short the sections above it are */
+.q-root .qk-inspector > .qk-meter {
+  margin-top: auto;
+}
+
+.q-root .qk-meter-track {
+  height: 2px;
+  border-radius: var(--qk-radius-pill);
+  background: var(--line-2);
+  overflow: hidden;
+}
+
+.q-root .qk-meter-fill {
+  width: var(--qk-meter, 0%);
+  height: 100%;
+  background: var(--qk-accent);
+}
+
+.q-root .qk-meter-text {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--qk-s-2);
+  font-family: var(--qk-font-mono);
+  font-size: var(--qk-text-caption);
+  color: var(--muted);
+}
+
+/* ---- a row that is one button ---- */
+
+.q-root .qk-row-button {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qk-s-1);
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.q-root .qk-row-button:disabled {
+  cursor: default;
+}
+
+.q-root .qk-row-button-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--qk-s-2);
+}
+
+.q-root .qk-row-button-title {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: var(--qk-s-2);
+  min-width: 0;
+  color: var(--text);
+}
+
+.q-root .qk-row-button-end {
+  flex: none;
+  color: var(--muted);
+}
+
+.q-root .qk-row-button-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--qk-s-2);
+  min-width: 0;
+}
+
+/* a title that starts with a mark (a dot): the line under it starts under the text, not under the mark */
+.q-root .qk-row-button[data-marked] .qk-row-button-meta {
+  padding-inline-start: calc(var(--qk-dot, 6px) + var(--qk-s-2));
+}
+
+.q-root .qk-row-button:not(:disabled):is(:hover, :focus-visible) .qk-row-button-title {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset: 3px;
+}
+
+.q-root .qk-row-button:focus-visible {
+  outline: 2px solid var(--qk-focus);
+  outline-offset: 2px;
+  border-radius: var(--qk-radius-sm);
+}
+
+/* ---- a step mark in the success colour (`ProgressIcon tone="ok"`) ---- */
+
+.q-root .qk-progress-icon[data-status][data-tone="ok"] {
+  color: var(--ok);
+}

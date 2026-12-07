@@ -1,7 +1,7 @@
 import { Match } from "effect"
 import { createUniqueId, For, Show, type JSX } from "solid-js"
 import { Dynamic } from "solid-js/web"
-import { ChevronRightIcon, CircleCheckIcon, CircleDotIcon, CircleIcon, CircleMinusIcon } from "../shell/icons"
+import { ChevronRightIcon, CircleCheckIcon, CircleDotIcon, CircleIcon, CircleMinusIcon } from "./icons"
 import { Card } from "./surfaces"
 import "./transcript.css"
 import "./prose.css"
@@ -246,9 +246,9 @@ export function DiffCard(props: { file: JSX.Element; lines: readonly DiffLine[];
 export type ProgressStatus = "pending" | "in_progress" | "completed" | "skipped"
 
 /** The mark of a step. With `label` it is an image that says its state ("Done"); without, it is decoration. */
-export function ProgressIcon(props: { status: ProgressStatus; label?: string }) {
+export function ProgressIcon(props: { status: ProgressStatus; label?: string; /** `ok` draws a finished mark in the success colour (the inspector's plan and checks). */ tone?: "ok" }) {
   return (
-    <span class="qk-progress-icon" data-status={props.status} role={props.label ? "img" : undefined} aria-label={props.label}>
+    <span class="qk-progress-icon" data-status={props.status} data-tone={props.tone} role={props.label ? "img" : undefined} aria-label={props.label}>
       {Match.value(props.status).pipe(
         Match.when("completed", () => <CircleCheckIcon size={14} />),
         Match.when("in_progress", () => <CircleDotIcon size={14} />),

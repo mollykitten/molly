@@ -1,6 +1,6 @@
 /* What the kit's notice does not draw: the Quiet screen a notice sits on outside the shell, the first-run clone form, and the
  * no-model card above the composer. The notice itself (the cat, the title, the pill actions, the report) is the kit's
- * `HeroNotice` (`kit/shell.css`). */
+ * `HeroNotice` (`quiet-kit/src/shell.css`). */
 .q-root.q-notice-screen {
   height: 100%;
   min-height: 100vh;

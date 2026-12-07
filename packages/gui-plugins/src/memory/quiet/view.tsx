@@ -1,228 +1,217 @@
-import { For, Index, Show, type JSX } from "solid-js"
-import type { Badge, CardModel, Editor, FactModel, Link, MemoryModel, SkillModel } from "./model"
+import { createMemo, For, Index, Show } from "solid-js"
+import {
+  AsidePanel,
+  Button,
+  Card,
+  CardGrid,
+  Checkbox,
+  EmptyState,
+  Inline,
+  LinkButton,
+  Notice,
+  PageTitle,
+  RecordRow,
+  Section,
+  Segmented,
+  Stack,
+  Tabs,
+  Text,
+  TextArea,
+  TextField,
+  TimelineRow,
+} from "@opencode/quiet-kit"
+import { LockIcon, MemoryIcon } from "@opencode/quiet-kit/icons"
+import type { Badge as BadgeModel, CardModel, Editor, FactModel, Link, MemoryModel, SkillModel } from "./model"
 
-// The stroke icons of the mockup (24 grid). Local copies: this view lives in a plugin and cannot import the app's.
-const Svg = (props: { size: number; width: number; children: JSX.Element }) => (
-  <svg
-    aria-hidden="true"
-    width={props.size}
-    height={props.size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    stroke-width={props.width}
-    stroke-linecap="round"
-    stroke-linejoin="round"
-  >
-    {props.children}
-  </svg>
-)
-
-const MemoryMark = () => (
-  <Svg size={16} width={1.8}>
-    <circle cx="12" cy="12" r="3" />
-    <path d="M12 3v3M12 18v3M3 12h3M18 12h3" />
-  </Svg>
-)
-
-const Lock = () => (
-  <Svg size={13} width={1.8}>
-    <rect x="5" y="11" width="14" height="9" rx="2.5" />
-    <path d="M8 11V8a4 4 0 018 0v3" />
-  </Svg>
-)
-
-/** A text link: a real anchor, as the mockup draws it. */
+/** A text action: an inline link-looking button. */
 function LinkView(props: { link: Link }) {
   return (
-    <a
-      href="#"
-      class={props.link.muted ? "qm-muted-link" : undefined}
-      onClick={(event) => {
-        event.preventDefault()
-        props.link.onSelect?.()
-      }}
-    >
+    <LinkButton tone={props.link.muted ? "muted" : undefined} onClick={() => props.link.onSelect?.()}>
       {props.link.label}
-    </a>
+    </LinkButton>
   )
 }
 
-function Button(props: { link: Link; variant: "primary" | "outline" | "ghost" }) {
+/** The actions of a card or an editor: the first one is the primary (when `primary`), a muted one is quiet. */
+function Actions(props: { actions: readonly Link[]; primary: boolean; quiet?: string }) {
   return (
-    <button type="button" class={`qm-btn qm-btn--${props.variant}`} onClick={() => props.link.onSelect?.()}>
-      {props.link.label}
-    </button>
+    <Inline wrap gap={2} quiet={props.quiet}>
+      <Index each={props.actions}>
+        {(action, index) => (
+          <Button
+            variant={action().muted ? "ghost" : index === 0 && props.primary ? "primary" : "secondary"}
+            onClick={() => action().onSelect?.()}
+          >
+            {action().label}
+          </Button>
+        )}
+      </Index>
+    </Inline>
   )
 }
 
 /** An inline editor: the text, and the actions under it. Saving is the first action; a muted one is quiet. */
 function EditorView(props: { editor: Editor }) {
   return (
-    <div class="qm-editor">
-      <Show
-        when={!props.editor.loading}
-        fallback={
-          <div class="qm-quiet" role="status">
-            {props.editor.loading}
-          </div>
-        }
-      >
+    <Stack gap={2}>
+      <Show when={!props.editor.loading} fallback={<EmptyState>{props.editor.loading}</EmptyState>}>
         <Show
           when={props.editor.line}
           fallback={
-            <textarea
-              class="qm-field"
+            <TextArea
+              mono
+              label={props.editor.label}
               rows={props.editor.readOnly ? 8 : 6}
-              aria-label={props.editor.label}
               readOnly={props.editor.readOnly}
               value={props.editor.value}
-              onInput={(event) => props.editor.onInput?.(event.currentTarget.value)}
+              onInput={(value) => props.editor.onInput?.(value)}
             />
           }
         >
-          <input
-            class="qm-field qm-field--line"
-            type="text"
-            aria-label={props.editor.label}
+          <TextField
+            mono
+            width="fill"
+            label={props.editor.label}
             value={props.editor.value}
-            onInput={(event) => props.editor.onInput?.(event.currentTarget.value)}
+            onInput={(value) => props.editor.onInput?.(value)}
           />
         </Show>
       </Show>
-      <div class="qm-actions">
-        <Index each={props.editor.actions}>
-          {(action, index) => (
-            <Button
-              link={action()}
-              variant={action().muted ? "ghost" : index === 0 && !props.editor.readOnly ? "primary" : "outline"}
-            />
-          )}
-        </Index>
-      </div>
-    </div>
+      <Actions actions={props.editor.actions} primary={!props.editor.readOnly} />
+    </Stack>
   )
 }
 
+/** One line of a refusal, under the thing the action was on. */
 function Warning(props: { text?: string }) {
   return (
     <Show when={props.text}>
-      <div class="qm-warn" role="status">
-        {props.text}
-      </div>
+      <Notice tone="warning">{props.text}</Notice>
     </Show>
   )
 }
 
-function Card(props: { card: CardModel; index: number }) {
+function ProposalCard(props: { card: CardModel; index: number }) {
   const c = () => props.card
 
   return (
-    <article class="qm-card" data-quiet={`card${props.index + 1}`}>
-      <div class="qm-card-top">
-        <span class="qm-card-title">
-          <MemoryMark />
-          {c().heading}
-        </span>
-        <span class="qm-origin">{c().origin}</span>
-      </div>
+    <Card as="article" tone="ask" edge="ring" radius="xl" padding="md" quiet={`card${props.index + 1}`}>
+      <Inline justify="between" gap={3}>
+        <Inline gap={2}>
+          <MemoryIcon />
+          <Text tone="strong">{c().heading}</Text>
+        </Inline>
+        <Text mono tone="muted">
+          {c().origin}
+        </Text>
+      </Inline>
       <Show
         when={c().editor}
         fallback={
           <>
-            <div class="qm-card-body">
-              <span class="qm-name">{c().name}</span>
-              <div class="qm-text">{c().body}</div>
-            </div>
+            <Stack gap={1}>
+              <Text mono tone="strong">
+                {c().name}
+              </Text>
+              <Text as="div" size="small">
+                {c().body}
+              </Text>
+            </Stack>
             <Show when={c().from}>
-              <div class="qm-from">{c().from}</div>
+              <Text as="div" size="small" tone="muted">
+                {c().from}
+              </Text>
             </Show>
             <Show when={c().flags}>
-              <div class="qm-warn">{c().flags}</div>
+              <Text as="div" size="small" tone="warn">
+                {c().flags}
+              </Text>
             </Show>
-            <div class="qm-actions" data-quiet={props.index === 0 ? "cardActions" : undefined}>
-              <Button link={c().remember} variant="primary" />
-              <Button link={c().edit} variant="outline" />
-              <Button link={c().forget} variant="ghost" />
-            </div>
+            <Actions
+              actions={[c().remember, c().edit, { ...c().forget, muted: true }]}
+              primary
+              quiet={props.index === 0 ? "cardActions" : undefined}
+            />
           </>
         }
       >
         {(editor) => (
           <>
-            <span class="qm-name">{c().name}</span>
+            <Text mono tone="strong">
+              {c().name}
+            </Text>
             <EditorView editor={editor()} />
           </>
         )}
       </Show>
       <Warning text={c().warning} />
-    </article>
+    </Card>
   )
 }
 
-function BadgeView(props: { badge: Badge }) {
+function Mark(props: { badge: BadgeModel }) {
   return (
-    <span class="qm-badge" data-kind={props.badge.kind}>
+    <Inline gap={1}>
       <Show when={props.badge.kind === "pinned" || props.badge.kind === "locked"}>
-        <Lock />
+        <Text tone="muted">
+          <LockIcon size={12} />
+        </Text>
       </Show>
-      {props.badge.label}
-    </span>
+      <Text size="caption" tone={props.badge.kind === "new" ? "accent" : "muted"}>
+        {props.badge.label}
+      </Text>
+    </Inline>
   )
 }
 
-function Skill(props: { skill: SkillModel; index: number }) {
+function SkillRow(props: { skill: SkillModel; index: number }) {
   const s = () => props.skill
+  const first = () => props.index === 0
 
   return (
     <>
-      <div class="qm-row" data-quiet={`skillRow${props.index + 1}`}>
-        <div class="qm-row-text" data-quiet={props.index === 0 ? "skillText" : undefined}>
-          <div class="qm-row-name">
-            <span class="qm-name" classList={{ "qm-dim": s().dim }}>
+      <RecordRow
+        quiet={`skillRow${props.index + 1}`}
+        textQuiet={first() ? "skillText" : undefined}
+        metaQuiet={first() ? "skillUsage" : undefined}
+        actionsQuiet={first() ? "skillLinks" : undefined}
+        dim={s().dim}
+        title={
+          <>
+            <Text mono tone={s().dim ? "muted" : "strong"}>
               {s().name}
-            </span>
-            <Show when={s().badge}>{(badge) => <BadgeView badge={badge()} />}</Show>
-          </div>
-          <div class="qm-text" classList={{ "qm-dim": s().dim }}>
-            {s().description}
-          </div>
-        </div>
-        <Show when={s().usage}>
-          <div class="qm-usage" data-quiet={props.index === 0 ? "skillUsage" : undefined}>
-            {s().usage}
-          </div>
-        </Show>
-        <div class="qm-links" data-quiet={props.index === 0 ? "skillLinks" : undefined}>
-          <Index each={s().actions}>{(link) => <LinkView link={link()} />}</Index>
-        </div>
+            </Text>
+            <Show when={s().badge}>{(badge) => <Mark badge={badge()} />}</Show>
+          </>
+        }
+        description={s().description}
+        meta={s().usage}
+        actions={<Index each={s().actions}>{(link) => <LinkView link={link()} />}</Index>}
+      >
         <Show when={s().panel}>{(panel) => <EditorView editor={panel()} />}</Show>
-      </div>
+      </RecordRow>
       <Warning text={s().warning} />
     </>
   )
 }
 
-function Fact(props: { fact: FactModel }) {
+function FactRow(props: { fact: FactModel }) {
   const f = () => props.fact
 
   return (
     <>
-      <div class="qm-row">
-        <div class="qm-row-text">
-          <div class="qm-row-name">
-            <span class="qm-name">{f().origin}</span>
-          </div>
-          <div class="qm-text">{f().text}</div>
-        </div>
-        <Show when={f().from}>
-          <div class="qm-usage">{f().from}</div>
-        </Show>
-        <div class="qm-links">
-          <Index each={f().actions}>{(link) => <LinkView link={link()} />}</Index>
-        </div>
+      <RecordRow
+        title={
+          <Text mono tone="strong">
+            {f().origin}
+          </Text>
+        }
+        description={f().text}
+        meta={f().from}
+        actions={<Index each={f().actions}>{(link) => <LinkView link={link()} />}</Index>}
+      >
         <Show when={f().editor}>{(editor) => <EditorView editor={editor()} />}</Show>
-      </div>
+      </RecordRow>
       <Warning text={f().warning} />
     </>
   )
@@ -232,17 +221,17 @@ function Summary(props: { summary: MemoryModel["summary"] }) {
   const start = () => (props.summary.accent ? props.summary.text.indexOf(props.summary.accent) : -1)
 
   return (
-    <div class="qm-summary" data-quiet="summary">
+    <Text as="div" tone="muted" class="qm-tn" quiet="summary">
       <Show when={start() >= 0 && props.summary.accent} fallback={props.summary.text}>
         {(accent) => (
           <>
             {props.summary.text.slice(0, start())}
-            <span class="qm-accent">{accent()}</span>
+            <Text tone="accent">{accent()}</Text>
             {props.summary.text.slice(start() + accent().length)}
           </>
         )}
       </Show>
-    </div>
+    </Text>
   )
 }
 
@@ -253,109 +242,108 @@ function Summary(props: { summary: MemoryModel["summary"] }) {
 export function QuietMemory(props: { model: MemoryModel }) {
   const m = () => props.model
 
-  return (
-    <div class="qm-page" data-quiet="page">
-      <div class="qm-head" data-quiet="heading">
-        <div class="qm-titles" data-quiet="title">
-          <h1 class="qm-title">{m().heading}</h1>
-          <Summary summary={m().summary} />
-        </div>
-        <div role="group" aria-label={m().tabs.label} class="qm-segment" data-quiet="segment">
-          <Index each={m().tabs.options}>
-            {(option) => (
-              <button type="button" aria-pressed={option().active} onClick={() => option().onSelect?.()}>
-                {option().label}
-              </button>
-            )}
-          </Index>
-        </div>
-      </div>
+  // The tabs keep their identity while their keys and labels do, so a rebuilt model does not rebuild (and unfocus) the buttons.
+  const tabs = createMemo(
+    () => m().tabs.options.map((option) => ({ value: option.key, label: option.label })),
+    [],
+    { equals: (a, b) => a.length === b.length && a.every((item, index) => item.value === b[index]?.value && item.label === b[index]?.label) },
+  )
 
-      <Show
-        when={!m().message}
-        fallback={
-          <div class="qm-quiet" role="status">
-            {m().message}
-          </div>
-        }
-      >
-        <section class="qm-section" data-quiet="waiting">
-          <div class="qm-section-head" data-quiet="waitingHead">
-            <h2 class="qm-h2">{m().waiting.title}</h2>
-            <span class="qm-count">{m().waiting.count}</span>
-          </div>
-          <Show
-            when={m().waiting.cards.length > 0}
-            fallback={<div class="qm-quiet">{m().waiting.empty}</div>}
-          >
-            <div class="qm-cards">
-              <Index each={m().waiting.cards}>{(card, index) => <Card card={card()} index={index} />}</Index>
-            </div>
+  // The filters are told apart by position; they keep their identity while their labels do, so a rebuilt model keeps the links.
+  const filters = createMemo(
+    () => (m().skills?.filters ?? []).map((filter, index) => ({ value: String(index), label: filter.label })),
+    [],
+    { equals: (a, b) => a.length === b.length && a.every((item, index) => item.label === b[index]?.label) },
+  )
+
+  return (
+    <Stack gap={5} class="qm-page" quiet="page">
+      <Inline wrap align="end" justify="between" gap={3} quiet="heading">
+        <Stack gap={2} quiet="title">
+          <PageTitle>{m().heading}</PageTitle>
+          <Summary summary={m().summary} />
+        </Stack>
+        <Segmented
+          quiet="segment"
+          label={m().tabs.label}
+          items={tabs()}
+          value={m().tabs.options.find((option) => option.active)?.key ?? "skills"}
+          onChange={(key) => m().tabs.options.find((option) => option.key === key)?.onSelect?.()}
+        />
+      </Inline>
+
+      <Show when={!m().message} fallback={<EmptyState>{m().message}</EmptyState>}>
+        <Section
+          title={m().waiting.title}
+          aside={
+            <Text mono tone="muted" class="qm-tn">
+              {m().waiting.count}
+            </Text>
+          }
+          gap={3}
+          quiet="waiting"
+          headQuiet="waitingHead"
+        >
+          <Show when={m().waiting.cards.length > 0} fallback={<EmptyState>{m().waiting.empty}</EmptyState>}>
+            <CardGrid>
+              <Index each={m().waiting.cards}>{(card, index) => <ProposalCard card={card()} index={index} />}</Index>
+            </CardGrid>
           </Show>
-        </section>
+        </Section>
 
         <Show when={m().skills}>
           {(skills) => (
-            <section class="qm-section qm-section--tight" data-quiet="skills">
-              <div class="qm-section-head qm-section-head--list" data-quiet="skillsHead">
-                <h2 class="qm-h2">{skills().title}</h2>
-                <div class="qm-filters" data-quiet="filters">
-                  <Index each={skills().filters}>
-                    {(filter) => (
-                      <a
-                        href="#"
-                        class={filter().active ? "qm-filter qm-filter--on" : "qm-filter"}
-                        aria-current={filter().active ? "true" : undefined}
-                        onClick={(event) => {
-                          event.preventDefault()
-                          filter().onSelect?.()
-                        }}
-                      >
-                        {filter().label}
-                      </a>
-                    )}
-                  </Index>
-                </div>
-              </div>
-              <Show when={skills().rows.length > 0} fallback={<div class="qm-quiet qm-quiet--row">{skills().empty}</div>}>
-                <Index each={skills().rows}>{(skill, index) => <Skill skill={skill()} index={index} />}</Index>
+            <Section
+              title={skills().title}
+              aside={
+                <Tabs
+                  variant="links"
+                  quiet="filters"
+                  label={skills().title}
+                  items={filters()}
+                  value={String(skills().filters.findIndex((filter) => filter.active))}
+                  onChange={(index) => skills().filters[Number(index)]?.onSelect?.()}
+                />
+              }
+              quiet="skills"
+              headQuiet="skillsHead"
+            >
+              <Show when={skills().rows.length > 0} fallback={<EmptyState>{skills().empty}</EmptyState>}>
+                <Index each={skills().rows}>{(skill, index) => <SkillRow skill={skill()} index={index} />}</Index>
               </Show>
-            </section>
+            </Section>
           )}
         </Show>
 
         <Show when={m().facts}>
           {(facts) => (
-            <section class="qm-section qm-section--tight" data-quiet="facts">
-              <div class="qm-section-head qm-section-head--list">
-                <h2 class="qm-h2">{facts().title}</h2>
-              </div>
-              <Show when={facts().rows.length > 0} fallback={<div class="qm-quiet qm-quiet--row">{facts().empty}</div>}>
-                <Index each={facts().rows}>{(fact) => <Fact fact={fact()} />}</Index>
+            <Section title={facts().title} quiet="facts">
+              <Show when={facts().rows.length > 0} fallback={<EmptyState>{facts().empty}</EmptyState>}>
+                <Index each={facts().rows}>{(fact) => <FactRow fact={fact()} />}</Index>
               </Show>
-            </section>
+            </Section>
           )}
         </Show>
 
-        <section class="qm-settings" data-quiet="settings">
-          <For each={m().settings.items}>
-            {(item) => (
-              <>
-                <span class="qm-label">{item.label}</span>
-                <span classList={{ "qm-tn": item.tabular }}>{item.value}</span>
-              </>
-            )}
-          </For>
-          <LinkView link={m().settings.change} />
+        <Section quiet="settings">
+          <Inline wrap align="baseline" gap={5}>
+            <For each={m().settings.items}>
+              {(item) => (
+                <Inline align="baseline" gap={2}>
+                  <Text size="small">{item.label}</Text>
+                  <Text size="small" tone="muted" class={item.tabular ? "qm-tn" : undefined}>
+                    {item.value}
+                  </Text>
+                </Inline>
+              )}
+            </For>
+            <LinkView link={m().settings.change} />
+          </Inline>
           <Show when={m().settings.editor}>{(editor) => <SettingsEditor editor={editor()} />}</Show>
-          <Show when={m().settings.warning}>
-            <div class="qm-warn qm-wide" role="status">
-              {m().settings.warning}
-            </div>
-          </Show>
-        </section>
+          <Warning text={m().settings.warning} />
+        </Section>
       </Show>
-    </div>
+    </Stack>
   )
 }
 
@@ -363,44 +351,28 @@ function SettingsEditor(props: { editor: NonNullable<MemoryModel["settings"]["ed
   const e = () => props.editor
 
   return (
-    <div class="qm-editor qm-settings-editor">
-      <label class="qm-fieldset">
-        <span>{e().model.label}</span>
-        <input
-          class="qm-field qm-field--line"
-          type="text"
-          value={e().model.value}
-          onInput={(event) => e().model.onInput?.(event.currentTarget.value)}
-        />
-      </label>
-      <label class="qm-fieldset">
-        <span>{e().cap.label}</span>
-        <input
-          class="qm-field qm-field--line"
-          type="text"
-          inputMode="numeric"
-          value={e().cap.value}
-          onInput={(event) => e().cap.onInput?.(event.currentTarget.value)}
-        />
-      </label>
-      <label class="qm-check">
-        <input type="checkbox" checked={e().auto.value} onChange={(event) => e().auto.onToggle?.(event.currentTarget.checked)} />
-        <span>{e().auto.label}</span>
-      </label>
-      <label class="qm-check">
-        <input
-          type="checkbox"
-          checked={e().enabled.value}
-          onChange={(event) => e().enabled.onToggle?.(event.currentTarget.checked)}
-        />
-        <span>{e().enabled.label}</span>
-      </label>
-      <div class="qm-actions">
-        <Index each={e().actions}>
-          {(action, index) => <Button link={action()} variant={action().muted ? "ghost" : index === 0 ? "primary" : "outline"} />}
-        </Index>
-      </div>
-    </div>
+    <Stack gap={3}>
+      <TextField
+        labelled
+        mono
+        width="fill"
+        label={e().model.label}
+        value={e().model.value}
+        onInput={(value) => e().model.onInput?.(value)}
+      />
+      <TextField
+        labelled
+        mono
+        width="fill"
+        label={e().cap.label}
+        inputMode="numeric"
+        value={e().cap.value}
+        onInput={(value) => e().cap.onInput?.(value)}
+      />
+      <Checkbox label={e().auto.label} checked={e().auto.value} onChange={(value) => e().auto.onToggle?.(value)} />
+      <Checkbox label={e().enabled.label} checked={e().enabled.value} onChange={(value) => e().enabled.onToggle?.(value)} />
+      <Actions actions={e().actions} primary />
+    </Stack>
   )
 }
 
@@ -409,49 +381,43 @@ export function QuietMemoryHistory(props: { model: MemoryModel }) {
   const h = () => props.model.history
 
   return (
-    <aside class="qm-history" aria-label={h().title} data-quiet="history">
-      <section class="qm-section" data-quiet="historySection">
-        <div class="qm-history-head" data-quiet="historyHead">
-          <h2 class="qm-h2">{h().title}</h2>
-          <div class="qm-hint">{h().hint}</div>
-        </div>
-        <Show when={h().empty}>
-          <div class="qm-quiet">{h().empty}</div>
-        </Show>
-        <Index each={h().rows}>
-          {(row, index) => (
-            <>
-              <div class="qm-event" data-quiet={`historyRow${index + 1}`}>
-                <span class="qm-time">{row().time}</span>
-                <span class="qm-event-text" classList={{ "qm-dim": row().dim }}>
+    <AsidePanel label={h().title} quiet="history">
+        <Section title={h().title} description={h().hint} gap={3} quiet="historySection" headQuiet="historyHead">
+          <Show when={h().empty}>
+            <EmptyState>{h().empty}</EmptyState>
+          </Show>
+          <Index each={h().rows}>
+            {(row, index) => (
+              <>
+                <TimelineRow
+                  quiet={`historyRow${index + 1}`}
+                  time={row().time}
+                  dim={row().dim}
+                  action={<Show when={row().action}>{(action) => <LinkView link={action()} />}</Show>}
+                >
                   {row().text}
-                </span>
-                <Show when={row().action}>{(action) => <LinkView link={action()} />}</Show>
-              </div>
-              <Warning text={row().warning} />
-            </>
-          )}
-        </Index>
-        <div class="qm-history-foot" data-quiet="historyFoot">
-          <span>{h().footer.text}</span>
-          <Show when={h().footer.restore}>{(link) => <LinkView link={link()} />}</Show>
-        </div>
-        <Show when={h().snapshots}>
-          {(snapshots) => (
-            <div class="qm-snapshots" role="group" aria-label={snapshots().label}>
-              <Index each={snapshots().items}>
-                {(item) => (
-                  <div class="qm-event">
-                    <span class="qm-event-text">{item().label}</span>
-                    <LinkView link={item().action} />
-                  </div>
-                )}
-              </Index>
-            </div>
-          )}
-        </Show>
-        <Warning text={h().warning} />
-      </section>
-    </aside>
+                </TimelineRow>
+                <Warning text={row().warning} />
+              </>
+            )}
+          </Index>
+          <Inline wrap justify="between" gap={2} quiet="historyFoot">
+            <Text size="small" tone="muted">
+              {h().footer.text}
+            </Text>
+            <Show when={h().footer.restore}>{(link) => <LinkView link={link()} />}</Show>
+          </Inline>
+          <Show when={h().snapshots}>
+            {(snapshots) => (
+              <Stack gap={3} role="group" aria-label={snapshots().label}>
+                <Index each={snapshots().items}>
+                  {(item) => <TimelineRow action={<LinkView link={item().action} />}>{item().label}</TimelineRow>}
+                </Index>
+              </Stack>
+            )}
+          </Show>
+          <Warning text={h().warning} />
+        </Section>
+    </AsidePanel>
   )
 }

@@ -1,8 +1,8 @@
 import { For, Show } from "solid-js"
 import type { MollySettings } from "@opencode/schema/molly-settings"
 import { useLanguage } from "@/runtime/i18n/language"
-import { CircleCheckIcon, CircleCrossIcon } from "../shell/icons"
-import { Button, EmptyState, Footnote, Inline, Mono, Section, SettingsPage, Table, Td, Text, Th } from "../kit"
+import { CircleCheckIcon, CircleCrossIcon } from "@opencode/quiet-kit/icons"
+import { Button, EmptyState, Footnote, Inline, Mono, Section, SettingsPage, Table, Td, Text, Th } from "@opencode/quiet-kit"
 import type { BenchProps, BenchRunRow } from "./model"
 
 const dollars = (value: number | null) => {

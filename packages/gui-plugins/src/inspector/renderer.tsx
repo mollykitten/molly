@@ -26,7 +26,7 @@ import { judgeStatus } from "./judge"
 import { onPermissionMode, type PermissionMode } from "./permission-event"
 import { learnChrome } from "./learn"
 import { teamRows } from "./team"
-import { QuietReposChip, commandError, linkCommand, quietInspectorStyles, quietLinkedSection, quietReposModel, unlinkCommand, type LinkCommand, type QuietLinksInput } from "./quiet"
+import { QuietReposChip, commandError, linkCommand, quietLinkedSection, quietReposModel, unlinkCommand, type LinkCommand, type QuietLinksInput } from "./quiet"
 import { quietInspectorModel } from "./quiet/map"
 import { QuietInspector } from "./quiet/view"
 import { HeaderStatus } from "./view"
@@ -250,7 +250,6 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
   }
 
   ctx.add(Style, styles)
-  ctx.add(Style, quietInspectorStyles)
 
   const review = createMemo(() => {
     const live = changes()
@@ -268,13 +267,17 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     const state = createLatest(
       () => ({ server: session().server, directory: session().directory, sessionID: session().id }),
       async (key, signal) => {
+        // SAFETY: a failed read means no folders; the empty array only fixes the element type.
         const bound = await key.server.client
           .rpc(MollyEnvironments.Definition)
           .folders({ sessionID: key.sessionID }, { location: { directory: key.directory }, signal })
           .then((value) => value.folders)
           .catch(() => [] as readonly string[])
 
-        if (bound.length === 0) return { sessionID: key.sessionID, rows: [] as readonly FolderRow[] }
+        if (bound.length === 0) {
+          // SAFETY: an empty list; the cast only fixes the element type.
+          return { sessionID: key.sessionID, rows: [] as readonly FolderRow[] }
+        }
 
         const row = async (path: string, main: boolean): Promise<FolderRow> => ({
           path,

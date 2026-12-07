@@ -1,0 +1,124 @@
+/* Records, timeline rows and the card grid (`record.tsx`): from the tokens and the Quiet colors only. */
+
+/* ---- record row ---- */
+
+.q-root .qk-record {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--qk-s-1) var(--qk-s-5);
+  padding: var(--qk-row-pad) 0;
+}
+
+.q-root .qk-record-text {
+  flex: 1 1 var(--qk-measure-field);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--qk-s-1);
+}
+
+.q-root .qk-record-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--qk-s-1) var(--qk-s-3);
+}
+
+.q-root .qk-record-description {
+  font-size: var(--qk-text-body);
+  line-height: var(--qk-leading-snug);
+  color: var(--text-3);
+}
+
+.q-root .qk-record[data-dim] .qk-record-description {
+  color: var(--muted);
+}
+
+.q-root .qk-record-meta {
+  flex: none;
+  font-family: var(--qk-font-mono);
+  font-size: var(--qk-text-caption);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.q-root .qk-record-actions {
+  display: flex;
+  flex: none;
+  gap: var(--qk-s-3);
+}
+
+.q-root .qk-record-body {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+/* ---- timeline row ---- */
+
+.q-root .qk-event {
+  --qk-event-time: 52px;
+  display: flex;
+  align-items: baseline;
+  gap: var(--qk-s-3);
+  font-size: var(--qk-text-small);
+  line-height: var(--qk-leading-snug);
+}
+
+.q-root .qk-event-time {
+  flex: 0 0 var(--qk-event-time);
+  font-family: var(--qk-font-mono);
+  font-size: var(--qk-text-caption);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.q-root .qk-event-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--text-2);
+}
+
+/* an action at the end keeps its label whole: the text gives way, not the link */
+.q-root .qk-event > .qk-link {
+  flex: none;
+  white-space: nowrap;
+}
+
+.q-root .qk-event[data-dim] .qk-event-text {
+  color: var(--muted);
+}
+
+/* ---- card grid ---- */
+
+.q-root .qk-cardgrid {
+  --qk-card-min: 320px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(var(--qk-card-min), 1fr));
+  gap: var(--qk-s-4);
+  align-items: start;
+}
+
+/* a muted action in a record keeps its underline: in a row of links the underline says it is an action */
+.q-root :is(.qk-record-actions, .qk-event) .qk-link[data-tone="muted"] {
+  text-decoration: underline;
+}
+
+/* ---- aside panel ---- */
+
+.q-root .qk-aside {
+  --qk-aside-basis: 360px;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 var(--qk-aside-basis);
+  max-width: var(--qk-measure-line);
+  align-self: stretch;
+  min-height: 0;
+  margin: var(--qk-s-1) var(--qk-s-3) var(--qk-s-3) 0;
+}
+
+.q-root .qk-aside > .qk-panel {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+}

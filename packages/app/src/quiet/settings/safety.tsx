@@ -2,7 +2,7 @@ import { createSignal, For, Match, Show, Switch as SwitchBlock, type JSX } from 
 import type { MollySettings } from "@opencode/schema/molly-settings"
 import { useLanguage } from "@/runtime/i18n/language"
 import { PERMISSION_LABEL_KEYS, PERMISSION_MODES } from "@/composer/permission-mode"
-import { CircleCheckIcon, CircleCrossIcon, CircleDotIcon, ShieldIcon, WarningIcon } from "../shell/icons"
+import { CircleCheckIcon, CircleCrossIcon, CircleDotIcon, ShieldIcon, WarningIcon } from "@opencode/quiet-kit/icons"
 import {
   Button,
   Card,
@@ -23,7 +23,7 @@ import {
   Text,
   Th,
   Toggle,
-} from "../kit"
+} from "@opencode/quiet-kit"
 import type { DecisionRow, SafetyProps } from "./model"
 import "./safety.css"
 

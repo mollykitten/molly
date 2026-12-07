@@ -1,6 +1,6 @@
 import type { JSX } from "solid-js"
 
-// The branch mark of the Quiet state family, on the 24 grid like `shell/icons.tsx`: a line with a fork.
+// The branch mark of the Quiet state family, on the 24 grid like `@opencode/quiet-kit/icons`: a line with a fork.
 export function BranchIcon(props: { size?: number; class?: string }): JSX.Element {
   const size = () => props.size ?? 14
 

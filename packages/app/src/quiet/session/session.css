@@ -1,5 +1,5 @@
 /* The session's page: the conversation's column and the composer under it. What a conversation is made of is the kit's
- * (`kit/transcript.tsx`); this file keeps the column, the reply's rhythm and the real composer's dress. */
+ * (`quiet-kit/src/transcript.tsx`); this file keeps the column, the reply's rhythm and the real composer's dress. */
 
 .q-column {
   width: 100%;

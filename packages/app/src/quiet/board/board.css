@@ -1,5 +1,5 @@
 /* Screen 08 of the mockups (QuietKanban.dc.html): only where the board sits on its page. The columns, the cards, the tabs, the
- * quick-add field and the buttons are the kit's (`kit/shell.tsx`, `kit/controls.tsx`). */
+ * quick-add field and the buttons are the kit's (`quiet-kit/src/shell.tsx`, `quiet-kit/src/controls.tsx`). */
 
 .q-root[data-screen="board"] .q-main {
   padding: 0;

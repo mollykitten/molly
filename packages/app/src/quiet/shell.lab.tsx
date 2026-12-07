@@ -3,8 +3,8 @@ import { Predicate } from "effect"
 import { createMemo, createSignal, Show } from "solid-js"
 import { createStore } from "solid-js/store"
 import type { PermissionRequest, SessionMessageInfo } from "@opencode/client/promise"
-import { QuietDesignPanel, quietDesignStyles } from "@opencode/gui-plugins/design/quiet"
-import { QuietInspector, QuietReposChip, quietInspectorStyles, type QuietRepo } from "@opencode/gui-plugins/inspector/quiet"
+import { QuietDesignPanel } from "@opencode/gui-plugins/design/quiet"
+import { QuietInspector, QuietReposChip, type QuietRepo } from "@opencode/gui-plugins/inspector/quiet"
 import { Composer } from "@/composer/composer"
 import { commentContextItem } from "@/composer/comment-note"
 import { contextItemKey } from "@/composer/schema"
@@ -126,6 +126,7 @@ export function HomeLab(props: { noModel?: boolean; directory?: string; status?:
                 workspace,
                 newBranch: newBranch,
                 setNewBranch,
+                // SAFETY: Lab sample strings use the real key names, so the key is one `language.t` knows.
                 t: (key, params) => language.t(key as Parameters<typeof language.t>[0], params),
                 onProjects: () => {},
                 worktrees: () => props.worktrees ?? false,
@@ -412,12 +413,7 @@ export const Inspector = {
             inspector: true,
           }}
           nav={{ type: "rail" }}
-          aside={
-            <>
-              <style>{quietInspectorStyles}</style>
-              <QuietInspector model={inspector} label="Session inspector" />
-            </>
-          }
+          aside={<QuietInspector model={inspector} label="Session inspector" />}
         >
           <SessionLab focus />
         </Frame>
@@ -462,13 +458,10 @@ export const LinkedRepos = {
           }}
           nav={{ type: "rail" }}
           aside={
-            <>
-              <style>{quietInspectorStyles}</style>
-              <QuietInspector
-                model={{ ...inspector, repos: { title: "Repos", items: linkedRepos } }}
-                label="Session inspector"
-              />
-            </>
+            <QuietInspector
+              model={{ ...inspector, repos: { title: "Repos", items: linkedRepos } }}
+              label="Session inspector"
+            />
           }
         >
           <SessionLab focus />
@@ -514,13 +507,10 @@ export const LinkedReposControls = {
           }}
           nav={{ type: "rail" }}
           aside={
-            <>
-              <style>{quietInspectorStyles}</style>
-              <QuietInspector
-                model={{ ...inspector, repos: { title: "Repos", items: withUnlink, link: { label: "Link a repo", onSelect() {} } } }}
-                label="Session inspector"
-              />
-            </>
+            <QuietInspector
+              model={{ ...inspector, repos: { title: "Repos", items: withUnlink, link: { label: "Link a repo", onSelect() {} } } }}
+              label="Session inspector"
+            />
           }
         >
           <SessionLab focus />
@@ -548,10 +538,7 @@ export const Design = {
           nav={{ type: "rail" }}
           split
           aside={
-            <>
-              <style>{quietDesignStyles}</style>
-              <QuietDesignPanel model={designModel} stage={<DesignStage />} padded card />
-            </>
+            <QuietDesignPanel model={designModel} stage={<DesignStage />} padded card />
           }
         >
           <DesignLab />

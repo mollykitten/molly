@@ -1,7 +1,7 @@
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js"
 import type { MollyModels } from "@opencode/schema/molly-models"
 import { useLanguage } from "@/runtime/i18n/language"
-import { WarningIcon } from "../shell/icons"
+import { WarningIcon } from "@opencode/quiet-kit/icons"
 import {
   capLines,
   money,
@@ -39,7 +39,7 @@ import {
   TextField,
   Th,
   Toggle,
-} from "../kit"
+} from "@opencode/quiet-kit"
 import "./models.css"
 
 const BILLING = {

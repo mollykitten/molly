@@ -1,0 +1,342 @@
+/* The changed-files pieces (`diff.tsx`): the frame, the list of files, the cards of the stack. Tokens and the Quiet colors only; the buttons,
+ * links and segmented controls inside it are the kit's own. */
+
+.q-root .qk-changes {
+  /* the width of the list of files beside the stack */
+  --qk-files-width: 224px;
+
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: var(--qk-text-small);
+  line-height: var(--qk-leading-snug);
+}
+
+/* ---- bar ---- */
+
+.q-root .qk-changes-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--qk-s-3);
+  min-height: var(--qk-topbar);
+  padding: var(--qk-s-2) var(--qk-s-4);
+  border-bottom: 1px solid var(--line-3);
+}
+
+.q-root .qk-changes-title {
+  margin: 0;
+  font-size: var(--qk-text-body);
+  font-weight: 600;
+  letter-spacing: normal;
+}
+
+.q-root .qk-changes-summary {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--qk-s-2);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.q-root .qk-changes-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--qk-s-2);
+  margin-inline-start: auto;
+}
+
+/* a segmented control of icons: each choice is a square */
+.q-root .qk-segmented button[data-icon] {
+  display: grid;
+  place-items: center;
+  min-width: var(--qk-control-md);
+  padding: 0;
+}
+
+/* ---- body: the list of files and the stack of cards ---- */
+
+.q-root .qk-changes-body {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: var(--qk-files-width) minmax(0, 1fr);
+  min-height: 0;
+}
+
+.q-root .qk-changes-files {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-height: 0;
+  padding: var(--qk-s-2);
+  overflow-y: auto;
+  border-right: 1px solid var(--line-3);
+}
+
+.q-root .qk-changes-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qk-s-3);
+  min-height: 0;
+  min-width: 0;
+  padding: 0 var(--qk-s-3) var(--qk-s-5);
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+/* the space above the first card is its margin, not the stack's padding: a head sticks at the edge of the padding box, so a padding would stop it short of the top */
+.q-root .qk-changes-stack > :first-child {
+  margin-top: var(--qk-s-3);
+}
+
+.q-root .qk-changes-state {
+  flex: 1 1 auto;
+  display: grid;
+  place-items: center;
+  padding: var(--qk-s-5);
+  text-align: center;
+}
+
+.q-root .qk-changes-state .qk-empty {
+  align-items: center;
+  max-width: var(--qk-measure-notice);
+}
+
+/* a narrow panel stacks the list over the cards */
+@container (max-width: 640px) {
+  .q-root .qk-changes-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .q-root .qk-changes-files {
+    max-height: calc(var(--qk-s-6) * 4);
+    border-right: 0;
+    border-bottom: 1px solid var(--line-3);
+  }
+
+  .q-root .qk-changes-summary {
+    display: none;
+  }
+}
+
+/* ---- files ---- */
+
+.q-root .qk-file-row {
+  display: grid;
+  grid-template-columns: var(--qk-icon-lg) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--qk-s-2);
+  padding: var(--qk-s-1) var(--qk-s-2);
+  border: 0;
+  border-radius: var(--qk-radius-md);
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: background-color var(--qk-press) var(--qk-ease);
+}
+
+.q-root .qk-file-row[aria-current="true"] {
+  background: var(--sel);
+  color: var(--text);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .q-root .qk-file-row:hover {
+    background: var(--sel);
+  }
+}
+
+.q-root .qk-file-row:focus-visible {
+  outline: 2px solid var(--qk-focus);
+  outline-offset: -2px;
+}
+
+.q-root .qk-file-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.q-root .qk-file-dir {
+  margin-inline-start: var(--qk-s-2);
+  color: var(--muted);
+  font-size: var(--qk-text-caption);
+}
+
+.q-root .qk-diff-counts {
+  display: inline-flex;
+  gap: var(--qk-s-2);
+  white-space: nowrap;
+}
+
+.q-root .qk-letter {
+  display: inline-grid;
+  place-items: center;
+  width: var(--qk-icon-lg);
+  height: var(--qk-icon-lg);
+  border-radius: var(--qk-radius-sm);
+  background: var(--seg);
+  color: var(--muted);
+  font-family: var(--qk-font-mono);
+  font-size: var(--qk-text-caption);
+  font-weight: 600;
+  line-height: 1;
+}
+
+.q-root .qk-letter[data-status="added"] {
+  color: var(--ok);
+}
+
+.q-root .qk-letter[data-status="deleted"] {
+  color: var(--del);
+}
+
+/* ---- a card: its head sticks to the top of the stack while the diff scrolls under it. No `overflow` on the card, which would make it
+   the head's scroll container and stop the sticking. ---- */
+
+.q-root .qk-change {
+  flex: 0 0 auto;
+  min-width: 0;
+  border: 1px solid var(--card-line);
+  border-radius: var(--qk-radius-xl);
+  background: var(--card);
+}
+
+.q-root .qk-change-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: var(--qk-s-2);
+  min-height: var(--qk-control-lg);
+  padding: var(--qk-s-1) var(--qk-s-3) var(--qk-s-1) var(--qk-s-1);
+  border-bottom: 1px solid var(--card-line);
+  border-radius: calc(var(--qk-radius-xl) - 1px) calc(var(--qk-radius-xl) - 1px) 0 0;
+  background: var(--card);
+}
+
+.q-root .qk-change[data-folded] .qk-change-head {
+  border-bottom-color: transparent;
+  border-radius: calc(var(--qk-radius-xl) - 1px);
+}
+
+.q-root .qk-change-head .qk-icon-button[aria-expanded="true"]:not(.qk-change-fold) {
+  background: var(--seg);
+  color: var(--text);
+}
+
+.q-root .qk-change-fold svg {
+  transition: transform var(--qk-press) var(--qk-ease);
+}
+
+.q-root .qk-change[data-folded] .qk-change-fold svg {
+  transform: rotate(-90deg);
+}
+
+.q-root .qk-change-path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.q-root .qk-change-dir {
+  color: var(--muted);
+}
+
+.q-root .qk-change-name {
+  font-weight: 500;
+}
+
+/* what stands at the end of a head, a row or a question: it takes the rest of the line */
+.q-root .qk-change-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--qk-s-2);
+  margin-inline-start: auto;
+}
+
+/* ---- a question, the runs of changes ---- */
+
+.q-root .qk-change-ask {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--qk-s-2);
+}
+
+.q-root .qk-change-ask[data-strip] {
+  flex: none;
+  padding: var(--qk-s-2) var(--qk-s-3) var(--qk-s-2) var(--qk-s-4);
+  border-bottom: 1px solid var(--card-line);
+  background: var(--soft);
+}
+
+.q-root .qk-change-blocks {
+  margin: 0;
+  padding: var(--qk-s-1) var(--qk-s-3) var(--qk-s-1) var(--qk-s-4);
+  list-style: none;
+  border-bottom: 1px solid var(--card-line);
+  background: var(--soft);
+}
+
+.q-root .qk-change-block {
+  display: flex;
+  align-items: center;
+  gap: var(--qk-s-2);
+  min-height: calc(var(--qk-control-md) + var(--qk-s-1));
+  color: var(--text-2);
+}
+
+.q-root .qk-change-block + .qk-change-block {
+  border-top: 1px solid var(--line-3);
+}
+
+.q-root .qk-change-block .qk-change-ask {
+  padding: var(--qk-s-1) 0;
+}
+
+/* ---- the diff ---- */
+
+.q-root .qk-change-body {
+  min-width: 0;
+  border-radius: 0 0 calc(var(--qk-radius-xl) - 1px) calc(var(--qk-radius-xl) - 1px);
+  overflow: clip;
+  /* the diff viewer reads its colors from the page: these are the shell's tokens, in both themes */
+  --opencode-diffs-bg: var(--card);
+  --opencode-diffs-fg: var(--text-2);
+  --opencode-diffs-addition-number-fg: var(--ok);
+  --diffs-bg-addition-override: var(--add-bg);
+  --diffs-bg-deletion-override: var(--del-bg);
+  --diffs-fg-number-override: var(--ph);
+  --diffs-fg-number-addition-override: var(--ok);
+  --diffs-fg-number-deletion-override: var(--del);
+  --font-family-mono: var(--qk-font-mono);
+  --font-size-small: var(--qk-text-caption);
+  --v2-green-600: var(--ok);
+  --v2-red-600: var(--del);
+  --v2-text-text-faint: var(--ph);
+}
+
+.q-root .qk-change-note {
+  margin: 0;
+  padding: var(--qk-s-3) var(--qk-s-4);
+  color: var(--muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .q-root :is(.qk-file-row, .qk-change-fold svg) {
+    transition-duration: 0.01ms;
+  }
+}

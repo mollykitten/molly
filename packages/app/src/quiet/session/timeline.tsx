@@ -1,7 +1,7 @@
 import { Predicate } from "effect"
 import { createSignal, For, Index, Match, Show, Switch } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
-import { ChatIcon, CircleDotIcon, MeterIcon, PlanIcon, TerminalIcon } from "../shell/icons"
+import { ChatIcon, CircleDotIcon, MeterIcon, PlanIcon, TerminalIcon } from "@opencode/quiet-kit/icons"
 import {
   ActionCard,
   Bubble,
@@ -19,7 +19,7 @@ import {
   TextArea,
   ToolRow,
   ToolRows,
-} from "../kit"
+} from "@opencode/quiet-kit"
 import type {
   QuietApprovalModel,
   QuietBlock,
