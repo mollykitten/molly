@@ -173,6 +173,10 @@
   --qk-record-pad-y: 12px;
   --qk-record-gap-x: 20px;
   --qk-record-text-gap: 2px;
+  /* the line that closes a block (FootLine): 8 above it, 6 between its lines, as the history's foot in artboard 10 (its page
+     settings line draws 6 above) */
+  --qk-foot-pad: 8px;
+  --qk-foot-gap: 6px;
   --qk-stage: 380px; /* the live preview of Appearance */
   /* the rhythm between the blocks of a page and inside a row (the artboards' 36 and 11) */
   --qk-section-gap: 36px;

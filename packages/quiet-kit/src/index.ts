@@ -80,7 +80,7 @@ export type { Range } from "./sidebar"
 export { InspectorPanel, Meter, RowButton } from "./inspector"
 
 // --- memory ---
-export { AsidePanel, CardGrid, RecordRow, TimelineRow } from "./record"
+export { AsidePanel, CardGrid, FootLine, RecordRow, TimelineRow } from "./record"
 
 // --- design ---
 export { CommentItem, Pin, Workbench } from "./design"

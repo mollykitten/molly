@@ -4,6 +4,7 @@ import {
   Button,
   Card,
   CardGrid,
+  FootLine,
   Checkbox,
   EmptyState,
   Inline,
@@ -325,7 +326,7 @@ export function QuietMemory(props: { model: MemoryModel }) {
         </Show>
 
         <Section quiet="settings">
-          <Inline wrap align="baseline" gap={5}>
+          <FootLine>
             <For each={m().settings.items}>
               {(item) => (
                 <Inline align="baseline" gap={2}>
@@ -337,7 +338,7 @@ export function QuietMemory(props: { model: MemoryModel }) {
               )}
             </For>
             <LinkView link={m().settings.change} />
-          </Inline>
+          </FootLine>
           <Show when={m().settings.editor}>{(editor) => <SettingsEditor editor={editor()} />}</Show>
           <Warning text={m().settings.warning} />
         </Section>
@@ -400,12 +401,12 @@ export function QuietMemoryHistory(props: { model: MemoryModel }) {
               </>
             )}
           </Index>
-          <Inline wrap justify="between" gap={2} quiet="historyFoot">
+          <FootLine justify="between" quiet="historyFoot">
             <Text size="small" tone="muted">
               {h().footer.text}
             </Text>
             <Show when={h().footer.restore}>{(link) => <LinkView link={link()} />}</Show>
-          </Inline>
+          </FootLine>
           <Show when={h().snapshots}>
             {(snapshots) => (
               <Stack gap={3} role="group" aria-label={snapshots().label}>

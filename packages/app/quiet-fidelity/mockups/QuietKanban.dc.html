@@ -74,7 +74,7 @@ input::placeholder{color:var(--ph)}
 <h3 style="margin: 0; font-size: 14px; font-weight: 500; line-height: 1.4; letter-spacing: -0.005em">{{c.title}}</h3>
 <div style="font-family: 'Geist Mono', monospace; font-size: 11.5px; color: var(--muted)">{{c.where}}</div>
 <sc-if value="{{c.ask}}" hint-placeholder-val="{{ false }}"><p style="margin: 2px 0 0; font-size: 13px; line-height: 1.5; color: var(--text-2)">{{c.ask}}</p></sc-if>
-<!-- the state line in the kit's caption size (--qk-text-caption, 12): at 12.5 it wraps in the narrower column beside the strip (#89) -->
+<!-- the state line in the kit's caption size (--qk-text-caption, 12, the size the kit took for the artboards' 12 and 12.5 since #54) -->
 <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px">
 <span style="color: {{c.stateColor}}">{{c.state}}</span>
 <span style="font-family: 'Geist Mono', monospace; font-size: 11.5px; color: var(--muted)">{{c.meta}}</span>

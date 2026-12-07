@@ -90,6 +90,23 @@
   color: var(--muted);
 }
 
+/* ---- foot line ---- */
+
+.q-root .qk-footline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--qk-foot-gap) var(--qk-s-5);
+  padding-top: var(--qk-foot-pad);
+  font-size: var(--qk-text-small);
+  color: var(--muted);
+}
+
+.q-root .qk-footline[data-justify="between"] {
+  justify-content: space-between;
+  column-gap: var(--qk-foot-gap);
+}
+
 /* ---- card grid ---- */
 
 .q-root .qk-cardgrid {
