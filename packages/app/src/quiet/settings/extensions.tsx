@@ -1,7 +1,7 @@
 import { createSignal, For, Index, Show } from "solid-js"
 import type { MollyExtensions } from "@opencode/schema/molly-extensions"
 import { useLanguage } from "@/runtime/i18n/language"
-import { WarningIcon } from "../shell/icons"
+import { WarningIcon } from "@opencode/quiet-kit/icons"
 import { openClaudeImport } from "../claude-import/open"
 import {
   Button,
@@ -27,7 +27,7 @@ import {
   TextField,
   Th,
   Toggle,
-} from "../kit"
+} from "@opencode/quiet-kit"
 import {
   formReady,
   pluginGroups,

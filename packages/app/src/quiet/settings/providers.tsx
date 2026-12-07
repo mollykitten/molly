@@ -1,6 +1,6 @@
 import { createSignal, For, Show } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
-import { Button, Card, EmptyState, Footnote, Inline, LinkButton, Mono, Notice, SecretField, Section, SettingsPage, Stack, Table, Td, Text, TextField, Th } from "../kit"
+import { Button, Card, EmptyState, Footnote, Inline, LinkButton, Mono, Notice, SecretField, Section, SettingsPage, Stack, Table, Td, Text, TextField, Th } from "@opencode/quiet-kit"
 import { keyAnswer, keyReady, type AccountLine, type AvailableLine, type ConnectedLine, type ProvidersView } from "./providers-view"
 import "./providers.css"
 

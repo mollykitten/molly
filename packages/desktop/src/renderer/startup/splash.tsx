@@ -1,4 +1,4 @@
-import { Mascot } from "@opencode/app/quiet-mascot"
+import { Mascot } from "@opencode/quiet-kit/mascot"
 import type { Platform } from "@opencode/app/desktop"
 import { onCleanup, onMount } from "solid-js"
 import "./splash.css"

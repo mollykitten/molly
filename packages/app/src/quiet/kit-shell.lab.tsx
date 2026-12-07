@@ -33,9 +33,9 @@ import {
   TreeItem,
   TreeLeaf,
   type StatusTone,
-} from "./kit"
+} from "@opencode/quiet-kit"
 import "./shell/tokens.css"
-import { BranchIcon, CalendarIcon, ChatIcon, GearIcon, InboxIcon, InspectorIcon, MemoryIcon, MenuIcon, PlusIcon } from "./shell/icons"
+import { BranchIcon, CalendarIcon, ChatIcon, GearIcon, InboxIcon, InspectorIcon, MemoryIcon, MenuIcon, PlusIcon } from "@opencode/quiet-kit/icons"
 
 // The shell components of the Quiet kit in every variant and state: sidebar rows (all four heights), groups, the tree of
 // sub-sessions, dots, icon buttons, the sheet of a narrow window, the top bar, the full-screen notice and the board.

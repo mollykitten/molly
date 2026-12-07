@@ -1,5 +1,5 @@
 import { useLanguage } from "@/runtime/i18n/language"
-import { Button, Card, Inline, Text } from "../kit"
+import { Button, Card, Inline, Text } from "@opencode/quiet-kit"
 import "./onboarding.css"
 
 /**

@@ -3,7 +3,7 @@ import { readdirSync } from "node:fs"
 import { join, relative } from "node:path"
 import { scan } from "./guard"
 
-// Quiet screens are built from the kit (`kit/index.ts`) and from nothing else: no pixel margin, padding, gap, font size, radius,
+// Quiet screens are built from the kit (`@opencode/quiet-kit`, `packages/quiet-kit/src/index.ts`) and from nothing else: no pixel margin, padding, gap, font size, radius,
 // width or height of their own, no hand-made button, switch or input, no inline `style` with a measure, no `qs-` classes (the
 // old per-page vocabulary). The rules and the parsers (PostCSS for CSS, a whole-file scan for TSX) live in `guard.ts`, and
 // `guard.test.ts` proves each rule. A real exception is a `kit-allow: <reason>` comment on the hit's own line, or on comment-only
@@ -13,11 +13,9 @@ import { scan } from "./guard"
 // startup splash, the server connect screen and the Quiet home screen (`OUTSIDE`). `fixture/` (Lab sample data and the Lab host frame) and `*.lab.tsx`
 // are excluded on purpose: they are test scaffolding, not a screen.
 
-const quiet = join(import.meta.dir, "..")
+const repo = join(import.meta.dir, "..", "..", "..")
 
-const repo = join(quiet, "..", "..", "..", "..")
-
-const KIT = "kit/"
+const quiet = join(repo, "packages", "app", "src", "quiet")
 
 /**
  * Files under `quiet/` that are not on the kit yet. REMOVE WHEN MIGRATED: a path leaves this list when its screen is built from
@@ -58,7 +56,7 @@ type Target = { abs: string; rel: string; migrated: boolean }
 function targets(): Target[] {
   const inside = files(quiet)
     .map((abs) => ({ abs, rel: relative(quiet, abs) }))
-    .filter(({ rel }) => !rel.startsWith(KIT) && !rel.startsWith("fixture/"))
+    .filter(({ rel }) => !rel.startsWith("fixture/"))
     .map(({ abs, rel }) => ({ abs, rel, migrated: !listed(NOT_YET_MIGRATED, rel) }))
 
   const outside = OUTSIDE.flatMap((entry) => {

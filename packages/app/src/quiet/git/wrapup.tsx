@@ -1,6 +1,6 @@
 import { For, Show } from "solid-js"
 import type { QuietWrapUpModel } from "../session/model"
-import { ActionCard, Button, Text } from "../kit"
+import { ActionCard, Button, Text } from "@opencode/quiet-kit"
 
 /**
  * The next-step box under the last message: a short recap and, when the decision is the person's, one question with one or

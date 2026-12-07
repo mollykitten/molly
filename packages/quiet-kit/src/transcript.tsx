@@ -1,7 +1,7 @@
 import { Match } from "effect"
 import { createUniqueId, For, Show, type JSX } from "solid-js"
 import { Dynamic } from "solid-js/web"
-import { ChevronRightIcon, CircleCheckIcon, CircleDotIcon, CircleIcon, CircleMinusIcon } from "../shell/icons"
+import { ChevronRightIcon, CircleCheckIcon, CircleDotIcon, CircleIcon, CircleMinusIcon } from "./icons"
 import { Card } from "./surfaces"
 import "./transcript.css"
 import "./prose.css"

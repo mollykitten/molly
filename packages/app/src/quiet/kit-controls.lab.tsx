@@ -1,7 +1,7 @@
 import { createSignal, For } from "solid-js"
 import { Frame } from "./fixture/frame"
 import { safetyNav } from "./fixture/settings"
-import { Button, ChoiceList, Field, Inline, LinkButton, Mono, Row, Section, SettingsPage, Stack, Text, TextArea, TextField, Toggle } from "./kit"
+import { Button, ChoiceList, Field, Inline, LinkButton, Mono, Row, Section, SettingsPage, Stack, Text, TextArea, TextField, Toggle } from "@opencode/quiet-kit"
 
 // The controls and layout primitives of the Quiet kit in their newer variants: button rounding, sizes, icon and clip; the text
 // tones; the text field's underline and bare forms; the small toggle; the text area; the choice list's extras. `?globals=theme:dark|light`.

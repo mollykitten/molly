@@ -14,7 +14,7 @@ import { showToast } from "@/shell/notifications/toast"
 import { claudeImportClient, type ClaudeImportApi } from "../claude-import/client"
 import { openClaudeImport } from "../claude-import/open"
 import { requestOnboarding } from "../onboarding/open"
-import { Button, Inline, LinkButton, Section, SettingsPage } from "../kit"
+import { Button, Inline, LinkButton, Section, SettingsPage } from "@opencode/quiet-kit"
 import { messageOf, useSettingsRpc } from "./data"
 // The license dialog this page opens is styled by the upstream settings sheet (`settings-notices*`).
 import "@/settings/settings.css"

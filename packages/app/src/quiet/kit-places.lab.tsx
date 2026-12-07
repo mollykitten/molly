@@ -10,7 +10,7 @@ import { GitHeader, type GitControls } from "./git/chip"
 import type { QuietPr } from "./git/view"
 import { QuietLocation } from "./location/place"
 import type { QuietLocationModel, QuietPlaceModel } from "./location/model"
-import { OptionList, SettingsPage, Stack, Text } from "./kit"
+import { OptionList, SettingsPage, Stack, Text } from "@opencode/quiet-kit"
 
 // The places a person chooses from and the pull request's popover: the place chip with its popover (the kit's `Popover` panel
 // above the chip, `ChoiceList` rows that choose on a click, fields, the list of bases), the git chip of the top bar with its
