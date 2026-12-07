@@ -8,8 +8,12 @@
 export type MollyChannel = "local" | "dev" | "beta" | "prod"
 
 export const MOLLY_IDENTITY = {
-  /** Bundle id of the release build. Electron's user data directory is `appData/<appId>`, so it is separate too. */
-  appId: "ai.molly.desktop",
+  /**
+   * Bundle id of the release build, under the kitten.software domain Molly owns. Electron's user data directory is
+   * `appData/<appId>`, so it is separate too. It was `ai.molly.desktop` before; `main/molly-user-data-migration.ts`
+   * copies that directory over on the first start.
+   */
+  appId: "software.kitten.molly",
   /** Display and product name of the release build. */
   productName: "Molly",
   /** URL scheme the app registers: `molly://...`. OpenCode keeps `opencode://`. */
@@ -34,7 +38,7 @@ const suffixes: Record<MollyChannel, string> = { local: ".dev", dev: ".dev", bet
 
 const labels: Record<MollyChannel, string> = { local: " Dev", dev: " Dev", beta: " Beta", prod: "" }
 
-/** `ai.molly.desktop` for releases, `ai.molly.desktop.dev` and `.beta` for the preview channels. */
+/** `software.kitten.molly` for releases, `software.kitten.molly.dev` and `.beta` for the preview channels. */
 export function mollyAppId(channel: MollyChannel) {
   return `${MOLLY_IDENTITY.appId}${suffixes[channel]}`
 }

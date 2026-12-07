@@ -14,7 +14,7 @@ Molly is a desktop coding agent by kitten.software: a private fork of OpenCode w
 
 - **No auto-update.** Molly does not check for new versions. To update, download the new DMG and replace the app in Applications.
 - **Approvals start empty.** What you approved in an earlier build (linked repositories with `/link trust`, project profiles with `/profiles trust`) is not carried over: the approval is stored per machine and per file fingerprint, so approve each file again with the code its status command shows.
-- Your data lives in `~/.local/share/molly`, `~/.config/molly` and `~/Library/Application Support/ai.molly.desktop`. It does not touch an installed OpenCode.
+- Your data lives in `~/.local/share/molly`, `~/.config/molly` and `~/Library/Application Support/software.kitten.molly`. It does not touch an installed OpenCode.
 
 ### Download
 

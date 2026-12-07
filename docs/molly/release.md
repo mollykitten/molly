@@ -6,15 +6,26 @@ How to build the molly desktop app as its own application, what makes it separat
 
 | | molly | OpenCode.app |
 | --- | --- | --- |
-| Bundle id | `ai.molly.desktop` | `ai.opencode.desktop` |
+| Bundle id | `software.kitten.molly` | `ai.opencode.desktop` |
 | Product name | `Molly` | `OpenCode` |
-| User data | `~/Library/Application Support/ai.molly.desktop` | `~/Library/Application Support/ai.opencode.desktop` |
+| User data | `~/Library/Application Support/software.kitten.molly` | `~/Library/Application Support/ai.opencode.desktop` |
 | URL scheme | `molly://` | `opencode://` |
 | Server data, config, cache, state | `~/.local/share/molly`, `~/.config/molly`, `~/.cache/molly`, `~/.local/state/molly` (under the user's own `XDG_*`) | `~/.local/share/opencode`, `~/.config/opencode`, ... |
 | Managed service port | `47474` | `49374` |
 | Update feed | none | `opencode.ai/update/...` |
 
-The preview channels get a suffix the same way: `ai.molly.desktop.dev` and `.beta`, "Molly Dev" and "Molly Beta".
+The preview channels get a suffix the same way: `software.kitten.molly.dev` and `.beta`, "Molly Dev" and "Molly Beta".
+
+### The move from `ai.molly.desktop`
+
+Builds up to 0.1 used `ai.molly.desktop` (`.beta`, `.dev`). Molly does not own molly.ai, so the id moved to `software.kitten.molly` under kitten.software before the first notarized release. What changes for a Mac that ran an older build:
+
+- **App data is copied once.** On the first start of a packaged build, before Electron or Chromium touch anything, [`molly-user-data-migration.ts`](../../packages/desktop/src/main/molly-user-data-migration.ts) copies `~/Library/Application Support/ai.molly.desktop[.beta|.dev]` to `software.kitten.molly[.beta|.dev]`, same channel only. It runs when the new directory is missing or empty and the old one exists. Left behind, because the app rebuilds them: Chromium's caches (`Cache`, `Code Cache`, `GPUCache`, the Dawn and Graphite caches, also inside `Partitions/<name>`), `Crashpad`, `compile-cache`, the `Singleton*` lock files (`lockfile` on Windows), and at the top level only the staged CLI (`cli`, about 220 MB) and the per-launch `logs`. The copy goes to `<new>.migrating-<pid>` and is renamed into place at the end; the file `molly-user-data-migration.json` inside records the source, the time and what was skipped, and its presence stops a second copy. `main.log` has a `user data migration` line with the result.
+- **The old directory stays as it is.** Nothing is deleted, so an older build still starts with its data. Remove `ai.molly.desktop*` by hand once the new build has run for a while, together with what macOS kept under the old id: `~/Library/Preferences/ai.molly.desktop*.plist`, `~/Library/Caches/ai.molly.desktop*`, `~/Library/HTTPStorages/ai.molly.desktop*` and `~/Library/Saved Application State/ai.molly.desktop*.savedState`. Molly keeps no settings of its own in macOS user defaults, so nothing there needs to move.
+- **If the copy fails** (a full disk, a permission error), the app logs `user data migration failed` and starts with an empty directory: no crash, no half-copied directory. A few seconds after the start it says once, in a dialog, that the data stayed in the old folder, with **Show in Finder** (`mollyMigrationFailureNoticeShown` in the settings store marks it shown). A staging directory left by a start that was killed halfway (`<new>.migrating-<pid>` whose pid no longer runs) is removed on the next start. That start creates the new directory, so the next start does not try again; to retry, quit Molly, delete `software.kitten.molly[.beta|.dev]` and start it again.
+- **macOS asks for permissions again.** Privacy permissions (Screen Recording, Accessibility, Notifications, folder access) are stored per bundle id, so the new build asks for each one the first time it needs it; the entries for the old id stay in System Settings until removed there. The `molly://` handler is registered again under the new id: the app calls `setAsDefaultProtocolClient` on every start, so links open the new build once it has run; an older build kept next to it would compete for them. Molly registers no Login Item today; one added later would be registered under the new id from the start.
+- **Browser pane sign-ins and the Keychain.** Cookies are encrypted with a key in the login keychain, item "Molly Safe Storage", account "Molly Key". The item is named after the product name, which did not change, so the copied `Cookies` files point to the same key. Access to the item is tied to the app's code signature, and the signature's designated requirement contains the bundle id (for an ad hoc build it is the code hash, which changes on every build anyway). Expect one Keychain prompt "Molly wants to use your confidential information stored in 'Molly Safe Storage'" on the first start; **Always Allow** keeps the sign-ins. Deny it and the copied cookies cannot be decrypted: sign in again in the browser pane. Not checked on a real keychain: the smoke runs use `--use-mock-keychain`.
+- **Unchanged:** the server's data in `~/.local/share/molly`, `~/.config/molly`, `~/.local/state/molly` and `~/.cache/molly` (they follow `directoryName`, not the bundle id), `~/.molly`, the product name, the `molly://` scheme and the service port.
 
 Not renamed, on purpose: package names (`@opencode/*`), the `opencode` binary inside the app, `OPENCODE_*` variables, the `oc://` renderer protocol (private to the app).
 
@@ -213,7 +224,7 @@ A manual run (Actions, molly-release, Run workflow) builds any version without a
 2. **Signed path:** every nested Mach-O file and bundle is signed deepest first with the hardened runtime and a secure timestamp (`opencode-cli` with its own entitlements), then the app. The app is zipped, notarized on its own and stapled.
 3. The DMG is laid out by `dmgbuild` (pinned with hashes in `requirements.txt`, installed with `pip --require-hashes` into a virtualenv) with the Molly icon as the volume icon and a background in the Quiet look. It writes the Finder layout itself, so it needs no Finder session.
 4. **Signed path:** the DMG is signed, notarized in a second submission and stapled. If Apple does not answer `Accepted` for either one, the script prints Apple's log and fails.
-5. Gates, each one fails the job: `codesign --verify --deep --strict` of the app (signed path: with the hardened-runtime flag and a Developer ID authority), `stapler validate` and `spctl --assess` of the DMG and of the app inside it, and for both paths: the app in the mounted DMG has bundle id `ai.molly.desktop`, the requested version and no `app-update.yml`.
+5. Gates, each one fails the job: `codesign --verify --deep --strict` of the app (signed path: with the hardened-runtime flag and a Developer ID authority), `stapler validate` and `spctl --assess` of the DMG and of the app inside it, and for both paths: the app in the mounted DMG has bundle id `software.kitten.molly`, the requested version and no `app-update.yml`.
 6. A **launch check** starts the finished app in a throwaway home (`script/molly-smoke-launch.sh`) and waits for its bundled server to register. A hardened build that lacks an entitlement dies here, not on a stranger's Mac.
 7. The SHA-256 is computed last (stapling changes the file) and written next to the DMG. The job summary and a notice annotation say "signed" or "unsigned".
 
@@ -277,7 +288,7 @@ OPENCODE_CHANNEL=latest OPENCODE_VERSION=0.1.0 bun run build
 OPENCODE_CHANNEL=latest OPENCODE_VERSION=0.1.0 bun run pack
 ```
 
-`OPENCODE_CHANNEL=latest` maps to the desktop's `prod` channel (bundle id `ai.molly.desktop`, "Molly"). Without it the desktop builds the `dev` channel ("Molly Dev", `ai.molly.desktop.dev`) and the CLI gets the branch name as its channel.
+`OPENCODE_CHANNEL=latest` maps to the desktop's `prod` channel (bundle id `software.kitten.molly`, "Molly"). Without it the desktop builds the `dev` channel ("Molly Dev", `software.kitten.molly.dev`) and the CLI gets the branch name as its channel.
 
 Output: `dist/desktop/opencode-desktop-mac-arm64.app.tar` at the repository root (about 760 MB), holding `Molly.app`. It is unsigned, so macOS asks once ("Open Anyway" in System Settings, or `xattr -dr com.apple.quarantine Molly.app` for a copy that came through a download).
 
@@ -333,7 +344,7 @@ Not tested: a real model request with the prompts or through the agent's `shell`
 Run the app from its own path with a temporary profile (see the dry run notes) and check:
 
 - `~/Library/Application Support/ai.opencode.desktop` is untouched, and an installed OpenCode's server (pid, port) is still running unchanged;
-- the app's own data is under `ai.molly.desktop` (here: the temporary profile), with the server's data in `~/.local/share/molly` and its neighbours, and no directory named `opencode` created under the profile's `.local`, `.config` or `.cache`;
+- the app's own data is under `software.kitten.molly` (here: the temporary profile), with the server's data in `~/.local/share/molly` and its neighbours, and no directory named `opencode` created under the profile's `.local`, `.config` or `.cache`;
 - `Contents/Resources/app-update.yml` does not exist;
 - the server log has `molly flags on: artifacts, codemode_agents, compaction_jobs, full_codemode, sqlite_fts` and nothing else;
 - `molly://` is registered for Molly in `Info.plist` (`CFBundleURLSchemes`), not `opencode`.

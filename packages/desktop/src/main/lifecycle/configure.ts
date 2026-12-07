@@ -8,6 +8,7 @@ import { debugBuild, memoryLogInterval } from "@opencode/gui-plugins/debug/optio
 import { APP_ID, APP_NAME, APP_USER_MODEL_ID, CHANNEL } from "../constants"
 import { debuggingSwitches } from "../diagnostics/options"
 import { applyMollyServiceEnv } from "../molly-isolation"
+import { legacyAppId, migrateUserData, rememberMigration } from "../molly-user-data-migration"
 import { applySmoothScrolling } from "../native/smooth-scrolling"
 
 const testOnboarding = process.env.OPENCODE_TEST_ONBOARDING === "1"
@@ -51,6 +52,10 @@ export function configureApplication() {
 
   const testRoot = createTestRoot()
   const customUserData = debugBuild(build) && !testRoot ? process.env.OPENCODE_DESKTOP_USER_DATA : undefined
+
+  // Before anything reads or writes userData (the settings store below, the lock, the early window, Chromium itself).
+  if (app.isPackaged && !testRoot && !customUserData) migrateLegacyUserData()
+
   app.setPath(
     "userData",
     customUserData ?? (testRoot ? path.join(testRoot, "desktop") : path.join(app.getPath("appData"), APP_ID)),
@@ -74,6 +79,16 @@ export function configureApplication() {
 
   // V8 bytecode for the main bundle survives between launches, like the renderer's code cache.
   enableCompileCache(path.join(app.getPath("userData"), "compile-cache"))
+}
+
+// Molly's: copies `appData/ai.molly.desktop[.beta|.dev]` to the new bundle id's directory on the first start. The logger
+// is not up yet, so the result goes to stderr now and to the log file once the lifecycle layer runs.
+function migrateLegacyUserData() {
+  const appData = app.getPath("appData")
+  const result = migrateUserData({ from: path.join(appData, legacyAppId(CHANNEL)), to: path.join(appData, APP_ID) })
+  rememberMigration(result)
+
+  if (result.status !== "skipped" || result.reason !== "marker") console.error("molly: user data migration", result)
 }
 
 export function acquireApplicationLock() {

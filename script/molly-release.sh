@@ -75,7 +75,7 @@ suffix=""
 dmg="$out/Molly-$version-$arch$suffix.dmg"
 tarball="$root/dist/desktop/opencode-desktop-mac-$arch.app.tar"
 work="$out/work"
-bundle_id="ai.molly.desktop"
+bundle_id="software.kitten.molly"
 
 # ---------------------------------------------------------------------------------------------------------------------
 # build
