@@ -315,7 +315,7 @@ export function QuietSessionPanel(props: {
     if (!preview) return showToast({ title: language.t("common.requestFailed") })
 
     // A sub-session of the same folder that is still writing would have its file overwritten: no question, only why.
-    if (preview.blocked) return showToast({ ...rewindBlocked({ title: preview.blocked.title }, say), persistent: true })
+    if (preview.blocked) return showToast({ ...rewindBlocked({ title: preview.blocked.title }, say), duration: 10_000 })
 
     const ask = rewindAsk(
       { files: preview.files, kept: preview.kept, edited: preview.edited, working: session.data.working() },
@@ -354,7 +354,7 @@ export function QuietSessionPanel(props: {
   onCleanup(
     data.on("session.revert.cleared", (event) => {
       if (event.data.sessionID !== sessionID() || !event.data.kept?.length) return
-      showToast({ ...undoneNotice(event.data.kept, say), persistent: true })
+      showToast({ ...undoneNotice(event.data.kept, say), duration: 10_000 })
     }),
   )
 
