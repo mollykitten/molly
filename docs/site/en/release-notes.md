@@ -11,7 +11,7 @@ The first public release of Molly. It runs on Macs with Apple Silicon and needs 
 - **Parallel sessions.** The brain gives independent work to [sub-sessions](concepts/sessions.md), each in its own worktree, and reads their reports.
 - **Git in the session.** The header shows the branch, the pull request (GitHub) or merge request (GitLab) and its CI. Molly opens a PR, fixes CI, answers review comments and resolves conflicts. You merge. See [Git and pull requests](guides/git.md).
 - **Five [permission modes](concepts/permission-modes.md).** **Manual**, **Accept edits**, **Plan**, **Auto** and **Bypass permissions**, chosen per session.
-- **A [sandbox](concepts/sandbox.md) in every mode.** Shell commands write only to the session's folders and can't read your credentials. Bypass keeps it on.
+- **A [sandbox](concepts/sandbox.md) in every mode.** Shell commands write only to the session's folders and can't open credential files such as SSH keys. Bypass keeps the sandbox on, but a command can leave it there without asking you (see [Bypass permissions](concepts/permission-modes.md#bypass-permissions)).
 - **[Rewind](guides/rewind.md).** Take a session back to one of your messages, and the files go back with it.
 - **[Molly Design](guides/design.md).** A canvas of HTML artboards next to the chat, with comments you pin on elements.
 - **[Memory](guides/memory.md).** Molly proposes skills and facts from your sessions and keeps the ones you approve.

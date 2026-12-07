@@ -69,7 +69,7 @@ The agents work in your projects. You decide what they may do.</p>
         <source media="(prefers-color-scheme: dark)" srcset=".github/readme/safety-dark.webp">
         <img alt="Settings, Safety: the sandbox, the network and keychain switches, the writable and never readable folders" src=".github/readme/safety-light.webp">
       </picture>
-      <p><b>A sandbox in every mode</b><br>Shell commands write only to the session's folders and can't read your credentials. Bypass keeps it on.</p>
+      <p><b>A sandbox in every mode</b><br>Shell commands write only to the session's folders and can't open credential files such as SSH keys. Bypass keeps the sandbox on, but lets a command leave it without asking.</p>
     </td>
   </tr>
   <tr>
