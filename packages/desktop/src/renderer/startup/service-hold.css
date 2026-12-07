@@ -1,0 +1,26 @@
+/* The notice that sits under the splash's cat while the app waits for an older service to finish a turn. The kit's looks
+ * are scoped to `.q-root`, whose colors the app's shell defines only once it mounts, which is after this; so the few the
+ * notice uses are set here, in the splash's own dark. */
+.q-root[data-component="startup-hold"] {
+  --text: #eee9e2;
+  --muted: #a8a196;
+  --line: #2e2a26;
+  --sel: #22201c;
+
+  position: absolute;
+  inset-inline: 0;
+  bottom: var(--qk-s-7);
+  z-index: 1;
+  flex: none;
+  align-items: center;
+  width: auto;
+  overflow: visible;
+  padding-inline: var(--qk-s-5);
+  background: transparent;
+  text-align: center;
+}
+
+.q-root[data-component="startup-hold"] .qk-empty {
+  align-items: center;
+  max-width: var(--qk-measure-notice);
+}

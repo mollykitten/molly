@@ -33,6 +33,9 @@ const OUTSIDE = [
   "packages/gui-plugins/src/memory/quiet",
   "packages/desktop/src/renderer/startup/splash.css",
   "packages/desktop/src/renderer/startup/splash.tsx",
+  "packages/desktop/src/renderer/startup/service-hold.css",
+  "packages/desktop/src/renderer/startup/service-hold.tsx",
+  "packages/desktop/src/renderer/startup/service-hold-view.tsx",
   "packages/app/src/servers/connect/screen.tsx",
   "packages/app/src/new-session/quiet",
   // the toasts: the kit's own stack and the app's adapter to it, and the migration status, a custom toast that draws itself

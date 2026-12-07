@@ -21,6 +21,9 @@ const toArrayBuffer = (value: Uint8Array) =>
 export const api: ElectronAPI = {
   awaitInitialization: () => invoke("AppAwaitInitialization"),
   reconnectService: (signal) => cancellable("AppReconnectService", undefined, signal),
+  getServiceHold: () => invoke("AppServiceHold"),
+  onServiceHold: (cb) => listen("ServiceHold", (event) => cb({ held: event.held, active: event.active })),
+  restartService: () => invoke("AppRestartService"),
   onSidecarChanged: (cb) => listen("SidecarChanged", (event) => cb({ url: event.url })),
   onSystemResumed: (cb) => listen("SystemResumed", () => cb()),
   takeDeepLinks: () => invoke("AppTakeDeepLinks").then(mutable),

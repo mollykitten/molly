@@ -643,6 +643,10 @@ export const dict = {
   "quiet.error.startup.title": "Molly couldn't start",
   "quiet.error.startup.body":
     "Molly's background service didn't start, so there is nothing to show yet. Restart to try again. If it keeps happening, copy the details and share them.",
+  "quiet.serviceHold.title": "Waiting for a running turn to finish",
+  "quiet.serviceHold.body":
+    "Molly was updated, but the previous version is still working in a session. It restarts as soon as that turn ends, so nothing is lost.",
+  "quiet.serviceHold.restart": "Restart now and stop it",
   "quiet.error.restart": "Restart",
   "quiet.error.reload": "Reload",
   "quiet.error.copy": "Copy details",

@@ -83,6 +83,13 @@ export class SidecarChanged extends Schema.TaggedClass<SidecarChanged>()("Sideca
   url: Schema.String,
 }) {}
 
+// The app holds back from replacing an older background service because a turn may still be running in it. `active` is
+// how many sessions are running, null when the service could not say. Windows show it over the splash until it clears.
+export class ServiceHold extends Schema.TaggedClass<ServiceHold>()("ServiceHold", {
+  held: Schema.Boolean,
+  active: Schema.NullOr(Schema.Number),
+}) {}
+
 // The machine woke from sleep; every window checks its server event streams instead of waiting for them to time out.
 export class SystemResumed extends Schema.TaggedClass<SystemResumed>()("SystemResumed", {}) {}
 
@@ -90,6 +97,7 @@ export const DesktopEvent = Schema.Union([
   DeepLinkReceived,
   ToastActivated,
   SidecarChanged,
+  ServiceHold,
   SystemResumed,
   MenuCommandTriggered,
   WindowFullscreenChanged,
