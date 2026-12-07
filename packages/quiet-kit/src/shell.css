@@ -13,7 +13,6 @@
   --qk-nav-gap: 2px; /* rows of a list: the row's height and 2 */
   --qk-nav-pad-x: 14px; /* a sidebar's side padding: 264 - 28 = the 236 row */
   --qk-nav-foot: calc(var(--qk-s-4) + var(--qk-s-1)); /* the space under the last row of a sidebar: 20 */
-  --qk-rail-gap: 6px; /* the rail's pitch is 50: a 44 button and 6 */
   --qk-board-x: 28px; /* the board's side padding */
   --qk-card-pad: 14px; /* a board card */
   --qk-nav-width-session: 238px; /* the session screen's sidebar */
@@ -34,11 +33,6 @@
   font-size: var(--qk-text-body);
 }
 
-.q-root .qk-sidenav[data-width="home"] {
-  flex-basis: var(--qk-nav-width);
-  width: var(--qk-nav-width);
-}
-
 .q-root .qk-sidenav[data-width="session"] {
   flex-basis: var(--qk-nav-width-session);
   width: var(--qk-nav-width-session);
@@ -49,30 +43,177 @@
   width: var(--qk-nav-width-narrow);
 }
 
-.q-root .qk-sidenav[data-width="rail"] {
-  flex-basis: var(--qk-rail-width);
-  width: var(--qk-rail-width);
-}
-
-.q-root .qk-sidenav[data-variant="home"] {
-  padding: var(--qk-s-3) var(--qk-nav-pad-x) var(--qk-nav-foot);
-  gap: calc(var(--qk-s-5) - var(--qk-s-1) / 2);
-}
-
-.q-root .qk-sidenav[data-variant="groups"] {
-  padding: var(--qk-s-2) var(--qk-nav-pad-x) var(--qk-nav-foot);
-  gap: calc(var(--qk-s-5) - var(--qk-s-1));
-}
-
 .q-root .qk-sidenav[data-variant="settings"] {
   padding: var(--qk-s-2) var(--qk-nav-pad-x) var(--qk-nav-foot);
   gap: var(--qk-nav-gap);
 }
 
-.q-root .qk-sidenav[data-variant="rail"] {
-  padding: var(--qk-s-2);
-  align-items: center;
-  gap: var(--qk-rail-gap);
+/* ---- the one sidebar: open, or folded to a strip of its rows' icons ----
+ * The strip is as wide as a row's icon with the sidebar's and the row's padding on both sides, so folding moves no icon: the
+ * width closes over the labels while they fade, and no row moves up or down. */
+
+.q-root .qk-nav-slot {
+  --qk-nav-strip: calc((var(--qk-nav-pad-x) + var(--qk-s-3)) * 2 + var(--qk-nav-icon));
+  position: relative;
+  display: flex;
+  flex: 0 0 var(--qk-nav-width-session);
+  /* A flex item keeps its content's narrowest width by default: the labels would hold the strip open. */
+  min-width: 0;
+  min-height: 0;
+  transition: flex-basis var(--qk-fold) var(--qk-ease);
+}
+
+.q-root .qk-nav-slot[data-folded] {
+  flex-basis: var(--qk-nav-strip);
+}
+
+.q-root .qk-sidenav[data-variant="app"] {
+  flex: 1 1 auto;
+  width: auto;
+  padding: var(--qk-s-2) var(--qk-nav-pad-x) var(--qk-nav-foot);
+  gap: var(--qk-nav-gap);
+  overflow-x: hidden;
+  background: var(--bg);
+}
+
+/* Over the page: the open sidebar, out of the row, above the page and its scrim. */
+.q-root .qk-nav-slot[data-over] > .qk-sidenav {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  z-index: var(--qk-z-sheet);
+  width: var(--qk-nav-width-session);
+  border-inline-end: var(--qk-border);
+  transition: width var(--qk-fold) var(--qk-ease);
+}
+
+@starting-style {
+  .q-root .qk-nav-slot[data-over] > .qk-sidenav {
+    width: var(--qk-nav-strip);
+  }
+}
+
+.q-root .qk-sidenav[data-variant="app"] .qk-nav-text,
+.q-root .qk-sidenav[data-variant="app"] .qk-nav-trailing {
+  transition: opacity var(--qk-fold-fade) var(--qk-ease);
+}
+
+.q-root .qk-sidenav[data-variant="app"][data-folded] .qk-nav-text,
+.q-root .qk-sidenav[data-variant="app"][data-folded] .qk-nav-trailing {
+  opacity: 0;
+}
+
+/* A group of rows, set apart from the next by the gap of the open session sidebar. */
+.q-root .qk-sidenav[data-variant="app"] > .qk-nav-group + .qk-nav-group,
+.q-root .qk-sidenav[data-variant="app"] > .qk-nav-group + .qk-nav-fold {
+  margin-top: calc(var(--qk-s-4) - var(--qk-nav-gap));
+}
+
+/* The list of sessions and the strip's dots share one place; the one that leaves fades, then is taken out of the flow. */
+.q-root .qk-nav-fold {
+  display: grid;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+.q-root .qk-nav-fold > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--qk-nav-gap);
+  transition:
+    opacity var(--qk-fold-fade) var(--qk-ease),
+    display var(--qk-fold-fade) allow-discrete;
+}
+
+.q-root .qk-nav-fold-strip,
+.q-root .qk-sidenav[data-folded] .qk-nav-fold-open {
+  display: none;
+  opacity: 0;
+}
+
+.q-root .qk-sidenav[data-folded] .qk-nav-fold-strip {
+  display: flex;
+  opacity: 1;
+}
+
+@starting-style {
+  .q-root .qk-sidenav[data-folded] .qk-nav-fold-strip,
+  .q-root .qk-sidenav:not([data-folded]) .qk-nav-fold-open {
+    opacity: 0;
+  }
+}
+
+.q-root .qk-nav-slot[data-still],
+.q-root .qk-nav-slot[data-still] * {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .q-root .qk-nav-slot,
+  .q-root .qk-nav-slot[data-over] > .qk-sidenav,
+  .q-root .qk-sidenav[data-variant="app"] .qk-nav-text,
+  .q-root .qk-sidenav[data-variant="app"] .qk-nav-trailing,
+  .q-root .qk-nav-fold > * {
+    transition: none;
+  }
+}
+
+/* A row's dot on its icon (the folded strip's count): the open sidebar says it at the row's end. */
+.q-root .qk-nav-leading[data-badge] {
+  position: relative;
+}
+
+.q-root .qk-sidenav[data-folded] .qk-nav-leading[data-badge]::after {
+  content: "";
+  position: absolute;
+  top: calc(var(--qk-dot) / -2);
+  right: calc(var(--qk-dot) / -2);
+  width: var(--qk-dot);
+  height: var(--qk-dot);
+  border-radius: 50%;
+  background: var(--warn);
+}
+
+/* ---- the hint beside a row of the strip ---- */
+
+.q-root .qk-tip-anchor {
+  display: contents;
+}
+
+.q-root .qk-tip {
+  position: fixed;
+  z-index: var(--qk-z-popover);
+  transform: translateY(-50%);
+  padding: var(--qk-s-1) var(--qk-s-2);
+  border-radius: var(--qk-radius-sm);
+  background: var(--text);
+  color: var(--bg);
+  font-size: var(--qk-text-caption);
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+  transition:
+    opacity var(--qk-tip) var(--qk-ease),
+    transform var(--qk-tip) var(--qk-ease);
+}
+
+@starting-style {
+  .q-root .qk-tip {
+    opacity: 0;
+    transform: translate(calc(var(--qk-s-1) * -1), -50%);
+  }
+}
+
+.q-root .qk-tip[data-instant] {
+  transition-duration: 0s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .q-root .qk-tip {
+    transition: none;
+  }
 }
 
 .q-root .qk-nav-group {

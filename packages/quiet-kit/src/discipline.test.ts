@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { readdirSync } from "node:fs"
+import { readFileSync, readdirSync } from "node:fs"
 import { join, relative } from "node:path"
 import { scan } from "./guard"
 import { SKIP } from "./scope"
@@ -109,5 +109,51 @@ describe("Quiet screens are built from the kit", () => {
     })
 
     expect(stale.map((entry) => `${entry}: clean or gone, remove it from the list`).join("\n")).toBe("")
+  })
+})
+
+// One sidebar: every Quiet screen shows the kit's `SideNav`, drawn in one place (the shell), open or folded to its strip. A
+// screen that builds its own navigation (a `nav` landmark, a column of icon buttons, the kit's sidebar classes by hand, or a
+// second `SideNav`) is how the screens drifted apart before, so the scan below refuses it everywhere the app draws.
+const SHELL = "packages/app/src/quiet/shell/shell.tsx"
+
+/** Where the app draws UI: every `.tsx` of these folders (not tests, Lab stories or fixtures) is held to the one-sidebar rule. */
+const UI = ["packages/app/src", "packages/gui-plugins/src", "packages/desktop/src/renderer"]
+
+/** What a second sidebar looks like in source, and why it is refused. */
+const SECOND_SIDEBAR: { pattern: RegExp; rule: string; quietOnly?: boolean }[] = [
+  { pattern: /<SideNav\b/, rule: "the sidebar is drawn once, by the shell (packages/app/src/quiet/shell/shell.tsx)" },
+  { pattern: /\bqk-(sidenav|nav-slot|nav-fold)\b/, rule: "the kit's sidebar classes belong to the kit's SideNav, not to a screen" },
+  { pattern: /quiet="rail\w*"|data-quiet="rail\w*"/, rule: "no rail of icons beside the page: the folded sidebar is the strip" },
+  { pattern: /<nav[\s>]/, rule: "a Quiet screen has no navigation landmark of its own; its places go into the one sidebar", quietOnly: true },
+]
+
+function sidebarHits() {
+  const quietFiles = new Set(targets().map((target) => relative(repo, target.abs)))
+  const all = UI.flatMap((dir) => files(join(repo, dir)))
+    .map((abs) => relative(repo, abs))
+    .filter((rel) => rel.endsWith(".tsx") && !/\.fixture\.tsx$/.test(rel) && !rel.includes("/fixture/"))
+
+  return all.flatMap((rel) =>
+    readFileSync(join(repo, rel), "utf8")
+      .split("\n")
+      .flatMap((text, index) =>
+        SECOND_SIDEBAR.filter((check) => check.pattern.test(text))
+          .filter((check) => !check.quietOnly || quietFiles.has(rel))
+          .filter((check) => !(rel === SHELL && check.pattern.source.startsWith("<SideNav")))
+          .map((check) => `${rel}:${index + 1}  ${check.rule}\n    ${text.trim()}`),
+      ),
+  )
+}
+
+describe("one sidebar", () => {
+  test("no screen draws a second sidebar, a rail or a navigation of its own", () => {
+    expect(sidebarHits().join("\n")).toBe("")
+  })
+
+  test("the rule sees the shell's sidebar, so it would see another one", () => {
+    const shell = readFileSync(join(repo, SHELL), "utf8")
+
+    expect(SECOND_SIDEBAR[0]!.pattern.test(shell)).toBe(true)
   })
 })

@@ -1,6 +1,6 @@
 import { Match } from "effect"
-import { createEffect, For, on, onCleanup, Show, splitProps, type JSX } from "solid-js"
-import { Dynamic } from "solid-js/web"
+import { createEffect, createSignal, For, on, onCleanup, Show, splitProps, type JSX } from "solid-js"
+import { Dynamic, Portal } from "solid-js/web"
 import { BranchIcon, ChevronDownIcon, ChevronRightIcon } from "./icons"
 import { Button } from "./controls"
 import { Mascot } from "./mascot"
@@ -38,9 +38,15 @@ export type NavItemProps = Quiet & {
   /** A row that is a choice, not a page: a selected session. */
   role?: "checkbox"
   "aria-checked"?: boolean
+  /** What the row opens and closes (the fold button: the sidebar). */
+  "aria-controls"?: string
   leading?: JSX.Element
   /** Marks at the end of the row (a count, a plan, a worktree, a pull request). Not for controls: those go beside the link. */
   trailing?: JSX.Element
+  /** A dot on the leading icon, seen when the sidebar is folded to its strip (the open sidebar says it in `trailing`). */
+  badge?: boolean
+  /** The hint beside the row on hover and focus: the row's name, when the folded sidebar shows only its icon. */
+  tip?: string
   title?: string
   id?: string
   disabled?: boolean
@@ -64,6 +70,8 @@ export function NavItem(props: NavItemProps) {
     "unread",
     "leading",
     "trailing",
+    "badge",
+    "tip",
     "quiet",
     "class",
     "children",
@@ -73,7 +81,7 @@ export function NavItem(props: NavItemProps) {
 
   const link = () => (own.as ?? "a") === "a"
 
-  return (
+  const row = (
     <Dynamic
       {...rest}
       component={link() ? "a" : "button"}
@@ -97,7 +105,9 @@ export function NavItem(props: NavItemProps) {
       }}
     >
       <Show when={own.leading}>
-        <span class="qk-nav-leading">{own.leading}</span>
+        <span class="qk-nav-leading" data-badge={own.badge ? "" : undefined}>
+          {own.leading}
+        </span>
       </Show>
       <span class="qk-nav-text">{own.children}</span>
       <Show when={own.trailing}>
@@ -105,6 +115,11 @@ export function NavItem(props: NavItemProps) {
       </Show>
     </Dynamic>
   )
+
+  // A row that can carry a hint (the folded sidebar's) always sits in the hint's anchor, the hint showing only while `tip` has a
+  // value: the row is one element for its whole life, so folding never rebuilds it (and a focused row keeps its focus).
+  if (!("tip" in props)) return row
+  return <Tip label={own.tip}>{row}</Tip>
 }
 
 /** A small mark at the end of a row: the sub-session count of a project, "3/6" of a plan, a worktree, a pull request. */
@@ -176,29 +191,148 @@ export function NavGroup(props: Quiet & { label?: JSX.Element; children: JSX.Ele
 }
 
 /**
- * The sidebar: a `nav` landmark that stacks groups, with the paddings and gaps of its kind. `home` (264 wide, groups 22 apart),
- * `groups` (a session's, 20 apart), `settings` (a list of pages) and `rail` (the 60px strip of icon buttons). `width` picks the
- * artboard's width; without it the width is the `--q-nav-w` of the screen, or the home sidebar's.
+ * The sidebar: a `nav` landmark that stacks groups, with the paddings and gaps of its kind. `app` is the one sidebar of every
+ * screen: open (new session, the places, the sessions, Settings at its foot) or `folded` to a strip of the same rows' icons, the
+ * width and the labels easing between the two (`still` skips that, for a change made from the keyboard). `settings` is the list
+ * of the Settings pages. `width` picks the artboard's width; without it the width is the `--q-nav-w` of the screen.
  */
 export function SideNav(
   props: Quiet & {
     label: string
-    variant: "home" | "groups" | "settings" | "rail"
-    width?: "home" | "session" | "settings" | "rail"
+    variant: "app" | "settings"
+    width?: "session" | "settings"
+    /** `app` only: the strip of icons. */
+    folded?: boolean
+    /** `app` only: this change of `folded` does not ease (the keyboard's, or the window's first size). */
+    still?: boolean
+    /** `app` only, with `folded`: the open sidebar laid over the page for a moment, its strip keeping its place. */
+    over?: boolean
+    id?: string
     class?: string
     children: JSX.Element
   },
 ) {
-  return (
+  const nav = () => (
     <nav
       class={props.class ? `qk-sidenav ${props.class}` : "qk-sidenav"}
+      id={props.id}
       aria-label={props.label}
       data-variant={props.variant}
-      data-width={props.width ?? (props.variant === "rail" ? "rail" : undefined)}
+      data-width={props.width}
+      data-folded={props.folded && !props.over ? "" : undefined}
+      data-still={props.still ? "" : undefined}
       data-quiet={props.quiet}
     >
       {props.children}
     </nav>
+  )
+
+  // The app sidebar sits in a slot that keeps its width in the row: the slot eases between open and strip, and the sidebar laid
+  // over the page leaves it at the strip's width, so the page does not move.
+  return (
+    <Show when={props.variant === "app"} fallback={nav()}>
+      <div
+        class="qk-nav-slot"
+        data-folded={props.folded ? "" : undefined}
+        data-over={props.folded && props.over ? "" : undefined}
+        data-still={props.still ? "" : undefined}
+      >
+        {nav()}
+      </div>
+    </Show>
+  )
+}
+
+/**
+ * The part of the `app` sidebar that differs between its two states, stacked in one place: `open` (the list of sessions) shows
+ * in the open sidebar, `folded` (the sessions that need the person, as dots) in the strip. Each fades as the other comes in, and
+ * the rows above stay where they are.
+ */
+export function NavFold(props: Quiet & { open: JSX.Element; folded: JSX.Element }) {
+  return (
+    <div class="qk-nav-fold" data-quiet={props.quiet}>
+      <div class="qk-nav-fold-open">{props.open}</div>
+      <div class="qk-nav-fold-strip">{props.folded}</div>
+    </div>
+  )
+}
+
+/** When the last hint closed: the next one within this time shows at once, so moving along the strip reads its names quickly. */
+let lastTip = 0
+
+/** How long the pointer rests on a row before its hint shows, and how soon after another hint the next one shows at once (ms). */
+const TIP_DELAY = 400
+
+const TIP_WARM = 300
+
+/** The gap between a row and its hint (px). */
+const TIP_GAP = 8
+
+/**
+ * A hint beside what it wraps (to its right), on hover and on keyboard focus: the name of a row the folded sidebar shows only
+ * as an icon. It lives in the Quiet root as a fixed layer, so the strip's clipping does not cut it off. Decoration for the
+ * eye only: the row keeps its own name.
+ */
+export function Tip(props: { label?: string; children: JSX.Element }) {
+  let box: HTMLSpanElement | undefined
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const [at, setAt] = createSignal<{ left: number; top: number; instant: boolean }>()
+
+  const target = () => box?.firstElementChild as HTMLElement | null | undefined
+
+  const show = () => {
+    if (!props.label) return
+    const rect = target()?.getBoundingClientRect()
+
+    if (!rect) return
+    const instant = Date.now() - lastTip < TIP_WARM
+
+    setAt({ left: rect.right + TIP_GAP, top: rect.top + rect.height / 2, instant })
+  }
+
+  const enter = () => {
+    clearTimeout(timer)
+    if (Date.now() - lastTip < TIP_WARM) return show()
+    timer = setTimeout(show, TIP_DELAY)
+  }
+
+  const leave = () => {
+    clearTimeout(timer)
+    if (at()) lastTip = Date.now()
+    setAt(undefined)
+  }
+
+  onCleanup(() => clearTimeout(timer))
+
+  const host = () => (box?.firstElementChild?.closest(".q-root") as HTMLElement | null) ?? undefined
+
+  return (
+    <span
+      ref={box}
+      class="qk-tip-anchor"
+      onPointerOver={enter}
+      onPointerLeave={leave}
+      onFocusIn={(event) => (event.target as HTMLElement).matches(":focus-visible") && show()}
+      onFocusOut={leave}
+      onClick={leave}
+    >
+      {props.children}
+      <Show when={props.label ? at() : undefined}>
+        {(place) => (
+          <Portal mount={host()}>
+            <span
+              class="qk-tip"
+              role="presentation"
+              aria-hidden="true"
+              data-instant={place().instant ? "" : undefined}
+              style={{ left: `${place().left}px`, top: `${place().top}px` }}
+            >
+              {props.label}
+            </span>
+          </Portal>
+        )}
+      </Show>
+    </span>
   )
 }
 

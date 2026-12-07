@@ -142,7 +142,7 @@ function Search() {
     <Block title="Search" note="The field, the result rows with the words marked, an archived result, and the notes that stand in for the list.">
       <div style={{ display: "flex", gap: "24px", "flex-wrap": "wrap", "align-items": "flex-start" }}>
         <div style={room}>
-          <SideNav label="Search" variant="groups" width="session">
+          <SideNav label="Search" variant="app" width="session">
             <NavTools>
               <NavSearch label="Search sessions" placeholder="Search sessions" clearLabel="Clear search" value={value()} onInput={setValue} />
             </NavTools>
@@ -207,7 +207,7 @@ function Scroll() {
   return (
     <Block title="Scrolling list" note="The list scrolls inside the sidebar; the tools row and the bar stay.">
       <div style={room}>
-        <SideNav label="Scroll" variant="groups" width="session">
+        <SideNav label="Scroll" variant="app" width="session">
           <NavTools>
             <NavSearch label="Search sessions" placeholder="Search sessions" clearLabel="Clear search" value="" onInput={() => {}} />
           </NavTools>

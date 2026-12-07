@@ -1,6 +1,7 @@
 import { QuietInspector, quietServersSection, type QuietInspectorModel } from "@opencode/gui-plugins/inspector/quiet"
 import type { MollyPreview } from "@opencode/schema/molly-preview"
 import { Frame } from "./fixture/frame"
+import { sessionNav } from "./fixture/mockup"
 
 // The Servers section of the session inspector: launch files that wait for the person, the servers that run, and files that
 // changed after they were approved. The same section and builder as the app, on fixtures; `?globals=theme:dark|light`.
@@ -83,7 +84,7 @@ const page = (servers: MollyPreview.State) => (
   <Frame
     screen="focus"
     topbar={{ type: "title", text: "Servers" }}
-    nav={{ type: "rail" }}
+    nav={sessionNav}
     aside={<QuietInspector model={model(servers)} label="Session inspector" />}
   >
     <div />

@@ -1,4 +1,5 @@
 import { Frame } from "./fixture/frame"
+import { sessionNav } from "./fixture/mockup"
 import { InspectorPanel, Meter, RowButton, Section, SettingsPage, Stack, StatusDot, Text } from "@molly/quiet-kit"
 
 // The pieces of the session inspector that no other screen has: the panel (340 wide, a column of sections), the meter, and a
@@ -37,7 +38,7 @@ export const Panel = {
     <Frame
       screen="focus"
       topbar={{ type: "title", text: "Kit inspector" }}
-      nav={{ type: "rail" }}
+      nav={sessionNav}
       aside={
         <InspectorPanel label="Kit inspector" quiet="inspector">
           <Section

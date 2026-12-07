@@ -12,7 +12,7 @@ import { useLayout } from "@/shell/state/layout"
 import { useTabs } from "@/shell/tabs/tabs"
 import { createSessionInbox, inboxBusy, type InboxEntry } from "@/shell/titlebar/inbox-model"
 import { sessionPlace } from "@/new-session/workspace/plan"
-import type { QuietChildRow, QuietNav, QuietNavActions, QuietSessionRow } from "../shell/model"
+import type { QuietChildRow, QuietNavActions, QuietSessionRow } from "../shell/model"
 import { markTone, wording } from "../git/view"
 import { sidebarProgress } from "./plan"
 import { nest, statusOf } from "./subsessions"
@@ -21,7 +21,6 @@ import { createSidebarController } from "../sidebar/controller"
 import { choose } from "../environments/choice"
 import { draftTarget, markFallbackDraft, readLastPlace, type DraftTarget, type LastPlace } from "../location/last-place"
 
-const RECENT = 5
 
 const waiting = (entry: InboxEntry) => entry.status === "approval" || entry.status === "input"
 
@@ -216,14 +215,6 @@ export function createQuietNav() {
     }),
   )
 
-  const home = createMemo<QuietNav>(() => ({
-    type: "home",
-    projects: projects(),
-    recent: topLevel()
-      .slice(0, RECENT)
-      .map((entry) => ({ key: entry.key, title: title(entry) })),
-  }))
-
   /** A session's row: its title and dot, the marks at its end, and the sub-sessions it started nested under it. */
   const sessionRow = (entry: InboxEntry): QuietSessionRow => {
     const children = nested().childrenOf(entry.session.id)
@@ -326,10 +317,16 @@ export function createQuietNav() {
   const actions = (settings: (key: string) => void): QuietNavActions => ({
     newSession: () => void newDraft(),
     openSession,
-    openProject: (key) => void newDraft(key),
-    rail: (key) => {
-      if (key === "new") void newDraft()
+    // A project group is named by its server and project id; the draft goes to that project's folder.
+    openProject: (key) => {
+      const [named, id] = key.split("\n")
+      const conn = servers.visible.find((item) => ServerConnection.key(item) === named)
+      const server = conn && ServerConnection.key(conn)
+      const project = server && global.serverCtx(server)?.projects.list().find((item) => item.id === id)
 
+      void newDraft(project && server ? `${server}\n${project.worktree}` : undefined)
+    },
+    place: (key) => {
       if (key === "memory") navigate("/memory")
 
       if (key === "automations") navigate("/automations")
@@ -340,14 +337,6 @@ export function createQuietNav() {
 
         if (waitingEntry) openSession(waitingEntry.key)
       }
-
-      // Sessions leaves the Memory and automations screens for the newest session, or a new one. On the session screens it stays as it was.
-      if (key === "sessions" && (layout.route().type === "memory" || layout.route().type === "automations")) {
-        const latest = entries()[0]
-
-        if (latest) openSession(latest.key)
-        else void newDraft()
-      }
     },
     settings,
     toggleChildren,
@@ -355,5 +344,5 @@ export function createQuietNav() {
     sidebar: sidebar.actions,
   })
 
-  return { home, groups, actions, newDraft, inbox }
+  return { projects, groups, actions, newDraft, inbox }
 }

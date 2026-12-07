@@ -43,16 +43,15 @@ test("Home lists the sessions of both servers", async ({ page }) => {
   await setup(page)
   await page.goto("/")
 
-  const recent = page.locator('[data-quiet="recent"]').getByRole("link")
-  await expect(recent).toHaveCount(2)
-  await expect(recent.filter({ hasText: sessionA.title })).toHaveCount(1)
-  await expect(recent.filter({ hasText: sessionB.title })).toHaveCount(1)
+  const list = page.locator('[data-quiet="sessionList"]')
+  await expect(list.getByRole("link", { name: sessionA.title, exact: true })).toHaveCount(1)
+  await expect(list.getByRole("link", { name: sessionB.title, exact: true })).toHaveCount(1)
 })
 
 test("a remote session opens on its own server", async ({ page }) => {
   await setup(page)
   await page.goto("/")
-  await page.locator('[data-quiet="recent"]').getByRole("link", { name: sessionB.title, exact: true }).click()
+  await page.locator('[data-quiet="sessionList"]').getByRole("link", { name: sessionB.title, exact: true }).click()
 
   await expect(page).toHaveURL(sessionHref(sessionB.id, REMOTE_SERVER))
   await expectSessionTitle(page, sessionB.title)

@@ -19,7 +19,7 @@ import {
   TextField,
 } from "@molly/quiet-kit"
 import { MoreIcon } from "@molly/quiet-kit/icons"
-import type { QuietNav, QuietNavActions, QuietNavGroup, QuietSearch } from "./model"
+import type { QuietNav, QuietNavActions, QuietNavGroup, QuietSearch, QuietSidebarActions } from "./model"
 import { SessionBranch, SessionRow } from "./sessions"
 
 type Groups = Extract<QuietNav, { type: "groups" }>
@@ -86,6 +86,25 @@ function GroupBlock(props: { group: QuietNavGroup; nav: Groups; actions: QuietNa
   const language = useLanguage()
   const side = () => props.actions.sidebar
 
+  // A section is renamed or removed; a project starts a session in it (what Home's list of projects did before).
+  const menu = (actions: QuietSidebarActions) => {
+    const label = language.t("quiet.sidebar.section.menu")
+
+    if (props.group.kind === "section")
+      return {
+        label,
+        items: [
+          { label: language.t("quiet.sidebar.section.rename"), onSelect: () => props.onRename(props.group.key) },
+          { label: language.t("quiet.sidebar.section.remove"), tone: "danger" as const, onSelect: () => actions.removeSection(props.group.key) },
+        ],
+      }
+
+    if (props.group.kind === "project")
+      return { label, items: [{ label: language.t("quiet.sidebar.project.new"), onSelect: () => props.actions.openProject(props.group.key) }] }
+
+    return undefined
+  }
+
   return (
     <Show
       when={props.group.collapsed !== undefined && side()}
@@ -103,17 +122,7 @@ function GroupBlock(props: { group: QuietNavGroup; nav: Groups; actions: QuietNa
           expanded={!props.group.collapsed}
           onToggle={() => actions().toggleGroup(props.group.key)}
           listLabel={language.t("quiet.sidebar.list", { name: props.group.name })}
-          menu={
-            props.group.kind === "section"
-              ? {
-                  label: language.t("quiet.sidebar.section.menu"),
-                  items: [
-                    { label: language.t("quiet.sidebar.section.rename"), onSelect: () => props.onRename(props.group.key) },
-                    { label: language.t("quiet.sidebar.section.remove"), tone: "danger", onSelect: () => actions().removeSection(props.group.key) },
-                  ],
-                }
-              : undefined
-          }
+          menu={menu(actions())}
           edit={
             props.renaming === props.group.key ? (
               <NameField

@@ -332,11 +332,9 @@ test("the open session leaves the list when it is archived, the view moves off i
 
   await expect(page.getByText("1 session archived")).toBeVisible()
   await expect(page).not.toHaveURL(new RegExp(`${sessions[0]!.id}$`))
-  // The view goes home, where Recent lists the newest sessions: the archived one is gone, the next one is first.
-  const recent = page.locator('[data-quiet="recent"]')
-
-  await expect(recent.getByText(title(0), { exact: true })).toHaveCount(0)
-  await expect(recent.locator(".qk-nav-item").first()).toHaveText(title(1))
+  // The view goes home, and the sidebar no longer lists the archived session.
+  await expect(list(page).getByText(title(0), { exact: true })).toHaveCount(0)
+  await expect(list(page).getByText(title(1), { exact: true })).toHaveCount(1)
 
   // Opened again by its link, the archived session is unarchived from the command palette and is listed again.
   await page.goto(sessionHref(sessions[0]!.id))

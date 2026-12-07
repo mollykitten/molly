@@ -462,7 +462,7 @@ export const Inspector = {
             mode: "chat",
             inspector: true,
           }}
-          nav={{ type: "rail" }}
+          nav={sessionNav}
           aside={<QuietInspector model={inspector} label="Session inspector" />}
         >
           <SessionLab focus />
@@ -506,7 +506,7 @@ export const LinkedRepos = {
               />
             ),
           }}
-          nav={{ type: "rail" }}
+          nav={sessionNav}
           aside={
             <QuietInspector
               model={{ ...inspector, repos: { title: "Repos", items: linkedRepos } }}
@@ -555,7 +555,7 @@ export const LinkedReposControls = {
               />
             ),
           }}
-          nav={{ type: "rail" }}
+          nav={sessionNav}
           aside={
             <QuietInspector
               model={{ ...inspector, repos: { title: "Repos", items: withUnlink, link: { label: "Link a repo", onSelect() {} } } }}
@@ -585,7 +585,7 @@ export const Design = {
             mode: "chat",
             inspector: true,
           }}
-          nav={{ type: "rail" }}
+          nav={sessionNav}
           split
           aside={
             <QuietDesignPanel model={designModel} stage={<DesignStage />} padded card />
@@ -770,7 +770,7 @@ export const RealPermission = {
 
 export const Kanban = {
   render: () => (
-    <Frame screen="board" topbar={{ type: "board", mode: "kanban" }} nav={{ type: "none" }}>
+    <Frame screen="board" topbar={{ type: "board", mode: "kanban" }} nav={sessionNav}>
       <QuietBoard model={board} />
     </Frame>
   ),

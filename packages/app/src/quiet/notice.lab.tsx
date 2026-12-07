@@ -231,7 +231,7 @@ export const NoModel = {
         <Frame
           screen="home"
           topbar={{ type: "label", text: "molly" }}
-          nav={{ type: "home", projects: [{ key: "website", name: "website", count: 0 }], recent: [] }}
+          nav={{ type: "groups", groups: [{ key: "website", name: "website", kind: "project", sessions: [] }] }}
         >
           <HomeLab noModel directory="/Users/alex/work/website" status={["Molly 0.4.0", "0 models"]} />
         </Frame>

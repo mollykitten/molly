@@ -1,6 +1,6 @@
 import { createEffect, Show, type JSX } from "solid-js"
 import { useTheme } from "@opencode/ui/theme/context"
-import type { QuietNav, QuietNavActions, QuietScreen, QuietSettingsPage, QuietTopbarModel } from "../shell/model"
+import type { QuietFold, QuietNav, QuietNavActions, QuietPlaces, QuietScreen, QuietSettingsPage, QuietTopbarModel } from "../shell/model"
 import { QuietShell } from "../shell/shell"
 
 /** A full-window host for the Lab: the Quiet theme on, the shell filling a 100vh column. Fixtures only. */
@@ -10,6 +10,10 @@ export function Frame(props: {
   topbar: QuietTopbarModel
   nav: QuietNav
   actions?: QuietNavActions
+  /** The place on screen and the sessions waiting (the sidebar's Inbox count). */
+  places?: QuietPlaces
+  /** The sidebar folded to its strip. */
+  fold?: QuietFold
   aside?: JSX.Element
   split?: boolean
   children: JSX.Element
@@ -28,6 +32,8 @@ export function Frame(props: {
           topbar={props.topbar}
           nav={props.nav}
           actions={props.actions}
+          places={props.places}
+          fold={props.fold}
           aside={props.aside}
           split={props.split}
           emulateWindow

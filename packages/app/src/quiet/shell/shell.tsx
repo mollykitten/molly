@@ -1,10 +1,11 @@
 import "../location/location.css"
 import { createMediaQuery } from "@solid-primitives/media"
-import { createEffect, createSignal, For, Match, on, Show, Switch, type JSX } from "solid-js"
+import { createEffect, createMemo, createSignal, For, Match, on, onCleanup, Show, Switch, type JSX } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import {
   Button,
   IconButton,
+  NavFold,
   NavGroup,
   NavItem,
   NavMeta,
@@ -12,6 +13,7 @@ import {
   Segmented,
   Sheet,
   SideNav,
+  StatusDot,
   StatusText,
   TopBar,
   TopBarEnd,
@@ -25,7 +27,6 @@ import {
 import {
   BranchIcon,
   CalendarIcon,
-  ChatIcon,
   CircleCheckIcon,
   CircleIcon,
   GearIcon,
@@ -35,13 +36,18 @@ import {
   MenuIcon,
   PlusIcon,
   ShieldIcon,
+  SidebarIcon,
 } from "@molly/quiet-kit/icons"
 import {
   noNavActions,
+  openFold,
+  type QuietFold,
   type QuietNav,
   type QuietNavActions,
-  type QuietRailKey,
+  type QuietPlace,
+  type QuietPlaces,
   type QuietScreen,
+  type QuietSessionRow,
   type QuietSettingsPage,
   type QuietTopbarModel,
 } from "./model"
@@ -50,8 +56,15 @@ import "./tokens.css"
 import "./shell.css"
 import "../git/git.css"
 
-/** The key each rail button is tagged with for the fidelity suite. */
-const RAIL_KEYS = { new: "railNew", sessions: undefined, memory: "railMemory", inbox: "railInbox", automations: "railAutomations" } as const
+/** The places beside the sessions, in the sidebar's order, with their icon and the key the e2e and the fidelity suite find them by. */
+const PLACES: readonly { key: QuietPlace; quiet: string; icon: () => JSX.Element }[] = [
+  { key: "inbox", quiet: "navInbox", icon: () => <InboxIcon size={16} /> },
+  { key: "automations", quiet: "navAutomations", icon: () => <CalendarIcon size={16} /> },
+  { key: "memory", quiet: "navMemory", icon: () => <MemoryIcon size={16} /> },
+]
+
+/** How many sessions the folded strip lists, as dots, of those that need the person or are working. */
+const STRIP_SESSIONS = 8
 
 /** The Settings pages whose artboards (15 and 16) draw their sidebar rows at 36px; the others (09) at 38. */
 const SHORT_SETTINGS_ROWS: ReadonlySet<QuietSettingsPage | undefined> = new Set(["safety", "bench", "models"])
@@ -74,6 +87,10 @@ export function QuietShell(props: {
   page?: QuietSettingsPage
   topbar: QuietTopbarModel
   nav: QuietNav
+  /** The places beside the sessions (Inbox, Automations, Memory): the one on screen and Inbox's count. */
+  places?: QuietPlaces
+  /** Whether the sidebar is folded to its strip, and its buttons. Fixtures leave it open. */
+  fold?: QuietFold
   actions?: QuietNavActions
   /** The live background layer (the `stage.background` plugin slot); fixtures draw none. */
   background?: JSX.Element
@@ -94,7 +111,9 @@ export function QuietShell(props: {
   const compact = createMediaQuery("(max-width: 767px)")
   const [navOpen, setNavOpen] = createSignal(false)
   const [asideOpen, setAsideOpen] = createSignal(false)
-  const navSheet = () => compact() && (props.nav.type === "home" || props.nav.type === "groups" || props.nav.type === "settings")
+  // The one sidebar folds to its strip in a narrow window and opens over the page; the list of Settings pages becomes a sheet.
+  const navSheet = () => compact() && props.nav.type === "settings"
+  const fold = () => props.fold ?? openFold
   // The session's inspector has its own toggle in its top bar; the other pages' aside gets one from the shell.
   const asideSheet = () => compact() && !!props.aside && props.screen !== "session" && props.screen !== "focus"
   const navShown = () => navSheet() && navOpen()
@@ -102,24 +121,35 @@ export function QuietShell(props: {
   const closeSheets = () => (setNavOpen(false), setAsideOpen(false))
 
   createEffect(on(compact, (value) => value || closeSheets()))
-  createEffect(on(() => props.screen, closeSheets, { defer: true }))
+  createEffect(on(() => props.screen, () => (closeSheets(), fold().onClose()), { defer: true }))
+
+  // The sidebar laid over the page closes on Escape, like a sheet.
+  createEffect(() => {
+    if (!fold().over) return
+    const escape = (event: KeyboardEvent) => event.key === "Escape" && (event.preventDefault(), fold().onClose())
+
+    document.addEventListener("keydown", escape)
+    onCleanup(() => document.removeEventListener("keydown", escape))
+  })
 
   // A choice in the navigation closes it, so the page it leads to is the one in sight.
   const actions = (): QuietNavActions => {
     const base = props.actions ?? noNavActions
 
+    const close = () => (setNavOpen(false), fold().onClose())
+
     return {
-      newSession: () => (setNavOpen(false), base.newSession()),
-      openSession: (key) => (setNavOpen(false), base.openSession(key)),
-      openProject: (key) => (setNavOpen(false), base.openProject(key)),
-      rail: (key) => base.rail(key),
-      settings: (key) => (setNavOpen(false), base.settings(key)),
+      newSession: () => (close(), base.newSession()),
+      openSession: (key) => (close(), base.openSession(key)),
+      openProject: (key) => (close(), base.openProject(key)),
+      place: (key) => (close(), base.place(key)),
+      settings: (key) => (close(), base.settings(key)),
       toggleChildren: base.toggleChildren,
       openExternal: base.openExternal,
       sidebar: base.sidebar && {
         ...base.sidebar,
         // Opening a result is a choice in the navigation too.
-        openResult: (row) => (setNavOpen(false), base.sidebar?.openResult(row)),
+        openResult: (row) => (close(), base.sidebar?.openResult(row)),
       },
     }
   }
@@ -150,7 +180,7 @@ export function QuietShell(props: {
       <div class="q-body">
         {/* A sheet holds the page behind it inert, takes focus, closes on Escape and hands focus back to its toggle. */}
         <Sheet open={navShown()} onClose={closeSheets} docked={!navSheet()} side="left">
-          <QuietNavigation nav={props.nav} actions={actions()} screen={props.screen} page={props.page} />
+          <QuietNavigation nav={props.nav} places={props.places} fold={fold()} actions={actions()} page={props.page} />
         </Sheet>
         <main class="q-main" data-quiet="main" data-split={props.split ? "" : undefined}>
           {props.children}
@@ -162,8 +192,8 @@ export function QuietShell(props: {
             </Sheet>
           )}
         </Show>
-        <Show when={navShown() || asideShown()}>
-          <Scrim label={language.t("quiet.sheet.close")} onClick={closeSheets} />
+        <Show when={navShown() || asideShown() || fold().over}>
+          <Scrim label={language.t("quiet.sheet.close")} onClick={() => (closeSheets(), fold().onClose())} />
         </Show>
       </div>
     </div>
@@ -360,74 +390,13 @@ function ModeSegment(props: { mode: "chat" | "kanban"; onMode?: (mode: "chat" | 
   )
 }
 
-function QuietNavigation(props: { nav: QuietNav; actions: QuietNavActions; screen: QuietScreen; page?: QuietSettingsPage }) {
+function QuietNavigation(props: { nav: QuietNav; places?: QuietPlaces; fold: QuietFold; actions: QuietNavActions; page?: QuietSettingsPage }) {
   const language = useLanguage()
 
   return (
     <Switch>
-      <Match when={narrow(props.nav, "home")}>
-        {(home) => (
-          <SideNav label={language.t("quiet.nav.label")} variant="home" quiet="sidebar">
-            <NewSessionButton onClick={props.actions.newSession} />
-            <NavGroup label={language.t("quiet.nav.projects")} quiet="projects">
-              <For each={home().projects}>
-                {(project) => (
-                  <NavItem trailing={<NavMeta>{project.count}</NavMeta>} onClick={() => props.actions.openProject(project.key)}>
-                    {project.name}
-                  </NavItem>
-                )}
-              </For>
-            </NavGroup>
-            <NavGroup label={language.t("quiet.nav.recent")} quiet="recent">
-              <For each={home().recent}>
-                {(session) => <NavItem onClick={() => props.actions.openSession(session.key)}>{session.title}</NavItem>}
-              </For>
-            </NavGroup>
-            <SettingsButton onClick={() => props.actions.settings("appearance")} />
-          </SideNav>
-        )}
-      </Match>
       <Match when={narrow(props.nav, "groups")}>
-        {(nav) => (
-          <SideNav label={language.t("quiet.nav.label")} variant="groups" quiet="sidebar">
-            <NewSessionButton onClick={props.actions.newSession} />
-            <QuietSessionList nav={nav()} actions={props.actions} />
-            <SettingsButton onClick={() => props.actions.settings("appearance")} />
-          </SideNav>
-        )}
-      </Match>
-      <Match when={narrow(props.nav, "none")}>{null}</Match>
-      <Match when={narrow(props.nav, "rail")}>
-        {(rail) => {
-          const button = (key: QuietRailKey, label: string, icon: JSX.Element) => (
-            <IconButton
-              size={44}
-              label={label}
-              // The three-button rail marks the page it stands for; the five-button one has the base button and the current page.
-              filled={rail().full ? key === "new" : (rail().active ?? "new") === key}
-              current={!!rail().full && rail().active === key}
-              quiet={RAIL_KEYS[key]}
-              onClick={() => props.actions.rail(key)}
-            >
-              {icon}
-            </IconButton>
-          )
-
-          return (
-            <SideNav label={language.t("quiet.rail.label")} variant="rail" quiet="rail">
-              {button("new", language.t("quiet.rail.newSession"), <PlusIcon size={rail().full ? 18 : 17} width={rail().full ? 1.7 : undefined} />)}
-              {button("sessions", language.t("quiet.rail.sessions"), <ChatIcon size={18} />)}
-              {button("memory", language.t("quiet.rail.memory"), <MemoryIcon size={18} />)}
-              <Show when={rail().full}>
-                {button("inbox", language.t("quiet.rail.inbox"), <InboxIcon size={18} />)}
-                {button("automations", language.t("quiet.rail.automations"), <CalendarIcon size={18} />)}
-              </Show>
-              <IconButton size={44} foot label={language.t("quiet.nav.settings")} quiet="railSettings" onClick={() => props.actions.settings("appearance")}>
-                <GearIcon size={18} />
-              </IconButton>
-            </SideNav>
-          )
-        }}
+        {(nav) => <AppSidebar nav={nav()} places={props.places} fold={props.fold} actions={props.actions} />}
       </Match>
       <Match when={narrow(props.nav, "settings")}>
         {(nav) => (
@@ -454,23 +423,126 @@ function QuietNavigation(props: { nav: QuietNav; actions: QuietNavActions; scree
   )
 }
 
-/** The way into Settings, at the foot of the sidebar: the artboards do not draw it, so it takes the nav rows' own look. */
-function SettingsButton(props: { onClick: () => void }) {
+/** A session's dot in the strip: a finished one is green, the rest take the tone of the same name. */
+const stripTone = (mark: QuietSessionRow["mark"]) => (mark === "done" ? "ok" : mark)
+
+/**
+ * The one sidebar of every screen but Settings: a new session, the places beside the sessions, the sessions, and at its foot
+ * the fold and Settings. Folded, it is a strip of the same rows' icons with their names on hover, Inbox's dot, and the
+ * sessions that need the person or are working as dots.
+ */
+function AppSidebar(props: { nav: Extract<QuietNav, { type: "groups" }>; places?: QuietPlaces; fold: QuietFold; actions: QuietNavActions }) {
   const language = useLanguage()
+  // The names show beside the icons only while the strip is what is seen.
+  const strip = () => props.fold.folded && !props.fold.over
+  const tip = (label: string) => (strip() ? label : undefined)
+  const waiting = () => props.places?.waiting ?? 0
+
+  // The session on screen first, then those that wait, fail, work or have news, once each, a few.
+  const dots = createMemo(() => {
+    const rows = new Map<string, QuietSessionRow>()
+
+    for (const group of props.nav.groups)
+      for (const row of group.sessions)
+        if (row.mark !== "none" || row.unread) rows.set(row.key, row)
+
+    const rank = (row: QuietSessionRow) => ["active", "waiting", "failed", "working"].indexOf(row.mark)
+
+    return [...rows.values()]
+      .sort((a, b) => (rank(a) < 0 ? 9 : rank(a)) - (rank(b) < 0 ? 9 : rank(b)))
+      .slice(0, STRIP_SESSIONS)
+  })
 
   return (
-    <NavItem as="button" foot leading={<GearIcon size={16} />} quiet="navSettings" onClick={() => props.onClick()}>
-      {language.t("quiet.nav.settings")}
-    </NavItem>
-  )
-}
+    <SideNav
+      label={language.t("quiet.nav.label")}
+      variant="app"
+      quiet="sidebar"
+      id="quiet-sidebar"
+      folded={props.fold.folded}
+      over={props.fold.over}
+      still={props.fold.still}
+    >
+      <NavGroup quiet="start">
+        <NavItem
+          as="button"
+          size="new"
+          leading={<PlusIcon size={16} />}
+          tip={tip(language.t("quiet.nav.newSession"))}
+          aria-label={strip() ? language.t("quiet.nav.newSession") : undefined}
+          quiet="newSession"
+          onClick={() => props.actions.newSession()}
+        >
+          {language.t("quiet.nav.newSession")}
+        </NavItem>
+      </NavGroup>
+      <NavGroup quiet="places">
+        <For each={PLACES}>
+          {(place) => {
+            const label = () => language.t(`quiet.nav.${place.key}`)
+            const count = () => (place.key === "inbox" ? waiting() : 0)
 
-function NewSessionButton(props: { onClick: () => void }) {
-  const language = useLanguage()
-
-  return (
-    <NavItem as="button" size="new" leading={<PlusIcon size={16} />} quiet="newSession" onClick={() => props.onClick()}>
-      {language.t("quiet.nav.newSession")}
-    </NavItem>
+            return (
+              <NavItem
+                as="button"
+                leading={place.icon()}
+                active={props.places?.active === place.key}
+                badge={count() > 0}
+                trailing={count() > 0 ? <NavMeta>{count()}</NavMeta> : undefined}
+                tip={tip(count() > 0 ? language.plural("quiet.nav.inboxWaiting", count()) : label())}
+                aria-label={strip() ? label() : undefined}
+                quiet={place.quiet}
+                onClick={() => props.actions.place(place.key)}
+              >
+                {label()}
+              </NavItem>
+            )
+          }}
+        </For>
+      </NavGroup>
+      <NavFold
+        quiet="navSessions"
+        open={<QuietSessionList nav={props.nav} actions={props.actions} />}
+        folded={
+          <For each={dots()}>
+            {(row) => (
+              <NavItem
+                leading={<StatusDot tone={stripTone(row.mark)} />}
+                active={row.mark === "active"}
+                tip={row.title}
+                aria-label={row.title}
+                quiet="stripSession"
+                onClick={() => props.actions.openSession(row.key)}
+              >
+                {row.title}
+              </NavItem>
+            )}
+          </For>
+        }
+      />
+      <NavItem
+        as="button"
+        foot
+        leading={<SidebarIcon size={16} />}
+        tip={tip(language.t("quiet.nav.unfold"))}
+        aria-label={strip() ? language.t("quiet.nav.unfold") : undefined}
+        aria-expanded={!props.fold.folded || props.fold.over}
+        aria-controls="quiet-sidebar"
+        quiet="navFold"
+        onClick={() => props.fold.onToggle()}
+      >
+        {language.t("quiet.nav.fold")}
+      </NavItem>
+      <NavItem
+        as="button"
+        leading={<GearIcon size={16} />}
+        tip={tip(language.t("quiet.nav.settings"))}
+        aria-label={strip() ? language.t("quiet.nav.settings") : undefined}
+        quiet="navSettings"
+        onClick={() => props.actions.settings("appearance")}
+      >
+        {language.t("quiet.nav.settings")}
+      </NavItem>
+    </SideNav>
   )
 }
