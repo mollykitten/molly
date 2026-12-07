@@ -77,6 +77,29 @@ test("adds configured environment variables with native promises", async () => {
   expect(await Bun.file(registration + ".environment").text()).toBe("configured")
 })
 
+test("keeps a service of another version running when beforeReplace rejects", async () => {
+  await using fixture = await serviceFixture()
+  const registration = fixture.registration
+  fixture.spawn("graceful")
+  await fixture.waitForFile()
+  const seen: unknown[] = []
+
+  await expect(
+    ensure({
+      file: registration,
+      version: "other",
+      command: fixture.command("graceful"),
+      beforeReplace: async (info) => {
+        seen.push(info.version)
+        throw new Error("busy")
+      },
+    }),
+  ).rejects.toThrow("busy")
+
+  expect(seen).toEqual(["test"])
+  expect(await Service.discover({ file: registration, version: "test" })).toBeDefined()
+})
+
 test("passes the prepared handoff to the replacement server", async () => {
   await using fixture = await serviceFixture()
   const registration = fixture.registration

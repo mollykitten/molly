@@ -84,11 +84,17 @@ export class SidecarChanged extends Schema.TaggedClass<SidecarChanged>()("Sideca
 }) {}
 
 // The app holds back from replacing an older background service because a turn may still be running in it. `active` is
-// how many sessions are running, null when the service could not say. Windows show it over the splash until it clears.
-export class ServiceHold extends Schema.TaggedClass<ServiceHold>()("ServiceHold", {
+// how many sessions are running, null when the service could not say. `reason`: `busy` (it reported running sessions)
+// or `unknown` (alive, but did not say). `differs`: `version` (another CLI) or `settings` (this CLI, started with other
+// privacy settings). `reason` and `differs` are null while nothing is held. Windows show it until it clears.
+export const ServiceHoldFields = {
   held: Schema.Boolean,
   active: Schema.NullOr(Schema.Number),
-}) {}
+  reason: Schema.NullOr(Schema.Literals(["busy", "unknown"])),
+  differs: Schema.NullOr(Schema.Literals(["version", "settings"])),
+}
+
+export class ServiceHold extends Schema.TaggedClass<ServiceHold>()("ServiceHold", ServiceHoldFields) {}
 
 // The machine woke from sleep; every window checks its server event streams instead of waiting for them to time out.
 export class SystemResumed extends Schema.TaggedClass<SystemResumed>()("SystemResumed", {}) {}

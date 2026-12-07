@@ -2,12 +2,16 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { activeCount, inspectIncumbent, takeoverAction, waitForIdleIncumbent, type Incumbent } from "./takeover"
+import { activeCount, inspectIncumbent, loopbackOrigin, takeoverAction, waitForIdleIncumbent, type Incumbent } from "./takeover"
 import { createHold, type Hold } from "./takeover-hold"
 
 const REQUIRED = "0.4.1+brand-molly"
 
 const RUNNING = "0.4.0+brand-molly"
+
+const meetsRequired = (registered: string | undefined) => registered === REQUIRED
+
+const differs = () => "version" as const
 
 type Fake = { readonly url: string; readonly requests: { path: string; authorization: string | null }[]; stop(): void }
 
@@ -90,21 +94,21 @@ describe("inspectIncumbent", () => {
     dirs.push(dir)
 
     for (const file of [join(dir, "nothing.json"), rawRegistration("not json"), rawRegistration('{"url":"http://x"}')])
-      expect(await inspectIncumbent({ file, required: REQUIRED })).toEqual({ kind: "none" })
+      expect(await inspectIncumbent({ file, meets: meetsRequired })).toEqual({ kind: "none" })
   })
 
   test("the required version is current and nobody is asked anything", async () => {
     const fake = fakeService({ active: busy })
     const file = registered(fake, { version: REQUIRED })
 
-    expect(await inspectIncumbent({ file, required: REQUIRED })).toEqual({ kind: "current" })
+    expect(await inspectIncumbent({ file, meets: meetsRequired })).toEqual({ kind: "current" })
     expect(fake.requests).toEqual([])
   })
 
   test("another version with nothing running is idle", async () => {
     const fake = fakeService({ active: idle })
 
-    expect(await inspectIncumbent({ file: registered(fake), required: REQUIRED })).toEqual({
+    expect(await inspectIncumbent({ file: registered(fake), meets: meetsRequired })).toEqual({
       kind: "idle",
       running: RUNNING,
     })
@@ -113,7 +117,7 @@ describe("inspectIncumbent", () => {
   test("another version running turns is busy, with how many", async () => {
     const fake = fakeService({ active: busy })
 
-    expect(await inspectIncumbent({ file: registered(fake), required: REQUIRED })).toEqual({
+    expect(await inspectIncumbent({ file: registered(fake), meets: meetsRequired })).toEqual({
       kind: "busy",
       running: RUNNING,
       active: 2,
@@ -123,7 +127,7 @@ describe("inspectIncumbent", () => {
   test("only the info and the active sessions are read, with the registered password", async () => {
     const fake = fakeService({ active: busy })
 
-    await inspectIncumbent({ file: registered(fake), required: REQUIRED })
+    await inspectIncumbent({ file: registered(fake), meets: meetsRequired })
 
     expect(fake.requests.map((request) => request.path)).toEqual(["/api/info", "/api/session/active"])
     expect(new Set(fake.requests.map((request) => request.authorization))).toEqual(
@@ -140,7 +144,7 @@ describe("inspectIncumbent", () => {
     ]) {
       const fake = fakeService({ active: () => answer })
 
-      expect(await inspectIncumbent({ file: registered(fake), required: REQUIRED })).toEqual({
+      expect(await inspectIncumbent({ file: registered(fake), meets: meetsRequired })).toEqual({
         kind: "unknown",
         running: RUNNING,
       })
@@ -151,7 +155,7 @@ describe("inspectIncumbent", () => {
     const fake = fakeService({ active: busy })
     const file = registration({ url: fake.url, pid: process.pid, password: "secret" })
 
-    expect(await inspectIncumbent({ file, required: REQUIRED })).toEqual({
+    expect(await inspectIncumbent({ file, meets: meetsRequired })).toEqual({
       kind: "busy",
       running: undefined,
       active: 2,
@@ -162,7 +166,7 @@ describe("inspectIncumbent", () => {
     for (const status of [404, 500, 503]) {
       const fake = fakeService({ info: status, active: busy })
 
-      expect(await inspectIncumbent({ file: registered(fake), required: REQUIRED })).toEqual({
+      expect(await inspectIncumbent({ file: registered(fake), meets: meetsRequired })).toEqual({
         kind: "unknown",
         running: RUNNING,
       })
@@ -175,7 +179,7 @@ describe("inspectIncumbent", () => {
     const quietActive = fakeService({ active: () => "hang" })
 
     for (const fake of [quietInfo, quietActive])
-      expect(await inspectIncumbent({ file: registered(fake), required: REQUIRED, timeoutMs: 200 })).toEqual({
+      expect(await inspectIncumbent({ file: registered(fake), meets: meetsRequired, timeoutMs: 200 })).toEqual({
         kind: "unknown",
         running: RUNNING,
       })
@@ -184,7 +188,7 @@ describe("inspectIncumbent", () => {
     const file = registered(gone)
 
     gone.stop()
-    expect(await inspectIncumbent({ file, required: REQUIRED, timeoutMs: 200 })).toEqual({
+    expect(await inspectIncumbent({ file, meets: meetsRequired, timeoutMs: 200 })).toEqual({
       kind: "unknown",
       running: RUNNING,
     })
@@ -195,13 +199,13 @@ describe("inspectIncumbent", () => {
     const file = registered(gone)
 
     gone.stop()
-    expect(await inspectIncumbent({ file, required: REQUIRED, timeoutMs: 200, alive: () => false })).toEqual({
+    expect(await inspectIncumbent({ file, meets: meetsRequired, timeoutMs: 200, alive: () => false })).toEqual({
       kind: "none",
     })
 
     const other = fakeService({ pid: process.pid + 1, active: busy })
 
-    expect(await inspectIncumbent({ file: registered(other), required: REQUIRED })).toEqual({ kind: "none" })
+    expect(await inspectIncumbent({ file: registered(other), meets: meetsRequired })).toEqual({ kind: "none" })
     expect(other.requests.map((request) => request.path)).toEqual(["/api/info"])
   })
 })
@@ -230,6 +234,67 @@ describe("activeCount", () => {
   })
 })
 
+/** A `fetch` that hands every request to `handler`. */
+function fetchSpy(handler: (url: string | URL | Request, init?: RequestInit) => Response) {
+  // SAFETY: `inspectIncumbent` only calls `fetch(url, init)` and reads the response's status and text; it uses nothing else of `typeof fetch`.
+  return (async (url: string | URL | Request, init?: RequestInit) => handler(url, init)) as typeof fetch
+}
+
+describe("the password goes to this machine only", () => {
+  test.each([
+    ["http://127.0.0.1:3084", "http://127.0.0.1:3084"],
+    ["http://localhost:3084", "http://localhost:3084"],
+    ["http://[::1]:3084", "http://[::1]:3084"],
+    // The isolated server registers the address it listens on, which is this machine.
+    ["http://0.0.0.0:3084", "http://127.0.0.1:3084"],
+    ["http://example.com:3084", undefined],
+    ["http://10.0.0.5:3084", undefined],
+    ["http://127.0.0.1.example.com:3084", undefined],
+    ["not a url", undefined],
+    // A scheme without an origin would make `new URL(path, "null")` throw.
+    ["x://localhost:3084", undefined],
+    ["file://localhost/etc", undefined],
+  ])("loopbackOrigin(%s) -> %s", (url, expected) => {
+    expect(loopbackOrigin(url)).toBe(expected)
+  })
+
+  test("a registration that points elsewhere gets no request and no password; a live process there is unknown", async () => {
+    const requests: string[] = []
+
+    const spy = fetchSpy((url) => {
+      requests.push(String(url))
+
+      return new Response("{}")
+    })
+
+    const file = registration({ url: "http://example.com:3084", pid: process.pid, version: RUNNING, password: "secret" })
+
+    expect(await inspectIncumbent({ file, meets: meetsRequired, fetch: spy })).toEqual({ kind: "unknown", running: RUNNING })
+    expect(
+      await inspectIncumbent({ file, meets: meetsRequired, fetch: spy, alive: () => false }),
+    ).toEqual({ kind: "none" })
+    expect(requests).toEqual([])
+  })
+
+  test("a redirect is an error, so the password does not follow it", async () => {
+    let init: RequestInit | undefined
+
+    const spy = fetchSpy((_url, options) => {
+      init = options
+
+      return new Response("{}")
+    })
+
+    await inspectIncumbent({
+      file: registration({ url: "http://127.0.0.1:1", pid: process.pid, version: RUNNING, password: "secret" }),
+      meets: meetsRequired,
+      fetch: spy,
+    })
+
+    expect(init?.redirect).toBe("error")
+  })
+})
+
 describe("waitForIdleIncumbent", () => {
   const holdLog = () => {
     const changes: Hold[] = []
@@ -244,6 +309,7 @@ describe("waitForIdleIncumbent", () => {
       inspect: async () => ({ kind: "idle", running: RUNNING }),
       hold,
       pollMs: 5,
+      differs,
     })
 
     expect(result).toEqual({ outcome: "ready", waited: false })
@@ -265,12 +331,13 @@ describe("waitForIdleIncumbent", () => {
       inspect: async () => seen.shift()!,
       hold,
       pollMs: 5,
+      differs,
       onWaiting: () => waiting++,
     })
 
     expect(result).toEqual({ outcome: "ready", waited: true })
     expect(waiting).toBe(1)
-    expect(changes).toEqual([{ held: true, active: 2 }, { held: true, active: 1 }, { held: false }])
+    expect(changes).toEqual([{ held: true, active: 2, reason: "busy", differs: "version" }, { held: true, active: 1, reason: "busy", differs: "version" }, { held: false }])
   })
 
   test("a service that cannot say stays held, asked as unknown, until the user restarts it", async () => {
@@ -285,10 +352,11 @@ describe("waitForIdleIncumbent", () => {
       },
       hold,
       pollMs: 10_000,
+      differs,
     })
 
     await Bun.sleep(20)
-    expect(hold.state()).toEqual({ held: true, active: null })
+    expect(hold.state()).toEqual({ held: true, active: null, reason: "unknown", differs: "version" })
     expect(hold.requestRestart()).toBe(true)
     expect(await done).toEqual({ outcome: "restarted", waited: true })
     expect(inspected).toBe(1)
@@ -313,6 +381,7 @@ describe("waitForIdleIncumbent", () => {
       },
       hold,
       pollMs: 1,
+      differs,
     })
 
     await expect(result).rejects.toThrow("boom")
@@ -339,6 +408,7 @@ describe("waitForIdleIncumbent", () => {
       },
       hold,
       pollMs: 1,
+      differs,
     })
 
     expect(result).toEqual({ outcome: "ready", waited: true })
@@ -362,6 +432,7 @@ describe("waitForIdleIncumbent", () => {
       },
       hold,
       pollMs: 1,
+      differs,
     })
 
     while (looks < 2) await Bun.sleep(1)
@@ -379,6 +450,7 @@ describe("waitForIdleIncumbent", () => {
       inspect: async () => ({ kind: "busy", running: RUNNING, active: 1 }),
       hold,
       pollMs: 10_000,
+      differs,
       signal: quit.signal,
     })
 
@@ -391,11 +463,28 @@ describe("waitForIdleIncumbent", () => {
   test("a restart that nobody took is dropped with the hold", async () => {
     const { hold } = holdLog()
 
-    hold.hold(1)
+    hold.hold({ active: 1, reason: "busy", differs: "version" })
     expect(hold.requestRestart()).toBe(true)
     hold.release()
-    hold.hold(1)
+    hold.hold({ active: 1, reason: "busy", differs: "version" })
     expect(await hold.wait(5)).toBe("timeout")
+  })
+
+  test("a superseded look does not clear the hold a newer one put up", () => {
+    const { changes, hold } = holdLog()
+    const older = Symbol("older")
+    const newer = Symbol("newer")
+    const shown = { active: 1, reason: "busy", differs: "version" } as const
+
+    hold.hold(shown, older)
+    hold.hold(shown, newer)
+    expect(hold.requestRestart()).toBe(true)
+    hold.release(older)
+    expect(hold.state().held).toBe(true)
+    // The restart the user asked for is still there for the newer look.
+    hold.release(newer)
+    expect(hold.state().held).toBe(false)
+    expect(changes.at(-1)).toEqual({ held: false })
   })
 
   test("only one wait at a time", async () => {

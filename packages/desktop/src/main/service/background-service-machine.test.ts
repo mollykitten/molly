@@ -405,4 +405,68 @@ describe("background service driver", () => {
 
     expect(result).toEqual({ first: A, next: B, published: [A.url, B.url] })
   })
+
+  test("a reconnect supersedes a verification that is still waiting, so it cannot stop the service under the reconnect", async () => {
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const gate = yield* Deferred.make<void>()
+          const signals: { mode: string; signal: AbortSignal }[] = []
+
+          const machine = yield* BackgroundServiceMachine.make({
+            probe: Effect.succeed(A),
+            ensure: (mode, signal) =>
+              Effect.suspend(() => {
+                signals.push({ mode, signal })
+
+                return mode === "initial" ? Deferred.await(gate).pipe(Effect.as(A)) : Effect.succeed(B)
+              }),
+            publish: () => undefined,
+          })
+
+          yield* machine.connection
+          // The verification of the probed service is now waiting (an older service is held, say).
+          yield* Effect.yieldNow
+          const verifying = signals[0]!
+          const beforeReconnect = verifying.signal.aborted
+          const reconnected = yield* machine.reconnect
+
+          return { beforeReconnect, afterReconnect: verifying.signal.aborted, reconnected, modes: signals.map((item) => item.mode), fresh: signals[1]!.signal.aborted }
+        }),
+      ),
+    )
+
+    expect(result).toEqual({
+      beforeReconnect: false,
+      afterReconnect: true,
+      reconnected: B,
+      modes: ["initial", "reconnect"],
+      fresh: false,
+    })
+  })
+
+  test("disposing the machine aborts the attempt in flight", async () => {
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const gate = yield* Deferred.make<void>()
+          const signals: AbortSignal[] = []
+
+          const machine = yield* BackgroundServiceMachine.make({
+            probe: Effect.succeed(undefined),
+            ensure: (_mode, signal) => Effect.suspend(() => (signals.push(signal), Deferred.await(gate).pipe(Effect.as(A)))),
+            publish: () => undefined,
+          })
+
+          yield* Effect.yieldNow
+          const before = signals[0]!.aborted
+          yield* machine.dispose
+
+          return { before, after: signals[0]!.aborted }
+        }),
+      ),
+    )
+
+    expect(result).toEqual({ before: false, after: true })
+  })
 })

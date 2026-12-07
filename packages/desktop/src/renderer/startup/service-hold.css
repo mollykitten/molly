@@ -1,12 +1,15 @@
-/* The notice that sits under the splash's cat while the app waits for an older service to finish a turn. The kit's looks
- * are scoped to `.q-root`, whose colors the app's shell defines only once it mounts, which is after this; so the few the
- * notice uses are set here, in the splash's own dark. */
-.q-root[data-component="startup-hold"] {
+/* The notice that sits under the splash's cat (or over an open window) while the app waits for an older service to finish
+ * a turn. The kit's looks are scoped to `.q-root`, whose colors the app's shell defines only once it mounts, which is
+ * after the splash; so on the splash the few the notice uses are set here, in the splash's own dark. In an open window
+ * the shell's tokens are loaded and `data-th` picks them. */
+.q-root[data-component="startup-hold"][data-surface="splash"] {
   --text: #eee9e2;
   --muted: #a8a196;
   --line: #2e2a26;
   --sel: #22201c;
+}
 
+.q-root[data-component="startup-hold"] {
   position: absolute;
   inset-inline: 0;
   bottom: var(--qk-s-7);
@@ -23,4 +26,19 @@
 .q-root[data-component="startup-hold"] .qk-empty {
   align-items: center;
   max-width: var(--qk-measure-notice);
+}
+
+/* Over an open window: fixed to the window, above the shell, and only the notice itself takes clicks. */
+.q-root[data-component="startup-hold"][data-surface="app"] {
+  position: fixed;
+  z-index: 110;
+  pointer-events: none;
+}
+
+.q-root[data-component="startup-hold"][data-surface="app"] .qk-empty {
+  padding: var(--qk-s-4) var(--qk-s-5);
+  border: 1px solid var(--line);
+  border-radius: var(--qk-radius-xl);
+  background: var(--sel);
+  pointer-events: auto;
 }

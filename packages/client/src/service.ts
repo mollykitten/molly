@@ -32,6 +32,11 @@ export type EnsureOptions = DiscoverOptions & {
   readonly env?: Readonly<Record<string, string>>
   /** Called once before spawning a new service process. */
   readonly onStart?: (reason: EnsureReason, previousVersion?: string) => void
+  /**
+   * Called with the registration of a running service of another version right before it is stopped to be replaced.
+   * Rejecting keeps it running and rejects `ensure` with the same error. Honoured by the Promise client.
+   */
+  readonly beforeReplace?: (info: Info) => Promise<void>
 }
 
 /** Options used to stop the local OpenCode service. */

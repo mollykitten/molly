@@ -1581,10 +1581,22 @@ export const dict = {
   "quiet.error.startup.title": "Molly не удалось запустить",
   "quiet.error.startup.body":
     "Фоновая служба Molly не запустилась, показывать пока нечего. Перезапустите и попробуйте снова. Если это повторяется, скопируйте подробности и поделитесь ими.",
-  "quiet.serviceHold.title": "Ждём, пока закончится ход",
-  "quiet.serviceHold.body":
-    "Molly обновилась, но прежняя версия ещё работает в одной из сессий. Служба перезапустится сразу после этого хода, ничего не потеряется.",
-  "quiet.serviceHold.restart": "Перезапустить сейчас и остановить его",
+  "quiet.serviceHold.title.busy": "Ждём, пока закончится ход",
+  "quiet.serviceHold.title.unknown": "Фоновая служба не отвечает",
+  "quiet.serviceHold.body.busy.version":
+    "Molly обновилась, но прежняя версия ещё работает. Служба перезапустится, когда ход закончится, ничего не потеряется.",
+  "quiet.serviceHold.body.busy.settings":
+    "Настройки приватности Molly изменились, а фоновая служба работает со старыми. Она перезапустится, когда ход закончится, ничего не потеряется.",
+  "quiet.serviceHold.body.unknown.version":
+    "Molly обновилась, но прежняя версия не говорит, чем занята. Возможно, в ней идёт ход. Molly ждёт и проверяет снова каждые несколько секунд.",
+  "quiet.serviceHold.body.unknown.settings":
+    "Настройки приватности Molly изменились, а фоновая служба работает со старыми и не говорит, чем занята. Возможно, в ней идёт ход. Molly ждёт и проверяет снова каждые несколько секунд.",
+  "quiet.serviceHold.active.one": "Идёт {{count}} сессия",
+  "quiet.serviceHold.active.few": "Идут {{count}} сессии",
+  "quiet.serviceHold.active.many": "Идут {{count}} сессий",
+  "quiet.serviceHold.active.other": "Идут {{count}} сессии",
+  "quiet.serviceHold.warning": "Если перезапустить сейчас, идущий ход прервётся.",
+  "quiet.serviceHold.restart": "Прервать и перезапустить",
   "quiet.error.restart": "Перезапустить",
   "quiet.error.reload": "Перезагрузить",
   "quiet.error.copy": "Скопировать подробности",

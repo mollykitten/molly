@@ -23,3 +23,10 @@ export function withoutEnvFingerprint(version: string) {
 
   return marker === -1 ? version : version.slice(0, marker)
 }
+
+/** The fingerprint a registered version carries (`+brand-molly.disable-free-models-1`), `""` when it has none. */
+export function fingerprintOf(version: string) {
+  const marker = version.indexOf("+")
+
+  return marker === -1 ? "" : version.slice(marker)
+}

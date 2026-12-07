@@ -72,6 +72,9 @@ export function DesktopApp(props: { api: ElectronAPI; version: string }) {
     firstLaunch: bootstrap.firstLaunchPending,
   })
 
+  // The resolved scheme of the app, for the hold notice that shows over a window which is already open.
+  const [mode, setMode] = createSignal<"light" | "dark">("dark")
+
   const router = (routerProps: BaseRouterProps) => (
     <DesktopMemoryRouter
       {...routerProps}
@@ -158,8 +161,9 @@ export function DesktopApp(props: { api: ElectronAPI; version: string }) {
       <AppBaseProviders
         locale={selectStartupLocale(startup.state())}
         onNativeTranslations={(bundle) => void props.api.setNativeTranslations(bundle).catch(() => undefined)}
-        onThemeApplied={(mode, scheme) => {
-          void props.api.setTitlebar({ mode, scheme })
+        onThemeApplied={(next, scheme) => {
+          setMode(next)
+          void props.api.setTitlebar({ mode: next, scheme })
           startup.dispatch({ type: "theme.applied" })
         }}
       >
@@ -182,8 +186,12 @@ export function DesktopApp(props: { api: ElectronAPI; version: string }) {
               onDrawStart={() => startup.dispatch({ type: "drawing.started" })}
               onDrawEnd={() => startup.dispatch({ type: "drawing.ended" })}
             />
-            <ServiceHoldNotice api={props.api} />
+            <ServiceHoldNotice api={props.api} surface="splash" />
           </div>
+        </Show>
+        {/* A reconnect of a window that is already open waits for an older service too, under no splash. */}
+        <Show when={!selectOverlayMounted(startup.state())}>
+          <ServiceHoldNotice api={props.api} surface="app" mode={mode()} />
         </Show>
       </AppBaseProviders>
     </PlatformProvider>

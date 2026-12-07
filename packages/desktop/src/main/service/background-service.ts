@@ -13,13 +13,13 @@ import { getRendererWindows } from "../windows"
 import { BackgroundServiceMachine } from "./background-service-machine"
 import { cleanStages } from "./cli-stages"
 import { envFingerprint } from "@opencode/client/service-env"
-import { keptStages, serviceVersion, shouldRetryEnsure } from "./cli-version"
+import { keptStages, meetsRequirement, serviceRequirement, shouldRetryEnsure } from "./cli-version"
 import { DesktopCli } from "./desktop-cli"
 import { getKeepServiceRunning } from "./keep-running"
 import { SidecarCredentials } from "./sidecar-credentials"
 import { takeSidecarProbe } from "./sidecar-probe"
-import { inspectIncumbent, waitForIdleIncumbent } from "./takeover"
-import { createHold, type HoldStore } from "./takeover-hold"
+import { ensureService } from "./ensure-service"
+import { createHold, type Hold, type HoldStore } from "./takeover-hold"
 
 export * as BackgroundService from "./background-service"
 
@@ -29,9 +29,16 @@ export interface Interface {
   readonly connection: Effect.Effect<SidecarCredentials.Data>
   readonly reconnect: Effect.Effect<SidecarCredentials.Data>
   /** Whether the app is holding back from replacing an older service that may be running a turn. */
-  readonly hold: Effect.Effect<{ readonly held: boolean; readonly active: number | null }>
+  readonly hold: Effect.Effect<ReturnType<typeof describeHold>>
   /** The user chose to stop the older service now. */
   readonly restartNow: Effect.Effect<void>
+}
+
+/** What a window is told about the hold; the details are null while nothing is held. */
+function describeHold(state: Hold) {
+  return state.held
+    ? ({ held: true, active: state.active, reason: state.reason, differs: state.differs } as const)
+    : ({ held: false, active: null, reason: null, differs: null } as const)
 }
 
 /** How often a held replacement looks again at whether the older service has gone idle. */
@@ -48,9 +55,7 @@ export const layer = Layer.effect(
 
     // Every window shows why the app waits for an older service; a window that opens meanwhile asks for the state.
     const hold = createHold((next) =>
-      getRendererWindows().forEach((win) =>
-        emitIpcEvent(win.webContents, new ServiceHold({ held: next.held, active: next.held ? next.active : null })),
-      ),
+      getRendererWindows().forEach((win) => emitIpcEvent(win.webContents, new ServiceHold(describeHold(next)))),
     )
 
     // Fires when the app quits for good: a held replacement then gives up instead of going on to stop the old service.
@@ -58,7 +63,7 @@ export const layer = Layer.effect(
 
     const machine = yield* BackgroundServiceMachine.make({
       probe: probe().pipe(Effect.provide(context)),
-      ensure: (mode) => ensure(mode, hold, quitting.signal).pipe(Effect.provide(context)),
+      ensure: (mode, attempt) => ensure(mode, hold, quitting.signal, attempt).pipe(Effect.provide(context)),
       publish: (data) => {
         SidecarCredentials.set(data)
         // Every window moves its requests and event stream to the new origin, not only the one that reconnected.
@@ -73,9 +78,9 @@ export const layer = Layer.effect(
       stop: Effect.suspend(() => {
         if (!endsApp(lifecycle.state()) || getKeepServiceRunning()) return Effect.void
 
-        // A service the app is still holding back from replacing may be running a turn this app never adopted: quitting
-        // leaves it, as it would if the service were kept running.
-        const held = hold.state().held
+        // A service the app is holding back from replacing, or has not yet found out about, may be running a turn this
+        // app never adopted: quitting leaves it, as it would if the service were kept running.
+        const held = hold.state().held || hold.examining()
 
         quitting.abort()
 
@@ -94,11 +99,7 @@ export const layer = Layer.effect(
     return Service.of({
       connection: machine.connection,
       reconnect: machine.reconnect,
-      hold: Effect.sync(() => {
-        const state = hold.state()
-
-        return { held: state.held, active: state.held ? state.active : null }
-      }),
+      hold: Effect.sync(() => describeHold(hold.state())),
       restartNow: Effect.sync(() => void hold.requestRestart()),
     })
   }),
@@ -119,17 +120,17 @@ const ensure = Effect.fn("BackgroundService.ensure")(function* (
   mode: BackgroundServiceMachine.ConnectMode,
   hold: HoldStore,
   quitting: AbortSignal,
+  attempt?: AbortSignal,
 ) {
   const runFork = Effect.runForkWith(yield* Effect.context<FileSystem.FileSystem | Path.Path>())
   const setup = yield* prepare(mode)
+  const requirement = setup.requirement
 
-  // Not on a reconnect: that one takes whichever service runs, which is what keeps a window alive when its service dies.
-  if (mode === "initial") yield* awaitIdleIncumbent(setup, hold, quitting)
-
-  const run = (version = setup.version) =>
+  const run = (guard: { readonly beforeReplace: () => Promise<void> }, version: string | ((version: string) => boolean) | undefined) =>
     setup.client.Service.ensure({
       file: setup.file,
       version,
+      beforeReplace: guard.beforeReplace,
       // A fixed port makes a second contender fail to bind and back off; port 0 never collides, so two
       // services could boot against the same database.
       command: [
@@ -142,11 +143,35 @@ const ensure = Effect.fn("BackgroundService.ensure")(function* (
         runFork(Effect.logInfo("v2 CLI background service starting", { reason, previousVersion })),
     })
 
-  const service = yield* Effect.tryPromise(() =>
-    run().catch((error) => {
-      if (!shouldRetryEnsure(setup.version, error instanceof Error ? error.message : String(error))) throw error
+  const accepts = requirement ? (registered: string) => meetsRequirement(requirement, registered) : undefined
 
-      return run(setup.cli.version + envFingerprint(process.env))
+  // Every mode goes through the same waiting: a reconnect also stops a service that does not meet the requirement.
+  const service = yield* Effect.tryPromise(() =>
+    ensureService({
+      requirement,
+      file: setup.file ?? setup.client.fallback(),
+      hold,
+      signal: attempt ? AbortSignal.any([quitting, attempt]) : quitting,
+      pollMs: HOLD_POLL_MS,
+      run: (guard) =>
+        run(guard, accepts).catch((error) => {
+          // A reused development server belongs to whoever started it: a failed start of it is not retried by replacing it.
+          if (!requirement) throw error
+
+          if (!shouldRetryEnsure(requirement.exact, error instanceof Error ? error.message : String(error))) throw error
+
+          return run(guard, setup.cli.version + envFingerprint(process.env))
+        }),
+      onWaiting: (incumbent) =>
+        runFork(
+          Effect.logInfo("older background service may be running a turn, waiting before replacing it", {
+            incumbent,
+            required: requirement?.exact ?? requirement?.fingerprint,
+          }),
+        ),
+      onRestartRequested: () =>
+        runFork(Effect.logWarning("restarting the older background service at the user's request")),
+      onIdle: () => runFork(Effect.logInfo("the older background service is idle, replacing it")),
     }),
   )
 
@@ -163,47 +188,6 @@ const ensure = Effect.fn("BackgroundService.ensure")(function* (
     )
 
   return ready.credentials
-})
-
-/**
- * `Service.ensure` replaces a registered service whose version is not the one this app needs by stopping it, which ends
- * a turn that is running in it. So a service that is running one, or that cannot say, is left alone until it is idle
- * (the windows say so and offer "restart now"). Only a service that answers is waited for: a registration whose owner is
- * gone, and a version that matches, go straight to `Service.ensure`. The check and the stop are two steps, so a turn
- * that starts in between is still lost.
- */
-const awaitIdleIncumbent = Effect.fn("BackgroundService.awaitIdleIncumbent")(function* (
-  setup: Effect.Success<ReturnType<typeof prepare>>,
-  hold: HoldStore,
-  quitting: AbortSignal,
-) {
-  if (setup.version === undefined) return
-  const runFork = Effect.runForkWith(yield* Effect.context<FileSystem.FileSystem | Path.Path>())
-  const required = setup.version
-  const file = setup.file ?? setup.client.fallback()
-
-  const result = yield* Effect.promise(() =>
-    waitForIdleIncumbent({
-      inspect: () => inspectIncumbent({ file, required }),
-      hold,
-      pollMs: HOLD_POLL_MS,
-      signal: quitting,
-      onWaiting: (incumbent) =>
-        runFork(
-          Effect.logInfo("older background service may be running a turn, waiting before replacing it", {
-            incumbent,
-            required,
-          }),
-        ),
-    }),
-  )
-
-  // The app is quitting: nothing may be replaced now, and the failure only reaches a machine that is already disposed.
-  if (result.outcome === "aborted") return yield* Effect.fail(new Error("Background service is disposed"))
-
-  if (result.outcome === "restarted")
-    yield* Effect.logWarning("restarting the older background service at the user's request")
-  else if (result.waited) yield* Effect.logInfo("the older background service is idle, replacing it")
 })
 
 const stop = Effect.fn("BackgroundService.stop")(function* () {
@@ -232,15 +216,15 @@ const prepare = Effect.fn("BackgroundService.prepare")(function* (mode: Backgrou
   applyMollyServiceEnv()
 
   // After the environment is applied: its privacy settings are part of the version the service must register.
-  const version = reuse
+  const requirement = reuse
     ? undefined
-    : serviceVersion({ channel: CHANNEL, isolated, mode, version: cli.version, env: process.env })
+    : serviceRequirement({ channel: CHANNEL, isolated, mode, version: cli.version, env: process.env })
 
   const client = yield* Effect.promise(() => import("@opencode/client/service"))
 
   const file = serviceFile(path, reuse)
 
-  return { cli, client, file, isolated, version }
+  return { cli, client, file, isolated, requirement }
 })
 
 function serviceFile(path: Path.Path, reuse: boolean) {
@@ -276,7 +260,7 @@ const adopt = Effect.fn("BackgroundService.adopt")(function* (
   )
 
   yield* Effect.logInfo("v2 CLI background service ready", {
-    version: setup.version,
+    version: setup.requirement?.exact,
     runningVersion,
     probed,
     ...endpoint(url.origin),

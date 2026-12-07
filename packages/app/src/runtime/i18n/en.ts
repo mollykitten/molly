@@ -643,10 +643,20 @@ export const dict = {
   "quiet.error.startup.title": "Molly couldn't start",
   "quiet.error.startup.body":
     "Molly's background service didn't start, so there is nothing to show yet. Restart to try again. If it keeps happening, copy the details and share them.",
-  "quiet.serviceHold.title": "Waiting for a running turn to finish",
-  "quiet.serviceHold.body":
-    "Molly was updated, but the previous version is still working in a session. It restarts as soon as that turn ends, so nothing is lost.",
-  "quiet.serviceHold.restart": "Restart now and stop it",
+  "quiet.serviceHold.title.busy": "Waiting for a running turn to finish",
+  "quiet.serviceHold.title.unknown": "The background service isn't answering",
+  "quiet.serviceHold.body.busy.version":
+    "Molly was updated, but the previous version is still working. It restarts when the turn ends, so nothing is lost.",
+  "quiet.serviceHold.body.busy.settings":
+    "Molly's privacy settings changed, but the background service still runs with the old ones. It restarts when the turn ends, so nothing is lost.",
+  "quiet.serviceHold.body.unknown.version":
+    "Molly was updated, but the previous version isn't saying what it's doing. It may be running a turn. Molly keeps waiting and checks again every few seconds.",
+  "quiet.serviceHold.body.unknown.settings":
+    "Molly's privacy settings changed, but the background service still runs with the old ones and isn't saying what it's doing. It may be running a turn. Molly keeps waiting and checks again every few seconds.",
+  "quiet.serviceHold.active.one": "{{count}} session is running",
+  "quiet.serviceHold.active.other": "{{count}} sessions are running",
+  "quiet.serviceHold.warning": "Restarting now interrupts the turn that is running.",
+  "quiet.serviceHold.restart": "Interrupt and restart",
   "quiet.error.restart": "Restart",
   "quiet.error.reload": "Reload",
   "quiet.error.copy": "Copy details",

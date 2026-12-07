@@ -23,7 +23,9 @@
 //   heavy    as warm, but the profile holds --sessions sessions (default 3000) in --projects projects (default 30).
 //   first    as cold, but the onboarding is not skipped: the first launch of a new install, which opens a draft session.
 //   upgrade  (needs --from <older Molly Beta.app>) a new fake home in which the older version's service is already running:
-//            what a user meets on the first launch after an update when the old service outlived the last window.
+//            what a user meets on the first launch after an update when the old service outlived the last window. Run it on
+//            a RELEASE build (`Molly.app`, with --logs 1): only a release replaces a service of another CLI version. A Beta
+//            takes any CLI version whose privacy settings match, so on a Beta this measures adopting the older service.
 //
 // What it records per run, in ms after the launcher was spawned (t0):
 //   main.*       the marks the main process writes into main.log (entry, ready, window, ... layers, shown)
@@ -50,6 +52,9 @@ const SPLASH_SELECTOR =
 
 type Info = Record<string, string | number | boolean>
 
+// Every older service this script started, so a failure never leaves one running.
+const startedOld = new Set<number>()
+
 const args = parseArgs(process.argv.slice(2))
 const app = args.app ? resolve(args.app) : ""
 if (!app || !existsSync(app)) fail("--app <path to Molly Beta.app> is required and must exist")
@@ -57,6 +62,8 @@ const exeName = plist(app, "CFBundleExecutable") ?? "Molly"
 const bundleId = plist(app, "CFBundleIdentifier") ?? "ai.molly.desktop"
 const version = plist(app, "CFBundleShortVersionString") ?? "?"
 const label = args.label ?? `${version}-${bundleId.split(".").pop()}`
+// The label names a folder that is deleted and recreated (`work`): no path separators, no `..`.
+if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(label)) fail(`--label must be letters, digits, . _ - and not start with . or -: ${label}`)
 const runs = Number(args.runs ?? 5)
 const modes = (args.mode === "both" || args.mode === undefined ? ["cold", "warm"] : args.mode.split(",")) as (
   | "cold"
@@ -395,7 +402,12 @@ async function startOldService(home: string) {
   while (Date.now() < deadline && !existsSync(registration)) await sleep(100)
   if (!existsSync(registration)) fail("the older service did not register in 30 s")
   await sleep(1500)
-  return child.pid!
+  // The registration names the process that serves; the spawned pid may be a launcher in front of it.
+  const registered = JSON.parse(readFileSync(registration, "utf8")) as { pid?: number }
+  const pid = registered.pid ?? child.pid!
+  startedOld.add(pid)
+  if (child.pid !== undefined) startedOld.add(child.pid)
+  return pid
 }
 
 function stopPid(pid: number) {
@@ -457,6 +469,8 @@ function log(message: string) {
 }
 
 function fail(message: string): never {
+  // An older service this script started must not outlive it.
+  for (const pid of startedOld) stopPid(pid)
   process.stderr.write(`molly-startup-bench: ${message}\n`)
   process.exit(2)
 }

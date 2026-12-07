@@ -59,6 +59,21 @@ export function activeCount(status: number, text: string) {
   return Option.isSome(active) ? Object.keys(active.value.data).length : undefined
 }
 
+const LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]"])
+
+/** The registered address when it is on this machine, else undefined. The isolated server's `0.0.0.0` is this machine. */
+export function loopbackOrigin(url: string) {
+  if (!URL.canParse(url)) return undefined
+  const parsed = new URL(url)
+
+  // Another scheme has no origin to ask (`x://localhost` would give "null").
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return undefined
+
+  if (parsed.hostname === "0.0.0.0") parsed.hostname = "127.0.0.1"
+
+  return LOOPBACK.has(parsed.hostname) ? parsed.origin : undefined
+}
+
 /** Whether a process with this id exists; one that exists but belongs to someone else counts. */
 export function processAlive(pid: number) {
   try {
@@ -76,8 +91,8 @@ export function processAlive(pid: number) {
  */
 export async function inspectIncumbent(input: {
   readonly file: string
-  /** The version the app requires, as `Service.ensure` gets it. */
-  readonly required: string
+  /** Whether a registered version is the one the app requires: the test `Service.ensure` applies, not a copy of it. */
+  readonly meets: (registered: string | undefined) => boolean
   readonly timeoutMs?: number
   readonly fetch?: typeof fetch
   readonly alive?: (pid: number) => boolean
@@ -91,11 +106,17 @@ export async function inspectIncumbent(input: {
 
   const registered = parsed.value
 
-  if (registered.version === input.required) return { kind: "current" }
+  if (input.meets(registered.version)) return { kind: "current" }
 
-  const base = URL.canParse(registered.url) ? registered.url : undefined
+  // The registration says where to send the password. Only this machine gets it: a file that points anywhere else is
+  // not one the CLI wrote, and the process in it is not asked.
+  const base = loopbackOrigin(registered.url)
 
-  if (base === undefined) return { kind: "none" }
+  // A process that is alive and silent may be in the middle of a turn: not knowing is not the same as idle.
+  const silent = (): Incumbent =>
+    alive(registered.pid) ? { kind: "unknown", running: registered.version } : { kind: "none" }
+
+  if (base === undefined) return silent()
 
   const headers =
     registered.password === undefined
@@ -104,14 +125,14 @@ export async function inspectIncumbent(input: {
 
   // undefined: no answer at all (refused, reset or timed out).
   const get = (path: string) =>
-    request(new URL(path, base), { headers, signal: AbortSignal.timeout(input.timeoutMs ?? 3000) }).then(
+    request(new URL(path, base), {
+      headers,
+      redirect: "error",
+      signal: AbortSignal.timeout(input.timeoutMs ?? 3000),
+    }).then(
       async (response) => ({ status: response.status, text: await response.text().catch(() => "") }),
       () => undefined,
     )
-
-  // A process that is alive and silent may be in the middle of a turn: not knowing is not the same as idle.
-  const silent = (): Incumbent =>
-    alive(registered.pid) ? { kind: "unknown", running: registered.version } : { kind: "none" }
 
   const info = await get("/api/info")
 
@@ -153,8 +174,13 @@ export async function waitForIdleIncumbent(input: {
   readonly signal?: AbortSignal
   /** Called once, with the first reason to wait. */
   readonly onWaiting?: (incumbent: Incumbent) => void
+  /** Why the running service does not meet the requirement, for what the hold says. */
+  readonly differs: (running: string | undefined) => "version" | "settings"
 }) {
   let waited = false
+  // From before the first look: a quit while it is still in flight must not stop a service that may be busy.
+  const done = input.hold.examine()
+  const me = Symbol("hold")
 
   try {
     while (true) {
@@ -168,13 +194,23 @@ export async function waitForIdleIncumbent(input: {
 
       if (!waited) input.onWaiting?.(incumbent)
       waited = true
-      input.hold.hold(incumbent.kind === "busy" ? incumbent.active : null)
+
+      if (incumbent.kind === "busy" || incumbent.kind === "unknown")
+        input.hold.hold(
+          {
+            active: incumbent.kind === "busy" ? incumbent.active : null,
+            reason: incumbent.kind,
+            differs: input.differs(incumbent.running),
+          },
+          me,
+        )
 
       const answer = await input.hold.wait(input.pollMs, input.signal)
 
       if (answer === "restart") return { outcome: "restarted" as const, waited }
     }
   } finally {
-    input.hold.release()
+    done()
+    input.hold.release(me)
   }
 }

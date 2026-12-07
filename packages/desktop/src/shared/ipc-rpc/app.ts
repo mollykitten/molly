@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
+import { ServiceHoldFields } from "./events"
 
 const ServerReadyData = Schema.Struct({
   url: Schema.String,
@@ -12,7 +13,7 @@ export const AppReconnectService = Rpc.make("AppReconnectService", { success: Se
 // Whether the app is holding back from replacing an older background service (see the `ServiceHold` event), for a
 // window that opens while it does.
 export const AppServiceHold = Rpc.make("AppServiceHold", {
-  success: Schema.Struct({ held: Schema.Boolean, active: Schema.NullOr(Schema.Number) }),
+  success: Schema.Struct(ServiceHoldFields),
 })
 
 // The user chose to stop the older background service now, ending a turn that is running in it.
