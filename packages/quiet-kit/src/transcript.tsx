@@ -296,9 +296,21 @@ export function ProgressList(props: { items: readonly ProgressItem[]; label?: st
   )
 }
 
-/** The person's message: a bubble at the end of the column, its text as typed. `via` names the button it came from. */
-export function Bubble(props: { children: JSX.Element; via?: JSX.Element; quiet?: string; viaQuiet?: string }) {
-  return (
+/**
+ * The person's message: a bubble at the end of the column, its text as typed. `via` names the button it came from.
+ * `actions` are buttons of the message itself (rewind to it): they sit beside the bubble, out of sight until the pointer
+ * is over the message or the focus is inside it, and always there on a screen that has no hover. A bubble with none keeps
+ * the bare structure.
+ */
+export function Bubble(props: {
+  children: JSX.Element
+  via?: JSX.Element
+  quiet?: string
+  viaQuiet?: string
+  actions?: JSX.Element
+  actionsQuiet?: string
+}) {
+  const bubble = () => (
     <div class="qk-bubble" data-quiet={props.quiet}>
       {props.children}
       <Show when={props.via}>
@@ -307,6 +319,17 @@ export function Bubble(props: { children: JSX.Element; via?: JSX.Element; quiet?
         </span>
       </Show>
     </div>
+  )
+
+  return (
+    <Show when={props.actions} fallback={bubble()}>
+      <div class="qk-bubble-row">
+        <div class="qk-bubble-actions" data-quiet={props.actionsQuiet}>
+          {props.actions}
+        </div>
+        {bubble()}
+      </div>
+    </Show>
   )
 }
 

@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test"
-import type { OpenCodeEvent, AutomationInfo, SessionMessageInfo } from "@opencode/client/promise"
+import type { OpenCodeEvent, AutomationInfo, FileDiffInfo, SessionMessageInfo } from "@opencode/client/promise"
 import { Permission } from "@opencode/schema/permission"
 import { artifactKind, artifactMime } from "@opencode/util/artifact"
 import { Model } from "@opencode/schema/model"
@@ -106,7 +106,13 @@ export interface MockServerConfig {
   onMessages?: (input: { sessionID: string; before?: string; phase: "start" | "end" }) => void
   message?: (sessionID: string, messageID: string) => SessionMessageInfo | undefined
   onMessage?: (input: { sessionID: string; messageID: string }) => void
-  onRevertStage?: (input: { sessionID: string; messageID: string }) => void
+  /** Records a revert stage (`POST /api/session/:id/revert/stage`); `files: false` is a conversation-only rewind. */
+  onRevertStage?: (input: { sessionID: string; messageID: string; files: boolean }) => void
+  /** What a stage reports, as the server does: the files it put back (`files`) and the ones it left alone (`kept`). Default: none. */
+  revertResult?: (input: { sessionID: string; messageID: string; files: boolean }) => { files?: FileDiffInfo[]; kept?: string[] }
+  /** Records clearing a staged revert (an Undo, a redo) and committing it (the next prompt). */
+  onRevertClear?: (input: { sessionID: string }) => void
+  onRevertCommit?: (input: { sessionID: string }) => void
   onSession?: (sessionID: string) => void
   events?: () => OpenCodeEvent[]
   eventRetry?: number
@@ -160,6 +166,7 @@ export interface MockServerConfig {
   // Slash commands served by `/api/command`.
   commands?: unknown[] | ((directory: string) => unknown[])
   // Answers `POST /api/rpc/:rpcID/:method` (a plugin's RPC) with the returned value. Without it only the goal's `get` is served.
+  // oxlint-disable-next-line anti-slop/no-unknown-returns -- a plugin RPC answers with any JSON value the scenario names
   rpc?: (call: { rpcID: string; method: string; input: unknown }) => unknown | Promise<unknown>
   // Records POST /api/session/:id/command (204). Without it, commands answer 501 MockUnsupported.
   onCommand?: (input: { sessionID: string; body: unknown }) => void
@@ -613,6 +620,20 @@ function addSandbox(config: MockServerConfig, directory: string) {
 // The requested `location[directory]`; absent or empty (a server-level read) means the server directory.
 function requestDirectory(config: MockServerConfig, request: { url: string }) {
   return new URL(request.url, "http://localhost").searchParams.get("location[directory]") || config.directory
+}
+
+// The revert a staged rewind leaves on a seeded session, as the server reports it.
+type MockRevert = { messageID: string; snapshot: string; files?: FileDiffInfo[]; kept?: string[] }
+
+function sessionRevert(config: MockServerConfig, sessionID: string) {
+  // SAFETY: the only writer of `revert` on a seed is `setSessionRevert`, which stores a `MockRevert`.
+  return config.sessions.find((item) => item.id === sessionID)?.revert as MockRevert | undefined
+}
+
+function setSessionRevert(config: MockServerConfig, sessionID: string, revert: MockRevert | undefined) {
+  const session = config.sessions.find((item) => item.id === sessionID)
+
+  if (session) session.revert = revert
 }
 
 function resolve<T>(value: Resolvable<T>) {
@@ -1314,6 +1335,7 @@ function mockHandlers(
             ? Effect.succeed({ output: null })
             : config.rpc
               ? Effect.promise(async () => ({
+                  // SAFETY: the RPC endpoint's payload is `{ input }`; the mock passes `input` to the scenario unchanged.
                   output: await config.rpc?.({ rpcID: ctx.params.rpcID, method: ctx.params.method, input: (ctx.payload as { input?: unknown }).input }),
                 }))
               : Effect.fail(
@@ -1532,15 +1554,39 @@ function mockHandlers(
           }),
         // The mock runs no agent loop, so every session is already idle.
         sessionWait: () => noContent,
+        // Like the server, a stage records the revert on the session and publishes `session.revert.staged`, so the client
+        // hides the rewound messages and offers the way back.
         sessionRevertStage: (ctx) => {
           const request = decodeRevertStage(ctx.payload)
 
           if (Option.isNone(request)) return Effect.fail(new MockBadRequest({ message: "Invalid revert request" }))
+          const sessionID = ctx.params.sessionID
           const messageID = request.value.messageID
+          const files = request.value.files !== false
 
-          return Effect.sync(() => config.onRevertStage?.({ sessionID: ctx.params.sessionID, messageID })).pipe(
-            Effect.as({ data: { messageID } }),
-          )
+          return Effect.sync(() => {
+            config.onRevertStage?.({ sessionID, messageID, files })
+            const result = config.revertResult?.({ sessionID, messageID, files }) ?? {}
+            const revert: MockRevert = { messageID, snapshot: "snap_mock" }
+
+            if (files && result.files) revert.files = result.files
+
+            if (files && result.kept?.length) revert.kept = result.kept
+
+            setSessionRevert(config, sessionID, revert)
+            state.emit([
+              {
+                id: `evt_revert_staged_${sessionID}_${Date.now()}`,
+                created: Date.now(),
+                type: "session.revert.staged",
+                durable: { aggregateID: sessionID, seq: 1, version: 1 },
+                location: { directory: requestDirectory(config, ctx.request) },
+                data: { sessionID, revert },
+              },
+            ])
+
+            return { data: revert }
+          })
         },
         sessionDiff: (ctx) =>
           Effect.sync(() => ({
@@ -1576,8 +1622,44 @@ function mockHandlers(
             catch: (cause) => new MockBadRequest({ message: cause instanceof Error ? cause.message : String(cause) }),
           }).pipe(Effect.andThen(noContent))
         },
-        sessionRevertClear: () => noContent,
-        sessionRevertCommit: () => noContent,
+        sessionRevertClear: (ctx) =>
+          Effect.sync(() => {
+            const sessionID = ctx.params.sessionID
+
+            config.onRevertClear?.({ sessionID })
+            setSessionRevert(config, sessionID, undefined)
+            state.emit([
+              {
+                id: `evt_revert_cleared_${sessionID}_${Date.now()}`,
+                created: Date.now(),
+                type: "session.revert.cleared",
+                durable: { aggregateID: sessionID, seq: 1, version: 1 },
+                location: { directory: requestDirectory(config, ctx.request) },
+                data: { sessionID },
+              },
+            ])
+          }).pipe(Effect.andThen(noContent)),
+        sessionRevertCommit: (ctx) =>
+          Effect.sync(() => {
+            const sessionID = ctx.params.sessionID
+            const to = sessionRevert(config, sessionID)?.messageID
+
+            config.onRevertCommit?.({ sessionID })
+
+            if (!to) return
+
+            setSessionRevert(config, sessionID, undefined)
+            state.emit([
+              {
+                id: `evt_revert_committed_${sessionID}_${Date.now()}`,
+                created: Date.now(),
+                type: "session.revert.committed",
+                durable: { aggregateID: sessionID, seq: 1, version: 1 },
+                location: { directory: requestDirectory(config, ctx.request) },
+                data: { sessionID, to },
+              },
+            ])
+          }).pipe(Effect.andThen(noContent)),
         messageGet: (ctx) =>
           Effect.gen(function* () {
             config.onMessage?.({ sessionID: ctx.params.sessionID, messageID: ctx.params.messageID })
@@ -1744,7 +1826,7 @@ export function currentSession(session: MockSession, fallbackDirectory?: string)
     subpath: session.subpath ?? session.path,
     revert: session.revert,
     // Host annotations, such as the link of a sub-session (`molly.subsession`); absent unless a scenario sets them.
-    ...(session.metadata === undefined ? {} : { metadata: session.metadata }),
+    metadata: session.metadata,
   }
 }
 
@@ -1786,7 +1868,9 @@ const decodeRestore = Schema.decodeUnknownOption(
   }),
 )
 
-const decodeRevertStage = Schema.decodeUnknownOption(Schema.Struct({ messageID: Schema.String }))
+const decodeRevertStage = Schema.decodeUnknownOption(
+  Schema.Struct({ messageID: Schema.String, files: Schema.optional(Schema.Boolean) }),
+)
 
 const decodePermissionReply = Schema.decodeUnknownOption(Schema.Struct({ decision: Permission.Reply }))
 

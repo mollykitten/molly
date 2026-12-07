@@ -1,5 +1,4 @@
 import type { SessionMessageUser } from "@opencode/client/promise"
-import { toaster } from "@opencode/ui/toast"
 import { createMemo, createSignal, onCleanup, untrack } from "solid-js"
 import { useComposerState } from "@/composer/persistence"
 import { useData } from "@/runtime/server/current"
@@ -10,6 +9,7 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { extractPromptContext, extractPromptFromMessage } from "@/composer/prompt"
 import { pinPromptMedia } from "@/composer/media"
 import { clonePrompt, promptLength } from "@/composer/prompt-parts"
+import type { Prompt } from "@/composer/state"
 import { showToast } from "@/shell/notifications/toast"
 import type { SessionModel } from "./model"
 import {
@@ -42,8 +42,9 @@ export function createSessionRevert(input: {
   // The composer and directory a Session's rewind started from, kept while it runs or can be undone, so a result that
   // lands after a tab switch still restores the Session it came from.
   const targets = new Map<string, RevertTarget>()
+  // The text a rewind put in a Session's composer, to tell whether the person has edited it by the time they Undo.
+  const placed = new Map<string, string>()
   const runs = new Map<string, Run>()
-  let rewound: { sessionID: string; id: number } | undefined
 
   const view = createMemo(() => {
     const sessionID = input.session.identity.params.id
@@ -133,7 +134,10 @@ export function createSessionRevert(input: {
     if (effect.type === "draft.restoreMessage") {
       const target = targets.get(sessionID)
 
-      if (target) restore(target, effect.message, effect.prompt)
+      if (!target) return
+
+      restore(target, effect.message, effect.prompt)
+      placed.set(sessionID, promptText(effect.prompt ?? messageDraft(effect.message, target.directory)))
 
       return
     }
@@ -142,6 +146,15 @@ export function createSessionRevert(input: {
       const target = targets.get(sessionID)
 
       if (!target) return
+
+      // The Rewound line's Undo outlives the toast, so the person may have edited the returned text by then: what they
+      // typed stays, and only the messages and the files come back.
+      const text = placed.get(sessionID)
+
+      placed.delete(sessionID)
+
+      if (text !== undefined && promptText(target.composer.current()) !== text) return
+
       target.composer.set(effect.draft.prompt, effect.draft.cursor ?? promptLength(effect.draft.prompt))
       target.composer.context.replace([...effect.draft.context])
 
@@ -155,32 +168,8 @@ export function createSessionRevert(input: {
       return
     }
 
-    // Rewinding also puts the files back, so offer the way out right where it happened.
-    if (effect.type === "toast.showRewound") {
-      rewound = {
-        sessionID,
-        id: showToast({
-          title: language.t("session.rewind.toast.title"),
-          actions: [
-            {
-              label: language.t("session.rewind.toast.undo"),
-              onClick: () => dispatch(sessionID, { type: "toast.undo", attempt: effect.attempt }),
-            },
-          ],
-        }),
-      }
-
-      return
-    }
-
-    // Toasts with the same title share one slot, so only dismiss it while it is still this Session's.
-    if (effect.type === "toast.dismiss") {
-      if (rewound?.sessionID !== sessionID) return
-      toaster.dismiss(rewound.id)
-      rewound = undefined
-
-      return
-    }
+    // The Rewound line in the conversation carries the Undo for as long as the rewind is staged, so no toast says it again.
+    if (effect.type === "toast.showRewound" || effect.type === "toast.dismiss") return
 
     showToast({ title: language.t("common.requestFailed"), description: effect.error })
   }
@@ -318,6 +307,21 @@ export function createSessionRevert(input: {
         type: "redo.requested",
         revertMessageID: data.session.get(id)?.revert?.messageID,
       })),
+    /**
+     * The way back from a rewind that is still staged: the Rewound line's Undo, which outlives the toast. A rewind this
+     * window made keeps the draft from before it, so Undo puts that back as well; a rewind that came from elsewhere, or
+     * from before a reload, has no draft to return, so Undo then only restores the messages and the files.
+     */
+    undoRewind: () =>
+      request(input.session.identity.params.id, (id) => {
+        const state = sessions()[id]
+
+        return state?.status === "restored"
+          ? { type: "toast.undo", attempt: state.attempt }
+          : { type: "redo.requested", revertMessageID: data.session.get(id)?.revert?.messageID }
+      }),
+    /** True while a rewind, an undo or a redo is running. */
+    busy: () => view().busy,
     /** Puts a sent prompt back in the composer without rewinding the Session. */
     recall: (message: SessionMessageUser) =>
       restore({ composer: prompt.capture(), directory: location().directory }, message),
@@ -330,6 +334,8 @@ type RevertTarget = {
   composer: ReturnType<ReturnType<typeof useComposerState>["capture"]>
   directory: string
 }
+
+const promptText = (prompt: Prompt) => prompt.map((part) => ("content" in part ? part.content : "")).join("")
 
 type Run = {
   controller: AbortController

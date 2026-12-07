@@ -18,6 +18,7 @@ import {
   CodeBlock,
   Collapsible,
   DiffCard,
+  IconButton,
   Inline,
   Inset,
   LinkButton,
@@ -27,6 +28,7 @@ import {
   ProgressIcon,
   ProgressList,
   Prose,
+  RevertIcon,
   Section,
   SettingsPage,
   Stack,
@@ -161,6 +163,37 @@ function Everything() {
                 )}
               </Show>
             </Stack>
+          </Stack>
+        </div>
+      </Section>
+
+      <Section
+        title="Message with an action"
+        description="The person's message with a button of its own, rewind to here: it shows while the message is hovered or holds the focus (Tab reaches it), and always on a screen with no hover. Under the rewind, the line that says what it did and offers the way back."
+      >
+        <div style={column}>
+          <Stack gap={4}>
+            <Bubble
+              quiet="userBubble"
+              actionsQuiet="userBubbleActions"
+              actions={
+                <IconButton quiet="rewindButton" size={28} label="Rewind to here" title="Rewind to here">
+                  <RevertIcon size={14} />
+                </IconButton>
+              }
+            >
+              Now rename the helper to readToken everywhere.
+            </Bubble>
+            <Notice
+              variant="line"
+              wrap
+              quiet="rewound"
+              icon={<RevertIcon size={14} />}
+              title="Rewound to your message"
+              actions={<LinkButton>Undo</LinkButton>}
+            >
+              2 files put back. 1 file stays as it is: a sub-session changed it too. Your next message makes this final.
+            </Notice>
           </Stack>
         </div>
       </Section>

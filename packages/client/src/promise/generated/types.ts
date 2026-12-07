@@ -525,6 +525,7 @@ export type SessionRevert = {
   partID?: string
   snapshot?: SnapshotID
   files?: Array<FileDiffInfo>
+  kept?: Array<RelativePath>
 }
 
 export type GenerateImageOutput2 = { type: "image"; data: PromptBase64; mime: string; name?: string }
@@ -4240,6 +4241,7 @@ export type ExperimentalSessionImportInput = {
         readonly status: "added" | "deleted" | "modified"
         readonly more?: true
       }>
+      readonly kept?: ReadonlyArray<string>
     }
     readonly location: { readonly directory: string }
   }

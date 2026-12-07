@@ -29,6 +29,11 @@ export type QuietTurnsInput = {
   sessions?: { label: string; openLabel: string; open: (sessionID: string) => (() => void) | undefined }
   /** What a message that was a reply button of the next-step box says under its text. Without it such a message is plain. */
   buttonMark?: string
+  /**
+   * The action on the person's own messages that rewinds the conversation to one (`label` is its name). `of` answers for a
+   * message: nothing for one that cannot be rewound to (not yet delivered, or in a session that is another's child).
+   */
+  rewind?: { label: string; of: (messageID: string) => (() => void) | undefined }
   t: (key: QuietTurnKey, params?: Record<string, string | number>) => string
 }
 
@@ -558,6 +563,10 @@ export function buildQuietTurns(input: QuietTurnsInput): QuietTurn[] {
 
         // A reply button of the next-step box is sent as the person's message; the bubble says it was a button.
         if (input.buttonMark && isButtonReply(message.metadata)) turn.via = input.buttonMark
+
+        const rewind = input.rewind?.of(message.id)
+
+        if (input.rewind && rewind) turn.rewind = { label: input.rewind.label, onSelect: rewind }
         turns.push(turn)
       }
     } else if (message.type === "assistant") {

@@ -9,11 +9,13 @@ import {
   CodeBlock,
   Collapsible,
   DiffCard,
+  IconButton,
   Inline,
   Inset,
   LinkButton,
   Mono,
   Notice,
+  RevertIcon,
   Stack,
   Text,
   TextArea,
@@ -78,7 +80,25 @@ export function QuietTimeline(props: { turns: readonly QuietTurn[] }) {
         <Switch>
           <Match when={narrow(turn(), "user")}>
             {(user) => (
-              <Bubble quiet="userBubble" via={user().via} viaQuiet="userBubbleVia">
+              <Bubble
+                quiet="userBubble"
+                via={user().via}
+                viaQuiet="userBubbleVia"
+                actionsQuiet="userBubbleActions"
+                actions={
+                  user().rewind ? (
+                    <IconButton
+                      quiet="rewindButton"
+                      size={28}
+                      label={user().rewind?.label ?? ""}
+                      title={user().rewind?.label}
+                      onClick={() => user().rewind?.onSelect()}
+                    >
+                      <RevertIcon size={14} />
+                    </IconButton>
+                  ) : undefined
+                }
+              >
                 {user().text}
               </Bubble>
             )}
@@ -174,6 +194,24 @@ export function QuietBlockView(props: { block: QuietBlock }) {
         )}
       </Match>
       <Match when={narrow(props.block, "plan")}>{(block) => <QuietPlan model={block().model} />}</Match>
+      <Match when={narrow(props.block, "rewound")}>
+        {(block) => (
+          <Notice
+            variant="line"
+            wrap
+            quiet="rewound"
+            icon={<RevertIcon size={14} />}
+            title={block().model.title}
+            actions={
+              <LinkButton onClick={() => !block().model.undo.busy && block().model.undo.onSelect?.()}>
+                {block().model.undo.label}
+              </LinkButton>
+            }
+          >
+            {block().model.lines.join(" ")}
+          </Notice>
+        )}
+      </Match>
       <Match when={narrow(props.block, "waiting")}>
         {(block) => (
           <Inline gap={3} quiet="replyWait">
