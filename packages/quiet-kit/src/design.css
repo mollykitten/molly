@@ -17,7 +17,8 @@
   color: var(--text);
   font-family: var(--qk-font-ui);
   font-size: var(--qk-text-heading);
-  line-height: var(--qk-leading-body);
+  line-height: var(--qk-leading-relaxed);
+  --qk-leading-snug: var(--qk-leading-relaxed);
 }
 
 .q-root .qk-workbench[data-card] {
@@ -32,10 +33,15 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--qk-s-2) var(--qk-s-3);
+  gap: var(--qk-workbench-head-gap-y) var(--qk-workbench-head-gap-x);
   padding: var(--qk-s-2) var(--qk-s-3);
   border-bottom: 1px solid var(--line-3);
   font-size: var(--qk-text-small);
+}
+
+/* the title, first in the header, keeps 4 at its sides */
+.q-root .qk-workbench-head > :first-child {
+  padding: 0 var(--qk-s-1);
 }
 
 .q-root .qk-workbench-actions {
@@ -86,7 +92,7 @@
   box-sizing: border-box;
   max-width: var(--qk-workbench-side-max);
   min-height: 0;
-  padding: var(--qk-s-4);
+  padding: var(--qk-workbench-pad-y) var(--qk-s-4);
   border-left: 1px solid var(--line-3);
   overflow-y: auto;
 }
@@ -95,12 +101,21 @@
   flex: none;
 }
 
+.q-root .qk-workbench-side > .qk-section,
+.q-root .qk-workbench-side > .qk-section > .qk-stack {
+  gap: var(--qk-workbench-section-gap);
+}
+
+.q-root .qk-workbench-side > .qk-section > .qk-section-head {
+  padding-bottom: 0;
+}
+
 /* ---- a comment on the canvas ---- */
 
 .q-root .qk-comment {
   display: flex;
   flex-direction: column;
-  gap: var(--qk-s-2);
+  gap: var(--qk-comment-gap);
   min-width: 0;
 }
 
@@ -134,7 +149,14 @@
 }
 
 .q-root .qk-comment-text {
+  /* a comment's text keeps lines of 1.5 inside the workbench's 1.6 */
+  line-height: 1.5;
   overflow-wrap: anywhere;
+}
+
+/* the agent's reply stands apart from the comment it answers, one section step below it, as in the artboard */
+.q-root .qk-comment-reply {
+  margin-top: calc(var(--qk-workbench-section-gap) - var(--qk-comment-gap));
 }
 
 .q-root .qk-comment-actions {

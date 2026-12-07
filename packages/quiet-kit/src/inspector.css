@@ -4,7 +4,7 @@
 /* ---- the panel: a column of sections, the width of a panel, as tall as the column that holds it ---- */
 
 .q-root .qk-panel.qk-inspector {
-  --qk-leading-snug: var(--qk-leading-aside);
+  --qk-leading-snug: var(--qk-leading-relaxed);
   display: flex;
   flex: 0 0 var(--qk-panel-sm);
   flex-direction: column;
@@ -15,7 +15,7 @@
   margin: var(--qk-s-1) var(--qk-s-3) var(--qk-s-3) 0;
   padding: var(--qk-aside-pad-y) var(--qk-aside-pad-x);
   overflow-y: auto;
-  line-height: var(--qk-leading-aside);
+  line-height: var(--qk-leading-relaxed);
 }
 
 /* a section: its heading, then its rows, the artboard's 10 apart; every line of the panel is 1.6 of its own size */

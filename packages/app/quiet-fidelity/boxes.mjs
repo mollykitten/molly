@@ -124,7 +124,8 @@ export const screens = {
       designTweaks: 'section[aria-label="Design panel"] > div:nth-child(2) > div:nth-child(2) > section:nth-child(1)',
       designTweaksTitle: 'section[aria-label="Design panel"] > div:nth-child(2) > div:nth-child(2) > section:nth-child(1) > h2',
       designComments: 'section[aria-label="Design panel"] > div:nth-child(2) > div:nth-child(2) > section:nth-child(2)',
-      designCommentsTitle: 'section[aria-label="Design panel"] > div:nth-child(2) > div:nth-child(2) > section:nth-child(2) h2',
+      // the heading line (title and the count beside it), the element the app's `headQuiet` marks
+      designCommentsTitle: 'section[aria-label="Design panel"] > div:nth-child(2) > div:nth-child(2) > section:nth-child(2) > div:nth-child(1)',
       designComment1: 'section[aria-label="Design panel"] > div:nth-child(2) > div:nth-child(2) > section:nth-child(2) > div:nth-child(2)',
       designSend: 'section[aria-label="Design panel"] > div:nth-child(2) > div:nth-child(2) > section:nth-child(2) > div:nth-child(2) button',
     },
