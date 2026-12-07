@@ -104,6 +104,11 @@ Under the Molly brand (`OPENCODE_BRAND=molly`) those two are not read any more: 
 `$MOLLY_HOME/AGENTS.md`, and `~/.claude` is not a skill root. A project's own `.claude/` and `CLAUDE.md` still count. What the
 user wants from `~/.claude` comes over through this import, as a copy.
 
+`~/.agents` is closed the same way: it is not a skill or agent root under the Molly brand. The walk up from a project folder also
+skips a `.claude` or `.agents` that is the account's own, found through the passwd home rather than `$HOME` (a wrapper or a
+test can point `$HOME` elsewhere while the project still lies under the real home, and the real `~/.claude` would otherwise
+count as that project's own). A `.claude` or `.agents` inside the repository stays a source.
+
 A person who used Molly before and had something picked up this way is told once. When the setup has not been done and the
 server already has sessions (`molly.onboarding.get` answers `existing`), the window does not open the setup under them: it tells
 the server the setup is done and shows a card, "Bring your setup from Claude Code" (Import… / Not now), once. Nothing is read

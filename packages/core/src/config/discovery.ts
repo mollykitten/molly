@@ -68,7 +68,12 @@ export const overlay = Effect.fn("ConfigDiscovery.overlay")(function* (options?:
   return { path: directory, present: yield* fs.isDir(directory) }
 })
 
-export const discover = Effect.fn("ConfigDiscovery.discover")(function* (options?: Options) {
+export interface Dependencies {
+  /** The account's real home directory. Defaults to the passwd entry, which `$HOME` cannot move. */
+  readonly userHome?: string
+}
+
+export const discover = Effect.fn("ConfigDiscovery.discover")(function* (options?: Options, dependencies?: Dependencies) {
   const fs = yield* FSUtil.Service
   const global = yield* Global.Service
   const location = yield* Location.Service
@@ -81,6 +86,18 @@ export const discover = Effect.fn("ConfigDiscovery.discover")(function* (options
   const globalAgentsDirectory = AbsolutePath.make(path.join(global.home, ".agents"))
   const globalClaudeDirectory = AbsolutePath.make(path.join(global.home, ".claude"))
   const configDirectories = [...(system ? [system] : []), globalDirectory]
+  // molly: the upward walk must not pick up the account's own `~/.claude` and `~/.agents` as a "project" folder. `global.home`
+  // follows `$HOME`, which a test, a sandbox or a wrapper can point somewhere else, while the walk starts from a real path.
+  const userHome =
+    dependencies?.userHome ?? (yield* Effect.try(() => os.userInfo().homedir).pipe(Effect.orElseSucceed(() => undefined)))
+  const personalRoots =
+    MollyBrand.active() && userHome
+      ? yield* Effect.forEach(
+          [".claude", ".agents"].map((name) => path.join(userHome, name)),
+          (item) => fs.resolve(item),
+          { concurrency: "unbounded" },
+        )
+      : []
   const globalRoots = yield* Effect.forEach(
     [...configDirectories, globalClaudeDirectory, globalAgentsDirectory],
     (item) => fs.resolve(item),
@@ -131,11 +148,12 @@ export const discover = Effect.fn("ConfigDiscovery.discover")(function* (options
     { concurrency: "unbounded" },
   )
   // Global sources must not re-enter through the project walk.
-  const visibleEntries = discovered.filter((entry) =>
-    globalEnabled
+  const visibleEntries = discovered.filter((entry) => {
+    if (personalRoots.includes(entry.resolved)) return false
+    return globalEnabled
       ? !globalRoots.includes(entry.resolved) && !globalFiles.includes(entry.resolved)
-      : !globalRoots.some((root) => entry.resolved === root || entry.resolved.startsWith(root + path.sep)),
-  )
+      : !globalRoots.some((root) => entry.resolved === root || entry.resolved.startsWith(root + path.sep))
+  })
   const visible = visibleEntries.map((entry) => entry.item)
 
   // A custom system directory replaces platform discovery, so it also skips host MDM preferences.
@@ -173,7 +191,8 @@ export const discover = Effect.fn("ConfigDiscovery.discover")(function* (options
           ],
     agents: [
       ...new Set([
-        ...(globalEnabled ? [globalAgentsDirectory] : []),
+        // molly: `~/.agents` is not read live either, for the same reason as `~/.claude` above.
+        ...(globalEnabled && !MollyBrand.active() ? [globalAgentsDirectory] : []),
         ...visible.filter((item) => path.basename(item) === ".agents").toReversed(),
       ]),
     ],
