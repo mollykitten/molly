@@ -185,7 +185,7 @@
               "B better"
             ],
             [
-              "acme-core-singbox-config",
+              "acme-core-proxy-config",
               "pass",
               "pass",
               "301s",
@@ -278,7 +278,7 @@
       ],
       "switches": 0,
       "fields": [],
-      "text": "Bench Private tasks mined from your own repositories. Compare a prompt, a skill set or a model before you switch to it. Dry run New run Runs 24 tasks · ~/.molly/bench/runs Run Model Prompt Skills Passed Cost Time Started Compare stock-glm glm-5.3 stock off 11 / 24 $1.82 38 min today 10:14 A B molly-glm glm-5.3 molly off 15 / 24 $2.10 41 min today 11:02 A B molly-glm-skills glm-5.3 molly on 17 / 24 $2.26 44 min today 11:49 A B molly-kimi kimi-k3.1-pro molly off 19 / 24 $6.40 52 min yesterday A B dry-run no model none off 3 / 24 $0 2 min yesterday A B Compare A stock-glm, stock prompt B molly-glm, molly prompt Task A B Time A Time B Tools A Tools B Tokens A Tokens B Verdict acme-kit-tunnel-debounce fail pass 412s 188s 31 17 96.4k 51.0k B better acme-core-singbox-config pass pass 301s 274s 22 20 71.2k 64.8k same acme-app-ticket-filter pass fail 120s 540s 9 38 30.1k 118.7k A better acme-kit-split-tunnel-rules fail fail 900s 900s 54 49 210.3k 188.5k both fail acme-core-dns-refactor fail pass 640s 355s 42 26 140.9k 82.3k B better acme-kit-netswitch-test pass pass 95s 102s 8 9 24.7k 26.0k same acme-app-where-is-sla pass - 48s - 4 - 12.2k - only in one run Total, 6 common 3 / 6 4 / 6 2468s 2359s 166 159 573.6k 531.3k Cost: A $1.82, B $2.10 Open a task to read both transcripts and the check log."
+      "text": "Bench Private tasks mined from your own repositories. Compare a prompt, a skill set or a model before you switch to it. Dry run New run Runs 24 tasks · ~/.molly/bench/runs Run Model Prompt Skills Passed Cost Time Started Compare stock-glm glm-5.3 stock off 11 / 24 $1.82 38 min today 10:14 A B molly-glm glm-5.3 molly off 15 / 24 $2.10 41 min today 11:02 A B molly-glm-skills glm-5.3 molly on 17 / 24 $2.26 44 min today 11:49 A B molly-kimi kimi-k3.1-pro molly off 19 / 24 $6.40 52 min yesterday A B dry-run no model none off 3 / 24 $0 2 min yesterday A B Compare A stock-glm, stock prompt B molly-glm, molly prompt Task A B Time A Time B Tools A Tools B Tokens A Tokens B Verdict acme-kit-tunnel-debounce fail pass 412s 188s 31 17 96.4k 51.0k B better acme-core-proxy-config pass pass 301s 274s 22 20 71.2k 64.8k same acme-app-ticket-filter pass fail 120s 540s 9 38 30.1k 118.7k A better acme-kit-split-tunnel-rules fail fail 900s 900s 54 49 210.3k 188.5k both fail acme-core-dns-refactor fail pass 640s 355s 42 26 140.9k 82.3k B better acme-kit-netswitch-test pass pass 95s 102s 8 9 24.7k 26.0k same acme-app-where-is-sla pass - 48s - 4 - 12.2k - only in one run Total, 6 common 3 / 6 4 / 6 2468s 2359s 166 159 573.6k 531.3k Cost: A $1.82, B $2.10 Open a task to read both transcripts and the check log."
     }
   }
 }

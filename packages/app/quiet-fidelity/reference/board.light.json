@@ -25,9 +25,9 @@
       "h": 98
     },
     "projects": {
-      "x": 1041.515625,
+      "x": 1050.921875,
       "y": 90.375,
-      "w": 264.625,
+      "w": 255.21875,
       "h": 37.25
     },
     "newTask": {
@@ -124,11 +124,11 @@
       "x": 591.1875,
       "y": 191.25,
       "w": 257.609375,
-      "h": 213.84375
+      "h": 196.59375
     },
     "card21": {
       "x": 591.1875,
-      "y": 415.09375,
+      "y": 397.84375,
       "w": 257.609375,
       "h": 196.59375
     },
@@ -176,13 +176,13 @@
     },
     "card20Actions": {
       "x": 606.1875,
-      "y": 352.09375,
+      "y": 334.84375,
       "w": 227.609375,
       "h": 38
     },
     "card21Actions": {
       "x": 606.1875,
-      "y": 558.6875,
+      "y": 541.4375,
       "w": 227.609375,
       "h": 38
     }
@@ -236,7 +236,7 @@
       "fields": [
         "input:text"
       ],
-      "text": "Ideas 3 Add… A Quiet-style theme for the fork harness not started Windows tray icons acme-kit not started Weekly ticket summary acme-app scheduled, Fri In progress 3 acme-proxy 1.13 migration acme-core · migrate/acme-proxy opus + 2 sonnet · step 3 of 5 18 min Split tunneling for iOS acme-kit · worktree/ios sonnet editing 9 min New ASNs in the atlas rkn-atlas haiku searching 2 min Waiting for you 2 Tunnel drops on network switch acme-kit · fix/tunnel-netswitch Tests are green. Build for arm64 and check on the emulator? question $0.47 Build Open System prompt edit v15 Molly's memory Read the tests before editing, reply shorter. needs approval 6 of 9 sessions Accept Open In review 1 Split tunneling: shared rule format acme-kit · MR !212 2 reviewer comments +340 −88 Done 4 Shift ticket triage acme-app haiku yesterday Update Flutter to 3.41 acme-kit · MR !209 merged yesterday"
+      "text": "Ideas 3 Add… A Quiet-style theme for the fork harness not started Windows tray icons acme-kit not started Weekly ticket summary acme-app scheduled, Fri In progress 3 acme-proxy 1.13 migration acme-core · migrate/proxy opus + 2 sonnet · step 3 of 5 18 min Split tunneling for iOS acme-kit · worktree/ios sonnet editing 9 min New ASNs in the atlas rkn-atlas haiku searching 2 min Waiting for you 2 Tunnel drops on network switch acme-kit · fix/netswitch Tests are green. Build for arm64 and check on the emulator? question $0.47 Build Open System prompt edit v15 Molly's memory Read the tests before editing, reply shorter. needs approval 6 of 9 sessions Accept Open In review 1 Split tunneling: shared rule format acme-kit · MR !212 2 reviewer comments +340 −88 Done 4 Shift ticket triage acme-app haiku yesterday Update Flutter to 3.41 acme-kit · MR !209 merged yesterday"
     }
   }
 }

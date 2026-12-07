@@ -120,7 +120,7 @@ export const inbox: InboxModel = {
       key: "notes",
       title: "Release notes for 1.8.11",
       source: "Monthly release notes · Nov 1",
-      body: "Nothing was posted. The draft is saved in acme-core.",
+      body: "Nothing was posted. The draft is in acme-core.",
       unread: false,
       open: noop,
       dismiss: noop,

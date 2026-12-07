@@ -136,7 +136,7 @@ export const benchCompare: MollySettings.BenchCompare = {
   b: run("molly-glm"),
   rows: [
     { task: "acme-kit-tunnel-debounce", a: task(false, 412, 31, 96400), b: task(true, 188, 17, 51000), verdict: "b-better" },
-    { task: "acme-core-singbox-config", a: task(true, 301, 22, 71200), b: task(true, 274, 20, 64800), verdict: "same" },
+    { task: "acme-core-proxy-config", a: task(true, 301, 22, 71200), b: task(true, 274, 20, 64800), verdict: "same" },
     { task: "acme-app-ticket-filter", a: task(true, 120, 9, 30100), b: task(false, 540, 38, 118700), verdict: "a-better" },
     { task: "acme-kit-split-tunnel-rules", a: task(false, 900, 54, 210300), b: task(false, 900, 49, 188500), verdict: "both-fail" },
     { task: "acme-core-dns-refactor", a: task(false, 640, 42, 140900), b: task(true, 355, 26, 82300), verdict: "b-better" },

@@ -169,12 +169,12 @@ class Component extends DCLogic {
           { ...base, title: 'Weekly ticket summary', where: 'acme-app', state: 'scheduled, Fri', meta: '' }
         ] },
         { name: 'In progress', count: '3', color: 'var(--text-2)', cards: [
-          { ...base, title: 'acme-proxy 1.13 migration', where: 'acme-core · migrate/acme-proxy', state: 'opus + 2 sonnet · step 3 of 5', meta: '18 min', stateColor: busy },
+          { ...base, title: 'acme-proxy 1.13 migration', where: 'acme-core · migrate/proxy', state: 'opus + 2 sonnet · step 3 of 5', meta: '18 min', stateColor: busy },
           { ...base, title: 'Split tunneling for iOS', where: 'acme-kit · worktree/ios', state: 'sonnet editing', meta: '9 min', stateColor: busy },
           { ...base, title: 'New ASNs in the atlas', where: 'rkn-atlas', state: 'haiku searching', meta: '2 min', stateColor: busy }
         ] },
         { name: 'Waiting for you', count: '2', color: 'var(--text)', cards: [
-          { ...wait, title: 'Tunnel drops on network switch', where: 'acme-kit · fix/tunnel-netswitch', ask: 'Tests are green. Build for arm64 and check on the emulator?', state: 'question', meta: '$0.47', primary: 'Build' },
+          { ...wait, title: 'Tunnel drops on network switch', where: 'acme-kit · fix/netswitch', ask: 'Tests are green. Build for arm64 and check on the emulator?', state: 'question', meta: '$0.47', primary: 'Build' },
           { ...wait, title: 'System prompt edit v15', where: 'Molly\'s memory', ask: 'Read the tests before editing, reply shorter.', state: 'needs approval', meta: '6 of 9 sessions', primary: 'Accept' }
         ] },
         { name: 'In review', count: '1', color: 'var(--text-2)', cards: [

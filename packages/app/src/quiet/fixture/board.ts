@@ -52,7 +52,7 @@ export const board: BoardModel = {
       count: 3,
       emphasis: "base",
       cards: [
-        busy("acme-proxy 1.13 migration", "acme-core · migrate/acme-proxy", "opus + 2 sonnet · step 3 of 5", "18 min"),
+        busy("acme-proxy 1.13 migration", "acme-core · migrate/proxy", "opus + 2 sonnet · step 3 of 5", "18 min"),
         busy("Split tunneling for iOS", "acme-kit · worktree/ios", "sonnet editing", "9 min"),
         busy("New ASNs in the atlas", "rkn-atlas", "haiku searching", "2 min"),
       ],
@@ -66,7 +66,7 @@ export const board: BoardModel = {
         {
           key: "tunnel",
           title: "Tunnel drops on network switch",
-          where: "acme-kit · fix/tunnel-netswitch",
+          where: "acme-kit · fix/netswitch",
           ask: "Tests are green. Build for arm64 and check on the emulator?",
           state: "question",
           tone: "accent",
