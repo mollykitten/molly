@@ -5,7 +5,8 @@
  *
  * It writes `<home>/config/opencode/opencode.json` (the provider points at this server), copies the demo board into
  * `<home>/project/.molly/design`, and answers like a model that designs: a request to design something gets `design_init`, a
- * write of the demo board and a closing message; a prompt that carries a canvas comment note gets `design_resolve`.
+ * write of the demo board and a closing message; a prompt that carries a canvas comment note gets `design_resolve`; a
+ * request to export gets `design_export` of the Main artboard (a PDF when the prompt says PDF, else a PNG at 2×).
  * Then it prints the environment to start the app with and keeps serving until it is stopped.
  */
 import { cp, mkdir } from "node:fs/promises"
@@ -37,6 +38,10 @@ const decide = (messages: { role: string; content: unknown; tool_calls?: unknown
     const data = block ? JSON.parse(block[1]!) : []
     if (calls === 0 && data[1]?.id) return { tool: "design_resolve", input: { root: data[0].canvas.root, items: [{ id: data[1].id, reply: "Raised the contrast to 4.6:1." }] } }
     return { text: "Done. The comment is resolved." }
+  }
+  if (/\bexport\b/i.test(prompt)) {
+    if (calls === 0) return { tool: "design_export", input: { board: "Main", format: /pdf/i.test(prompt) ? "pdf" : "png", scale: 2 } }
+    return { text: "Exported the Main artboard." }
   }
   if (/design|poster|menu|hero/i.test(prompt)) {
     if (calls === 0) return { tool: "design_init", input: {} }
