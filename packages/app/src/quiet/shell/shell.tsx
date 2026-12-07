@@ -533,7 +533,7 @@ function SessionRow(props: { session: QuietSessionRow; actions: QuietNavActions 
             <Show when={props.session.pr}>
               {(pr) => (
                 <NavMeta quiet="sessionPr" label={pr().label}>
-                  <StatusDot tone={prTone(pr().tone)} size={7} />#{pr().number}
+                  <StatusDot tone={prTone(pr().tone)} size={7} />{pr().mark ?? `#${pr().number}`}
                 </NavMeta>
               )}
             </Show>
@@ -606,7 +606,7 @@ function SessionBranch(props: { session: QuietSessionRow; rows: NonNullable<Quie
               <Show when={row().pr}>
                 {(pr) => (
                   <NavAction label={language.t("quiet.subsessions.pr", { number: pr().number })} onClick={() => props.actions.openExternal?.(pr().url)}>
-                    <Show when={pr().tone}>{(tone) => <StatusDot tone={prTone(tone())} size={7} />}</Show>#{pr().number}
+                    <Show when={pr().tone}>{(tone) => <StatusDot tone={prTone(tone())} size={7} />}</Show>{pr().mark ?? `#${pr().number}`}
                   </NavAction>
                 )}
               </Show>

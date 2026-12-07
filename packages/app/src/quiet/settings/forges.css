@@ -1,0 +1,16 @@
+/* Settings, Forges. The kit draws the page; what stays here is what no kit component covers: the label of the empty table
+ * header (read by a screen reader, not shown), and the row under a host that holds a command or a reason, whose text wraps
+ * inside the table instead of stretching it. */
+
+.q-root .forges-hidden-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.q-root [data-quiet="hostHint"] td {
+  white-space: normal;
+}

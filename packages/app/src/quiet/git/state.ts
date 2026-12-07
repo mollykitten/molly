@@ -106,7 +106,10 @@ export function createServerGitState(input: {
   const run = (sessionID: string, action: Exclude<MollyGit.Action, "merge">) => {
     const found = binding(sessionID)
 
-    return send(sessionID, MollyGit.actionPrompt(action, found?.ref), { source: "molly.git", action })
+    // The failed jobs are named by id (numbers the server checked), so the agent reads their logs itself.
+    const failedJobs = (found?.snapshot?.ci.checks ?? []).flatMap((check) => (check.state === "fail" && check.id ? [check.id] : []))
+
+    return send(sessionID, MollyGit.actionPrompt(action, found ? { ...found.ref, failedJobs } : undefined), { source: "molly.git", action })
   }
 
   // ---- looking ---------------------------------------------------------------------------------------------------------
@@ -275,6 +278,8 @@ export function createServerGitState(input: {
     available: (sessionID: string) => available(pr(sessionID)),
     /** The repository the session's folder pushes to. */
     detect: async (sessionID: string) => (await call(() => rpc.detect({ sessionID }, options(sessionID)))).remote,
+    /** The open pull request from this branch, where molly may ask on its own: what the link field offers. */
+    find: async (sessionID: string, branch: string) => (await call(() => rpc.find({ sessionID, branch }, options(sessionID)))).ref,
     /** `branch` is set for a pull request the agent opened (not the person's own link): the server then also checks it. */
     bind: async (sessionID: string, target: string, branch?: string) => {
       put(await call(() => rpc.bind(branch === undefined ? { sessionID, target } : { sessionID, target, branch }, options(sessionID))))

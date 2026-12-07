@@ -62,8 +62,16 @@ const STAYS_ENGLISH: readonly Stays[] = [
     ],
   },
   {
-    reason: "pull request stays Latin (docs/molly/i18n-ru.md)",
-    keys: ["quiet.subsessions.pr", "quiet.git.state.unknown", "quiet.git.chip", "quiet.git.sidebar"],
+    reason: "pull request and merge request stay Latin (docs/molly/i18n-ru.md)",
+    keys: [
+      "quiet.subsessions.pr",
+      "quiet.git.state.unknown",
+      "quiet.git.chip",
+      "quiet.git.sidebar",
+      "quiet.git.state.unknown.gitlab",
+      "quiet.git.chip.gitlab",
+      "quiet.git.sidebar.gitlab",
+    ],
   },
   {
     reason: "File names are not translated",

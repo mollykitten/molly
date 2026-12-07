@@ -12,6 +12,8 @@ export type QuietPr = {
   readonly number: number
   readonly url: string
   readonly host: MollyGit.Host
+  /** What the forge calls its number: `#57`, `!212`. */
+  readonly mark: string
   readonly state: MollyGit.PrState | "unknown"
   readonly ci: MollyGit.CiState
   readonly failed: number
@@ -25,10 +27,22 @@ export type QuietPr = {
   readonly checks: readonly MollyGit.Check[]
   readonly remarks: readonly MollyGit.Remark[]
   readonly comments: number
+  /** Resolvable discussions and how many are open, when the forge has them (GitLab). */
+  readonly threads: { readonly open: number; readonly total: number } | undefined
+  readonly approvals: { readonly required: number; readonly given: number } | undefined
+  /** The ways the project lets this be merged, in the order the dialog shows them. */
+  readonly mergeMethods: readonly MollyGit.MergeMethod[]
+  /** Why it does not merge although it has no conflicts, in a word, when the forge says. */
+  readonly blockReason: MollyGit.BlockReason | undefined
+  /** The ids of the failed jobs, for the fix prompt. */
+  readonly failedJobs: readonly string[]
   readonly autoFix: boolean
   /** Why the last look failed, in a sentence. */
   readonly error: string | undefined
 }
+
+/** What a forge that says nothing of its merge settings allows (GitHub): every way. */
+export const ALL_METHODS: readonly MollyGit.MergeMethod[] = ["squash", "merge", "rebase"]
 
 export function prOf(binding: MollyGit.Binding): QuietPr {
   const snapshot = binding.snapshot
@@ -37,6 +51,7 @@ export function prOf(binding: MollyGit.Binding): QuietPr {
     number: binding.ref.number,
     url: binding.ref.url,
     host: binding.ref.host,
+    mark: MollyGit.markOf(binding.ref.host, binding.ref.number),
     state: snapshot?.state ?? "unknown",
     ci: snapshot?.ci.state ?? "none",
     failed: snapshot?.ci.failed ?? 0,
@@ -50,6 +65,11 @@ export function prOf(binding: MollyGit.Binding): QuietPr {
     checks: snapshot?.ci.checks ?? [],
     remarks: snapshot?.remarks ?? [],
     comments: snapshot?.comments ?? 0,
+    threads: snapshot?.threads,
+    approvals: snapshot?.approvals,
+    mergeMethods: snapshot?.mergePlan?.methods ?? ALL_METHODS,
+    blockReason: snapshot?.mergePlan?.reason,
+    failedJobs: (snapshot?.ci.checks ?? []).flatMap((check) => (check.state === "fail" && check.id ? [check.id] : [])),
     autoFix: binding.autoFix,
     error: binding.error,
   }
@@ -58,20 +78,31 @@ export function prOf(binding: MollyGit.Binding): QuietPr {
 /** Whether it can still change: a draft or an open one. */
 export const live = (pr: QuietPr) => pr.state === "draft" || pr.state === "open"
 
-export type Key =
-  | "quiet.git.state.draft"
-  | "quiet.git.state.open"
-  | "quiet.git.state.merged"
-  | "quiet.git.state.closed"
-  | "quiet.git.state.unknown"
-  | "quiet.git.ci.passing"
-  | "quiet.git.ci.pending"
-  | "quiet.git.ci.failing"
-  | "quiet.git.ci.skipped"
-  | "quiet.git.merge.conflicting"
-  | "quiet.git.merge.blocked"
+/** An i18n key of the window. The words that differ between forges come from `wording`, so the key is any string of the dictionary. */
+export type T = (key: string, params?: Record<string, string | number>) => string
 
-export type T = (key: Key, params?: Record<string, string | number>) => string
+/**
+ * The words a forge says differently from GitHub's: for these keys GitLab has its own text (`<key>.gitlab`). Every other key, and
+ * every other forge until it gets its own text, reads the base key. The window never branches on the forge itself.
+ */
+const FORGE_WORDS: Record<MollyGit.Host, ReadonlySet<string>> = {
+  github: new Set(),
+  gitlab: new Set([
+    "quiet.git.state.unknown",
+    "quiet.git.ci.passing",
+    "quiet.git.ci.pending",
+    "quiet.git.ci.skipped",
+    "quiet.git.chip",
+    "quiet.git.sidebar",
+    "quiet.git.action.create_pr",
+    "quiet.git.checks",
+    "quiet.git.checks.none",
+    "quiet.git.link.title",
+    "quiet.git.merge.method.rebase",
+  ]),
+}
+
+export const wording = (key: string, host: MollyGit.Host): string => (FORGE_WORDS[host].has(key) ? `${key}.${host}` : key)
 
 export type Part = { readonly tone: Tone; readonly text: string }
 
@@ -92,13 +123,13 @@ function ciPart(pr: QuietPr, t: T): Chip["ci"] {
     case "none":
       return undefined
     case "failing":
-      return { kind: "failing", tone: "bad", text: t("quiet.git.ci.failing", { count: pr.failed }) }
+      return { kind: "failing", tone: "bad", text: t(wording("quiet.git.ci.failing", pr.host), { count: pr.failed }) }
     case "pending":
-      return { kind: "pending", tone: "warn", text: t("quiet.git.ci.pending") }
+      return { kind: "pending", tone: "warn", text: t(wording("quiet.git.ci.pending", pr.host)) }
     case "passing":
-      return { kind: "passing", tone: "ok", text: t("quiet.git.ci.passing") }
+      return { kind: "passing", tone: "ok", text: t(wording("quiet.git.ci.passing", pr.host)) }
     case "skipped":
-      return { kind: "skipped", tone: "warn", text: t("quiet.git.ci.skipped") }
+      return { kind: "skipped", tone: "warn", text: t(wording("quiet.git.ci.skipped", pr.host)) }
   }
 }
 
@@ -114,12 +145,12 @@ function mergePart(pr: QuietPr, t: T): Chip["merge"] {
 }
 
 export function chipOf(pr: QuietPr, t: T): Chip {
-  const state: Chip["state"] = { kind: pr.state, tone: STATE_TONE[pr.state], text: t(`quiet.git.state.${pr.state}`) }
+  const state: Chip["state"] = { kind: pr.state, tone: STATE_TONE[pr.state], text: t(wording(`quiet.git.state.${pr.state}`, pr.host)) }
 
   // A finished pull request has no CI or mergeability to speak of.
-  if (!live(pr)) return { label: `#${pr.number}`, state, ci: undefined, merge: undefined }
+  if (!live(pr)) return { label: pr.mark, state, ci: undefined, merge: undefined }
 
-  return { label: `#${pr.number}`, state, ci: ciPart(pr, t), merge: mergePart(pr, t) }
+  return { label: pr.mark, state, ci: ciPart(pr, t), merge: mergePart(pr, t) }
 }
 
 /** What the sidebar mark tints by: the worst thing about the pull request, or its own state. */
@@ -149,7 +180,10 @@ export function available(pr: QuietPr | undefined): ReadonlySet<MollyGit.Action>
 
   if (pr.ci === "failing") actions.add("fix_ci")
 
-  if (pr.comments > 0 || pr.review === "changes_requested") actions.add("address_comments")
+  // Where the forge has discussions that can be resolved, a resolved one is nothing left to answer; elsewhere any comment is.
+  if (pr.threads ? pr.threads.open > 0 : pr.comments > 0) actions.add("address_comments")
+
+  if (pr.review === "changes_requested") actions.add("address_comments")
 
   if (pr.merge === "conflicting") actions.add("resolve_conflicts")
 

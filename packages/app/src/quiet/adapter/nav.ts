@@ -13,7 +13,7 @@ import { useTabs } from "@/shell/tabs/tabs"
 import { createSessionInbox, inboxBusy, type InboxEntry } from "@/shell/titlebar/inbox-model"
 import { sessionPlace } from "@/new-session/workspace/plan"
 import type { QuietChildRow, QuietNav, QuietNavActions, QuietSessionRow } from "../shell/model"
-import { markTone } from "../git/view"
+import { markTone, wording } from "../git/view"
 import { sidebarProgress } from "./plan"
 import { nest, statusOf } from "./subsessions"
 
@@ -122,13 +122,15 @@ export function createQuietNav() {
 
     if (!pr) return undefined
     // SAFETY: `pr.state` is one of draft, open, merged, closed or unknown, and each has a `quiet.git.state.*` key.
-    const state = language.t(`quiet.git.state.${pr.state}` as Parameters<typeof language.t>[0])
+    const state = language.t(wording(`quiet.git.state.${pr.state}`, pr.host) as Parameters<typeof language.t>[0])
 
     return {
       number: pr.number,
+      mark: pr.mark,
       state: pr.state,
       tone: markTone(pr),
-      label: language.t("quiet.git.sidebar", { number: pr.number, state }),
+      // SAFETY: `wording` returns the `quiet.git.sidebar` key or its forge variant.
+      label: language.t(wording("quiet.git.sidebar", pr.host) as Parameters<typeof language.t>[0], { mark: pr.mark, state }),
       url: pr.url,
     }
   }
@@ -233,7 +235,7 @@ export function createQuietNav() {
               const tied = prMark(child)
 
               // The state the server reads (`gh`) wins over the number a sub-session printed.
-              if (tied) row.pr = { number: tied.number, url: tied.url, state: tied.state, tone: tied.tone }
+              if (tied) row.pr = { number: tied.number, mark: tied.mark, url: tied.url, state: tied.state, tone: tied.tone }
               else if (pr) row.pr = { number: pr.number, url: pr.url }
 
               return row
@@ -258,7 +260,7 @@ export function createQuietNav() {
 
             const mark = prMark(entry)
 
-            if (mark) row.pr = { number: mark.number, state: mark.state, tone: mark.tone, label: mark.label }
+            if (mark) row.pr = { number: mark.number, mark: mark.mark, state: mark.state, tone: mark.tone, label: mark.label }
 
             if (rows.length > 0) {
               row.children = rows

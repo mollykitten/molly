@@ -9,6 +9,7 @@ const pages = [
   { tab: "models", title: "quiet.settings.nav.models" },
   { tab: "environments", title: "quiet.settings.nav.environments" },
   { tab: "providers", title: "quiet.settings.nav.providers" },
+  { tab: "forges", title: "quiet.settings.nav.forges" },
   { tab: "extensions", title: "quiet.settings.nav.extensions" },
   { tab: "shortcuts", title: "quiet.settings.nav.shortcuts" },
   { tab: "safety", title: "quiet.settings.nav.safety" },

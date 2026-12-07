@@ -14,6 +14,7 @@ import { EnvironmentsPage } from "../environments/environments-page"
 import { ClaudeImportPage } from "../claude-import/claude-import-page"
 import { closeClaudeImport, isClaudeImportOpen } from "../claude-import/open"
 import { ProvidersPage } from "./providers-page"
+import { ForgesPage } from "./forges-page"
 import { ShortcutsPage } from "./shortcuts-page"
 import { quietSettingsNav, quietSettingsPage } from "./pages"
 import { QuietSafety } from "./safety"
@@ -25,6 +26,7 @@ const SUFFIX = {
   models: "quiet.settings.nav.models",
   environments: "quiet.settings.nav.environments",
   providers: "quiet.settings.nav.providers",
+  forges: "quiet.settings.nav.forges",
   about: "quiet.settings.nav.about",
   safety: "quiet.settings.nav.safety",
   extensions: "quiet.settings.nav.extensions",
@@ -86,6 +88,9 @@ export function QuietSettingsScreen() {
         </Match>
         <Match when={page() === "providers"}>
           <ProvidersPage />
+        </Match>
+        <Match when={page() === "forges"}>
+          <ForgesPage />
         </Match>
         <Match when={page() === "extensions"}>
           <ExtensionsPage />
