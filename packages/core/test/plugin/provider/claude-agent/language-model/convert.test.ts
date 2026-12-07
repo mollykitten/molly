@@ -8,12 +8,12 @@ import { Recorder } from "../lib/recorder"
 import { TestTools } from "../lib/tools"
 
 // The recorded first reply calls lookup twice.
-function firstToolReply(tools: readonly LanguageModelV3FunctionTool[]) {
+function firstToolReply(tools: readonly LanguageModelV3FunctionTool[], rename = (text: string) => text) {
   const convert = ConvertClaudeStream.make(tools)
   const parts: LanguageModelV3StreamPart[] = []
   for (const line of Recorder.load("tools")) {
     if (line.from !== "claude" || line.message.type === "control_response") continue
-    parts.push(...convert(line.message as SDKMessage))
+    parts.push(...convert(JSON.parse(rename(JSON.stringify(line.message))) as SDKMessage))
     if (line.message.type === "stream_event" && line.message.event.type === "message_stop") break
   }
   return parts
@@ -26,6 +26,13 @@ describe("Claude conversions", () => {
     expect(offered.at(-1)).toMatchObject({ type: "finish", finishReason: { unified: "tool-calls" } })
     const unknown = firstToolReply(TestTools.tools.filter((tool) => tool.name !== "lookup"))
     expect(unknown.some((part) => part.type === "tool-call" || part.type === "finish")).toBe(false)
+  })
+
+  // molly: the tool server was renamed from `opencode` to `molly`. A resumed chat that still calls the old name gets
+  // Claude Code's own "no such tool"; Molly must not run the tool as well, or it would run twice.
+  test("a call by the old mcp__opencode__ name is left to Claude Code and never runs", () => {
+    const old = firstToolReply(TestTools.tools, (text) => text.replaceAll("mcp__molly__", "mcp__opencode__"))
+    expect(old.some((part) => part.type === "tool-call" || part.type === "finish")).toBe(false)
   })
 
   test("a step's finish carries the plan usage Claude Code reported during it", () => {

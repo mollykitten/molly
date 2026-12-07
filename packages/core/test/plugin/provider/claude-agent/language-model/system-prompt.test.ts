@@ -1,29 +1,33 @@
 import { describe, expect, test } from "bun:test"
+import type { LanguageModelV3Prompt } from "@ai-sdk/provider"
 import { ClaudeSystemPrompt } from "@opencode/core/plugin/provider/claude-agent/language-model/system-prompt"
 
+const prompt = (...system: string[]): LanguageModelV3Prompt => [
+  ...system.map((content) => ({ role: "system" as const, content })),
+  { role: "user", content: [{ type: "text", text: "hi" }] },
+]
+
 describe("Claude system prompt", () => {
-  test("without molly's overlay the append block is what upstream sends", () => {
-    const system = ClaudeSystemPrompt.make("ROLE", "INSTRUCTIONS")
-    expect(system.preset).toBe("claude_code")
-    expect(system.append).toContain("<runtime_info>")
-    expect(system.append).toContain("# Agent role (from Molly)\nROLE")
+  test("a chat sends the session's own system text as a custom prompt, not Claude Code's preset", () => {
+    const system = ClaudeSystemPrompt.chat(prompt("MOLLY-PROMPT", "INSTRUCTIONS"), "ses_a")
+    expect(system).toEqual({ type: "custom", prompt: "MOLLY-PROMPT\n\nINSTRUCTIONS", snapshot: false })
   })
 
-  test("molly's overlay goes after the runtime info and before the role and the instructions", () => {
-    const system = ClaudeSystemPrompt.make("ROLE", "INSTRUCTIONS", "OVERLAY-TEXT")
-    const append = system.append
-    const at = (text: string) => append.indexOf(text)
-    expect(at("<runtime_info>")).toBeGreaterThanOrEqual(0)
-    expect(at("<runtime_info>")).toBeLessThan(at("OVERLAY-TEXT"))
-    expect(at("OVERLAY-TEXT")).toBeLessThan(at("ROLE"))
-    expect(at("ROLE")).toBeLessThan(at("INSTRUCTIONS"))
-    // The preset stays: this is ordinary Claude Code usage, and molly's text is added to it.
-    expect(system.preset).toBe("claude_code")
+  test("a branch sends its chat's prompt so the prompt cache matches", () => {
+    const chat = ClaudeSystemPrompt.chat(prompt("CHAT"), "ses_b")
+    expect(ClaudeSystemPrompt.branch(prompt("COMPACTION"), "ses_b")).toEqual(chat)
   })
 
-  test("a chat and its branches get the same text when they are given the same inputs", () => {
-    expect(ClaudeSystemPrompt.make("ROLE", "INSTRUCTIONS", "OVERLAY")).toEqual(
-      ClaudeSystemPrompt.make("ROLE", "INSTRUCTIONS", "OVERLAY"),
-    )
+  test("a branch of a chat this process has not seen sends its own text", () => {
+    expect(ClaudeSystemPrompt.branch(prompt("OWN"), "ses_unseen")).toEqual({
+      type: "custom",
+      prompt: "OWN",
+      snapshot: false,
+    })
+  })
+
+  test("a standalone task sends its own text, or a neutral helper line when it has none", () => {
+    expect(ClaudeSystemPrompt.utility(prompt("TITLE-TASK"))).toBe("TITLE-TASK")
+    expect(ClaudeSystemPrompt.utility(prompt())).toContain("text generation helper")
   })
 })

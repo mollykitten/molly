@@ -22,12 +22,10 @@ The provider is called "Claude Agent", with the ID `claude-agent`. The SDK's [br
 
 ### System Prompt
 
-- Chats use Claude Code's own system prompt, plus a short note saying it is running in opencode.
-
-### Instructions
-
-- On top of Claude Code's prompt, we add the selected agent's prompt as its role, and opencode's instructions: AGENTS.md files, skills, MCP instructions, project references and so on.
-- opencode keys each instruction source. We pass every source except opencode's date and environment, because Claude Code writes its own.
+- Claude gets Molly's own system prompt as a custom prompt (`{ type: "custom", prompt, snapshot: false }`), not Claude Code's `claude_code` preset. It is the same text every other provider gets: the selected agent's prompt and every prompt hook, then opencode's instructions (the user's own AGENTS.md, project AGENTS.md files, skills, MCP instructions, project references and so on).
+- The Claude Code CLI still puts its one-line Agent SDK identity in front of any custom prompt; that line is built into the binary.
+- The date and the environment (working directory, workspace root, git, platform, temporary folder) come from opencode's `core/date` and `core/environment` instructions, as for every provider. Claude Code adds none of its own to a custom prompt. `test/plugin/molly/prompt-layers.test.ts` checks that they reach Claude.
+- `snapshot: false` rebuilds the prompt on every request, so an edit to the instructions reaches a resumed Claude session.
 
 ### Tools
 
@@ -35,7 +33,8 @@ The provider is called "Claude Agent", with the ID `claude-agent`. The SDK's [br
 - When Claude calls a tool, the plugin holds the call. opencode runs it like any other model's tool call, including permission prompts, then sends the result back to Claude.
 - Why: the history looks the same whichever model wrote it, so switching between Claude and other models works. There is also only one permission system.
 - If opencode's tools cannot be given to Claude, the request fails. It never falls back to Claude Code's tools.
-- If Claude calls a tool that was not offered, such as `glob` without the `mcp__opencode__` prefix, Claude Code answers with its own `No such tool available` error and Claude carries on. The plugin ignores the call, so it never reaches opencode and does not end the step.
+- If Claude calls a tool that was not offered, such as `glob` without the `mcp__molly__` prefix or a name from before the rename (`mcp__opencode__read`), Claude Code answers with its own `No such tool available` error and Claude carries on. The plugin ignores the call, so it never reaches opencode and does not end the step.
+- Claude Code cuts each MCP tool description at 2048 characters. Molly's own descriptions fit whole; a longer one ends with a note that it was cut, and the subagent description keeps its own text and fits every agent into the room that is left.
 - When the list of tools changes, the Claude process restarts, because the SDK cannot swap tools while running.
 - Claude Code's plan mode is not used. opencode's Plan agent works as it does for other models, through its permissions and reminder messages.
 

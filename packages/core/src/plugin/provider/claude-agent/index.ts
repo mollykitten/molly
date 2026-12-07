@@ -5,7 +5,6 @@ import { ClaudeIO } from "./claude/io.js"
 import { ClaudeSessions } from "./claude/sessions.js"
 import { ClaudeStatus } from "./claude/status.js"
 import { ClaudeAISDK } from "./aisdk.js"
-import { ClaudeInstructions } from "./instructions.js"
 import { ClaudeIntegration } from "./integration.js"
 import { ClaudeProvider } from "./provider.js"
 import { ClaudeSessionHooks } from "./session.js"
@@ -64,7 +63,6 @@ export const make = (io: ClaudeIO.Interface, registry = ClaudeSessions.registry(
       yield* ClaudeIntegration.register(ctx, status, io)
       yield* ClaudeAISDK.register(ctx, sessions)
       yield* ClaudeSessionHooks.register(ctx)
-      yield* ClaudeInstructions.register(ctx)
       yield* ClaudeWebSearchProvider.register(ctx, io)
     }),
   } satisfies PluginInternal.InternalPlugin)

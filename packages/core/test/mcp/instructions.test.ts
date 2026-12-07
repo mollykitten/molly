@@ -91,6 +91,37 @@ describe("McpInstructions", () => {
     ),
   )
 
+  // molly: a server with no instructions is described by the first line of a few of its reachable tools.
+  it.effect("describes a server without instructions by the first lines of its tools", () =>
+    Effect.gen(function* () {
+      const generation = yield* load([{ action: "execute", resource: "*", effect: "deny" }]).pipe(
+        Effect.flatMap(readInitial),
+      )
+      expect(generation.text).toBe(
+        [
+          "<mcp_instructions>",
+          '  <server name="quiet">',
+          "    This server gives no instructions. Its tools include:",
+          "    - search: Searches the quiet index.",
+          "    - fetch: Fetches one quiet document.",
+          "  </server>",
+          "</mcp_instructions>",
+        ].join("\n"),
+      )
+    }).pipe(
+      Effect.provide(
+        layer(
+          () => [],
+          () => [
+            { ...tool("quiet"), description: "Searches the quiet index.\nSecond line is left out." },
+            { ...tool("quiet", "fetch"), description: "Fetches one quiet document." },
+            tool("quiet", "bare"),
+          ],
+        ),
+      ),
+    ),
+  )
+
   // With execute denied there is no Code Mode catalog, so a server's tools are direct whether it uses Code Mode or not.
   for (const [name, codemode] of [
     ["lists Code Mode servers as direct tools when the snapshot has no Code Mode catalog", undefined],

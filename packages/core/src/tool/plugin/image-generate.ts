@@ -63,7 +63,7 @@ export const Input = Schema.Struct({
   }),
   model: Schema.optionalKey(Schema.String).annotate({
     description:
-      'NEVER set this unless the user explicitly asks for a particular image model or variant. The value is written as "providerID/modelID", or "providerID/modelID#variant" to include a variant. Do not guess the ID: look it up with the models tool using type: "image", filtering to your own provider first.',
+      'NEVER set this unless the user explicitly asks for a particular image model or variant. The value is written as "providerID/modelID", or "providerID/modelID#variant" to include a variant. Do not guess the ID: look it up with the models tool (opencode_models, or tools.opencode.models in Code Mode) using type: "image", filtering to your own provider first.',
   }),
   path: Schema.optionalKey(Schema.String).annotate({
     description:
@@ -133,7 +133,7 @@ export const Plugin = {
       const model = available.find((model) => model.providerID === ref.providerID && model.id === ref.id)
       if (model === undefined)
         return yield* new ToolFailure({
-          message: `Model "${ref.providerID}/${ref.id}" is not an available image model. Use the models tool with type: "image" to see what is available.`,
+          message: `Model "${ref.providerID}/${ref.id}" is not an available image model. Use the models tool (opencode_models, or tools.opencode.models in Code Mode) with type: "image" to see what is available.`,
         })
       if (ref.variant !== undefined && !model.variants.some((variant) => variant.id === ref.variant))
         return yield* new ToolFailure({
@@ -267,7 +267,9 @@ export const Plugin = {
               const model = resolved.model
               const variant = resolved.variant
               const ref = `${model.providerID}/${model.id}${variant ? `#${variant}` : ""}`
-              const target = input.path ? yield* access.resolve({ path: input.path, kind: "file", session: context.sessionID }) : undefined
+              const target = input.path
+                ? yield* access.resolve({ path: input.path, kind: "file", session: context.sessionID })
+                : undefined
               // The extension the image is saved with follows its real format, whatever the requested path ends in.
               const stem = target
                 ? target.absolute.slice(0, target.absolute.length - path.extname(target.absolute).length)

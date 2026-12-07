@@ -73,7 +73,7 @@ export const Input = Schema.Struct({
   }),
   model: Schema.optionalKey(Schema.String).annotate({
     description:
-      'NEVER set this unless the user explicitly asks for a particular video model. The value is written as "providerID/modelID". Do not guess the ID: look it up with the models tool using type: "video", filtering to your own provider first.',
+      'NEVER set this unless the user explicitly asks for a particular video model. The value is written as "providerID/modelID". Do not guess the ID: look it up with the models tool (opencode_models, or tools.opencode.models in Code Mode) using type: "video", filtering to your own provider first.',
   }),
   path: Schema.optionalKey(Schema.String).annotate({
     description:
@@ -198,7 +198,7 @@ export const Plugin = {
       const model = available.find((model) => model.providerID === ref.providerID && model.id === ref.id)
       if (model === undefined)
         return yield* new ToolFailure({
-          message: `Model "${ref.providerID}/${ref.id}" is not an available video model. Use the models tool with type: "video" to see what is available.`,
+          message: `Model "${ref.providerID}/${ref.id}" is not an available video model. Use the models tool (opencode_models, or tools.opencode.models in Code Mode) with type: "video" to see what is available.`,
         })
       return model
     })
@@ -293,7 +293,9 @@ export const Plugin = {
                   message: `Invalid aspect "${input.aspect}". Use "width:height", such as "16:9", or "auto".`,
                 })
               const aspect = input.aspect
-              const target = input.path ? yield* access.resolve({ path: input.path, kind: "file", session: context.sessionID }) : undefined
+              const target = input.path
+                ? yield* access.resolve({ path: input.path, kind: "file", session: context.sessionID })
+                : undefined
 
               yield* permission.assert({
                 action: name,

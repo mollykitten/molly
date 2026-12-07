@@ -43,12 +43,6 @@ export class Model implements LanguageModelV3 {
     const kind = headers[RequestKind.HEADER]
     const session = headers[RequestKind.SESSION_HEADER]
     const settings = options.providerOptions?.[Provider.ID.claudeAgent]
-    const role = settings?.[ClaudeSystemPrompt.AGENT_OPTION]
-    const agent = typeof role === "string" ? role : undefined
-    const loaded = settings?.[ClaudeSystemPrompt.INSTRUCTIONS_OPTION]
-    const instructions = typeof loaded === "string" ? loaded : undefined
-    const mollyOverlay = settings?.[ClaudeSystemPrompt.OVERLAY_OPTION]
-    const overlay = typeof mollyOverlay === "string" ? mollyOverlay : undefined
     const effort = parseEffort(settings?.effort)
     const primary = kind === "primary"
     const branch = kind === "generate" || kind === "compaction"
@@ -58,9 +52,12 @@ export class Model implements LanguageModelV3 {
     // Branches offer the chat's tools and system prompt so Claude reuses the chat's prompt cache.
     const offered = primary || branch ? tools : []
     const convert = ConvertClaudeStream.make(offered)
-    // Titles are standalone tasks, so OpenCode's system prompt replaces Claude Code's.
-    const system =
-      primary || branch ? ClaudeSystemPrompt.make(agent, instructions, overlay) : ClaudeSystemPrompt.utility(options.prompt)
+    // molly: every request sends Molly's own system text; a branch reuses its chat's for the prompt cache.
+    const system = primary
+      ? ClaudeSystemPrompt.chat(options.prompt, session)
+      : branch
+        ? ClaudeSystemPrompt.branch(options.prompt, session)
+        : ClaudeSystemPrompt.utility(options.prompt)
     let cancelled = false
     let task: Promise<void>
     const stream = new ReadableStream({

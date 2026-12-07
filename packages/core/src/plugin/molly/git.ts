@@ -45,10 +45,12 @@ export function reachesApi(resource: string): boolean {
   })
 }
 
-const WRAP_UP_DESCRIPTION = [
+export const WRAP_UP_DESCRIPTION = [
   "Ends a turn with a short card for the person: what happened, and, if you need a decision, one question they can answer with a click.",
   "",
   "Use it as the last step of a turn that changed files, ran checks, or has to hand a decision back. A plain answer to a question needs no card.",
+  "",
+  "This card is where a turn's summary goes. The recap leads with the outcome (and says first if any part is blocked), then what changed and where, what you checked, and what is open, unverified or assumed. Your closing message comes after the call and does not repeat the recap: keep it to what the card cannot hold, such as the answer itself or details the person asked for, and do not end it with offers of more help.",
   "",
   "The card has three parts, and only the first is required:",
   `- \`recap\`: up to ${MollyGit.WRAP_UP_RECAP_LIMIT} characters. The state of the work in plain words: what is done, what is left, what you did not check. It is read away from the chat, so name things; do not say "above" or "as discussed".`,

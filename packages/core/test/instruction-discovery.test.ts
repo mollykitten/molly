@@ -548,7 +548,10 @@ describe("ConfigInstructionPlugin.Plugin", () => {
 
           yield* Effect.promise(() => fs.writeFile(path.join(mollyHome, "AGENTS.md"), "molly global"))
           const own = yield* load
-          expect(own).toContain(`Instructions from: ${path.join(mollyHome, "AGENTS.md")}\nmolly global`)
+          // molly: the user's own file is recognized on the path discovery resolves, and shown between tags with the note.
+          expect(own).toMatch(/# The user's own instructions\n<user_instructions source="[^"]+\/molly-home\/AGENTS\.md">\nmolly global\n<\/user_instructions>/)
+          expect(own).toContain("How to read the instructions above")
+          expect(own).not.toContain(`Instructions from: ${path.join(mollyHome, "AGENTS.md")}`)
           expect(own).not.toContain("claude global")
           expect(own).toContain("project agents")
         }).pipe(Effect.ensuring(restore))
