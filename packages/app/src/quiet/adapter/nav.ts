@@ -16,6 +16,7 @@ import type { QuietChildRow, QuietNav, QuietNavActions, QuietSessionRow } from "
 import { markTone, wording } from "../git/view"
 import { sidebarProgress } from "./plan"
 import { nest, statusOf } from "./subsessions"
+import { listed } from "./listed"
 import { createSidebarController } from "../sidebar/controller"
 
 const RECENT = 5
@@ -134,8 +135,8 @@ export function createQuietNav() {
   }
 
   // Every entry is a root session; the sub-sessions are the ones whose marker names a parent. Home lists none of them
-  // (they show under their parent), and a group nests those whose parent it holds.
-  const entries = () => inbox.entries()
+  // (they show under their parent), and a group nests those whose parent it holds. Archived sessions are not listed.
+  const entries = createMemo(() => listed(inbox.entries()))
 
   const nested = createMemo(() => nest(entries()))
 
