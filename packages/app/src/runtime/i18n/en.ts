@@ -890,7 +890,7 @@ export const dict = {
   "quiet.models.setup.title": "Connect OpenRouter",
   "quiet.models.setup.none": "Molly has no models yet. One OpenRouter key sets the brain, the team and the advisor.",
   "quiet.models.setup.claude": "Only Claude Agent is connected. Add an OpenRouter key and Molly fills the slots with its own defaults.",
-  "quiet.models.setup.other": "Your models come from another provider. An OpenRouter key adds Molly's defaults for the team and the advisor.",
+  "quiet.models.setup.other": "One OpenRouter key adds Molly's defaults for the brain, the team and the advisor, next to the models you already have.",
   "quiet.models.setup.action": "Add the key",
   "quiet.models.filter": "Filter models",
   "quiet.models.none": "No models match",

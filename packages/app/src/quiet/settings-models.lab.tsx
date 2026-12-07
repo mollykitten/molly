@@ -30,12 +30,18 @@ const projects = [
   { key: "/Users/me/dev/kittencore", name: "kittencore" },
 ]
 
-function Page(props: { view: MollyModels.View; claude: ClaudeAgent; project?: boolean; actions?: ModelsActions }) {
+function Page(props: {
+  view: MollyModels.View
+  claude: ClaudeAgent
+  project?: boolean
+  actions?: ModelsActions
+  models?: typeof connectedModels
+}) {
   return (
     <Frame screen="settings" page="models" topbar={topbar} nav={modelsNav}>
       <QuietModels
         view={props.view}
-        models={connectedModels}
+        models={props.models ?? connectedModels}
         claude={props.claude}
         projects={props.project === false ? [] : projects}
         project={props.project === false ? "" : projects[0]!.key}
@@ -62,9 +68,14 @@ export const ModelsApiKey = {
   ),
 }
 
-/** Nothing connected: the hint on top leads to OpenRouter's key. It is gone once OpenRouter is connected (every other story). */
+/** Nothing connected, so no model to pick: the hint says so and leads to OpenRouter's key. It is gone once OpenRouter is connected. */
 export const ModelsNoOpenRouter = {
-  render: () => <Page view={modelsViewSetup("none")} claude={{ connected: false, signedIn: false, billing: null }} />,
+  render: () => <Page view={modelsViewSetup("none")} models={[]} claude={{ connected: false, signedIn: false, billing: null }} />,
+}
+
+/** Another provider's models are connected: the hint speaks only of what one key adds. */
+export const ModelsOtherProvider = {
+  render: () => <Page view={modelsViewSetup("other")} claude={{ connected: false, signedIn: false, billing: null }} />,
 }
 
 /** Only Claude Agent connected: its models are mapped, but the defaults still wait for OpenRouter. */

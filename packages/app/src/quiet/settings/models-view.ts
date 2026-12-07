@@ -321,16 +321,18 @@ export function trustLine(profiles: MollyModels.Profiles): TrustLine {
 /**
  * The hint at the top of the page: which line to show while OpenRouter, where Molly's defaults run, is not connected. The
  * server says where the models come from now (`setup.provider`); the lines are the window's own, so they follow its language.
- * Nothing once OpenRouter is connected, and nothing from a server that does not say.
+ * The line follows what the pickers can actually offer: with no model at all it says so, with some it speaks only of what one
+ * key adds (a line that says "no models" above a table full of them is wrong). Nothing once OpenRouter is connected, and
+ * nothing from a server that does not say.
  */
-export function setupHint(view: MollyModels.View): "none" | "claude" | "other" | undefined {
+export function setupHint(view: MollyModels.View, models: number): "none" | "claude" | "other" | undefined {
   const provider = view.setup?.provider
 
-  if (provider === "none") return "none"
+  if (!provider || provider === "openrouter") return undefined
 
-  if (provider === "claude-agent") return "claude"
+  if (models === 0) return "none"
 
-  return provider === "other" ? "other" : undefined
+  return provider === "claude-agent" ? "claude" : "other"
 }
 
 /** The actions the page calls. A write answers with the new view, so the page never edits its own copy. */

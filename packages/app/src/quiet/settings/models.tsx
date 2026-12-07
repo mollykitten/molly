@@ -133,7 +133,7 @@ export function QuietModels(props: ModelsProps) {
 
   return (
     <SettingsPage page="models" title={t("quiet.models.title")} description={t("quiet.models.description")}>
-      <Show when={setupHint(props.view)}>
+      <Show when={setupHint(props.view, props.models.length)}>
         {(hint) => (
           <Notice
             boxed

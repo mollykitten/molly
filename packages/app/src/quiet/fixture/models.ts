@@ -20,15 +20,17 @@ export const modelsNav: QuietNav = {
 }
 
 export const connectedModels: readonly ModelOption[] = [
-  { value: "anthropic/claude-opus-5-5", label: "anthropic/claude-opus-5-5" },
-  { value: "anthropic/claude-sonnet-5-5", label: "anthropic/claude-sonnet-5-5" },
-  { value: "anthropic/claude-haiku-5-5", label: "anthropic/claude-haiku-5-5" },
+  // What an OpenRouter key lists, the app's defaults among it (`TeamModels.defaults`), and the Claude Agent models a person with a subscription connects.
+  { value: "openrouter/moonshotai/kimi-k3.1-pro", label: "openrouter/moonshotai/kimi-k3.1-pro" },
+  { value: "openrouter/deepseek/deepseek-v4-flash", label: "openrouter/deepseek/deepseek-v4-flash" },
+  { value: "openrouter/openai/gpt-6.2-sol", label: "openrouter/openai/gpt-6.2-sol" },
+  { value: "openrouter/z-ai/glm-5.4", label: "openrouter/z-ai/glm-5.4" },
+  { value: "openrouter/z-ai/glm-5.3", label: "openrouter/z-ai/glm-5.3" },
+  { value: "openrouter/z-ai/glm-5.3-flash", label: "openrouter/z-ai/glm-5.3-flash" },
+  { value: "openrouter/x-ai/grok-4.7", label: "openrouter/x-ai/grok-4.7" },
   { value: "claude-agent/haiku", label: "claude-agent/haiku" },
   { value: "claude-agent/sonnet", label: "claude-agent/sonnet" },
   { value: "claude-agent/opus", label: "claude-agent/opus" },
-  { value: "openrouter/google/gemini-flash", label: "openrouter/google/gemini-flash" },
-  { value: "openrouter/z-ai/glm-5.3", label: "openrouter/z-ai/glm-5.3" },
-  { value: "openrouter/moonshotai/kimi-k3.1-pro", label: "openrouter/moonshotai/kimi-k3.1-pro" },
 ]
 
 export const claudeSubscription: ClaudeAgent = { connected: true, signedIn: true, billing: "subscription" }
@@ -56,60 +58,42 @@ const role = (
   ...rest,
 })
 
+// The app's own defaults, as `TeamModels.defaults` (packages/plugin-team/src/models.ts) lists them: all on OpenRouter, none a
+// Claude model. What the page marks "Default" below comes from here; a Claude model on it is always the person's choice.
+const FAST = ["openrouter/deepseek/deepseek-v4-flash", "openrouter/z-ai/glm-5.3-flash", "openrouter/minimax/minimax-m3.1-flash"]
+
+const STANDARD = ["openrouter/moonshotai/kimi-k3.1-pro", "openrouter/z-ai/glm-5.4", "openrouter/x-ai/grok-4.7"]
+
+const ADVISOR = ["openrouter/openai/gpt-6.2-sol", "openrouter/x-ai/grok-4.7", "openrouter/z-ai/glm-5.4"]
+
 export const modelsView: MollyModels.View = {
   directory: "/Users/me/dev/sota-client",
   roles: [
     role("molly", "brain", null, { model: null, source: "inherited" }),
     role("scout", "role", "fast", { model: "claude-agent/haiku", source: "config", global: "claude-agent/haiku" }),
-    role("researcher", "role", "fast", { model: "anthropic/claude-haiku-5-5", source: "default" }),
+    role("researcher", "role", "fast", { model: FAST[0]!, source: "default" }),
     role("implementer", "role", "standard", {
       model: "openrouter/z-ai/glm-5.3",
       source: "config",
-      global: "anthropic/claude-sonnet-5-5",
+      global: "openrouter/z-ai/glm-5.4",
       project: "openrouter/z-ai/glm-5.3",
     }),
-    role("verifier", "role", "standard", { model: "anthropic/claude-sonnet-5-5", source: "default" }),
+    role("verifier", "role", "standard", { model: STANDARD[0]!, source: "default" }),
     role("code-reviewer", "role", "standard", { model: null, source: "inherited" }),
-    role("advisor", "advisor", "advisor", {
-      model: "openrouter/moonshotai/kimi-k3.1-pro",
-      source: "default",
-    }),
+    role("advisor", "advisor", "advisor", { model: ADVISOR[0]!, source: "default" }),
   ],
   slots: [
-    {
-      slot: "fast",
-      defaults: ["anthropic/claude-haiku-5-5"],
-      override: null,
-      effective: "anthropic/claude-haiku-5-5",
-    },
-    {
-      slot: "standard",
-      defaults: ["anthropic/claude-sonnet-5-5"],
-      override: "claude-agent/sonnet",
-      effective: "claude-agent/sonnet",
-    },
-    {
-      slot: "advisor",
-      defaults: [
-        "openrouter/moonshotai/kimi-k3.1-pro",
-        "moonshotai/kimi-k3.1-pro",
-        "lutheos/kimi-k3.1-pro-abliterated",
-      ],
-      override: null,
-      effective: "openrouter/moonshotai/kimi-k3.1-pro",
-    },
+    { slot: "fast", defaults: FAST, override: null, effective: FAST[0]! },
+    { slot: "standard", defaults: STANDARD, override: "claude-agent/sonnet", effective: "claude-agent/sonnet" },
+    { slot: "advisor", defaults: ADVISOR, override: null, effective: ADVISOR[0]! },
     // No role asks for it: the sandbox's reviewer in Auto mode uses it, and it follows the fast slot until a model is picked.
-    {
-      slot: "autoReviewer",
-      defaults: ["anthropic/claude-haiku-5-5"],
-      override: null,
-      effective: "anthropic/claude-haiku-5-5",
-    },
+    { slot: "autoReviewer", defaults: FAST, override: null, effective: FAST[0]! },
   ],
+  // Routing and the stronger model are the person's own choice: off until set, so no default names a model here.
   routing: {
-    cheap: "openrouter/google/gemini-flash",
-    cheapEffective: "openrouter/google/gemini-flash",
-    escalation: { model: "anthropic/claude-opus-5-5", judgeFailures: 2, toolFailures: 5, auto: false },
+    cheap: null,
+    cheapEffective: null,
+    escalation: { model: null, judgeFailures: 2, toolFailures: 5, auto: false },
   },
   caps: [
     { scope: "session", global: 5, project: null, effective: 5, spent: null },
@@ -200,7 +184,7 @@ export const modelsViewNoAdvisor: MollyModels.View = {
   slots: modelsView.slots.map((item) => {
     if (item.slot === "advisor") return { ...item, effective: null }
 
-    if (item.slot === "standard") return { ...item, override: null, effective: "anthropic/claude-sonnet-5-5" }
+    if (item.slot === "standard") return { ...item, override: null, effective: STANDARD[0]! }
 
     return item
   }),

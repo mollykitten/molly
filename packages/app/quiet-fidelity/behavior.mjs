@@ -246,7 +246,7 @@ for (const [id, key, label] of [
 
   await page.getByRole("button", { name: "This project" }).click()
   await role("scout").getByRole("button", { name: "Change the model of scout" }).click()
-  await page.getByRole("option", { name: "openrouter/z-ai/glm-5.3" }).click()
+  await page.getByRole("option", { name: "openrouter/z-ai/glm-5.3", exact: true }).click()
   expect((await text(role("scout"))).includes("openrouter/z-ai/glm-5.3 Project config"), "Models: with This project chosen the write goes to the project config")
 
   await cap("day").getByRole("button", { name: "Change the project's cap for Today" }).click()

@@ -125,6 +125,28 @@ test("the models step puts OpenRouter first with its key field open, and the key
   expect(JSON.stringify(keys[0]?.body)).toContain("sk-or-test-0000")
 })
 
+test("scrolled to the end, the last line of the models step sits clear of the footer bar", async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 560 })
+  await open(page, claudeFixture(), { integrations: [openai, openrouter] })
+
+  await next(page).click()
+  await expect(step(page, "models")).toBeVisible()
+
+  const gap = await page.locator('[data-quiet="onboarding"] .qob-scroll').evaluate((scroll) => {
+    scroll.scrollTop = scroll.scrollHeight
+
+    const foot = document.querySelector('[data-quiet="onboarding"] .qob-foot')
+    const last = scroll.querySelector('[data-step="models"]')?.lastElementChild
+
+    if (!foot || !last) return undefined
+
+    return Math.round(foot.getBoundingClientRect().top - last.getBoundingClientRect().bottom)
+  })
+
+  // The last block ends above the footer with room to spare (the scroll area's padding), not underneath it.
+  expect(gap).toBeGreaterThanOrEqual(16)
+})
+
 test("a key OpenRouter refuses shows the server's reason in the block", async ({ page }) => {
   await open(page, claudeFixture(), { integrations: [openrouter], onConnectKey: () => ({ error: "That key is not valid." }) })
 

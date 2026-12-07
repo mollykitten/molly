@@ -43,7 +43,7 @@ describe("roleLines", () => {
   })
 
   test("the project's config decides over the user's", () => {
-    expect(line("implementer")).toMatchObject({ layer: "project", global: "anthropic/claude-sonnet-5-5", overridden: false })
+    expect(line("implementer")).toMatchObject({ layer: "project", global: "openrouter/z-ai/glm-5.4", overridden: false })
     expect(line("scout")).toMatchObject({ layer: "global", project: null })
     expect(line("verifier").layer).toBeNull()
   })
@@ -71,19 +71,44 @@ describe("roleLines", () => {
   })
 })
 
+// What the page marks "Default" comes from `TeamModels.defaults`, which lists OpenRouter models only. The sample content the Lab
+// and the screenshots use has to show the product, so none of its defaults may name a Claude model either.
+describe("the sample defaults", () => {
+  const claude = /claude|anthropic|opus|sonnet|haiku/i
+
+  test("name no Claude model: roles on a default, every slot's defaults, the effective model of a slot nobody chose, routing", () => {
+    for (const item of modelsView.roles.filter((role) => role.source === "default")) expect(item.model).not.toMatch(claude)
+
+    for (const slot of modelsView.slots) {
+      for (const model of slot.defaults) expect(model).not.toMatch(claude)
+
+      if (slot.override === null) expect(slot.effective).not.toMatch(claude)
+    }
+
+    expect(modelsView.routing.cheapEffective ?? "").not.toMatch(claude)
+    expect(modelsView.routing.escalation.model ?? "").not.toMatch(claude)
+  })
+})
+
 describe("setupHint", () => {
-  test("shows a line while OpenRouter, where the defaults run, is not connected, by where the models come from", () => {
-    expect(setupHint(modelsViewSetup("none"))).toBe("none")
-    expect(setupHint(modelsViewSetup("claude-agent"))).toBe("claude")
-    expect(setupHint(modelsViewSetup("other"))).toBe("other")
+  test("with no model to pick, it says Molly has none and what one key sets", () => {
+    expect(setupHint(modelsViewSetup("none"), 0)).toBe("none")
+    expect(setupHint(modelsViewSetup("other"), 0)).toBe("none")
+  })
+
+  test("with models to pick, it never says there are none: it speaks of what one key adds, by where they come from", () => {
+    expect(setupHint(modelsViewSetup("none"), 9)).toBe("other")
+    expect(setupHint(modelsViewSetup("claude-agent"), 3)).toBe("claude")
+    expect(setupHint(modelsViewSetup("other"), 9)).toBe("other")
   })
 
   test("shows nothing once OpenRouter is connected, or from a server that does not say", () => {
-    expect(setupHint(modelsView)).toBeUndefined()
+    expect(setupHint(modelsView, 0)).toBeUndefined()
+    expect(setupHint(modelsView, 9)).toBeUndefined()
 
     const { setup: _setup, ...silent } = modelsView
 
-    expect(setupHint(silent)).toBeUndefined()
+    expect(setupHint(silent, 0)).toBeUndefined()
   })
 })
 
@@ -183,7 +208,7 @@ describe("slotOptions", () => {
       const offered = slotOptions("fast", connectedModels, claude).map((item) => item.value)
 
       expect(offered.some((value) => value.startsWith("claude-agent/"))).toBe(false)
-      expect(offered).toContain("anthropic/claude-haiku-5-5")
+      expect(offered).toContain("openrouter/deepseek/deepseek-v4-flash")
     }
   })
 })
@@ -201,11 +226,11 @@ describe("slotLines", () => {
   test("lists the Auto reviewer, which no role asks for and which has the fast slot's default", () => {
     const line = lines.find((item) => item.slot === "autoReviewer")
 
-    expect(line).toMatchObject({ roles: [], override: null, effective: "anthropic/claude-haiku-5-5" })
+    expect(line).toMatchObject({ roles: [], override: null, effective: "openrouter/deepseek/deepseek-v4-flash" })
     expect(line?.defaults).toEqual(lines.find((item) => item.slot === "fast")?.defaults)
     expect(slotOptions("autoReviewer", [], claudeSubscription)).toEqual([])
     expect(slotOptions("autoReviewer", connectedModels, claudeSubscription).map((item) => item.value)).toContain(
-      "anthropic/claude-haiku-5-5",
+      "openrouter/deepseek/deepseek-v4-flash",
     )
   })
 

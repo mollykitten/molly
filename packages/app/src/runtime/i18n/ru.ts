@@ -576,7 +576,7 @@ export const dict = {
   "quiet.models.setup.claude":
     "Подключён только Claude Agent. Добавьте ключ OpenRouter, и Molly заполнит слоты своими моделями по умолчанию.",
   "quiet.models.setup.other":
-    "Модели идут от другого провайдера. Ключ OpenRouter добавит модели Molly по умолчанию для команды и advisor.",
+    "Один ключ OpenRouter добавит модели Molly по умолчанию для brain, команды и advisor к вашим.",
   "quiet.models.setup.action": "Добавить ключ",
   "quiet.models.filter": "Фильтр моделей",
   "quiet.models.none": "Подходящих моделей нет",
