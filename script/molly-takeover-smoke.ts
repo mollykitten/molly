@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // Launches a packaged release Molly over a stand-in older service and shows what the app does with it.
 //
-//   bun script/molly-takeover-smoke.ts --app "<path>/Molly.app" --mode busy [--busy 12] [--same-cli] [--bundle-id ai.molly.desktop.beta] [--label name] [--out dir]
+//   bun script/molly-takeover-smoke.ts --app "<path>/Molly.app" --mode busy [--busy 12] [--same-cli] [--bundle-id software.kitten.molly.beta] [--label name] [--out dir]
 //
 // The stand-in is a small process registered in a fake home as a service of another version. It answers /api/info and
 // /api/session/active (one running session for `--busy` seconds in `busy` mode, none in `idle` mode), logs every request
@@ -29,7 +29,7 @@ const { values } = parseArgs({
     mode: { type: "string", default: "busy" },
     busy: { type: "string", default: "12" },
     "same-cli": { type: "boolean", default: false },
-    "bundle-id": { type: "string", default: "ai.molly.desktop" },
+    "bundle-id": { type: "string", default: "software.kitten.molly" },
     label: { type: "string", default: "takeover" },
     out: { type: "string", default: join(homedir(), "dev", "molly-smoke", "startup", "takeover") },
   },

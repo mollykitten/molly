@@ -59,7 +59,7 @@ const args = parseArgs(process.argv.slice(2))
 const app = args.app ? resolve(args.app) : ""
 if (!app || !existsSync(app)) fail("--app <path to Molly Beta.app> is required and must exist")
 const exeName = plist(app, "CFBundleExecutable") ?? "Molly"
-const bundleId = plist(app, "CFBundleIdentifier") ?? "ai.molly.desktop"
+const bundleId = plist(app, "CFBundleIdentifier") ?? "software.kitten.molly"
 const version = plist(app, "CFBundleShortVersionString") ?? "?"
 const label = args.label ?? `${version}-${bundleId.split(".").pop()}`
 // The label names a folder that is deleted and recreated (`work`): no path separators, no `..`.
@@ -275,7 +275,7 @@ function connect(url: string, pending: Map<number, (value: unknown) => void>) {
 function readLogs(home: string, t0: number, stages: Record<string, number>) {
   const data = join(home, "Library", "Application Support")
   if (!existsSync(data)) return
-  const id = readdirSync(data).find((name) => name.startsWith("ai.molly.desktop"))
+  const id = readdirSync(data).find((name) => name.startsWith("software.kitten.molly"))
   if (!id) return
   const logs = join(data, id, "logs")
   if (!existsSync(logs)) return
@@ -292,7 +292,7 @@ function readLogs(home: string, t0: number, stages: Record<string, number>) {
 }
 
 function skipOnboarding(home: string) {
-  for (const channel of ["ai.molly.desktop", "ai.molly.desktop.beta", "ai.molly.desktop.dev"]) {
+  for (const channel of ["software.kitten.molly", "software.kitten.molly.beta", "software.kitten.molly.dev"]) {
     const dir = join(home, "Library", "Application Support", channel)
     if (channel !== bundleId) continue
     mkdirSync(dir, { recursive: true })

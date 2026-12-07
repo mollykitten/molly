@@ -6,6 +6,7 @@ import { Context, Effect, Layer } from "effect"
 import { DeepLinks } from "../deep-links"
 import { jumpList, jumpTask } from "../native/jump-list"
 import { deepLinkArguments, takeLaunchLinks } from "./launch-links"
+import { takeMigration } from "../molly-user-data-migration"
 import { DesktopLogging, scoped } from "../native/logging"
 import { sendMenuCommand } from "../native/menu"
 import { onNativeTranslations } from "../native/translations"
@@ -218,6 +219,16 @@ const runtime = Layer.effect(
     app.on("render-process-gone", renderProcessGone)
     process.on("SIGINT", signal)
     process.on("SIGTERM", signal)
+
+    // Molly's: what the first-start copy from the old bundle id's user data did (`molly-user-data-migration.ts`).
+    const migration = takeMigration()
+
+    if (migration)
+      runFork(
+        migration.status === "failed"
+          ? Effect.logWarning("user data migration failed", migration)
+          : Effect.logInfo("user data migration", migration),
+      )
 
     // The router waits for a window to be ready, so the links the app was started with open once one is.
     const launched = takeLaunchLinks()

@@ -18,6 +18,8 @@ Molly does not touch an OpenCode installation on the same Mac. It has its own ap
 
 Molly does not update itself. To update, download the new DMG and drag the new **Molly** into **Applications**, replacing the old one.
 
+Earlier builds used the app identifier `ai.molly.desktop`; current ones use `software.kitten.molly`. On its first start a current build copies your app data from `~/Library/Application Support/ai.molly.desktop` and leaves the old folder in place, so you can delete it yourself later. Your sessions and settings in `~/.local/share/molly` and `~/.molly` stay where they are. After this update macOS asks again for the permissions Molly uses (Screen Recording, Accessibility, Notifications), and may ask once for access to "Molly Safe Storage" in the Keychain: choose **Always Allow** to keep your browser sign-ins.
+
 If a turn is still running when the new version starts, Molly shows **Waiting for a running turn to finish**. The previous version keeps working and restarts when the turn ends, so nothing is lost. **Interrupt and restart** stops the turn and restarts at once.
 
 ## If macOS does not open the app
@@ -35,7 +37,7 @@ Builds are not signed yet, so macOS can refuse to open Molly the first time. Pic
 
 | What | Where |
 | --- | --- |
-| App data | `~/Library/Application Support/ai.molly.desktop` |
+| App data | `~/Library/Application Support/software.kitten.molly` |
 | Sessions and saved keys | `~/.local/share/molly` |
 | Config | `~/.config/molly` |
 | Cache | `~/.cache/molly` |
