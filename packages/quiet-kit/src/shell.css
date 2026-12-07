@@ -902,6 +902,16 @@
   color: var(--text);
 }
 
+/* the filters beside a section's title: plain words 16 apart, the current one only in the text color */
+.q-root nav.qk-linktabs[data-variant="filters"] {
+  gap: var(--qk-s-1) var(--qk-s-4);
+}
+
+.q-root nav.qk-linktabs[data-variant="filters"] a {
+  padding: 0;
+  border-bottom: 0;
+}
+
 .q-root nav.qk-linktabs .qk-linktab-count {
   font-family: var(--qk-font-mono);
   font-size: var(--qk-text-mono);

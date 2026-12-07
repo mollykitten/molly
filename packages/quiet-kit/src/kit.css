@@ -250,6 +250,10 @@
   min-width: 0;
 }
 
+.q-root .qk-section[data-gap="1"] {
+  gap: var(--qk-s-1);
+}
+
 .q-root .qk-section[data-gap="3"] {
   gap: var(--qk-s-3);
 }

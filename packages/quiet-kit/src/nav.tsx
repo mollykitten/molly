@@ -8,7 +8,9 @@ import "./shell.css"
 /**
  * Tabs. The default is a `tablist` of buttons that switch a panel in place. `variant="links"` is a `nav` of links, the current one
  * marked `aria-current="page"` and underlined: the tabs of a page that is somewhere else for each one (the board's projects). A
- * link goes to its `href`; without one it is a `#` anchor whose click only calls `onChange`.
+ * link goes to its `href`; without one it is a `#` anchor whose click only calls `onChange`. `variant="filters"` is the same `nav`
+ * set as plain words, no underline and no padding, the current one in the text color: the filters beside a section's title (Memory's
+ * skills), which narrow a list in place rather than leave the page.
  */
 export function Tabs<T extends string>(props: {
   label: string
@@ -16,11 +18,11 @@ export function Tabs<T extends string>(props: {
   value: T
   onChange: (value: T) => void
   quiet?: string
-  variant?: "tabs" | "links"
+  variant?: "tabs" | "links" | "filters"
 }) {
   return (
-    <Show when={props.variant === "links"} fallback={<TabList {...props} />}>
-      <nav class="qk-linktabs" aria-label={props.label} data-quiet={props.quiet}>
+    <Show when={props.variant === "links" || props.variant === "filters"} fallback={<TabList {...props} />}>
+      <nav class="qk-linktabs" data-variant={props.variant} aria-label={props.label} data-quiet={props.quiet}>
         <For each={props.items}>
           {(item) => (
             <a

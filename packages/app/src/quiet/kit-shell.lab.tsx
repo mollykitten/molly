@@ -484,6 +484,25 @@ function LinkTabs() {
   )
 }
 
+function FilterTabs() {
+  const [value, setValue] = createSignal("all")
+
+  return (
+    <Tabs
+      variant="filters"
+      label="Skills"
+      value={value()}
+      onChange={setValue}
+      items={[
+        { value: "all", label: "All" },
+        { value: "new", label: "New" },
+        { value: "pinned", label: "Pinned" },
+        { value: "rare", label: "Rarely used" },
+      ]}
+    />
+  )
+}
+
 function Heroes() {
   return (
     <div style={{ display: "flex", "flex-direction": "column", gap: "24px" }}>
@@ -619,6 +638,9 @@ function Everything() {
       </Block>
       <Block title="Link tabs" note="a nav of links, the current one underlined.">
         <LinkTabs />
+      </Block>
+      <Block title="Filter tabs" note="the filters beside a section's title: plain words, the current one in the text color.">
+        <FilterTabs />
       </Block>
       <Block title="Full-screen notice" note="a problem, the front door, no mascot.">
         <Heroes />

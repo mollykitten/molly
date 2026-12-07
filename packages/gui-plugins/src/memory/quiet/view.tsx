@@ -113,9 +113,7 @@ function ProposalCard(props: { card: CardModel; index: number }) {
               <Text mono tone="strong">
                 {c().name}
               </Text>
-              <Text as="div" size="small">
-                {c().body}
-              </Text>
+              <Text as="div">{c().body}</Text>
             </Stack>
             <Show when={c().from}>
               <Text as="div" size="small" tone="muted">
@@ -297,7 +295,7 @@ export function QuietMemory(props: { model: MemoryModel }) {
               title={skills().title}
               aside={
                 <Tabs
-                  variant="links"
+                  variant="filters"
                   quiet="filters"
                   label={skills().title}
                   items={filters()}
@@ -305,6 +303,7 @@ export function QuietMemory(props: { model: MemoryModel }) {
                   onChange={(index) => skills().filters[Number(index)]?.onSelect?.()}
                 />
               }
+              gap={1}
               quiet="skills"
               headQuiet="skillsHead"
             >

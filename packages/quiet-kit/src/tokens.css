@@ -168,6 +168,11 @@
   --qk-aside-gap: 20px;
   --qk-aside-row-gap: 10px;
   --qk-leading-aside: 1.6;
+  /* a record row (Memory's skills, Automations' runs), as both artboards draw it: 12 above and below, 20 between its text and its
+     meta, 2 between its title and description, lines of 1.6 */
+  --qk-record-pad-y: 12px;
+  --qk-record-gap-x: 20px;
+  --qk-record-text-gap: 2px;
   --qk-stage: 380px; /* the live preview of Appearance */
   /* the rhythm between the blocks of a page and inside a row (the artboards' 36 and 11) */
   --qk-section-gap: 36px;

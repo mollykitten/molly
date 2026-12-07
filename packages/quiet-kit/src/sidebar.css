@@ -89,13 +89,18 @@
   flex-direction: column;
   gap: var(--qk-nav-gap);
   flex: none;
+  min-width: 0;
 }
 
 .q-root .qk-nav-section-head {
   position: relative;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
+  gap: var(--qk-s-1) var(--qk-s-4);
   min-height: var(--qk-control-sm);
+  padding-bottom: var(--qk-s-1);
 }
 
 .q-root .qk-nav-section-toggle {

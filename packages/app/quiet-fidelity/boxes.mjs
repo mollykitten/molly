@@ -286,8 +286,8 @@ screens.board = {
   title: "08 kanban",
   // The artboard sets Geist; the app uses the Quiet type system, so the artboard is rendered with Inter and JetBrains Mono.
   boxes: boardBoxes,
-  // The artboard has no app sidebar and no `main`: its page area is the window under the top bar.
-  mockMain: { x: 0, y: 48, w: 1440, h: 852 },
+  // The artboard has no `main`: its page area is the window under the top bar, beside the sidebar's 68px strip (#89).
+  mockMain: { x: 68, y: 48, w: 1372, h: 852 },
   page: boardPage,
 }
 

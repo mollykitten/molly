@@ -66,8 +66,9 @@ export type SectionProps = {
   description?: JSX.Element
   /** The control at the right of the heading (a filter, a count). */
   aside?: JSX.Element
-  /** The space between the heading and the blocks below it: tight by default, `3` for a block of fields. */
-  gap?: 3
+  /** The space between the heading and the blocks below it: tight by default, `1` for a list of rows that carry their own
+   * padding (records), `3` for a block of fields. */
+  gap?: 1 | 3
   quiet?: string
   /** The `data-quiet` key of the heading line (title and aside), for the scripts that measure it. */
   headQuiet?: string

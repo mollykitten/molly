@@ -4,6 +4,7 @@
 /* ---- the panel: a column of sections, the width of a panel, as tall as the column that holds it ---- */
 
 .q-root .qk-panel.qk-inspector {
+  --qk-leading-snug: var(--qk-leading-aside);
   display: flex;
   flex: 0 0 var(--qk-panel-sm);
   flex-direction: column;
@@ -23,14 +24,15 @@
   gap: var(--qk-aside-row-gap);
 }
 
+/* a mark beside a row's text is as tall as itself: the row is the height of its text, as in the artboard */
+.q-root .qk-inspector .qk-progress-icon {
+  height: auto;
+}
+
 .q-root .qk-inspector > .qk-section > .qk-section-head {
-  align-items: center;
   padding-bottom: 0;
 }
 
-.q-root .qk-inspector .qk-text {
-  line-height: var(--qk-leading-aside);
-}
 
 .q-root .qk-inspector > * {
   flex: none;

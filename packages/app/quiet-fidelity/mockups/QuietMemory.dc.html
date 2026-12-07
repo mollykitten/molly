@@ -33,7 +33,8 @@ textarea::placeholder{color:var(--ph)}
 
 </header>
 <div style="position: relative; display: flex; flex-wrap: wrap; flex: 1 1 auto; align-items: stretch">
-<nav aria-label="Navigation" style="flex: 0 0 60px; box-sizing: border-box; padding: 8px 8px; display: flex; flex-direction: column; align-items: center; gap: 6px">
+<!-- #89: one sidebar on every screen; at 1440 it is open beside Memory, 238px wide (the rail was 60) -->
+<nav aria-label="Navigation" style="flex: 0 0 238px; box-sizing: border-box; padding: 8px 8px; display: flex; flex-direction: column; align-items: center; gap: 6px">
 <button type="button" aria-label="New session" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 12px; background: var(--nav-btn); color: var(--text); cursor: pointer"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"></path></svg></button>
 <button type="button" aria-label="Sessions" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 12px; background: transparent; color: var(--muted); cursor: pointer"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 01-11.6 7.1L4 20l1-4.6A8 8 0 1121 12z"></path></svg></button>
 <button type="button" aria-label="Memory" aria-current="page" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 12px; background: var(--sel); color: var(--text); cursor: pointer"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M12 3v3M12 18v3M3 12h3M18 12h3"></path></svg></button>
@@ -67,6 +68,7 @@ textarea::placeholder{color:var(--ph)}
 </div>
 </section>
 
+<!-- the meta of a skill row in the kit's mono size (--qk-text-mono, 12; the artboards draw 11.5 and 12) -->
 <section style="display: flex; flex-direction: column; gap: 4px">
 <div style="display: flex; align-items: baseline; justify-content: space-between; padding-bottom: 6px"><h2 style="margin: 0; font-family: 'Inter', sans-serif; font-weight: 600; font-size: 15px; letter-spacing: -0.01em">Skills</h2><div style="display: flex; gap: 16px; font-size: 13px"><a href="#" aria-current="true" style="color: var(--text); text-decoration: none">All</a><a href="#" style="color: var(--muted); text-decoration: none">New</a><a href="#" style="color: var(--muted); text-decoration: none">Pinned</a><a href="#" style="color: var(--muted); text-decoration: none">Rarely used</a></div></div>
 <div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 20px; padding: 12px 0">
@@ -74,7 +76,7 @@ textarea::placeholder{color:var(--ph)}
 <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px"><span style="font-family: 'JetBrains Mono', monospace; font-size: 13px; color: var(--text)">flutter-test-first</span><span style="display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; color: var(--muted)"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2.5"></rect><path d="M8 11V8a4 4 0 018 0v3"></path></svg>Pinned</span></div>
 <div style="font-size: 13.5px; color: var(--text-3)">Run the nearest test file before and after a change in lib/.</div>
 </div>
-<div style="flex: 0 0 auto; font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: var(--muted)" class="tn">sota-client · used 14 times</div>
+<div style="flex: 0 0 auto; font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--muted)" class="tn">sota-client · used 14 times</div>
 <div style="flex: 0 0 auto; display: flex; gap: 14px; font-size: 13px"><a href="#">Edit</a><a href="#" style="color: var(--muted)">Unpin</a></div>
 </div>
 <div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 20px; padding: 12px 0">
@@ -82,7 +84,7 @@ textarea::placeholder{color:var(--ph)}
 <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px"><span style="font-family: 'JetBrains Mono', monospace; font-size: 13px; color: var(--text)">sing-box-migration</span><span style="display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; color: var(--muted)"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2.5"></rect><path d="M8 11V8a4 4 0 018 0v3"></path></svg>Locked</span></div>
 <div style="font-size: 13.5px; color: var(--text-3)">Config keys that changed in sing-box 1.13 and how to map them.</div>
 </div>
-<div style="flex: 0 0 auto; font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: var(--muted)" class="tn">kittencore · used 9 times</div>
+<div style="flex: 0 0 auto; font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--muted)" class="tn">kittencore · used 9 times</div>
 <div style="flex: 0 0 auto; display: flex; gap: 14px; font-size: 13px"><a href="#">Open</a><a href="#" style="color: var(--muted)">Unlock</a></div>
 </div>
 <div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 20px; padding: 12px 0">
@@ -90,7 +92,7 @@ textarea::placeholder{color:var(--ph)}
 <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px"><span style="font-family: 'JetBrains Mono', monospace; font-size: 13px; color: var(--text)">lumea-log-triage</span><span style="font-size: 12.5px; color: {{accent}}">New</span></div>
 <div style="font-size: 13.5px; color: var(--text-3)">Read a customer log bundle from newest to oldest and name the first failure.</div>
 </div>
-<div style="flex: 0 0 auto; font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: var(--muted)" class="tn">lumea-app · used 7 times</div>
+<div style="flex: 0 0 auto; font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--muted)" class="tn">lumea-app · used 7 times</div>
 <div style="flex: 0 0 auto; display: flex; gap: 14px; font-size: 13px"><a href="#">Edit</a><a href="#" style="color: var(--muted)">Pin</a></div>
 </div>
 <div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 20px; padding: 12px 0">
@@ -98,7 +100,7 @@ textarea::placeholder{color:var(--ph)}
 <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px"><span style="font-family: 'JetBrains Mono', monospace; font-size: 13px; color: var(--muted)">dart-format-on-save</span><span style="font-size: 12.5px; color: var(--muted)">Rolled back</span></div>
 <div style="font-size: 13.5px; color: var(--muted)">Format with dart format only on files the change touches.</div>
 </div>
-<div style="flex: 0 0 auto; font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: var(--muted)" class="tn">sota-client · used 2 times</div>
+<div style="flex: 0 0 auto; font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--muted)" class="tn">sota-client · used 2 times</div>
 <div style="flex: 0 0 auto; display: flex; gap: 14px; font-size: 13px"><a href="#">Restore</a><a href="#" style="color: var(--muted)">Delete</a></div>
 </div>
 <div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 20px; padding: 12px 0">
@@ -106,12 +108,13 @@ textarea::placeholder{color:var(--ph)}
 <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px"><span style="font-family: 'JetBrains Mono', monospace; font-size: 13px; color: var(--text)">arm64-emulator-check</span></div>
 <div style="font-size: 13.5px; color: var(--text-3)">Build only for android-arm64 and install the APK with adb install -r.</div>
 </div>
-<div style="flex: 0 0 auto; font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: var(--muted)" class="tn">sota-client · used 5 times</div>
+<div style="flex: 0 0 auto; font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--muted)" class="tn">sota-client · used 5 times</div>
 <div style="flex: 0 0 auto; display: flex; gap: 14px; font-size: 13px"><a href="#">Edit</a><a href="#" style="color: var(--muted)">Pin</a></div>
 </div>
 </section>
 
-<section style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 24px; padding-top: 6px; font-size: 13px; color: var(--muted)">
+<!-- the footer line one page gap below the list, without a padding of its own (the kit's Section has none) -->
+<section style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 24px; font-size: 13px; color: var(--muted)">
 <span style="color: var(--text-2)">Review model</span><span>Haiku 5.5</span>
 <span style="color: var(--text-2)">Daily cap</span><span class="tn">200k tokens</span>
 <span style="color: var(--text-2)">Never learn in</span><span>2 folders</span>
