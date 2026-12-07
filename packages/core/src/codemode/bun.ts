@@ -66,7 +66,7 @@ const open = (input: string | URL, options?: { readonly type?: string }) => {
   const name = toPath(input)
   return call("stat", name, (host) =>
     Effect.gen(function* () {
-      const target = yield* host.access.authorizeRead(name, host.context)
+      const target = yield* host.access.authorizeRead(name, host.context, { writable: true })
       const info = yield* followed(target.environment.files, target.absolute).pipe(
         Effect.catchTag("Environment.NotFound", () => Effect.undefined),
       )

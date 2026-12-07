@@ -13,6 +13,7 @@ import { Info } from "@opencode/schema/config"
 import { Global } from "@opencode/util/global"
 import { LayerNode } from "@opencode/util/effect/layer-node"
 import { FileAccess } from "../src/file-access"
+import { FileBoundary } from "../src/file-boundary"
 import { Formatter } from "../src/formatter"
 import { Location } from "../src/location"
 import { tempGlobalLayer } from "./fixture/global"
@@ -214,6 +215,23 @@ describe("Formatter", () => {
             expect(enabled).toBe(true)
           }),
       ),
+    ),
+  )
+
+  it.live("does not run on a target whose writes run under a sub-session's sandbox boundary", () =>
+    withFormatter({ markdown }, (formatter, directory) =>
+      Effect.gen(function* () {
+        const access = yield* FileAccess.Service
+        const file = path.join(directory, "test.md")
+        yield* Effect.promise(() => fs.writeFile(file, "x"))
+        const target = yield* access.resolve({ path: file })
+        // The same file, the same formatter: only the environment is marked as one that writes under a boundary.
+        const bounded = FileBoundary.mark({ ...target.environment })
+        expect(yield* formatter.file({ ...target, environment: bounded })).toBe(false)
+        expect(yield* Effect.promise(() => fs.readFile(file, "utf8"))).toBe("x")
+        expect(yield* formatter.file(target)).toBe(true)
+        expect(yield* Effect.promise(() => fs.readFile(file, "utf8"))).toBe("xmd")
+      }),
     ),
   )
 
