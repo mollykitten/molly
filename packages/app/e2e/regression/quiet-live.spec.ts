@@ -195,10 +195,28 @@ test("under reduced motion the edge stands lit while a turn runs, without the pu
   expect(style.animation).toBe("none")
   expect(style.shadow).not.toBe("none")
 
-  // The focus line still shows on the lit edge.
+  // Lit without the focus; the focus line still shows on the lit edge.
   const edge = () => card.evaluate((element) => getComputedStyle(element).borderTopColor)
-  const lit = await edge()
 
+  const color = (token: string) =>
+    card.evaluate((element, value) => {
+      const probe = document.createElement("span")
+
+      probe.style.color = value
+      element.append(probe)
+      const resolved = getComputedStyle(probe).color
+
+      probe.remove()
+
+      return resolved
+    }, `var(${token})`)
+
+  await page.evaluate(() => {
+    const active = document.activeElement
+
+    if (active instanceof HTMLElement) active.blur()
+  })
+  await expect.poll(edge).toBe(await color("--qk-breath-line"))
   await page.locator('[data-component="composer-editor"]').click()
-  await expect.poll(edge).not.toBe(lit)
+  await expect.poll(edge).toBe(await color("--qk-edge-focus"))
 })
