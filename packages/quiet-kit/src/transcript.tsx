@@ -1,7 +1,9 @@
 import { Match } from "effect"
-import { For, Show, type JSX } from "solid-js"
+import { createEffect, createSignal, For, on, Show, type JSX } from "solid-js"
 import { Dynamic } from "solid-js/web"
-import { ChevronRightIcon, CircleCheckIcon, CircleDotIcon, CircleIcon, CircleMinusIcon } from "./icons"
+import { CheckIcon, ChevronRightIcon, CircleCheckIcon, CircleDotIcon, CircleIcon, CircleMinusIcon, CopyIcon } from "./icons"
+import { copiesMessage } from "./message-logic"
+import { IconButton } from "./shell"
 import { Disclosure } from "./disclosure"
 import { Card } from "./surfaces"
 import "./transcript.css"
@@ -301,10 +303,26 @@ export function ProgressList(props: { items: readonly ProgressItem[]; label?: st
 }
 
 /**
+ * The keyboard copy of a focused message: ⌘C with nothing selected copies the whole message (`onCopy`); with a selection the
+ * browser copies it as usual.
+ */
+function copyKey(onCopy: (() => void) | undefined) {
+  return (event: KeyboardEvent) => {
+    if (!onCopy) return
+
+    const selection = document.getSelection()
+
+    if (!copiesMessage(event, !selection || selection.isCollapsed)) return
+    event.preventDefault()
+    onCopy()
+  }
+}
+
+/**
  * The person's message: a bubble at the end of the column, its text as typed. `via` names the button it came from.
- * `actions` are buttons of the message itself (rewind to it): they sit beside the bubble, out of sight until the pointer
- * is over the message or the focus is inside it, and always there on a screen that has no hover. A bubble with none keeps
- * the bare structure.
+ * `actions` are buttons of the message itself (copy it, rewind to it): they sit beside the bubble, out of sight until the
+ * pointer is over the message or the focus is inside it, and always there on a screen that has no hover. A bubble with none
+ * keeps the bare structure. `onCopy` makes the message a stop of the keyboard that ⌘C copies whole.
  */
 export function Bubble(props: {
   children: JSX.Element
@@ -313,9 +331,15 @@ export function Bubble(props: {
   viaQuiet?: string
   actions?: JSX.Element
   actionsQuiet?: string
+  onCopy?: () => void
 }) {
   const bubble = () => (
-    <div class="qk-bubble" data-quiet={props.quiet}>
+    <div
+      class="qk-bubble"
+      data-quiet={props.quiet}
+      tabindex={props.onCopy ? 0 : undefined}
+      onKeyDown={copyKey(props.onCopy)}
+    >
       {props.children}
       <Show when={props.via}>
         <span class="qk-bubble-via" data-quiet={props.viaQuiet}>
@@ -328,12 +352,72 @@ export function Bubble(props: {
   return (
     <Show when={props.actions} fallback={bubble()}>
       <div class="qk-bubble-row">
-        <div class="qk-bubble-actions" data-quiet={props.actionsQuiet}>
+        <div class="qk-bubble-actions qk-message-actions" data-quiet={props.actionsQuiet}>
           {props.actions}
         </div>
         {bubble()}
       </div>
     </Show>
+  )
+}
+
+/**
+ * The model's reply: its blocks one under another, and under the last one the reply's own buttons (copy it). They sit in the
+ * gap before the next turn, so they move nothing, and show while the pointer is over the reply or the focus is inside it;
+ * `pinned` keeps them there (the last reply of the conversation). `onCopy` makes the reply a stop of the keyboard that ⌘C
+ * copies whole. The root also carries `q-assistant`, the class the fidelity checks read.
+ */
+export function Reply(props: {
+  children: JSX.Element
+  actions?: JSX.Element
+  pinned?: boolean
+  onCopy?: () => void
+  quiet?: string
+  actionsQuiet?: string
+}) {
+  return (
+    <div
+      class="qk-reply q-assistant"
+      data-quiet={props.quiet}
+      data-pinned={props.pinned ? "" : undefined}
+      tabindex={props.onCopy ? 0 : undefined}
+      onKeyDown={copyKey(props.onCopy)}
+    >
+      {props.children}
+      <Show when={props.actions}>
+        <div class="qk-reply-actions qk-message-actions" data-quiet={props.actionsQuiet}>
+          {props.actions}
+        </div>
+      </Show>
+    </div>
+  )
+}
+
+/**
+ * The copy button of a message: a copy icon that turns into a check while `copied` (the caller holds that state, so ⌘C on the
+ * message can set it too). The new icon comes in with the kit's swap; the label and the tooltip say "Copied" meanwhile.
+ */
+export function CopyButton(props: {
+  label: string
+  doneLabel: string
+  copied: boolean
+  onCopy: () => void
+  size?: 24 | 28
+  quiet?: string
+}) {
+  const [swapped, setSwapped] = createSignal(false)
+  const label = () => (props.copied ? props.doneLabel : props.label)
+
+  createEffect(on(() => props.copied, () => setSwapped(true), { defer: true }))
+
+  return (
+    <IconButton quiet={props.quiet} size={props.size ?? 24} label={label()} title={label()} onClick={() => props.onCopy()}>
+      <span class="qk-copy-icon" data-swap={swapped() ? "" : undefined} data-copied={props.copied ? "" : undefined}>
+        <Show when={props.copied} fallback={<CopyIcon size={14} />}>
+          <CheckIcon size={14} />
+        </Show>
+      </span>
+    </IconButton>
   )
 }
 

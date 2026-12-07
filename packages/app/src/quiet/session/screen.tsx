@@ -32,7 +32,7 @@ import { GitHeader } from "../git/chip"
 import { createdPrIn, wrapUpOf } from "../git/view"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useQuietLayout, useQuietScreen, useQuietTopbar } from "../shell/layout"
-import { QuietSessionBody } from "./body"
+import { QuietSessionBody, type QuietQuote } from "./body"
 import "./real.css"
 import type { QuietBlock } from "./model"
 
@@ -63,6 +63,8 @@ export function QuietSessionPanel(props: {
   rewind: { to: (messageID: string) => Promise<void>; undo: () => Promise<void>; busy: () => boolean }
   /** The composer region of the session, docks and all. */
   composer: JSX.Element
+  /** Quoting text selected in a reply into that composer. */
+  quote?: QuietQuote
   ready: Accessor<boolean>
   sideOpen: Accessor<boolean>
   toggleSide: () => void
@@ -568,6 +570,7 @@ export function QuietSessionPanel(props: {
         status={status()}
         working={session.data.working()}
         composer={props.composer}
+        quote={props.quote}
         scrollRef={follow}
       />
     </Show>

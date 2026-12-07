@@ -1,0 +1,225 @@
+import { expect, test, type Page } from "@playwright/test"
+import { provider } from "../utils/app"
+import {
+  assistantMessage,
+  partDelta,
+  reasoningPart,
+  setupTimeline,
+  shell,
+  textPart,
+  userMessage,
+  userText,
+} from "../utils/timeline"
+import { openSession } from "../utils/workspace"
+
+// Copying a message and quoting a reply in Quiet's conversation: what reaches the clipboard (the message as markdown, without its
+// steps or thinking), ⌘C on a focused message, text that selects, and a selection quoted into the composer and sent to the model.
+
+const sessionID = "ses_quiet_copy"
+
+const ASK = "Why does the **tunnel** crash on a network switch?"
+
+const FIRST = "I looked at the controller first."
+
+const REPLY = [
+  "The old core was still open when the new one started.",
+  "",
+  "```dart",
+  "await core.close();",
+  "```",
+  "",
+  "| file | change |",
+  "| --- | --- |",
+  "| vpn.dart | waits for close |",
+].join("\n")
+
+const ask = userMessage([userText(ASK, { id: "prt_copy_user" })], { id: "msg_copy_user" })
+
+const reply = assistantMessage(
+  [
+    reasoningPart("prt_copy_think", "Maybe the core is reused."),
+    textPart("prt_copy_first", FIRST),
+    shell("tool_copy_shell", "completed", "46 passed", "flutter test test/vpn"),
+    textPart("prt_copy_reply", REPLY),
+  ],
+  { id: "msg_copy_reply", parentID: ask.id },
+)
+
+async function open(page: Page, onPrompt?: (text: string) => void) {
+  // What the app writes to the clipboard, read back without the system clipboard: the last text and how many writes.
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async (text: string) => {
+          const root = document.documentElement
+          root.setAttribute("data-copied", text)
+          root.setAttribute("data-copies", String(Number(root.getAttribute("data-copies") ?? "0") + 1))
+        },
+      },
+    })
+  })
+
+  await openSession(page, {
+    name: "QuietCopy",
+    sessions: [{ id: sessionID, title: "Copy and quote", model: { id: "quiet-model", providerID: "opencode" } }],
+    provider: provider({ id: "quiet-model", name: "Quiet Model" }),
+    pageMessages: () => ({ items: [ask, reply] }),
+    sessionStatus: () => ({ [sessionID]: { type: "idle" } }),
+    onPrompt: (prompt) => onPrompt?.(String(prompt.body.text)),
+  })
+}
+
+const copied = (page: Page) => page.locator("html").getAttribute("data-copied")
+
+const copies = (page: Page) => page.locator("html").getAttribute("data-copies")
+
+test("the copy button puts the reply's markdown on the clipboard, without its steps or thinking", async ({ page }) => {
+  await open(page)
+
+  const turn = page.locator('[data-quiet="assistant"]')
+  const button = page.locator('[data-quiet="replyCopy"]')
+
+  // The last reply keeps its button in sight.
+  await expect(button).toBeVisible()
+  await expect(page.locator('[data-quiet="replyActions"]')).toHaveCSS("opacity", "1")
+  await expect(button).toHaveAttribute("aria-label", "Copy message")
+
+  await button.click()
+  await expect.poll(() => copied(page)).toBe(`${FIRST}\n\n${REPLY}`)
+  expect(await copies(page)).toBe("1")
+  // The icon turns into a check for a moment, and the label says so.
+  await expect(button).toHaveAttribute("aria-label", "Copied")
+  await expect(button.locator("[data-copied]")).toHaveCount(1)
+  await expect(button).toHaveAttribute("aria-label", "Copy message", { timeout: 4000 })
+
+  // Copying is not a step of the reply: nothing of the steps or the thinking was copied.
+  expect(await copied(page)).not.toContain("46 passed")
+  expect(await copied(page)).not.toContain("Maybe the core")
+  await expect(turn).toBeVisible()
+})
+
+test("the person's message copies as typed, from its button on hover", async ({ page }) => {
+  await open(page)
+
+  const button = page.locator('[data-quiet="userCopy"]')
+  const actions = page.locator('[data-quiet="userBubbleActions"]')
+  await expect(actions).toHaveCSS("opacity", "0")
+  await page.locator('[data-quiet="userBubble"]').hover()
+  await expect(actions).toHaveCSS("opacity", "1")
+
+  await button.click()
+  await expect.poll(() => copied(page)).toBe(ASK)
+})
+
+test("⌘C on a focused message with nothing selected copies the whole message", async ({ page }) => {
+  await open(page)
+
+  const turn = page.locator('[data-quiet="assistant"]')
+  await turn.focus()
+  await page.keyboard.press("ControlOrMeta+c")
+  await expect.poll(() => copied(page)).toBe(`${FIRST}\n\n${REPLY}`)
+  await expect(page.locator('[data-quiet="replyCopy"]')).toHaveAttribute("aria-label", "Copied")
+})
+
+test("reply text, code and tables select; buttons do not", async ({ page }) => {
+  await open(page)
+
+  const select = (selector: string) =>
+    page.locator(selector).first().evaluate((element) => getComputedStyle(element).userSelect)
+
+  for (const selector of ['[data-quiet="assistant"] .q-md p', '[data-quiet="assistant"] .q-md pre', '[data-quiet="assistant"] .q-md td', '[data-quiet="userBubble"]'])
+    expect(await select(selector), selector).toBe("text")
+
+  for (const selector of ['[data-quiet="replyCopy"]', '[data-quiet="userCopy"]', '[data-quiet="assistant"] button'])
+    expect(await select(selector), selector).toBe("none")
+
+  // A drag that starts beside the column selects the text it passes (the shell turns selection off for its chrome).
+  const paragraph = page.locator('[data-quiet="assistant"] .q-md p').first()
+  const box = (await paragraph.boundingBox())!
+  await page.mouse.move(box.x - 24, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(box.x + 160, box.y + box.height / 2, { steps: 8 })
+  await page.mouse.up()
+  expect(await page.evaluate(() => String(getSelection()))).toContain("I looked")
+})
+
+test("a selection in a reply floats a Quote button that puts it into the composer and sends it as a quote", async ({ page }) => {
+  const prompts: string[] = []
+  await open(page, (text) => prompts.push(text))
+
+  const paragraph = page.locator('[data-quiet="assistant"] .q-md p').filter({ hasText: "old core" })
+  const box = (await paragraph.boundingBox())!
+  await page.mouse.move(box.x + 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(box.x + 140, box.y + box.height / 2, { steps: 8 })
+  await page.mouse.up()
+
+  const selected = await page.evaluate(() => String(getSelection()))
+  expect(selected.length).toBeGreaterThan(3)
+
+  const quote = page.locator('[data-quiet="quoteButton"]')
+  await expect(quote).toBeVisible()
+  await expect(quote).toHaveText("Quote")
+  await quote.click()
+  await expect(quote).toHaveCount(0)
+
+  // The quote waits in the composer, which takes the focus for the rest of the message.
+  const editor = page.locator('[data-component="composer-editor"]')
+  await expect(editor).toBeFocused()
+  await page.keyboard.type("Why close first?")
+  await page.keyboard.press("Enter")
+
+  // The model reads the quote as a blockquote ahead of the person's words.
+  await expect.poll(() => prompts).toEqual([`> ${selected}\n\nWhy close first?`])
+})
+
+test("a selection outside a reply's text offers no quote", async ({ page }) => {
+  await open(page)
+
+  const bubble = page.locator('[data-quiet="userBubble"]')
+  const box = (await bubble.boundingBox())!
+  await page.mouse.move(box.x + 14, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(box.x + 140, box.y + box.height / 2, { steps: 8 })
+  await page.mouse.up()
+
+  expect(await page.evaluate(() => String(getSelection()).length)).toBeGreaterThan(3)
+  await page.waitForTimeout(300)
+  await expect(page.locator('[data-quiet="quoteButton"]')).toHaveCount(0)
+})
+
+test("a selection in a finished reply and its Quote button survive the next reply streaming in", async ({ page }) => {
+  const earlier = userMessage([userText("What broke?", { id: "prt_stream_ask" })], { id: "msg_0800_ask", created: 1699999990000 })
+
+  const done = assistantMessage([textPart("prt_stream_done", "The old core was still open when the new one started.")], {
+    id: "msg_0801_done",
+    parentID: earlier.id,
+    created: 1699999991000,
+  })
+
+  const timeline = await setupTimeline(page, {
+    messages: [earlier, done, userMessage(), assistantMessage([textPart("prt_stream_live", "Checking")], { completed: false })],
+  })
+
+  const paragraph = page.locator('[data-quiet="assistant"] .q-md p').filter({ hasText: "old core" })
+  const box = (await paragraph.boundingBox())!
+  await page.mouse.move(box.x + 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(box.x + 140, box.y + box.height / 2, { steps: 8 })
+  await page.mouse.up()
+
+  const selected = await page.evaluate(() => String(getSelection()))
+  const quote = page.locator('[data-quiet="quoteButton"]')
+  await expect(quote).toBeVisible()
+
+  for (const word of [" the", " tunnel", " now", " waits", " for", " the", " old", " core"]) {
+    await timeline.send(partDelta("prt_stream_live", word))
+    await page.waitForTimeout(150)
+  }
+
+  await expect(page.locator('[data-quiet="assistant"]').last()).toContainText("waits for the old core")
+
+  expect(await page.evaluate(() => String(getSelection()))).toBe(selected)
+  await expect(quote).toBeVisible()
+})

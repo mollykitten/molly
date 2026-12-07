@@ -5,6 +5,7 @@ import { Dynamic, Portal } from "solid-js/web"
 import { Button } from "./controls"
 import { escapeOn, insideLayerAbove, pushLayer, type Layer } from "./layers"
 import { closeIfDismissable, computePosition, embeddedEscape, firstChoice, moveIndex, opensOnKey, startArm, type Placement, type Position } from "./overlay-logic"
+import { selectionAnchor, visibleIn } from "./message-logic"
 import "./overlay.css"
 
 // Floating things. A popover and what is built on it (select, menu) closes on a press anywhere else and on Escape, and Escape
@@ -205,6 +206,104 @@ export function Popover(props: PopoverProps) {
         </Show>
       </Show>
     </div>
+  )
+}
+
+/**
+ * A bar that floats over text the person selected inside `scope` (the conversation), for what can be done with it (quote it into
+ * the composer). It hangs above the selection's last line, shows once the drag ends (or as a keyboard selection changes), follows
+ * a scroll and leaves when the selection collapses, scrolls out of `scope`, or on Escape. `accept` narrows which selections count
+ * (the reply's text, not a button). A press on the bar keeps the selection. The bar is a popover anchored to the selection: it
+ * clamps into the window and flips under the line when there is no room above.
+ */
+export function SelectionToolbar(props: {
+  scope: () => HTMLElement | undefined
+  accept?: (range: Range) => boolean
+  label: string
+  quiet?: string
+  /** The bar's buttons; `text` is the selected text, `done` collapses the selection and hides the bar. */
+  children: (text: () => string, done: () => void) => JSX.Element
+}) {
+  const [range, setRange] = createSignal<Range>()
+  let dragging = false
+
+  const rects = () => Array.from(range()?.getClientRects() ?? [])
+  const anchor = () => selectionAnchor(rects())
+
+  const read = () => {
+    const root = props.scope()
+    const selection = document.getSelection()
+
+    if (!root || !selection || selection.isCollapsed || selection.rangeCount === 0) return setRange(undefined)
+
+    const next = selection.getRangeAt(0)
+    const inside = root.contains(next.commonAncestorContainer)
+
+    if (!inside || !next.toString().trim() || (props.accept && !props.accept(next))) return setRange(undefined)
+
+    setRange(next.cloneRange())
+  }
+
+  const done = () => {
+    document.getSelection()?.removeAllRanges()
+    setRange(undefined)
+  }
+
+  onMount(() => {
+    const down = (event: PointerEvent) => {
+      if (event.button !== 0) return
+      dragging = true
+      setRange(undefined)
+    }
+
+    const up = () => {
+      if (!dragging) return
+      dragging = false
+      // The selection a click makes or clears settles after the pointer is up.
+      requestAnimationFrame(read)
+    }
+
+    const change = () => !dragging && read()
+
+    const scroll = () => {
+      const root = props.scope()
+      const line = anchor()
+
+      if (root && line && !visibleIn(line, root.getBoundingClientRect())) setRange(undefined)
+    }
+
+    const root = props.scope()
+
+    root?.addEventListener("pointerdown", down)
+    root?.addEventListener("scroll", scroll, { passive: true })
+    document.addEventListener("pointerup", up)
+    document.addEventListener("selectionchange", change)
+    onCleanup(() => {
+      root?.removeEventListener("pointerdown", down)
+      root?.removeEventListener("scroll", scroll)
+      document.removeEventListener("pointerup", up)
+      document.removeEventListener("selectionchange", change)
+    })
+  })
+
+  return (
+    <Popover
+      open={range() !== undefined}
+      onClose={() => setRange(undefined)}
+      trigger={null}
+      anchor={anchor}
+      placement="top"
+      align="end"
+      focus={false}
+      role="toolbar"
+      label={props.label}
+      quiet={props.quiet}
+    >
+      {/* A press here must not move the selection the bar works on. */}
+      <div class="qk-selection-bar" onMouseDown={(event) => event.preventDefault()}>
+        {props.children(() => range()?.toString() ?? "", done)}
+      </div>
+    </Popover>
   )
 }
 

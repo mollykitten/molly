@@ -267,6 +267,29 @@ export const SearchIcon = (props: Props) =>
 
 export const CheckIcon = (props: Props) => svg(props, 2.2, <path d="M5 12.5l4.5 4.5L19 7.5" />)
 
+/** Two stacked sheets: copy a message. */
+export const CopyIcon = (props: Props) =>
+  svg(
+    props,
+    1.8,
+    <>
+      <rect x="9" y="9" width="11" height="11" rx="2.5" />
+      <path d="M15 9V6.5A2.5 2.5 0 0012.5 4h-6A2.5 2.5 0 004 6.5v6A2.5 2.5 0 006.5 15H9" />
+    </>,
+  )
+
+/** An opening quotation mark over a line: quote the selected text. */
+export const QuoteIcon = (props: Props) =>
+  svg(
+    props,
+    1.8,
+    <>
+      <path d="M5 6h4v4.5c0 2.2-1.3 3.7-3.5 4.5" />
+      <path d="M13 6h4v4.5c0 2.2-1.3 3.7-3.5 4.5" />
+      <path d="M5 19h14" />
+    </>,
+  )
+
 export const PinIcon = (props: Props) =>
   svg(
     props,
