@@ -58,6 +58,9 @@ test("a turn shows its step in progress, folds the steps done, follows a test ru
   await expect(turn).toContainText(`Running ${command}`)
   await expect(turn.locator("kbd")).toHaveText("Esc")
   await expect(page.locator('[data-quiet="composerEdge"]')).toHaveAttribute("data-active", "")
+  // With nothing written, the send button is Stop while the turn runs.
+  const submit = page.locator('[data-action="composer-submit"]')
+  await expect(submit).toHaveAttribute("aria-label", "Stop")
 
   // The summary opens the list: a check on each step done, the step in progress with its spinner and its tail.
   await summary.click()
@@ -76,8 +79,10 @@ test("a turn shows its step in progress, folds the steps done, follows a test ru
 
   await timeline.send(partUpdated(reply))
   await timeline.send(partDelta(reply.id, "Fixed. The controller "))
-  await timeline.send(partDelta(reply.id, "waits for the old core first."))
   const text = page.locator('[data-quiet="assistant"] [data-quiet="markdown"]').last()
+  await expect(text).toContainText("Fixed. The controller")
+  // The first words are the first render; the words of the next delta come into a block already on screen.
+  await timeline.send(partDelta(reply.id, "waits for the old core first."))
   await expect(text).toContainText("waits for the old core first.")
 
   // Only the words that just came in rise from a blur, with the kit's animation.
@@ -92,7 +97,8 @@ test("a turn shows its step in progress, folds the steps done, follows a test ru
   await expect(page.locator('[data-quiet="composerEdge"]')).not.toHaveAttribute("data-active", "")
   await expect(summary).toContainText(/Done in \d+ s/)
   // Stop gave its place back to Send, and the icon came in anew.
-  await expect(page.locator('[data-action="composer-submit"]')).toHaveAttribute("data-swap", "")
+  await expect(submit).toHaveAttribute("aria-label", "Send")
+  await expect(submit).toHaveAttribute("data-swap", "")
 })
 
 test("a turn that just started thinks, and the composer says it can take more", async ({ page }) => {

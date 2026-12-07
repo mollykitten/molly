@@ -27,22 +27,29 @@ export function QuietSessionBody(props: {
   let card!: HTMLDivElement
 
   onMount(() => {
-    card.querySelector('[data-action="composer-submit"]')?.setAttribute("data-quiet", "send")
+    // Send turns into Stop when a turn starts, and back when it ends: the new icon comes in (`session.css`). The card is
+    // watched, not the button: the composer may mount its button late or build a new one, so the label is compared, not the node.
+    let label: string | null | undefined
+    const sync = () => {
+      const submit = card.querySelector<HTMLElement>('[data-action="composer-submit"]')
 
-    // Send turns into Stop when a turn starts, and back when it ends: the new icon comes in (`session.css`), the button stays.
-    // The card is watched, not the button: the composer under it is rebuilt when the session changes.
-    const swap = new MutationObserver((records) => {
-      for (const record of records) {
-        if (!(record.target instanceof HTMLElement) || !record.target.matches('[data-action="composer-submit"]')) continue
+      if (!submit) return
+      submit.setAttribute("data-quiet", "send")
+      const next = submit.getAttribute("aria-label")
 
-        record.target.removeAttribute("data-swap")
+      if (label !== undefined && next !== label) {
+        submit.removeAttribute("data-swap")
         // A read of the layout between the two writes plays the animation again.
-        void record.target.getBoundingClientRect()
-        record.target.setAttribute("data-swap", "")
+        void submit.getBoundingClientRect()
+        submit.setAttribute("data-swap", "")
       }
-    })
 
-    swap.observe(card, { subtree: true, attributes: true, attributeFilter: ["aria-label"] })
+      label = next
+    }
+
+    sync()
+    const swap = new MutationObserver(sync)
+    swap.observe(card, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-label"] })
     onCleanup(() => swap.disconnect())
 
     // Fixtures only: the chip the fidelity suite measures (a Design comment attached to the draft).
