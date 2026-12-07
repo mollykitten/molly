@@ -19,9 +19,9 @@
       "h": 36
     },
     "intro": {
-      "x": 68,
+      "x": 0,
       "y": 48,
-      "w": 1372,
+      "w": 1440,
       "h": 98
     },
     "projects": {
@@ -37,154 +37,206 @@
       "h": 38
     },
     "columns": {
-      "x": 68,
+      "x": 0,
       "y": 146,
-      "w": 1372,
+      "w": 1440,
       "h": 556
     },
     "quickAdd": {
-      "x": 96,
+      "x": 28,
       "y": 191.25,
-      "w": 244,
+      "w": 257.59375,
       "h": 39
     },
     "col0": {
-      "x": 96,
+      "x": 28,
       "y": 150,
-      "w": 244,
+      "w": 257.59375,
       "h": 520
     },
     "col0Head": {
-      "x": 96,
+      "x": 28,
       "y": 150,
-      "w": 244,
+      "w": 257.59375,
       "h": 31.25
     },
     "card00": {
-      "x": 96,
+      "x": 28,
       "y": 240.25,
-      "w": 244,
-      "h": 100.84375
+      "w": 257.59375,
+      "h": 101.59375
     },
     "card01": {
-      "x": 96,
-      "y": 351.09375,
-      "w": 244,
-      "h": 100.84375
+      "x": 28,
+      "y": 351.84375,
+      "w": 257.59375,
+      "h": 101.59375
     },
     "card02": {
-      "x": 96,
-      "y": 461.9375,
-      "w": 244,
-      "h": 100.84375
+      "x": 28,
+      "y": 463.4375,
+      "w": 257.59375,
+      "h": 101.59375
     },
     "col1": {
-      "x": 364,
+      "x": 309.59375,
       "y": 150,
-      "w": 244,
+      "w": 257.59375,
       "h": 520
     },
     "col1Head": {
-      "x": 364,
+      "x": 309.59375,
       "y": 150,
-      "w": 244,
+      "w": 257.59375,
       "h": 31.25
     },
     "card10": {
-      "x": 364,
+      "x": 309.59375,
       "y": 191.25,
-      "w": 244,
-      "h": 100.84375
+      "w": 257.59375,
+      "h": 101.59375
     },
     "card11": {
-      "x": 364,
-      "y": 302.09375,
-      "w": 244,
-      "h": 100.84375
+      "x": 309.59375,
+      "y": 302.84375,
+      "w": 257.59375,
+      "h": 101.59375
     },
     "card12": {
-      "x": 364,
-      "y": 412.9375,
-      "w": 244,
-      "h": 100.84375
+      "x": 309.59375,
+      "y": 414.4375,
+      "w": 257.59375,
+      "h": 101.59375
     },
     "col2": {
-      "x": 632,
+      "x": 591.1875,
       "y": 150,
-      "w": 244,
+      "w": 257.609375,
       "h": 520
     },
     "col2Head": {
-      "x": 632,
+      "x": 591.1875,
       "y": 150,
-      "w": 244,
+      "w": 257.609375,
       "h": 31.25
     },
     "card20": {
-      "x": 632,
+      "x": 591.1875,
       "y": 191.25,
-      "w": 244,
-      "h": 213.09375
+      "w": 257.609375,
+      "h": 213.84375
     },
     "card21": {
-      "x": 632,
-      "y": 414.34375,
-      "w": 244,
-      "h": 195.84375
+      "x": 591.1875,
+      "y": 415.09375,
+      "w": 257.609375,
+      "h": 196.59375
     },
     "col3": {
-      "x": 900,
+      "x": 872.796875,
       "y": 150,
-      "w": 244,
+      "w": 257.59375,
       "h": 520
     },
     "col3Head": {
-      "x": 900,
+      "x": 872.796875,
       "y": 150,
-      "w": 244,
+      "w": 257.59375,
       "h": 31.25
     },
     "card30": {
-      "x": 900,
+      "x": 872.796875,
       "y": 191.25,
-      "w": 244,
-      "h": 120.4375
+      "w": 257.59375,
+      "h": 101.59375
     },
     "col4": {
-      "x": 1168,
+      "x": 1154.390625,
       "y": 150,
-      "w": 244,
+      "w": 257.609375,
       "h": 520
     },
     "col4Head": {
-      "x": 1168,
+      "x": 1154.390625,
       "y": 150,
-      "w": 244,
+      "w": 257.609375,
       "h": 31.25
     },
     "card40": {
-      "x": 1168,
+      "x": 1154.390625,
       "y": 191.25,
-      "w": 244,
-      "h": 100.84375
+      "w": 257.609375,
+      "h": 101.59375
     },
     "card41": {
-      "x": 1168,
-      "y": 302.09375,
-      "w": 244,
-      "h": 100.84375
+      "x": 1154.390625,
+      "y": 302.84375,
+      "w": 257.609375,
+      "h": 101.59375
     },
     "card20Actions": {
-      "x": 647,
-      "y": 351.34375,
-      "w": 214,
+      "x": 606.1875,
+      "y": 352.09375,
+      "w": 227.609375,
       "h": 38
     },
     "card21Actions": {
-      "x": 647,
-      "y": 557.1875,
-      "w": 214,
+      "x": 606.1875,
+      "y": 558.6875,
+      "w": 227.609375,
       "h": 38
+    }
+  },
+  "structure": {
+    "intro": {
+      "headings": [
+        "Board"
+      ],
+      "tables": [],
+      "groups": [],
+      "actions": [
+        "All",
+        "sota-client",
+        "kittencore",
+        "lumea-app",
+        "New task"
+      ],
+      "switches": 0,
+      "fields": [],
+      "text": "Board 3 working · 2 waiting for you · $3.12 today All sota-client kittencore lumea-app New task"
+    },
+    "columns": {
+      "headings": [
+        "Ideas",
+        "A Quiet-style theme for the fork",
+        "Windows tray icons",
+        "Weekly ticket summary",
+        "In progress",
+        "sing-box 1.13 migration",
+        "Split tunneling for iOS",
+        "New ASNs in the atlas",
+        "Waiting for you",
+        "Tunnel drops on network switch",
+        "System prompt edit v15",
+        "In review",
+        "Split tunneling: shared rule format",
+        "Done",
+        "Shift ticket triage",
+        "Update Flutter to 3.41"
+      ],
+      "tables": [],
+      "groups": [],
+      "actions": [
+        "Build",
+        "Open",
+        "Accept",
+        "Open"
+      ],
+      "switches": 0,
+      "fields": [
+        "input:text"
+      ],
+      "text": "Ideas 3 Add… A Quiet-style theme for the fork harness not started Windows tray icons sota-client not started Weekly ticket summary lumea-app scheduled, Fri In progress 3 sing-box 1.13 migration kittencore · migrate/sing-box opus + 2 sonnet · step 3 of 5 18 min Split tunneling for iOS sota-client · worktree/ios sonnet editing 9 min New ASNs in the atlas rkn-atlas haiku searching 2 min Waiting for you 2 Tunnel drops on network switch sota-client · fix/tunnel-netswitch Tests are green. Build for arm64 and check on the emulator? question $0.47 Build Open System prompt edit v15 Molly's memory Read the tests before editing, reply shorter. needs approval 6 of 9 sessions Accept Open In review 1 Split tunneling: shared rule format sota-client · MR !212 2 reviewer comments +340 −88 Done 4 Shift ticket triage lumea-app haiku yesterday Update Flutter to 3.41 sota-client · MR !209 merged yesterday"
     }
   }
 }

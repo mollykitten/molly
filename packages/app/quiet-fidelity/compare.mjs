@@ -27,7 +27,7 @@ import { chromium } from "@playwright/test"
 import { screens, themes } from "./boxes.mjs"
 import { renderComparison } from "./images.mjs"
 import { prepare } from "./prepare.mjs"
-import { readAbove, readLength, readStructure, structureRoots } from "./structure.mjs"
+import { readAbove, readLength, readProbe, readStructure, structureRoots } from "./structure.mjs"
 
 const TOLERANCE = 4
 const here = dirname(fileURLToPath(import.meta.url))
@@ -112,7 +112,10 @@ try {
         }
         const q =
           pageModes && mockMain && appMain ? fromMain(key, mock, app, mockMain, appMain, pageModes) : { mock, app }
-        const judged = await judge(page, q, kit[key] ?? {}, appMain?.w ?? reference.viewport.width)
+        const judged = await judge(page, q, kit[key] ?? {}, appMain?.w ?? reference.viewport.width, {
+          key,
+          boxes: { ...boxes, main: appMain },
+        })
         worst = Math.max(worst, judged.max)
         if (!judged.pass) failures++
         rows.push({ screen: name, theme, key, mock, app, ...judged, kit: kit[key]?.reason })
@@ -194,16 +197,42 @@ function fromMain(key, mock, app, mockMain, appMain, page) {
 }
 
 /**
- * A box's quantities (`q.mock`, `q.app`) against the tolerance, or, for the dimensions `listed` in the screen's `kit`, against the
- * value the kit's tokens give; such a dimension must still differ from its artboard (the list goes when the artboards are
- * redrawn). In an expression `100%` is `width` (what the box is placed in), `artboard` the artboard's own value in px and
- * `artboard-value` the same without the unit (for a size that scales: `calc(artboard-value / 11.5 * var(--qk-text-mono))`).
- * `null`: not compared; only the check that the artboard does not match yet holds it.
+ * A box's quantities (`q.mock`, `q.app`) against the tolerance, or, for the dimensions `listed` in the screen's `kit`, against
+ * what the kit gives; such a dimension must still differ from its artboard (the list goes when the artboards are redrawn).
+ *
+ * A listed dimension is one of:
+ * - an expression in the kit's tokens, resolved in the app's Quiet root. `100%` is `width` (what the box is placed in),
+ *   `artboard` the artboard's own value in px, `artboard-value` the same without the unit (for a size that scales:
+ *   `calc(artboard-value / 11.5 * var(--qk-text-mono))`). `x(key)`, `y(key)`, `w(key)`, `h(key)` and `right(key)` are another
+ *   box of the app in px, `bottom(key)` the distance from this box's top to that box's bottom (a section that ends with its
+ *   last row: `bottom(agentTable)`).
+ * - `{ min, max }`: a range of two such expressions (either may be left out), for a size that the kit gives only within a
+ *   bound (a table whose rows grow by a mono run's baseline).
+ * - `{ like: "<html>" }`: the size of that markup rendered with the kit's classes in the app's Quiet root (a kit Segmented
+ *   with the screen's labels).
+ * There is no "not compared": every listed dimension is held to something.
  */
-async function judge(page, q, listed, width) {
+async function judge(page, q, listed, width, ctx) {
   const delta = {}
   const notes = []
   let pass = true
+  const resolve = async (expression, dim) => {
+    let text = expression.replaceAll("artboard-value", `${q.mock[dim]}`).replaceAll("artboard", `${q.mock[dim]}px`)
+    let missing
+    text = text.replace(/\b(x|y|w|h|right|bottom)\(([A-Za-z0-9]+)\)/g, (_, fn, key) => {
+      const box = ctx.boxes[key]
+      const own = ctx.boxes[ctx.key]
+      if (!box || !own) {
+        missing = key
+        return "0px"
+      }
+      const value = { x: box.x, y: box.y, w: box.w, h: box.h, right: box.x + box.w, bottom: box.y + box.h - own.y }[fn]
+      return `${value}px`
+    })
+    if (missing) return { text, error: `no box ${missing}` }
+    const value = await page.evaluate(readLength, [text, width])
+    return value === null || Number.isNaN(value) ? { text, error: "does not resolve" } : { text, value }
+  }
   for (const dim of ["x", "y", "w", "h"]) {
     const plain = q.app[dim] - q.mock[dim]
     if (!(dim in listed)) {
@@ -211,22 +240,51 @@ async function judge(page, q, listed, width) {
       if (Math.abs(plain) > TOLERANCE) pass = false
       continue
     }
-    const expression =
-      typeof listed[dim] === "string"
-        ? listed[dim].replaceAll("artboard-value", `${q.mock[dim]}`).replaceAll("artboard", `${q.mock[dim]}px`)
-        : listed[dim]
-    const expected = expression === null ? undefined : await page.evaluate(readLength, [expression, width])
-    if (expression !== null && (expected === null || expected === undefined || Number.isNaN(expected)))
-      notes.push(`${dim}: ${expression} does not resolve`)
-    delta[dim] = expected === undefined || expected === null ? 0 : q.app[dim] - expected
-    if (expected !== undefined && expected !== null && Math.abs(delta[dim]) > TOLERANCE) {
-      pass = false
-      notes.push(`${dim} ${fmtLength(q.app[dim])} is not the kit's ${expression} (${fmtLength(expected)})`)
+    if (Math.abs(plain) <= TOLERANCE) notes.push(`${dim} matches the artboard now: take it out of the kit list`)
+    const want = listed[dim]
+    const app = q.app[dim]
+    if (typeof want === "string") {
+      const r = await resolve(want, dim)
+      if (r.error) {
+        notes.push(`${dim}: ${want} ${r.error}`)
+        delta[dim] = 0
+        continue
+      }
+      delta[dim] = app - r.value
+      if (Math.abs(delta[dim]) > TOLERANCE)
+        notes.push(`${dim} ${fmtLength(app)} is not the kit's ${want} (${fmtLength(r.value)})`)
+      continue
     }
-    if (Math.abs(plain) <= TOLERANCE) {
-      pass = false
-      notes.push(`${dim} matches the artboard now: take it out of the kit list`)
+    if (want && typeof want === "object" && typeof want.like === "string") {
+      const value = await page.evaluate(readProbe, [want.like, width, dim])
+      if (value === null) {
+        notes.push(`${dim}: the probe did not render`)
+        delta[dim] = 0
+        continue
+      }
+      delta[dim] = app - value
+      if (Math.abs(delta[dim]) > TOLERANCE)
+        notes.push(`${dim} ${fmtLength(app)} is not the kit's ${want.like} (${fmtLength(value)})`)
+      continue
     }
+    if (want && typeof want === "object" && (want.min !== undefined || want.max !== undefined)) {
+      delta[dim] = 0
+      for (const bound of ["min", "max"]) {
+        if (want[bound] === undefined) continue
+        const r = await resolve(want[bound], dim)
+        if (r.error) {
+          notes.push(`${dim} ${bound}: ${want[bound]} ${r.error}`)
+          continue
+        }
+        const out = bound === "min" ? r.value - app : app - r.value
+        if (out > 0) delta[dim] = Math.max(delta[dim], out)
+        if (out > TOLERANCE)
+          notes.push(`${dim} ${fmtLength(app)} is outside the kit's ${bound} ${want[bound]} (${fmtLength(r.value)})`)
+      }
+      continue
+    }
+    notes.push(`${dim}: give it the kit's value, a { min, max } range or a { like } probe`)
+    delta[dim] = 0
   }
   for (const dim of Object.keys(listed)) if (!["x", "y", "w", "h", "reason"].includes(dim)) notes.push(`unknown ${dim}`)
   if (Object.keys(listed).length && !listed.reason) notes.push("no reason")
@@ -374,7 +432,7 @@ async function gridRows(page, name, theme, screen, reference, boxes, measure) {
       continue
     }
     const listed = kit[key] ?? {}
-    const judged = await judge(page, q, listed, q.width ?? appCol.w)
+    const judged = await judge(page, q, listed, q.width ?? appCol.w, { key, boxes: app })
     out.push({
       screen: name,
       theme,

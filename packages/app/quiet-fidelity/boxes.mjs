@@ -18,6 +18,23 @@ const modes = (mode, keys) => Object.fromEntries(keys.map((key) => [key, mode]))
 const centred = (keys) => modes("center", keys)
 const spans = (keys) => modes("fill", keys)
 const anchored = (keys) => modes("window", keys)
+// What `kit` entries are measured against (compare.mjs, `judge`): the kit's own sizes for a few composite things.
+// A kit Segmented with these labels, drawn by the kit (`{ like }`).
+const segmented = (labels) => `<div class="qk-segmented">${labels.map((l) => `<button type="button">${l}</button>`).join("")}</div>`
+// The live turn's summary: the trigger of a kit Collapse of the bare variant, with these words.
+const summary = (words) =>
+  `<div class="qk-collapse" data-variant="bare"><button type="button" data-probe class="qk-collapse-trigger"><span class="qk-collapse-chevron"><svg width="12" height="12"></svg></span><span class="qk-collapse-label">${words}</span></button></div>`
+// A kit Section's head: a line of body text and --qk-s-1 under it.
+const sectionHead = "var(--qk-text-body) * var(--qk-leading-body) + var(--qk-s-1)"
+// A kit Table: its head (a caption line and --qk-s-2) and its rows. A roomy row has 9 above and below (kit.css, no token).
+const tableHead = "var(--qk-text-caption) * var(--qk-leading-body) + var(--qk-s-2)"
+const textRow = "var(--qk-text-small) * var(--qk-leading-body) + 2 * var(--qk-s-2)"
+const roomyRow = "var(--qk-text-small) * var(--qk-leading-body) + 2 * 9px"
+const controlRow = "var(--qk-control-sm) + 2 * 9px"
+const tableH = (rows, row) => `calc(${tableHead} + ${rows} * (${row}))`
+// Rows of small text with a mono run in them sit up to 2px taller (the run's baseline raises the line box, measured 1.6).
+const tableRange = (rows) => ({ min: tableH(rows, textRow), max: `calc(${tableH(rows, textRow)} + ${rows} * 2px)` })
+
 export const screens = {
   home: {
     file: "Quiet.dc.html",
@@ -25,8 +42,8 @@ export const screens = {
     structure: { main: ["main", "main"] },
     // Remove `kit` and `kitText` after the artboard 03 is redrawn (compare.mjs fails an entry the artboard already matches, so the
     // list cannot outlive the redraw). One key per line: what the kit or a later PR changed, and the value the kit's tokens give
-    // for the quantity compare.mjs measures (`artboard`: the artboard's own value, `artboard-value` without its unit); `null`:
-    // not compared, held only by the check that the artboard does not match yet.
+    // for the quantity compare.mjs measures (`artboard`: the artboard's own value, `artboard-value` without its unit, another
+    // box as `x(key)`, `bottom(key)`, ...), a `{ min, max }` range or a `{ like }` probe of the kit (see compare.mjs, `judge`).
     kit: {
       mascot: { y: "calc(artboard - 13px / 2)", w: "calc(38 * 6.6px)", h: "calc(23 * 13px)", reason: "#51: the kit's Mascot, one block of 38 x 23 cells of 6.6 x 13 (mascot.css, the cat's own metrics; the artboard trims each row's trailing space and the blank last row), 13 taller and centred with the page, so half of it is above" },
       heading: { y: "calc(artboard + 13px / 2)", reason: "#51: under the Mascot, which is 13 taller (see mascot)" },
@@ -56,6 +73,19 @@ export const screens = {
   session: {
     file: "QuietSession.dc.html",
     title: "06 session",
+    structure: { main: ["main", "main"] },
+    // Remove `kit` and `kitText` after the artboard 06 is redrawn (compare.mjs fails an entry the artboard already matches, so the
+    // list cannot outlive the redraw). One key per line: what the kit or a later PR changed, and the value the kit's tokens give
+    // for the quantity compare.mjs measures (`artboard`: the artboard's own value, `artboard-value` without its unit, another
+    // box as `x(key)`, `bottom(key)`, ...), a `{ min, max }` range or a `{ like }` probe of the kit (see compare.mjs, `judge`).
+    kit: {
+      toolSummary: { w: { like: summary("Done in 9 s · read 1 file · 2 searches · 1 edit") }, h: "var(--qk-step-row)", reason: "#84: the live turn's summary, the kit's Collapse trigger on a --qk-step-row line that says how long the turn took and what it did (the artboard: a 32 button, \"4 actions · 9 s\")" },
+    },
+    kitText: [
+      { field: "main.actions", mock: ["4 actions · 9 s", "Allow once", "Always for flutter test", "Deny", "build ▾", "opus 5.5 ▾", "Send"], app: ["Done in 9 s · read 1 file · 2 searches · 1 edit", "Allow once", "Always for flutter test", "Deny", "Add images and files", "Build", "DeepSeek V4 Pro", "Send"], reason: "#84: the live turn's summary says how long it took and what it did; the real composer (#10): its attach button is \"Add images and files\", its agent picker shows the agent's name, the model is the Lab runtime's" },
+      { mock: "4 actions · 9 s lumea ticket #4821 · 38 log lines read lib/vpn/tunnel_controller.dart find onConnectivityChanged · 3 places edit tunnel_controller.dart +6 −2", app: "Done in 9 s · read 1 file · 2 searches · 1 edit Calling lumea ticket #4821 38 lines Reading lib/vpn/tunnel_controller.dart Searching “onConnectivityChanged” in lib 3 Editing lib/vpn/tunnel_controller.dart +6 −2", reason: "#84: the summary, and each step as a verb and its target (quiet.live.verb.*) with its count" },
+      { mock: "build ▾ opus 5.5 ▾", app: "build DeepSeek V4 Pro", reason: "#10: the real composer (see main.actions)" },
+    ],
     boxes: {
       topbar: ".qt > header",
       headerTitle: "header > div:nth-child(2)",
@@ -84,11 +114,11 @@ export const screens = {
     structure: { main: ["main", "main"], inspector: ["aside", "inspector"] },
     // Remove `kit` and `kitText` after the artboard 07 is redrawn (compare.mjs fails an entry the artboard already matches, so the
     // list cannot outlive the redraw). One key per line: what the kit or a later PR changed, and the value the kit's tokens give
-    // for the quantity compare.mjs measures (`artboard`: the artboard's own value, `artboard-value` without its unit); `null`:
-    // not compared, held only by the check that the artboard does not match yet.
+    // for the quantity compare.mjs measures (`artboard`: the artboard's own value, `artboard-value` without its unit, another
+    // box as `x(key)`, `bottom(key)`, ...), a `{ min, max }` range or a `{ like }` probe of the kit (see compare.mjs, `judge`).
     kit: {
       column: { h: "calc(artboard - 32px + var(--qk-step-row))", reason: "#84: the live turn's summary row is --qk-step-row tall (the artboard's 32, see toolSummary)" },
-      toolSummary: { x: null, w: null, h: "var(--qk-step-row)", reason: "#84: the live turn's summary, a --qk-step-row line that counts what the turn did (the artboard: a 32 button with the turn's title); w is its words (in the structure) and x its centre, not compared" },
+      toolSummary: { x: "calc(x(column) + w(toolSummary) / 2 - x(main) - w(main) / 2)", w: { like: summary("Read 1 file · 2 searches · 1 edit") }, h: "var(--qk-step-row)", reason: "#84: the live turn's summary, the kit's Collapse trigger on a --qk-step-row line that counts what the turn did (the artboard: a 32 button with the turn's title); it starts at the column's left edge (x is its centre) and is as wide as the kit draws its words" },
     },
     kitText: [
       { field: "main.actions", mock: ["Found the cause and fixed the controller · 4 actions", "build ▾", "opus 5.5 ▾", "Send"], app: ["Read 1 file · 2 searches · 1 edit", "Add images and files", "Build", "DeepSeek V4 Pro", "Send"], reason: "#84: the live turn's summary counts what it did; the real composer (#10): its attach button is \"Add images and files\", its agent picker shows the agent's name, the model is the Lab runtime's" },
@@ -127,10 +157,10 @@ export const screens = {
     file: "QuietDesign.dc.html",
     title: "11 design mode",
     structure: { main: ["main", "main"], panel: ['section[aria-label="Design panel"]', "designPanel"] },
-    // Remove `kit` and `kitText` after the artboard 14 is redrawn (compare.mjs fails an entry the artboard already matches, so the
+    // Remove `kit` and `kitText` after the artboard 11 is redrawn (compare.mjs fails an entry the artboard already matches, so the
     // list cannot outlive the redraw). One key per line: what the kit or a later PR changed, and the value the kit's tokens give
-    // for the quantity compare.mjs measures (`artboard`: the artboard's own value, `artboard-value` without its unit); `null`:
-    // not compared, held only by the check that the artboard does not match yet.
+    // for the quantity compare.mjs measures (`artboard`: the artboard's own value, `artboard-value` without its unit, another
+    // box as `x(key)`, `bottom(key)`, ...), a `{ min, max }` range or a `{ like }` probe of the kit (see compare.mjs, `judge`).
     kit: {
       designTweaks: { h: "calc(artboard + var(--qk-control-md) - 24px + 2 * (var(--qk-control-sm) - 2px))", reason: "#51: the kit's Swatch, a --qk-control-md target (the artboard's 24 swatch), and two kit Sliders, --qk-control-sm tall (the artboard's 2 track)" },
       designComments: { y: "calc(artboard + var(--qk-control-md) - 24px + 2 * (var(--qk-control-sm) - 2px))", reason: "#51: under the taller Tweaks (see designTweaks)" },
@@ -203,18 +233,18 @@ export const screens = {
     },
     // Remove `kit` and `kitText` after the artboards 09, 15 and 16 are redrawn (compare.mjs fails an entry the artboard already
     // matches, so the list cannot outlive the redraw). One key per line: what the kit or a later PR changed, and the value the
-    // kit's tokens give (`artboard`: the artboard's own value, for a change of one part); `null`: not compared, held only by the
-    // check that the artboard does not match yet.
+    // kit's tokens give (`artboard`: the artboard's own value, for a change of one part; another box as `bottom(key)`, ...), a
+    // `{ min, max }` range or a `{ like }` probe of the kit (see compare.mjs, `judge`).
     kit: {
       column: { w: "min(100% - 2 * var(--qk-page-x), var(--qk-column))", reason: "#51: one column, 924 at most, 32 at the page's sides" },
-      leftColumn: { y: "var(--qk-section-gap)", h: null, reason: "#51: the page head spans the column; the controls start a section step under it, without the head (h not compared)" },
-      themeSection: { y: "0px", h: null, reason: "#51: the head left the column, so Theme starts it; h not compared (kit Section head, Segmented and hint)" },
-      themeSegment: { w: null, h: null, reason: "#51: the kit's Segmented, 30 per option and 3 around in kit.css, no token (the artboard 38 and 14); not compared" },
-      backgroundSection: { h: null, reason: "#51: a kit Section with the kit's Segmented (see themeSegment); h not compared" },
+      leftColumn: { y: "var(--qk-section-gap)", h: "bottom(levelsSection)", reason: "#51: the page head spans the column; the controls start a section step under it, without the head, and end with the levels section" },
+      themeSection: { y: "0px", h: `calc(${sectionHead} + 6px + 30px + 2 * 3px + 6px + 2 * var(--qk-text-small) * var(--qk-leading-snug))`, reason: "#51: the head left the column, so Theme starts it; a kit Section: its head, the Section gap (6 in kit.css), the kit Segmented (30 and 3 around in kit.css) and two lines of small text" },
+      themeSegment: { w: { like: segmented(["Dark", "Light", "Match system"]) }, h: { like: segmented(["Dark", "Light", "Match system"]) }, reason: "#51: the kit's Segmented with these labels (30 per option and 3 around in kit.css, --qk-s-3 at each label's sides; the artboard 38, 14 and 14)" },
+      backgroundSection: { h: `calc(${sectionHead} + 6px + 30px + 2 * 3px + 6px + 2 * var(--qk-text-small) * var(--qk-leading-snug))`, reason: "#51: a kit Section like Theme (see themeSection)" },
       accentSection: { h: "calc(artboard - 44px + var(--qk-control-md))", reason: "#51: the kit's Swatch, --qk-control-md (the artboard's 44)" },
-      levelsSection: { h: null, reason: "#51: the kit's Slider (--qk-control-sm) and the reset line inside the section; h not compared" },
+      levelsSection: { h: "bottom(resetRow)", reason: "#51: the kit's Slider (--qk-control-sm) and the reset line, which ends the section (see resetRow)" },
       resetRow: { y: "6px", h: "calc(var(--qk-s-3) + var(--qk-control-md))", reason: "#51: the last line of the levels section (Section gap, 6 in kit.css, no token), its top step and a kit Button" },
-      previewSection: { y: "var(--qk-section-gap)", w: "calc(100% - var(--qk-panel-sm) - var(--qk-s-7))", h: null, reason: "#51: beside the 340 controls, 48 apart, under the page head; h (stage and note) not compared, previewBox holds the stage" },
+      previewSection: { y: "var(--qk-section-gap)", w: "calc(100% - var(--qk-panel-sm) - var(--qk-s-7))", h: "calc(bottom(previewBox) + var(--qk-s-3) + 2 * var(--qk-text-small) * var(--qk-leading-snug))", reason: "#51: beside the 340 controls, 48 apart, under the page head; the stage (previewBox), --qk-s-3 and the two lines of its note" },
       previewBox: { h: "var(--qk-stage)", reason: "#51: the preview is the kit's stage" },
     },
     kitText: [
@@ -267,23 +297,23 @@ export const screens = {
     },
     // Remove `kit` and `kitText` after the artboards 09, 15 and 16 are redrawn (compare.mjs fails an entry the artboard already
     // matches, so the list cannot outlive the redraw). One key per line: what the kit or a later PR changed, and the value the
-    // kit's tokens give (`artboard`: the artboard's own value, for a change of one part); `null`: not compared, held only by the
-    // check that the artboard does not match yet.
+    // kit's tokens give (`artboard`: the artboard's own value, for a change of one part; another box as `bottom(key)`, ...), a
+    // `{ min, max }` range or a `{ like }` probe of the kit (see compare.mjs, `judge`).
     kit: {
       column: { w: "min(100% - 2 * var(--qk-page-x), var(--qk-column))", reason: "#51: one column, 924 at most, 32 at the page's sides" },
-      sandboxSection: { h: null, reason: "#51: kit rows, notice and table; h not compared" },
+      sandboxSection: { h: "bottom(agentTable)", reason: "#51: kit rows, notice and table; the section ends with its table" },
       modeRow: { y: "var(--qk-s-3)", h: "calc(artboard - 12px + 2 * var(--qk-row-pad))", reason: "#51: a Section's lines 12 apart (the artboard 6); a Row has --qk-row-pad above and below (the artboard 8 and 4)" },
-      modeSegment: { w: null, reason: "#47: five modes instead of Off / Ask / On, as wide as their labels; w not compared, the options are in the structure" },
+      modeSegment: { w: { like: segmented(["Manual", "Accept edits", "Plan", "Auto", "Bypass permissions"]) }, reason: "#47: five permission modes instead of Off / Ask / On, in the kit's Segmented (see themeSegment)" },
       sandboxNotice: { y: "var(--qk-s-3)", h: "calc(2 * var(--qk-leading-snug) * var(--qk-text-small))", reason: "#51 and #77: 12 above; the notice adds the formatter sentence and takes two lines of small text" },
-      agentTable: { w: "100%", h: null, reason: "#51: a kit Table fills its section; the Mode column is a kit Button (--qk-control-sm), h not compared" },
-      rulesSection: { h: null, reason: "#51: kit rows, head and table; h not compared" },
+      agentTable: { w: "100%", h: tableH(3, controlRow), reason: "#51: a kit Table fills its section; its head and three roomy rows that hold a kit Button (--qk-control-sm)" },
+      rulesSection: { h: "bottom(decisionsFooter)", reason: "#51: kit rows, head and table; the section ends with its footer line" },
       decisionsHead: { y: "var(--qk-s-3)", h: "calc(var(--qk-control-sm) + var(--qk-s-1))", reason: "#51: 12 above; the filters are kit Chips beside the title, the head's 4 below" },
-      decisionsTable: { y: "var(--qk-s-3)", w: "var(--qk-measure-wide)", h: null, reason: "#51: 12 above; a wide kit Table; h (its row rhythm) not compared" },
+      decisionsTable: { y: "var(--qk-s-3)", w: "var(--qk-measure-wide)", h: tableRange(6), reason: "#51: 12 above; a wide kit Table, its head and six rows of small text" },
       decisionsFooter: { y: "var(--qk-s-3)", h: "calc(var(--qk-leading-snug) * var(--qk-text-small))", reason: "#51: 12 above; one line of the kit's small text" },
-      checksSection: { h: null, reason: "#51: kit rows, head, table and buttons; h not compared" },
-      checksSegment: { w: null, reason: "#51: the kit's Segmented, 12 at each label's sides; w not compared" },
+      checksSection: { h: "bottom(verifyNote)", reason: "#51: kit rows, head, table and buttons; the section ends with its note" },
+      checksSegment: { w: { like: segmented(["Executors", "Always", "Off"]) }, reason: "#51: the kit's Segmented (see themeSegment)" },
       verifyHead: { y: "var(--qk-s-3)", reason: "#51: a Section's lines 12 apart (the artboard 6)" },
-      verifyTable: { y: "var(--qk-s-3)", h: null, reason: "#51: 12 above; h (the kit Table's row rhythm) not compared" },
+      verifyTable: { y: "var(--qk-s-3)", h: tableRange(3), reason: "#51: 12 above; a kit Table, its head and three rows of small text" },
       verifyActions: { y: "var(--qk-s-3)", h: "var(--qk-control-lg)", reason: "#51: 12 above; kit Buttons without the artboard's 12 on top" },
       verifyNote: { y: "var(--qk-s-3)", h: "calc(var(--qk-leading-snug) * var(--qk-text-small))", reason: "#51: 12 above; one line of the kit's small text" },
     },
@@ -335,14 +365,14 @@ export const screens = {
     },
     // Remove `kit` and `kitText` after the artboards 09, 15 and 16 are redrawn (compare.mjs fails an entry the artboard already
     // matches, so the list cannot outlive the redraw). One key per line: what the kit or a later PR changed, and the value the
-    // kit's tokens give (`artboard`: the artboard's own value, for a change of one part); `null`: not compared, held only by the
-    // check that the artboard does not match yet.
+    // kit's tokens give (`artboard`: the artboard's own value, for a change of one part; another box as `bottom(key)`, ...), a
+    // `{ min, max }` range or a `{ like }` probe of the kit (see compare.mjs, `judge`).
     kit: {
       column: { w: "min(100% - 2 * var(--qk-page-x), var(--qk-column))", reason: "#51: one column, 924 at most, 32 at the page's sides" },
-      runsSection: { y: "var(--qk-section-gap)", h: null, reason: "#51: blocks a section step apart (the artboard 30); h (its kit Table) not compared" },
-      runsTable: { h: null, reason: "#51: h (the kit Table's row rhythm) not compared" },
-      compareSection: { y: "var(--qk-section-gap)", h: null, reason: "#51: blocks a section step apart (the artboard 30); h (its kit Table) not compared" },
-      compareTable: { y: "6px", h: null, reason: "#51: a Section's default gap (6 in kit.css, no token; the artboard 12); h (row rhythm) not compared" },
+      runsSection: { y: "var(--qk-section-gap)", h: "bottom(runsTable)", reason: "#51: blocks a section step apart (the artboard 30); the section ends with its table" },
+      runsTable: { h: tableH(5, controlRow), reason: "#51: a kit Table, its head and five roomy rows that hold a kit Button (--qk-control-sm)" },
+      compareSection: { y: "var(--qk-section-gap)", h: "bottom(compareFooter)", reason: "#51: blocks a section step apart (the artboard 30); the section ends with its footer line" },
+      compareTable: { y: "6px", h: tableH(8, roomyRow), reason: "#51: a Section's default gap (6 in kit.css, no token; the artboard 12); a kit Table, its head and eight roomy rows of small text" },
       compareFooter: { y: "6px", reason: "#51: a Section's default gap (6 in kit.css, no token; the artboard 12)" },
     },
     kitText: [
@@ -368,12 +398,12 @@ export const screens = {
     structure: { main: ["main", "main"], history: ["aside", "history"] },
     // Remove `kit` and `kitText` after the artboard 10 is redrawn (compare.mjs fails an entry the artboard already matches, so the
     // list cannot outlive the redraw). One key per line: what the kit or a later PR changed, and the value the kit's tokens give
-    // for the quantity compare.mjs measures (`artboard`: the artboard's own value, `artboard-value` without its unit); `null`:
-    // not compared, held only by the check that the artboard does not match yet.
+    // for the quantity compare.mjs measures (`artboard`: the artboard's own value, `artboard-value` without its unit, another
+    // box as `x(key)`, `bottom(key)`, ...), a `{ min, max }` range or a `{ like }` probe of the kit (see compare.mjs, `judge`).
     kit: {
-      card2: { h: null, reason: "#89: the sidebar stays open beside Memory (238; the artboard's rail is 60), so the cards are narrower and the second one's text takes another line; h not compared" },
-      skillText: { w: null, reason: "#51: ends where the wider usage starts (see skillUsage); w (its right inset) not compared" },
-      skillUsage: { x: null, w: "calc(artboard-value / 11.5 * var(--qk-text-mono))", reason: "#51: the kit's mono size, --qk-text-mono (the artboard 11.5); x (it ends where the links start) follows its width, not compared" },
+      card2: { h: "h(card1)", reason: "#89: the sidebar stays open beside Memory (238; the artboard's rail is 60), so the cards are narrower; the second card is as tall as the first, in one row of the grid (the artboard's is shorter)" },
+      skillText: { w: "calc(right(main) - x(skillUsage) + var(--qk-record-gap-x))", reason: "#51: ends --qk-record-gap-x before the wider usage (see skillUsage); w is its right inset" },
+      skillUsage: { x: "calc(x(skillLinks) - var(--qk-record-gap-x) - w(skillUsage))", w: "calc(artboard-value / 11.5 * var(--qk-text-mono))", reason: "#51: the kit's mono size, --qk-text-mono (the artboard 11.5); it ends --qk-record-gap-x before the links" },
     },
     page: {
       ...bar,
@@ -457,10 +487,19 @@ boardPage.card20Actions = boardPage.card21Actions = { col: 2, of: boardCards.len
 screens.board = {
   file: "QuietKanban.dc.html",
   title: "08 kanban",
+  structure: { intro: [".qt > section", "intro"], columns: [".qt > div", "columns"] },
+  // Remove `kit` and `kitText` after the artboard 08 is redrawn (compare.mjs fails an entry the artboard already matches, so the
+  // list cannot outlive the redraw). One key per line: what the kit or a later PR changed, and the value the kit's tokens give
+  // for the quantity compare.mjs measures (`artboard`: the artboard's own value, `artboard-value` without its unit, another
+  // box as `x(key)`, `bottom(key)`, ...), a `{ min, max }` range or a `{ like }` probe of the kit (see compare.mjs, `judge`).
+  kit: {
+    card30: { h: "calc(artboard + 1.4 * var(--qk-text-body))", reason: "#89: the folded sidebar's strip (68) narrows the five columns, so this card's title takes a second line (--qk-text-body at the card title's 1.4, shell.css)" },
+  },
+  kitText: [],
   // The artboard sets Geist; the app uses the Quiet type system, so the artboard is rendered with Inter and JetBrains Mono.
   boxes: boardBoxes,
-  // The artboard has no `main`: its page area is the window under the top bar, beside the sidebar's 68px strip (#89).
-  mockMain: { x: 68, y: 48, w: 1372, h: 852 },
+  // The artboard has no app sidebar and no `main`: its page area is the window under the top bar.
+  mockMain: { x: 0, y: 48, w: 1440, h: 852 },
   page: boardPage,
 }
 

@@ -108,11 +108,12 @@ export function readLength([expression, width]) {
   if (!root) return null
   const frame = document.createElement("div")
   frame.style.cssText = `position: fixed; left: 0; top: 0; width: ${width}px; visibility: hidden`
+  // A margin, not a width: it resolves `%` against the frame the same way and keeps its sign (a centre offset can be negative).
   const probe = document.createElement("div")
-  probe.style.cssText = `width: ${expression}; height: 0`
+  probe.style.cssText = `margin-left: ${expression}; height: 0`
   frame.append(probe)
   root.append(frame)
-  const value = probe.getBoundingClientRect().width
+  const value = probe.style.marginLeft ? parseFloat(getComputedStyle(probe).marginLeft) : Number.NaN
   frame.remove()
   return value
 }
@@ -120,3 +121,20 @@ export function readLength([expression, width]) {
 // Where a screen's structure is read, by name: `[artboard selector, the app's data-quiet key]`. `main` by default (boxes.mjs,
 // `structure`, adds the panels beside it). Runs in Node.
 export const structureRoots = (screen) => screen.structure ?? { main: ["main", "main"] }
+
+// The size of some markup with the kit's classes (`<div class="qk-segmented">…</div>`), as the app's Quiet root draws it: the
+// kit's own answer for a size that depends on its labels. `dim` is `w` or `h`; the element marked `data-probe` is measured (the
+// first one otherwise), so the markup can carry the parent a kit rule needs.
+export function readProbe([html, width, dim]) {
+  const root = document.querySelector(".q-root")
+  if (!root) return null
+  const frame = document.createElement("div")
+  frame.style.cssText = `position: fixed; left: 0; top: 0; width: ${width}px; visibility: hidden; display: flex; align-items: flex-start`
+  frame.innerHTML = html
+  root.append(frame)
+  const el = frame.querySelector("[data-probe]") ?? frame.firstElementChild
+  const r = el?.getBoundingClientRect()
+  frame.remove()
+  if (!r) return null
+  return dim === "h" ? r.height : r.width
+}

@@ -39,8 +39,7 @@ input::placeholder{color:var(--ph)}
 <span style="flex: 1"></span>
 </header>
 
-<!-- #89: the board shows the one sidebar too, folded below 1560px to its strip, 68px on the left of the page -->
-<section style="position: relative; display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 24px; margin-left: 68px; padding: 20px 28px 18px">
+<section style="position: relative; display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 24px; padding: 20px 28px 18px">
 <div style="display: flex; flex-direction: column; gap: 6px">
 <h1 style="margin: 0; font-weight: 600; font-size: 30px; line-height: 1.1; letter-spacing: -0.03em">Board</h1>
 <div style="color: var(--muted)">3 working · <span style="color: var(--text)">2 waiting for you</span> · $3.12 today</div>
@@ -56,7 +55,7 @@ input::placeholder{color:var(--ph)}
 </div>
 </section>
 
-<div style="position: relative; display: grid; grid-template-columns: repeat(auto-fit, minmax(232px, 1fr)); gap: 24px; margin-left: 68px; padding: 4px 28px 32px; align-items: start">
+<div style="position: relative; display: grid; grid-template-columns: repeat(auto-fit, minmax(232px, 1fr)); gap: 24px; padding: 4px 28px 32px; align-items: start">
 <sc-for list="{{columns}}" as="col" hint-placeholder-count="5">
 <section style="display: flex; flex-direction: column; gap: 10px; min-height: 520px">
 <div style="display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 10px; border-bottom: 1px solid var(--line-2)">
@@ -74,8 +73,7 @@ input::placeholder{color:var(--ph)}
 <h3 style="margin: 0; font-size: 14px; font-weight: 500; line-height: 1.4; letter-spacing: -0.005em">{{c.title}}</h3>
 <div style="font-family: 'Geist Mono', monospace; font-size: 11.5px; color: var(--muted)">{{c.where}}</div>
 <sc-if value="{{c.ask}}" hint-placeholder-val="{{ false }}"><p style="margin: 2px 0 0; font-size: 13px; line-height: 1.5; color: var(--text-2)">{{c.ask}}</p></sc-if>
-<!-- the state line in the kit's caption size (--qk-text-caption, 12, the size the kit took for the artboards' 12 and 12.5 since #54) -->
-<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px">
 <span style="color: {{c.stateColor}}">{{c.state}}</span>
 <span style="font-family: 'Geist Mono', monospace; font-size: 11.5px; color: var(--muted)">{{c.meta}}</span>
 </div>
