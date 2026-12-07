@@ -99,7 +99,6 @@ const setup = Effect.fnUntraced(function* (options?: {
   const execution = SessionExecution.Service.of({
     active: Effect.succeed(new Set<SessionSchema.ID>()),
     isActive: () => Effect.succeed(false),
-    hasBackground: () => Effect.succeed(false),
     resume: (id) =>
       Effect.sync(() => {
         resumes.push(id)
@@ -634,7 +633,6 @@ describe("Session-owned handles", () => {
         execution: SessionExecution.Service.of({
           active: coordinator.active,
           isActive: coordinator.isActive,
-          hasBackground: () => Effect.succeed(false),
           resume: (id) =>
             Effect.gen(function* () {
               resumes.push(id)
@@ -805,7 +803,7 @@ describe("SessionRevert operations", () => {
       yield* SessionInbox.promote(fixture.db, fixture.bus, sessionID, "steer")
       expect(calls).toEqual([])
       const session = yield* handle.get()
-      yield* SessionRevert.stage({ session, messageID: boundary.id, files: false, isActive: () => Effect.succeed(false), hasBackground: () => Effect.succeed(false) }).pipe(
+      yield* SessionRevert.stage({ session, messageID: boundary.id, files: false, isActive: () => Effect.succeed(false) }).pipe(
         Effect.provideService(Instance.Service, fixture.instances),
       )
       expect(calls).toEqual(["capture", "capture", "diff"])

@@ -125,7 +125,6 @@ const execution = (aiClient: Layer.Layer<AI.Service>) =>
       return SessionExecution.Service.of({
         active: coordinator.active,
         isActive: coordinator.isActive,
-        hasBackground: () => Effect.succeed(false),
         resume: coordinator.run,
         wake: coordinator.wake,
         interrupt: (sessionID) => coordinator.interrupt(sessionID),

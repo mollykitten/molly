@@ -22,7 +22,7 @@ interface BoundaryInput {
   /** Whether a session is running right now; a sub-session that is can still write files. */
   readonly isActive: (sessionID: SessionSchema.ID) => Effect.Effect<boolean>
   /** Whether a background job of a session (shell, codemode script, generation) is still running, after its step is over. */
-  readonly hasBackground: (sessionID: SessionSchema.ID) => Effect.Effect<boolean>
+  readonly hasBackground?: (sessionID: SessionSchema.ID) => Effect.Effect<boolean>
 }
 
 export const stage = Effect.fn("SessionRevert.stage")(function* (input: BoundaryInput & { files?: boolean }) {
@@ -328,7 +328,7 @@ const childFiles = Effect.fn("SessionRevert.childFiles")(function* (
   for (const child of inFolder) {
     const step = last.get(child.id)
     const open = step !== undefined && step.completed === null && now - step.created < OPEN_STEP_MS
-    if (open || (yield* input.isActive(child.id)) || (yield* input.hasBackground(child.id)))
+    if (open || (yield* input.isActive(child.id)) || (input.hasBackground ? yield* input.hasBackground(child.id) : false))
       return { touched, working: { sessionID: child.id, ...(child.title ? { title: child.title } : {}) } as Working | undefined }
   }
   return { touched, working: undefined as Working | undefined }

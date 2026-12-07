@@ -27,7 +27,7 @@ export interface Interface {
    * Whether a job the Session started in the background (a shell, a codemode script, a generation) is still running.
    * It keeps writing after the execution and its step are over. A subagent is not counted: it is a Session of its own.
    */
-  readonly hasBackground: (sessionID: SessionSchema.ID) => Effect.Effect<boolean>
+  readonly hasBackground?: (sessionID: SessionSchema.ID) => Effect.Effect<boolean>
   /** Starts execution while idle or joins the active execution. */
   readonly resume: (sessionID: SessionSchema.ID) => Effect.Effect<void, SessionRunner.RunError>
   /** Registers newly recorded work. Repeated wakeups may coalesce. */
@@ -265,7 +265,6 @@ export const noopLayer = Layer.succeed(
   Service.of({
     active: Effect.succeed(new Set()),
     isActive: () => Effect.succeed(false),
-    hasBackground: () => Effect.succeed(false),
     resume: () => Effect.void,
     wake: () => Effect.void,
     interrupt: () => Effect.succeed(false),

@@ -138,8 +138,9 @@ describe("SessionExecution lifecycle", () => {
       const jobs = yield* Job.make.pipe(Scope.provide(scope))
       const context = yield* buildExecution(scope, () => Effect.void, undefined, jobs)
       const execution = Context.get(context, SessionExecution.Service)
+      const hasBackground = execution.hasBackground ?? (() => Effect.die("hasBackground is missing"))
 
-      expect(yield* execution.hasBackground(owner)).toBe(false)
+      expect(yield* hasBackground(owner)).toBe(false)
       const latch = yield* Deferred.make<void>()
       yield* jobs.start({
         id: "sh_background_writer",
@@ -148,14 +149,14 @@ describe("SessionExecution lifecycle", () => {
         run: Deferred.await(latch).pipe(Effect.as("done")),
       })
       // A job still in the foreground is the step's own work, not a background one.
-      expect(yield* execution.hasBackground(owner)).toBe(false)
+      expect(yield* hasBackground(owner)).toBe(false)
       yield* jobs.background("sh_background_writer")
-      expect(yield* execution.hasBackground(owner)).toBe(true)
-      expect(yield* execution.hasBackground(other)).toBe(false)
+      expect(yield* hasBackground(owner)).toBe(true)
+      expect(yield* hasBackground(other)).toBe(false)
 
       yield* Deferred.succeed(latch, undefined)
       yield* jobs.wait({ id: "sh_background_writer" })
-      expect(yield* execution.hasBackground(owner)).toBe(false)
+      expect(yield* hasBackground(owner)).toBe(false)
     }),
   )
 
