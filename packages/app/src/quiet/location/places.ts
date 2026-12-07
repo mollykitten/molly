@@ -10,6 +10,8 @@ export type PlaceProject = {
   sandboxes?: readonly string[]
   worktrees?: readonly { directory: string }[]
   server?: { key: string; name: string }
+  /** Used from this client: these come first. */
+  used?: boolean
 }
 
 /** The last part of a path: the folder's own name. */
@@ -18,14 +20,8 @@ export const folderName = (path: string) => path.replace(/[\\/]+$/, "").split(/[
 /** The project's name, or its folder's when it has none. */
 export const projectName = (project: Pick<PlaceProject, "name" | "worktree">) => project.name || folderName(project.worktree)
 
-/** Where a folder is: its parent, with the home folder written as `~` ("~/dev"). */
-export function parentOf(path: string): string {
-  const trimmed = path.replace(/[\\/]+$/, "")
-  const cut = Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\"))
-  const parent = cut > 0 ? trimmed.slice(0, cut) : trimmed
-
-  return parent.replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/, "~")
-}
+/** A folder's whole path, with the home folder written as `~` ("~/dev/molly"). */
+export const homePath = (path: string) => path.replace(/[\\/]+$/, "").replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/, "~")
 
 const rootsOf = (project: PlaceProject) => [project.worktree, ...(project.sandboxes ?? []), ...(project.worktrees ?? []).map((item) => item.directory)]
 
@@ -46,6 +42,8 @@ export type RecentPlace<T extends PlaceProject = PlaceProject> = {
   id: string
   name: string
   hint: string
+  /** "start" when the hint is a path: cut at its start, so the folders that tell rows apart stay. */
+  clip: "start" | "end"
   selected: boolean
   project: T
   /** The worktree's folder; absent for the project's own checkout. */
@@ -54,9 +52,17 @@ export type RecentPlace<T extends PlaceProject = PlaceProject> = {
 
 const keyOf = (server: string | undefined, directory: string) => `${server ?? ""}\n${directory}`
 
+const byName = (a: PlaceProject, b: PlaceProject) =>
+  Number(!!b.used) - Number(!!a.used) ||
+  projectName(a).localeCompare(projectName(b), undefined, { sensitivity: "base" }) ||
+  (a.server?.key ?? "").localeCompare(b.server?.key ?? "") ||
+  a.worktree.localeCompare(b.worktree)
+
 /**
- * The projects in the order given (used first, then by recent activity), each followed by its worktrees. A row is chosen when
- * the session would run in its folder on its server. Across several servers the hint names the server instead of the path.
+ * The projects, each followed by its worktrees, in an order that does not move while you use them: the ones used from
+ * this client first, then the others, each group by name (then server and path). The server's own order follows activity,
+ * so it would shuffle the rows under the pointer. A row is chosen when the session would run in its folder on its server.
+ * The hint is the folder's whole path, cut at its start; across several servers it names the server instead.
  */
 export function recentPlaces<T extends PlaceProject>(input: {
   projects: readonly T[]
@@ -70,7 +76,7 @@ export function recentPlaces<T extends PlaceProject>(input: {
   const chosen = (project: T, directory: string) =>
     !!input.current && input.current.server === project.server?.key && sameDirectory(input.current.directory, directory)
 
-  return input.projects.flatMap((project) => {
+  return input.projects.toSorted(byName).flatMap((project) => {
     const own = keyOf(project.server?.key, project.worktree)
 
     if (seen.has(own)) return []
@@ -92,6 +98,7 @@ export function recentPlaces<T extends PlaceProject>(input: {
             id: key,
             name: folderName(directory),
             hint: input.worktreeOf(name),
+            clip: "end" as const,
             selected: chosen(project, directory),
             project,
             worktree: directory,
@@ -100,7 +107,14 @@ export function recentPlaces<T extends PlaceProject>(input: {
       })
 
     return [
-      { id: own, name, hint: project.server?.name ?? parentOf(project.worktree), selected: chosen(project, project.worktree), project },
+      {
+        id: own,
+        name,
+        hint: project.server?.name ?? homePath(project.worktree),
+        clip: project.server ? ("end" as const) : ("start" as const),
+        selected: chosen(project, project.worktree),
+        project,
+      },
       ...worktrees,
     ]
   })

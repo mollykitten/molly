@@ -12,18 +12,25 @@ const WAIT_MS = 2500
 export function QuietHomeRedirect(props: { fallback: JSX.Element }) {
   const newDraft = createNewDraft()
   const [state, setState] = createSignal<"waiting" | "opened" | "empty">("waiting")
+  // Until the time is up, a last place on a server still loading its projects is waited for instead of falling back.
+  const [patient, setPatient] = createSignal(true)
 
   createEffect(() => {
     if (state() === "opened") return
-    const found = newDraft.target()
+    const found = newDraft.target(undefined, { patient: patient() })
 
-    if (!found) return
-    untrack(() => newDraft.open(found, true))
+    if (!found || found === "wait") return
+    untrack(() => newDraft.open(found.place, true, found.fallback))
     setState("opened")
   })
 
   onMount(() => {
-    const timer = setTimeout(() => setState((current) => (current === "waiting" ? "empty" : current)), WAIT_MS)
+    const timer = setTimeout(() => {
+      // The effect above runs again without waiting; with nothing to open the first-run screen shows.
+      setPatient(false)
+      setState((current) => (current === "waiting" ? "empty" : current))
+    }, WAIT_MS)
+
     onCleanup(() => clearTimeout(timer))
   })
 

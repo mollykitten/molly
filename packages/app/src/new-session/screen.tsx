@@ -1,5 +1,5 @@
 import { createPromptProjectController } from "@/new-session/project/selector"
-import { keptWorktree, writeLastPlace } from "@/quiet/location/last-place"
+import { keepsFallback, keptWorktree, writeLastPlace } from "@/quiet/location/last-place"
 import { useTabs, type DraftTab } from "@/shell/tabs/tabs"
 import { useLayout } from "@/shell/state/layout"
 import { useSearchParams } from "@solidjs/router"
@@ -91,19 +91,23 @@ export default function NewSessionPage(props: { draftId: string }) {
   const [placeAsked, setPlaceAsked] = createSignal(false)
   const openPlace = () => setPlaceAsked(true)
 
-  // The place this draft is in becomes the last place: `/` and New session open the next draft there.
+  // The place this draft is in becomes the last place: `/` and New session open the next draft there. A draft the
+  // fallback opened (the last place's server was not ready) keeps that place until the user moves it.
   createEffect(() => {
     const tab = draftTab()
 
     if (!tab) return
     const environment = choiceOf(props.draftId)
 
-    writeLastPlace({
+    const place = {
       server: tab.server,
       directory: tab.directory,
       worktree: keptWorktree(workspace.selection.value()),
       environment: environment === "local" ? undefined : environment,
-    })
+    }
+
+    if (keepsFallback(props.draftId, place)) return
+    writeLastPlace(place)
   })
 
   useNewSessionCommands({

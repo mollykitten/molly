@@ -40,7 +40,8 @@ export type QuietPlaceCopy = {
 }
 
 /** One recent folder or worktree. */
-export type QuietRecentRow = { id: string; name: string; hint: string; selected: boolean }
+/** `clip` "start" cuts a path hint at its start, so the folders that tell rows apart stay visible. */
+export type QuietRecentRow = { id: string; name: string; hint: string; clip?: "start" | "end"; selected: boolean }
 
 /** The saved environments at the foot of the popover, what the chosen one brings, and what to do with the current setup. */
 export type QuietEnvironmentsModel = {

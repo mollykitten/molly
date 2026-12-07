@@ -88,3 +88,72 @@ export function nextDraftPlace(input: {
 
   return last && input.known(last.server, last.directory) ? last : undefined
 }
+
+/** A server as the next draft sees it: whether its project list has loaded, and whether it knows a folder. */
+export type DraftServer = { key: string; loaded: boolean; knows: (directory: string) => boolean }
+
+/**
+ * Where the next draft opens, or "wait" while the last place's server is listed but still loading its projects (with
+ * several servers a faster one would otherwise win). `fallback` marks a draft opened somewhere else than a last place
+ * that exists: it must not overwrite that place until the user picks one.
+ */
+export type DraftTarget = { place: LastPlace; fallback: boolean } | "wait" | undefined
+
+export function draftTarget(input: {
+  last?: LastPlace
+  /** The project asked for by key, or, with no key, the project to fall back to (the last used one, or the first). */
+  asked?: { server: string; directory: string }
+  byKey: boolean
+  servers: readonly DraftServer[]
+  /** Wait for a loading server instead of falling back: true for the redirect from `/` until its time is up. */
+  patient: boolean
+}): DraftTarget {
+  const { last } = input
+
+  const known = (server: string, directory: string) =>
+    input.servers.some((item) => item.key === server && item.loaded && item.knows(directory))
+
+  if (!input.byKey) {
+    const remembered = nextDraftPlace({ last, known })
+
+    if (remembered) return { place: remembered, fallback: false }
+
+    const loading = last && input.servers.some((item) => item.key === last.server && !item.loaded)
+
+    if (loading && input.patient) return "wait"
+  }
+
+  if (!input.asked) return undefined
+
+  const place = nextDraftPlace({ asked: input.asked, last, known }) ?? input.asked
+
+  return { place, fallback: !input.byKey && last !== undefined }
+}
+
+// Drafts opened by the fallback, with the place they opened in, for this window only.
+const fallbacks = new Map<string, LastPlace>()
+
+const samePlace = (a: LastPlace, b: LastPlace) =>
+  a.server === b.server &&
+  sameDirectory(a.directory, b.directory) &&
+  (a.worktree ?? "") === (b.worktree ?? "") &&
+  (a.environment ?? "local") === (b.environment ?? "local")
+
+export function markFallbackDraft(draftID: string, place: LastPlace) {
+  fallbacks.set(draftID, place)
+}
+
+/**
+ * Whether a fallback draft is still where it opened, so its place must not be written. Once the user moves it, the mark
+ * is dropped and the draft writes its place like any other.
+ */
+export function keepsFallback(draftID: string, place: LastPlace) {
+  const opened = fallbacks.get(draftID)
+
+  if (!opened) return false
+
+  if (samePlace(opened, place)) return true
+  fallbacks.delete(draftID)
+
+  return false
+}

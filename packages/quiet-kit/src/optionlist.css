@@ -55,6 +55,12 @@
   font-size: var(--qk-text-caption);
 }
 
+/* a path cut at the start, so its last folders show: "…one-place/proj-a" */
+.q-root .qk-optionlist .qk-option-hint[data-clip="start"] {
+  direction: rtl;
+  text-align: left;
+}
+
 .q-root .qk-optionlist .qk-option[aria-selected="true"] .qk-option-hint {
   color: inherit;
   opacity: 0.7;

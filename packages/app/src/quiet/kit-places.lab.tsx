@@ -28,15 +28,15 @@ export default {
 const BRANCHES = ["main", "dev", "release-2", "fix/vpn-timeout", "feature/split-tunnel", "chore/deps"]
 
 const RECENT = [
-  { id: "sota-client", name: "sota-client", hint: "~/dev" },
+  { id: "sota-client", name: "sota-client", hint: "~/dev/work/clients/sota/sota-client", clip: "start" as const },
   { id: "fix-vpn", name: "fix-vpn", hint: "Worktree of sota-client" },
   { id: "ssl-pinning", name: "ssl-pinning", hint: "Worktree of sota-client" },
-  { id: "molly", name: "molly", hint: "~/dev" },
-  { id: "lumea", name: "lumea", hint: "~/dev/work" },
-  { id: "kittencore", name: "kittencore", hint: "~/dev" },
-  { id: "sing-box", name: "sing-box", hint: "~/dev/vendor" },
-  { id: "dotfiles", name: "dotfiles", hint: "~" },
-  { id: "notes", name: "notes", hint: "~/Documents" },
+  { id: "molly", name: "molly", hint: "~/dev/molly", clip: "start" as const },
+  { id: "lumea", name: "lumea", hint: "~/dev/work/lumea", clip: "start" as const },
+  { id: "kittencore", name: "kittencore", hint: "~/dev/kittencore", clip: "start" as const },
+  { id: "sing-box", name: "sing-box", hint: "~/dev/vendor/sing-box", clip: "start" as const },
+  { id: "dotfiles", name: "dotfiles", hint: "~/dotfiles", clip: "start" as const },
+  { id: "notes", name: "notes", hint: "~/Documents/notes", clip: "start" as const },
 ]
 
 function placeModel(overrides: Partial<QuietPlaceModel> & { withEnvironments?: boolean; count?: number } = {}): QuietPlaceModel {
@@ -415,7 +415,13 @@ export const OptionsWithHints = {
         </Text>
         <OptionList
           label="Recent folders"
-          options={RECENT.map((row) => ({ label: row.name, hint: row.hint, selected: chosen() === row.id, onSelect: () => setChosen(row.id) }))}
+          options={RECENT.map((row) => ({
+            label: row.name,
+            hint: row.hint,
+            hintClip: row.clip,
+            selected: chosen() === row.id,
+            onSelect: () => setChosen(row.id),
+          }))}
         />
       </Stack>
     ))

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { environmentRepos, folderName, foldersLine, parentOf, projectName, recentPlaces, repoOf, searchPlaces, type PlaceProject } from "./places"
+import { environmentRepos, folderName, foldersLine, homePath, projectName, recentPlaces, repoOf, searchPlaces, type PlaceProject } from "./places"
 
 const molly = {
   name: "molly",
@@ -15,11 +15,11 @@ const core = { name: "sota-core", worktree: "/Users/a/dev/sota-core" }
 const worktreeOf = (repo: string) => `Worktree of ${repo}`
 
 describe("names and places", () => {
-  test("a folder's name, and where it is with the home folder as ~", () => {
+  test("a folder's name, and its whole path with the home folder as ~", () => {
     expect(folderName("/Users/a/dev/molly/")).toBe("molly")
-    expect(parentOf("/Users/a/dev/molly")).toBe("~/dev")
-    expect(parentOf("/home/a/x")).toBe("~")
-    expect(parentOf("/srv/repos/x")).toBe("/srv/repos")
+    expect(homePath("/Users/a/dev/molly/")).toBe("~/dev/molly")
+    expect(homePath("/home/a")).toBe("~")
+    expect(homePath("/srv/repos/x")).toBe("/srv/repos/x")
   })
 })
 
@@ -37,14 +37,40 @@ describe("repoOf", () => {
 })
 
 describe("recentPlaces", () => {
-  test("each project, then its worktrees, in the order given; the root is not listed twice", () => {
+  test("each project, then its worktrees; the hint is the whole path, cut at its start; the root is not listed twice", () => {
     const rows = recentPlaces({ projects: [molly, sota], worktreeOf })
 
-    expect(rows.map((row) => [row.name, row.hint, row.worktree])).toEqual([
-      ["molly", "~/dev", undefined],
-      ["picker", "Worktree of molly", "/Users/a/dev/molly/.claude/worktrees/picker"],
-      ["sota-client", "~/dev/work", undefined],
+    expect(rows.map((row) => [row.name, row.hint, row.clip, row.worktree])).toEqual([
+      ["molly", "~/dev/molly", "start", undefined],
+      ["picker", "Worktree of molly", "end", "/Users/a/dev/molly/.claude/worktrees/picker"],
+      ["sota-client", "~/dev/work/sota-client", "start", undefined],
     ])
+  })
+
+  test("projects in one folder differ by the end of their paths", () => {
+    const a = { worktree: "/Users/a/dev/smoke/one-place/proj-a" }
+    const b = { worktree: "/Users/a/dev/smoke/one-place/proj-b" }
+
+    expect(recentPlaces({ projects: [a, b], worktreeOf }).map((row) => row.hint)).toEqual([
+      "~/dev/smoke/one-place/proj-a",
+      "~/dev/smoke/one-place/proj-b",
+    ])
+  })
+
+  test("the order does not follow the server's activity order: used first, then by name, then by path", () => {
+    const a = { name: "proj-a", worktree: "/x/proj-a" }
+    const b = { name: "proj-b", worktree: "/x/proj-b" }
+    const home = { name: "Home", worktree: "/x/home" }
+    const used = { name: "zeta", worktree: "/x/zeta", used: true }
+    const names = (projects: PlaceProject[]) => recentPlaces({ projects, worktreeOf }).map((row) => row.name)
+
+    expect(names([b, home, used, a])).toEqual(["zeta", "Home", "proj-a", "proj-b"])
+    // The same projects after a project was touched (the server lists it first): the same rows.
+    expect(names([a, used, b, home])).toEqual(names([b, home, used, a]))
+
+    const twin = { name: "proj-a", worktree: "/w/proj-a" }
+
+    expect(recentPlaces({ projects: [a, twin], worktreeOf }).map((row) => row.hint)).toEqual(["/w/proj-a", "/x/proj-a"])
   })
 
   test("the row of the folder the session runs in is chosen, on its server only", () => {

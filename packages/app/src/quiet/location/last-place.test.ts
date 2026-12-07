@@ -1,5 +1,14 @@
 import { describe, expect, test } from "bun:test"
-import { keptWorktree, nextDraftPlace, readLastPlace, startedLocally, writeLastPlace } from "./last-place"
+import {
+  draftTarget,
+  keepsFallback,
+  keptWorktree,
+  markFallbackDraft,
+  nextDraftPlace,
+  readLastPlace,
+  startedLocally,
+  writeLastPlace,
+} from "./last-place"
 
 const memory = () => {
   const items = new Map<string, string>()
@@ -79,5 +88,68 @@ describe("where the next draft opens", () => {
     expect(nextDraftPlace({ asked: { server: "local", directory: "/dev/sota" }, last, known })).toEqual({ server: "local", directory: "/dev/sota" })
     expect(nextDraftPlace({ asked: { server: "local", directory: "/dev/molly/" }, last, known })).toEqual({ ...last, directory: "/dev/molly/" })
     expect(nextDraftPlace({ asked: { server: "remote", directory: "/dev/molly" }, last, known })).toEqual({ server: "remote", directory: "/dev/molly" })
+  })
+})
+
+describe("the next draft with two servers, where B answers later", () => {
+  const last = { server: "B", directory: "/dev/molly", worktree: "/dev/molly-wt" }
+  const fallback = { server: "A", directory: "/dev/sota" }
+  const a = { key: "A", loaded: true, knows: (directory: string) => directory === "/dev/sota" }
+  const loadingB = { key: "B", loaded: false, knows: () => false }
+  const readyB = { key: "B", loaded: true, knows: (directory: string) => directory === "/dev/molly" }
+
+  test("the redirect waits for B while it loads, instead of opening on A", () => {
+    expect(draftTarget({ last, asked: fallback, byKey: false, servers: [a, loadingB], patient: true })).toBe("wait")
+  })
+
+  test("once B has loaded, the draft opens in the last place on B", () => {
+    expect(draftTarget({ last, asked: fallback, byKey: false, servers: [a, readyB], patient: true })).toEqual({
+      place: last,
+      fallback: false,
+    })
+  })
+
+  test("when the time is up, it falls back to A and marks the draft as a fallback", () => {
+    expect(draftTarget({ last, asked: fallback, byKey: false, servers: [a, loadingB], patient: false })).toEqual({
+      place: fallback,
+      fallback: true,
+    })
+  })
+
+  test("a server that is not listed is not waited for", () => {
+    expect(draftTarget({ last, asked: fallback, byKey: false, servers: [a], patient: true })).toEqual({
+      place: fallback,
+      fallback: true,
+    })
+  })
+
+  test("a project asked for by key opens at once and is no fallback", () => {
+    expect(draftTarget({ last, asked: fallback, byKey: true, servers: [a, loadingB], patient: true })).toEqual({
+      place: fallback,
+      fallback: false,
+    })
+  })
+
+  test("with no last place there is nothing to wait for or keep", () => {
+    expect(draftTarget({ asked: fallback, byKey: false, servers: [a, loadingB], patient: true })).toEqual({
+      place: fallback,
+      fallback: false,
+    })
+  })
+})
+
+describe("a draft the fallback opened", () => {
+  const opened = { server: "A", directory: "/dev/sota" }
+
+  test("does not write its place until the user moves it, then writes like any draft", () => {
+    markFallbackDraft("draft-1", opened)
+    expect(keepsFallback("draft-1", { ...opened, environment: "local" })).toBe(true)
+    expect(keepsFallback("draft-1", { ...opened, worktree: "/dev/sota-wt" })).toBe(false)
+    // The mark is gone: going back to the first folder is a choice too.
+    expect(keepsFallback("draft-1", opened)).toBe(false)
+  })
+
+  test("a draft without the mark always writes", () => {
+    expect(keepsFallback("draft-2", opened)).toBe(false)
   })
 })

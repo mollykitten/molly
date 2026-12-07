@@ -10,7 +10,10 @@ model in `adapter.ts`). There is no project chip: the project is whatever projec
 files the session under it and the sidebar groups it there. The popover has three parts.
 
 - **Folders**: the recent projects of every server, each followed by its worktrees ("Worktree of <repo>"), built by
-  `recentPlaces` in `quiet/location/places.ts`; a search field shows above eight rows. A row of the draft's own project
+  `recentPlaces` in `quiet/location/places.ts`; a search field shows above eight rows. Projects with sessions come
+  first, then by name, then by server and path, so the order does not follow the servers' activity. A project row's hint
+  is its full path from `~`, cut on the left when it does not fit (`hintClip: "start"` on the kit's `OptionList`), so
+  projects in one folder show the part that tells them apart; with several servers the hint is the server name. A row of the draft's own project
   only changes the selection below; a row of another project moves the draft to that project's folder
   (`PromptProjectControls.select`). **Choose folder…** opens the system folder picker and adds the folder as a project.
   With no worktree chosen the session runs in the folder itself (the default).
@@ -25,7 +28,10 @@ files the session under it and the sidebar groups it there. The popover has thre
 The place a draft was in is kept in `localStorage` (`molly.place.last`: server, folder, worktree, environment;
 `quiet/location/last-place.ts`). **New session** and `/` open the next draft there, as long as the server is still
 connected and still knows the folder. Opening a project from the sidebar takes that project's folder and keeps the last
-worktree and environment only when they were for the same folder.
+worktree and environment only when they were for the same folder. With several servers, `/` waits up to 2.5 s for the
+last place's server while it is connected but still loading its projects, so a faster server does not take the draft
+(`draftTarget` in `last-place.ts`). A draft that had to fall back elsewhere does not overwrite the remembered place
+until the user picks a place in it (`markFallbackDraft`, `keepsFallback`).
 
 Creating a worktree is `POST /api/worktree` with `newBranch` (new in `Worktree.CreateInput`): the core runs
 `git worktree add -b <newBranch> <dir> <base>`. Without `newBranch` the worktree has a detached HEAD, as before. The

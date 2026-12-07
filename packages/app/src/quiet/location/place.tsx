@@ -58,7 +58,7 @@ function QuietPlace(props: { place: QuietPlaceModel }) {
     }
   }
 
-  const worktreeMode = () => (props.place.mode === "new" || props.place.mode === "existing" ? props.place.mode : ("" as "new"))
+  const worktreeMode = () => (props.place.mode === "new" || props.place.mode === "existing" ? props.place.mode : "")
 
   return (
     // The composer card clips what overflows it, so the popover hangs from the chip's box in the Quiet root.
@@ -155,6 +155,7 @@ function Folders(props: { place: QuietPlaceModel; close: () => void }) {
           options={rows().map((row) => ({
             label: row.name,
             hint: row.hint,
+            hintClip: row.clip,
             selected: row.selected,
             quiet: "place-recent",
             onSelect: () => {
