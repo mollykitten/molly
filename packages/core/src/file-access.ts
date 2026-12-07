@@ -410,7 +410,8 @@ const layer = Layer.effect(
         target.environment.path.dirname(target.absolute) === siblingOf.environment.path.dirname(siblingOf.absolute)
 
       // Filename recovery shares the directory approval, but checks the recovered file's own read rules.
-      if (!sibling) yield* authorizeExternal([target], context)
+      // `read` names the one path this reads (a file, or a folder's own listing): molly's sandbox tells it apart from a search of the folder.
+      if (!sibling) yield* authorizeExternal([target], context, { read: target.absolute })
       yield* permission.assert({
         action: "read",
         resources: [target.resource],

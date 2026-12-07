@@ -146,7 +146,31 @@ export const ANSWERABLE: ReadonlySet<string> = new Set([
  * profile (`launch-app`: LaunchServices; `persistence`: launchd, cron, `at`; `sudo`), which could read the server's registration and secret.
  * Auto and Accept edits leave the question to the person; Bypass has no questions, so it says no and why.
  */
-export const HUMAN_ONLY_RULES: ReadonlySet<string> = new Set(["project-config", "reaches-credentials", "dotfile-write", "launch-app", "persistence", "sudo", "code-loading-file", "unresolved-link"])
+export const HUMAN_ONLY_RULES: ReadonlySet<string> = new Set([
+  "project-config",
+  "reaches-credentials",
+  // One path read in such a folder: Manual and Accept edits ask, Bypass refuses, as for a search; Auto hands it to the reviewer (`settle`).
+  "reads-in-credential-folder",
+  "dotfile-write",
+  "launch-app",
+  "persistence",
+  "sudo",
+  "code-loading-file",
+  "unresolved-link",
+])
+
+/**
+ * The one path an `external_directory` request reads, when the core says so (`metadata.read`, from `FileAccess.authorizeRead`: the read
+ * tool and `Bun.file`) and the claim fits the request: one folder, and the path is that folder (its own listing) or directly inside it.
+ * Anything else is taken as a search of the folder.
+ */
+function onePathRead(event: Evaluation, dirs: readonly string[]): string | undefined {
+  const read = event.metadata?.read
+  if (typeof read !== "string" || !path.isAbsolute(read) || dirs.length !== 1 || !path.isAbsolute(dirs[0])) return undefined
+  const dir = canonical(dirs[0])
+  const target = canonical(read)
+  return target === dir || canonical(path.dirname(read)) === dir ? read : undefined
+}
 
 /** Roles that only read: a session's mode never answers a question for them (their rules say no writes, and no mode widens that). */
 export const READ_ONLY_AGENTS: ReadonlySet<string> = new Set(["scout", "researcher", "code-reviewer", "advisor", "explore"])
@@ -1035,18 +1059,35 @@ export function createEngine(deps: Deps) {
         // grep, glob and list reach other directories through this request; the resource is `<dir>/*`.
         const dirs = event.resources.map((resource) => resource.replace(/[\\/]?\*+$/, "") || "/")
         verdict = classifyPaths("read", dirs, rules)
+        // The read tool and `Bun.file` read one path, and say which (`metadata.read`, set by the core): the path itself is judged too.
+        const read = onePathRead(event, dirs)
+        if (read) verdict = stricter(verdict, classifyPaths("read", [read], rules))
         // A directory that contains a credential location (`$HOME/*`, `/*`) is as good as naming it: grep walks hidden files.
         if (!verdict || weak(verdict)) {
           const credentials = rules.credentialPaths.map(canonical)
           const reaches = dirs
             .map((dir) => canonical(resolveLiteral(dir, { home, cwd: rules.cwd ?? root })))
             .find((dir) => credentials.some((credential) => isWithin(credential, dir)))
+          // A shell command reaches the folder under the sandbox profile, which keeps the credential locations unreadable to it.
+          const sandboxedShell = call !== undefined && resolved.mode !== "off" && platform === "darwin"
           if (reaches)
-            verdict = {
-              effect: "ask",
-              rule: "reaches-credentials",
-              reason: `${reaches} contains credential locations (such as ~/.ssh); searching it would read them. Name a narrower directory.`,
-            }
+            verdict = read
+              ? {
+                  effect: "ask",
+                  rule: "reads-in-credential-folder",
+                  reason: `This reads only ${read}, in ${reaches}, which also holds credential locations (such as ~/.ssh); it does not search the folder.`,
+                }
+              : sandboxedShell
+              ? {
+                  effect: "ask",
+                  rule: "reads-in-credential-folder",
+                  reason: `A shell command reaches ${reaches}, which holds credential locations (such as ~/.ssh); it runs in the sandbox, which keeps them unreadable.`,
+                }
+              : {
+                  effect: "ask",
+                  rule: "reaches-credentials",
+                  reason: `${reaches} contains credential locations (such as ~/.ssh); searching it would read them. Name a narrower directory.`,
+                }
         }
       }
 
@@ -1217,6 +1258,17 @@ export function createEngine(deps: Deps) {
       return { effect: "allow" }
     }
 
+    // A search of a folder that holds credential locations runs in the server process and would read them: no model may allow it,
+    // and asking the person about it is noise. Refused with the way out (a narrower folder, or the shell, whose profile keeps them unreadable).
+    // Only a request the core marks as a search (`metadata.search`: grep, glob, a Code Mode listing); a write, an edit or a `cd` there stays a question.
+    if (c.verdict?.rule === "reaches-credentials" && event.metadata?.search === true) {
+      const reason = `${c.verdict.reason} Auto does not search such a folder; search from the shell instead (the sandbox keeps the credential locations unreadable there).`
+      answered("deny", reason, "mode:auto")
+      return { effect: "deny", message: `[molly-sandbox] ${reason}` }
+    }
+    // Reading one path in such a folder is not a search (the path itself was judged against the credential locations), and a shell command
+    // there runs under the profile that keeps them unreadable: the reviewer decides.
+    if (c.verdict?.rule === "reads-in-credential-folder") return autoReview(c)
     // Leaving the sandbox is the person's call in Auto: a model does not grant it. Neither does it read a request that sends
     // data: the tool says the method but not the body, and a body is where a secret leaves.
     if (humanOnly || event.action === "sandbox.escape") return { effect: "ask" }
@@ -1248,7 +1300,9 @@ export function createEngine(deps: Deps) {
   /** Auto: a model answers. Every failure is a question to the person; declines are counted per turn. */
   async function autoReview(c: Settle): Promise<{ effect: "allow" | "ask" | "deny"; message?: string }> {
     const { event } = c
-    const key = `${event.call ?? event.source?.id ?? event.sessionID}\0${event.action}\0${event.resources.join("\0")}`
+    // Two reads in one folder are two requests with the same resource (`<dir>/*`): the path read tells them apart.
+    const read = typeof event.metadata?.read === "string" ? event.metadata.read : ""
+    const key = `${event.call ?? event.source?.id ?? event.sessionID}\0${event.action}\0${event.resources.join("\0")}\0${read}`
     // The same request is reviewed once while the answer is being asked for and for a few seconds after (the core asks again at
     // each of its entry points); a later request for the same thing is a new question, e.g. after the user said "yes, do it".
     let entry = reviews.get(key)

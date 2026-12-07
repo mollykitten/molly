@@ -54,6 +54,8 @@ export function segments(raw: string): Segment[] {
   let redirects: string[] = []
   let word = ""
   let has = false
+  /** The current word had a quote in it: a quoted `"2"` before `>` is an argument, not a stream number. */
+  let quoted = false
   let quote: "'" | '"' | undefined
   let pendingRedirect = false
   const endWord = () => {
@@ -63,6 +65,7 @@ export function segments(raw: string): Segment[] {
     pendingRedirect = false
     word = ""
     has = false
+    quoted = false
   }
   const endSegment = () => {
     endWord()
@@ -82,9 +85,11 @@ export function segments(raw: string): Segment[] {
     if (c === "'" || c === '"') {
       quote = c
       has = true
+      quoted = true
     } else if (c === "\\" && i + 1 < raw.length) {
       word += raw[++i]
       has = true
+      quoted = true
     } else if (/\s/.test(c)) {
       if (c === "\n") endSegment()
       else endWord()
@@ -94,7 +99,15 @@ export function segments(raw: string): Segment[] {
         endWord()
         continue
       }
-      if (c === "&" && raw[i - 1] === ">") continue
+      if (c === "&" && raw[i - 1] === ">") {
+        // `>&2`, `2>&1`, `>&-`: a stream copied or closed, no file. `>& file` (a name) sends both streams to that file.
+        const dup = /^(\d+|-)(?=$|[\s;|&()<>])/.exec(raw.slice(i + 1))
+        if (dup) {
+          i += dup[0].length
+          pendingRedirect = false
+        }
+        continue
+      }
       endSegment()
       if ((c === "|" || c === "&") && raw[i + 1] === c) i++
     } else if (c === "<") {
@@ -102,6 +115,11 @@ export function segments(raw: string): Segment[] {
       endWord()
       while (raw[i + 1] === "<") i++
     } else if (c === ">") {
+      // `2>file`: digits right before `>` name the stream, they are not an argument (`2 > f` and `"2">f` are).
+      if (has && !quoted && !pendingRedirect && /^\d+$/.test(word)) {
+        word = ""
+        has = false
+      }
       endWord()
       pendingRedirect = true
       while (raw[i + 1] === ">" || raw[i + 1] === "|") i++
@@ -334,12 +352,21 @@ const WRITE_VERBS = new Set([
   "truncate",
   "rsync",
   "unlink",
-  "defaults",
 ])
 
-function writesTo(segment: Segment, name: string, args: string[]): boolean {
-  if (segment.redirects.length > 0) return true
+/** `defaults` subcommands that change a preferences file or write one (`export <domain> <path>`); `read`, `domains`, `find` only read. */
+const DEFAULTS_WRITES = /^-?(write|delete|import|rename|export)$/
+
+/**
+ * Whether the command itself writes to the paths among its arguments. A redirect is not judged here: it writes to its own
+ * target only (see `pathRules`), so `ls ~/Library 2>/dev/null` reads `~/Library` and writes nothing.
+ */
+function verbWrites(name: string, args: string[]): boolean {
   if (WRITE_VERBS.has(name)) return true
+  if (name === "defaults") return args.some((arg) => DEFAULTS_WRITES.test(arg))
+  // Writers in place that are not plain write verbs: `plutil -convert|-replace|-insert|-remove|-create` and `ditto` (a copy).
+  if (name === "plutil") return args.some((arg) => /^-(convert|replace|insert|remove|create)$/.test(arg))
+  if (name === "ditto" || (name === "xattr" && args.some((arg) => /^-[a-z]*[wdc]/.test(arg)))) return true
   if ((name === "sed" || name === "perl" || name === "ruby") && args.some((arg) => /^-[A-Za-z]*i/.test(arg))) return true
   if (name === "curl" && args.some((arg) => arg === "-o" || arg === "-O" || arg.startsWith("--output"))) return true
   if (name === "wget" && args.some((arg) => arg === "-O" || arg.startsWith("--output-document"))) return true
@@ -650,6 +677,9 @@ function mergesPullRequest(name: string, args: string[]): boolean {
   )
 }
 
+/** `launchctl` subcommands that only print what is loaded. (The profile denies running `launchctl` anyway; this is the question.) */
+const LAUNCHCTL_READS = new Set(["list", "print", "print-cache", "print-disabled", "blame", "version", "help", "managerpid", "manageruid", "managername", "error", "hostinfo", "resolveport"])
+
 function danger(name: string, args: string[], wrapped: string[]): Verdict | undefined {
   if (name === "mkfs" || name.startsWith("mkfs.") || (name === "diskutil" && /^(erase|partition|zero|secure)/i.test(args[0] ?? "")))
     return { effect: "deny", rule: "disk-destroy", reason: `${name} destroys disk contents and is not allowed.` }
@@ -669,7 +699,13 @@ function danger(name: string, args: string[], wrapped: string[]): Verdict | unde
     return { effect: "ask", rule: "launch-app", reason: "Launching an app runs code outside the sandbox and needs approval." }
   if (name === "osascript" || name === "shortcuts")
     return { effect: "ask", rule: "launch-app", reason: `${name} can drive other apps outside the sandbox and needs approval.` }
-  if (name === "launchctl" || name === "crontab" || name === "at" || name === "batch" || (name === "defaults" && args[0] === "write"))
+  if (
+    (name === "launchctl" && !LAUNCHCTL_READS.has(args[0] ?? "")) ||
+    (name === "crontab" && !(args.length === 1 && args[0] === "-l")) ||
+    name === "at" ||
+    name === "batch" ||
+    (name === "defaults" && args.some((arg) => DEFAULTS_WRITES.test(arg)))
+  )
     return { effect: "ask", rule: "persistence", reason: `${name} changes what runs on this machine later and needs approval.` }
 }
 
@@ -703,13 +739,19 @@ function prodHost(words: string[], env: RuleEnv): Verdict | undefined {
   }
 }
 
+/** Redirect targets that are not files: the null device and the process's own streams. */
+const STREAM_TARGET = /^\/dev\/(null|stdout|stderr|tty|fd\/\d+)$/
+
 function pathRules(segment: Segment, name: string, args: string[], env: RuleEnv): Verdict | undefined {
-  const writing = writesTo(segment, name, args)
-  const candidates = [...segment.words.slice(1), ...segment.redirects]
+  const verbWriting = verbWrites(name, args)
+  const candidates = [
+    ...segment.words.slice(1).map((word) => ({ word, writing: verbWriting })),
+    ...segment.redirects.map((word) => ({ word, writing: !STREAM_TARGET.test(word) })),
+  ]
   let ask: Verdict | undefined
   // A key file in the session's own folders: asked about last, so a stronger question about the same command (code that loads later) wins.
   let keyAsk: Verdict | undefined
-  for (const word of candidates) {
+  for (const { word, writing } of candidates) {
     if (word.startsWith("-") && !word.includes("=")) continue
     const value = word.includes("=") && word.startsWith("-") ? word.slice(word.indexOf("=") + 1) : word.startsWith("of=") ? word.slice(3) : word
     const resolved = resolveWord(value, env)

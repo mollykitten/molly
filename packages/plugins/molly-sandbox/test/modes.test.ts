@@ -627,7 +627,9 @@ describe("what leaves the sandbox is the person's in every mode", () => {
     "open -a Terminal",
     "open /Applications/Foo.app",
     "osascript -e 'tell application \"Terminal\" to do script \"id\"'",
-    "crontab -l",
+    // `crontab -l` only lists (and the profile does not let it run): it is not on this list any more.
+    "crontab -e",
+    "crontab jobs.txt",
     "at now",
     "batch",
     "sudo id",
@@ -895,13 +897,25 @@ describe("what no mode may answer", () => {
     }
   })
 
-  test("a search that would read the credential folders is left to the person (Auto) or refused (Bypass), never allowed", async () => {
+  test("a search that would read the credential folders is left to the person (Manual), refused with the way out (Auto, Bypass), never allowed", async () => {
+    const manual = setup({ reviewer: async () => "allow\nok" })
+    manual.mode("ses_1", "manual")
+    const asked = ev({ action: "external_directory", resources: [`${manual.home}/*`] })
+    await manual.engine.evaluate(asked)
+    expect(asked.effect).toBe("ask")
+
+    // Auto: no model reads it and nobody is asked; the agent is told to name a narrower folder or search from the shell.
     const reviewing = setup({ reviewer: async () => "allow\nok" })
     reviewing.mode("ses_1", "auto")
-    const asked = ev({ action: "external_directory", resources: [`${reviewing.home}/*`] })
-    await reviewing.engine.evaluate(asked)
-    expect(asked.effect).toBe("ask")
+    for (const dir of [reviewing.home, path.join(reviewing.home, "Library"), path.join(reviewing.home, "Library", "Application Support")]) {
+      const refused = ev({ action: "external_directory", resources: [`${dir}/*`], effect: "allow", metadata: { search: true } })
+      await reviewing.engine.evaluate(refused)
+      expect(`${dir}: ${refused.effect}`).toBe(`${dir}: deny`)
+      expect(refused.message).toContain("contains credential locations")
+      expect(refused.message).toContain("narrower")
+    }
     expect(reviewing.prompts).toHaveLength(0)
+    expect(reviewing.decisions().some((line) => line.rule === "mode:auto" && line.effect === "deny" && line.source === "mode")).toBe(true)
 
     const bypass = setup()
     bypass.mode("ses_1", "bypass")
@@ -942,6 +956,136 @@ describe("what no mode may answer", () => {
     const plain = { sessionID: "ses_1", command, cwd: manual.root, timeout: 1000, shell: "/bin/zsh", env: {} as Record<string, string | undefined> }
     manual.engine.shellCreate(plain)
     expect(plain.shell).toBe("/bin/zsh")
+  })
+})
+
+describe("Auto does not ask the person about looking around", () => {
+  // The two questions of 2026-12-07 (decisions.jsonl): read-only commands taken for dotfile writes because of `2>/dev/null` / `2>&1`.
+  test("read-only commands outside the project with a redirected stream go to the reviewer, not to the person", async () => {
+    const t = setup({ reviewer: async () => "allow\nReads for the task." })
+    t.mode("ses_1", "auto")
+    const commands = [
+      "ls -d /Applications/*elegram* ~/Applications/*elegram* 2>/dev/null; echo '== containers'; ls ~/Library/Group\\ Containers 2>/dev/null | rg -i telegram",
+      `strings -n 6 /Applications/Telegram.app/Contents/MacOS/Telegram 2>/dev/null | rg -i loom | sort -u | head -40; ls -la "$HOME/Library/Application Support/Loom Developer CLI" 2>&1`,
+      "cat ~/.zshrc 2>/dev/null",
+      "defaults read ~/Library/Preferences/com.apple.dock autohide",
+      "crontab -l",
+      "launchctl list",
+    ]
+    for (const command of commands) {
+      const event = await shell(t, command)
+      expect(`${command}: ${event.effect}`).toBe(`${command}: allow`)
+    }
+    expect(t.prompts).toHaveLength(commands.length)
+    expect(t.decisions().filter((line) => line.effect === "ask")).toEqual([])
+  })
+
+  test("a real write to a dotfile, a launch agent or the scheduler still asks the person, and no model is asked", async () => {
+    const t = setup({ reviewer: async () => "allow\nok" })
+    t.mode("ses_1", "auto")
+    for (const [command, rule] of [
+      ["echo 'export X=1' >> ~/.zshrc 2>/dev/null", "dotfile-write"],
+      ["ls > ~/.zshrc", "dotfile-write"],
+      ["cp x.plist ~/Library/LaunchAgents/x.plist 2>&1", "dotfile-write"],
+      ["launchctl load ~/Library/LaunchAgents/x.plist", "persistence"],
+      ["crontab jobs.txt", "persistence"],
+      ["defaults write com.apple.dock autohide -bool true", "persistence"],
+    ]) {
+      for (const upstream of ["allow", "ask"] as const) {
+        const event = await shell(t, command, { effect: upstream })
+        expect(`${command} (${upstream}): ${event.effect}`).toBe(`${command} (${upstream}): ask`)
+      }
+      expect(t.decisions().some((line) => line.rule === rule && line.effect === "ask")).toBe(true)
+    }
+    expect(t.prompts).toHaveLength(0)
+  })
+
+  test("a credential read stays a deny however its errors are redirected", async () => {
+    const t = setup({ reviewer: async () => "allow\nok" })
+    t.mode("ses_1", "auto")
+    const event = await shell(t, "cat ~/.ssh/id_rsa 2>/dev/null")
+    expect(event.effect).toBe("deny")
+    expect(t.prompts).toHaveLength(0)
+  })
+
+  test("reading one file or one folder's listing in a folder that holds credential locations goes to the reviewer", async () => {
+    const t = setup({ reviewer: async () => "allow\nReads for the task." })
+    t.mode("ses_1", "auto")
+    for (const [dir, read] of [
+      [t.home, path.join(t.home, ".zshrc")],
+      [t.home, path.join(t.home, "notes.txt")],
+      [path.join(t.home, "Library", "Application Support"), path.join(t.home, "Library", "Application Support")],
+      [path.join(t.home, "Library"), path.join(t.home, "Library", "Group Containers")],
+    ]) {
+      const event = ev({ action: "external_directory", resources: [`${dir}/*`], effect: "allow", metadata: { read } })
+      await t.engine.evaluate(event)
+      expect(`${read}: ${event.effect}`).toBe(`${read}: allow`)
+    }
+    expect(t.prompts).toHaveLength(4)
+    // The reviewer is told what is read, not only the folder.
+    expect(t.prompts[0]).toContain(path.join(t.home, ".zshrc"))
+  })
+
+  test("a one-path read is still judged by its own path: a credential is a deny, and a path that does not match the folder goes to the person", async () => {
+    const t = setup({ reviewer: async () => "allow\nok" })
+    t.mode("ses_1", "auto")
+    const key = ev({ action: "external_directory", resources: [`${t.home}/.ssh/*`], effect: "allow", metadata: { read: path.join(t.home, ".ssh", "id_rsa") } })
+    await t.engine.evaluate(key)
+    expect(key.effect).toBe("deny")
+    // The core names the folder of the path it reads; a request whose path lies elsewhere is not taken at its word.
+    const mismatched = ev({ action: "external_directory", resources: [`${t.home}/*`], effect: "allow", metadata: { read: path.join(t.root, "a.txt") } })
+    await t.engine.evaluate(mismatched)
+    expect(mismatched.effect).toBe("ask")
+    expect(mismatched.message).toContain("contains credential locations")
+    const nested = ev({ action: "external_directory", resources: [`${t.home}/*`], effect: "allow", metadata: { read: path.join(t.home, "Documents", "deep", "a.txt") } })
+    await t.engine.evaluate(nested)
+    expect(nested.effect).toBe("ask")
+    expect(t.prompts).toHaveLength(0)
+  })
+
+  test("a request in such a folder that is neither a search nor a read (an edit, a `cd`) is still the person's in Auto", async () => {
+    const t = setup({ reviewer: async () => "allow\nok" })
+    t.mode("ses_1", "auto")
+    const event = ev({ action: "external_directory", resources: [`${t.home}/*`], effect: "allow" })
+    await t.engine.evaluate(event)
+    expect(event.effect).toBe("ask")
+    expect(event.message ?? "").not.toContain("search from the shell")
+    expect(t.prompts).toHaveLength(0)
+  })
+
+  test("a shell command reaching such a folder runs under the profile: the reviewer decides in Auto, Manual asks and Bypass refuses as before", async () => {
+    const outside = async (t: ReturnType<typeof setup>, command: string, resource: string) => {
+      const id = `call_${Math.random().toString(36).slice(2)}`
+      t.engine.toolBefore({ tool: "shell", id, sessionID: "ses_1", agent: "molly", input: { command } })
+      const event = ev({ action: "external_directory", resources: [resource], effect: "allow", source: { type: "tool", id, messageID: "m" }, call: id })
+      await t.engine.evaluate(event)
+      return event
+    }
+    const auto = setup({ reviewer: async () => "allow\nLooks at a folder for the task." })
+    auto.mode("ses_1", "auto")
+    expect((await outside(auto, "cd ~/Library && ls", `${auto.home}/Library/*`)).effect).toBe("allow")
+    // A line the core could not parse reaches "any directory".
+    expect((await outside(auto, "ls ~/Library/Group\\ Containers | while read x; do echo $x; done", "*")).effect).toBe("allow")
+    expect(auto.prompts).toHaveLength(2)
+    const manual = setup({ reviewer: async () => "allow\nok" })
+    manual.mode("ses_1", "manual")
+    expect((await outside(manual, "cd ~ && ls", `${manual.home}/*`)).effect).toBe("ask")
+    const bypass = setup()
+    bypass.mode("ses_1", "bypass")
+    expect((await outside(bypass, "cd ~ && ls", `${bypass.home}/*`)).effect).toBe("deny")
+  })
+
+  test("Manual and Bypass treat a one-path read in the home folder as before", async () => {
+    const manual = setup({ reviewer: async () => "allow\nok" })
+    manual.mode("ses_1", "manual")
+    const asked = ev({ action: "external_directory", resources: [`${manual.home}/*`], effect: "allow", metadata: { read: path.join(manual.home, ".zshrc") } })
+    await manual.engine.evaluate(asked)
+    expect(asked.effect).toBe("ask")
+    const bypass = setup()
+    bypass.mode("ses_1", "bypass")
+    const refused = ev({ action: "external_directory", resources: [`${bypass.home}/*`], effect: "allow", metadata: { read: path.join(bypass.home, ".zshrc") } })
+    await bypass.engine.evaluate(refused)
+    expect(refused.effect).toBe("deny")
   })
 })
 

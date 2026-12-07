@@ -29,6 +29,16 @@ describe("segments", () => {
     expect(segments("echo hi >> ~/.zshrc")).toEqual([{ words: ["echo", "hi"], redirects: ["~/.zshrc"] }])
     expect(segments("cmd &> out.log")[0].redirects).toEqual(["out.log"])
   })
+  test("a stream number before a redirect and a duplicated stream are not words or files", () => {
+    expect(segments("ls x 2>/dev/null")).toEqual([{ words: ["ls", "x"], redirects: ["/dev/null"] }])
+    expect(segments("ls x 2>&1")).toEqual([{ words: ["ls", "x"], redirects: [] }])
+    expect(segments("echo x >&2")).toEqual([{ words: ["echo", "x"], redirects: [] }])
+    expect(segments("ls 2>&-")).toEqual([{ words: ["ls"], redirects: [] }])
+    expect(segments("echo x >& out.log")).toEqual([{ words: ["echo", "x"], redirects: ["out.log"] }])
+    // `2 > f` (a space) and a quoted `"2"` are arguments.
+    expect(segments("echo 2 > f")).toEqual([{ words: ["echo", "2"], redirects: ["f"] }])
+    expect(segments(`echo "2">f`)).toEqual([{ words: ["echo", "2"], redirects: ["f"] }])
+  })
 })
 
 const cases: Array<[string, string, "ask" | "deny" | undefined, string?]> = [
@@ -97,6 +107,41 @@ const cases: Array<[string, string, "ask" | "deny" | undefined, string?]> = [
   ["write opencode config", "echo '{}' > .opencode/opencode.json", "deny", "protected-config"],
   ["write git hook", "cp hook /work/proj/.git/hooks/pre-commit", "deny", "protected-config"],
   ["writing inside the worktree is fine", "echo x > notes.txt", undefined],
+  // A redirect writes to its own target, not to the command's arguments: what Auto asked the user about on 2026-12-07.
+  ["listing a Library folder with stderr to /dev/null reads", "echo '== containers'; ls ~/Library/Group\\ Containers 2>/dev/null | rg -i telegram", undefined],
+  ["listing with 2>&1 reads", `ls -la "$HOME/Library/Application Support/Loom Developer CLI" 2>&1`, undefined],
+  ["reading a dotfile with stderr hidden reads", "cat ~/.zshrc 2>/dev/null", undefined],
+  ["reading a hook file with stderr hidden reads", "cat .husky/pre-commit 2>/dev/null", undefined],
+  ["reading a git hook with stderr hidden reads", "cat /work/proj/.git/hooks/pre-commit 2>/dev/null", undefined],
+  ["a stream duplicated with >&2 is not a file", "cd ~/.config/app && echo oops >&2", undefined],
+  ["a closed stream is not a file", "cd ~/.config/app && ls 2>&-", undefined],
+  ["output to /dev/null is not a file", "cd ~/.config/app && ls > /dev/null", undefined],
+  ["appending to zshrc with stderr hidden still asks", "echo x >> ~/.zshrc 2>/dev/null", "ask", "dotfile-write"],
+  ["a listing redirected into zshrc asks", "ls > ~/.zshrc", "ask", "dotfile-write"],
+  ["both streams into zshrc with >& asks", "echo x >& ~/.zshrc", "ask", "dotfile-write"],
+  ["both streams into zshrc with &> asks", "echo x &> ~/.zshrc", "ask", "dotfile-write"],
+  ["a relative redirect after cd into ~/.config asks", "cd ~/.config/app && echo x > settings.json", "ask", "dotfile-write"],
+  ["copying into LaunchAgents with 2>&1 still asks", "cp a ~/Library/LaunchAgents/x.plist 2>&1", "ask", "dotfile-write"],
+  ["tee into a dotfile still asks", "echo x | tee -a ~/.zshrc > /dev/null", "ask", "dotfile-write"],
+  ["writing a hook file by redirect still asks", "echo x > .husky/pre-commit 2>/dev/null", "ask", "code-loading-file"],
+  ["writing a git hook by redirect is still a deny", "echo x > /work/proj/.git/hooks/pre-commit 2>/dev/null", "deny", "protected-config"],
+  ["an ssh key read with stderr hidden is still a deny", "cat ~/.ssh/id_rsa 2>/dev/null", "deny", "credential-file"],
+  ["a quoted 2 before a redirect is an argument, not a stream", `rm -rf "2">/dev/null /Users/x`, "deny", "rm-outside-worktree"],
+  // `defaults` only writes with a writing subcommand.
+  ["defaults read reads", "defaults read ~/Library/Preferences/com.apple.dock autohide", undefined],
+  ["defaults write asks", "defaults write com.apple.dock autohide -bool true", "ask", "persistence"],
+  ["defaults delete asks", "defaults delete com.apple.dock autohide", "ask", "persistence"],
+  ["defaults import into a plist asks", "defaults import ~/Library/Preferences/com.x.plist new.plist", "ask"],
+  ["defaults export writes its file", "defaults export com.apple.dock ~/.zshrc", "ask"],
+  ["defaults export into a git hook is a deny", "defaults export com.apple.dock /work/proj/.git/hooks/pre-commit", "deny", "protected-config"],
+  ["defaults export into LaunchAgents asks", "defaults export /work/proj/a.plist ~/Library/LaunchAgents/x.plist", "ask"],
+  // Writers in place that are not plain write verbs.
+  ["plutil -convert in LaunchAgents asks, its stderr hidden or not", "plutil -convert xml1 ~/Library/LaunchAgents/x.plist 2>/dev/null", "ask", "dotfile-write"],
+  ["plutil -replace a dotfile asks", "plutil -replace k -string v ~/.config/app/x.plist", "ask", "dotfile-write"],
+  ["plutil -p reads", "plutil -p ~/Library/Preferences/com.apple.dock.plist 2>/dev/null", undefined],
+  ["ditto into ~/.config asks", "ditto build/app ~/.config/app", "ask", "dotfile-write"],
+  ["xattr -w on a dotfile asks", "xattr -w com.x v ~/.zshrc", "ask", "dotfile-write"],
+  ["xattr -l reads", "xattr -l ~/.zshrc", undefined],
   // publish
   ["npm publish", "npm publish --access public", "ask", "package-publish"],
   ["pnpm publish", "pnpm -r publish", "ask", "package-publish"],
@@ -116,7 +161,15 @@ const cases: Array<[string, string, "ask" | "deny" | undefined, string?]> = [
   ["sudo", "sudo launchctl list", "ask", "sudo"],
   ["mkfs", "mkfs.ext4 /dev/disk2", "deny", "disk-destroy"],
   ["dd to device", "dd if=/dev/zero of=/dev/disk2", "deny", "disk-destroy"],
-  ["crontab", "crontab -l", "ask", "persistence"],
+  ["crontab -l only lists", "crontab -l", undefined],
+  ["crontab -e edits", "crontab -e", "ask", "persistence"],
+  ["crontab with a file installs it", "crontab jobs.txt", "ask", "persistence"],
+  ["crontab -r removes", "crontab -r", "ask", "persistence"],
+  ["launchctl list only lists", "launchctl list", undefined],
+  ["launchctl print only prints", "launchctl print gui/501/com.x", undefined],
+  ["launchctl load asks", "launchctl load ~/Library/LaunchAgents/x.plist", "ask", "persistence"],
+  ["launchctl bootstrap asks", "launchctl bootstrap gui/501 x.plist", "ask", "persistence"],
+  ["launchctl with no subcommand asks", "launchctl", "ask", "persistence"],
   // review round: indirection and quoting
   ["sh -c wraps a delete", `sh -c 'rm -rf /Users/x/y'`, "deny", "rm-outside-worktree"],
   ["bash -lc wraps a delete", `bash -lc "cd /tmp && rm -rf /Users/x"`, "deny", "rm-outside-worktree"],

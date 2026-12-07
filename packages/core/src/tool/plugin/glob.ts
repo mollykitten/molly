@@ -64,7 +64,7 @@ export const Plugin = {
               const searchPath = input.path === "undefined" || input.path === "null" ? undefined : input.path
               const target = yield* access.resolve({ path: searchPath ?? ".", kind: "directory" })
               yield* ToolSearch.available(target.environment)
-              yield* access.authorizeExternal([target], context)
+              yield* access.authorizeExternal([target], context, { search: true })
               yield* permission.assert({
                 action: name,
                 resources: [input.pattern],

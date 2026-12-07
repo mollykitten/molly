@@ -100,7 +100,7 @@ export const Plugin = {
             Effect.gen(function* () {
               const target = yield* access.resolve({ path: input.path ?? "." })
               yield* ToolSearch.available(target.environment)
-              yield* access.authorizeExternal([target], context)
+              yield* access.authorizeExternal([target], context, { search: true })
               yield* permission.assert({
                 action: name,
                 resources: [input.pattern],
