@@ -22,6 +22,8 @@ runs:
           echo "XDG_CONFIG_HOME=$root/config"
           echo "XDG_STATE_HOME=$root/state"
           echo "XDG_CACHE_HOME=$root/cache"
+          # actions/setup-python's macOS installer falls back to /Users/runner/hostedtoolcache without this.
+          echo "AGENT_TOOLSDIRECTORY=$RUNNER_TOOL_CACHE"
           # The runner is permanent, so downloads are worth keeping between runs. They live in the runner's own tool
           # cache, never in the user's ~/.bun, ~/.npm or ~/Library/Caches.
           echo "BUN_INSTALL_CACHE_DIR=$RUNNER_TOOL_CACHE/molly-ci-cache/bun"
