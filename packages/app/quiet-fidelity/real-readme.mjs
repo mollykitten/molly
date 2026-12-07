@@ -123,13 +123,25 @@ const snap = async (name, value) => {
   console.log(`shot ${file}`)
 }
 
+// The live background (Settings, Appearance, Background: a field of flickering characters with cats at the bottom) is
+// on by default. In a still frame it reads as noise behind the content, so the shots run with it off, through the same
+// setting a user would change.
+const backgroundOff = async () => {
+  await settings("Appearance")
+  await page.getByText("Off", { exact: true }).first().click()
+  await page.waitForTimeout(400)
+  await leave()
+}
+
+await backgroundOff()
+
 // 1. The conversations: a brain that splits the release into two sub-sessions, then the hero session.
 if (process.env.SKIP_RUN !== "1") {
   await size(1440, 900)
   await scheme("light")
   await draft()
   await send("Prepare the 2.4 release: update the changelog and check the API docs in parallel.")
-  await until(() => page.getByText(/is back: the README misses/).isVisible(), "the brain notes both reports")
+  await until(() => page.getByText(/ready for your review/).isVisible(), "the brain sums up both reports")
 
   await draft()
   await mode("Accept edits")
@@ -151,7 +163,7 @@ for (const value of ["light", "dark"]) {
   await snap("hero", value)
 
   // The cards are smaller windows, so their text stays readable at half the README's width.
-  await size(1200, 760)
+  await size(1200, 800)
   // One edit opened as a diff, scrolled so the turn reads from the agent's plan down.
   if (
     !(await page
@@ -168,9 +180,13 @@ for (const value of ["light", "dark"]) {
   await snap("diff", value)
 
   await open("Prepare the 2.4 release")
+  // The two session_start calls, open, so the card shows how the sub-sessions began.
+  const calls = page.getByText(/^2 tool calls$/).first()
+  if ((await calls.getAttribute("aria-expanded").catch(() => null)) !== "true") await calls.click()
   await snap("team", value)
 
-  await draft()
+  // The mode menu over the same finished session, where only prose sits behind it (the start screen would put the
+  // mascot behind it, the hero session its open diff).
   await page.getByRole("button", { name: "Permission mode" }).click()
   await page.waitForTimeout(600)
   await snap("modes", value)

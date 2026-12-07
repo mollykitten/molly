@@ -34,11 +34,11 @@ type Shot = {
 }
 
 const SHOTS: Shot[] = [
-  { name: "hero", width: 1200, pad: 72, budget: 400_000 },
+  { name: "hero", width: 1200, pad: 96, budget: 400_000 },
   ...["diff", "team", "modes", "safety", "models", "usage"].map((name) => ({
     name,
     width: 640,
-    pad: 36,
+    pad: 44,
     budget: 160_000,
   })),
 ]
@@ -47,14 +47,14 @@ const SHOTS: Shot[] = [
 const PALETTE = {
   light: {
     page: "#f6f3ee",
-    glow: "rgba(159, 227, 193, 0.55)",
+    glow: "rgba(159, 227, 193, 0.78)",
     edge: "rgba(30, 28, 25, 0.10)",
     shadow:
       "0 1px 2px rgba(60, 48, 30, 0.08), 0 12px 28px -8px rgba(60, 48, 30, 0.18), 0 40px 80px -24px rgba(60, 48, 30, 0.28)",
   },
   dark: {
     page: "#141311",
-    glow: "rgba(159, 227, 193, 0.16)",
+    glow: "rgba(159, 227, 193, 0.26)",
     edge: "rgba(238, 233, 226, 0.14)",
     shadow: "0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 28px -8px rgba(0, 0, 0, 0.5), 0 40px 80px -24px rgba(0, 0, 0, 0.7)",
   },
@@ -74,8 +74,9 @@ const frame = (image: string, shot: Shot, scheme: Scheme, ratio: number, source:
     html, body { margin: 0; }
     body { width: ${shot.width}px; height: ${height + shot.pad * 2}px; background: ${colors.page}; position: relative; overflow: hidden; }
     .glow { position: absolute; inset: 0; background:
-      radial-gradient(60% 55% at 50% 0%, ${colors.glow}, transparent 70%),
-      radial-gradient(40% 40% at 100% 100%, ${colors.glow}, transparent 70%); opacity: .9; }
+      radial-gradient(75% 60% at 50% 0%, ${colors.glow}, transparent 72%),
+      radial-gradient(50% 50% at 100% 100%, ${colors.glow}, transparent 72%),
+      radial-gradient(45% 45% at 0% 100%, ${colors.glow}, transparent 75%); opacity: .85; }
     .window { position: absolute; left: ${shot.pad}px; top: ${shot.pad}px; width: ${inner}px; height: ${height}px;
       border-radius: ${Math.max(6, 11 * scale)}px; overflow: hidden; box-shadow: ${colors.shadow}; }
     .window img { display: block; width: 100%; height: 100%; }

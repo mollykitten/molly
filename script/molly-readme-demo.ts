@@ -247,11 +247,23 @@ const decide = (messages: Message[]): Step => {
   const first = flat(messages.find((message) => message.role === "user")?.content ?? "")
   const calls = messages.slice(lastUser + 1).filter((message) => message.role === "tool").length
   if (prompt.includes("<session-report")) {
-    if (/name="docs"/.test(prompt))
+    // The second report closes the round with a summary of both.
+    const reports = messages.filter(
+      (message) => message.role === "user" && flat(message.content).includes("<session-report"),
+    )
+    if (reports.length >= 2)
       return {
-        text: "`docs` is back: the README misses the 429 answer of `/login`. I'll add it once the changelog lands.",
+        text: [
+          "Both are back, so 2.4 is ready for your review:",
+          "",
+          "- `CHANGELOG.md` has a 2.4.0 section with the rate limit on `POST /login`.",
+          "- `README.md` misses the `429` answer of `/login`. I'll add it under *Errors* in this session.",
+          "",
+          "Tag `v2.4.0` once you've read the changelog.",
+        ].join("\n"),
       }
-    return { text: "`changelog` is back: CHANGELOG.md has a 2.4.0 section." }
+    const name = /name="docs"/.test(prompt) ? "docs" : "changelog"
+    return { text: `\`${name}\` is back. I'll sum up when the other one reports.` }
   }
   // A sub-session: its first message is the brief the brain wrote.
   if (first.includes("Add a 2.4.0 section to CHANGELOG.md"))
