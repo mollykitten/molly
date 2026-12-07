@@ -7,6 +7,7 @@ import {
   modelsNav,
   modelsView,
   modelsViewNoAdvisor,
+  modelsViewSetup,
 } from "./fixture/models"
 import { Frame } from "./fixture/frame"
 import { QuietModels } from "./settings/models"
@@ -61,6 +62,16 @@ export const ModelsApiKey = {
   ),
 }
 
+/** Nothing connected: the hint on top leads to OpenRouter's key. It is gone once OpenRouter is connected (every other story). */
+export const ModelsNoOpenRouter = {
+  render: () => <Page view={modelsViewSetup("none")} claude={{ connected: false, signedIn: false, billing: null }} />,
+}
+
+/** Only Claude Agent connected: its models are mapped, but the defaults still wait for OpenRouter. */
+export const ModelsClaudeOnly = {
+  render: () => <Page view={modelsViewSetup("claude-agent")} claude={claudeSubscription} />,
+}
+
 /** A window with no project: no "This project" choice, no project column in the caps. */
 export const ModelsNoProject = {
   render: () => (
@@ -81,10 +92,12 @@ export const ModelsNoProject = {
 /** The page on a memory instead of a server: the pickers and the cap cells change it, as the server would answer. */
 export const ModelsInteractive = {
   render: () => {
-    const [view, setView] = createSignal<MollyModels.View>(modelsView)
+    const [view, setView] = createSignal<MollyModels.View>(modelsViewSetup("none"))
     const patch = (next: (current: MollyModels.View) => MollyModels.View) => setView(next(view()))
 
     const actions: ModelsActions = {
+      // The Providers page is not in this story: connecting OpenRouter is taken as done, and the hint goes.
+      connectOpenRouter: () => patch((current) => ({ ...current, setup: { provider: "openrouter", hint: null } })),
       setRole: (layer, role, model) =>
         patch((current) => ({
           ...current,

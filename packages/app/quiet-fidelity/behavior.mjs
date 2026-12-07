@@ -226,6 +226,12 @@ for (const [id, key, label] of [
   const text = async (locator) => (await locator.innerText()).replace(/\s+/g, " ")
 
   expect((await page.locator('[data-quiet="rolesTable"] tbody tr').count()) === 7, "Models: seven roles")
+
+  // The story starts with nothing of OpenRouter connected: the hint leads to the key, and is gone once it is connected.
+  const setup = page.locator('[data-quiet="modelsSetup"]')
+  expect((await setup.count()) === 1 && (await text(setup)).includes("Connect OpenRouter"), "Models: without OpenRouter a hint on top says to connect it")
+  await page.locator('[data-quiet="modelsSetupAction"]').click()
+  expect((await setup.count()) === 0, "Models: the hint is gone once OpenRouter is connected")
   expect((await text(role("molly"))).startsWith("brain"), "Models: the brain is listed as 'brain'")
 
   await role("verifier").getByRole("button", { name: "Change the model of verifier" }).click()

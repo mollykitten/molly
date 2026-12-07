@@ -181,8 +181,15 @@ export const modelsView: MollyModels.View = {
     profiles: "/Users/me/.molly/profiles.json",
     projectProfiles: "/Users/me/dev/sota-client/.molly/profiles.json",
   },
+  setup: { provider: "openrouter", hint: null },
   warnings: [],
 }
+
+/** What the server sends while OpenRouter is not connected, by where the models come from instead. */
+export const modelsViewSetup = (provider: "claude-agent" | "other" | "none"): MollyModels.View => ({
+  ...modelsView,
+  setup: { provider, hint: provider === "none" ? "Connect OpenRouter (or any provider) in Settings → Providers, and Molly picks its models." : null },
+})
 
 /** The same view with the Claude Agent provider not offered and the advisor without a model. */
 export const modelsViewNoAdvisor: MollyModels.View = {

@@ -15,7 +15,14 @@ const overlay = (page: Page) => page.locator('[data-quiet="onboarding"]')
 const step = (page: Page, name: string) => page.locator(`[data-quiet="onboarding"] [data-step="${name}"]`)
 const next = (page: Page) => page.locator('[data-quiet="onboardingNext"]')
 
-async function open(page: Page, fixture: ClaudeFixture, options: { done?: boolean } = {}) {
+const openrouter = { id: "openrouter", name: "OpenRouter", methods: [{ type: "key" }], connections: [] }
+const openai = { id: "openai", name: "OpenAI", methods: [{ type: "key" }], connections: [] }
+
+async function open(
+  page: Page,
+  fixture: ClaudeFixture,
+  options: { done?: boolean; integrations?: unknown[]; onConnectKey?: (input: { integrationID: string; body: unknown }) => void } = {},
+) {
   const imports = fakeClaudeImport(fixture, options)
   const extensions = fakeExtensions()
   await mockWorkspace(page, {
@@ -24,6 +31,8 @@ async function open(page: Page, fixture: ClaudeFixture, options: { done?: boolea
     // A fresh install has used no project, so the answer cannot be taken for a returning person's whenever it arrives.
     seed: { usedProjects: {}, tabs: [] },
     provider: provider(),
+    integrations: options.integrations,
+    onConnectKey: options.onConnectKey,
     onRpc: (call) => imports.rpc(call) ?? extensions.rpc(call),
   })
   await page.goto("/")
@@ -75,6 +84,49 @@ test("the setup goes through six steps, every one can be skipped or gone back fr
   expect(imports.calls.filter((call) => call.method === "onboarding.finish")).toHaveLength(1)
   // nothing of Claude's was read: the import screen was never opened
   expect(imports.calls.some((call) => call.method === "scan")).toBe(false)
+})
+
+test("the models step puts OpenRouter first with its key field open, and the key goes to OpenRouter and nowhere else", async ({ page }) => {
+  const keys: { integrationID: string; body: unknown }[] = []
+  await open(page, claudeFixture(), { integrations: [openai, openrouter], onConnectKey: (input) => void keys.push(input) })
+
+  await next(page).click()
+  const models = step(page, "models")
+  await expect(models).toBeVisible()
+
+  // The first block is OpenRouter's, before the other providers and before the Claude subscription.
+  await expect(models.locator('[data-quiet="onboardingOpenRouter"]')).toHaveCount(1)
+  const order = await models.evaluate((root) =>
+    ["onboardingOpenRouter", "onboardingKeys", "onboardingClaude"].map((key) => {
+      const block = root.querySelector(`[data-quiet="${key}"]`)
+
+      return block ? Array.from(root.querySelectorAll("[data-quiet]")).indexOf(block) : -1
+    }),
+  )
+  expect(order.every((index) => index >= 0)).toBe(true)
+  expect(order).toEqual([...order].sort((a, b) => a - b))
+
+  // No second OpenRouter in the list below; OpenAI is there.
+  await expect(models.locator('[data-quiet="onboardingKeys"] [data-provider="openrouter"]')).toHaveCount(0)
+  await expect(models.locator('[data-quiet="onboardingKeys"] [data-provider="openai"]')).toHaveCount(1)
+
+  await expect(page.locator('[data-quiet="onboardingOpenRouterSave"]')).toBeDisabled()
+  await page.locator('[data-quiet="onboardingOpenRouterKey"]').fill("sk-or-test-0000")
+  await page.locator('[data-quiet="onboardingOpenRouterSave"]').click()
+
+  await expect.poll(() => keys).toHaveLength(1)
+  expect(keys[0]?.integrationID).toBe("openrouter")
+  expect(JSON.stringify(keys[0]?.body)).toContain("sk-or-test-0000")
+})
+
+test("a key OpenRouter refuses shows the server's reason in the block", async ({ page }) => {
+  await open(page, claudeFixture(), { integrations: [openrouter], onConnectKey: () => ({ error: "That key is not valid." }) })
+
+  await next(page).click()
+  await page.locator('[data-quiet="onboardingOpenRouterKey"]').fill("sk-or-wrong")
+  await page.locator('[data-quiet="onboardingOpenRouterSave"]').click()
+
+  await expect(page.locator('[data-quiet="onboardingOpenRouterError"]')).toContainText("That key is not valid.")
 })
 
 test("the import step brings two agents, a skill and a server over; they are in Molly, and Settings lists them", async ({ page }) => {

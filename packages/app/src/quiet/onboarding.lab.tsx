@@ -8,7 +8,7 @@ import { QuietProviders } from "./settings/providers"
 import { folders as sampleFolders, picked, providersView } from "./onboarding/fixture"
 import { initial, STEPS, transition, type Event, type State, type Step } from "./onboarding/machine"
 import { FoldersStep, ModelsStep } from "./onboarding/steps"
-import { withoutClaudeOffer, type ClaudeStatus } from "./onboarding/view"
+import { openRouterStatus, withoutOwnBlocks, type ClaudeStatus } from "./onboarding/view"
 import { QuietOnboarding } from "./onboarding/wizard"
 
 // The first-run setup on invented content: no server, the real screens. `?globals=theme:dark|light` picks the scheme. Every
@@ -20,7 +20,7 @@ export default {
   parameters: { layout: "fullscreen" },
 }
 
-function Page(props: { step: Step; claude?: ClaudeStatus; folders?: boolean; import?: boolean }) {
+function Page(props: { step: Step; claude?: ClaudeStatus; folders?: boolean; import?: boolean; openrouter?: boolean }) {
   const theme = useTheme()
   const index = STEPS.indexOf(props.step)
 
@@ -33,6 +33,8 @@ function Page(props: { step: Step; claude?: ClaudeStatus; folders?: boolean; imp
   const [state, setState] = createSignal(start)
   const [claude, setClaude] = createSignal<ClaudeStatus>(props.claude ?? { type: "missing" })
   const [checking, setChecking] = createSignal(false)
+  const [openrouter, setOpenrouter] = createSignal(props.openrouter ?? false)
+  const [saving, setSaving] = createSignal(false)
   const [added, setAdded] = createSignal(props.folders === false ? [] : sampleFolders)
 
   const controller = createClaudeImportController(fakeDeps(), props.import ? { phase: ready() } : undefined)
@@ -51,7 +53,17 @@ function Page(props: { step: Step; claude?: ClaudeStatus; folders?: boolean; imp
     setTimeout(() => (setClaude({ type: "connected" }), setChecking(false)), 700)
   }
 
-  const view = createMemo(() => providersView(claude().type === "connected"))
+  // The server takes the key a moment after "Save key", and OpenRouter moves to the connected ones.
+  const saveKey = async () => {
+    setSaving(true)
+    await new Promise((resolve) => setTimeout(resolve, 700))
+    setOpenrouter(true)
+    setSaving(false)
+
+    return true
+  }
+
+  const view = createMemo(() => providersView(claude().type === "connected", openrouter()))
 
   return (
     <Bare>
@@ -61,10 +73,14 @@ function Page(props: { step: Step; claude?: ClaudeStatus; folders?: boolean; imp
         send={send}
         models={() => (
           <ModelsStep
+            openrouter={openRouterStatus(view())}
+            saving={saving()}
+            keyError={undefined}
+            onSaveKey={saveKey}
             claude={claude()}
             checking={checking()}
             onCheck={check}
-            keys={<QuietProviders embedded view={withoutClaudeOffer(view())} busy={undefined} error={undefined} actions={providerActions} />}
+            keys={<QuietProviders embedded view={withoutOwnBlocks(view())} busy={undefined} error={undefined} actions={providerActions} />}
           />
         )}
         folders={() => (
@@ -95,9 +111,14 @@ export const OnboardingWelcome = {
   render: () => <Page step="welcome" />,
 }
 
-/** Claude's sign-in is a command to run in a terminal; the status says whether the server found it. API keys below. */
+/** OpenRouter first, with its key field open; other providers below, then the Claude subscription as an option. */
 export const OnboardingModels = {
   render: () => <Page step="models" />,
+}
+
+/** The key is saved: the block says OpenRouter is connected, and the table lists it. */
+export const OnboardingModelsConnected = {
+  render: () => <Page step="models" openrouter />,
 }
 
 /** The projects Molly already has, and a way to add folders without opening a session. */

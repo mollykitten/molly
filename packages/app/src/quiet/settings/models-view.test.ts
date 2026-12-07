@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test"
+import { dict as en } from "@/runtime/i18n/en"
+import { dict as ru } from "@/runtime/i18n/ru"
 import {
   claudeAbsent,
   claudeApi,
@@ -7,6 +9,7 @@ import {
   connectedModels,
   modelsView,
   modelsViewNoAdvisor,
+  modelsViewSetup,
 } from "../fixture/models"
 import {
   billingNote,
@@ -17,6 +20,7 @@ import {
   profileLines,
   profileSets,
   roleLines,
+  setupHint,
   slotLines,
   slotOptions,
   trustLine,
@@ -64,6 +68,43 @@ describe("roleLines", () => {
       source: "none",
       available: false,
     })
+  })
+})
+
+describe("setupHint", () => {
+  test("shows a line while OpenRouter, where the defaults run, is not connected, by where the models come from", () => {
+    expect(setupHint(modelsViewSetup("none"))).toBe("none")
+    expect(setupHint(modelsViewSetup("claude-agent"))).toBe("claude")
+    expect(setupHint(modelsViewSetup("other"))).toBe("other")
+  })
+
+  test("shows nothing once OpenRouter is connected, or from a server that does not say", () => {
+    expect(setupHint(modelsView)).toBeUndefined()
+
+    const { setup: _setup, ...silent } = modelsView
+
+    expect(setupHint(silent)).toBeUndefined()
+  })
+})
+
+// The out-of-the-box path is OpenRouter. A Claude model is an option a person connects, so the copy that leads a new person
+// through connecting models never names one (the subscription block says "Claude", the product, not a model).
+describe("the first-run and setup copy", () => {
+  const keys = (dict: Record<string, string>) =>
+    Object.keys(dict).filter((key) => key.startsWith("quiet.models.setup.") || key.startsWith("quiet.onboarding.models.openrouter.") || key.startsWith("quiet.onboarding.models.keys."))
+
+  test("is there, in both languages, and names no Claude model", () => {
+    expect(keys(en).length).toBeGreaterThanOrEqual(10)
+    expect(keys(ru)).toEqual(keys(en))
+
+    const dicts: Record<string, string>[] = [en, ru]
+
+    for (const dict of dicts) for (const key of keys(dict)) expect(dict[key]).not.toMatch(/opus|sonnet|haiku|claude-/i)
+  })
+
+  test("the hint on the Models page says OpenRouter, in both languages", () => {
+    expect(en["quiet.models.setup.title"]).toBe("Connect OpenRouter")
+    expect(ru["quiet.models.setup.title"]).toContain("OpenRouter")
   })
 })
 

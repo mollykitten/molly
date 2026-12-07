@@ -4,6 +4,7 @@ import { useIntegrations } from "@/providers/catalog/integrations"
 import { useModels } from "@/providers/models/models"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
+import { useSettingsSurface } from "@/settings/surface"
 import { messageOf, reasonOf, settled, useProjectDirectory, useSettingsRpc } from "./data"
 import { claudeFromIntegration, modelOptions, type ModelsActions, type ModelsProps } from "./models-view"
 import { whenAvailable } from "./retry"
@@ -14,6 +15,7 @@ const CLAUDE_AGENT = "claude-agent"
 export function createModelsData() {
   const t = useLanguage().t
   const platform = usePlatform()
+  const surface = useSettingsSurface()
   const { ctx } = useSettingsRpc()
   const { projects, directory, setPicked } = useProjectDirectory()
   const models = useModels()
@@ -71,6 +73,7 @@ export function createModelsData() {
     setRouting: (patch) => void write((client) => client.setRouting({ patch }, location())),
     setCap: (layer, scope, amount) => void write((client) => client.setCap({ layer, scope, amount }, location())),
     setProject: setPicked,
+    connectOpenRouter: () => surface.replace({ type: "root", tab: "providers", connect: "openrouter" }),
     openFile: (file) => {
       const current = settled(view)
 

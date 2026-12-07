@@ -42,9 +42,22 @@ const rank = (id: string) => {
   return at === -1 ? popularProviders.length : at
 }
 
-/** The providers list as the server would send it; Claude Agent moves to the connected ones once it is checked. */
-export const providersView = (claudeConnected: boolean): ProvidersView => ({
-  connected: claudeConnected ? [claude, anthropic] : [anthropic],
+const openrouter = {
+  id: "openrouter",
+  name: "OpenRouter",
+  accounts: [{ id: "acct-3", label: "API key", method: "key" as const, inUse: true }],
+  env: [],
+  billing: undefined,
+  problem: undefined,
+  models: 312,
+}
+
+/**
+ * The providers list as the server would send it; Claude Agent moves to the connected ones once it is checked, OpenRouter
+ * once its key is saved.
+ */
+export const providersView = (claudeConnected: boolean, openrouterConnected = false): ProvidersView => ({
+  connected: [...(openrouterConnected ? [openrouter] : []), ...(claudeConnected ? [claude] : []), anthropic],
   // In the shared popularity order (OpenRouter first), as the page puts them for the real server's list.
   available: [
     ...(claudeConnected
@@ -52,7 +65,7 @@ export const providersView = (claudeConnected: boolean): ProvidersView => ({
       : [{ id: "claude-agent", name: "Claude Agent", popular: true, connect: { type: "external" as const, methodID: "claude-login" } }]),
     { id: "openai", name: "OpenAI", popular: true, connect: key },
     { id: "google", name: "Google", popular: true, connect: key },
-    { id: "openrouter", name: "OpenRouter", popular: true, connect: key },
+    ...(openrouterConnected ? [] : [{ id: "openrouter", name: "OpenRouter", popular: true, connect: key }]),
     { id: "mistral", name: "Mistral", popular: false, connect: key },
   ].toSorted((a, b) => rank(a.id) - rank(b.id)),
   unsupported: 2,

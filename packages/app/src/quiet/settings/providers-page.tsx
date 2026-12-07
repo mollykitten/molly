@@ -19,10 +19,11 @@ function Status() {
 
 function ProvidersBody() {
   const data = createProvidersData()
+  const surface = useSettingsSurface()
 
   return (
     <Show when={data.ready()} fallback={<Status />}>
-      <QuietProviders {...data.props()} />
+      <QuietProviders {...data.props()} connect={surface.view().connect} />
     </Show>
   )
 }

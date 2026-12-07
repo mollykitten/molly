@@ -1,10 +1,12 @@
-import type { ProvidersView } from "../settings/providers-view"
+import { keyAnswer, keyReady, type KeyField, type ProvidersView } from "../settings/providers-view"
 import { STEPS, type Mode, type State, type Step } from "./machine"
 
 // What the setup screens decide from plain data, apart from solid and the server: the Claude line of the models step,
 // the confirmation Bypass asks for, which progress segment is which, and where Tab goes at the edge of the dialog.
 
 export const CLAUDE_AGENT = "claude-agent"
+
+export const OPENROUTER = "openrouter"
 
 /** The command the person runs in a terminal; Claude Code owns the sign-in. */
 export const CLAUDE_LOGIN_COMMAND = "claude auth login"
@@ -27,12 +29,39 @@ export function claudeStatus(view: ProvidersView): ClaudeStatus {
 }
 
 /**
- * The providers list of the models step, without Claude Agent among the ones to connect: the step has its own Claude block
- * (the sign-in command, "Check again", the status), so offering it a second time in the list is the same thing twice. A
- * connected Claude Agent stays in the connected table, where it can be disconnected.
+ * What the OpenRouter block of the models step shows: connected, a key form (with the text fields the server's form asks
+ * for, none today), or nothing to show when the server offers no way to connect it (then the list below is all there is).
  */
-export function withoutClaudeOffer(view: ProvidersView): ProvidersView {
-  return { ...view, available: view.available.filter((line) => line.id !== CLAUDE_AGENT) }
+export type OpenRouterStatus =
+  | { readonly type: "connected" }
+  | { readonly type: "key"; readonly fields: readonly KeyField[] }
+  | { readonly type: "unavailable" }
+
+export function openRouterStatus(view: ProvidersView): OpenRouterStatus {
+  if (view.connected.some((item) => item.id === OPENROUTER)) return { type: "connected" }
+
+  const line = view.available.find((item) => item.id === OPENROUTER)
+
+  return line?.connect.type === "key" ? { type: "key", fields: line.connect.fields } : { type: "unavailable" }
+}
+
+/** Whether the pasted key can be sent: the key and every required field of the server's form are filled. */
+export function openRouterReady(fields: readonly KeyField[], key: string) {
+  return keyReady(fields, key, {})
+}
+
+/** The answers that go with the key: the form's defaults. */
+export function openRouterAnswer(fields: readonly KeyField[]) {
+  return keyAnswer(fields, {})
+}
+
+/**
+ * The providers list of the models step, without the two providers that have a block of their own: OpenRouter (the key form
+ * on top) and Claude Agent (the sign-in command, "Check again", the status). Offering either a second time in the list is the
+ * same thing twice. A connected one stays in the connected table, where it can be disconnected.
+ */
+export function withoutOwnBlocks(view: ProvidersView): ProvidersView {
+  return { ...view, available: view.available.filter((line) => line.id !== CLAUDE_AGENT && line.id !== OPENROUTER) }
 }
 
 export type ModeChoice = {

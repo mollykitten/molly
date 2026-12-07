@@ -1,7 +1,18 @@
 import { describe, expect, test } from "bun:test"
 import type { ConnectedLine, ProvidersView } from "../settings/providers-view"
 import { initial, transition } from "./machine"
-import { chooseMode, claudeStatus, dotState, hasBeenUsed, radioAfter, trapTarget, withoutClaudeOffer } from "./view"
+import {
+  chooseMode,
+  claudeStatus,
+  dotState,
+  hasBeenUsed,
+  openRouterAnswer,
+  openRouterReady,
+  openRouterStatus,
+  radioAfter,
+  trapTarget,
+  withoutOwnBlocks,
+} from "./view"
 
 const line = (input: Partial<ConnectedLine> & Pick<ConnectedLine, "id">): ConnectedLine => ({
   name: input.id,
@@ -15,7 +26,7 @@ const line = (input: Partial<ConnectedLine> & Pick<ConnectedLine, "id">): Connec
 
 const view = (connected: ConnectedLine[]): ProvidersView => ({ connected, available: [], unsupported: 0 })
 
-describe("withoutClaudeOffer", () => {
+describe("withoutOwnBlocks", () => {
   const key = { type: "key" as const, fields: [] }
 
   const available = [
@@ -24,17 +35,44 @@ describe("withoutClaudeOffer", () => {
     { id: "openai", name: "OpenAI", popular: true, connect: key },
   ]
 
-  test("drops Claude Agent from the ones to connect and keeps the order of the rest", () => {
-    const result = withoutClaudeOffer({ connected: [], available, unsupported: 3 })
+  test("drops OpenRouter and Claude Agent from the ones to connect, which have blocks of their own, and keeps the rest in order", () => {
+    const result = withoutOwnBlocks({ connected: [], available, unsupported: 3 })
 
-    expect(result.available.map((item) => item.id)).toEqual(["openrouter", "openai"])
+    expect(result.available.map((item) => item.id)).toEqual(["openai"])
     expect(result.unsupported).toBe(3)
   })
 
   test("leaves the connected ones alone, so a connected Claude Agent can still be disconnected", () => {
     const connected = [line({ id: "claude-agent" })]
 
-    expect(withoutClaudeOffer({ connected, available, unsupported: 0 }).connected).toBe(connected)
+    expect(withoutOwnBlocks({ connected, available, unsupported: 0 }).connected).toBe(connected)
+  })
+})
+
+describe("the OpenRouter block", () => {
+  const field = { key: "region", title: "Region", required: true }
+  const offer = (fields: readonly (typeof field)[]) => [{ id: "openrouter", name: "OpenRouter", popular: true, connect: { type: "key" as const, fields } }]
+
+  test("is a key form while the server offers OpenRouter and nothing is connected", () => {
+    expect(openRouterStatus({ connected: [], available: offer([]), unsupported: 0 })).toEqual({ type: "key", fields: [] })
+  })
+
+  test("is connected once the server lists it as connected, whatever else is on offer", () => {
+    expect(openRouterStatus({ connected: [line({ id: "openrouter" })], available: offer([]), unsupported: 0 })).toEqual({ type: "connected" })
+  })
+
+  test("has nothing to show when the server offers no key for it", () => {
+    expect(openRouterStatus(view([line({ id: "anthropic" })]))).toEqual({ type: "unavailable" })
+  })
+
+  test("a key is ready when it is not blank and every required field has a value or a default", () => {
+    expect(openRouterReady([], "")).toBe(false)
+    expect(openRouterReady([], "  ")).toBe(false)
+    expect(openRouterReady([], "sk-or-test")).toBe(true)
+    expect(openRouterReady([field], "sk-or-test")).toBe(false)
+    expect(openRouterReady([{ ...field, default: "eu" }], "sk-or-test")).toBe(true)
+    expect(openRouterAnswer([{ ...field, default: "eu" }])).toEqual({ region: "eu" })
+    expect(openRouterAnswer([])).toEqual({})
   })
 })
 

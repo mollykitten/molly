@@ -319,6 +319,21 @@ export function trustLine(profiles: MollyModels.Profiles): TrustLine {
 }
 
 /** The actions the page calls. A write answers with the new view, so the page never edits its own copy. */
+/**
+ * The hint at the top of the page: which line to show while OpenRouter, where Molly's defaults run, is not connected. The
+ * server says where the models come from now (`setup.provider`); the lines are the window's own, so they follow its language.
+ * Nothing once OpenRouter is connected, and nothing from a server that does not say.
+ */
+export function setupHint(view: MollyModels.View): "none" | "claude" | "other" | undefined {
+  const provider = view.setup?.provider
+
+  if (provider === "none") return "none"
+
+  if (provider === "claude-agent") return "claude"
+
+  return provider === "other" ? "other" : undefined
+}
+
 export type ModelsActions = {
   setRole: (layer: MollyModels.Layer, role: string, model: string | null) => void
   setSlot: (slot: MollyModels.Slot, model: string | null) => void
@@ -326,6 +341,8 @@ export type ModelsActions = {
   setCap: (layer: MollyModels.Layer, scope: MollyModels.CapScope, amount: number | null) => void
   openFile: (file: "global" | "project" | "routing" | "slots" | "profiles" | "projectProfiles") => void
   setProject: (key: string) => void
+  /** Takes the person to the Providers page with OpenRouter's key form open. */
+  connectOpenRouter: () => void
 }
 
 export const noModelsActions: ModelsActions = {
@@ -335,6 +352,7 @@ export const noModelsActions: ModelsActions = {
   setCap() {},
   openFile() {},
   setProject() {},
+  connectOpenRouter() {},
 }
 
 export type ModelsProps = {
