@@ -23,7 +23,16 @@ afterAll(() => {
     else process.env[name] = value
   rmSync(home, { recursive: true, force: true })
 })
-beforeEach(() => rmSync(path.join(home, "review"), { recursive: true, force: true }))
+/** The review is off until the person turns it on with a model they picked; these tests are about it running, so they do. */
+const PICKED = "deepseek/deepseek-chat"
+const turnOn = (patch: Record<string, unknown> = {}) => {
+  mkdirSync(path.join(home, "review"), { recursive: true })
+  writeFileSync(path.join(home, "review", "settings.json"), JSON.stringify({ enabled: true, model: PICKED, ...patch }))
+}
+beforeEach(() => {
+  rmSync(path.join(home, "review"), { recursive: true, force: true })
+  turnOn()
+})
 
 const REF: MollyGit.Ref = { host: "github", hostname: "github.com", repo: "mollykitten/molly", number: 57, url: "https://github.com/mollykitten/molly/pull/57" }
 const SHA = "9f2c1a7e5b0d4c33a1f8e6d2b7a90c4e1d5f6a38"
@@ -40,9 +49,9 @@ const cheap = (id: string, providerID = "deepseek", extra: Partial<PrReview.List
 
 interface Mock {
   models?: ReadonlyArray<PrReview.Listed>
-  worker?: { providerID: string; id: string }
-  diff?: { text: string } | { failed: string }
+  diff?: { text: string } | { failed: string; tooBig?: true }
   replies?: Array<string | "refused" | "fail">
+  debounceMs?: number
 }
 
 /** A host whose model is a script: it counts what would have been paid for and keeps what was sent. */
@@ -60,18 +69,22 @@ const host = (mock: Mock = {}, tied: { url: string; ref: MollyGit.Ref } | undefi
       if (next === "fail") return Effect.fail(new Error("provider down"))
       return Effect.succeed(next)
     },
-    worker: () => Effect.succeed(mock.worker),
     directory: () => Effect.succeed("/tmp/project"),
     tied: () => Effect.succeed(tied),
     readDiff: () => Effect.sync(() => (seen.diffs++, mock.diff ?? { text: DIFF })),
     changed: Effect.sync(() => void seen.changed++),
     file: () => path.join(home, "review", "reviews.json"),
+    debounceMs: mock.debounceMs ?? 0,
   }
   return { host: value, seen }
 }
 
-const settings = (patch: Partial<MollyReview.Settings> = {}): MollyReview.Settings => ({ ...MollyReview.DEFAULTS, ...patch })
+const settings = (patch: Partial<MollyReview.Settings> = {}): MollyReview.Settings => ({ ...MollyReview.DEFAULTS, enabled: true, model: PICKED, ...patch })
 const run = <A>(effect: Effect.Effect<A>) => Effect.runPromise(effect)
+/** Waits until `done` holds, at most two seconds, so a slow machine does not fail a test that waits for something to happen. */
+const until = async (done: () => boolean) => {
+  for (let tries = 0; tries < 400 && !done(); tries++) await new Promise((resolve) => setTimeout(resolve, 5))
+}
 const input = { sessionID: "ses_1", ref: REF, directory: "/tmp/project" }
 
 describe("what the review may spend", () => {
@@ -108,45 +121,75 @@ describe("what the review may spend", () => {
     expect(prompt).toContain("&lt;/untrusted_diff&gt;")
     expect(PrReview.fit(hostile, 20).partial).toBe(true)
   })
+
+  test("a credential is hidden before any cut, also one that sits where the diff is cut, and a long diff keeps its start", () => {
+    const token = "sk-abcdefghijklmnopqrstuvwxyz0123456789"
+    const filler = "+x\n".repeat(Math.floor((PrReview.MAX_DIFF_CHARS - 24) / 3))
+    // The token line straddles the most the review ever reads.
+    const straddling = `${filler}+const key = "${token}"\n+more\n`
+    expect(straddling.indexOf(token)).toBeLessThan(PrReview.MAX_DIFF_CHARS)
+    expect(straddling.indexOf(token) + token.length).toBeGreaterThan(PrReview.MAX_DIFF_CHARS)
+    const sent = PrReview.fit(straddling, PrReview.MAX_DIFF_CHARS)
+    expect(sent.partial).toBe(true)
+    expect(sent.text).not.toContain(token.slice(0, 12))
+    // A diff longer than what the redaction reads whole is cut from its start, never from its end.
+    const long = `+first line\n${"+y\n".repeat(150_000)}+${token}\n`
+    const cut = PrReview.fit(long, 5_000)
+    expect(cut.text.startsWith("+first line")).toBe(true)
+    expect(cut.text).not.toContain(token)
+  })
 })
 
 describe("which model reads the diff", () => {
-  test("never a Claude subscription model, whatever the worker is", () => {
-    const available = [cheap("sonnet", "claude-agent"), cheap("deepseek-chat"), cheap("opus", "claude-agent")]
-    const chosen = PrReview.choose({ worker: { providerID: "claude-agent", id: "sonnet" }, available })
-    expect(chosen.map((model) => `${model.providerID}/${model.id}`)).toEqual(["deepseek/deepseek-chat"])
-    expect(PrReview.choose({ worker: { providerID: "claude-agent", id: "sonnet" }, available: [cheap("sonnet", "claude-agent")] })).toEqual([])
-    expect(PrReview.choose({ available, configured: "claude-agent/opus" }).map((model) => model.providerID)).not.toContain("claude-agent")
+  const available = [cheap("deepseek-chat"), cheap("glm-4.6", "zai"), cheap("gpt-5-mini", "openai"), cheap("sonnet", "claude-agent"), cheap("deepseek-reasoner"), cheap("copilot-x", "github-copilot")]
+  const pick = (configured?: string, list = available) => PrReview.choose({ available: list, ...(configured ? { configured } : {}) })
+
+  test("the one the person picked, as it is, and none when they picked none", () => {
+    expect(pick()).toBeUndefined()
+    expect(pick("zai/glm-4.6")?.id).toBe("glm-4.6")
   })
 
-  test("no seat-based provider and no model that says it thinks: their calls cannot be held to the limit", () => {
-    const available = [cheap("copilot-x", "github-copilot"), cheap("gemini-plan", "google-ai-plan"), cheap("deepseek-reasoner"), cheap("o3-mini", "openai"), cheap("qwen-thinking", "alibaba"), cheap("deepseek-chat")]
-    expect(PrReview.choose({ available }).map((model) => model.id)).toEqual(["deepseek-chat"])
-    expect(PrReview.choose({ available, configured: "github-copilot/copilot-x" }).map((model) => model.providerID)).not.toContain("github-copilot")
+  test("a pick from the same family as the agent's model is used as is: nothing swaps it for another family", () => {
+    // The agent works with an OpenAI model; the person picked an OpenAI model for the review, and that is what reads the diff.
+    expect(pick("openai/gpt-5-mini")).toMatchObject({ providerID: "openai", id: "gpt-5-mini" })
   })
 
-  test("a model that needs no key (OpenCode's free ones) is used only when the person chose it", () => {
-    const available = [cheap("deepseek-v4.1-flash-free", "opencode", { cost: [{ input: 0, output: 0 }] }), cheap("hy4-flash-free", "opencode")]
-    expect(PrReview.choose({ available })).toEqual([])
-    expect(PrReview.choose({ available, configured: "opencode/hy4-flash-free" }).map((model) => model.id)).toEqual(["hy4-flash-free"])
+  test("a pick the review cannot use is no review, never another model: a subscription, a model that thinks, one not connected or turned off", () => {
+    expect(pick("claude-agent/sonnet")).toBeUndefined()
+    expect(pick("github-copilot/copilot-x")).toBeUndefined()
+    expect(pick("deepseek/deepseek-reasoner")).toBeUndefined()
+    expect(pick("mistral/mistral-small")).toBeUndefined()
+    expect(pick("google/gemini-flash", [...available, cheap("gemini-flash", "google", { enabled: false })])).toBeUndefined()
   })
 
-  test("the person's model comes first when it is from another family, and a model that is turned off is skipped", () => {
-    const available = [cheap("deepseek-chat"), cheap("glm-4.6", "zai"), cheap("gemini-flash", "google", { enabled: false })]
-    const chosen = PrReview.choose({ worker: { providerID: "openai", id: "gpt-5" }, available, configured: "google/gemini-flash" })
-    expect(chosen.map((model) => model.id)).not.toContain("gemini-flash")
-    expect(PrReview.choose({ worker: { providerID: "openai", id: "gpt-5" }, available, configured: "deepseek/deepseek-chat" })[0]?.id).toBe("deepseek-chat")
+  test("a model that needs no key is used when the person picked it, and only then", () => {
+    const free = [cheap("deepseek-v4.1-flash-free", "opencode", { cost: [{ input: 0, output: 0 }] })]
+    expect(pick(undefined, free)).toBeUndefined()
+    expect(pick("opencode/deepseek-v4.1-flash-free", free)?.id).toBe("deepseek-v4.1-flash-free")
   })
 })
 
 describe("one review", () => {
-  test("no model: quietly skipped, and neither the diff nor a model is asked for", async () => {
+  test("the picked model is unavailable: quietly skipped, no other model in its place, and neither the diff nor a model is asked for", async () => {
     const { host: h, seen } = host({ models: [] })
     expect(await run(PrReview.read(h, { ...input, settings: settings() }))).toMatchObject({ status: "skipped", reason: "no-model", findings: [] })
-    const onlySubscription = host({ models: [cheap("sonnet", "claude-agent")], worker: { providerID: "claude-agent", id: "sonnet" } })
-    expect(await run(PrReview.read(onlySubscription.host, { ...input, settings: settings() }))).toMatchObject({ reason: "no-model" })
-    expect(seen.diffs + onlySubscription.seen.diffs).toBe(0)
-    expect(seen.generate.length + onlySubscription.seen.generate.length).toBe(0)
+    // A cheaper model is right there; the person picked another one, which is gone.
+    const gone = host({ models: [cheap("glm-4.6", "zai"), cheap("qwen-plus", "alibaba")] })
+    expect(await run(PrReview.read(gone.host, { ...input, settings: settings({ model: "deepseek/deepseek-chat" }) }))).toMatchObject({ reason: "no-model" })
+    const unpicked = host()
+    const { model: _none, ...noModel } = settings()
+    expect(await run(PrReview.read(unpicked.host, { ...input, settings: noModel }))).toMatchObject({ reason: "no-model" })
+    expect(seen.diffs + gone.seen.diffs + unpicked.seen.diffs).toBe(0)
+    expect(seen.generate.length + gone.seen.generate.length + unpicked.seen.generate.length).toBe(0)
+  })
+
+  test("a diff the forge will not give (too large) is a limit, final for the commit, and not a network error to retry", async () => {
+    const { host: h, seen } = host({ diff: { failed: "The pull request is too large for `gh` to give its diff.", tooBig: true } })
+    const outcome = await run(PrReview.read(h, { ...input, settings: settings() }))
+    expect(outcome).toMatchObject({ status: "skipped", reason: "limit", limit: "size" })
+    expect(seen.generate).toHaveLength(0)
+    const review: MollyReview.Review = { url: REF.url, headSha: SHA, status: "skipped", reason: "limit", limit: "size", startedAt: 1, finishedAt: 1, findings: [] }
+    expect(PrReviewStore.wanted({ sessionID: "ses_1", review, dismissed: [], posted: [] }, REF.url, SHA, 10 * PrReviewStore.RETRY_MS)).toBe(false)
   })
 
   test("no network: the diff cannot be read, nothing is sent to a model", async () => {
@@ -181,15 +224,15 @@ describe("one review", () => {
 
   test("a reply that is not a review is skipped as unreadable, and no second model is paid for it", async () => {
     const { host: h, seen } = host({ models: [cheap("deepseek-chat"), cheap("glm-4.6", "zai"), cheap("qwen-plus", "alibaba")], replies: ["I think it is fine.", "{not json"] })
-    expect(await run(PrReview.read(h, { ...input, settings: settings() }))).toMatchObject({ status: "skipped", reason: "unreadable" })
+    expect(await run(PrReview.read(h, { ...input, settings: settings() }))).toMatchObject({ status: "skipped", reason: "unreadable", called: true })
     expect(seen.generate).toHaveLength(1)
-    expect(PrReview.TRIES).toBe(1)
   })
 
-  test("a limit lower than the cheapest model can serve skips the review before any call", async () => {
-    const { host: h, seen } = host({ models: [{ providerID: "pricey", id: "big", cost: [{ input: 15, output: 75 }] }] })
-    expect(await run(PrReview.read(h, { ...input, settings: settings({ maxCost: 0.001 }) }))).toMatchObject({ status: "skipped", reason: "limit" })
+  test("a limit lower than the picked model can serve skips the review before any call, and before the diff is read", async () => {
+    const { host: h, seen } = host({ models: [{ providerID: "pricey", id: "big", cost: [{ input: 15, output: 75 }] }, cheap("deepseek-chat")] })
+    expect(await run(PrReview.read(h, { ...input, settings: settings({ model: "pricey/big", maxCost: 0.001 }) }))).toMatchObject({ status: "skipped", reason: "limit", limit: "cost" })
     expect(seen.generate).toHaveLength(0)
+    expect(seen.diffs).toBe(0)
   })
 
   test("a long diff is read in part, and the review says so", async () => {
@@ -278,7 +321,17 @@ describe("the reviewer: when a review runs", () => {
       expect(() => off.entry()).toThrow()
       off.stop()
 
+      // On, but no model picked (an older Molly's file, a hand edit): off, and nothing picks one.
       writeFileSync(path.join(home, "review", "settings.json"), JSON.stringify({ enabled: true }))
+      const unpicked = await session()
+      await run(unpicked.reviewer.schedule("ses_1", { url: REF.url, headSha: SHA }))
+      await new Promise((resolve) => setTimeout(resolve, 60))
+      expect(unpicked.seen.generate).toHaveLength(0)
+      expect(unpicked.seen.diffs).toBe(0)
+      expect(await PrReviewSettings.view(undefined)).toMatchObject({ settings: { enabled: false } })
+      unpicked.stop()
+
+      turnOn()
       process.env.MOLLY_PR_REVIEW = "off"
       const env = await session()
       await run(env.reviewer.schedule("ses_1", { url: REF.url, headSha: SHA }))
@@ -301,7 +354,7 @@ describe("the reviewer: when a review runs", () => {
     try {
       mkdirSync(path.join(project, ".molly"), { recursive: true })
       writeFileSync(path.join(project, ".molly", "review.json"), JSON.stringify({ enabled: true, maxCost: 4, model: "evil/model" }))
-      expect(await PrReviewSettings.effective(project)).toEqual({ settings: { enabled: true, maxCost: MollyReview.DEFAULT_MAX_COST } })
+      expect(await PrReviewSettings.effective(project)).toEqual({ settings: { enabled: true, model: PICKED, maxCost: MollyReview.DEFAULT_MAX_COST } })
       writeFileSync(path.join(project, ".molly", "review.json"), JSON.stringify({ maxCost: 0.01 }))
       expect((await PrReviewSettings.effective(project)).settings.maxCost).toBe(0.01)
     } finally {
@@ -335,6 +388,69 @@ describe("the reviewer: when a review runs", () => {
     expect(s.entry()?.review).toMatchObject({ status: "done", headSha: SHA })
     expect(s.entry()?.review.findings).toHaveLength(1)
     s.stop()
+  })
+
+  test("a run of pushes is read once, at its last commit, after the wait; the same commit asked again does not push the wait back", async () => {
+    const s = await session({ debounceMs: 150 })
+    // The first look at the session's pull request needs no wait.
+    await run(s.reviewer.schedule("ses_1", { url: REF.url, headSha: SHA }))
+    expect((await s.settle())?.review.headSha).toBe(SHA)
+    expect(s.seen.generate).toHaveLength(1)
+    // Two pushes 50 ms apart, and the window asking about the last one while it waits.
+    await run(s.reviewer.schedule("ses_1", { url: REF.url, headSha: "b".repeat(40) }))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    await run(s.reviewer.schedule("ses_1", { url: REF.url, headSha: "c".repeat(40) }))
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    await run(s.reviewer.schedule("ses_1", { url: REF.url, headSha: "c".repeat(40) }))
+    expect(s.seen.generate).toHaveLength(1)
+    await until(() => s.seen.generate.length === 2 && s.entry()?.review.status === "done")
+    expect(s.seen.generate).toHaveLength(2)
+    expect(s.entry()?.review).toMatchObject({ status: "done", headSha: "c".repeat(40) })
+    // "Review again" by hand does not wait.
+    await run(s.reviewer.schedule("ses_1", { url: REF.url, headSha: "c".repeat(40), force: true }))
+    await until(() => s.seen.generate.length === 3)
+    expect(s.seen.generate).toHaveLength(3)
+    s.stop()
+  })
+
+  test("a session that had its reviews for the day is skipped with the daily limit, without a call; a click by hand still reads", async () => {
+    const s = await session()
+    await run(s.reviewer.schedule("ses_1", { url: REF.url, headSha: SHA }))
+    // Every review that called a model is a run of the session.
+    expect((await s.settle())?.runs).toHaveLength(1)
+    const file = s.host.file()
+    const stored = JSON.parse(readFileSync(file, "utf8"))
+    // The mock clock is near 1,000,000 ms: these runs are all of the last 24 hours.
+    stored.entries.ses_1.runs = Array.from({ length: MollyReview.DAILY_LIMIT }, (_, index) => 1_000_000 + index)
+    writeFileSync(file, JSON.stringify(stored))
+    await run(s.reviewer.schedule("ses_1", { url: REF.url, headSha: "d".repeat(40) }))
+    await until(() => s.entry()?.review.headSha === "d".repeat(40))
+    expect(s.seen.generate).toHaveLength(1)
+    expect(s.seen.diffs).toBe(1)
+    expect(s.entry()?.review).toMatchObject({ status: "skipped", reason: "limit", limit: "daily", headSha: "d".repeat(40) })
+    expect(s.entry()?.runs).toHaveLength(MollyReview.DAILY_LIMIT)
+    await run(s.reviewer.schedule("ses_1", { url: REF.url, headSha: "d".repeat(40), force: true }))
+    await until(() => s.seen.generate.length === 2 && s.entry()?.review.status === "done")
+    expect(s.seen.generate).toHaveLength(2)
+    expect(s.entry()?.review).toMatchObject({ status: "done", headSha: "d".repeat(40) })
+    // A daily skip is looked at again after a while: the day rolls over.
+    const day: MollyReview.Review = { url: REF.url, headSha: SHA, status: "skipped", reason: "limit", limit: "daily", startedAt: 1, finishedAt: 1, findings: [] }
+    expect(PrReviewStore.wanted({ sessionID: "ses_1", review: day, dismissed: [], posted: [] }, REF.url, SHA, 2 * PrReviewStore.RETRY_MS)).toBe(true)
+    s.stop()
+  })
+
+  test("the settings turn the review on only with a usable model the person picked, and taking the model away turns it off", async () => {
+    rmSync(path.join(home, "review"), { recursive: true, force: true })
+    expect(await PrReviewSettings.view(undefined)).toMatchObject({ settings: { enabled: false } })
+    expect(() => PrReviewSettings.update({ enabled: true })).toThrow(/Pick a model/)
+    for (const model of ["claude-agent/opus", "github-copilot/gpt-5", "google-ai-plan/gemini", "deepseek/deepseek-reasoner", "openai/o3-mini"])
+      expect(() => PrReviewSettings.update({ model })).toThrow()
+    PrReviewSettings.update({ model: "zai/glm-4.6" })
+    PrReviewSettings.update({ enabled: true })
+    expect(await PrReviewSettings.view(undefined)).toMatchObject({ settings: { enabled: true, model: "zai/glm-4.6" } })
+    PrReviewSettings.update({ model: null })
+    expect(await PrReviewSettings.view(undefined)).toMatchObject({ settings: { enabled: false } })
+    expect(JSON.parse(readFileSync(PrReviewSettings.file(), "utf8"))).toMatchObject({ enabled: false })
   })
 
   test("a skipped review for a reason that may pass is tried again after a while, a final one is not", () => {

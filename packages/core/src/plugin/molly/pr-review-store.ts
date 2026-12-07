@@ -81,7 +81,9 @@ export function wanted(entry: MollyReview.Entry | undefined, url: string, headSh
   if (review.status === "skipped") {
     if (review.reason === "error" && (review.attempts ?? 0) >= MAX_ATTEMPTS) return false
 
-    return transient(review.reason) && now - (review.finishedAt ?? review.startedAt) > RETRY_MS
+    // The daily limit rolls over: the claim looks at it again, and a session still at it gets the same answer without a call.
+    const passes = transient(review.reason) || (review.reason === "limit" && review.limit === "daily")
+    return passes && now - (review.finishedAt ?? review.startedAt) > RETRY_MS
   }
 
   return false

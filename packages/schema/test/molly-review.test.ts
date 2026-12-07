@@ -66,6 +66,17 @@ describe("a hostile reply", () => {
     expect(found!.file).not.toContain(" ")
   })
 
+  test("a GitLab reference, a code fence and bold are neutralized too, for every forge", () => {
+    const [found] = MollyReview.parseFindings(
+      JSON.stringify({ findings: [{ title: "See !12 and ~bug and ~\"two words\" and %v1.0", body: "**bold** ```js\nalert(1)\n``` ~~~ end" }] }),
+    )!
+    expect(found!.title).not.toMatch(/!\d|~[\w"]|%[\w"]/)
+    expect(found!.title).toContain("!\u200b12")
+    expect(found!.body).not.toMatch(/\*\*|```|~~~/)
+    // Ordinary text keeps its meaning.
+    expect(MollyReview.plain("50% of the time, ~/path and a!b")).toBe("50% of the time, ~/path and a!b")
+  })
+
   test("no line of the comment or of the Fix notes starts with a slash or an at sign", () => {
     const found = MollyReview.parseFindings(hostile)!
     for (const text of [MollyReview.commentBody(found, "abcdef0123"), MollyReview.fixPrompt(found)])
@@ -79,6 +90,32 @@ describe("MollyReview.readSettings", () => {
     expect(MollyReview.readSettings({ enabled: false, model: "zai/glm-4.6", maxCost: 0.2 })).toEqual({ enabled: false, model: "zai/glm-4.6", maxCost: 0.2 })
     expect(MollyReview.readSettings({ maxCost: 500 })).toEqual({})
     expect(MollyReview.readSettings("text")).toEqual({})
+  })
+})
+
+describe("the review is the person's choice", () => {
+  test("off by default, and on only with a model the person picked", () => {
+    expect(MollyReview.DEFAULTS.enabled).toBe(false)
+    expect(MollyReview.isOn({ enabled: true })).toBe(false)
+    expect(MollyReview.isOn({ enabled: true, model: "zai/glm-4.6" })).toBe(true)
+    expect(MollyReview.isOn({ enabled: false, model: "zai/glm-4.6" })).toBe(false)
+  })
+
+  test("one rule for which models the review never uses: subscriptions and models that think", () => {
+    expect(MollyReview.unusable("claude-agent", "opus")).toBe("subscription")
+    expect(MollyReview.unusable("github-copilot", "gpt-5")).toBe("subscription")
+    expect(MollyReview.unusable("google-ai-plan", "gemini-pro")).toBe("subscription")
+    expect(MollyReview.unusable("deepseek", "deepseek-reasoner")).toBe("reasoning")
+    expect(MollyReview.unusable("openai", "o3-mini")).toBe("reasoning")
+    expect(MollyReview.unusable("deepseek", "deepseek-chat")).toBeUndefined()
+    expect(MollyReview.splitModel("openrouter/openai/gpt-5-mini")).toEqual({ providerID: "openrouter", id: "openai/gpt-5-mini" })
+    expect(MollyReview.splitModel("nothing")).toBeUndefined()
+  })
+
+  test("the daily limit counts the runs of the last 24 hours", () => {
+    const now = 10 * MollyReview.DAY_MS
+    expect(MollyReview.recentRuns([now - MollyReview.DAY_MS - 1, now - 5, now], now)).toEqual([now - 5, now])
+    expect(MollyReview.recentRuns(undefined, now)).toEqual([])
   })
 })
 

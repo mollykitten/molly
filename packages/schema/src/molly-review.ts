@@ -46,13 +46,23 @@ export type Finding = typeof Finding.Type
 /**
  * Why a review did not run or did not finish. `off` and the like are not failures: the review is simply not there, and the
  * window says why in a sentence.
- * - `no-model`: no model of another family than the work's can be used (nothing is connected, or only a subscription is).
- * - `cap`: a spend cap stopped the call. `limit`: the diff would cost more than the review limit even when cut.
+ * - `no-model`: the model the person picked cannot be used now (not connected, turned off, or one the review never uses).
+ *   No other model is ever put in its place.
+ * - `cap`: a spend cap stopped the call. `limit`: a limit stopped the review before any call, and `Review.limit` says which.
  * - `no-diff`: the diff could not be read (no network, the tool is not signed in, the pull request is gone).
  * - `unreadable`: the model answered, but not in a shape that can be read.
  */
 export const Reason = Schema.Literals(["no-model", "cap", "limit", "no-diff", "unreadable", "error"])
 export type Reason = typeof Reason.Type
+
+/**
+ * Which limit stopped a review (`reason: "limit"`):
+ * - `cost`: the diff would cost more than the review limit even when cut.
+ * - `daily`: the session had its reviews for the day.
+ * - `size`: the forge would not give the diff, it is too large (GitHub refuses a diff of more than 300 files).
+ */
+export const Limit = Schema.Literals(["cost", "daily", "size"])
+export type Limit = typeof Limit.Type
 
 export const Status = Schema.Literals(["running", "done", "skipped"])
 export type Status = typeof Status.Type
@@ -63,6 +73,7 @@ export const Review = Schema.Struct({
   headSha: Schema.String,
   status: Status,
   reason: Schema.optionalKey(Reason),
+  limit: Schema.optionalKey(Limit),
   /** `provider/model`, the one that read the diff. */
   model: Schema.optionalKey(Schema.String),
   /** The diff was longer than the review limit allows, and the review read the first part. */
@@ -83,20 +94,65 @@ export const Entry = Schema.Struct({
   dismissed: Schema.Array(Schema.String),
   /** Findings already posted to the pull request, so a second click does not post them twice. */
   posted: Schema.Array(Schema.String),
+  /** When this session's reviews called a model, newest last, for the daily limit. Kept across pull requests and commits. */
+  runs: Schema.optionalKey(Schema.Array(Schema.Finite)),
 }).annotate({ identifier: "MollyReview.Entry" })
 export type Entry = typeof Entry.Type
 
 /** The person's settings. The project cannot raise any of them: a repository can only switch the review off (`.molly/review.json`). */
 export const Settings = Schema.Struct({
   enabled: Schema.Boolean,
-  /** `provider/model`; absent means "choose": a cheap model of another family than the work's. */
+  /**
+   * `provider/model`, picked by the person in Settings. The review reads a private diff only with this model: without one it
+   * is off, whatever `enabled` says, and nothing picks a model for the person.
+   */
   model: Schema.optionalKey(Schema.String),
   /** Dollars for one review. */
   maxCost: Schema.Finite,
 }).annotate({ identifier: "MollyReview.Settings" })
 export type Settings = typeof Settings.Type
 
-export const DEFAULTS: Settings = { enabled: true, maxCost: DEFAULT_MAX_COST }
+/** Off until the person turns it on with a model they picked: a review sends the person's diff to a provider. */
+export const DEFAULTS: Settings = { enabled: false, maxCost: DEFAULT_MAX_COST }
+
+/** Whether these settings let the review run: switched on, with a model the person picked. */
+export const isOn = (settings: Pick<Settings, "enabled" | "model">): boolean => settings.enabled && typeof settings.model === "string" && settings.model !== ""
+
+/** A session's automatic reviews in 24 hours, at most. "Review again" by hand is not held back by it. */
+export const DAILY_LIMIT = 20
+export const DAY_MS = 24 * 60 * 60 * 1000
+
+/** The runs of the last 24 hours, newest last. */
+export const recentRuns = (runs: readonly number[] | undefined, now: number): readonly number[] => (runs ?? []).filter((at) => at > now - DAY_MS && at <= now)
+
+// ---- which model may read a diff ---------------------------------------------------------------------------------------------
+
+/** The Claude subscription is never used for the review: it is the person's seat, not an API they pay by the token. */
+export const EXCLUDED_PROVIDER = "claude-agent"
+/** The other seat-based providers: a call there has no price to hold a limit against. */
+export const EXCLUDED_PROVIDERS: ReadonlySet<string> = new Set([EXCLUDED_PROVIDER, "github-copilot", "google-ai-plan"])
+/**
+ * A model that thinks before it answers can write many times the tokens the limit assumed, and the call cannot be capped in
+ * its output. Models whose name says so are not used.
+ */
+export const REASONING_NAME = /(^|[-_/.:])(o[1-9]|r1|reasoner|reasoning|thinking|think)([-_/.:]|$)/i
+
+/**
+ * Why a model cannot read a diff for the review, or undefined when it can. The settings page, the server's settings call and the
+ * reviewer ask the same question, so a model the picker offers is one the reviewer uses.
+ */
+export function unusable(providerID: string, modelID: string): "subscription" | "reasoning" | undefined {
+  if (EXCLUDED_PROVIDERS.has(providerID)) return "subscription"
+  if (REASONING_NAME.test(modelID)) return "reasoning"
+  return undefined
+}
+
+/** `provider/model` split at the first slash; undefined when it is not written that way. */
+export function splitModel(value: string): { readonly providerID: string; readonly id: string } | undefined {
+  const at = value.indexOf("/")
+  if (at <= 0 || at === value.length - 1) return undefined
+  return { providerID: value.slice(0, at), id: value.slice(at + 1) }
+}
 
 /** What the settings page shows: the settings, and whether anything above them turns the review off. */
 export const SettingsView = Schema.Struct({
@@ -115,7 +171,9 @@ const clean = (value: unknown, limit: number): string => (typeof value === "stri
 
 /**
  * What a model wrote, made safe to show and to put in a comment: links and images become their text, an `@name` can no
- * longer notify somebody, and an HTML tag or entity stays text. Applied to every finding before it is stored.
+ * longer notify somebody, a reference can no longer link another pull request, issue, label or milestone, Markdown that
+ * would break the comment's own (a code fence, bold) is dropped, and an HTML tag or entity stays text. Applied to every
+ * finding before it is stored, whatever the forge is: the same finding may be posted to GitHub or to GitLab.
  */
 export function plain(value: string): string {
   return (
@@ -123,9 +181,16 @@ export function plain(value: string): string {
       .replace(/!?\[([^\]\n]{0,200})\]\([^)\n]{0,500}\)/g, "$1")
       .replace(/\b(?:https?|ftp|ftps|mailto|file|data|javascript):\S+/gi, "(link removed)")
       .replace(/\bwww\.\S+/gi, "(link removed)")
+      // A fence opens a block that swallows the rest of the comment; bold is the comment's own mark for a title.
+      .replace(/`{3,}|~{3,}/g, "")
+      .replace(/\*\*/g, "")
       .replace(/@(?=[A-Za-z0-9_-])/g, "@\u200b")
-      // `#12` and `owner/repo#12` make a cross-reference (a backlink in another repository).
+      // `#12` and `owner/repo#12` make a cross-reference (a backlink in another repository); on GitLab `!12` is a merge
+      // request, `~label` and `~"two words"` a label and `%milestone` a milestone.
       .replace(/#(?=\d)/g, "#\u200b")
+      .replace(/!(?=\d)/g, "!\u200b")
+      .replace(/~(?=[A-Za-z0-9_"])/g, "~\u200b")
+      .replace(/%(?=[A-Za-z0-9_"])/g, "%\u200b")
       .replace(/[<>]/g, (mark) => (mark === "<" ? "‹" : "›"))
       .replace(CONTROL, "")
       // One line, always: a line that starts with `/` is a command on GitLab, and a line break ends a code span.

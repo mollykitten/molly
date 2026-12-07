@@ -85,7 +85,7 @@ const SECRET_PAIR =
 const URL_CREDENTIALS = /(:\/\/[^\s:@/]{1,64}:)[^\s@/]{1,200}@/g
 const KNOWN_TOKEN = /\b(?:sk|pk|ghp|gho|xox[abp])[-_][A-Za-z0-9_-]{16,200}/g
 const BEARER = /\bBearer\s+[A-Za-z0-9._~+/=-]{12,300}/g
-const REDACT_LIMIT = 256 * 1024
+export const REDACT_LIMIT = 256 * 1024
 
 /**
  * Hides what looks like a credential in command output before it goes to a model or back to the worker: `NAME=value`

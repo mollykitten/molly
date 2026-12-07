@@ -12,7 +12,8 @@ import { MollyGit } from "@opencode/schema/molly-git"
  */
 
 export interface Result {
-  readonly code: number | "missing" | "timeout"
+  /** `too-big`: the program printed more than a run may hold (a diff of thousands of files). */
+  readonly code: number | "missing" | "timeout" | "too-big"
   readonly stdout: string
   readonly stderr: string
 }
@@ -66,6 +67,8 @@ export const run: Runner = (input) =>
         if (!error) return resolve({ code: 0, stdout, stderr })
         const failure = error as NodeJS.ErrnoException & { killed?: boolean; code?: number | string }
         if (failure.code === "ENOENT") return resolve({ code: "missing", stdout: "", stderr: "" })
+        // Checked before `killed`: Node kills the program over `maxBuffer` too, and that is no timeout to wait out.
+        if (failure.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") return resolve({ code: "too-big", stdout: "", stderr: "" })
         if (failure.killed) return resolve({ code: "timeout", stdout: String(stdout ?? ""), stderr: String(stderr ?? "") })
         resolve({ code: typeof failure.code === "number" ? failure.code : 1, stdout: String(stdout ?? ""), stderr: String(stderr ?? "") })
       },
@@ -75,7 +78,8 @@ export const run: Runner = (input) =>
     child.stdin?.end(input.stdin ?? "")
   })
 
-export type Failure = { readonly kind: "missing" | "auth" | "notfound" | "timeout" | "failed"; readonly message: string }
+/** `too-big`: the forge will not give something this large (GitHub's 406 for a diff over 300 files), or it was more than a run holds. */
+export type Failure = { readonly kind: "missing" | "auth" | "notfound" | "timeout" | "too-big" | "failed"; readonly message: string }
 
 export const isFailure = <T extends object>(value: T | Failure): value is Failure => "kind" in value && "message" in value
 
@@ -95,6 +99,9 @@ export function failure(host: MollyGit.Host, result: Result, verb: "read" | "mer
   if (result.code === "missing") return { kind: "missing", message: `\`${name}\` is not installed or not on the PATH.` }
   if (result.code === "timeout") return verb === "merge" ? unsure(host) : { kind: "timeout", message: `\`${name}\` did not answer in time.` }
   const text = `${result.stderr}\n${result.stdout}`.toLowerCase()
+  // `gh pr diff` on a pull request of more than 300 files: "HTTP 406: Sorry, the diff exceeded the maximum number of files (300)."
+  if (result.code === "too-big" || /http 406|diff exceeded the maximum|\btoo_large\b/.test(text))
+    return { kind: "too-big", message: `The ${terms.change} is too large for \`${name}\` to give its diff.` }
   if (/auth login|not logged in|not authenticated|authentication|bad credentials|http 401|401 unauthorized|gh_token|glab auth login|invalid token/.test(text))
     return { kind: "auth", message: `\`${name}\` is not signed in. Run \`${name} auth login\` in a terminal.` }
   if (/could not resolve to a (pull request|repository)|http 404|404 not found|no pull requests? found|not found/.test(text))

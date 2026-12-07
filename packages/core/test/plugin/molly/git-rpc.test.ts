@@ -27,6 +27,7 @@ import { SessionExecution } from "@opencode/core/session/execution"
 import { SessionRunnerModel } from "@opencode/core/session/runner/model"
 import { SessionStore } from "@opencode/core/session/store"
 import { MollyGit } from "@opencode/schema/molly-git"
+import { MollyReview } from "@opencode/schema/molly-review"
 import { Plan } from "@opencode/schema/molly-plan"
 import { LayerNode } from "@opencode/util/effect/layer-node"
 import { Global } from "@opencode/util/global"
@@ -700,8 +701,8 @@ describe("molly.git over the real plugin host", () => {
         copyFileSync(path.join(fixtures, "diff.txt"), path.join(state, "diff.txt"))
         const h = yield* harness()
         const session = yield* h.session()
-        // A model that needs no key is never chosen for the person: this one is theirs, from Settings.
-        yield* h.rpc.setReviewSettings({ model: "opencode/deepseek-v4.1-flash-free" })
+        // Off until the person turns it on with a model they picked: this one is theirs, from Settings.
+        yield* h.rpc.setReviewSettings({ model: "opencode/deepseek-v4.1-flash-free", enabled: true })
         yield* h.rpc.bind({ sessionID: session.id, target: LINK })
         let found: readonly { review: { status: string; reason?: string; headSha: string; findings: readonly unknown[] } }[] = []
         for (let tries = 0; tries < 200 && !found.some((entry) => entry.review.status !== "running"); tries++) {
@@ -738,7 +739,7 @@ describe("molly.git over the real plugin host", () => {
       yield* h.rpc.bind({ sessionID: session.id, target: LINK })
       yield* Effect.sleep("150 millis")
       expect((yield* h.rpc.reviews({})).reviews).toEqual([])
-      expect(yield* h.rpc.reviewSettings({})).toMatchObject({ off: "environment", settings: { enabled: true } })
+      expect(yield* h.rpc.reviewSettings({})).toMatchObject({ off: "environment", settings: { enabled: false } })
       expect(yield* Effect.flip(h.rpc.reviewNow({ sessionID: session.id }))).toMatchObject({ type: "invalid", data: { message: expect.stringContaining("off") } })
     }),
   )
@@ -807,6 +808,11 @@ describe("molly.git over the real plugin host", () => {
       expect(yield* Effect.flip(h.rpc.setReviewSettings({ maxCost: 0 }))).toMatchObject({ type: "invalid" })
       expect(yield* Effect.flip(h.rpc.setReviewSettings({ model: "claude-agent/opus" }))).toMatchObject({ type: "invalid", data: { message: expect.stringContaining("subscription") } })
       expect(yield* Effect.flip(h.rpc.setReviewSettings({ model: "nonsense" }))).toMatchObject({ type: "invalid" })
+      // The other seats and the models that think are refused the same way, and the switch needs a picked model.
+      expect(yield* Effect.flip(h.rpc.setReviewSettings({ model: "github-copilot/gpt-5" }))).toMatchObject({ type: "invalid", data: { message: expect.stringContaining("subscription") } })
+      expect(yield* Effect.flip(h.rpc.setReviewSettings({ model: "deepseek/deepseek-reasoner" }))).toMatchObject({ type: "invalid", data: { message: expect.stringContaining("thinks") } })
+      expect(yield* Effect.flip(h.rpc.setReviewSettings({ enabled: true }))).toMatchObject({ type: "invalid", data: { message: expect.stringContaining("Pick a model") } })
+      expect((yield* h.rpc.setReviewSettings({ enabled: true, model: "zai/glm-4.6" })).settings).toEqual({ enabled: true, model: "zai/glm-4.6", maxCost: MollyReview.DEFAULT_MAX_COST })
       const set = yield* h.rpc.setReviewSettings({ enabled: false, model: "zai/glm-4.6", maxCost: 0.2 })
       expect(set.settings).toEqual({ enabled: false, model: "zai/glm-4.6", maxCost: 0.2 })
       expect((yield* h.rpc.setReviewSettings({ model: null })).settings).toEqual({ enabled: false, maxCost: 0.2 })

@@ -194,16 +194,6 @@ export const Plugin = define({
       })
     })
 
-    // The model the session's agent works with, so the reviewer can be another family.
-    const workerModel = (sessionID: string) =>
-      ctx.session.context({ sessionID: sessionID as never }).pipe(
-        Effect.map((messages) => {
-          const last = messages.findLast((message) => message.type === "assistant")
-          return last?.type === "assistant" ? { providerID: String(last.model.providerID), id: String(last.model.id) } : undefined
-        }),
-        Effect.orElseSucceed(() => undefined),
-      )
-
     // The background review of a session's pull request (`pr-review.ts`). One worker for this plugin, started with it.
     const reviewer = yield* PrReview.make({
       now: Clock.currentTimeMillis,
@@ -215,7 +205,6 @@ export const Plugin = define({
         ctx.experimental.generate
           .text({ prompt, model: Model.Ref.make({ providerID: Provider.ID.make(model.providerID), id: Model.ID.make(model.id) }) })
           .pipe(Effect.map((reply) => reply.text)),
-      worker: workerModel,
       directory: (sessionID) => directoryOf(sessionID).pipe(Effect.map((found) => (found._tag === "Some" ? found.value : undefined))),
       tied: (sessionID) =>
         read().pipe(
@@ -226,7 +215,11 @@ export const Plugin = define({
         ),
       readDiff: (ref, directory) =>
         Effect.promise(() => GitCli.diff(ref, GitCli.run, directory)).pipe(
-          Effect.map((result) => (GitCli.isFailure(result) ? { failed: result.message } : { text: result.text, ...(result.partial ? { partial: true as const } : {}) })),
+          Effect.map((result) =>
+            GitCli.isFailure(result)
+              ? { failed: result.message, ...(result.kind === "too-big" ? { tooBig: true as const } : {}) }
+              : { text: result.text, ...(result.partial ? { partial: true as const } : {}) },
+          ),
         ),
       changed: Effect.suspend(() => publish),
       file: reviewFile,

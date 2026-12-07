@@ -2,9 +2,8 @@ export * as PrReview from "./pr-review.js"
 
 import { MollyGit } from "@opencode/schema/molly-git"
 import { MollyReview } from "@opencode/schema/molly-review"
-import { Duration, Effect, Queue, Semaphore } from "effect"
+import { Clock, Duration, Effect, Queue, Semaphore } from "effect"
 import { JudgeDigest } from "./judge-digest.js"
-import { JudgeModels } from "./judge-models.js"
 import { PrReviewSettings } from "./pr-review-settings.js"
 import { PrReviewStore } from "./pr-review-store.js"
 import PROMPT from "./pr-review.txt"
@@ -21,20 +20,13 @@ import PROMPT from "./pr-review.txt"
  * the forge and nothing to the agent: those are the person's buttons.
  */
 
-/** The Claude subscription is never used for the review: it is the person's seat, not an API they pay by the token. */
-export const EXCLUDED_PROVIDER = "claude-agent"
-/** The other seat-based providers: a call there has no price to hold a limit against. */
-export const EXCLUDED_PROVIDERS: ReadonlySet<string> = new Set([EXCLUDED_PROVIDER, "github-copilot", "google-ai-plan"])
-/**
- * A model that thinks before it answers can write many times the tokens the limit assumed, and the call cannot be capped in
- * its output. Models whose name says so are not chosen.
- */
-/**
- * The hosted free models of OpenCode need no key, so every install has them; a private diff is not sent to one unless the person
- * chose it in Settings. "Without a key the review is quietly off" depends on this.
- */
-export const KEYLESS_PROVIDER = "opencode"
-export const REASONING_NAME = /(^|[-_/.:])(o[1-9]|r1|reasoner|reasoning|thinking|think)([-_/.:]|$)/i
+/** Which models the review never uses, and why: `MollyReview.unusable` is the one rule for Settings, the server and the reviewer. */
+export const EXCLUDED_PROVIDER = MollyReview.EXCLUDED_PROVIDER
+export const EXCLUDED_PROVIDERS = MollyReview.EXCLUDED_PROVIDERS
+export const REASONING_NAME = MollyReview.REASONING_NAME
+
+/** How long the reviewer waits after it sees a new commit before it reads the diff: a push often comes with more pushes. */
+export const DEBOUNCE_MS = 90_000
 
 /** The review's own call and the reply it expects, in tokens, for the cost estimate. */
 export const OUTPUT_TOKENS = 2_000
@@ -47,8 +39,6 @@ export const MAX_DIFF_CHARS = 200_000
 /** What a model with no listed price is assumed to cost, in dollars per million tokens: the high end, not zero. */
 export const DEFAULT_PRICE = { input: 3, output: 15 } as const
 export const CALL_TIMEOUT = Duration.seconds(120)
-/** How many models are called for one review: one, so a review costs at most the limit (a second call would double it). */
-export const TRIES = 1
 
 // ---- the pure part ---------------------------------------------------------------------------------------------------------
 
@@ -95,11 +85,15 @@ export function budget(input: { readonly price: Price; readonly limit: number; r
 /**
  * The diff as it is sent: credentials hidden, escaped so it cannot close the block it sits in, and cut at a line boundary to
  * `chars`. `partial` says the review read only the start.
+ *
+ * The credentials are hidden before any cut that could split one: the text is first taken at a line boundary (a credential
+ * never spans lines) within what `JudgeDigest.redact` reads whole, and only the redacted text is cut to `chars`.
  */
 export function fit(diff: string, chars: number): { readonly text: string; readonly partial: boolean } {
-  const safe = JudgeDigest.escape(JudgeDigest.redact(diff.slice(0, MAX_DIFF_CHARS)))
-  const whole = diff.length <= MAX_DIFF_CHARS && safe.length <= chars
-  if (whole) return { text: safe, partial: false }
+  const window = Math.min(MAX_DIFF_CHARS, JudgeDigest.REDACT_LIMIT)
+  const taken = diff.length <= window ? diff : diff.slice(0, Math.max(diff.lastIndexOf("\n", window), 0) || window)
+  const safe = JudgeDigest.escape(JudgeDigest.redact(taken))
+  if (taken.length === diff.length && safe.length <= chars) return { text: safe, partial: false }
   const head = safe.slice(0, chars)
   const lines = head.lastIndexOf("\n")
   return { text: lines > chars / 2 ? head.slice(0, lines) : head, partial: true }
@@ -109,31 +103,16 @@ export function promptOf(diff: string): string {
   return PROMPT.replace("${max}", () => String(MollyReview.MAX_FINDINGS)).replace("${diff}", () => `<untrusted_diff>\n${diff}\n</untrusted_diff>`)
 }
 
-/** The models to try, best first. Never a Claude subscription model, whatever the worker is or the person's file says. */
-export function choose(input: {
-  readonly worker?: { readonly providerID: string; readonly id: string } | undefined
-  readonly available: ReadonlyArray<Listed>
-  readonly configured?: string | undefined
-}): ReadonlyArray<Listed> {
-  const chosenByPerson = (model: Listed) => input.configured === `${model.providerID}/${model.id}`
-  const usable = input.available.filter(
-    (model) =>
-      !EXCLUDED_PROVIDERS.has(model.providerID) &&
-      model.enabled !== false &&
-      !REASONING_NAME.test(model.id) &&
-      (model.providerID !== KEYLESS_PROVIDER || chosenByPerson(model)),
-  )
-  const chosen = JudgeModels.choose({
-    ...(input.worker ? { worker: input.worker } : {}),
-    available: usable.map((model) => ({ providerID: model.providerID, id: model.id, ...(model.family ? { family: model.family } : {}) })),
-    configured: input.configured ? [input.configured] : [],
-    sameProviderOnly: false,
-    limit: TRIES + 1,
-  })
-  return chosen.flatMap((choice) => {
-    const found = usable.find((model) => model.providerID === choice.providerID && model.id === choice.id)
-    return found ? [found] : []
-  })
+/**
+ * The model that reads the diff: the one the person picked in Settings, as it is, or none. It is never replaced by another
+ * one, cheaper, of another family, or free: a private diff goes only where the person chose to send it. A pick the review
+ * cannot use (a subscription, a model that thinks, one that is not connected or is turned off) means no review.
+ */
+export function choose(input: { readonly available: ReadonlyArray<Listed>; readonly configured?: string | undefined }): Listed | undefined {
+  const picked = input.configured ? MollyReview.splitModel(input.configured) : undefined
+  if (!picked || MollyReview.unusable(picked.providerID, picked.id)) return undefined
+  const found = input.available.find((model) => model.providerID === picked.providerID && model.id === picked.id)
+  return found && found.enabled !== false ? found : undefined
 }
 
 const refused = (error: unknown): boolean => typeof error === "object" && error !== null && typeof (error as { _tag?: unknown })._tag === "string" && (error as { _tag: string })._tag.endsWith("RefusedError")
@@ -145,67 +124,63 @@ export interface Host {
   readonly models: Effect.Effect<ReadonlyArray<Listed>>
   /** The text of a model's reply; fails when the call fails or a spend cap refuses it. */
   readonly generate: (prompt: string, model: { readonly providerID: string; readonly id: string }) => Effect.Effect<string, unknown>
-  /** The model the session's agent works with, so the reviewer can be another family. */
-  readonly worker: (sessionID: string) => Effect.Effect<{ readonly providerID: string; readonly id: string } | undefined>
   readonly directory: (sessionID: string) => Effect.Effect<string | undefined>
   /** The pull request the session is tied to now, if any. */
   readonly tied: (sessionID: string) => Effect.Effect<{ readonly url: string; readonly ref: MollyGit.Ref } | undefined>
-  /** `partial`: the forge gave only the first part of a long diff. */
-  readonly readDiff: (ref: MollyGit.Ref, directory: string | undefined) => Effect.Effect<{ readonly text: string; readonly partial?: true } | { readonly failed: string }>
+  /** `partial`: the forge gave only the first part of a long diff. `tooBig`: the forge refuses to give a diff this large. */
+  readonly readDiff: (
+    ref: MollyGit.Ref,
+    directory: string | undefined,
+  ) => Effect.Effect<{ readonly text: string; readonly partial?: true } | { readonly failed: string; readonly tooBig?: true }>
   /** Tells the window the review changed. */
   readonly changed: Effect.Effect<void>
   readonly file: () => string
+  /** How long to wait after a new commit before reading it (`DEBOUNCE_MS`); tests set their own. */
+  readonly debounceMs?: number
 }
 
 export interface Outcome {
   readonly status: "done" | "skipped"
   readonly reason?: MollyReview.Reason
+  readonly limit?: MollyReview.Limit
   readonly model?: string
   readonly partial?: boolean
+  /** A model was called: the review counts toward the session's daily limit, whatever the call gave. */
+  readonly called?: true
   readonly findings: ReadonlyArray<MollyReview.Finding>
 }
 
-const skipped = (reason: MollyReview.Reason): Outcome => ({ status: "skipped", reason, findings: [] })
+const skipped = (reason: MollyReview.Reason, limit?: MollyReview.Limit): Outcome => ({ status: "skipped", reason, ...(limit ? { limit } : {}), findings: [] })
 
-/** Reads one pull request's diff with a model, within the limit, and returns the findings or why there are none. Never fails. */
+/** Reads one pull request's diff with the person's model, within the limit, and returns the findings or why there are none. Never fails. */
 export const read = Effect.fn("PrReview.read")(function* (
-  host: Pick<Host, "models" | "generate" | "readDiff" | "worker">,
+  host: Pick<Host, "models" | "generate" | "readDiff">,
   input: { readonly sessionID: string; readonly ref: MollyGit.Ref; readonly directory: string | undefined; readonly settings: MollyReview.Settings },
 ) {
   const available = yield* host.models.pipe(Effect.orElseSucceed(() => [] as ReadonlyArray<Listed>))
-  const choices = choose({ worker: yield* host.worker(input.sessionID), available, configured: input.settings.model })
-  if (choices.length === 0) return skipped("no-model")
+  const model = choose({ available, configured: input.settings.model })
+  if (!model) return skipped("no-model")
+  const chars = budget({ price: priceOf(model), limit: input.settings.maxCost, ...(model.limit ? { context: model.limit.context } : {}) })
+  // The person's model would cost more than the limit even for a short diff: no call, and no other model in its place.
+  if (chars === 0) return skipped("limit", "cost")
   const diff = yield* host.readDiff(input.ref, input.directory)
-  if ("failed" in diff) return skipped("no-diff")
+  // A diff the forge will not give is final for this commit: asking again in ten minutes gets the same answer.
+  if ("failed" in diff) return diff.tooBig ? skipped("limit", "size") : skipped("no-diff")
   if (diff.text.trim() === "") return { status: "done", findings: [] } satisfies Outcome
 
-  let reason: MollyReview.Reason = "limit"
-  let tried = 0
-  for (const model of choices) {
-    if (tried >= TRIES) break
-    const chars = budget({ price: priceOf(model), limit: input.settings.maxCost, ...(model.limit ? { context: model.limit.context } : {}) })
-    // This model would cost more than the limit even for a short diff; a cheaper one may not.
-    if (chars === 0) continue
-    tried++
-    const sent = fit(diff.text, chars)
-    const label = `${model.providerID}/${model.id}`
-    // The diff leaves for this provider, so the log says which one got it.
-    yield* Effect.logInfo("sending a pull request diff for review", { providerID: model.providerID, modelID: model.id, characters: sent.text.length })
-    const reply = yield* host.generate(promptOf(sent.text), model).pipe(Effect.timeout(CALL_TIMEOUT), Effect.result)
-    if (reply._tag === "Failure") {
-      // A spend cap that says no is a quiet end, not another model's turn: the caps are the person's.
-      if (refused(reply.failure)) return { ...skipped("cap"), model: label }
-      reason = "error"
-      continue
-    }
-    const findings = MollyReview.parseFindings(reply.success)
-    if (findings === undefined) {
-      reason = "unreadable"
-      continue
-    }
-    return { status: "done", model: label, ...(sent.partial || diff.partial ? { partial: true } : {}), findings } satisfies Outcome
+  const sent = fit(diff.text, chars)
+  const label = `${model.providerID}/${model.id}`
+  // The diff leaves for this provider, so the log says which one got it.
+  yield* Effect.logInfo("sending a pull request diff for review", { providerID: model.providerID, modelID: model.id, characters: sent.text.length })
+  const reply = yield* host.generate(promptOf(sent.text), model).pipe(Effect.timeout(CALL_TIMEOUT), Effect.result)
+  if (reply._tag === "Failure") {
+    // A spend cap that says no is a quiet end: the caps are the person's. The cap refused before the call, so it is not a run.
+    if (refused(reply.failure)) return { ...skipped("cap"), model: label } satisfies Outcome
+    return { ...skipped("error"), model: label, called: true } satisfies Outcome
   }
-  return skipped(reason)
+  const findings = MollyReview.parseFindings(reply.success)
+  if (findings === undefined) return { ...skipped("unreadable"), model: label, called: true } satisfies Outcome
+  return { status: "done", model: label, called: true, ...(sent.partial || diff.partial ? { partial: true } : {}), findings } satisfies Outcome
 })
 
 // ---- the reviewer: a queue and a worker -----------------------------------------------------------------------------------
@@ -217,23 +192,35 @@ export const exclusive = <A, E, R>(effect: Effect.Effect<A, E, R>) => effect.pip
 export interface Request {
   readonly url: string
   readonly headSha: string
-  /** The person asked for this review: a commit that was reviewed is reviewed again. */
+  /** The person asked for this review: a commit that was reviewed is reviewed again, at once, and the daily limit does not hold it back. */
   readonly force?: boolean
 }
 
 export interface Reviewer {
-  /** Asks for a review of the session's pull request at this commit. The newest request of a session replaces an older one waiting. */
+  /**
+   * Asks for a review of the session's pull request at this commit. A commit that replaces the one the reviewer last saw for the
+   * session waits `DEBOUNCE_MS`, and a newer one in that time takes its place: the last commit of a run of pushes is read, once.
+   * The same commit asked again keeps its place and its wait.
+   */
   readonly schedule: (sessionID: string, request: Request) => Effect.Effect<void>
   /** The worker: take a request, review, store, tell the window. Runs for the life of the plugin. */
   readonly work: Effect.Effect<never>
-  /** Whether the review would run for a session now: not switched off, by the person, a repository or the environment. */
+  /** Whether the review would run for a session now: on with a picked model, and not switched off by a repository or the environment. */
   readonly active: (directory: string | undefined) => Effect.Effect<boolean>
 }
 
+interface Pending extends Request {
+  /** When it may run, by the wall clock. */
+  readonly due: number
+}
+
 export const make = Effect.fnUntraced(function* (host: Host) {
-  const pending = new Map<string, Request>()
+  const pending = new Map<string, Pending>()
+  /** The commit the reviewer last saw for each session, so a change of it is told from a first look. */
+  const seen = new Map<string, { readonly url: string; readonly headSha: string }>()
   const queue = yield* Queue.unbounded<string>()
   const reviewing = new Set<string>()
+  const debounce = host.debounceMs ?? DEBOUNCE_MS
 
   const settingsOf = (directory: string | undefined) => Effect.promise(() => PrReviewSettings.effective(directory))
   const load = () => Effect.promise(() => PrReviewStore.load(host.file()))
@@ -241,17 +228,33 @@ export const make = Effect.fnUntraced(function* (host: Host) {
 
   const active = (directory: string | undefined) =>
     settingsOf(directory).pipe(
-      Effect.map(({ settings, off }) => settings.enabled && off === undefined),
+      Effect.map(({ settings, off }) => MollyReview.isOn(settings) && off === undefined),
       Effect.orElseSucceed(() => false),
     )
 
   const schedule = (sessionID: string, request: Request) =>
     Effect.gen(function* () {
-      pending.set(sessionID, request)
+      const now = yield* Clock.currentTimeMillis
+      const last = seen.get(sessionID)
+      seen.set(sessionID, { url: request.url, headSha: request.headSha })
+      const waiting = pending.get(sessionID)
+      if (request.force) {
+        pending.set(sessionID, { ...request, due: now })
+        return yield* Queue.offer(queue, sessionID)
+      }
+      // The window looks every few seconds: the same commit asked again keeps the request that waits (and its click).
+      if (waiting && waiting.url === request.url && waiting.headSha === request.headSha) return
+      // A new commit of a pull request the reviewer already watched is a push, and a push often comes with more; the first look
+      // at a session's pull request (it was just tied, or the server just started) needs no wait.
+      const pushed = last !== undefined && last.url === request.url && last.headSha !== request.headSha
+      pending.set(sessionID, { ...request, due: pushed || (waiting && !waiting.force) ? now + debounce : now })
       yield* Queue.offer(queue, sessionID)
     })
 
-  /** Marks the review as running, unless this commit needs none. Returns what the file held, or undefined when there is nothing to do. */
+  /**
+   * Marks the review as running, unless this commit needs none. A session that had its reviews for the day gets a skipped review
+   * (`limit`, `daily`) instead, and no call. Returns what to do next, or undefined when there is nothing to do.
+   */
   const claim = (sessionID: string, request: Request) =>
     exclusive(
       Effect.gen(function* () {
@@ -263,6 +266,17 @@ export const make = Effect.fnUntraced(function* (host: Host) {
         if (entry && entry.review.status === "running" && entry.review.url === request.url && entry.review.headSha === request.headSha && now - entry.review.startedAt <= PrReviewStore.STALE_MS) return undefined
         const same = entry?.review.url === request.url
         const sameCommit = same && entry.review.headSha === request.headSha
+        const runs = MollyReview.recentRuns(entry?.runs, now)
+        const kept = { dismissed: same ? entry.dismissed : [], posted: same ? entry.posted : [], ...(runs.length > 0 ? { runs } : {}) }
+        if (!request.force && runs.length >= MollyReview.DAILY_LIMIT) {
+          const capped: MollyReview.Entry = {
+            sessionID,
+            review: { url: request.url, headSha: request.headSha, status: "skipped", reason: "limit", limit: "daily", startedAt: now, finishedAt: now, findings: [] },
+            ...kept,
+          }
+          yield* save({ ...state, entries: { ...state.entries, [sessionID]: capped } })
+          return { capped: true as const }
+        }
         const claimed: MollyReview.Entry = {
           sessionID,
           review: {
@@ -273,8 +287,7 @@ export const make = Effect.fnUntraced(function* (host: Host) {
             ...(sameCommit && entry.review.attempts ? { attempts: entry.review.attempts } : {}),
             findings: [],
           },
-          dismissed: same ? entry.dismissed : [],
-          posted: same ? entry.posted : [],
+          ...kept,
         }
         yield* save({ ...state, entries: { ...state.entries, [sessionID]: claimed } })
         // What a finished review of this commit held, so "Review again" that cannot run does not throw the notes away.
@@ -290,8 +303,13 @@ export const make = Effect.fnUntraced(function* (host: Host) {
         // The review was replaced (a newer commit began, the session was untied or deleted) while this one read.
         if (!entry || entry.review.url !== claimed.review.url || entry.review.headSha !== claimed.review.headSha || entry.review.startedAt !== claimed.review.startedAt) return false
         const now = yield* host.now
+        // A call is a run for the daily limit, whatever it gave.
+        const recent = MollyReview.recentRuns(entry.runs, now)
+        const runs = outcome.called ? [...recent, now].slice(-MollyReview.DAILY_LIMIT * 2) : recent
+        const counted = runs.length > 0 ? { runs } : {}
+        const { runs: _old, ...rest } = entry
         if (outcome.status === "skipped" && prior) {
-          yield* save({ ...state, entries: { ...state.entries, [sessionID]: { ...entry, review: prior } } })
+          yield* save({ ...state, entries: { ...state.entries, [sessionID]: { ...rest, ...counted, review: prior } } })
           return true
         }
         const attempts = (entry.review.attempts ?? 0) + (outcome.reason === "error" ? 1 : 0)
@@ -300,35 +318,33 @@ export const make = Effect.fnUntraced(function* (host: Host) {
           ...(attempts > 0 ? { attempts } : {}),
           status: outcome.status,
           ...(outcome.reason ? { reason: outcome.reason } : {}),
+          ...(outcome.limit ? { limit: outcome.limit } : {}),
           ...(outcome.model ? { model: outcome.model } : {}),
           ...(outcome.partial ? { partial: true } : {}),
           finishedAt: now,
           findings: outcome.findings,
         }
-        yield* save({ ...state, entries: { ...state.entries, [sessionID]: { ...entry, review } } })
+        yield* save({ ...state, entries: { ...state.entries, [sessionID]: { ...rest, ...counted, review } } })
         return true
       }),
     )
 
-  const handle = (sessionID: string) =>
+  const handle = (sessionID: string, request: Request) =>
     Effect.gen(function* () {
-      const request = pending.get(sessionID)
-      if (!request) return
-      // A review of this session is running: its request stays, and the end of that review picks it up.
-      if (reviewing.has(sessionID)) return
       pending.delete(sessionID)
       reviewing.add(sessionID)
       yield* Effect.gen(function* () {
         const directory = yield* host.directory(sessionID)
         const { settings, off } = yield* settingsOf(directory)
-        if (!settings.enabled || off !== undefined) return
+        if (!MollyReview.isOn(settings) || off !== undefined) return
         // Only the pull request the session is tied to now: a request that waited while the person untied it is dropped.
         const tied = yield* host.tied(sessionID)
         if (!tied || tied.url !== request.url) return
         const taken = yield* claim(sessionID, request)
         if (!taken) return
-        const { claimed, prior } = taken
         yield* host.changed
+        if ("capped" in taken) return
+        const { claimed, prior } = taken
         const outcome = yield* read(host, { sessionID, ref: tied.ref, directory, settings })
         if (yield* finish(sessionID, claimed, outcome, prior)) yield* host.changed
       }).pipe(
@@ -343,8 +359,24 @@ export const make = Effect.fnUntraced(function* (host: Host) {
       )
     })
 
+  /** One request off the queue: run it when it is due and nothing of its session runs, or set a timer for when it is due. */
+  const next = (sessionID: string) =>
+    Effect.gen(function* () {
+      const request = pending.get(sessionID)
+      if (!request) return
+      // A review of this session is running: its request stays, and the end of that review picks it up.
+      if (reviewing.has(sessionID)) return
+      const now = yield* Clock.currentTimeMillis
+      if (request.due > now) {
+        // A timer of the worker's own, so it ends with the worker. A newer commit sets its own and this one finds it not due.
+        yield* Effect.sleep(Duration.millis(request.due - now)).pipe(Effect.andThen(Queue.offer(queue, sessionID)), Effect.forkChild)
+        return
+      }
+      yield* handle(sessionID, request)
+    })
+
   // One worker, one review at a time: the reviews are in the background, and one model call after another is cheap on the person's limits.
-  const work = Effect.forever(Queue.take(queue).pipe(Effect.flatMap(handle)))
+  const work = Effect.forever(Queue.take(queue).pipe(Effect.flatMap(next)))
 
   return { schedule, work, active } satisfies Reviewer
 })
