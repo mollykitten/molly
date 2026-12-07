@@ -7,11 +7,12 @@ export function elapsedSeconds(from: number, to: number) {
 
 /**
  * Tokens in thousands, as the status line shows them before its "k": "0.3", "18.4", "245". One decimal while that stays
- * under a hundred, whole thousands above; none at all reads "0". `locale` picks the decimal mark ("0,3" in Russian).
+ * under a hundred, whole thousands above; none at all reads "0", a few read "0.1". `locale` picks the decimal mark ("0,3" in Russian).
  */
 export function thousands(tokens: number, locale?: string) {
   if (!(tokens > 0)) return new Intl.NumberFormat(locale).format(0)
-  const value = tokens / 1000
+  // A few tokens read as the least the line can show, never "0.0" after "0".
+  const value = Math.max(tokens / 1000, 0.1)
   const digits = Math.round(value * 10) / 10 < 100 ? 1 : 0
 
   return new Intl.NumberFormat(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value)

@@ -55,6 +55,11 @@ describe("thousands", () => {
     expect(thousands(Number.NaN, "en")).toBe("0")
   })
 
+  test("a few tokens read as the least the line shows, so it never ticks from 0 to 0.0", () => {
+    expect(thousands(1, "en")).toBe("0.1")
+    expect(thousands(40, "en")).toBe("0.1")
+  })
+
   test("the decimal mark follows the language", () => {
     expect(thousands(340, "ru")).toBe("0,3")
   })

@@ -522,6 +522,11 @@
     border-color: var(--qk-breath-line);
     box-shadow: 0 0 0 var(--qk-breath-spread) var(--qk-breath-glow);
   }
+
+  /* the focus line still shows on a lit edge */
+  :root:not([data-motion="full"]) .q-root .qk-composer-frame[data-live] [data-component="composer"]:focus-within {
+    border-color: var(--qk-edge-focus);
+  }
 }
 
 :root[data-motion="reduce"] .q-root :is(.qk-spinner svg, .qk-live-rise, .qk-steps > .qk-collapse > :is(.qk-collapse-trigger, .qk-collapse-body), .qk-step-detail, .qk-tail, .qk-tail-bar .qk-tail-fill, .qk-hairline, .qk-live-body, .qk-live-chevron, .qk-steps .qk-collapse-chevron, [data-swap] svg) {
@@ -544,4 +549,8 @@
   animation: none;
   border-color: var(--qk-breath-line);
   box-shadow: 0 0 0 var(--qk-breath-spread) var(--qk-breath-glow);
+}
+
+:root[data-motion="reduce"] .q-root .qk-composer-frame[data-live] [data-component="composer"]:focus-within {
+  border-color: var(--qk-edge-focus);
 }

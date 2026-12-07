@@ -194,4 +194,11 @@ test("under reduced motion the edge stands lit while a turn runs, without the pu
 
   expect(style.animation).toBe("none")
   expect(style.shadow).not.toBe("none")
+
+  // The focus line still shows on the lit edge.
+  const edge = () => card.evaluate((element) => getComputedStyle(element).borderTopColor)
+  const lit = await edge()
+
+  await page.locator('[data-component="composer-editor"]').click()
+  await expect.poll(edge).not.toBe(lit)
 })
