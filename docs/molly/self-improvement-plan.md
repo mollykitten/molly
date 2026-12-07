@@ -6,7 +6,7 @@ Status: research and design, no code written. Date: 2026-12-02. Branch: `molly-b
 
 Every claim carries one of three marks:
 
-- **[verified in source]**: I read the file named next to it. Hermes files were read from `NousResearch/hermes-agent` `main` over `gh api` (no clone). The last `main` SHA I saw was `866750ca8ddd` (committed 2026-12-02 16:31 UTC). The files were fetched a few minutes before that check, so line numbers can drift; paths are stable. molly files were read in `~/dev/molly` at `be34d99d02`.
+- **[verified in source]**: I read the file named next to it. Hermes files were read from `NousResearch/hermes-agent` `main` over `gh api` (no clone). The last `main` SHA I saw was `866750ca8ddd` (committed 2026-12-02 16:31 UTC). The files were fetched a few minutes before that check, so line numbers can drift; paths are stable. molly files were read in this repository at `be34d99d02`.
 - **[verified by sibling session]**: taken from the OpenCode research note `opencode-prompts-and-agents.md`, written against upstream commit `a29a810267`. Not re-read here.
 - **[assumption]**: inference, or something I did not run or open. These go to the open questions where they block a decision.
 
