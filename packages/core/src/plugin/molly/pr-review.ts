@@ -23,6 +23,18 @@ import PROMPT from "./pr-review.txt"
 
 /** The Claude subscription is never used for the review: it is the person's seat, not an API they pay by the token. */
 export const EXCLUDED_PROVIDER = "claude-agent"
+/** The other seat-based providers: a call there has no price to hold a limit against. */
+export const EXCLUDED_PROVIDERS: ReadonlySet<string> = new Set([EXCLUDED_PROVIDER, "github-copilot", "google-ai-plan"])
+/**
+ * A model that thinks before it answers can write many times the tokens the limit assumed, and the call cannot be capped in
+ * its output. Models whose name says so are not chosen.
+ */
+/**
+ * The hosted free models of OpenCode need no key, so every install has them; a private diff is not sent to one unless the person
+ * chose it in Settings. "Without a key the review is quietly off" depends on this.
+ */
+export const KEYLESS_PROVIDER = "opencode"
+export const REASONING_NAME = /(^|[-_/.:])(o[1-9]|r1|reasoner|reasoning|thinking|think)([-_/.:]|$)/i
 
 /** The review's own call and the reply it expects, in tokens, for the cost estimate. */
 export const OUTPUT_TOKENS = 2_000
@@ -35,8 +47,8 @@ export const MAX_DIFF_CHARS = 200_000
 /** What a model with no listed price is assumed to cost, in dollars per million tokens: the high end, not zero. */
 export const DEFAULT_PRICE = { input: 3, output: 15 } as const
 export const CALL_TIMEOUT = Duration.seconds(120)
-/** How many models are tried for one review before it is given up. */
-export const TRIES = 2
+/** How many models are called for one review: one, so a review costs at most the limit (a second call would double it). */
+export const TRIES = 1
 
 // ---- the pure part ---------------------------------------------------------------------------------------------------------
 
@@ -103,7 +115,14 @@ export function choose(input: {
   readonly available: ReadonlyArray<Listed>
   readonly configured?: string | undefined
 }): ReadonlyArray<Listed> {
-  const usable = input.available.filter((model) => model.providerID !== EXCLUDED_PROVIDER && model.enabled !== false)
+  const chosenByPerson = (model: Listed) => input.configured === `${model.providerID}/${model.id}`
+  const usable = input.available.filter(
+    (model) =>
+      !EXCLUDED_PROVIDERS.has(model.providerID) &&
+      model.enabled !== false &&
+      !REASONING_NAME.test(model.id) &&
+      (model.providerID !== KEYLESS_PROVIDER || chosenByPerson(model)),
+  )
   const chosen = JudgeModels.choose({
     ...(input.worker ? { worker: input.worker } : {}),
     available: usable.map((model) => ({ providerID: model.providerID, id: model.id, ...(model.family ? { family: model.family } : {}) })),
@@ -131,7 +150,8 @@ export interface Host {
   readonly directory: (sessionID: string) => Effect.Effect<string | undefined>
   /** The pull request the session is tied to now, if any. */
   readonly tied: (sessionID: string) => Effect.Effect<{ readonly url: string; readonly ref: MollyGit.Ref } | undefined>
-  readonly readDiff: (ref: MollyGit.Ref, directory: string | undefined) => Effect.Effect<{ readonly text: string } | { readonly failed: string }>
+  /** `partial`: the forge gave only the first part of a long diff. */
+  readonly readDiff: (ref: MollyGit.Ref, directory: string | undefined) => Effect.Effect<{ readonly text: string; readonly partial?: true } | { readonly failed: string }>
   /** Tells the window the review changed. */
   readonly changed: Effect.Effect<void>
   readonly file: () => string
@@ -183,7 +203,7 @@ export const read = Effect.fn("PrReview.read")(function* (
       reason = "unreadable"
       continue
     }
-    return { status: "done", model: label, ...(sent.partial ? { partial: true } : {}), findings } satisfies Outcome
+    return { status: "done", model: label, ...(sent.partial || diff.partial ? { partial: true } : {}), findings } satisfies Outcome
   }
   return skipped(reason)
 })
@@ -242,18 +262,27 @@ export const make = Effect.fnUntraced(function* (host: Host) {
         // A review of this pull request that is already running at this commit is left alone, also when it is another window's.
         if (entry && entry.review.status === "running" && entry.review.url === request.url && entry.review.headSha === request.headSha && now - entry.review.startedAt <= PrReviewStore.STALE_MS) return undefined
         const same = entry?.review.url === request.url
+        const sameCommit = same && entry.review.headSha === request.headSha
         const claimed: MollyReview.Entry = {
           sessionID,
-          review: { url: request.url, headSha: request.headSha, status: "running", startedAt: now, findings: [] },
+          review: {
+            url: request.url,
+            headSha: request.headSha,
+            status: "running",
+            startedAt: now,
+            ...(sameCommit && entry.review.attempts ? { attempts: entry.review.attempts } : {}),
+            findings: [],
+          },
           dismissed: same ? entry.dismissed : [],
           posted: same ? entry.posted : [],
         }
         yield* save({ ...state, entries: { ...state.entries, [sessionID]: claimed } })
-        return claimed
+        // What a finished review of this commit held, so "Review again" that cannot run does not throw the notes away.
+        return { claimed, prior: sameCommit && entry.review.status === "done" ? entry.review : undefined }
       }),
     )
 
-  const finish = (sessionID: string, claimed: MollyReview.Entry, outcome: Outcome) =>
+  const finish = (sessionID: string, claimed: MollyReview.Entry, outcome: Outcome, prior: MollyReview.Review | undefined) =>
     exclusive(
       Effect.gen(function* () {
         const state = yield* load()
@@ -261,8 +290,14 @@ export const make = Effect.fnUntraced(function* (host: Host) {
         // The review was replaced (a newer commit began, the session was untied or deleted) while this one read.
         if (!entry || entry.review.url !== claimed.review.url || entry.review.headSha !== claimed.review.headSha || entry.review.startedAt !== claimed.review.startedAt) return false
         const now = yield* host.now
+        if (outcome.status === "skipped" && prior) {
+          yield* save({ ...state, entries: { ...state.entries, [sessionID]: { ...entry, review: prior } } })
+          return true
+        }
+        const attempts = (entry.review.attempts ?? 0) + (outcome.reason === "error" ? 1 : 0)
         const review: MollyReview.Review = {
           ...entry.review,
+          ...(attempts > 0 ? { attempts } : {}),
           status: outcome.status,
           ...(outcome.reason ? { reason: outcome.reason } : {}),
           ...(outcome.model ? { model: outcome.model } : {}),
@@ -290,11 +325,12 @@ export const make = Effect.fnUntraced(function* (host: Host) {
         // Only the pull request the session is tied to now: a request that waited while the person untied it is dropped.
         const tied = yield* host.tied(sessionID)
         if (!tied || tied.url !== request.url) return
-        const claimed = yield* claim(sessionID, request)
-        if (!claimed) return
+        const taken = yield* claim(sessionID, request)
+        if (!taken) return
+        const { claimed, prior } = taken
         yield* host.changed
         const outcome = yield* read(host, { sessionID, ref: tied.ref, directory, settings })
-        if (yield* finish(sessionID, claimed, outcome)) yield* host.changed
+        if (yield* finish(sessionID, claimed, outcome, prior)) yield* host.changed
       }).pipe(
         Effect.catchCause((cause) => Effect.logWarning("a pull request review failed", { cause })),
         Effect.ensuring(

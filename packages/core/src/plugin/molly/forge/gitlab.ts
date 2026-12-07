@@ -201,7 +201,7 @@ export const make = (transportOf: (run: ForgeRunner.Runner) => Transport = glab)
       const api = transportOf(run)
       // `/diffs` is the current endpoint; a GitLab older than 15.7 has only the deprecated `/changes`, which is one page.
       const listed = await pages(api, ref, MollyGitlab.paths.diffs(ref), cwd)
-      if (listed.ok) return { text: MollyGitlab.composeDiff(listed.items) }
+      if (listed.ok) return { text: MollyGitlab.composeDiff(listed.items), ...(listed.partial ? { partial: true as const } : {}) }
       const old = await get(api, ref, MollyGitlab.paths.changes(ref), cwd)
       if (!old.ok) return listed.failure
       const row = MollyGit.read.record(old.body)

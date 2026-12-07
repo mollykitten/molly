@@ -700,6 +700,8 @@ describe("molly.git over the real plugin host", () => {
         copyFileSync(path.join(fixtures, "diff.txt"), path.join(state, "diff.txt"))
         const h = yield* harness()
         const session = yield* h.session()
+        // A model that needs no key is never chosen for the person: this one is theirs, from Settings.
+        yield* h.rpc.setReviewSettings({ model: "opencode/deepseek-v4.1-flash-free" })
         yield* h.rpc.bind({ sessionID: session.id, target: LINK })
         let found: readonly { review: { status: string; reason?: string; headSha: string; findings: readonly unknown[] } }[] = []
         for (let tries = 0; tries < 200 && !found.some((entry) => entry.review.status !== "running"); tries++) {

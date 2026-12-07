@@ -119,6 +119,18 @@ describe("which model reads the diff", () => {
     expect(PrReview.choose({ available, configured: "claude-agent/opus" }).map((model) => model.providerID)).not.toContain("claude-agent")
   })
 
+  test("no seat-based provider and no model that says it thinks: their calls cannot be held to the limit", () => {
+    const available = [cheap("copilot-x", "github-copilot"), cheap("gemini-plan", "google-ai-plan"), cheap("deepseek-reasoner"), cheap("o3-mini", "openai"), cheap("qwen-thinking", "alibaba"), cheap("deepseek-chat")]
+    expect(PrReview.choose({ available }).map((model) => model.id)).toEqual(["deepseek-chat"])
+    expect(PrReview.choose({ available, configured: "github-copilot/copilot-x" }).map((model) => model.providerID)).not.toContain("github-copilot")
+  })
+
+  test("a model that needs no key (OpenCode's free ones) is used only when the person chose it", () => {
+    const available = [cheap("deepseek-v4.1-flash-free", "opencode", { cost: [{ input: 0, output: 0 }] }), cheap("hy4-flash-free", "opencode")]
+    expect(PrReview.choose({ available })).toEqual([])
+    expect(PrReview.choose({ available, configured: "opencode/hy4-flash-free" }).map((model) => model.id)).toEqual(["hy4-flash-free"])
+  })
+
   test("the person's model comes first when it is from another family, and a model that is turned off is skipped", () => {
     const available = [cheap("deepseek-chat"), cheap("glm-4.6", "zai"), cheap("gemini-flash", "google", { enabled: false })]
     const chosen = PrReview.choose({ worker: { providerID: "openai", id: "gpt-5" }, available, configured: "google/gemini-flash" })
@@ -167,10 +179,11 @@ describe("one review", () => {
     expect(seen.generate).toHaveLength(1)
   })
 
-  test("a reply that is not a review goes to the next model, then the review is skipped as unreadable", async () => {
+  test("a reply that is not a review is skipped as unreadable, and no second model is paid for it", async () => {
     const { host: h, seen } = host({ models: [cheap("deepseek-chat"), cheap("glm-4.6", "zai"), cheap("qwen-plus", "alibaba")], replies: ["I think it is fine.", "{not json"] })
     expect(await run(PrReview.read(h, { ...input, settings: settings() }))).toMatchObject({ status: "skipped", reason: "unreadable" })
-    expect(seen.generate).toHaveLength(PrReview.TRIES)
+    expect(seen.generate).toHaveLength(1)
+    expect(PrReview.TRIES).toBe(1)
   })
 
   test("a limit lower than the cheapest model can serve skips the review before any call", async () => {
@@ -302,6 +315,25 @@ describe("the reviewer: when a review runs", () => {
     await run(s.reviewer.schedule("ses_1", { url: REF.url, headSha: SHA }))
     await new Promise((resolve) => setTimeout(resolve, 60))
     expect(s.seen.generate).toHaveLength(0)
+    s.stop()
+  })
+
+  test("a commit whose call failed three times is left alone until the person asks again, and a skipped re-read keeps the notes", async () => {
+    const now = 10_000_000
+    const base = { url: REF.url, headSha: SHA, status: "skipped" as const, reason: "error" as const, startedAt: 1, finishedAt: now - PrReviewStore.RETRY_MS - 1, findings: [] }
+    const entry = (attempts: number): MollyReview.Entry => ({ sessionID: "ses_1", review: { ...base, attempts }, dismissed: [], posted: [] })
+    expect(PrReviewStore.wanted(entry(2), REF.url, SHA, now)).toBe(true)
+    expect(PrReviewStore.wanted(entry(PrReviewStore.MAX_ATTEMPTS), REF.url, SHA, now)).toBe(false)
+
+    const s = await session({ replies: [GOOD, "fail"] })
+    await run(s.reviewer.schedule("ses_1", { url: REF.url, headSha: SHA }))
+    expect((await s.settle())?.review.findings).toHaveLength(1)
+    // "Review again" that cannot run (the provider is down) does not throw the notes away.
+    await run(s.reviewer.schedule("ses_1", { url: REF.url, headSha: SHA, force: true }))
+    await new Promise((resolve) => setTimeout(resolve, 80))
+    expect(s.seen.generate).toHaveLength(2)
+    expect(s.entry()?.review).toMatchObject({ status: "done", headSha: SHA })
+    expect(s.entry()?.review.findings).toHaveLength(1)
     s.stop()
   })
 

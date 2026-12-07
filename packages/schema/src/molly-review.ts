@@ -69,6 +69,8 @@ export const Review = Schema.Struct({
   partial: Schema.optionalKey(Schema.Boolean),
   startedAt: Schema.Finite,
   finishedAt: Schema.optionalKey(Schema.Finite),
+  /** How many calls of this commit ended in an error: after a few the review waits for the person's "Review again". */
+  attempts: Schema.optionalKey(Schema.Finite),
   findings: Schema.Array(Finding),
 }).annotate({ identifier: "MollyReview.Review" })
 export type Review = typeof Review.Type
@@ -116,13 +118,20 @@ const clean = (value: unknown, limit: number): string => (typeof value === "stri
  * longer notify somebody, and an HTML tag or entity stays text. Applied to every finding before it is stored.
  */
 export function plain(value: string): string {
-  return value
-    .replace(/!?\[([^\]\n]{0,200})\]\([^)\n]{0,500}\)/g, "$1")
-    .replace(/https?:\/\/\S+/gi, "(link removed)")
-    .replace(/@(?=[A-Za-z0-9_-])/g, "@​")
-    .replace(/[<>]/g, (mark) => (mark === "<" ? "‹" : "›"))
-    .replace(CONTROL, "")
-    .trim()
+  return (
+    value
+      .replace(/!?\[([^\]\n]{0,200})\]\([^)\n]{0,500}\)/g, "$1")
+      .replace(/\b(?:https?|ftp|ftps|mailto|file|data|javascript):\S+/gi, "(link removed)")
+      .replace(/\bwww\.\S+/gi, "(link removed)")
+      .replace(/@(?=[A-Za-z0-9_-])/g, "@\u200b")
+      // `#12` and `owner/repo#12` make a cross-reference (a backlink in another repository).
+      .replace(/#(?=\d)/g, "#\u200b")
+      .replace(/[<>]/g, (mark) => (mark === "<" ? "‹" : "›"))
+      .replace(CONTROL, "")
+      // One line, always: a line that starts with `/` is a command on GitLab, and a line break ends a code span.
+      .replace(/\s+/g, " ")
+      .trim()
+  )
 }
 
 /** A short stable id from a finding's content: the same finding reads the same in the next review. */
@@ -173,7 +182,8 @@ export function parseFindings(reply: string): readonly Finding[] | undefined {
     const title = plain(clean(row.title, TITLE_LIMIT * 2)).slice(0, TITLE_LIMIT)
     if (title === "") continue
     const body = plain(clean(row.body ?? row.detail ?? row.description, BODY_LIMIT * 2)).slice(0, BODY_LIMIT)
-    const file = clean(row.file ?? row.path, FILE_LIMIT).trim()
+    // A path is one word of a few marks; whatever else the model put there is not a path.
+    const file = plain(clean(row.file ?? row.path, FILE_LIMIT)).replace(/[`*|\\\s]/g, "")
     const line = typeof row.line === "number" && Number.isInteger(row.line) && row.line > 0 && row.line < 10_000_000 ? row.line : undefined
     const severity = SEVERITY[clean(row.severity, 20).trim().toLowerCase()] ?? "nit"
     const found: Finding = { id: idOf({ ...(file ? { file } : {}), title }), severity, ...(file ? { file } : {}), ...(line ? { line } : {}), title, body }

@@ -64,6 +64,9 @@ export const transient = (reason: MollyReview.Reason | undefined): boolean => re
 /** How long a skipped review for a transient reason waits before the next look tries it again. */
 export const RETRY_MS = 10 * 60 * 1000
 
+/** A commit whose call ended in an error this many times is not tried again by itself: a call may be billed even when it fails. */
+export const MAX_ATTEMPTS = 3
+
 /** A review that began this long ago and never ended was lost (the server stopped): the next look starts it again. */
 export const STALE_MS = 15 * 60 * 1000
 
@@ -75,6 +78,11 @@ export function wanted(entry: MollyReview.Entry | undefined, url: string, headSh
   if (!entry || entry.review.url !== url || entry.review.headSha !== headSha) return true
   const review = entry.review
   if (review.status === "running") return now - review.startedAt > STALE_MS
-  if (review.status === "skipped") return transient(review.reason) && now - (review.finishedAt ?? review.startedAt) > RETRY_MS
+  if (review.status === "skipped") {
+    if (review.reason === "error" && (review.attempts ?? 0) >= MAX_ATTEMPTS) return false
+
+    return transient(review.reason) && now - (review.finishedAt ?? review.startedAt) > RETRY_MS
+  }
+
   return false
 }

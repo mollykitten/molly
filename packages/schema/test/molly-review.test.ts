@@ -50,6 +50,29 @@ describe("MollyReview.parseFindings", () => {
   })
 })
 
+describe("a hostile reply", () => {
+  const hostile = JSON.stringify({
+    findings: [{ severity: "important", file: "a.ts\n\n@victim see www.evil.example/x\n/merge", title: "bug\n/approve\n/assign @bob #12 owner/repo#7 ftp://x.example mailto:a@b.example", body: "line one\r\n/close\n@carol" }],
+  })
+
+  test("every field is one line, with no mention, link, cross-reference or command in it", () => {
+    const [found] = MollyReview.parseFindings(hostile)!
+    for (const text of [found!.title, found!.body, found!.file ?? ""]) {
+      expect(text).not.toMatch(/[\r\n]/)
+      expect(text).not.toMatch(/@(?=\w)/)
+      expect(text).not.toMatch(/www\.|ftp:|mailto:|https?:/)
+      expect(text).not.toMatch(/#\d/)
+    }
+    expect(found!.file).not.toContain(" ")
+  })
+
+  test("no line of the comment or of the Fix notes starts with a slash or an at sign", () => {
+    const found = MollyReview.parseFindings(hostile)!
+    for (const text of [MollyReview.commentBody(found, "abcdef0123"), MollyReview.fixPrompt(found)])
+      for (const line of text.split("\n")) expect(line).not.toMatch(/^\s*[/@]/)
+  })
+})
+
 describe("MollyReview.readSettings", () => {
   test("a field that is not what it should be is left out, never half-applied", () => {
     expect(MollyReview.readSettings({ enabled: "yes", model: "no-slash", maxCost: -1 })).toEqual({})

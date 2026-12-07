@@ -226,7 +226,7 @@ export const Plugin = define({
         ),
       readDiff: (ref, directory) =>
         Effect.promise(() => GitCli.diff(ref, GitCli.run, directory)).pipe(
-          Effect.map((result) => (GitCli.isFailure(result) ? { failed: result.message } : { text: result.text })),
+          Effect.map((result) => (GitCli.isFailure(result) ? { failed: result.message } : { text: result.text, ...(result.partial ? { partial: true as const } : {}) })),
         ),
       changed: Effect.suspend(() => publish),
       file: reviewFile,
@@ -484,17 +484,36 @@ export const Plugin = define({
               if (!fetched.ok) return yield* refuse(call, fetched.failure.message)
               if (fetched.snapshot.headSha !== headSha) return yield* refuse(call, "The pull request has a new commit since you looked. Look again.")
               if (!MollyGit.watching(fetched.snapshot.state)) return yield* refuse(call, `It is already ${fetched.snapshot.state}.`)
-              const posted = yield* Effect.promise(() => GitCli.comment(fetched.snapshot.ref, MollyReview.commentBody(chosen, headSha)))
-              if (GitCli.isFailure(posted)) return yield* refuse(call, posted.message)
-              yield* PrReview.exclusive(
+              // Marked as posted before the call, under the lock, so a second click or another window cannot post the same notes while
+              // this one waits for the forge; a definite failure takes the marks back, a timeout keeps them (the comment may be there).
+              const marked = yield* PrReview.exclusive(
                 Effect.gen(function* () {
                   const latest = yield* loadReviews()
                   const current = Object.hasOwn(latest.entries, sessionID) ? latest.entries[sessionID] : undefined
-                  if (!current || current.review.headSha !== headSha) return
-                  const done = [...new Set([...current.posted, ...chosen.map((finding) => finding.id)])].slice(-PrReviewStore.MAX_IDS)
+                  if (!current || current.review.url !== url || current.review.headSha !== headSha) return undefined
+                  const fresh = chosen.filter((finding) => !current.posted.includes(finding.id))
+                  if (fresh.length === 0) return undefined
+                  const done = [...new Set([...current.posted, ...fresh.map((finding) => finding.id)])].slice(-PrReviewStore.MAX_IDS)
                   yield* saveReviews({ ...latest, entries: { ...latest.entries, [sessionID]: { ...current, posted: done } } })
+                  return fresh
                 }),
               )
+              if (!marked) return yield* refuse(call, "Those findings are not of the latest commit, or are posted already. Look again.")
+              const posted = yield* Effect.promise(() => GitCli.comment(fetched.snapshot.ref, MollyReview.commentBody(marked, headSha)))
+              if (GitCli.isFailure(posted)) {
+                if (posted.kind !== "timeout")
+                  yield* PrReview.exclusive(
+                    Effect.gen(function* () {
+                      const latest = yield* loadReviews()
+                      const current = Object.hasOwn(latest.entries, sessionID) ? latest.entries[sessionID] : undefined
+                      if (!current) return
+                      const back = new Set(marked.map((finding) => finding.id))
+                      yield* saveReviews({ ...latest, entries: { ...latest.entries, [sessionID]: { ...current, posted: current.posted.filter((id) => !back.has(id)) } } })
+                    }),
+                  )
+                yield* publish
+                return yield* refuse(call, posted.kind === "timeout" ? `${posted.message} The comment may have been posted: check the pull request before you try again.` : posted.message)
+              }
               yield* publish
               return {}
             }).pipe(Effect.ensuring(Effect.sync(() => marks.forEach((mark) => posting.delete(mark)))))

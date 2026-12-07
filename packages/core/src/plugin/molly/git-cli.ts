@@ -70,7 +70,7 @@ export async function knowsHost(host: MollyGit.Host, hostname: string, runner: R
 }
 
 /** The diff of a pull request, as one unified text; read only. */
-export async function diff(ref: MollyGit.Ref, runner: Runner = run, cwd?: string): Promise<{ readonly text: string } | Failure> {
+export async function diff(ref: MollyGit.Ref, runner: Runner = run, cwd?: string): Promise<{ readonly text: string; readonly partial?: true } | Failure> {
   if (!refOk(ref)) return { kind: "failed", message: "That pull request's address does not look right." }
   return ForgeRegistry.provider(ref.host).diff(ref, runner, cwd)
 }
