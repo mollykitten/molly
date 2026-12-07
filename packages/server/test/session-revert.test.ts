@@ -43,7 +43,7 @@ it.live("previews a revert and refuses to stage it while a sub-session of the sa
                   agent: Agent.defaultID,
                   model,
                   snapshot: tree,
-                  started: 0,
+                  started: Date.now(),
                 })
                 return
               }

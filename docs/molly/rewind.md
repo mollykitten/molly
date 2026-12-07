@@ -84,18 +84,18 @@ A rewind does not touch the work of a sub-session in the same tree, and it waits
   changed stays as it is, including the parent's own edit of it. That errs toward keeping work. Only sub-session steps that
   ended at or after the rewound message count: a step that finished before it cannot have written into the later turns.
 - **A sub-session that is still working.** Its file list is written when its step ends, so until then its edits are not
-  known to the rule. A rewind therefore waits: when a descendant of the same tree is running, or its last step has no
-  `completed` time, or has a start snapshot and no file list, the preview answers `blocked` (with the sub-session's id and
-  title) and staging fails with `Session.BusyError` naming it. The UI shows the reason instead of the question. A step
-  left open by a crash is not closed by anything in the core, so such a sub-session keeps blocking the rewind until a later
-  step of it settles. That is a known limit of the rule as decided; a staleness bound on the open step would lift it.
+  known to the rule. A rewind therefore waits: when a descendant of the same tree has a running execution, or its last step
+  has no `completed` time and began less than fifteen minutes ago, the preview answers `blocked` (with the sub-session's id
+  and title) and staging fails with `Session.BusyError` naming it. The UI shows the reason instead of the question. Two
+  cases do not block, because waiting would never end: a step a crash left open for longer than that, and a step that ended
+  without a file list (its snapshot failed). Their edits are then unknown to the rule, a limit of the snapshot data.
 
 ## Tests
 
 - `packages/core/test/session-revert.test.ts`: a parent and two sub-sessions (same folder, own worktree) change files, and a sub-session that finished before the rewound message keeps nothing;
   staging puts back only the parent's, keeps the shared and the child's file, reports them in `kept`, and Undo restores the
   parent's edit with nothing of the child's touched. A grandchild with an open step blocks the preview and staging until
-  its step ends; a hand edit after the turn stays (also on a repeated rewind); Undo leaves a file changed after the rewind and
+  its step ends, while a step left open long ago or one with no file list does not; a hand edit after the turn stays (also on a repeated rewind); Undo leaves a file changed after the rewind and
   reports it on the event; a child in a subfolder counts, one in a sandbox does not.
 - `packages/server/test/session-revert.test.ts`: the preview route (files, unknown message, unknown session), `blocked`,
   and the stage route answering `SessionBusyError` for the working sub-session.

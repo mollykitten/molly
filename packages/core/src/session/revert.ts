@@ -2,7 +2,7 @@ export * as SessionRevert from "./revert.js"
 
 import path from "path"
 import { and, asc, eq, gt, inArray, or, sql } from "drizzle-orm"
-import { DateTime, Effect } from "effect"
+import { Clock, DateTime, Effect } from "effect"
 import { Database } from "../database/database.js"
 import { Bus } from "../bus.js"
 import { Instance } from "../instance/service.js"
@@ -127,12 +127,12 @@ const analyze = Effect.fn("SessionRevert.analyze")(function* (
   const prior = input.session.revert
   const previous = (prior?.files ?? []).map((file) => RelativePath.make(file.file))
   const current = yield* snapshot.capture()
-  const none = { files: new Map<RelativePath, Snapshot.ID>(), kept: found.kept, edited: [] as RelativePath[] }
-  if (found.blocked) return { ...none, blocked: found.blocked, previous, current, changed: new Set<RelativePath>() }
-
   // What differs from the tree right after an earlier rewind was changed since, and a rewind does not undo that.
   const changed = new Set<RelativePath>()
   if (prior?.after && current) for (const file of yield* snapshot.files({ from: prior.after, to: current })) changed.add(file)
+
+  const none = { files: new Map<RelativePath, Snapshot.ID>(), kept: found.kept, edited: [] as RelativePath[] }
+  if (found.blocked) return { ...none, blocked: found.blocked, previous, current, changed }
 
   // A file whose working copy no longer matches the end of the last step that wrote it was edited by the person
   // after the agent's turn: it stays. A file an earlier rewind put back is compared with that rewind instead.
@@ -156,6 +156,9 @@ const analyze = Effect.fn("SessionRevert.analyze")(function* (
   for (const [file, step] of found.files) if (!edited.includes(file)) files.set(file, step.start)
   return { files, kept: found.kept, edited, blocked: undefined, previous, current, changed }
 })
+
+/** How long a sub-session step with no end time still counts as running when its session is not. */
+const OPEN_STEP_MS = 15 * 60 * 1000
 
 interface Step {
   readonly start: Snapshot.ID
@@ -270,10 +273,15 @@ const childFiles = Effect.fn("SessionRevert.childFiles")(function* (
 
   // Only the file list of the steps that were not over before `since` is read, not the steps themselves.
   const completed = sql<number | null>`json_extract(${SessionMessageTable.data}, '$.time.completed')`
-  const started = sql<string | null>`json_extract(${SessionMessageTable.data}, '$.snapshot.start')`
   const listed = sql<string | null>`json_extract(${SessionMessageTable.data}, '$.snapshot.files')`
   const rows = yield* db
-    .select({ session: SessionMessageTable.session_id, seq: SessionMessageTable.seq, completed, started, listed })
+    .select({
+      session: SessionMessageTable.session_id,
+      seq: SessionMessageTable.seq,
+      created: SessionMessageTable.time_created,
+      completed,
+      listed,
+    })
     .from(SessionMessageTable)
     .where(
       and(
@@ -294,11 +302,14 @@ const childFiles = Effect.fn("SessionRevert.childFiles")(function* (
     if (row.listed) for (const file of JSON.parse(row.listed) as string[]) touched.add(RelativePath.make(file))
   }
 
-  // A child is still writing while it runs, or while its last step has not settled: no end, or no list of its files.
+  // A child is still writing while its execution runs. Its last step with no end time covers a runner that has not said
+  // so yet, but a step a crash left open never ends, so it counts only while it is recent. A step that ended without a
+  // file list (the snapshot failed) is unknown and does not block: waiting would never end.
+  const now = yield* Clock.currentTimeMillis
   for (const child of inFolder) {
     const step = last.get(child.id)
-    const unsettled = step !== undefined && (step.completed === null || (step.started !== null && step.listed === null))
-    if (unsettled || (yield* input.isActive(child.id)))
+    const open = step !== undefined && step.completed === null && now - step.created < OPEN_STEP_MS
+    if (open || (yield* input.isActive(child.id)))
       return { touched, working: { sessionID: child.id, ...(child.title ? { title: child.title } : {}) } as Working | undefined }
   }
   return { touched, working: undefined as Working | undefined }

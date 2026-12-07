@@ -315,7 +315,7 @@ describe("Session.revert files", () => {
           yield* SessionInbox.promote(database.db, bus, sessionID, "steer")
           return message
         })
-      const started = (sessionID: typeof created.id, before: Snapshot.ID) =>
+      const started = (sessionID: typeof created.id, before: Snapshot.ID, at = Date.now()) =>
         Effect.gen(function* () {
           const assistantMessageID = SessionMessage.ID.create()
           yield* bus.publish(SessionEvent.Step.Started, {
@@ -324,7 +324,7 @@ describe("Session.revert files", () => {
             agent: Agent.defaultID,
             model: { id: Model.ID.make("test-model"), providerID: Provider.ID.make("test-provider") },
             snapshot: before,
-            started: 0,
+            started: at,
           })
           return assistantMessageID
         })
@@ -381,6 +381,43 @@ describe("Session.revert files", () => {
           yield* h.ended(grandchild.id, working, after, ["mine.txt"])
           const later = yield* h.session.revert.preview({ sessionID: h.created.id, messageID: prompt.id })
           expect(later).toEqual({ files: [], kept: h.rel("mine.txt"), edited: [] })
+        }).pipe(Effect.provide(LocationServiceMap.Service.get(h.created.location)))
+      }),
+    { timeout: 15_000 },
+  )
+
+  it.live(
+    "does not wait for a sub-session whose step a crash left open long ago, or whose step recorded no file list",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* project({ "mine.txt": "mine before\n" })
+        const dead = yield* h.session.create({ parentID: h.created.id })
+        const blind = yield* h.session.create({ parentID: h.created.id })
+        const prompt = yield* h.prompt(h.created.id, "Change mine.txt")
+
+        yield* Effect.gen(function* () {
+          yield* (yield* Plugin.Service).awaitActivation
+          const before = yield* h.capture
+          const own = yield* h.started(h.created.id, before)
+          yield* h.write("mine.txt", "mine after\n")
+          const after = yield* h.capture
+          yield* h.ended(h.created.id, own, after, ["mine.txt"])
+          // One child's step never ended and is old; the other's ended with no list of files.
+          yield* h.started(dead.id, before, 1)
+          const unlisted = yield* h.started(blind.id, before)
+          yield* h.bus.publish(SessionEvent.Step.Ended, {
+            sessionID: blind.id,
+            assistantMessageID: unlisted,
+            finish: "stop",
+            cost: Money.USD.zero,
+            tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+          })
+
+          expect(yield* h.session.revert.preview({ sessionID: h.created.id, messageID: prompt.id })).toEqual({
+            files: h.rel("mine.txt"),
+            kept: [],
+            edited: [],
+          })
         }).pipe(Effect.provide(LocationServiceMap.Service.get(h.created.location)))
       }),
     { timeout: 15_000 },
