@@ -38,9 +38,9 @@ describe("isolation", () => {
   })
 
   test("denyPaths covers the home-relative and the absolute spelling", () => {
-    const paths = denyPaths(makeTask({ repo: "~/dev/kittencore" }))
-    expect(paths).toContain("~/dev/kittencore/")
-    expect(paths.some((p) => p.startsWith("/") && p.endsWith("/dev/kittencore/"))).toBe(true)
+    const paths = denyPaths(makeTask({ repo: "~/dev/acme-core" }))
+    expect(paths).toContain("~/dev/acme-core/")
+    expect(paths.some((p) => p.startsWith("/") && p.endsWith("/dev/acme-core/"))).toBe(true)
   })
 })
 

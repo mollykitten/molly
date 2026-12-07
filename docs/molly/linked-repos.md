@@ -7,8 +7,8 @@ It is a plugin, `molly.links`, in `packages/core/src/plugin/molly/links*.ts`. It
 ## Using it
 
 ```
-/link ~/dev/acme-web --role client          link one repo
-/link ../acme-api --name core --role core --ref dev
+/link ~/dev/acme-app --role client          link one repo
+/link ../acme-core --name core --role core --ref dev
 /link acme                                  link every repo of the group "acme"
 /link status                                what is linked, and whether the file is approved
 /link trust <code>                          approve .molly/links.json as /link status showed it
@@ -26,8 +26,8 @@ Paths under your home are written as `~/...`, so the file can be shared between 
 ```json
 {
   "repos": [
-    { "path": "~/dev/acme-web", "name": "client", "role": "client", "ref": "main" },
-    { "path": "~/dev/acme-api", "role": "core" }
+    { "path": "~/dev/acme-app", "name": "client", "role": "client", "ref": "main" },
+    { "path": "~/dev/acme-core", "role": "core" }
   ]
 }
 ```
@@ -49,8 +49,8 @@ A file that cannot be read is an error, not an empty list. Nothing is linked fro
 {
   "groups": {
     "acme": [
-      { "path": "~/dev/acme-web", "role": "client" },
-      { "path": "~/dev/acme-api", "role": "core" },
+      { "path": "~/dev/acme-app", "role": "client" },
+      { "path": "~/dev/acme-core", "role": "core" },
       { "path": "~/dev/acme-crm", "role": "crm" }
     ]
   }
@@ -61,7 +61,7 @@ A file that cannot be read is an error, not an empty list. Nothing is linked fro
 
 ## What agents see
 
-- **A reference per repo**, with a description such as `Linked repo client (client) at /Users/me/dev/acme-web, branch main. Read-only context.` The branch is read from `.git` (no git process); a detached HEAD shows as a short commit. It is refreshed when a prompt is sent, so a branch switch shows up on the next message. Because this is the standard reference list, it appears in the prompt as `<available_references>`.
+- **A reference per repo**, with a description such as `Linked repo client (client) at /Users/me/dev/acme-app, branch main. Read-only context.` The branch is read from `.git` (no git process); a detached HEAD shows as a short commit. It is refreshed when a prompt is sent, so a branch switch shows up on the next message. Because this is the standard reference list, it appears in the prompt as `<available_references>`.
 - **One rule for the brain (`molly`) and `scout`**, under 400 characters, added to the last system part while something is linked (`LinksConfig.GUIDANCE`; a test holds the length). Other agents see the reference list but not the rule. `base.md` is untouched.
 
 ## Permissions

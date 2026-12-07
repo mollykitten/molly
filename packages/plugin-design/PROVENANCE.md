@@ -1,8 +1,6 @@
 # Provenance
 
-`canvas/` is a copy, not a link, of the user's own plugin `kitten-canvas`, taken at commit
-`d1ee0e5f844d9480c1627c3f6524ee7286abef50` (`feat(viewer): Play on every artboard, not only is_interactive ones`).
-From this commit on, molly is the source of truth: fix things here, not in `kitten-canvas`.
+`canvas/` started as a copy of `kitten-canvas`, the author's own earlier plugin. Molly is now the source of truth: fix things here.
 
 | Here | Came from | Changes |
 |---|---|---|
@@ -48,8 +46,8 @@ about it beyond that the code was written independently.
 
 Method (the same split as the prompt clean room):
 1. **Dirty side** (the session that did the comparison, which had read Claude Desktop's `SKILL.md`) wrote a behavioral spec of what the skill must
-   make the agent do: workflow, format rules as plain facts, quality bar, comment handling, tool contracts. It lives outside the repository
-   (`~/.molly/design/cleanroom/spec.md`). The spec was run through the same n-gram comparison; nine lines that shared a run of 8+ words were
+   make the agent do: workflow, format rules as plain facts, quality bar, comment handling, tool contracts. It lives outside the repository.
+   The spec was run through the same n-gram comparison; nine lines that shared a run of 8+ words were
    reworded until it shared none.
 2. **Clean side** was a separate process, `claude -p --model claude-opus-5-5` with a neutral system prompt (a senior technical writer writing an
    original agent skill from a spec), all built-in tools off (`--tools ""`), no settings, skills, MCP servers or session memory

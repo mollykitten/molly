@@ -3,7 +3,7 @@
   "title": "How long a finished actualization run counts as fresh",
   "category": "question",
   "lang": "dart",
-  "repo": "~/dev/sota-client",
+  "repo": "~/dev/acme-app",
   "base": "e22cc747288ce1645eab60082d9bc8d4d3921cbc",
   "check": {
     "type": "answer",

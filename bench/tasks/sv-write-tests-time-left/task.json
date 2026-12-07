@@ -3,14 +3,14 @@
   "title": "Write unit tests for the time-left formatter",
   "category": "test",
   "lang": "dart",
-  "repo": "~/dev/sota-client",
+  "repo": "~/dev/acme-app",
   "base": "e22cc747288ce1645eab60082d9bc8d4d3921cbc",
   "submodules": {
-    "kittencore": {
-      "repo": "~/dev/kittencore"
+    "acme-core": {
+      "repo": "~/dev/acme-core"
     },
-    "ninelives": {
-      "repo": "~/dev/ninelives"
+    "acme-kit": {
+      "repo": "~/dev/acme-kit"
     }
   },
   "setup": [

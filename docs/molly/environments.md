@@ -18,9 +18,9 @@ it holds the defaults for a session started in a plain folder, with the choices 
       "id": "…", "name": "acme", "createdAt": 0, "lastUsedAt": 0,
       "target": {
         "kind": "local",
-        "cwd": "~/dev/acme-web",
-        "additionalFolders": ["~/dev/acme-api", "~/dev/acme-proxy"],
-        "folderSettings": { "~/dev/acme-api": { "worktree": true, "branch": "main" } }
+        "cwd": "~/dev/acme-app",
+        "additionalFolders": ["~/dev/acme-core", "~/dev/acme-proxy"],
+        "folderSettings": { "~/dev/acme-core": { "worktree": true, "branch": "main" } }
       },
       "settings": { "model": { "providerID": "claude-agent", "id": "…" }, "variant": "high", "worktree": true, "branch": "dev" }
     }

@@ -3,7 +3,7 @@
   "title": "Keep the issue log excerpt within the prompt byte budget",
   "category": "bugfix",
   "lang": "ts",
-  "repo": "~/dev/lumea-app",
+  "repo": "~/dev/acme-crm",
   "base": "b5110201eb7d013801f3c657ae048915aab2837e",
   "fix": "02305604e4317718c7aab4c12117d607cdcb4955",
   "check": {

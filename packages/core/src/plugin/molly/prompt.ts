@@ -12,7 +12,7 @@ import COMPACTION from "./prompts/compaction.md" with { type: "text" }
 import TOOLS from "./prompts/tools.md" with { type: "text" }
 
 /**
- * molly's own prompts, built in (the texts are `prompts/*.md`, written from a behavior spec without the originals):
+ * Molly's own prompts, written for Molly and built in (the texts are `prompts/*.md`):
  *
  * - `base.md` replaces the stock base prompt of every agent that has no `system` of its own: `build`, `general`, `plan`
  *   and molly's role agents (the `molly` brain, scout, implementer, ...). Those set `instructions`, not `system`, so

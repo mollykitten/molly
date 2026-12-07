@@ -78,7 +78,7 @@ There is no feed: `publish: null` means electron-builder writes no `app-update.y
 
 ## Prompts
 
-`base.md`, `tools.md` and `compaction.md` are in `packages/core/src/plugin/molly/prompts/` and are compiled into the CLI binary. They were written from scratch, from a description of the behavior Molly should have. The built-in plugin `molly.prompt` (`core/src/plugin/molly/prompt.ts`):
+`base.md`, `tools.md` and `compaction.md` are in `packages/core/src/plugin/molly/prompts/` and are compiled into the CLI binary. They were written from scratch for Molly. The built-in plugin `molly.prompt` (`core/src/plugin/molly/prompt.ts`):
 
 - replaces the first system part with `base.md` for every agent whose own config has **no `system`**: `molly`, `build`, `plan`, `general` and the team roles. It registers after the model optimizers (`opencode.prompt.*`), so it also replaces upstream's model-specific additions;
 - replaces the description of each tool that has a `## <tool>` section in `tools.md` (all eleven section names are real tool ids; the `Available subagents:` tail that the subagent tool adds is kept);
