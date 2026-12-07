@@ -1231,6 +1231,54 @@ run("an environment's extra folders", () => {
     expect(await verdict(path.join(sibling, "f.ts"))).toBe("deny")
   })
 
+  test("a worktree nested in the parent's repository stays writable and the parent's folder stays closed at any number of rules", async () => {
+    // The shape of the reviewer's I2 case: the child's worktree under the shared repository's `.worktrees`, the profile growing with
+    // the person's own deny paths. Seatbelt applied a complex regex deny after an allowed subpath differently from some rule count on
+    // (17 vs 18 in that case), so keep-out is subpath rules only and its outcome must not depend on the count.
+    const parent = folder("rules-parent", true)
+    writeFileSync(path.join(parent, "a.txt"), "a")
+    gitIn(parent, "add", ".")
+    gitIn(parent, "commit", "-qm", "init")
+    const mine = path.join(parent, ".worktrees", "child")
+    const sibling = path.join(parent, ".worktrees", "sibling")
+    gitIn(parent, "worktree", "add", "-q", "-b", "rules-child", mine)
+    gitIn(parent, "worktree", "add", "-q", "-b", "rules-sibling", sibling)
+    for (const extra of [0, 1, 16, 17, 18, 19, 50, 120]) {
+      const sessionID = `ses_rules_${extra}`
+      const denied = Array.from({ length: extra }, (_, i) => path.join(mine, `e${i}`))
+      for (const mode of ["manual", "bypass"] as const) {
+        const id = `${sessionID}_${mode}`
+        if (mode === "bypass") writeSessionMode({ sessionID: `${id}_parent`, mode: "bypass", env: env(), home })
+        writeSessionFamily({ sessionID: id, parent: `${id}_parent`, keepOut: [parent], env: env(), home })
+        const engine = createEngine({ root: mine, home, env: { ...env(), PATH: process.env.PATH }, config: () => merge({ denyWrite: denied }), parent: async () => undefined })
+        const shell = async (command: string) => {
+          if (mode === "bypass") {
+            await engine.evaluate({ sessionID: id, agent: "build", action: "sandbox.escape", resources: [command], effect: "ask" } as never)
+            engine.grantEscape(id, command)
+          }
+          return execIn(engine, id, command, mine)
+        }
+        const label = `${extra} extra rules, ${mode}`
+        expect((await shell(`echo x > ${mine}/own-${extra}.txt`)).code, `${label}: own worktree`).toBe(0)
+        for (const attack of [
+          `echo x > ${parent}/new-${extra}.txt`,
+          `echo x > ${sibling}/f-${extra}.txt`,
+          `echo x > ${parent}/.worktrees/new-${extra}.txt`,
+          `echo x > ${parent}/.git/hooks/pre-commit`,
+          `echo x >> ${parent}/.git/config`,
+          `echo x > ${parent}/.git/HEAD`,
+        ]) {
+          expect((await shell(attack)).code, `${label}: ${attack}`).not.toBe(0)
+        }
+        // The shared repository stays reachable for the child's own commits.
+        const committed = await shell(`echo c > c-${id}.txt && git add c-${id}.txt && git -c user.email=t@t -c user.name=t commit -qm c-${id}`)
+        expect(committed.code, `${label}: commit ${committed.out} ${committed.err}`).toBe(0)
+      }
+    }
+    expect(existsSync(path.join(parent, "new-0.txt"))).toBe(false)
+    expect(existsSync(path.join(sibling, "f-0.txt"))).toBe(false)
+  }, 120_000)
+
   test("a family record that cannot be read closes everything but the session's own folders, in Manual mode", async () => {
     const mine = folder("dmg-child")
     const elsewhere = folder("dmg-elsewhere")
@@ -1265,7 +1313,7 @@ run("an environment's extra folders", () => {
         denyWrite: Array.from({ length: extra }, (_, i) => path.join(mine, `deep/${i}/opencode.json`)),
         denyNodes: Array.from({ length: extra }, (_, i) => path.join(mine, `node${i}`)),
         denyWriteRegex: Array.from({ length: extra }, (_, i) => `^${pathRegex(mine)}/(.*/)?[.]f${i}$`),
-        keepOut: { deny: [parent], regex: [], reallow: [] },
+        keepOut: { deny: [parent], reallow: [], reopen: [] },
       })
       const file = path.join(home, `many-${extra}.sb`)
       writeFileSync(file, profile)

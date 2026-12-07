@@ -393,15 +393,17 @@ export function createEngine(deps: Deps) {
   /**
    * What a sub-session with worktrees of its own keeps out of in every mode (`session-family.ts`), and where it is let back in.
    * `deny` closes a folder whole. A folder whose `.git` directory is the very repository one of the session's own worktrees
-   * belongs to is closed but for that directory (the child's commits go there; `linkedRegexes` and `linkedNodes` close what is
-   * dangerous in it): that is `regex`. A folder of an independent repository, a linked one or an extra folder, is closed
-   * whole with its `.git`: a hook or a `config` written there runs outside the sandbox. `reallow` is the session's own roots
-   * that sit inside a closed folder (a worktree kept in a `.worktrees` of the parent's project), the one thing opened again.
-   * A family record that cannot be read closes everything.
+   * belongs to is closed too, but its `.git` is opened again (the child's commits go there; `linkedRegexes` and `linkedNodes`
+   * close what is dangerous in it): that is `reopen`. A folder of an independent repository, a linked one or an extra folder,
+   * is closed whole with its `.git`: a hook or a `config` written there runs outside the sandbox. `reallow` is the session's
+   * own roots that sit inside a closed folder (a worktree kept in a `.worktrees` of the parent's project).
+   * Only `subpath` rules, never a regex: Seatbelt applies a complex regex deny placed after an allowed subpath unreliably,
+   * depending on how many rules the profile has (a nested worktree went writable-parent at 18 rules), so what closes a folder
+   * must not depend on rule order or count. A family record that cannot be read closes everything.
    */
-  function keepOutFor(sessionID: string | undefined, roots: string[]): { dirs: string[]; deny: string[]; regex: string[]; nodes: string[]; reallow: string[] } {
+  function keepOutFor(sessionID: string | undefined, roots: string[]): { dirs: string[]; deny: string[]; nodes: string[]; reallow: string[]; reopen: string[] } {
     const family = sessionID === undefined ? undefined : readSessionFamily({ sessionID, env, home })
-    if (!family) return { dirs: [], deny: [], regex: [], nodes: [], reallow: [] }
+    if (!family) return { dirs: [], deny: [], nodes: [], reallow: [], reopen: [] }
     const dirs = family.damaged ? [path.parse(root).root] : [...family.keepOut]
     const commons = new Set(
       roots.flatMap((item) => {
@@ -415,7 +417,7 @@ export function createEngine(deps: Deps) {
       }),
     )
     const deny: string[] = []
-    const regex: string[] = []
+    const reopen: string[] = []
     const nodes: string[] = []
     for (const dir of dirs) {
       let shared = false
@@ -424,18 +426,17 @@ export function createEngine(deps: Deps) {
       } catch {
         // no repository there
       }
-      const base = shared ? looseRegex(dir) : undefined
-      if (base === undefined) {
-        deny.push(dir)
-        continue
+      deny.push(dir)
+      // A repository inside another closed folder stays closed with it.
+      if (shared && !dirs.some((other) => other !== dir && isWithin(dir, other))) {
+        reopen.push(path.join(dir, ".git"))
+        nodes.push(dir, path.join(dir, ".git"))
       }
-      nodes.push(dir, path.join(dir, ".git"))
-      regex.push(`^${base}/([^.]|[.]([^g]|$)|[.]g([^i]|$)|[.]gi([^t]|$)|[.]git[^/])`)
     }
     const reallow = roots.filter((item) => dirs.some((dir) => dir !== item && isWithin(item, dir)))
     // The damaged record closes the temp folders too, which a command needs and the plain profile always gives it.
     if (family.damaged) reallow.push(...tmpDirs())
-    return { dirs, deny, regex, nodes, reallow }
+    return { dirs, deny, nodes, reallow, reopen }
   }
 
   /**

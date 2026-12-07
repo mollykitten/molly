@@ -424,8 +424,12 @@ in a folder agents cannot write. The engine closes each folder to writes in both
 - A worktree of the child's that sits inside a closed folder (a project that keeps its worktrees in `.worktrees`) is opened again, and only that
   root, not its neighbours: the profile opens it right after the closing, before the protections of the writable folders, so those still apply in it.
   The file tools keep out of the folder but for the same roots.
-- The closing is placed before the protections of the writable folders and is plain `subpath` rules where it can be (a regex only for the
-  carve-out of a shared `.git`), so the order of the profile does not depend on how many rules the protections add.
+- The closing is placed before the protections of the writable folders and is `subpath` rules only: the folder is denied whole, and the
+  shared `.git` and the child's own roots are allowed back with `subpath` too. It uses no regex. Known Seatbelt behavior: a complex
+  regex deny (`[.][^g]`-style alternations) placed after an allowed subpath that lies under the regex's base stops applying to paths
+  under that subpath once the profile has enough other rules (seen at 18 rules where 17 behaved), so a regex must never be what
+  keeps a folder closed. The outcome of the closing does not depend on rule order or count; `sandbox.integration.test.ts` runs a
+  worktree nested in the parent's repository with 0 to 120 extra deny rules in both Manual and Bypass.
 - A family record that is there but cannot be read (damaged, too large, more than 64 folders) is not "no record". The session is held in
   Manual mode whatever its own mode file says, and everything is closed but its own folders and the temp folders (`/` is the keep-out).
 
