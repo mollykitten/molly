@@ -1,5 +1,5 @@
 import { Mascot } from "@molly/quiet-kit/mascot"
-import type { Platform } from "@opencode/app/desktop"
+import { startupMark, type Platform } from "@opencode/app/desktop"
 import { onCleanup, onMount } from "solid-js"
 import "./splash.css"
 
@@ -17,6 +17,8 @@ export function LoadingSplash(props: {
   onDrawEnd: () => void
 }) {
   onMount(() => {
+    startupMark("splash")
+
     if (!props.drawingPaused) return
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)")
 

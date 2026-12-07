@@ -23,3 +23,5 @@ export { createNamespaceStorage, type NamespaceStorage } from "./runtime/persist
 export { flushPersisted } from "./runtime/persistence/persist"
 
 export { usePluginServers } from "./runtime/plugin/servers"
+
+export { startupMark } from "./runtime/startup-mark"

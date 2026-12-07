@@ -81,6 +81,7 @@ import {
   type PluginHostEvent,
 } from "./instance-machine"
 import { createStartupGate } from "./startup"
+import { startupMark } from "../startup-mark"
 import { createSessionStore, whenLoaded } from "./stores"
 
 type Contribution = { key: string; registry: string; plugin: string; value: Accessor<unknown> }
@@ -1014,7 +1015,10 @@ function createHost(input: HostInput) {
     const current = machine()
 
     gate.pending.forEach((id) => {
-      if (selectPluginSettled(current, id)) startup.dispatch({ type: "plugin.settled", id })
+      if (selectPluginSettled(current, id)) {
+        startupMark(`plugin.${id}`)
+        startup.dispatch({ type: "plugin.settled", id })
+      }
     })
   })
 

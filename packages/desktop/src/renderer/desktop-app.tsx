@@ -8,6 +8,7 @@ import {
   PlatformProvider,
   preloadRoute,
   ServerConnection,
+  startupMark,
   useCommand,
   useCurrentRoute,
   useLanguage,
@@ -84,7 +85,10 @@ export function DesktopApp(props: { api: ElectronAPI; version: string }) {
     const pluginServers = usePluginServers()
 
     createEffect(() => {
-      if (pluginServers.ready()) startup.dispatch({ type: "plugin-servers.ready" })
+      if (pluginServers.ready()) {
+        startupMark("plugin-servers.ready")
+        startup.dispatch({ type: "plugin-servers.ready" })
+      }
     })
 
     // The shell only unmounts before the window when the error boundary above it catches an error.
