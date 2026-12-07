@@ -1,4 +1,4 @@
-import { Button, Card, Text } from "@opencode/quiet-kit"
+import { Button, Card, Text } from "@molly/quiet-kit"
 import { useLanguage } from "@/runtime/i18n/language"
 import "../shell/tokens.css"
 import "./notice.css"

@@ -1,7 +1,7 @@
 import { Option, Schema } from "effect"
 import { createEffect, createSignal, on, onCleanup, type Accessor } from "solid-js"
 import { createStore, produce } from "solid-js/store"
-import { Subsessions } from "@opencode/plugin-team/sessions/rpc"
+import { Subsessions } from "@molly/plugin-team/sessions/rpc"
 import { useServer } from "@/runtime/server/current"
 import { proposalCards, reconcile, type Phase } from "./proposals-map"
 

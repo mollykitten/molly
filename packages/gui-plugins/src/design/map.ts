@@ -1,4 +1,4 @@
-import type { Design } from "@opencode/plugin-design/rpc"
+import type { Design } from "@molly/plugin-design/rpc"
 import { Schema } from "effect"
 import type { StageCommand, StageControl, StageState } from "./bridge"
 import type { QuietDesignControl, QuietDesignModel } from "./quiet"

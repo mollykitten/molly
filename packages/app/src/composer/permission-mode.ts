@@ -1,4 +1,4 @@
-import type { Sandbox } from "@opencode/plugin-molly-sandbox/rpc"
+import type { Sandbox } from "@molly/plugin-sandbox/rpc"
 
 /** What the user chose for a session, as in Claude Code. The server's sandbox plugin owns the meaning of each (`molly.sandbox` RPC). */
 export type PermissionMode = Sandbox.PermissionMode

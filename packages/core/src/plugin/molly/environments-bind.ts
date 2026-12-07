@@ -3,7 +3,7 @@ export * as EnvironmentsBind from "./environments-bind.js"
 import { execFileSync } from "node:child_process"
 import { statSync } from "node:fs"
 import path from "node:path"
-import { canonical, isWithin } from "@opencode/plugin-molly-sandbox/paths"
+import { canonical, isWithin } from "@molly/plugin-sandbox/paths"
 import type { MollyEnvironments } from "@opencode/schema/molly-environments"
 
 const MAX_FOLDERS = 16

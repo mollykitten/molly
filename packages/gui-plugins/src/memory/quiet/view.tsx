@@ -19,8 +19,8 @@ import {
   TextArea,
   TextField,
   TimelineRow,
-} from "@opencode/quiet-kit"
-import { LockIcon, MemoryIcon } from "@opencode/quiet-kit/icons"
+} from "@molly/quiet-kit"
+import { LockIcon, MemoryIcon } from "@molly/quiet-kit/icons"
 import type { Badge as BadgeModel, CardModel, Editor, FactModel, Link, MemoryModel, SkillModel } from "./model"
 
 /** A text action: an inline link-looking button. */

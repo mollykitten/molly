@@ -1,5 +1,5 @@
 import { createEffect, createSignal, on, onCleanup, Show } from "solid-js"
-import { ChipTrigger, ChoiceList, Field, Inline, LinkButton, OptionList, Popover, Stack, Text, TextField } from "@opencode/quiet-kit"
+import { ChipTrigger, ChoiceList, Field, Inline, LinkButton, OptionList, Popover, Stack, Text, TextField } from "@molly/quiet-kit"
 import type { QuietEnvironmentsModel, QuietLocationModel, QuietPlaceModel } from "./model"
 import { BranchIcon } from "./icons"
 import "./location.css"

@@ -6,14 +6,14 @@ import { isRunSession } from "@opencode/schema/automation"
 import { Model } from "@opencode/schema/model"
 import { Provider } from "@opencode/schema/provider"
 import { Session } from "@opencode/schema/session"
-import { Routing } from "@opencode/plugin-team/routing/rpc"
+import { Routing } from "@molly/plugin-team/routing/rpc"
 import {
   Ledger,
   RoutingConfig as Config,
   RoutingEscalation as Escalation,
   RoutingRules as Rules,
   RoutingSpend as Spend,
-} from "@opencode/plugin-team/routing"
+} from "@molly/plugin-team/routing"
 import { Cause, DateTime, Deferred, Effect, Exit, Option, Schema, Scope, Stream } from "effect"
 import { readFile, stat } from "node:fs/promises"
 import path from "node:path"

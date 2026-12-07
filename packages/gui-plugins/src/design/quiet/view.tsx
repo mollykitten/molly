@@ -1,5 +1,5 @@
-import { Button, Chip, CommentItem, Inline, LinkButton, Mono, Section, Select, Slider, Stack, Swatch, Text, TextField, Toggle, Workbench } from "@opencode/quiet-kit"
-import { LayersIcon, PlayIcon, UploadIcon } from "@opencode/quiet-kit/icons"
+import { Button, Chip, CommentItem, Inline, LinkButton, Mono, Section, Select, Slider, Stack, Swatch, Text, TextField, Toggle, Workbench } from "@molly/quiet-kit"
+import { LayersIcon, PlayIcon, UploadIcon } from "@molly/quiet-kit/icons"
 import { For, Match, Show, Switch, type JSX } from "solid-js"
 import type { QuietDesignAction, QuietDesignComment, QuietDesignControl, QuietDesignModel } from "./model"
 

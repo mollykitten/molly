@@ -1,5 +1,5 @@
 import { Option, Schema } from "effect"
-import { Sandbox } from "@opencode/plugin-molly-sandbox/rpc"
+import { Sandbox } from "@molly/plugin-sandbox/rpc"
 
 export type PermissionMode = Sandbox.PermissionMode
 

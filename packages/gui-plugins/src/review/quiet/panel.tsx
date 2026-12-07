@@ -1,4 +1,4 @@
-import { IconButton, OpenIcon } from "@opencode/quiet-kit"
+import { IconButton, OpenIcon } from "@molly/quiet-kit"
 import { createMemo, Show } from "solid-js"
 import { Dynamic } from "solid-js/web"
 import type { FileDiffInfo } from "@opencode/client/promise"

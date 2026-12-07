@@ -1,7 +1,7 @@
 import { Show } from "solid-js"
 import type { QuietPlanModel } from "./model"
-import { Card, Collapsible, Inline, ProgressCount, ProgressIcon, ProgressList, StatusDot, Text } from "@opencode/quiet-kit"
-import type { ProgressItem } from "@opencode/quiet-kit"
+import { Card, Collapsible, Inline, ProgressCount, ProgressIcon, ProgressList, StatusDot, Text } from "@molly/quiet-kit"
+import type { ProgressItem } from "@molly/quiet-kit"
 
 /**
  * The plan under the last message. One line while closed (the step in progress and "3 of 6"); a click opens every step.

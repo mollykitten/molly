@@ -12,7 +12,7 @@ import {
   SplitIcon,
   UnchangedIcon,
   UnifiedIcon,
-} from "@opencode/quiet-kit"
+} from "@molly/quiet-kit"
 import { createSignal, For, onCleanup, Show, type JSX } from "solid-js"
 import { createKeyed } from "@opencode/plugin/gui"
 import type { ChangeMode } from "../model"

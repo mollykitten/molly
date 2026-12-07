@@ -1,6 +1,6 @@
 export * as JudgeProfile from "./judge-profile.js"
 
-import { writeFileAtomic } from "@opencode/plugin-molly-sandbox/user-config"
+import { writeFileAtomic } from "@molly/plugin-sandbox/user-config"
 import { Data, Effect, Option, Semaphore } from "effect"
 import { createHash } from "node:crypto"
 import { readFile, realpath } from "node:fs/promises"

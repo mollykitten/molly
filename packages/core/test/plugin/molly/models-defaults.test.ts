@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
-import { TeamModels } from "@opencode/plugin-team/models"
-import { ModelProfile, ProfileDefaults } from "@opencode/plugin-team/profiles"
+import { TeamModels } from "@molly/plugin-team/models"
+import { ModelProfile, ProfileDefaults } from "@molly/plugin-team/profiles"
 import { CLAUDE_AGENT_FAST, DEFAULT_FAST } from "../../../../plugins/molly-sandbox/src/auto-model.js"
 
 // The out-of-the-box models are OpenRouter's, with no Claude model anywhere. `docs/molly/models-settings.md` has the table.

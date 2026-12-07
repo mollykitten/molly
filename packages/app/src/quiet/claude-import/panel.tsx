@@ -17,7 +17,7 @@ import {
   Stack,
   Tabs,
   Text,
-} from "@opencode/quiet-kit"
+} from "@molly/quiet-kit"
 import { takeFocus } from "../environments/page"
 import { importable, presetSummary, selectedKeys, type SummaryLabels } from "../environments/view"
 import type { Preset } from "../environments/client"

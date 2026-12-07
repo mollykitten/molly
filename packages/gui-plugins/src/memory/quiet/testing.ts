@@ -1,4 +1,4 @@
-import type { Learn } from "@opencode/plugin-molly-learn/rpc"
+import type { Learn } from "@molly/plugin-learn/rpc"
 import { memoryText, type MemoryText } from "./strings"
 
 const dictionary: Readonly<Record<string, string>> = memoryText

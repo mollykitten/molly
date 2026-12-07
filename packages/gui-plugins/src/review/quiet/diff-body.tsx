@@ -1,4 +1,4 @@
-import { ChangeNote, LinkButton } from "@opencode/quiet-kit"
+import { ChangeNote, LinkButton } from "@molly/quiet-kit"
 import { createMemo, createResource, onCleanup, Show } from "solid-js"
 import { Dynamic } from "solid-js/web"
 import type { FileDiffInfo } from "@opencode/client/promise"

@@ -1,4 +1,4 @@
-import type { Team } from "@opencode/plugin-team/rpc"
+import type { Team } from "@molly/plugin-team/rpc"
 import type { TeamRow } from "./model"
 
 const shortModel = (model: string | null, fallback: string) => model?.split("/").at(-1) ?? fallback

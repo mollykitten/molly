@@ -1,6 +1,6 @@
 {
   "$schema": "https://json.schemastore.org/package.json",
-  "name": "@opencode/plugin-team",
+  "name": "@molly/plugin-team",
   "version": "2.4.3",
   "description": "Molly Team: the brain, the role agents and the advisor, with the routing and spend data the Team panel reads",
   "type": "module",

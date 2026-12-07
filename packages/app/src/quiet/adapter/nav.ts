@@ -1,7 +1,7 @@
 import { useNavigate } from "@solidjs/router"
 import { Option, Schema } from "effect"
 import { createMemo, createSignal } from "solid-js"
-import { SubsessionLink } from "@opencode/plugin-team/sessions/link"
+import { SubsessionLink } from "@molly/plugin-team/sessions/link"
 import { uuid } from "@opencode/util/uuid"
 import { displayName } from "@opencode/ui/project-avatar"
 import { useGlobal } from "@/runtime/server/runtime"

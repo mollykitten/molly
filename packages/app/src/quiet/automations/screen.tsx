@@ -16,8 +16,8 @@ import {
   Stack,
   StatusText,
   Text,
-} from "@opencode/quiet-kit"
-import { CalendarIcon, CircleCrossIcon, CircleIcon, CirclePauseIcon, CircleRunIcon } from "@opencode/quiet-kit/icons"
+} from "@molly/quiet-kit"
+import { CalendarIcon, CircleCrossIcon, CircleIcon, CirclePauseIcon, CircleRunIcon } from "@molly/quiet-kit/icons"
 import type {
   AutomationRow,
   AutomationRunCard,

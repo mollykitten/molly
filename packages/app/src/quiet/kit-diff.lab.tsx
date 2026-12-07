@@ -25,8 +25,8 @@ import {
   StatusLetter,
   UnchangedIcon,
   UnifiedIcon,
-} from "@opencode/quiet-kit"
-import { ChevronDownIcon } from "@opencode/quiet-kit/icons"
+} from "@molly/quiet-kit"
+import { ChevronDownIcon } from "@molly/quiet-kit/icons"
 import { useTheme } from "@opencode/ui/theme/context"
 
 // The pieces of the Changes tab: its bar, the list of files beside the stack of cards, a card whose head sticks while its diff scrolls

@@ -1,6 +1,6 @@
 export * as MollyWorktreesPlugin from "./worktrees.js"
 
-import { canonical } from "@opencode/plugin-molly-sandbox/paths"
+import { canonical } from "@molly/plugin-sandbox/paths"
 import { define } from "@opencode/plugin/effect/plugin"
 import path from "node:path"
 import { MollyWorktrees } from "@opencode/schema/molly-worktrees"

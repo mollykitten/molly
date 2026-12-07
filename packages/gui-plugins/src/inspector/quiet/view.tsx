@@ -13,7 +13,7 @@ import {
   Text,
   type ProgressStatus,
   type StatusTone,
-} from "@opencode/quiet-kit"
+} from "@molly/quiet-kit"
 import { For, Show } from "solid-js"
 import type { QuietInspectorModel, QuietLinkedRow, QuietLinkedStatus } from "./model"
 import { QuietRepoControlsView, QuietRepoRow } from "./repos"

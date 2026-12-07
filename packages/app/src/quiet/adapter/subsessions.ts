@@ -1,4 +1,4 @@
-import { SubsessionLink } from "@opencode/plugin-team/sessions/link"
+import { SubsessionLink } from "@molly/plugin-team/sessions/link"
 
 // Sub-sessions in the sidebar. A sub-session is an ordinary root session; its marker in `metadata` names the session
 // that started it. This turns a flat list of sessions into roots with their children nested, and the inbox statuses

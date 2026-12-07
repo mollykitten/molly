@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test"
 import { CodeModeApiPolicy } from "@opencode/core/codemode/api-policy"
-import { canonical } from "@opencode/plugin-molly-sandbox/paths"
+import { canonical } from "@molly/plugin-sandbox/paths"
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"

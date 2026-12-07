@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import type { Team } from "@opencode/plugin-team/rpc"
+import type { Team } from "@molly/plugin-team/rpc"
 import { teamRows } from "./team"
 
 const tokens = { input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0, total: 0 }

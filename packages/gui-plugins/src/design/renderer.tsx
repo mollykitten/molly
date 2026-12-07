@@ -1,5 +1,5 @@
 import { createSignal, lazy, onCleanup, Suspense } from "solid-js"
-import { Design } from "@opencode/plugin-design/rpc"
+import { Design } from "@molly/plugin-design/rpc"
 import { Command, createKeyed, MenuItem, Panel, type MountedSession, type PanelTab, type Plugin } from "@opencode/plugin/gui"
 import { onIdle } from "@opencode/plugin/gui/builtin"
 import type definition from "./index"

@@ -17,7 +17,7 @@ import { ProvidersPage } from "./providers-page"
 import { ShortcutsPage } from "./shortcuts-page"
 import { quietSettingsNav, quietSettingsPage } from "./pages"
 import { QuietSafety } from "./safety"
-import { EmptyState, LinkButton, SettingsPage } from "@opencode/quiet-kit"
+import { EmptyState, LinkButton, SettingsPage } from "@molly/quiet-kit"
 
 /** The muted tail of the top bar: screens 15 and 16 name their section, 09 has none. */
 const SUFFIX = {

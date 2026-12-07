@@ -1,6 +1,6 @@
 export * as ClaudeModels from "./claude-import-models.js"
 
-import { TeamModels } from "@opencode/plugin-team/models"
+import { TeamModels } from "@molly/plugin-team/models"
 
 /** The provider the Claude Agent models are listed under: `claude-agent/haiku`, `claude-agent/sonnet`, `claude-agent/opus`. */
 export const PROVIDER = "claude-agent"

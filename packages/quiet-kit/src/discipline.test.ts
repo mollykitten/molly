@@ -4,7 +4,7 @@ import { join, relative } from "node:path"
 import { scan } from "./guard"
 import { SKIP } from "./scope"
 
-// Quiet screens are built from the kit (`@opencode/quiet-kit`, `packages/quiet-kit/src/index.ts`) and from nothing else: no pixel margin, padding, gap, font size, radius,
+// Quiet screens are built from the kit (`@molly/quiet-kit`, `packages/quiet-kit/src/index.ts`) and from nothing else: no pixel margin, padding, gap, font size, radius,
 // width or height of their own, no hand-made button, switch or input, no inline `style` with a measure, no `qs-` classes (the
 // old per-page vocabulary). The rules and the parsers (PostCSS for CSS, a whole-file scan for TSX) live in `guard.ts`, and
 // `guard.test.ts` proves each rule. A real exception is a `kit-allow: <reason>` comment on the hit's own line, or on comment-only

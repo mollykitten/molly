@@ -1,6 +1,6 @@
 export * as SettingsJudge from "./settings-judge.js"
 
-import { InvalidPatch, readRaw, render, writeFileAtomic } from "@opencode/plugin-molly-sandbox/user-config"
+import { InvalidPatch, readRaw, render, writeFileAtomic } from "@molly/plugin-sandbox/user-config"
 import { readFileSync } from "node:fs"
 import path from "node:path"
 import { MollyHome } from "./home.js"

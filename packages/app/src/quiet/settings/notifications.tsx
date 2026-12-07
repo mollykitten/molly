@@ -1,7 +1,7 @@
 import { For } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useSettings } from "@/settings/model"
-import { Row, Section, Toggle } from "@opencode/quiet-kit"
+import { Row, Section, Toggle } from "@molly/quiet-kit"
 
 // Notifications, the last block of Appearance: which turns of a session reach the notification center, and whether a
 // sound goes with them. Presentational: `QuietNotificationsFeed` below feeds it from the real settings.

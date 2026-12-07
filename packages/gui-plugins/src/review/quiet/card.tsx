@@ -12,8 +12,8 @@ import {
   LinkButton,
   RevertIcon,
   StatusLetter,
-} from "@opencode/quiet-kit"
-import { ChevronDownIcon } from "@opencode/quiet-kit/icons"
+} from "@molly/quiet-kit"
+import { ChevronDownIcon } from "@molly/quiet-kit/icons"
 import { createSignal, For, onCleanup, Show, type JSX } from "solid-js"
 import { createKeyed } from "@opencode/plugin/gui"
 import type { QuietChangeFile } from "./map"

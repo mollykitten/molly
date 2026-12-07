@@ -1,6 +1,6 @@
 export * as ServerPorts from "./server-ports.js"
 
-import { publishedPorts, registeredPorts } from "@opencode/plugin-molly-sandbox/boundary"
+import { publishedPorts, registeredPorts } from "@molly/plugin-sandbox/boundary"
 import os from "node:os"
 
 /**

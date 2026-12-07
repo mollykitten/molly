@@ -1,6 +1,6 @@
 import { For, Show, onMount, type JSX } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
-import { Button, Mascot } from "@opencode/quiet-kit"
+import { Button, Mascot } from "@molly/quiet-kit"
 import "@/quiet/composer.css"
 import "./home.css"
 

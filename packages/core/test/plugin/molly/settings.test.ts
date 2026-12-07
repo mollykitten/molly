@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import os from "node:os"
 import path from "node:path"
 import { Effect } from "effect"
-import { InvalidPatch } from "@opencode/plugin-molly-sandbox/user-config"
+import { InvalidPatch } from "@molly/plugin-sandbox/user-config"
 import { JudgeProfile } from "@opencode/core/plugin/molly/judge-profile"
 import { JudgeTrust } from "@opencode/core/plugin/molly/judge-trust"
 import { SettingsBench } from "@opencode/core/plugin/molly/settings-bench"

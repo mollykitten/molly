@@ -1,6 +1,6 @@
 {
   "$schema": "https://json.schemastore.org/package.json",
-  "name": "@opencode/plugin-molly-sandbox",
+  "name": "@molly/plugin-sandbox",
   "version": "0.0.0",
   "description": "Local command sandbox and permission classifier for unattended agents",
   "type": "module",

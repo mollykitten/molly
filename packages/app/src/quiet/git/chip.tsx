@@ -1,7 +1,7 @@
 import { createEffect, createSignal, For, on, Show, type JSX } from "solid-js"
 import { MollyGit } from "@opencode/schema/molly-git"
 import { useLanguage } from "@/runtime/i18n/language"
-import { Button, Chip, ChoiceList, Confirm, Inline, LinkButton, List, Mono, Notice, Popover, StatusDot, Stack, Text, TextField, Toggle, type StatusTone } from "@opencode/quiet-kit"
+import { Button, Chip, ChoiceList, Confirm, Inline, LinkButton, List, Mono, Notice, Popover, StatusDot, Stack, Text, TextField, Toggle, type StatusTone } from "@molly/quiet-kit"
 import { BranchIcon } from "../location/icons"
 import type { GitState } from "./state"
 import { available, chipOf, live, type Part, type QuietPr, type Tone } from "./view"

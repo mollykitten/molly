@@ -1,4 +1,4 @@
-# @opencode/plugin-molly-learn
+# @molly/plugin-learn
 
 molly's self-learning plugin (steps 1 to 4 of `docs/molly/self-improvement-plan.md`, and the data side of the Memory screen). It is built in: core registers it in `packages/core/src/plugin/internal.ts`.
 

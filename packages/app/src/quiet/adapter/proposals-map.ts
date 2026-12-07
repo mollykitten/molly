@@ -1,4 +1,4 @@
-import type { Subsessions } from "@opencode/plugin-team/sessions/rpc"
+import type { Subsessions } from "@molly/plugin-team/sessions/rpc"
 import type { QuietProposalModel } from "../session/model"
 
 // The sessions the brain suggested on its own: the plugin keeps them until the user answers or they expire, and the

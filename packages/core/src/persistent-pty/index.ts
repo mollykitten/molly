@@ -4,7 +4,7 @@ import { stat } from "node:fs/promises"
 import path from "node:path"
 import { Context, Effect, FiberSet, Layer, Schema, Stream } from "effect"
 import { makeGlobalNode } from "@opencode/util/effect/app-node"
-import { scrubBoundaryEnv } from "@opencode/plugin-molly-sandbox/boundary"
+import { scrubBoundaryEnv } from "@molly/plugin-sandbox/boundary"
 import {
   Added,
   Handoff,

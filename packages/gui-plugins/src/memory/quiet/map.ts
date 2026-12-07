@@ -1,4 +1,4 @@
-import type { Learn } from "@opencode/plugin-molly-learn/rpc"
+import type { Learn } from "@molly/plugin-learn/rpc"
 import type { MemoryPlainKey, MemoryText } from "./strings"
 import type { Badge, CardModel, Editor, FactModel, HistoryModel, Link, MemoryModel, SkillModel } from "./model"
 

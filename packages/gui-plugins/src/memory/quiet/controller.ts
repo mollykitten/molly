@@ -1,6 +1,6 @@
 import { createMemo, createSignal, onCleanup } from "solid-js"
 import { createStore } from "solid-js/store"
-import { Learn } from "@opencode/plugin-molly-learn/rpc"
+import { Learn } from "@molly/plugin-learn/rpc"
 import { memoryFactKey, memoryModel, type MemoryActions, type MemoryUi } from "./map"
 import type { MemoryModel } from "./model"
 import type { MemoryText } from "./strings"

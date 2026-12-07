@@ -1,7 +1,7 @@
 export * as MollyEnvironmentsPlugin from "./environments.js"
 
-import { isSessionID, readSessionFolders, removeSessionFolders, writeSessionFolders } from "@opencode/plugin-molly-sandbox/session-folders"
-import { removeSessionMode } from "@opencode/plugin-molly-sandbox/session-mode"
+import { isSessionID, readSessionFolders, removeSessionFolders, writeSessionFolders } from "@molly/plugin-sandbox/session-folders"
+import { removeSessionMode } from "@molly/plugin-sandbox/session-mode"
 import { define } from "@opencode/plugin/effect/plugin"
 import { PermissionPolicy } from "../../permission/policy.js"
 import { Wildcard } from "../../util/wildcard.js"

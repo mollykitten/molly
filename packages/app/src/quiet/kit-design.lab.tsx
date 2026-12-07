@@ -1,4 +1,4 @@
-import { Button, CommentItem, Inline, LinkButton, Pin, Section, SettingsPage, Stack, Text, Workbench } from "@opencode/quiet-kit"
+import { Button, CommentItem, Inline, LinkButton, Pin, Section, SettingsPage, Stack, Text, Workbench } from "@molly/quiet-kit"
 import { Frame } from "./fixture/frame"
 
 // The pieces of the Design panel: the workbench (a header, a stage, a column of sections), the pin, and a comment in its three

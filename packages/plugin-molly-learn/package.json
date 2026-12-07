@@ -1,6 +1,6 @@
 {
   "$schema": "https://json.schemastore.org/package.json",
-  "name": "@opencode/plugin-molly-learn",
+  "name": "@molly/plugin-learn",
   "version": "2.4.3",
   "description": "molly's self-learning plugin: reviewed, reversible skills learned from sessions",
   "type": "module",

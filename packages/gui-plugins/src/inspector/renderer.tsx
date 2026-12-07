@@ -1,9 +1,9 @@
 import { createMemo, createSignal, onCleanup, Show } from "solid-js"
 import { debounce } from "@solid-primitives/scheduled"
-import { Learn } from "@opencode/plugin-molly-learn/rpc"
-import { Sandbox } from "@opencode/plugin-molly-sandbox/rpc"
-import { Team } from "@opencode/plugin-team/rpc"
-import { Subsessions } from "@opencode/plugin-team/sessions/rpc"
+import { Learn } from "@molly/plugin-learn/rpc"
+import { Sandbox } from "@molly/plugin-sandbox/rpc"
+import { Team } from "@molly/plugin-team/rpc"
+import { Subsessions } from "@molly/plugin-team/sessions/rpc"
 import { Links } from "@opencode/schema/molly-links"
 import { MollyEnvironments } from "@opencode/schema/molly-environments"
 import {

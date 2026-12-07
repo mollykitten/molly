@@ -13,7 +13,7 @@ import { foldSettings } from "./configured.js"
 import { activeCredential } from "./credential-settings.js"
 import { ProviderRefresh } from "./refresh.js"
 import { MollyBrand } from "../molly/brand.js"
-import { TeamModels } from "@opencode/plugin-team/models"
+import { TeamModels } from "@molly/plugin-team/models"
 
 const integrationID = Integration.ID.make("openrouter")
 const openrouterPackage = "@opencode/ai/providers/openrouter"

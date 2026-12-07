@@ -1,4 +1,4 @@
-import type { Learn } from "@opencode/plugin-molly-learn/rpc"
+import type { Learn } from "@molly/plugin-learn/rpc"
 import type { ApprovalRequest } from "@opencode/ui/approval-card"
 import type { SessionChrome } from "./model"
 

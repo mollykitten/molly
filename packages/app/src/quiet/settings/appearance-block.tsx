@@ -10,7 +10,7 @@ import {
   type AmbientContext,
   type Mode,
 } from "@opencode/gui-plugins/ambient/quiet"
-import { Button, ColorField, Inline, Mono, Section, Segmented, Slider, Stack, Swatch, Text } from "@opencode/quiet-kit"
+import { Button, ColorField, Inline, Mono, Section, Segmented, Slider, Stack, Swatch, Text } from "@molly/quiet-kit"
 import "./appearance.css"
 
 /**
