@@ -11,8 +11,8 @@ Measures the app against the Quiet mockups ("Molly: UI directions" canvas, scree
   `data-quiet="<key>"`.
 - `capture-mockups.mjs`: renders every artboard in Chrome (reduced motion, seeded `Math.random`, both themes) and writes
   `reference/<screen>.<theme>.json`. The window is 1440 wide; 06, 07, 09, 10 and 16 are taller than 900 and scroll as
-  documents, so their window is as tall as the document (1080, 1105, 997, 1040; 2093 for 16, whose content outgrows its
-  `min-height`; 15 is 960). The app is measured in the same window.
+  documents, so their window is as tall as the document (1083, 1105, 913, 1040; 2178 for 16, whose content outgrows its
+  `min-height`; 15 and 14 are 960). The app is measured in the same window.
 - `compare.mjs`: the app side. Opens the Lab states of `src/quiet/shell.lab.tsx` and
   `src/quiet/memory.lab.tsx` and `gui-plugins/src/ambient/appearance.lab.tsx` (the real components on the mockups' sample content), measures every
   key box and fails when one is more than 4px off the artboard in x, y, width or height. Writes the delta table

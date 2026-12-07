@@ -151,7 +151,7 @@ export const screens = {
     },
   },
   // 16 and 15 share a nav and a top bar that differ from 09's, so their boxes start from the same selectors. The window
-  // is as tall as the artboard's document (1500 and 960), like the other tall screens.
+  // is as tall as the artboard's document (2178 and 960), like the other tall screens.
   safety: {
     file: "QuietSafety.dc.html",
     title: "16 safety",
