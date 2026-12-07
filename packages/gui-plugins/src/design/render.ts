@@ -170,7 +170,7 @@ async function open(page: RenderPage, options: Opening) {
       await cdp.sendCommand("Emulation.setDefaultBackgroundColorOverride", { color: { r: 0, g: 0, b: 0, a: 0 } })
     options.pages.set(id, page.html)
     await contents.loadURL(`https://${HOST}/${id}`)
-    const report = await settled(contents, options.timeoutMs ?? 20_000, options.signal)
+    const report = await settled(contents, options.timeoutMs ?? LOAD_MS, options.signal)
 
     return { win, contents, cdp, width, height, report, close }
   } catch (error) {
@@ -215,8 +215,17 @@ async function settled(contents: Electron.WebContents, timeoutMs: number, signal
 /** What a render hands `bounded`: how to end its window when the render runs out of time or is cancelled. */
 type Own = (kill: () => void) => void
 
+/** Time a page gets to load and settle. */
+const LOAD_MS = 20_000
+
 /** Time a page gets to be captured or printed once it has settled. */
 const CAPTURE_MS = 30_000
+
+/**
+ * The whole deadline of one render with the default load time. The first render of a process sets up the render
+ * session too; `render.test.ts` holds that cold render to a small part of this budget.
+ */
+export const RENDER_BUDGET_MS = LOAD_MS + CAPTURE_MS
 
 /**
  * Runs one render under one deadline and the caller's signal. `loadURL`, `executeJavaScript` and `printToPDF` wait on
@@ -229,7 +238,7 @@ export async function bounded<T>(options: RenderOptions, run: (own: Own) => Prom
   let onAbort: (() => void) | undefined
 
   const stop = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error("The artboard did not finish rendering in time.")), (options.timeoutMs ?? 20_000) + CAPTURE_MS)
+    timer = setTimeout(() => reject(new Error("The artboard did not finish rendering in time.")), (options.timeoutMs ?? LOAD_MS) + CAPTURE_MS)
     onAbort = () => reject(options.signal?.reason ?? new Error("The export was cancelled."))
 
     if (options.signal?.aborted) onAbort()

@@ -2,7 +2,7 @@ import electron from "electron"
 import { readFile, writeFile } from "node:fs/promises"
 import { createServer } from "node:http"
 import path from "node:path"
-import { mergePdf, renderService, type RenderPage } from "./render"
+import { mergePdf, RENDER_BUDGET_MS, renderService, type RenderPage } from "./render"
 
 // The Electron main process of `render.test.ts`: renders the pages the test built (real render documents of a canvas)
 // with the desktop's own renderer, writes the files next to the input, and prints one JSON line about them.
@@ -37,7 +37,10 @@ void electron.app.whenReady().then(async () => {
   const first = pages[0]!
   const render = renderService()
 
+  // The first render of the process: it also sets up the render session, as the first export after a cold start does.
+  const coldStarted = Date.now()
   const png = await render.png(first, { scale: 2 })
+  const coldMs = Date.now() - coldStarted
   const clear = await render.png(pages.at(-1)!, { scale: 1, transparent: true })
   const one = await render.pdf(first)
   const parts = await Promise.all(pages.map((page) => render.pdf(page).then((result) => result.data)))
@@ -114,6 +117,7 @@ void electron.app.whenReady().then(async () => {
     `${JSON.stringify({
       png: inspect(png.data),
       pngErrors: png.report.errors,
+      cold: { ms: coldMs, budget: RENDER_BUDGET_MS },
       clear: inspect(clear.data),
       pdf: { bytes: one.data.byteLength, pages: await pdfPages(one.data), head: Buffer.from(one.data.slice(0, 5)).toString() },
       all: { pages: await pdfPages(all) },

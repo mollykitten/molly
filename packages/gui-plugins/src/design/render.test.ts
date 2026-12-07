@@ -30,6 +30,11 @@ test(
       expect(result.png.colors).toBeGreaterThan(2)
       expect(result.pngErrors).toEqual([])
 
+      // The cold render (session setup, window, fonts, capture) stays far inside the deadline, so a machine ten times
+      // slower than this one still exports on the first try.
+      expect(result.cold.budget).toBe(50_000)
+      expect(result.cold.ms).toBeLessThan(result.cold.budget / 10)
+
       // Opaque by default; a transparent export keeps the artboard's own backdrop and leaves the rest clear.
       expect(result.png.bottomAlpha).toBe(255)
       expect(result.clear).toMatchObject({ width: 640, height: 400, topAlpha: 255, bottomAlpha: 0 })
