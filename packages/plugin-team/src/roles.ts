@@ -76,11 +76,14 @@ const shellGuards = () => [
 ]
 const envFiles = [rule("read", "ask", "*.env"), rule("read", "ask", "*.env.*"), rule("read", "allow", "*.env.example")]
 // `molly_docs` only reads the Molly Docs bundled with the app, so every read-only role may answer questions about Molly.
+// `molly_settings` reads Molly's own settings; a change it proposes is still a card the person answers (and a role closed
+// to everything keeps its deny for that card: `molly.settings` is not allowed here).
 const reading = [
   rule("read", "allow"),
   rule("grep", "allow"),
   rule("glob", "allow"),
   rule("molly_docs", "allow"),
+  rule("molly_settings", "allow"),
   ...envFiles,
 ]
 // The roles work inside the brain's turn: no subagents, no questions to the user, and no sessions of their own.

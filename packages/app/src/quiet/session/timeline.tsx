@@ -1,7 +1,7 @@
 import { Predicate } from "effect"
 import { createSignal, For, Index, Match, Show, Switch } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
-import { ChatIcon, CircleDotIcon, MeterIcon, PlanIcon, TerminalIcon } from "@molly/quiet-kit/icons"
+import { ChatIcon, CircleDotIcon, GearIcon, MeterIcon, PlanIcon, TerminalIcon } from "@molly/quiet-kit/icons"
 import {
   ActionCard,
   Bubble,
@@ -16,6 +16,7 @@ import {
   Mono,
   Notice,
   RevertIcon,
+  SecretField,
   Stack,
   Text,
   TextArea,
@@ -28,6 +29,7 @@ import type {
   QuietPlanApproval,
   QuietPlanApprovalOutcome,
   QuietProposalModel,
+  QuietSettingsApproval,
   QuietTurn,
   Segment,
 } from "./model"
@@ -253,11 +255,109 @@ export function QuietApproval(props: { model: QuietApprovalModel }) {
   const m = () => props.model
 
   return (
-    <Show when={m().plan} fallback={<QuietApprovalCard model={m()} />}>
-      {/* Keyed by the request: the card is rebuilt with every change of the conversation, but its open edits field is not
-          dropped, and a new plan starts closed. */}
-      {(plan) => <For each={[plan().id]}>{() => <QuietPlanCard title={m().title} plan={plan()} />}</For>}
-    </Show>
+    <Switch fallback={<QuietApprovalCard model={m()} />}>
+      <Match when={m().plan}>
+        {/* Keyed by the request: the card is rebuilt with every change of the conversation, but its open edits field is not
+            dropped, and a new plan starts closed. */}
+        {(plan) => <For each={[plan().id]}>{() => <QuietPlanCard title={m().title} plan={plan()} />}</For>}
+      </Match>
+      <Match when={m().settings}>
+        {/* Keyed the same way: what the person typed stays while the conversation moves, and a new card starts empty. */}
+        {(settings) => (
+          <For each={[settings().id]}>
+            {() => <QuietSettingsCard title={m().title} meta={m().meta} hint={m().hint} settings={settings()} />}
+          </For>
+        )}
+      </Match>
+    </Switch>
+  )
+}
+
+/**
+ * A change to Molly's own settings that the agent proposed: what it does, the text or server exactly as it would be written,
+ * the secret fields the person fills, and Apply / Reject. A write that fails says so on the card and answers nothing.
+ */
+function QuietSettingsCard(props: { title: string; meta?: string; hint?: string; settings: QuietSettingsApproval }) {
+  const [values, setValues] = createSignal<Record<string, string>>({})
+  const [busy, setBusy] = createSignal(false)
+  const [error, setError] = createSignal<string>()
+
+  const s = () => props.settings
+  const disabled = () => busy() || s().responding
+
+  const apply = async () => {
+    const onApply = s().apply.onApply
+
+    if (!onApply || disabled()) return
+    setBusy(true)
+    setError(undefined)
+
+    const outcome = await onApply(values())
+
+    if (!outcome.ok) setError(outcome.error)
+    setBusy(false)
+  }
+
+  return (
+    <ActionCard
+      quiet="settingsCard"
+      titleQuiet="approvalTitle"
+      animate={false}
+      busy={disabled()}
+      icon={<GearIcon size={16} />}
+      title={props.title}
+      meta={props.meta}
+      hint={props.hint}
+      error={error()}
+      errorQuiet="settingsCardError"
+      actionsQuiet="settingsActions"
+      actions={
+        <>
+          <Button variant="primary" size="lg" disabled={disabled() || !s().apply.onApply} onClick={() => void apply()}>
+            {s().apply.label}
+          </Button>
+          <Button variant="ghost" size="lg" disabled={disabled()} onClick={() => s().reject.onSelect()}>
+            {s().reject.label}
+          </Button>
+        </>
+      }
+    >
+      <Stack gap={3}>
+        <Text tone="strong">{s().summary}</Text>
+        {/* Wrapped: every character of what would be written is on the card, none cut at its edge. */}
+        <Show when={s().diff}>{(diff) => <DiffCard quiet="settingsDiff" wrap file={<Mono>{diff().file}</Mono>} lines={diff().lines} />}</Show>
+        <Show when={s().server}>
+          {(server) => (
+            <Stack gap={2}>
+              <DiffCard quiet="settingsTarget" wrap file={server().targetLabel} lines={server().lines} />
+              <Show when={server().fields.length > 0}>
+                <Text size="small" tone="muted">
+                  {server().fieldsHint}
+                </Text>
+                <For each={server().fields}>
+                  {(field) => (
+                    <SecretField
+                      quiet="settingsField"
+                      label={field.name}
+                      labelled
+                      width="fill"
+                      autocomplete="off"
+                      spellcheck={false}
+                      disabled={disabled()}
+                      placeholder={field.placeholder}
+                      showLabel={s().showLabel}
+                      hideLabel={s().hideLabel}
+                      value={values()[field.name] ?? ""}
+                      onInput={(value) => setValues((current) => ({ ...current, [field.name]: value }))}
+                    />
+                  )}
+                </For>
+              </Show>
+            </Stack>
+          )}
+        </Show>
+      </Stack>
+    </ActionCard>
   )
 }
 

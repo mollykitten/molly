@@ -33,6 +33,38 @@ export type QuietPlanApproval = {
   }
 }
 
+/**
+ * A change to Molly's own settings that the agent proposed with `molly_settings`: what it does, the exact text or server it
+ * would write, the secret fields only the person fills, and two answers. Apply writes the change first and answers the
+ * request only once it is written; Reject answers it and writes nothing.
+ */
+export type QuietSettingsApproval = {
+  /** The request's id: a new request is a new card, with its fields empty. */
+  id: string
+  /** "Add the MCP server docs". */
+  summary: string
+  /** A text change: the file and its lines (all added for a new file). */
+  diff?: { file: string; lines: readonly QuietDiffLine[] }
+  server?: {
+    /** "Command" or "Address". */
+    targetLabel: string
+    /**
+     * The command line or the address, then `NAME=value` for each value that is not a secret, one per line. A change shows
+     * the old command removed and the new one added; a removal shows it removed.
+     */
+    lines: readonly QuietDiffLine[]
+    /** What the fields are for, above them. */
+    fieldsHint: string
+    fields: readonly { name: string; placeholder: string }[]
+  }
+  showLabel: string
+  hideLabel: string
+  /** True while an answer to this request is in flight. */
+  responding: boolean
+  apply: { label: string; onApply?: (values: Record<string, string>) => Promise<QuietPlanApprovalOutcome> }
+  reject: { label: string; onSelect: () => void }
+}
+
 export type QuietApprovalModel = {
   title: string
   /** Mono text at the right of the header, e.g. "build · sandbox on". */
@@ -48,6 +80,8 @@ export type QuietApprovalModel = {
   icon?: "terminal" | "meter" | "session"
   /** Set for a plan: the card then draws the plan and its three answers, not `command`, `secondary` and `deny`. */
   plan?: QuietPlanApproval
+  /** Set for a proposed change to Molly's settings: the card then draws the change and Apply / Reject. */
+  settings?: QuietSettingsApproval
 }
 
 /**

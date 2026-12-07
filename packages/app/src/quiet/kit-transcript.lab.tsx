@@ -137,6 +137,21 @@ function Everything() {
                 )}
               </Show>
               <Show when={diff}>{(item) => <DiffCard file={item().file} lines={item().lines} quiet="diffCard" />}</Show>
+              {/* `wrap`: a long line breaks inside the card, for a change the person approves line by line. */}
+              <DiffCard
+                file="agents/link-checker.md"
+                wrap
+                quiet="diffCardWrap"
+                lines={[
+                  { kind: "ctx", text: "---" },
+                  { kind: "del", text: "description: Checks the links in the docs." },
+                  {
+                    kind: "add",
+                    text: "description: Checks the links in the docs, the README and every page under site/, and lists each broken one with its file, line and the status the server answered.",
+                  },
+                  { kind: "add", text: "command: npx -y @acme/link-checker --root . --include docs --include README.md --include site --format table" },
+                ]}
+              />
               <Show when={approval}>
                 {(item) => (
                   <ActionCard

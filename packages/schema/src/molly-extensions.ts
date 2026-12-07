@@ -237,6 +237,69 @@ export const McpInput = Schema.Union([
 ]).annotate({ identifier: "MollyExtensions.McpInput" })
 export type McpInput = typeof McpInput.Type
 
+/** A value the person types on a settings card (`molly_settings`): an MCP server's environment variable or header. */
+export const SettingsField = Schema.Struct({
+  name: Schema.String,
+  kind: Schema.Literals(["env", "header"]),
+  /** The server has a value for it now: left empty, that value stays. It is never sent back to be shown. */
+  keep: Schema.Boolean,
+}).annotate({ identifier: "MollyExtensions.SettingsField" })
+export type SettingsField = typeof SettingsField.Type
+
+/** A server on a settings card: the whole command or the address, the values that are not secrets, and the fields to fill. */
+export const SettingsServer = Schema.Struct({
+  transport: Schema.Literals(["stdio", "http"]),
+  target: Schema.String,
+  values: Schema.Array(Schema.Struct({ name: Schema.String, value: Schema.String })),
+  fields: Schema.Array(SettingsField),
+  /** For a change of a server that is there: its command or address now, with what looks like a secret hidden. */
+  previousTarget: Schema.optionalKey(Schema.String),
+  /** Names of stored values the change does not mention: they stay as they are. Names only, a value is never shown. */
+  kept: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** Names of stored values the change deletes: asked for by name, or not carried to a new command or address. */
+  removed: Schema.optionalKey(Schema.Array(Schema.String)),
+}).annotate({ identifier: "MollyExtensions.SettingsServer" })
+export type SettingsServer = typeof SettingsServer.Type
+
+export const SettingsChange = Schema.Literals([
+  "mcp_save",
+  "mcp_remove",
+  "mcp_enable",
+  "skill_enable",
+  "plugin_enable",
+  "skill_save",
+  "agent_save",
+  "instructions_save",
+]).annotate({ identifier: "MollyExtensions.SettingsChange" })
+export type SettingsChange = typeof SettingsChange.Type
+
+/** What a settings card shows: one change to Molly's own settings, as it would be written. */
+export const SettingsCardBody = Schema.Struct({
+  change: SettingsChange,
+  /** The server, skill, role or plugin it is about (checked against the names Settings allows), or `AGENTS.md`. */
+  subject: Schema.String,
+  /** True when it adds something new rather than changing what is there. */
+  creates: Schema.Boolean,
+  /** For a switch: on or off. */
+  enabled: Schema.optionalKey(Schema.Boolean),
+  server: Schema.optionalKey(SettingsServer),
+  /** For a text (a skill, a role, the global instructions): the text now ("" when new) and the text it would be. */
+  before: Schema.optionalKey(Schema.String),
+  after: Schema.optionalKey(Schema.String),
+}).annotate({ identifier: "MollyExtensions.SettingsCardBody" })
+export type SettingsCardBody = typeof SettingsCardBody.Type
+
+/**
+ * The card of a `molly_settings` proposal, in the permission request's `metadata.settings`. `id` and `hash` go back with
+ * `settingsApply`: the change is written by that call, never by the answer to the permission request alone.
+ */
+export const SettingsCard = Schema.Struct({
+  ...SettingsCardBody.fields,
+  id: Schema.String,
+  hash: Schema.String,
+}).annotate({ identifier: "MollyExtensions.SettingsCard" })
+export type SettingsCard = typeof SettingsCard.Type
+
 const Empty = Schema.Struct({})
 const invalid = { invalid: Schema.toStandardSchemaV1(Schema.Struct({ reason: Schema.String })) }
 
@@ -335,6 +398,24 @@ export const Definition = Rpc.define({
       input: Schema.toStandardSchemaV1(Schema.Struct({ id: Schema.String, enabled: Schema.Boolean })),
       output: Schema.toStandardSchemaV1(Overview),
       errors: invalid,
+    },
+    /**
+     * Applies a `molly_settings` proposal as its card showed it: the card's `id` and `hash`, and the values the person typed
+     * into its fields (by field name; nothing else is accepted). The only way such a proposal is written: there is no agent
+     * tool for it. `stale` when the setting changed since the card was shown, `unknown` when there is no such pending
+     * proposal; nothing is written then.
+     */
+    settingsApply: {
+      input: Schema.toStandardSchemaV1(
+        Schema.Struct({ id: Schema.String, hash: Schema.String, values: Schema.Record(Schema.String, Schema.String) }),
+      ),
+      output: Schema.toStandardSchemaV1(Empty),
+      errors: {
+        ...invalid,
+        stale: Schema.toStandardSchemaV1(Schema.Struct({})),
+        unknown: Schema.toStandardSchemaV1(Schema.Struct({})),
+        blocked: Schema.toStandardSchemaV1(Schema.Struct({ reason: IntegrityReason })),
+      },
     },
   },
   events: {},

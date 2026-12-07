@@ -4,6 +4,7 @@ import type { PermissionMode } from "@/composer/permission-mode"
 import { approvalRequest } from "@/session/requests/approval-request"
 import type { QuietApprovalModel } from "../session/model"
 import { answerPlan } from "./plan-approval"
+import { settingsApproval, settingsCard } from "./settings-approval"
 
 const decodeToolInput = Schema.decodeUnknownOption(Schema.Record(Schema.String, Schema.Unknown))
 
@@ -75,10 +76,32 @@ export function quietApproval(input: {
   setMode?: (mode: PermissionMode) => Promise<void>
   /** An answer to the request is in flight (the plan card waits for it). */
   responding?: boolean
+  /** Writes a proposed change to Molly's settings (the app's `settingsApply` call). Only the conversation can; elsewhere the card can only be rejected. */
+  applySettings?: (card: { id: string; hash: string }, values: Record<string, string>) => Promise<void>
 }): QuietApprovalModel {
   const { request, t } = input
   const subject = permissionSubject(request)
   const offer = subsessionOffer(request)
+  const settings = settingsCard(request)
+
+  // A change to Molly's own settings is applied by the person only: Apply writes it, then answers. The card has no primary
+  // answer for the board to offer, and no "Always".
+  if (settings) {
+    return {
+      title: t("quiet.settingsApproval.title"),
+      meta: "molly_settings",
+      hint: t("quiet.settingsApproval.hint"),
+      primary: { label: t("quiet.settingsApproval.apply") },
+      settings: settingsApproval({
+        card: settings,
+        requestID: request.id,
+        t,
+        decide: input.decide,
+        apply: input.applySettings,
+        responding: input.responding ?? false,
+      }),
+    }
+  }
 
   // The brain offers a session of its own. The answer is "New session" (once) or "Do it here" (reject, a normal answer and
   // not a refusal); the server never approves an offer ahead of time, so there is no "always".
