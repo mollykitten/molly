@@ -316,6 +316,41 @@ test("a session archived from its row's menu offers the worktree it made too", a
   await expect(page.getByText("Remove this session's worktree?")).toBeVisible()
 })
 
+// The open session is loaded in the window, and the window's copy used to bring its row back after the archive event.
+test("the open session leaves the list when it is archived, the view moves off it, and unarchive brings it back", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await open(page, fixture())
+
+  const row = () => list(page).locator(".qk-session", { hasText: title(0) })
+
+  await expect(row()).toHaveCount(1)
+  await row().hover()
+  await row().getByRole("button", { name: "Session actions" }).click()
+  await page.getByRole("menuitem", { name: "Archive" }).click()
+
+  await expect(page.getByText("1 session archived")).toBeVisible()
+  await expect(page).not.toHaveURL(new RegExp(`${sessions[0]!.id}$`))
+  // The view goes home, where Recent lists the newest sessions: the archived one is gone, the next one is first.
+  const recent = page.locator('[data-quiet="recent"]')
+
+  await expect(recent.getByText(title(0), { exact: true })).toHaveCount(0)
+  await expect(recent.locator(".qk-nav-item").first()).toHaveText(title(1))
+
+  // Opened again by its link, the archived session is unarchived from the command palette and is listed again.
+  await page.goto(sessionHref(sessions[0]!.id))
+  await expectSessionTitle(page, sessions[0]!.title)
+  await page.keyboard.press("ControlOrMeta+Shift+P")
+
+  const dialog = page.getByRole("dialog")
+
+  await dialog.getByRole("combobox").fill("unarchive session")
+  await dialog.getByRole("option", { name: /^Unarchive session/ }).click()
+
+  await expect(row()).toHaveCount(1)
+})
+
 test("the archive toast counts the sessions the server archived, not the ones asked for", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" })
   await open(page, fixture())
