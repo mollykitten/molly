@@ -29,6 +29,7 @@ import {
   thousands,
   ToolRow,
   ToolRows,
+  TurnError,
 } from "@molly/quiet-kit"
 import type {
   QuietApprovalModel,
@@ -207,7 +208,7 @@ function AssistantTurn(props: { turn: Extract<QuietTurn, { type: "assistant" }>;
       actionsQuiet="replyActions"
       statsQuiet="replyStats"
       pinned={props.last}
-      held={!!props.turn.stats && props.turn.stats.outcome !== "done"}
+      held={props.turn.stats?.outcome === "failed" || props.turn.stats?.outcome === "stopped"}
       label={language.t("quiet.message.reply")}
       onCopy={copyable() ? copy.copy : undefined}
       actions={copyable() ? <MessageCopy copy={copy} quiet="replyCopy" /> : undefined}
@@ -294,6 +295,20 @@ export function QuietBlockView(props: { block: QuietBlock }) {
           <Notice variant="line" wrap quiet="permissionNote" tone={decision().tone === "deny" ? "warning" : "info"}>
             <For each={codeSpans(decision().text)}>{(span) => (span.code ? <code>{span.text}</code> : span.text)}</For>
           </Notice>
+        )}
+      </Match>
+      <Match when={narrow(props.block, "error")}>
+        {(error) => (
+          <TurnError
+            quiet="turnError"
+            title={error().title}
+            text={error().text}
+            detail={error().detail}
+            detailLabel={language.t("quiet.turnError.detail")}
+            open={error().open}
+            onToggle={() => error().onToggle()}
+            onOpen={error().onOpen}
+          />
         )}
       </Match>
       <Match when={narrow(props.block, "plan")}>{(block) => <QuietPlan model={block().model} />}</Match>

@@ -3,7 +3,7 @@ import type { JsonValue, SessionMessageInfo } from "@opencode/client/promise"
 import type { QuietBlock } from "../session/model"
 import {
   buildQuietTurns,
-  buildTurnStatus,
+  buildTurnPhase,
   COUNTED_KEYS,
   permissionNote,
   runningProgress,
@@ -40,6 +40,13 @@ const strings: Record<QuietTurnKey, string> = {
   "quiet.status.stopped": "Stopped",
   "quiet.status.failed": "Failed",
   "quiet.reply.waiting": "Waiting for your reply",
+  "quiet.turnError.provider": "The provider refused the request",
+  "quiet.turnError.limit": "The provider's limit is reached",
+  "quiet.turnError.auth": "The provider did not accept the sign-in",
+  "quiet.turnError.unreachable": "The provider did not answer",
+  "quiet.turnError.model": "The model is not available",
+  "quiet.turnError.spend": "The spending cap is reached",
+  "quiet.turnError.turn": "The turn stopped on an error",
 }
 
 const t: QuietTurnsInput["t"] = (key, params) =>
@@ -582,15 +589,21 @@ describe("the numbers of a finished turn", () => {
     expect(turns.at(-1)).toMatchObject({ type: "assistant", stats: { outcome: "done", startedAt: 1000, endedAt: 9000, tokens: 1000 } })
     // A turn that is done names no outcome: the numbers are enough.
     expect(turns.at(-1)).not.toHaveProperty("stats.label")
-    // SAFETY: the fixtures carry exactly the fields the mapper reads from each message.
-    const line = buildTurnStatus({ messages: messages as SessionMessageInfo[], expanded: new Set(), onToggle: () => {}, working: false, t })
-    expect(line?.live).toBe(false)
   })
 
-  test("a turn still running has no numbers under its reply: they are over the composer", () => {
-    const turns = build([user("u1", "fix it"), assistant("a1", [text("Looking")])], { working: true })
+  test("a turn still running counts under the reply being written: from the person's message, no end yet, its tokens so far", () => {
+    const turns = build([user("u1", "fix it"), assistant("a1", [text("x".repeat(400))], { created: 2000 })], { working: true })
 
-    expect(turns.at(-1)).not.toHaveProperty("stats")
+    expect(turns.at(-1)).toMatchObject({ stats: { outcome: "running", startedAt: 1000, tokens: 100 } })
+    expect(turns.at(-1)).not.toHaveProperty("stats.endedAt")
+    expect(turns.at(-1)).not.toHaveProperty("stats.label")
+  })
+
+  test("a message with no answer yet counts too, under the turn that thinks about it", () => {
+    expect(build([user("u1", "fix it")], { working: true }).at(-1)).toMatchObject({
+      id: "live:u1",
+      stats: { outcome: "running", startedAt: 1000, tokens: 0 },
+    })
   })
 
   test("the numbers count every message of the turn, across a note that splits it, and sit on its last reply", () => {
@@ -609,13 +622,18 @@ describe("the numbers of a finished turn", () => {
     expect(replies.at(-1)).toMatchObject({ stats: { startedAt: 1000, endedAt: 6000, tokens: 2000 } })
   })
 
-  test("a turn that failed before it wrote anything still has a reply, which says it failed", () => {
+  test("a turn that failed before it wrote anything still has a reply, which says it failed and why", () => {
     const failed = { ...assistant("a1", [], { created: 2000, completed: 6000 }), error: { type: "provider.rate-limit", message: "Rate limited" } }
     const turns = build([user("u1", "fix it"), failed])
 
-    expect(turns).toEqual([
+    expect(turns).toMatchObject([
       { type: "user", id: "u1", text: "fix it" },
-      { type: "assistant", id: "a1", blocks: [], stats: { outcome: "failed", label: "Failed", startedAt: 1000, endedAt: 6000, tokens: 0 } },
+      {
+        type: "assistant",
+        id: "a1",
+        blocks: [{ type: "error", title: "The provider's limit is reached", text: "Rate limited" }],
+        stats: { outcome: "failed", label: "Failed", startedAt: 1000, endedAt: 6000, tokens: 0 },
+      },
     ])
   })
 
@@ -629,80 +647,129 @@ describe("the numbers of a finished turn", () => {
   })
 })
 
-describe("buildTurnStatus", () => {
-  const status = (messages: Part[], working: boolean, outputs?: Map<string, string>) =>
-    buildTurnStatus({
+describe("the card of a failed turn", () => {
+  // What the server stored when a provider refused a turn before any step: only the idle marker carries the error.
+  const refused = "API Error: 400 Third-party apps now draw from your extra usage, not your plan limits. Add more at claude.ai/settings/usage and keep going."
+
+  const idle = (id: string, outcome: string, error?: Part, created = 6000): Part =>
+    error ? { id, type: "idle", outcome, error, time: { created } } : { id, type: "idle", outcome, time: { created } }
+
+  const errorOf = (turns: ReturnType<typeof build>) => blocksOf(turns, turns.length - 1).find((block) => block.type === "error")
+
+  test("a turn the provider refused before any step gets a card with the server's text as it came, and its seconds", () => {
+    const turns = build([user("u1", "fix it"), idle("i1", "failed", { type: "provider.invalid-request", message: refused })])
+
+    expect(turns).toMatchObject([
+      { type: "user", id: "u1" },
+      {
+        type: "assistant",
+        id: "i1",
+        blocks: [{ type: "error", id: "i1", title: "The provider refused the request", text: refused, open: false }],
+        stats: { outcome: "failed", label: "Failed", startedAt: 1000, endedAt: 6000, tokens: 0 },
+      },
+    ])
+    expect(errorOf(turns)).not.toHaveProperty("detail")
+  })
+
+  test("a turn that wrote and then failed keeps its text, the card after it, and counts as failed", () => {
+    const turns = build([
+      user("u1", "fix it"),
+      assistant("a1", [text("Looking.")], { created: 2000, completed: 3000 }),
+      idle("i1", "failed", { type: "provider.transport", message: "socket hang up" }),
+    ])
+
+    expect(blocksOf(turns, 1).map((block) => block.type)).toEqual(["markdown", "error"])
+    expect(turns.at(-1)).toMatchObject({ stats: { outcome: "failed", label: "Failed" } })
+    expect(errorOf(turns)).toMatchObject({ title: "The provider did not answer", text: "socket hang up" })
+  })
+
+  test("a step's own error and the idle marker after it make one card, not two", () => {
+    const error = { type: "provider.auth", message: "Invalid API key" }
+
+    const turns = build([
+      user("u1", "fix it"),
+      { ...assistant("a1", [], { created: 2000, completed: 3000 }), error },
+      idle("i1", "failed", error),
+    ])
+
+    expect(blocksOf(turns, 1).filter((block) => block.type === "error")).toHaveLength(1)
+    expect(errorOf(turns)).toMatchObject({ title: "The provider did not accept the sign-in" })
+  })
+
+  test("a stop is not an error: no card, the reply says Stopped", () => {
+    const turns = build([
+      user("u1", "fix it"),
+      { ...assistant("a1", [text("Half")], { created: 2000, completed: 3000 }), error: { type: "aborted", message: "Aborted" } },
+      idle("i1", "interrupted"),
+    ])
+
+    expect(errorOf(turns)).toBeUndefined()
+    expect(turns.at(-1)).toMatchObject({ stats: { outcome: "stopped", label: "Stopped" } })
+  })
+
+  test("a JSON answer reads as its message; the whole answer is folded under the card and opens by its key", () => {
+    const toggled: string[] = []
+    const body = '{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}'
+    const error = { type: "provider.internal", message: `Error: ${body}`, response: { body } }
+
+    const closed = errorOf(build([user("u1", "go"), idle("i1", "failed", error)], { onToggle: (key) => toggled.push(key) }))
+
+    expect(closed).toMatchObject({ text: "overloaded_error: Overloaded", detail: body, open: false })
+
+    if (closed?.type === "error") closed.onToggle()
+    expect(toggled).toEqual(["error:i1"])
+
+    expect(errorOf(build([user("u1", "go"), idle("i1", "failed", error)], { expanded: new Set(["error:i1"]) }))).toMatchObject({ open: true })
+  })
+
+  test("a failure that is not the provider's has the plain title, and the card opens links the way the screen says", () => {
+    const open = () => {}
+
+    const card = errorOf(build([user("u1", "go"), idle("i1", "failed", { type: "tool.execution", message: "boom" })], { openLink: open }))
+
+    expect(card).toMatchObject({ title: "The turn stopped on an error", text: "boom" })
+    expect(card?.type === "error" && card.onOpen).toBe(open)
+  })
+
+  test("a session that went idle without a failure adds nothing", () => {
+    expect(build([user("u1", "fix it"), assistant("a1", [text("Done.")], { created: 2000, completed: 3000 }), idle("i1", "succeeded")])).toMatchObject([
+      { type: "user" },
+      { type: "assistant", id: "a1", stats: { outcome: "done" } },
+    ])
+  })
+})
+
+describe("buildTurnPhase", () => {
+  const phase = (messages: Part[], working: boolean) =>
+    buildTurnPhase({
       // SAFETY: the fixtures carry exactly the fields the mapper reads from each message.
       messages: messages as SessionMessageInfo[],
       expanded: new Set(),
       onToggle: () => {},
       working,
-      outputs,
       t,
     })
 
   test("nothing before the first turn", () => {
-    expect(status([], false)).toBeUndefined()
-    expect(status([user("u1", "hi")], false)).toBeUndefined()
+    expect(phase([], false)).toBeUndefined()
+    expect(phase([user("u1", "hi")], false)).toBeUndefined()
   })
 
-  test("thinking, then the step in progress with its count, then writing", () => {
-    expect(status([user("u1", "hi")], true)).toMatchObject({ live: true, action: "Thinking", phase: "Working", startedAt: 1000 })
-
-    const test = [user("u1", "hi"), assistant("a1", [running("t9", "bash", { command: "bun test" })])]
-    expect(status(test, true, new Map([["t9", "(pass) a\n(pass) b\nRan 214 tests"]]))).toMatchObject({
-      action: "Running bun test",
-      progress: "2/214",
-      phase: "Working",
-    })
-    const counting = [user("u1", "hi"), assistant("a1", [running("t10", "bash", { command: "bun test" })])]
-    expect(status(counting, true, new Map([["t10", "(pass) a\n(pass) b"]]))).toMatchObject({ action: "Running bun test", progress: "2" })
-
-    expect(status([user("u1", "hi"), assistant("a1", [text("The fix")])], true)).toMatchObject({
-      action: "Writing the reply",
-      phase: "Writing the reply",
-    })
+  test("working while it thinks or runs steps, then writing the reply: the count of a step does not change it", () => {
+    expect(phase([user("u1", "hi")], true)).toBe("Working")
+    expect(phase([user("u1", "hi"), assistant("a1", [running("t9", "bash", { command: "bun test" })])], true)).toBe("Working")
+    expect(phase([user("u1", "hi"), assistant("a1", [text("The fix")])], true)).toBe("Writing the reply")
   })
 
-  test("a screen reader hears the phase, which stays while the count ticks", () => {
-    const test = [user("u1", "hi"), assistant("a1", [running("t8", "bash", { command: "pytest -v" })])]
-
-    const phases = ["collected 3 items\n", "collected 3 items\nt.py::a PASSED\n", "collected 3 items\nt.py::a PASSED\nt.py::b PASSED\n"].map(
-      (output) => status(test, true, new Map([["t8", output]])),
-    )
-
-    expect(phases.map((item) => item?.progress)).toEqual(["0/3", "1/3", "2/3"])
-    expect(new Set(phases.map((item) => item?.phase))).toEqual(new Set(["Working"]))
-  })
-
-  test("a script's running call is what the line says", () => {
-    const script = running("t1", "execute", { code: "x" }, { toolCalls: [{ tool: "read", status: "running", input: { path: "a.ts" } }] })
-    expect(status([user("u1", "hi"), assistant("a1", [script])], true)).toMatchObject({ action: "Reading a.ts", progress: undefined })
-  })
-
-  test("done, with the turn's end and its tokens; stopped when the turn ended in an error", () => {
+  test("once over, how it ended: done, stopped by the person, failed by the provider or before any step", () => {
     const done = assistant("a1", [text("Fixed.")], { created: 2000, completed: 9000 })
-    expect(status([user("u1", "hi"), { ...done, tokens: { input: 10, output: 900, reasoning: 100, cache: { read: 0, write: 0 } } }], false)).toEqual({
-      live: false,
-      action: "Done",
-      phase: "Done",
-      startedAt: 1000,
-      endedAt: 9000,
-      tokens: 1000,
-    })
-    expect(status([user("u1", "hi"), { ...done, error: { type: "aborted", message: "Aborted" } }], false)).toMatchObject({
-      action: "Stopped",
-      phase: "Stopped",
-    })
-    // The provider or a limit ended it: that is no stop of the person's.
-    expect(status([user("u1", "hi"), { ...done, error: { type: "provider.rate-limit", message: "Rate limited" } }], false)).toMatchObject({
-      action: "Failed",
-      phase: "Failed",
-    })
-  })
 
-  test("a step that has not reported its tokens counts its text", () => {
-    expect(status([user("u1", "hi"), assistant("a1", [text("x".repeat(400))])], true)?.tokens).toBe(100)
+    expect(phase([user("u1", "hi"), done], false)).toBe("Done")
+    expect(phase([user("u1", "hi"), { ...done, error: { type: "aborted", message: "Aborted" } }], false)).toBe("Stopped")
+    expect(phase([user("u1", "hi"), { ...done, error: { type: "provider.rate-limit", message: "Rate limited" } }], false)).toBe("Failed")
+    expect(
+      phase([user("u1", "hi"), { id: "i1", type: "idle", outcome: "failed", error: { type: "provider.invalid-request", message: "400" }, time: { created: 3000 } }], false),
+    ).toBe("Failed")
   })
 
   test("every counted key is a summary or the files count", () => {

@@ -26,7 +26,7 @@ import { LocationProvider } from "@/workspaces/location"
 import { homeNav, homeQuickActions, homeStatus, sessionNav, subsessionsNav } from "./fixture/mockup"
 import type { QuietNav } from "./shell/model"
 import { DesignStage, designModel, designProject, designTitle, designTurns } from "./fixture/design"
-import { focusTurns, inspector, liveStatus, liveTurns, sessionProject, sessionTitle, workingTurns, type LivePhase } from "./fixture/session"
+import { focusTurns, inspector, livePhase, liveTurns, sessionProject, sessionTitle, workingTurns, type LivePhase } from "./fixture/session"
 import { installMarkdownMedia } from "@/runtime/markdown-media"
 import { markdownStream, markdownStreamTurns, markdownTurns } from "./fixture/markdown"
 import { QuietSessionBody } from "./session/body"
@@ -417,7 +417,7 @@ function LiveLab() {
   return (
     <QuietSessionBody
       turns={liveTurns(shown(), startedAt, () => setOpen(!open()))}
-      status={liveStatus(shown(), startedAt)}
+      phase={livePhase(shown())}
       working={phase() !== "done" && phase() !== "failed"}
       composer={<Composer model={composer} />}
     />

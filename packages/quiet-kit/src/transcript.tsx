@@ -1,11 +1,12 @@
 import { Match } from "effect"
 import { createEffect, createSignal, For, on, onCleanup, onMount, Show, type JSX } from "solid-js"
 import { Dynamic } from "solid-js/web"
-import { CheckIcon, ChevronRightIcon, CircleCheckIcon, CircleDotIcon, CircleIcon, CircleMinusIcon, CopyIcon } from "./icons"
+import { CheckIcon, ChevronRightIcon, CircleCheckIcon, CircleDotIcon, CircleIcon, CircleMinusIcon, CopyIcon, WarningIcon } from "./icons"
 import { copiesMessage, rovingStop, rovingTarget } from "./message-logic"
 import { IconButton } from "./shell"
 import { Disclosure } from "./disclosure"
-import { Card } from "./surfaces"
+import { Card, Notice } from "./surfaces"
+import { LinkedText } from "./layout"
 import "./transcript.css"
 import "./prose.css"
 
@@ -199,6 +200,39 @@ export function CodeBlock(props: {
         </pre>
       </Show>
     </Card>
+  )
+}
+
+/**
+ * A turn that ended in an error, in place of its reply: what went wrong in a few words (`title`), then the text the server
+ * sent as it came, its web addresses as links. `detail` is the whole answer behind it (a provider's response body), folded
+ * under `detailLabel` until the reader opens it.
+ */
+export function TurnError(props: {
+  title: JSX.Element
+  text: string
+  detail?: string
+  detailLabel?: JSX.Element
+  open?: boolean
+  onToggle?: (open: boolean) => void
+  /** Opens a web address the way the app opens pages outside it. */
+  onOpen?: (href: string) => void
+  quiet?: string
+}) {
+  return (
+    <div class="qk-turn-error" data-quiet={props.quiet}>
+      {/* A card in the history, not news: the line under the composer already told the reader that the turn failed. */}
+      <Notice tone="danger" variant="filled" role="group" icon={<WarningIcon size={14} />} title={props.title}>
+        <LinkedText text={props.text} onOpen={props.onOpen} />
+      </Notice>
+      <Show when={props.detail}>
+        {(detail) => (
+          <Collapsible label={props.detailLabel} open={!!props.open} onToggle={props.onToggle} bodyQuiet="turnErrorDetail">
+            <CodeBlock output={detail()} outputLabel={typeof props.detailLabel === "string" ? props.detailLabel : undefined} />
+          </Collapsible>
+        )}
+      </Show>
+    </div>
   )
 }
 
@@ -502,11 +536,11 @@ export function Reply(props: {
                 {(item, index) => (
                   <>
                     <Show when={index() > 0}>
-                      <span class="qk-turn-dot" aria-hidden="true">
+                      <span class="qk-reply-dot" aria-hidden="true">
                         ·
                       </span>
                     </Show>
-                    <span class="qk-turn-meta">{item}</span>
+                    <span class="qk-reply-meta">{item}</span>
                   </>
                 )}
               </For>

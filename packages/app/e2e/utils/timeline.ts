@@ -619,6 +619,11 @@ export function status(type: SessionStatus["type"], attempt = 1, id = sessionID)
   })
 }
 
+/** The turn failed outside any step (a provider refusing the request): the server's idle marker carries the error. */
+export function executionFailed(error: { type: string; message: string; response?: { body: string } }, id = sessionID) {
+  return makeEvent("session.execution.failed", { sessionID: id, error })
+}
+
 export function stepStarted(message: SessionMessageAssistant) {
   return makeEvent("session.step.started", {
     sessionID,

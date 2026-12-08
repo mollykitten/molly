@@ -49,22 +49,6 @@ export type QuietThinking = { label: string; reasoning?: string; open: boolean; 
 /** What a turn does right now: a step in progress, or thinking. */
 export type QuietLive = { type: "step"; step: QuietStep } | { type: "thinking"; thinking: QuietThinking }
 
-/**
- * The line over the composer. `action` is what the turn does now ("Running bun test"), `progress` its count while a test run
- * goes ("12/214"), `phase` what a screen reader is told: it changes only when the turn starts working, starts writing the reply
- * or ends ("Working", "Writing the reply", "Done"). Once the turn is over (`live` false) only the phase is told; the line is not
- * shown, and the numbers are under the reply (`QuietTurnStats`).
- */
-export type QuietTurnStatus = {
-  live: boolean
-  action: string
-  progress?: string
-  phase: string
-  startedAt: number
-  endedAt?: number
-  tokens: number
-}
-
 export type QuietDiffLine = { kind: "ctx" | "add" | "del"; text: string }
 
 /** What an answer to the plan card came to: the request was answered, or the reason it was not (shown on the card). */
@@ -242,6 +226,11 @@ export type QuietBlock =
   | { type: "note"; id: string; label: string; text: string; open?: { label: string; onSelect?: () => void } }
   /** The quiet line of a permission question a model answered in Auto mode; `deny` is the one to notice. */
   | { type: "decision"; id: string; text: string; tone: "allow" | "deny" }
+  /**
+   * A turn that ended in an error, in place of its reply: what went wrong in a few words, the text the server sent as it came,
+   * and the whole answer behind it (a response body), folded until the reader opens it.
+   */
+  | { type: "error"; id: string; title: string; text: string; detail?: string; open: boolean; onToggle: () => void; onOpen?: (href: string) => void }
   | { type: "plan"; model: QuietPlanModel }
   | { type: "wrapup"; model: QuietWrapUpModel }
   | { type: "rewound"; model: QuietRewoundModel }
@@ -253,15 +242,15 @@ export type QuietTurn =
   | { type: "assistant"; id: string; blocks: readonly QuietBlock[]; stats?: QuietTurnStats }
 
 /**
- * The numbers of a finished turn, under its last reply: how it ended, when it started (the person's message) and ended, and the
- * tokens it wrote. The line over the composer showed them while the turn ran.
+ * The numbers of a turn, under its last reply: how it ended, when it started (the person's message) and ended, and the tokens it
+ * wrote. While it runs (`running`) there is no end yet: the seconds count up and the tokens grow under the reply being written.
  */
 export type QuietTurnStats = {
-  outcome: "done" | "stopped" | "failed"
-  /** "Failed", "Stopped": said before the numbers. A turn that is done says nothing: the numbers are enough. */
+  outcome: "running" | "done" | "stopped" | "failed"
+  /** "Failed", "Stopped": said before the numbers. A turn that is done or running says nothing: the numbers are enough. */
   label?: string
   startedAt: number
-  endedAt: number
+  endedAt?: number
   tokens: number
 }
 

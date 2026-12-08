@@ -541,6 +541,23 @@
   white-space: nowrap;
 }
 
+/* figures of one width: the seconds that tick while the turn runs do not shake the row */
+.q-root .qk-reply-meta {
+  font-variant-numeric: tabular-nums;
+}
+
+/* a failed turn's card: the error on its tint, the folded response right under it */
+.q-root .qk-turn-error {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qk-s-2);
+}
+
+/* the server's text reads whole, its long addresses break inside the card */
+.q-root .qk-turn-error .qk-notice-text {
+  overflow-wrap: anywhere;
+}
+
 /* the conversation is content: text in it selects (the app's shell turns selection off for its chrome); controls do not */
 .q-root :is(.qk-bubble, .qk-reply) {
   -webkit-user-select: text;

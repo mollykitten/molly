@@ -11,9 +11,9 @@ import type {
   QuietThinking,
   QuietTurn,
   QuietTurnStats,
-  QuietTurnStatus,
 } from "../session/model"
 import { HIDDEN_TOOLS } from "../git/view"
+import { unwrapErrorMessage } from "@opencode/session-ui/timeline/projection"
 import { followProgress, markedTail, testFraction, testProgress, type FollowedProgress, type TestProgress } from "./progress"
 
 /** The summary's part for each kind of step: "read 2 files". Its text depends on the count. */
@@ -34,6 +34,17 @@ export type QuietTurnKey =
   | "quiet.status.stopped"
   | "quiet.status.failed"
   | "quiet.reply.waiting"
+  | ErrorTitleKey
+
+/** What went wrong with a turn, in a few words, by the kind of error the server named. */
+type ErrorTitleKey =
+  | "quiet.turnError.limit"
+  | "quiet.turnError.auth"
+  | "quiet.turnError.unreachable"
+  | "quiet.turnError.model"
+  | "quiet.turnError.spend"
+  | "quiet.turnError.provider"
+  | "quiet.turnError.turn"
 
 /** The keys whose text depends on `count`: the caller picks the plural form for them. */
 export const COUNTED_KEYS: ReadonlySet<QuietTurnKey> = new Set<QuietTurnKey>([
@@ -76,6 +87,8 @@ export type QuietTurnsInput = {
    * message: nothing for one that cannot be rewound to (not yet delivered, or in a session that is another's child).
    */
   rewind?: { label: string; of: (messageID: string) => (() => void) | undefined }
+  /** Opens a web address from the text of an error the way the app opens pages outside it. */
+  openLink?: (href: string) => void
   t: (key: QuietTurnKey, params?: Record<string, string | number>) => string
 }
 
@@ -670,13 +683,79 @@ const OUTCOME_SUMMARY = { done: "quiet.live.done", stopped: "quiet.live.stopped"
 
 const OUTCOME_STATUS = { done: "quiet.status.done", stopped: "quiet.status.stopped", failed: "quiet.status.failed" } as const
 
-/** The last message of a turn says how it ended: no error, an abort (Stop, Escape, the app closing) or any other error. */
-function outcomeOf(message: Assistant | undefined): TurnOutcome {
+/**
+ * How a turn ended: its last message's error (an abort is Stop, Escape or the app closing), else what the marker the server
+ * writes when the session goes idle says (a failure before or between the steps, a stop with no step running).
+ */
+function outcomeOf(message: Assistant | undefined, idle?: Idle): TurnOutcome {
   const error = message?.error
 
-  if (!error) return "done"
+  if (error) return error.type === "aborted" ? "stopped" : "failed"
 
-  return error.type === "aborted" ? "stopped" : "failed"
+  if (idle?.outcome === "failed") return "failed"
+
+  return idle?.outcome === "interrupted" ? "stopped" : "done"
+}
+
+const LIMIT_ERRORS: ReadonlySet<string> = new Set([
+  "provider.rate-limit",
+  "provider.quota",
+  "provider.free-limit",
+  "provider.go-limit",
+  "provider.chatgpt-limit",
+  "provider.chatgpt-workspace-limit",
+  "provider.budget-limit",
+  "provider.model-budget-limit",
+])
+
+/** What went wrong, in a few words, by the kind of error the server named. */
+function errorTitle(type: string): ErrorTitleKey {
+  if (LIMIT_ERRORS.has(type)) return "quiet.turnError.limit"
+
+  if (type === "provider.auth") return "quiet.turnError.auth"
+
+  if (type === "provider.transport" || type === "provider.timeout") return "quiet.turnError.unreachable"
+
+  if (type === "provider.no-route") return "quiet.turnError.model"
+
+  if (type === "spend.cap") return "quiet.turnError.spend"
+
+  return type.startsWith("provider.") ? "quiet.turnError.provider" : "quiet.turnError.turn"
+}
+
+/**
+ * The error that ended a turn: its last message's own (a stop is not one), else the one the idle marker carries, which is the
+ * only record of a failure that came before any step (a provider refusing the request). Both are stored, so the card is there
+ * again after a reload.
+ */
+function turnError(message: Assistant | undefined, idle: Idle | undefined) {
+  if (message?.error) return message.error.type === "aborted" ? undefined : message.error
+
+  return idle?.outcome === "failed" ? idle.error : undefined
+}
+
+/** The card of a failed turn: our few words, the server's text as it came (a JSON envelope unwrapped), the response body folded. */
+function errorBlock(id: string, error: SessionErrorInfo, input: QuietTurnsInput): QuietBlock {
+  const text = unwrapErrorMessage(error.message).trim() || error.type
+  const body = error.response?.body.trim()
+  const raw = error.message.trim()
+  const detail = body && body !== text ? body : raw !== text ? raw : undefined
+  const key = `error:${id}`
+
+  const block: Extract<QuietBlock, { type: "error" }> = {
+    type: "error",
+    id,
+    title: input.t(errorTitle(error.type)),
+    text,
+    open: input.expanded.has(key),
+    onToggle: () => input.onToggle(key),
+  }
+
+  if (detail) block.detail = detail
+
+  if (input.openLink) block.onOpen = input.openLink
+
+  return block
 }
 
 /**
@@ -700,6 +779,10 @@ function summaryOf(steps: readonly QuietStep[], input: QuietTurnsInput, end: Tur
 // --- turns ----------------------------------------------------------------------------------------------------------
 
 type Assistant = Extract<SessionMessageInfo, { type: "assistant" }>
+
+type Idle = Extract<SessionMessageInfo, { type: "idle" }>
+
+type SessionErrorInfo = NonNullable<Idle["error"]>
 
 type Item = { message: Assistant; part: Assistant["content"][number]; index: number }
 
@@ -884,13 +967,17 @@ export function buildQuietTurns(input: QuietTurnsInput): QuietTurn[] {
   // session's note) or a hidden message after it does not end it; the person's next message or a shell command does.
   const writing = input.working ? messages.slice(turnStart + 1).findLast((message) => message.type === "assistant") : undefined
 
-  // The last assistant message of each turn: its run carries how the turn ended.
+  // The last assistant message of each turn: its run carries how the turn ended. The idle marker after it says so too when
+  // the failure was not a step's own.
   const ends = new Set<Assistant>()
+  const idleOf = new Map<Assistant, Idle>()
   let lastOfTurn: Assistant | undefined
 
   for (const message of messages) {
     if (message.type === "assistant") lastOfTurn = message
-    else if (message.type === "user" || message.type === "shell") {
+    else if (message.type === "idle") {
+      if (lastOfTurn) idleOf.set(lastOfTurn, message)
+    } else if (message.type === "user" || message.type === "shell") {
       if (lastOfTurn) ends.add(lastOfTurn)
       lastOfTurn = undefined
     }
@@ -909,19 +996,54 @@ export function buildQuietTurns(input: QuietTurnsInput): QuietTurn[] {
     const live = run.some((message) => message === writing)
     const start = opened ?? turn[0]?.time.created ?? run[0].time.created
     const finish = !live && run.some((message) => ends.has(message)) ? { start } : undefined
-    const blocks = assistantBlocks(run, input, live, finish)
-    const stats = finish ? turnStats(turn, start, input) : undefined
+    const last = turn.at(-1)
+    const idle = finish && last ? idleOf.get(last) : undefined
+    const error = finish ? turnError(last, idle) : undefined
+    const written = assistantBlocks(run, input, live, finish)
+    const blocks = error ? [...written, errorBlock(run[0].id, error, input)] : written
+    // While the turn runs, its seconds and tokens count under the reply being written; once it is over they stay there.
+
+    const stats: QuietTurnStats | undefined = live
+      ? { outcome: "running", startedAt: start, tokens: turnTokens(turn) }
+      : finish
+        ? turnStats(turn, start, input, idle)
+        : undefined
 
     // A turn that failed or was stopped before it wrote anything still gets its reply: the only place that says so.
-    if (blocks.length || (stats && stats.outcome !== "done"))
+    if (blocks.length || stats?.outcome === "failed" || stats?.outcome === "stopped")
       turns.push(stats ? { type: "assistant", id: run[0].id, blocks, stats } : { type: "assistant", id: run[0].id, blocks })
     run = []
+  }
+
+  // A turn the server failed before any step (the provider refused the request): no assistant message, only the idle marker.
+  // Its card stands in for the reply, with the turn's seconds under it.
+  const failedEarly = (idle: Idle) => {
+    if (turn.length || idle.outcome !== "failed" || !idle.error) return
+    const startedAt = opened ?? idle.time.created
+
+    const stats: QuietTurnStats = {
+      outcome: "failed",
+      label: input.t(OUTCOME_STATUS.failed),
+      startedAt,
+      endedAt: Math.max(startedAt, idle.time.created),
+      tokens: 0,
+    }
+
+    turns.push({ type: "assistant", id: idle.id, blocks: [errorBlock(idle.id, idle.error, input)], stats })
   }
 
   for (const message of input.messages) {
     if (message.type === "assistant") {
       run.push(message)
       turn.push(message)
+
+      continue
+    }
+
+    // The session went idle: the turn is over, and the marker may be the only record of why it failed.
+    if (message.type === "idle") {
+      flush()
+      failedEarly(message)
 
       continue
     }
@@ -996,7 +1118,13 @@ export function buildQuietTurns(input: QuietTurnsInput): QuietTurn[] {
   flush()
 
   // A message the person just sent, with no answer yet: the agent is thinking about it.
-  if (input.working && tail?.type === "user") turns.push({ type: "assistant", id: `live:${tail.id}`, blocks: assistantBlocks([], input, true) })
+  if (input.working && tail?.type === "user")
+    turns.push({
+      type: "assistant",
+      id: `live:${tail.id}`,
+      blocks: assistantBlocks([], input, true),
+      stats: { outcome: "running", startedAt: tail.time.created, tokens: 0 },
+    })
 
   if (input.tail?.length) {
     const last = turns.at(-1)
@@ -1017,10 +1145,6 @@ function partTokens(part: Assistant["content"][number]) {
   return part.state.status === "streaming" ? estimate(part.state.input) : estimate(JSON.stringify(part.state.input))
 }
 
-/**
- * The line over the composer: what the last turn does now, with when it started and the tokens it wrote; once it is over, how it
- * ended, for a screen reader to hear. Nothing before the first turn. A running step reads as its row does ("Running bun test · 12/214").
- */
 /** The tokens the messages of a turn wrote: what the provider counted, or an estimate while a message has no count yet. */
 function turnTokens(turn: readonly Assistant[]) {
   return turn.reduce(
@@ -1038,10 +1162,10 @@ const turnEnd = (turn: readonly Assistant[]) => Math.max(...turn.map((message) =
 
 /**
  * The numbers of a finished turn, for its last reply: how it ended (named only when it failed or was stopped), its start and end,
- * its tokens. Counted as the line over the composer counted them while the turn ran, so the two agree.
+ * its tokens. Counted as they were counted while the turn ran, so the numbers do not jump when it ends.
  */
-function turnStats(turn: readonly Assistant[], startedAt: number, input: QuietTurnsInput): QuietTurnStats {
-  const outcome = outcomeOf(turn.at(-1))
+function turnStats(turn: readonly Assistant[], startedAt: number, input: QuietTurnsInput, idle?: Idle): QuietTurnStats {
+  const outcome = outcomeOf(turn.at(-1), idle)
   const stats: QuietTurnStats = { outcome, startedAt, endedAt: turnEnd(turn), tokens: turnTokens(turn) }
 
   if (outcome !== "done") stats.label = input.t(OUTCOME_STATUS[outcome])
@@ -1049,49 +1173,23 @@ function turnStats(turn: readonly Assistant[], startedAt: number, input: QuietTu
   return stats
 }
 
-export function buildTurnStatus(input: QuietTurnsInput): QuietTurnStatus | undefined {
+/**
+ * The phase of the last turn, for a screen reader to hear from a live region: working (thinking or running steps), writing the
+ * reply, then how it ended. It changes seldom, so it is told; the step, its count and the seconds change every moment and are
+ * only shown, in the conversation. Nothing before the first turn.
+ */
+export function buildTurnPhase(input: QuietTurnsInput): string | undefined {
   const messages = input.messages
   const start = messages.findLastIndex((message) => message.type === "user")
-  const turn = messages.slice(start + 1).filter((message): message is Assistant => message.type === "assistant")
-  const opened = start >= 0 ? messages[start].time.created : turn[0]?.time.created
+  const after = messages.slice(start + 1)
+  const turn = after.filter((message): message is Assistant => message.type === "assistant")
+  const idle = after.findLast((message): message is Idle => message.type === "idle")
 
-  if (opened === undefined || (!input.working && turn.length === 0)) return undefined
+  if (start < 0 && turn.length === 0) return undefined
 
-  const tokens = turnTokens(turn)
+  if (!input.working) return turn.length || idle ? input.t(OUTCOME_STATUS[outcomeOf(turn.at(-1), idle)]) : undefined
 
-  // Over: the line is not shown, only its phase is told (how the turn ended); the numbers are under the reply.
-  if (!input.working) {
-    const outcome = input.t(OUTCOME_STATUS[outcomeOf(turn.at(-1))])
+  const last = turn.flatMap((message) => message.content).at(-1)
 
-    return { live: false, action: outcome, phase: outcome, startedAt: opened, endedAt: turnEnd(turn), tokens }
-  }
-
-  const parts = turn.flatMap((message) => message.content)
-  const last = parts.at(-1)
-
-  const running = parts.findLast(
-    (part): part is Tool =>
-      part.type === "tool" &&
-      (part.state.status === "running" || part.state.status === "streaming") &&
-      part.name !== PLAN_TOOL &&
-      !HIDDEN_TOOLS.has(part.name),
-  )
-
-  // What a screen reader hears is the phase, which changes seldom: working (thinking or running steps), then writing the reply.
-  // The step and its count change on every tick, so they are only shown.
-  let action = input.t("quiet.live.thinking")
-  let phase = input.t("quiet.status.working")
-  let progress: string | undefined
-
-  if (running) {
-    const steps = stepsOf(running, input)
-    const step = steps.findLast((item) => item.status === "running") ?? steps[steps.length - 1]
-    action = [step.verb, step.target].filter(Boolean).join(" ")
-    progress = step.tail?.meter?.label || undefined
-  } else if (last?.type === "text") {
-    action = input.t("quiet.status.writing")
-    phase = action
-  }
-
-  return { live: true, action, progress, phase, startedAt: opened, tokens }
+  return last?.type === "text" ? input.t("quiet.status.writing") : input.t("quiet.status.working")
 }

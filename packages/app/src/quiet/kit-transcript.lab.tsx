@@ -41,6 +41,7 @@ import {
   TextArea,
   ToolRow,
   ToolRows,
+  TurnError,
 } from "@molly/quiet-kit"
 import type { ProgressItem } from "@molly/quiet-kit"
 
@@ -76,6 +77,12 @@ const planSteps: ProgressItem[] = [
   { text: "Old approach", status: "skipped", label: "Skipped" },
 ]
 
+// A provider's refusal as the server stored it: the text the card shows as it came, and the response body folded under it.
+const REFUSED =
+  "API Error: 400 Third-party apps now draw from your extra usage, not your plan limits. Add more at claude.ai/settings/usage and keep going."
+
+const REFUSED_BODY = JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: REFUSED.slice(15) } }, null, 2)
+
 const column = { "max-width": "var(--qk-transcript)", width: "100%" } as const
 
 /** A copy button's state as the app holds it: copied for a moment after each press. */
@@ -98,6 +105,7 @@ function CopyQuoteStory() {
   const first = useCopied()
   const last = useCopied()
   const [quoted, setQuoted] = createSignal<string>()
+  const [details, setDetails] = createSignal(false)
   let scope: HTMLDivElement | undefined
   // Tab lands on one message, the arrows and Home/End move between them.
   createMessageRoving(() => scope)
@@ -125,9 +133,15 @@ function CopyQuoteStory() {
           </Prose>
         </Reply>
         <Reply quiet="assistant" actionsQuiet="replyActions" held label="Molly's reply" stats={["Failed", "5 s", "↓ 0k"]}>
-          <Prose>
-            <p>A turn that failed keeps its line in sight: nothing else in the conversation says so.</p>
-          </Prose>
+          <TurnError
+            quiet="turnError"
+            title="The provider refused the request"
+            text={REFUSED}
+            detail={REFUSED_BODY}
+            detailLabel="Full response"
+            open={details()}
+            onToggle={setDetails}
+          />
         </Reply>
         <Reply
           quiet="assistant"

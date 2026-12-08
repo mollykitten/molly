@@ -115,7 +115,6 @@
   --qk-live-line: 24px; /* the line of the step in progress */
   --qk-step-row: 26px; /* a step of the list, the summary over it */
   --qk-step-gap: 2px;
-  --qk-status-line: 22px; /* the status line over the composer */
   --qk-icon-sm: 12px; /* a step's mark, the summary's chevron */
   --qk-spinner: 13px;
   --qk-spinner-sm: 12px;
@@ -124,7 +123,6 @@
   --qk-bar-run: 34%; /* the running bar's length, of the edge */
   --qk-tail-pad-y: 7px; /* the tail box of a command: the artboard's own, off the 4 scale */
   --qk-tail-pad-x: 10px;
-  --qk-text-kbd: 11px; /* a key cap in a line of caption text */
   --qk-rise-live: 9px; /* how far a new step rises into its line */
   --qk-blur-rise: 2px;
   --qk-blur-word: 3px; /* a word that just streamed in */

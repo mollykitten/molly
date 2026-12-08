@@ -18,7 +18,6 @@ import {
   StepRow,
   Steps,
   TailBox,
-  TurnStatus,
   watchIconSwap,
 } from "@molly/quiet-kit"
 import { ArrowUpIcon, CirclePauseIcon } from "@molly/quiet-kit/icons"
@@ -176,10 +175,9 @@ function Everything() {
           <Stream />
         </div>
       </Section>
-      <Section title="Over the composer" description="Live with the stop key; once the turn is over the line leaves, and its numbers go under the reply (see Transcript). The composer's edge breathing while a turn runs, and idle.">
+      <Section title="The composer's edge" description="The edge breathing while a turn runs, and idle. Nothing else of the turn sits over the composer: what it does is in the conversation, its seconds and tokens under the reply (see Transcript).">
         <div style={column}>
           <Stack gap={3}>
-            <TurnStatus live action="Running bun test" announce="Working" meta={["148/214", "12 s", "↓ 1.4k"]} stop={{ key: "Esc", label: "stop" }} />
             <div style={box}>
               <ProgressHairline active />
             </div>
