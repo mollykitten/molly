@@ -3,16 +3,19 @@ import { failure, startDeps } from "./deps"
 
 const refusal = (message: string) => ({ data: { message } })
 
-/** A client whose `molly.environments.bind` answers with `refused`, or succeeds. */
-function client(refused?: unknown) {
-  const calls: unknown[] = []
+/** A client whose `molly.projects.bind` answers with `refused`, or succeeds. */
+function client(refused?: ReturnType<typeof refusal>) {
+  const calls: { sessionID: string; folders: readonly string[] }[] = []
+
+  const bind = async (input: (typeof calls)[number]) => (calls.push(input), refused === undefined ? { folders: [] } : Promise.reject(refused))
 
   return {
     calls,
     deps: startDeps({
-      api: { rpc: () => ({ bind: async (input: unknown) => (calls.push(input), refused === undefined ? { folders: [] } : Promise.reject(refused)) }) } as never,
+      // SAFETY: bind is the only call of the client these tests reach, and `data` is read only when a worktree is made.
+      api: { rpc: () => ({ bind }) } as never,
+      // SAFETY: as above.
       data: {} as never,
-      environmentID: "env-1",
       sessionID: "ses_new",
       cwd: "/dev/a",
     }),
@@ -37,12 +40,12 @@ describe("startDeps.bind", () => {
     const { deps, calls } = client(refusal("That session already exists; the folders of a session are set only while it is being created."))
 
     await expect(deps.bind([])).resolves.toBeUndefined()
-    expect(calls).toEqual([{ environmentID: "env-1", sessionID: "ses_new", folders: [] }])
+    expect(calls).toEqual([{ sessionID: "ses_new", folders: [] }])
   })
 
   test("any other refusal of the empty list still is one", async () => {
-    const { deps } = client(refusal("There is no environment env-1."))
+    const { deps } = client(refusal("The projects file cannot be read."))
 
-    await expect(deps.bind([])).rejects.toThrow(/no environment/)
+    await expect(deps.bind([])).rejects.toThrow(/cannot be read/)
   })
 })

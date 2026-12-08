@@ -1,6 +1,6 @@
-import { createEffect, createSignal, on, onCleanup, Show } from "solid-js"
+import { createEffect, createSignal, For, on, onCleanup, Show } from "solid-js"
 import { ChipTrigger, ChoiceList, Field, Inline, LinkButton, OptionList, Popover, Stack, Text, TextField } from "@molly/quiet-kit"
-import type { QuietEnvironmentsModel, QuietPlaceModel } from "./model"
+import type { QuietPlaceModel, QuietProjectModel } from "./model"
 import { RECENT_LIMIT, searchPlaces } from "./places"
 import { BranchIcon } from "./icons"
 import "./location.css"
@@ -8,8 +8,9 @@ import "./location.css"
 const SEARCH_DELAY_MS = 150
 
 /**
- * The one place chip of the start screen: where the session runs. Its popover chooses a recent folder or repository, any
- * folder, a worktree of the chosen repository, or a saved environment. Escape or focus leaving closes the popover.
+ * The one place chip of the start screen: where the session runs. Its popover chooses a recent project or any folder, and
+ * under the chosen project whether the session gets a worktree, which of the project's extra folders it keeps, and the ways
+ * to save that or open the project's settings. Escape or focus leaving closes the popover.
  */
 export function QuietLocation(props: { place: QuietPlaceModel }) {
   return (
@@ -32,7 +33,7 @@ function QuietPlace(props: { place: QuietPlaceModel }) {
   }
 
   const show = () => {
-    props.place.environments?.onOpen?.()
+    props.place.project?.onOpen?.()
     setOpen(true)
   }
 
@@ -49,8 +50,9 @@ function QuietPlace(props: { place: QuietPlaceModel }) {
     ),
   )
 
-  const choose = (mode: "new" | "existing") => {
-    if (mode === "new") props.place.onNew()
+  const choose = (mode: "main" | "new" | "existing") => {
+    if (mode === "main") props.place.onFolder()
+    else if (mode === "new") props.place.onNew()
     else {
       const first = props.place.existing.find((item) => item.selected) ?? props.place.existing[0]
 
@@ -58,7 +60,7 @@ function QuietPlace(props: { place: QuietPlaceModel }) {
     }
   }
 
-  const worktreeMode = () => (props.place.mode === "new" || props.place.mode === "existing" ? props.place.mode : "")
+  const worktreeMode = () => (props.place.mode === "new" || props.place.mode === "existing" ? props.place.mode : props.place.mode === "folder" ? "main" : "")
 
   return (
     // The composer card clips what overflows it, so the popover hangs from the chip's box in the Quiet root.
@@ -97,9 +99,8 @@ function QuietPlace(props: { place: QuietPlaceModel }) {
       }
     >
       <Stack gap={3}>
-        <Folders place={props.place} close={() => close()} />
-        {/* A chosen environment brings its own worktrees (one line below); a folder above leaves it for these choices. */}
-        <Show when={props.place.runIn && props.place.mode !== "environment"}>
+        <Projects place={props.place} close={() => close()} />
+        <Show when={props.place.runIn}>
           <Stack gap={2} class="q-loc-section" quiet="place-worktree">
             <Text as="div" size="heading" role="heading" aria-level={3}>
               {props.place.copy.worktree}
@@ -111,6 +112,11 @@ function QuietPlace(props: { place: QuietPlaceModel }) {
               value={worktreeMode()}
               onChange={choose}
               items={[
+                {
+                  value: "main",
+                  title: props.place.copy.folder,
+                  quiet: "place-main",
+                },
                 {
                   value: "new",
                   title: props.place.copy.fresh,
@@ -128,24 +134,22 @@ function QuietPlace(props: { place: QuietPlaceModel }) {
             />
           </Stack>
         </Show>
-        <Show when={props.place.environments}>
-          {(environments) => <Environments place={props.place} environments={environments()} close={() => close()} />}
-        </Show>
+        <Show when={props.place.project}>{(project) => <ProjectPart project={project()} />}</Show>
       </Stack>
     </Popover>
   )
 }
 
-/** The recent folders and repositories, searchable once there are more than fit, and the way to any other folder. */
-function Folders(props: { place: QuietPlaceModel; close: () => void }) {
+/** The recent projects, searchable once there are more than fit, and the way to any other folder. */
+function Projects(props: { place: QuietPlaceModel; close: () => void }) {
   const [search, setSearch] = createSignal("")
 
   const rows = () => searchPlaces(props.place.recent, search())
 
   return (
-    <Stack gap={2} quiet="place-folders">
+    <Stack gap={2} quiet="place-projects">
       <Text as="div" size="heading" role="heading" aria-level={2}>
-        {props.place.copy.title}
+        {props.place.copy.recent}
       </Text>
       <Show when={props.place.recent.length > 0}>
         <OptionList
@@ -207,110 +211,47 @@ function ExistingWorktrees(props: { place: QuietPlaceModel; onDone: () => void }
   )
 }
 
-/** The saved environments, what the chosen one brings, and what to do with the current setup. */
-function Environments(props: { place: QuietPlaceModel; environments: QuietEnvironmentsModel; close: () => void }) {
-  const [naming, setNaming] = createSignal(false)
-  const [name, setName] = createSignal("")
-
-  const save = () => {
-    if (props.environments.save.busy || name().trim() === "") return
-    props.environments.save.onSave(name())
-  }
-
+/** What the session takes of its project's settings: the extra folders (each can be left out), saving that, the settings. */
+function ProjectPart(props: { project: QuietProjectModel }) {
   return (
-    <Stack gap={2} class="q-loc-section" quiet="env-section">
-      <Text as="div" size="heading" role="heading" aria-level={3}>
-        {props.environments.title}
-      </Text>
-      <Show when={props.environments.rows.length > 0}>
-        <ChoiceList
-          label={props.environments.title}
-          dense
-          activation="click"
-          value={props.environments.rows.find((row) => row.selected)?.id ?? ""}
-          onChange={(id) => {
-            props.environments.onSelect(id)
-            props.close()
-          }}
-          items={props.environments.rows.map((row) => ({
-            value: row.id,
-            title: row.name,
-            hint: (
-              <Text size="caption" tone="muted" clip class="q-loc-hint">
-                {row.hint}
-              </Text>
-            ),
-            quiet: "env-row",
-            data: { env: row.id },
-          }))}
-        />
-      </Show>
-      <Show when={props.environments.summary}>
-        <Text as="p" size="mono" tone="muted" class="q-loc-note" quiet="env-summary">
-          {props.environments.summary}
-        </Text>
-      </Show>
-      <Show when={props.environments.worktree}>
-        {(worktree) => (
-          <Inline gap={2} wrap class="q-loc-note" quiet="env-worktree" data-skipped={worktree().skipped ? "" : undefined}>
-            <Text size="mono" tone="muted">
-              {worktree().label}
+    <Stack gap={2} class="q-loc-section" quiet="place-project">
+      <Show when={props.project.foldersTitle}>
+        {(title) => (
+          <>
+            <Text as="div" size="heading" role="heading" aria-level={3}>
+              {title()}
             </Text>
-            <LinkButton tone="muted" quiet="env-worktree-toggle" onClick={() => worktree().onToggle()}>
-              {worktree().toggle}
-            </LinkButton>
-          </Inline>
+            <Stack gap={1} quiet="place-extra-folders">
+              <For each={props.project.folders}>
+                {(folder) => (
+                  <Inline gap={2} justify="between" quiet="place-extra-folder" data-kept={folder.kept ? "" : undefined}>
+                    <Text size="mono" tone={folder.kept ? undefined : "muted"} clip class="q-loc-hint" title={folder.path}>
+                      {folder.name}
+                    </Text>
+                    <LinkButton tone="muted" quiet="place-extra-toggle" onClick={folder.onToggle}>
+                      {folder.toggle}
+                    </LinkButton>
+                  </Inline>
+                )}
+              </For>
+            </Stack>
+          </>
         )}
       </Show>
-      <Show when={props.environments.hasWorktree}>
-        <Stack gap={2} class="q-loc-sub">
-          <BranchRow place={props.place} onDone={props.close} />
-        </Stack>
-      </Show>
-      <Show
-        when={naming()}
-        fallback={
-          <Inline gap={3} wrap>
-            <LinkButton
-              tone="muted"
-              quiet="env-save"
-              onClick={() => {
-                setName(props.environments.save.suggested)
-                setNaming(true)
-              }}
-            >
-              {props.environments.save.label}
-            </LinkButton>
-            <LinkButton tone="muted" quiet="env-manage" onClick={() => props.environments.manage.onSelect()}>
-              {props.environments.manage.label}
-            </LinkButton>
-          </Inline>
-        }
-      >
-        <Stack gap={2} class="q-loc-sub" quiet="env-save-form">
-          <TextField
-            labelled
-            layout="row"
-            width="fill"
-            label={props.environments.save.namePlaceholder}
-            quiet="env-name"
-            value={name()}
-            onInput={setName}
-            error={props.environments.save.error}
-            invalidTone="warn"
-            autofocus
-            autoselect
-            onSubmit={save}
-          />
-          <Inline gap={3} wrap>
-            <LinkButton tone="muted" quiet="env-save-confirm" disabled={props.environments.save.busy || name().trim() === ""} onClick={save}>
-              {props.environments.save.confirm}
-            </LinkButton>
-            <LinkButton tone="muted" disabled={props.environments.save.busy} onClick={() => setNaming(false)}>
-              {props.environments.save.cancel}
-            </LinkButton>
-          </Inline>
-        </Stack>
+      <Inline gap={3} wrap>
+        <LinkButton tone="muted" quiet="place-project-save" disabled={props.project.save.busy} onClick={props.project.save.onSave}>
+          {props.project.save.label}
+        </LinkButton>
+        <LinkButton tone="muted" quiet="place-project-settings" onClick={props.project.settings.onOpen}>
+          {props.project.settings.label}
+        </LinkButton>
+      </Inline>
+      <Show when={props.project.save.error}>
+        {(error) => (
+          <Text as="p" size="caption" tone="warn" quiet="place-project-error">
+            {error()}
+          </Text>
+        )}
       </Show>
     </Stack>
   )

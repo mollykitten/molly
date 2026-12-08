@@ -532,11 +532,6 @@ export const dict = {
   "settings.workspaces.delete.blocked.active": "Ekki er hægt að eyða virka vinnusvæðinu.",
   "settings.workspaces.delete.blocked.linked":
     "Tengdar setur verða áfram til, en vinnumöppu þeirra verður eytt varanlega.",
-  "settings.workspaces.default.title": "Sjálfgefið umhverfi",
-  "settings.workspaces.default.description": "Veldu hvar nýjar setur hefjast",
-  "settings.workspaces.default.lastUsed": "Síðast notað fyrir hvert verkefni",
-  "settings.workspaces.default.local": "Staðbundin mappa",
-  "settings.workspaces.default.new": "Nýtt vinnusvæði",
   "workspace.onboarding.title": "Einangraðu setur með vinnusvæðum",
   "workspace.onboarding.description": "Hver seta fær sitt eigið checkout, svo ekkert truflar staðbundnu geymsluna",
   "session.summary.basedOn": "Byggt á {{branch}}",

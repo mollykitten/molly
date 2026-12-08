@@ -538,11 +538,6 @@ export const dict = {
   "settings.workspaces.delete.blocked.active": "Ο ενεργός χώρος εργασίας δεν μπορεί να διαγραφεί.",
   "settings.workspaces.delete.blocked.linked":
     "Οι συνδεδεμένες συνεδρίες θα διατηρηθούν, αλλά ο κατάλογος εργασίας τους θα διαγραφεί οριστικά.",
-  "settings.workspaces.default.title": "Προεπιλεγμένο περιβάλλον",
-  "settings.workspaces.default.description": "Επιλέξτε πού θα ξεκινούν οι νέες συνεδρίες",
-  "settings.workspaces.default.lastUsed": "Τελευταίο χρησιμοποιημένο ανά έργο",
-  "settings.workspaces.default.local": "Τοπικός κατάλογος",
-  "settings.workspaces.default.new": "Νέος χώρος εργασίας",
   "workspace.onboarding.title": "Απομονώστε συνεδρίες με χώρους εργασίας",
   "workspace.onboarding.description":
     "Κάθε συνεδρία έχει το δικό της checkout, ώστε να μην επηρεάζεται το τοπικό αποθετήριο",

@@ -572,11 +572,6 @@ export const dict = {
   "settings.workspaces.delete.blocked.active": "Không thể xóa không gian làm việc đang hoạt động.",
   "settings.workspaces.delete.blocked.linked":
     "Các phiên được liên kết sẽ vẫn còn, nhưng thư mục làm việc của chúng sẽ bị xóa vĩnh viễn.",
-  "settings.workspaces.default.title": "Môi trường mặc định",
-  "settings.workspaces.default.description": "Chọn nơi bắt đầu phiên mới",
-  "settings.workspaces.default.lastUsed": "Dùng gần nhất theo từng dự án",
-  "settings.workspaces.default.local": "Thư mục cục bộ",
-  "settings.workspaces.default.new": "Không gian làm việc mới",
   "workspace.onboarding.title": "Cô lập phiên bằng không gian làm việc",
   "workspace.onboarding.description": "Mỗi phiên có checkout riêng, nên không ảnh hưởng đến kho lưu trữ cục bộ của bạn",
   "session.summary.basedOn": "Dựa trên {{branch}}",

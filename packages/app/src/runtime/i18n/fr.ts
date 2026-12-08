@@ -785,11 +785,6 @@ export const dict = {
   "settings.workspaces.delete.blocked.active": "L'espace de travail actif ne peut pas être supprimé.",
   "settings.workspaces.delete.blocked.linked":
     "Les sessions liées resteront, mais leur répertoire de travail sera définitivement supprimé.",
-  "settings.workspaces.default.title": "Environnement par défaut",
-  "settings.workspaces.default.description": "Choisissez où commencent les nouvelles sessions",
-  "settings.workspaces.default.lastUsed": "Dernière utilisation par projet",
-  "settings.workspaces.default.local": "Annuaire local",
-  "settings.workspaces.default.new": "Nouvel espace de travail",
   "workspace.onboarding.title": "Isoler les sessions avec des espaces de travail",
   "workspace.onboarding.description":
     "Chacun a sa propre extraction, donc rien n'interfère avec votre référentiel local",

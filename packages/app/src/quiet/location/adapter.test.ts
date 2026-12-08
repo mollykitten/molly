@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { createRoot, createSignal } from "solid-js"
-import type { MollyEnvironments } from "@opencode/schema/molly-environments"
 import type { PromptProject } from "@/new-session/project/selector"
+import type { List, ProjectSettings } from "@/quiet/projects/client"
 import { quietPlaceModel, type PlaceWorkspace } from "./adapter"
 
 const molly: PromptProject = {
@@ -10,28 +10,29 @@ const molly: PromptProject = {
   worktree: "/dev/molly",
   vcs: "git",
   worktrees: [{ directory: "/dev/molly-wt" }],
+  time: { active: 20 },
 }
 
-const acmeKit: PromptProject = { id: "p-acme-kit", worktree: "/dev/acme-kit", vcs: "git", worktrees: [{ directory: "/dev/acme-kit-fix" }] }
-
-const environment = (id: string, cwd: string, extra: string[] = []): MollyEnvironments.Environment => ({
-  id,
-  name: id,
-  createdAt: 0,
-  lastUsedAt: 0,
-  target: { kind: "local", cwd, additionalFolders: extra, folderSettings: {} },
-  settings: { worktree: false },
-})
+const acmeKit: PromptProject = { id: "p-acme-kit", worktree: "/dev/acme-kit", vcs: "git", worktrees: [{ directory: "/dev/acme-kit-fix" }], time: { active: 10 } }
 
 const t = (key: string, params?: Record<string, string | number>) => (params ? `${key}(${Object.values(params).join(",")})` : key)
 
+const plural = (key: string, count: number) => `${key}(${count})`
+
 /** A start screen in `molly` on its own checkout, with what the chip asked for recorded. */
-function setup(input: { directory?: string; selection?: string; environments?: MollyEnvironments.Environment[] } = {}) {
+function setup(input: { directory?: string; selection?: string; settings?: Record<string, ProjectSettings> } = {}) {
   return createRoot((dispose) => {
     const [value, setValue] = createSignal(input.selection ?? "main")
-    const [env, setEnv] = createSignal("local")
+    const [removed, setRemoved] = createSignal<readonly string[]>([])
     const [asked, setAsked] = createSignal(false)
     const moves: [string, string | undefined, string][] = []
+    const saved: ProjectSettings[] = []
+
+    const list: List = {
+      projects: Object.entries(input.settings ?? {}).map(([projectID, settings]) => ({ projectID, directory: `/dev/${projectID}`, settings })),
+      defaults: { worktree: false },
+      branchPrefix: "molly",
+    }
 
     const workspace: PlaceWorkspace = {
       selection: { value, set: setValue, picked: () => undefined, branch: () => {} },
@@ -42,77 +43,106 @@ function setup(input: { directory?: string; selection?: string; environments?: M
 
     const place = quietPlaceModel({
       project: molly,
-      projects: () => [molly, acmeKit],
+      projects: () => [acmeKit, molly],
       directory: () => input.directory ?? "/dev/molly",
       workspace,
       newBranch: () => "",
       setNewBranch: () => {},
       t,
+      plural,
       moveTo: (directory, server, selection) => moves.push([directory, server, selection]),
       browse: () => {},
       worktrees: () => true,
       onDone: () => {},
       openRequest: { pending: asked, take: () => setAsked(false) },
-      environment: {
-        list: () => ({ environments: input.environments ?? [], local: { id: "local", name: "Local", settings: { worktree: false } }, branchPrefix: "molly" }),
-        selected: env,
-        select: setEnv,
-        withoutWorktrees: () => false,
-        setWithoutWorktrees: () => {},
+      settings: {
+        list: () => list,
+        removed,
+        toggle: (path) => setRemoved(removed().includes(path) ? removed().filter((item) => item !== path) : [...removed(), path]),
         reload: () => {},
-        save: async () => {},
-        manage: () => {},
+        save: async (settings) => void saved.push(settings),
+        open: () => {},
       },
     })
 
-    return { place, moves, value, env, setEnv, setAsked, dispose }
+    return { place, moves, value, saved, setAsked, dispose }
   })
 }
 
 describe("the place chip", () => {
-  test("names the project and its branch; the project's own row is chosen", () => {
+  test("names the project and its branch; the project's row is chosen, the latest session first", () => {
     const { place, dispose } = setup()
 
     expect([place.label, place.tail, place.mode]).toEqual(["molly", "dev", "folder"])
-    expect(place.recent.filter((row) => row.selected).map((row) => row.name)).toEqual(["molly"])
+    expect(place.recent.map((row) => [row.name, row.selected])).toEqual([
+      ["molly", true],
+      ["acme-kit", false],
+    ])
     dispose()
   })
 
-  test("a folder in another project moves the draft there, on its own checkout", () => {
+  test("another project moves the draft there, on its own checkout; the chosen one changes nothing", () => {
     const { place, moves, dispose } = setup({ selection: "create" })
-    const row = place.recent.find((item) => item.name === "acme-kit")!
 
-    place.onRecent(row.id)
+    place.onRecent(place.recent.find((item) => item.name === "acme-kit")!.id)
+    place.onRecent(place.recent.find((item) => item.name === "molly")!.id)
     expect(moves).toEqual([["/dev/acme-kit", undefined, "main"]])
     dispose()
   })
 
-  test("a worktree of another project moves the draft to that project, running in the worktree", () => {
-    const { place, moves, dispose } = setup()
-    const row = place.recent.find((item) => item.name === "acme-kit-fix")!
+  test("a row carries the marks of its project's settings", () => {
+    const { place, dispose } = setup({ settings: { "p-acme-kit": { additionalFolders: ["/dev/core", "/dev/proxy"], folderSettings: {}, worktree: true } } })
 
-    expect(row.hint).toBe("quiet.place.worktreeOf(acme-kit)")
-    place.onRecent(row.id)
-    expect(moves).toEqual([["/dev/acme-kit", undefined, "/dev/acme-kit-fix"]])
+    expect(place.recent.find((row) => row.name === "acme-kit")?.hint).toBe("/dev/acme-kit · quiet.projects.badge.folders(2) · quiet.projects.badge.worktree")
+    expect(place.recent.find((row) => row.name === "molly")?.hint).toBe("/dev/molly")
     dispose()
   })
 
-  test("a worktree of this project only changes where the session runs", () => {
+  test("a worktree of this project or the folder itself only changes where the session runs", () => {
     const { place, moves, value, dispose } = setup()
 
-    place.onRecent(place.recent.find((item) => item.name === "molly-wt")!.id)
-    expect(moves).toEqual([])
-    expect(value()).toBe("/dev/molly-wt")
+    place.onExisting("/dev/molly-wt")
     expect([place.mode, place.label]).toEqual(["existing", "molly-wt"])
+    place.onFolder()
+    expect(value()).toBe("main")
+    expect(moves).toEqual([])
     dispose()
   })
 
-  test("a folder inside the project is the place itself, not the checkout", () => {
-    const { place, dispose } = setup({ directory: "/dev/molly/packages/app", selection: "/dev/molly/packages/app" })
+  test("a folder inside the project is the place itself, not the checkout, and stays it with no worktree", () => {
+    const { place, value, dispose } = setup({ directory: "/dev/molly/packages/app", selection: "/dev/molly/packages/app" })
 
     expect([place.mode, place.label]).toEqual(["folder", "app"])
-    // Its project's row is not marked: the session does not run in the checkout.
-    expect(place.recent.some((row) => row.selected)).toBe(false)
+    place.onNew()
+    place.onFolder()
+    expect(value()).toBe("/dev/molly/packages/app")
+    dispose()
+  })
+
+  test("the project's extra folders can be left out for this session, and the chip counts the ones kept", () => {
+    const { place, dispose } = setup({ settings: { "p-molly": { additionalFolders: ["/dev/core", "/dev/proxy"], folderSettings: {}, worktree: false } } })
+
+    expect(place.project?.foldersTitle).toBe("quiet.projects.badge.folders(2)")
+    expect(place.tail).toBe("dev · quiet.projects.badge.folders(2)")
+    place.project?.folders[0]?.onToggle()
+    expect(place.project?.folders.map((folder) => [folder.name, folder.kept])).toEqual([
+      ["core", false],
+      ["proxy", true],
+    ])
+    expect(place.tail).toBe("dev · quiet.projects.badge.folders(1)")
+    dispose()
+  })
+
+  test("saving keeps the folders the session keeps and its worktree choice", async () => {
+    const { place, saved, dispose } = setup({
+      selection: "create",
+      settings: { "p-molly": { additionalFolders: ["/dev/core", "/dev/proxy"], folderSettings: { "/dev/core": { worktree: true } }, worktree: false } },
+    })
+
+    place.project?.folders[1]?.onToggle()
+    place.project?.save.onSave()
+    await Promise.resolve()
+    expect(saved).toEqual([{ additionalFolders: ["/dev/core"], folderSettings: { "/dev/core": { worktree: true } }, worktree: true }])
     dispose()
   })
 
@@ -124,26 +154,6 @@ describe("the place chip", () => {
     expect(place.openRequested).toBe(true)
     place.onOpenRequest?.()
     expect(place.openRequested).toBe(false)
-    dispose()
-  })
-
-  test("choosing a folder leaves a chosen environment", () => {
-    const { place, env, setEnv, dispose } = setup({ environments: [environment("work", "/dev/acme-kit")] })
-
-    setEnv("work")
-    expect([place.mode, place.label, place.tail]).toEqual(["environment", "work", "acme-kit"])
-    expect(place.recent.some((row) => row.selected)).toBe(false)
-    place.onRecent(place.recent[0]!.id)
-    expect(env()).toBe("local")
-    dispose()
-  })
-
-  test("an environment names the repository of its main folder, and of extra folders in other ones", () => {
-    const { place, setEnv, dispose } = setup({ environments: [environment("vpn", "/dev/acme-kit", ["/dev/molly/docs", "/opt/acme-proxy"])] })
-
-    expect(place.environments?.rows.map((row) => row.hint)).toEqual(["acme-kit · quiet.env.hint.local · quiet.env.folders.many(2)"])
-    setEnv("vpn")
-    expect(place.environments?.summary).toBe("acme-kit, docs (molly), acme-proxy")
     dispose()
   })
 

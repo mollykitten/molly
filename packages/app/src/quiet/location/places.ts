@@ -1,8 +1,7 @@
 import { containsDirectory, sameDirectory } from "@opencode/util/path"
 
-// Where a session can run, as view data for the one place picker of the start screen: the recent folders and repositories
-// (the projects this client knows and their worktrees), which repository a folder belongs to, and the last place a draft
-// was in. No component and no server here; `adapter.ts` feeds these from the project list.
+// Where a session can run, as view data for the one place picker of the start screen: the recent projects, and which
+// project a folder belongs to. No component and no server here; `adapter.ts` feeds these from the project list.
 
 export type PlaceProject = {
   name?: string
@@ -10,8 +9,10 @@ export type PlaceProject = {
   sandboxes?: readonly string[]
   worktrees?: readonly { directory: string }[]
   server?: { key: string; name: string }
-  /** Used from this client: these come first. */
+  /** Used from this client. */
   used?: boolean
+  /** When the project last had a session. */
+  time?: { active: number }
 }
 
 /** The last part of a path: the folder's own name. */
@@ -36,86 +37,61 @@ export function repoOf<T extends PlaceProject>(path: string, projects: readonly 
   return best?.project
 }
 
-/** One row of the recent list: a project's own checkout, or one of its worktrees. */
+/** One row of the recent list: a project. */
 export type RecentPlace<T extends PlaceProject = PlaceProject> = {
   /** `server NL directory`: unique across servers. */
   id: string
   name: string
+  /** Where it is (or its server), then what its settings add ("+2 folders", "worktree"). */
   hint: string
-  /** "start" when the hint is a path: cut at its start, so the folders that tell rows apart stay. */
+  /** "start" when the hint is a path: cut at its start, so the folders that tell rows apart and the marks stay. */
   clip: "start" | "end"
   selected: boolean
   project: T
-  /** The worktree's folder; absent for the project's own checkout. */
-  worktree?: string
 }
 
 const keyOf = (server: string | undefined, directory: string) => `${server ?? ""}\n${directory}`
 
-const byName = (a: PlaceProject, b: PlaceProject) =>
+// The last session in a project first; projects never used (no activity) by name, then server and path.
+const byActivity = (a: PlaceProject, b: PlaceProject) =>
+  (b.time?.active ?? 0) - (a.time?.active ?? 0) ||
   Number(!!b.used) - Number(!!a.used) ||
   projectName(a).localeCompare(projectName(b), undefined, { sensitivity: "base" }) ||
   (a.server?.key ?? "").localeCompare(b.server?.key ?? "") ||
   a.worktree.localeCompare(b.worktree)
 
 /**
- * The projects, each followed by its worktrees, in an order that does not move while you use them: the ones used from
- * this client first, then the others, each group by name (then server and path). The server's own order follows activity,
- * so it would shuffle the rows under the pointer. A row is chosen when the session would run in its folder on its server.
- * The hint is the folder's whole path, cut at its start; across several servers it names the server instead.
+ * The projects, the one with the latest session first. A project's worktrees and subfolders are not rows of their own: a
+ * session there is filed under the project. A row is chosen when it is the draft's project on its server. The hint is the
+ * folder's whole path, cut at its start (across several servers it names the server instead), followed by the marks of
+ * the project's settings.
  */
 export function recentPlaces<T extends PlaceProject>(input: {
   projects: readonly T[]
-  /** The folder the session runs in now and its server; nothing is chosen while it is a new worktree or an environment. */
+  /** The checkout of the draft's project and its server. */
   current?: { server?: string; directory: string }
-  /** "Worktree of molly" */
-  worktreeOf: (repo: string) => string
+  /** What the project's settings add, as short marks; none for a project without settings. */
+  marks?: (project: T) => readonly string[]
 }): RecentPlace<T>[] {
   const seen = new Set<string>()
 
-  const chosen = (project: T, directory: string) =>
-    !!input.current && input.current.server === project.server?.key && sameDirectory(input.current.directory, directory)
+  return input.projects.toSorted(byActivity).flatMap((project) => {
+    const id = keyOf(project.server?.key, project.worktree)
 
-  return input.projects.toSorted(byName).flatMap((project) => {
-    const own = keyOf(project.server?.key, project.worktree)
+    if (seen.has(id)) return []
+    seen.add(id)
 
-    if (seen.has(own)) return []
-    seen.add(own)
-
-    const name = projectName(project)
-
-    const worktrees = rootsOf(project)
-      .slice(1)
-      .filter((directory) => !sameDirectory(directory, project.worktree))
-      .flatMap((directory) => {
-        const key = keyOf(project.server?.key, directory)
-
-        if (seen.has(key)) return []
-        seen.add(key)
-
-        return [
-          {
-            id: key,
-            name: folderName(directory),
-            hint: input.worktreeOf(name),
-            clip: "end" as const,
-            selected: chosen(project, directory),
-            project,
-            worktree: directory,
-          },
-        ]
-      })
+    const where = project.server?.name ?? homePath(project.worktree)
 
     return [
       {
-        id: own,
-        name,
-        hint: project.server?.name ?? homePath(project.worktree),
+        id,
+        name: projectName(project),
+        hint: [where, ...(input.marks?.(project) ?? [])].join(" · "),
         clip: project.server ? ("end" as const) : ("start" as const),
-        selected: chosen(project, project.worktree),
+        selected: !!input.current && input.current.server === project.server?.key && sameDirectory(input.current.directory, project.worktree),
         project,
       },
-      ...worktrees,
     ]
   })
 }
@@ -130,30 +106,4 @@ export function searchPlaces<T extends { name: string; hint: string }>(rows: rea
   if (!needle) return rows.slice(0, RECENT_LIMIT)
 
   return rows.filter((row) => row.name.toLowerCase().includes(needle) || row.hint.toLowerCase().includes(needle))
-}
-
-/**
- * The repositories of an environment's folders: the main folder's, and those of the extra folders that are in another one.
- * A folder outside every known project counts by its own name.
- */
-export function environmentRepos(
-  target: { cwd: string; additionalFolders: readonly string[] },
-  repo: (path: string) => string | undefined,
-): { main: string; extras: string[] } {
-  const main = repo(target.cwd) ?? folderName(target.cwd)
-  const extras = [...new Set(target.additionalFolders.map((path) => repo(path) ?? folderName(path)))].filter((name) => name !== main)
-
-  return { main, extras }
-}
-
-/** An environment's folders in a line: each by its name, with its repository when that is named otherwise. */
-export function foldersLine(target: { cwd: string; additionalFolders: readonly string[] }, repo: (path: string) => string | undefined): string {
-  return [target.cwd, ...target.additionalFolders]
-    .map((path) => {
-      const name = folderName(path)
-      const owner = repo(path)
-
-      return owner && owner !== name ? `${name} (${owner})` : name
-    })
-    .join(", ")
 }

@@ -535,11 +535,6 @@ export const dict = {
   "settings.workspaces.delete.blocked.active": "アクティブなワークスペースは削除できません。",
   "settings.workspaces.delete.blocked.linked":
     "リンクされたセッションは残りますが、その作業ディレクトリは完全に削除されます。",
-  "settings.workspaces.default.title": "デフォルト環境",
-  "settings.workspaces.default.description": "新しいセッションの開始場所を選択します",
-  "settings.workspaces.default.lastUsed": "プロジェクトごとの前回使用先",
-  "settings.workspaces.default.local": "ローカルディレクトリ",
-  "settings.workspaces.default.new": "新しいワークスペース",
   "workspace.onboarding.title": "ワークスペースでセッションを分離",
   "workspace.onboarding.description":
     "各セッションに専用のチェックアウトが割り当てられるため、ローカルリポジトリに干渉しません",

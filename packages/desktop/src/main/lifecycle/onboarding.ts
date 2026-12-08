@@ -1,5 +1,6 @@
 import { app } from "electron"
 import { Effect, Exit, FileSystem, Option, Path, Predicate } from "effect"
+import { existingDirectory } from "../files/existing-directory"
 import { scoped } from "../native/logging"
 import { hasExistingAppState } from "../storage/install-state"
 import { FIRST_LAUNCH_ONBOARDING_COMPLETE_KEY } from "../storage/keys"
@@ -63,13 +64,19 @@ export const isFirstLaunchOnboardingPending = Effect.fn("Onboarding.isPending")(
   return pending
 })
 
+/** Where the first launch creates the default project: the Documents folder, under the name in the app's language. */
+const defaultProjectDirectory = (path: Path.Path) => path.join(app.getPath("documents"), nativeT("desktop.onboarding.defaultProject"))
+
+/** The default project's folder when it is there, for "Where to start a new session"; null when it is not. */
+export const existingDefaultProject = Effect.fn("Onboarding.existingDefaultProject")(function* () {
+  return yield* existingDirectory(defaultProjectDirectory(yield* Path.Path))
+})
+
 export const finishFirstLaunchOnboarding = Effect.fn("Onboarding.finish")(function* (createDefaultProject: boolean) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
 
-  const defaultProject = createDefaultProject
-    ? path.join(app.getPath("documents"), nativeT("desktop.onboarding.defaultProject"))
-    : null
+  const defaultProject = createDefaultProject ? defaultProjectDirectory(path) : null
 
   // Claimed before the first await, so a second window finishing meanwhile neither creates the project nor opens a draft.
   const commands = dispatch({ type: "finish.requested", directory: defaultProject })

@@ -28,8 +28,8 @@ const MODE_LABELS = {
  * Whose worktrees the sub-session works in. A session that shares the parent's folders started in Plan mode, but the user can
  * change its mode, so the text follows the mode it has now; while that is unknown it says whose folders they are and no more.
  */
-const worktreesText = (t: Translate, environment: Subsessions.Environment, permission: PermissionMode | undefined) => {
-  if (!environment.shared) return t("linked.worktrees.own")
+const worktreesText = (t: Translate, folders: Subsessions.Environment, permission: PermissionMode | undefined) => {
+  if (!folders.shared) return t("linked.worktrees.own")
 
   if (permission === undefined) return t("linked.worktrees.shared")
 
@@ -38,19 +38,20 @@ const worktreesText = (t: Translate, environment: Subsessions.Environment, permi
   return t("linked.worktrees.shared.mode", { mode: t(MODE_LABELS[permission]).toLocaleLowerCase() })
 }
 
-/** What a sub-session took from the environment of the session that started it, in the words of the Inspector. */
-const environmentOf = (
+/** What a sub-session took from the folders of the session that started it, and the project it runs in, in the words of the Inspector. */
+const setupOf = (
   t: Translate,
-  environment: Subsessions.Environment,
+  folders: Subsessions.Environment,
   permission: PermissionMode | undefined,
-): NonNullable<NonNullable<QuietInspectorModel["linked"]>["environment"]> => {
-  const details = [{ label: t("linked.worktrees"), value: worktreesText(t, environment, permission) }]
+  project: string | undefined,
+): NonNullable<NonNullable<QuietInspectorModel["linked"]>["setup"]> => {
+  const details = [{ label: t("linked.worktrees"), value: worktreesText(t, folders, permission) }]
 
-  if (environment.name) details.unshift({ label: t("linked.environment"), value: environment.name })
+  if (project) details.unshift({ label: t("linked.project"), value: project })
 
-  if (environment.skipped.length === 0) return { details }
+  if (folders.skipped.length === 0) return { details }
 
-  const names = environment.skipped.map((item) => item.directory.replace(/[\\/]+$/, "").split(/[\\/]/).at(-1) || item.directory)
+  const names = folders.skipped.map((item) => item.directory.replace(/[\\/]+$/, "").split(/[\\/]/).at(-1) || item.directory)
 
   return { details, skipped: t("linked.skipped", { folders: names.join(", ") }) }
 }
@@ -69,6 +70,8 @@ export function quietLinkedSection(input: {
   hadChildren: boolean
   /** The permission mode this session has now, once known. */
   permission?: PermissionMode
+  /** The name of the session's project. */
+  project?: string
   onOpen?: (sessionID: string) => void
 }): QuietInspectorModel["linked"] {
   const { t, family } = input
@@ -82,7 +85,7 @@ export function quietLinkedSection(input: {
 
     if (!family.environment) return { title, parent, items: [] }
 
-    return { title, parent, environment: environmentOf(t, family.environment, input.permission), items: [] }
+    return { title, parent, setup: setupOf(t, family.environment, input.permission, input.project), items: [] }
   }
 
   if (family.children.length > 0) return { title, items: family.children.map((child) => row(t, child, input.onOpen)) }

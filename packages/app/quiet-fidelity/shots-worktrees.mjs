@@ -1,6 +1,6 @@
 // Screenshots of the states that have no mockup: where a session runs, the worktree in the top bar and the sidebar, the
-// Link and Unlink controls, the Notifications settings and the Environments settings. The Lab states of
-// src/quiet/shell.lab.tsx, settings.lab.tsx and environments.lab.tsx at 1440x900, both themes, written to OUT (default ~/dev/molly-smoke/dd-worktrees).
+// Link and Unlink controls, the Notifications settings and the Projects settings. The Lab states of
+// src/quiet/shell.lab.tsx, settings.lab.tsx and projects.lab.tsx at 1440x900, both themes, written to OUT (default ~/dev/molly-smoke/dd-worktrees).
 //
 //   LAB_URL=http://127.0.0.1:6417 node quiet-fidelity/shots-worktrees.mjs
 import { mkdirSync } from "node:fs"
@@ -35,14 +35,11 @@ for (const theme of ["dark", "light"]) {
   await page.locator('[data-quiet="place-base"]').click()
   await shot("home-place-base-list")
 
-  await open("quiet-shell--home-environments")
+  await open("quiet-shell--home-projects")
   await page.locator('[data-action="prompt-worktree"]').click()
-  await shot("env-picker")
-  await page.locator('[data-quiet="env-row"][data-env="env-1"]').click()
-  await page.locator('[data-action="prompt-worktree"]').click()
-  await shot("env-picker-chosen")
-  await page.locator('[data-quiet="env-save"]').click()
-  await shot("env-picker-save")
+  await shot("project-picker")
+  await page.locator('[data-quiet="place-extra-toggle"]').first().click()
+  await shot("project-picker-left-out")
 
   await open("quiet-shell--session-worktree")
   await shot("session-worktree")
@@ -55,15 +52,11 @@ for (const theme of ["dark", "light"]) {
   await open("quiet-settings--notifications")
   await shot("settings-notifications")
 
-  await open("quiet-settings-environments--environments-list")
-  await shot("environments-list")
+  await open("quiet-settings-projects--projects-list")
+  await shot("projects-list")
 
-  await open("quiet-settings-environments--environments-editor")
-  await shot("environments-editor")
-
-  await open("quiet-settings-environments--environments-import")
-  await page.locator('[data-quiet="presetRow"]').first().waitFor()
-  await shot("environments-import")
+  await open("quiet-settings-projects--projects-editor")
+  await shot("projects-editor")
 
   await page.close()
 }

@@ -1,5 +1,5 @@
-// Environments on the REAL app, server and sandbox, on temporary git repositories. A saved environment (main folder with a
-// worktree, one extra repository with its own worktree, one extra plain folder) starts a real session through the UI; a
+// Project settings on the REAL app, server and sandbox, on temporary git repositories. A project with settings (main folder
+// with a worktree, one extra repository with its own worktree, one extra plain folder) starts a real session through the UI; a
 // scripted model then runs one shell command in it, which must be able to write in the extra folders and nowhere beside
 // them. Then the header, the Inspector, and the archive offer (both worktrees, taken back).
 //
@@ -79,26 +79,23 @@ const mock = spawn("node", [join(here, "../../../script/molly-mock-model.mjs"), 
 })
 process.on("exit", () => mock.kill())
 
-// 3. The environment, saved through the server's RPC (what the Settings page does), and a session in the main folder so
-// the project is known to the app.
+// 3. A session in the main folder so the project is known to the app, and the project's settings, saved through the
+// server's RPC (what the Settings page does).
 const rpc = (method, input) =>
-  call("POST", `/api/rpc/molly.environments/${method}?location%5Bdirectory%5D=${encodeURIComponent(main)}`, { input })
+  call("POST", `/api/rpc/molly.projects/${method}?location%5Bdirectory%5D=${encodeURIComponent(main)}`, { input })
 // A location's plugins start when it is first opened: the anchor session opens it, and the call waits for them.
-await call("POST", "/api/session", { title: `Anchor ${tag}`, location: { directory: main } })
+const anchor = (await call("POST", "/api/session", { title: `Anchor ${tag}`, location: { directory: main } })).body
 let ready = false
 for (let tries = 0; tries < 30 && !ready; tries++) {
   ready = (await rpc("list", {}).then(() => true, () => false)) || (await new Promise((resolve) => setTimeout(() => resolve(false), 1000)))
 }
 const saved = (
   await rpc("save", {
-    environment: {
-      name: NAME,
-      target: { kind: "local", cwd: main, additionalFolders: [core, box], folderSettings: { [core]: { worktree: true, branch: "main" } } },
-      settings: { worktree: true, branch: "main" },
-    },
+    projectID: anchor.projectID,
+    settings: { additionalFolders: [core, box], folderSettings: { [core]: { worktree: true, branch: "main" } }, worktree: true, branch: "main" },
   })
 ).body.output
-expect(!!saved?.id, `the environment is saved (${NAME})`)
+expect(saved?.projectID === anchor.projectID, `the project settings are saved (${NAME})`)
 
 const browser = await chromium.connectOverCDP(process.env.CDP ?? "http://127.0.0.1:19444")
 const page = browser.contexts()[0].pages()[0]
@@ -134,17 +131,14 @@ for (const scheme of ["dark", "light"]) {
   await page.locator('[data-quiet="sidebar"]').getByText(main.split("/").at(-1), { exact: true }).first().click()
   await page.waitForTimeout(2500)
   await page.locator('[data-action="prompt-worktree"]').click()
-  await page.locator('[data-quiet="env-row"]').first().waitFor({ timeout: 20000 })
-  const rows = await page.locator('[data-quiet="env-row"]').allInnerTexts()
+  await page.locator('[data-quiet="place-recent"]').first().waitFor({ timeout: 20000 })
+  const rows = await page.locator('[data-quiet="place-recent"]').allInnerTexts()
   const repo = main.split("/").at(-1)
-  expect(rows.some((row) => row.includes(NAME) && row.includes(repo)), `${scheme}: the picker lists ${NAME} with its repository ${repo} (${rows.map((row) => row.replace(/\s+/g, " ")).join(" | ")})`)
-  await shot("env-picker", scheme)
-  await page.locator(`[data-quiet="env-row"][data-env="${saved.id}"]`).click()
-  await page.waitForTimeout(500)
-  expect((await page.locator('[data-action="prompt-worktree"]').innerText()).includes(NAME), `${scheme}: the chip names the environment`)
-  await page.locator('[data-action="prompt-worktree"]').click()
-  await shot("env-picker-chosen", scheme)
+  expect(rows.some((row) => row.includes(repo) && row.includes("+2 folders")), `${scheme}: the picker lists ${repo} with the marks of its settings (${rows.map((row) => row.replace(/\s+/g, " ")).join(" | ")})`)
+  expect((await page.locator('[data-quiet="place-extra-folder"]').count()) === 2, `${scheme}: the chosen project shows its two extra folders`)
+  await shot("project-picker", scheme)
   await page.keyboard.press("Escape")
+  expect((await page.locator('[data-action="prompt-worktree"]').innerText()).includes("+2 folders"), `${scheme}: the chip counts the extra folders`)
 }
 
 // 5. Start a real session in it (dark): the prompt names the branch, the mock model runs the command.
@@ -153,8 +147,6 @@ await page.getByRole("button", { name: "New session" }).first().click()
 await page.waitForTimeout(1500)
 await page.locator('[data-quiet="sidebar"]').getByText(main.split("/").at(-1), { exact: true }).first().click()
 await page.waitForTimeout(2500)
-await page.locator('[data-action="prompt-worktree"]').click()
-await page.locator(`[data-quiet="env-row"][data-env="${saved.id}"]`).click()
 await page.locator('[data-component="composer-editor"]').click()
 await page.keyboard.type("Fix the tunnel timeout")
 await page.locator('[data-action="composer-submit"]').click()

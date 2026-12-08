@@ -17,7 +17,7 @@ export default {
   "team.ready": "Ready",
   "team.failed": "Failed",
   "team.unavailable": "No model",
-  // folders of an environment (molly)
+  // the extra folders from a project's settings (molly)
   "folders.title": "Folders",
   "folders.main": "main",
   "repos.title": "Repos",
@@ -31,7 +31,7 @@ export default {
   "linked.title": "Linked sessions",
   "linked.parent": "Started by",
   "linked.empty": "No linked sessions",
-  "linked.environment": "Environment",
+  "linked.project": "Project",
   "linked.worktrees": "Worktrees",
   "linked.worktrees.own": "Its own",
   "linked.worktrees.shared": "The parent's",

@@ -293,10 +293,10 @@ export function QuietInspector(props: { model: QuietInspectorModel; label: strin
                 </Inline>
               )}
             </Show>
-            <Show when={linked().environment}>
-              {(environment) => (
+            <Show when={linked().setup}>
+              {(setup) => (
                 <Stack gap={2}>
-                  <For each={environment().details}>
+                  <For each={setup().details}>
                     {(detail) => (
                       <Inline justify="between" align="baseline" gap={3}>
                         <Text tone="muted">{detail.label}</Text>
@@ -304,8 +304,8 @@ export function QuietInspector(props: { model: QuietInspectorModel; label: strin
                       </Inline>
                     )}
                   </For>
-                  <Show when={environment().skipped}>
-                    <Text tone="muted">{environment().skipped}</Text>
+                  <Show when={setup().skipped}>
+                    <Text tone="muted">{setup().skipped}</Text>
                   </Show>
                 </Stack>
               )}

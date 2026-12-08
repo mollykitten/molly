@@ -273,7 +273,7 @@ describe("linked repos", () => {
 })
 
 
-describe("the Folders section of a session in an environment", () => {
+describe("the Folders section of a session with extra folders", () => {
   test("the session's own folder first, marked main, then the extra ones, each with its branch", () => {
     const model = quietInspectorModel(
       input({

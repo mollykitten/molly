@@ -1,5 +1,5 @@
-import type { ImportResult, Presets } from "../environments/client"
-import { failureMessage } from "../environments/client"
+import type { ImportResult, Presets } from "../projects/client"
+import { failureMessage } from "../projects/client"
 import type { Choice, Report, Scan } from "./client"
 import { CLOSED, transition, type Effect, type Event, type Phase } from "./machine"
 import { PRESETS_CLOSED, presetsTransition, type PresetsEffect, type PresetsEvent, type PresetsPhase } from "./presets"

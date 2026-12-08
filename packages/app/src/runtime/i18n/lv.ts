@@ -536,11 +536,6 @@ export const dict = {
   "settings.workspaces.delete.blocked.active": "Aktīvo darbvietu nevar dzēst.",
   "settings.workspaces.delete.blocked.linked":
     "Saistītās sesijas tiks saglabātas, bet to darba mape tiks neatgriezeniski noņemta.",
-  "settings.workspaces.default.title": "Noklusējuma vide",
-  "settings.workspaces.default.description": "Izvēlieties, kur sākt jaunas sesijas",
-  "settings.workspaces.default.lastUsed": "Pēdējā izmantotā katram projektam",
-  "settings.workspaces.default.local": "Lokāla mape",
-  "settings.workspaces.default.new": "Jauna darbvieta",
   "workspace.onboarding.title": "Izolējiet sesijas darbvietās",
   "workspace.onboarding.description":
     "Katrai sesijai ir sava darba kopija, tāpēc nekas netraucē lokālajam repozitorijam",

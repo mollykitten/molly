@@ -562,11 +562,6 @@ export const dict = {
     "Birleşdirilmedik üýtgeşmeleri, baglanyşykly sessiýalary ýa-da işjeň ýerleşişleri bolan iş agaçlary saklanar.",
   "settings.workspaces.delete.blocked.active": "Işjeň workspace-i pozup bolmaýar.",
   "settings.workspaces.delete.blocked.linked": "Baglanan sessiýalar galar, emma olaryň iş bukjasy hemişelik aýrylar.",
-  "settings.workspaces.default.title": "Başlangyç gurşaw",
-  "settings.workspaces.default.description": "Täze sessiýalaryň nirede başlanmalydygyny saýlaň",
-  "settings.workspaces.default.lastUsed": "Her taslama boýunça soňky ulanylan",
-  "settings.workspaces.default.local": "Ýerli bukja",
-  "settings.workspaces.default.new": "Täze workspace",
   "workspace.onboarding.title": "Sessiýalary workspace-lar bilen aýratynlaşdyryň",
   "workspace.onboarding.description":
     "Her biriniň öz checkout-y bar, şonuň üçin ýerli ammaryňyza hiç zat päsgel bermeýär",

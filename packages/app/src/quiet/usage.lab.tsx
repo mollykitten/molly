@@ -22,7 +22,7 @@ const nav: QuietNav = {
     { key: "appearance", label: "Appearance", active: false },
     { key: "models", label: "Models", active: false },
     { key: "usage", label: "Usage", active: true },
-    { key: "environments", label: "Environments", active: false },
+    { key: "projects", label: "Projects", active: false },
     { key: "providers", label: "Providers", active: false },
     { key: "extensions", label: "Extensions", active: false },
     { key: "shortcuts", label: "Shortcuts", active: false },

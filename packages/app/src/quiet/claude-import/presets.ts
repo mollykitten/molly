@@ -1,9 +1,9 @@
-import type { ImportResult, Preset, Presets } from "../environments/client"
-import { importOutcome, selectedKeys, toggled } from "../environments/view"
+import type { ImportResult, Preset, Presets } from "../projects/client"
+import { importOutcome, selectedKeys, toggled } from "../projects/view"
 
 /**
- * The Presets tab: Claude Desktop's environments, which the server's existing `molly.environments` import turns into
- * Molly environments. It is a flow of its own (own ticks, own button, own outcome) and it reads nothing until the tab is
+ * The Presets tab: Claude Desktop's presets, which the server's `molly.projects` import turns into the settings of
+ * the project of each preset's folder. It is a flow of its own (own ticks, own button, own outcome) and it reads nothing until the tab is
  * first opened. Same shape as `machine.ts`: a pure transition, effects for a driver, an attempt on every wait.
  */
 
@@ -70,7 +70,7 @@ export function presetsTransition(state: PresetsPhase, event: PresetsEvent): Pre
       return state.type === "idle" ? stay(state) : stay({ type: "idle", attempt: state.attempt + 1 })
 
     case "loaded":
-      // Nothing starts ticked: an imported environment's folders become writable for the agent.
+      // Nothing starts ticked: an imported preset's folders become writable for the agent.
       return state.type === "loading" && state.attempt === event.attempt
         ? stay({ type: "ready", attempt: state.attempt, presets: event.presets, selection: new Set() })
         : stay(state)

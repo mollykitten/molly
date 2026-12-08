@@ -566,11 +566,6 @@ export const dict = {
   "settings.workspaces.delete.blocked.active": "সক্রিয় ওয়ার্কস্পেস মোছা যাবে না।",
   "settings.workspaces.delete.blocked.linked":
     "যুক্ত সেশনগুলো থাকবে, তবে তাদের কার্যকরী ডিরেক্টরি স্থায়ীভাবে মুছে যাবে।",
-  "settings.workspaces.default.title": "ডিফল্ট পরিবেশ",
-  "settings.workspaces.default.description": "নতুন সেশন কোথায় শুরু হবে তা বেছে নিন",
-  "settings.workspaces.default.lastUsed": "প্রতি প্রকল্পে সর্বশেষ ব্যবহৃত",
-  "settings.workspaces.default.local": "স্থানীয় ডিরেক্টরি",
-  "settings.workspaces.default.new": "নতুন ওয়ার্কস্পেস",
   "workspace.onboarding.title": "ওয়ার্কস্পেস দিয়ে সেশন আলাদা রাখুন",
   "workspace.onboarding.description":
     "প্রতিটি নিজস্ব চেকআউট পায়, তাই আপনার স্থানীয় রিপোজিটরিতে কোনো হস্তক্ষেপ হয় না",

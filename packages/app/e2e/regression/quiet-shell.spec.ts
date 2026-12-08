@@ -89,7 +89,7 @@ test("Settings has its twelve pages, opens on Appearance, and Back returns to th
     "Appearance",
     "Models",
     "Usage",
-    "Environments",
+    "Projects",
     "Providers",
     "Forges",
     "Extensions",

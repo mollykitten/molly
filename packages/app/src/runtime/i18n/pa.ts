@@ -577,11 +577,6 @@ export const dict = {
   "settings.workspaces.delete.blocked.active": "فعال ورک سپیس نوں مٹایا نئیں جا سکدا۔",
   "settings.workspaces.delete.blocked.linked":
     "جڑے سیشن موجود رہن گے، پر اوہناں دی ورکنگ ڈائریکٹری پکے طور تے ہٹا دتی جائے گی۔",
-  "settings.workspaces.default.title": "ڈیفالٹ ماحول",
-  "settings.workspaces.default.description": "چنو نویں سیشن کتھے شروع ہون",
-  "settings.workspaces.default.lastUsed": "ہر پروجیکٹ چ آخری واری ورتیا",
-  "settings.workspaces.default.local": "مقامی ڈائریکٹری",
-  "settings.workspaces.default.new": "نویں ورک سپیس",
   "workspace.onboarding.title": "ورک سپیس نال سیشن وکھرے رکھو",
   "workspace.onboarding.description":
     "ہر اک نوں اپنا چیک آؤٹ ملدا اے، ایس لئی تہاڈی مقامی ریپوزٹری چ کوئی مداخلت نئیں ہوندی",

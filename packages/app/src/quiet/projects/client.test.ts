@@ -1,23 +1,23 @@
 import { describe, expect, test } from "bun:test"
-import { environmentsClient, failureMessage, refusalMessage, type EnvironmentsApi } from "./client"
+import { failureMessage, projectsClient, refusalMessage, type ProjectsApi } from "./client"
 import { emptyList } from "./fixture"
 
-type Rpc = ReturnType<EnvironmentsApi["rpc"]>
+type Rpc = ReturnType<ProjectsApi["rpc"]>
 
 // A test stubs the methods it reaches; the client calls no other.
 // SAFETY: every method of the client that a test calls is stubbed by that test.
-const apiOf = (stubs: Partial<Rpc>): EnvironmentsApi => ({ rpc: () => stubs as Rpc })
+const apiOf = (stubs: Partial<Rpc>): ProjectsApi => ({ rpc: () => stubs as Rpc })
 
 // What `makeRpc` throws: a plain object with the server's type and message.
 const refused = (message: string) => ({ type: "invalid", message })
 
-const draft = { name: "Work", target: { kind: "local" as const, cwd: "/x", additionalFolders: [], folderSettings: {} }, settings: { worktree: false } }
+const settings = { additionalFolders: [], folderSettings: {}, worktree: false }
 
-describe("environmentsClient", () => {
+describe("projectsClient", () => {
   test("passes each call's input and unwraps what bind and folders answer", async () => {
     const calls: [string, unknown][] = []
 
-    const client = environmentsClient(
+    const client = projectsClient(
       apiOf({
         bind: async (input) => {
           calls.push(["bind", input])
@@ -29,29 +29,29 @@ describe("environmentsClient", () => {
 
           return { folders: ["/dev/a", "/dev/b"] }
         },
-        remove: async (input) => {
-          calls.push(["remove", input])
+        reset: async (input) => {
+          calls.push(["reset", input])
 
           return {}
         },
-        touch: async (input) => {
-          calls.push(["touch", input])
+        ackMigration: async (input) => {
+          calls.push(["ackMigration", input])
 
           return {}
         },
       }),
     )
 
-    expect(await client.bind("e1", "s1", ["/dev/acme-core"])).toEqual(["/dev/acme-core"])
+    expect(await client.bind("s1", ["/dev/acme-core"])).toEqual(["/dev/acme-core"])
     expect(await client.folders("s1")).toEqual(["/dev/a", "/dev/b"])
-    expect(await client.remove("e1")).toBeUndefined()
-    expect(await client.touch("e1")).toBeUndefined()
+    expect(await client.reset("p1")).toBeUndefined()
+    expect(await client.ackMigration()).toBeUndefined()
 
     expect(calls).toEqual([
-      ["bind", { environmentID: "e1", sessionID: "s1", folders: ["/dev/acme-core"] }],
+      ["bind", { sessionID: "s1", folders: ["/dev/acme-core"] }],
       ["folders", { sessionID: "s1" }],
-      ["remove", { id: "e1" }],
-      ["touch", { id: "e1" }],
+      ["reset", { projectID: "p1" }],
+      ["ackMigration", {}],
     ])
   })
 
@@ -66,33 +66,33 @@ describe("environmentsClient", () => {
       },
     })
 
-    await environmentsClient(api).list()
-    await environmentsClient(api, "/dev/acme-kit").list()
+    await projectsClient(api).list()
+    await projectsClient(api, "/dev/acme-kit").list()
 
     expect(seen).toEqual([undefined, { location: { directory: "/dev/acme-kit" } }])
   })
 
   test("an invalid refusal becomes an Error with the server's message", async () => {
-    const client = environmentsClient(
+    const client = projectsClient(
       apiOf({
-        save: () => Promise.reject(refused('Another environment is already called "Work".')),
-        setLocal: () => Promise.reject(refused("The branch name is bad.")),
+        save: () => Promise.reject(refused("There is no project with that id.")),
+        setDefaults: () => Promise.reject(refused("The branch name is bad.")),
         import: () => Promise.reject(refused("The file is damaged.")),
       }),
     )
 
-    const save = await client.save(draft).catch((failure) => failure)
+    const save = await client.save("p1", settings).catch((failure) => failure)
 
     expect(save).toBeInstanceOf(Error)
-    expect(save).toHaveProperty("message", 'Another environment is already called "Work".')
-    expect(await client.setLocal({ worktree: true }).catch((failure) => failure)).toEqual(new Error("The branch name is bad."))
+    expect(save).toHaveProperty("message", "There is no project with that id.")
+    expect(await client.setDefaults({ worktree: true }).catch((failure) => failure)).toEqual(new Error("The branch name is bad."))
     expect(await client.import(["a"]).catch((failure) => failure)).toEqual(new Error("The file is damaged."))
   })
 
   test("any other failure is rethrown as it came, so the retry for an unavailable RPC still sees it", async () => {
-    const unavailable = Object.fromEntries([["_tag", "RpcError"], ["type", "rpc.unavailable"], ["message", "RPC is unavailable: molly.environments"]])
+    const unavailable = Object.fromEntries([["_tag", "RpcError"], ["type", "rpc.unavailable"], ["message", "RPC is unavailable: molly.projects"]])
 
-    const client = environmentsClient(
+    const client = projectsClient(
       apiOf({ list: () => Promise.reject(unavailable), presets: () => Promise.reject(new TypeError("offline")) }),
     )
 
@@ -116,14 +116,14 @@ describe("environmentsClient", () => {
     })
 
     let changed = 0
-    const stop = environmentsClient(api).onChanged(() => changed++)
+    const stop = projectsClient(api).onChanged(() => changed++)
 
     handler?.()
     stop()
 
     expect(changed).toBe(1)
     expect(stops).toEqual(["changed"])
-    expect(() => environmentsClient(apiOf({})).onChanged(() => {})()).not.toThrow()
+    expect(() => projectsClient(apiOf({})).onChanged(() => {})()).not.toThrow()
   })
 })
 

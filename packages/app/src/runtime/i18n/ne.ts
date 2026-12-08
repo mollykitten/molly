@@ -567,11 +567,6 @@ export const dict = {
   "settings.workspaces.delete.blocked.active": "सक्रिय कार्यस्थान मेटाउन सकिँदैन।",
   "settings.workspaces.delete.blocked.linked":
     "जोडिएका सत्रहरू रहनेछन्, तर तिनको कार्य निर्देशिका स्थायी रूपमा हटाइनेछ।",
-  "settings.workspaces.default.title": "पूर्वनिर्धारित वातावरण",
-  "settings.workspaces.default.description": "नयाँ सत्र कहाँ सुरु हुने छान्नुहोस्",
-  "settings.workspaces.default.lastUsed": "प्रति परियोजना पछिल्लो प्रयोग",
-  "settings.workspaces.default.local": "स्थानीय निर्देशिका",
-  "settings.workspaces.default.new": "नयाँ कार्यस्थान",
   "workspace.onboarding.title": "कार्यस्थानद्वारा सत्रहरू अलग राख्नुहोस्",
   "workspace.onboarding.description": "हरेकले आफ्नै चेकआउट पाउँछ, त्यसैले स्थानीय भण्डारमा कुनै हस्तक्षेप हुँदैन",
   "session.summary.basedOn": "{{branch}} मा आधारित",

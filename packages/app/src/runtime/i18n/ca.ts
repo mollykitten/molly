@@ -539,11 +539,6 @@ export const dict = {
   "settings.workspaces.delete.blocked.active": "L'espai de treball actiu no es pot suprimir.",
   "settings.workspaces.delete.blocked.linked":
     "Les sessions enllaçades es conservaran, però el seu directori de treball se suprimirà permanentment.",
-  "settings.workspaces.default.title": "Entorn predeterminat",
-  "settings.workspaces.default.description": "Trieu on s'inicien les sessions noves",
-  "settings.workspaces.default.lastUsed": "Últim utilitzat per projecte",
-  "settings.workspaces.default.local": "Directori local",
-  "settings.workspaces.default.new": "Espai de treball nou",
   "workspace.onboarding.title": "Aïlla les sessions amb espais de treball",
   "workspace.onboarding.description":
     "Cadascuna té el seu propi checkout, de manera que res no interfereix amb el repositori local",

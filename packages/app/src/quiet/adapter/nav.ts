@@ -18,8 +18,7 @@ import { sidebarProgress } from "./plan"
 import { nest, statusOf } from "./subsessions"
 import { listed } from "./listed"
 import { createSidebarController } from "../sidebar/controller"
-import { choose } from "../environments/choice"
-import { draftTarget, markFallbackDraft, readLastPlace, type DraftTarget, type LastPlace } from "../location/last-place"
+import { draftTarget, markFallbackDraft, readLastPlace, readStartFrom, startPlace, type DraftTarget, type LastPlace } from "../location/last-place"
 import { parseProjectKey } from "./project-key"
 import { showToast } from "@/shell/notifications/toast"
 
@@ -58,26 +57,55 @@ export function createNewDraft() {
   const servers = useServers()
   const tabs = useTabs()
   const layout = useLayout()
+  const platform = usePlatform()
 
-  // The draft opens in the last place a draft was in (its worktree and environment too) while that is still there; a
-  // project asked for by key wins, and keeps the last place's worktree and environment only when it is the same folder.
-  // `patient` waits for the last place's server while it loads its projects (see `draftTarget`).
-  const target = (projectKey?: string, options: { patient?: boolean } = {}): DraftTarget =>
-    draftTarget({
-      last: readLastPlace(),
+  // The Default Project's folder, asked of the desktop app when a draft's place is chosen: it may have been removed since.
+  const [defaultDirectory, setDefaultDirectory] = createSignal<string>()
+
+  const askDefault = () =>
+    void platform.defaultProjectDirectory?.().then(setDefaultDirectory, () => setDefaultDirectory(undefined))
+
+  askDefault()
+
+  // The Default Project lives on this machine's own server.
+  const defaultProject = (): LastPlace | undefined => {
+    const directory = defaultDirectory()
+    const local = servers.visible.find((item) => global.serverCtx(ServerConnection.key(item))?.isLocal)
+
+    return directory && local ? { server: ServerConnection.key(local), directory } : undefined
+  }
+
+  // The draft opens in the last place a draft was in (its worktree too) while that is still there, or in the Default
+  // Project when Settings → Projects says so; a project asked for by key wins, and keeps the last place's worktree only
+  // when it is the same folder. `patient` waits for the last place's server while it loads its projects (see `draftTarget`).
+  const target = (projectKey?: string, options: { patient?: boolean } = {}): DraftTarget => {
+    const listed = servers.visible.map((item) => {
+      const ctx = global.serverCtx(ServerConnection.key(item))
+
+      return {
+        key: ServerConnection.key(item),
+        loaded: !!ctx?.sync.project.ready(),
+        knows: (directory: string) => !!ctx?.projects.forDirectory(directory),
+      }
+    })
+
+    const from = readStartFrom()
+
+    if (from === "default") askDefault()
+
+    return draftTarget({
+      last: startPlace({
+        from,
+        last: readLastPlace(),
+        defaultProject: defaultProject(),
+        known: (server, directory) => listed.some((item) => item.key === server && item.loaded && item.knows(directory)),
+      }),
       asked: project(projectKey),
       byKey: projectKey !== undefined,
-      servers: servers.visible.map((item) => {
-        const ctx = global.serverCtx(ServerConnection.key(item))
-
-        return {
-          key: ServerConnection.key(item),
-          loaded: !!ctx?.sync.project.ready(),
-          knows: (directory: string) => !!ctx?.projects.forDirectory(directory),
-        }
-      }),
+      servers: listed,
       patient: options.patient ?? false,
     })
+  }
 
   const project = (projectKey?: string) => {
     const selection = layout.home.selection()
@@ -112,16 +140,11 @@ export function createNewDraft() {
 
     if (fallback) markFallbackDraft(draftID, found)
 
-    if (found.environment) choose(draftID, found.environment)
-    void tabs.newDraft(
-      {
-        server: found.server as ServerConnection.Key,
-        directory: found.directory,
-        ...(found.worktree ? { worktree: found.worktree } : {}),
-        draftID,
-      },
-      "",
-    )
+    // SAFETY: a last place is written from a draft tab, whose `server` is a server key.
+    const draft: Parameters<typeof tabs.newDraft>[0] = { server: found.server as ServerConnection.Key, directory: found.directory, draftID }
+
+    if (found.worktree) draft.worktree = found.worktree
+    void tabs.newDraft(draft, "")
   }
 
   return Object.assign(

@@ -15,11 +15,14 @@ export const NEW_SESSION_CREATE_TIMEOUT_MS = 30_000
 /** A worktree this start made: where, and the branch it was made on. The session records them as the ones it may offer to remove. */
 export type CreatedWorktree = { readonly directory: string; readonly branch?: string }
 
-/** What starting in a saved environment needs: the environment as saved, the branch prefix and the first prompt. */
-export type EnvironmentStart = {
-  readonly environmentID: string
-  readonly target: { readonly cwd: string; readonly additionalFolders: readonly string[]; readonly folderSettings: Readonly<Record<string, { readonly worktree?: boolean; readonly branch?: string }>> }
-  readonly settings: { readonly worktree: boolean; readonly branch?: string }
+/**
+ * What starting with the project's extra folders needs: the main folder (where the session runs, or the checkout its new
+ * worktree is made from), the extra folders the session keeps with their settings, the branch prefix and the first prompt.
+ */
+export type ProjectStart = {
+  readonly main: { readonly path: string; readonly worktree: boolean; readonly base?: string }
+  readonly additionalFolders: readonly string[]
+  readonly folderSettings: Readonly<Record<string, { readonly worktree?: boolean; readonly branch?: string }>>
   readonly prefix: string
   /** The branch name typed on the start screen; empty means "from the task". */
   readonly typed?: string
@@ -30,8 +33,8 @@ export type EnvironmentStart = {
 export type NewSessionWorkspace =
   // The main checkout or a worktree that already exists.
   | { readonly type: "existing"; readonly directory: string }
-  // A saved environment: worktrees in its folders that ask for one, its extra folders recorded for the session.
-  | { readonly type: "environment"; readonly environment: EnvironmentStart }
+  // A project with extra folders: worktrees in the folders that ask for one, the extra folders recorded for the session.
+  | { readonly type: "project"; readonly project: ProjectStart }
   | {
       readonly type: "new"
       readonly projectDirectory: string
@@ -89,7 +92,7 @@ export type NewSessionStartEvent =
       readonly type: "worktree.created"
       readonly attempt: number
       readonly directory: string
-      /** Every worktree the start made (an environment makes several); absent where nothing records them. */
+      /** Every worktree the start made (a project with extra folders makes several); absent where nothing records them. */
       readonly worktrees?: readonly CreatedWorktree[]
     }
   | { readonly type: "worktree.failed"; readonly attempt: number; readonly message: string }
@@ -114,8 +117,8 @@ export type NewSessionStartEffect =
       readonly projectDirectory: string
       readonly branch?: string
       readonly newBranch?: { readonly name: string; readonly auto: boolean }
-      /** Set when starting in a saved environment: `projectDirectory` is then its main folder. */
-      readonly environment?: EnvironmentStart
+      /** Set when starting with the project's extra folders: `projectDirectory` is then the main folder. */
+      readonly project?: ProjectStart
       readonly sessionID: Session.ID
       readonly timeoutMs: number
     }
@@ -197,7 +200,7 @@ export function transitionNewSessionStart(
         sessionID: state.sessionID,
         directory: event.directory,
         created: true,
-        ...(event.worktrees ? { worktrees: event.worktrees } : {}),
+        worktrees: event.worktrees,
         mcp: state.mcp,
       },
       false,
@@ -255,8 +258,8 @@ function start(
   if (state.type !== "idle") return unchanged(state)
   const attempt = state.attempt + 1
 
-  if (event.workspace.type === "environment") {
-    const projectDirectory = event.workspace.environment.target.cwd
+  if (event.workspace.type === "project") {
+    const projectDirectory = event.workspace.project.main.path
 
     return changed(
       { type: "worktree", attempt, sessionID: event.sessionID, projectDirectory, mcp: event.mcp },
@@ -266,7 +269,7 @@ function start(
           attempt,
           sessionID: event.sessionID,
           projectDirectory,
-          environment: event.workspace.environment,
+          project: event.workspace.project,
           timeoutMs: NEW_SESSION_WORKTREE_TIMEOUT_MS,
         },
       ],
@@ -326,7 +329,7 @@ function create(target: Target): NewSessionStartTransition {
       attempt: target.attempt,
       sessionID: target.sessionID,
       directory: target.directory,
-      ...(target.worktrees ? { worktrees: target.worktrees } : {}),
+      worktrees: target.worktrees,
       timeoutMs: NEW_SESSION_CREATE_TIMEOUT_MS,
     },
   ])

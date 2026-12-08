@@ -567,11 +567,6 @@ export const dict = {
   "settings.workspaces.delete.blocked.active": "Faol ish maydonini o‘chirib bo‘lmaydi.",
   "settings.workspaces.delete.blocked.linked":
     "Bog‘langan sessiyalar qoladi, ammo ularning ish katalogi butunlay olib tashlanadi.",
-  "settings.workspaces.default.title": "Standart muhit",
-  "settings.workspaces.default.description": "Yangi sessiyalar qayerda boshlanishini tanlang",
-  "settings.workspaces.default.lastUsed": "Har bir loyiha bo‘yicha oxirgi ishlatilgan",
-  "settings.workspaces.default.local": "Mahalliy katalog",
-  "settings.workspaces.default.new": "Yangi ish maydoni",
   "workspace.onboarding.title": "Sessiyalarni ish maydonlari bilan ajrating",
   "workspace.onboarding.description":
     "Har birining o‘z checkout-i bor, shuning uchun mahalliy omboringizga hech narsa xalaqit bermaydi",

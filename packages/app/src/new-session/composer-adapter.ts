@@ -1,11 +1,13 @@
-import { MollyEnvironments } from "@opencode/schema/molly-environments"
-import { startInEnvironment, undoInEnvironment } from "@/quiet/environments/deps"
-import type { EnvironmentStart } from "@/new-session/machine"
-import type { Started as EnvironmentStarted } from "@/quiet/environments/start"
+import { startInProject, undoInProject } from "@/quiet/projects/deps"
+import type { ProjectStart } from "@/new-session/machine"
+import type { ProjectSettings } from "@/quiet/projects/client"
+import { projectStart } from "@/quiet/projects/picker"
+import { appliedModel, setAppliedModel, type AppliedModel } from "@/quiet/projects/draft"
+import type { Started as ProjectStarted } from "@/quiet/projects/start"
 import { Predicate } from "effect"
 import { base64Encode } from "@opencode/util/encode"
 import { Session } from "@opencode/schema/session"
-import { createMemo, createSignal, onCleanup, startTransition, untrack } from "solid-js"
+import { createEffect, createMemo, createSignal, onCleanup, startTransition, untrack } from "solid-js"
 import type { ComposerSession, NewSessionComposerAdapter } from "@/composer/adapter"
 import { useComposerState } from "@/composer/persistence"
 import { createComposerControls, createComposerModelSelection } from "@/composer/selection"
@@ -19,7 +21,7 @@ import { useWorkspaceLocation } from "@/workspaces/location"
 import { createDraftPermissionMode, createPermissionControl } from "@/composer/permission"
 import { carryBypass } from "@/composer/permission-mode"
 import { createWorktreeOn } from "@/workspaces/create"
-import { ENVIRONMENT_KEY, WORKTREES_KEY } from "@/new-session/workspace/plan"
+import { WORKTREES_KEY } from "@/new-session/workspace/plan"
 import { showToast } from "@/shell/notifications/toast"
 import { newBranchOf } from "./workspace/plan"
 import type { DraftMcpControls } from "./mcp"
@@ -86,24 +88,14 @@ type Started = Awaited<ReturnType<NewSessionComposerAdapter["start"]>>
 
 type SessionMetadata = {
   [WORKTREES_KEY]?: { directory: string; branch?: string }[]
-  [ENVIRONMENT_KEY]?: { id: string; name: string }
 }
 
-/** The metadata a started session carries: the worktrees the start made, and the environment it started in. */
-function sessionMetadata(
-  worktrees: readonly { directory: string; branch?: string }[] | undefined,
-  chosen: { environment: { id: string; name: string } } | undefined,
-): { metadata?: SessionMetadata } {
-  const metadata: SessionMetadata = {}
-
-  // The worktrees this start made: the only ones the session may later offer to remove.
-  if (worktrees?.length) metadata[WORKTREES_KEY] = worktrees.map((item) => ({ ...item }))
-
-  // The environment it started in, so a sub-session it starts can show which one it took.
-  if (chosen) metadata[ENVIRONMENT_KEY] = { id: chosen.environment.id, name: chosen.environment.name }
-
-  return Object.keys(metadata).length > 0 ? { metadata } : {}
+/** The metadata a started session carries: the worktrees the start made, the only ones it may later offer to remove. */
+function sessionMetadata(worktrees: readonly { directory: string; branch?: string }[] | undefined): { metadata?: SessionMetadata } {
+  return worktrees?.length ? { metadata: { [WORKTREES_KEY]: worktrees.map((item) => ({ ...item })) } } : {}
 }
+
+const sameModel = (a: AppliedModel, b: AppliedModel) => a.providerID === b.providerID && a.modelID === b.modelID && (a.variant ?? null) === (b.variant ?? null)
 
 export function createNewSessionComposerAdapter(props: {
   draftID: string
@@ -112,8 +104,10 @@ export function createNewSessionComposerAdapter(props: {
   branch: () => string | undefined
   /** The name the user typed for the new worktree's branch; without one it comes from the task. */
   newBranch?: () => string | undefined
-  /** The saved environment the draft starts in, when one is chosen; absent means Local (the choices above). */
-  environment?: () => { environment: MollyEnvironments.Environment; prefix: string } | undefined
+  /** The settings of the draft's project and the extra folders the draft leaves out; absent before the server answers. */
+  project?: () => { settings: ProjectSettings | undefined; removed: readonly string[]; prefix: string } | undefined
+  /** The model and effort the draft's project starts with; absent before the server answers. */
+  projectModel?: () => { model?: { providerID: string; id: string }; variant?: string } | undefined
   submitted: () => void
   mcp: DraftMcpControls
   start: NewSessionStartStore
@@ -134,6 +128,36 @@ export function createNewSessionComposerAdapter(props: {
   const draftKey = `draft:${props.draftID}`
   const draftMode = createDraftPermissionMode({ api: serverSDK.api, directory: () => folder().directory })
 
+  // The project's model and effort go on the draft while the person has not chosen their own: the draft has no model, or
+  // still has the one the project put there. Another project's settings then replace it; a choice of the person's stays.
+  createEffect(() => {
+    const wanted = props.projectModel?.()
+
+    if (!wanted || !prompt.ready()) return
+
+    untrack(() => {
+      const current = prompt.model.current()
+      const applied = appliedModel(props.draftID)
+
+      if (current && !(applied && sameModel(current, applied))) return
+
+      const next: AppliedModel | undefined = wanted.model
+        ? { providerID: wanted.model.providerID, modelID: wanted.model.id, variant: wanted.variant }
+        : undefined
+
+      if (!next) {
+        if (current) prompt.model.set(undefined)
+        setAppliedModel(props.draftID, undefined)
+
+        return
+      }
+
+      if (current && sameModel(current, next)) return
+      prompt.model.set({ ...next })
+      setAppliedModel(props.draftID, next)
+    })
+  })
+
   const adapter: NewSessionComposerAdapter = {
     kind: "new-session",
     state,
@@ -147,17 +171,20 @@ export function createNewSessionComposerAdapter(props: {
       const worktree = props.worktree()
       const directory = worktree === "main" ? projectDirectory : worktree
       const sessionID = Session.ID.create()
-      const chosen = props.environment?.()
-      let madeInEnvironment: EnvironmentStarted | undefined
+      const project = props.project?.()
+      let madeInProject: ProjectStarted | undefined
 
-      const envStart: EnvironmentStart | undefined = chosen && {
-        environmentID: chosen.environment.id,
-        target: chosen.environment.target,
-        settings: chosen.environment.settings,
-        prefix: chosen.prefix,
-        typed: props.newBranch?.(),
-        task: message.text,
-      }
+      // The project's extra folders that the draft keeps: the start then makes their worktrees and binds them.
+      const withFolders: ProjectStart | undefined =
+        project &&
+        projectStart({
+          settings: project.settings,
+          removed: project.removed,
+          main: worktree === "create" ? { path: projectDirectory, worktree: true, base: props.branch() } : { path: directory, worktree: false },
+          prefix: project.prefix,
+          typed: props.newBranch?.(),
+          task: message.text,
+        })
 
       const settled = Promise.withResolvers<Started>()
 
@@ -165,13 +192,13 @@ export function createNewSessionComposerAdapter(props: {
         {
           type: "start",
           sessionID,
-          workspace: envStart
-            ? { type: "environment", environment: envStart }
+          workspace: withFolders
+            ? { type: "project", project: withFolders }
             : worktree === "create"
               ? { type: "new", projectDirectory, branch: props.branch(), newBranch: newBranchOf(props.newBranch?.(), message.text) }
               : { type: "existing", directory },
           mcp: props.mcp.capture(),
-          toggling: !chosen && worktree !== "create" && props.mcp.toggling(directory),
+          toggling: !withFolders && worktree !== "create" && props.mcp.toggling(directory),
         },
         (attempt) => {
           const pending = tabs.prepareSession(
@@ -191,30 +218,30 @@ export function createNewSessionComposerAdapter(props: {
 
           return async (effect) => {
             // Settles before awaiting the tab, so a disposed attempt starts no request.
-            // What an environment start made is the session's only once the session is promoted; before that, an attempt that
-            // ends (a failed create, a timeout, an abandoned draft) takes it back so no worktree or binding is left for a
+            // What a start with extra folders made is the session's only once the session is promoted; before that, an attempt
+            // that ends (a failed create, a timeout, an abandoned draft) takes it back so no worktree or binding is left for a
             // session that never came to be.
-            const undoEnvironment = () => {
-              const done = madeInEnvironment
-              madeInEnvironment = undefined
+            const undoProject = () => {
+              const done = madeInProject
+              madeInProject = undefined
 
-              if (!done || !envStart) return
-              void undoInEnvironment({ api: serverSDK.api, data, sessionID, start: envStart, started: done }).then((left) => {
-                if (left.length > 0) showToast({ variant: "error", title: language.t("quiet.env.undo.failed"), description: left.join(", ") })
+              if (!done || !withFolders) return
+              void undoInProject({ api: serverSDK.api, data, sessionID, start: withFolders, started: done }).then((left) => {
+                if (left.length > 0) showToast({ variant: "error", title: language.t("quiet.projects.undo.failed"), description: left.join(", ") })
               })
             }
 
             if (effect.type === "attempt.abort") {
               end()
-              undoEnvironment()
+              undoProject()
               settled.resolve(undefined)
 
               return
             }
 
-            if (effect.type === "session.promote") madeInEnvironment = undefined
+            if (effect.type === "session.promote") madeInProject = undefined
 
-            if (effect.type === "tab.rollback") undoEnvironment()
+            if (effect.type === "tab.rollback") undoProject()
 
             if (effect.type === "tab.rollback" || effect.type === "session.promote") end()
 
@@ -236,18 +263,14 @@ export function createNewSessionComposerAdapter(props: {
             if (effect.type === "worktree.create") {
               if (ended.signal.aborted) return
 
-              if (effect.environment) {
-                const started = effect.environment
+              if (effect.project) {
                 props.start.dispatch(
-                  await startInEnvironment({ api: serverSDK.api, data, sessionID: effect.sessionID, start: started }).then(
+                  await startInProject({ api: serverSDK.api, data, sessionID: effect.sessionID, start: effect.project }).then(
                     (done) => {
-                      madeInEnvironment = done
+                      madeInProject = done
 
                       // The attempt ended (a timeout) while this was still being made: take it back at once.
-                      if (ended.signal.aborted) undoEnvironment()
-
-                      // Not in the way of the start: the order of the picker follows what was used last.
-                      void serverSDK.api.rpc(MollyEnvironments.Definition).touch({ id: started.environmentID }).catch(() => undefined)
+                      if (ended.signal.aborted) undoProject()
 
                       return {
                         type: "worktree.created",
@@ -307,7 +330,7 @@ export function createNewSessionComposerAdapter(props: {
                       variant: selection.variant,
                     },
                     location: { directory: effect.directory },
-                    ...sessionMetadata(effect.worktrees, chosen),
+                    ...sessionMetadata(effect.worktrees),
                   })
                   .request.then(
                     async () => {
@@ -374,8 +397,8 @@ export function createNewSessionComposerAdapter(props: {
               return
             }
 
-            // A plain new worktree is kept as the draft's workspace; an environment's were just taken back.
-            const kept = envStart ? undefined : effect.worktree
+            // A plain new worktree is kept as the draft's workspace; the ones a start with extra folders made were just taken back.
+            const kept = withFolders ? undefined : effect.worktree
 
             if (kept) {
               data.project.invalidate()

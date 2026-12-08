@@ -32,7 +32,7 @@ export type RepoRow = {
   readonly problem?: string
 }
 
-/** One folder a session works in: its own directory first, then the extra folders of its environment. */
+/** One folder a session works in: its own directory first, then the extra folders from its project's settings. */
 export type FolderRow = {
   readonly name: string
   readonly path: string
@@ -56,7 +56,7 @@ export type SessionChrome = {
   readonly plan?: readonly { readonly text: string; readonly done: boolean }[]
   readonly team?: readonly TeamRow[]
   readonly repos?: readonly RepoRow[]
-  /** The folders of a session that runs in an environment with extra folders; absent for any other session. */
+  /** The folders of a session that got extra folders from its project's settings; absent for any other session. */
   readonly folders?: readonly FolderRow[]
   readonly learned?: readonly LearnedRow[]
   readonly context?: { readonly used: string; readonly limit: string; readonly cache: number; readonly cost: string; readonly share: number }

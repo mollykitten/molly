@@ -1,9 +1,10 @@
-import { branchFromTask, checkBranchName, directoryName, environmentBranch, uniqueName, type MollyEnvironments } from "@opencode/schema/molly-environments"
+import { branchFromTask, checkBranchName, directoryName, prefixedBranch, uniqueName } from "@opencode/schema/molly-projects"
+import { failureMessage } from "./client"
 
-// Starting a session in an environment: which folders get a worktree, what the branch is called (the same name in every
-// repository), the worktrees made one after another (and taken back when one fails), and the extra folders recorded for
-// the sandbox. The pieces that talk to the server come in as `StartDeps`, so the order and the rollback are tested
-// without one; `startDeps` below wires them to the real client.
+// Starting a session in a project with extra folders: which folders get a worktree, what the branch is called (the same
+// name in every repository), the worktrees made one after another (and taken back when one fails), and the extra folders
+// recorded for the sandbox. The pieces that talk to the server come in as `StartDeps`, so the order and the rollback are
+// tested without one; `deps.ts` wires them to the real client.
 
 export type PlannedFolder = {
   readonly path: string
@@ -19,20 +20,26 @@ export type StartPlan = {
   readonly slug: string
 }
 
-/** What an environment says about each of its folders, main first. */
-export function planStart(environment: Pick<MollyEnvironments.Environment, "target" | "settings">, task: string, typed?: string): StartPlan {
-  const { target, settings } = environment
+/** What a session's folders are: the main one (where the session runs, or the checkout its worktree is made from) and the extra ones. */
+export type StartFolders = {
+  readonly main: { readonly path: string; readonly worktree: boolean; readonly base?: string }
+  readonly additionalFolders: readonly string[]
+  readonly folderSettings: Readonly<Record<string, { readonly worktree?: boolean; readonly branch?: string }>>
+}
+
+/** What the project's settings say about each folder of the session, main first. */
+export function planStart(folders: StartFolders, task: string, typed?: string): StartPlan {
   const slug = typed?.trim() || branchFromTask(task)
 
   return {
     slug,
     folders: [
-      { path: target.cwd, main: true, worktree: settings.worktree, base: settings.branch || undefined },
-      ...target.additionalFolders.map((path) => ({
+      { path: folders.main.path, main: true, worktree: folders.main.worktree, base: folders.main.base || undefined },
+      ...folders.additionalFolders.map((path) => ({
         path,
         main: false,
-        worktree: target.folderSettings[path]?.worktree === true,
-        base: target.folderSettings[path]?.branch || undefined,
+        worktree: folders.folderSettings[path]?.worktree === true,
+        base: folders.folderSettings[path]?.branch || undefined,
       })),
     ],
   }
@@ -40,7 +47,7 @@ export function planStart(environment: Pick<MollyEnvironments.Environment, "targ
 
 /** The branch every worktree of the plan gets: free in each repository that gets one. */
 export function branchFor(prefix: string, slug: string, taken: Iterable<string>): string {
-  return uniqueName(environmentBranch(prefix, slug), taken)
+  return uniqueName(prefixedBranch(prefix, slug), taken)
 }
 
 /** How many branches the lookup for a free name asks for. A repository that answers with that many may have more than were seen. */
@@ -85,7 +92,7 @@ export class StartError extends Error {
   }
 }
 
-const reason = (error: unknown) => (error instanceof Error ? error.message : String(error))
+const reason = (error: Parameters<typeof failureMessage>[0]) => failureMessage(error)
 
 /**
  * Takes back what a finished start made when the session it was for never came to be (the create failed, the attempt timed
@@ -108,7 +115,7 @@ export async function undoStart(input: { started: Started; deps: StartDeps }): P
  * already made are taken back (unforced: they are new and empty) and the error says which folder failed; if one cannot be
  * taken back it is named in `left`, never hidden.
  */
-export async function startEnvironment(input: {
+export async function startProject(input: {
   plan: StartPlan
   prefix: string
   deps: StartDeps
@@ -117,19 +124,23 @@ export async function startEnvironment(input: {
   const trees = plan.folders.filter((folder) => folder.worktree)
 
   let branch: string | undefined
+
   if (trees.length > 0) {
     const taken = new Set<string>()
-    const wanted = environmentBranch(prefix, plan.slug)
+    const wanted = prefixedBranch(prefix, plan.slug)
 
     // A name typed in the popover or made from the task: refused here, before anything is made, not by git half way through.
     const checked = checkBranchName(wanted)
+
     if (!checked.ok) throw new StartError(`"${wanted}" is not a branch name git accepts (${checked.reason}). Choose another in the place popover.`)
 
     for (const folder of trees) {
-      const found = await deps.branches(folder.path, wanted).catch(() => [] as readonly string[])
+      const found = await deps.branches(folder.path, wanted).catch((): readonly string[] => [])
+
       // The lookup is capped: with that many answers there may be more, and a free-looking number could be taken.
       if (found.length >= BRANCH_LIMIT)
         throw new StartError(`${folder.path} has ${BRANCH_LIMIT} or more branches starting with "${wanted}". Choose another branch name in the place popover, or delete the old ones.`)
+
       for (const name of found) taken.add(name)
     }
 
@@ -165,7 +176,7 @@ export async function startEnvironment(input: {
     }
   }
 
-  const extras = folders.filter((folder) => !folder.main).map((folder) => folder.directory)
+  const extras = folders.flatMap((folder) => (folder.main ? [] : [folder.directory]))
 
   if (extras.length > 0) {
     try {
@@ -180,7 +191,7 @@ export async function startEnvironment(input: {
 
   const main = folders.find((folder) => folder.main)
 
-  if (!main) throw new StartError("The environment has no main folder.")
+  if (!main) throw new StartError("The session has no main folder.")
 
   return { directory: main.directory, branch: main.branch, folders, made: [...made] }
 }

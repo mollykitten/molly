@@ -1,7 +1,7 @@
 import { createEffect, createMemo, createResource, createSignal, untrack } from "solid-js"
 import { MollyGit } from "@opencode/schema/molly-git"
 import { useLanguage } from "@/runtime/i18n/language"
-import { refusalMessage } from "../environments/client"
+import { refusalMessage } from "../projects/client"
 import { reasonOf, settled, useSettingsRpc } from "./data"
 import { allHosts, checkKey, forgeLines, forgetHost, type Check, type Forge } from "./forges-view"
 import type { ForgesActions, ForgesProps } from "./forges"

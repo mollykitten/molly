@@ -1,4 +1,4 @@
-import type { MollyEnvironments } from "@opencode/schema/molly-environments"
+import type { List as ProjectsList } from "./projects/client"
 import { Predicate } from "effect"
 import { createMemo, createSignal } from "solid-js"
 import { createStore } from "solid-js/store"
@@ -87,14 +87,13 @@ function useLabComposer(
   return { ...editor, model: { selection, paid: true, loading: false } }
 }
 
-export function HomeLab(props: { noModel?: boolean; directory?: string; status?: readonly string[]; worktrees?: boolean; environments?: boolean }) {
+export function HomeLab(props: { noModel?: boolean; directory?: string; status?: readonly string[]; worktrees?: boolean; projectSettings?: boolean }) {
   const language = useLanguage()
   const pickDirectory = useDirectoryPicker()
   const [directory, setDirectory] = createSignal(props.directory ?? LAB_DIRECTORY)
   const [state, setState] = createStore<{ worktree?: string }>({ worktree: "main" })
   const [newBranch, setNewBranch] = createSignal("")
-  const [environment, setEnvironment] = createSignal("local")
-  const [skipWorktrees, setSkipWorktrees] = createSignal(false)
+  const [removed, setRemoved] = createSignal<readonly string[]>([])
 
   const controls = () => ({
     available: projects,
@@ -133,19 +132,19 @@ export function HomeLab(props: { noModel?: boolean; directory?: string; status?:
             setNewBranch,
             // SAFETY: Lab sample strings use the real key names, so the key is one `language.t` knows.
             t: (key, params) => language.t(key as Parameters<typeof language.t>[0], params),
+            // SAFETY: as above, a key the language knows.
+            plural: (key, count) => language.plural(key as Parameters<typeof language.plural>[0], count),
             moveTo: (next, server, worktree) => controls().select(next, server, worktree),
             browse: () => controls().add(language.t("command.project.open")),
             worktrees: () => props.worktrees ?? false,
-            environment: props.environments
+            settings: props.projectSettings
               ? {
-                  list: () => labEnvironments,
-                  selected: environment,
-                  select: setEnvironment,
-                  withoutWorktrees: skipWorktrees,
-                  setWithoutWorktrees: setSkipWorktrees,
+                  list: () => labProjects,
+                  removed,
+                  toggle: (path) => setRemoved(removed().includes(path) ? removed().filter((item) => item !== path) : [...removed(), path]),
                   reload() {},
                   save: async () => {},
-                  manage() {},
+                  open() {},
                 }
               : undefined,
             onDone: composer.restoreFocus,
@@ -258,32 +257,29 @@ export const SessionWorktree = {
   ),
 }
 
-const labEnvironment = (id: string, name: string, cwd: string, extra: string[], worktree: boolean) => ({
-  id,
-  name,
-  createdAt: 0,
-  lastUsedAt: 0,
-  target: { kind: "local" as const, cwd, additionalFolders: extra, folderSettings: Object.fromEntries(extra.slice(0, 1).map((path) => [path, { worktree: true, branch: "main" }])) },
-  settings: { worktree },
-})
-
-const labEnvironments: MollyEnvironments.List = {
-  environments: [
-    labEnvironment("env-1", "acme-kit connect", "/Users/me/dev/acme-kit", ["/Users/me/dev/acme-core", "/Users/me/dev/acme-proxy"], true),
-    labEnvironment("env-2", "acme-app", "/Users/me/dev/acme-app", [], false),
-    labEnvironment("env-3", "atlas + core", "/Users/me/dev/rkn-atlas", ["/Users/me/dev/acme-core"], true),
+const labProjects: ProjectsList = {
+  projects: [
+    {
+      projectID: "prj_opencode",
+      directory: LAB_DIRECTORY,
+      settings: {
+        additionalFolders: ["/Users/alex/work/acme-core", "/Users/alex/work/acme-proxy"],
+        folderSettings: { "/Users/alex/work/acme-core": { worktree: true, branch: "main" } },
+        worktree: true,
+      },
+    },
   ],
-  local: { id: "local", name: "Local", settings: { worktree: false } },
+  defaults: { worktree: false },
   branchPrefix: "molly",
 }
 
-// The environment picker in the place popover, on made-up environments. Not measured.
-export const HomeEnvironments = {
+// The project part of the place popover, on made-up project settings. Not measured.
+export const HomeProjects = {
   render: () => (
     <DialogLabRuntime>
       <LocationProvider directory={LAB_DIRECTORY}>
         <Frame screen="home" topbar={{ type: "label", text: "molly" }} nav={homeNav}>
-          <HomeLab worktrees environments />
+          <HomeLab worktrees projectSettings />
         </Frame>
       </LocationProvider>
     </DialogLabRuntime>
