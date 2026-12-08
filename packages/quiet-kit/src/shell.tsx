@@ -1,5 +1,5 @@
 import { Match } from "effect"
-import { createEffect, createSignal, For, on, onCleanup, Show, splitProps, type JSX } from "solid-js"
+import { children, createEffect, createSignal, For, on, onCleanup, Show, splitProps, type JSX } from "solid-js"
 import { Dynamic, Portal } from "solid-js/web"
 import { ResizeHandle } from "@opencode/ui/resize-handle"
 import { BranchIcon, ChevronDownIcon, ChevronRightIcon } from "./icons"
@@ -42,8 +42,13 @@ export type NavItemProps = Quiet & {
   /** What the row opens and closes (the fold button: the sidebar). */
   "aria-controls"?: string
   leading?: JSX.Element
-  /** Marks at the end of the row (a count, a plan, a worktree, a pull request). Not for controls: those go beside the link. */
+  /** Marks at the end of the row (a count, the unread dot). Not for controls: those go beside the link. */
   trailing?: JSX.Element
+  /**
+   * A second line under the title, smaller and muted (a worktree, a plan, a pull request, a project): the title keeps the row's
+   * whole width. The row grows to two lines and its dot and end marks stay with the title.
+   */
+  meta?: JSX.Element
   /**
    * A mark on the leading icon, seen when the sidebar is folded to its strip (the open sidebar says it in `trailing`): `true` is a
    * dot, a number is that count (none at 0).
@@ -76,6 +81,7 @@ export function NavItem(props: NavItemProps) {
     "unread",
     "leading",
     "trailing",
+    "meta",
     "badge",
     "badgeTone",
     "tip",
@@ -87,6 +93,7 @@ export function NavItem(props: NavItemProps) {
   ])
 
   const link = () => (own.as ?? "a") === "a"
+  const meta = children(() => own.meta)
   const badge = () => (own.badge === true ? "dot" : typeof own.badge === "number" && own.badge > 0 ? "count" : undefined)
 
   const row = (
@@ -105,6 +112,7 @@ export function NavItem(props: NavItemProps) {
       data-muted={own.muted ? "" : undefined}
       data-foot={own.foot ? "" : undefined}
       data-unread={own.unread ? "" : undefined}
+      data-meta={meta() ? "" : undefined}
       data-quiet={own.quiet}
       onClick={(event: MouseEvent) => {
         // A `#` anchor only stands for "a row": its click is the action, not a jump to the top of the page.
@@ -122,7 +130,12 @@ export function NavItem(props: NavItemProps) {
           </Show>
         </span>
       </Show>
-      <span class="qk-nav-text">{own.children}</span>
+      <Show when={meta()} fallback={<span class="qk-nav-text">{own.children}</span>}>
+        <span class="qk-nav-body">
+          <span class="qk-nav-text">{own.children}</span>
+          <span class="qk-nav-sub">{meta()}</span>
+        </span>
+      </Show>
       <Show when={own.trailing}>
         <span class="qk-nav-trailing">{own.trailing}</span>
       </Show>
@@ -135,7 +148,7 @@ export function NavItem(props: NavItemProps) {
   return <Tip label={own.tip}>{row}</Tip>
 }
 
-/** A small mark at the end of a row: the sub-session count of a project, "3/6" of a plan, a worktree, a pull request. */
+/** A small mark of a row, at its end or on its second line: "3/6" of a plan, a worktree, a pull request. */
 export function NavMeta(
   props: Quiet & {
     /** An icon before the text (a branch). */
@@ -145,7 +158,7 @@ export function NavMeta(
     title?: string
     /** Quieter: a plan the turn left open. */
     dim?: boolean
-    /** Truncated at a fixed width (a worktree's name). */
+    /** Truncated: at a fixed width at a row's end, at the room left on a second line (a worktree's name). */
     clip?: boolean
     /** Proportional text instead of the mono face. */
     plain?: boolean
@@ -520,6 +533,8 @@ export function TreeLeaf(
     href?: string
     leading?: JSX.Element
     trailing?: JSX.Element
+    /** The second line under the title (a worktree, a plan). */
+    meta?: JSX.Element
     /** A button beside the link (the pull request), not inside it. */
     action?: JSX.Element
     onClick?: (event: MouseEvent) => void
@@ -534,6 +549,7 @@ export function TreeLeaf(
         href={props.href}
         leading={props.leading}
         trailing={props.trailing}
+        meta={props.meta}
         onClick={props.onClick}
         quiet={props.quiet}
       >

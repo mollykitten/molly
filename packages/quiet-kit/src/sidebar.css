@@ -248,6 +248,16 @@
   visibility: hidden;
 }
 
+/* A row with a second line: the dots sit on the title's line and leave the line under it alone; the title ends before them. */
+.q-root .qk-session[data-meta] > .qk-session-actions {
+  inset-block-end: auto;
+  height: calc(var(--qk-nav-line) + var(--qk-s-1) * 2);
+}
+
+.q-root .qk-session[data-menu][data-meta]:is(:hover, :focus-within, [data-open]) .qk-nav-text {
+  padding-inline-end: var(--qk-s-5);
+}
+
 /* A touch screen has no hover: the dots are always there, and the marks make room. */
 @media (hover: none) {
   .q-root .qk-session-actions,
@@ -258,6 +268,10 @@
 
   .q-root .qk-session[data-menu] .qk-nav-trailing {
     visibility: hidden;
+  }
+
+  .q-root .qk-session[data-menu][data-meta] .qk-nav-text {
+    padding-inline-end: var(--qk-s-5);
   }
 }
 

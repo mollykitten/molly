@@ -12,7 +12,7 @@ function prTone(tone: "ok" | "warn" | "bad" | "muted" | "accent"): StatusTone {
   return tone === "bad" ? "failed" : tone
 }
 
-/** "3/6": the steps done of a session's plan, at the end of its row. */
+/** "3/6": the steps done of a session's plan, on its row's second line. */
 function ProgressMark(props: { progress: QuietPlanProgress | undefined }) {
   const language = useLanguage()
 
@@ -35,7 +35,7 @@ function ProgressMark(props: { progress: QuietPlanProgress | undefined }) {
   )
 }
 
-/** The worktree a session runs in, in its sidebar row: its folder name beside a branch mark. */
+/** The worktree a session runs in, on its sidebar row's second line: its folder name beside a branch mark. */
 function PlaceMark(props: { place: string | undefined }) {
   const language = useLanguage()
 
@@ -119,7 +119,7 @@ export function SessionRow(props: { session: QuietSessionRow; actions: QuietNavA
       leading={<StatusDot tone={tone()} label={dotLabel()} />}
       select={side() && !props.session.missing && props.session.selected !== undefined ? { checked: props.session.selected } : undefined}
       menu={side() ? { label: language.t("quiet.sidebar.row.menu"), items: items() } : undefined}
-      trailing={
+      meta={
         marked() ? (
           <>
             <PlaceMark place={props.session.place} />
@@ -146,7 +146,7 @@ export function SessionRow(props: { session: QuietSessionRow; actions: QuietNavA
   )
 }
 
-/** An archived session in the Archive section: muted, its project at the end, and a menu that only brings it back. */
+/** An archived session in the Archive section: muted, its project under its title, and a menu that only brings it back. */
 export function ArchivedRow(props: { row: QuietArchiveRow; actions: QuietNavActions }) {
   const language = useLanguage()
 
@@ -155,8 +155,8 @@ export function ArchivedRow(props: { row: QuietArchiveRow; actions: QuietNavActi
       muted
       quiet="archivedSession"
       leading={<StatusDot tone="none" />}
-      trailing={
-        <NavMeta quiet="archivedProject" clip>
+      meta={
+        <NavMeta quiet="archivedProject" clip plain>
           {props.row.project}
         </NavMeta>
       }
@@ -227,7 +227,7 @@ export function SessionBranch(props: {
           <TreeLeaf
             active={row().active}
             leading={<StatusDot tone={row().status} label={language.t(`quiet.subsessions.status.${row().status}`)} />}
-            trailing={
+            meta={
               row().place || row().progress ? (
                 <>
                   <PlaceMark place={row().place} />

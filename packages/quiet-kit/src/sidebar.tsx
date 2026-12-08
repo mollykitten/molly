@@ -1,4 +1,4 @@
-import { createSignal, For, onCleanup, Show, type JSX } from "solid-js"
+import { children, createSignal, For, onCleanup, Show, type JSX } from "solid-js"
 import { CheckIcon, ChevronRightIcon, CloseIcon, MoreIcon, SearchIcon } from "./icons"
 import { LinkButton } from "./layout"
 import { Menu } from "./overlay"
@@ -205,6 +205,8 @@ export function SessionItem(
     muted?: boolean
     leading?: JSX.Element
     trailing?: JSX.Element
+    /** The second line under the title: the session's worktree, plan and pull request, an archived session's project. */
+    meta?: JSX.Element
     select?: { checked: boolean }
     menu?: { label: string; items: MenuItems }
     title?: string
@@ -215,6 +217,7 @@ export function SessionItem(
   const [open, setOpen] = createSignal(false)
   const selecting = () => props.select !== undefined
   const marked = () => !selecting() && (props.trailing !== undefined || props.unread !== undefined)
+  const meta = children(() => props.meta)
 
   return (
     <div
@@ -223,6 +226,7 @@ export function SessionItem(
       data-checked={props.select?.checked ? "" : undefined}
       data-menu={props.menu && !selecting() ? "" : undefined}
       data-open={open() ? "" : undefined}
+      data-meta={meta() ? "" : undefined}
     >
       <NavItem
         size="tall"
@@ -253,6 +257,7 @@ export function SessionItem(
             </>
           ) : undefined
         }
+        meta={meta()}
         onClick={props.onClick}
       >
         {props.children}
