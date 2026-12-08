@@ -130,6 +130,17 @@ const sonnetCost = Effect.fn(function* (
   return find(models, "sonnet").cost
 })
 
+const subscriptionModels = Effect.fn(function* () {
+  const onConnect = FakeClaude.expectStartup({ account: { subscriptionType: "Claude Team", apiProvider: "firstParty" } })
+  const claude = FakeClaude.make([onConnect])
+  yield* addPlugin(FakeIO.make({ claude }))
+  yield* connect
+  yield* Effect.promise(() => claude.reached(onConnect))
+  const models = yield* eventually(claudeModels, (models) => models.length > 0)
+  claude.check()
+  return models
+})
+
 describe("ClaudeAgentPlugin", () => {
   it.live("skips where opencode cannot start local processes", () =>
     Effect.gen(function* () {
@@ -282,6 +293,25 @@ describe("ClaudeAgentPlugin models", () => {
     Effect.gen(function* () {
       yield* listPrice(Provider.ID.anthropic, "claude-sonnet-5-5")
       expect(yield* sonnetCost({ subscriptionType: "Claude Team", apiProvider: "firstParty" })).toEqual([])
+    }),
+  )
+
+  it.live("gives a subscription Anthropic's list price to compare models by, and still no cost", () =>
+    Effect.gen(function* () {
+      yield* listPrice(Provider.ID.anthropic, "claude-sonnet-5-5")
+      const models = yield* subscriptionModels()
+      for (const id of ["sonnet", "claude-sonnet-5-5"]) {
+        expect(find(models, id).cost).toEqual([])
+        expect(find(models, id).experimental?.listCost).toEqual(price)
+      }
+    }),
+  )
+
+  it.live("leaves a subscription model unpriced when Anthropic lists no price for it", () =>
+    Effect.gen(function* () {
+      const models = yield* subscriptionModels()
+      expect(find(models, "sonnet").cost).toEqual([])
+      expect(find(models, "sonnet").experimental?.listCost).toBeUndefined()
     }),
   )
 
